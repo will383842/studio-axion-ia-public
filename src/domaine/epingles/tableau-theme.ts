@@ -84,7 +84,7 @@ export function lireCorrespondanceTableaux(brut: unknown): LectureCorrespondance
  * Lignes vides et lignes commençant par « # » ignorées. Puis mêmes contrôles que `lireCorrespondanceTableaux`.
  */
 export function lireCorrespondanceTexte(texte: string): LectureCorrespondance {
-  const objet: Record<string, string> = {};
+  const parCle = new Map<string, { theme: string; tableau: string }>();
   const erreurs: string[] = [];
   const lignes = texte.split("\n");
   for (const [i, ligne] of lignes.entries()) {
@@ -95,10 +95,18 @@ export function lireCorrespondanceTexte(texte: string): LectureCorrespondance {
       erreurs.push(`ligne ${i + 1} : « Thème = Tableau » attendu`);
       continue;
     }
-    objet[l.slice(0, pos).trim()] = l.slice(pos + 1).trim();
+    const theme = l.slice(0, pos).trim();
+    const tableau = l.slice(pos + 1).trim();
+    const cle = cleTheme(theme);
+    // Deux lignes au même thème ne doivent pas s'écraser en silence : la dernière gagne sinon.
+    if (cle && parCle.has(cle)) {
+      erreurs.push(`ligne ${i + 1} : thème « ${theme} » en double`);
+      continue;
+    }
+    parCle.set(cle, { theme, tableau });
   }
   if (erreurs.length > 0) return { ok: false, erreurs };
-  return lireCorrespondanceTableaux(objet);
+  return lireCorrespondanceTableaux(Object.fromEntries([...parCle.values()].map(({ theme, tableau }) => [theme, tableau])));
 }
 
 /** L'inverse : lignes « theme = tableau » triées par cleTheme (sert à pré-remplir l'écran). */

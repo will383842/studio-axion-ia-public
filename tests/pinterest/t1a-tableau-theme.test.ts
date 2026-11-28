@@ -147,6 +147,21 @@ describe("T1a · lireCorrespondanceTexte", () => {
     const montant = "Offre " + "12" + " " + "€";
     expect(lireCorrespondanceTexte(`Compta = ${montant}`).ok).toBe(false);
   });
+
+  it("deux lignes au même thème : refus avec le numéro de ligne, pas d'écrasement silencieux", () => {
+    const r = lireCorrespondanceTexte("Compta = Idées IA\nGuides = Guides pratiques\nCompta = Comptes");
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.erreurs).toContain("ligne 3 : thème « Compta » en double");
+      expect(r.erreurs.join(" ")).not.toContain("Comptes");
+    }
+  });
+
+  it("doublon de cleTheme écrit autrement : refus avec le numéro de ligne", () => {
+    const r = lireCorrespondanceTexte("Compta = Idées IA\n  COMPTA  = Guides pratiques");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.erreurs).toContain("ligne 2 : thème « COMPTA » en double");
+  });
 });
 
 describe("T1a · aller-retour texte et objet", () => {
