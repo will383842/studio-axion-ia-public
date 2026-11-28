@@ -29,9 +29,11 @@ function png(l: number, h: number): Uint8Array {
 const COMPTE = "compte-pin";
 const IDEES = `${COMPTE}:pin:111`;
 const GUIDES = `${COMPTE}:pin:333`;
+const ASTUCES = `${COMPTE}:pin:555`;
 const CANAUX: CanalPublication[] = [
   { id: IDEES, organisationId: "zernio", nom: "Compte · Idées", service: "pinterest", genre: "tableau", deconnecte: false },
   { id: GUIDES, organisationId: "zernio", nom: "Compte · Guides", service: "pinterest", genre: "tableau", deconnecte: false },
+  { id: ASTUCES, organisationId: "zernio", nom: "Compte · Astuces", service: "pinterest", genre: "tableau", deconnecte: false },
 ];
 let images: Record<string, { cle: string; debut: Uint8Array; taille: number; sha256: string }>;
 const ligne = (n: number, p: Record<string, unknown> = {}) => ({ titre: `Titre ${n}`, description: `Description ${n}`, url: `https://axion-ia.com/page-${n}`, tableau: "Idées", texteAlternatif: `Alt ${n}`, contenuIA: n % 2 === 0, image: `img${n}.png`, ...p });
@@ -121,5 +123,20 @@ describe("R1b · règles du lien branchées dans l'import", () => {
     ), { heures: ["08:30", "12:30", "17:30"] }));
     expect(r.lignes.map((l) => l.statut)).toEqual(["pret", "pret", "pret"]);
     expect(r.lignes.map((l) => `${l.placement?.jour} ${l.placement?.heure}`)).toEqual(["2099-01-05 08:30", "2099-01-05 12:30", "2099-01-05 17:30"]);
+  });
+
+  it("même lien sur Idées, Guides et Astuces, heures 08:30/12:30/17:30 : 2 le jour J, le 3e le J+3 à 08:30 (sans la règle du lien, il tomberait le jour J à 17:30)", async () => {
+    deposer(1); deposer(2); deposer(3);
+    const url = "https://axion-ia.com/meme-article-trois-tableaux";
+    const r = await analyserLot(deps(), saisie(json(
+      ligne(1, { url, tableau: "Idées" }),
+      ligne(2, { url, tableau: "Guides" }),
+      ligne(3, { url, tableau: "Astuces" }),
+    ), { heures: ["08:30", "12:30", "17:30"] }));
+    expect(r.lignes.map((l) => l.statut)).toEqual(["pret", "pret", "pret"]);
+    expect(r.lignes[0].placement).toMatchObject({ jour: "2099-01-05", heure: "08:30", tableau: IDEES });
+    expect(r.lignes[1].placement).toMatchObject({ jour: "2099-01-05", heure: "12:30", tableau: GUIDES });
+    // 2 épingles du même lien au plus le même jour ; la 3e attend 3 jours (J+3).
+    expect(r.lignes[2].placement).toMatchObject({ jour: "2099-01-08", heure: "08:30", tableau: ASTUCES });
   });
 });
