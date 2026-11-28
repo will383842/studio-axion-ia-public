@@ -1,0 +1,187 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  CLES_CRITERES,
+  evaluerQualitePrise,
+  type AvisQualitePrise,
+  type CleCritere,
+  type CritereQualite,
+  type MesuresPrise,
+} from "@/briques/qualite-prise";
+
+function critere(avis: AvisQualitePrise, cle: CleCritere): CritereQualite {
+  const trouve = avis.criteres.find((c) => c.cle === cle);
+  if (!trouve) throw new Error(`critère absent : ${cle}`);
+  return trouve;
+}
+
+function etat(avis: AvisQualitePrise, cle: CleCritere): string {
+  return critere(avis, cle).etat;
+}
+
+function conseil(avis: AvisQualitePrise, cle: CleCritere): string | null {
+  return critere(avis, cle).conseil;
+}
+
+function visage(centreX: number, centreY: number): MesuresPrise {
+  return { visage: { centreX, centreY, largeur: 0.3 } };
+}
+
+describe("carte de qualité de la prise", () => {
+  it("rend les neuf critères « non-mesure » et aucun conseil pour une entrée vide", () => {
+    const avis = evaluerQualitePrise({});
+    expect(avis.criteres.map((c) => c.cle)).toEqual([...CLES_CRITERES]);
+    expect(avis.criteres).toHaveLength(CLES_CRITERES.length);
+    expect(avis.criteres.every((c) => c.etat === "non-mesure")).toBe(true);
+    expect(avis.criteres.every((c) => c.conseil === null)).toBe(true);
+    expect(avis.resume.length).toBeGreaterThan(0);
+    expect(evaluerQualitePrise().criteres.every((c) => c.etat === "non-mesure")).toBe(true);
+  });
+
+  it("signale un visage trop sombre sous 0,28 et trop clair au-dessus de 0,82", () => {
+    expect(etat(evaluerQualitePrise({ luminanceVisage: 0.27 }), "luminosite")).toBe("a-ameliorer");
+    expect(conseil(evaluerQualitePrise({ luminanceVisage: 0.27 }), "luminosite")).toMatch(/trop sombre/);
+    expect(etat(evaluerQualitePrise({ luminanceVisage: 0.29 }), "luminosite")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ luminanceVisage: 0.81 }), "luminosite")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ luminanceVisage: 0.83 }), "luminosite")).toBe("a-ameliorer");
+    expect(conseil(evaluerQualitePrise({ luminanceVisage: 0.83 }), "luminosite")).toMatch(/trop clair/);
+    // Bornes incluses dans la bonne zone.
+    expect(etat(evaluerQualitePrise({ luminanceVisage: 0.28 }), "luminosite")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ luminanceVisage: 0.82 }), "luminosite")).toBe("bon");
+  });
+
+  it("demande plus de lumière quand le bruit du visage dépasse 0,06", () => {
+    expect(etat(evaluerQualitePrise({ bruitVisage: 0.05 }), "bruit-visage")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ bruitVisage: 0.06 }), "bruit-visage")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ bruitVisage: 0.07 }), "bruit-visage")).toBe("a-ameliorer");
+    expect(conseil(evaluerQualitePrise({ bruitVisage: 0.07 }), "bruit-visage")).not.toBeNull();
+  });
+
+  it("grade l'écart de couleur de peau à partir de 3 puis de 4", () => {
+    expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 2.9 }), "couleur-peau")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 3.1 }), "couleur-peau")).toBe("moyen");
+    expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 3.9 }), "couleur-peau")).toBe("moyen");
+    expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 4.1 }), "couleur-peau")).toBe("a-ameliorer");
+  });
+
+  it("place la sonie entre -16 et -13 LUFS et gradue les quatre autres seuils", () => {
+    // Juste en dessous et au-dessus de -16.
+    expect(etat(evaluerQualitePrise({ sonieLufs: -16.1 }), "sonie")).toBe("moyen");
+    expect(etat(evaluerQualitePrise({ sonieLufs: -15.9 }), "sonie")).toBe("bon");
+    // Juste en dessous et au-dessus de -13.
+    expect(etat(evaluerQualitePrise({ sonieLufs: -13.1 }), "sonie")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ sonieLufs: -12.9 }), "sonie")).toBe("moyen");
+    // Juste en dessous et au-dessus de -20.
+    expect(etat(evaluerQualitePrise({ sonieLufs: -20.1 }), "sonie")).toBe("a-ameliorer");
+    expect(etat(evaluerQualitePrise({ sonieLufs: -19.9 }), "sonie")).toBe("moyen");
+    // Juste en dessous et au-dessus de -11.
+    expect(etat(evaluerQualitePrise({ sonieLufs: -11.1 }), "sonie")).toBe("moyen");
+    expect(etat(evaluerQualitePrise({ sonieLufs: -10.9 }), "sonie")).toBe("a-ameliorer");
+    // Le conseil de sonie trop faible donne une distance concrète.
+    expect(conseil(evaluerQualitePrise({ sonieLufs: -25 }), "sonie")).toContain("15-20 cm");
+  });
+
+  it("signale une crête au-dessus de -1 dBTP", () => {
+    expect(etat(evaluerQualitePrise({ cretedBTP: -1.1 }), "crete")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ cretedBTP: -1 }), "crete")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ cretedBTP: -0.9 }), "crete")).toBe("a-ameliorer");
+  });
+
+  it("signale un bruit de fond au-dessus de -50 dB", () => {
+    expect(etat(evaluerQualitePrise({ bruitDeFondDb: -50.1 }), "bruit-fond")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ bruitDeFondDb: -50 }), "bruit-fond")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ bruitDeFondDb: -49.9 }), "bruit-fond")).toBe("a-ameliorer");
+  });
+
+  it("signale un visage décentré au-delà de 0,15 du centre", () => {
+    expect(etat(evaluerQualitePrise(visage(0.34, 0.35)), "cadrage")).toBe("a-ameliorer");
+    expect(etat(evaluerQualitePrise(visage(0.36, 0.35)), "cadrage")).toBe("bon");
+    expect(etat(evaluerQualitePrise(visage(0.64, 0.35)), "cadrage")).toBe("bon");
+    expect(etat(evaluerQualitePrise(visage(0.66, 0.35)), "cadrage")).toBe("a-ameliorer");
+    // Bornes incluses : 0,35 et 0,65 restent bien centrées.
+    expect(etat(evaluerQualitePrise(visage(0.35, 0.35)), "cadrage")).toBe("bon");
+    expect(etat(evaluerQualitePrise(visage(0.65, 0.35)), "cadrage")).toBe("bon");
+  });
+
+  it("attend le visage entre 0,25 et 0,45 de haut, yeux dans le tiers supérieur", () => {
+    expect(etat(evaluerQualitePrise(visage(0.5, 0.24)), "yeux")).toBe("a-ameliorer");
+    expect(etat(evaluerQualitePrise(visage(0.5, 0.26)), "yeux")).toBe("bon");
+    expect(etat(evaluerQualitePrise(visage(0.5, 0.44)), "yeux")).toBe("bon");
+    expect(etat(evaluerQualitePrise(visage(0.5, 0.46)), "yeux")).toBe("a-ameliorer");
+    // Bornes incluses.
+    expect(etat(evaluerQualitePrise(visage(0.5, 0.25)), "yeux")).toBe("bon");
+    expect(etat(evaluerQualitePrise(visage(0.5, 0.45)), "yeux")).toBe("bon");
+  });
+
+  it("conseille de désactiver le HDR sans jamais bloquer", () => {
+    const avec = evaluerQualitePrise({ hdr: true });
+    expect(etat(avec, "hdr")).toBe("a-ameliorer");
+    expect(conseil(avec, "hdr")).toContain("HDR");
+    expect(conseil(avec, "hdr")).toContain("SDR");
+    const sans = evaluerQualitePrise({ hdr: false });
+    expect(etat(sans, "hdr")).toBe("bon");
+    expect(conseil(sans, "hdr")).toBeNull();
+  });
+
+  it("rend un avis utilisable, jamais un refus, même quand tout est à améliorer", () => {
+    const avis = evaluerQualitePrise({
+      luminanceVisage: 0.1,
+      bruitVisage: 0.5,
+      ecartCouleurPeau: 9,
+      sonieLufs: -30,
+      cretedBTP: 0,
+      bruitDeFondDb: -30,
+      visage: { centreX: 0.05, centreY: 0.9, largeur: 0.2 },
+      hdr: true,
+    });
+    expect(avis.criteres.every((c) => c.etat === "a-ameliorer")).toBe(true);
+    expect(avis.resume).toMatch(/utilisable/);
+    expect(avis.resume).not.toMatch(/refus|bloqu|interdit/i);
+    for (const c of avis.criteres) {
+      expect(c.conseil).toBeTypeOf("string");
+      expect((c.conseil ?? "").length).toBeLessThanOrEqual(120);
+    }
+  });
+
+  it("vouvoie dans tous les conseils et ne tutoie jamais", () => {
+    const avis = evaluerQualitePrise({
+      luminanceVisage: 0.1,
+      bruitVisage: 0.5,
+      ecartCouleurPeau: 9,
+      sonieLufs: -30,
+      cretedBTP: 0,
+      bruitDeFondDb: -30,
+      visage: { centreX: 0.05, centreY: 0.9, largeur: 0.2 },
+      hdr: true,
+    });
+    const textes = avis.criteres.flatMap((c) => (c.conseil ? [c.conseil] : []));
+    expect(textes.length).toBeGreaterThan(0);
+    for (const texte of textes) {
+      expect(texte).not.toMatch(/\b(tu|ton|ta|tes|toi|te)\b/i);
+    }
+  });
+
+  it("ne lève jamais pour NaN ou Infinity et marque alors chaque critère « non-mesure »", () => {
+    const absurdes: MesuresPrise = {
+      luminanceVisage: Number.NaN,
+      bruitVisage: Number.POSITIVE_INFINITY,
+      ecartCouleurPeau: Number.NEGATIVE_INFINITY,
+      sonieLufs: Number.NaN,
+      cretedBTP: Number.POSITIVE_INFINITY,
+      bruitDeFondDb: Number.NEGATIVE_INFINITY,
+      visage: { centreX: Number.NaN, centreY: Number.POSITIVE_INFINITY, largeur: Number.NaN },
+      hdr: "oui" as unknown as boolean,
+    };
+    expect(() => evaluerQualitePrise(absurdes)).not.toThrow();
+    const avis = evaluerQualitePrise(absurdes);
+    expect(avis.criteres.every((c) => c.etat === "non-mesure")).toBe(true);
+    expect(avis.criteres.every((c) => c.conseil === null)).toBe(true);
+    expect(avis.resume.length).toBeGreaterThan(0);
+  });
+
+  it("ne lève pas non plus pour une entrée nulle ou d'un autre type", () => {
+    for (const entree of [null, undefined, 3, "x", []]) {
+      expect(() => evaluerQualitePrise(entree as unknown as MesuresPrise)).not.toThrow();
+    }
+  });
+});
