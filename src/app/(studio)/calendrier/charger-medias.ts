@@ -121,15 +121,30 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
       canauxZernio = [];
     }
   }
+  // Pinterest · « Partira seule » : les deux portes (envoi Pinterest, publication éditoriale) sont lues UNE fois par appel,
+  // et seulement s'il y a une épingle dans la semaine. Lecture protégée : toute erreur ferme l'envoi, jamais d'exception.
+  let envoiAllume = false;
+  if (semaine.some((p) => p.reseau === "pinterest")) {
+    try {
+      const { pinterestZernioActif } = await import("@/services/pinterest-zernio");
+      const { publicationEditorialeAutorisee } = await import("@/services/zernio");
+      envoiAllume = (await pinterestZernioActif()) === true && (await publicationEditorialeAutorisee()) === true;
+    } catch {
+      envoiAllume = false;
+    }
+  }
   const avecTableau = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => {
     if (p.reseau !== "pinterest") return e;
     const tableauPinterest = nomTableauPinterest(p.canalId, canauxZernio);
     return tableauPinterest ? { ...e, tableauPinterest } : e;
   };
+  // La même valeur d'envoi est posée sur toutes les sorties d'une épingle (base, branche épingle, branche des pages, repli du catch).
+  const avecEnvoiAllume = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => (p.reseau === "pinterest" ? { ...e, envoiAllume } : e);
+  const avecApercuPinterest = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => avecEnvoiAllume(avecTableau(e, p), p);
   const entree = async (p: PublicationApercu): Promise<EntreeApercu> => {
     const sansPastille = entreeDepuisPublication(p);
     const cleFiche = essaiId ? lireCleFiche(sansPastille.cle) : null;
-    const base: EntreeApercu = avecTableau(cleFiche?.origine === "creneau" && cleFiche.id === essaiId ? { ...sansPastille, essai: true, ...(essaiLu?.expire ? { essaiExpire: true } : {}) } : sansPastille, p);
+    const base: EntreeApercu = avecApercuPinterest(cleFiche?.origine === "creneau" && cleFiche.id === essaiId ? { ...sansPastille, essai: true, ...(essaiLu?.expire ? { essaiExpire: true } : {}) } : sansPastille, p);
     if (p.videoId) return avecDuree(base, p.videoId);
     if (!p.visuelId) return base;
     if (p.reseau === "pinterest") {
@@ -171,7 +186,7 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
       try {
         return await entree(p);
       } catch {
-        return avecTableau(entreeDepuisPublication(p), p);
+        return avecApercuPinterest(entreeDepuisPublication(p), p);
       }
     }),
   );

@@ -50,6 +50,8 @@ export interface EntreeApercu extends EntreeFiche {
   canalNom?: string;
   /** Pinterest : nom du tableau, lu dans les canaux Zernio enregistrés ; absent si inconnu. */
   tableauPinterest?: string;
+  /** Pinterest : vrai si l'envoi Pinterest ET la publication éditoriale sont allumés ; absent ou faux sinon */
+  envoiAllume?: boolean;
   /** RAP · adresse de la publication chez le diffuseur, si elle est connue ; n'est montrée que si `adresseDiffuseurSure` l'accepte. */
   lienDiffuseur?: string;
   /** Essai borné : vrai sur la seule entrée couverte par l'essai (pastille « Essai »). */
@@ -161,7 +163,7 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
     dateDite,
     heure,
     campagne: entree.campagne?.trim() ? entree.campagne.trim() : null,
-    phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree),
+    phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree, { envoiAllume: entree.envoiAllume === true }),
     verrou,
     deplacable,
     phraseVerrou: verrou ? PHRASES_VERROU[verrou] : deplacable ? null : entree.chezDiffuseur ? PHRASE_DEPLACER_CHEZ_DIFFUSEUR : PHRASE_DEPUIS_LA_VIDEO,
@@ -217,8 +219,9 @@ export interface PublicationApercu {
 export function nomTableauPinterest(canalId: string | undefined, canaux: readonly { id: string; nom: string; service: string }[] | undefined): string | undefined {
   if (typeof canalId !== "string" || !canalId || !canalId.includes(":pin:")) return undefined;
   if (!Array.isArray(canaux)) return undefined;
-  const c = canaux.find((x) => x.service === "pinterest" && x.id === canalId);
+  const c = canaux.find((x) => x?.service === "pinterest" && x?.id === canalId);
   if (!c) return undefined;
+  if (typeof c.nom !== "string") return undefined;
   const n = c.nom.split(" · ").slice(1).join(" · ").trim();
   return n || undefined;
 }
