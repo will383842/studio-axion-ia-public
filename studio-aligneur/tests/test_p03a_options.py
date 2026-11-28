@@ -554,7 +554,8 @@ class ControlesALaCadenceDeLaPasse(unittest.TestCase):
         n = 400
         signal = np.sin(np.arange(n) * 0.37) + np.cos(np.arange(n) * 1.13)
         plans_synchro = [{"debutSec": 0.0, "finSec": n / image.ENVELOPPE_HZ, "priseDebutSec": 0.0}]
-        with mock.patch.object(image, "enveloppe_son", return_value=signal), \
+        with mock.patch.object(son, "lire_son", return_value=signal), \
+                mock.patch.object(image, "enveloppe_son", return_value=signal), \
                 mock.patch.object(image, "decalage_flux", return_value=0.13):
             synchro_25 = image.decalage_synchro("x.mov", plans_synchro, "prise.mov")
             synchro_30 = image.decalage_synchro("x.mov", plans_synchro, "prise.mov", 30)
