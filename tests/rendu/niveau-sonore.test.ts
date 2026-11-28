@@ -46,6 +46,18 @@ const CAS: { marge: number; mesure: string; final: string }[] = [
     mesure: "loudnorm=I=-14:TP=-6.5:LRA=11:print_format=json",
     final: "loudnorm=I=-14:TP=-6.5:LRA=11:measured_I=-27.40:measured_TP=-12.90:measured_LRA=6.10:measured_thresh=-38.00:offset=0.30:linear=true,aresample=48000",
   },
+  // Marges non entières : l'attendu fige l'arrondi `toFixed(2)` de `CRETE_DBTP - marge` (-1.5 - 0.14 = -1.64,
+  // -1.5 - 0.333 = -1.833 → -1.83). Ces chaînes sont littérales, pas recalculées par le code testé.
+  {
+    marge: 0.14,
+    mesure: "loudnorm=I=-14:TP=-1.64:LRA=11:print_format=json",
+    final: "loudnorm=I=-14:TP=-1.64:LRA=11:measured_I=-27.40:measured_TP=-12.90:measured_LRA=6.10:measured_thresh=-38.00:offset=0.30:linear=true,aresample=48000",
+  },
+  {
+    marge: 0.333,
+    mesure: "loudnorm=I=-14:TP=-1.83:LRA=11:print_format=json",
+    final: "loudnorm=I=-14:TP=-1.83:LRA=11:measured_I=-27.40:measured_TP=-12.90:measured_LRA=6.10:measured_thresh=-38.00:offset=0.30:linear=true,aresample=48000",
+  },
 ];
 
 /** Remplace les commentaires par des espaces (les sauts de ligne restent) : le test ne lit que le code. */
@@ -95,8 +107,8 @@ function fichiersSource(dossier: string): string[] {
   });
 }
 
-/** Un littéral de cible : `-14` (LUFS) ou `-1.5` (dBTP) en nombre autonome, pas `1e-14` ni `-1.55`. */
-const CIBLE_EN_DUR = /(^|[^\w.])(?:-14|-1\.5)(?![.\d])/;
+/** Un littéral de cible : `-14`/`-14.0` (LUFS) ou `-1.5`/`-1.50` (dBTP) en nombre autonome, pas `1e-14` ni `-1.55`. */
+const CIBLE_EN_DUR = /(^|[^\w.])(?:-14(?:\.0+)?|-1\.50?)(?![.\d])/;
 
 describe("niveau sonore · constantes", () => {
   it("cible -14 LUFS, crête -1,5 dBTP, plage de sonie 11 LU", () => {
