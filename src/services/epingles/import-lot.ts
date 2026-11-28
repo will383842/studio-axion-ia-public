@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import type { Depot, LotEcritures } from "@/domaine/depots";
 import { lireLotEpingles, type EpingleDuLot } from "@/domaine/epingles/format-lot";
-import { cleEpingle, clesConnuesDuVisuel } from "./cle-epingle";
+import { cleEpingle, clesConnuesDuVisuel, normaliserLienEpingle } from "./cle-epingle";
 import { EXTENSION_DE_MIME, lireEnteteImage, raisonsImageEpingle, type EnteteImage } from "@/domaine/epingles/image";
 import { planifierEpingles, type CreneauOccupe, type Placement } from "@/domaine/epingles/planification";
 import type { CreneauEditorial } from "@/domaine/plan-editorial/types";
@@ -140,7 +140,7 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
   const vusLiens = new Set<string>();
   for (const v of visuels) {
     const c = creneaux.find((x) => x.visuelId === v.id);
-    if (v.epingle && v.epingle.lien && c) vusLiens.add(`${v.epingle.lien}|${c.compteCible}`);
+    if (v.epingle && v.epingle.lien && c) vusLiens.add(`${normaliserLienEpingle(v.epingle.lien)}|${c.compteCible}`);
   }
   const existants = new Set(visuels.flatMap((v) => clesConnuesDuVisuel(v)));
 
@@ -177,7 +177,7 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
       if (autre && autre !== ligne.cle) ligne.raisons.push("même image que celle d'une épingle déjà importée ou d'une ligne précédente");
       vusImages.set(img.sha256, vusImages.get(img.sha256) ?? ligne.cle);
     }
-    const cleLien = ligne.tableauId ? `${e.url}|${ligne.tableauId}` : "";
+    const cleLien = ligne.tableauId ? `${normaliserLienEpingle(e.url)}|${ligne.tableauId}` : "";
     if (cleLien && vusLiens.has(cleLien)) ligne.raisons.push("même lien et même tableau déjà programmés");
     if (cleLien) vusLiens.add(cleLien);
     if (ligne.raisons.length) ligne.statut = "refusee";
@@ -240,17 +240,24 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
     const creneauIds: string[] = [];
     for (const l of rapport.lignes) {
       if (l.statut !== "pret" || !l.placement || !l.tableauId || !l.cle) continue;
+      const visuelId = idVisuelEpingle(l.cle);
+      const creneauId = idCreneauEpingle(l.cle);
+      // Déjà en base (même à la corbeille) : on ne réécrit ni n'efface rien, la ligne est « déjà là ».
+      if ((await deps.depots.visuels.obtenir(visuelId)) || (await deps.depots.creneaux.obtenir(creneauId))) {
+        l.statut = "deja-la";
+        l.raisons = ["déjà importée"];
+        continue;
+      }
       const e = lu.lignes[l.numero - 1].epingle!;
       const img = (await deps.image(e.image))!;
       const entete = lireEnteteImage(img.debut) as EnteteImage;
-      const visuelId = idVisuelEpingle(l.cle);
       const visuel: Visuel = {
         id: visuelId, famille: "epingle", titre: e.titre, entree: { type: "session" }, statut: "a_valider", modeTexte: "import", reseaux: ["pinterest"],
         versionSpec: 1, coutCentimes: 0, creeLe: maintenant, modifieLe: maintenant,
         epingle: { titre: e.titre, lien: e.url, texteAlternatif: e.texteAlternatif, contenuIA: e.contenuIA, cle: l.cle, image: { cle: img.cle, largeur: entete.largeur, hauteur: entete.hauteur, mime: entete.mime, sha256: img.sha256, taille: img.taille } },
       };
       const creneau: CreneauEditorial = {
-        id: idCreneauEpingle(l.cle), jourVise: l.placement.jour, heuresParReseau: { pinterest: l.placement.instant }, compteCible: l.tableauId, visuelId,
+        id: creneauId, jourVise: l.placement.jour, heuresParReseau: { pinterest: l.placement.instant }, compteCible: l.tableauId, visuelId,
         textes: { pinterest: { texte: e.description, premierCommentaire: "" } }, statut: "a_valider", decalages: 0, origine: "vous",
       };
       lot.enregistrer.push({ collection: "visuels", entite: visuel }, { collection: "creneauxEditoriaux", entite: creneau });

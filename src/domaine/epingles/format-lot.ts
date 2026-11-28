@@ -15,6 +15,10 @@ export const LOT_EPINGLES_OCTETS_MAX = 1024 * 1024;
 export const NOM_IMAGE_EPINGLE = /^[\w.-]{1,120}\.(jpe?g|png|webp)$/i;
 
 export interface EpingleDuLot {
+  /**
+   * Clé fournie (facultative) : elle sert à reconnaître une épingle déjà importée. Une image neuve donne en revanche une
+   * épingle neuve, avec sa propre clé unique `ep2-…` : fournir une ancienne clé ne bloque pas un nouvel import.
+   */
   cle?: string;
   titre: string;
   description: string;
