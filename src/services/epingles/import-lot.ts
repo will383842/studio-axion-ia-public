@@ -14,6 +14,7 @@ import type { Publication } from "@/domaine/types";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import { transitionPermise } from "@/domaine/visuels/statuts";
 import type { CanalPublication } from "@/fournisseurs/types";
+import type { VerifierLien } from "@/services/epingles/verifier-lien";
 import { programmerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
 import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
 
@@ -56,6 +57,8 @@ export interface DepsLot {
   canaux(): Promise<CanalPublication[]>;
   heuresCadence(): Promise<{ heures: string[]; ecartMinMinutes: number }>;
   image(nom: string): Promise<ImageDeposee | null>;
+  /** Absent : pas de contrôle du lien (anciens tests). La vraie application le fournit toujours. */
+  verifierLien?: VerifierLien;
   /** Écriture groupée : tout ou rien. */
   appliquerLot(lot: LotEcritures): Promise<void>;
   verrou<T>(f: () => Promise<T>): Promise<T>;
@@ -97,12 +100,32 @@ function tableauxDuCompte(canaux: CanalPublication[], compte: string): Map<strin
   return m;
 }
 
-/** ANALYSE à blanc (pure côté données : aucune écriture). */
-export async function analyserLot(deps: DepsLot, s: SaisieLot): Promise<RapportLot> {
+/** Vérifie (8 à la fois) chaque URL unique du lot. Appelé HORS du verrou global : un site lent ne bloque pas le Studio. */
+export async function verifierLiensDuLot(deps: DepsLot, lignes: { epingle?: { url: string } | null }[]): Promise<Map<string, string | null>> {
+  const liens = new Map<string, string | null>();
+  const verifierLien = deps.verifierLien;
+  if (!verifierLien) return liens;
+  const urls = [...new Set(lignes.filter((l) => l.epingle).map((l) => l.epingle!.url))];
+  for (let i = 0; i < urls.length; i += 8) {
+    await Promise.all(urls.slice(i, i + 8).map(async (url) => {
+      try {
+        liens.set(url, await verifierLien(url));
+      } catch {
+        liens.set(url, "lien : vérification impossible");
+      }
+    }));
+  }
+  return liens;
+}
+
+/** ANALYSE à blanc (pure côté données : aucune écriture). `liensVerifies` : résultat déjà calculé hors verrou par `importerLot`. */
+export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: Map<string, string | null>): Promise<RapportLot> {
   const empreinte = sha(s.json).slice(0, 16);
   const domaine = await deps.domaineSite();
   const lu = lireLotEpingles(s.json, domaine);
   if (!lu.ok) return { ok: false, erreur: lu.erreur, empreinte, lignes: [], imagesAttendues: [], avertissements: [], lus: 0 };
+
+  const liens = liensVerifies ?? (await verifierLiensDuLot(deps, lu.lignes));
 
   const canaux = await deps.canaux();
   const tableaux = tableauxDuCompte(canaux, s.compte);
@@ -133,6 +156,8 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot): Promise<RapportL
     if (!ids?.length) ligne.raisons.push(`tableau « ${e.tableau} » inconnu ou non public pour ce compte`);
     else if (ids.length > 1) ligne.raisons.push(`tableau « ${e.tableau} » ambigu (plusieurs tableaux de ce nom)`);
     else ligne.tableauId = ids[0];
+    const raisonLien = liens.get(e.url);
+    if (raisonLien) ligne.raisons.push(raisonLien);
     const img = await deps.image(e.image);
     if (!img) {
       if (!ligne.raisons.length) { ligne.statut = "attente-image"; ligne.raisons.push(`image « ${e.image} » pas encore déposée`); attendues.push(e.image); continue; }
@@ -192,8 +217,11 @@ export interface ResultatImport {
 
 /** « Créer N épingles au calendrier » : relit tout, puis écrit en UN seul `appliquerLot` (tout ou rien). */
 export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<ResultatImport> {
+  // Réseau AVANT le verrou global (relecture Opus #1830) : le lot est relu sous verrou, seules les URL sont pré-vérifiées.
+  const pre = lireLotEpingles(s.json, await deps.domaineSite());
+  const liens = pre.ok ? await verifierLiensDuLot(deps, pre.lignes) : undefined;
   return deps.verrou(async () => {
-    const rapport = await analyserLot(deps, s);
+    const rapport = await analyserLot(deps, s, liens);
     const vide = { rapport, crees: 0, dejaLa: 0, refusees: 0, enAttente: 0, creneauIds: [] as string[] };
     if (!rapport.ok) return vide;
     const lot: LotEcritures = { supprimer: [], enregistrer: [] };
