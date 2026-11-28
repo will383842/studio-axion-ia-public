@@ -111,8 +111,8 @@ export function CarteTableauxParTheme({
         </div>
         {erreurs.length > 0 && (
           <div role="alert" className="text-brique space-y-1 text-sm">
-            {erreurs.map((e) => (
-              <p key={e}>{e}</p>
+            {erreurs.map((e, i) => (
+              <p key={`${i}-${e}`}>{e}</p>
             ))}
           </div>
         )}
