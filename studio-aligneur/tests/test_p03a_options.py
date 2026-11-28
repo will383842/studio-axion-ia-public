@@ -213,6 +213,116 @@ class PasseExecuteeImagesParSec(unittest.TestCase):
         self.assertEqual(lectures[0]["duree"], 1 / 30)
 
 
+# Sonde de 31 s (deux tranches : 30 s puis 1 s) et minuscule (4×2), pour que les images écrites tiennent en quelques
+# octets : la boucle image par image est réellement parcourue, à 30 i/s.
+SONDE_31_S = {
+    "largeur": 4, "hauteur": 2, "duree": 31.0, "hdr": False, "rotation": 0,
+    "transfert": "", "primaires": "", "matrice": "", "plage": "", "conversion": "", "son": True,
+}
+
+
+class _PasseDouble:
+    """Double de `image.Passe` : note chaque `t` traité et rend l'image reçue (déjà en [0, 1])."""
+
+    def __init__(self):
+        self.precedente = None
+        self.appels_t: list[float] = []
+
+    def traiter(self, img, t, bouche):
+        self.appels_t.append(t)
+        return img
+
+
+def _executer_passe_a_30_avec_images():
+    """`executer_passe` à 30 i/s, images comprises : rend (passes, encodeurs, lectures).
+
+    Le double de `lire_images` rend `round(fenêtre × 30)` images par appel (mesures comprises), comme FFmpeg ; le double
+    de `Passe` note les `t` traités ; chaque faux encodeur compte ses écritures (`enc.stdin.write`).
+    """
+    import numpy as np
+
+    passes, encodeurs, lectures, commandes = [], [], [], []
+
+    def lire_images(source, filtre, largeur, hauteur, debut=0.0, duree=None, profondeur16=False):
+        lectures.append({"filtre": filtre, "debut": debut, "duree": duree, "profondeur16": profondeur16})
+        nombre = max(0, int(round((duree or 0.0) * 30)))
+
+        def images():
+            blob = np.zeros(largeur * hauteur * 3, dtype=np.uint16).tobytes()
+            for _ in range(nombre):
+                yield blob
+
+        return images()
+
+    def faux_passe(*_args, **_kwargs):
+        passe = _PasseDouble()
+        passes.append(passe)
+        return passe
+
+    def faux_encodeur(chemin, largeur, hauteur, filtre, images_par_sec=media.IMAGES_PAR_SEC):
+        with open(chemin, "wb"):
+            pass
+        faux = mock.Mock()
+        faux.returncode = 0
+        faux.wait.return_value = 0
+        encodeurs.append(faux)
+        return faux
+
+    with tempfile.TemporaryDirectory(prefix="p03a-tranches-") as dossier:
+        demande = {
+            "source": os.path.join(dossier, "prise.mov"),
+            "depots": {"image": os.path.join(dossier, "sortie", "image-10bits.mp4")},
+            "parametres": {
+                "etape": "passe", "imagesParSec": 30,
+                "bande": {"x": 0, "largeur": 4},
+                "cles": {"image": "facecam/v/ver/image-10bits.mp4"},
+            },
+        }
+        with mock.patch.object(image, "sonder", return_value=SONDE_31_S), \
+                mock.patch.object(image, "lire_images", side_effect=lire_images), \
+                mock.patch.object(image, "Passe", side_effect=faux_passe), \
+                mock.patch.object(image, "mesurer_image", return_value=None), \
+                mock.patch.object(image, "encodeur", side_effect=faux_encodeur), \
+                mock.patch.object(image, "executer", side_effect=_faux_executer(commandes)), \
+                mock.patch.object(image, "deposer_fichier", return_value=None), \
+                mock.patch.object(image, "nettoyer_dossier", return_value=None):
+            image.executer_passe(demande, dossier, lambda _p: None)
+    return passes, encodeurs, lectures
+
+
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class PasseEcritLesTranchesALaCadence(unittest.TestCase):
+    """La boucle image par image écrit chaque tranche à 30 i/s, sans les images de preroll de la 2e tranche."""
+
+    def test_30_ecrit_chaque_tranche_a_30_sans_les_images_de_preroll(self):
+        passes, encodeurs, lectures = _executer_passe_a_30_avec_images()
+        # 31 s → deux tranches (0 s/30 s et 30 s/1 s) : une `Passe` et un encodeur par tranche.
+        self.assertEqual(len(passes), 2)
+        self.assertEqual(len(encodeurs), 2)
+        tranches_lues = [lecture for lecture in lectures if lecture["duree"] is not None and lecture["duree"] > 0.5]
+        self.assertEqual(len(tranches_lues), 2)
+        # La lecture de chaque tranche est bien réglée sur 30 i/s (et non sur le 25 d'origine).
+        for lecture in tranches_lues:
+            self.assertTrue(lecture["filtre"].startswith("fps=30:start_time=0,"), lecture["filtre"])
+        # 2e tranche : lue depuis debut − 10/30 sur 1 s + 10/30, soit 10 images de preroll en tête.
+        self.assertAlmostEqual(tranches_lues[1]["debut"], 30.0 - 10 / 30, places=9)
+        self.assertAlmostEqual(tranches_lues[1]["duree"], 1.0 + 10 / 30, places=9)
+
+        seconde = passes[1]
+        # 40 images traitées (30 de la tranche + 10 de preroll)…
+        self.assertEqual(len(seconde.appels_t), 40)
+        # … mais exactement round(longueur × 30) = 30 ÉCRITES : `t >= debut` laisse dehors les 10 de preroll.
+        self.assertEqual(encodeurs[1].stdin.write.call_count, round(1.0 * 30))
+        self.assertTrue(all(t < 30.0 for t in seconde.appels_t[:10]), seconde.appels_t[:10])
+        self.assertAlmostEqual(seconde.appels_t[10], 30.0, places=9)
+        # Chaque image reçoit `t = debut − 10/30 + n/30`, à la cadence demandée.
+        for n, t in enumerate(seconde.appels_t):
+            self.assertAlmostEqual(t, 30.0 - 10 / 30 + n / 30, places=9)
+
+        # 1re tranche : debut = 0, donc aucun preroll et toutes les images (30 × 30) sont écrites.
+        self.assertEqual(encodeurs[0].stdin.write.call_count, round(30.0 * 30))
+
+
 def _executer_son_simule(parametres: dict):
     """`executer_son` sans FFmpeg : rend (résultat, commandes, appels à la mesure loudnorm)."""
     import numpy as np
