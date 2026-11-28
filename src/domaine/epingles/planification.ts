@@ -108,15 +108,20 @@ export function planifierEpingles(e: EntreePlanification): ResultatPlanification
   }
   const restantes = [...ordre];
   const planning: Placement[] = [];
+  // Table lien -> créneaux pris ({jour, tableau}) : construite UNE fois sur les occupés, complétée à chaque placement.
+  const prisParLien = new Map<string, { jour: string; tableau?: string }[]>();
+  const noterPris = (lien: string, jour: string, tableau?: string) => {
+    if (!lien) return;
+    const liste = prisParLien.get(lien);
+    if (liste) liste.push({ jour, tableau });
+    else prisParLien.set(lien, [{ jour, tableau }]);
+  };
+  for (const o of occupes) noterPris(lienDe(o), o.jour, o.tableau);
 
   /** La règle du lien est-elle respectée pour l'épingle `p` posée le `jour` donné (occupés + déjà placées) ? */
   const respecteLien = (p: EpinglePlanifiable, jour: string): boolean => {
-    const lien = lienDe(p);
-    if (!lien) return true;
-    const memes: { jour: string; tableau?: string }[] = [
-      ...occupes.filter((o) => lienDe(o) === lien).map((o) => ({ jour: o.jour, tableau: o.tableau })),
-      ...planning.filter((pl) => lienParCle.get(pl.cle) === lien).map((pl) => ({ jour: pl.jour, tableau: pl.tableau })),
-    ];
+    const memes = prisParLien.get(lienDe(p));
+    if (!memes) return true;
     const memeJour = memes.filter((m) => m.jour === jour);
     if (memeJour.length >= MEME_LIEN_PAR_JOUR_MAX) return false;
     if (memeJour.some((m) => !m.tableau || m.tableau === p.tableau)) return false;
@@ -143,6 +148,7 @@ export function planifierEpingles(e: EntreePlanification): ResultatPlanification
       const [p] = restantes.splice(i, 1);
       if (r.avertissement) avertissements.push(r.avertissement);
       planning.push({ cle: p.cle, tableau: p.tableau, jour, heure, instant: r.instant });
+      noterPris(lienDe(p), jour, p.tableau);
     }
   }
   if (restantes.length > 0) avertissements.push(`${restantes.length} épingle(s) sans créneau : le calendrier est trop chargé sur la période.`);

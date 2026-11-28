@@ -186,14 +186,17 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
 
   // Planning des lignes prêtes seulement.
   const cadence = await deps.heuresCadence();
+  const visuelParId = new Map(visuels.map((v) => [v.id, v]));
   const occupes: CreneauOccupe[] = [];
   for (const c of creneaux) {
     if (!c.heuresParReseau.pinterest || !c.compteCible.startsWith(`${s.compte}:pin:`) || c.statut === "echec") continue;
     const t = c.heuresParReseau.pinterest;
-    occupes.push({ jour: c.jourVise, heure: heureParis(t) });
+    const v = c.visuelId ? visuelParId.get(c.visuelId) : undefined;
+    const lien = v?.epingle?.lien;
+    occupes.push({ jour: c.jourVise, heure: heureParis(t), tableau: c.compteCible, ...(lien ? { lien: normaliserLienEpingle(lien) } : {}) });
   }
   const plan = planifierEpingles({
-    epingles: pretes.map(({ ligne }) => ({ cle: ligne.cle!, tableau: ligne.tableauId! })),
+    epingles: pretes.map(({ ligne, e }) => ({ cle: ligne.cle!, tableau: ligne.tableauId!, lien: normaliserLienEpingle(e.url) })),
     jourDepart: s.jourDepart,
     heures: s.heures?.length ? s.heures : cadence.heures,
     joursExclus: s.joursExclus,
