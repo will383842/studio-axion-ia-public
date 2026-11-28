@@ -48,6 +48,10 @@ export interface EntreeApercu extends EntreeFiche {
   lienSource?: string;
   /** Nom du compte visé (deux LinkedIn, deux Facebook) ; absent : aucune ligne. */
   canalNom?: string;
+  /** Pinterest : nom du tableau, lu dans les canaux Zernio enregistrés ; absent si inconnu. */
+  tableauPinterest?: string;
+  /** Pinterest : vrai si l'envoi Pinterest ET la publication éditoriale sont allumés ; absent ou faux sinon */
+  envoiAllume?: boolean;
   /** RAP · adresse de la publication chez le diffuseur, si elle est connue ; n'est montrée que si `adresseDiffuseurSure` l'accepte. */
   lienDiffuseur?: string;
   /** Essai borné : vrai sur la seule entrée couverte par l'essai (pastille « Essai »). */
@@ -159,7 +163,7 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
     dateDite,
     heure,
     campagne: entree.campagne?.trim() ? entree.campagne.trim() : null,
-    phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree),
+    phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree, { envoiAllume: entree.envoiAllume === true }),
     verrou,
     deplacable,
     phraseVerrou: verrou ? PHRASES_VERROU[verrou] : deplacable ? null : entree.chezDiffuseur ? PHRASE_DEPLACER_CHEZ_DIFFUSEUR : PHRASE_DEPUIS_LA_VIDEO,
@@ -196,6 +200,8 @@ export interface PublicationApercu {
   video?: { titre: string; vignette: string | null; video: string | null } | null;
   /** Nom du compte visé (lot R1b). */
   canalNom?: string;
+  /** Compte ou tableau visé ; Pinterest : "<compte>:pin:<idTableau>". */
+  canalId?: string;
   /** État de l'envoi par Buffer (« refuse », « absent », « a-verifier », « en-cours »…), s'il y en a un. */
   etatEnvoi?: string;
   /** RAP-3 · publication reprise du diffuseur (née chez lui, pas au Studio). */
@@ -204,6 +210,20 @@ export interface PublicationApercu {
   retireeLe?: string;
   /** RAP-3 · média vu chez le diffuseur ; l'adresse n'en sort jamais (le navigateur passe par le serveur). */
   mediaDiffuseur?: { type: string; nombre: number; miniature?: string };
+}
+
+/**
+ * Nom du tableau Pinterest visé par une publication, lu dans les canaux Zernio enregistrés (`<compte> · <tableau>`).
+ * Inconnu, identifiant sans « :pin: » (un compte, pas un tableau) ou nom vide après le compte : undefined — jamais l'identifiant brut.
+ */
+export function nomTableauPinterest(canalId: string | undefined, canaux: readonly { id: string; nom: string; service: string }[] | undefined): string | undefined {
+  if (typeof canalId !== "string" || !canalId || !canalId.includes(":pin:")) return undefined;
+  if (!Array.isArray(canaux)) return undefined;
+  const c = canaux.find((x) => x?.service === "pinterest" && x?.id === canalId);
+  if (!c) return undefined;
+  if (typeof c.nom !== "string") return undefined;
+  const n = c.nom.split(" · ").slice(1).join(" · ").trim();
+  return n || undefined;
 }
 
 /** Une rapatriée : même définition que `estRapatriee` (domaine), sur la forme des données de la page. */
