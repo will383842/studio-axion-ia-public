@@ -113,7 +113,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 
   // Épingle Pinterest : l'aperçu dédié (image 2:3, texte alternatif, tableau, lien vérifié comme à l'envoi) remplace le visuel générique.
   const ep = entree.reseau === "pinterest" ? entree.epingle : undefined;
-  const tableau = (entree.canalNom ?? "").split(" · ").slice(1).join(" · ").trim() || entree.canalNom || "—";
+  const tableau = entree.tableauPinterest?.trim() || (entree.canalNom ?? "").split(" · ").slice(1).join(" · ").trim() || entree.canalNom || "—";
   const visuel = ep ? (
     <div className="my-2">
       <ApercuEpingle imageUrl={ep.imageUrl} titre={ep.titre} description={entree.texte ?? ""} texteAlternatif={ep.texteAlternatif} lien={ep.lien} tableau={tableau} contenuIA={ep.contenuIA} domaine={ep.domaine} />

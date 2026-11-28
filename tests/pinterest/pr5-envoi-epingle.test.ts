@@ -213,7 +213,7 @@ describe("Pinterest PR 5 · porte Pinterest propre à l'envoi (porte générale 
     const deps = () => construireDepsEnvoiCalendrier({ service: () => faux(), lireUrl, porte: async () => true, client: creerFauxClientZernio().client });
     for (const i of [1, 2]) {
       await visuelEpingle(`vis_${i}`, { epingle: epingle({ cle: `ep-${i}` }) });
-      await creneau(`cr-${i}`, `vis_${i}`, "pinterest", new Date(Date.now() + (2 + i) * 24 * 3600_000).toISOString());
+      await creneau(`cr-${i}`, `vis_${i}`, "pinterest", new Date(Date.now() + (24 + i * 16) * 3600_000).toISOString());
     }
     await poserEssai("cr-1");
     expect((await deps().creneaux()).filter((l) => l.reseau === "pinterest").map((l) => l.id)).toEqual(["cr-1"]);
@@ -224,7 +224,7 @@ describe("Pinterest PR 5 · porte Pinterest propre à l'envoi (porte générale 
 
 describe("Pinterest PR 5 · tour du calendrier : fermé à Pinterest", () => {
   const deps = () => construireDepsEnvoiCalendrier({ service: () => faux(), lireUrl, porte: async () => true, client: creerFauxClientZernio().client });
-  const heure = (i: number) => new Date(Date.now() + (2 + i) * 24 * 3600_000).toISOString();
+  const heure = (i: number) => new Date(Date.now() + (24 + i * 16) * 3600_000).toISOString();
   async function sept(): Promise<void> {
     for (let i = 0; i < 7; i++) {
       await visuelEpingle(`vis_${i}`, { epingle: epingle({ cle: `ep-${i}` }) });
