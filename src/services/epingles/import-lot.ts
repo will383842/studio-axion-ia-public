@@ -14,6 +14,7 @@ import type { Publication } from "@/domaine/types";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import { transitionPermise } from "@/domaine/visuels/statuts";
 import type { CanalPublication } from "@/fournisseurs/types";
+import type { VerifierLien } from "@/services/epingles/verifier-lien";
 import { programmerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
 import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
 
@@ -56,6 +57,8 @@ export interface DepsLot {
   canaux(): Promise<CanalPublication[]>;
   heuresCadence(): Promise<{ heures: string[]; ecartMinMinutes: number }>;
   image(nom: string): Promise<ImageDeposee | null>;
+  /** Absent : pas de contrôle du lien (anciens tests). La vraie application le fournit toujours. */
+  verifierLien?: VerifierLien;
   /** Écriture groupée : tout ou rien. */
   appliquerLot(lot: LotEcritures): Promise<void>;
   verrou<T>(f: () => Promise<T>): Promise<T>;
@@ -104,6 +107,21 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot): Promise<RapportL
   const lu = lireLotEpingles(s.json, domaine);
   if (!lu.ok) return { ok: false, erreur: lu.erreur, empreinte, lignes: [], imagesAttendues: [], avertissements: [], lus: 0 };
 
+  const verifierLien = deps.verifierLien;
+  const liens = new Map<string, string | null>();
+  async function verifierLiensUniques(urls: string[]): Promise<void> {
+    for (let i = 0; i < urls.length; i += 8) {
+      await Promise.all(urls.slice(i, i + 8).map(async (url) => {
+        try {
+          liens.set(url, await verifierLien!(url));
+        } catch {
+          liens.set(url, "lien : vérification impossible");
+        }
+      }));
+    }
+  }
+  if (verifierLien) await verifierLiensUniques([...new Set(lu.lignes.filter((l) => l.epingle).map((l) => l.epingle!.url))]);
+
   const canaux = await deps.canaux();
   const tableaux = tableauxDuCompte(canaux, s.compte);
   const visuels = await deps.depots.visuels.lister((v) => v.famille === "epingle" && !v.corbeilleLe);
@@ -133,6 +151,8 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot): Promise<RapportL
     if (!ids?.length) ligne.raisons.push(`tableau « ${e.tableau} » inconnu ou non public pour ce compte`);
     else if (ids.length > 1) ligne.raisons.push(`tableau « ${e.tableau} » ambigu (plusieurs tableaux de ce nom)`);
     else ligne.tableauId = ids[0];
+    const raisonLien = liens.get(e.url);
+    if (raisonLien) ligne.raisons.push(raisonLien);
     const img = await deps.image(e.image);
     if (!img) {
       if (!ligne.raisons.length) { ligne.statut = "attente-image"; ligne.raisons.push(`image « ${e.image} » pas encore déposée`); attendues.push(e.image); continue; }
