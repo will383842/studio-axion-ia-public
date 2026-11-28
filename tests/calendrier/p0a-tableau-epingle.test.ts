@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// Le panneau d'aperçu emploie des crochets (TiroirAccessible) : sans jsdom, on rend avec des crochets factices.
+vi.mock("react", async (o) => ({ ...(await o<typeof import("react")>()), ...(await import("../aides/crochets-factices")).crochets }));
 
 const zernio = vi.hoisted(() => ({ canauxZernioEnregistres: vi.fn() }));
 vi.mock("@/services/comptes-envoi-zernio", () => ({ canauxZernioEnregistres: zernio.canauxZernioEnregistres }));
@@ -14,6 +16,7 @@ vi.mock("@/services/comptes-envoi-zernio", () => ({ canauxZernioEnregistres: zer
 const { reinitialiserDepots } = await import("@/donnees/memoire");
 const { entreesAvecMedias } = await import("@/app/(studio)/calendrier/charger-medias");
 const { nomTableauPinterest } = await import("@/components/calendrier/apercu-reseau");
+const { ApercuPublication } = await import("@/components/calendrier/ApercuPublication");
 const { ApercuEpingle } = await import("@/components/visuels/ApercuEpingle");
 
 const pub = { id: "p1", reseau: "pinterest", statut: "programmee", via: "zernio", date: "2030-01-02T09:00:00.000Z", texte: "Une épingle", canalId: "acc1:pin:b1" };
@@ -75,6 +78,12 @@ describe("P0a · tableau de l'épingle dans l'entrée du calendrier", () => {
     expect(b.tableauPinterest).toBe("Idées pour PME");
     expect(zernio.canauxZernioEnregistres).toHaveBeenCalledTimes(1);
   });
+
+  it("canaux mal formés (null, nom non-chaîne) → pas de tableau, aucune exception", async () => {
+    zernio.canauxZernioEnregistres.mockResolvedValue(enregistres([null, { ...canal, nom: 42 }]));
+    const [e] = await entreesAvecMedias([pub]);
+    expect(e.tableauPinterest).toBeUndefined();
+  });
 });
 
 describe("nomTableauPinterest (fonction pure)", () => {
@@ -92,6 +101,11 @@ describe("nomTableauPinterest (fonction pure)", () => {
   it("nom sans « · » ou vide après le compte → undefined", () => {
     expect(nomTableauPinterest("acc1:pin:b1", [{ ...canal, nom: "axion_ia" }])).toBeUndefined();
     expect(nomTableauPinterest("acc1:pin:b1", [{ ...canal, nom: "axion_ia ·  " }])).toBeUndefined();
+  });
+
+  it("canaux contenant null ou un nom non-chaîne → undefined, sans lever", () => {
+    expect(nomTableauPinterest("acc1:pin:b1", [null, { ...canal, nom: 42 }] as never)).toBeUndefined();
+    expect(nomTableauPinterest("acc1:pin:b1", [null] as never)).toBeUndefined();
   });
 });
 
@@ -116,5 +130,45 @@ describe("ApercuEpingle · nom du tableau", () => {
     const h = renderToStaticMarkup(createElement(ApercuEpingle, { ...base, tableau: "—" }));
     expect(h).toContain("Tableau :");
     expect(h).toContain("—");
+  });
+
+  it("la ligne « Tableau » porte la classe [overflow-wrap:anywhere]", () => {
+    const h = renderToStaticMarkup(createElement(ApercuEpingle, { ...base, tableau: "Idées pour PME" }));
+    expect(h).toContain("[overflow-wrap:anywhere]");
+  });
+});
+
+describe("ApercuPublication · nom du tableau de l'épingle", () => {
+  const entreePinterest = {
+    cle: "publication:p1|pinterest",
+    jour: "2029-12-30",
+    reseau: "pinterest",
+    type: "image",
+    etat: "programme",
+    heure: "10:00",
+    texte: "Une épingle",
+    epingle: {
+      imageUrl: "https://exemple.fr/img/epingle.png",
+      titre: "Cinq idées pour un jardin sobre",
+      texteAlternatif: "Un balcon fleuri.",
+      lien: "https://exemple.fr/blog",
+      contenuIA: false,
+      domaine: "exemple.fr",
+    },
+    tableauPinterest: "Idées pour PME",
+  };
+
+  it("une épingle avec tableauPinterest (sans canalNom) → « Tableau : Idées pour PME »", () => {
+    const h = renderToStaticMarkup(
+      createElement(ApercuPublication, {
+        entree: entreePinterest as never,
+        aujourdhui: "2029-12-29",
+        onPrecedente: () => {},
+        onSuivante: () => {},
+        onFermer: () => {},
+        onChangerDate: () => {},
+      }),
+    );
+    expect(h).toContain("Tableau : Idées pour PME");
   });
 });
