@@ -13,6 +13,7 @@ import {
 const MAINTENANT = Date.parse("2026-12-01T08:00:00Z");
 const A = "cpt:pin:a";
 const B = "cpt:pin:b";
+const C = "cpt:pin:c";
 const HEURES = ["08:30", "10:30", "12:30", "14:30", "16:30"];
 
 function jourPlus(jour: string, n: number): string {
@@ -241,5 +242,43 @@ describe("I1a · insertion d'une épingle au milieu du calendrier", () => {
       ok: true,
       deplacements: [{ id: "cible", ancienJour: "2026-12-20", nouveauJour: "2026-12-01" }],
     });
+  });
+
+  it("l) 5 mobiles déjà le jour J + la cible : le dernier mobile (16:00) est poussé, le jour finit à 5", () => {
+    const heures = ["06:00", "08:00", "12:00", "14:00", "16:00"];
+    const mobiles = heures.map((heure, i) =>
+      epingle(`mobile-${heure}`, "2026-12-10", heure, { tableau: i % 2 ? B : A, lien: `https://exemple.fr/m${i}` }),
+    );
+    const cible = epingle("cible", "2026-12-20", "10:00", { lien: "https://exemple.fr/p1" });
+    const creneaux = [...mobiles, cible];
+    const r = planifierInsertion({ cibleId: "cible", jour: "2026-12-10", creneaux, maintenant: MAINTENANT });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.deplacements).toEqual([
+      { id: "cible", ancienJour: "2026-12-20", nouveauJour: "2026-12-10" },
+      { id: "mobile-16:00", ancienJour: "2026-12-10", nouveauJour: "2026-12-11" },
+    ]);
+    const final = appliquer(creneaux, r);
+    expect(final.filter((c) => c.jour === "2026-12-10")).toHaveLength(5);
+    controler(final);
+  });
+
+  it("m) 2 mobiles du même lien déjà le jour J + la cible : le dernier est poussé (2 par lien et par jour)", () => {
+    const lien = "https://exemple.fr/meme";
+    const creneaux = [
+      epingle("mobileMatin", "2026-12-10", "08:00", { tableau: B, lien }),
+      epingle("mobileAprem", "2026-12-10", "14:00", { tableau: C, lien }),
+      epingle("cible", "2026-12-20", "10:00", { tableau: A, lien }),
+    ];
+    const r = planifierInsertion({ cibleId: "cible", jour: "2026-12-10", creneaux, maintenant: MAINTENANT });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.deplacements).toEqual([
+      { id: "cible", ancienJour: "2026-12-20", nouveauJour: "2026-12-10" },
+      { id: "mobileAprem", ancienJour: "2026-12-10", nouveauJour: "2026-12-13" },
+    ]);
+    const final = appliquer(creneaux, r);
+    expect(final.filter((c) => c.jour === "2026-12-10")).toHaveLength(2);
+    controler(final);
   });
 });

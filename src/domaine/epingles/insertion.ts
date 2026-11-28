@@ -1,5 +1,5 @@
 /**
- * INSERTION D'UNE ÉPINGLE AU MILIEU (I1a, PUR) : la cible va au jour J (heure gardée) ; les épingles mobiles qui gênent sont poussées de jour en jour, heure gardée, avec les règles du planificateur (planifierEpingles). Les épingles non mobiles ne bougent jamais. Rien de déjà programmé ne bouge sans nécessité : un mobile n'est poussé que si son créneau actuel entre en conflit avec la cible ou avec un créneau déjà déplacé. Rien n'est écrit ici.
+ * INSERTION D'UNE ÉPINGLE AU MILIEU (I1a, PUR) : la cible va au jour J (heure gardée) ; les épingles mobiles qui gênent sont poussées de jour en jour, heure gardée, avec les règles du planificateur (planifierEpingles). Les épingles non mobiles ne bougent jamais. Rien de déjà programmé ne bouge sans nécessité : un mobile n'est poussé que si son créneau actuel entre en conflit avec la cible ou avec un créneau déjà déplacé, ou si les plafonds du jour (5 au total, 2 par lien) seraient dépassés — les mobiles conservés en place et les créneaux fixes comptent alors aussi. Rien n'est écrit ici.
  */
 import {
   ECART_MIN_EPINGLES_MINUTES,
@@ -79,18 +79,26 @@ function espacementLienRetenu(valeur?: number): number {
  * Le créneau actuel de `c` entre-t-il en conflit avec `references` (la cible et les créneaux déjà déplacés) ?
  * Mêmes règles que `planifierEpingles`, SANS la marge de 3 h liée à « maintenant » (elle ne s'applique qu'aux
  * créneaux effectivement déplacés) : un mobile déjà programmé n'est poussé que s'il gêne réellement l'insertion.
+ * Les deux plafonds du jour (5 épingles, 2 par lien) comptent en revanche TOUT ce qui reste ce jour-là :
+ * `occupes` (créneaux fixes, cible, mobiles conservés en place et créneaux déjà déplacés), pas seulement `references`.
  */
-function enConflit(c: CreneauEpingle, references: readonly CreneauOccupe[], espacementLienJours?: number): boolean {
+function enConflit(
+  c: CreneauEpingle,
+  references: readonly CreneauOccupe[],
+  occupes: readonly CreneauOccupe[],
+  espacementLienJours?: number,
+): boolean {
   const t = Date.parse(resoudreHeureParis(c.jour, c.heure).instant);
   const memesJour = references.filter((r) => r.jour === c.jour);
-  if (memesJour.length >= EPINGLES_PAR_JOUR_MAX) return true;
+  if (occupes.filter((r) => r.jour === c.jour).length >= EPINGLES_PAR_JOUR_MAX) return true;
   if (memesJour.some((r) => r.heure === c.heure)) return true;
   if (references.some((r) => Math.abs(t - Date.parse(resoudreHeureParis(r.jour, r.heure).instant)) < ECART_MIN_EPINGLES_MINUTES * MS_MINUTE)) return true;
   const lien = (c.lien ?? "").trim();
   if (!lien) return false;
   const memes = references.filter((r) => (r.lien ?? "").trim() === lien);
   const memesJourLien = memes.filter((r) => r.jour === c.jour);
-  if (memesJourLien.length >= MEME_LIEN_PAR_JOUR_MAX) return true;
+  // Deux plafonds : on compte tout ce qui occupe déjà ce jour-là, y compris les mobiles conservés et les fixes.
+  if (occupes.filter((r) => r.jour === c.jour && (r.lien ?? "").trim() === lien).length >= MEME_LIEN_PAR_JOUR_MAX) return true;
   if (memesJourLien.some((r) => !r.tableau || r.tableau === c.tableau)) return true;
   const espacement = espacementLienRetenu(espacementLienJours);
   return !memes.every((r) => r.jour === c.jour || ecartEnJours(r.jour, c.jour) >= espacement);
@@ -140,11 +148,13 @@ export function planifierInsertion(e: EntreeInsertion): ResultatInsertion {
   const occupes: CreneauOccupe[] = [...fixes, { jour: e.jour, heure: cible.heure, tableau: cible.tableau, lien: cible.lien }];
 
   // 4. Pousser seulement les mobiles réellement gênants, d'aussi peu de jours que nécessaire, heure gardée.
-  //    Rien de déjà programmé ne bouge sans nécessité : un mobile ne bouge que si son créneau actuel entre
-  //    en conflit avec la cible ou avec un créneau déjà déplacé (mêmes règles que planifierEpingles).
+  //    Mobiles traités dans l'ordre chronologique : rien de déjà programmé ne bouge sans nécessité. Un mobile ne
+  //    bouge que si son créneau actuel gêne la cible ou un créneau déjà déplacé (mêmes règles que
+  //    planifierEpingles), ou si les plafonds du jour (5 au total, 2 par lien) seraient dépassés : dans ce cas
+  //    c'est le dernier mobile du jour qui est poussé, jamais la cible ni un créneau fixe.
   const references: CreneauOccupe[] = [{ jour: e.jour, heure: cible.heure, tableau: cible.tableau, lien: cible.lien }];
   for (const c of aPousser) {
-    if (!enConflit(c, references, e.espacementLienJours)) {
+    if (!enConflit(c, references, occupes, e.espacementLienJours)) {
       // Aucun conflit : il reste exactement où il est, et son créneau devient une contrainte pour les suivants.
       occupes.push(versOccupe(c));
       continue;
