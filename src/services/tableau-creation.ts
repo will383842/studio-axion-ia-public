@@ -1392,8 +1392,13 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
   // prononciations substituées (même liste et même portée que la commande, `prononciationsActives`) ; sinon liste
   // vide, EXACTEMENT comme avant.
   const prononciationsTableau = (await lireParametre<unknown>(PARAM_PRONONCIATIONS_TABLEAU, false).catch(() => false)) === true;
+  // La distribution que la commande du moteur utilisera : la réécriture (`distributionDuTableau`) est faite AVANT le
+  // prix, et cette MÊME valeur sert au prix ET à la commande. Avant, le prix lisait `video.distribution[0]` avant
+  // réécriture : une prononciation à portée pouvait manquer au prix (21 centimes annoncés, 26 réclamés).
+  const aJour = (await depots().videos.obtenir(video.id))!;
+  const distribution = aJour.distribution.some((x) => x.personnageId) ? aJour.distribution : await distributionDuTableau();
   // 14/10 : contrôle de ressemblance de la voix : le prix confirmé couvre toutes les lectures possibles (3 au plus).
-  const montant = sansVoix ? COUT_VOIX_SANS_VOIX_CENTIMES : dejaPayee?.etat === "reutilisee" ? 0 : estimerFabrication(r.fiche, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciationsTableau ? prononciationsActives(await depots().prononciations.lister(), { voixId: video.distribution[0]?.voixId, personnageId: video.distribution[0]?.personnageId }) : [], { lecturesVoixMax: await lecturesVoixMaxDuReglage() }).centimes;
+  const montant = sansVoix ? COUT_VOIX_SANS_VOIX_CENTIMES : dejaPayee?.etat === "reutilisee" ? 0 : estimerFabrication(r.fiche, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciationsTableau ? prononciationsActives(await depots().prononciations.lister(), { voixId: distribution[0]?.voixId, personnageId: distribution[0]?.personnageId }) : [], { lecturesVoixMax: await lecturesVoixMaxDuReglage() }).centimes;
   const accord = accordPropre(accordBrut);
   if (montant > 0 && (typeof accord !== "number" || accord < montant)) {
     return { statut: "accord-requis", centimes: montant, phrase: dejaPayee?.etat === "relue" ? `Le texte dit a changé : la voix sera relue, ce qui est payant. Confirmez pour lancer.` : `La voix est payante. Confirmez pour lancer.` };
@@ -1409,8 +1414,7 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
   const blocs: BlocScript[] = r.fiche.scenes.map((s, i) => ({ id: `${video.id}-b${i + 1}`, blocRecette: i === 0 ? "accroche" : "geste", segments: [{ id: `${video.id}-s${i + 1}`, texte: s.texteDit }] }));
   const { enregistrerScriptDuBrouillon } = await import("./videos");
   await enregistrerScriptDuBrouillon(video.id, blocs);
-  const aJour = (await depots().videos.obtenir(video.id))!;
-  const distribution = aJour.distribution.some((x) => x.personnageId) ? aJour.distribution : await distributionDuTableau();
+  // `aJour` et `distribution` ont été lus AVANT le prix : c'est la distribution réécrite que la commande écrira plus bas.
   // Réseaux cochés → formats de sortie ; le mot à commenter de la fin ; la trace du script généré, s'il y en a un.
   const entreesTableau = {
     ficheScenesCle: cle,

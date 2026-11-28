@@ -240,4 +240,37 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
       expect((await prixAnnonce()).centimes, String(v)).toBe(prixSansBase);
     }
   });
+
+  it("le prix annoncé = le montant réclamé par le moteur quand une prononciation a une portée (distribution réécrite)", async () => {
+    const deps = { aujourdhui: AUJOURDHUI_EXEMPLES, deposerFiche: async () => undefined, lancer: async () => ({ travailId: "trav-pr" }) };
+    // La distribution du brouillon sera RÉÉCRITE : `distributionDuTableau` y met le personnage « moi ».
+    const moi = (await depots().personnages.lister((p) => p.nature === "moi"))[0]!;
+    const le = new Date().toISOString();
+    // « réponses » est dit deux fois par la fiche ; sa prononciation, RÉSERVÉE au personnage « moi » (portée), allonge
+    // le texte payé. Elle ne compte donc que si la portée lue est celle de la distribution RÉÉCRITE.
+    await depots().prononciations.enregistrer({ id: "pr-portee", mot: "réponses", prononciation: "ré-pon-seu, des réponses claires, nettes et précises", portee: { personnageId: moi.id }, source: "manuel", creeLe: le, modifieLe: le } as never);
+    await commun.ecrireParametre(PARAM_PRONONCIATIONS_TABLEAU, true);
+
+    const videoId = await brouillonPret();
+    // Aucun personnage dans la distribution du brouillon : la fabrication la réécrit avant la commande. Le prix doit
+    // lire cette même portée (et non `video.distribution[0]` d'avant réécriture).
+    await depots().videos.modifier(videoId, { distribution: [{ role: "voix", source: "double" }] });
+    const ficheLue = lireBrouillonTableau(await depots().videos.obtenir(videoId))!.versions.at(-1)!.fiche as FicheTableau;
+    const prix = await fabriquerVideoTableau(videoId, undefined, deps, repereFiche(ficheLue));
+    if (prix.statut !== "accord-requis") throw new Error(`prix attendu : ${JSON.stringify(prix)}`);
+
+    // Lancement avec le montant annoncé : la distribution réécrite est écrite dans la vidéo, donc dans la commande.
+    expect(await fabriquerVideoTableau(videoId, prix.centimes, deps, repereFiche(ficheLue))).toMatchObject({ statut: "lancee" });
+    const distribution = (await depots().videos.obtenir(videoId))!.distribution;
+    expect(distribution[0]?.personnageId).toBe(moi.id);
+
+    // Le moteur réserve avec la distribution réécrite (celle que sa commande porte) : même montant que le prix annoncé.
+    const lectures = await lecturesVoixMaxDuReglage();
+    const liste = await depots().prononciations.lister();
+    const reserveMoteur = estimerFabrication(ficheLue, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciationsActives(liste, { voixId: distribution[0]?.voixId, personnageId: distribution[0]?.personnageId }), { lecturesVoixMax: lectures }).centimes;
+    expect(prix.centimes).toBe(reserveMoteur);
+    // Sans la portée (contexte d'avant réécriture), le prix serait plus BAS : c'est le bug corrigé (21 vs 26).
+    const sansPortee = estimerFabrication(ficheLue, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciationsActives(liste, {}), { lecturesVoixMax: lectures }).centimes;
+    expect(reserveMoteur).toBeGreaterThan(sansPortee);
+  });
 });
