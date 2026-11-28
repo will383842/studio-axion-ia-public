@@ -188,18 +188,58 @@ describe("I1a · insertion d'une épingle au milieu du calendrier", () => {
     expect(r.raison).toBe(`Trop d'épingles à pousser (${INSERTION_DEPLACEMENTS_MAX + 10}) : choisissez un jour plus lointain.`);
   });
 
-  it("h) fonction pure et déterministe : deux appels identiques rendent la même sortie", () => {
-    const entree = {
-      cibleId: "cible",
-      jour: "2026-12-10",
-      creneaux: [...jourPlein("2026-12-10", "j10-"), ...jourPlein("2026-12-11", "j11-"), cibleMobile("2026-12-20")],
-      maintenant: MAINTENANT,
+  it("h) fonction pure et déterministe : deux ordres d'entrée différents rendent le même résultat exact", () => {
+    const creneaux = [
+      ...jourPlein("2026-12-10", "j10-"),
+      ...jourPlein("2026-12-11", "j11-"),
+      epingle("ancien1", "2026-12-15", "08:30", { lien: "https://exemple.fr/a1" }),
+      epingle("ancien2", "2026-12-15", "09:30", { lien: "https://exemple.fr/a2" }),
+      cibleMobile("2026-12-20"),
+    ];
+    const entree = { cibleId: "cible", jour: "2026-12-10", creneaux, maintenant: MAINTENANT };
+    const attendu: ResultatInsertion = {
+      ok: true,
+      deplacements: [
+        { id: "cible", ancienJour: "2026-12-20", nouveauJour: "2026-12-10" },
+        { id: "j10-1", ancienJour: "2026-12-10", nouveauJour: "2026-12-11" },
+        { id: "j11-1", ancienJour: "2026-12-11", nouveauJour: "2026-12-12" },
+      ],
     };
-    expect(planifierInsertion(entree)).toEqual(planifierInsertion(entree));
+    const direct = planifierInsertion(entree);
+    const inverse = planifierInsertion({ ...entree, creneaux: [...creneaux].reverse() });
+    expect(direct).toEqual(attendu);
+    expect(inverse).toEqual(attendu);
+    expect(direct).toEqual(inverse);
   });
 
   it("i) cible déjà au jour J : aucun déplacement", () => {
     const creneaux = [cibleMobile("2026-12-10"), epingle("autre", "2026-12-11", "10:30", { lien: "https://exemple.fr/p2" })];
     expect(planifierInsertion({ cibleId: "cible", jour: "2026-12-10", creneaux, maintenant: MAINTENANT })).toEqual({ ok: true, deplacements: [] });
+  });
+
+  it("j) mobile déjà programmé en infraction (écart < 2 h), sans lien avec la cible : il ne bouge pas", () => {
+    const creneaux = [
+      epingle("ancien1", "2026-12-15", "08:30", { lien: "https://exemple.fr/a1" }),
+      epingle("ancien2", "2026-12-15", "09:30", { lien: "https://exemple.fr/a2" }),
+      cibleMobile("2026-12-20"),
+    ];
+    const r = planifierInsertion({ cibleId: "cible", jour: "2026-12-10", creneaux, maintenant: MAINTENANT });
+    expect(r).toEqual({
+      ok: true,
+      deplacements: [{ id: "cible", ancienJour: "2026-12-20", nouveauJour: "2026-12-10" }],
+    });
+  });
+
+  it("k) mobile à moins de 3 h de « maintenant » qui ne gêne pas : il reste en place", () => {
+    // MAINTENANT = 01/12/2026 09:00 Paris ; 09:30 Paris est à 30 min de « maintenant ».
+    const creneaux = [
+      epingle("proche", "2026-12-01", "09:30", { lien: "https://exemple.fr/proche" }),
+      epingle("cible", "2026-12-20", "12:30", { lien: "https://exemple.fr/p1" }),
+    ];
+    const r = planifierInsertion({ cibleId: "cible", jour: "2026-12-01", creneaux, maintenant: MAINTENANT });
+    expect(r).toEqual({
+      ok: true,
+      deplacements: [{ id: "cible", ancienJour: "2026-12-20", nouveauJour: "2026-12-01" }],
+    });
   });
 });
