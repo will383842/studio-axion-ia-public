@@ -41,6 +41,14 @@ export type LotLu = { ok: true; lignes: LigneLue[] } | { ok: false; erreur: stri
 
 const normaliser = (s: string): string => s.replace(/\s+/g, " ").trim();
 const sansMotInterdit = (s: string) => motsInterditsEnvoiZernio(s).length === 0;
+/** Décode un lien pour y chercher un prix : un lien mal encodé est rendu tel quel (le contrôle ne lève jamais). */
+const lienDecode = (u: string): string => {
+  try {
+    return decodeURIComponent(u);
+  } catch {
+    return u;
+  }
+};
 
 /** Schéma d'UNE ligne ; le domaine du site (réglage) sert à contrôler le lien. */
 export function schemaEpingle(domaineSite: string) {
@@ -49,7 +57,7 @@ export function schemaEpingle(domaineSite: string) {
       cle: z.string().trim().regex(/^[A-Za-z0-9_-]{1,80}$/, "clé : lettres, chiffres, - et _ (80 au plus)").optional(),
       titre: z.string().transform(normaliser).pipe(z.string().min(1, "titre vide").max(TITRE_EPINGLE_MAX, `titre : ${TITRE_EPINGLE_MAX} signes au plus`).refine(sansMotInterdit, "titre : mot interdit").refine((s) => !contientPrix(s), "titre : prix interdit")),
       description: z.string().trim().min(1, "description vide").max(DESCRIPTION_EPINGLE_MAX, `description : ${DESCRIPTION_EPINGLE_MAX} signes au plus`).refine(sansMotInterdit, "description : mot interdit").refine((s) => !contientPrix(s), "description : prix interdit"),
-      url: z.string().trim().max(2000, "lien trop long").refine((u) => lienDuSite(u, domaineSite), "lien : https vers le site, domaine exact, sans identifiants ni port").refine(sansMotInterdit, "lien : mot interdit"),
+      url: z.string().trim().max(2000, "lien trop long").refine((u) => lienDuSite(u, domaineSite), "lien : https vers le site, domaine exact, sans identifiants ni port").refine((u) => !contientPrix(lienDecode(u)), "lien : prix interdit").refine(sansMotInterdit, "lien : mot interdit"),
       tableau: z.string().trim().min(1, "tableau manquant"),
       texteAlternatif: z.string().transform(normaliser).pipe(z.string().min(1, "texte alternatif vide").max(ALT_MAX_PINTEREST, `texte alternatif : ${ALT_MAX_PINTEREST} signes au plus`).refine(sansMotInterdit, "texte alternatif : mot interdit").refine((s) => !contientPrix(s), "texte alternatif : prix interdit")),
       contenuIA: z.boolean({ message: "contenuIA : vrai ou faux, obligatoire" }),
