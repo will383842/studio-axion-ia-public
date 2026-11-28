@@ -93,7 +93,7 @@ describe("recette · calcul pur", () => {
     expect(() => argumentsRecette("/tmp/s", "/tmp/o.wav", params("atempo=1,highpass=f=70,acompressor=threshold=-20dB:ratio=3:attack=5:release=80:makeup=3,loudnorm=I=-14:TP=-1.5:LRA=7"))).not.toThrow();
     expect(() => argumentsRecette("/tmp/s", "/tmp/o.wav", params("loudnorm=I=-14:TP=-1.5:LRA=7"))).not.toThrow();
     // Rien d'autre que le format fermé `loudnorm=...` n'entre dans le graphe FFmpeg.
-    for (const injection of ["loudnorm=I=-14;rm", "loudnorm=I=-14,amovie=x", "loudnorm=$(x)"]) {
+    for (const injection of ["loudnorm=I=-14;rm", "loudnorm=I=-14,amovie=x", "loudnorm=$(x)", "amovie=/etc/passwd:atempo=1", "amovie=x:loudnorm=I=-14", "xloudnorm=I=-14"]) {
       expect(() => argumentsRecette("/tmp/s", "/tmp/o.wav", params(injection)), injection).toThrow(/non permis/);
     }
   });
