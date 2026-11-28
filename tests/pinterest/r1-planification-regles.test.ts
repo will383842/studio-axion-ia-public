@@ -29,6 +29,8 @@ const positions = (planning: Placement[]): Record<string, string> => Object.from
 const ecartJours = (a: string, b: string) => Math.round(Math.abs(Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 /* Scénario stressé pour les invariants : liens répétés, tableaux mêlés, heures resserrées, jour exclu, créneau occupé. */
+const ESPACEMENT_STRESS = 5; // espacement « même lien » réellement choisi pour ce scénario (borné à [3, 7] → 5)
+const OCCUPES_STRESS = [{ jour: jourPlus(J, 5), heure: "08:30", lien: LIEN, tableau: "A" }];
 const STRESS: EpinglePlanifiable[] = [
   { cle: "a", tableau: "A", lien: LIEN },
   { cle: "b", tableau: "B", lien: LIEN },
@@ -44,7 +46,8 @@ const stress = () =>
     ...BASE,
     heures: ["08:30", "09:30", "11:00", "12:30", "14:00", "17:30", "18:30", "20:00"],
     joursExclus: [jourPlus(J, 1)],
-    occupes: [{ jour: jourPlus(J, 5), heure: "08:30", lien: LIEN, tableau: "A" }],
+    occupes: OCCUPES_STRESS,
+    espacementLienJours: ESPACEMENT_STRESS,
     epingles: STRESS,
   }).planning;
 
@@ -147,6 +150,56 @@ describe("R1 · règles Pinterest dans le planificateur d'épingles", () => {
     expect(positions(planning)).toEqual({ p: "2099-01-13 08:30" });
   });
 
+  it("occupé sans tableau : prudence, compté comme le même tableau (jamais le même jour)", () => {
+    const planning = planifierEpingles({
+      ...BASE,
+      epingles: [{ cle: "p", tableau: "B", lien: LIEN }],
+      occupes: [{ jour: J, heure: "08:30", lien: LIEN }],
+    }).planning;
+    expect(positions(planning)).toEqual({ p: `${jourPlus(J, ESPACEMENT_MEME_LIEN_JOURS)} 08:30` });
+  });
+
+  it("occupé sans lien : aucune contrainte de lien (le créneau reste occupé)", () => {
+    const planning = planifierEpingles({
+      ...BASE,
+      epingles: [
+        { cle: "a", tableau: "A", lien: LIEN },
+        { cle: "b", tableau: "B", lien: LIEN },
+      ],
+      occupes: [{ jour: J, heure: "08:30" }],
+    }).planning;
+    expect(positions(planning)).toEqual({ a: "2099-01-05 12:30", b: "2099-01-05 17:30" });
+  });
+
+  it("4 créneaux occupés le jour J : plafond de 5 atteint après 1 seule épingle ce jour-là", () => {
+    const planning = planifierEpingles({
+      ...BASE,
+      epingles: [
+        { cle: "e0", tableau: "A" },
+        { cle: "e1", tableau: "A" },
+        { cle: "e2", tableau: "A" },
+      ],
+      occupes: [
+        { jour: J, heure: "00:30" },
+        { jour: J, heure: "05:00" },
+        { jour: J, heure: "10:00" },
+        { jour: J, heure: "20:00" },
+      ],
+    }).planning;
+    expect(positions(planning)).toEqual({ e0: "2099-01-05 12:30", e1: "2099-01-06 08:30", e2: "2099-01-06 12:30" });
+  });
+
+  it("lien entouré d'espaces : trim() en fait le même lien (espacement appliqué)", () => {
+    const planning = planifierEpingles({
+      ...BASE,
+      epingles: [
+        { cle: "a", tableau: "A", lien: `  ${LIEN}  ` },
+        { cle: "b", tableau: "A", lien: LIEN },
+      ],
+    }).planning;
+    expect(positions(planning)).toEqual({ a: "2099-01-05 08:30", b: "2099-01-08 08:30" });
+  });
+
   it("espacementLienJours borné : 7 → 7 jours, 1 → 3, 20 → 7", () => {
     const epingles = [
       { cle: "a", tableau: "A", lien: LIEN },
@@ -197,24 +250,29 @@ describe("R1 · règles Pinterest dans le planificateur d'épingles", () => {
     for (const n of Object.values(parJour)) expect(n).toBeLessThanOrEqual(EPINGLES_PAR_JOUR_MAX);
   });
 
-  it("pour tout couple même lien : même jour ⇒ tableaux différents et au plus 2, sinon >= espacement", () => {
+  it("pour tout couple même lien (occupés compris) : même jour ⇒ tableaux différents et au plus 2, sinon >= espacement choisi", () => {
     const planning = stress();
+    const entrees: { jour: string; tableau?: string; lien: string }[] = [];
+    for (const o of OCCUPES_STRESS) {
+      const lien = (o.lien ?? "").trim();
+      if (lien) entrees.push({ jour: o.jour, tableau: o.tableau, lien });
+    }
     const lienParCle = new Map<string, string>();
     for (const e of STRESS) {
       const lien = (e.lien ?? "").trim();
       if (lien) lienParCle.set(e.cle, lien);
     }
-    const parLien = new Map<string, Placement[]>();
     for (const p of planning) {
       const lien = lienParCle.get(p.cle);
-      if (!lien) continue;
-      parLien.set(lien, [...(parLien.get(lien) ?? []), p]);
+      if (lien) entrees.push({ jour: p.jour, tableau: p.tableau, lien });
     }
+    const parLien = new Map<string, { jour: string; tableau?: string }[]>();
+    for (const x of entrees) parLien.set(x.lien, [...(parLien.get(x.lien) ?? []), x]);
     for (const liste of parLien.values()) {
       for (const [i, a] of liste.entries()) {
         for (const b of liste.slice(i + 1)) {
           if (a.jour === b.jour) expect(a.tableau).not.toBe(b.tableau);
-          else expect(ecartJours(a.jour, b.jour)).toBeGreaterThanOrEqual(ESPACEMENT_MEME_LIEN_JOURS);
+          else expect(ecartJours(a.jour, b.jour)).toBeGreaterThanOrEqual(ESPACEMENT_STRESS);
         }
       }
       const parJour = liste.reduce<Record<string, number>>((acc, x) => ({ ...acc, [x.jour]: (acc[x.jour] ?? 0) + 1 }), {});
