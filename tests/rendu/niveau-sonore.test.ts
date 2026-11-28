@@ -8,7 +8,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CIBLE_LUFS, CRETE_DBTP, PLAGE_LRA, filtreLoudnormFinal, filtreLoudnormMesure, type MesureLoudnorm } from "../../studio-rendu/src/operations/niveau-sonore";
+import { CIBLE_LUFS, CRETE_DBTP, MARGES_PIC_AAC_DB, PLAGE_LRA, filtreLoudnormFinal, filtreLoudnormMesure, type MesureLoudnorm } from "../../studio-rendu/src/operations/niveau-sonore";
 import { filtreLoudnormFinal as filtreLoudnormFinalV4, filtreLoudnormMesure as filtreLoudnormMesureV4 } from "../../studio-rendu/src/operations/facecam-v4";
 
 const MESURE: MesureLoudnorm = {
@@ -103,6 +103,10 @@ describe("niveau sonore · constantes", () => {
     expect(CIBLE_LUFS).toBe(-14);
     expect(CRETE_DBTP).toBe(-1.5);
     expect(PLAGE_LRA).toBe(11);
+  });
+
+  it("marges AAC figées : 1, 2, 3, 4 et 5 dB, dans cet ordre", () => {
+    expect(MARGES_PIC_AAC_DB).toEqual([1, 2, 3, 4, 5]);
   });
 });
 
