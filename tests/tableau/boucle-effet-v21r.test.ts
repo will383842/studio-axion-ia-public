@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { decisionBoucleTableau, scenesBoucleDeTableau, styleBoucleTableau } from "@/moteurs/montage-tableau/boucle-effet";
-import { COULEURS_REFERENCE, COULEURS_REFERENCE_3 } from "../../../src/briques/tableau-scene/reference/charte";
+import { COULEURS_REFERENCE, COULEURS_REFERENCE_3 } from "@/briques/tableau-scene/reference/charte";
 
 /** Le rendu statique des pages : `useCurrentFrame` est piloté par le test, `AbsoluteFill` devient un simple div. */
 const rendu = vi.hoisted(() => ({ image: 0 }));
@@ -14,7 +14,7 @@ vi.mock("remotion", () => ({
 }));
 
 // Chemin calculé : tsc (projet racine, qui exclut studio-rendu) ne suit pas ces imports.
-const chemin = (f: string) => ["..", "..", "..", "studio-rendu", "compositions", "tableau", "reference", f].join("/");
+const chemin = (f: string) => ["..", "..", "studio-rendu", "compositions", "tableau", "reference", f].join("/");
 const { PageReference } = await import(/* @vite-ignore */ chemin("PageReference"));
 const { PageReference3 } = await import(/* @vite-ignore */ chemin("PageReference3"));
 
