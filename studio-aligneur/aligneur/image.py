@@ -647,7 +647,9 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
 
     mesures = mesures_passe([m for m in avant if m], apres, reference)
     nettoyer_dossier(dossier)
-    return {"fichierCle": cle(demande, "image"), "hdr": sonde["hdr"], "bande": bande, "reglages": reglages, "mesures": mesures}
+    # La cadence RÉELLEMENT employée est rendue avec le résultat : l'étape « cadrage » lit l'intermédiaire à cette cadence
+    # (sans cette clé, elle reste à 25 i/s, le comportement d'origine).
+    return {"fichierCle": cle(demande, "image"), "hdr": sonde["hdr"], "bande": bande, "imagesParSec": cadence, "reglages": reglages, "mesures": mesures}
 
 
 def mesures_passe(avant: list[dict], apres: list[dict], reference: dict | None) -> dict:
@@ -690,13 +692,18 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
     bande = parametre(demande, "bande") or {"x": 0}
     sortie = parametre(demande, "sortie") or {"largeur": 1080, "hauteur": 1920}
     W, H = int(sortie["largeur"]), int(sortie["hauteur"])
+    # Cadence de la piste lue : celle qu'a RÉELLEMENT employée la passe image (`parametres.imagesParSec`, rendue dans son
+    # résultat), 25 i/s quand la clé manque (comportement d'origine, à l'identique).
+    cadence = parametre(demande, "imagesParSec", IMAGES_PAR_SEC)
+    if isinstance(cadence, bool) or not isinstance(cadence, int) or not (IMAGES_PAR_SEC_MIN <= cadence <= IMAGES_PAR_SEC_MAX):
+        cadence = IMAGES_PAR_SEC
     # `preparer` : secours quand la passe image a échoué (une brique ratée n'empêche jamais la livraison) — on recadre
-    # directement la PRISE (lue par son adresse, sans la copier), avec la préparation (rotation, HDR → SDR, 25 i/s).
+    # directement la PRISE (lue par son adresse, sans la copier), avec la préparation (rotation, HDR → SDR, cadence).
     preparer = bool(parametre(demande, "preparer", False))
     if preparer:
         source = demande["source"]
         sonde = sonder(source)
-        prep = filtre_preparation(sonde) + ","
+        prep = filtre_preparation(sonde, images_par_sec=cadence) + ","
         bande = {"x": 0}
     else:
         source = telecharger(demande["source"], os.path.join(dossier, "image-10bits.mp4"))
@@ -712,29 +719,29 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
     cumul = 0
     for i, p in enumerate(plans):
         c = p["cadre"]
-        debut = int(round(float(p["priseDebutSec"]) * IMAGES_PAR_SEC))
+        debut = int(round(float(p["priseDebutSec"]) * cadence))
         # Bornes en images sur le temps du MONTAGE (aucune dérive cumulée avec le son monté).
-        fin_montage = int(round(float(p["finSec"]) * IMAGES_PAR_SEC))
+        fin_montage = int(round(float(p["finSec"]) * cadence))
         images = max(1, fin_montage - cumul)
         cumul += images
-        for j, (f0, f1, m) in enumerate(pieces_du_plan(debut, images, decor[0])):
+        for j, (f0, f1, m) in enumerate(pieces_du_plan(debut, images, decor[0], cadence)):
             chemin = os.path.join(dossier, f"plan-{i:03d}-{j:02d}.mp4")
             morceaux.append(chemin)
             if os.path.exists(chemin):
                 continue
             if m is None:
-                src, depart = source, f0 / IMAGES_PAR_SEC
+                src, depart = source, f0 / cadence
                 largeur, hauteur, x, y = cadre_dans_image(int(c["x"]) - int(bande.get("x", 0)), int(c["y"]), int(c["largeur"]), int(c["hauteur"]), *image_lue)
                 filtre_prep = prep
             else:
                 f = decor[1]
-                src, depart = m["chemin"], max(0.0, f0 / IMAGES_PAR_SEC - float(m["debutSec"]))
+                src, depart = m["chemin"], max(0.0, f0 / cadence - float(m["debutSec"]))
                 largeur, hauteur, x, y = int(c["largeur"]), int(c["hauteur"]), max(0, int(c["x"]) - int(f["x"])), max(0, int(c["y"]) - int(f.get("y", 0)))
                 filtre_prep = ""
             executer([
                 "ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", f"{depart:.3f}", *entree(src), "-frames:v", str(f1 - f0), "-an",
                 "-vf", f"{filtre_prep}crop={largeur}:{hauteur}:{x}:{y},scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p10le,{ETIQUETTES_BT709}",
-                "-c:v", "libx264", "-preset", "fast", "-crf", str(CRF_INTERMEDIAIRE), "-profile:v", "high10", "-g", str(IMAGES_PAR_SEC),
+                "-c:v", "libx264", "-preset", "fast", "-crf", str(CRF_INTERMEDIAIRE), "-profile:v", "high10", "-g", str(cadence),
                 "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", chemin + ".tmp.mp4",
             ])
             os.replace(chemin + ".tmp.mp4", chemin)
@@ -757,7 +764,7 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
     controles = controles_machine(final, plans, parametre(demande, "piste"), dossier, bool(son), prise if isinstance(prise, str) and prise else None, (W, H))
     progression(95)
     deposer_fichier(depot(demande, "montage"), final, "video/quicktime")
-    duree = cumul / IMAGES_PAR_SEC
+    duree = cumul / cadence
     sortie_vignette = {}
     if (demande.get("depots") or {}).get("vignette"):
         # Vignette : une image en pleine phrase (v4 n° 23 : image 0 = visage en pleine phrase), en JPEG.
@@ -798,17 +805,17 @@ def morceaux_decor(plan, dossier: str) -> tuple[list[dict], dict | None]:
     return sortie, plan["fenetre"]
 
 
-def pieces_du_plan(debut: int, images: int, decor: list[dict]) -> list[tuple[int, int, dict | None]]:
-    """Le plan [debut, debut + images[ (images de la prise) coupé aux bornes des morceaux du décor."""
+def pieces_du_plan(debut: int, images: int, decor: list[dict], images_par_sec: int = IMAGES_PAR_SEC) -> list[tuple[int, int, dict | None]]:
+    """Le plan [debut, debut + images[ (images de la prise) coupé aux bornes des morceaux du décor (cadence de la passe)."""
     bornes = {debut, debut + images}
     for m in decor:
-        for b in (int(round(m["debutSec"] * IMAGES_PAR_SEC)), int(round(m["finSec"] * IMAGES_PAR_SEC))):
+        for b in (int(round(m["debutSec"] * images_par_sec)), int(round(m["finSec"] * images_par_sec))):
             if debut < b < debut + images:
                 bornes.add(b)
     liste = sorted(bornes)
     pieces = []
     for f0, f1 in zip(liste, liste[1:]):
-        milieu = (f0 + f1) / 2 / IMAGES_PAR_SEC
+        milieu = (f0 + f1) / 2 / images_par_sec
         m = next((x for x in decor if x["debutSec"] <= milieu < x["finSec"]), None)
         pieces.append((f0, f1, m))
     return pieces

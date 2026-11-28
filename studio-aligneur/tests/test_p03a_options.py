@@ -5,13 +5,19 @@
 (c) `/son` : `parametres.normaliser=false` retire TOUT `loudnorm` (mesure et passe finale) ;
 (d) le champ absent garde la chaîne voix + loudnorm des deux passes.
 
-Aucun FFmpeg n'est lancé : on n'éprouve que les fonctions PURES de construction de commande.
+Les deux options sont éprouvées dans les FONCTIONS PURES de construction de commande ET DANS LES EXÉCUTANTS
+(`executer_passe`, `executer_son` / `chaine_pro`, `executer_cadrage`) : FFmpeg y est remplacé par un double qui
+enregistre la commande, aucun processus n'est lancé.
 """
+import importlib.util
 import os
+import tempfile
 import unittest
 from unittest import mock
 
 from aligneur import image, media, son
+
+AVEC_NUMPY = importlib.util.find_spec("numpy") is not None
 
 # Mesure factice au format rendu par `loudnorm …:print_format=json` (aucune passe FFmpeg).
 MESURE = {"input_i": "-23.1", "input_tp": "-3.2", "input_lra": "7.1", "input_thresh": "-33.5", "target_offset": "0.1"}
@@ -106,6 +112,248 @@ class NormaliserLeSon(unittest.TestCase):
                 son.faut_normaliser({"parametres": {"normaliser": valeur}})
             self.assertEqual(c.exception.code, "refuse", valeur)
             self.assertFalse(c.exception.reessayable, valeur)
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Câblage des deux options DANS les exécutants : FFmpeg remplacé par un double qui enregistre la commande.
+# --------------------------------------------------------------------------------------------------------------------
+
+SONDE_PASSE = {
+    "largeur": 1920, "hauteur": 1080, "duree": 1.0, "hdr": False, "rotation": 0,
+    "transfert": "", "primaires": "", "matrice": "", "plage": "", "conversion": "", "son": True,
+}
+
+
+def _faux_executer(commandes: list[list[str]]):
+    """Double de `media.executer` : enregistre la commande et crée le fichier de sortie (dernier argument)."""
+    def executer(cmd, entree=None, timeout=None):
+        commandes.append(list(cmd))
+        sortie = cmd[-1]
+        if isinstance(sortie, str) and not sortie.startswith(("pipe:", "-")):
+            os.makedirs(os.path.dirname(os.path.abspath(sortie)), exist_ok=True)
+            with open(sortie, "wb"):
+                pass
+        return mock.Mock(stdout=b"", returncode=0)
+
+    return executer
+
+
+def _lire_images_vide(lectures: list[dict]):
+    """Double de `media.lire_images` : note le filtre et la fenêtre demandés, ne rend aucune image."""
+    def lire_images(source, filtre, largeur, hauteur, debut=0.0, duree=None, profondeur16=False):
+        lectures.append({"filtre": filtre, "debut": debut, "duree": duree, "profondeur16": profondeur16})
+        return iter(())
+
+    return lire_images
+
+
+def _encodeur_simule(encodeurs: list[dict]):
+    """Double de `image.encodeur` : note la cadence reçue, crée le fichier temporaire, rend un faux processus."""
+    def encodeur(chemin, largeur, hauteur, filtre, images_par_sec=media.IMAGES_PAR_SEC):
+        encodeurs.append({
+            "chemin": chemin,
+            "cadence": images_par_sec,
+            "commande": image.commande_encodeur(chemin, largeur, hauteur, filtre, images_par_sec),
+        })
+        with open(chemin, "wb"):
+            pass
+        faux = mock.Mock()
+        faux.returncode = 0
+        faux.wait.return_value = 0
+        return faux
+
+    return encodeur
+
+
+def _executer_passe_simulee(parametres: dict):
+    """`executer_passe` sans FFmpeg : rend (résultat, encodeurs, lectures, commandes)."""
+    encodeurs, lectures, commandes = [], [], []
+    with tempfile.TemporaryDirectory(prefix="p03a-passe-") as dossier:
+        demande = {
+            "source": os.path.join(dossier, "prise.mov"),
+            "depots": {"image": os.path.join(dossier, "sortie", "image-10bits.mp4")},
+            "parametres": {"etape": "passe", "cles": {"image": "facecam/v/ver/image-10bits.mp4"}, **parametres},
+        }
+        with mock.patch.object(image, "sonder", return_value=SONDE_PASSE), \
+                mock.patch.object(image, "lire_images", side_effect=_lire_images_vide(lectures)), \
+                mock.patch.object(image, "encodeur", side_effect=_encodeur_simule(encodeurs)), \
+                mock.patch.object(image, "executer", side_effect=_faux_executer(commandes)), \
+                mock.patch.object(image, "deposer_fichier", return_value=None), \
+                mock.patch.object(image, "nettoyer_dossier", return_value=None):
+            resultat = image.executer_passe(demande, dossier, lambda _p: None)
+    return resultat, encodeurs, lectures, commandes
+
+
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class PasseExecuteeImagesParSec(unittest.TestCase):
+    """Le câblage de `imagesParSec` dans `executer_passe` (et non seulement dans les fonctions pures)."""
+
+    def test_absent_garde_la_passe_a_25(self):
+        resultat, encodeurs, lectures, _ = _executer_passe_simulee({})
+        # La cadence employée est rendue avec le résultat (lue par l'étape « cadrage »).
+        self.assertEqual(resultat["imagesParSec"], 25)
+        # L'encodeur reçoit 25 (et sa ligne de commande l'écrit).
+        self.assertEqual(encodeurs[0]["cadence"], 25)
+        cmd = encodeurs[0]["commande"]
+        self.assertEqual(cmd[cmd.index("-r") + 1], "25")
+        self.assertEqual(cmd[cmd.index("-g") + 1], "25")
+        # La préparation (lecture de la prise) est réglée sur 25 et la fenêtre d'une image vaut 1/25 s.
+        self.assertTrue(lectures[0]["filtre"].startswith("fps=25:start_time=0,"), lectures[0]["filtre"])
+        self.assertEqual(lectures[0]["duree"], 1 / 25)
+
+    def test_30_regle_la_passe_et_est_rendu_dans_le_resultat(self):
+        resultat, encodeurs, lectures, _ = _executer_passe_simulee({"imagesParSec": 30})
+        self.assertEqual(resultat["imagesParSec"], 30)
+        # La cadence est bien passée à `executer_passe` : encodeur ET lecture la suivent.
+        self.assertEqual(encodeurs[0]["cadence"], 30)
+        cmd = encodeurs[0]["commande"]
+        self.assertEqual(cmd[cmd.index("-r") + 1], "30")
+        self.assertEqual(cmd[cmd.index("-g") + 1], "30")
+        self.assertTrue(lectures[0]["filtre"].startswith("fps=30:start_time=0,"), lectures[0]["filtre"])
+        self.assertEqual(lectures[0]["duree"], 1 / 30)
+
+
+def _executer_son_simule(parametres: dict):
+    """`executer_son` sans FFmpeg : rend (résultat, commandes, appels à la mesure loudnorm)."""
+    import numpy as np
+
+    commandes, mesures = [], []
+
+    def mesurer_loudnorm(chemin, chaine, cible=son.CIBLE_LUFS):
+        mesures.append({"chemin": chemin, "chaine": chaine, "cible": cible})
+        return dict(MESURE)
+
+    with tempfile.TemporaryDirectory(prefix="p03a-son-") as dossier:
+        demande = {
+            "source": os.path.join(dossier, "prise.mov"),
+            "depots": {"son": os.path.join(dossier, "sortie", "son.flac")},
+            # Voix non débruitée : le double de `lire_son` suffit, aucun modèle n'est chargé.
+            "parametres": {"voix": {"nettoyer": False}, **parametres},
+        }
+        with mock.patch.object(son, "sonder", return_value={"son": True}), \
+                mock.patch.object(son, "lire_son", return_value=np.zeros(son.FREQUENCE, dtype=np.float32)), \
+                mock.patch.object(son, "mesurer_loudnorm", side_effect=mesurer_loudnorm), \
+                mock.patch.object(son, "mesurer_ebur128", return_value={"lufs": -14.0, "lra": 3.0, "crete": -1.6}), \
+                mock.patch.object(son, "executer", side_effect=_faux_executer(commandes)), \
+                mock.patch.object(son, "deposer_fichier", return_value=None), \
+                mock.patch.object(son, "nettoyer_dossier", return_value=None):
+            resultat = son.executer_son(demande, dossier, lambda _p: None)
+    return resultat, commandes, mesures
+
+
+def _filtre_de_la_passe_finale(commandes: list[list[str]]) -> str:
+    """Le filtre `-af` de la commande finale (FLAC), seule à porter `-c:a flac`."""
+    finales = [cmd for cmd in commandes if "flac" in cmd]
+    assert len(finales) == 1, commandes
+    return finales[0][finales[0].index("-af") + 1]
+
+
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class SonExecuteNormaliser(unittest.TestCase):
+    """Le câblage de `normaliser` dans `executer_son` : mesure loudnorm ET passe finale, ou aucune des deux."""
+
+    def test_absent_lance_la_mesure_et_la_passe_finale(self):
+        resultat, commandes, mesures = _executer_son_simule({})
+        self.assertEqual(resultat["debruitage"], "aucun")
+        # La passe de MESURE loudnorm est bien lancée, une fois, avec la chaîne voix.
+        self.assertEqual(len(mesures), 1)
+        self.assertEqual(mesures[0]["chaine"], son.CHAINE_VOIX)
+        # La passe FINALE porte loudnorm (mesure puis normalisation linéaire).
+        filtres = _filtre_de_la_passe_finale(commandes)
+        self.assertIn(son.CHAINE_VOIX, filtres)
+        self.assertIn("loudnorm", filtres)
+        self.assertIn("measured_I=-23.1", filtres)
+
+    def test_faux_ne_lance_aucune_passe_loudnorm(self):
+        resultat, commandes, mesures = _executer_son_simule({"normaliser": False})
+        self.assertEqual(resultat["debruitage"], "aucun")
+        # Aucune passe de MESURE (le piège : « mesure loudnorm toujours lancée »).
+        self.assertEqual(mesures, [])
+        # Aucune commande FFmpeg ne porte loudnorm, mesure ou passe finale.
+        self.assertFalse([argument for cmd in commandes for argument in cmd if "loudnorm" in argument], commandes)
+        # La chaîne voix et le rééchantillonnage restent, eux.
+        filtres = _filtre_de_la_passe_finale(commandes)
+        self.assertIn(son.CHAINE_VOIX, filtres)
+        self.assertIn("aresample=48000", filtres)
+
+
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class ChaineProNormaliser(unittest.TestCase):
+    """`chaine_pro` elle-même : la mesure loudnorm n'est demandée QUE si `normaliser` est vrai."""
+
+    def _chaine_pro(self, normaliser: bool):
+        commandes, mesures = [], []
+
+        def mesurer_loudnorm(chemin, chaine, cible=son.CIBLE_LUFS):
+            mesures.append(chemin)
+            return dict(MESURE)
+
+        with tempfile.TemporaryDirectory(prefix="p03a-chaine-") as dossier:
+            sortie = os.path.join(dossier, "son.flac")
+            with mock.patch.object(son, "mesurer_loudnorm", side_effect=mesurer_loudnorm), \
+                    mock.patch.object(son, "executer", side_effect=_faux_executer(commandes)), \
+                    mock.patch.object(son, "mesurer_ebur128", return_value={"lufs": -14.0, "lra": 3.0, "crete": -1.6}):
+                son.chaine_pro("in.wav", sortie, normaliser=normaliser)
+        return commandes, mesures
+
+    def test_vrai_mesure_puis_normalise(self):
+        commandes, mesures = self._chaine_pro(True)
+        self.assertEqual(mesures, ["in.wav"])
+        self.assertIn("loudnorm", _filtre_de_la_passe_finale(commandes))
+
+    def test_faux_ni_mesure_ni_normalisation(self):
+        commandes, mesures = self._chaine_pro(False)
+        self.assertEqual(mesures, [])
+        self.assertFalse([argument for cmd in commandes for argument in cmd if "loudnorm" in argument], commandes)
+
+
+# Le plan est calé pour que la cadence CHANGE la commande : à 25 i/s, la première image est la 12e (0,480 s), à
+# 30 i/s la 15e (0,500 s) ; le nombre d'images (30 à 30 i/s, 25 à 25 i/s) et le GOP suivent aussi.
+PLAN_CADRAGE = {"priseDebutSec": 0.5, "finSec": 1.0, "cadre": {"x": 0, "y": 0, "largeur": 200, "hauteur": 200}}
+
+
+def _executer_cadrage_simule(parametres: dict):
+    """`executer_cadrage` sans FFmpeg : rend (résultat, commandes)."""
+    commandes = []
+    with tempfile.TemporaryDirectory(prefix="p03a-cadrage-") as dossier:
+        demande = {
+            "source": os.path.join(dossier, "prise.mov"),
+            "depots": {"montage": os.path.join(dossier, "sortie", "montage.mov")},
+            "parametres": {"etape": "cadrage", "plans": [dict(PLAN_CADRAGE)], "bande": {"x": 0},
+                           "sortie": {"largeur": 108, "hauteur": 192}, **parametres},
+        }
+        with mock.patch.object(image, "sonder", return_value={"largeur": 1000, "hauteur": 1000, "duree": 1.0, "hdr": False}), \
+                mock.patch.object(image, "controles_machine", return_value={}), \
+                mock.patch.object(image, "executer", side_effect=_faux_executer(commandes)), \
+                mock.patch.object(image, "deposer_fichier", return_value=None), \
+                mock.patch.object(image, "nettoyer_dossier", return_value=None):
+            resultat = image.executer_cadrage(demande, dossier, lambda _p: None)
+    return resultat, commandes
+
+
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class CadrageSuitLaCadenceDeLaPasse(unittest.TestCase):
+    """L'étape « cadrage » lit l'intermédiaire à la cadence RÉELLE de la passe, plus au 25 en dur."""
+
+    def _commande_du_plan(self, parametres: dict) -> list[str]:
+        resultat, commandes = _executer_cadrage_simule(parametres)
+        # La première commande FFmpeg est la découpe du plan (concat et mux suivent).
+        self.assertAlmostEqual(resultat["dureeSec"], 1.0, places=6)
+        return commandes[0]
+
+    def test_apres_une_passe_a_30_utilise_30(self):
+        passe, _, _, _ = _executer_passe_simulee({"imagesParSec": 30})
+        self.assertEqual(passe["imagesParSec"], 30)
+        cmd = self._commande_du_plan({"imagesParSec": passe["imagesParSec"]})
+        self.assertEqual(cmd[cmd.index("-ss") + 1], "0.500")
+        self.assertEqual(cmd[cmd.index("-frames:v") + 1], "30")
+        self.assertEqual(cmd[cmd.index("-g") + 1], "30")
+
+    def test_sans_cle_reste_le_25_d_origine(self):
+        cmd = self._commande_du_plan({})
+        self.assertEqual(cmd[cmd.index("-ss") + 1], "0.480")
+        self.assertEqual(cmd[cmd.index("-frames:v") + 1], "25")
+        self.assertEqual(cmd[cmd.index("-g") + 1], "25")
 
 
 if __name__ == "__main__":
