@@ -18,13 +18,13 @@ interface Appel {
 /** Faux conteneur : accepte chaque POST (202) et garde le corps exact reçu. */
 function fauxConteneur() {
   const appels: Appel[] = [];
-  const fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+  const fauxFetch = (async (url: string | URL | Request, init?: RequestInit) => {
     const route = new URL(String(url)).pathname.replace(/^\/+/, "");
     const corps = String(init?.body ?? "");
     appels.push({ route, corps, json: JSON.parse(corps) as Record<string, unknown> });
     return new Response(JSON.stringify({ idTravail: "t", nouveau: true }), { status: 202 });
-  }) as typeof fetch;
-  return { appels, fetch };
+  }) as typeof globalThis.fetch;
+  return { appels, fetch: fauxFetch };
 }
 
 const IMAGE_SANS_OPTIONS = {
