@@ -46,11 +46,13 @@ const normaliser = (s: string): string => s.replace(/\s+/g, " ").trim();
 const sansMotInterdit = (s: string) => motsInterditsEnvoiZernio(s).length === 0;
 /**
  * Décode un lien pour y chercher un prix, en boucle (3 fois au plus) : un lien doublement encodé ne cache pas un prix.
- * Un lien mal encodé rend le texte décodé jusqu'ici, sans lever.
+ * Avant chaque décodage, un « % » isolé est échappé en « %25 » : sans cela le décodage échouerait et le lien serait
+ * contrôlé encore encodé (un prix encodé passerait). Un lien mal encodé rend le texte décodé jusqu'ici, sans lever.
  */
 const lienDecode = (u: string): string => {
   let texte = u;
   for (let i = 0; i < 3; i++) {
+    texte = texte.replace(/%(?![0-9A-Fa-f]{2})/g, "%25");
     let suivant: string;
     try {
       suivant = decodeURIComponent(texte);

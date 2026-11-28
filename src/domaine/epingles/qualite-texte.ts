@@ -59,7 +59,7 @@ export function raisonsQualiteEpingle(e: { titre: string; description: string; t
     if (e.description.length < DESCRIPTION_ARTICLE_MIN) raisons.push(`description : ${DESCRIPTION_ARTICLE_MIN} signes au moins (une vraie réponse à la question du dirigeant)`);
     const motsDuTitre = motsSignificatifs(e.titre).join(" ");
     const motsDescription = motsSignificatifs(e.description).join(" ");
-    if (motsDuTitre && motsDescription.startsWith(motsDuTitre)) raisons.push("description : elle répète le titre");
+    if (motsDuTitre && (motsDescription === motsDuTitre || motsDescription.startsWith(motsDuTitre + " "))) raisons.push("description : elle répète le titre");
     if (e.texteAlternatif.length < ALT_ARTICLE_MIN) raisons.push(`texte alternatif : ${ALT_ARTICLE_MIN} signes au moins (décrire l'image)`);
     if (normaliserComparaison(e.texteAlternatif) === normaliserComparaison(e.titre)) raisons.push("texte alternatif : il recopie le titre");
   }

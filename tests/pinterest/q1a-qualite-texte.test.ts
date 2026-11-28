@@ -94,6 +94,12 @@ describe("Q1a · raisons d'une ligne d'article", () => {
     expect(erreursLigne(valide({ description: repetee }))).toContain("description : elle répète le titre");
   });
 
+  it("description qui prolonge un mot du titre : acceptée (pas « elle répète le titre »)", () => {
+    const description = "Devis iaproche : une réponse claire pour le dirigeant qui veut gagner du temps. L'IA prépare les lignes, vous validez, et chaque envoi reste sous votre contrôle. La méthode est simple, sans jargon, avec un exemple concret à appliquer dès cette semaine.";
+    expect(description.length).toBeGreaterThanOrEqual(120);
+    expect(raisonsQualiteEpingle({ titre: "Devis IA", description, texteAlternatif: ALT, url: `https://${DOMAINE}/p`, motCle: "devis ia" })).toEqual([]);
+  });
+
   it("texte alternatif de 10 signes", () => {
     expect(erreursLigne(valide({ texteAlternatif: "Dix signes" }))).toContain("texte alternatif : 20 signes au moins (décrire l'image)");
   });
@@ -119,6 +125,14 @@ describe("Q1a · schéma du lot", () => {
     const signe = String.fromCharCode(0x20ac);
     const double = encodeURIComponent(encodeURIComponent(`12 ${signe}`));
     const r = schemaEpingle(DOMAINE).safeParse(ligne({ url: `https://${DOMAINE}/blog/offre-${double}` }));
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues.map((x) => x.message)).toContain("lien : prix interdit");
+  });
+
+  it("lien au « % » isolé : le prix encodé reste vu", () => {
+    const signe = String.fromCharCode(0x20ac);
+    const prix = encodeURIComponent(signe);
+    const r = schemaEpingle(DOMAINE).safeParse(ligne({ url: `https://${DOMAINE}/offre-12${prix}-%` }));
     expect(r.success).toBe(false);
     if (!r.success) expect(r.error.issues.map((x) => x.message)).toContain("lien : prix interdit");
   });
