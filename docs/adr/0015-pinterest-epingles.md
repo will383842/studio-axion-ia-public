@@ -23,6 +23,8 @@ Cette PR ne contient que des documents. Aucun interrupteur n'est allumé, aucun 
 
 **Amendement PR 8 (harmonie avec les autres réseaux).** Mots-dièse : aucun sur Pinterest (0 conseillé, 0 au plus dans `hors-video.ts`, lu par `placement-hashtags`) ; la limite de la plateforme reste « inconnue » dans `LIMITES_MOTS_DIESES` (aucun nombre sans preuve), et aucun avertissement « manque de hashtags » n'est émis. Une épingle n'a pas de premier commentaire (« Prêt à partir ? » ne le réclame pas). Le calendrier dit « Épingle » avec sa vignette. Les jours attendus (tous les jours : 4 épingles par jour), les liens suivis (`utm_source=pinterest`, pas de message privé) et les mesures des visuels couvrent Pinterest ; la republication, elle, l'exclut toujours. Réglages › Pinterest porte l'interrupteur `zernio.pinterest_actif` (fermé par défaut) et le domaine du site en lecture ; le tour général reste fermé par la constante `PINTEREST_TOUR_GENERAL`.
 
+**Amendement V1 (épingle vidéo, proposé le 2026-11-28, à valider par le fondateur).** Une épingle peut porter, au lieu de l'image, exactement UNE vidéo du Studio : MP4 (`video/mp4`) seulement ; format 9:16 à ± 1 % ; largeur d'au moins 1 080 px (les sorties 9:16 du Studio font 1 080 × 1 920) ; durée de 4 à 300 secondes (5 minutes, sous les 15 minutes de Pinterest) ; 1 Go au plus (marge sous les 2 Go de Zernio). Jamais une image ET une vidéo, jamais deux vidéos. Mêmes règles que l'épingle image pour tout le reste : titre (1 à 100 signes), description (500 au plus), lien obligatoire vers le site (`lienDuSite`), tableau explicite (jamais le premier ; il vient du thème de l'article, fiche T1), mention IA, aucun mot interdit ni prix, aucun premier commentaire, aucune section. Pas de couverture transmise en V1 (`coverImageUrl` et `coverImageKeyFrameTime` absents : Pinterest choisit l'image) ; une couverture demanderait un nouvel amendement. Chemin d'envoi INCHANGÉ : la vidéo passe par le calendrier du Studio (créneau « à valider », validation datée du fondateur, tour du calendrier, interrupteur `zernio.pinterest_actif`, plafond de créations par tour) puis Zernio ; jamais de publication directe vers Pinterest ni vers Zernio hors de ce chemin. La règle « ni vidéo » de l'Amendement D10 reste vraie pour tout ce qui n'est pas une épingle vidéo conforme à ce paragraphe. Le code suit par fiches séparées (règles pures V1b, puis envoi et données après conception) ; tant qu'elles ne sont pas fusionnées, le Studio refuse toujours la vidéo sur Pinterest.
+
 **ADR-0010 (validation).** Un lot importé naît « à valider ». Le geste « Valider ce lot » vaut validation datée du fondateur, créneau par créneau ; rien ne part avant le tour d'envoi.
 
 **ADR-0012 (anti-répétition).** L'import d'épingles signale un doublon et le fondateur tranche, comme le pose l'ADR-0012 : même empreinte d'image, ou même couple lien + tableau. La comparaison porte sur les contenus déjà publiés ou programmés, pas seulement sur le lot importé. Aucun amendement de l'ADR-0012.
@@ -45,6 +47,7 @@ Cette PR ne contient que des documents. Aucun interrupteur n'est allumé, aucun 
   - Le plafond d'alt par plateforme complique `texteAlt` (PR 3).
   - Un seul domaine de lien : un second site demanderait un amendement.
   - Le Studio ne pourra pas corriger une épingle partie.
+  - Épingle vidéo (amendement V1) : une seconde forme de média à contrôler à l'envoi ; pas de couverture choisie en V1.
 
 ## Alternatives écartées
 
@@ -53,6 +56,7 @@ Cette PR ne contient que des documents. Aucun interrupteur n'est allumé, aucun 
 - **Mention IA déduite du visuel** : le visuel n'a pas ce champ ; écartée.
 - **Texte alternatif à 125 pour tous** : Pinterest accepte 500 ; écartée.
 - **Éditer une épingle envoyée** : route en bêta fermée ; écartée.
+- **Vidéo de toute forme (2:3, 1:1, jusqu'à 15 min)** : non produite par le Studio, contrôle plus large sans besoin ; écartée en V1.
 
 ## Tests qui la prouvent
 
