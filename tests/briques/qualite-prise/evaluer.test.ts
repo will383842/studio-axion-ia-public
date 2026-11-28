@@ -227,10 +227,123 @@ describe("carte de qualité de la prise", () => {
     expect(avis.resume.length).toBeGreaterThan(0);
   });
 
-  it("ne lève pas non plus pour une entrée nulle ou d'un autre type", () => {
+  it("ne lève pas pour null, undefined, 3, « x » ou [] et rend exactement l'avis « aucune mesure disponible »", () => {
+    const attendu: AvisQualitePrise = {
+      criteres: CLES_CRITERES.map((cle): CritereQualite => ({ cle, etat: "non-mesure", conseil: null })),
+      resume: "Aucune mesure disponible : cet avis ne peut pas encore vous conseiller.",
+    };
     for (const entree of [null, undefined, 3, "x", []]) {
       expect(() => evaluerQualitePrise(entree as unknown as MesuresPrise)).not.toThrow();
+      const avis = evaluerQualitePrise(entree as unknown as MesuresPrise);
+      // L'objet entier (résumé + neuf critères dans l'ordre) est comparé, pas seulement son type.
+      expect(avis).toEqual(attendu);
+      expect(avis.resume).toBe("Aucune mesure disponible : cet avis ne peut pas encore vous conseiller.");
+      expect(avis.criteres).toHaveLength(CLES_CRITERES.length);
+      expect(avis.criteres.every((c) => c.etat === "non-mesure" && c.conseil === null)).toBe(true);
     }
+  });
+
+  describe("conseils exacts, une seule mesure fournie à la fois", () => {
+    it("fige le texte du visage trop sombre, et pas celui du visage trop clair", () => {
+      const sombre = evaluerQualitePrise({ luminanceVisage: 0.27 });
+      expect(sombre.criteres.filter((c) => c.conseil !== null)).toHaveLength(1);
+      expect(conseil(sombre, "luminosite")).toBe(
+        "Rapprochez-vous d'une fenêtre : le visage est trop sombre.",
+      );
+      // L'autre sens, mesuré seul, ne donne jamais ce conseil.
+      const clair = evaluerQualitePrise({ luminanceVisage: 0.83 });
+      expect(conseil(clair, "luminosite")).not.toBe(
+        "Rapprochez-vous d'une fenêtre : le visage est trop sombre.",
+      );
+      expect(conseil(clair, "luminosite")).not.toContain("trop sombre");
+    });
+
+    it("fige le texte du visage trop clair, et pas celui du visage trop sombre", () => {
+      const clair = evaluerQualitePrise({ luminanceVisage: 0.83 });
+      expect(clair.criteres.filter((c) => c.conseil !== null)).toHaveLength(1);
+      expect(conseil(clair, "luminosite")).toBe(
+        "Éloignez-vous de la fenêtre ou baissez la lumière : le visage est trop clair.",
+      );
+      // L'autre sens, mesuré seul, ne donne jamais ce conseil.
+      const sombre = evaluerQualitePrise({ luminanceVisage: 0.27 });
+      expect(conseil(sombre, "luminosite")).not.toBe(
+        "Éloignez-vous de la fenêtre ou baissez la lumière : le visage est trop clair.",
+      );
+      expect(conseil(sombre, "luminosite")).not.toContain("trop clair");
+    });
+
+    it("fige le texte des yeux trop hauts, et pas celui des yeux trop bas", () => {
+      // centreX neutre (0,5) : le cadrage reste bon, un seul conseil est rendu.
+      const haut = evaluerQualitePrise(visage(0.5, 0.24));
+      expect(haut.criteres.filter((c) => c.conseil !== null)).toHaveLength(1);
+      expect(conseil(haut, "yeux")).toBe(
+        "Descendez un peu la caméra : le visage est trop haut dans le cadre.",
+      );
+      // L'autre sens, mesuré seul, ne donne jamais ce conseil.
+      const bas = evaluerQualitePrise(visage(0.5, 0.46));
+      expect(conseil(bas, "yeux")).not.toBe(
+        "Descendez un peu la caméra : le visage est trop haut dans le cadre.",
+      );
+      expect(conseil(bas, "yeux")).not.toContain("trop haut");
+    });
+
+    it("fige le texte des yeux trop bas, et pas celui des yeux trop hauts", () => {
+      // centreX neutre (0,5) : le cadrage reste bon, un seul conseil est rendu.
+      const bas = evaluerQualitePrise(visage(0.5, 0.46));
+      expect(bas.criteres.filter((c) => c.conseil !== null)).toHaveLength(1);
+      expect(conseil(bas, "yeux")).toBe(
+        "Montez la caméra à la hauteur des yeux : le visage est trop bas dans le cadre.",
+      );
+      // L'autre sens, mesuré seul, ne donne jamais ce conseil.
+      const haut = evaluerQualitePrise(visage(0.5, 0.24));
+      expect(conseil(haut, "yeux")).not.toBe(
+        "Montez la caméra à la hauteur des yeux : le visage est trop bas dans le cadre.",
+      );
+      expect(conseil(haut, "yeux")).not.toContain("trop bas");
+    });
+
+    it("fige le texte de la crête trop forte, et aucun conseil à la borne -1 dBTP", () => {
+      const forte = evaluerQualitePrise({ cretedBTP: -0.9 });
+      expect(forte.criteres.filter((c) => c.conseil !== null)).toHaveLength(1);
+      expect(conseil(forte, "crete")).toBe(
+        "Baissez le niveau d'enregistrement : le son sature sur les pics.",
+      );
+      expect(conseil(evaluerQualitePrise({ cretedBTP: -1 }), "crete")).toBeNull();
+    });
+
+    it("fige le texte du bruit de fond, et aucun conseil à la borne -50 dB", () => {
+      const bruyant = evaluerQualitePrise({ bruitDeFondDb: -49.9 });
+      expect(bruyant.criteres.filter((c) => c.conseil !== null)).toHaveLength(1);
+      expect(conseil(bruyant, "bruit-fond")).toBe(
+        "Coupez la ventilation ou fermez la fenêtre : le bruit de fond s'entend.",
+      );
+      expect(conseil(evaluerQualitePrise({ bruitDeFondDb: -50 }), "bruit-fond")).toBeNull();
+    });
+
+    it("fige le texte du visage décentré, et aucun conseil quand il est centré", () => {
+      const decale = evaluerQualitePrise(visage(0.34, 0.35));
+      expect(decale.criteres.filter((c) => c.conseil !== null)).toHaveLength(1);
+      expect(conseil(decale, "cadrage")).toBe(
+        "Recentrez votre visage dans le cadre : il est décalé sur le côté.",
+      );
+      expect(conseil(evaluerQualitePrise(visage(0.5, 0.35)), "cadrage")).toBeNull();
+    });
+
+    it("fige le texte du bruit du visage, et aucun conseil à la borne 0,06", () => {
+      const bruite = evaluerQualitePrise({ bruitVisage: 0.07 });
+      expect(bruite.criteres.filter((c) => c.conseil !== null)).toHaveLength(1);
+      expect(conseil(bruite, "bruit-visage")).toBe(
+        "Éclairez mieux votre visage : la caméra produira moins de grain.",
+      );
+      expect(conseil(evaluerQualitePrise({ bruitVisage: 0.06 }), "bruit-visage")).toBeNull();
+    });
+
+    it("fige le texte du conseil HDR, et aucun conseil quand le HDR est désactivé", () => {
+      const avec = evaluerQualitePrise({ hdr: true });
+      expect(avec.criteres.filter((c) => c.conseil !== null)).toHaveLength(1);
+      expect(conseil(avec, "hdr")).toBe("Désactivez le HDR du téléphone, filmez en SDR.");
+      expect(conseil(evaluerQualitePrise({ hdr: false }), "hdr")).toBeNull();
+    });
   });
 
   describe("résumé de l'avis", () => {
