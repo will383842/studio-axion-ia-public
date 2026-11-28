@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { raisonsImageEpingle } from "../../src/domaine/epingles/image";
 import { EPINGLE_ARTICLE_EXEMPLE } from "../../studio-rendu/compositions/commune/epingle-article/exemple";
-import { controlerEpingleArticle, DIMENSIONS_EPINGLE_ARTICLE, planifierEpingleArticle, VERSION_EPINGLE_ARTICLE, zoneEpingleArticle, type ProprietesEpingleArticle } from "../../studio-rendu/compositions/commune/epingle-article/plan";
+import { cleLigneEpingleArticle, controlerEpingleArticle, DIMENSIONS_EPINGLE_ARTICLE, planifierEpingleArticle, VERSION_EPINGLE_ARTICLE, zoneEpingleArticle, type ProprietesEpingleArticle } from "../../studio-rendu/compositions/commune/epingle-article/plan";
 
 const base: ProprietesEpingleArticle = EPINGLE_ARTICLE_EXEMPLE;
 const DOSSIER = join(process.cwd(), "studio-rendu/compositions/commune/epingle-article");
@@ -29,14 +29,16 @@ describe("image d'épingle d'article : gabarit", () => {
     expect(controlerEpingleArticle({ ...base, titre: mots14, motCle: "m0" })).toEqual([]);
     const mots15 = Array.from({ length: 15 }, (_, i) => `m${i}`).join(" ");
     expect(controlerEpingleArticle({ ...base, titre: mots15, motCle: "m0" }).join()).toMatch(/15 mots \(14 au plus\)/);
-    // 100 signes acceptés, 101 refusés.
-    expect(controlerEpingleArticle({ ...base, titre: "a".repeat(100), motCle: "a".repeat(100) })).toEqual([]);
-    expect(controlerEpingleArticle({ ...base, titre: "a".repeat(101), motCle: "a".repeat(101) }).join()).toMatch(/101 signes \(100 au plus\)/);
+    // 100 signes acceptés, 101 refusés (mots courts : aucun ne déborde à lui seul).
+    const titre100 = Array.from({ length: 14 }, (_, i) => "a".repeat(i === 13 ? 9 : 6)).join(" ");
+    expect(titre100).toHaveLength(100);
+    expect(controlerEpingleArticle({ ...base, titre: titre100, motCle: "aaaaaa" })).toEqual([]);
+    expect(controlerEpingleArticle({ ...base, titre: `${titre100}a`, motCle: "aaaaaa" }).join()).toMatch(/101 signes \(100 au plus\)/);
     // Titre fait d'espaces : vide.
     expect(controlerEpingleArticle({ ...base, titre: "   " }).join()).toMatch(/vide/);
-    // Pied vide / trop long.
+    // Pied vide / trop long en signes.
     expect(controlerEpingleArticle({ ...base, pied: " " }).join()).toMatch(/vide/);
-    expect(controlerEpingleArticle({ ...base, pied: "x".repeat(40) })).toEqual([]);
+    expect(controlerEpingleArticle({ ...base, pied: "il fait un titre et il tient ici, voila." })).toEqual([]);
     expect(controlerEpingleArticle({ ...base, pied: "x".repeat(41) }).join()).toMatch(/41 signes \(40 au plus\)/);
     // Version inconnue.
     expect(controlerEpingleArticle({ ...base, version: "epingle-article/0" as never }).join()).toMatch(/version .* inconnue/);
@@ -47,6 +49,30 @@ describe("image d'épingle d'article : gabarit", () => {
     expect(controlerEpingleArticle({ ...base, titre: "Qualité remarquable", motCle: "qualite" })).toEqual([]);
     expect(controlerEpingleArticle({ ...base, titre: "Qualité remarquable", motCle: "QUALITÉ" })).toEqual([]);
     expect(controlerEpingleArticle({ ...base, motCle: "autre" }).join()).toMatch(/pas un mot du titre/);
+  });
+
+  it("pied : 40 « W » trop large refusé, un pied normal de 40 signes accepté", () => {
+    const messages = controlerEpingleArticle({ ...base, pied: "W".repeat(40) });
+    expect(messages.join(" ")).toContain("le pied est trop large pour l'épingle : raccourcissez-le");
+    expect(controlerEpingleArticle({ ...base, pied: "il fait un titre et il tient ici, voila." })).toEqual([]);
+  });
+
+  it("titre : un mot plus large que la zone est refusé en le citant, jamais posé", () => {
+    const mot = "a".repeat(60);
+    const p = { ...base, titre: `Gagner ${mot} heure`, motCle: "heure" };
+    expect(controlerEpingleArticle(p).join(" ")).toContain(`le mot « ${mot} » est trop long pour l'épingle`);
+    expect(() => planifierEpingleArticle(p)).toThrow(/le mot «/);
+  });
+
+  it("clés de ligne : deux lignes identiques ne produisent pas la même clé", () => {
+    const a = cleLigneEpingleArticle(0, "même texte");
+    const b = cleLigneEpingleArticle(1, "même texte");
+    expect(a).not.toBe(b);
+    expect(a).toBe("0-même texte");
+    expect(b).toBe("1-même texte");
+    const tsx = readFileSync(join(DOSSIER, "EpingleArticle.tsx"), "utf8");
+    expect(tsx).toContain("cleLigneEpingleArticle(i, l.texte)");
+    expect(tsx).not.toContain("key={l.texte}");
   });
 
   it("plan de l'exemple : tout tient dans la zone, le mot-clé est souligné sous son mot", () => {

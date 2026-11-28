@@ -28,6 +28,16 @@ export function zoneEpingleArticle(): RectPx {
   return { x: 80, y: 120, largeur: 840, hauteur: 1260 };
 }
 
+/** Taille (px) du pied de l'épingle : la même que celle posée par le plan. */
+function taillePiedEpingle(): number {
+  return Math.round(TAILLES_VIDEO.legende * DIMENSIONS_EPINGLE_ARTICLE.hauteur);
+}
+
+/** Taille (px) minimale du titre : le plancher sous lequel le plan ne descend pas. */
+function tailleTitreMiniEpingle(): number {
+  return Math.round(TAILLES_VIDEO.corps * DIMENSIONS_EPINGLE_ARTICLE.hauteur);
+}
+
 /** Nombre de signes après espaces réduites (plusieurs espaces → une seule, bords coupés). */
 const signes = (t: string): number => t.replace(/\s+/g, " ").trim().length;
 
@@ -40,8 +50,12 @@ export function controlerEpingleArticle(p: ProprietesEpingleArticle): string[] {
   if (n === 0) pb.push(`${nom} · le titre est vide.`);
   if (n > MOTS_TITRE_MAX) pb.push(`${nom} · le titre compte ${n} mots (${MOTS_TITRE_MAX} au plus) : raccourcissez-le.`);
   if (signes(p.titre) > SIGNES_TITRE_MAX) pb.push(`${nom} · le titre compte ${signes(p.titre)} signes (${SIGNES_TITRE_MAX} au plus) : raccourcissez-le.`);
+  const mini = tailleTitreMiniEpingle();
+  const motTropLong = p.titre.split(/\s+/).filter(Boolean).find((m) => largeurEcrite(m, "titre", mini, APPROCHE_EM.titre) > zoneEpingleArticle().largeur);
+  if (motTropLong) pb.push(`${nom} · le mot « ${motTropLong} » est trop long pour l'épingle.`);
   if (!p.pied.trim()) pb.push(`${nom} · le pied est vide.`);
   if (signes(p.pied) > SIGNES_PIED_MAX) pb.push(`${nom} · le pied compte ${signes(p.pied)} signes (${SIGNES_PIED_MAX} au plus) : raccourcissez-le.`);
+  if (largeurEcrite(p.pied.trim(), "texte", taillePiedEpingle()) > zoneEpingleArticle().largeur) pb.push(`${nom} · le pied est trop large pour l'épingle : raccourcissez-le.`);
   const cles = p.titre.split(/\s+/).map(cleMot).filter(Boolean);
   const cle = cleMot(p.motCle);
   if (!cle || !cles.includes(cle)) pb.push(`${nom} · le mot-clé « ${p.motCle} » n'est pas un mot du titre.`);
@@ -78,9 +92,10 @@ function couper(mots: string[], taille: number, largeur: number): string[] | nul
   const lignes: string[] = [];
   let courante = "";
   for (const m of mots) {
+    // Un mot plus large que la zone ne peut jamais tenir : refus net, même au milieu d'une ligne.
+    if (largeurEcrite(m, "titre", taille, APPROCHE_EM.titre) > largeur) return null;
     const essai = courante ? `${courante} ${m}` : m;
     if (largeurEcrite(essai, "titre", taille, APPROCHE_EM.titre) <= largeur) courante = essai;
-    else if (!courante) return null;
     else {
       lignes.push(courante);
       courante = m;
@@ -90,19 +105,24 @@ function couper(mots: string[], taille: number, largeur: number): string[] | nul
   return lignes;
 }
 
+/** Clé React d'une ligne du titre : l'index la rend unique même si deux lignes ont le même texte. */
+export function cleLigneEpingleArticle(index: number, texte: string): string {
+  return `${index}-${texte}`;
+}
+
 /** Plan de l'épingle d'article. Lève une erreur claire si les textes sont refusés ou ne tiennent pas. */
 export function planifierEpingleArticle(p: ProprietesEpingleArticle): PlanEpingleArticle {
   const pb = controlerEpingleArticle(p);
   if (pb.length) throw new Error(pb.join(" "));
   const { largeur, hauteur } = DIMENSIONS_EPINGLE_ARTICLE;
   const zone = zoneEpingleArticle();
-  const taillePied = Math.round(TAILLES_VIDEO.legende * hauteur);
+  const taillePied = taillePiedEpingle();
   const hauteurPied = Math.round(taillePied * INTERLIGNE.legende);
   const espace = Math.round(hauteur * 0.04);
   const espaceTexte = zone.hauteur - hauteurPied - espace;
   const mots = p.titre.split(/\s+/).filter(Boolean);
   const maxi = Math.round(0.075 * hauteur);
-  const mini = Math.round(TAILLES_VIDEO.corps * hauteur);
+  const mini = tailleTitreMiniEpingle();
   let taille = maxi;
   let lignes: string[] | null = null;
   for (; taille >= mini; taille -= 2) {
