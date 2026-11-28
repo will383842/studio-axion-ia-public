@@ -69,6 +69,6 @@ export const DOMAINE: Domaine = {
     "visuels/services/production.ts:PREFIXE_REGISTRE + empreinte": { exclu: "dedoublonnage" },
   },
   env: [],
-  nombre: { litterales: 1, constantes: 6, gabarits: 3, planScenes: 0, retouche: 0, exclusCles: 11, parExpression: 12, env: 0 },
+  nombre: { litterales: 1, constantes: 7, gabarits: 3, planScenes: 0, retouche: 0, exclusCles: 11, parExpression: 12, env: 0 },
   retirees: [],
 };
