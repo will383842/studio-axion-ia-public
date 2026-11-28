@@ -393,7 +393,7 @@ jobs:
             [ -s "$RUNNER_TEMP/prettier-specs.txt" ] || continue
             grep -E "${SEL}.*\.(ts|tsx|js|mjs|cjs|json|md|css|yml|yaml)$" "$RUNNER_TEMP/forme-texte.txt" > "$RUNNER_TEMP/prettier-fichiers.txt" || true
             [ -s "$RUNNER_TEMP/prettier-fichiers.txt" ] || continue
-            rm -rf "$ENVDIR"; mkdir -p "$ENVDIR"
+            ENVDIR="$(mktemp -d "$RUNNER_TEMP/prettier-env.XXXXXX")"
             printf '{"private":true}\n' > "$ENVDIR/package.json"
             if ! ( cd "$ENVDIR" && xargs -d '\n' npm install --ignore-scripts --no-audit --no-fund --no-package-lock --save-exact < "$RUNNER_TEMP/prettier-specs.txt" ) > "$RUNNER_TEMP/prettier-npm.log" 2>&1; then
               echo "::warning::Prettier : installation impossible (version ou plugin de la base) ; fichiers laisses tels quels."
