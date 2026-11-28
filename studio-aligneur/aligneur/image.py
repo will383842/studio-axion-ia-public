@@ -737,7 +737,10 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
                 f = decor[1]
                 src, depart = m["chemin"], max(0.0, f0 / cadence - float(m["debutSec"]))
                 largeur, hauteur, x, y = int(c["largeur"]), int(c["hauteur"]), max(0, int(c["x"]) - int(f["x"])), max(0, int(c["y"]) - int(f.get("y", 0)))
-                filtre_prep = ""
+                # Les morceaux de décor sont ENCODÉS à 25 i/s (decor.py) : à une autre cadence, `-frames:v` compterait
+                # des images de 25 i/s et le morceau serait trop long. On les ramène d'abord à la cadence de la passe.
+                # À 25 i/s (défaut), aucun filtre n'est ajouté : la commande reste exactement celle d'avant.
+                filtre_prep = f"fps={cadence}," if cadence != IMAGES_PAR_SEC else ""
             executer([
                 "ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", f"{depart:.3f}", *entree(src), "-frames:v", str(f1 - f0), "-an",
                 "-vf", f"{filtre_prep}crop={largeur}:{hauteur}:{x}:{y},scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p10le,{ETIQUETTES_BT709}",

@@ -312,15 +312,18 @@ class ChaineProNormaliser(unittest.TestCase):
 PLAN_CADRAGE = {"priseDebutSec": 0.5, "finSec": 1.0, "cadre": {"x": 0, "y": 0, "largeur": 200, "hauteur": 200}}
 
 
-def _executer_cadrage_simule(parametres: dict):
+def _executer_cadrage_simule(parametres: dict, decor: dict | None = None):
     """`executer_cadrage` sans FFmpeg : rend (résultat, commandes)."""
     commandes = []
     with tempfile.TemporaryDirectory(prefix="p03a-cadrage-") as dossier:
+        parametres_effectifs = {"etape": "cadrage", "plans": [dict(PLAN_CADRAGE)], "bande": {"x": 0},
+                                "sortie": {"largeur": 108, "hauteur": 192}, **parametres}
+        if decor is not None:
+            parametres_effectifs["decor"] = decor
         demande = {
             "source": os.path.join(dossier, "prise.mov"),
             "depots": {"montage": os.path.join(dossier, "sortie", "montage.mov")},
-            "parametres": {"etape": "cadrage", "plans": [dict(PLAN_CADRAGE)], "bande": {"x": 0},
-                           "sortie": {"largeur": 108, "hauteur": 192}, **parametres},
+            "parametres": parametres_effectifs,
         }
         with mock.patch.object(image, "sonder", return_value={"largeur": 1000, "hauteur": 1000, "duree": 1.0, "hdr": False}), \
                 mock.patch.object(image, "controles_machine", return_value={}), \
@@ -354,6 +357,67 @@ class CadrageSuitLaCadenceDeLaPasse(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("-ss") + 1], "0.480")
         self.assertEqual(cmd[cmd.index("-frames:v") + 1], "25")
         self.assertEqual(cmd[cmd.index("-g") + 1], "25")
+
+
+# Décor appliqué : le morceau est encodé à 25 i/s (decor.py) et couvre 0,400 s → 0,800 s. Le plan (PLAN_CADRAGE) lit
+# 0,500 s → 1,500 s de la prise, monté sur 1,000 s : à 30 i/s la borne du décor tombe à l'image 24, à 25 i/s à la 20.
+DECOR_CADRAGE = {
+    "decorApplique": True,
+    "fenetre": {"x": 0, "y": 0, "largeur": 1080, "hauteur": 1920},
+    "morceaux": [{"source": "decor", "adresse": "decor-local.mp4", "debutSec": 0.4, "finSec": 0.8}],
+}
+
+
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class CadrageDecorEtSecours(unittest.TestCase):
+    """Décor (25 i/s) et secours `preparer` : la cadence de la passe est respectée ; une cadence invalide retombe à 25."""
+
+    def test_decor_a_30_est_ramene_a_30_avant_la_decoupe(self):
+        # Le morceau de décor (25 i/s) est d'abord ramené à 30 i/s : `-frames:v` compte alors des images de 30 i/s.
+        _, commandes = _executer_cadrage_simule({"imagesParSec": 30}, decor=DECOR_CADRAGE)
+        decor_cmd = commandes[0]
+        vf = decor_cmd[decor_cmd.index("-vf") + 1]
+        self.assertTrue(vf.startswith("fps=30,crop="), vf)
+        # Découpe au décor calculée à 30 i/s : borne 0,800 s → image 24 ; départ 15/30 − 0,400 = 0,100 s ; 9 images.
+        self.assertEqual(decor_cmd[decor_cmd.index("-ss") + 1], "0.100")
+        self.assertEqual(decor_cmd[decor_cmd.index("-frames:v") + 1], "9")
+        self.assertEqual(decor_cmd[decor_cmd.index("-g") + 1], "30")
+        # La découpe suivante, dans la prise, garde la préparation d'origine (aucun `fps` ajouté).
+        prise_cmd = commandes[1]
+        self.assertFalse(prise_cmd[prise_cmd.index("-vf") + 1].startswith("fps="), prise_cmd)
+        self.assertEqual(prise_cmd[prise_cmd.index("-frames:v") + 1], "21")
+
+    def test_decor_a_25_garde_la_commande_d_origine(self):
+        # À 25 i/s, aucun filtre n'est ajouté aux morceaux de décor : commande exactement celle d'avant.
+        _, commandes = _executer_cadrage_simule({}, decor=DECOR_CADRAGE)
+        decor_cmd = commandes[0]
+        vf = decor_cmd[decor_cmd.index("-vf") + 1]
+        self.assertTrue(vf.startswith("crop="), vf)
+        self.assertNotIn("fps=", vf)
+        self.assertEqual(decor_cmd[decor_cmd.index("-ss") + 1], "0.080")
+        self.assertEqual(decor_cmd[decor_cmd.index("-frames:v") + 1], "8")
+        self.assertEqual(decor_cmd[decor_cmd.index("-g") + 1], "25")
+
+    def test_secours_preparer_a_30_regle_la_preparation_sur_30(self):
+        # Repli `preparer` : la prise est préparée directement à la cadence de la passe (et non au 25 en dur).
+        _, commandes = _executer_cadrage_simule({"imagesParSec": 30, "preparer": True})
+        cmd = commandes[0]
+        vf = cmd[cmd.index("-vf") + 1]
+        self.assertTrue(vf.startswith("fps=30:start_time=0,crop="), vf)
+        self.assertEqual(cmd[cmd.index("-ss") + 1], "0.500")
+        self.assertEqual(cmd[cmd.index("-frames:v") + 1], "30")
+        self.assertEqual(cmd[cmd.index("-g") + 1], "30")
+
+    def test_cadence_invalide_retombe_sur_25(self):
+        # Valeur absente, nulle, négative, non entière ou non numérique : 25 i/s, comportement d'origine.
+        for valeur in ({}, 0, -1, "30", 30.0, None, True, False):
+            with self.subTest(valeur=valeur):
+                _, commandes = _executer_cadrage_simule(valeur if isinstance(valeur, dict) else {"imagesParSec": valeur})
+                cmd = commandes[0]
+                self.assertEqual(cmd[cmd.index("-ss") + 1], "0.480")
+                self.assertEqual(cmd[cmd.index("-frames:v") + 1], "25")
+                self.assertEqual(cmd[cmd.index("-g") + 1], "25")
+                self.assertNotIn("fps=", cmd[cmd.index("-vf") + 1])
 
 
 if __name__ == "__main__":
