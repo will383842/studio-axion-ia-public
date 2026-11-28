@@ -8,13 +8,26 @@
  */
 import { revalidatePath } from "next/cache";
 import { lireCleFiche } from "@/components/calendrier/FicheEntree";
-import { essayer, ErreurStudio, sousVerrou, type Resultat } from "@/services/_commun";
+import { contientPrix } from "@/domaine/epingles/prix";
+import { depots, essayer, ErreurStudio, sousVerrou, type Resultat } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
 import { CODES_RETRAIT, retirerProgrammationServeur } from "@/services/retirer-programmation";
 import { CODES_DEPLACEMENT, deplacerProgrammationServeur, modifierTexteProgrammeServeur, type ResultatDeplacement } from "@/services/deplacer-programmation";
 
 const NON_DEPLACABLE = "Seule une publication programmée d'un créneau se déplace d'ici.";
 const CLE_FORMULAIRE = /^[A-Za-z0-9_-]{1,64}$/;
+const PRIX_INTERDIT = "prix interdit";
+
+/**
+ * Épingle Pinterest : le titre, la description et le texte alternatif ne portent jamais de prix. La description est
+ * celle qui vient d'être saisie ; le titre et le texte alternatif sont relus sur le visuel de l'épingle.
+ */
+async function prixInterditDansEpingle(creneauId: string, description: string): Promise<boolean> {
+  const creneau = await depots().creneauxEditoriaux.obtenir(creneauId);
+  const visuel = creneau?.visuelId ? await depots().visuels.obtenir(creneau.visuelId) : null;
+  const epingle = visuel?.famille === "epingle" ? visuel.epingle : undefined;
+  return [description, epingle?.titre, epingle?.texteAlternatif].some((t) => typeof t === "string" && contientPrix(t));
+}
 
 /** Ce que l'écran reçoit : la phrase à afficher et si la page doit se rafraîchir. */
 export interface DonneesDeplacement {
@@ -61,6 +74,7 @@ export async function modifierTexteProgrammeAction(cle: string, saisie: SaisieTe
       const k = lireCleFiche(cle);
       if (k?.origine !== "creneau") throw new ErreurStudio("DEPLACEMENT_REFUSE", NON_DEPLACABLE);
       if (typeof saisie?.cleFormulaire !== "string" || !CLE_FORMULAIRE.test(saisie.cleFormulaire)) throw new ErreurStudio("DEPLACEMENT_REFUSE", "Rechargez la page, puis réessayez.");
+      if (k.reseau === "pinterest" && (await prixInterditDansEpingle(k.id, typeof saisie.texte === "string" ? saisie.texte : ""))) throw new ErreurStudio("DEPLACEMENT_REFUSE", PRIX_INTERDIT);
       return conclure(await modifierTexteProgrammeServeur({ creneauId: k.id, reseau: k.reseau, texte: saisie.texte, premierCommentaire: saisie.premierCommentaire, auteur: "will", cle: saisie.cleFormulaire }));
     }),
   );

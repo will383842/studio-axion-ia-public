@@ -50,6 +50,8 @@ export const EXCEPTIONS = {
   "purge": {
     // Robot crédits B (PR #1793, accord de Will le 28/11) : efface le dossier de travail jetable du runner et le dossier du relais, jamais des données.
     ".github/workflows/claude-credit-api.yml": 3,
+    // Workflow de relecture tierce : dossiers jetables du bac a sable (/srv/essai-old, /home/essai/.claude), jamais des donnees ; accord de Will le 28/11.
+    ".github/workflows/essai-modele-tiers.yml": 4,
     "outils/maquettes-variete/rendre.mjs": 1,
     "outils/maquettes-variete/serveur.sh": 3,
     "src/app/(studio)/bibliotheque/actions.ts": 1,

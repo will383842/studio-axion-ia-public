@@ -33,6 +33,7 @@ export function creerFacecamSimule(options: { routesEnPanne?: RouteFacecam[] } =
     mode: "simulation",
     soumises,
     async soumettre(route, demande) {
+      // Les options propres à `/image` (`imagesParSec`) et `/son` (`normaliser`) sont acceptées puis ignorées ici.
       if (!demandes.has(`${route}:${demande.idTravail}`)) soumises.push({ route, demande });
       demandes.set(`${route}:${demande.idTravail}`, demande);
       return { statut: "en_file" };
