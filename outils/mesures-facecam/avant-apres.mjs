@@ -492,7 +492,7 @@ function valeursSimulees(prise) {
 // Construction du rapport
 // --------------------------------------------------------------------------------------------------------------------
 
-function construireRapport({ prise, reel, hdr, avant, apres, deltaE, instants, fichiers, alertes = [] }) {
+export function construireRapport({ prise, reel, hdr, avant, apres, deltaE, instants, fichiers, alertes = [] }) {
   const comparaisonNiveaux = comparerNiveaux(
     { lufs: avant.sonieLufs, creteDbtp: avant.creteDbtp },
     { lufs: apres.sonieLufs, creteDbtp: apres.creteDbtp },
@@ -655,7 +655,11 @@ export async function mesurerPrise(prise, options = {}) {
   const bruitApres = nombreOuNull(mesures.bruitVisageApres);
   const sonieApres = nombreOuNull(son?.ok ? son.resultat?.niveauLufs : null);
   const creteApres = nombreOuNull(son?.ok ? son.resultat?.cretedBTP : null);
-  const dureeApres = nombreOuNull(son?.ok ? son.resultat?.dureeSec : null) ?? avant.dureeSec;
+  // Jamais de repli sur la durée « avant » : si la route /son n'a pas rendu la durée « après », elle reste inconnue.
+  const dureeApres = nombreOuNull(son?.ok ? son.resultat?.dureeSec : null);
+  if (dureeApres === null) alertes.push("Durée « après » non mesurée : la route /son n'a pas rendu de durée.");
+  // Aucune route appelée ne mesure le nombre d'images « après » : valeur laissée inconnue, jamais estimée (durée × 25).
+  alertes.push("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
   const deltaRapport = nombreOuNull(mesures.deltaE00Peau);
   let deltaE = ecartCouleurMoyen(avant.peauLab, peauLabApres);
   if (deltaE === null && deltaRapport !== null) {
@@ -678,7 +682,7 @@ export async function mesurerPrise(prise, options = {}) {
     },
     apres: {
       dureeSec: dureeApres,
-      images: dureeApres !== null ? Math.round(dureeApres * FPS_REFERENCE) : null,
+      images: null,
       sonieLufs: sonieApres,
       creteDbtp: creteApres,
       bruitVisage: bruitApres,
@@ -712,14 +716,17 @@ export async function principal(argv, env = process.env) {
     const client = choisirClient(options.reel, env);
     const manifeste = options.adressesFichier ? chargerAdresses(options.adressesFichier) : {};
     mkdirSync(options.sortie, { recursive: true });
-    const utilises = new Set();
+    // « rapport » est réservé à la synthèse finale (rapport.json / rapport.txt) : une prise nommée ainsi est renommée.
+    const utilises = new Set(["rapport"]);
     const rapports = [];
     for (const prise of options.videos) {
       if (!existsSync(prise)) throw new Error(`Vidéo introuvable : ${prise}`);
       const rapport = await mesurerPrise(prise, { client, reel: options.reel, adresses: manifeste });
-      let nom = slug(prise);
+      const base = slug(prise);
+      let nom = base;
       let suffixe = 2;
-      while (utilises.has(nom)) nom = `${slug(prise)}-${suffixe++}`;
+      while (utilises.has(nom)) nom = `${base}-${suffixe++}`;
+      if (base === "rapport") console.warn(`Prise « ${basename(prise)} » : le nom « rapport » est réservé à la synthèse, renommée en « ${nom} ».`);
       utilises.add(nom);
       writeFileSync(join(options.sortie, `${nom}.json`), `${JSON.stringify(rapport, null, 2)}\n`);
       rapports.push(rapport);
@@ -734,6 +741,8 @@ export async function principal(argv, env = process.env) {
     };
     writeFileSync(join(options.sortie, "rapport.json"), `${JSON.stringify(synthese, null, 2)}\n`);
     writeFileSync(join(options.sortie, "rapport.txt"), `${rapports.map(formaterRapport).join("\n\n")}\n`);
+    // Code de sortie 3 quand au moins une alerte : la mesure a tourné mais signale un écart.
+    if (rapports.some((r) => Array.isArray(r.alertes) && r.alertes.length > 0)) return 3;
     return 0;
   } catch (e) {
     console.error(`Mesure interrompue : ${e instanceof Error ? e.message : String(e)}`);

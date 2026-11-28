@@ -19,6 +19,8 @@ Pour chaque prise, un fichier JSON donne :
 - une `comparaison` (écarts et verdicts) et des `alertes` en français.
 
 Le script écrit aussi `rapport.json` (toutes les prises) et `rapport.txt` (le même contenu, en texte lisible).
+Le nom `rapport` est réservé à cette synthèse : une prise nommée `rapport.mp4` est renommée (`rapport-2.json`)
+avec un avertissement, au lieu d'écraser le rapport.
 
 ## Lancer en simulation (par défaut, sans réseau)
 
@@ -148,7 +150,17 @@ les fonctions pures du script, testées dans `tests/facecam/mesure-avant-apres.t
   visage (`/visages`). Fournissez `points` / `piste` pour obtenir les mesures de la passe elle-même.
 - Une prise HDR lue localement peut demander un tonemap FFmpeg (`zscale`) ; le script tente le tonemap puis un
   décodage simple. Pour une décision de couleur fine, fiez-vous aux mesures rendues par la passe image.
+- En **réel**, la durée « après » vient de la route `/son` : si elle ne la rend pas, la valeur reste `null` avec une
+  alerte, jamais remplacée par la durée « avant ». Le nombre d'images « après » n'est rendu par aucune route appelée :
+  il reste `null` avec une alerte, jamais estimé en `durée × 25`.
 - L'outil ne juge pas le cadrage, les coupes ni les sous-titres : il mesure l'image (peau, bruit) et le son.
+
+## Codes de sortie
+
+- `0` : toutes les prises mesurées, aucune alerte ;
+- `3` : la mesure a tourné, mais au moins un rapport porte une alerte ;
+- `4` : argument de ligne de commande invalide (par exemple `--sortie` absent) ;
+- `5` : erreur d'exécution (vidéo introuvable, adresse du conteneur manquante ou invalide, manifeste illisible…).
 
 ## Vérifier l'outil
 
