@@ -33,7 +33,7 @@ export function ApercuEpingle({ imageUrl, titre, description, texteAlternatif, l
         )}
       </div>
       <figcaption className="flex flex-col gap-1.5">
-        <p className="text-xs font-bold text-texte-doux">Tableau : {tableau}</p>
+        <p className="text-xs font-bold text-texte-doux [overflow-wrap:anywhere]">Tableau : {tableau}</p>
         <p className="text-base font-bold text-texte">{tronquer(titre, TITRE_MAX)}</p>
         <p className="whitespace-pre-line text-sm text-texte-doux">{tronquer(description, DESCRIPTION_MAX)}</p>
         <p className="text-sm text-texte-doux">Lien : {hote ?? "illisible"}</p>
