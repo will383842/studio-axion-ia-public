@@ -36,6 +36,16 @@ describe("rendu sans voix : silence total", () => {
     expect(argumentsSilence(3, "x.wav")).toContain("3.000");
   });
 
+  it("la passe de mesure de preparerSon garde exactement loudnorm=I=-14:TP=-1.5:LRA=20:print_format=json", async () => {
+    const dossier = mkdtempSync(join(tmpdir(), "sv-"));
+    await preparerSon({ voix: join(dossier, "v.wav"), dureeSec: 3, dossier, passeHautHz: 80, seuilLraCompression: 8, ratioCompression: 2, lufs: -14, creteVraieMaxDbtp: -1.5, tonPieceDb: -45, graine: 1 });
+    const mesures = appels.filter((a) => a.some((x) => x.includes("loudnorm")));
+    expect(mesures.length).toBeGreaterThan(0);
+    // Première passe de mesure (son brut, sans filtre) : l'argument -af est le littéral exact, octet pour octet.
+    const i = mesures[0].indexOf("-af");
+    expect(mesures[0][i + 1]).toBe("loudnorm=I=-14:TP=-1.5:LRA=20:print_format=json");
+  });
+
   it("garde de secours : une mesure « -inf » ne donne jamais volume=NaNdB", async () => {
     const dossier = mkdtempSync(join(tmpdir(), "sv-"));
     const son = await preparerSon({ voix: join(dossier, "v.wav"), dureeSec: 3, dossier, passeHautHz: 80, seuilLraCompression: 8, ratioCompression: 2, lufs: -14, creteVraieMaxDbtp: -1.5, tonPieceDb: -45, graine: 1 });
