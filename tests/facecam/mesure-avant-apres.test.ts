@@ -16,6 +16,7 @@ import {
   formaterRapport,
   instantsComparaison,
   lireOptions,
+  mesurerPrise,
   principal,
 } from "../../outils/mesures-facecam/avant-apres.mjs";
 
@@ -197,5 +198,113 @@ describe("mode simulation de bout en bout", () => {
     expect(synthese.mode).toBe("simulation");
     expect(synthese.prises).toHaveLength(1);
     expect(existsSync(join(sortie, "rapport.txt"))).toBe(true);
+  });
+});
+
+/**
+ * Client face caméra factice pour le mode réel : `executerRoute` distingue les travaux par leur identifiant
+ * (`…-passe`, `…-images`, `…-son`). Aucun réseau, aucune attente.
+ */
+function clientFactice(resultats: { passe: Record<string, unknown>; son: Record<string, unknown> }) {
+  const termine = (resultat: Record<string, unknown>) => ({ statut: "termine" as const, resultat });
+  return {
+    id: "studio-aligneur",
+    mode: "reel",
+    async soumettre() {
+      return { statut: "en_file" as const };
+    },
+    async suivre(_route: string, idTravail: string) {
+      if (idTravail.endsWith("-son")) return termine(resultats.son);
+      if (idTravail.endsWith("-images")) return termine({ fichierCle: "", hdr: false, images: [] });
+      return termine(resultats.passe);
+    },
+  };
+}
+
+/** Mesures locales de la prise (avant retouche), injectées pour ne pas lancer FFmpeg dans les tests. */
+function mesureAvantFactice(overrides: Record<string, unknown> = {}) {
+  return {
+    dureeSec: 12,
+    fps: 30,
+    images: 360,
+    hdr: false,
+    sonieLufs: -24,
+    creteDbtp: -4,
+    bruitVisage: 4,
+    peauLab: [65, 15, 20],
+    instants: instantsComparaison(12),
+    ...overrides,
+  };
+}
+
+function manifesteAdresses(prise: string) {
+  return {
+    [prise]: {
+      source: "https://exemple.test/prise.mp4?signature=...",
+      depotImage: "https://exemple.test/image.mp4?signature=...",
+      depotSon: "https://exemple.test/son.flac?signature=...",
+    },
+  };
+}
+
+describe("mode réel avec un client factice", () => {
+  it("ne signale pas de changement d'images quand la cadence réelle est respectée", async () => {
+    const prise = "/videos/prise-30fps.mp4";
+    const rapport = await mesurerPrise(prise, {
+      reel: true,
+      client: clientFactice({
+        passe: { fichierCle: "apres/image.mp4", hdr: false, mesures: { peauLab: [65, 15, 20], bruitVisageAvant: 4, bruitVisageApres: 4 } },
+        son: { fichierCle: "apres/son.flac", niveauLufs: -14, cretedBTP: -1.5, dureeSec: 12 },
+      }),
+      adresses: manifesteAdresses(prise),
+      avantLocal: mesureAvantFactice(),
+    });
+
+    expect(rapport.imagesAvant).toBe(360);
+    expect(rapport.imagesApres).toBe(360); // 12 s × 30 fps, pas 12 s × 25.
+    expect(rapport.comparaison.images.conforme).toBe(true);
+    expect(rapport.alertes).not.toContain("Le nombre d'images change après la retouche.");
+  });
+
+  it("alerte sur une sonie hors cible, un bruit en hausse, une durée différente et des méthodes de mesure distinctes", async () => {
+    const prise = "/videos/prise-30fps.mp4";
+    const rapport = await mesurerPrise(prise, {
+      reel: true,
+      client: clientFactice({
+        passe: {
+          fichierCle: "apres/image.mp4",
+          hdr: false,
+          mesures: { peauLab: [66, 16, 21], bruitVisageAvant: 4, bruitVisageApres: 6 },
+        },
+        son: { fichierCle: "apres/son.flac", niveauLufs: -10, cretedBTP: -0.5, dureeSec: 11 },
+      }),
+      adresses: manifesteAdresses(prise),
+      avantLocal: mesureAvantFactice(),
+    });
+
+    const alertes = rapport.alertes as string[];
+    expect(alertes).toContain("Le visage est plus bruité après la retouche.");
+    expect(alertes).toContain("La durée change après la retouche.");
+    expect(alertes).toContain("Le nombre d'images change après la retouche.");
+    expect(alertes.some((alerte) => alerte.startsWith("Sonie trop fort"))).toBe(true);
+    expect(alertes.some((alerte) => alerte.startsWith("Crête trop haute"))).toBe(true);
+    expect(alertes).toContain(
+      "ΔE00 peau : méthodes de mesure différentes (tons chair locaux avant, points du visage /image après), indicatif.",
+    );
+  });
+});
+
+describe("--reel sans adresse signée", () => {
+  it("rend le code de sortie 5", async () => {
+    const dossier = mkdtempSync(join(tmpdir(), "mesure-facecam-reel-"));
+    dossiers.push(dossier);
+    const prise = join(dossier, "prise.mp4");
+    writeFileSync(prise, "contenu factice");
+
+    // Le conteneur est configuré, mais aucune adresse signée n'est fournie : la prise est refusée.
+    const code = await principal([prise, "--sortie", join(dossier, "sortie"), "--reel"], {
+      STUDIO_ALIGNEUR_URL: "http://127.0.0.1:9",
+    });
+    expect(code).toBe(5);
   });
 });

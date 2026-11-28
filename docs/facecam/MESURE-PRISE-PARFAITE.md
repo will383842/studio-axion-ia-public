@@ -13,7 +13,9 @@ Pour chaque prise, un fichier JSON donne :
 - le **ΔE00 moyen de la peau** avant / après (0 = même couleur, plus le chiffre monte, plus la différence se voit) ;
 - le **bruit du visage** avant / après (écart médian absolu, sur 255) ;
 - la **sonie intégrée** (LUFS) et la **crête vraie** (dBTP) avant / après ;
-- la **durée** et le **nombre d'images** avant / après ;
+- la **durée** et le **nombre d'images** avant / après. La durée « après » vient de la route `/son` (audio) ; les
+  images « après » sont recalculées avec la cadence réelle de la prise lue localement (30, 29,97… jamais 25 fps
+  supposés), ou restent « non mesurées » si la cadence est inconnue ;
 - la liste des **6 instants (images)** à comparer, avec l'image avant (repère local `fichier#t=…`) et l'image après
   rendue par le studio-aligneur ;
 - une `comparaison` (écarts et verdicts) et des `alertes` en français.
@@ -110,8 +112,8 @@ retouchées, pas le ΔE00 brut entre HDR et SDR.
 
 ### 2. Une prise en contre-jour
 
-Le visage est sombre, le fond très clair. La retouche éclaircit le visage : la sonie ne change pas, mais le bruit
-peut monter dans les ombres désormais visibles. Regardez :
+Le visage est sombre, le fond très clair. La retouche éclaircit le visage : le bruit peut monter dans les ombres
+désormais visibles. Regardez :
 
 - `bruitVisageApres` : s'il dépasse `bruitVisageAvant`, l'alerte « Le visage est plus bruité après la retouche »
   apparaît ;
@@ -135,7 +137,7 @@ remonter. Regardez :
 | Bruit visage | Écart médian absolu du détail fin, sur 255. Plus c'est bas, plus la peau est lisse. Le contrôle utile est la comparaison avant / après. |
 | LUFS | Sonie intégrée. Cible du studio-aligneur : −14 LUFS, tolérance ± 1. |
 | dBTP | Crête vraie. Plafond : −1 dBTP. |
-| Durée / images | La retouche ne doit pas changer la durée ni le nombre d'images. Une différence signale un problème. |
+| Durée / images | La retouche ne doit pas changer la durée ni le nombre d'images. Une différence signale un problème. La durée après venant de l'audio (`/son`), un écart infime peut venir de la piste son ; les images après utilisent la cadence réelle de la prise. |
 
 Les verdicts `conforme`, `trop fort`, `trop faible`, `trop haute`, `plus bruité` et les alertes sont calculés par
 les fonctions pures du script, testées dans `tests/facecam/mesure-avant-apres.test.ts`.
@@ -144,10 +146,12 @@ les fonctions pures du script, testées dans `tests/facecam/mesure-avant-apres.t
 
 - En **simulation**, toutes les valeurs sont factices (mais complètes et stables).
 - En **réel**, la peau « avant » est mesurée localement sur la bande 9:16 centrale avec un filtre de tons chair
-  simple, sans modèle de visage. C'est une mesure indicative : le studio-aligneur, lui, utilise les points du
-  visage (`/visages`). Fournissez `points` / `piste` pour obtenir les mesures de la passe elle-même.
-- Une prise HDR lue localement peut demander un tonemap FFmpeg (`zscale`) ; le script tente le tonemap puis un
-  décodage simple. Pour une décision de couleur fine, fiez-vous aux mesures rendues par la passe image.
+  simple, sans modèle de visage ; la peau « après » vient des points du visage de `/image`. Les deux méthodes
+  diffèrent : quand elles sont toutes deux disponibles, l'alerte « méthodes de mesure différentes, indicatif »
+  accompagne toujours le ΔE00. Fournissez `points` / `piste` pour obtenir les mesures de la passe elle-même.
+- Une prise HDR (HLG/PQ, lue dans les métadonnées) est tonemappée d'emblée avec FFmpeg (`zscale`) vers SDR BT.709 ;
+  un décodage simple ne sert que de repli. Pour une décision de couleur fine, fiez-vous aux mesures rendues par la
+  passe image.
 - L'outil ne juge pas le cadrage, les coupes ni les sous-titres : il mesure l'image (peau, bruit) et le son.
 
 ## Vérifier l'outil

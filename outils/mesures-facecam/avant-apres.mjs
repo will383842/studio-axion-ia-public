@@ -322,12 +322,12 @@ function resultatImages(resultat) {
 
 function sonderLocal(prise) {
   const r = spawnSync("ffprobe", ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", prise], { encoding: "utf8", maxBuffer: 1 << 26 });
-  if (r.error || r.status !== 0 || !r.stdout) return { dureeSec: null, images: null, hdr: false };
+  if (r.error || r.status !== 0 || !r.stdout) return { dureeSec: null, fps: null, images: null, hdr: false };
   let info;
   try {
     info = JSON.parse(r.stdout);
   } catch {
-    return { dureeSec: null, images: null, hdr: false };
+    return { dureeSec: null, fps: null, images: null, hdr: false };
   }
   const video = (info.streams ?? []).find((s) => s.codec_type === "video");
   const duree = nombreOuNull(info.format?.duration) ?? nombreOuNull(video?.duration);
@@ -339,6 +339,7 @@ function sonderLocal(prise) {
   const dolbyVision = sideData.some((d) => String(d?.side_data_type ?? "").toLowerCase().includes("dovi")) || String(video?.codec_tag_string ?? "").toLowerCase().includes("dvh");
   return {
     dureeSec: duree !== null ? arrondi(duree) : null,
+    fps: fps !== null && fps > 0 ? arrondi(fps, 3) : null,
     images,
     hdr: transfert === "arib-std-b67" || transfert === "smpte2084" || dolbyVision,
   };
@@ -377,22 +378,28 @@ function estPeau(r, g, b) {
   return r > 95 && g > 40 && b > 20 && max - min > 15 && Math.abs(r - g) > 15 && r > g && r > b;
 }
 
-function extraireRgb(prise, instantSec) {
-  const args = [
+/**
+ * Extrait une image RGB réduite (180 px de large) à un instant. Pour une prise HDR (HLG/PQ), le décodage simple
+ * réussit mais rend des couleurs délavées : on applique donc le tonemap d'emblée, d'après les métadonnées déjà lues
+ * par `sonderLocal`. Le décodage simple ne sert alors que de repli (et inversement pour une prise SDR).
+ */
+function extraireRgb(prise, instantSec, hdr = false) {
+  const argsSimple = [
     "-v", "error", "-nostdin", "-ss", String(instantSec), "-i", prise, "-frames:v", "1",
     "-vf", "scale=180:-2:flags=lanczos", "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
   ];
-  let r = spawnSync("ffmpeg", args, { maxBuffer: 1 << 24 });
-  if (r.error || r.status !== 0 || !r.stdout?.length) {
-    // Repli HDR : tonemap HLG/PQ vers SDR BT.709, comme la préparation de la passe image.
-    const argsHdr = [
-      "-v", "error", "-nostdin", "-ss", String(instantSec), "-i", prise, "-frames:v", "1",
-      "-vf", "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=rgb24,scale=180:-2:flags=lanczos",
-      "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
-    ];
-    r = spawnSync("ffmpeg", argsHdr, { maxBuffer: 1 << 24 });
+  // Tonemap HLG/PQ vers SDR BT.709, comme la préparation de la passe image.
+  const argsTonemap = [
+    "-v", "error", "-nostdin", "-ss", String(instantSec), "-i", prise, "-frames:v", "1",
+    "-vf", "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=rgb24,scale=180:-2:flags=lanczos",
+    "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+  ];
+  let r = null;
+  for (const args of hdr ? [argsTonemap, argsSimple] : [argsSimple, argsTonemap]) {
+    r = spawnSync("ffmpeg", args, { maxBuffer: 1 << 24 });
+    if (!r.error && r.status === 0 && r.stdout?.length) break;
   }
-  if (r.error || r.status !== 0 || !r.stdout?.length) return null;
+  if (!r || r.error || r.status !== 0 || !r.stdout?.length) return null;
   const largeur = 180;
   const hauteur = Math.floor(r.stdout.length / (largeur * 3));
   if (!hauteur) return null;
@@ -404,10 +411,10 @@ function extraireRgb(prise, instantSec) {
  * pixels « chair » au sens YCbCr/RGB classique, moyenne Lab sur les six instants. Mesure indicative, sans modèle
  * de visage : le studio-aligneur, lui, utilise les points du visage (`/visages`). Rend `null` si FFmpeg manque.
  */
-function mesurerPeauLocale(prise, instants) {
+function mesurerPeauLocale(prise, instants, hdr = false) {
   const mesures = [];
   for (const instant of instants) {
-    const image = extraireRgb(prise, instant.instantSec);
+    const image = extraireRgb(prise, instant.instantSec, hdr);
     if (!image) continue;
     const { pixels, largeur, hauteur } = image;
     const largeurBande = Math.min(largeur, Math.max(2, Math.round((hauteur * 9 * 1.35) / 16 / 2) * 2));
@@ -441,12 +448,13 @@ function mesurerAvantLocal(prise) {
   const instants = instantsComparaison(sonde.dureeSec);
   return {
     dureeSec: sonde.dureeSec,
+    fps: sonde.fps,
     images: sonde.images,
     hdr: sonde.hdr,
     sonieLufs: son.lufs,
     creteDbtp: son.creteDbtp,
     bruitVisage: null,
-    peauLab: mesurerPeauLocale(prise, instants),
+    peauLab: mesurerPeauLocale(prise, instants, sonde.hdr),
     instants,
   };
 }
@@ -476,6 +484,7 @@ function valeursSimulees(prise) {
   const nom = basename(prise).toLowerCase();
   return {
     dureeSec,
+    fps: FPS_REFERENCE,
     images,
     hdr: /(^|[-_. ])(hdr|hlg|pq|iphone|dolby|dv)([-_. ]|$)/.test(nom),
     sonieLufsAvant,
@@ -571,7 +580,8 @@ export async function mesurerPrise(prise, options = {}) {
     const dureeSecApres = nombreOuNull(son.ok ? son.resultat?.dureeSec : null) ?? avant.dureeSec;
     const apres = {
       dureeSec: dureeSecApres,
-      images: Math.round(dureeSecApres * FPS_REFERENCE),
+      // Même cadence que « avant » (25 fps en simulation) : la durée seule ne doit jamais inventer des images.
+      images: dureeSecApres !== null && nombreOuNull(avant.fps) !== null ? Math.round(dureeSecApres * avant.fps) : null,
       sonieLufs: sonieLufsApres,
       creteDbtp: creteDbtpApres,
       bruitVisage: avant.bruitVisageApres,
@@ -606,7 +616,8 @@ export async function mesurerPrise(prise, options = {}) {
   const config = adressesDe(prise, manifeste);
   const source = typeof config.source === "string" ? config.source.trim() : "";
   if (!/^https?:\/\//.test(source)) throw new Error(`Adresse signée absente pour ${prise} (voir --adresses).`);
-  const avant = mesurerAvantLocal(prise);
+  // `avantLocal` n'existe que pour les tests : il évite d'appeler FFmpeg sur une fausse vidéo.
+  const avant = options.avantLocal ?? mesurerAvantLocal(prise);
   const instants = avant.instants;
   const alertes = [];
 
@@ -656,11 +667,16 @@ export async function mesurerPrise(prise, options = {}) {
   const sonieApres = nombreOuNull(son?.ok ? son.resultat?.niveauLufs : null);
   const creteApres = nombreOuNull(son?.ok ? son.resultat?.cretedBTP : null);
   const dureeApres = nombreOuNull(son?.ok ? son.resultat?.dureeSec : null) ?? avant.dureeSec;
+  const fpsAvant = nombreOuNull(avant.fps);
   const deltaRapport = nombreOuNull(mesures.deltaE00Peau);
   let deltaE = ecartCouleurMoyen(avant.peauLab, peauLabApres);
   if (deltaE === null && deltaRapport !== null) {
     deltaE = deltaRapport;
     alertes.push("ΔE00 lu dans les mesures du studio-aligneur (écart au Look Will), faute de peau avant mesurée localement.");
+  }
+  // Peau avant = filtre de tons chair local ; peau après = points du visage de /image : deux méthodes distinctes.
+  if (tripletOuNull(avant.peauLab) !== null && peauLabApres !== null) {
+    alertes.push("ΔE00 peau : méthodes de mesure différentes (tons chair locaux avant, points du visage /image après), indicatif.");
   }
   const clefs = new Map(resultatImages(images?.ok ? images.resultat : null).map((i) => [i.nom, i.cle]));
 
@@ -678,7 +694,8 @@ export async function mesurerPrise(prise, options = {}) {
     },
     apres: {
       dureeSec: dureeApres,
-      images: dureeApres !== null ? Math.round(dureeApres * FPS_REFERENCE) : null,
+      // Cadence réelle de la prise : jamais 25 fps supposés, sinon fausse alerte sur le nombre d'images.
+      images: dureeApres !== null && fpsAvant !== null ? Math.round(dureeApres * fpsAvant) : null,
       sonieLufs: sonieApres,
       creteDbtp: creteApres,
       bruitVisage: bruitApres,
