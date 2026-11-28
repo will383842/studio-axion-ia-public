@@ -1,6 +1,6 @@
 import "server-only";
 import { lireCleFiche } from "@/components/calendrier/FicheEntree";
-import { entreeDepuisPublication, type DonneesEpingle, type EntreeApercu, type PublicationApercu } from "@/components/calendrier/apercu-reseau";
+import { entreeDepuisPublication, nomTableauPinterest, type DonneesEpingle, type EntreeApercu, type PublicationApercu } from "@/components/calendrier/apercu-reseau";
 import { LIMITE_PAGES } from "@/services/pdf-pages";
 import { DUREE_LECTURE_SEC } from "@/services/medias-deposes";
 import { depots, fournisseur, lireParametre } from "@/services/_commun";
@@ -110,10 +110,26 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
   // Import différé et protégé : lecture seule, jamais bloquant pour l'affichage.
   const essaiLu = await import("@/services/essai-zernio").then((m) => m.lireEssai()).then((e) => (e ? { id: e.creneauId, expire: Date.now() >= Date.parse(e.expireLe) } : undefined), () => undefined);
   const essaiId = essaiLu?.id;
+  // Nom du tableau d'une épingle : lu une seule fois dans les canaux Zernio enregistrés, et seulement s'il y a une épingle
+  // avec un canalId. Lecture protégée : un échec ou une liste jamais enregistrée donne « — », jamais d'exception.
+  let canauxZernio: readonly { id: string; nom: string; service: string }[] | undefined;
+  if (semaine.some((p) => p.reseau === "pinterest" && p.canalId)) {
+    try {
+      const { canauxZernioEnregistres } = await import("@/services/comptes-envoi-zernio");
+      canauxZernio = (await canauxZernioEnregistres())?.canaux ?? [];
+    } catch {
+      canauxZernio = [];
+    }
+  }
+  const avecTableau = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => {
+    if (p.reseau !== "pinterest") return e;
+    const tableauPinterest = nomTableauPinterest(p.canalId, canauxZernio);
+    return tableauPinterest ? { ...e, tableauPinterest } : e;
+  };
   const entree = async (p: PublicationApercu): Promise<EntreeApercu> => {
     const sansPastille = entreeDepuisPublication(p);
     const cleFiche = essaiId ? lireCleFiche(sansPastille.cle) : null;
-    const base: EntreeApercu = cleFiche?.origine === "creneau" && cleFiche.id === essaiId ? { ...sansPastille, essai: true, ...(essaiLu?.expire ? { essaiExpire: true } : {}) } : sansPastille;
+    const base: EntreeApercu = avecTableau(cleFiche?.origine === "creneau" && cleFiche.id === essaiId ? { ...sansPastille, essai: true, ...(essaiLu?.expire ? { essaiExpire: true } : {}) } : sansPastille, p);
     if (p.videoId) return avecDuree(base, p.videoId);
     if (!p.visuelId) return base;
     if (p.reseau === "pinterest") {
@@ -155,7 +171,7 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
       try {
         return await entree(p);
       } catch {
-        return entreeDepuisPublication(p);
+        return avecTableau(entreeDepuisPublication(p), p);
       }
     }),
   );
