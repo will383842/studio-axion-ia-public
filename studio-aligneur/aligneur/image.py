@@ -55,6 +55,9 @@ from .media import (
 )
 
 CRANS = {"moins": 0.6, "juste": 1.0, "plus": 1.4}
+# Cadence de la passe : 25 i/s par défaut (comportement d'origine) ; `parametres.imagesParSec` la règle de 12 à 60.
+IMAGES_PAR_SEC_MIN = 12
+IMAGES_PAR_SEC_MAX = 60
 CIBLE_VISAGE_Y = 118.0
 GAIN_GLOBAL_MAX = 1.3
 GAIN_GLOBAL_MIN = 0.85
@@ -501,20 +504,24 @@ def filtre_lut(chemin_lut: str | None, intensite: float) -> str:
 PREVISION_X264 = 10
 
 
-def encodeur(chemin: str, largeur: int, hauteur: int, filtre: str) -> subprocess.Popen:
-    """x264 10 bits de l'intermédiaire, fils bornés à ceux du conteneur (sans borne : un fil par cœur de l'hôte, chacun
-    avec ses images en vol — 2,9 Go mesurés sur une bande 4K pleine largeur)."""
+def commande_encodeur(chemin: str, largeur: int, hauteur: int, filtre: str, images_par_sec: int = IMAGES_PAR_SEC) -> list[str]:
+    """Ligne de commande FFmpeg de l'encodeur de l'intermédiaire (pure : aucun processus lancé)."""
     fils = str(fils_ffmpeg())
-    cmd = [
+    return [
         "ffmpeg", "-v", "error", "-nostdin", "-y", *options_fils(),
-        "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{largeur}x{hauteur}", "-r", str(IMAGES_PAR_SEC), "-i", "pipe:0",
+        "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{largeur}x{hauteur}", "-r", str(images_par_sec), "-i", "pipe:0",
         "-filter_complex", f"[0:v]{filtre},{ETIQUETTES_BT709}[v]", "-map", "[v]",
-        "-c:v", "libx264", "-preset", "fast", "-crf", str(CRF_INTERMEDIAIRE), "-profile:v", "high10", "-g", str(IMAGES_PAR_SEC),
+        "-c:v", "libx264", "-preset", "fast", "-crf", str(CRF_INTERMEDIAIRE), "-profile:v", "high10", "-g", str(images_par_sec),
         "-threads", fils, "-rc-lookahead", str(PREVISION_X264),
         "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
         "-movflags", "+faststart", chemin,
     ]
-    return subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def encodeur(chemin: str, largeur: int, hauteur: int, filtre: str, images_par_sec: int = IMAGES_PAR_SEC) -> subprocess.Popen:
+    """x264 10 bits de l'intermédiaire, fils bornés à ceux du conteneur (sans borne : un fil par cœur de l'hôte, chacun
+    avec ses images en vol — 2,9 Go mesurés sur une bande 4K pleine largeur)."""
+    return subprocess.Popen(commande_encodeur(chemin, largeur, hauteur, filtre, images_par_sec), stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
 def vers_16bits(sortie, passe: "Passe"):
@@ -530,9 +537,20 @@ def vers_16bits(sortie, passe: "Passe"):
     return sortie.astype(np.uint16)
 
 
+def images_par_sec(demande: dict) -> int:
+    """Cadence de la passe : `parametres.imagesParSec` (entier de 12 à 60), ABSENT → 25 i/s (comportement d'origine)."""
+    valeur = parametre(demande, "imagesParSec")
+    if valeur is None:
+        return IMAGES_PAR_SEC
+    if isinstance(valeur, bool) or not isinstance(valeur, int) or not (IMAGES_PAR_SEC_MIN <= valeur <= IMAGES_PAR_SEC_MAX):
+        raise ErreurTravail("refuse", f"imagesParSec invalide : entier de {IMAGES_PAR_SEC_MIN} à {IMAGES_PAR_SEC_MAX} attendu.", False)
+    return valeur
+
+
 def executer_passe(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
     import numpy as np
 
+    cadence = images_par_sec(demande)
     source = demande["source"]
     sonde = sonder(source)
     bande = bande_utile(sonde, parametre(demande, "bande"))
@@ -556,14 +574,14 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
         chemin_lut = telecharger(lut["adresse"], os.path.join(dossier, "look.cube"))
         intensite_lut = float(lut.get("intensite", 60)) / 100.0
     w, h = bande["largeur"], bande["hauteur"]
-    prep = f"{filtre_preparation(sonde)},crop={w}:{h}:{bande['x']}:0"
+    prep = f"{filtre_preparation(sonde, images_par_sec=cadence)},crop={w}:{h}:{bande['x']}:0"
     duree = sonde["duree"]
 
     # Mesures une fois par vidéo (12 images réparties) : gains FIXES, couleurs sur la peau et le mur.
     instants = [duree * (k + 0.5) / ECHANTILLONS_MESURE for k in range(ECHANTILLONS_MESURE)]
     avant: list[dict | None] = []
     for t in instants:
-        brut = next(lire_images(source, prep, w, h, t, 1.0 / IMAGES_PAR_SEC, profondeur16=True), None)
+        brut = next(lire_images(source, prep, w, h, t, 1.0 / cadence, profondeur16=True), None)
         if brut is None:
             avant.append(None)
             continue
@@ -582,15 +600,15 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
         fichiers.append(chemin)
         if os.path.exists(chemin):
             continue
-        preroll = min(debut, PREROLL_IMAGES / IMAGES_PAR_SEC)
+        preroll = min(debut, PREROLL_IMAGES / cadence)
         passe = Passe(P, reglages, crans, (h, w))
-        enc = encodeur(chemin + ".tmp.mp4", w, h, filtre_lut(chemin_lut, intensite_lut))
+        enc = encodeur(chemin + ".tmp.mp4", w, h, filtre_lut(chemin_lut, intensite_lut), cadence)
         n = 0
-        a_mesurer = {int(round((t - (debut - preroll)) * IMAGES_PAR_SEC)): t for t in instants if debut <= t < debut + longueur}
-        total = max(1, int(round((longueur + preroll) * IMAGES_PAR_SEC)))
+        a_mesurer = {int(round((t - (debut - preroll)) * cadence)): t for t in instants if debut <= t < debut + longueur}
+        total = max(1, int(round((longueur + preroll) * cadence)))
         try:
             for brut in lire_images(source, prep, w, h, debut - preroll, longueur + preroll, profondeur16=True):
-                t = debut - preroll + n / IMAGES_PAR_SEC
+                t = debut - preroll + n / cadence
                 # 10/10 : conversions EN PLACE (une seule image flottante de plus, pas trois) ; tampon brut lâché tout de suite.
                 img = np.frombuffer(brut, np.uint16).reshape(h, w, 3).astype(np.float32)
                 del brut
@@ -607,7 +625,7 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
                     enc.stdin.write(vers_16bits(sortie, passe))
                 n += 1
                 # Progression honnête PENDANT la tranche (avant : seulement à sa fin, 8 % → 92 % d'un coup sur 30 s).
-                if n % IMAGES_PAR_SEC == 0:
+                if n % cadence == 0:
                     progression(8 + int(84 * (i + min(1.0, n / total)) / len(liste)))
         finally:
             if enc.stdin:
