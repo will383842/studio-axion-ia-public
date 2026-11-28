@@ -16,8 +16,6 @@ import { instantParis } from "@/lib/horloge-paris";
 import { heureAffichageParis } from "@/domaine/plan-editorial/statuts";
 import type { CreneauEditorial, StatutPlan } from "@/domaine/plan-editorial/types";
 import type { Visuel } from "@/domaine/visuels/visuel";
-import { ecrireParametre, maintenant } from "@/services/_commun";
-import { decaler, type DepotsPlan } from "@/services/plan-editorial";
 import { exigerSession } from "@/services/auth";
 import { insererEpingleAction } from "@/app/(studio)/calendrier/actions/inserer-epingle";
 import { PREFIXE_PLAN_INSERTION, insererEpingle } from "@/services/epingles/inserer-epingle";
@@ -98,14 +96,26 @@ const envoi = (creneauId: string, sur: Partial<EnvoiPlanifie> = {}): EnvoiPlanif
     ...sur,
   }) as EnvoiPlanifie;
 
-function depotsPlan(): DepotsPlan {
-  return { creneaux: d.creneauxEditoriaux as DepotsPlan["creneaux"], journal: d.journalDecalages as unknown as DepotsPlan["journal"] };
-}
-
 async function lire(id: string): Promise<CreneauEditorial> {
   const c = await d.creneauxEditoriaux.obtenir(id);
   if (!c) throw new Error(`Créneau absent : ${id}`);
   return c;
+}
+
+/**
+ * Panne réaliste PENDANT `insererEpingle` : le 2e enregistrement de créneau échoue. La ligne de journal du 2e
+ * décalage est déjà écrite, mais le créneau, lui, n'a pas bougé (rang = décalages + 1).
+ * Rend la fonction qui rétablit l'enregistrement normal.
+ */
+function panneAuDeuxiemeEnregistrement(): () => void {
+  const enregistrer = d.creneauxEditoriaux.enregistrer.bind(d.creneauxEditoriaux);
+  let appels = 0;
+  const espion = vi.spyOn(d.creneauxEditoriaux, "enregistrer").mockImplementation(async (c) => {
+    appels += 1;
+    if (appels === 2) throw new Error("panne simulée au 2e enregistrement");
+    return enregistrer(c);
+  });
+  return () => espion.mockRestore();
 }
 
 /** Jour de 5 épingles libres, liens tous différents (aucune contrainte de lien entre elles). */
@@ -208,28 +218,35 @@ describe("I1b · insérer une épingle au milieu du calendrier", () => {
     expect(pousseeApresSecond).toMatchObject({ jourVise: pousseeApresPremier.jourVise, decalages: pousseeApresPremier.decalages });
   });
 
-  it("d) panne au milieu : le plan noté fait foi ; les déplacements restants sont appliqués, le premier n'est pas redécalé", async () => {
+  it("d) panne PENDANT l'insertion : le plan est déjà noté ; le rejeu termine sans 2e ligne pour la cible", async () => {
     await jourPlein("2026-12-10", "j10-");
     await poser(entree("cible", "2026-12-20", "10:30"), "https://exemple.fr/p1");
-    // Le plan a été noté avant la panne ; seul le premier décalage (la cible) a été appliqué.
-    await ecrireParametre(PREFIXE_PLAN_INSERTION + "k-d", {
+
+    // Le 2e décalage (j10-1) échoue APRÈS avoir écrit sa ligne de journal : le plan doit donc déjà être noté.
+    const reparer = panneAuDeuxiemeEnregistrement();
+    const panne = await insererEpingle({ id: "cible", jour: "2026-12-10", raison: "Priorité", cle: "k-d" });
+    reparer();
+
+    expect(panne).toEqual({ ok: false, message: "Insertion à moitié faite : relancez avec le même formulaire pour la terminer." });
+    expect((await d.parametres.obtenir(PREFIXE_PLAN_INSERTION + "k-d"))?.valeur).toMatchObject({
       cibleId: "cible",
       jour: "2026-12-10",
-      deplacements: [
-        { id: "cible", ancienJour: "2026-12-20", nouveauJour: "2026-12-10" },
-        { id: "j10-1", ancienJour: "2026-12-10", nouveauJour: "2026-12-11" },
-      ],
-      le: maintenant(),
+      deplacements: [{ id: "cible" }, { id: "j10-1" }],
     });
-    await decaler(depotsPlan(), "cible", { nouveauJour: "2026-12-10", raison: "Priorité", cle: "k-d" }, maintenant());
-    expect(await d.journalDecalages.lister()).toHaveLength(1);
-
-    const r = await insererEpingle({ id: "cible", jour: "2026-12-10", raison: "Priorité", cle: "k-d" });
-    expect(r).toEqual({ ok: true, deplaces: 2, jour: "2026-12-10" });
     expect(await lire("cible")).toMatchObject({ jourVise: "2026-12-10", decalages: 1 });
-    expect(await lire("j10-1")).toMatchObject({ jourVise: "2026-12-11", decalages: 1 });
+    expect(await lire("j10-1")).toMatchObject({ jourVise: "2026-12-10", decalages: 0 });
     expect((await d.journalDecalages.lister()).filter((l) => l.creneauId === "cible")).toHaveLength(1);
     expect(await d.journalDecalages.lister()).toHaveLength(2);
+
+    const rejeu = await insererEpingle({ id: "cible", jour: "2026-12-10", raison: "Priorité", cle: "k-d" });
+    expect(rejeu).toEqual({ ok: true, deplaces: 2, jour: "2026-12-10" });
+    expect(await lire("cible")).toMatchObject({ jourVise: "2026-12-10", decalages: 1 });
+    expect(await lire("j10-1")).toMatchObject({ jourVise: "2026-12-11", decalages: 1 });
+    // Aucune 2e ligne pour la cible : le rejeu ne la redécale pas, et j10-1 réutilise sa ligne.
+    const journal = await d.journalDecalages.lister();
+    expect(journal).toHaveLength(2);
+    expect(journal.filter((l) => l.creneauId === "cible")).toHaveLength(1);
+    expect(journal.filter((l) => l.creneauId === "j10-1")).toHaveLength(1);
   });
 
   it("e) refus : jour sans place, cible programmée, créneau LinkedIn — message clair et AUCUNE écriture", async () => {
@@ -273,12 +290,16 @@ describe("I1b · insérer une épingle au milieu du calendrier", () => {
     expect(await d.journalDecalages.lister()).toHaveLength(journalAvant.length);
   });
 
-  it("g) concurrence : deux insertions en parallèle passent l'une après l'autre, le calendrier final respecte les règles", async () => {
-    await poser(entree("p1", "2026-12-10", "08:30", { tableau: A }), "https://exemple.fr/p1");
-    await poser(entree("p2", "2026-12-10", "12:30", { tableau: B }), "https://exemple.fr/p2");
-    await poser(entree("p3", "2026-12-10", "14:30", { tableau: A }), "https://exemple.fr/p3");
+  it("g) concurrence : deux insertions en parallèle passent l'une après l'autre ; au plus 5 le 10/12, journal lié aux décalages", async () => {
+    // 4 épingles MOBILES + 1 fixe le 10/12. Une insertion seule pousse l'épingle de 10:30 et ajoute sa cible : 5.
+    // Sans verrou, les deux partiraient du même état, pousseraient la même épingle et ajouteraient deux cibles → 6.
+    await poser(entree("m0", "2026-12-10", "08:30", { tableau: A }), "https://exemple.fr/m0");
+    await poser(entree("m1", "2026-12-10", "10:30", { tableau: B }), "https://exemple.fr/m1");
+    await poser(entree("m2", "2026-12-10", "12:30", { tableau: A }), "https://exemple.fr/m2");
+    await poser(entree("m3", "2026-12-10", "14:30", { tableau: B }), "https://exemple.fr/m3");
+    await poser(entree("fixe", "2026-12-10", "16:30", { statut: "programme", tableau: A }), "https://exemple.fr/fixe");
     await poser(entree("t1", "2026-12-20", "10:30", { tableau: A }), "https://exemple.fr/t1");
-    await poser(entree("t2", "2026-12-21", "16:30", { tableau: B }), "https://exemple.fr/t2");
+    await poser(entree("t2", "2026-12-21", "10:30", { tableau: B }), "https://exemple.fr/t2");
 
     const [r1, r2] = await Promise.all([
       insererEpingle({ id: "t1", jour: "2026-12-10", raison: "r1", cle: "k-g1" }),
@@ -286,17 +307,58 @@ describe("I1b · insérer une épingle au milieu du calendrier", () => {
     ]);
     expect(r1.ok).toBe(true);
     expect(r2.ok).toBe(true);
-    expect(await lire("t1")).toMatchObject({ jourVise: "2026-12-10", decalages: 1 });
+    // La seconde insertion voit l'état laissé par la première : sa cible prend la place libérée à 10:30.
     expect(await lire("t2")).toMatchObject({ jourVise: "2026-12-10", decalages: 1 });
+    const le10 = (await d.creneauxEditoriaux.lister((c) => c.jourVise === "2026-12-10" && c.statut !== "archive")).filter(
+      (c) => c.heuresParReseau.pinterest,
+    );
+    expect(le10).toHaveLength(5);
     await controlerCalendrier();
 
+    // Chaque ligne de journal est cohérente avec le compteur et le jour final de SON créneau.
     const journal = await d.journalDecalages.lister();
-    expect(journal).toHaveLength(2);
-    for (const ligne of journal) {
-      const c = await lire(ligne.creneauId);
-      expect(c.jourVise).toBe(ligne.nouveauJour);
-      expect(c.decalages).toBeGreaterThanOrEqual(1);
+    const parCreneau = new Map<string, typeof journal>();
+    for (const ligne of journal) parCreneau.set(ligne.creneauId, [...(parCreneau.get(ligne.creneauId) ?? []), ligne]);
+    for (const [id, lignes] of parCreneau) {
+      const c = await lire(id);
+      const rang = (l: (typeof journal)[number]) => Number(l.id.slice(l.id.lastIndexOf("#") + 1));
+      const rangs = lignes.map(rang).sort((a, b) => a - b);
+      expect(rangs, `rangs du journal de ${id}`).toEqual(Array.from({ length: lignes.length }, (_, i) => i + 1));
+      expect(c.decalages, `compteur de ${id}`).toBe(lignes.length);
+      expect(c.jourVise, `jour final de ${id}`).toBe(lignes.find((l) => rang(l) === rangs[rangs.length - 1])?.nouveauJour);
     }
+  });
+
+  it("j) rejeu : créneau confié au diffuseur entre-temps → sa ligne de journal ne le déplace pas", async () => {
+    await jourPlein("2026-12-10", "j10-");
+    await poser(entree("cible", "2026-12-20", "10:30"), "https://exemple.fr/p1");
+
+    // Panne au 2e décalage : la ligne de journal de j10-1 existe (rang = décalages + 1), le créneau n'a pas bougé.
+    const reparer = panneAuDeuxiemeEnregistrement();
+    const panne = await insererEpingle({ id: "cible", jour: "2026-12-10", raison: "r", cle: "k-j" });
+    reparer();
+    expect(panne).toMatchObject({ ok: false });
+    expect(await d.journalDecalages.lister((l) => l.creneauId === "j10-1")).toHaveLength(1);
+    expect(await lire("j10-1")).toMatchObject({ jourVise: "2026-12-10", decalages: 0 });
+
+    // Entre-temps, j10-1 a été confié au diffuseur : le rejeu ne doit plus appliquer son décalage.
+    await d.envoisPlanifies.enregistrer(envoi("j10-1", { statut: "programme" }));
+    const rejeu = await insererEpingle({ id: "cible", jour: "2026-12-10", raison: "r", cle: "k-j" });
+    expect(rejeu.ok).toBe(true);
+    expect(await lire("j10-1")).toMatchObject({ jourVise: "2026-12-10", decalages: 0 });
+    expect((await lire("j10-1")).heuresParReseau.pinterest).toBe(instantParis("2026-12-10", "10:30"));
+    expect(await d.journalDecalages.lister((l) => l.creneauId === "j10-1")).toHaveLength(1);
+  });
+
+  it("k) cible d'une autre famille : refus avec le message exact, aucune écriture", async () => {
+    // Visuel présent, mais ce n'est pas une épingle Pinterest.
+    await d.visuels.enregistrer({ ...visuel("vis-cibleAutre", "https://exemple.fr/x"), famille: "infographie", epingle: undefined });
+    await d.creneauxEditoriaux.enregistrer(entree("cibleAutre", "2026-12-20", "10:30"));
+
+    const r = await insererEpingle({ id: "cibleAutre", jour: "2026-12-10", raison: "r", cle: "k-k" });
+    expect(r).toEqual({ ok: false, message: "Seule une épingle Pinterest s'insère ainsi." });
+    expect(await d.journalDecalages.lister()).toHaveLength(0);
+    expect(await d.parametres.obtenir(PREFIXE_PLAN_INSERTION + "k-k")).toBeNull();
   });
 
   it("h) action sans session : exigerSession lève, rien n'est écrit", async () => {

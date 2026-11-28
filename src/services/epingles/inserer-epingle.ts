@@ -74,8 +74,10 @@ export async function insererEpingle(s: SaisieInsertion): Promise<ResultatInsert
   if (raison.length === 0) return { ok: false, message: "Indiquez une raison." };
   if (raison.length > RAISON_MAX) return { ok: false, message: `La raison est trop longue (${RAISON_MAX} caractères au plus).` };
 
-  const instant = maintenant();
   return sousVerrou<ResultatInsertionEpingle>(async () => {
+    // L'instant est lu SOUS le verrou : marge, calcul et plan partent tous de la même horloge protégée.
+    const instant = maintenant();
+    const instantMs = Date.parse(instant);
     const d = depotsPlan();
 
     // 1. REJEU : le plan noté fait foi, aucun nouveau calcul.
@@ -83,20 +85,30 @@ export async function insererEpingle(s: SaisieInsertion): Promise<ResultatInsert
     if (plan) {
       if (plan.cibleId !== s.id) return { ok: false, message: "Ce formulaire a déjà servi pour une autre épingle : rouvrez-le." };
       let deplaces = 0;
-      for (const dep of plan.deplacements) {
-        const c = await d.creneaux.obtenir(dep.id);
-        if (!c) continue; // Créneau disparu : rien à faire.
-        const prefixeRejeu = `decalage:${dep.id}:${s.cle}#`;
-        const dejaJournalise = (await d.journal.lister((l) => l.id.startsWith(prefixeRejeu))).length > 0;
-        if (dejaJournalise) {
-          // Le service rend le créneau tel quel s'il a déjà été appliqué, sinon il réapplique : il sait faire.
-          await decaler(d, dep.id, { nouveauJour: dep.nouveauJour, raison, cle: s.cle }, maintenant());
-          deplaces++;
-        } else if (c.jourVise === dep.ancienJour && (await niveauDiffuseurDuCreneau(dep.id)).niveau === "libre") {
-          await decaler(d, dep.id, { nouveauJour: dep.nouveauJour, raison, cle: s.cle }, maintenant());
-          deplaces++;
+      try {
+        for (const dep of plan.deplacements) {
+          const c = await d.creneaux.obtenir(dep.id);
+          if (!c) continue; // Créneau disparu : rien à faire.
+          const prefixeRejeu = `decalage:${dep.id}:${s.cle}#`;
+          const ligne = (await d.journal.lister((l) => l.id.startsWith(prefixeRejeu)))[0];
+          if (ligne) {
+            const rang = Number(ligne.id.slice(ligne.id.lastIndexOf("#") + 1));
+            if (rang === c.decalages + 1) {
+              // Ligne journalisée mais créneau pas encore mis à jour : ne réappliquer que si le diffuseur ne l'a pas
+              // pris entre-temps. Sinon on saute le créneau : rien de ce qui est chez le diffuseur ne bouge.
+              if ((await niveauDiffuseurDuCreneau(dep.id)).niveau !== "libre") continue;
+              await decaler(d, dep.id, { nouveauJour: dep.nouveauJour, raison, cle: s.cle }, maintenant());
+            }
+            // Déjà appliqué (rang antérieur) : le plan tient, rien ne bouge, aucun second journal.
+            deplaces++;
+          } else if (c.jourVise === dep.ancienJour && (await niveauDiffuseurDuCreneau(dep.id)).niveau === "libre") {
+            await decaler(d, dep.id, { nouveauJour: dep.nouveauJour, raison, cle: s.cle }, maintenant());
+            deplaces++;
+          }
+          // Sinon : déjà bougé par quelqu'un, ou parti chez le diffuseur entre-temps → on le saute.
         }
-        // Sinon : déjà bougé par quelqu'un, ou parti chez le diffuseur entre-temps → on le saute.
+      } catch {
+        return { ok: false, message: "Insertion à moitié faite : relancez avec le même formulaire pour la terminer." };
       }
       return { ok: true, deplaces, jour: plan.jour };
     }
@@ -109,10 +121,13 @@ export async function insererEpingle(s: SaisieInsertion): Promise<ResultatInsert
     if (!cible || !cible.heuresParReseau.pinterest || !cible.visuelId || iPin < 0) {
       return { ok: false, message: "Seule une épingle Pinterest s'insère ainsi." };
     }
+    const visuelCible = await complet.visuels.obtenir(cible.visuelId);
+    if (!visuelCible || visuelCible.famille !== "epingle") {
+      return { ok: false, message: "Seule une épingle Pinterest s'insère ainsi." };
+    }
     const compte = cible.compteCible.slice(0, iPin);
 
     // 3. Créneaux Pinterest du compte : au plus tôt 7 jours avant le jour de Paris de maintenant.
-    const instantMs = Date.parse(instant);
     const jourLimite = ajouterJoursParis(jourParis(new Date(instantMs)), -7);
     const duCompte = await d.creneaux.lister(
       (c) =>
