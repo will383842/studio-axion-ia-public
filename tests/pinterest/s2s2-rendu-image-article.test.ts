@@ -88,6 +88,7 @@ describe("service : règles et demande de rendu", () => {
 
     const motInterdit = ["cert", "ifié"].join("");
     expect(controlerImageArticle({ titre: `Un guide ${motInterdit}`, pied: "axion-ia.com" }).join()).toMatch(/mot interdit/);
+    expect(controlerImageArticle({ titre: "Une astuce", pied: motInterdit }).join()).toMatch(/mot interdit/);
 
     const ville = ["Gre", "noble"].join("");
     const avecVille: EntreeImageArticle = { titre: `Vivre à ${ville}`, pied: "axion-ia.com" };
@@ -148,6 +149,24 @@ describe("service : règles et demande de rendu", () => {
         maintenant: () => t,
       }),
     ).rejects.toThrow(/fini à temps/);
+  });
+
+  it("échec reessayable : un seul essai (garde essais: 0), l'erreur remonte", async () => {
+    const soumettre = vi.fn(async (x: { idRendu: string }) => ({ idRendu: x.idRendu }));
+    const service: ServiceRendu = {
+      soumettre,
+      etat: async (): Promise<EtatRendu> => ({ statut: "echec", erreur: { code: "indisponible", reessayable: true, message: "Le service de rendu est momentanément indisponible." } }),
+    };
+    await expect(rendreImageArticle(service, entree, "art-1", sortie, 60_000, { attendre: attendreJamais, maintenant: maintenantFixe })).rejects.toThrow(/indisponible/);
+    expect(soumettre).toHaveBeenCalledTimes(1);
+  });
+
+  it("hauteur seule fausse (1000 × 1920) : refusée « 1000 x 1500 attendu »", async () => {
+    const service: ServiceRendu = {
+      soumettre: async (x) => ({ idRendu: x.idRendu }),
+      etat: async (): Promise<EtatRendu> => ({ statut: "termine", sortieCle: sortie.cle, mesures: { largeur: 1000, hauteur: 1920 } }),
+    };
+    await expect(rendreImageArticle(service, entree, "art-h", sortie, 60_000, { attendre: attendreJamais, maintenant: maintenantFixe })).rejects.toThrow(/1000 x 1500 attendu/);
   });
 
   it("src/ n'importe jamais studio-rendu ; aucun accès réseau", async () => {
