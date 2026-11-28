@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import type { Depot, LotEcritures } from "@/domaine/depots";
 import { lireLotEpingles, type EpingleDuLot } from "@/domaine/epingles/format-lot";
+import { cleEpingle, clesConnuesDuVisuel } from "./cle-epingle";
 import { EXTENSION_DE_MIME, lireEnteteImage, raisonsImageEpingle, type EnteteImage } from "@/domaine/epingles/image";
 import { planifierEpingles, type CreneauOccupe, type Placement } from "@/domaine/epingles/planification";
 import type { CreneauEditorial } from "@/domaine/plan-editorial/types";
@@ -17,6 +18,8 @@ import type { CanalPublication } from "@/fournisseurs/types";
 import type { VerifierLien } from "@/services/epingles/verifier-lien";
 import { programmerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
 import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
+
+export { cleEpingle } from "./cle-epingle";
 
 export type StatutLigne = "pret" | "refusee" | "deja-la" | "attente-image";
 
@@ -132,13 +135,14 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
   const visuels = await deps.depots.visuels.lister((v) => v.famille === "epingle" && !v.corbeilleLe);
   const creneaux = await deps.depots.creneaux.lister((c) => !(c.statut === "archive"));
   const vusCles = new Set<string>();
-  const vusImages = new Map<string, string>(visuels.filter((v) => v.epingle).map((v) => [v.epingle!.image.sha256, v.epingle!.cle]));
+  const vusUniques = new Set<string>();
+  const vusImages = new Map<string, string>(visuels.filter((v) => v.epingle?.image?.sha256).map((v) => [v.epingle!.image.sha256, v.epingle!.cle]));
   const vusLiens = new Set<string>();
   for (const v of visuels) {
     const c = creneaux.find((x) => x.visuelId === v.id);
-    if (v.epingle && c) vusLiens.add(`${v.epingle.lien}|${c.compteCible}`);
+    if (v.epingle && v.epingle.lien && c) vusLiens.add(`${v.epingle.lien}|${c.compteCible}`);
   }
-  const existants = new Set(visuels.map((v) => v.epingle?.cle).filter((x): x is string => !!x));
+  const existants = new Set(visuels.flatMap((v) => clesConnuesDuVisuel(v)));
 
   const lignes: LigneRapport[] = [];
   const attendues: string[] = [];
@@ -146,12 +150,12 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
   for (const l of lu.lignes) {
     if (!l.epingle) { lignes.push({ numero: l.numero, statut: "refusee", raisons: l.erreurs }); continue; }
     const e = l.epingle;
-    const cle = cleDeLEpingle(e);
-    const ligne: LigneRapport = { numero: l.numero, cle, statut: "pret", raisons: [] };
+    const cleAncienne = cleDeLEpingle(e);
+    const ligne: LigneRapport = { numero: l.numero, cle: cleAncienne, statut: "pret", raisons: [] };
     lignes.push(ligne);
-    if (existants.has(cle)) { ligne.statut = "deja-la"; ligne.raisons.push("déjà importée"); continue; }
-    if (vusCles.has(cle)) { ligne.statut = "refusee"; ligne.raisons.push("même clé qu'une ligne précédente du fichier"); continue; }
-    vusCles.add(cle);
+    if (existants.has(cleAncienne)) { ligne.statut = "deja-la"; ligne.raisons.push("déjà importée"); continue; }
+    if (vusCles.has(cleAncienne)) { ligne.statut = "refusee"; ligne.raisons.push("même clé qu'une ligne précédente du fichier"); continue; }
+    vusCles.add(cleAncienne);
     const ids = tableaux.get(e.tableau.toLowerCase());
     if (!ids?.length) ligne.raisons.push(`tableau « ${e.tableau} » inconnu ou non public pour ce compte`);
     else if (ids.length > 1) ligne.raisons.push(`tableau « ${e.tableau} » ambigu (plusieurs tableaux de ce nom)`);
@@ -162,11 +166,16 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
     if (!img) {
       if (!ligne.raisons.length) { ligne.statut = "attente-image"; ligne.raisons.push(`image « ${e.image} » pas encore déposée`); attendues.push(e.image); continue; }
     } else {
+      const cleUnique = cleEpingle({ lien: e.url, imageSha256: img.sha256 });
+      if (existants.has(cleUnique)) { ligne.cle = cleUnique; ligne.statut = "deja-la"; ligne.raisons = ["déjà importée"]; continue; }
+      if (vusUniques.has(cleUnique)) ligne.raisons.push("même clé qu'une ligne précédente du fichier");
+      else vusUniques.add(cleUnique);
+      ligne.cle = cleUnique;
       const entete = lireEnteteImage(img.debut);
       ligne.raisons.push(...raisonsImageEpingle(entete, img.taille));
       const autre = vusImages.get(img.sha256);
-      if (autre && autre !== cle) ligne.raisons.push("même image que celle d'une épingle déjà importée ou d'une ligne précédente");
-      vusImages.set(img.sha256, vusImages.get(img.sha256) ?? cle);
+      if (autre && autre !== ligne.cle) ligne.raisons.push("même image que celle d'une épingle déjà importée ou d'une ligne précédente");
+      vusImages.set(img.sha256, vusImages.get(img.sha256) ?? ligne.cle);
     }
     const cleLien = ligne.tableauId ? `${e.url}|${ligne.tableauId}` : "";
     if (cleLien && vusLiens.has(cleLien)) ligne.raisons.push("même lien et même tableau déjà programmés");
