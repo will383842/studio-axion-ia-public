@@ -375,7 +375,7 @@ jobs:
           # Chemins interdits (insensible a la casse) : CI, conteneurs, migrations, base, secrets, configuration d'outils et de depot,
           # gardes et pilotage, deploiement, consignes d'agents, dependances, paiement, facturation, authentification, licences,
           # connexions externes, et la zone interdite de outils/gardes/zone-interdite.mjs (zernio, parcours, mots, guide-reseau).
-          INTERDIT='(^|/)\.prettierrc[^/]*$|(^|/)package\.ya?ml$|(^|/)node_modules/|(^|/)prettier\.config\.[^/]*$|(^|/)\.prettierignore$|(^|/)\.editorconfig$|^(\.github/|\.claude/|\.mcp\.json$|\.npmrc$|Dockerfile|docker-compose|deploiement/|pilotage/|outils/gardes/|outils/licences/|outils/zernio/|outils/demo-m5/cles\.ts$|scripts/echecs-connus\.json$|src/briques/options-payantes/|src/components/options-payantes/|src/app/connexion/|src/app/api/|src/services/migrations/|src/components/migration/|src/app/\(studio\)/reglages/|src/components/reglages/|src/components/google-drive/|src/briques/droits/|src/fournisseurs/.*zernio|src/services/parcours-|src/services/mots-|src/domaine/guide-reseau/|src/components/mots/|src/app/\(studio\)/mots/|tests/zernio/|docs/zernio/|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|scripts/comparer-echecs\.mjs$|scripts/coordinateur\.mjs$)|(^|/)package\.json$|(^|/)\.git[^/]*|(^|/)(AGENTS|CLAUDE)\.md$|(^|/)(next|vitest|eslint|postcss|playwright[^/.]*)\.config\.[^/]*$|(^|/)tsconfig[^/]*\.json$|parcours-conversation\.ts$|(^|/)(migrations|prisma)/|(^|/)\.env|secret|\.pem$|\.key$|(^|/)Dockerfile[^/]*$|(^|/)docker-compose[^/]*$|paiement|payment|facturation|billing|invoice|stripe|authent|auth\.|(^|/)auth/|licence|credential|(^|/)\.pnpmfile\.c?js$|(^|/)\.vscode/|(^|/)\.devcontainer/|(^|/)\.husky/'
+          INTERDIT='(^|/)\.prettierrc[^/]*(/|$)|(^|/)package\.ya?ml(/|$)|(^|/)node_modules/|(^|/)prettier\.config\.[^/]*(/|$)|(^|/)\.prettierignore(/|$)|(^|/)\.editorconfig(/|$)|^(\.github/|\.claude/|\.mcp\.json$|\.npmrc$|Dockerfile|docker-compose|deploiement/|pilotage/|outils/gardes/|outils/licences/|outils/zernio/|outils/demo-m5/cles\.ts$|scripts/echecs-connus\.json$|src/briques/options-payantes/|src/components/options-payantes/|src/app/connexion/|src/app/api/|src/services/migrations/|src/components/migration/|src/app/\(studio\)/reglages/|src/components/reglages/|src/components/google-drive/|src/briques/droits/|src/fournisseurs/.*zernio|src/services/parcours-|src/services/mots-|src/domaine/guide-reseau/|src/components/mots/|src/app/\(studio\)/mots/|tests/zernio/|docs/zernio/|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|scripts/comparer-echecs\.mjs$|scripts/coordinateur\.mjs$)|(^|/)package\.json(/|$)|(^|/)\.git[^/]*|(^|/)(AGENTS|CLAUDE)\.md$|(^|/)(next|vitest|eslint|postcss|playwright[^/.]*)\.config\.[^/]*$|(^|/)[^/]*\.config\.[^/]*(/|$)|(^|/)tsconfig[^/]*\.json(/|$)|parcours-conversation\.ts$|(^|/)(migrations|prisma)/|(^|/)\.env|secret|\.pem$|\.key$|(^|/)Dockerfile[^/]*$|(^|/)docker-compose[^/]*$|paiement|payment|facturation|billing|invoice|stripe|authent|auth\.|(^|/)auth/|licence|credential|(^|/)\.pnpmfile\.c?js$|(^|/)\.vscode/|(^|/)\.devcontainer/|(^|/)\.husky/'
           if grep -Eiq "$INTERDIT" "$RUNNER_TEMP/touches.txt"; then
             echo "::error::Fichier(s) interdit(s) touche(s) :"; grep -Ei "$INTERDIT" "$RUNNER_TEMP/touches.txt"; exit 1
           fi
@@ -553,8 +553,16 @@ jobs:
               try { j = JSON.parse(fs.readFileSync(cfg, "utf8")); } catch (e) { j = null; }
               if (!j) process.exit(0);
               const abs = n => { const p = path.resolve(rq.resolve(n)); if (!p.startsWith(racine)) process.exit(1); return p; };
-              if (Array.isArray(j.plugins)) j.plugins = j.plugins.map(abs);
-              if (Array.isArray(j.overrides)) for (const o of j.overrides) if (o && o.options && Array.isArray(o.options.plugins)) o.options.plugins = o.options.plugins.map(abs);
+              // Plugin Tailwind : feuille de style imposee (tailwindcss/theme.css du dossier d installation), sinon il cherche
+              // tailwindcss puis un tailwind.config.* en remontant depuis les dossiers du correctif (code execute).
+              const regle = o => {
+                if (!Array.isArray(o.plugins)) return;
+                const tw = o.plugins.includes("prettier-plugin-tailwindcss");
+                o.plugins = o.plugins.map(abs);
+                if (tw) o.tailwindStylesheet = abs("tailwindcss/theme.css");
+              };
+              regle(j);
+              if (Array.isArray(j.overrides)) for (const o of j.overrides) if (o && o.options) regle(o.options);
               fs.writeFileSync(cfg, JSON.stringify(j) + "\n");
             ' "$CFG" "$ENVDIR" ) 2>/dev/null; then
               echo "::warning::Prettier ($DIR) : plugin introuvable dans le dossier d'installation ; saute."
@@ -576,6 +584,12 @@ jobs:
             fi
           done
           [ "$NB_PRET" -gt 0 ] || RESUME="$RESUME Prettier non execute (absent de la base, echec ou rien a formater)."
+          # Defense en profondeur : la liste des fichiers de l'index doit etre exactement celle controlee avant la mise en forme.
+          git -c core.quotePath=false diff --cached --no-renames --name-only | LC_ALL=C sort > "$RUNNER_TEMP/touches-apres.txt"
+          LC_ALL=C sort "$RUNNER_TEMP/touches.txt" > "$RUNNER_TEMP/touches-avant.txt"
+          if ! cmp -s "$RUNNER_TEMP/touches-avant.txt" "$RUNNER_TEMP/touches-apres.txt"; then
+            echo "::error::La liste des fichiers a change pendant la mise en forme ; correctif refuse."; exit 1
+          fi
           # Recalcul du correctif a partir de l'arbre mis en forme (memes options que l'etape du coder).
           if [ -s "$RUNNER_TEMP/forme-texte.txt" ]; then
             xargs -d '\n' git -c core.fsmonitor=false -c core.hooksPath=/dev/null add -- < "$RUNNER_TEMP/forme-texte.txt"
