@@ -64,6 +64,23 @@ describe("carte de qualité de la prise", () => {
     expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 4.1 }), "couleur-peau")).toBe("a-ameliorer");
   });
 
+  it("inclut les bornes exactes 3 et 4 de l'écart de couleur de peau dans l'état dégradé", () => {
+    // Borne 3 : incluse dans « moyen », pas dans « bon ».
+    expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 2.99 }), "couleur-peau")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 3 }), "couleur-peau")).toBe("moyen");
+    expect(conseil(evaluerQualitePrise({ ecartCouleurPeau: 3 }), "couleur-peau")).toBe(
+      "Gardez une seule source de lumière : la couleur de la peau reste alors plus stable.",
+    );
+    expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 3.01 }), "couleur-peau")).toBe("moyen");
+    // Borne 4 : incluse dans « a-ameliorer », pas dans « moyen ».
+    expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 3.99 }), "couleur-peau")).toBe("moyen");
+    expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 4 }), "couleur-peau")).toBe("a-ameliorer");
+    expect(conseil(evaluerQualitePrise({ ecartCouleurPeau: 4 }), "couleur-peau")).toBe(
+      "Évitez de mélanger une fenêtre et une lampe : la couleur de la peau change trop.",
+    );
+    expect(etat(evaluerQualitePrise({ ecartCouleurPeau: 4.01 }), "couleur-peau")).toBe("a-ameliorer");
+  });
+
   it("place la sonie entre -16 et -13 LUFS et gradue les quatre autres seuils", () => {
     // Juste en dessous et au-dessus de -16.
     expect(etat(evaluerQualitePrise({ sonieLufs: -16.1 }), "sonie")).toBe("moyen");
@@ -79,6 +96,37 @@ describe("carte de qualité de la prise", () => {
     expect(etat(evaluerQualitePrise({ sonieLufs: -10.9 }), "sonie")).toBe("a-ameliorer");
     // Le conseil de sonie trop faible donne une distance concrète.
     expect(conseil(evaluerQualitePrise({ sonieLufs: -25 }), "sonie")).toContain("15-20 cm");
+  });
+
+  it("inclut les bornes exactes -20, -16, -13 et -11 LUFS dans leur zone", () => {
+    // -16 et -13 : incluses dans la zone « bonne ».
+    expect(etat(evaluerQualitePrise({ sonieLufs: -16 }), "sonie")).toBe("bon");
+    expect(etat(evaluerQualitePrise({ sonieLufs: -13 }), "sonie")).toBe("bon");
+    // -20 : incluse dans « moyen » (un peu faible), pas dans « a-ameliorer ».
+    expect(etat(evaluerQualitePrise({ sonieLufs: -20 }), "sonie")).toBe("moyen");
+    expect(conseil(evaluerQualitePrise({ sonieLufs: -20 }), "sonie")).toBe(
+      "Rapprochez un peu le micro : le son reste un peu faible.",
+    );
+    // -11 : incluse dans « moyen » (un peu fort), pas dans « a-ameliorer ».
+    expect(etat(evaluerQualitePrise({ sonieLufs: -11 }), "sonie")).toBe("moyen");
+    expect(conseil(evaluerQualitePrise({ sonieLufs: -11 }), "sonie")).toBe(
+      "Éloignez un peu le micro : le son est un peu fort.",
+    );
+  });
+
+  it("rend le conseil exact de chacune des quatre zones de sonie dégradée", () => {
+    expect(conseil(evaluerQualitePrise({ sonieLufs: -18 }), "sonie")).toBe(
+      "Rapprochez un peu le micro : le son reste un peu faible.",
+    );
+    expect(conseil(evaluerQualitePrise({ sonieLufs: -12 }), "sonie")).toBe(
+      "Éloignez un peu le micro : le son est un peu fort.",
+    );
+    expect(conseil(evaluerQualitePrise({ sonieLufs: -21 }), "sonie")).toBe(
+      "Le son est trop faible : rapprochez le micro à 15-20 cm.",
+    );
+    expect(conseil(evaluerQualitePrise({ sonieLufs: -10 }), "sonie")).toBe(
+      "Le son est trop fort : éloignez le micro ou baissez le niveau d'enregistrement.",
+    );
   });
 
   it("signale une crête au-dessus de -1 dBTP", () => {
@@ -183,5 +231,82 @@ describe("carte de qualité de la prise", () => {
     for (const entree of [null, undefined, 3, "x", []]) {
       expect(() => evaluerQualitePrise(entree as unknown as MesuresPrise)).not.toThrow();
     }
+  });
+
+  describe("résumé de l'avis", () => {
+    it("dit « aucune mesure disponible » quand rien n'est mesuré", () => {
+      const avis = evaluerQualitePrise({});
+      expect(avis.resume).toBe("Aucune mesure disponible : cet avis ne peut pas encore vous conseiller.");
+      expect(avis.criteres.map((c) => c.cle)).toEqual([...CLES_CRITERES]);
+      expect(avis.criteres.every((c) => c.etat === "non-mesure" && c.conseil === null)).toBe(true);
+    });
+
+    it("annonce une prise « de bonne qualité » quand toutes les mesures sont bonnes", () => {
+      const avis = evaluerQualitePrise({
+        luminanceVisage: 0.5,
+        bruitVisage: 0.03,
+        ecartCouleurPeau: 1,
+        sonieLufs: -14.5,
+        cretedBTP: -6,
+        bruitDeFondDb: -60,
+        visage: { centreX: 0.5, centreY: 0.35, largeur: 0.3 },
+        hdr: false,
+      });
+      expect(avis.criteres.every((c) => c.etat === "bon")).toBe(true);
+      expect(avis.criteres.every((c) => c.conseil === null)).toBe(true);
+      expect(avis.resume).toBe("Votre prise est de bonne qualité. Continuez ainsi !");
+    });
+
+    it("annonce aussi « bonne qualité » avec une seule mesure, si elle est bonne", () => {
+      const avis = evaluerQualitePrise({ sonieLufs: -14 });
+      expect(avis.criteres.filter((c) => c.etat === "bon")).toHaveLength(1);
+      expect(avis.criteres.filter((c) => c.etat === "non-mesure")).toHaveLength(8);
+      expect(avis.resume).toBe("Votre prise est de bonne qualité. Continuez ainsi !");
+    });
+
+    it("compte un seul point à améliorer au singulier", () => {
+      const avis = evaluerQualitePrise({ luminanceVisage: 0.1 });
+      expect(avis.criteres.filter((c) => c.etat === "a-ameliorer")).toHaveLength(1);
+      expect(etat(avis, "luminosite")).toBe("a-ameliorer");
+      expect(avis.resume).toBe("Votre prise reste utilisable : 1 point à améliorer pour la prochaine fois.");
+    });
+
+    it("compte plusieurs points à améliorer au pluriel", () => {
+      const avis = evaluerQualitePrise({ luminanceVisage: 0.1, sonieLufs: -30 });
+      expect(avis.criteres.filter((c) => c.etat === "a-ameliorer")).toHaveLength(2);
+      expect(avis.resume).toBe("Votre prise reste utilisable : 2 points à améliorer pour la prochaine fois.");
+    });
+
+    it("annonce un point à peaufiner au singulier quand rien n'est à améliorer", () => {
+      const avis = evaluerQualitePrise({ sonieLufs: -18 });
+      expect(etat(avis, "sonie")).toBe("moyen");
+      expect(avis.criteres.filter((c) => c.etat === "moyen")).toHaveLength(1);
+      expect(avis.resume).toBe("Votre prise est utilisable : 1 point à peaufiner si vous le souhaitez.");
+    });
+
+    it("annonce plusieurs points à peaufiner au pluriel", () => {
+      const avis = evaluerQualitePrise({ sonieLufs: -18, ecartCouleurPeau: 3.5 });
+      expect(avis.criteres.filter((c) => c.etat === "moyen")).toHaveLength(2);
+      expect(avis.resume).toBe("Votre prise est utilisable : 2 points à peaufiner si vous le souhaitez.");
+    });
+
+    it("privilégie le décompte des points à améliorer quand les deux états coexistent", () => {
+      const avis = evaluerQualitePrise({ luminanceVisage: 0.1, sonieLufs: -18 });
+      expect(avis.criteres.filter((c) => c.etat === "a-ameliorer")).toHaveLength(1);
+      expect(avis.criteres.filter((c) => c.etat === "moyen")).toHaveLength(1);
+      expect(avis.resume).toBe("Votre prise reste utilisable : 1 point à améliorer pour la prochaine fois.");
+    });
+
+    it("rend le résumé de repli « aucune mesure exploitable » si la lecture de l'entrée lève", () => {
+      const piegee = {
+        get visage(): never {
+          throw new Error("boom");
+        },
+      } as unknown as MesuresPrise;
+      const avis = evaluerQualitePrise(piegee);
+      expect(avis.resume).toBe("Aucune mesure exploitable : cet avis ne peut pas encore vous conseiller.");
+      expect(avis.criteres).toHaveLength(CLES_CRITERES.length);
+      expect(avis.criteres.every((c) => c.etat === "non-mesure" && c.conseil === null)).toBe(true);
+    });
   });
 });
