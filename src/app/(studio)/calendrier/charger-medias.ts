@@ -96,6 +96,19 @@ async function avecDuree(base: EntreeApercu, videoId: string): Promise<EntreeApe
   }
 }
 
+/** Lecture bornée à `ms` : seul `true` ouvre ; délai, échec (même synchrone) ou autre valeur ferment. Ne lève jamais. */
+async function porteBornee(lire: () => Promise<unknown>, ms = 500): Promise<boolean> {
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const attente = new Promise<undefined>((r) => { minuteur = setTimeout(() => r(undefined), ms); });
+    return (await Promise.race([lire(), attente])) === true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(minuteur);
+  }
+}
+
 /**
  * Entrées de la semaine avec leur média. Une publication de visuel devient un carrousel ou une infographie avec ses pages
  * signées (infographie : la page 1 est l'image). Ne lève jamais : une entrée dont le média échoue est rendue sans média,
@@ -121,14 +134,22 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
       canauxZernio = [];
     }
   }
-  // Pinterest · « Partira seule » : les deux portes (envoi Pinterest, publication éditoriale) sont lues UNE fois par appel,
-  // et seulement s'il y a une épingle dans la semaine. Lecture protégée : toute erreur ferme l'envoi, jamais d'exception.
+  // Pinterest · « Partira seule » : clé Zernio présente, puis les deux portes (envoi Pinterest, publication éditoriale)
+  // lues en parallèle, chacune bornée à 500 ms, UNE fois par appel et seulement s'il y a une épingle dans la semaine.
+  // Lecture protégée : toute erreur ferme l'envoi, jamais d'exception.
   let envoiAllume = false;
   if (semaine.some((p) => p.reseau === "pinterest")) {
     try {
       const { pinterestZernioActif } = await import("@/services/pinterest-zernio");
-      const { publicationEditorialeAutorisee } = await import("@/services/zernio");
-      envoiAllume = (await pinterestZernioActif()) === true && (await publicationEditorialeAutorisee()) === true;
+      const { publicationEditorialeAutorisee, cleZernioPresente } = await import("@/services/zernio");
+      if (cleZernioPresente() !== true) envoiAllume = false;
+      else {
+        const [pinterest, editoriale] = await Promise.all([
+          porteBornee(() => pinterestZernioActif()),
+          porteBornee(() => publicationEditorialeAutorisee()),
+        ]);
+        envoiAllume = pinterest && editoriale;
+      }
     } catch {
       envoiAllume = false;
     }

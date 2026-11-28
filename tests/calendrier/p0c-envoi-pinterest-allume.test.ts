@@ -3,14 +3,22 @@
  * éditoriale sont allumés ; sinon « envoi éteint ». Les deux portes sont lues UNE fois par appel, et seulement s'il y a
  * une épingle dans la semaine. Dépôts en mémoire, aucun appel réseau.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
 const pinterest = vi.hoisted(() => ({ pinterestZernioActif: vi.fn() }));
-const zernio = vi.hoisted(() => ({ publicationEditorialeAutorisee: vi.fn() }));
+const zernio = vi.hoisted(() => ({ publicationEditorialeAutorisee: vi.fn(), cleZernioPresente: vi.fn() }));
 vi.mock("@/services/pinterest-zernio", () => ({ pinterestZernioActif: pinterest.pinterestZernioActif }));
-vi.mock("@/services/zernio", () => ({ publicationEditorialeAutorisee: zernio.publicationEditorialeAutorisee }));
+vi.mock("@/services/zernio", () => ({ publicationEditorialeAutorisee: zernio.publicationEditorialeAutorisee, cleZernioPresente: zernio.cleZernioPresente }));
+
+// Espion du repli : seul `entreeDepuisPublication` est doublé, `apercuReseau` reste la vraie fonction.
+const espion = vi.hoisted(() => ({ entree: undefined as unknown as Mock }));
+vi.mock("@/components/calendrier/apercu-reseau", async (importOriginal) => {
+  const reel = await importOriginal<typeof import("@/components/calendrier/apercu-reseau")>();
+  espion.entree = vi.fn(reel.entreeDepuisPublication);
+  return { ...reel, entreeDepuisPublication: (...a: Parameters<typeof reel.entreeDepuisPublication>) => espion.entree(...a) };
+});
 
 const { reinitialiserDepots } = await import("@/donnees/memoire");
 const { entreesAvecMedias } = await import("@/app/(studio)/calendrier/charger-medias");
@@ -24,6 +32,9 @@ beforeEach(() => {
   reinitialiserDepots();
   pinterest.pinterestZernioActif.mockReset();
   zernio.publicationEditorialeAutorisee.mockReset();
+  zernio.cleZernioPresente.mockReset();
+  zernio.cleZernioPresente.mockReturnValue(true);
+  espion.entree.mockClear();
 });
 
 describe("P0c · « Partira seule » d'une épingle programmée", () => {
@@ -81,5 +92,56 @@ describe("P0c · « Partira seule » d'une épingle programmée", () => {
     zernio.publicationEditorialeAutorisee.mockResolvedValue(true);
     const [e] = await entreesAvecMedias([{ ...pub, statut: "brouillon" }]);
     expect(apercuReseau(e, AUJOURDHUI).phraseEtat).toBe("Ne partira pas tant que vous n'avez pas validé.");
+  });
+
+  it("clé Zernio absente → éteint, et les deux portes ne sont pas lues", async () => {
+    zernio.cleZernioPresente.mockReturnValue(false);
+    pinterest.pinterestZernioActif.mockResolvedValue(true);
+    zernio.publicationEditorialeAutorisee.mockResolvedValue(true);
+    const [e] = await entreesAvecMedias([pub]);
+    expect(e.envoiAllume).toBe(false);
+    expect(apercuReseau(e, AUJOURDHUI).phraseEtat).toBe(PHRASE_ETEINT);
+    expect(pinterest.pinterestZernioActif).not.toHaveBeenCalled();
+    expect(zernio.publicationEditorialeAutorisee).not.toHaveBeenCalled();
+  });
+
+  it("une porte qui ne répond jamais → éteint en ~500 ms et la liste est rendue", async () => {
+    pinterest.pinterestZernioActif.mockImplementation(() => new Promise(() => {}));
+    zernio.publicationEditorialeAutorisee.mockResolvedValue(true);
+    const debut = Date.now();
+    const [e] = await entreesAvecMedias([pub]);
+    expect(e.envoiAllume).toBe(false);
+    expect(apercuReseau(e, AUJOURDHUI).phraseEtat).toBe(PHRASE_ETEINT);
+    expect(Date.now() - debut).toBeLessThan(3000);
+  });
+
+  it("une porte qui lève de façon synchrone → éteint, sans exception", async () => {
+    pinterest.pinterestZernioActif.mockImplementation(() => {
+      throw new Error("panne synchrone");
+    });
+    zernio.publicationEditorialeAutorisee.mockResolvedValue(true);
+    const [e] = await entreesAvecMedias([pub]);
+    expect(e.envoiAllume).toBe(false);
+    expect(apercuReseau(e, AUJOURDHUI).phraseEtat).toBe(PHRASE_ETEINT);
+  });
+
+  it("repli du catch extérieur → l'entrée de secours de l'épingle porte envoiAllume", async () => {
+    pinterest.pinterestZernioActif.mockResolvedValue(true);
+    zernio.publicationEditorialeAutorisee.mockResolvedValue(true);
+    espion.entree.mockImplementationOnce(() => {
+      throw new Error("panne");
+    });
+    const [e] = await entreesAvecMedias([pub]);
+    expect(espion.entree).toHaveBeenCalledTimes(2);
+    expect(e.envoiAllume).toBe(true);
+  });
+
+  it("semaine mixte Pinterest + Facebook, tout allumé → épingle allumée, Facebook sans champ", async () => {
+    pinterest.pinterestZernioActif.mockResolvedValue(true);
+    zernio.publicationEditorialeAutorisee.mockResolvedValue(true);
+    const fb = { id: "p2", reseau: "facebook", statut: "programmee", via: "zernio", date: pub.date, texte: "Un post" };
+    const [epingle, reseauSocial] = await entreesAvecMedias([pub, fb]);
+    expect(epingle.envoiAllume).toBe(true);
+    expect(reseauSocial).not.toHaveProperty("envoiAllume");
   });
 });
