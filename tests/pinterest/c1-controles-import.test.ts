@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => mockNavigation);
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
 
 const { reinitialiserDepots, depots, appliquerLot } = await import("@/donnees/memoire");
-const { analyserLot } = await import("@/services/epingles/import-lot");
+const { analyserLot, importerLot } = await import("@/services/epingles/import-lot");
 const { contientPrix } = await import("@/domaine/epingles/prix");
 const { creerVerifierLien } = await import("@/services/epingles/verifier-lien");
 const { sousVerrou } = await import("@/services/_commun");
@@ -169,5 +169,49 @@ describe("C1 · creerVerifierLien", () => {
     const appeler = vi.fn(async () => reponse(200));
     expect(await creerVerifierLien({ appeler })("http://exemple.fr/p")).toContain("non https");
     expect(appeler).not.toHaveBeenCalled();
+  });
+});
+
+describe("C1b · contournements du contrôle de prix (audit Opus #1830)", () => {
+  const zw = String.fromCharCode(0x200b), shy = String.fromCharCode(0x00ad), cyrE = String.fromCharCode(0x0435);
+  it("caractères invisibles et homoglyphes ne cachent pas un prix", () => {
+    expect(contientPrix("12" + zw + "eur")).toBe(true);
+    expect(contientPrix("12 eu" + shy + "ros")).toBe(true);
+    expect(contientPrix("12 " + cyrE + "uros")).toBe(true);
+    expect(contientPrix("1490 H" + zw + "T")).toBe(true);
+  });
+  it("autres signes monétaires, HT/TTC en minuscules ou sans point final, « prix : 1490 »", () => {
+    expect(contientPrix("12 $")).toBe(true);
+    expect(contientPrix("12 " + String.fromCharCode(0xa3))).toBe(true);
+    expect(contientPrix("1 490 HT")).toBe(true);
+    expect(contientPrix("1.490,00 EUR")).toBe(true);
+    expect(contientPrix("1490 ht")).toBe(true);
+    expect(contientPrix("990 ttc")).toBe(true);
+    expect(contientPrix("1490 h.t.")).toBe(true);
+    expect(contientPrix("1490 T.T.C")).toBe(true);
+    expect(contientPrix("Prix : 1490")).toBe(true);
+    expect(contientPrix("tarif 990")).toBe(true);
+  });
+  it("années, pourcentages, heures et mots courants restent acceptés", () => {
+    expect(contientPrix("Les tendances 2027")).toBe(false);
+    expect(contientPrix("30 % de temps gagné")).toBe(false);
+    expect(contientPrix("8 h par semaine")).toBe(false);
+    expect(contientPrix("10 heures gagnées")).toBe(false);
+    expect(contientPrix("HTTPS et HTML")).toBe(false);
+    expect(contientPrix("le prix d'un outil")).toBe(false);
+  });
+});
+
+describe("C1b · vérification des liens hors du verrou global", () => {
+  it("importerLot appelle verifierLien avant de prendre le verrou", async () => {
+    deposer(1);
+    let dansVerrou = false;
+    const appelsDansVerrou: boolean[] = [];
+    const verifierLien = vi.fn(async () => { appelsDansVerrou.push(dansVerrou); return null; });
+    const verrou = async <T>(f: () => Promise<T>): Promise<T> => { dansVerrou = true; try { return await f(); } finally { dansVerrou = false; } };
+    const res = await importerLot({ ...deps(), verifierLien, verrou } as never, saisie(json(ligne(1))));
+    expect(appelsDansVerrou.length).toBeGreaterThan(0);
+    expect(appelsDansVerrou.every((x) => !x)).toBe(true);
+    expect(res.rapport.lignes[0].statut).toBe("pret");
   });
 });
