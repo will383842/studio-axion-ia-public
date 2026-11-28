@@ -148,11 +148,12 @@ async function fabriquer(e: EntreeImageArticle, deps: DepsImageArticle, emp: str
 }
 
 async function finaliserEmpreinte(fiche: Fichier, deps: DepsImageArticle, id: string, nom: string): Promise<ResultatImageArticle> {
-  let prete = !!fiche.sha256;
+  // « prete » exige le statut « pret » ET une empreinte : l'import ignore toute fiche hors « pret », même empreintée.
+  const lisible = (f: Fichier) => f.statut === "pret" && !!f.sha256;
+  let prete = lisible(fiche);
   if (!fiche.sha256) {
     try {
-      const apres = await deps.assurerEmpreinte(fiche);
-      prete = !!apres.sha256;
+      prete = lisible(await deps.assurerEmpreinte(fiche));
     } catch {
       prete = false;
     }

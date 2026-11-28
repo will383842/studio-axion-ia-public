@@ -181,6 +181,65 @@ describe("S2s-3 · fabrication de l'image d'épingle d'article", () => {
     expect(soumettre).toHaveBeenCalledTimes(1);
   });
 
+  it("l'identifiant de rendu passé à soumettre contient le début de l'empreinte (jamais une constante)", async () => {
+    const { deps, soumettre } = contexte();
+    await fabriquerImageArticle(entree, deps());
+    const emp = empreinteImageArticle(entree);
+    const demande = soumettre.mock.calls[0][0];
+    expect(demande.idRendu).toContain(emp.slice(0, 24));
+  });
+
+  it("un autre titre → nom et clé différents, deux fiches, l'ancienne intacte", async () => {
+    const { deps, soumettre } = contexte();
+    const premier = await fabriquerImageArticle(entree, deps());
+    const autre: EntreeImageArticle = { titre: "Préparer un chantier sans mauvaise surprise", pied: "axion-ia.com" };
+    const second = await fabriquerImageArticle(autre, deps());
+
+    const empPremier = empreinteImageArticle(entree);
+    const empAutre = empreinteImageArticle(autre);
+    expect(second.nom).toBe(nomImageArticle(empAutre));
+    expect(second.nom).not.toBe(premier.nom);
+    expect(second.fichierId).not.toBe(premier.fichierId);
+    expect(soumettre).toHaveBeenCalledTimes(2);
+
+    const fiches = await depots().fichiers.lister((f) => f.nom.startsWith("article-"));
+    expect(fiches).toHaveLength(2);
+    const nouvelle = await depots().fichiers.obtenir(second.fichierId);
+    expect(nouvelle?.cleStockage).toBe(cleImageArticle("dev", empAutre));
+    expect(nouvelle?.cleStockage).not.toBe(cleImageArticle("dev", empPremier));
+
+    const ancienne = await depots().fichiers.obtenir(premier.fichierId);
+    expect(ancienne?.statut).toBe("pret");
+    expect(ancienne?.nom).toBe(nomImageArticle(empPremier));
+    expect(ancienne?.cleStockage).toBe(cleImageArticle("dev", empPremier));
+    expect(ancienne?.sha256).toBeTruthy();
+  });
+
+  it("fiche existante hors « pret » avec empreinte → prete: false (l'import ne la lirait pas)", async () => {
+    const { deps } = contexte();
+    const emp = empreinteImageArticle(entree);
+    const id = idFichierImageArticle(emp);
+    await depots().fichiers.enregistrer({
+      id,
+      cleStockage: cleImageArticle("dev", emp),
+      nom: nomImageArticle(emp),
+      mime: "image/png",
+      taille: 33,
+      largeur: 1000,
+      hauteur: 1500,
+      sha256: "b".repeat(64),
+      origine: "fabrication",
+      statut: "en_attente",
+      creeLe: "2098-12-01T08:00:00.000Z",
+      modifieLe: "2098-12-01T08:00:00.000Z",
+    });
+    const r = await fabriquerImageArticle(entree, deps());
+    expect(r.fichierId).toBe(id);
+    expect(r.prete).toBe(false);
+    const relue = await depots().fichiers.obtenir(id);
+    expect(relue?.statut).toBe("en_attente");
+  });
+
   it("concurrence : deux appels simultanés → un seul rendu, une seule fiche", async () => {
     const { deps, soumettre } = contexte();
     const [a, b] = await Promise.all([fabriquerImageArticle(entree, deps()), fabriquerImageArticle(entree, deps())]);
