@@ -9,6 +9,7 @@ import { motsInterditsEnvoiZernio } from "../../fournisseurs/publication/mots-in
 import { lienDuSite } from "../../fournisseurs/publication/liens-du-site";
 import { ALT_MAX_PINTEREST, DESCRIPTION_EPINGLE_MAX, TITRE_EPINGLE_MAX } from "../../fournisseurs/publication/epingle-limites";
 import { contientPrix } from "./prix";
+import { raisonsQualiteEpingle } from "./qualite-texte";
 
 export const LOT_EPINGLES_LIGNES_MAX = 500;
 export const LOT_EPINGLES_OCTETS_MAX = 1024 * 1024;
@@ -22,6 +23,8 @@ export interface EpingleDuLot {
   cle?: string;
   titre: string;
   description: string;
+  /** Mot-clé de l'article (lignes d'article) : active les contrôles de qualité stricts (Q1a). */
+  motCle?: string;
   url: string;
   tableau: string;
   texteAlternatif: string;
@@ -41,13 +44,25 @@ export type LotLu = { ok: true; lignes: LigneLue[] } | { ok: false; erreur: stri
 
 const normaliser = (s: string): string => s.replace(/\s+/g, " ").trim();
 const sansMotInterdit = (s: string) => motsInterditsEnvoiZernio(s).length === 0;
-/** Décode un lien pour y chercher un prix : un lien mal encodé est rendu tel quel (le contrôle ne lève jamais). */
+/**
+ * Décode un lien pour y chercher un prix, en boucle (3 fois au plus) : un lien doublement encodé ne cache pas un prix.
+ * Avant chaque décodage, un « % » isolé est échappé en « %25 » : sans cela le décodage échouerait et le lien serait
+ * contrôlé encore encodé (un prix encodé passerait). Un lien mal encodé rend le texte décodé jusqu'ici, sans lever.
+ */
 const lienDecode = (u: string): string => {
-  try {
-    return decodeURIComponent(u);
-  } catch {
-    return u;
+  let texte = u;
+  for (let i = 0; i < 3; i++) {
+    texte = texte.replace(/%(?![0-9A-Fa-f]{2})/g, "%25");
+    let suivant: string;
+    try {
+      suivant = decodeURIComponent(texte);
+    } catch {
+      return texte;
+    }
+    if (suivant === texte) return texte;
+    texte = suivant;
   }
+  return texte;
 };
 
 /** Schéma d'UNE ligne ; le domaine du site (réglage) sert à contrôler le lien. */
@@ -57,6 +72,7 @@ export function schemaEpingle(domaineSite: string) {
       cle: z.string().trim().regex(/^[A-Za-z0-9_-]{1,80}$/, "clé : lettres, chiffres, - et _ (80 au plus)").optional(),
       titre: z.string().transform(normaliser).pipe(z.string().min(1, "titre vide").max(TITRE_EPINGLE_MAX, `titre : ${TITRE_EPINGLE_MAX} signes au plus`).refine(sansMotInterdit, "titre : mot interdit").refine((s) => !contientPrix(s), "titre : prix interdit")),
       description: z.string().trim().min(1, "description vide").max(DESCRIPTION_EPINGLE_MAX, `description : ${DESCRIPTION_EPINGLE_MAX} signes au plus`).refine(sansMotInterdit, "description : mot interdit").refine((s) => !contientPrix(s), "description : prix interdit"),
+      motCle: z.string().transform(normaliser).pipe(z.string().min(2, "mot-clé trop court").max(80, "mot-clé : 80 signes au plus").refine(sansMotInterdit, "mot-clé : mot interdit").refine((s) => !contientPrix(s), "mot-clé : prix interdit")).optional(),
       url: z.string().trim().max(2000, "lien trop long").refine((u) => lienDuSite(u, domaineSite), "lien : https vers le site, domaine exact, sans identifiants ni port").refine((u) => !contientPrix(lienDecode(u)), "lien : prix interdit").refine(sansMotInterdit, "lien : mot interdit"),
       tableau: z.string().trim().min(1, "tableau manquant"),
       texteAlternatif: z.string().transform(normaliser).pipe(z.string().min(1, "texte alternatif vide").max(ALT_MAX_PINTEREST, `texte alternatif : ${ALT_MAX_PINTEREST} signes au plus`).refine(sansMotInterdit, "texte alternatif : mot interdit").refine((s) => !contientPrix(s), "texte alternatif : prix interdit")),
@@ -84,7 +100,9 @@ export function lireLotEpingles(brut: string, domaineSite: string): LotLu {
   const schema = schemaEpingle(domaineSite);
   const lignes = o.epingles.map((brute, i): LigneLue => {
     const r = schema.safeParse(brute);
-    return r.success ? { numero: i + 1, epingle: r.data as EpingleDuLot, erreurs: [] } : { numero: i + 1, erreurs: r.error.issues.map((x) => x.message) };
+    if (!r.success) return { numero: i + 1, erreurs: r.error.issues.map((x) => x.message) };
+    const raisons = raisonsQualiteEpingle(r.data);
+    return raisons.length > 0 ? { numero: i + 1, erreurs: raisons } : { numero: i + 1, epingle: r.data as EpingleDuLot, erreurs: [] };
   });
   return { ok: true, lignes };
 }
