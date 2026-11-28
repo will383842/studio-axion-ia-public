@@ -28,6 +28,7 @@ import { EMPLACEMENT_MOT, TABLE_FINS } from "@/briques/fins";
 import { ecranTableauVisible, FORMAT_TABLEAU_ANIME } from "@/components/formats/tableau-anime/aiguillage";
 import { phraseDuRefus } from "@/components/formats/tableau-anime/vue";
 import { accordPropre, type AccordPrix } from "@/domaine/accord";
+import { prononciationsActives } from "@/domaine/prononciations";
 import { voixPourFormat } from "@/domaine/voix-format";
 import { COUT_VOIX_SANS_VOIX_CENTIMES, MOTEUR_SANS_VOIX_PRET, RAISON_SANS_VOIX_MOTEUR_ABSENT } from "@/moteurs/montage-tableau/sans-voix";
 import type { PastilleControle } from "@/domaine/relecture-script";
@@ -1386,8 +1387,13 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
   const sansVoix = options.sansVoix === true;
   if (sansVoix && !MOTEUR_SANS_VOIX_PRET) return { statut: "refusee", phrase: RAISON_SANS_VOIX_MOTEUR_ABSENT };
   const dejaPayee = sansVoix ? null : await voixDejaPayee(video.id, brouillon, r.fiche);
+  // S2-16-c (correctif du prix) : le réglage des prononciations est lu UNE fois, avant le prix, et cette MÊME valeur
+  // fige le drapeau des entrées plus bas. `true` exact : le prix annoncé porte sur le texte que le moteur paiera,
+  // prononciations substituées (même liste et même portée que la commande, `prononciationsActives`) ; sinon liste
+  // vide, EXACTEMENT comme avant.
+  const prononciationsTableau = (await lireParametre<unknown>(PARAM_PRONONCIATIONS_TABLEAU, false).catch(() => false)) === true;
   // 14/10 : contrôle de ressemblance de la voix : le prix confirmé couvre toutes les lectures possibles (3 au plus).
-  const montant = sansVoix ? COUT_VOIX_SANS_VOIX_CENTIMES : dejaPayee?.etat === "reutilisee" ? 0 : estimerFabrication(r.fiche, TARIF_VOIX_CENTIMES_PAR_CARACTERE, [], { lecturesVoixMax: await lecturesVoixMaxDuReglage() }).centimes;
+  const montant = sansVoix ? COUT_VOIX_SANS_VOIX_CENTIMES : dejaPayee?.etat === "reutilisee" ? 0 : estimerFabrication(r.fiche, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciationsTableau ? prononciationsActives(await depots().prononciations.lister(), { voixId: video.distribution[0]?.voixId, personnageId: video.distribution[0]?.personnageId }) : [], { lecturesVoixMax: await lecturesVoixMaxDuReglage() }).centimes;
   const accord = accordPropre(accordBrut);
   if (montant > 0 && (typeof accord !== "number" || accord < montant)) {
     return { statut: "accord-requis", centimes: montant, phrase: dejaPayee?.etat === "relue" ? `Le texte dit a changé : la voix sera relue, ce qui est payant. Confirmez pour lancer.` : `La voix est payante. Confirmez pour lancer.` };
@@ -1424,7 +1430,8 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
     // TA-SV : le mode sans voix est écrit dans les entrées (lu par le moteur et par les raccords).
     ...(sansVoix ? { sansVoix: true as const } : {}),
     // S2-16-c : drapeau figé au lancement (réglage éteint par défaut) ; le moteur passe alors la base de prononciation à la voix.
-    ...((await lireParametre<unknown>(PARAM_PRONONCIATIONS_TABLEAU, false).catch(() => false)) === true ? { prononciations: true as const } : {}),
+    // La valeur relue ici est CELLE du calcul du prix, plus haut (une seule lecture du réglage).
+    ...(prononciationsTableau ? { prononciations: true as const } : {}),
   };
   await depots().videos.modifier(video.id, { distribution, entrees: { ...aJour.entrees, [ENTREE_TABLEAU]: entreesTableau } });
 

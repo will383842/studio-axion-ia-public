@@ -25,6 +25,10 @@ const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const commun = await import("@/services/_commun");
 const { PARAM_PRONONCIATIONS_TABLEAU, decouperScriptTableau, fabriquerVideoTableau, lireBrouillonTableau, travaillerTachesTableau, cocherDejaVuTableau } = await import("@/services/tableau-creation");
+const { prononciationsActives } = await import("@/domaine/prononciations");
+const { estimerFabrication } = await import("../../src/moteurs/montage-tableau/fabriquer");
+const { TARIF_VOIX_CENTIMES_PAR_CARACTERE } = await import("@/services/tableau-outils");
+const { lecturesVoixMaxDuReglage } = await import("@/services/voix-ressemblance");
 
 vi.setConfig({ testTimeout: 60_000 }); // création + fabrication complètes, plusieurs fois par test
 const T0 = Date.UTC(2026, 9, 11, 9, 0, 0);
@@ -196,5 +200,44 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
     const lire = commun.lireParametre;
     vi.spyOn(commun, "lireParametre").mockImplementation(((id: string, defaut: unknown) => (id === PARAM_PRONONCIATIONS_TABLEAU ? Promise.reject(new Error("base en panne")) : lire(id, defaut))) as typeof lire);
     expect(await lancer()).not.toHaveProperty("prononciations");
+  });
+
+  it("prix au lancement = montant réservé par le moteur, drapeau true", async () => {
+    const deps = { aujourdhui: AUJOURDHUI_EXEMPLES, deposerFiche: async () => undefined, lancer: async () => ({ travailId: "trav-pr" }) };
+    /** « réponses » est dit deux fois par la fiche ; sa prononciation est BEAUCOUP plus longue : le prix monte. */
+    const inscrireBase = async () => {
+      const le = new Date().toISOString();
+      await depots().prononciations.enregistrer({ id: "pr-prix", mot: "réponses", prononciation: "ré-pon-seu, des réponses claires, nettes et précises", source: "manuel", creeLe: le, modifieLe: le } as never);
+    };
+    const prixAnnonce = async () => {
+      const videoId = await brouillonPret();
+      const ficheLue = lireBrouillonTableau(await depots().videos.obtenir(videoId))!.versions.at(-1)!.fiche as FicheTableau;
+      const prix = await fabriquerVideoTableau(videoId, undefined, deps, repereFiche(ficheLue));
+      if (prix.statut !== "accord-requis") throw new Error(`prix attendu : ${JSON.stringify(prix)}`);
+      return { centimes: prix.centimes, ficheLue };
+    };
+
+    // Drapeau true : le prix annoncé est celui que le moteur réserve (texte payé avec les prononciations substituées).
+    await inscrireBase();
+    await commun.ecrireParametre(PARAM_PRONONCIATIONS_TABLEAU, true);
+    const avec = await prixAnnonce();
+    const lectures = await lecturesVoixMaxDuReglage();
+    const reserveMoteur = estimerFabrication(avec.ficheLue, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciationsActives(await depots().prononciations.lister()), { lecturesVoixMax: lectures }).centimes;
+    const prixSansBase = estimerFabrication(avec.ficheLue, TARIF_VOIX_CENTIMES_PAR_CARACTERE, [], { lecturesVoixMax: lectures }).centimes;
+    expect(reserveMoteur).toBeGreaterThan(prixSansBase); // la substitution allonge bien le texte payé
+    expect(avec.centimes).toBe(reserveMoteur);
+
+    // Drapeau absent ou faux : la base est là mais le prix est inchangé (liste vide), exactement comme avant.
+    for (const v of ["absent", false] as const) {
+      reinitialiserDepots();
+      await auth.seConnecter(MDP, false);
+      const { texteScript: _s, ...regles } = contexteExemple(fiche);
+      void _s;
+      for (const p of regles.preuves) await depots().preuves.enregistrer(p as never);
+      for (const m of regles.matieres) await depots().matieres.enregistrer(m as never);
+      await inscrireBase();
+      if (v !== "absent") await commun.ecrireParametre(PARAM_PRONONCIATIONS_TABLEAU, v);
+      expect((await prixAnnonce()).centimes, String(v)).toBe(prixSansBase);
+    }
   });
 });
