@@ -764,7 +764,7 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
         executer(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", video, "-c", "copy", final])
     progression(82)
     prise = parametre(demande, "prise")
-    controles = controles_machine(final, plans, parametre(demande, "piste"), dossier, bool(son), prise if isinstance(prise, str) and prise else None, (W, H))
+    controles = controles_machine(final, plans, parametre(demande, "piste"), dossier, bool(son), prise if isinstance(prise, str) and prise else None, (W, H), cadence)
     progression(95)
     deposer_fichier(depot(demande, "montage"), final, "video/quicktime")
     duree = cumul / cadence
@@ -846,13 +846,17 @@ ZONES_PEAU = ((0.20, 0.52, 0.38, 0.68), (0.62, 0.52, 0.80, 0.68), (0.36, 0.12, 0
 DECODAGE_BT709 = "scale=in_color_matrix=bt709:in_range=tv:flags=accurate_rnd+full_chroma_int"
 
 
-def controles_machine(chemin: str, plans: list[dict], adresse_piste, dossier: str, avec_son: bool, prise: str | None = None, sortie_px: tuple[int, int] | None = None) -> dict:
-    """Contrôles avant Claude (n° 24) : noirs, images figées, image isolée à une coupe, niveau sonore, synchro, visage."""
+def controles_machine(chemin: str, plans: list[dict], adresse_piste, dossier: str, avec_son: bool, prise: str | None = None,
+                      sortie_px: tuple[int, int] | None = None, images_par_sec: int = IMAGES_PAR_SEC) -> dict:
+    """Contrôles avant Claude (n° 24) : noirs, images figées, image isolée à une coupe, niveau sonore, synchro, visage.
+
+    `images_par_sec` est la cadence RÉELLEMENT employée par la passe (`parametres.imagesParSec`) : les seuils exprimés
+    en images (`imagesIsolees`, `synchro.images`) en dépendent. À 25 (défaut) le comportement d'origine est inchangé."""
     from .son import mesurer_ebur128
 
     noirs = detections(chemin, "blackdetect=d=0.08:pix_th=0.06", r"black_start:(?P<debut>[\d.]+) black_end:(?P<fin>[\d.]+)")
     figes = detections(chemin, "freezedetect=n=-60dB:d=2", r"freeze_start: (?P<debut>[\d.]+)")
-    isolees = [i for i, p in enumerate(plans) if (float(p["finSec"]) - float(p["debutSec"])) * IMAGES_PAR_SEC < 3]
+    isolees = [i for i, p in enumerate(plans) if (float(p["finSec"]) - float(p["debutSec"])) * images_par_sec < 3]
     sortie: dict = {"version": VERSION_CONTROLES, "noirs": noirs, "figes": figes, "imagesIsolees": isolees}
     piste = None
     if isinstance(adresse_piste, str) and adresse_piste:
@@ -865,7 +869,7 @@ def controles_machine(chemin: str, plans: list[dict], adresse_piste, dossier: st
         sortie["niveauLufs"] = niveau["lufs"]
         sortie["cretedBTP"] = niveau["crete"]
         try:
-            synchro = decalage_synchro(chemin, plans, prise) if prise else None
+            synchro = decalage_synchro(chemin, plans, prise, images_par_sec) if prise else None
         except Exception:  # noqa: BLE001
             synchro = None
         sortie["decalageSynchroImages"] = synchro["images"] if synchro else None
@@ -914,8 +918,11 @@ def decalage_flux(chemin: str) -> float:
     return debuts["video"] - min(debuts.values())
 
 
-def decalage_synchro(chemin: str, plans: list[dict], prise: str) -> dict | None:
+def decalage_synchro(chemin: str, plans: list[dict], prise: str, images_par_sec: int = IMAGES_PAR_SEC) -> dict | None:
     """Décalage son-image de la piste montée, en images (> 0 : le son arrive APRÈS l'image ; |décalage| > 1 = anomalie).
+
+    `images_par_sec` est la cadence de la passe : le décalage en secondes est converti avec elle (25 par défaut, la
+    cadence d'origine).
 
     Le son de chaque plan doit être celui de la PRISE au même instant (`priseDebutSec`) : on corrèle l'enveloppe du son
     monté avec celle de la prise remise sur le temps du montage, plan par plan, puis on ajoute l'écart de départ des
@@ -972,7 +979,7 @@ def decalage_synchro(chemin: str, plans: list[dict], prise: str) -> dict | None:
     son_sec = k / ENVELOPPE_HZ
     flux_sec = decalage_flux(chemin)
     total = son_sec - flux_sec
-    return {"images": int(round(total * IMAGES_PAR_SEC)), "ms": round(total * 1000), "sonMs": round(son_sec * 1000), "fluxMs": round(flux_sec * 1000), "correlation": round(scores[max(scores, key=scores.get)], 3)}
+    return {"images": int(round(total * images_par_sec)), "ms": round(total * 1000), "sonMs": round(son_sec * 1000), "fluxMs": round(flux_sec * 1000), "correlation": round(scores[max(scores, key=scores.get)], 3)}
 
 
 def boite_visage_a(piste: dict, t: float):

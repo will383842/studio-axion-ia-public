@@ -530,5 +530,37 @@ class CadrageDecorEtSecours(unittest.TestCase):
                 self.assertNotIn("fps=", cmd[cmd.index("-vf") + 1])
 
 
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class ControlesALaCadenceDeLaPasse(unittest.TestCase):
+    """`controles_machine` et `decalage_synchro` comptent en images de la cadence de la passe, plus au 25 en dur."""
+
+    def test_controles_a_30_comptent_en_images_de_30(self):
+        import numpy as np
+
+        # (1) Image isolée : un plan de 0,100 s vaut 2,5 images à 25 i/s (< 3, donc isolé) et 3 images à 30 i/s (non isolé).
+        plans = [{"debutSec": 0.0, "finSec": 0.1, "priseDebutSec": 0.0}]
+        with mock.patch.object(image, "detections", return_value=[]):
+            a_25 = image.controles_machine("x.mov", plans, None, "/tmp", False)
+            a_25_explicite = image.controles_machine("x.mov", plans, None, "/tmp", False, None, None, 25)
+            a_30 = image.controles_machine("x.mov", plans, None, "/tmp", False, None, None, 30)
+        # À 25 i/s (défaut ET explicite), comportement d'origine : 0,100 s = 2,5 images < 3.
+        self.assertEqual(a_25["imagesIsolees"], [0])
+        self.assertEqual(a_25_explicite["imagesIsolees"], [0])
+        # À 30 i/s, 0,100 s = 3 images : le plan n'est plus « isolé ».
+        self.assertEqual(a_30["imagesIsolees"], [])
+
+        # (2) Synchro : son parfaitement aligné (k = 0) mais départ image 0,130 s après le son → −0,130 s.
+        # À 25 i/s : round(−0,130 × 25) = −3 ; à 30 i/s : round(−0,130 × 30) = −4 : la conversion suit la cadence.
+        n = 400
+        signal = np.sin(np.arange(n) * 0.37) + np.cos(np.arange(n) * 1.13)
+        plans_synchro = [{"debutSec": 0.0, "finSec": n / image.ENVELOPPE_HZ, "priseDebutSec": 0.0}]
+        with mock.patch.object(image, "enveloppe_son", return_value=signal), \
+                mock.patch.object(image, "decalage_flux", return_value=0.13):
+            synchro_25 = image.decalage_synchro("x.mov", plans_synchro, "prise.mov")
+            synchro_30 = image.decalage_synchro("x.mov", plans_synchro, "prise.mov", 30)
+        self.assertEqual(synchro_25["images"], -3)
+        self.assertEqual(synchro_30["images"], -4)
+
+
 if __name__ == "__main__":
     unittest.main()
