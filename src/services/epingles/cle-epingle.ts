@@ -14,7 +14,12 @@ export function normaliserLienEpingle(url: string): string {
   try {
     const u = new URL(url.trim());
     u.hash = "";
-    for (const nom of [...u.searchParams.keys()]) if (nom.startsWith("utm_")) u.searchParams.delete(nom);
+    // La requête est TOUJOURS réécrite, avec ou sans utm_* : sinon un lien sans utm garderait « %20 » alors qu'un lien
+    // avec utm passerait par searchParams.delete, qui réécrit l'espace en « + », et les deux donneraient deux clés.
+    // Une requête vide efface aussi le « ? » final.
+    const params = new URLSearchParams(u.search);
+    for (const nom of [...params.keys()]) if (nom.startsWith("utm_")) params.delete(nom);
+    u.search = params.toString();
     if (u.pathname.length > 1 && u.pathname.endsWith("/")) u.pathname = u.pathname.slice(0, -1);
     return u.toString();
   } catch {

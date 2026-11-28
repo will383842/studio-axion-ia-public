@@ -89,6 +89,16 @@ describe("K1 · normaliserLienEpingle", () => {
     expect(normaliserLienEpingle("  pas une url  ")).toBe("pas une url");
     expect(normaliserLienEpingle("")).toBe("");
   });
+  it("espace « %20 » : même lien avec ou sans utm_* (la requête est réécrite pareil dans les deux cas)", () => {
+    const avecUtm = normaliserLienEpingle("https://a.fr/p?q=a%20b&utm_source=x");
+    const sansUtm = normaliserLienEpingle("https://a.fr/p?q=a%20b");
+    expect(avecUtm).toBe(sansUtm);
+    expect(cleEpingle({ lien: "https://a.fr/p?q=a%20b&utm_source=x", imageSha256: "abc" })).toBe(cleEpingle({ lien: "https://a.fr/p?q=a%20b", imageSha256: "abc" }));
+  });
+  it("« ? » final vide retiré", () => {
+    expect(normaliserLienEpingle("https://a.fr/p?")).toBe("https://a.fr/p");
+    expect(normaliserLienEpingle("https://a.fr/p?utm_source=x")).toBe("https://a.fr/p");
+  });
 });
 
 describe("K1 · cleEpingle", () => {
@@ -165,6 +175,36 @@ describe("K1 · analyserLot", () => {
     expect(visuels[0].id).toBe(`vis_${attendue}`);
     expect(visuels[0].epingle?.cle).toBe(attendue);
     expect(await importerLot(deps(), saisie(json(ligne(1))))).toMatchObject({ crees: 0, dejaLa: 1 });
+    expect(await depots().visuels.lister((v) => v.famille === "epingle")).toHaveLength(1);
+    expect(await depots().creneauxEditoriaux.lister()).toHaveLength(1);
+  });
+
+  it("même tableau : lien avec et sans barre finale → 2e ligne refusée « même lien et même tableau »", async () => {
+    deposer(1); deposer(2, { sha: String(2).padStart(64, "0") });
+    const r = await analyserLot(deps(), saisie(json(
+      ligne(1, { url: "https://axion-ia.com/blog/x/" }),
+      ligne(2, { url: "https://axion-ia.com/blog/x" }),
+    )));
+    expect(r.lignes[0].statut).toBe("pret");
+    expect(r.lignes[1].statut).toBe("refusee");
+    expect(r.lignes[1].raisons.join()).toContain("même lien et même tableau");
+  });
+
+  it("réimport d'une épingle dont le visuel est à la corbeille → rien n'est écrasé, ligne « déjà là »", async () => {
+    deposer(1);
+    expect((await importerLot(deps(), saisie(json(ligne(1))))).crees).toBe(1);
+    const cle = cleEpingle({ lien: ligne(1).url, imageSha256: images["img1.png"].sha256 });
+    const visuelId = idVisuelEpingle(cle);
+    const creneauId = idCreneauEpingle(cle);
+    await depots().visuels.modifier(visuelId, { corbeilleLe: "2098-12-02T00:00:00.000Z" });
+    const visuelCorbeille = (await depots().visuels.obtenir(visuelId))!;
+    const creneauAvant = (await depots().creneauxEditoriaux.obtenir(creneauId))!;
+    expect(visuelCorbeille.corbeilleLe).toBe("2098-12-02T00:00:00.000Z");
+
+    const r = await importerLot(deps(), saisie(json(ligne(1))));
+    expect(r).toMatchObject({ crees: 0, dejaLa: 1 });
+    expect(await depots().visuels.obtenir(visuelId)).toEqual(visuelCorbeille);
+    expect(await depots().creneauxEditoriaux.obtenir(creneauId)).toEqual(creneauAvant);
     expect(await depots().visuels.lister((v) => v.famille === "epingle")).toHaveLength(1);
     expect(await depots().creneauxEditoriaux.lister()).toHaveLength(1);
   });
