@@ -9,7 +9,7 @@ import { COULEURS_VIDEO, POLICES_VIDEO } from "../../../../src/briques/habillage
 import { APPROCHE_EM } from "../../../../src/briques/motion/jetons";
 import { STYLE_ECRITURE_EXACTE } from "../../../../src/briques/stylo/mesure-ecriture";
 import { chargerPoliceMontserrat, chargerPoliceTitre } from "../polices";
-import { planifierEpingleArticle, type ProprietesEpingleArticle } from "./plan";
+import { cleLigneEpingleArticle, planifierEpingleArticle, type ProprietesEpingleArticle } from "./plan";
 
 export function EpingleArticle(p: ProprietesEpingleArticle) {
   chargerPoliceTitre();
@@ -22,9 +22,9 @@ export function EpingleArticle(p: ProprietesEpingleArticle) {
       {plan.traits.map((t, i) => (
         <div key={`t${i}`} style={{ position: "absolute", left: t.x, top: t.y, width: t.largeur, height: t.hauteur, borderRadius: t.hauteur, backgroundColor: COULEURS_VIDEO.soulignement }} />
       ))}
-      {plan.lignes.map((l) => (
+      {plan.lignes.map((l, i) => (
         <span
-          key={l.texte}
+          key={cleLigneEpingleArticle(i, l.texte)}
           style={{ position: "absolute", left: l.px.x, top: l.px.y, height: l.px.hauteur, lineHeight: `${l.px.hauteur}px`, fontFamily: `"${titre.famille}", sans-serif`, fontWeight: titre.graisse, fontSize: plan.taille, letterSpacing: `${APPROCHE_EM.titre}em`, ...STYLE_ECRITURE_EXACTE, color: COULEURS_VIDEO.ecriture, whiteSpace: "pre" }}
         >
           {l.texte}
