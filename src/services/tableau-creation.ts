@@ -1414,7 +1414,7 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
   const blocs: BlocScript[] = r.fiche.scenes.map((s, i) => ({ id: `${video.id}-b${i + 1}`, blocRecette: i === 0 ? "accroche" : "geste", segments: [{ id: `${video.id}-s${i + 1}`, texte: s.texteDit }] }));
   const { enregistrerScriptDuBrouillon } = await import("./videos");
   await enregistrerScriptDuBrouillon(video.id, blocs);
-  // `aJour` et `distribution` ont été lus AVANT le prix : c'est la distribution réécrite que la commande écrira plus bas.
+  // `distribution` a été lue AVANT le prix : c'est la distribution réécrite que la commande écrira plus bas.
   // Réseaux cochés → formats de sortie ; le mot à commenter de la fin ; la trace du script généré, s'il y en a un.
   const entreesTableau = {
     ficheScenesCle: cle,
@@ -1437,7 +1437,12 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
     // La valeur relue ici est CELLE du calcul du prix, plus haut (une seule lecture du réglage).
     ...(prononciationsTableau ? { prononciations: true as const } : {}),
   };
-  await depots().videos.modifier(video.id, { distribution, entrees: { ...aJour.entrees, [ENTREE_TABLEAU]: entreesTableau } });
+  // `entrees` peut avoir été écrit PENDANT le dépôt de la fiche ou l'enregistrement du script du brouillon (autre
+  // onglet, tâche de fond). On relit la vidéo JUSTE avant d'écrire et on repart de ses entrées fraîches : écrire
+  // `aJour.entrees` (lu avant le prix) effaçait une écriture faite entre-temps. `distribution`, elle, reste celle
+  // calculée AVANT le prix : c'est la valeur que le prix et la commande ont utilisée.
+  const fraiche = (await depots().videos.obtenir(video.id))!;
+  await depots().videos.modifier(video.id, { distribution, entrees: { ...fraiche.entrees, [ENTREE_TABLEAU]: entreesTableau } });
 
   const { travailId } = await (dependances.lancer ?? lancerCommun)(video.id, typeof accord === "number" ? accord : 0);
   await journaliser("video", "Tableau animé : fabrication lancée depuis la console", { type: "video", id: video.id });

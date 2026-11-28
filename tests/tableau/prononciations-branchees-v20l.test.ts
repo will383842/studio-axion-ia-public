@@ -202,6 +202,29 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
     expect(await lancer()).not.toHaveProperty("prononciations");
   });
 
+  it("une écriture des entrées pendant le dépôt de la fiche n'est pas perdue", async () => {
+    const videoId = await brouillonPret();
+    const ficheLue = lireBrouillonTableau(await depots().videos.obtenir(videoId))!.versions.at(-1)!.fiche as FicheTableau;
+    const relu = repereFiche(ficheLue);
+    // Le dépôt de la fiche est un instant où une autre écriture peut arriver (autre onglet, tâche de fond) : le
+    // double écrit une entrée dans la vidéo, comme le ferait cette écriture concurrente.
+    const deps = {
+      aujourdhui: AUJOURDHUI_EXEMPLES,
+      deposerFiche: async () => {
+        const v = (await depots().videos.obtenir(videoId))!;
+        await depots().videos.modifier(videoId, { entrees: { ...v.entrees, ecriturePendantDepot: { note: "à garder" } } });
+      },
+      lancer: async () => ({ travailId: "trav-ecriture" }),
+    };
+    const prix = await fabriquerVideoTableau(videoId, undefined, deps, relu);
+    if (prix.statut !== "accord-requis") throw new Error(`prix attendu : ${JSON.stringify(prix)}`);
+    expect(await fabriquerVideoTableau(videoId, prix.centimes, deps, relu)).toMatchObject({ statut: "lancee" });
+    const entrees = (await depots().videos.obtenir(videoId))!.entrees as Record<string, unknown>;
+    // L'écriture faite pendant le dépôt est TOUJOURS là ; l'entrée du tableau aussi.
+    expect(entrees.ecriturePendantDepot).toEqual({ note: "à garder" });
+    expect(entrees.tableau).toMatchObject({ ficheScenesCle: expect.any(String) });
+  });
+
   it("prix au lancement = montant réservé par le moteur, drapeau true", async () => {
     const deps = { aujourdhui: AUJOURDHUI_EXEMPLES, deposerFiche: async () => undefined, lancer: async () => ({ travailId: "trav-pr" }) };
     /** « réponses » est dit deux fois par la fiche ; sa prononciation est BEAUCOUP plus longue : le prix monte. */
