@@ -31,7 +31,7 @@ import type { ClientZernio } from "@/fournisseurs/publication/zernio-client";
 import type { FournisseurPublication } from "@/fournisseurs/types";
 import { cleJour } from "@/lib/dates";
 import { depots, ecrireParametre, ErreurStudio, lireParametre, maintenant as maintenantIso, sousVerrou } from "./_commun";
-import { RAISON_A_COMPLETER, lireDernierRefus, envoyerDepuisCreneau, tourEnvoisCalendrier, type CreneauCalendrier, type LigneCreneau, type DemandeBrouillonCreneau, type DepsEnvoiCreneau, type ResultatTourCreneaux } from "./envoi-depuis-creneau";
+import { FENETRE_CREATION_MS, RAISON_A_COMPLETER, lireDernierRefus, envoyerDepuisCreneau, tourEnvoisCalendrier, type CreneauCalendrier, type LigneCreneau, type DemandeBrouillonCreneau, type DepsEnvoiCreneau, type ResultatTourCreneaux } from "./envoi-depuis-creneau";
 import { envoyerVisuelDuCreneau } from "./envoi-visuel-creneau";
 import { dansEssai, essaiCouvre, essaiEnCours, lireEssai } from "./essai-zernio";
 import { annulerEnvoi, resoudreCleEnvoi } from "./envois-planifies";
@@ -217,7 +217,13 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
     const essaiPinterestValable = async (id: string): Promise<boolean> => essaiPinterest === id && (await essaiCouvre(id, "brouillon", maintenant()).catch(() => false));
     let creationsPinterest = 0;
     const plan = (await depots().creneauxEditoriaux.lister()) as (CreneauEditorial & { aRenvoyer?: boolean })[];
-    for (const c of plan) {
+    // Tri stable par instant le plus proche : les créneaux proches passent avant le plafond de créations Pinterest.
+    const premierInstant = (c: CreneauEditorial): number => {
+      const ts = Object.values(c.heuresParReseau ?? {}).map((i) => (typeof i === "string" ? Date.parse(i) : NaN)).filter(Number.isFinite);
+      return ts.length ? Math.min(...ts) : Number.POSITIVE_INFINITY;
+    };
+    const planTrie = plan.map((c, i) => ({ c, i, t: premierInstant(c) })).sort((a, b) => (a.t === b.t ? a.i - b.i : a.t < b.t ? -1 : 1)).map((x) => x.c);
+    for (const c of planTrie) {
       if (!valideEnvoyable(c)) continue;
       // V1 : une validation relayée par l'usine n'est pas envoyée seule (point rouvert quand le fondateur allumera l'autonomie).
       if (typeof c.valideePar === "string" && c.valideePar.startsWith("usine:")) continue;
@@ -255,7 +261,7 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
         const texte = c.textes?.[reseau];
         // Pinterest : plafond de CRÉATIONS par tour (un envoi déjà créé chez le diffuseur a été écarté plus haut).
         // Une ligne qui a déjà son envoi planifié (brouillon créé) n'est plus une création : elle ne compte pas dans le plafond.
-        if (reseau === "pinterest" && (await depots().envoisPlanifies.lister((e) => e.creneauId === c.id && e.reseau === reseau && e.versionCreneau === c.decalages)).length === 0 && ++creationsPinterest > CREATIONS_PINTEREST_PAR_TOUR) continue;
+        if (reseau === "pinterest" && (await depots().envoisPlanifies.lister((e) => e.creneauId === c.id && e.reseau === reseau && e.versionCreneau === c.decalages)).length === 0 && Date.parse(instant) - maintenant() <= FENETRE_CREATION_MS && ++creationsPinterest > CREATIONS_PINTEREST_PAR_TOUR) continue;
         lignes.push({
           id: c.id,
           videoId: media,
