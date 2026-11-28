@@ -660,8 +660,9 @@ export async function mesurerPrise(prise, options = {}) {
   // Jamais de repli sur la durée « avant » : si la route /son n'a pas rendu la durée « après », elle reste inconnue.
   const dureeApres = nombreOuNull(son?.ok ? son.resultat?.dureeSec : null);
   if (dureeApres === null) alertes.push("Durée « après » non mesurée : la route /son n'a pas rendu de durée.");
-  // Aucune route ne rend le nombre d'images « après » : déduit de la durée rendue (25 i/s), sinon laissé inconnu.
-  const imagesApres = dureeApres !== null ? Math.round(dureeApres * FPS_REFERENCE) : null;
+  // Le nombre d'images « après » n'est JAMAIS déduit de la durée (aucun « durée × 25 ») : seule une mesure
+  // explicite rendue par la passe image est reprise, sinon la valeur reste inconnue avec une alerte.
+  const imagesApres = nombreOuNull(passe?.ok ? passe.resultat?.images : null);
   if (imagesApres === null) alertes.push("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
   const deltaRapport = nombreOuNull(mesures.deltaE00Peau);
   let deltaE = ecartCouleurMoyen(avant.peauLab, peauLabApres);

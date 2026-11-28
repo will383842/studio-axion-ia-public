@@ -388,17 +388,18 @@ describe("mode réel avec un faux client /son et /image", () => {
   /** Passe image conforme : peau proche de l'avant (ΔE00 < 10) et visage moins bruité. */
   const passeConforme = { mesures: { peauLab: [61, 13, 19], bruitVisageAvant: 5, bruitVisageApres: 4 } };
 
-  it("durée rendue : la durée et les images « après » viennent de la route /son", async () => {
+  it("durée rendue : la durée vient de /son, le nombre d'images reste inconnu (jamais estimé)", async () => {
     const { prise, adresses } = preparerPrise();
     const client = fauxClientReel({ passe: passeConforme, son: { niveauLufs: -14, cretedBTP: -1.5, dureeSec: 24 } });
     const rapport = (await mesurerPrise(prise, { reel: true, client, adresses, mesurerAvant: mesurerAvantFactice })) as RapportReel;
     expect(rapport.mode).toBe("reel");
     expect(rapport.dureeSecApres).toBe(24);
-    expect(rapport.imagesApres).toBe(600);
+    // 24 s × 25 i/s = 600 : cette estimation ne doit PAS apparaître.
+    expect(rapport.imagesApres).toBeNull();
     expect(rapport.comparaison.duree.conforme).toBe(true);
-    expect(rapport.comparaison.images.conforme).toBe(true);
+    expect(rapport.comparaison.images.conforme).toBeNull();
     expect(rapport.alertes).not.toContain("Durée « après » non mesurée : la route /son n'a pas rendu de durée.");
-    expect(rapport.alertes).not.toContain("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
+    expect(rapport.alertes).toContain("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
   });
 
   it("durée non rendue : durée et images « après » restent inconnues, avec alertes explicites", async () => {
@@ -414,18 +415,36 @@ describe("mode réel avec un faux client /son et /image", () => {
     expect(rapport.alertes).toContain("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
   });
 
-  it("code de sortie 0 quand tout est mesuré et conforme (aucune alerte images inconditionnelle)", async () => {
+  it("code de sortie 3 quand la durée est mesurée mais pas le nombre d'images « après »", async () => {
     const { prise, adresses } = preparerPrise();
     const manifeste = join(prise, "..", "adresses.json");
     writeFileSync(manifeste, JSON.stringify(adresses));
     const sortie = join(prise, "..", "rapport");
     const client = fauxClientReel({ passe: passeConforme, son: { niveauLufs: -14, cretedBTP: -1.5, dureeSec: 24 } });
     const code = await principal([prise, "--sortie", sortie, "--reel", "--adresses", manifeste], {} as NodeJS.ProcessEnv, { client, mesurerAvant: mesurerAvantFactice });
-    expect(code).toBe(0);
+    expect(code).toBe(3);
     const rapport = JSON.parse(readFileSync(join(sortie, "prise.json"), "utf8")) as RapportReel;
     expect(rapport.mode).toBe("reel");
     expect(rapport.dureeSecApres).toBe(24);
-    expect(rapport.imagesApres).toBe(600);
-    expect(rapport.alertes).toEqual([]);
+    expect(rapport.imagesApres).toBeNull();
+    expect(rapport.alertes).toContain("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
+  });
+
+  it("le nombre d'images après n'est jamais estimé", async () => {
+    // Durée connue, mais aucune mesure d'images : null avec alerte, jamais 24 s × 25 = 600.
+    const { prise, adresses } = preparerPrise();
+    const clientSansMesure = fauxClientReel({ passe: passeConforme, son: { niveauLufs: -14, cretedBTP: -1.5, dureeSec: 24 } });
+    const sansMesure = (await mesurerPrise(prise, { reel: true, client: clientSansMesure, adresses, mesurerAvant: mesurerAvantFactice })) as RapportReel;
+    expect(sansMesure.dureeSecApres).toBe(24);
+    expect(sansMesure.imagesApres).toBeNull();
+    expect(sansMesure.alertes).toContain("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
+
+    // Mesure réelle d'images rendue par la passe : la valeur est reprise telle quelle (601 ≠ durée × 25).
+    const seconde = preparerPrise();
+    const clientMesure = fauxClientReel({ passe: { ...passeConforme, images: 601 }, son: { niveauLufs: -14, cretedBTP: -1.5, dureeSec: 24 } });
+    const avecMesure = (await mesurerPrise(seconde.prise, { reel: true, client: clientMesure, adresses: seconde.adresses, mesurerAvant: mesurerAvantFactice })) as RapportReel;
+    expect(avecMesure.dureeSecApres).toBe(24);
+    expect(avecMesure.imagesApres).toBe(601);
+    expect(avecMesure.alertes).not.toContain("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
   });
 });
