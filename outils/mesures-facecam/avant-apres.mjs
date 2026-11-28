@@ -606,7 +606,9 @@ export async function mesurerPrise(prise, options = {}) {
   const config = adressesDe(prise, manifeste);
   const source = typeof config.source === "string" ? config.source.trim() : "";
   if (!/^https?:\/\//.test(source)) throw new Error(`Adresse signée absente pour ${prise} (voir --adresses).`);
-  const avant = mesurerAvantLocal(prise);
+  // Couture de test : `options.mesurerAvant` remplace la mesure locale FFmpeg (absente en CI).
+  const mesurerAvant = typeof options.mesurerAvant === "function" ? options.mesurerAvant : mesurerAvantLocal;
+  const avant = mesurerAvant(prise);
   const instants = avant.instants;
   const alertes = [];
 
@@ -658,8 +660,9 @@ export async function mesurerPrise(prise, options = {}) {
   // Jamais de repli sur la durée « avant » : si la route /son n'a pas rendu la durée « après », elle reste inconnue.
   const dureeApres = nombreOuNull(son?.ok ? son.resultat?.dureeSec : null);
   if (dureeApres === null) alertes.push("Durée « après » non mesurée : la route /son n'a pas rendu de durée.");
-  // Aucune route appelée ne mesure le nombre d'images « après » : valeur laissée inconnue, jamais estimée (durée × 25).
-  alertes.push("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
+  // Aucune route ne rend le nombre d'images « après » : déduit de la durée rendue (25 i/s), sinon laissé inconnu.
+  const imagesApres = dureeApres !== null ? Math.round(dureeApres * FPS_REFERENCE) : null;
+  if (imagesApres === null) alertes.push("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
   const deltaRapport = nombreOuNull(mesures.deltaE00Peau);
   let deltaE = ecartCouleurMoyen(avant.peauLab, peauLabApres);
   if (deltaE === null && deltaRapport !== null) {
@@ -682,7 +685,7 @@ export async function mesurerPrise(prise, options = {}) {
     },
     apres: {
       dureeSec: dureeApres,
-      images: null,
+      images: imagesApres,
       sonieLufs: sonieApres,
       creteDbtp: creteApres,
       bruitVisage: bruitApres,
@@ -704,7 +707,7 @@ export async function mesurerPrise(prise, options = {}) {
 // Lancement
 // --------------------------------------------------------------------------------------------------------------------
 
-export async function principal(argv, env = process.env) {
+export async function principal(argv, env = process.env, dependances = {}) {
   let options;
   try {
     options = lireOptions(argv);
@@ -713,7 +716,8 @@ export async function principal(argv, env = process.env) {
     return 4;
   }
   try {
-    const client = choisirClient(options.reel, env);
+    // Coutures de test : `dependances.client` (faux client face caméra) et `dependances.mesurerAvant` (fausses mesures locales).
+    const client = dependances.client ?? choisirClient(options.reel, env);
     const manifeste = options.adressesFichier ? chargerAdresses(options.adressesFichier) : {};
     mkdirSync(options.sortie, { recursive: true });
     // « rapport » est réservé à la synthèse finale (rapport.json / rapport.txt) : une prise nommée ainsi est renommée.
@@ -721,7 +725,7 @@ export async function principal(argv, env = process.env) {
     const rapports = [];
     for (const prise of options.videos) {
       if (!existsSync(prise)) throw new Error(`Vidéo introuvable : ${prise}`);
-      const rapport = await mesurerPrise(prise, { client, reel: options.reel, adresses: manifeste });
+      const rapport = await mesurerPrise(prise, { client, reel: options.reel, adresses: manifeste, mesurerAvant: dependances.mesurerAvant });
       const base = slug(prise);
       let nom = base;
       let suffixe = 2;

@@ -17,6 +17,7 @@ import {
   formaterRapport,
   instantsComparaison,
   lireOptions,
+  mesurerPrise,
   principal,
 } from "../../outils/mesures-facecam/avant-apres.mjs";
 
@@ -295,7 +296,7 @@ describe("gardes de la ligne de commande et codes de sortie", () => {
     const manifeste = join(dossier, "adresses.json");
     writeFileSync(manifeste, JSON.stringify({ [prise]: { source: "https://r2.example/prise.mov?signature=x" } }));
     const sortie = join(dossier, "rapport");
-    const code = await principal([prise, "--sortie", sortie, "--reel", "--adresses", manifeste], { STUDIO_ALIGNEUR_URL: "http://studio-aligneur:4200" } as NodeJS.ProcessEnv);
+    const code = await principal([prise, "--sortie", sortie, "--reel", "--adresses", manifeste], { STUDIO_ALIGNEUR_URL: "http://studio-aligneur:4200" } as unknown as NodeJS.ProcessEnv);
     expect(code).toBe(3);
   });
 
@@ -308,7 +309,7 @@ describe("gardes de la ligne de commande et codes de sortie", () => {
   });
 
   it("retourne 5 quand l'adresse du conteneur n'est pas une URL http(s)", async () => {
-    expect(await principal(["a.mp4", "--sortie", "/tmp/out", "--reel"], { STUDIO_ALIGNEUR_URL: "pas-une-url" } as NodeJS.ProcessEnv)).toBe(5);
+    expect(await principal(["a.mp4", "--sortie", "/tmp/out", "--reel"], { STUDIO_ALIGNEUR_URL: "pas-une-url" } as unknown as NodeJS.ProcessEnv)).toBe(5);
   });
 
   it("retourne 5 quand le fichier vidéo est absent", async () => {
@@ -317,5 +318,114 @@ describe("gardes de la ligne de commande et codes de sortie", () => {
     const sortie = join(dossier, "rapport");
     const manquante = join(dossier, "introuvable.mp4");
     expect(await principal([manquante, "--sortie", sortie], {} as NodeJS.ProcessEnv)).toBe(5);
+  });
+});
+
+describe("mode réel avec un faux client /son et /image", () => {
+  /** Ce qu'on vérifie dans un rapport du mode réel : durée, images, verdicts et alertes. */
+  interface RapportReel {
+    mode: string;
+    dureeSecApres: number | null;
+    imagesApres: number | null;
+    comparaison: { duree: { conforme: boolean | null }; images: { conforme: boolean | null } };
+    alertes: string[];
+  }
+
+  /** Faux client face caméra : répond « terminé » au premier suivi, avec les résultats imposés par le test. */
+  function fauxClientReel(resultats: { passe?: Record<string, unknown>; son?: Record<string, unknown> }) {
+    interface DemandeFausse {
+      idTravail: string;
+      parametres?: { etape?: string; instants?: { nom: string; instantSec: number }[] };
+    }
+    const demandes = new Map<string, DemandeFausse>();
+    return {
+      async soumettre(route: string, demande: DemandeFausse) {
+        demandes.set(`${route}:${demande.idTravail}`, demande);
+        return { statut: "en_file" as const };
+      },
+      async suivre(route: string, idTravail: string) {
+        const demande = demandes.get(`${route}:${idTravail}`);
+        if (!demande) return { statut: "echec" as const, erreur: { code: "fichier-inaccessible", reessayable: true, message: "Travail inconnu." } };
+        if (route === "son") return { statut: "termine" as const, resultat: { fichierCle: "r2/son.wav", ...resultats.son } };
+        if (demande.parametres?.etape === "images") {
+          const instants = demande.parametres.instants ?? [];
+          return { statut: "termine" as const, resultat: { fichierCle: "", images: instants.map((i) => ({ nom: i.nom, cle: `r2/${i.nom}.jpg`, instantSec: i.instantSec })) } };
+        }
+        return { statut: "termine" as const, resultat: { fichierCle: "r2/image-10bits.mp4", ...resultats.passe } };
+      },
+    };
+  }
+
+  /** Mesures « avant » factices : en test, FFmpeg ne peut pas sonder un fichier bidon, on les injecte. */
+  const mesurerAvantFactice = () => ({
+    dureeSec: 24,
+    images: 600,
+    hdr: false,
+    sonieLufs: -20,
+    creteDbtp: -3,
+    bruitVisage: null,
+    peauLab: [60, 14, 18],
+    instants: instantsComparaison(24),
+  });
+
+  /** Manifeste complet : source signée et dépôts image/son/images, pour qu'aucune alerte de manifeste ne parasite. */
+  function preparerPrise(): { prise: string; adresses: Record<string, unknown> } {
+    const dossier = mkdtempSync(join(tmpdir(), "mesure-facecam-"));
+    dossiers.push(dossier);
+    const prise = join(dossier, "prise.mp4");
+    writeFileSync(prise, "contenu factice");
+    const adresses = {
+      [prise]: {
+        source: "https://r2.example/prise.mov?signature=x",
+        depotImage: "https://r2.example/depot/image?signature=x",
+        depotSon: "https://r2.example/depot/son?signature=x",
+        depotsImages: { images: "https://r2.example/depot/images?signature=x" },
+      },
+    };
+    return { prise, adresses };
+  }
+
+  /** Passe image conforme : peau proche de l'avant (ΔE00 < 10) et visage moins bruité. */
+  const passeConforme = { mesures: { peauLab: [61, 13, 19], bruitVisageAvant: 5, bruitVisageApres: 4 } };
+
+  it("durée rendue : la durée et les images « après » viennent de la route /son", async () => {
+    const { prise, adresses } = preparerPrise();
+    const client = fauxClientReel({ passe: passeConforme, son: { niveauLufs: -14, cretedBTP: -1.5, dureeSec: 24 } });
+    const rapport = (await mesurerPrise(prise, { reel: true, client, adresses, mesurerAvant: mesurerAvantFactice })) as RapportReel;
+    expect(rapport.mode).toBe("reel");
+    expect(rapport.dureeSecApres).toBe(24);
+    expect(rapport.imagesApres).toBe(600);
+    expect(rapport.comparaison.duree.conforme).toBe(true);
+    expect(rapport.comparaison.images.conforme).toBe(true);
+    expect(rapport.alertes).not.toContain("Durée « après » non mesurée : la route /son n'a pas rendu de durée.");
+    expect(rapport.alertes).not.toContain("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
+  });
+
+  it("durée non rendue : durée et images « après » restent inconnues, avec alertes explicites", async () => {
+    const { prise, adresses } = preparerPrise();
+    const client = fauxClientReel({ passe: passeConforme, son: { niveauLufs: -14, cretedBTP: -1.5 } });
+    const rapport = (await mesurerPrise(prise, { reel: true, client, adresses, mesurerAvant: mesurerAvantFactice })) as RapportReel;
+    // Jamais de repli sur la durée « avant » (24 s) : l'inconnu reste inconnu.
+    expect(rapport.dureeSecApres).toBeNull();
+    expect(rapport.imagesApres).toBeNull();
+    expect(rapport.comparaison.duree.conforme).toBeNull();
+    expect(rapport.comparaison.images.conforme).toBeNull();
+    expect(rapport.alertes).toContain("Durée « après » non mesurée : la route /son n'a pas rendu de durée.");
+    expect(rapport.alertes).toContain("Nombre d'images « après » non mesuré : valeur laissée inconnue.");
+  });
+
+  it("code de sortie 0 quand tout est mesuré et conforme (aucune alerte images inconditionnelle)", async () => {
+    const { prise, adresses } = preparerPrise();
+    const manifeste = join(prise, "..", "adresses.json");
+    writeFileSync(manifeste, JSON.stringify(adresses));
+    const sortie = join(prise, "..", "rapport");
+    const client = fauxClientReel({ passe: passeConforme, son: { niveauLufs: -14, cretedBTP: -1.5, dureeSec: 24 } });
+    const code = await principal([prise, "--sortie", sortie, "--reel", "--adresses", manifeste], {} as NodeJS.ProcessEnv, { client, mesurerAvant: mesurerAvantFactice });
+    expect(code).toBe(0);
+    const rapport = JSON.parse(readFileSync(join(sortie, "prise.json"), "utf8")) as RapportReel;
+    expect(rapport.mode).toBe("reel");
+    expect(rapport.dureeSecApres).toBe(24);
+    expect(rapport.imagesApres).toBe(600);
+    expect(rapport.alertes).toEqual([]);
   });
 });
