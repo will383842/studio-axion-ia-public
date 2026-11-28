@@ -5,7 +5,7 @@
  * refactorisation doit être pure, octet pour octet, y compris avec des marges de crête différentes. Le dernier cas
  * lit `studio-aligneur/aligneur/son.py` : la cible et la crête y sont les mêmes valeurs que dans le module.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CIBLE_LUFS, CRETE_DBTP, PLAGE_LRA, filtreLoudnormFinal, filtreLoudnormMesure, type MesureLoudnorm } from "../../studio-rendu/src/operations/niveau-sonore";
@@ -48,6 +48,56 @@ const CAS: { marge: number; mesure: string; final: string }[] = [
   },
 ];
 
+/** Remplace les commentaires par des espaces (les sauts de ligne restent) : le test ne lit que le code. */
+function codeSansCommentaires(source: string): string {
+  let sortie = "";
+  let etat: "code" | "ligne" | "bloc" | "chaine" | "gabarit" = "code";
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    const suivant = source[i + 1];
+    if (etat === "ligne") {
+      if (c === "\n") {
+        etat = "code";
+        sortie += c;
+      }
+    } else if (etat === "bloc") {
+      if (c === "*" && suivant === "/") {
+        etat = "code";
+        i++;
+      } else if (c === "\n") sortie += c;
+    } else if (etat === "chaine" || etat === "gabarit") {
+      sortie += c;
+      if (c === "\\") {
+        sortie += suivant ?? "";
+        i++;
+      } else if ((etat === "chaine" && (c === '"' || c === "'")) || (etat === "gabarit" && c === "`")) {
+        etat = "code";
+      }
+    } else if (c === "/" && suivant === "/") {
+      etat = "ligne";
+      i++;
+    } else if (c === "/" && suivant === "*") {
+      etat = "bloc";
+      i++;
+    } else {
+      sortie += c;
+      if (c === '"' || c === "'") etat = "chaine";
+      else if (c === "`") etat = "gabarit";
+    }
+  }
+  return sortie;
+}
+
+function fichiersSource(dossier: string): string[] {
+  return readdirSync(dossier, { withFileTypes: true }).flatMap((e) => {
+    const chemin = join(dossier, e.name);
+    return e.isDirectory() ? fichiersSource(chemin) : /\.(ts|tsx)$/.test(e.name) ? [chemin] : [];
+  });
+}
+
+/** Un littéral de cible : `-14` (LUFS) ou `-1.5` (dBTP) en nombre autonome, pas `1e-14` ni `-1.55`. */
+const CIBLE_EN_DUR = /(^|[^\w.])(?:-14|-1\.5)(?![.\d])/;
+
 describe("niveau sonore · constantes", () => {
   it("cible -14 LUFS, crête -1,5 dBTP, plage de sonie 11 LU", () => {
     expect(CIBLE_LUFS).toBe(-14);
@@ -86,5 +136,24 @@ describe("niveau sonore · cohérence avec l'aligneur Python", () => {
     expect(crete).not.toBeNull();
     expect(Number(cible![1])).toBe(CIBLE_LUFS);
     expect(Number(crete![1])).toBe(CRETE_DBTP);
+  });
+});
+
+describe("niveau sonore · une seule source", () => {
+  it("la cible sonore n'est écrite en dur nulle part ailleurs dans studio-rendu/src", () => {
+    const racine = join(__dirname, "..", "..", "studio-rendu", "src");
+    const moduleCible = join(racine, "operations", "niveau-sonore.ts");
+    // Seule exception : le harnais de contrôle ffmpeg TRANSMET la cible à `preparerSon` (paramètres de diagnostic) ;
+    // il ne la définit pas. Il est hors des fichiers de cette fiche et devra importer les constantes à son tour.
+    const autorises = new Map([[join(racine, "controle-ffmpeg.ts"), "harnais de contrôle : transmet la cible, ne la définit pas"]]);
+    const fautifs: string[] = [];
+    for (const fichier of fichiersSource(racine)) {
+      if (fichier === moduleCible || autorises.has(fichier)) continue;
+      const lignes = codeSansCommentaires(readFileSync(fichier, "utf8")).split("\n");
+      lignes.forEach((ligne, i) => {
+        if (CIBLE_EN_DUR.test(ligne)) fautifs.push(`${fichier}:${i + 1} → ${ligne.trim()}`);
+      });
+    }
+    expect(fautifs).toEqual([]);
   });
 });
