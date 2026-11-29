@@ -9,6 +9,7 @@ import { z } from "zod";
 import { creerTransportHttp } from "@/fournisseurs/site/http";
 import { signerAppel } from "@/fournisseurs/site/signature";
 import type { ReponseSite } from "@/fournisseurs/site/types";
+import { contientMotCle } from "@/domaine/epingles/qualite-texte";
 import { SECRET_SITE_LONGUEUR_MIN, VARIABLE_SECRET_SITE_GUIDES } from "../parcours-mot";
 import type { ArticlePourEpingle } from "./texte-epingle-article";
 
@@ -80,9 +81,17 @@ export async function lireArticlesDuSite(o: {
 
 /**
  * Transforme un article du site en entrée d'épingle. `null` si l'article est inutilisable : sans thème (pas de mot-clé)
- * ou sans extrait (pas de réponse). Sinon le titre sert de question et l'extrait de réponse, mot pour mot.
+ * ou sans extrait (pas de réponse). L'extrait sert de réponse, mot pour mot.
+ * Le titre Pinterest porte le mot-clé (le thème) : s'il n'y est pas, le thème le précède (« Thème : titre »).
+ * La question est le titre s'il en est une et qu'il diffère du titre Pinterest ; sinon une question tirée du titre,
+ * qui porte le thème et ne recopie pas le titre Pinterest. L'image garde le titre de l'article.
  */
 export function versArticlePourEpingle(a: ArticleDuSite): ArticlePourEpingle | null {
   if (a.theme === null || a.extrait.trim() === "") return null;
-  return { titre: a.titre, motCle: a.theme.nom, question: a.titre, reponse: a.extrait, url: a.url };
+  const titre = a.titre.replace(/\s+/g, " ").trim();
+  const motCle = a.theme.nom;
+  const titrePinterest = contientMotCle(titre, motCle) ? titre : `${motCle} : ${titre}`;
+  const question =
+    titre.endsWith("?") && titrePinterest !== titre ? titre : `${motCle} : que retenir de « ${titre.replace(/\s*[?!.]+$/, "")} » ?`;
+  return { titre, motCle, question, reponse: a.extrait, url: a.url, titrePinterest, titreImage: titre };
 }

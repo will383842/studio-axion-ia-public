@@ -12,7 +12,9 @@ import {
   type ArticleDuSite,
 } from "@/services/epingles/articles-du-site";
 import { SECRET_SITE_LONGUEUR_MIN } from "@/services/parcours-mot";
-import type { ArticlePourEpingle } from "@/services/epingles/texte-epingle-article";
+import { texteEpingleArticle, type ArticlePourEpingle } from "@/services/epingles/texte-epingle-article";
+
+vi.mock("server-only", () => ({}));
 
 const SECRET = "s".repeat(40);
 const ENV = { SITE_GUIDES_RESEAU_SECRET: SECRET, SITE_VIDEOS_URL: "https://site.exemple" };
@@ -186,14 +188,46 @@ describe("versArticlePourEpingle", () => {
     expect(versArticlePourEpingle({ ...article, extrait: "   \n\t " })).toBeNull();
   });
 
-  it("cas normal : mot pour mot, le titre sert de question et l'extrait de réponse", () => {
+  it("cas normal : le thème précède le titre Pinterest quand il n'y est pas, le titre-question sert de question", () => {
     const attendu: ArticlePourEpingle = {
       titre: article.titre,
       motCle: "Devis rapide",
       question: article.titre,
       reponse: article.extrait,
       url: article.url,
+      titrePinterest: `Devis rapide : ${article.titre}`,
+      titreImage: article.titre,
     };
     expect(versArticlePourEpingle(article)).toEqual(attendu);
+  });
+
+  it("titre qui n'est pas une question : une question tirée du titre, avec le thème, finissant par « ? »", () => {
+    const r = versArticlePourEpingle({ ...article, titre: "3 quick wins IA opérationnels en 2026", theme: { slug: "cas", nom: "Cas d'usage" } });
+    expect(r?.titrePinterest).toBe("Cas d'usage : 3 quick wins IA opérationnels en 2026");
+    expect(r?.question).toBe("Cas d'usage : que retenir de « 3 quick wins IA opérationnels en 2026 » ?");
+    expect(r?.titreImage).toBe("3 quick wins IA opérationnels en 2026");
+  });
+
+  it("titre qui contient déjà le thème : titre Pinterest inchangé, question tirée du titre (pas de répétition)", () => {
+    const r = versArticlePourEpingle({ ...article, titre: "Devis rapide : relancer sans agacer ?", theme: { slug: "devis", nom: "Devis rapide" } });
+    expect(r?.titrePinterest).toBe("Devis rapide : relancer sans agacer ?");
+    expect(r?.question).toBe("Devis rapide : que retenir de « Devis rapide : relancer sans agacer » ?");
+  });
+
+  it("bout en bout : les articles réels refusés le 29/11 donnent un texte conforme", () => {
+    const extrait =
+      "Avant d'installer un outil, un audit court montre où l'IA fait gagner du temps et où elle n'apporte rien. Vous évitez les achats inutiles et vous commencez par ce qui rapporte vite.";
+    const cas: Array<[string, string]> = [
+      ["Pourquoi auditer avant d'implémenter l'IA", "Stratégie"],
+      ["3 quick wins IA opérationnels en 2026", "Cas d'usage"],
+      ["L'intervention essentielle de l'IA en PME", "Cas d'usage"],
+    ];
+    for (const [titre, nom] of cas) {
+      const e = versArticlePourEpingle({ ...article, titre, extrait, theme: { slug: "t", nom }, url: "https://exemple.fr/fr/blog/un-article" });
+      expect(e).not.toBeNull();
+      if (e === null) continue;
+      const r = texteEpingleArticle(e, { domaineSite: "exemple.fr", contenuIA: true });
+      expect(r.ok ? [] : r.raisons).toEqual([]);
+    }
   });
 });
