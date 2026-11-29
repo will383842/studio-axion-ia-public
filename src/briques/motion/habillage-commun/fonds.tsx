@@ -233,7 +233,7 @@ export function FondVivant({ id, image, fps, largeur, hauteur, fond, graine }: P
   const epais = Math.max(1, largeur / 720);
   const trait = avecOpacite(hex, TRAIT_GRILLE);
   const balayage = avecOpacite(c1.hex, BALAYAGE_GRILLE);
-  const masque = "linear-gradient(to bottom, rgba(0,0,0,0.9), rgba(0,0,0,0) 70%)";
+  const masque = `linear-gradient(to bottom, ${avecOpacite(CHARTE_AXION.noir, 0.9)}, ${avecOpacite(CHARTE_AXION.noir, 0)} 70%)`;
   const deriveBalayage = 50 + AMPLITUDE_BALAYAGE * derive(t, graine + 4);
   return (
     <div

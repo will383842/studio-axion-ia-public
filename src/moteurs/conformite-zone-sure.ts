@@ -6,6 +6,7 @@
  * `zonesProtegees` (décision à reprendre avec UO-09/UO-10). La zone du visage est un autre contrôle (plan de scènes).
  */
 import type { IdReseau, Ratio } from "@/domaine/types";
+import { PALETTE } from "@/briques/charte/axion-2026";
 import { controleZoneSure, zoneSureDe } from "@/briques/controle-image/mise-en-page";
 import type { Rectangle } from "@/briques/plan-scenes/zones";
 import type { SortieProduite } from "./types";
@@ -23,7 +24,7 @@ export function boiteDansZoneSure(boite: Rectangle, ratio: Ratio, reseaux: IdRes
   // Sortie sans `reseaux` : `zoneSureDe` rend null, donc tout objet inscrit est refusé (non-fait). À garder en tête
   // quand le premier objet entrera dans OBJETS_NEUFS sur un moteur dont les sorties n'ont pas de `reseaux`.
   const r = controleZoneSure(
-    { boites: [{ role: "marque", couleur: "#000000", fond: "#ffffff", x: boite.x / 100, y: boite.y / 100, largeur: boite.largeur / 100, hauteur: boite.hauteur / 100 }] } as Parameters<typeof controleZoneSure>[0],
+    { boites: [{ role: "marque", couleur: PALETTE.noir, fond: PALETTE.blanc, x: boite.x / 100, y: boite.y / 100, largeur: boite.largeur / 100, hauteur: boite.hauteur / 100 }] } as Parameters<typeof controleZoneSure>[0],
     zoneSureDe(ratio, reseaux),
   );
   return { ok: r.etat === "reussi", raison: r.raison };
