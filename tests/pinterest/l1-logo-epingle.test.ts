@@ -4,10 +4,33 @@
  * les lignes ni les traits. Le reste du plan (lignes, traits, pied, taille) ne bouge pas. Le logo vient de
  * `logo-axion.ts` (donnée PNG intégrée, aucun fichier externe ni réseau).
  */
-import { describe, expect, it } from "vitest";
+import { createElement, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { EPINGLE_ARTICLE_EXEMPLE } from "../../studio-rendu/compositions/commune/epingle-article/exemple";
 import { LOGO_AXION_EPINGLE } from "../../studio-rendu/compositions/commune/epingle-article/logo-axion";
 import { DIMENSIONS_EPINGLE_ARTICLE, planifierEpingleArticle, zoneEpingleArticle, type ProprietesEpingleArticle } from "../../studio-rendu/compositions/commune/epingle-article/plan";
+
+// Sans les dépendances de studio-rendu, « remotion » est simulé : AbsoluteFill est un simple div, Img une vraie balise img
+// (c'est justement le balisage que le rendu Remotion produit). Le logo doit apparaître dans ce balisage.
+vi.mock("remotion", async () => {
+  const { createElement } = await import("react");
+  return {
+    AbsoluteFill: (p: { children?: ReactNode; style?: CSSProperties }) => createElement("div", { style: p.style }, p.children),
+    Img: (p: { src?: string; alt?: string; style?: CSSProperties }) => createElement("img", p),
+    delayRender: () => 0,
+    continueRender: () => undefined,
+    cancelRender: () => undefined,
+  };
+});
+
+type ComposantEpingleArticle = (p: ProprietesEpingleArticle) => ReactElement;
+let EpingleArticle: ComposantEpingleArticle;
+beforeAll(async () => {
+  // Chemin composé : TypeScript ne suit pas studio-rendu (dépendances Remotion absentes), Vite résout au moment du test.
+  const base = ["..", "..", "studio-rendu", "compositions", "commune", "epingle-article", "EpingleArticle"].join("/");
+  EpingleArticle = ((await import(/* @vite-ignore */ base)) as { EpingleArticle: ComposantEpingleArticle }).EpingleArticle;
+});
 
 type Rect = { x: number; y: number; largeur: number; hauteur: number };
 
@@ -103,5 +126,23 @@ describe("épingle d'article : logo Axion-IA", () => {
     expect(LOGO_AXION_EPINGLE.hauteur).toBe(177);
     // La hauteur du logo posé suit les proportions du logo source.
     expect(planifierEpingleArticle(base).logo.px.hauteur).toBe(Math.round((210 * LOGO_AXION_EPINGLE.hauteur) / LOGO_AXION_EPINGLE.largeur));
+  });
+
+  it("le rendu dessine le logo : une balise <img> avec sa source, l'alt « Axion-IA » et le rectangle du plan", () => {
+    const plan = planifierEpingleArticle(base);
+    const html = renderToStaticMarkup(createElement(EpingleArticle, base));
+    // Sans le logo, le rendu n'a plus aucune balise <img> : ce test échoue.
+    const balise = html.match(/<img\b[^>]*>/)?.[0];
+    expect(balise, "aucune balise <img> dans le rendu").toBeDefined();
+    const attribut = (nom: string): string | undefined => new RegExp(`\\s${nom}="([^"]*)"`).exec(balise ?? "")?.[1];
+    expect(attribut("src")).toBe(LOGO_AXION_EPINGLE.src);
+    expect(attribut("alt")).toBe("Axion-IA");
+    const style = attribut("style") ?? "";
+    const propriete = (nom: string): string | undefined => new RegExp(`(?:^|;)${nom}:([^;]+)`).exec(style)?.[1];
+    expect(propriete("position")).toBe("absolute");
+    expect(propriete("left")).toBe(`${plan.logo.px.x}px`);
+    expect(propriete("top")).toBe(`${plan.logo.px.y}px`);
+    expect(propriete("width")).toBe(`${plan.logo.px.largeur}px`);
+    expect(propriete("height")).toBe(`${plan.logo.px.hauteur}px`);
   });
 });
