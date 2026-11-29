@@ -169,6 +169,11 @@ export interface OutilsChaineV4 {
    * Absent (par défaut) : aucune retouche, rendu inchangé.
    */
   ameliorer?(d: { priseCle: string; appelId: string }): Promise<{ priseCle: string } | null>;
+  /**
+   * P-04b : option de retouche d'image allumée par les outils (réglage `facecamAnimee.ameliorerPrise`) — même chemin que
+   * `demande.ameliorerPrise` : `true` déclenche la retouche quand `ameliorer` est fourni. ÉTEINT par défaut (absent ou faux).
+   */
+  ameliorerPrise?: boolean;
   /** Transcription horodatée au mot de la prise brute (temps de la prise). Lève `EnCoursChaineV4` tant qu'elle n'est pas finie. */
   transcrire(d: { priseCle: string; appelId: string }): Promise<{ mots: MotHorodate[]; dureeSec: number; largeurSource?: number; hauteurSource?: number }>;
   /**
@@ -707,12 +712,14 @@ export async function avancerChaineV4(etat: EtatChaineV4, outils: OutilsChaineV4
         const memo = await planPourVideo({ generateur: "facecam-animee", mots: etat.coupes.mots.map((m) => ({ texte: m.w, debutSec: m.a, finSec: m.f })), dureeSec: etat.coupes.dureeSec, facecam: true, format: FORMAT_PLAN_FACECAM_ANIMEE, appeler: outils.planScenes.appeler, ...(outils.planScenes.objetsPermis?.length ? { objetsPermis: outils.planScenes.objetsPermis } : {}) });
         return { ...etat, planScenes: memo };
       }
-      // P-04a : prise retouchée (option ÉTEINTE par défaut) : UNE fois, résultat gardé dans l'état ; une reprise ne la redemande pas.
-      if (etat.demande.ameliorerPrise === true && outils.ameliorer && etat.amelioration === undefined) {
+      // P-04a/b : prise retouchée (option ÉTEINTE par défaut) : UNE fois, résultat gardé dans l'état ; une reprise ne la redemande pas.
+      // P-04b : l'option peut venir des outils (`outils.ameliorerPrise`, réglage branché) en plus de la demande.
+      if ((etat.demande.ameliorerPrise === true || outils.ameliorerPrise === true) && outils.ameliorer && etat.amelioration === undefined) {
         let retouchee: { priseCle: string } | null = null;
         try {
           retouchee = await outils.ameliorer({ priseCle: etat.demande.priseCle, appelId: `fa4-ameliorer-${etat.demande.versionId}${suffixe}` });
-        } catch {
+        } catch (e) {
+          if (e instanceof EnCoursChaineV4) throw e; // retouche en cours : la chaîne attend, ce n'est PAS un échec.
           retouchee = null; // retouche ratée : la prise BRUTE est rendue, la chaîne n'échoue jamais pour cela.
         }
         return { ...etat, amelioration: retouchee };
