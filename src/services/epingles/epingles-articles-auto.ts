@@ -31,6 +31,23 @@ export const PARAM_REGLAGES = "epingles.articlesAuto";
 export const PARAM_DERNIERE = "epingles.articlesAuto.derniere";
 /** Slugs déjà traités : plus jamais réessayés, même après un refus. */
 export const PARAM_FAITS = "epingles.articlesAuto.faits";
+/** Nombre entier d'épingles d'articles déjà préparées (0 si absent ou illisible). */
+export const PARAM_COMPTEUR = "epingles.articlesAuto.compteur";
+
+/** Page mise en avant à la place de l'article, une épingle sur `UNE_SUR`. */
+export const LIEN_JOURNEE_IA_CHEMIN = "/fr/journee-ia";
+export const UNE_SUR = 4;
+
+/** Description de l'épingle « Journée IA » : aucun prix, aucun montant, jamais « garanti ». */
+const DESCRIPTION_JOURNEE_IA =
+  "Une journée sur place pour mettre l'IA au travail dans votre entreprise : vos tâches répétitives repérées, votre équipe formée, des gains chiffrés dans un rapport.";
+
+/** Description de l'épingle « Journée IA » (pure) : le texte fixe, quelle que soit la description de l'article. */
+export function descriptionJourneeIA(descriptionArticle: string): string {
+  // La description de l'article ne change pas le texte de la Journée IA : elle n'est lue que pour garder l'interface.
+  void descriptionArticle;
+  return DESCRIPTION_JOURNEE_IA;
+}
 
 /** Un tour par 24 h au plus. */
 export const INTERVALLE_TOUR_MS = 24 * 60 * 60_000;
@@ -102,6 +119,11 @@ function datePublication(a: ArticleDuSite): number {
   return Number.isFinite(t) ? t : 0;
 }
 
+/** Compteur lu : un entier positif ou nul ; tout le reste (absent, texte, NaN, négatif) vaut 0. */
+function compteurLisible(v: unknown): number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0;
+}
+
 /**
  * Un tour de la tâche quotidienne : lit les articles, garde au plus 3 articles neufs, fabrique texte et image, puis passe
  * par l'import existant (créneaux « à valider ») et sa validation. Ne lève jamais : tout échec est journalisé.
@@ -151,6 +173,7 @@ export async function tourEpinglesArticles(dep: DependancesEpinglesArticles = {}
     }
 
     const domaineSite = await deps.domaineSite();
+    const compteur = compteurLisible(await lireParametre<unknown>(PARAM_COMPTEUR, 0));
     const lignes: EpingleDuLot[] = [];
     const slugsParLigne: string[] = [];
     const faitsAAjouter: string[] = [];
@@ -177,13 +200,17 @@ export async function tourEpinglesArticles(dep: DependancesEpinglesArticles = {}
         continue;
       }
 
+      // Une épingle sur UNE_SUR renvoie vers la page Journée IA (même domaine) au lieu de l'article.
+      const n = compteur + lignes.length;
+      const journeeIA = n % UNE_SUR === UNE_SUR - 1;
+
       // Thème → tableau : la correspondance enregistrée si elle a ce thème, sinon le tableau par défaut (aucune saisie).
       const trouve = tableauDuTheme(article.theme?.slug, tableaux.table);
       const ligne = ligneLotImageArticle(
         {
           titre: r.texte.titre,
-          description: r.texte.description,
-          url: r.texte.url,
+          description: journeeIA ? descriptionJourneeIA(r.texte.description) : r.texte.description,
+          url: journeeIA ? `https://${domaineSite}${LIEN_JOURNEE_IA_CHEMIN}` : r.texte.url,
           tableau: trouve.ok ? trouve.tableau : TABLEAU_PAR_DEFAUT_ARTICLES,
           texteAlternatif: r.texte.texteAlternatif,
           contenuIA: r.texte.contenuIA,
@@ -204,6 +231,8 @@ export async function tourEpinglesArticles(dep: DependancesEpinglesArticles = {}
         jourDepart: jourParDefautParis(quand.toISOString()),
         alternerTableaux: true,
       });
+      // Import réussi seulement : le compteur avance des lignes préparées ; un import en échec le laisse tel quel.
+      if (resultat.rapport.ok) await ecrireParametre(PARAM_COMPTEUR, compteur + lignes.length);
       await (dep.valider ?? validerLot)(deps, resultat.creneauIds, dep.validerParLeFondateur ?? validerParLeFondateur);
       for (const ligne of resultat.rapport.lignes) {
         if (ligne.statut !== "pret" && ligne.statut !== "deja-la") continue;
