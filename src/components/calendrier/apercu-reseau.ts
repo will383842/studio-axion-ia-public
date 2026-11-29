@@ -68,9 +68,9 @@ export const LIBELLES_ENVOI: TableLibelles = {
   ...LIBELLES_ESSAI,
   en_cours: { libelle: "Envoi en cours", ton: "neutre" },
   a_verifier: { libelle: "À vérifier", ton: "ambre" },
-  brouillon_buffer: { libelle: "Brouillon chez le diffuseur", ton: "neutre" },
+  brouillon_buffer: { libelle: "Brouillon sur Zernio", ton: "neutre" },
   // RAP-3 : publications reprises du diffuseur. « Retirée » est un geste local : le post reste chez le diffuseur.
-  programme_diffuseur: { libelle: "Programmée chez le diffuseur", ton: "ambre" },
+  programme_diffuseur: { libelle: "Programmée sur Zernio", ton: "ambre" },
   retire_diffuseur: { libelle: "Retirée du calendrier", ton: "neutre" },
 };
 
@@ -230,7 +230,7 @@ export function nomTableauPinterest(canalId: string | undefined, canaux: readonl
 const reprise = (p: Pick<PublicationApercu, "via" | "rapatrieeLe" | "videoId" | "visuelId">): boolean => p.via === "zernio" && !!p.rapatrieeLe && !p.videoId && !p.visuelId;
 
 /** RAP-3 · le déplacement se fait chez le diffuseur : pas de bouton « Déplacer » ni de champ date pour une rapatriée. */
-export const PHRASE_DEPLACER_CHEZ_DIFFUSEUR = "Pour changer la date, déplacez-la chez le diffuseur : le calendrier suivra.";
+export const PHRASE_DEPLACER_CHEZ_DIFFUSEUR = "Pour changer la date, déplacez-la sur Zernio : le calendrier suivra.";
 
 /** RAP · phrase de la fiche d'une publication reprise : lecture seule. */
 export const PHRASE_LECTURE_SEULE_DIFFUSEUR = "Cette publication vient du diffuseur : elle se modifie et se déplace chez lui.";

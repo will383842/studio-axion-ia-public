@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { CreneauDuJour } from "@/app/(studio)/calendrier/charger-plan";
 import { DecalerEntree } from "./DecalerEntree";
+import { InsererEpingle } from "./InsererEpingle";
 import { nomReseau } from "./CarteEntreeCalendrier";
 
 /** Créneaux du plan d'un jour, à part de la grille : chacun peut être décalé. Rien à montrer quand la liste est vide. */
@@ -20,6 +21,7 @@ export function PlanDuJour({ creneaux, aujourdhui }: { creneaux: readonly Crenea
               {c.heure ? ` · ${c.heure}` : ""}
             </span>
             <DecalerEntree id={c.id} jourActuel={c.jourVise} />
+            {c.reseaux.includes("pinterest") && <InsererEpingle id={c.id} jourActuel={c.jourVise} />}
           </li>
         ))}
       </ul>

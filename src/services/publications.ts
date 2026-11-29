@@ -32,7 +32,7 @@ import { libelleComptes, libelleReseaux } from "@/domaine/comptes-envoi";
 import { creneauEnvoyable, visuelEnvoyable } from "@/domaine/plan-editorial/envoyable";
 import { ErreurBuffer, PHRASES_BUFFER, premierCommentaireTransmissible, verifierPremierCommentaire } from "@/fournisseurs/publication/buffer";
 import { motsInterditsEnvoi } from "@/fournisseurs/publication/mots-interdits-envoi";
-import type { CanalPublication, FournisseurPublication } from "@/fournisseurs/types";
+import { raisonsVideoEpingle, type CanalPublication, type FournisseurPublication } from "@/fournisseurs/types";
 import { depots, ErreurStudio, filtreExemples, fournisseur, fournisseurSimule, horodatage, journaliser, lireParametre, maintenant, sousVerrou } from "./_commun";
 import { etatStockage } from "./etat-branchements";
 import { ErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
@@ -1313,6 +1313,16 @@ export async function envoyerVisuel(service: FournisseurPublication, creneauId: 
 
 const DUREE_URL_VISUEL_SEC = 900;
 
+/** V1e2 : la vidéo d'une épingle stockée (clé du fichier + mesures lues à l'import). */
+type VideoEpingleStockee = {
+  cle: string;
+  mime: "video/mp4";
+  largeur: number;
+  hauteur: number;
+  dureeSec: number;
+  taille: number;
+};
+
 async function urlVisuelParDefaut(cle: string): Promise<string> {
   const stockage = await fournisseur("stockage");
   return stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_URL_VISUEL_SEC) : stockage.urlLecture(cle);
@@ -1351,6 +1361,12 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   await exigerPinterestOuvert(reseau, options.creneauId);
   const epingle = reseau === "pinterest" ? v.epingle : undefined;
   if (reseau === "pinterest" && !epingle) throw new ErreurStudio("VISUEL_REFUSE", "Cette épingle est incomplète : rien n'est parti.");
+  // V1e2 : une épingle vidéo porte son fichier et ses mesures ; refus pur AVANT toute réservation.
+  const video = (epingle as unknown as { video?: VideoEpingleStockee } | undefined)?.video;
+  if (video) {
+    const raisons = raisonsVideoEpingle(video);
+    if (raisons.length) throw new ErreurStudio("VISUEL_REFUSE", `Cette vidéo ne peut pas partir sur Pinterest (${raisons.join(" ; ")}) : rien n'est parti.`);
+  }
   // Le lien de l'épingle doit mener au site (réglage `site.domaine`, défaut : l'hôte public) : refus avant tout appel.
   if (epingle) {
     const domaine = await lireParametre<unknown>("site.domaine", new URL(BASE_PUBLIQUE).host).catch(() => "");
@@ -1363,7 +1379,11 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   const pages = [...(rendu?.pages ?? [])].sort((a, b) => a.index - b.index);
   const textesAlt = options.textesAlternatifs ?? [];
   const fichiers: FichierVisuel[] = epingle
-    ? [{ type: "image" as const, cle: epingle.image.cle, alt: epingle.texteAlternatif }] // texte alternatif tel quel, sans suffixe de page
+    ? [
+        video
+          ? { type: "video" as const, cle: video.cle, alt: epingle.texteAlternatif }
+          : { type: "image" as const, cle: epingle.image.cle, alt: epingle.texteAlternatif }, // texte alternatif tel quel, sans suffixe de page
+      ]
     : reseau === "linkedin"
       ? [{ type: "pdf", cle: rendu!.pdfCle, alt: v.titre }]
       : pages.map((p, i) => ({ type: "image" as const, cle: p.x1Cle, alt: textesAlt[i] ?? "" }));
@@ -1432,7 +1452,12 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
       cleEnvoi,
       ...(options.premierCommentaire?.trim() ? { premierCommentaire: options.premierCommentaire } : {}),
       ...(epingle ? { epingle: { titre: epingle.titre, lien: epingle.lien }, contenuIA: epingle.contenuIA } : {}),
-      ...(reseau === "linkedin" ? { document: { url: urls[0], titre: titreDocument } } : { images: demande.demande.medias.map((m, i) => ({ url: urls[i], texteAlternatif: m.alt })) }),
+      // V1e2 : une épingle vidéo n'envoie AUCUNE image ; ses mesures accompagnent le fichier en 9:16.
+      ...(video
+        ? { format: "9:16", videoEpingle: { mime: video.mime, largeur: video.largeur, hauteur: video.hauteur, dureeSec: video.dureeSec, taille: video.taille } }
+        : reseau === "linkedin"
+          ? { document: { url: urls[0], titre: titreDocument } }
+          : { images: demande.demande.medias.map((m, i) => ({ url: urls[i], texteAlternatif: m.alt })) }),
     });
     if (envoi.via !== "zernio") throw new ErreurZernio("creation-incomplete", "réponse sans confirmation", { statut: 200 });
     const ecrite = await sousVerrou(() => d.publications.modifier(pub.id, { etatEnvoi: "envoye", idExterne: envoi.idExterne, statut: envoi.statut ?? "brouillon", etatLuLe: maintenant() }));
