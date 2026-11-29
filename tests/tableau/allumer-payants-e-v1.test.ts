@@ -16,13 +16,13 @@ afterEach(() => vi.restoreAllMocks());
 describe("tableau.preteAvecRemarques : absent = allumé, false écrit = éteint", () => {
   it("absent : allumé, et le défaut transmis au lecteur est true", async () => {
     expect(PARAM_PRETE_AVEC_REMARQUES).toBe("tableau.preteAvecRemarques");
-    const lire = vi.fn(absent);
+    const lire = vi.fn(absent) as never;
     expect(await preteAvecRemarquesActive(lire)).toBe(true);
     expect(lire).toHaveBeenCalledWith(PARAM_PRETE_AVEC_REMARQUES, true);
   });
 
   it("false écrit : éteint", async () => {
-    expect(await preteAvecRemarquesActive(async () => false)).toBe(false);
+    expect(await preteAvecRemarquesActive((async () => false) as never)).toBe(false);
   });
 
   it("toute autre valeur écrite allume : seul false éteint", async () => {
