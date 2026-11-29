@@ -135,7 +135,9 @@ describe("coût et solde", () => {
     expect(soldeOk({ etat: "ok", usd: 0.4 }, 0.4)).toBe(true);
     expect(soldeOk({ etat: "ok", usd: 0.3 }, 0.4)).toBe(false);
     expect(soldeOk({ etat: "vide", usd: 9 }, 0.4)).toBe(false);
-    expect(soldeOk({ etat: "inconnu", usd: null }, 0.4)).toBe(false);
+    expect(soldeOk({ etat: "inconnu", usd: null }, 0.4)).toBe(true);
+    expect(soldeOk({ etat: "inconnu", usd: 0 }, 0.4)).toBe(true);
+    expect(soldeOk({ etat: "autre", usd: 9 }, 0.4)).toBe(false);
     expect(soldeOk({ etat: "ok", usd: null }, 0.4)).toBe(false);
     expect(soldeOk(null as never, 0.4)).toBe(false);
   });
