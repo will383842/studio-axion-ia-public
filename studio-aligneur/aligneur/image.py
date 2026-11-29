@@ -55,6 +55,9 @@ from .media import (
 )
 
 CRANS = {"moins": 0.6, "juste": 1.0, "plus": 1.4}
+# Cadence de la passe : 25 i/s par défaut (comportement d'origine) ; `parametres.imagesParSec` la règle de 12 à 60.
+IMAGES_PAR_SEC_MIN = 12
+IMAGES_PAR_SEC_MAX = 60
 CIBLE_VISAGE_Y = 118.0
 GAIN_GLOBAL_MAX = 1.3
 GAIN_GLOBAL_MIN = 0.85
@@ -501,20 +504,24 @@ def filtre_lut(chemin_lut: str | None, intensite: float) -> str:
 PREVISION_X264 = 10
 
 
-def encodeur(chemin: str, largeur: int, hauteur: int, filtre: str) -> subprocess.Popen:
-    """x264 10 bits de l'intermédiaire, fils bornés à ceux du conteneur (sans borne : un fil par cœur de l'hôte, chacun
-    avec ses images en vol — 2,9 Go mesurés sur une bande 4K pleine largeur)."""
+def commande_encodeur(chemin: str, largeur: int, hauteur: int, filtre: str, images_par_sec: int = IMAGES_PAR_SEC) -> list[str]:
+    """Ligne de commande FFmpeg de l'encodeur de l'intermédiaire (pure : aucun processus lancé)."""
     fils = str(fils_ffmpeg())
-    cmd = [
+    return [
         "ffmpeg", "-v", "error", "-nostdin", "-y", *options_fils(),
-        "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{largeur}x{hauteur}", "-r", str(IMAGES_PAR_SEC), "-i", "pipe:0",
+        "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{largeur}x{hauteur}", "-r", str(images_par_sec), "-i", "pipe:0",
         "-filter_complex", f"[0:v]{filtre},{ETIQUETTES_BT709}[v]", "-map", "[v]",
-        "-c:v", "libx264", "-preset", "fast", "-crf", str(CRF_INTERMEDIAIRE), "-profile:v", "high10", "-g", str(IMAGES_PAR_SEC),
+        "-c:v", "libx264", "-preset", "fast", "-crf", str(CRF_INTERMEDIAIRE), "-profile:v", "high10", "-g", str(images_par_sec),
         "-threads", fils, "-rc-lookahead", str(PREVISION_X264),
         "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
         "-movflags", "+faststart", chemin,
     ]
-    return subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def encodeur(chemin: str, largeur: int, hauteur: int, filtre: str, images_par_sec: int = IMAGES_PAR_SEC) -> subprocess.Popen:
+    """x264 10 bits de l'intermédiaire, fils bornés à ceux du conteneur (sans borne : un fil par cœur de l'hôte, chacun
+    avec ses images en vol — 2,9 Go mesurés sur une bande 4K pleine largeur)."""
+    return subprocess.Popen(commande_encodeur(chemin, largeur, hauteur, filtre, images_par_sec), stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
 def vers_16bits(sortie, passe: "Passe"):
@@ -530,9 +537,20 @@ def vers_16bits(sortie, passe: "Passe"):
     return sortie.astype(np.uint16)
 
 
+def images_par_sec(demande: dict) -> int:
+    """Cadence de la passe : `parametres.imagesParSec` (entier de 12 à 60), ABSENT → 25 i/s (comportement d'origine)."""
+    valeur = parametre(demande, "imagesParSec")
+    if valeur is None:
+        return IMAGES_PAR_SEC
+    if isinstance(valeur, bool) or not isinstance(valeur, int) or not (IMAGES_PAR_SEC_MIN <= valeur <= IMAGES_PAR_SEC_MAX):
+        raise ErreurTravail("refuse", f"imagesParSec invalide : entier de {IMAGES_PAR_SEC_MIN} à {IMAGES_PAR_SEC_MAX} attendu.", False)
+    return valeur
+
+
 def executer_passe(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
     import numpy as np
 
+    cadence = images_par_sec(demande)
     source = demande["source"]
     sonde = sonder(source)
     bande = bande_utile(sonde, parametre(demande, "bande"))
@@ -556,14 +574,14 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
         chemin_lut = telecharger(lut["adresse"], os.path.join(dossier, "look.cube"))
         intensite_lut = float(lut.get("intensite", 60)) / 100.0
     w, h = bande["largeur"], bande["hauteur"]
-    prep = f"{filtre_preparation(sonde)},crop={w}:{h}:{bande['x']}:0"
+    prep = f"{filtre_preparation(sonde, images_par_sec=cadence)},crop={w}:{h}:{bande['x']}:0"
     duree = sonde["duree"]
 
     # Mesures une fois par vidéo (12 images réparties) : gains FIXES, couleurs sur la peau et le mur.
     instants = [duree * (k + 0.5) / ECHANTILLONS_MESURE for k in range(ECHANTILLONS_MESURE)]
     avant: list[dict | None] = []
     for t in instants:
-        brut = next(lire_images(source, prep, w, h, t, 1.0 / IMAGES_PAR_SEC, profondeur16=True), None)
+        brut = next(lire_images(source, prep, w, h, t, 1.0 / cadence, profondeur16=True), None)
         if brut is None:
             avant.append(None)
             continue
@@ -582,15 +600,15 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
         fichiers.append(chemin)
         if os.path.exists(chemin):
             continue
-        preroll = min(debut, PREROLL_IMAGES / IMAGES_PAR_SEC)
+        preroll = min(debut, PREROLL_IMAGES / cadence)
         passe = Passe(P, reglages, crans, (h, w))
-        enc = encodeur(chemin + ".tmp.mp4", w, h, filtre_lut(chemin_lut, intensite_lut))
+        enc = encodeur(chemin + ".tmp.mp4", w, h, filtre_lut(chemin_lut, intensite_lut), cadence)
         n = 0
-        a_mesurer = {int(round((t - (debut - preroll)) * IMAGES_PAR_SEC)): t for t in instants if debut <= t < debut + longueur}
-        total = max(1, int(round((longueur + preroll) * IMAGES_PAR_SEC)))
+        a_mesurer = {int(round((t - (debut - preroll)) * cadence)): t for t in instants if debut <= t < debut + longueur}
+        total = max(1, int(round((longueur + preroll) * cadence)))
         try:
             for brut in lire_images(source, prep, w, h, debut - preroll, longueur + preroll, profondeur16=True):
-                t = debut - preroll + n / IMAGES_PAR_SEC
+                t = debut - preroll + n / cadence
                 # 10/10 : conversions EN PLACE (une seule image flottante de plus, pas trois) ; tampon brut lâché tout de suite.
                 img = np.frombuffer(brut, np.uint16).reshape(h, w, 3).astype(np.float32)
                 del brut
@@ -607,7 +625,7 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
                     enc.stdin.write(vers_16bits(sortie, passe))
                 n += 1
                 # Progression honnête PENDANT la tranche (avant : seulement à sa fin, 8 % → 92 % d'un coup sur 30 s).
-                if n % IMAGES_PAR_SEC == 0:
+                if n % cadence == 0:
                     progression(8 + int(84 * (i + min(1.0, n / total)) / len(liste)))
         finally:
             if enc.stdin:
@@ -629,7 +647,9 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
 
     mesures = mesures_passe([m for m in avant if m], apres, reference)
     nettoyer_dossier(dossier)
-    return {"fichierCle": cle(demande, "image"), "hdr": sonde["hdr"], "bande": bande, "reglages": reglages, "mesures": mesures}
+    # La cadence RÉELLEMENT employée est rendue avec le résultat : l'étape « cadrage » lit l'intermédiaire à cette cadence
+    # (sans cette clé, elle reste à 25 i/s, le comportement d'origine).
+    return {"fichierCle": cle(demande, "image"), "hdr": sonde["hdr"], "bande": bande, "imagesParSec": cadence, "reglages": reglages, "mesures": mesures}
 
 
 def mesures_passe(avant: list[dict], apres: list[dict], reference: dict | None) -> dict:
@@ -672,13 +692,18 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
     bande = parametre(demande, "bande") or {"x": 0}
     sortie = parametre(demande, "sortie") or {"largeur": 1080, "hauteur": 1920}
     W, H = int(sortie["largeur"]), int(sortie["hauteur"])
+    # Cadence de la piste lue : celle qu'a RÉELLEMENT employée la passe image (`parametres.imagesParSec`, rendue dans son
+    # résultat), 25 i/s quand la clé manque (comportement d'origine, à l'identique).
+    cadence = parametre(demande, "imagesParSec", IMAGES_PAR_SEC)
+    if isinstance(cadence, bool) or not isinstance(cadence, int) or not (IMAGES_PAR_SEC_MIN <= cadence <= IMAGES_PAR_SEC_MAX):
+        cadence = IMAGES_PAR_SEC
     # `preparer` : secours quand la passe image a échoué (une brique ratée n'empêche jamais la livraison) — on recadre
-    # directement la PRISE (lue par son adresse, sans la copier), avec la préparation (rotation, HDR → SDR, 25 i/s).
+    # directement la PRISE (lue par son adresse, sans la copier), avec la préparation (rotation, HDR → SDR, cadence).
     preparer = bool(parametre(demande, "preparer", False))
     if preparer:
         source = demande["source"]
         sonde = sonder(source)
-        prep = filtre_preparation(sonde) + ","
+        prep = filtre_preparation(sonde, images_par_sec=cadence) + ","
         bande = {"x": 0}
     else:
         source = telecharger(demande["source"], os.path.join(dossier, "image-10bits.mp4"))
@@ -694,29 +719,32 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
     cumul = 0
     for i, p in enumerate(plans):
         c = p["cadre"]
-        debut = int(round(float(p["priseDebutSec"]) * IMAGES_PAR_SEC))
+        debut = int(round(float(p["priseDebutSec"]) * cadence))
         # Bornes en images sur le temps du MONTAGE (aucune dérive cumulée avec le son monté).
-        fin_montage = int(round(float(p["finSec"]) * IMAGES_PAR_SEC))
+        fin_montage = int(round(float(p["finSec"]) * cadence))
         images = max(1, fin_montage - cumul)
         cumul += images
-        for j, (f0, f1, m) in enumerate(pieces_du_plan(debut, images, decor[0])):
+        for j, (f0, f1, m) in enumerate(pieces_du_plan(debut, images, decor[0], cadence)):
             chemin = os.path.join(dossier, f"plan-{i:03d}-{j:02d}.mp4")
             morceaux.append(chemin)
             if os.path.exists(chemin):
                 continue
             if m is None:
-                src, depart = source, f0 / IMAGES_PAR_SEC
+                src, depart = source, f0 / cadence
                 largeur, hauteur, x, y = cadre_dans_image(int(c["x"]) - int(bande.get("x", 0)), int(c["y"]), int(c["largeur"]), int(c["hauteur"]), *image_lue)
                 filtre_prep = prep
             else:
                 f = decor[1]
-                src, depart = m["chemin"], max(0.0, f0 / IMAGES_PAR_SEC - float(m["debutSec"]))
+                src, depart = m["chemin"], max(0.0, f0 / cadence - float(m["debutSec"]))
                 largeur, hauteur, x, y = int(c["largeur"]), int(c["hauteur"]), max(0, int(c["x"]) - int(f["x"])), max(0, int(c["y"]) - int(f.get("y", 0)))
-                filtre_prep = ""
+                # Les morceaux de décor sont ENCODÉS à 25 i/s (decor.py) : à une autre cadence, `-frames:v` compterait
+                # des images de 25 i/s et le morceau serait trop long. On les ramène d'abord à la cadence de la passe.
+                # À 25 i/s (défaut), aucun filtre n'est ajouté : la commande reste exactement celle d'avant.
+                filtre_prep = f"fps={cadence}," if cadence != IMAGES_PAR_SEC else ""
             executer([
                 "ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", f"{depart:.3f}", *entree(src), "-frames:v", str(f1 - f0), "-an",
                 "-vf", f"{filtre_prep}crop={largeur}:{hauteur}:{x}:{y},scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p10le,{ETIQUETTES_BT709}",
-                "-c:v", "libx264", "-preset", "fast", "-crf", str(CRF_INTERMEDIAIRE), "-profile:v", "high10", "-g", str(IMAGES_PAR_SEC),
+                "-c:v", "libx264", "-preset", "fast", "-crf", str(CRF_INTERMEDIAIRE), "-profile:v", "high10", "-g", str(cadence),
                 "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", chemin + ".tmp.mp4",
             ])
             os.replace(chemin + ".tmp.mp4", chemin)
@@ -736,10 +764,10 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
         executer(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", video, "-c", "copy", final])
     progression(82)
     prise = parametre(demande, "prise")
-    controles = controles_machine(final, plans, parametre(demande, "piste"), dossier, bool(son), prise if isinstance(prise, str) and prise else None, (W, H))
+    controles = controles_machine(final, plans, parametre(demande, "piste"), dossier, bool(son), prise if isinstance(prise, str) and prise else None, (W, H), cadence)
     progression(95)
     deposer_fichier(depot(demande, "montage"), final, "video/quicktime")
-    duree = cumul / IMAGES_PAR_SEC
+    duree = cumul / cadence
     sortie_vignette = {}
     if (demande.get("depots") or {}).get("vignette"):
         # Vignette : une image en pleine phrase (v4 n° 23 : image 0 = visage en pleine phrase), en JPEG.
@@ -780,17 +808,17 @@ def morceaux_decor(plan, dossier: str) -> tuple[list[dict], dict | None]:
     return sortie, plan["fenetre"]
 
 
-def pieces_du_plan(debut: int, images: int, decor: list[dict]) -> list[tuple[int, int, dict | None]]:
-    """Le plan [debut, debut + images[ (images de la prise) coupé aux bornes des morceaux du décor."""
+def pieces_du_plan(debut: int, images: int, decor: list[dict], images_par_sec: int = IMAGES_PAR_SEC) -> list[tuple[int, int, dict | None]]:
+    """Le plan [debut, debut + images[ (images de la prise) coupé aux bornes des morceaux du décor (cadence de la passe)."""
     bornes = {debut, debut + images}
     for m in decor:
-        for b in (int(round(m["debutSec"] * IMAGES_PAR_SEC)), int(round(m["finSec"] * IMAGES_PAR_SEC))):
+        for b in (int(round(m["debutSec"] * images_par_sec)), int(round(m["finSec"] * images_par_sec))):
             if debut < b < debut + images:
                 bornes.add(b)
     liste = sorted(bornes)
     pieces = []
     for f0, f1 in zip(liste, liste[1:]):
-        milieu = (f0 + f1) / 2 / IMAGES_PAR_SEC
+        milieu = (f0 + f1) / 2 / images_par_sec
         m = next((x for x in decor if x["debutSec"] <= milieu < x["finSec"]), None)
         pieces.append((f0, f1, m))
     return pieces
@@ -818,13 +846,17 @@ ZONES_PEAU = ((0.20, 0.52, 0.38, 0.68), (0.62, 0.52, 0.80, 0.68), (0.36, 0.12, 0
 DECODAGE_BT709 = "scale=in_color_matrix=bt709:in_range=tv:flags=accurate_rnd+full_chroma_int"
 
 
-def controles_machine(chemin: str, plans: list[dict], adresse_piste, dossier: str, avec_son: bool, prise: str | None = None, sortie_px: tuple[int, int] | None = None) -> dict:
-    """Contrôles avant Claude (n° 24) : noirs, images figées, image isolée à une coupe, niveau sonore, synchro, visage."""
+def controles_machine(chemin: str, plans: list[dict], adresse_piste, dossier: str, avec_son: bool, prise: str | None = None,
+                      sortie_px: tuple[int, int] | None = None, images_par_sec: int = IMAGES_PAR_SEC) -> dict:
+    """Contrôles avant Claude (n° 24) : noirs, images figées, image isolée à une coupe, niveau sonore, synchro, visage.
+
+    `images_par_sec` est la cadence RÉELLEMENT employée par la passe (`parametres.imagesParSec`) : les seuils exprimés
+    en images (`imagesIsolees`, `synchro.images`) en dépendent. À 25 (défaut) le comportement d'origine est inchangé."""
     from .son import mesurer_ebur128
 
     noirs = detections(chemin, "blackdetect=d=0.08:pix_th=0.06", r"black_start:(?P<debut>[\d.]+) black_end:(?P<fin>[\d.]+)")
     figes = detections(chemin, "freezedetect=n=-60dB:d=2", r"freeze_start: (?P<debut>[\d.]+)")
-    isolees = [i for i, p in enumerate(plans) if (float(p["finSec"]) - float(p["debutSec"])) * IMAGES_PAR_SEC < 3]
+    isolees = [i for i, p in enumerate(plans) if (float(p["finSec"]) - float(p["debutSec"])) * images_par_sec < 3]
     sortie: dict = {"version": VERSION_CONTROLES, "noirs": noirs, "figes": figes, "imagesIsolees": isolees}
     piste = None
     if isinstance(adresse_piste, str) and adresse_piste:
@@ -837,7 +869,7 @@ def controles_machine(chemin: str, plans: list[dict], adresse_piste, dossier: st
         sortie["niveauLufs"] = niveau["lufs"]
         sortie["cretedBTP"] = niveau["crete"]
         try:
-            synchro = decalage_synchro(chemin, plans, prise) if prise else None
+            synchro = decalage_synchro(chemin, plans, prise, images_par_sec) if prise else None
         except Exception:  # noqa: BLE001
             synchro = None
         sortie["decalageSynchroImages"] = synchro["images"] if synchro else None
@@ -886,8 +918,11 @@ def decalage_flux(chemin: str) -> float:
     return debuts["video"] - min(debuts.values())
 
 
-def decalage_synchro(chemin: str, plans: list[dict], prise: str) -> dict | None:
+def decalage_synchro(chemin: str, plans: list[dict], prise: str, images_par_sec: int = IMAGES_PAR_SEC) -> dict | None:
     """Décalage son-image de la piste montée, en images (> 0 : le son arrive APRÈS l'image ; |décalage| > 1 = anomalie).
+
+    `images_par_sec` est la cadence de la passe : le décalage en secondes est converti avec elle (25 par défaut, la
+    cadence d'origine).
 
     Le son de chaque plan doit être celui de la PRISE au même instant (`priseDebutSec`) : on corrèle l'enveloppe du son
     monté avec celle de la prise remise sur le temps du montage, plan par plan, puis on ajoute l'écart de départ des
@@ -944,7 +979,7 @@ def decalage_synchro(chemin: str, plans: list[dict], prise: str) -> dict | None:
     son_sec = k / ENVELOPPE_HZ
     flux_sec = decalage_flux(chemin)
     total = son_sec - flux_sec
-    return {"images": int(round(total * IMAGES_PAR_SEC)), "ms": round(total * 1000), "sonMs": round(son_sec * 1000), "fluxMs": round(flux_sec * 1000), "correlation": round(scores[max(scores, key=scores.get)], 3)}
+    return {"images": int(round(total * images_par_sec)), "ms": round(total * 1000), "sonMs": round(son_sec * 1000), "fluxMs": round(flux_sec * 1000), "correlation": round(scores[max(scores, key=scores.get)], 3)}
 
 
 def boite_visage_a(piste: dict, t: float):
