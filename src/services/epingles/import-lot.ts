@@ -160,7 +160,14 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
   const creneaux = await deps.depots.creneaux.lister((c) => !(c.statut === "archive"));
   const vusCles = new Set<string>();
   const vusUniques = new Set<string>();
-  const vusImages = new Map<string, string>(visuels.filter((v) => v.epingle?.image?.sha256).map((v) => [v.epingle!.image.sha256, v.epingle!.cle]));
+  // Médias déjà vus : l'image d'une épingle image, la VIDÉO d'une épingle vidéo (V1h, jamais sa vignette).
+  const vusImages = new Map<string, string>();
+  for (const v of visuels) {
+    const ep = v.epingle;
+    if (!ep) continue;
+    if (ep.image?.sha256) vusImages.set(ep.image.sha256, vusImages.get(ep.image.sha256) ?? ep.cle);
+    if (ep.video?.sha256) vusImages.set(ep.video.sha256, vusImages.get(ep.video.sha256) ?? ep.cle);
+  }
   const vusLiens = new Set<string>();
   for (const v of visuels) {
     const c = creneaux.find((x) => x.visuelId === v.id);
@@ -210,9 +217,11 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
       ligne.cle = cleUnique;
       const entete = lireEnteteImage(img.debut);
       ligne.raisons.push(...raisonsImageEpingle(entete, img.taille, media ? "9:16" : "2:3"));
-      const autre = vusImages.get(img.sha256);
+      // Ligne vidéo : le média est la VIDÉO ; deux vidéos différentes avec la même vignette restent acceptées.
+      const empreinteMedia = media ? media.video.sha256 : img.sha256;
+      const autre = vusImages.get(empreinteMedia);
       if (autre && autre !== ligne.cle) ligne.raisons.push("même image que celle d'une épingle déjà importée ou d'une ligne précédente");
-      vusImages.set(img.sha256, vusImages.get(img.sha256) ?? ligne.cle);
+      vusImages.set(empreinteMedia, vusImages.get(empreinteMedia) ?? ligne.cle);
     }
     const cleLien = ligne.tableauId ? `${normaliserLienEpingle(e.url)}|${ligne.tableauId}` : "";
     if (cleLien && vusLiens.has(cleLien)) ligne.raisons.push("même lien et même tableau déjà programmés");
@@ -294,7 +303,12 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
       if (media) {
         // Ligne vidéo : la vignette se relit par sa CLÉ DE STOCKAGE, comme à l'analyse.
         img = deps.imageParCle ? await deps.imageParCle(media.vignetteCle) : null;
-        if (!img) continue; // vignette disparue entre l'analyse et l'écriture : rien pour cette ligne
+        if (!img) {
+          // Vignette disparue entre l'analyse et l'écriture : la ligne reste « en attente », jamais perdue en silence.
+          l.statut = "attente-image";
+          l.raisons = [`vignette « ${media.vignetteCle} » introuvable au moment de l'écriture`];
+          continue;
+        }
       } else {
         img = (await deps.image(e.image))!;
       }
