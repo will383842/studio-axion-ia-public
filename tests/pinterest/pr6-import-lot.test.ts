@@ -527,6 +527,64 @@ describe("PR 6 · import puis « Valider ce lot »", () => {
     expect(creneau).toEqual(creneauArchive);
     expect(creneau.statut).toBe("archive");
   });
+  it("créneau au statut « programme » ou « valide » : son visuel est apparié par l'index (lien + tableau occupés)", async () => {
+    for (const statut of ["programme", "valide"] as const) {
+      reinitialiserDepots();
+      images = {};
+      deposer(1); deposer(2);
+      await enregistrerEnBase(ligne(1), "cle-a");
+      await enregistrerEnBase(ligne(2), "cle-b");
+      await depots().creneauxEditoriaux.modifier(idCreneauEpingle("cle-a"), { statut });
+      const d = deps();
+      d.maintenant = () => "2098-12-02T08:00:00.000Z";
+      // B adopte le lien de A dans le même tableau : le couple de A est dans l'index, donc B est refusée.
+      const r = await importerLot(d, saisie(json(ligne(2, { cle: "cle-b", titre: "Titre corrigé", url: ligne(1).url }))));
+      expect(r).toMatchObject({ crees: 0, misesAJour: 0, dejaLa: 0, refusees: 1 });
+      expect(r.rapport.lignes[0].raisons).toEqual(["même lien et même tableau déjà programmés"]);
+      // A et B restent intactes : rien n'est écrit pour la ligne refusée.
+      expect((await depots().visuels.obtenir(idVisuelEpingle("cle-a")))!.epingle?.lien).toBe(ligne(1).url);
+      expect((await depots().visuels.obtenir(idVisuelEpingle("cle-b")))!.epingle?.lien).toBe(ligne(2).url);
+    }
+  });
+  it("visuel à la corbeille sans créneau : l'index ne casse pas et ne l'apparie à personne", async () => {
+    deposer(1); deposer(2);
+    await enregistrerEnBase(ligne(1), "cle-a");
+    await enregistrerEnBase(ligne(2), "cle-b");
+    // A : à la corbeille et sans créneau → absente des deux listes qui composent l'index.
+    await depots().creneauxEditoriaux.supprimer(idCreneauEpingle("cle-a"));
+    await depots().visuels.modifier(idVisuelEpingle("cle-a"), { corbeilleLe: "2098-12-02T00:00:00.000Z" });
+    const visuelA = (await depots().visuels.obtenir(idVisuelEpingle("cle-a")))!;
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    // B adopte le lien de A : accepté, A n'occupant pas le couple.
+    const r = await importerLot(d, saisie(json(ligne(2, { cle: "cle-b", titre: "Titre corrigé", url: ligne(1).url }))));
+    expect(r).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 0, refusees: 0 });
+    expect(r.rapport.lignes[0].statut).toBe("mise-a-jour");
+    const visuelB = (await depots().visuels.obtenir(idVisuelEpingle("cle-b")))!;
+    expect(visuelB.titre).toBe("Titre corrigé");
+    expect(visuelB.epingle?.lien).toBe(ligne(1).url);
+    expect(await depots().visuels.obtenir(idVisuelEpingle("cle-a"))).toEqual(visuelA); // A intacte
+    expect(await depots().creneauxEditoriaux.obtenir(idCreneauEpingle("cle-a"))).toBeNull();
+  });
+  it("créneau archivé sans visuel : l'index ne casse pas et ne bloque rien", async () => {
+    deposer(1);
+    await enregistrerEnBase(ligne(1), "cle-a");
+    // Créneau archivé orphelin : son visuel n'existe pas.
+    await depots().creneauxEditoriaux.enregistrer({
+      id: "cre-orphelin", jourVise: "2099-01-05", heuresParReseau: { pinterest: "2099-01-05T12:30:00.000Z" },
+      compteCible: `${COMPTE}:pin:111`, visuelId: idVisuelEpingle("cle-fantome"),
+      textes: { pinterest: { texte: "Orphelin", premierCommentaire: "" } }, statut: "archive", decalages: 0, origine: "vous",
+    });
+    const orphelin = (await depots().creneauxEditoriaux.obtenir("cre-orphelin"))!;
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    // A est réimportée : mise à jour normale, le créneau orphelin ne fait rien échouer.
+    const r = await importerLot(d, saisie(json(ligne(1, { cle: "cle-a", titre: "Titre corrigé" }))));
+    expect(r).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 0, refusees: 0 });
+    expect(r.rapport.lignes[0].statut).toBe("mise-a-jour");
+    expect((await depots().visuels.obtenir(idVisuelEpingle("cle-a")))!.titre).toBe("Titre corrigé");
+    expect(await depots().creneauxEditoriaux.obtenir("cre-orphelin")).toEqual(orphelin); // intact
+  });
   it("deux créneaux non archivés sur le même visuel : le couple retenu est celui du premier de la liste", async () => {
     deposer(1); deposer(2); deposer(3);
     await enregistrerEnBase(ligne(1), "cle-a"); // premier créneau de A : Idées (111)
