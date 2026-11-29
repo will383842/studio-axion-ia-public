@@ -18,7 +18,7 @@ on:
         required: true
         type: string
       fournisseur:
-        description: "Fournisseur du modele (auto = choisi par le job choisir selon l'heure, le cout calcule et les soldes)"
+        description: "Fournisseur du modele (auto = choisi par le job choisir selon l'heure et les soldes : en heures creuses DeepSeek direct, en heures pleines DeepInfra Flash (secours : l'autre compte si solde vide))"
         required: true
         type: choice
         options: [auto, deepseek, deepinfra]
@@ -135,11 +135,13 @@ jobs:
             console.log("::error::REFUS:" + r);
             process.exit(1);
           };
-          const fournisseur = E.FOURNISSEUR || "";
+          const fournisseurSaisi = E.FOURNISSEUR || "";
           const modeleSaisi = E.MODELE_SAISI || "";
           const relSaisi = E.RELECTEUR_SAISI || "";
           const pr = E.PR || "";
           const nom = E.NOM || "";
+          // Mode PR (relecture seule) : toujours DeepSeek, quel que soit le fournisseur saisi (evite le refus modele-hors-liste).
+          const fournisseur = pr !== "" ? "deepseek" : fournisseurSaisi;
           if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(nom)) stop("entree-invalide");
           if (pr !== "" && !/^[1-9][0-9]{0,6}$/.test(pr)) stop("entree-invalide");
           if (modeleSaisi !== "" && !/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,63}(\[[0-9a-z]{1,8}\])?$/.test(modeleSaisi)) stop("entree-invalide");
@@ -184,7 +186,7 @@ jobs:
 
       # Les cles ne sont que dans l'env: de cette etape, qui ne fait que des curl. Les en-tetes passent par des fichiers (curl -H @fichier),
       # jamais par la ligne de commande. Jamais de trace d'execution, jamais d'affichage d'une reponse. Resultat : booleens et nombres seulement.
-      # Signe de stripe_balance (DeepInfra) : hypothese Stripe (credit = negatif, en centimes) A CONFIRMER sur une vraie reponse (plan 5.1 et 6.3).
+      # Signe de stripe_balance (DeepInfra) : hypothese Stripe (credit = negatif, en centimes), signe a confirmer par un releve reel sur une vraie reponse (plan 5.1 et 6.3).
       - name: Soldes (cle)
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
@@ -193,7 +195,6 @@ jobs:
           umask 077
           D="$RUNNER_TEMP"
           trap 'rm -f "$D"/h-ds.txt "$D"/h-di.txt "$D"/ds-reponse.json "$D"/di-reponse.json' EXIT
-          STRIPE_SIGNE=-1
           STRIPE_DIVISEUR=100
           DS='{"etat":"inconnu","usd":null}'
           DI='{"etat":"inconnu","usd":null}'
@@ -202,22 +203,24 @@ jobs:
             CODE=$(curl -sS -o "$D/ds-reponse.json" -w '%{http_code}' --max-time 20 -H @"$D/h-ds.txt" https://api.deepseek.com/user/balance 2>/dev/null) || CODE=000
             case "$CODE" in
               200) DS=$(jq -c '((.balance_infos // []) | map(select(.currency == "USD")) | .[0].total_balance) as $t | (try ($t | tonumber) catch null) as $u | if .is_available == false then {etat:"vide",usd:0} elif (.is_available == true and $u != null) then {etat:"ok",usd:$u} else {etat:"inconnu",usd:null} end' "$D/ds-reponse.json" 2>/dev/null) || DS='{"etat":"inconnu","usd":null}' ;;
-              000) ;;
-              *) DS='{"etat":"vide","usd":0}' ;;
+              402) DS='{"etat":"vide","usd":0}' ;;
+              *) DS='{"etat":"inconnu","usd":null}' ;;
             esac
           fi
           if [ -n "$DEEPINFRA_BILLING_KEY" ]; then
             printf 'Authorization: Bearer %s\n' "$DEEPINFRA_BILLING_KEY" > "$D/h-di.txt"
             CODE=$(curl -sS -o "$D/di-reponse.json" -w '%{http_code}' --max-time 20 -H @"$D/h-di.txt" https://api.deepinfra.com/payment/checklist 2>/dev/null) || CODE=000
             case "$CODE" in
-              200) DI=$(jq -c --argjson signe "$STRIPE_SIGNE" --argjson div "$STRIPE_DIVISEUR" '(try (.stripe_balance | tonumber) catch null) as $n | if $n == null then {etat:"inconnu",usd:null} else (($signe * $n / $div) as $u | {etat:(if $u > 0 then "ok" else "vide" end),usd:$u}) end' "$D/di-reponse.json" 2>/dev/null) || DI='{"etat":"inconnu","usd":null}' ;;
-              000) ;;
-              *) DI='{"etat":"vide","usd":0}' ;;
+              # signe a confirmer par un releve reel : negatif = credit (ok) ; 0 ou positif = inconnu (jamais "vide" sur une hypothese)
+              200) DI=$(jq -c --argjson div "$STRIPE_DIVISEUR" '(try (.stripe_balance | tonumber) catch null) as $n | if ($n != null and $n < 0) then {etat:"ok",usd:(-$n / $div)} else {etat:"inconnu",usd:null} end' "$D/di-reponse.json" 2>/dev/null) || DI='{"etat":"inconnu","usd":null}' ;;
+              402) DI='{"etat":"vide","usd":0}' ;;
+              *) DI='{"etat":"inconnu","usd":null}' ;;
             esac
           fi
           jq -n --argjson ds "$DS" --argjson di "$DI" '{ds:$ds,di:$di}' > "$D/soldes.json" || echo '{"ds":{"etat":"inconnu","usd":null},"di":{"etat":"inconnu","usd":null}}' > "$D/soldes.json"
 
       # Lecture publique des prix DeepInfra, sans cle. Un echec laisse un fichier vide : le module prend alors les prix de repli.
+      # Journal seulement : le choix du fournisseur ne depend plus des prix.
       - name: Prix DeepInfra
         run: |
           curl -sS --max-time 20 -o "$RUNNER_TEMP/prix-di.json" https://api.deepinfra.com/models/deepseek-ai/DeepSeek-V4.1-Flash 2>/dev/null || : > "$RUNNER_TEMP/prix-di.json"
