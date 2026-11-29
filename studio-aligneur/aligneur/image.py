@@ -58,6 +58,8 @@ CRANS = {"moins": 0.6, "juste": 1.0, "plus": 1.4}
 # Cadence de la passe : 25 i/s par défaut (comportement d'origine) ; `parametres.imagesParSec` la règle de 12 à 60.
 IMAGES_PAR_SEC_MIN = 12
 IMAGES_PAR_SEC_MAX = 60
+# Lissage de la peau : facteur d'origine (0,5) ; `parametres.lissagePeau` le règle de 0 (aucun lissage) à 1 (double).
+LISSAGE_PEAU_DEFAUT = 0.5
 CIBLE_VISAGE_Y = 118.0
 GAIN_GLOBAL_MAX = 1.3
 GAIN_GLOBAL_MIN = 0.85
@@ -305,10 +307,22 @@ def reglages_video(mesures: list[dict], crans: dict, reference: dict | None, tei
 # Traitement d'une image
 # --------------------------------------------------------------------------------------------------------------------
 
+def facteur_lissage_peau(valeur: float | None) -> float:
+    """Facteur du lissage de la peau : 0,5 quand l'option est absente (comportement d'origine), sinon la valeur demandée."""
+    return LISSAGE_PEAU_DEFAUT if valeur is None else valeur
+
+
+def poids_lissage_peau(peau, mine: float, facteur: float):
+    """Poids du mélange lissé, dans le masque de la peau : borné à 1,0 (le cran « plus » peut dépasser)."""
+    import numpy as np
+
+    return np.clip(peau * facteur * min(mine, 1.2), 0.0, 1.0)
+
+
 class Passe:
     """État de la passe (image précédente pour l'anti-grain, poids des dents pour le fondu sur 3 images)."""
 
-    def __init__(self, P: Points | None, reglages: dict, crans: dict, forme):
+    def __init__(self, P: Points | None, reglages: dict, crans: dict, forme, lissage_peau: float | None = None):
         self.P = P
         self.r = reglages
         self.c = crans
@@ -316,6 +330,8 @@ class Passe:
         self.y_precedente = None
         self.poids_dents = 0.0
         self.forme = forme
+        # `parametres.lissagePeau` (0 à 1) ; None = absent, facteur d'origine 0,5.
+        self.lissage = lissage_peau
 
     # 1. Anti-grain AVANT tout éclaircissement : moyenne temporelle adaptative au mouvement (poids α / (1 + (écart/σ)²)).
     def anti_grain(self, f, zone):
@@ -402,7 +418,8 @@ class Passe:
         # Le grain est à l'échelle de 1 à 2 pixels : séparation des fréquences à σ = 2.
         detail = zone - cv2.GaussianBlur(zone, (0, 0), 2.0)
         douce = cv2.resize(cv2.GaussianBlur(lisse, (0, 0), 0.75 * u), (zw, zh), interpolation=cv2.INTER_LINEAR) + detail * 0.75
-        k = (peau * 0.5 * min(mine, 1.2))[..., None]
+        facteur = facteur_lissage_peau(self.lissage)
+        k = poids_lissage_peau(peau, mine, facteur)[..., None]
         zone = zone * (1 - k) + douce * k
         # Teint : plus lumineux, plus chaud, un peu plus coloré (dans le seul masque de la peau).
         hsv = cv2.cvtColor(np.clip(zone, 0, 1), cv2.COLOR_RGB2HSV)
@@ -547,10 +564,21 @@ def images_par_sec(demande: dict) -> int:
     return valeur
 
 
+def lissage_peau(demande: dict) -> float | None:
+    """Lissage de la peau : `parametres.lissagePeau` (nombre de 0 à 1), ABSENT → None (facteur d'origine 0,5)."""
+    valeur = parametre(demande, "lissagePeau")
+    if valeur is None:
+        return None
+    if isinstance(valeur, bool) or not isinstance(valeur, (int, float)) or not math.isfinite(valeur) or not (0.0 <= valeur <= 1.0):
+        raise ErreurTravail("refuse", "lissagePeau invalide : nombre de 0 à 1 attendu.", False)
+    return float(valeur)
+
+
 def executer_passe(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
     import numpy as np
 
     cadence = images_par_sec(demande)
+    lissage = lissage_peau(demande)
     source = demande["source"]
     sonde = sonder(source)
     bande = bande_utile(sonde, parametre(demande, "bande"))
@@ -601,7 +629,7 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
         if os.path.exists(chemin):
             continue
         preroll = min(debut, PREROLL_IMAGES / cadence)
-        passe = Passe(P, reglages, crans, (h, w))
+        passe = Passe(P, reglages, crans, (h, w), lissage)
         enc = encodeur(chemin + ".tmp.mp4", w, h, filtre_lut(chemin_lut, intensite_lut), cadence)
         n = 0
         a_mesurer = {int(round((t - (debut - preroll)) * cadence)): t for t in instants if debut <= t < debut + longueur}
@@ -649,7 +677,11 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
     nettoyer_dossier(dossier)
     # La cadence RÉELLEMENT employée est rendue avec le résultat : l'étape « cadrage » lit l'intermédiaire à cette cadence
     # (sans cette clé, elle reste à 25 i/s, le comportement d'origine).
-    return {"fichierCle": cle(demande, "image"), "hdr": sonde["hdr"], "bande": bande, "imagesParSec": cadence, "reglages": reglages, "mesures": mesures}
+    resultat = {"fichierCle": cle(demande, "image"), "hdr": sonde["hdr"], "bande": bande, "imagesParSec": cadence, "reglages": reglages, "mesures": mesures}
+    # La valeur retenue n'est rendue que si l'option a été fournie (comme pour les autres options).
+    if lissage is not None:
+        resultat["lissagePeau"] = lissage
+    return resultat
 
 
 def mesures_passe(avant: list[dict], apres: list[dict], reference: dict | None) -> dict:
