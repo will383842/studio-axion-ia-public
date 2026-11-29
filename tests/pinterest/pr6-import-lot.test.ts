@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => mockNavigation);
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
 
 const { reinitialiserDepots, depots, appliquerLot } = await import("@/donnees/memoire");
-const { analyserLot, importerLot, resumeLot, validerLot } = await import("@/services/epingles/import-lot");
+const { analyserLot, importerLot, resumeLot, validerLot, idVisuelEpingle, idCreneauEpingle } = await import("@/services/epingles/import-lot");
 const { validerParLeFondateur } = await import("@/components/visuels/BoutonProgrammerVisuel");
 const pub = await import("@/services/publications");
 const { listerCarrousels } = await import("@/visuels/services/vues");
@@ -123,6 +123,23 @@ function deps() {
   };
 }
 
+/** Simule une épingle « à valider » déjà en base, sous la forme écrite par `importerLot` (visuel + créneau lié), avec une clé stable. */
+async function enregistrerEnBase(e: { titre: string; description: string; url: string; texteAlternatif: string; contenuIA: boolean; image: string }, cle: string) {
+  const img = images[e.image];
+  const entete = lireEnteteImage(img.debut)!;
+  const maintenant = "2098-12-01T08:00:00.000Z";
+  const visuelId = idVisuelEpingle(cle);
+  await depots().visuels.enregistrer({
+    id: visuelId, famille: "epingle", titre: e.titre, entree: { type: "session" }, statut: "a_valider", modeTexte: "import", reseaux: ["pinterest"],
+    versionSpec: 1, coutCentimes: 0, creeLe: maintenant, modifieLe: maintenant,
+    epingle: { titre: e.titre, lien: e.url, texteAlternatif: e.texteAlternatif, contenuIA: e.contenuIA, cle, image: { cle: img.cle, largeur: entete.largeur, hauteur: entete.hauteur, mime: entete.mime, sha256: img.sha256, taille: img.taille } },
+  });
+  await depots().creneauxEditoriaux.enregistrer({
+    id: idCreneauEpingle(cle), jourVise: "2099-01-05", heuresParReseau: { pinterest: "2099-01-05T08:30:00.000Z" }, compteCible: `${COMPTE}:pin:111`, visuelId,
+    textes: { pinterest: { texte: e.description, premierCommentaire: "" } }, statut: "a_valider", decalages: 0, origine: "vous",
+  });
+}
+
 beforeEach(() => {
   reinitialiserDepots();
   images = {};
@@ -169,12 +186,56 @@ describe("PR 6 · import puis « Valider ce lot »", () => {
     // Rejouer la validation ne refait rien.
     expect(await validerLot(deps(), r.creneauIds, validerParLeFondateur)).toMatchObject({ valides: 0, ignores: 2 });
   });
-  it("idempotence : même fichier deux fois → 2 créés puis 0, 2 « déjà là »", async () => {
+  it("réimport d'un lot « à valider » : la ligne « déjà là » est mise à jour (titre, textes, lien, contenu IA), image et date inchangées, id renvoyé", async () => {
+    deposer(1);
+    const cle = "cle-fixe";
+    await enregistrerEnBase(ligne(1), cle);
+    const d = deps();
+    const horloge = "2098-12-02T08:00:00.000Z";
+    d.maintenant = () => horloge;
+    const avantVisuel = (await depots().visuels.lister((v) => v.famille === "epingle"))[0];
+    const avantCreneau = (await depots().creneauxEditoriaux.obtenir(idCreneauEpingle(cle)))!;
+    const r2 = await importerLot(d, saisie(json(ligne(1, {
+      cle, titre: "Titre corrigé", description: "Description corrigée", texteAlternatif: "Alt corrigé",
+      contenuIA: true, url: "https://axion-ia.com/page-1-corrigee",
+    }))));
+    expect(r2).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 0, creneauIds: [avantCreneau.id] });
+    expect(r2.rapport.lignes[0].statut).toBe("mise-a-jour");
+    const visuel = (await depots().visuels.obtenir(avantVisuel.id))!;
+    expect(visuel).toMatchObject({ id: avantVisuel.id, titre: "Titre corrigé", statut: "a_valider", creeLe: avantVisuel.creeLe, modifieLe: "2098-12-02T08:00:00.000Z" });
+    expect(visuel.epingle).toMatchObject({ titre: "Titre corrigé", texteAlternatif: "Alt corrigé", lien: "https://axion-ia.com/page-1-corrigee", contenuIA: true, cle: "cle-fixe" });
+    expect(visuel.epingle?.image).toEqual(avantVisuel.epingle?.image); // image, largeur et empreinte inchangées
+    const creneau = (await depots().creneauxEditoriaux.obtenir(avantCreneau.id))!;
+    expect(creneau).toMatchObject({ id: avantCreneau.id, jourVise: avantCreneau.jourVise, heuresParReseau: avantCreneau.heuresParReseau, compteCible: avantCreneau.compteCible, statut: "a_valider" });
+    expect(creneau.textes?.pinterest).toEqual({ texte: "Description corrigée", premierCommentaire: "" });
+    expect(await depots().visuels.lister((v) => v.famille === "epingle")).toHaveLength(1);
+    expect(await depots().creneauxEditoriaux.lister()).toHaveLength(1);
+  });
+  it("refus de toucher un « validé » : la ligne reste « déjà là », rien n'est modifié", async () => {
+    deposer(1);
+    const r1 = await importerLot(deps(), saisie(json(ligne(1, { cle: "cle-fixe" }))));
+    const visuelAvant = (await depots().visuels.lister((v) => v.famille === "epingle"))[0];
+    const creneauAvant = (await depots().creneauxEditoriaux.obtenir(r1.creneauIds[0]))!;
+    await depots().visuels.enregistrer({ ...visuelAvant, statut: "valide" });
+    await depots().creneauxEditoriaux.enregistrer({ ...creneauAvant, statut: "valide" });
+    const r2 = await importerLot(deps(), saisie(json(ligne(1, { cle: "cle-fixe", titre: "Titre corrigé", description: "Description corrigée", contenuIA: true }))));
+    expect(r2).toMatchObject({ crees: 0, misesAJour: 0, dejaLa: 1, creneauIds: [] });
+    expect(r2.rapport.lignes[0].statut).toBe("deja-la");
+    const visuel = (await depots().visuels.obtenir(visuelAvant.id))!;
+    expect(visuel).toMatchObject({ statut: "valide", titre: visuelAvant.titre });
+    expect(visuel.epingle?.titre).toBe(visuelAvant.epingle?.titre);
+    expect((await depots().creneauxEditoriaux.obtenir(creneauAvant.id))?.textes?.pinterest?.texte).toBe(creneauAvant.textes?.pinterest?.texte);
+  });
+  it("idempotence : même fichier deux fois → 2 créés puis 0 créé, 2 mises à jour sans autre effet", async () => {
     deposer(1); deposer(2);
     const j = json(ligne(1), ligne(2));
-    expect((await importerLot(deps(), saisie(j))).crees).toBe(2);
-    expect(await importerLot(deps(), saisie(j))).toMatchObject({ crees: 0, dejaLa: 2 });
+    const r1 = await importerLot(deps(), saisie(j));
+    expect(r1.crees).toBe(2);
+    const avant = (await depots().visuels.lister((v) => v.famille === "epingle")).map((v) => ({ id: v.id, titre: v.titre, image: v.epingle?.image })).sort((a, b) => a.id.localeCompare(b.id));
+    expect(await importerLot(deps(), saisie(j))).toMatchObject({ crees: 0, misesAJour: 2, dejaLa: 0, creneauIds: r1.creneauIds });
     expect(await depots().creneauxEditoriaux.lister()).toHaveLength(2);
+    const apres = (await depots().visuels.lister((v) => v.famille === "epingle")).map((v) => ({ id: v.id, titre: v.titre, image: v.epingle?.image })).sort((a, b) => a.id.localeCompare(b.id));
+    expect(apres).toEqual(avant);
   });
   it("anti-répétition : même image sous une autre clé refusée ; même lien + tableau refusé", async () => {
     deposer(1); deposer(2, { sha: String(1).padStart(64, "0") }); deposer(3);

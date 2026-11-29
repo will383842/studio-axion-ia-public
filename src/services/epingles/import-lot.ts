@@ -21,7 +21,7 @@ import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
 
 export { cleEpingle } from "./cle-epingle";
 
-export type StatutLigne = "pret" | "refusee" | "deja-la" | "attente-image";
+export type StatutLigne = "pret" | "refusee" | "deja-la" | "mise-a-jour" | "attente-image";
 
 export interface LigneRapport {
   numero: number;
@@ -221,6 +221,7 @@ function heureParis(instantIso: string): string {
 export interface ResultatImport {
   rapport: RapportLot;
   crees: number;
+  misesAJour: number;
   dejaLa: number;
   refusees: number;
   enAttente: number;
@@ -234,14 +235,39 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
   const liens = pre.ok ? await verifierLiensDuLot(deps, pre.lignes) : undefined;
   return deps.verrou(async () => {
     const rapport = await analyserLot(deps, s, liens);
-    const vide = { rapport, crees: 0, dejaLa: 0, refusees: 0, enAttente: 0, creneauIds: [] as string[] };
+    const vide = { rapport, crees: 0, misesAJour: 0, dejaLa: 0, refusees: 0, enAttente: 0, creneauIds: [] as string[] };
     if (!rapport.ok) return vide;
     const lot: LotEcritures = { supprimer: [], enregistrer: [] };
     const lu = lireLotEpingles(s.json, await deps.domaineSite());
     if (!lu.ok) return vide;
     const maintenant = deps.maintenant();
     const creneauIds: string[] = [];
+    let crees = 0;
     for (const l of rapport.lignes) {
+      // Ligne « déjà là » : si le visuel ET son créneau existent, tous deux « à valider » et hors corbeille, on la met à
+      // jour (le lot reste corrigeable et validable après un rechargement). Image, clé, date, heure et tableau ne bougent pas.
+      if (l.statut === "deja-la" && l.cle) {
+        const v = await deps.depots.visuels.obtenir(idVisuelEpingle(l.cle));
+        const c = await deps.depots.creneaux.obtenir(idCreneauEpingle(l.cle));
+        const e = lu.lignes[l.numero - 1]?.epingle;
+        if (v && c && e && v.epingle && !v.corbeilleLe && v.statut === "a_valider" && c.statut === "a_valider" && c.visuelId === v.id) {
+          const visuel: Visuel = {
+            ...v,
+            titre: e.titre,
+            modifieLe: maintenant,
+            epingle: { ...v.epingle, titre: e.titre, lien: e.url, texteAlternatif: e.texteAlternatif, contenuIA: e.contenuIA },
+          };
+          const creneau: CreneauEditorial = {
+            ...c,
+            textes: { ...c.textes, pinterest: { texte: e.description, premierCommentaire: c.textes?.pinterest?.premierCommentaire ?? "" } },
+          };
+          lot.enregistrer.push({ collection: "visuels", entite: visuel }, { collection: "creneauxEditoriaux", entite: creneau });
+          l.statut = "mise-a-jour";
+          l.raisons = ["mise à jour"];
+          creneauIds.push(c.id);
+        }
+        continue;
+      }
       if (l.statut !== "pret" || !l.placement || !l.tableauId || !l.cle) continue;
       const visuelId = idVisuelEpingle(l.cle);
       const creneauId = idCreneauEpingle(l.cle);
@@ -264,12 +290,13 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
         textes: { pinterest: { texte: e.description, premierCommentaire: "" } }, statut: "a_valider", decalages: 0, origine: "vous",
       };
       lot.enregistrer.push({ collection: "visuels", entite: visuel }, { collection: "creneauxEditoriaux", entite: creneau });
+      crees++;
       creneauIds.push(creneau.id);
     }
     if (lot.enregistrer.length) await deps.appliquerLot(lot); // échec : rien d'écrit (tout ou rien)
     const compte = (st: StatutLigne) => rapport.lignes.filter((x) => x.statut === st).length;
-    const res = { rapport, crees: creneauIds.length, dejaLa: compte("deja-la"), refusees: compte("refusee"), enAttente: compte("attente-image"), creneauIds };
-    await deps.noterRapport?.(`import-epingles:${rapport.empreinte}`, { le: maintenant, lus: rapport.lus, crees: res.crees, dejaLa: res.dejaLa, refusees: res.refusees, enAttente: res.enAttente });
+    const res = { rapport, crees, misesAJour: compte("mise-a-jour"), dejaLa: compte("deja-la"), refusees: compte("refusee"), enAttente: compte("attente-image"), creneauIds };
+    await deps.noterRapport?.(`import-epingles:${rapport.empreinte}`, { le: maintenant, lus: rapport.lus, crees: res.crees, misesAJour: res.misesAJour, dejaLa: res.dejaLa, refusees: res.refusees, enAttente: res.enAttente });
     return res;
   });
 }
