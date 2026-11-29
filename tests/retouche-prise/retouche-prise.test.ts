@@ -232,8 +232,9 @@ describe("composant : l'interrupteur", () => {
     const attente = new Promise<void>((r) => {
       liberer = r;
     });
-    vi.spyOn(depots().parametres, "enregistrer").mockImplementationOnce(async () => {
+    vi.spyOn(depots().parametres, "enregistrer").mockImplementationOnce(async (p) => {
       await attente;
+      return p;
     });
     courant.onChange(true);
     const pendant = relire({ actif: false });
