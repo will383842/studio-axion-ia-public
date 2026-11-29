@@ -19,11 +19,11 @@ import { depots, ecrireParametre, fournisseur, journaliser, lireParametre, maint
 import { canauxZernioEnregistres } from "../comptes-envoi-zernio";
 import { creerVerifierLien } from "./verifier-lien";
 import { lireArticlesDuSite, versArticlePourEpingle, type ArticleDuSite, type ResultatLectureArticles } from "./articles-du-site";
-import { depsImageArticleReelles, fabriquerImageArticle, type DepsImageArticle } from "./fabriquer-image-article";
+import { depsImageArticleReelles, fabriquerImageArticle, ligneLotImageArticle, type DepsImageArticle } from "./fabriquer-image-article";
 import { importerLot, validerLot, type DepsLot, type ResultatImport, type SaisieLot } from "./import-lot";
-import { ligneLotDepuisTheme, lireTableauxParTheme } from "./tableau-theme";
+import { lireTableauxParTheme } from "./tableau-theme";
 import { texteEpingleArticle, type ArticlePourEpingle, type OptionsTexteEpingle, type TexteEpingleArticle } from "./texte-epingle-article";
-import type { LectureCorrespondance } from "@/domaine/epingles/tableau-theme";
+import { tableauDuTheme, type LectureCorrespondance } from "@/domaine/epingles/tableau-theme";
 
 /** Interrupteur de la tâche (allumée par défaut : articles déjà publiés, contrôlés par l'import). */
 export const PARAM_REGLAGES = "epingles.articlesAuto";
@@ -38,6 +38,8 @@ export const INTERVALLE_TOUR_MS = 24 * 60 * 60_000;
 export const ARTICLES_PAR_TOUR = 3;
 /** Les slugs les plus récents gardés : au-delà, les plus anciens sont oubliés (ils sont déjà importés). */
 export const FAITS_MAX = 2000;
+/** Tableau de repli des articles dont le thème n'a pas de correspondance (tableau existant du compte axion_ia). */
+export const TABLEAU_PAR_DEFAUT_ARTICLES = "Intelligence artificielle pour TPE et PME";
 
 export interface ReglagesEpinglesArticles {
   actif: boolean;
@@ -175,15 +177,22 @@ export async function tourEpinglesArticles(dep: DependancesEpinglesArticles = {}
         continue;
       }
 
-      // Thème → tableau : un thème sans tableau est noté (inutile de réessayer chaque jour).
-      const ligne = ligneLotDepuisTheme({ theme: article.theme?.slug, ...r.texte, cle: `art-${article.slug}` }, image.nom, tableaux.table);
-      if (!ligne.ok) {
-        faitsAAjouter.push(article.slug);
-        await noter(`article « ${article.slug} » : ${ligne.raison}`);
-        continue;
-      }
+      // Thème → tableau : la correspondance enregistrée si elle a ce thème, sinon le tableau par défaut (aucune saisie).
+      const trouve = tableauDuTheme(article.theme?.slug, tableaux.table);
+      const ligne = ligneLotImageArticle(
+        {
+          titre: r.texte.titre,
+          description: r.texte.description,
+          url: r.texte.url,
+          tableau: trouve.ok ? trouve.tableau : TABLEAU_PAR_DEFAUT_ARTICLES,
+          texteAlternatif: r.texte.texteAlternatif,
+          contenuIA: r.texte.contenuIA,
+          cle: `art-${article.slug}`,
+        },
+        image.nom,
+      );
       // Sans motCle, les contrôles stricts de Q1a ne s'appliqueraient pas.
-      lignes.push({ ...ligne.ligne, motCle: r.texte.motCle });
+      lignes.push({ ...ligne, motCle: r.texte.motCle });
       slugsParLigne.push(article.slug);
     }
 

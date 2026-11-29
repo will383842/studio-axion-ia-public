@@ -3,7 +3,7 @@
  * Tout est injecté : aucun réseau, aucun rendu, aucune écriture réelle hors dépôts en mémoire.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Correspondance } from "@/domaine/epingles/tableau-theme";
+import type { Correspondance, LectureCorrespondance } from "@/domaine/epingles/tableau-theme";
 import type { CanalPublication } from "@/fournisseurs/types";
 import { depots, reinitialiserDepots } from "@/donnees/memoire";
 import { ecrireParametre, lireParametre } from "@/services/_commun";
@@ -12,7 +12,13 @@ import type { DepsImageArticle } from "@/services/epingles/fabriquer-image-artic
 import type { DepsLot, ResultatImport, SaisieLot } from "@/services/epingles/import-lot";
 import type { ArticlePourEpingle, TexteEpingleArticle } from "@/services/epingles/texte-epingle-article";
 import type { DependancesEpinglesArticles } from "@/services/epingles/epingles-articles-auto";
-import { PARAM_DERNIERE, PARAM_FAITS, PARAM_REGLAGES, tourEpinglesArticles } from "@/services/epingles/epingles-articles-auto";
+import {
+  PARAM_DERNIERE,
+  PARAM_FAITS,
+  PARAM_REGLAGES,
+  TABLEAU_PAR_DEFAUT_ARTICLES,
+  tourEpinglesArticles,
+} from "@/services/epingles/epingles-articles-auto";
 
 // Le service importe la date « demain » et la validation du bouton « Programmer » : remplacés pour isoler l'essai.
 vi.mock("@/components/visuels/BoutonProgrammerVisuel", () => ({
@@ -98,6 +104,7 @@ function depsTour(o: {
   prete?: boolean;
   importer?: ReturnType<typeof importerCapture>["importer"] | ReturnType<typeof importerVide>;
   valider?: DependancesEpinglesArticles["valider"];
+  tableaux?: DependancesEpinglesArticles["tableaux"];
   maintenant?: Date;
 } = {}): DependancesEpinglesArticles {
   const lecture = o.lecture ?? { ok: true, articles: o.articles ?? [article("a")] };
@@ -109,7 +116,7 @@ function depsTour(o: {
     depsImage: async () => ({} as DepsImageArticle),
     fabriquerImage: vi.fn(async () => ({ nom: "article-test.png", prete: o.prete ?? true })),
     texte: o.texte ?? texteOk,
-    tableaux: async () => ({ ok: true, table: TABLE }),
+    tableaux: o.tableaux ?? (async (): Promise<LectureCorrespondance> => ({ ok: true, table: TABLE })),
     importer: o.importer ?? importerVide(),
     valider: o.valider ?? (vi.fn(async () => ({ valides: 0, ignores: 0, erreurs: [] })) as unknown as NonNullable<DependancesEpinglesArticles["valider"]>),
     validerParLeFondateur: vi.fn(async () => undefined),
@@ -284,22 +291,6 @@ describe("A1b · correctif de la PR #1867", () => {
     expect(faits).toContain("tout-neuf");
   });
 
-  it("c. thème absent de la correspondance : slug noté, aucun import tenté", async () => {
-    const importer = importerVide();
-    const horsTableau: ArticleDuSite = {
-      slug: "hors-tableau",
-      titre: "Comment automatiser vos devis hors-tableau ?",
-      extrait: "Un devis bien réglé évite les oublis et accélère la relance.",
-      theme: { slug: "inconnu", nom: "inconnu" },
-      url: "https://exemple.fr/blog/hors-tableau",
-      publieLe: "2026-11-20T09:00:00Z",
-    };
-    await tourEpinglesArticles(depsTour({ articles: [horsTableau], importer }));
-    expect(importer).not.toHaveBeenCalled();
-    expect(await lireParametre(PARAM_FAITS, [])).toEqual(["hors-tableau"]);
-    expect(await lireParametre(PARAM_DERNIERE, null)).toBe(MAINTENANT.toISOString());
-  });
-
   it("d. fabriquerImage qui rejette : slug NON noté, aucun import", async () => {
     const importer = importerVide();
     const d = depsTour({ articles: [article("image-ko")], importer });
@@ -358,5 +349,64 @@ describe("A1b · correctif de la PR #1867", () => {
       erreur.mockRestore();
     }
     expect(messages.join("\n")).not.toContain("SECRET-TEST-XYZ");
+  });
+});
+
+describe("A1c · tableau Pinterest automatique (aucune saisie)", () => {
+  const tableauDeLaSaisie = (saisies: SaisieLot[]): string[] =>
+    (JSON.parse(saisies[0].json) as { epingles: { tableau: string }[] }).epingles.map((e) => e.tableau);
+
+  const articleDuTheme = (slug: string, theme: string): ArticleDuSite => ({
+    ...article(slug),
+    theme: { slug: theme, nom: theme },
+  });
+
+  it("correspondance absente (aucun réglage) : le tableau par défaut est utilisé", async () => {
+    const { saisies, importer } = importerCapture();
+    await tourEpinglesArticles(
+      depsTour({
+        articles: [article("sans-reglage")],
+        importer,
+        tableaux: async (): Promise<LectureCorrespondance> => ({ ok: true, table: new Map() }),
+      }),
+    );
+    expect(importer).toHaveBeenCalledTimes(1);
+    expect(TABLEAU_PAR_DEFAUT_ARTICLES).toBe("Intelligence artificielle pour TPE et PME");
+    expect(tableauDeLaSaisie(saisies)).toEqual([TABLEAU_PAR_DEFAUT_ARTICLES]);
+    expect(await lireParametre(PARAM_FAITS, [])).toContain("sans-reglage");
+  });
+
+  it("thème présent dans la correspondance : son tableau est gardé", async () => {
+    const { saisies, importer } = importerCapture();
+    await tourEpinglesArticles(depsTour({ articles: [article("avec-theme")], importer }));
+    expect(tableauDeLaSaisie(saisies)).toEqual(["Idées IA"]);
+  });
+
+  it("thème absent d'une correspondance non vide : tableau par défaut, l'article part quand même", async () => {
+    const { saisies, importer } = importerCapture();
+    await tourEpinglesArticles(
+      depsTour({ articles: [articleDuTheme("hors-tableau", "inconnu")], importer }),
+    );
+    expect(importer).toHaveBeenCalledTimes(1);
+    expect(tableauDeLaSaisie(saisies)).toEqual([TABLEAU_PAR_DEFAUT_ARTICLES]);
+    expect(await lireParametre(PARAM_FAITS, [])).toContain("hors-tableau");
+  });
+
+  it("correspondance illisible : aucun import, journal, rien n'est noté", async () => {
+    const importer = importerVide();
+    await tourEpinglesArticles(
+      depsTour({
+        articles: [article("illisible")],
+        importer,
+        tableaux: async (): Promise<LectureCorrespondance> => ({
+          ok: false,
+          erreurs: ["Réglage des tableaux Pinterest illisible : aucune épingle d'article."],
+        }),
+      }),
+    );
+    expect(importer).not.toHaveBeenCalled();
+    expect(await lireParametre(PARAM_FAITS, [])).toEqual([]);
+    expect(await lireParametre(PARAM_DERNIERE, null)).toBe(MAINTENANT.toISOString());
+    expect(await evenements("illisible")).toBe(1);
   });
 });
