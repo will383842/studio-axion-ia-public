@@ -4,11 +4,12 @@
  * tout : déterministe. Aucune image externe, aucun appel réseau.
  */
 import { useMemo } from "react";
-import { AbsoluteFill } from "remotion";
+import { AbsoluteFill, Img } from "remotion";
 import { COULEURS_VIDEO, POLICES_VIDEO } from "../../../../src/briques/habillage/charte-video";
 import { APPROCHE_EM } from "../../../../src/briques/motion/jetons";
 import { STYLE_ECRITURE_EXACTE } from "../../../../src/briques/stylo/mesure-ecriture";
 import { chargerPoliceMontserrat, chargerPoliceTitre } from "../polices";
+import { LOGO_AXION_EPINGLE } from "./logo-axion";
 import { cleLigneEpingleArticle, planifierEpingleArticle, type ProprietesEpingleArticle } from "./plan";
 
 export function EpingleArticle(p: ProprietesEpingleArticle) {
@@ -35,6 +36,7 @@ export function EpingleArticle(p: ProprietesEpingleArticle) {
       >
         {plan.pied.texte}
       </span>
+      <Img src={LOGO_AXION_EPINGLE.src} alt="Axion-IA" style={{ position: "absolute", left: plan.logo.px.x, top: plan.logo.px.y, width: plan.logo.px.largeur, height: plan.logo.px.hauteur }} />
     </AbsoluteFill>
   );
 }
