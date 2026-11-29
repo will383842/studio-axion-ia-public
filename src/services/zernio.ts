@@ -23,6 +23,7 @@ import { phraseLisible } from "@/lib/erreur-lisible";
 import { obtenirReseau } from "@/reseaux";
 import { CONSTATS_INTROUVABLE_REQUIS, MESSAGE_AUCUN_POST_RETROUVE, RELECTURE_INTROUVABLE_MIN_MS, RELECTURES_INTROUVABLES_PAR_PASSAGE } from "./constantes-introuvable";
 import { remiseANormale } from "./retirer-rapatriee";
+import { contenuARafraichir } from "@/domaine/rapatriement-zernio";
 import { depsRapatriementServeur, rapatrierPostsZernio, type ResultatRapatriement } from "./rapatriement-zernio";
 import { depots, ecrireParametre, ErreurStudio, journaliser, lireParametre, maintenant, sousVerrou, creerVerrou } from "./_commun";
 import { exigerSession } from "./auth";
@@ -700,6 +701,12 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
     // Une rapatriée « à vérifier » relue chez le diffuseur (liste ou lecture unitaire) redevient normale : plus introuvable, plus retirable.
     if (rapatriee && p.etatEnvoi === "a-verifier") {
       Object.assign(changement, remiseANormale());
+    }
+    if (rapatriee) {
+      // RAP-4 : le texte (et le média) modifiés chez le diffuseur sont recopiés sur la rapatriée, sans appel de plus (post déjà lu). Jamais pour une publication d'origine Studio.
+      const compte = p.canalId ? compteDeCible(p.canalId) : undefined;
+      const pf = compte ? post.platforms.find((x) => idCompte(x) === compte) : post.platforms.length === 1 ? post.platforms[0] : undefined;
+      Object.assign(changement, contenuARafraichir(p, post, pf));
     }
     if (etat.statut !== p.statut) changement.statut = etat.statut;
     if (etat.lien && etat.lien !== p.urlPubliee) changement.urlPubliee = etat.lien;

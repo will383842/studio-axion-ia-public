@@ -5,7 +5,7 @@
  * Jamais : `publishNow`, `facebookSettings.draft`, `tiktokSettings.draft`. Toujours : `timezone` « Europe/Paris »,
  * `scheduledFor` en UTC avec Z, `metadata.origine = "studio"` + `metadata.studioCle`.
  */
-import type { DemandePublication } from "../types";
+import { raisonsVideoEpingle, type DemandePublication } from "../types";
 import { motsInterditsEnvoiZernio } from "./mots-interdits-envoi";
 import { pageInterdite } from "./zernio-pages-interdites";
 import { ErreurZernio } from "./zernio-erreurs";
@@ -172,7 +172,17 @@ export function mediasDemandes(d: DemandePublication): MediaItemZernio[] {
   }
   if (plateforme === "youtube" && d.images?.length) throw refus("YouTube Shorts : seule une vidéo est publiée.");
   const images = d.images ?? [];
-  if (plateforme === "pinterest" && images.length !== 1) throw refus("Pinterest : une épingle porte exactement une image (ni vidéo, ni document, ni plusieurs images).");
+  if (plateforme === "pinterest") {
+    if (images.length > 1) throw refus("Pinterest : une épingle porte exactement un média (ni document, ni plusieurs images).");
+    if (images.length === 1 && d.videoEpingle) throw refus("Pinterest : une épingle porte une image ou une vidéo, pas les deux.");
+    if (images.length === 0) {
+      // Épingle vidéo (V1c) : 9:16, mesures présentes et conformes.
+      if (!d.videoEpingle) throw refus("Pinterest : une épingle porte exactement une image, ou une vidéo dont les mesures sont connues.");
+      if (d.format !== "9:16") throw refus("Pinterest : la vidéo d'une épingle doit être verticale (9:16).");
+      const raisons = raisonsVideoEpingle(d.videoEpingle);
+      if (raisons.length) throw refus(`Pinterest : ${raisons.join(" ; ")}.`);
+    }
+  }
   if (images.length) {
     const max = IMAGES_MAX[plateforme];
     if (images.length > max) throw refus(`${plateforme} accepte ${max} images au plus.`);
@@ -262,9 +272,9 @@ export function corpsPostZernio(d: DemandeZernio, options: OptionsCorps): CorpsP
       break; // jamais firstComment, playlistId, notifySubscribers ni tags
     }
     case "pinterest": {
-      // ADR-0015 D9 : tableau explicite, jamais le premier ; aucun commentaire, section ni couverture.
+      // ADR-0015 D9 : tableau explicite, jamais le premier ; aucun commentaire, section ni couverture (vidéo : ni coverImageUrl ni coverImageKeyFrameTime).
       if (!cible.tableauId) throw refus("Pinterest : aucun tableau choisi (le premier tableau n'est jamais utilisé).");
-      if (type !== "image") throw refus("Pinterest : une épingle porte exactement une image.");
+      if (type !== "image" && type !== "video") throw refus("Pinterest : une épingle porte exactement une image ou une vidéo.");
       const titre = (d.epingle?.titre ?? "").replace(/\s+/g, " ").trim();
       if (!titre) throw refus("Pinterest : le titre de l'épingle manque.");
       if (titre.length > TITRE_EPINGLE_MAX) throw refus(`Pinterest : le titre dépasse ${TITRE_EPINGLE_MAX} signes.`);
