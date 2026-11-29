@@ -26,6 +26,7 @@ import { planNiveau1, planNu } from "@/briques/plan-scenes/plan-nu";
 import { baseRetenue, donneesCalque, fabriquerSousTitres } from "@/briques/sous-titres";
 import { avancerVoixMaitre, type EtatVoixMaitre, type OutilsVoixMaitre } from "@/briques/voix-maitre/machine";
 import { exigerVoixMaitre, VOIX_MAITRE_HEYGEN_ID } from "@/briques/voix-maitre/voix-epinglee";
+import { lecturesVoixMax } from "@/briques/voix-maitre/reference";
 import type { AudioMaitre } from "@/briques/voix-maitre/types";
 import { horodaterTexte } from "@/domaine/derivations";
 import type { BaseSousTitres, CommandeFabrication, IntensiteSousTitres, MotHorodate, Ratio, SegmentSousTitres, ValeurStyleSousTitres } from "@/domaine/types";
@@ -53,12 +54,56 @@ import { controlerApresCalage } from "./equipe/controleur";
 import { appliquerSortie, prochainPas, type DossierLu, type EtatEquipe } from "./equipe/orchestre";
 import { noterRole, type IdRole, type LigneJournal } from "./journal-roles";
 import { dejaPaye, payerUneFois, type RegistrePaye } from "./reprise";
+import { ID_VOLET, poserCapturesVolet } from "@/briques/plan-scenes/poser-captures-volet";
+import type { CaptureGardee } from "./artefacts-retouche";
 
 export const ETAPES_TUTORIEL = ["script", "voix", "calage", "plan", "montage", "exports"] as const;
 export type CleEtapeTutoriel = (typeof ETAPES_TUTORIEL)[number];
 
 /** Nouvelles demandes au rendu après un échec passager, avant de rendre l'étape en échec (réessayable). */
 export const ESSAIS_RENDU_TUTORIEL = 3;
+
+/**
+ * Nombre de pas CONSÉCUTIFS où la lecture de l'état d'un rendu déjà soumis peut rester sans réponse (coupure réseau, service
+ * qui se fige à la fin d'un rendu long) avant d'échouer comme avant. Une lecture réussie remet le compte à zéro, et
+ * « Réessayer » repart de zéro (`relancerRendusTombes` retire le compteur). Un pas sans réponse dure déjà au moins 4 s (les relectures du client,
+ * 1 s puis 3 s) PLUS l'intervalle de la boucle : 120 pas laissent donc au service plusieurs minutes pour revenir (au moins 8 minutes,
+ * valeur indicative qui dépend de l'intervalle de la boucle). Le « Réessayer » relit ensuite l'ancienne demande avant d'en soumettre une neuve (T-EXT-45b).
+ */
+export const ATTENTES_RESEAU_MAX = 120;
+
+type SuiviLu = { e?: Awaited<ReturnType<typeof suivreRendu>>; panne?: ErreurRendu };
+
+/**
+ * Suit une demande DÉJÀ soumise. Une `ErreurRendu` réessayable levée par la LECTURE de l'état (pas par une soumission) n'est
+ * pas un échec : `panne` est rendue, l'appelant garde l'état tel quel et relira au pas suivant. Jamais de nouvel identifiant.
+ */
+async function suivreSansEchec(service: ServiceRendu, demande: DemandeRendu): Promise<SuiviLu> {
+  let panne: ErreurRendu | undefined;
+  const lecteur: ServiceRendu = {
+    soumettre: (d) => service.soumettre(d),
+    async etat(id) {
+      try {
+        return await service.etat(id);
+      } catch (err) {
+        if (err instanceof ErreurRendu && err.reessayable) {
+          panne = err;
+          return { statut: "en_cours", progression: 0 };
+        }
+        throw err;
+      }
+    },
+  };
+  const e = await suivreRendu(lecteur, demande);
+  return panne ? { panne } : { e };
+}
+
+/** Compte d'attente suivant ; au-delà de la borne, la panne est levée telle quelle (échec réessayable, comme avant). */
+function attenteSuivante(avant: number | undefined, panne: ErreurRendu): number {
+  const n = (avant ?? 0) + 1;
+  if (n > ATTENTES_RESEAU_MAX) throw panne;
+  return n;
+}
 
 /* ------------------------------------------------------------------ */
 /* Outils injectés (services réels, ou doubles des tests)               */
@@ -67,8 +112,8 @@ export const ESSAIS_RENDU_TUTORIEL = 3;
 /** La voix : mêmes outils que la sous-machine `voix-maitre` (comme le tableau animé), plus la clé des fichiers. */
 export type OutilsVoixTutoriel = Pick<
   OutilsVoixMaitre,
-  "voix" | "stockage" | "aligneur" | "rendu" | "renduEstSimule" | "idVoix" | "reglages" | "tauxUsdEur" | "fournisseurVoix" | "caler" | "regles" | "erreurStockage" | "ressemblance" | "avantLecture"
-> & { cle: (nom: string) => string };
+  "voix" | "stockage" | "aligneur" | "rendu" | "renduEstSimule" | "idVoix" | "reglages" | "tauxUsdEur" | "fournisseurVoix" | "caler" | "regles" | "erreurStockage" | "ressemblance"
+> & { cle: (nom: string) => string; avantLecture?: (l: { caracteres: number; lecturesMax: number }) => void | Promise<void> };
 
 export interface OutilsTutoriel {
   /** Absente : aucune voix reliée (la vidéo sort muette, avec une réserve). */
@@ -106,6 +151,14 @@ export interface OutilsTutoriel {
     accord: { empreinte: string; le: string } | null;
     /** Ce qui a déjà été dépensé pour ce travail (appels revenus, caractères lus, rendus demandés), lu dans son état. */
     consomme(etat: EtatTutoriel): Promise<{ appelsClaude: number; caracteresVoix: number; rendus: number }>;
+  };
+  /**
+   * N-05-VOLET-g2 : le volet « avant / après » (service ; le moteur n'en importe aucun). Absent = éteint : aucun volet proposé,
+   * demandes de rendu identiques. `captures` tire les 2 images du film (gratuit) ; `copieDeRendu` pose les adresses signées sur une COPIE.
+   */
+  volet?: {
+    captures(x: { idTravail: string; entrees: CommandeFabrication["entrees"]; deja: unknown }): Promise<{ etat: "fini"; captures: CaptureGardee[] } | { etat: "en-cours" } | null>;
+    copieDeRendu(plan: PlanValide, projet: unknown, signer: (cle: string) => Promise<string>): Promise<PlanValide>;
   };
 }
 
@@ -164,6 +217,8 @@ export interface FinitionTutoriel<R> {
   demande?: DemandeRendu;
   essai: number;
   resultat?: R | "echec";
+  /** Pas consécutifs sans réponse du suivi (coupure réseau) ; remis à zéro dès qu'une lecture réussit. */
+  attentesReseau?: number;
 }
 
 export interface RenduTutoriel {
@@ -179,6 +234,8 @@ export interface RenduTutoriel {
   aSoumettre?: true;
   /** T-EXT-45b : la demande est déjà inscrite dans l'état mais pas encore soumise ; le pas suivant la soumet SOUS CE MÊME identifiant (idempotent chez `studio-rendu`). */
   aEnvoyer?: true;
+  /** Pas consécutifs où le suivi n'a pas eu de réponse (coupure réseau) : on relit au pas suivant ; remis à zéro dès qu'une lecture réussit. */
+  attentesReseau?: number;
   /** T-EXT-31 : son mesuré du mp4 rendu. */
   mesure?: FinitionTutoriel<MesureSon>;
   /** T-EXT-31 : vignette produite (clé du .jpg). */
@@ -194,6 +251,8 @@ export interface SonMixeTutoriel {
   essai: number;
   fini: boolean;
   echec?: boolean;
+  /** Pas consécutifs sans réponse du suivi du mixage (coupure réseau) ; remis à zéro dès qu'une lecture réussit. */
+  attentesReseau?: number;
 }
 
 /** T-EXT-52b : le fichier rendu d'un format, gardé pour être repris par la version suivante (jamais recopié sous une autre clé). */
@@ -263,6 +322,13 @@ export interface EtatTutoriel {
   grille?: GrilleTutoriel;
   /** T-EXT-45b : appels payants déjà revenus (étape + empreinte de l'entrée) : une reprise ne les repaie pas. Résultats seulement. */
   payes?: RegistrePaye;
+  /** N-05-VOLET-g2 : les 2 images du volet (avant, après), tirées une fois ; `[]` : pas de volet au rendu. Absent tant que le pas n'a pas eu lieu. */
+  captures?: CaptureGardee[];
+}
+
+/** N-05-VOLET-g2 : le volet seul, permis si le port est là ou si le plan en porte déjà un (validé) ; jamais une autre pièce. */
+function objetsPermisDu(plan?: PlanValide, outils?: Pick<OutilsTutoriel, "volet">): string[] | undefined {
+  return outils?.volet || (plan && poserCapturesVolet(plan, null) !== plan) ? [ID_VOLET] : undefined;
 }
 
 /** Enveloppe d'un appel Claude : ne compte que les appels revenus sans lever. */
@@ -494,7 +560,7 @@ export function outilsVoixMaitre(o: OutilsVoixTutoriel, commande: CommandeFabric
     avantLecture: async () => {
       // Voix HeyGen épinglée, rien d'autre (L1-05) : refus avant toute dépense.
       exigerVoixMaitre(o.fournisseurVoix ?? "heygen", o.idVoix);
-      await o.avantLecture?.();
+      await o.avantLecture?.({ caracteres: texteLu(texte, commande.prononciations).length, lecturesMax: lecturesVoixMax(o.ressemblance) });
     },
   };
 }
@@ -556,7 +622,8 @@ function fusionnerAvecParent(nouveau: PlanValide, parent: PlanValide): PlanValid
     void _e;
     return { ...contenu, id: s.id, version: p.version, mots: s.mots, debutMs: s.debutMs, finMs: s.finMs };
   });
-  return validerPlan({ ...nouveau, scenes }, { mots: nouveau.mots, format: nouveau.format, facecam: false, dureeMs: nouveau.dureeMs }).plan;
+  const permis = objetsPermisDu({ ...nouveau, scenes } as PlanValide);
+  return validerPlan({ ...nouveau, scenes }, { mots: nouveau.mots, format: nouveau.format, facecam: false, dureeMs: nouveau.dureeMs, ...(permis ? { objetsPermis: permis } : {}) }).plan;
 }
 
 const secondes = (ms: number) => (ms / 1000).toFixed(1).replace(".", ",");
@@ -608,7 +675,9 @@ async function pasPlanClassique(etat: EtatTutoriel, outils: OutilsTutoriel, e: {
     return { statut: "faite", etat: { ...etat, plan: { plan: parent, remarques: [], source: "repris", empreinteEntree, scenesTouchees: [] } } };
   }
   const n = { v: 0 };
-  const payee = await payerUneFois(etat.payes, "plan", empreinteEntree, () => genererPlan({ script: texte, mots, format, facecam: false }, compterAppels(outils.claude, n)), e.faitLe);
+  // N-05-VOLET-g2 : port du volet présent → le volet SEUL est proposé à Claude ; absent → consigne d'avant, inchangée.
+  const permisPlan = objetsPermisDu(undefined, outils);
+  const payee = await payerUneFois(etat.payes, "plan", empreinteEntree, () => genererPlan({ script: texte, mots, format, facecam: false, ...(permisPlan ? { objetsPermis: permisPlan } : {}) }, compterAppels(outils.claude, n)), e.faitLe);
   const r = payee.resultat;
   etat = avecAppels(avecPayes(etat, payee.registre, n.v > 0), "plan", n.v);
   const plan = parent ? fusionnerAvecParent(r.plan, parent) : r.plan;
@@ -621,7 +690,8 @@ async function pasPlanClassique(etat: EtatTutoriel, outils: OutilsTutoriel, e: {
 export function planPourRatio(plan: PlanValide, ratio: Ratio): PlanValide {
   const format = formatDuRatio(ratio);
   if (format.largeur === plan.format.largeur && format.hauteur === plan.format.hauteur) return plan;
-  return validerPlan({ ...plan, format }, { mots: plan.mots, format, facecam: false, dureeMs: plan.dureeMs }).plan;
+  const permis = objetsPermisDu(plan);
+  return validerPlan({ ...plan, format }, { mots: plan.mots, format, facecam: false, dureeMs: plan.dureeMs, ...(permis ? { objetsPermis: permis } : {}) }).plan;
 }
 
 /** T-EXT-26a : la fin retenue (état d'abord : une fois choisie, elle ne change plus ; puis celle du parent ; puis l'entrée et l'interrupteur). */
@@ -652,16 +722,45 @@ async function demandeRendu(etat: EtatTutoriel, ratio: Ratio, essai: number, com
   // T-EXT-52b : la navigation retenue (film d'avant gardé quand le film change) ; absente, celle des entrées.
   const nav = etat.navigationFilm ?? lireEntreesTutoriel(commande.entrees).navigationFilmee;
   // Le film de navigation (T-EXT-38) arrive par l'entrée « filmNavigation » (jamais « navigation » : elle écraserait l'objet).
-  const lectures: Record<string, string> = { ...(voix ? { audio: voix } : {}), ...(nav ? { filmNavigation: nav.videoCle } : {}) };
+  const lectures: Record<string, string> = { ...(voix ? { audio: voix } : {}), ...(nav ? { filmNavigation: nav.videoCle } : {}), ...lecturesVolet(etat, outils) };
   const signe = await outils.rendu.signer(lectures, { cle, mime: "video/mp4" });
+  const proprietes = proprietesTutoriel(etat, ratio, commande.briques["sous-titres"] !== false, outils, nav && commande.dosageMotion?.cran ? { ...nav, cran: commande.dosageMotion.cran } : nav, commande);
   return {
     idRendu: serie ? `${travailId}-${nomRatio(ratio)}-r${serie}-${essai}` : `${travailId}-${nomRatio(ratio)}-${essai}`,
     operation: "composition",
     file: "longue",
-    entrees: signe.lectures,
+    entrees: entreesSansVolet(signe.lectures),
     sortie: { urlDepot: signe.urlDepot, cle },
-    parametres: { composition: COMPOSITION_TUTORIEL, proprietes: proprietesTutoriel(etat, ratio, commande.briques["sous-titres"] !== false, outils, nav && commande.dosageMotion?.cran ? { ...nav, cran: commande.dosageMotion.cran } : nav, commande) },
+    parametres: { composition: COMPOSITION_TUTORIEL, proprietes: { ...proprietes, plan: await planDeRendu(proprietes.plan, etat, outils, signe.lectures) } },
   };
+}
+
+/** N-05-VOLET-g2 : les 2 images à signer avec la voix et le film (port présent ET 2 captures) ; sinon aucune. */
+function lecturesVolet(etat: EtatTutoriel, outils: Pick<OutilsTutoriel, "volet">): Record<string, string> {
+  const c = etat.captures;
+  return outils.volet && c?.length === 2 ? { voletAvant: c[0]!.cle, voletApres: c[1]!.cle } : {};
+}
+
+/** Les 2 adresses du volet ne partent JAMAIS comme entrées du serveur de rendu (elles deviendraient des propriétés parasites). */
+function entreesSansVolet(lectures: Record<string, string>): Record<string, string> {
+  if (!("voletAvant" in lectures) && !("voletApres" in lectures)) return lectures;
+  const { voletAvant: _a, voletApres: _b, ...reste } = lectures;
+  void _a;
+  void _b;
+  return reste;
+}
+
+/** N-05-VOLET-g2 : COPIE du plan pour le rendu (adresses signées posées) ; sans port ou sans images, le volet est retiré (même référence sans volet). */
+async function planDeRendu(plan: PlanValide, etat: EtatTutoriel, outils: Pick<OutilsTutoriel, "volet">, signees: Record<string, string>): Promise<PlanValide> {
+  const c = etat.captures;
+  const volet = outils.volet;
+  if (!volet || c?.length !== 2 || !signees.voletAvant || !signees.voletApres) return poserCapturesVolet(plan, null);
+  const adresses = new Map([[c[0]!.cle, signees.voletAvant], [c[1]!.cle, signees.voletApres]]);
+  try {
+    return await volet.copieDeRendu(plan, { captures: c }, async (cle) => adresses.get(cle) ?? "");
+  } catch {
+    return poserCapturesVolet(plan, null);
+  }
 }
 
 /**
@@ -694,16 +793,17 @@ function choixPlages(etat: EtatTutoriel, ratio: Ratio, commande: CommandeFabrica
 async function demandePlage(etat: EtatTutoriel, ratio: Ratio, i: number, plage: PlageImages, commande: CommandeFabrication, outils: OutilsTutoriel, travailId: string): Promise<DemandeRendu> {
   const cle = outils.rendu.cle(`tutoriel-${nomRatio(ratio)}-plage${i}.mp4`);
   const nav = etat.navigationFilm ?? lireEntreesTutoriel(commande.entrees).navigationFilmee;
-  const signe = await outils.rendu.signer(nav ? { filmNavigation: nav.videoCle } : {}, { cle, mime: "video/mp4" });
+  const signe = await outils.rendu.signer({ ...(nav ? { filmNavigation: nav.videoCle } : {}), ...lecturesVolet(etat, outils) }, { cle, mime: "video/mp4" });
+  const proprietes = proprietesTutoriel(etat, ratio, commande.briques["sous-titres"] !== false, outils, nav && commande.dosageMotion?.cran ? { ...nav, cran: commande.dosageMotion.cran } : nav, commande);
   return {
     idRendu: `${travailId}-${nomRatio(ratio)}-plage${i}-0`,
     operation: "composition",
     file: "longue",
-    entrees: signe.lectures,
+    entrees: entreesSansVolet(signe.lectures),
     sortie: { urlDepot: signe.urlDepot, cle },
     parametres: {
       composition: COMPOSITION_TUTORIEL,
-      proprietes: proprietesTutoriel(etat, ratio, commande.briques["sous-titres"] !== false, outils, nav && commande.dosageMotion?.cran ? { ...nav, cran: commande.dosageMotion.cran } : nav, commande),
+      proprietes: { ...proprietes, plan: await planDeRendu(proprietes.plan, etat, outils, signe.lectures) },
       mode: "plage",
       debut: plage.debut,
       fin: plage.fin,
@@ -735,22 +835,29 @@ async function pasRenduRecollage(etat: EtatTutoriel, ratio: Ratio, courant: Rend
   const ch = choixPlages(etat, ratio, commande, outils);
   if (!ch) return entier();
   // « Réessayer » (`aSoumettre`) : on suit TOUJOURS les plages / le recollage d'avant ; le rendu entier n'est soumis que s'ils sont en échec.
-  const { aSoumettre: _s, ...sansReprise } = courant;
+  const { aSoumettre: _s, attentesReseau: _r, ...sansReprise } = courant;
   void _s;
+  void _r;
   if (courant.aEnvoyer) {
     const demandes = await Promise.all(ch.plages.map((p, i) => demandePlage(etat, ratio, i, p, commande, outils, travailId)));
-    const suivis = await Promise.all(demandes.map((d) => suivreRendu(service, d)));
+    const lus = await Promise.all(demandes.map((d) => suivreSansEchec(service, d)));
+    const panneLue = lus.find((l) => l.panne)?.panne;
+    // Coupure réseau pendant le suivi : on relit au pas suivant (jamais un rendu de repli ni un nouvel identifiant).
+    if (panneLue) return remplacer({ ...courant, attentesReseau: attenteSuivante(courant.attentesReseau, panneLue) });
+    const suivis = lus.map((l) => l.e!);
     if (suivis.some((e) => e.statut === "echec")) return entier();
-    if (suivis.some((e) => e.statut !== "termine")) return courant.aSoumettre ? remplacer(sansReprise) : etat;
+    if (suivis.some((e) => e.statut !== "termine")) return courant.aSoumettre ? remplacer(sansReprise) : courant.attentesReseau ? remplacer(sansAttente(courant)) : etat;
     const demande = await demandeRecollage(etat, ratio, ch, outils, travailId, true);
     await service.soumettre(demande);
     const { aEnvoyer: _e, ...envoye } = sansReprise;
     void _e;
     return remplacer({ ...envoye, demande });
   }
-  const e = await suivreRendu(service, courant.demande);
+  const lu = await suivreSansEchec(service, courant.demande);
+  if (lu.panne) return remplacer({ ...courant, attentesReseau: attenteSuivante(courant.attentesReseau, lu.panne) });
+  const e = lu.e!;
   if (e.statut === "echec") return entier();
-  if (e.statut !== "termine") return courant.aSoumettre ? remplacer(sansReprise) : etat;
+  if (e.statut !== "termine") return courant.aSoumettre ? remplacer(sansReprise) : courant.attentesReseau ? remplacer(sansAttente(courant)) : etat;
   const dureeSec = typeof e.mesures?.dureeSec === "number" ? e.mesures.dureeSec : ch.total / 25;
   // La demande gardée prend la forme d'un rendu entier (jamais soumise) : le regard et les dimensions du résultat la lisent.
   const forme = await demandeRendu(etat, ratio, 0, commande, outils, travailId);
@@ -790,7 +897,11 @@ async function pasRendu(etat: EtatTutoriel, ratio: Ratio, commande: CommandeFabr
   const serie = courant.serie ? { serie: courant.serie } : {};
   // T-EXT-45b : « Réessayer » a pu remettre à zéro un rendu qui tourne encore (ou est déjà fini) chez `studio-rendu` : on suit TOUJOURS
   // l'ancienne demande avant d'en soumettre une neuve. Une demande neuve (identifiant neuf) n'est soumise que si l'ancienne est en échec.
-  const e = courant.demande ? await suivreRendu(service, courant.demande) : undefined;
+  const lu = courant.demande ? await suivreSansEchec(service, courant.demande) : undefined;
+  // Coupure réseau pendant le suivi d'une demande déjà soumise : l'état est rendu tel quel, on relira au pas suivant (borne : `ATTENTES_RESEAU_MAX`).
+  if (lu?.panne) return remplacer({ ...courant, attentesReseau: attenteSuivante(courant.attentesReseau, lu.panne) });
+  if (courant.attentesReseau) etat = remplacer(sansAttente(courant));
+  const e = lu?.e;
   if (courant.aSoumettre && (!e || e.statut === "echec")) {
     // La demande neuve est inscrite dans l'état AVANT d'être payée ; le pas suivant la soumet (verdict Opus c23c27a4).
     const demande = await demandeRendu(etat, ratio, courant.essai, commande, outils, travailId, courant.serie);
@@ -804,12 +915,20 @@ async function pasRendu(etat: EtatTutoriel, ratio: Ratio, commande: CommandeFabr
     return remplacer({ ratio, demande, essai, ...serie, aEnvoyer: true });
   }
   // L'ancienne demande est en file, en cours ou finie : on la garde (plus de « à soumettre »), rien n'est payé deux fois.
-  const { aSoumettre: _a, ...suivi } = courant;
+  const { aSoumettre: _a, attentesReseau: _b, ...suivi } = courant;
   void _a;
+  void _b;
   if (e.statut !== "termine") return courant.aSoumettre ? remplacer(suivi) : etat;
   const dureeAttendue = (etat.plan!.plan.dureeMs + finRetenue(etat, commande, outils).finMs) / 1000;
   const dureeSec = typeof e.mesures?.dureeSec === "number" ? e.mesures.dureeSec : dureeAttendue;
   return remplacer({ ...suivi, sortie: { fichierCle: e.sortieCle, dureeSec, taille: typeof e.mesures?.taille === "number" ? e.mesures.taille : 0 } });
+}
+
+/** Le rendu sans son compte d'attente réseau (une lecture vient de réussir). */
+function sansAttente(r: RenduTutoriel): RenduTutoriel {
+  const { attentesReseau: _n, ...reste } = r;
+  void _n;
+  return reste;
 }
 
 type SuiteFinition<R> = { f: FinitionTutoriel<R>; fini: boolean };
@@ -817,11 +936,22 @@ type SuiteFinition<R> = { f: FinitionTutoriel<R>; fini: boolean };
 /** Suit une finition : après un échec passager, une nouvelle demande (au plus `ESSAIS_RENDU_TUTORIEL`) ; sinon échec définitif, jamais une erreur. */
 async function suivreFinition<R>(service: ServiceRendu, f: FinitionTutoriel<R>, refaire: (essai: number) => Promise<DemandeRendu>, lire: (e: Extract<Awaited<ReturnType<typeof suivreRendu>>, { statut: "termine" }>) => R | null): Promise<SuiteFinition<R>> {
   if (f.resultat !== undefined) return { f, fini: true };
-  let e;
+  let lu: SuiviLu;
   try {
-    e = await suivreRendu(service, f.demande!);
+    lu = await suivreSansEchec(service, f.demande!);
   } catch {
     return { f: { ...f, resultat: "echec" }, fini: true };
+  }
+  if (lu.panne) {
+    // Coupure réseau : on relit au pas suivant ; au-delà de la borne, l'échec définitif d'avant (la vidéo est livrée).
+    if ((f.attentesReseau ?? 0) + 1 > ATTENTES_RESEAU_MAX) return { f: { ...f, resultat: "echec" }, fini: true };
+    return { f: { ...f, attentesReseau: (f.attentesReseau ?? 0) + 1 }, fini: false };
+  }
+  const e = lu.e!;
+  if (f.attentesReseau) {
+    const { attentesReseau: _n, ...net } = f;
+    void _n;
+    f = net;
   }
   if (e.statut === "echec") {
     const essai = f.essai + 1;
@@ -903,13 +1033,22 @@ async function pasMixage(etat: EtatTutoriel, commande: CommandeFabrication, outi
     return { etat: { ...etat, reserves, sonMixe: { fichierCle: c?.fichierCle ?? voix, ...(c?.demande ? { demande: c.demande } : {}), essai: c?.essai ?? 0, fini: true, echec: true } }, fini: true };
   };
   try {
-    const courant = etat.sonMixe;
+    let courant = etat.sonMixe;
     if (!courant) {
       const demande = await demander(0);
       await service.soumettre(demande);
       return { etat: { ...etat, sonMixe: { fichierCle: demande.sortie.cle, demande, essai: 0, fini: false } }, fini: false };
     }
-    const e = await suivreRendu(service, courant.demande!);
+    const lu = await suivreSansEchec(service, courant.demande!);
+    // Coupure réseau : on relit au pas suivant ; au-delà de la borne, `attenteSuivante` lève et la voix brute est gardée (abandon, comme avant).
+    if (lu.panne) return { etat: { ...etat, sonMixe: { ...courant, attentesReseau: attenteSuivante(courant.attentesReseau, lu.panne) } }, fini: false };
+    const e = lu.e!;
+    if (courant.attentesReseau) {
+      const { attentesReseau: _n, ...net } = courant;
+      void _n;
+      courant = net;
+      etat = { ...etat, sonMixe: courant };
+    }
     if (e.statut === "echec") {
       const essai = courant.essai + 1;
       if (!e.erreur.reessayable || essai >= ESSAIS_RENDU_TUTORIEL) return abandon();
@@ -1017,6 +1156,17 @@ async function pasMontage(etat: EtatTutoriel, ratios: Ratio[], commande: Command
     const m = await pasMixage(e, commande, outils, travailId);
     if (!m.fini) return { statut: "en-cours", etat: m.etat };
     e = m.etat;
+  }
+  // N-05-VOLET-g2 : les 2 images du volet, tirées UNE fois avant le premier rendu (port absent ou plan sans volet : rien ne change).
+  if (outils.volet && e.captures === undefined && e.plan && poserCapturesVolet(e.plan.plan, null) !== e.plan.plan) {
+    let r: Awaited<ReturnType<NonNullable<OutilsTutoriel["volet"]>["captures"]>> = null;
+    try {
+      r = await outils.volet.captures({ idTravail: travailId, entrees: commande.entrees, deja: { captures: e.captures } });
+    } catch {
+      r = null;
+    }
+    if (r?.etat === "en-cours") return { statut: "en-cours", etat: e };
+    e = { ...e, captures: r?.etat === "fini" ? r.captures : [] };
   }
   const faitRatio = (r: Ratio) => {
     const x = e.rendus.find((y) => y.ratio === r);

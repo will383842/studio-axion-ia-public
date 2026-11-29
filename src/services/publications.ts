@@ -2,6 +2,7 @@
  * KIT DE PUBLICATION, ENVOI (simulé) ET CALENDRIER (B.8 #8, AV2.3-1/11/12/13, AV2.4-2/4).
  */
 import "server-only";
+import { PINTEREST_TOUR_GENERAL, RESEAUX_VISUEL_ENVOI, estReseauVisuelEnvoi, type ReseauVisuelEnvoi } from "@/domaine/reseaux-visuel-envoi";
 import { type Id, type IdReseau, type KitPublication, type LigneCout, type ModeEnvoiPublication, type Montant, type Publication, type TexteReseau, type Video, estRapatriee, sourceSure, videoIdSure } from "@/domaine/types";
 import { centimesUsd } from "@/fournisseurs/claude/tarifs";
 import { DELAI_TOTAL_MS } from "@/fournisseurs/claude/client";
@@ -22,7 +23,8 @@ import { cleJour } from "@/lib/dates";
 import { dureeDeLaVideo } from "@/domaine/duree-video";
 import { avertissementReelFacebook } from "@/domaine/reel-facebook";
 import { lienDeVersion, PAGE_SUIVIE_PAR_DEFAUT } from "@/domaine/mesures";
-import { listerReseaux, obtenirReseau, verifierPourReseau, type AvertissementReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
+import { listerReseaux, verifierPourReseau, type AvertissementReseau } from "@/reseaux";
 import { libelleFichierEnvoye, meilleureSortie } from "@/reseaux/sorties";
 import { occupeBuffer, refusDoublonEntreOutils, serviceHistorique, type ComptesPourReseau } from "@/domaine/buffer";
 import { cleEnvoiPublication, estChezUnOutil, OUTILS_ENVOI, outilDe, type OutilPublication } from "@/domaine/outil-publication";
@@ -30,7 +32,7 @@ import { libelleComptes, libelleReseaux } from "@/domaine/comptes-envoi";
 import { creneauEnvoyable, visuelEnvoyable } from "@/domaine/plan-editorial/envoyable";
 import { ErreurBuffer, PHRASES_BUFFER, premierCommentaireTransmissible, verifierPremierCommentaire } from "@/fournisseurs/publication/buffer";
 import { motsInterditsEnvoi } from "@/fournisseurs/publication/mots-interdits-envoi";
-import type { CanalPublication, FournisseurPublication } from "@/fournisseurs/types";
+import { raisonsVideoEpingle, type CanalPublication, type FournisseurPublication } from "@/fournisseurs/types";
 import { depots, ErreurStudio, filtreExemples, fournisseur, fournisseurSimule, horodatage, journaliser, lireParametre, maintenant, sousVerrou } from "./_commun";
 import { etatStockage } from "./etat-branchements";
 import { ErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
@@ -46,8 +48,10 @@ import { canauxEnregistres, cleEnvoiBuffer, comptesBufferPour, lireModeBuffer, m
 import { exigerSession } from "./auth";
 import { exigerYoutubeZernioPret } from "./youtube-zernio";
 import { PROFILS_RESEAUX } from "@/briques/visuels/reseaux";
+import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
+import { lienDuSite } from "@/fournisseurs/publication/liens-du-site";
 import { construireDemandeVisuel, type FichierVisuel } from "./demande-publication-visuel";
-import { porteCalendrierPour } from "./essai-zernio";
+import { essaiCouvre, porteCalendrierPour } from "./essai-zernio";
 import { reseauxParDefautNeufs } from "@/domaine/reseaux-par-defaut";
 import { urlsFichiers } from "./fichiers";
 import { versCarte } from "./presentation";
@@ -213,7 +217,7 @@ type IssueClaude = { ok: true; texte: TexteReseau } | { ok: false; message: stri
  */
 async function texteParClaude(s: SourceTextes, reseau: IdReseau, options: { parWill?: boolean } = {}): Promise<IssueClaude> {
   const v = s.video;
-  const nom = obtenirReseau(reseau).nom;
+  const nom = nomDuReseau(reseau);
   const lien = { type: "video" as const, id: v.id };
   let donnees = donneesDe(s, reseau, await depots().reglesDatees.lister());
   for (let tour = 1; tour <= ESSAIS_TEXTE_PUBLICATION; tour++) {
@@ -303,7 +307,7 @@ export async function genererKit(videoId: string, options: { autoriserDepense?: 
     const r: IssueClaude = arret ? { ok: false, message: "", arret: true } : await texteParClaude(s, reseau);
     if (!(await d.kits.obtenir(kit.id))) return kit;
     if (r.ok) {
-      if (!(await poserSiInchange(kit.id, reseau, avant, r.texte))) await journaliser("publication", `Texte ${obtenirReseau(reseau).nom} : retouché pendant l'écriture, votre version est gardée`, { type: "video", id: videoId });
+      if (!(await poserSiInchange(kit.id, reseau, avant, r.texte))) await journaliser("publication", `Texte ${nomDuReseau(reseau)} : retouché pendant l'écriture, votre version est gardée`, { type: "video", id: videoId });
     } else {
       nonEcrits.push(reseau);
       arret ||= r.arret;
@@ -314,7 +318,7 @@ export async function genererKit(videoId: string, options: { autoriserDepense?: 
       const k = await d.kits.obtenir(kit.id);
       if (k) await d.kits.modifier(kit.id, { ecritureAuto: { le: k.ecritureAuto?.le ?? maintenant(), nonEcrits } });
     });
-    await journaliser("publication", `Textes non écrits par Claude (${nonEcrits.map((r) => obtenirReseau(r).nom).join(", ")}) : le texte d'essai reste, « Réécrire » le fait écrire`, { type: "video", id: videoId });
+    await journaliser("publication", `Textes non écrits par Claude (${nonEcrits.map((r) => nomDuReseau(r)).join(", ")}) : le texte d'essai reste, « Réécrire » le fait écrire`, { type: "video", id: videoId });
   }
   return (await d.kits.obtenir(kit.id)) ?? kit;
 }
@@ -729,7 +733,7 @@ export async function envoyerVersBuffer(
 async function refuserSiTextesManquants(videoId: Id, kitVue: VueKit, reseaux: IdReseau[]): Promise<void> {
   if (!(await formatSansRedacteur(videoId))) return;
   const sans = [...new Set(reseaux)].filter((r) => !kitVue.reseaux.find((x) => x.reseau === r)?.texte.trim());
-  if (sans.length) throw new ErreurStudio("TEXTES_MANQUANTS", `Le texte de cette vidéo manque pour ${sans.map((r) => obtenirReseau(r).nom).join(", ")} : il est écrit avec la vidéo, rien n'est envoyé sans lui.`);
+  if (sans.length) throw new ErreurStudio("TEXTES_MANQUANTS", `Le texte de cette vidéo manque pour ${sans.map((r) => nomDuReseau(r)).join(", ")} : il est écrit avec la vidéo, rien n'est envoyé sans lui.`);
 }
 
 async function envoyerVersBufferInterne(
@@ -754,7 +758,7 @@ async function envoyerVersBufferInterne(
   // Générateur (G1b, B.5.5) : une vidéo issue d'une version part sur SON réseau ; ailleurs, seulement après confirmation.
   const reseauVersion = kitVue.variante?.reseau;
   if (reseauVersion && !options.autreReseauConfirme && reseaux.some((r) => r !== reseauVersion)) {
-    throw new ErreurStudio("RESEAU_DIFFERENT", `Cette vidéo a été écrite pour ${obtenirReseau(reseauVersion).nom}. Confirmez pour l'envoyer ailleurs.`);
+    throw new ErreurStudio("RESEAU_DIFFERENT", `Cette vidéo a été écrite pour ${nomDuReseau(reseauVersion)}. Confirmez pour l'envoyer ailleurs.`);
   }
   await refuserSiTextesManquants(videoId, kitVue, reseaux);
   if (!kitVue.publiable) throw new ErreurStudio("AVANT_DE_PUBLIER", phraseVerifications(kitVue));
@@ -1055,7 +1059,7 @@ async function envoyerReelInterne(outil: OutilPublication, service: FournisseurP
     // Contrôle précoce (vidéo d'essai, hors ligne) : refus avant toute réservation. L'adresse signée, elle, est refaite juste avant chaque téléversement (les envois se font l'un après l'autre et peuvent dépasser 1 h).
     await urlVideoPourBuffer(r.sortieConseillee.fichierId);
     const fichierId = r.sortieConseillee.fichierId;
-    const nomReseau = obtenirReseau(reseau).nom;
+    const nomReseau = nomDuReseau(reseau);
     const { texte, commentaire } = await preparerEnvoi(kitVue, r, commentaires[reseau], avecVideo, outil, placements);
     if (commentaire.aLaMain) aPoserALaMain.add(reseau);
     verifierTextesAEnvoyer(reseau, texte, r.titre);
@@ -1249,7 +1253,7 @@ export function resumeRefus(problemes: ProblemeEnvoi[]): string {
 }
 
 /** Réseaux où un visuel (carrousel, infographie) peut partir depuis le créneau : LinkedIn en document PDF, Instagram et Facebook en images. */
-export type ReseauVisuelEnvoi = "linkedin" | "instagram" | "facebook";
+export type { ReseauVisuelEnvoi };
 
 export interface OptionsEnvoiVisuel {
   /** Compte de destination chez le diffuseur (obligatoire, relu dans la liste des comptes reliés). */
@@ -1271,6 +1275,13 @@ export interface OptionsEnvoiVisuel {
 export interface OptionsEnvoiVisuelCreneau {
   textesAlternatifs?: string[];
   lireUrl?: (cle: string) => Promise<string>;
+}
+
+/** Pinterest : fermé par défaut. Il faut le tour général (constante de code, fermée) OU l'essai borné de CE créneau. Refus avant tout appel. */
+async function exigerPinterestOuvert(reseau: unknown, creneauId: string | undefined): Promise<void> {
+  if (reseau !== "pinterest" || PINTEREST_TOUR_GENERAL) return;
+  if (creneauId && (await essaiCouvre(creneauId, "brouillon").catch(() => false))) return;
+  throw new ErreurStudio("ENVOI_CALENDRIER_FERME", "Pinterest n'est pas encore ouvert : rien n'est parti.");
 }
 
 /**
@@ -1302,6 +1313,16 @@ export async function envoyerVisuel(service: FournisseurPublication, creneauId: 
 
 const DUREE_URL_VISUEL_SEC = 900;
 
+/** V1e2 : la vidéo d'une épingle stockée (clé du fichier + mesures lues à l'import). */
+type VideoEpingleStockee = {
+  cle: string;
+  mime: "video/mp4";
+  largeur: number;
+  hauteur: number;
+  dureeSec: number;
+  taille: number;
+};
+
 async function urlVisuelParDefaut(cle: string): Promise<string> {
   const stockage = await fournisseur("stockage");
   return stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_URL_VISUEL_SEC) : stockage.urlLecture(cle);
@@ -1320,7 +1341,7 @@ async function urlVisuelParDefaut(cle: string): Promise<string> {
 async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id, reseau: ReseauVisuelEnvoi, dateIso: string, options: OptionsEnvoiVisuel): Promise<{ publication: Publication; deja: boolean }> {
   // Sans identifiant de créneau (appelants hors calendrier) : porte générale seule.
   if (!(await porteCalendrierPour(options.creneauId))) throw new ErreurStudio("ENVOI_CALENDRIER_FERME", "L'envoi du calendrier est fermé (réglage à ouvrir, publication éditoriale comprise) : rien n'est parti.");
-  if (!(reseau in PROFILS_RESEAUX) || !["linkedin", "instagram", "facebook"].includes(reseau)) throw new ErreurStudio("RESEAU", "Ce réseau ne reçoit pas de visuel depuis le calendrier.");
+  if (!estReseauVisuelEnvoi(reseau) || (reseau !== "pinterest" && !(reseau in PROFILS_RESEAUX))) throw new ErreurStudio("RESEAU", "Ce réseau ne reçoit pas de visuel depuis le calendrier.");
   if (!options.cible?.trim()) throw new ErreurStudio("CIBLE_ZERNIO", "Choisissez le compte de destination : rien n'est parti.");
   // Aucun appel au diffuseur, même en brouillon, sans validation datée du créneau (lisible et passée).
   const validee = typeof options.valideeLe === "string" && options.valideeLe ? Date.parse(options.valideeLe) : NaN;
@@ -1334,15 +1355,37 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   if (!v || !visuelEnvoyable(v) || v.corbeilleLe) throw new ErreurStudio("VISUEL_NON_VALIDE", "Ce visuel n'est pas validé : il ne part pas.");
   if (v.estDemo) throw new ErreurStudio("VISUEL_EXEMPLE", "C'est un visuel d'exemple : il ne part pas sur vos réseaux.");
   if (v.modeTexte === "simulation") throw new ErreurStudio("VISUEL_ESSAI", "C'est un visuel d'essai (texte simulé) : il ne part pas sur vos réseaux.");
+  // Une épingle ne part que sur Pinterest, et rien d'autre qu'une épingle n'y part.
+  if ((v.famille === "epingle") !== (reseau === "pinterest")) throw new ErreurStudio("VISUEL_REFUSE", reseau === "pinterest" ? "Seule une épingle part sur Pinterest : rien n'est parti." : "Une épingle ne part que sur Pinterest : rien n'est parti.");
+  // Pinterest : tour général OU essai de ce créneau, sinon refus avant tout appel (le tour général du calendrier ne suffit pas : cette porte-ci tient seule).
+  await exigerPinterestOuvert(reseau, options.creneauId);
+  const epingle = reseau === "pinterest" ? v.epingle : undefined;
+  if (reseau === "pinterest" && !epingle) throw new ErreurStudio("VISUEL_REFUSE", "Cette épingle est incomplète : rien n'est parti.");
+  // V1e2 : une épingle vidéo porte son fichier et ses mesures ; refus pur AVANT toute réservation.
+  const video = (epingle as unknown as { video?: VideoEpingleStockee } | undefined)?.video;
+  if (video) {
+    const raisons = raisonsVideoEpingle(video);
+    if (raisons.length) throw new ErreurStudio("VISUEL_REFUSE", `Cette vidéo ne peut pas partir sur Pinterest (${raisons.join(" ; ")}) : rien n'est parti.`);
+  }
+  // Le lien de l'épingle doit mener au site (réglage `site.domaine`, défaut : l'hôte public) : refus avant tout appel.
+  if (epingle) {
+    const domaine = await lireParametre<unknown>("site.domaine", new URL(BASE_PUBLIQUE).host).catch(() => "");
+    if (!lienDuSite(epingle.lien, typeof domaine === "string" ? domaine : "")) throw new ErreurStudio("LIEN_HORS_DOMAINE", "Le lien de l'épingle ne mène pas au site (https, domaine exact) : rien n'est parti.");
+  }
   const rendu = v.rendu;
-  if (!rendu) throw new ErreurStudio("VISUEL_SANS_RENDU", "Ce visuel n'a pas de rendu prêt : il ne part pas.");
+  if (!epingle && !rendu) throw new ErreurStudio("VISUEL_SANS_RENDU", "Ce visuel n'a pas de rendu prêt : il ne part pas.");
 
   // Préparation complète avant la moindre réservation.
-  const pages = [...rendu.pages].sort((a, b) => a.index - b.index);
+  const pages = [...(rendu?.pages ?? [])].sort((a, b) => a.index - b.index);
   const textesAlt = options.textesAlternatifs ?? [];
-  const fichiers: FichierVisuel[] =
-    reseau === "linkedin"
-      ? [{ type: "pdf", cle: rendu.pdfCle, alt: v.titre }]
+  const fichiers: FichierVisuel[] = epingle
+    ? [
+        video
+          ? { type: "video" as const, cle: video.cle, alt: epingle.texteAlternatif }
+          : { type: "image" as const, cle: epingle.image.cle, alt: epingle.texteAlternatif }, // texte alternatif tel quel, sans suffixe de page
+      ]
+    : reseau === "linkedin"
+      ? [{ type: "pdf", cle: rendu!.pdfCle, alt: v.titre }]
       : pages.map((p, i) => ({ type: "image" as const, cle: p.x1Cle, alt: textesAlt[i] ?? "" }));
   const demande = construireDemandeVisuel({ reseau, fichiers, legende: options.legende });
   if (!demande.ok) throw new ErreurStudio("VISUEL_REFUSE", `Ce visuel ne peut pas partir sur ce réseau (${demande.erreurs.join(", ")}) : rien n'est parti.`);
@@ -1350,7 +1393,7 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   if (reseau === "linkedin" && (!titreDocument || [...titreDocument].length > (PROFILS_RESEAUX.linkedin.titreDocumentMax ?? 40))) {
     throw new ErreurStudio("VISUEL_REFUSE", "Le titre du document est vide ou trop long pour LinkedIn : rien n'est parti.");
   }
-  verifierTextesAEnvoyer(reseau, `${options.legende}\n${titreDocument}`, undefined);
+  verifierTextesAEnvoyer(reseau, `${options.legende}\n${epingle ? `${epingle.titre}\n${epingle.lien}` : titreDocument}`, undefined);
   const lire = options.lireUrl ?? urlVisuelParDefaut;
   const urls: string[] = [];
   for (const m of demande.demande.medias) {
@@ -1366,7 +1409,7 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   // La cible RÉSOLUE remplace le marqueur partout en aval (clé d'envoi, anti-doublon, canal, cible).
   const cible = cibles.canaux[0].id;
   const cleEnvoi = cleEnvoiPublication(visuelId, reseau, dateIso, cible);
-  const nom = obtenirReseau(reseau).nom;
+  const nom = nomDuReseau(reseau);
   // Une seule réservation, sous le verrou, AVANT l'appel.
   const decision = await sousVerrou(async (): Promise<{ existante: Publication } | { nouvelle: Publication }> => {
     // Par visuel, réseau et compte, quelle que soit la date : une autre date ne contourne jamais l'anti-doublon.
@@ -1408,7 +1451,13 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
       cible,
       cleEnvoi,
       ...(options.premierCommentaire?.trim() ? { premierCommentaire: options.premierCommentaire } : {}),
-      ...(reseau === "linkedin" ? { document: { url: urls[0], titre: titreDocument } } : { images: demande.demande.medias.map((m, i) => ({ url: urls[i], texteAlternatif: m.alt })) }),
+      ...(epingle ? { epingle: { titre: epingle.titre, lien: epingle.lien }, contenuIA: epingle.contenuIA } : {}),
+      // V1e2 : une épingle vidéo n'envoie AUCUNE image ; ses mesures accompagnent le fichier en 9:16.
+      ...(video
+        ? { format: "9:16", videoEpingle: { mime: video.mime, largeur: video.largeur, hauteur: video.hauteur, dureeSec: video.dureeSec, taille: video.taille } }
+        : reseau === "linkedin"
+          ? { document: { url: urls[0], titre: titreDocument } }
+          : { images: demande.demande.medias.map((m, i) => ({ url: urls[i], texteAlternatif: m.alt })) }),
     });
     if (envoi.via !== "zernio") throw new ErreurZernio("creation-incomplete", "réponse sans confirmation", { statut: 200 });
     const ecrite = await sousVerrou(() => d.publications.modifier(pub.id, { etatEnvoi: "envoye", idExterne: envoi.idExterne, statut: envoi.statut ?? "brouillon", etatLuLe: maintenant() }));
@@ -1472,7 +1521,7 @@ export async function listerCalendrier(debutIso: string, finIso: string): Promis
       cartes.set(videoId, v ? await versCarte(v) : null);
     }
     const jour = cleJour(p.date);
-    parJour.set(jour, [...(parJour.get(jour) ?? []), { ...p, video: (videoId ? cartes.get(videoId) : null) ?? null, reseauNom: obtenirReseau(p.reseau).nom }]);
+    parJour.set(jour, [...(parJour.get(jour) ?? []), { ...p, video: (videoId ? cartes.get(videoId) : null) ?? null, reseauNom: nomDuReseau(p.reseau) }]);
   }
   return Array.from(parJour, ([jour, publications]) => ({ jour, publications }));
 }
@@ -1552,7 +1601,7 @@ export async function resultatsVideo(videoId: string) {
     (t, p) => ({ vues: t.vues + (p.stats?.vues ?? 0), likes: t.likes + (p.stats?.likes ?? 0), commentaires: t.commentaires + (p.stats?.commentaires ?? 0), partages: t.partages + (p.stats?.partages ?? 0) }),
     { vues: 0, likes: 0, commentaires: 0, partages: 0 },
   );
-  return { total, parReseau: pubs.map((p) => ({ reseau: p.reseau, nom: obtenirReseau(p.reseau).nom, stats: p.stats, date: p.date, url: p.urlPubliee })) };
+  return { total, parReseau: pubs.map((p) => ({ reseau: p.reseau, nom: nomDuReseau(p.reseau), stats: p.stats, date: p.date, url: p.urlPubliee })) };
 }
 
 /** Fichiers à télécharger d'une vidéo (bouton « Télécharger », choix du ratio) + sous-titres. */

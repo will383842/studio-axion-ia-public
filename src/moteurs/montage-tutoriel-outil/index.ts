@@ -18,6 +18,7 @@ import { ErreurRendu } from "@/fournisseurs/rendu/client";
 import type { PlanValide } from "@/briques/plan-scenes/schema";
 import { jsonCanonique } from "@/briques/plan-scenes/empreinte";
 import { validerPlan } from "@/briques/plan-scenes/validateur";
+import { ID_VOLET, poserCapturesVolet } from "@/briques/plan-scenes/poser-captures-volet";
 import type { ContexteLancement, DefinitionEtapeMoteur, Estimation, MoteurVideo, OperationMontage, ParentRetouche, ResultatFabrication } from "../types";
 import { empreinteAudioMaitre } from "@/briques/empreinte-audio";
 import { bilanReprise, relancerRendusTombes } from "./reprise";
@@ -25,8 +26,9 @@ import { cibleSon, rapportSon } from "./finitions";
 import { accordValide, etablirDevis, resteDuDevis, texteDevis, type Consommation } from "./devis-tutoriel";
 import { scriptRetenu } from "./script";
 import { figerScriptChoisi, type ChoixScript, type ScriptChoisi } from "./equipe/scenariste";
-import { estSansVoix, lireEntreesTutoriel } from "./entrees";
+import { estSansVoix, lireEntreesTutoriel, NAVIGATION_REFUSEE_MAX } from "./entrees";
 import { alertesDeGrille, marqueReussie, type AvecGrille } from "./grille-qualite";
+import type { ResultatControleComposition } from "@/briques/plan-scenes/tutoriel/sans-voix/types";
 import { lecturesVoixMax } from "@/briques/voix-maitre/reference";
 import { avancerEtape, ErreurTutoriel, outilsVoixMaitre, etatInitial, ETAPES_TUTORIEL, prochainPasPaye, ratiosTutoriel, type CleEtapeTutoriel, type EtatTutoriel, type OutilsTutoriel, type SortieFormatTutoriel, sortieGardee } from "./chaine";
 import { etapeIdsDuFilm, lireReglagesFilm, REMARQUE_REGLAGES_ILLISIBLES } from "@/services/retouche-chat/tutoriel-retouche-film";
@@ -166,20 +168,61 @@ function erreurLisible(err: unknown): ErreurTravail {
   return { code: "TO_ETAPE", reessayable: true, messagePourWill: `Une étape s'est arrêtée (${message}) : « Réessayer » ne refait que cette étape et la suite.` };
 }
 
+const REMARQUES_PLAN_GRAVES: ReadonlySet<string> = new Set(["SCENE_RETIREE", "SOUS_TITRES", "LITTERALITE", "TROP_COURT", "DENSITE", "TEXTE_TROP_LONG"]);
+
+/** QUAL-4 : poids de la note sans grille (mêmes poids que `grille-qualite.ts`, + 10 par alerte « attention » comme avant). */
+export function noteSansGrille(e: { bloquants: number; aCorriger: number; attention: number }): number {
+  return Math.max(0, Math.min(100, 100 - 25 * e.bloquants - 8 * e.aCorriger - 10 * e.attention));
+}
+
+/** QUAL-4 : le contrôle de composition en alertes lisibles (absent : « non vérifiée », jamais réussi ; même règle que la grille, où l'absence vaut « non fait » et la note ne peut pas être de 100). */
+function alertesComposition(compo: ResultatControleComposition | undefined): AlerteQualite[] {
+  if (!compo) return [{ code: "defaut-visuel", gravite: "info", message: "Composition de l'image : non vérifiée (la note ne peut pas être de 100)" }];
+  return compo.defauts.map((d) => ({ code: "defaut-visuel" as const, gravite: d.gravite === "bloquant" ? ("bloquant" as const) : ("attention" as const), message: `Composition · ${d.message}` }));
+}
+
+/** Avec une grille, le critère « composition » y est déjà (alertes de `alertesDeGrille`) : on n'ajoute les alertes de composition que sans grille, pour ne pas les dire deux fois. */
+export function alertesCompositionSansDoublon(grille: unknown, compo: ResultatControleComposition | undefined): AlerteQualite[] {
+  return grille ? [] : alertesComposition(compo);
+}
+
 /** Réserves (« À vérifier · … ») et remarques du plan, en alertes de la fiche vidéo. */
-function alertesDe(etat: EtatTutoriel): AlerteQualite[] {
+export function alertesDe(etat: EtatTutoriel): AlerteQualite[] {
   const reserves = etat.reserves.map((message) => ({ code: "defaut-visuel" as const, gravite: "attention" as const, message }));
   const script = (etat.script?.remarques ?? []).map((m) => ({ code: "duree" as const, gravite: "info" as const, message: `Script : ${m}` }));
-  const plan = (etat.plan?.remarques ?? []).filter((r) => r.code !== "LLM_INDISPONIBLE" && r.code !== "LLM_ILLISIBLE").map((r) => ({ code: "defaut-visuel" as const, gravite: "info" as const, message: `Plan · ${r.message}` }));
+  // QUAL-4 : une scène retirée ou déplacée, un texte trop long ou un plan trop dense changent ce que voit le spectateur : « attention », plus « info ».
+  const plan = (etat.plan?.remarques ?? []).filter((r) => r.code !== "LLM_INDISPONIBLE" && r.code !== "LLM_ILLISIBLE").map((r) => ({ code: "defaut-visuel" as const, gravite: REMARQUES_PLAN_GRAVES.has(r.code) ? ("attention" as const) : ("info" as const), message: `Plan · ${r.message}` }));
   return [...reserves, ...script, ...plan];
+}
+
+/** Erreurs du lecteur du film dites en phrase simple : jamais un code de version ni un nom de champ. */
+const phraseFilm = (erreur: string): string =>
+  erreur.startsWith("Version inconnue") ? "le fichier de navigation n'est pas d'une version connue"
+  : erreur.startsWith("La navigation filmée n'est pas un objet") ? "le fichier de navigation est illisible"
+  : erreur.startsWith("La clé du film") ? "le film doit être un fichier .mp4 ou .webm"
+  : erreur.startsWith("Les plages figées") ? "les arrêts sur image du film sont invalides"
+  : erreur.replace(/\.$/, "");
+
+/** Réserve « film refusé » : au plus NAVIGATION_REFUSEE_MAX raisons, « … » seulement s'il y en avait d'autres. */
+export function messageFilmRefuse(erreurs: readonly string[]): string {
+  const raisons = erreurs.slice(0, NAVIGATION_REFUSEE_MAX).map(phraseFilm).join(" ; ");
+  return `À vérifier · Navigation : film refusé (${raisons}${erreurs.length > NAVIGATION_REFUSEE_MAX ? "…" : ""}). La vidéo a été montée sans le film. Refaites la capture, puis déposez de nouveau le film.`;
 }
 
 function resultatDe(etat: EtatTutoriel, commande: CommandeFabrication): ResultatFabrication {
   // T-EXT-27 : la grille chiffrée n'est rangée dans l'état que par le pas « regarder » (27b). Absente : exactement comme avant.
   const grille = (etat as EtatTutoriel & AvecGrille).grille;
   const alertesCommunes = alertesDe(etat);
+  // QUAL-4 : lu de façon tolérante (le pas qui le calcule vient d'un autre lot) ; absent = non vérifié.
+  const composition = (etat as EtatTutoriel & { composition?: ResultatControleComposition }).composition;
+  const alertesCompo = alertesCompositionSansDoublon(grille, composition);
+  const bloquantsCompo = composition?.defauts.filter((d) => d.gravite === "bloquant").length ?? 0;
+  const aCorrigerCompo = (composition?.defauts.length ?? 0) - bloquantsCompo + (composition ? 0 : 1);
   if (grille) for (const a of alertesDeGrille(grille)) alertesCommunes.push({ code: "defaut-visuel", gravite: a.bloquant ? "attention" : "info", message: a.message });
   if (commande.briques["mention-ia"] === true) alertesCommunes.push({ code: "defaut-visuel", gravite: "info", message: "Mention IA demandée : pas encore posée par le tutoriel" });
+  // ESS-6 : un film de navigation refusé n'est plus ignoré en silence ; le montage est resté sans film, on le dit.
+  const refusee = lireEntreesTutoriel(commande.entrees).navigationRefusee;
+  if (refusee?.length) alertesCommunes.push({ code: "defaut-visuel", gravite: "attention", message: messageFilmRefuse(refusee) });
   const cible = cibleSon(commande);
   const toutesAlertes: AlerteQualite[] = [...alertesCommunes];
   const reseaux = reseauxDeCommande(commande, [...RESEAUX_CONSEILLES]);
@@ -202,19 +245,25 @@ function resultatDe(etat: EtatTutoriel, commande: CommandeFabrication): Resultat
       ...(vignette ? [] : [{ code: "defaut-visuel" as const, gravite: "info" as const, message: "Vignette non produite" }]),
     ];
     const alertes = [...alertesCommunes, ...alertesSon];
+    const alertesAffichees = [...alertes, ...alertesCompo];
     for (const a of alertesSon) if (!toutesAlertes.some((x) => x.message === a.message)) toutesAlertes.push(a);
     const attention = alertes.filter((a) => a.gravite === "attention").length;
+    const noteSortie = grille ? grille.note : noteSansGrille({ bloquants: bloquantsCompo, aCorriger: aCorrigerCompo, attention });
     return {
       ratio,
       fichierCle: r.sortie!.fichierCle,
-      vignetteCle: vignette ?? r.sortie!.fichierCle.replace(/\.mp4$/, ".jpg"),
+      // `SortieProduite.vignetteCle` est obligatoire : sans vignette produite, la chaîne vide est la valeur des autres moteurs pour « aucune »
+      // (fabrication.ts lit `vignetteCle ?? ""`). On n'invente plus une clé .jpg qui n'existe pas.
+      vignetteCle: vignette ?? "",
       resolution: `${largeur}x${hauteur}`,
       dureeSec: r.sortie!.dureeSec,
       taille: r.sortie!.taille,
-      rapportQualite: { note: grille ? grille.note : Math.max(50, 100 - 10 * attention), verifie: { image: true, son: son.sonVerifie, sousTitres: commande.briques["sous-titres"] !== false, mentionIA: false, droits: grille ? marqueReussie(grille) : false }, alertes, niveauSonoreLufs: son.niveauSonoreLufs },
+      rapportQualite: { note: noteSortie, verifie: { image: true, son: son.sonVerifie, sousTitres: commande.briques["sous-titres"] !== false, mentionIA: false, droits: grille ? marqueReussie(grille) : false }, alertes: alertesAffichees, niveauSonoreLufs: son.niveauSonoreLufs },
       ...(servis.length ? { reseaux: servis } : {}),
     };
   });
+  const attentionGlobale = toutesAlertes.filter((a) => a.gravite === "attention").length;
+  for (const a of alertesCompo) toutesAlertes.push(a);
   const lignesReelles: LigneCout[] = [];
   if (etat.audio && etat.audio.caracteres > 0) lignesReelles.push(ligne("Voix", etat.audio.fournisseur, "caractere", etat.audio.caracteres, "reel"));
   // T-EXT-55 : une ligne réelle par rôle de l'équipe (appels REVENUS ; un appel repris par `payerUneFois` n'est pas recompté).
@@ -224,7 +273,7 @@ function resultatDe(etat: EtatTutoriel, commande: CommandeFabrication): Resultat
   lignesReelles.push(ligne("Montage tutoriel d'outil", "studio", "forfait", 1, "reel"));
   return {
     sorties,
-    noteQualite: { globale: grille ? grille.note : Math.max(50, 100 - 10 * toutesAlertes.filter((a) => a.gravite === "attention").length), alertes: toutesAlertes },
+    noteQualite: { globale: grille ? grille.note : noteSansGrille({ bloquants: bloquantsCompo, aCorriger: aCorrigerCompo, attention: attentionGlobale }), alertes: toutesAlertes },
     lignesReelles,
     ...(etat.sousTitres && commande.briques["sous-titres"] !== false ? { sousTitres: etat.sousTitres } : {}),
     projetMontage: {
@@ -239,6 +288,8 @@ function resultatDe(etat: EtatTutoriel, commande: CommandeFabrication): Resultat
         ...(etat.reglagesFilm !== undefined ? { reglagesFilm: etat.reglagesFilm } : {}),
         // T-EXT-55 : l'équipe reste dans le projet (la retouche et le regardeur en ont besoin).
         ...(etat.equipe ? { equipe: etat.equipe } : {}),
+        // N-05-VOLET-g2 : les 2 images du volet (lues par la copie de rendu) ; absentes : exactement comme avant.
+        ...(etat.captures?.length ? { captures: etat.captures } : {}),
         // T-EXT-52b : écrit seulement quand le réglage a calculé les empreintes (éteint : exactement comme avant).
         ...(etat.empreintesFormats
           ? {
@@ -473,7 +524,7 @@ export function creerMoteurTutorielOutil(deps: DependancesMoteurTutoriel = {}): 
     if (!brut || typeof brut !== "object") return parent;
     if (brut.mots !== undefined && jsonCanonique(brut.mots) !== jsonCanonique(parent.mots)) return parent;
     if (brut.format !== undefined && jsonCanonique(brut.format) !== jsonCanonique(parent.format)) return parent;
-    const r = validerPlan(op.plan, { mots: parent.mots, format: parent.format, facecam: false, dureeMs: parent.dureeMs });
+    const r = validerPlan(op.plan, { mots: parent.mots, format: parent.format, facecam: false, dureeMs: parent.dureeMs, ...(poserCapturesVolet(parent, null) !== parent ? { objetsPermis: [ID_VOLET] } : {}) });
     return r.remarques.some((x) => x.code === "PLAN_ILLISIBLE") ? parent : r.plan;
   }
 

@@ -7,6 +7,7 @@
  * - Rien n'est jamais effacé chez Zernio ; une publication change d'état, elle n'est jamais supprimée.
  */
 import "server-only";
+import { estReseauVisuelEnvoi } from "@/domaine/reseaux-visuel-envoi";
 import { DELAI_ABSENCE_MS } from "@/domaine/buffer";
 import { estRapatriee, type Publication, type StatutPublication, videoIdSure } from "@/domaine/types";
 import type { CreneauEditorial } from "@/domaine/plan-editorial/types";
@@ -22,6 +23,7 @@ import { phraseLisible } from "@/lib/erreur-lisible";
 import { obtenirReseau } from "@/reseaux";
 import { CONSTATS_INTROUVABLE_REQUIS, MESSAGE_AUCUN_POST_RETROUVE, RELECTURE_INTROUVABLE_MIN_MS, RELECTURES_INTROUVABLES_PAR_PASSAGE } from "./constantes-introuvable";
 import { remiseANormale } from "./retirer-rapatriee";
+import { contenuARafraichir } from "@/domaine/rapatriement-zernio";
 import { depsRapatriementServeur, rapatrierPostsZernio, type ResultatRapatriement } from "./rapatriement-zernio";
 import { depots, ecrireParametre, ErreurStudio, journaliser, lireParametre, maintenant, sousVerrou, creerVerrou } from "./_commun";
 import { exigerSession } from "./auth";
@@ -502,7 +504,6 @@ function etapeVisuel(courante: StatutVisuel, cible: CibleVisuel): StatutVisuel |
   return vers !== courante ? vers : undefined;
 }
 
-const RESEAUX_AVEC_VISUEL: readonly string[] = ["linkedin", "instagram", "facebook"];
 
 /** Réseaux prévus au(x) créneau(x) vivant(s) du visuel. */
 async function reseauxPrevusDuVisuel(visuelId: string): Promise<Set<string>> {
@@ -510,7 +511,7 @@ async function reseauxPrevusDuVisuel(visuelId: string): Promise<Set<string>> {
   // Un réseau dont l'envoi a été refusé net par le diffuseur reste « prévu » : le nouvel essai doit rester possible.
   const refuses = await depots().publications.lister((p) => p.visuelId === visuelId && p.via === "zernio" && (p.etatEnvoi === "refuse" || p.etatEnvoi === "absent"));
   // Seuls les réseaux qui reçoivent un visuel comptent (un créneau peut porter d'autres réseaux, jamais envoyés par cette voie).
-  return new Set([...creneaux.flatMap((c) => Object.entries(c.heuresParReseau).filter(([, h]) => !!h).map(([r]) => r)), ...refuses.map((p) => p.reseau)].filter((r) => RESEAUX_AVEC_VISUEL.includes(r)));
+  return new Set([...creneaux.flatMap((c) => Object.entries(c.heuresParReseau).filter(([, h]) => !!h).map(([r]) => r)), ...refuses.map((p) => p.reseau)].filter((r) => estReseauVisuelEnvoi(r)));
 }
 
 /**
@@ -700,6 +701,12 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
     // Une rapatriée « à vérifier » relue chez le diffuseur (liste ou lecture unitaire) redevient normale : plus introuvable, plus retirable.
     if (rapatriee && p.etatEnvoi === "a-verifier") {
       Object.assign(changement, remiseANormale());
+    }
+    if (rapatriee) {
+      // RAP-4 : le texte (et le média) modifiés chez le diffuseur sont recopiés sur la rapatriée, sans appel de plus (post déjà lu). Jamais pour une publication d'origine Studio.
+      const compte = p.canalId ? compteDeCible(p.canalId) : undefined;
+      const pf = compte ? post.platforms.find((x) => idCompte(x) === compte) : post.platforms.length === 1 ? post.platforms[0] : undefined;
+      Object.assign(changement, contenuARafraichir(p, post, pf));
     }
     if (etat.statut !== p.statut) changement.statut = etat.statut;
     if (etat.lien && etat.lien !== p.urlPubliee) changement.urlPubliee = etat.lien;

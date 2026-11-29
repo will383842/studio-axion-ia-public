@@ -12,11 +12,12 @@ export const DOMAINE: Domaine = {
   exclusCles: {},
   parExpression: {
     "services/_commun.ts:id: string": { exclu: "relais" },
+    "services/epingles/inserer-epingle.ts:PREFIXE_PLAN_INSERTION + s.cle": { exclu: "memoire" }, // plan d'insertion noté pour rejeu (donnée, pas un interrupteur)
   },
   env: [
     { nom: "USINE_TOUT_ARRETER", fichier: "src/app/api/usine/commandes/route.ts" },
     { nom: "STUDIO_PORTE_SECRET", fichier: "src/usine/garde-porte.ts" },
   ],
-  nombre: { litterales: 0, constantes: 0, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 0, parExpression: 1, env: 2 },
+  nombre: { litterales: 0, constantes: 0, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 0, parExpression: 2, env: 2 },
   retirees: [],
 };

@@ -14,7 +14,8 @@ import { REGLES_BRUITAGES, type BruitagePlace } from "@/briques/intensite/types"
 import { baseRetenue, controlerSousTitres, donneesCalque } from "@/briques/sous-titres";
 import { lireEntreeBandeau, poserBandeauNom } from "@/briques/sous-titres/bandeau-nom";
 import { etiquettesAutonomes } from "@/briques/sous-titres/noms-outils";
-import { escalierPermis, etiquettesOutilPermises, pavePermis, sortieAnimeePermise } from "./porte-texte";
+import { escalierPermis, etiquettesOutilPermises, pavePermis, selectifPermis, sortieAnimeePermise } from "./porte-texte";
+import { segmentsSelectifs } from "./selectif-calque";
 import { SORTIE_PAR_DEFAUT } from "../sous-titres/sortie";
 import { fondFlouObjets } from "../motion/habillage-commun/fond-flou-objets";
 import { largeurLibrePct, positionsVerticales, zoneDe } from "@/briques/sous-titres/largeur";
@@ -35,6 +36,7 @@ import type { RecetteComposition } from "./recette";
 import { poserEcransPartages } from "../habillage-facecam/ecran-partage";
 import { poserMisesEnPage, type CoteWill, type MiseEnPageScene, type ModeMiseEnPage } from "../habillage-facecam/mise-en-page";
 import { plagesLookBroll } from "../habillage-facecam/broll";
+import { NOIR_BLANC_ACTIF, plagesNoirBlancDesFaits } from "./plages-noir-blanc";
 import { centreJonctionPct } from "../habillage-facecam/sous-titres";
 import { poserCartesPleinEcran } from "../motion/pose";
 import { poserPlansCamera, type MulticameraComposition } from "../multicamera/composition";
@@ -359,7 +361,8 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   // Un montant incrusté n'est pas écrit une seconde fois en sous-titre (même instant).
   // Facecam : un groupe qui répète le texte d'une carte affichée en même temps n'est pas écrit une seconde fois, et
   // aucun groupe n'est posé pendant une carte plein écran (il couvrait la dernière ligne du titre).
-  const segmentsImage = masquerPendantCartesPleinEcran(masquerTextesAffiches(masquerMontantsDits(segments, inc.incrustations), e.textesAffiches), e.cartesPleinEcran);
+  const selectif = selectifPermis(c.entrees);
+  const segmentsImage = segmentsSelectifs(masquerPendantCartesPleinEcran(masquerTextesAffiches(masquerMontantsDits(segments, inc.incrustations), e.textesAffiches), e.cartesPleinEcran), selectif);
   const avecSousTitres = c.briques["sous-titres"] !== false && c.styles.sousTitres !== null && segmentsImage.length > 0;
   // Facecam lot G : pendant un passage « côté », la ligne se tient dans la colonne de Will (même hauteur).
   const colonnesCote = (e.misesEnPage ?? []).filter((mp) => mp.mode === "cote" && mp.geometrie.cote).map((mp) => ({ debutSec: mp.debutSec, finSec: mp.finSec, centrePct: e.positionSousTitresPct ?? recette.centreSousTitres[ratio] ?? 60, colonne: { gauchePx: mp.geometrie.cote!.xPersonne, largeurPx: mp.geometrie.cote!.largeurPersonne } }));
@@ -373,7 +376,7 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   // BR-FACECAM-TEXTE : escalier (zone = la bande des sous-titres, 24 % de l'image au plus, jamais plus haut que le centre de la ligne - 12 %) et plaque animée + marque, seulement si le profil figé les permet ; sinon rien, vidéo identique.
   const centreLignePct = styleRatio?.positionPct ?? 48;
   const largeurZonePct = largeurLibrePct(ratio, reseaux);
-  const escalier = escalierPermis(c.entrees) ? { escalier: { zone: { xPx: ((100 - largeurZonePct) / 200) * largeur, yPx: (Math.min(76, Math.max(0, centreLignePct - 12)) / 100) * hauteur, largeurPx: (largeurZonePct / 100) * largeur, hauteurPx: 0.24 * hauteur }, taillePx: style?.taillePx ?? recette.tailleSousTitresPx } } : {};
+  const escalier = escalierPermis(c.entrees) && !selectif ? { escalier: { zone: { xPx: ((100 - largeurZonePct) / 200) * largeur, yPx: (Math.min(76, Math.max(0, centreLignePct - 12)) / 100) * hauteur, largeurPx: (largeurZonePct / 100) * largeur, hauteurPx: 0.24 * hauteur }, taillePx: style?.taillePx ?? recette.tailleSousTitresPx } } : {};
   const aPlaque = pavePermis(c.entrees) ? segmentsImage.flatMap((s) => { const k = motsAPlaque(s, "forts")[0]; return k === undefined ? [] : [[s.id, k] as const]; }) : [];
   const marque = aPlaque.length ? tirerMarqueMot(`${c.videoId}`) : null;
   const pave = aPlaque.length ? { paveAnime: true as const, plaques: Object.fromEntries(aPlaque), ...(marque ? { marques: Object.fromEntries(aPlaque.map(([id]) => [id, marque])) } : {}) } : {};
@@ -447,7 +450,10 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
     }
   }
   const realisme = c.profilRealisme ?? c.profilRendu?.realisme;
-  const couleurs: ParametresCouleurs = { luts: c.briques.etalonnage === false ? [] : luts, grainPct: realisme?.grainPct ?? recette.realisme.grainPct, grainTaillePx: recette.realisme.grainTaillePx, vignettePct: realisme?.vignettePct ?? recette.realisme.vignettePct };
+  // NOIR-BLANC-b (C10-05, éteint) : plages « de A à B » du script en noir et blanc, jamais sur un plan où Williams est visible (visage, mise en page).
+  const interditsNb: [number, number][] = plans.filter((p) => p.type === "double" || p.miseEnPage).map((p) => [p.debutSec, p.finSec]);
+  const plagesNb = NOIR_BLANC_ACTIF && c.briques.etalonnage !== false && e.mots?.length ? plagesNoirBlancDesFaits(e.mots.map((m) => ({ texte: m.mot, debutMs: Math.round(m.debutSec * 1000), finMs: Math.round(m.finSec * 1000) })), { dureeSec: e.dureeSec, plansInterdits: interditsNb, actif: true }) : [];
+  const couleurs: ParametresCouleurs = { luts: c.briques.etalonnage === false ? [] : luts, grainPct: realisme?.grainPct ?? recette.realisme.grainPct, grainTaillePx: recette.realisme.grainTaillePx, vignettePct: realisme?.vignettePct ?? recette.realisme.vignettePct, ...(plagesNb.length ? { noirBlanc: plagesNb } : {}) };
 
   // --- Son ---
   const ps = c.styles.profilSon?.valeur;

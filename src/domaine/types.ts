@@ -1073,7 +1073,7 @@ export interface Sortie extends EntiteBase {
 /* Publication                                                         */
 /* ------------------------------------------------------------------ */
 
-export type IdReseau = "linkedin" | "instagram" | "facebook" | "tiktok" | "youtube" | "youtube-shorts";
+export type IdReseau = "linkedin" | "instagram" | "facebook" | "tiktok" | "youtube" | "youtube-shorts" | "pinterest";
 
 export interface TexteReseau {
   texte: string;
@@ -2636,6 +2636,8 @@ export interface GenerationScript extends EntiteBase {
     estimationPireCasUsd: number;
     jetons?: { entree: number; cacheLu: number; cacheEcrit: number; cacheEcrit1h?: number; sortie: number };
     resultat?: "ok" | "rejete" | "reecrit" | "preuve-manquante" | "ancrage-manquant" | "refus" | "coupe";
+    /** FIX-RETOUCHE-COUPEE : `fetch` rejeté avant toute réponse HTTP (place d'une retouche rendue ; le pire cas reste compté, sans `termineLe`). */
+    sansReponseHttp?: true;
     sortieId?: Id;
     violations?: Violation[];
   }[];

@@ -51,8 +51,10 @@ export const PARAM_PLAFOND_CLAUDE_FA = "facecamAnimee.plafondClaudeUsd";
 export const PLAFOND_CLAUDE_FA_USD = 4;
 /** GV-MD-03b : calage des animations sur le début du mot dit. ÉTEINT par défaut (allumé seulement si la valeur vaut exactement `true`). */
 export const PARAM_CALAGE_AU_MOT_FA = "facecamAnimee.calageAuMot";
-/** GV2-34 : fin douce du montage (dernier passage prolongé, fondu de sortie du son). ÉTEINT par défaut (allumé seulement si la valeur vaut exactement `true`). */
+/** GV2-34 : fin douce du montage (dernier passage prolongé, fondu de sortie du son). ALLUMÉ par défaut (ALLUMER-INV-GROUPE-v21p) ; `false` en base éteint. */
 export const PARAM_FIN_DOUCE_FA = "facecamAnimee.finDouce";
+/** P-04b : retouche d'image de la prise (route `/image` du conteneur) branchée à la chaîne. ÉTEINT par défaut ; seul `true` exact allume. */
+export const PARAM_AMELIORER_PRISE_FA = "facecamAnimee.ameliorerPrise";
 export const PREFIXE_ETAPE_FA = "Face caméra animée ·";
 /** Contrôle visuel des vidéos d'illustration (Sonnet) : plafond propre par vidéo finale, 0,60 $ (décision de Will du 18/10) ; défini avec les autres plafonds propres. */
 export { PARAM_PLAFOND_VIDEOS_FA, PREFIXE_ETAPE_VIDEOS_FA };
@@ -80,6 +82,8 @@ export interface DependancesOutilsFA {
   transcrire?: OutilsChaineV4["transcrire"];
   /** Repérage du visage d'une prise horizontale (défaut : route `visages` du conteneur). */
   reperer?: OutilsChaineV4["reperer"];
+  /** Retouche d'image de la prise (double de test) ; absent : route `image` du conteneur. */
+  ameliorer?: OutilsChaineV4["ameliorer"];
   /** Vidéos d'illustration (double de test) ; absent : recherche Pexels / Pixabay du serveur, préparation ffmpeg et contrôle Claude. */
   videos?: OutilsChaineV4["videos"];
   /** Contrôle visuel d'une vidéo (double de test) ; absent : Claude par `executerRolePourVideo`. */
@@ -181,10 +185,10 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
   // GV-MD-03b / BR-TELEPHONE-a : lus par `optionsPayantesFA`, le MÊME lecteur que l'estimation affichée (BR-PRIX-FA-b).
   const { calageAuMot, telephoneVideo } = await optionsPayantesFA();
 
-  // GV2-34 : éteint par défaut ; une lecture en échec vaut éteint (coupes et filtre des vidéos existantes inchangés).
+  // GV2-34 : ALLUMÉ par défaut depuis ALLUMER-INV-GROUPE-v21p (règle du 20/11) ; `false` écrit en base éteint ; lecture en échec = éteint.
   let finDouce = false;
   try {
-    finDouce = (await lireParametre<unknown>(PARAM_FIN_DOUCE_FA, false)) === true;
+    finDouce = (await lireParametre<unknown>(PARAM_FIN_DOUCE_FA, true)) === true;
   } catch {
     finDouce = false;
   }
@@ -193,6 +197,7 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
   let extraitsMaison = false;
   let zoomGratuit = false;
   let garderMaster = false;
+  // G11-09d : ALLUMÉ par défaut depuis ALLUMER-MASTER-G11-09-v20j (Q21, 20/11) ; `false` écrit en base l'éteint.
   try {
     extraitsMaison = (await lireParametre<unknown>(PARAM_EXTRAITS_MAISON_FA, false)) === true;
   } catch {
@@ -204,9 +209,17 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
     zoomGratuit = false;
   }
   try {
-    garderMaster = (await lireParametre<unknown>(PARAM_GARDER_MASTER_FA, false)) === true;
+    garderMaster = (await lireParametre<unknown>(PARAM_GARDER_MASTER_FA, true)) === true;
   } catch {
     garderMaster = false;
+  }
+
+  // P-04b : retouche d'image de la prise, éteinte par défaut (absent = faux, seul `true` exact allume ; lecture en échec = éteint).
+  let ameliorerPrise = false;
+  try {
+    ameliorerPrise = (await lireParametre<unknown>(PARAM_AMELIORER_PRISE_FA, false)) === true;
+  } catch {
+    ameliorerPrise = false;
   }
 
   // X2-14b-b : variété commune, éteinte par défaut ; aucune clé neuve dans les outils tant qu'elle est éteinte.
@@ -271,6 +284,34 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
       if (e.statut === "echec") return null;
       return visageDeLaPiste(await lireJsonGz<Parameters<typeof visageDeLaPiste>[0]>(e.resultat.pisteVisageCle).catch(() => null));
     },
+    // P-04b : les DEUX clés n'apparaissent que réglage allumé (éteint : liste de clés inchangée, tests existants).
+    ...(ameliorerPrise
+      ? {
+          ameliorerPrise: true as const,
+          async ameliorer({ priseCle, appelId }: { priseCle: string; appelId: string }) {
+            if (dep.ameliorer) return dep.ameliorer({ priseCle, appelId });
+            const [{ fournisseurFacecam }] = await Promise.all([import("@/fournisseurs/facecam")]);
+            const facecam = fournisseurFacecam({ reel: true });
+            const cleImage = cleFA(`${appelId}-image.mp4`);
+            let e = await facecam.suivre("image", appelId);
+            if (e.statut === "echec" && e.erreur.travailInconnu) {
+              e = await facecam.soumettre("image", {
+                idTravail: appelId,
+                source: await signerLecture(priseCle),
+                depots: { image: await signerDepot(cleImage, "video/mp4") },
+                imagesParSec: 30,
+                parametres: { cles: { image: cleImage } },
+              });
+            }
+            // GV2-04 : « injoignable » est compté par la chaîne (30 min au plus) ; la file normale ne l'est jamais.
+            if (e.statut === "echec" && e.erreur.injoignable) throw new EnCoursChaineV4("La retouche de la prise", undefined, "injoignable");
+            if (e.statut === "en_file" || e.statut === "en_cours") throw new EnCoursChaineV4("La retouche de la prise");
+            // Retouche impossible ou ratée : la chaîne rend la prise BRUTE (jamais un échec).
+            if (e.statut === "echec") return null;
+            return { priseCle: e.resultat.fichierCle };
+          },
+        }
+      : {}),
     async plafondClaudeAtteint() {
       const { plafondClaudeDuMoisAtteint } = await import("./plafond-claude");
       return plafondClaudeDuMoisAtteint(dep.origine ?? (await (await import("./mode-budget")).origineDeLaVideo(dep.videoId)));
