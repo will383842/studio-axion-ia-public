@@ -130,7 +130,7 @@ export function coutEstime(prix, profil = PROFIL_DEFAUT) {
 
 /** solde = {etat: "ok"|"vide"|"inconnu", usd: nombre|null}. */
 export function soldeOk(solde, seuil) {
-  return !!solde && solde.etat === "ok" && fini(solde.usd) && solde.usd >= seuil;
+  return !!solde && (solde.etat === "inconnu" || (solde.etat === "ok" && fini(solde.usd) && solde.usd >= seuil));
 }
 
 /** Énumération fermée des raisons. */
@@ -208,9 +208,8 @@ export function choisir(e) {
   if (rel !== "") return refus("relecteur-incompatible");
 
   const creux = deepseekAutorise(maintenant, MARGE_CODER);
-  const pDI = triplet(x.prixDI) ? x.prixDI : PRIX_DEEPINFRA_REPLI;
-  const profil = triplet(x.profil) ? x.profil : PROFIL_DEFAUT;
-  const dsMoinsCher = creux && coutEstime(prixDeepseek("flash", maintenant), profil) < coutEstime(pDI, profil);
+  // Décision de Will du 29/11 (23 h 35) : en heures creuses DeepSeek direct d'abord, même s'il coûte un peu plus.
+  const dsMoinsCher = creux;
   const ordre = dsMoinsCher ? ["deepseek", "deepinfra"] : ["deepinfra", "deepseek"];
   for (const f of ordre) {
     if (f === "deepseek") {
