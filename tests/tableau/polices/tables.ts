@@ -6,6 +6,15 @@ export const FICHIER_INTER = "studio-rendu/compositions/commune/polices/Inter-Bo
 /** Inter Medium : les détails et les mentions du style « reference/3 » (charte Axion, 15/10/2026). */
 export const FICHIER_INTER_MEDIUM = "studio-rendu/compositions/commune/polices/Inter-Medium.ttf";
 
+/**
+ * Manrope, police dessinée par le tableau animé depuis P7-b (décision de Williams : Manrope partout) : instances
+ * statiques du fichier variable de la charte, rangées avec les polices des sous-titres.
+ */
+export const FICHIER_MANROPE_MEDIUM = "src/briques/sous-titres/polices/Manrope-Medium.ttf";
+export const FICHIER_MANROPE_SEMIBOLD = "src/briques/sous-titres/polices/Manrope-SemiBold.ttf";
+export const FICHIER_MANROPE_BOLD = "src/briques/sous-titres/polices/Manrope-Bold.ttf";
+export const FICHIER_MANROPE_EXTRABOLD = "src/briques/sous-titres/polices/Manrope-ExtraBold.ttf";
+
 /** Caractères mesurés : ASCII imprimable, espaces insécables, ponctuation et lettres accentuées du français. */
 export const CARACTERES_ECRITURE = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join("") + "  «»…’‘“”–—€°ÀÂÄÆÇÈÉÊËÎÏÔŒÙÛÜŸàâäæçèéêëîïôœùûüÿ";
 

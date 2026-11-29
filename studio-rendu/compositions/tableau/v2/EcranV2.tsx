@@ -29,8 +29,8 @@ const OPACITE_ANNONCE = 0.42;
 /** Durée du tracé d'un pictogramme (ms). */
 const TRACE_DESSIN_MS = 900;
 
-/** Police dessinée (Inter n'est chargée qu'en une graisse : jamais de gras synthétique, la mesure resterait fausse). */
-const police = (p: "titre" | "texte"): CSSProperties => (p === "titre" ? { fontFamily: POLICES_V2.titre.famille, fontWeight: 800 } : { fontFamily: POLICES_V2.texte.famille, fontWeight: 400 });
+/** Police dessinée (Manrope variable 200 à 800 : graisses réelles, jamais de gras synthétique, la mesure resterait fausse). */
+const police = (p: "titre" | "texte"): CSSProperties => (p === "titre" ? { fontFamily: POLICES_V2.titre.famille, fontWeight: POLICES_V2.titre.graisse } : { fontFamily: POLICES_V2.texte.famille, fontWeight: POLICES_V2.texte.graisse });
 
 interface Etat {
   visible: boolean;

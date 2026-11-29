@@ -117,7 +117,7 @@ describe("ordonnancement : chaque bloc entier à sa fin dite", () => {
     const q = { ...p, styleReference: { ...r, heuresPage: { ...r.heuresPage, e33: heure }, temps3: { ...r.temps3!, "e34~fin": heure + 100 } } };
     const plan = planDe(q);
     const lignes = ecrit(plan, "e34");
-    // Charte Axion (15/10) : « Contrôles des données » tient sur une ligne en Inter Medium (deux en Montserrat).
+    // Charte Axion (15/10) : « Contrôles des données » tient sur une ligne en Manrope Medium (deux en Manrope ExtraBold).
     expect(lignes.length).toBe(1);
     expect(lignes.every((a) => a.fondu)).toBe(true);
     const fin = Math.max(...lignes.map((a) => a.debut + a.duree));

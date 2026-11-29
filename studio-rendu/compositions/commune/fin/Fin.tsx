@@ -7,14 +7,13 @@ import { useMemo } from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { COULEURS_VIDEO } from "../../../../src/briques/habillage/charte-video";
 import { LigneEcrite } from "../../tableau/LigneEcrite";
-import { chargerPoliceMontserrat, chargerPoliceTitre } from "../polices";
+import { chargerPoliceMarque } from "../police-marque";
 import { Cocher } from "../stylo/Gestes";
 import { Stylo } from "../stylo/Stylo";
 import { avancementAction, planifierFin, pointeFin, REGLAGES_FIN, type ProprietesFin } from "./plan";
 
 export function Fin(p: ProprietesFin) {
-  chargerPoliceTitre();
-  chargerPoliceMontserrat();
+  chargerPoliceMarque();
   const image = useCurrentFrame();
   const plan = useMemo(() => planifierFin(p), [p]);
   const t = image / plan.fps;

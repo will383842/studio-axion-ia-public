@@ -5,7 +5,7 @@
  *
  *  - UN seul fond, blanc cassé chaud ; aucune boîte, aucune étiquette, aucun tampon, aucun filigrane.
  *  - UNE page qui se remplit de haut en bas, bloc après bloc ; rien n'est effacé ; nouvelle page = page blanche.
- *  - Texte centré, gras, UNE police (Montserrat ExtraBold), une taille (les titres un peu plus grands) ; blocs de 1 à 3
+ *  - Texte centré, gras, UNE police (Manrope ExtraBold), une taille (les titres un peu plus grands) ; blocs de 1 à 3
  *    lignes à écart régulier et serré, la page commence en haut.
  *  - Trois couleurs de texte, pour séparer les idées : encre (base), terracotta (problème, avertissement), vert sauge
  *    (solution, positif).
@@ -158,7 +158,7 @@ export function couleurDuTon(ton: "avant" | "apres" | undefined): string {
 /* ------------------------------------------------------------------ */
 
 /**
- * Style « reference/2 » : le style « reference/1 » (même fond, même crayon, mêmes trois couleurs, Montserrat
+ * Style « reference/2 » : le style « reference/1 » (même fond, même crayon, mêmes trois couleurs, Manrope
  * ExtraBold) avec un GABARIT de page clair (maquette `maquettes/tableau-gabarit-clair/`). Corrections après regard de
  * la maquette (14/10) : texte un tiers plus grand et page répartie sur la zone sûre, la page commençant en haut. Après
  * la première vraie vidéo (14/10) : titre 90 px, phrase clé 72, détails 54 (sur 1080 de large), texte couvrant 85 à
@@ -256,7 +256,7 @@ export const TAILLES_GABARIT = Object.freeze({
  *    (✓, ✕, texte barré, flèche).
  *  - Page ivoire très clair ; texte à l'encre ; UNE seule ligne en orange par page (le mot-clé), surlignée d'orange
  *    pâle ou entourée au crayon ; mentions (repère de partie, « Étape 2 sur 4 », détails) en brun foncé (contraste mesuré, voir `COULEURS_REFERENCE_3`).
- *  - Titres en Montserrat ExtraBold, très gros ; détails et mentions en Inter Medium.
+ *  - Titres en Manrope ExtraBold, très gros ; détails et mentions en Manrope Medium.
  *  - Barre fine segmentée en haut, repère de partie discret (point sable + texte), une icône au trait fin par page,
  *    pastille d'étape à l'encre, carte arrondie pour l'exemple concret, page d'appel au même fond (bouton plein).
  *  - Bande basse réservée aux sous-titres communs du studio : la page n'y descend jamais.
@@ -405,12 +405,12 @@ export const TAILLES_GABARIT_3 = Object.freeze({
   /** L'accroche (la douleur), en très grand dès la première image. */
   accroche: 112,
   accrocheMin: 80,
-  /** Texte principal (titre, phrase clé) : Montserrat ExtraBold, jamais sous 72 px. */
+  /** Texte principal (titre, phrase clé) : Manrope ExtraBold, jamais sous 72 px. */
   titre: 110,
   titreMin: 76,
   phrase: 80,
   phraseMin: 72,
-  /** Détails (Inter Medium) : jamais sous 52 px. */
+  /** Détails (Manrope Medium) : jamais sous 52 px. */
   detail: 60,
   detailMin: 52,
   /** Éléments de liste (pastilles, cases, « À retenir ») et exemple concret. */
@@ -421,7 +421,7 @@ export const TAILLES_GABARIT_3 = Object.freeze({
   appelMin: 72,
   bouton: 60,
   site: 56,
-  /** Repère de partie (Inter Medium, sable assombri) et son point sable. */
+  /** Repère de partie (Manrope Medium, sable assombri) et son point sable. */
   partie: 52,
   point: 14,
   /** Pastille d'étape (diamètre) et « Étape 2 sur 4 ». */
@@ -437,7 +437,7 @@ export const TAILLES_GABARIT_3 = Object.freeze({
   interligneDetail: 1.3,
   /**
    * Barre des chapitres (px de référence, 1080 de large, maquette « Chapitres nommés ») : hauteur d'une barre (~1,3 %
-   * de la largeur), écart entre deux barres (~1,5 %), écart barre → nom, taille du nom (Inter SemiBold, ~3,2 %) et son
+   * de la largeur), écart entre deux barres (~1,5 %), écart barre → nom, taille du nom (Manrope SemiBold, ~3,2 %) et son
    * espacement des lettres (em).
    */
   barre: 14,
@@ -523,7 +523,7 @@ export const MINIMUMS_GABARIT_3: Readonly<Record<"vertical" | "portrait" | "carr
  *  - le visuel occupe 35 à 45 % de la largeur de référence (son encre, mouvements compris), vise 40 % ;
  *  - il ne touche jamais un texte : 12 px d'air au moins (on en pose `ecartVisuel`) ; jamais dans la bande des
  *    sous-titres ;
- *  - le bloc orange plein (texte ivoire en Montserrat ExtraBold, compteur facultatif en très grand) : marges, rayon ;
+ *  - le bloc orange plein (texte ivoire en Manrope ExtraBold, compteur facultatif en très grand) : marges, rayon ;
  *  - la flèche dessinée (texte → visuel) : épaisseur du trait.
  */
 export const VISUELS_GABARIT_3 = Object.freeze({

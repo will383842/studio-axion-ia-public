@@ -8,12 +8,11 @@ import { AbsoluteFill } from "remotion";
 import { COULEURS_VIDEO, POLICES_VIDEO } from "../../../../src/briques/habillage/charte-video";
 import { APPROCHE_EM } from "../../../../src/briques/motion/jetons";
 import { STYLE_ECRITURE_EXACTE } from "../../../../src/briques/stylo/mesure-ecriture";
-import { chargerPoliceMontserrat, chargerPoliceTitre } from "../polices";
+import { chargerPoliceMarque } from "../police-marque";
 import { planifierCouverture, type ProprietesCouverture } from "./plan";
 
 export function MiniatureSerie(p: ProprietesCouverture) {
-  chargerPoliceTitre();
-  chargerPoliceMontserrat();
+  chargerPoliceMarque();
   const plan = useMemo(() => planifierCouverture(p), [p]);
   const titre = POLICES_VIDEO.titre;
   const texte = POLICES_VIDEO.texte;

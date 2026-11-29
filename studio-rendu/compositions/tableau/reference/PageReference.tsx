@@ -15,7 +15,7 @@ import { STYLE_ECRITURE_EXACTE } from "../../../../src/briques/stylo/mesure-ecri
 import { apparition, avancementReference, cheminTrace, couleurDessin, finPartie, planPageReference, pointsTrace, poseCrayonReference, type ActionReference, type PlanPageReference } from "../../../../src/briques/tableau-scene/reference/animation";
 import { APPROCHE_REFERENCE, COULEURS_REFERENCE, CRAYON_REFERENCE, FIN_REFERENCE, OPACITE_SIGNATURE, SIGNATURE_REFERENCE, TAILLES_GABARIT, TAILLES_REFERENCE, couleurDuTon } from "../../../../src/briques/tableau-scene/reference/charte";
 import { clipartRecolorie } from "../../../../src/briques/tableau-scene/reference/cliparts";
-import { FAMILLE_MONTSERRAT } from "../../commune/polices";
+import { FAMILLE_CSS } from "../../../../src/briques/charte/axion-2026";
 import type { ElementPlace, ProprietesTableauScene } from "../types";
 
 const borne = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -38,7 +38,7 @@ export function PageReference({ p }: { p: ProprietesTableauScene }) {
       {p.page.elements.map((e) => (e.type === "dessin" ? <Clipart key={e.elementId} e={e} plan={plan} t={t} /> : apparait(e) ? null : <Bloc key={e.elementId} e={e} plan={plan} t={t} />))}
       <Traits p={p} plan={plan} t={t} k={k} />
       {r.signature ? (
-        <div style={{ position: "absolute", left: r.signature.x, top: r.signature.y, height: r.signature.hauteur, lineHeight: `${r.signature.hauteur}px`, fontFamily: `"${FAMILLE_MONTSERRAT}", sans-serif`, fontWeight: 800, fontSize: r.signature.taillePx, letterSpacing: `${APPROCHE_REFERENCE}em`, color: COULEURS_REFERENCE.encre, opacity: OPACITE_SIGNATURE, whiteSpace: "pre", ...STYLE_ECRITURE_EXACTE }}>
+        <div style={{ position: "absolute", left: r.signature.x, top: r.signature.y, height: r.signature.hauteur, lineHeight: `${r.signature.hauteur}px`, fontFamily: `"${FAMILLE_CSS}", sans-serif`, fontWeight: 800, fontSize: r.signature.taillePx, letterSpacing: `${APPROCHE_REFERENCE}em`, color: COULEURS_REFERENCE.encre, opacity: OPACITE_SIGNATURE, whiteSpace: "pre", ...STYLE_ECRITURE_EXACTE }}>
           {SIGNATURE_REFERENCE}
         </div>
       ) : null}
@@ -69,7 +69,7 @@ function Bloc({ e, plan, t }: { e: ElementPlace; plan: PlanPageReference; t: num
                 top: marge,
                 height: l.px.hauteur,
                 lineHeight: `${l.px.hauteur}px`,
-                fontFamily: `"${FAMILLE_MONTSERRAT}", sans-serif`,
+                fontFamily: `"${FAMILLE_CSS}", sans-serif`,
                 fontWeight: 800,
                 fontSize: taille,
                 letterSpacing: `${APPROCHE_REFERENCE}em`,
@@ -122,7 +122,7 @@ function Decor({ e, plan, t }: { e: ElementPlace; plan: PlanPageReference; t: nu
   const remplir = (fin: number) => lisse(borne((t - fin) / 0.2));
   const texte = (o: number) =>
     e.lignes.map((l, i) => (
-      <span key={i} style={{ position: "absolute", left: l.px.x, top: l.px.y, height: l.px.hauteur, lineHeight: `${l.px.hauteur}px`, fontFamily: `"${FAMILLE_MONTSERRAT}", sans-serif`, fontWeight: 800, fontSize: e.taillePx ?? 40, letterSpacing: `${APPROCHE_REFERENCE}em`, color: e.couleurTexte, whiteSpace: "pre", opacity: o, ...STYLE_ECRITURE_EXACTE }}>
+      <span key={i} style={{ position: "absolute", left: l.px.x, top: l.px.y, height: l.px.hauteur, lineHeight: `${l.px.hauteur}px`, fontFamily: `"${FAMILLE_CSS}", sans-serif`, fontWeight: 800, fontSize: e.taillePx ?? 40, letterSpacing: `${APPROCHE_REFERENCE}em`, color: e.couleurTexte, whiteSpace: "pre", opacity: o, ...STYLE_ECRITURE_EXACTE }}>
         {l.texte}
       </span>
     ));

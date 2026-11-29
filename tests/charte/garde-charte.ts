@@ -30,8 +30,19 @@ const FICHIER_POLICE = /["'`][^"'`\n]*\.(ttf|woff2?|otf)["'`]/g;
 const COULEUR_NOMMEE = /["'`](white|black|red|blue|green|yellow|pink|purple|gray|grey|cyan|magenta)["'`]/i;
 
 /** Défauts d'un fichier : couleurs hors charte et polices autres que Manrope. */
-/** Fondu de lisibilité d'un bandeau de sous-titres (transparent → plein, même couleur) : pas un dégradé de marque. */
-const EXCEPTIONS_DEGRADE = ["src/briques/sous-titres/scene.ts"];
+/**
+ * Fichiers dont les dégradés sont des fondus ou des matières, pas des dégradés de marque :
+ * - sous-titres : fondu de lisibilité d'un bandeau (transparent → plein, même couleur) ;
+ * - motion/habillage-commun : lueur, fumée, lumière et reflet, construits avec `avecOpacite` sur les jetons.
+ * Cette exemption ne dispense QUE du contrôle « dégradé » : les couleurs littérales de ces fichiers restent vérifiées.
+ */
+const EXCEPTIONS_DEGRADE = [
+  "src/briques/sous-titres/scene.ts",
+  "src/briques/motion/habillage-commun/fonds.tsx",
+  "src/briques/motion/habillage-commun/fumee.tsx",
+  "src/briques/motion/habillage-commun/lumiere.tsx",
+  "src/briques/motion/habillage-commun/transitions.ts",
+];
 
 export function defauts(src: string, chemin = ""): string[] {
   const code = sansCommentaires(src);
