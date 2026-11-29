@@ -16,16 +16,20 @@ beforeEach(() => reinitialiserDepots());
 const allumer = () => ecrireParametre(svc.REGLAGE_MEMOIRE_CENTRALE, true);
 const TEXTE = "Chaque lundi matin votre équipe recopie les mêmes factures dans trois tableaux différents sans jamais se tromper";
 
-describe("réglage coupé par défaut", () => {
-  it("coupé : rien n'est préparé ni enregistré", async () => {
+describe("réglage allumé par défaut", () => {
+  it("absent : allumé", async () => {
+    expect(await svc.memoireCentraleAllumee()).toBe(true);
+  });
+  it("`false` écrit : rien n'est préparé ni enregistré", async () => {
+    await ecrireParametre(svc.REGLAGE_MEMOIRE_CENTRALE, false);
     expect(await svc.memoireCentraleAllumee()).toBe(false);
     expect(await svc.preparerMemoireCentrale({ formatId: "tableau-anime" })).toBeNull();
     await svc.enregistrerScriptCentral({ texte: TEXTE, formatId: "tableau-anime" });
     expect(await mem.scriptsCentraux()).toEqual([]);
   });
-  it("seul `true` exact allume", async () => {
+  it("seule une valeur `false` écrite éteint ; `oui` n'éteint pas", async () => {
     await ecrireParametre(svc.REGLAGE_MEMOIRE_CENTRALE, "oui");
-    expect(await svc.memoireCentraleAllumee()).toBe(false);
+    expect(await svc.memoireCentraleAllumee()).toBe(true);
   });
 });
 

@@ -60,16 +60,16 @@ describe("liste blanche et état par défaut", () => {
     expect([...CLES_INTERRUPTEURS_ECRITURE].sort()).toEqual(["adaptations_reseaux.actif", "ecriture.memoireCasConcret", "ecriture.memoireCentrale", "ecriture.memoireTableau"]);
     expect(CLE_ADAPTATIONS_RESEAUX).toBe("adaptations_reseaux.actif");
   });
-  it("base vide : les 4 sont éteints, et les services lisent éteint", async () => {
+  it("base vide : l'affichage des 4 interrupteurs reste éteint ; les trois mémoires sont allumées", async () => {
     expect(await lireInterrupteursEcriture()).toEqual({
       "ecriture.memoireCentrale": false,
       "ecriture.memoireTableau": false,
       "ecriture.memoireCasConcret": false,
       "adaptations_reseaux.actif": false,
     });
-    expect(await memoireCentraleAllumee()).toBe(false);
-    expect(await memoireTableauAllumee()).toBe(false);
-    expect(await memoireCasConcretAllumee()).toBe(false);
+    expect(await memoireCentraleAllumee()).toBe(true);
+    expect(await memoireTableauAllumee()).toBe(true);
+    expect(await memoireCasConcretAllumee()).toBe(true);
   });
   it("seul `true` exact s'affiche allumé", async () => {
     await ecrireParametre("ecriture.memoireCentrale", "true");
@@ -102,12 +102,15 @@ describe("l'action serveur : round-trip avec les services", () => {
     expect(await lignesReglages()).toBe(avant + 2);
   });
   it("tableaux : round-trip, sans toucher aux autres", async () => {
+    await ecrireParametre("ecriture.memoireCentrale", false);
+    await ecrireParametre("ecriture.memoireCasConcret", false);
     await definirInterrupteurEcritureAction("ecriture.memoireTableau", true);
     expect(await memoireTableauAllumee()).toBe(true);
     expect(await memoireCentraleAllumee()).toBe(false);
     expect(await memoireCasConcretAllumee()).toBe(false);
   });
   it("cas concrets : round-trip", async () => {
+    await ecrireParametre("ecriture.memoireCentrale", false);
     await definirInterrupteurEcritureAction("ecriture.memoireCasConcret", true);
     expect(await memoireCasConcretAllumee()).toBe(true);
     expect(await memoireCentraleAllumee()).toBe(false);

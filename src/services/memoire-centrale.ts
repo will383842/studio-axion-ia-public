@@ -1,6 +1,6 @@
 /**
- * MÉMOIRE COMMUNE BRANCHÉE SUR L'ÉCRITURE CENTRALE (lot C3), côté studio. Réglage `ecriture.memoireCentrale`, COUPÉ par défaut
- * (seul `true` exact l'allume ; Will le règle lui-même, aucun code ne l'allume). Coupé : rien n'est lu, rien n'est enregistré,
+ * MÉMOIRE COMMUNE BRANCHÉE SUR L'ÉCRITURE CENTRALE (lot C3), côté studio. Réglage `ecriture.memoireCentrale`, ALLUMÉ par défaut
+ * (seule une valeur `false` ÉCRITE l'éteint ; Will peut l'éteindre lui-même). Éteint : rien n'est lu, rien n'est enregistré,
  * la chaîne courte écrit exactement comme avant. Ne dépense rien, n'appelle aucun fournisseur. TOUT échec (base indisponible,
  * source illisible) est silencieux pour l'écriture : on rend « pas de mémoire » et l'écriture continue.
  * L'avocat n'entre jamais ; un script de Will (origine « will ») non plus. Chaîne courte seulement.
@@ -16,10 +16,10 @@ import { memoireEcriture, noterPost, noterScriptCentral, postsMemorises, scripts
 
 export const REGLAGE_MEMOIRE_CENTRALE = "ecriture.memoireCentrale";
 
-/** Allumé seulement si le réglage vaut exactement `true` ; toute autre valeur, ou une lecture qui échoue : éteint. */
+/** Allumé par défaut ; seule une valeur `false` ÉCRITE l'éteint. Une lecture qui échoue : éteint (défaut sûr). */
 export async function memoireCentraleAllumee(): Promise<boolean> {
   try {
-    return (await lireParametre<unknown>(REGLAGE_MEMOIRE_CENTRALE, false)) === true;
+    return (await lireParametre<unknown>(REGLAGE_MEMOIRE_CENTRALE, true)) !== false;
   } catch {
     return false;
   }
