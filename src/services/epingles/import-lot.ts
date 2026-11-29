@@ -12,7 +12,7 @@ import { EXTENSION_DE_MIME, lireEnteteImage, raisonsImageEpingle, type EnteteIma
 import { planifierEpingles, type CreneauOccupe, type Placement } from "@/domaine/epingles/planification";
 import type { CreneauEditorial } from "@/domaine/plan-editorial/types";
 import type { Publication } from "@/domaine/types";
-import type { Visuel } from "@/domaine/visuels/visuel";
+import type { Visuel, EpingleVisuel } from "@/domaine/visuels/visuel";
 import { transitionPermise } from "@/domaine/visuels/statuts";
 import type { CanalPublication } from "@/fournisseurs/types";
 import type { VerifierLien } from "@/services/epingles/verifier-lien";
@@ -53,6 +53,19 @@ export interface ImageDeposee {
   sha256: string;
 }
 
+/** Vidéo d'une épingle de lot : la forme rangée sur le visuel (`EpingleVisuel.video`). */
+export type VideoEpingleRangee = NonNullable<EpingleVisuel["video"]>;
+
+/**
+ * Média vidéo d'UNE ligne du lot, fourni PAR L'APPEL (le format du fichier n'a pas de champ `video`). La vignette est
+ * désignée par sa CLÉ DE STOCKAGE (`vignetteCle`), jamais par son nom : deux rendus peuvent avoir le même nom de fichier.
+ */
+export interface MediaLigneVideo {
+  video: VideoEpingleRangee;
+  /** Clé de stockage de la vignette déposée (`EpingleVisuel.image.cle`). */
+  vignetteCle: string;
+}
+
 export interface DepsLot {
   maintenant(): string;
   domaineSite(): Promise<string>;
@@ -60,6 +73,11 @@ export interface DepsLot {
   canaux(): Promise<CanalPublication[]>;
   heuresCadence(): Promise<{ heures: string[]; ecartMinMinutes: number }>;
   image(nom: string): Promise<ImageDeposee | null>;
+  /**
+   * Image déposée retrouvée par sa CLÉ DE STOCKAGE (vignette d'une épingle vidéo, V1h) ; absente : les lignes vidéo sont
+   * refusées, les lignes image ne changent pas. Le nom d'un fichier n'est pas unique : la clé l'est.
+   */
+  imageParCle?(cle: string): Promise<ImageDeposee | null>;
   /** Absent : pas de contrôle du lien (anciens tests). La vraie application le fournit toujours. */
   verifierLien?: VerifierLien;
   /** Écriture groupée : tout ou rien. */
@@ -84,6 +102,12 @@ export interface SaisieLot {
   heures?: string[];
   joursExclus?: string[];
   alternerTableaux?: boolean;
+  /**
+   * Vidéos des lignes, par NUMÉRO de ligne (1 = la première). Une ligne vidéo (V1f) porte sa vidéo ici : clé et
+   * anti-doublon se calculent sur `video.sha256`, la vignette `vignetteCle` est rangée avec `epingle.image`.
+   * Absent (ou ligne sans entrée) : comportement image inchangé.
+   */
+  videos?: Record<number, MediaLigneVideo>;
 }
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -136,7 +160,14 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
   const creneaux = await deps.depots.creneaux.lister((c) => !(c.statut === "archive"));
   const vusCles = new Set<string>();
   const vusUniques = new Set<string>();
-  const vusImages = new Map<string, string>(visuels.filter((v) => v.epingle?.image?.sha256).map((v) => [v.epingle!.image.sha256, v.epingle!.cle]));
+  // Médias déjà vus : l'image d'une épingle image, la VIDÉO d'une épingle vidéo (V1h, jamais sa vignette).
+  const vusImages = new Map<string, string>();
+  for (const v of visuels) {
+    const ep = v.epingle;
+    if (!ep) continue;
+    if (ep.image?.sha256) vusImages.set(ep.image.sha256, vusImages.get(ep.image.sha256) ?? ep.cle);
+    if (ep.video?.sha256) vusImages.set(ep.video.sha256, vusImages.get(ep.video.sha256) ?? ep.cle);
+  }
   const vusLiens = new Set<string>();
   for (const v of visuels) {
     const c = creneaux.find((x) => x.visuelId === v.id);
@@ -162,20 +193,35 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
     else ligne.tableauId = ids[0];
     const raisonLien = liens.get(e.url);
     if (raisonLien) ligne.raisons.push(raisonLien);
-    const img = await deps.image(e.image);
+    const media = s.videos?.[l.numero];
+    // Ligne vidéo : la vignette se lit par sa CLÉ DE STOCKAGE, jamais par son nom (non unique).
+    const img = media
+      ? deps.imageParCle
+        ? await deps.imageParCle(media.vignetteCle)
+        : null
+      : await deps.image(e.image);
     if (!img) {
-      if (!ligne.raisons.length) { ligne.statut = "attente-image"; ligne.raisons.push(`image « ${e.image} » pas encore déposée`); attendues.push(e.image); continue; }
+      if (media && !deps.imageParCle) ligne.raisons.push("vignette : lecture par clé de stockage indisponible");
+      else if (!ligne.raisons.length) {
+        ligne.statut = "attente-image";
+        ligne.raisons.push(media ? `vignette « ${media.vignetteCle} » pas encore déposée` : `image « ${e.image} » pas encore déposée`);
+        attendues.push(media ? media.vignetteCle : e.image);
+        continue;
+      }
     } else {
-      const cleUnique = cleEpingle({ lien: e.url, imageSha256: img.sha256 });
+      // K1 : la clé se calcule sur la VIDÉO quand elle existe (même règle que clesConnuesDuVisuel de V1d), sur l'image sinon.
+      const cleUnique = cleEpingle({ lien: e.url, imageSha256: media ? media.video.sha256 : img.sha256 });
       if (existants.has(cleUnique)) { ligne.cle = cleUnique; ligne.statut = "deja-la"; ligne.raisons = ["déjà importée"]; continue; }
       if (vusUniques.has(cleUnique)) ligne.raisons.push("même clé qu'une ligne précédente du fichier");
       else vusUniques.add(cleUnique);
       ligne.cle = cleUnique;
       const entete = lireEnteteImage(img.debut);
-      ligne.raisons.push(...raisonsImageEpingle(entete, img.taille));
-      const autre = vusImages.get(img.sha256);
+      ligne.raisons.push(...raisonsImageEpingle(entete, img.taille, media ? "9:16" : "2:3"));
+      // Ligne vidéo : le média est la VIDÉO ; deux vidéos différentes avec la même vignette restent acceptées.
+      const empreinteMedia = media ? media.video.sha256 : img.sha256;
+      const autre = vusImages.get(empreinteMedia);
       if (autre && autre !== ligne.cle) ligne.raisons.push("même image que celle d'une épingle déjà importée ou d'une ligne précédente");
-      vusImages.set(img.sha256, vusImages.get(img.sha256) ?? ligne.cle);
+      vusImages.set(empreinteMedia, vusImages.get(empreinteMedia) ?? ligne.cle);
     }
     const cleLien = ligne.tableauId ? `${normaliserLienEpingle(e.url)}|${ligne.tableauId}` : "";
     if (cleLien && vusLiens.has(cleLien)) ligne.raisons.push("même lien et même tableau déjà programmés");
@@ -313,12 +359,25 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
         continue;
       }
       const e = lu.lignes[l.numero - 1].epingle!;
-      const img = (await deps.image(e.image))!;
+      const media = s.videos?.[l.numero];
+      let img: ImageDeposee | null;
+      if (media) {
+        // Ligne vidéo : la vignette se relit par sa CLÉ DE STOCKAGE, comme à l'analyse.
+        img = deps.imageParCle ? await deps.imageParCle(media.vignetteCle) : null;
+        if (!img) {
+          // Vignette disparue entre l'analyse et l'écriture : la ligne reste « en attente », jamais perdue en silence.
+          l.statut = "attente-image";
+          l.raisons = [`vignette « ${media.vignetteCle} » introuvable au moment de l'écriture`];
+          continue;
+        }
+      } else {
+        img = (await deps.image(e.image))!;
+      }
       const entete = lireEnteteImage(img.debut) as EnteteImage;
       const visuel: Visuel = {
         id: visuelId, famille: "epingle", titre: e.titre, entree: { type: "session" }, statut: "a_valider", modeTexte: "import", reseaux: ["pinterest"],
         versionSpec: 1, coutCentimes: 0, creeLe: maintenant, modifieLe: maintenant,
-        epingle: { titre: e.titre, lien: e.url, texteAlternatif: e.texteAlternatif, contenuIA: e.contenuIA, cle: l.cle, image: { cle: img.cle, largeur: entete.largeur, hauteur: entete.hauteur, mime: entete.mime, sha256: img.sha256, taille: img.taille } },
+        epingle: { titre: e.titre, lien: e.url, texteAlternatif: e.texteAlternatif, contenuIA: e.contenuIA, cle: l.cle, image: { cle: img.cle, largeur: entete.largeur, hauteur: entete.hauteur, mime: entete.mime, sha256: img.sha256, taille: img.taille }, ...(media ? { video: media.video } : {}) },
       };
       const creneau: CreneauEditorial = {
         id: creneauId, jourVise: l.placement.jour, heuresParReseau: { pinterest: l.placement.instant }, compteCible: l.tableauId, visuelId,

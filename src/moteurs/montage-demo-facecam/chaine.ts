@@ -30,6 +30,7 @@ import { lireEntreesDemo, type EntreesDemo } from "./entrees";
 import { decalageParLesMots, DUREE_CARTE_FIN_MS, FPS_DEMO, miseEnPageDemo, RATIO_MAITRE_DEMO, recadrage, type RatioDemo } from "./mise-en-page";
 import { pistesEcran, planPourCalque, type PistesEcran } from "./pistes";
 import { ID_COMPOSITION_DEMO_FACECAM, type GroupeSousTitre, type ProprietesDemoFacecam } from "./proprietes";
+import { EnCoursChaineV4 } from "@/moteurs/montage-facecam-animee/chaine-v4";
 
 export const ESSAIS_MAX_DEMO = 3;
 
@@ -46,8 +47,9 @@ export interface DependancesDemo {
   urlDepot: (cle: string, mime: string) => Promise<string>;
   maintenant?: () => number;
   /**
-   * P-05a : prise retouchée (faite ailleurs). Rend la clé de la prise retouchée, ou `null` quand la retouche n'a pas
+   * P-05a/b : prise retouchée (faite ailleurs). Rend la clé de la prise retouchée, ou `null` quand la retouche n'a pas
    * abouti : la chaîne rend alors la prise BRUTE (une erreur est traitée comme `null`, jamais un échec).
+   * Un travail encore en cours (`EnCoursChaineV4`) n'est PAS un échec : il est relancé, la chaîne attend.
    * Absent (par défaut) : aucune retouche, rendu inchangé.
    */
   ameliorer?(d: { priseCle: string; appelId: string }): Promise<{ priseCle: string } | null>;
@@ -374,7 +376,8 @@ export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeF
       let retouchee: { priseCle: string } | null = null;
       try {
         retouchee = await deps.ameliorer({ priseCle: entrees.facecam.cle, appelId: `demo-ameliorer-${ctx.versionId}` });
-      } catch {
+      } catch (e) {
+        if (e instanceof EnCoursChaineV4) throw e; // retouche en cours : la chaîne attend, ce n'est PAS un échec.
         retouchee = null; // retouche ratée : la prise BRUTE est rendue, la chaîne n'échoue jamais pour cela.
       }
       return { ...etat, amelioration: retouchee };
