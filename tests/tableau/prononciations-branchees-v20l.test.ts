@@ -408,4 +408,34 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
     expect(reutilisee.voix).toBe("reutilisee");
     expect(reutilisee.coutVoixCentimes).toBe(0);
   });
+
+  it("le brouillon lit la portée de la distribution réécrite quand la vidéo n'a pas encore de personnage", async () => {
+    // Une prononciation RÉSERVÉE au personnage « moi » : elle n'allonge le texte payé que si la portée lue est celle
+    // que la fabrication utilisera. La vidéo n'a pas encore de `personnageId` dans sa distribution : comme
+    // `fabriquerVideoTableau`, le brouillon doit la réécrire (`distributionDuTableau`) AVANT de lire la portée.
+    const moi = (await depots().personnages.lister((p) => p.nature === "moi"))[0]!;
+    const portee = { mot: "réponses", prononciation: "ré-pon-seu, des réponses claires, nettes et précises", portee: { personnageId: moi.id } };
+
+    // Voix payée SANS prononciations (drapeau éteint à l'époque) : la fabrication la relira, « relue » et payante.
+    const { videoId } = await payerLaVoixPuisRouvrir([portee], false);
+    // Distribution d'avant la réécriture de fabrication : aucun personnage (le prix ne verrait pas la portée).
+    await depots().videos.modifier(videoId, { distribution: [{ role: "voix", source: "double" }] });
+    await commun.ecrireParametre(PARAM_PRONONCIATIONS_TABLEAU, true);
+
+    // Le devis RÉEL de la fabrication pour cette même vidéo : distribution réécrite, donc portée appliquée.
+    const ficheLue = lireBrouillonTableau((await depots().videos.obtenir(videoId))!)!.versions.at(-1)!.fiche as FicheTableau;
+    const devis = await fabriquerVideoTableau(videoId, undefined, depsFabrication, repereFiche(ficheLue));
+    if (devis.statut !== "accord-requis") throw new Error(`accord attendu : ${JSON.stringify(devis)}`);
+    expect(devis.centimes).toBeGreaterThan(0);
+
+    // Le brouillon annonce exactement cet état et ce montant (mêmes prononciations actives, même distribution réécrite).
+    const brouillon = (await ecranCreationTableau(videoId, { aujourdhui: AUJOURDHUI_EXEMPLES })).brouillon!;
+    expect(brouillon.voix).toBe("relue");
+    expect(brouillon.coutVoixCentimes).toBe(devis.centimes);
+
+    // Témoin : sans la portée (distribution d'avant réécriture), le prix serait plus BAS. Si le brouillon lisait
+    // `video.distribution` sans la réécrire, il annoncerait ce prix-là (et « réutilisée » à 0 €).
+    const sansPortee = estimerFabrication(ficheLue, TARIF_VOIX_CENTIMES_PAR_CARACTERE, [], { lecturesVoixMax: await lecturesVoixMaxDuReglage() }).centimes;
+    expect(devis.centimes).toBeGreaterThan(sansPortee);
+  });
 });
