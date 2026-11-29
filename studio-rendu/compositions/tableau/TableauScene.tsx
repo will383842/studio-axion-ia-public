@@ -13,7 +13,7 @@ import { useMemo, type ReactElement } from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { COULEURS_VIDEO } from "../../../src/briques/habillage/charte-video";
 import { Stylo } from "../commune/stylo/Stylo";
-import { chargerPoliceMontserrat, chargerPoliceTitre } from "../commune/polices";
+import { chargerPoliceMarque } from "../commune/police-marque";
 import { ObjetsTableau } from "./ObjetsTableau";
 import { PageEcrite } from "./PageEcrite";
 import { adoucir } from "../../../src/briques/stylo/courbes";
@@ -25,8 +25,7 @@ import { PageReference3 } from "./reference/PageReference3";
 import { PageTableau } from "./trois-styles/PageTableau";
 
 export function TableauScene(p: ProprietesTableauScene) {
-  chargerPoliceTitre();
-  chargerPoliceMontserrat();
+  chargerPoliceMarque();
   // Style « blocs/2 » (vidéo modèle « Formation ») : écrans à fonds pleins, titres en blocs ; sinon la page écrite.
   if (p.v2) return <TableauV2 p={p} />;
   // Style « reference/1 » (reel de référence « tableau blanc ») : la page blanche que le crayon écrit, bloc après bloc.

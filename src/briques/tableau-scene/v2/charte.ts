@@ -4,7 +4,7 @@
  * « @/ » : lu tel quel par `studio-rendu`. Le style d'avant (`charte-video/1`) n'est pas touché.
  *
  *  - Trois fonds qui alternent : encre, ivoire, orange (le sable ne sert qu'aux formes et aux libellés sur l'encre).
- *  - Titres en Montserrat ExtraBold, très gros, ajustés à la largeur ; texte en Inter Bold.
+ *  - Titres en Manrope ExtraBold, très gros, ajustés à la largeur ; texte en Manrope Bold.
  *  - Mots forts dans des blocs : blocs terracotta sur l'ivoire (texte blanc), #D97757 sur l'encre (texte encre), encre sur l'orange (texte ivoire).
  *  - Sur l'orange (fond d'écran ou bloc), le texte est IVOIRE FRANC (`ivoireFranc`, blanc, plus clair que l'ivoire du fond :
  *    5,81:1) ; le texte est le blanc franc, jamais l'encre (3,17), jamais un ton clair proche de l'orange (relecture du 12/10/2026 : l'ivoire du fond, 4,2:1, se
@@ -17,7 +17,7 @@
  * Tailles en px pour une image de référence de 1080 de large (`k` = petit côté ÷ 1080).
  */
 
-import { PALETTE } from "../../charte/axion-2026";
+import { FAMILLE_CSS, PALETTE } from "../../charte/axion-2026";
 
 export const STYLE_BLOCS_2 = "blocs/2";
 
@@ -105,10 +105,10 @@ export function contraste(a: string, b: string): number {
 /** Contraste exigé pour un texte gras de `taillePx` sur une image d'échelle `k`. */
 export const contrasteExige = (taillePx: number, k: number) => (taillePx >= TAILLE_GRANDE_REF * k - 1e-6 ? CONTRASTE_GRAND_MIN : CONTRASTE_TEXTE_MIN);
 
-/** Polices dessinées (mêmes familles que `charte-video/1`, chargées par `commune/polices.ts`). */
+/** Polices dessinées (Manrope, porteuse de la charte et chargée par `commune/police-marque.ts`). */
 export const POLICES_V2 = Object.freeze({
-  titre: Object.freeze({ famille: "Axion Montserrat ExtraBold", graisse: 800 }),
-  texte: Object.freeze({ famille: "Axion Inter Bold", graisse: 700 }),
+  titre: Object.freeze({ famille: FAMILLE_CSS, graisse: 800 }),
+  texte: Object.freeze({ famille: FAMILLE_CSS, graisse: 700 }),
 });
 
 /** Signature : petite et fixe en haut à droite, en grand sur l'écran de fin. Jamais dite. */

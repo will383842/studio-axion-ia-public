@@ -9,7 +9,7 @@ const STRICTES = ["src/moteurs", "src/briques/charte", "src/briques/motion", "sr
  * Polices qui restent (cliquet) parce que les mises en page sont MESURÉES sur leurs fichiers : les passer à Manrope
  * demande de régénérer les tables de chasse (écrans du cas concret, tableau, encadré). Les couleurs, elles, sont strictes.
  */
-const POLICES_RESTANTES: Record<string, number> = { "src/briques/habillage/charte-duo.ts": 4, "src/briques/habillage/charte-video.ts": 4 };
+const POLICES_RESTANTES: Record<string, number> = { "src/briques/habillage/charte-duo.ts": 4 };
 
 /** Compositions de la vidéo (hors carrousels `visuels/`, autre chaîne) : cliquet, la liste ne peut que rétrécir. */
 const COMPOSITIONS = "studio-rendu/compositions";

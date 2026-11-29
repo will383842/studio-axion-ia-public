@@ -20,7 +20,8 @@ import { cheminTrace } from "../../../../src/briques/tableau-scene/reference/ani
 import { apparition3, avancement3, battement3, blocOrange3, etatVisuel3, opaciteLigne3, pastillePeps3, planPage3, poseCrayon3, poussee3, traceIcone3, transitionPage3, type Plan3 } from "../../../../src/briques/tableau-scene/reference/animation-3";
 import { APPROCHE_VISUEL_3, GRILLE_VISUEL_3, TRAIT_HACHURE_3, TRAIT_VISUEL_3, boiteTexteVisuel3, cheminPoints3, dessinVisuel3, etapesVisuel3, etatOrange3, estIdVisuel3, portionsChemins3, souffle3, type DessinVisuel3 } from "../../../../src/briques/tableau-scene/reference/visuels-3";
 import { APPROCHE_REFERENCE, COULEURS_REFERENCE_3, CRAYON_REFERENCE, CRAYON_REFERENCE_3, FIN_REFERENCE, RYTHME_REFERENCE_3, SIGNES_CODES_3, TAILLES_GABARIT_3, courbeReference3, remplissageChapitre3 } from "../../../../src/briques/tableau-scene/reference/charte";
-import { FAMILLE_INTER_MEDIUM, FAMILLE_INTER_SEMIBOLD, FAMILLE_MONTSERRAT, FAMILLE_TITRE, chargerPoliceInterMedium, chargerPoliceInterSemiBold } from "../../commune/polices";
+import { FAMILLE_CSS } from "../../../../src/briques/charte/axion-2026";
+import { chargerPoliceMarque } from "../../commune/police-marque";
 import type { ElementPlace, PagePlacee, ProprietesTableauScene } from "../types";
 
 const C = COULEURS_REFERENCE_3;
@@ -28,15 +29,15 @@ const R = RYTHME_REFERENCE_3;
 const borne = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 type Famille = "titre" | "detail" | "bouton";
 const FAMILLES: Record<Famille, { famille: string; poids: number; approche: number }> = {
-  titre: { famille: FAMILLE_MONTSERRAT, poids: 800, approche: APPROCHE_REFERENCE },
-  detail: { famille: FAMILLE_INTER_MEDIUM, poids: 500, approche: 0 },
-  bouton: { famille: FAMILLE_TITRE, poids: 700, approche: 0 },
+  titre: { famille: FAMILLE_CSS, poids: 800, approche: APPROCHE_REFERENCE },
+  detail: { famille: FAMILLE_CSS, poids: 500, approche: 0 },
+  bouton: { famille: FAMILLE_CSS, poids: 700, approche: 0 },
 };
 const police = (taille: number, couleur: string, f: Famille = "titre"): CSSProperties => ({ fontFamily: `"${FAMILLES[f].famille}", sans-serif`, fontWeight: FAMILLES[f].poids, fontSize: taille, letterSpacing: `${FAMILLES[f].approche}em`, color: couleur, whiteSpace: "pre", ...STYLE_ECRITURE_EXACTE });
 const familleDe = (e: ElementPlace): Famille => (e.gabarit?.sorte === "bouton" ? "bouton" : e.niveau === "titre" ? "titre" : "detail");
 
 export function PageReference3({ p }: { p: ProprietesTableauScene }) {
-  chargerPoliceInterMedium();
+  chargerPoliceMarque();
   const image = useCurrentFrame();
   const r = p.styleReference!;
   const plan = useMemo(() => planPage3(p.page, r, { largeur: p.largeur, hauteur: p.hauteur }), [p.page, r, p.largeur, p.hauteur]);
@@ -325,7 +326,7 @@ function Icone({ e, plan, t }: { e: ElementPlace; plan: Plan3; t: number }) {
 
 /**
  * Bloc orange plein (peps) : il apparaît en rebond, son compteur défile (« 0 → 3 »), il se pousse (×1,06) quand la voix
- * dit son chiffre. Texte ivoire en Montserrat ExtraBold (4,56 pour 1 sur l'orange, mesuré).
+ * dit son chiffre. Texte ivoire en Manrope ExtraBold (4,56 pour 1 sur l'orange, mesuré).
  */
 function BlocOrange({ e, plan, t }: { e: ElementPlace; plan: Plan3; t: number }) {
   const g = e.gabarit;
@@ -354,7 +355,7 @@ function BlocOrange({ e, plan, t }: { e: ElementPlace; plan: Plan3; t: number })
  * trait se dévoile exactement là où passe la pointe du crayon (mêmes points, mêmes sauts).
  */
 function Visuel({ e, plan, t }: { e: ElementPlace; plan: Plan3; t: number }) {
-  chargerPoliceInterSemiBold();
+  chargerPoliceMarque();
   const g = e.gabarit;
   const d = useMemo(() => (g?.sorte === "visuel" && estIdVisuel3(g.id) ? dessinVisuel3(g.id, g.options) : null), [g]);
   const etapes = useMemo(() => (d ? etapesVisuel3(d) : []), [d]);
@@ -416,7 +417,7 @@ function Visuel({ e, plan, t }: { e: ElementPlace; plan: Plan3; t: number }) {
   );
 }
 
-/** Les textes du visuel, dévoilés de gauche à droite (Montserrat ExtraBold ou Inter SemiBold), comme la maquette. */
+/** Les textes du visuel, dévoilés de gauche à droite (Manrope ExtraBold ou SemiBold), comme la maquette. */
 function Textes3({ d, etat, prefixe }: { d: DessinVisuel3; etat: Record<string, number>; prefixe: string }) {
   return (
     <>
@@ -433,7 +434,7 @@ function Textes3({ d, etat, prefixe }: { d: DessinVisuel3; etat: Record<string, 
                 <rect x={b.x - 4} y={0} width={((b.l + 8) * u).toFixed(2)} height={GRILLE_VISUEL_3} />
               </clipPath>
             ) : null}
-            <text x={x.x} y={x.y} fontFamily={`"${titre ? FAMILLE_MONTSERRAT : FAMILLE_INTER_SEMIBOLD}", sans-serif`} fontWeight={titre ? 800 : 600} fontSize={x.taille} letterSpacing={titre ? `${APPROCHE_VISUEL_3}em` : "0"} fill={x.couleur === "mention" ? C.mention : C.encre} textAnchor={x.ancre} clipPath={u < 1 ? `url(#${id})` : undefined}>
+            <text x={x.x} y={x.y} fontFamily={`"${FAMILLE_CSS}", sans-serif`} fontWeight={titre ? 800 : 600} fontSize={x.taille} letterSpacing={titre ? `${APPROCHE_VISUEL_3}em` : "0"} fill={x.couleur === "mention" ? C.mention : C.encre} textAnchor={x.ancre} clipPath={u < 1 ? `url(#${id})` : undefined}>
               {x.t}
             </text>
           </g>
@@ -465,7 +466,7 @@ function Orange({ d, etat, parties, etapes }: { d: DessinVisuel3; etat: ReturnTy
         <g>
           {etat.hauteur > 0 ? <rect x={O.x} y={etat.y} width={O.l} height={etat.hauteur} rx={4} fill={C.accent} /> : null}
           {O.etiquette && etat.etiquette > 0 ? (
-            <text x={O.etiquette.x} y={O.etiquette.y} fontFamily={`"${FAMILLE_MONTSERRAT}", sans-serif`} fontWeight={800} fontSize={44} letterSpacing={`${APPROCHE_VISUEL_3}em`} fill={C.encre} textAnchor="middle" opacity={etat.etiquette}>
+            <text x={O.etiquette.x} y={O.etiquette.y} fontFamily={`"${FAMILLE_CSS}", sans-serif`} fontWeight={800} fontSize={44} letterSpacing={`${APPROCHE_VISUEL_3}em`} fill={C.encre} textAnchor="middle" opacity={etat.etiquette}>
               {O.etiquette.t}
             </text>
           ) : null}
@@ -509,7 +510,7 @@ function Orange({ d, etat, parties, etapes }: { d: DessinVisuel3; etat: ReturnTy
       return (
         <g opacity={etat.opacite} transform={`translate(${O.x} ${O.y}) scale(${etat.echelle.toFixed(4)}) translate(${-O.x} ${-O.y})`}>
           <circle cx={O.x} cy={O.y} r={O.r} fill={C.accent} />
-          <text x={O.x} y={O.y + 13} fontFamily={`"${FAMILLE_MONTSERRAT}", sans-serif`} fontWeight={800} fontSize={38} fill={C.fond} textAnchor="middle">
+          <text x={O.x} y={O.y + 13} fontFamily={`"${FAMILLE_CSS}", sans-serif`} fontWeight={800} fontSize={38} fill={C.fond} textAnchor="middle">
             {O.t}
           </text>
         </g>
@@ -530,12 +531,12 @@ function Orange({ d, etat, parties, etapes }: { d: DessinVisuel3; etat: ReturnTy
 
 /**
  * Barre des CHAPITRES NOMMÉS (choix de Will du 15/10, variante « 1. Chapitres nommés ») : une barre arrondie par
- * chapitre, son nom dessous (Inter SemiBold, légèrement espacé). Fait : barre pleine à l'encre, nom brun foncé.
+ * chapitre, son nom dessous (Manrope SemiBold, légèrement espacé). Fait : barre pleine à l'encre, nom brun foncé.
  * En cours : rail ivoire foncé qui se remplit en orange de gauche à droite pendant que la voix parle (temps écoulé dans
  * le chapitre ÷ sa durée, courbe douce), nom à l'encre. À venir : rail brun clair, nom brun (contrastes mesurés).
  */
 function Barre({ p, t }: { p: ProprietesTableauScene; t: number }) {
-  chargerPoliceInterSemiBold();
+  chargerPoliceMarque();
   const r = p.styleReference!;
   const b = r.barre;
   const n = r.nomsChapitres;
@@ -556,7 +557,7 @@ function Barre({ p, t }: { p: ProprietesTableauScene; t: number }) {
               {u > 0 ? <div style={{ width: `${(u * 100).toFixed(3)}%`, height: "100%", borderRadius: b.hauteur / 2, backgroundColor: etat === "fait" ? C.encre : C.accent }} /> : null}
             </div>
             {n && q.nom ? (
-              <span style={{ position: "absolute", left: x, top: n.y, width: w, height: n.hauteur, lineHeight: `${n.hauteur}px`, overflow: "hidden", fontFamily: `"${FAMILLE_INTER_SEMIBOLD}", sans-serif`, fontWeight: 600, fontSize: n.taille, letterSpacing: `${TAILLES_GABARIT_3.approcheNomChapitre}em`, color: etat === "fait" ? C.mention : etat === "encours" ? C.encre : C.chapitreAVenir, whiteSpace: "pre", ...STYLE_ECRITURE_EXACTE }}>
+              <span style={{ position: "absolute", left: x, top: n.y, width: w, height: n.hauteur, lineHeight: `${n.hauteur}px`, overflow: "hidden", fontFamily: `"${FAMILLE_CSS}", sans-serif`, fontWeight: 600, fontSize: n.taille, letterSpacing: `${TAILLES_GABARIT_3.approcheNomChapitre}em`, color: etat === "fait" ? C.mention : etat === "encours" ? C.encre : C.chapitreAVenir, whiteSpace: "pre", ...STYLE_ECRITURE_EXACTE }}>
                 {q.nom}
               </span>
             ) : null}

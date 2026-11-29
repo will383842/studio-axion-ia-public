@@ -1,36 +1,38 @@
 /**
  * Mesure aux polices DESSINÉES (reprise visuelle) : la table de `src/briques/stylo/metriques-ecriture.ts` est celle des
- * fichiers de police du rendu (Montserrat ExtraBold, Inter Bold), et la mise en page mesure avec elle — plus avec
- * Poppins.
+ * fichiers de police du rendu (Manrope ExtraBold, Bold, Medium, SemiBold), et la mise en page mesure avec elle — plus
+ * avec Poppins.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { INTER_BOLD as INTER_COMPOSITION } from "../../../src/briques/composition/metriques-inter";
 import { largeurMotMotion } from "../../../src/briques/motion/mesure";
-import { CARACTERES_ECRITURE, INTER_BOLD, INTER_MEDIUM, MONTSERRAT_EXTRABOLD } from "../../../src/briques/stylo/metriques-ecriture";
+import { CARACTERES_ECRITURE, MANROPE_BOLD, MANROPE_EXTRABOLD, MANROPE_MEDIUM, MANROPE_SEMIBOLD } from "../../../src/briques/stylo/metriques-ecriture";
 import { STYLE_ECRITURE_EXACTE, largeurEcrite, motsEcrits } from "../../../src/briques/stylo/mesure-ecriture";
 import { largeurNiveau } from "../../../src/moteurs/montage-tableau/mise-en-page";
-import { CARACTERES_ECRITURE as ATTENDUS, FICHIER_INTER, FICHIER_INTER_MEDIUM, FICHIER_MONTSERRAT, tableDepuis } from "../polices/tables";
+import { CARACTERES_ECRITURE as ATTENDUS, FICHIER_INTER, FICHIER_MANROPE_BOLD, FICHIER_MANROPE_EXTRABOLD, FICHIER_MANROPE_MEDIUM, FICHIER_MANROPE_SEMIBOLD, tableDepuis } from "../polices/tables";
 
 describe("tables de chasse", () => {
-  it("égales à celles lues dans les fichiers de police du rendu", () => {
+  it("égales à celles lues dans les fichiers de police du rendu (Manrope)", () => {
     expect(CARACTERES_ECRITURE).toBe(ATTENDUS);
-    expect(MONTSERRAT_EXTRABOLD).toEqual(tableDepuis(FICHIER_MONTSERRAT));
-    expect(INTER_BOLD).toEqual(tableDepuis(FICHIER_INTER));
-    expect(INTER_MEDIUM).toEqual(tableDepuis(FICHIER_INTER_MEDIUM));
+    expect(MANROPE_EXTRABOLD).toEqual(tableDepuis(FICHIER_MANROPE_EXTRABOLD));
+    expect(MANROPE_BOLD).toEqual(tableDepuis(FICHIER_MANROPE_BOLD));
+    expect(MANROPE_MEDIUM).toEqual(tableDepuis(FICHIER_MANROPE_MEDIUM));
+    expect(MANROPE_SEMIBOLD).toEqual(tableDepuis(FICHIER_MANROPE_SEMIBOLD));
   });
 
   it("le lecteur de police retrouve la table d'Inter Bold de la brique composition (contrôle du lecteur)", () => {
-    expect(INTER_BOLD.unitesParEm).toBe(INTER_COMPOSITION.unitesParEm);
+    const inter = tableDepuis(FICHIER_INTER);
+    expect(inter.unitesParEm).toBe(INTER_COMPOSITION.unitesParEm);
     // Mêmes caractères des deux côtés, sauf le « % » de fin que la table composition n'a pas.
-    const n = Math.min(INTER_BOLD.largeurs.length, INTER_COMPOSITION.largeurs.length);
-    expect(INTER_BOLD.largeurs.slice(0, 95)).toEqual(INTER_COMPOSITION.largeurs.slice(0, 95));
+    const n = Math.min(inter.largeurs.length, INTER_COMPOSITION.largeurs.length);
+    expect(inter.largeurs.slice(0, 95)).toEqual(INTER_COMPOSITION.largeurs.slice(0, 95));
     expect(n).toBeGreaterThan(130);
   });
 });
 
 describe("mesure", () => {
-  it("titre en Montserrat ExtraBold, texte en Inter Bold, approche comprise ; plus Poppins", () => {
+  it("titre en Manrope ExtraBold, texte en Manrope Bold, approche comprise ; plus Poppins", () => {
     const titre = largeurNiveau("Idées", "titre", 100);
     expect(titre).toBeCloseTo(largeurEcrite("Idées", "titre", 100, -0.02), 9);
     expect(largeurNiveau("Idées", "corps", 100)).toBeCloseTo(largeurEcrite("Idées", "texte", 100, -0.005), 9);

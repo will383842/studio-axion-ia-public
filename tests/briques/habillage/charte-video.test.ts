@@ -15,8 +15,9 @@ import {
   VERSION_CHARTE_VIDEO,
   tailleVideoPx,
 } from "../../../src/briques/habillage/charte-video";
+import { FAMILLE_CSS } from "../../../src/briques/charte/axion-2026";
 import { rapportContraste, versRvb } from "../../../src/briques/habillage/contraste";
-import { POLICE_MOTION, VERSION_CHARTE_MOTION } from "../../../src/briques/motion/jetons";
+import { VERSION_CHARTE_MOTION } from "../../../src/briques/motion/jetons";
 
 describe("charte-video/1", () => {
   it("est versionnée et reprend les valeurs décidées par Will", () => {
@@ -86,15 +87,18 @@ describe("charte-video/1", () => {
     expect(BANDE_SOUS_TITRES_HAUTEUR).toBeLessThan(0.3);
   });
 
-  it("les polices sont celles du dépôt (Montserrat ExtraBold pour les titres)", () => {
-    expect(POLICES_VIDEO.titre.voulue).toBe("Montserrat ExtraBold");
+  it("les polices sont celles de la marque (Manrope ExtraBold pour les titres, Bold pour le texte)", () => {
+    expect(POLICES_VIDEO.titre.voulue).toBe("Manrope ExtraBold");
     expect(POLICES_VIDEO.titre.presente).toBe(true);
-    expect(POLICES_VIDEO.titre.famille).toBe("Axion Montserrat ExtraBold");
-    expect(POLICES_VIDEO.titre.famille).not.toBe(POLICE_MOTION);
-    expect(POLICES_VIDEO.texte.famille).toBe("Axion Inter Bold");
-    const polices = readFileSync(new URL("../../../studio-rendu/compositions/commune/polices.ts", import.meta.url), "utf8");
-    expect(polices).toContain(`"${POLICES_VIDEO.texte.famille}"`);
-    expect(polices).toContain(`"${POLICES_VIDEO.titre.famille}"`);
-    expect(polices).toContain("Montserrat-ExtraBold.ttf");
+    expect(POLICES_VIDEO.titre.famille).toBe(FAMILLE_CSS);
+    expect(POLICES_VIDEO.titre.graisse).toBe(800);
+    expect(POLICES_VIDEO.texte.voulue).toBe("Manrope Bold");
+    expect(POLICES_VIDEO.texte.presente).toBe(true);
+    expect(POLICES_VIDEO.texte.famille).toBe(FAMILLE_CSS);
+    expect(POLICES_VIDEO.texte.graisse).toBe(700);
+    const marque = readFileSync(new URL("../../../studio-rendu/compositions/commune/police-marque.ts", import.meta.url), "utf8");
+    expect(marque).toContain(`"${POLICES_VIDEO.texte.famille}"`);
+    expect(marque).toContain(`"${POLICES_VIDEO.titre.famille}"`);
+    expect(marque).toContain("Manrope-Variable.ttf");
   });
 });

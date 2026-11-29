@@ -45,12 +45,13 @@ export const CONTRASTE_TEXTE_MIN = 7;
 export const CONTRASTE_MARQUE_MIN = 3;
 
 /**
- * Polices : Montserrat ExtraBold (800, titres) et Inter Bold (texte), toutes deux SIL OFL 1.1 et rangées dans
- * `studio-rendu/compositions/commune/polices/` (chargées par `commune/polices.ts`). Droits : `police-montserrat`.
+ * Polices : Manrope, police unique de la charte Axion 2026 (fichier variable complet 200 à 800, SIL OFL 1.1, rangé dans
+ * `studio-rendu/compositions/commune/polices/` et chargé par `commune/police-marque.ts`). Titres en ExtraBold (800),
+ * texte en Bold (700). Nom écrit en clair : ce module reste PUR, sans import.
  */
 export const POLICES_VIDEO = Object.freeze({
-  titre: Object.freeze({ famille: "Axion Montserrat ExtraBold", graisse: 800, voulue: "Montserrat ExtraBold", presente: true }),
-  texte: Object.freeze({ famille: "Axion Inter Bold", graisse: 700, voulue: "Inter", presente: true }),
+  titre: Object.freeze({ famille: "Axion Manrope", graisse: 800, voulue: "Manrope ExtraBold", presente: true }),
+  texte: Object.freeze({ famille: "Axion Manrope", graisse: 700, voulue: "Manrope Bold", presente: true }),
 });
 
 /** Taille minimale du texte : 3 % de la hauteur de la vidéo (garde-fou du plan). */
