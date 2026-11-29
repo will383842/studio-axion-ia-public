@@ -35,7 +35,7 @@ function verifierFiche(entree: Entree) {
   expect(m).toContain("/api/calendrier/miniature/zr_p1_c1");
   expect(m).not.toContain("medias.exemple.test");
   expect(m).toContain("Compte : Page");
-  expect(m).toContain("Programmée chez le diffuseur");
+  expect(m).toContain("Programmée sur Zernio");
   expect(m).not.toContain('type="date"');
   expect(m).not.toContain("Déplacer");
   expect(m).not.toMatch(/Prêt à partir/);
