@@ -24,7 +24,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: (
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const commun = await import("@/services/_commun");
-const { PARAM_PRONONCIATIONS_TABLEAU, decouperScriptTableau, fabriquerVideoTableau, lireBrouillonTableau, travaillerTachesTableau, cocherDejaVuTableau } = await import("@/services/tableau-creation");
+const { PARAM_PRONONCIATIONS_TABLEAU, decouperScriptTableau, fabriquerVideoTableau, lireBrouillonTableau, rouvrirFicheTableau, travaillerTachesTableau, cocherDejaVuTableau } = await import("@/services/tableau-creation");
 const { prononciationsActives } = await import("@/domaine/prononciations");
 const { estimerFabrication } = await import("../../src/moteurs/montage-tableau/fabriquer");
 const { TARIF_VOIX_CENTIMES_PAR_CARACTERE } = await import("@/services/tableau-outils");
@@ -156,6 +156,40 @@ async function lancer(): Promise<Record<string, unknown>> {
   if (prix.statut !== "accord-requis") throw new Error(`prix attendu : ${JSON.stringify(prix)}`);
   expect(await fabriquerVideoTableau(videoId, prix.centimes, deps, relu)).toMatchObject({ statut: "lancee" });
   return (((await depots().videos.obtenir(videoId))!.entrees as Record<string, unknown>).tableau ?? {}) as Record<string, unknown>;
+}
+
+/* ---------------------------------------------- voix déjà payée : prononciations comprises ---------------------------------------------- */
+
+const BASE_REPONSES = [{ mot: "réponses", prononciation: "ré-pon-seu" }];
+const depsFabrication = { aujourdhui: AUJOURDHUI_EXEMPLES, deposerFiche: async () => undefined };
+
+/** Le repère « script relu » de la fiche actuelle de la vidéo. */
+async function reluDe(videoId: string): Promise<string> {
+  return repereFiche(lireBrouillonTableau((await depots().videos.obtenir(videoId))!)!.versions.at(-1)!.fiche as FicheTableau);
+}
+
+/**
+ * Fabrique réellement la vidéo (le lancement commun écrit la version et le travail), puis reproduit un arrêt APRÈS la
+ * voix (le journal garde la voix payée) et rouvre la fiche : l'état exact où `voixDejaPayee` décide.
+ */
+async function payerLaVoixPuisRouvrir(base: { mot: string; prononciation: string }[], prononciationsAllumees: boolean): Promise<{ videoId: string; travailId: string }> {
+  await commun.ecrireParametre(PARAM_PRONONCIATIONS_TABLEAU, prononciationsAllumees);
+  const le = new Date().toISOString();
+  for (const [i, p] of base.entries()) await depots().prononciations.enregistrer({ id: `pr-${i}-${p.mot}`, ...p, source: "manuel", creeLe: le, modifieLe: le } as never);
+  const videoId = await brouillonPret();
+  const relu = await reluDe(videoId);
+  const prix = await fabriquerVideoTableau(videoId, undefined, depsFabrication, relu);
+  if (prix.statut !== "accord-requis") throw new Error(`prix attendu : ${JSON.stringify(prix)}`);
+  const lancee = await fabriquerVideoTableau(videoId, prix.centimes, depsFabrication, relu);
+  if (lancee.statut !== "lancee") throw new Error(`lancement attendu : ${JSON.stringify(lancee)}`);
+  // L'arrêt après la voix, comme une panne de calage : le journal garde la voix payée de ce lancement.
+  const t = (await depots().travaux.obtenir(lancee.travailId))!;
+  const statuts: Record<string, Travail["etapes"][number]["statut"]> = { voix: "terminee", calage: "echec" };
+  const journal = { version: "fabrication-tableau/1", etapes: { voix: { empreinte: "voix-payee", dureeMs: 1, sortie: { coutCentimes: 34, caracteres: 900, fournisseur: "heygen" } } } };
+  await depots().travaux.enregistrer({ ...t, statut: "echec", etapes: t.etapes.map((e) => ({ ...e, statut: statuts[e.cle] ?? "en_attente" })), parametres: { ...(t.parametres ?? {}), tableau: { ...((t.parametres?.tableau as Record<string, unknown> | undefined) ?? {}), journal, atteinte: 2 } } });
+  await depots().videos.modifier(videoId, { statut: "echec" });
+  await rouvrirFicheTableau(videoId);
+  return { videoId, travailId: lancee.travailId };
 }
 
 describe("S2-16-c · création : drapeau figé au lancement, réglage éteint par défaut", () => {
@@ -295,5 +329,32 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
     // Sans la portée (contexte d'avant réécriture), le prix serait plus BAS : c'est le bug corrigé (21 vs 26).
     const sansPortee = estimerFabrication(ficheLue, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciationsActives(liste, {}), { lecturesVoixMax: lectures }).centimes;
     expect(reserveMoteur).toBeGreaterThan(sansPortee);
+  });
+
+  it("une voix payée sans prononciations n'est pas réutilisée quand les prononciations sont allumées", async () => {
+    // Première fabrication : drapeau ÉTEINT, la voix lit « réponses » tel quel (la base existe, mais le moteur l'ignore).
+    const { videoId } = await payerLaVoixPuisRouvrir(BASE_REPONSES, false);
+    // Drapeau ALLUMÉ : le moteur lira « ré-pon-seu ». La voix payée ne correspond plus à l'empreinte de la voix : relue.
+    await commun.ecrireParametre(PARAM_PRONONCIATIONS_TABLEAU, true);
+    const ficheLue = lireBrouillonTableau((await depots().videos.obtenir(videoId))!)!.versions.at(-1)!.fiche as FicheTableau;
+    const prix = await fabriquerVideoTableau(videoId, undefined, depsFabrication, repereFiche(ficheLue));
+    if (prix.statut !== "accord-requis") throw new Error(`accord attendu : ${JSON.stringify(prix)}`);
+    const attendu = estimerFabrication(ficheLue, TARIF_VOIX_CENTIMES_PAR_CARACTERE, BASE_REPONSES, { lecturesVoixMax: await lecturesVoixMaxDuReglage() }).centimes;
+    expect(prix.centimes).toBe(attendu);
+    expect(prix.centimes).toBeGreaterThan(0);
+    expect(prix.phrase).toContain("relue");
+    // Rien n'est écrit comme voix reprise : elle sera bien relue et payée.
+    const entrees = (await depots().videos.obtenir(videoId))!.entrees as { tableau: { voixPayee?: unknown } };
+    expect(entrees.tableau.voixPayee).toBeUndefined();
+  });
+
+  it("mêmes prononciations des deux côtés : la voix payée est réutilisée à 0 €", async () => {
+    // Première fabrication : drapeau ALLUMÉ, la voix lit déjà « ré-pon-seu ».
+    const { videoId, travailId } = await payerLaVoixPuisRouvrir(BASE_REPONSES, true);
+    // Toujours allumé, même base : le texte que le moteur lira est le même, aucun prix, la voix payée est transmise.
+    const r = await fabriquerVideoTableau(videoId, undefined, depsFabrication, await reluDe(videoId));
+    expect(r).toMatchObject({ statut: "lancee", videoId });
+    const entrees = (await depots().videos.obtenir(videoId))!.entrees as { tableau: { voixPayee?: { travailId: string } } };
+    expect(entrees.tableau.voixPayee?.travailId).toBe(travailId);
   });
 });

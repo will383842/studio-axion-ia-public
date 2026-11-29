@@ -34,7 +34,7 @@ import { COUT_VOIX_SANS_VOIX_CENTIMES, MOTEUR_SANS_VOIX_PRET, RAISON_SANS_VOIX_M
 import type { PastilleControle } from "@/domaine/relecture-script";
 import { contexteDesLignes, contexteDuGenerateur, correctionsDeLaRelecture, lireLignesRelues, pastillesTexteTableau, RAISON_CASE_DEJA_VU, repereFiche, repereTexte, texteDeWillAccepte, texteDesLignes } from "@/domaine/relecture-tableau";
 import { MENTION_IA_PAR_DEFAUT } from "@/domaine/derivations";
-import type { BlocScript, Distribution, Id, MentionIA, Video } from "@/domaine/types";
+import type { BlocScript, Distribution, Id, MentionIA, VersionVideo, Video } from "@/domaine/types";
 import { dureeParDefaut, reglagesParDefaut, trouverFormat } from "@/formats";
 import { nouvelId } from "@/lib/ids";
 import { TAUX_USD_EUR_PAR_DEFAUT } from "@/lib/montants";
@@ -43,7 +43,7 @@ import { ancreParlee, couperScene } from "@/moteurs/montage-tableau/rythme";
 import { consignerBilanDecoupage } from "./tableau-bilan-decoupage";
 import { coutPireDecoupageUsd, decouperEnScenes, ETAPE_DECOUPAGE, PARTIES_MAX, partiesDuDecoupage, remettreEnForme, reparerFicheGardee, type EntreeDecoupage, type OutilsDecoupage, type PreuveProposee, type ReponseAppelDecoupage, type ResultatDecoupage } from "@/moteurs/montage-tableau/decoupage";
 import type { CaseDejaVu } from "@/moteurs/montage-tableau/controles";
-import { estimerFabrication } from "@/moteurs/montage-tableau/fabriquer";
+import { estimerFabrication, texteVoixTableau } from "@/moteurs/montage-tableau/fabriquer";
 import { lecturesVoixMaxDuReglage } from "./voix-ressemblance";
 import { relireFicheTableau, type PointRelecture } from "@/moteurs/montage-tableau/relecture";
 import type { ApercuSortie } from "@/moteurs/montage-tableau/apercu-sorties";
@@ -488,9 +488,9 @@ export async function brouillonsRecentsTableau(limite = 10): Promise<BrouillonRe
  * Prix de la voix d'une fiche ; 0 pour une fiche « à corriger » trop mal formée pour être chiffrée. 14/10 :
  * `lecturesVoixMax` (contrôle de ressemblance à la voix de référence) : le prix couvre toutes les lectures possibles.
  */
-function coutVoixDe(fiche: FicheTableau, lecturesVoixMax: number): number {
+function coutVoixDe(fiche: FicheTableau, lecturesVoixMax: number, prononciations: readonly { mot: string; prononciation: string }[] = []): number {
   try {
-    return estimerFabrication(fiche, TARIF_VOIX_CENTIMES_PAR_CARACTERE, [], { lecturesVoixMax }).centimes;
+    return estimerFabrication(fiche, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciations, { lecturesVoixMax }).centimes;
   } catch {
     return 0;
   }
@@ -530,7 +530,12 @@ async function etatBrouillon(video: Video, b: BrouillonTableau, contexte: Omit<C
   // Une fiche gardée « à corriger » a toujours au moins un point à revoir (elle a été refusée par les règles).
   const problemes = points.length ? points.map(enProbleme) : aCorriger ? [{ regle: "a-corriger", message: "Fiche refusée au découpage : relisez-la, corrigez-la si besoin, puis enregistrez." }] : [];
   const tache = b.tache ? vueTache(b.tache, extra.boucle) : null;
-  const dejaPayee = derniere ? await voixDejaPayee(video.id, b, derniere) : null;
+  // Mêmes prononciations que la fabrication lira (drapeau figé au lancement, même distribution réécrite) : une voix
+  // payée sans elles n'est pas annoncée « réutilisée » quand le drapeau est allumé.
+  const prononciationsTableau = (await lireParametre<unknown>(PARAM_PRONONCIATIONS_TABLEAU, false).catch(() => false)) === true;
+  const distribution = video.distribution.some((x) => x.personnageId) ? video.distribution : await distributionDuTableau();
+  const prononciationsCourantes = prononciationsTableau ? prononciationsActives(await depots().prononciations.lister(), { voixId: distribution[0]?.voixId, personnageId: distribution[0]?.personnageId }) : [];
+  const dejaPayee = derniere ? await voixDejaPayee(video.id, b, derniere, prononciationsTableau ? prononciationsCourantes : undefined) : null;
   const raisonFabriquer = !derniere
     ? "Découpez d'abord le script en scènes."
     : tacheActive(b.tache)
@@ -550,7 +555,7 @@ async function etatBrouillon(video: Video, b: BrouillonTableau, contexte: Omit<C
     problemes,
     apercu: relecture?.apercu ?? [],
     ficheACorriger: aCorriger,
-    coutVoixCentimes: derniere && dejaPayee?.etat !== "reutilisee" ? coutVoixDe(derniere, await lecturesVoixMaxDuReglage()) : 0,
+    coutVoixCentimes: derniere && dejaPayee?.etat !== "reutilisee" ? coutVoixDe(derniere, await lecturesVoixMaxDuReglage(), prononciationsCourantes) : 0,
     voix: dejaPayee?.etat ?? "neuve",
     versions: b.versions.length,
     tache,
@@ -1212,11 +1217,26 @@ async function fabricationsDe(videoId: Id) {
 }
 
 /**
- * La voix déjà payée par une fabrication arrêtée de cette vidéo, pour cette fiche : `reutilisee` (même texte dit, mêmes
- * fins : rien n'est relu ni repayé), `relue` (le texte dit a changé : la voix est relue et payée), `null` (aucune voix
- * payée : prix normal).
+ * Prononciations que le moteur a RÉELLEMENT appliquées à la voix de cette fabrication : la liste de la commande
+ * seulement si le drapeau y était figé (le moteur l'ignore sinon), aucune sinon.
  */
-export async function voixDejaPayee(videoId: Id, b: Pick<BrouillonTableau, "versions" | "donnees">, fiche: FicheTableau): Promise<{ etat: "reutilisee"; reprise: VoixPayee } | { etat: "relue" } | null> {
+function prononciationsDeLaVoixPayee(version: VersionVideo | null): readonly { mot: string; prononciation: string }[] {
+  const commande = version?.commande;
+  if (!commande) return [];
+  const tableau = commande.entrees[ENTREE_TABLEAU] as { prononciations?: unknown } | undefined;
+  return tableau?.prononciations === true ? (commande.prononciations ?? []) : [];
+}
+
+/**
+ * La voix déjà payée par une fabrication arrêtée de cette vidéo, pour cette fiche : `reutilisee` (même texte dit, mêmes
+ * fins, mêmes prononciations : rien n'est relu ni repayé), `relue` (le texte dit ou les prononciations ont changé : la
+ * voix est relue et payée), `null` (aucune voix payée : prix normal).
+ *
+ * `prononciations` : la liste que le moteur appliquera à ce lancement (drapeau allumé). Fournie, la voix n'est
+ * réutilisée que si le TEXTE QUE LE MOTEUR LIRA est le même que celui payé à l'époque — les prononciations changent ce
+ * texte, donc l'empreinte de la voix. Absente (drapeau éteint) : comparaison d'avant, strictement inchangée.
+ */
+export async function voixDejaPayee(videoId: Id, b: Pick<BrouillonTableau, "versions" | "donnees">, fiche: FicheTableau, prononciations?: readonly { mot: string; prononciation: string }[]): Promise<{ etat: "reutilisee"; reprise: VoixPayee } | { etat: "relue" } | null> {
   for (const t of await fabricationsDe(videoId)) {
     const reprise = voixPayeeDuTravail(t);
     if (!reprise) continue;
@@ -1224,8 +1244,11 @@ export async function voixDejaPayee(videoId: Id, b: Pick<BrouillonTableau, "vers
     const e = lireEntreesTableau(version?.commande.entrees);
     const avant = e.version ? b.versions[e.version - 1]?.fiche : undefined;
     if (!avant) return { etat: "relue" };
-    const meme = empreinteTexteDit(avant, e.sorties ?? [], e.mot) === empreinteTexteDit(fiche, sortiesDesReseaux(b.donnees.reseaux), b.donnees.mot);
-    return meme ? { etat: "reutilisee", reprise } : { etat: "relue" };
+    const memeTexteDit = empreinteTexteDit(avant, e.sorties ?? [], e.mot) === empreinteTexteDit(fiche, sortiesDesReseaux(b.donnees.reseaux), b.donnees.mot);
+    // S2-16-c (correctif ARGENT) : une voix payée sans prononciations ne vaut plus pour un lancement qui les applique
+    // (le texte substitué donne une autre empreinte de voix) : elle est RELUE et payée, avec l'accord habituel.
+    const memeVoix = prononciations === undefined || texteVoixTableau(avant, prononciationsDeLaVoixPayee(version)) === texteVoixTableau(fiche, prononciations);
+    return memeTexteDit && memeVoix ? { etat: "reutilisee", reprise } : { etat: "relue" };
   }
   return null;
 }
@@ -1382,11 +1405,9 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
   const relecture = await relireBrouillonTableau(brouillon, r.fiche, contexte);
   if (!relecture.ok) return { statut: "refusee", phrase: `La relecture de la fiche n'a pas abouti : ${relecture.points.slice(0, 3).map((p) => p.message).join(" ")}` };
 
-  // Voix déjà payée par une fabrication arrêtée, même texte dit : reprise, aucun prix ; texte changé : relue et payée.
   // TA-SV : « sans voix » : aucune voix à reprendre ni à payer, aucun prix (0 €), refus clair tant que le moteur ne le gère pas.
   const sansVoix = options.sansVoix === true;
   if (sansVoix && !MOTEUR_SANS_VOIX_PRET) return { statut: "refusee", phrase: RAISON_SANS_VOIX_MOTEUR_ABSENT };
-  const dejaPayee = sansVoix ? null : await voixDejaPayee(video.id, brouillon, r.fiche);
   // S2-16-c (correctif du prix) : le réglage des prononciations est lu UNE fois, avant le prix, et cette MÊME valeur
   // fige le drapeau des entrées plus bas. `true` exact : le prix annoncé porte sur le texte que le moteur paiera,
   // prononciations substituées (même liste et même portée que la commande, `prononciationsActives`) ; sinon liste
@@ -1397,8 +1418,14 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
   // réécriture : une prononciation à portée pouvait manquer au prix (21 centimes annoncés, 26 réclamés).
   const aJour = (await depots().videos.obtenir(video.id))!;
   const distribution = aJour.distribution.some((x) => x.personnageId) ? aJour.distribution : await distributionDuTableau();
+  // La liste que la voix lira à CE lancement (même liste et même portée que la commande) : sert au prix ET à la
+  // décision de réutiliser la voix déjà payée. Drapeau éteint : liste vide, exactement comme avant.
+  const prononciationsCourantes = prononciationsTableau ? prononciationsActives(await depots().prononciations.lister(), { voixId: distribution[0]?.voixId, personnageId: distribution[0]?.personnageId }) : [];
+  // Voix déjà payée par une fabrication arrêtée, même texte dit ET mêmes prononciations : reprise, aucun prix ;
+  // texte ou prononciations changés : relue et payée. Drapeau éteint : comparaison d'avant, inchangée.
+  const dejaPayee = sansVoix ? null : await voixDejaPayee(video.id, brouillon, r.fiche, prononciationsTableau ? prononciationsCourantes : undefined);
   // 14/10 : contrôle de ressemblance de la voix : le prix confirmé couvre toutes les lectures possibles (3 au plus).
-  const montant = sansVoix ? COUT_VOIX_SANS_VOIX_CENTIMES : dejaPayee?.etat === "reutilisee" ? 0 : estimerFabrication(r.fiche, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciationsTableau ? prononciationsActives(await depots().prononciations.lister(), { voixId: distribution[0]?.voixId, personnageId: distribution[0]?.personnageId }) : [], { lecturesVoixMax: await lecturesVoixMaxDuReglage() }).centimes;
+  const montant = sansVoix ? COUT_VOIX_SANS_VOIX_CENTIMES : dejaPayee?.etat === "reutilisee" ? 0 : estimerFabrication(r.fiche, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciationsCourantes, { lecturesVoixMax: await lecturesVoixMaxDuReglage() }).centimes;
   const accord = accordPropre(accordBrut);
   if (montant > 0 && (typeof accord !== "number" || accord < montant)) {
     return { statut: "accord-requis", centimes: montant, phrase: dejaPayee?.etat === "relue" ? `Le texte dit a changé : la voix sera relue, ce qui est payant. Confirmez pour lancer.` : `La voix est payante. Confirmez pour lancer.` };
