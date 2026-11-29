@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import type { Depot, LotEcritures } from "@/domaine/depots";
 import { lireLotEpingles, type EpingleDuLot } from "@/domaine/epingles/format-lot";
+import { cleEpingle, clesConnuesDuVisuel, normaliserLienEpingle } from "./cle-epingle";
 import { EXTENSION_DE_MIME, lireEnteteImage, raisonsImageEpingle, type EnteteImage } from "@/domaine/epingles/image";
 import { planifierEpingles, type CreneauOccupe, type Placement } from "@/domaine/epingles/planification";
 import type { CreneauEditorial } from "@/domaine/plan-editorial/types";
@@ -14,8 +15,11 @@ import type { Publication } from "@/domaine/types";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import { transitionPermise } from "@/domaine/visuels/statuts";
 import type { CanalPublication } from "@/fournisseurs/types";
+import type { VerifierLien } from "@/services/epingles/verifier-lien";
 import { programmerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
 import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
+
+export { cleEpingle } from "./cle-epingle";
 
 export type StatutLigne = "pret" | "refusee" | "deja-la" | "attente-image";
 
@@ -56,6 +60,8 @@ export interface DepsLot {
   canaux(): Promise<CanalPublication[]>;
   heuresCadence(): Promise<{ heures: string[]; ecartMinMinutes: number }>;
   image(nom: string): Promise<ImageDeposee | null>;
+  /** Absent : pas de contrôle du lien (anciens tests). La vraie application le fournit toujours. */
+  verifierLien?: VerifierLien;
   /** Écriture groupée : tout ou rien. */
   appliquerLot(lot: LotEcritures): Promise<void>;
   verrou<T>(f: () => Promise<T>): Promise<T>;
@@ -97,25 +103,46 @@ function tableauxDuCompte(canaux: CanalPublication[], compte: string): Map<strin
   return m;
 }
 
-/** ANALYSE à blanc (pure côté données : aucune écriture). */
-export async function analyserLot(deps: DepsLot, s: SaisieLot): Promise<RapportLot> {
+/** Vérifie (8 à la fois) chaque URL unique du lot. Appelé HORS du verrou global : un site lent ne bloque pas le Studio. */
+export async function verifierLiensDuLot(deps: DepsLot, lignes: { epingle?: { url: string } | null }[]): Promise<Map<string, string | null>> {
+  const liens = new Map<string, string | null>();
+  const verifierLien = deps.verifierLien;
+  if (!verifierLien) return liens;
+  const urls = [...new Set(lignes.filter((l) => l.epingle).map((l) => l.epingle!.url))];
+  for (let i = 0; i < urls.length; i += 8) {
+    await Promise.all(urls.slice(i, i + 8).map(async (url) => {
+      try {
+        liens.set(url, await verifierLien(url));
+      } catch {
+        liens.set(url, "lien : vérification impossible");
+      }
+    }));
+  }
+  return liens;
+}
+
+/** ANALYSE à blanc (pure côté données : aucune écriture). `liensVerifies` : résultat déjà calculé hors verrou par `importerLot`. */
+export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: Map<string, string | null>): Promise<RapportLot> {
   const empreinte = sha(s.json).slice(0, 16);
   const domaine = await deps.domaineSite();
   const lu = lireLotEpingles(s.json, domaine);
   if (!lu.ok) return { ok: false, erreur: lu.erreur, empreinte, lignes: [], imagesAttendues: [], avertissements: [], lus: 0 };
+
+  const liens = liensVerifies ?? (await verifierLiensDuLot(deps, lu.lignes));
 
   const canaux = await deps.canaux();
   const tableaux = tableauxDuCompte(canaux, s.compte);
   const visuels = await deps.depots.visuels.lister((v) => v.famille === "epingle" && !v.corbeilleLe);
   const creneaux = await deps.depots.creneaux.lister((c) => !(c.statut === "archive"));
   const vusCles = new Set<string>();
-  const vusImages = new Map<string, string>(visuels.filter((v) => v.epingle).map((v) => [v.epingle!.image.sha256, v.epingle!.cle]));
+  const vusUniques = new Set<string>();
+  const vusImages = new Map<string, string>(visuels.filter((v) => v.epingle?.image?.sha256).map((v) => [v.epingle!.image.sha256, v.epingle!.cle]));
   const vusLiens = new Set<string>();
   for (const v of visuels) {
     const c = creneaux.find((x) => x.visuelId === v.id);
-    if (v.epingle && c) vusLiens.add(`${v.epingle.lien}|${c.compteCible}`);
+    if (v.epingle && v.epingle.lien && c) vusLiens.add(`${normaliserLienEpingle(v.epingle.lien)}|${c.compteCible}`);
   }
-  const existants = new Set(visuels.map((v) => v.epingle?.cle).filter((x): x is string => !!x));
+  const existants = new Set(visuels.flatMap((v) => clesConnuesDuVisuel(v)));
 
   const lignes: LigneRapport[] = [];
   const attendues: string[] = [];
@@ -123,27 +150,34 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot): Promise<RapportL
   for (const l of lu.lignes) {
     if (!l.epingle) { lignes.push({ numero: l.numero, statut: "refusee", raisons: l.erreurs }); continue; }
     const e = l.epingle;
-    const cle = cleDeLEpingle(e);
-    const ligne: LigneRapport = { numero: l.numero, cle, statut: "pret", raisons: [] };
+    const cleAncienne = cleDeLEpingle(e);
+    const ligne: LigneRapport = { numero: l.numero, cle: cleAncienne, statut: "pret", raisons: [] };
     lignes.push(ligne);
-    if (existants.has(cle)) { ligne.statut = "deja-la"; ligne.raisons.push("déjà importée"); continue; }
-    if (vusCles.has(cle)) { ligne.statut = "refusee"; ligne.raisons.push("même clé qu'une ligne précédente du fichier"); continue; }
-    vusCles.add(cle);
+    if (existants.has(cleAncienne)) { ligne.statut = "deja-la"; ligne.raisons.push("déjà importée"); continue; }
+    if (vusCles.has(cleAncienne)) { ligne.statut = "refusee"; ligne.raisons.push("même clé qu'une ligne précédente du fichier"); continue; }
+    vusCles.add(cleAncienne);
     const ids = tableaux.get(e.tableau.toLowerCase());
     if (!ids?.length) ligne.raisons.push(`tableau « ${e.tableau} » inconnu ou non public pour ce compte`);
     else if (ids.length > 1) ligne.raisons.push(`tableau « ${e.tableau} » ambigu (plusieurs tableaux de ce nom)`);
     else ligne.tableauId = ids[0];
+    const raisonLien = liens.get(e.url);
+    if (raisonLien) ligne.raisons.push(raisonLien);
     const img = await deps.image(e.image);
     if (!img) {
       if (!ligne.raisons.length) { ligne.statut = "attente-image"; ligne.raisons.push(`image « ${e.image} » pas encore déposée`); attendues.push(e.image); continue; }
     } else {
+      const cleUnique = cleEpingle({ lien: e.url, imageSha256: img.sha256 });
+      if (existants.has(cleUnique)) { ligne.cle = cleUnique; ligne.statut = "deja-la"; ligne.raisons = ["déjà importée"]; continue; }
+      if (vusUniques.has(cleUnique)) ligne.raisons.push("même clé qu'une ligne précédente du fichier");
+      else vusUniques.add(cleUnique);
+      ligne.cle = cleUnique;
       const entete = lireEnteteImage(img.debut);
       ligne.raisons.push(...raisonsImageEpingle(entete, img.taille));
       const autre = vusImages.get(img.sha256);
-      if (autre && autre !== cle) ligne.raisons.push("même image que celle d'une épingle déjà importée ou d'une ligne précédente");
-      vusImages.set(img.sha256, vusImages.get(img.sha256) ?? cle);
+      if (autre && autre !== ligne.cle) ligne.raisons.push("même image que celle d'une épingle déjà importée ou d'une ligne précédente");
+      vusImages.set(img.sha256, vusImages.get(img.sha256) ?? ligne.cle);
     }
-    const cleLien = ligne.tableauId ? `${e.url}|${ligne.tableauId}` : "";
+    const cleLien = ligne.tableauId ? `${normaliserLienEpingle(e.url)}|${ligne.tableauId}` : "";
     if (cleLien && vusLiens.has(cleLien)) ligne.raisons.push("même lien et même tableau déjà programmés");
     if (cleLien) vusLiens.add(cleLien);
     if (ligne.raisons.length) ligne.statut = "refusee";
@@ -152,14 +186,17 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot): Promise<RapportL
 
   // Planning des lignes prêtes seulement.
   const cadence = await deps.heuresCadence();
+  const visuelParId = new Map(visuels.map((v) => [v.id, v]));
   const occupes: CreneauOccupe[] = [];
   for (const c of creneaux) {
     if (!c.heuresParReseau.pinterest || !c.compteCible.startsWith(`${s.compte}:pin:`) || c.statut === "echec") continue;
     const t = c.heuresParReseau.pinterest;
-    occupes.push({ jour: c.jourVise, heure: heureParis(t) });
+    const v = c.visuelId ? visuelParId.get(c.visuelId) : undefined;
+    const lien = v?.epingle?.lien;
+    occupes.push({ jour: c.jourVise, heure: heureParis(t), tableau: c.compteCible, ...(lien ? { lien: normaliserLienEpingle(lien) } : {}) });
   }
   const plan = planifierEpingles({
-    epingles: pretes.map(({ ligne }) => ({ cle: ligne.cle!, tableau: ligne.tableauId! })),
+    epingles: pretes.map(({ ligne, e }) => ({ cle: ligne.cle!, tableau: ligne.tableauId!, lien: normaliserLienEpingle(e.url) })),
     jourDepart: s.jourDepart,
     heures: s.heures?.length ? s.heures : cadence.heures,
     joursExclus: s.joursExclus,
@@ -192,8 +229,11 @@ export interface ResultatImport {
 
 /** « Créer N épingles au calendrier » : relit tout, puis écrit en UN seul `appliquerLot` (tout ou rien). */
 export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<ResultatImport> {
+  // Réseau AVANT le verrou global (relecture Opus #1830) : le lot est relu sous verrou, seules les URL sont pré-vérifiées.
+  const pre = lireLotEpingles(s.json, await deps.domaineSite());
+  const liens = pre.ok ? await verifierLiensDuLot(deps, pre.lignes) : undefined;
   return deps.verrou(async () => {
-    const rapport = await analyserLot(deps, s);
+    const rapport = await analyserLot(deps, s, liens);
     const vide = { rapport, crees: 0, dejaLa: 0, refusees: 0, enAttente: 0, creneauIds: [] as string[] };
     if (!rapport.ok) return vide;
     const lot: LotEcritures = { supprimer: [], enregistrer: [] };
@@ -203,17 +243,24 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
     const creneauIds: string[] = [];
     for (const l of rapport.lignes) {
       if (l.statut !== "pret" || !l.placement || !l.tableauId || !l.cle) continue;
+      const visuelId = idVisuelEpingle(l.cle);
+      const creneauId = idCreneauEpingle(l.cle);
+      // Déjà en base (même à la corbeille) : on ne réécrit ni n'efface rien, la ligne est « déjà là ».
+      if ((await deps.depots.visuels.obtenir(visuelId)) || (await deps.depots.creneaux.obtenir(creneauId))) {
+        l.statut = "deja-la";
+        l.raisons = ["déjà importée"];
+        continue;
+      }
       const e = lu.lignes[l.numero - 1].epingle!;
       const img = (await deps.image(e.image))!;
       const entete = lireEnteteImage(img.debut) as EnteteImage;
-      const visuelId = idVisuelEpingle(l.cle);
       const visuel: Visuel = {
         id: visuelId, famille: "epingle", titre: e.titre, entree: { type: "session" }, statut: "a_valider", modeTexte: "import", reseaux: ["pinterest"],
         versionSpec: 1, coutCentimes: 0, creeLe: maintenant, modifieLe: maintenant,
         epingle: { titre: e.titre, lien: e.url, texteAlternatif: e.texteAlternatif, contenuIA: e.contenuIA, cle: l.cle, image: { cle: img.cle, largeur: entete.largeur, hauteur: entete.hauteur, mime: entete.mime, sha256: img.sha256, taille: img.taille } },
       };
       const creneau: CreneauEditorial = {
-        id: idCreneauEpingle(l.cle), jourVise: l.placement.jour, heuresParReseau: { pinterest: l.placement.instant }, compteCible: l.tableauId, visuelId,
+        id: creneauId, jourVise: l.placement.jour, heuresParReseau: { pinterest: l.placement.instant }, compteCible: l.tableauId, visuelId,
         textes: { pinterest: { texte: e.description, premierCommentaire: "" } }, statut: "a_valider", decalages: 0, origine: "vous",
       };
       lot.enregistrer.push({ collection: "visuels", entite: visuel }, { collection: "creneauxEditoriaux", entite: creneau });

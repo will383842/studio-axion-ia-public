@@ -18,6 +18,7 @@ import { depots, ecrireParametre, fournisseur, lireParametre, maintenant, sousVe
 import { commencerEnvoi } from "@/services/envois";
 import { domaineDuSite, epingleDuVisuel } from "../charger-medias";
 import { analyserLot, importerLot, resumeLot, validerLot, type DepsLot, type RapportLot, type ResultatImport, type ResultatValidation, type SaisieLot } from "@/services/epingles/import-lot";
+import { creerVerifierLien } from "@/services/epingles/verifier-lien";
 
 /** Ce qu'il faut voir avant « Valider ce lot » : l'image, le texte alternatif, le titre, le lien et le tableau de chaque épingle créée. */
 export type ApercuLot = { creneauId: string; imageUrl: string | null; titre: string; description: string; texteAlternatif: string; lien: string; tableau: string; contenuIA: boolean; domaine: string };
@@ -46,6 +47,7 @@ async function deps(): Promise<DepsLot> {
     },
     appliquerLot,
     verrou: sousVerrou,
+    verifierLien: creerVerifierLien(),
     noterRapport: (cle, valeur) => ecrireParametre(cle, valeur),
     depots: { visuels: d.visuels, creneaux: d.creneauxEditoriaux as never, publications: d.publications, envoisPlanifies: d.envoisPlanifies, journal: d.journalDecalages },
   };

@@ -1,6 +1,6 @@
 import "server-only";
 import { lireCleFiche } from "@/components/calendrier/FicheEntree";
-import { entreeDepuisPublication, type DonneesEpingle, type EntreeApercu, type PublicationApercu } from "@/components/calendrier/apercu-reseau";
+import { entreeDepuisPublication, nomTableauPinterest, type DonneesEpingle, type EntreeApercu, type PublicationApercu } from "@/components/calendrier/apercu-reseau";
 import { LIMITE_PAGES } from "@/services/pdf-pages";
 import { DUREE_LECTURE_SEC } from "@/services/medias-deposes";
 import { depots, fournisseur, lireParametre } from "@/services/_commun";
@@ -96,6 +96,19 @@ async function avecDuree(base: EntreeApercu, videoId: string): Promise<EntreeApe
   }
 }
 
+/** Lecture bornée à `ms` : seul `true` ouvre ; délai, échec (même synchrone) ou autre valeur ferment. Ne lève jamais. */
+async function porteBornee(lire: () => Promise<unknown>, ms = 500): Promise<boolean> {
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const attente = new Promise<undefined>((r) => { minuteur = setTimeout(() => r(undefined), ms); });
+    return (await Promise.race([lire(), attente])) === true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(minuteur);
+  }
+}
+
 /**
  * Entrées de la semaine avec leur média. Une publication de visuel devient un carrousel ou une infographie avec ses pages
  * signées (infographie : la page 1 est l'image). Ne lève jamais : une entrée dont le média échoue est rendue sans média,
@@ -110,10 +123,49 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
   // Import différé et protégé : lecture seule, jamais bloquant pour l'affichage.
   const essaiLu = await import("@/services/essai-zernio").then((m) => m.lireEssai()).then((e) => (e ? { id: e.creneauId, expire: Date.now() >= Date.parse(e.expireLe) } : undefined), () => undefined);
   const essaiId = essaiLu?.id;
+  // Nom du tableau d'une épingle : lu une seule fois dans les canaux Zernio enregistrés, et seulement s'il y a une épingle
+  // avec un canalId. Lecture protégée : un échec ou une liste jamais enregistrée donne « — », jamais d'exception.
+  let canauxZernio: readonly { id: string; nom: string; service: string }[] | undefined;
+  if (semaine.some((p) => p.reseau === "pinterest" && p.canalId)) {
+    try {
+      const { canauxZernioEnregistres } = await import("@/services/comptes-envoi-zernio");
+      canauxZernio = (await canauxZernioEnregistres())?.canaux ?? [];
+    } catch {
+      canauxZernio = [];
+    }
+  }
+  // Pinterest · « Partira seule » : clé Zernio présente, puis les deux portes (envoi Pinterest, publication éditoriale)
+  // lues en parallèle, chacune bornée à 500 ms, UNE fois par appel et seulement s'il y a une épingle dans la semaine.
+  // Lecture protégée : toute erreur ferme l'envoi, jamais d'exception.
+  let envoiAllume = false;
+  if (semaine.some((p) => p.reseau === "pinterest")) {
+    try {
+      const { pinterestZernioActif } = await import("@/services/pinterest-zernio");
+      const { publicationEditorialeAutorisee, cleZernioPresente } = await import("@/services/zernio");
+      if (cleZernioPresente() !== true) envoiAllume = false;
+      else {
+        const [pinterest, editoriale] = await Promise.all([
+          porteBornee(() => pinterestZernioActif()),
+          porteBornee(() => publicationEditorialeAutorisee()),
+        ]);
+        envoiAllume = pinterest && editoriale;
+      }
+    } catch {
+      envoiAllume = false;
+    }
+  }
+  const avecTableau = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => {
+    if (p.reseau !== "pinterest") return e;
+    const tableauPinterest = nomTableauPinterest(p.canalId, canauxZernio);
+    return tableauPinterest ? { ...e, tableauPinterest } : e;
+  };
+  // La même valeur d'envoi est posée sur toutes les sorties d'une épingle (base, branche épingle, branche des pages, repli du catch).
+  const avecEnvoiAllume = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => (p.reseau === "pinterest" ? { ...e, envoiAllume } : e);
+  const avecApercuPinterest = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => avecEnvoiAllume(avecTableau(e, p), p);
   const entree = async (p: PublicationApercu): Promise<EntreeApercu> => {
     const sansPastille = entreeDepuisPublication(p);
     const cleFiche = essaiId ? lireCleFiche(sansPastille.cle) : null;
-    const base: EntreeApercu = cleFiche?.origine === "creneau" && cleFiche.id === essaiId ? { ...sansPastille, essai: true, ...(essaiLu?.expire ? { essaiExpire: true } : {}) } : sansPastille;
+    const base: EntreeApercu = avecApercuPinterest(cleFiche?.origine === "creneau" && cleFiche.id === essaiId ? { ...sansPastille, essai: true, ...(essaiLu?.expire ? { essaiExpire: true } : {}) } : sansPastille, p);
     if (p.videoId) return avecDuree(base, p.videoId);
     if (!p.visuelId) return base;
     if (p.reseau === "pinterest") {
@@ -155,7 +207,7 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
       try {
         return await entree(p);
       } catch {
-        return entreeDepuisPublication(p);
+        return avecApercuPinterest(entreeDepuisPublication(p), p);
       }
     }),
   );

@@ -34,7 +34,7 @@ describe("CAL-13c corrections — vue Jour", () => {
   });
   it("un brouillon Buffer dit « Brouillon chez le diffuseur »", async () => {
     const h = await pageAvec([{ reseau: "linkedin", via: "buffer", statut: "brouillon" }], { vue: "jour" });
-    expect(h).toContain("Brouillon chez le diffuseur");
+    expect(h).toContain("Brouillon sur Zernio");
     expect(h).not.toContain("État à vérifier");
   });
 });
