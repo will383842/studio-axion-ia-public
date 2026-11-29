@@ -241,6 +241,35 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
     const lu = lireLotEpingles(s.json, await deps.domaineSite());
     if (!lu.ok) return vide;
     const maintenant = deps.maintenant();
+    // Anti-répétition « même lien + même tableau » pour les mises à jour : on recompose les couples déjà programmés par
+    // les autres visuels (même règle que `analyserLot`), puis ceux revendiqués par chaque ligne du lot. La même épingle
+    // réimportée avec son propre lien inchangé reste acceptée : son propre couple ne compte pas comme « autre ».
+    const visuelsEnBase = await deps.depots.visuels.lister((v) => v.famille === "epingle" && !v.corbeilleLe);
+    const creneauxEnBase = await deps.depots.creneaux.lister((c) => !(c.statut === "archive"));
+    const paireParVisuel = new Map<string, string>();
+    for (const v of visuelsEnBase) {
+      const c = creneauxEnBase.find((x) => x.visuelId === v.id);
+      if (v.epingle && v.epingle.lien && c) paireParVisuel.set(v.id, `${normaliserLienEpingle(v.epingle.lien)}|${c.compteCible}`);
+    }
+    // Couples revendiqués par les lignes du lot, comptés par visuel DISTINCT (et non par ligne) : la même épingle présente
+    // deux fois dans le fichier ne « collisionne » pas avec elle-même ; deux visuels différents sur le même couple, si.
+    const visuelsParPaireDuLot = new Map<string, Set<string>>();
+    for (const l of rapport.lignes) {
+      if (!l.cle) continue;
+      const e = lu.lignes[l.numero - 1]?.epingle;
+      if (!e) continue;
+      let paire: string | undefined;
+      if (l.statut === "pret" && l.tableauId) paire = `${normaliserLienEpingle(e.url)}|${l.tableauId}`;
+      else if (l.statut === "deja-la") {
+        const c = await deps.depots.creneaux.obtenir(idCreneauEpingle(l.cle));
+        if (c) paire = `${normaliserLienEpingle(e.url)}|${c.compteCible}`;
+      }
+      if (paire) {
+        const visuels = visuelsParPaireDuLot.get(paire) ?? new Set<string>();
+        visuels.add(idVisuelEpingle(l.cle));
+        visuelsParPaireDuLot.set(paire, visuels);
+      }
+    }
     const creneauIds: string[] = [];
     let crees = 0;
     for (const l of rapport.lignes) {
@@ -251,6 +280,11 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
         const c = await deps.depots.creneaux.obtenir(idCreneauEpingle(l.cle));
         const e = lu.lignes[l.numero - 1]?.epingle;
         if (v && c && e && v.epingle && !v.corbeilleLe && v.statut === "a_valider" && c.statut === "a_valider" && c.visuelId === v.id) {
+          // Le nouveau lien ne doit pas être déjà programmé par une AUTRE épingle (autre visuel ou autre ligne du lot).
+          const paire = `${normaliserLienEpingle(e.url)}|${c.compteCible}`;
+          const priseParAutre = [...paireParVisuel.entries()].some(([vid, p]) => vid !== v.id && p === paire)
+            || [...(visuelsParPaireDuLot.get(paire) ?? [])].some((vid) => vid !== v.id);
+          if (priseParAutre) { l.statut = "refusee"; l.raisons = ["même lien et même tableau déjà programmés"]; continue; }
           const visuel: Visuel = {
             ...v,
             titre: e.titre,
@@ -260,7 +294,7 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
           const creneau: CreneauEditorial = {
             ...c,
             // Premier commentaire : fourni (non vide) par le nouveau fichier, il remplace l'ancien ; sinon l'ancien est conservé.
-            textes: { ...c.textes, pinterest: { texte: e.description, premierCommentaire: e.premierCommentaire?.trim() ? e.premierCommentaire : (c.textes?.pinterest?.premierCommentaire ?? "") } },
+            textes: { ...c.textes, pinterest: { texte: e.description, premierCommentaire: e.premierCommentaire ? e.premierCommentaire : (c.textes?.pinterest?.premierCommentaire ?? "") } },
           };
           lot.enregistrer.push({ collection: "visuels", entite: visuel }, { collection: "creneauxEditoriaux", entite: creneau });
           l.statut = "mise-a-jour";
