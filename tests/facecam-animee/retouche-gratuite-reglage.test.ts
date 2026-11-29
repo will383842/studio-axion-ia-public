@@ -1,6 +1,7 @@
 /**
  * G12-09b-b · le réglage `retoucheChat.facecamAnimee` ouvre la retouche gratuite de la face caméra animée v4, relu avant chaque
- * chemin de retouche (crochet `preparerReglagesMoteur`). Éteint par défaut : seul `true` exact allume ; lecture qui lève = éteint.
+ * chemin de retouche (crochet `preparerReglagesMoteur`). ALLUMER-PAYANTS-b-v1 : allumé par défaut (absent = allumé) ; `false` écrit
+ * l'éteint, toute autre valeur écrite aussi ; lecture qui lève = éteint.
  * Preuve par le chemin réel : `preparerReglagesMoteur` + `lireParametre` réel sur le dépôt `parametres` mémoire + vrai moteur.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,10 +28,10 @@ beforeEach(() => {
 });
 
 describe("G12-09b-b · réglage retoucheChat.facecamAnimee", () => {
-  it("(a) absent : retouche refusée comme aujourd'hui", async () => {
+  it("(a) absent : retouche gratuite allumée par défaut", async () => {
     await preparerReglagesMoteur(FA);
-    expect(moteurMontageFacecamAnimee.capacites.retoucheParPlan).toBe(false);
-    expect(refus()?.code).toBe("RETOUCHE_NON_PRISE_EN_CHARGE");
+    expect(moteurMontageFacecamAnimee.capacites.retoucheParPlan).toBe(true);
+    expect(refus()).toBeNull();
   });
 
   it.each([false, "true", 1])("(a) valeur %j : reste éteint", async (v) => {
