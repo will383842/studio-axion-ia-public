@@ -6,12 +6,15 @@ import { EPAISSEURS_VIDEO, TAILLES_VIDEO } from "../../../../src/briques/habilla
 import { APPROCHE_EM, INTERLIGNE } from "../../../../src/briques/motion/jetons";
 import { largeurEcrite, motsEcrits } from "../../../../src/briques/stylo/mesure-ecriture";
 import { cleMot, compterMots, type RectPx } from "../miniature-serie/plan";
+import { LOGO_AXION_EPINGLE } from "./logo-axion";
 
 export const VERSION_EPINGLE_ARTICLE = "epingle-article/1";
 export const DIMENSIONS_EPINGLE_ARTICLE = Object.freeze({ largeur: 1000, hauteur: 1500 });
 export const MOTS_TITRE_MAX = 14;
 export const SIGNES_TITRE_MAX = 100;
 export const SIGNES_PIED_MAX = 40;
+/** Largeur (px) du logo Axion-IA posé dans la marge du bas. Sa hauteur suit les proportions du logo. */
+export const LARGEUR_LOGO_EPINGLE = 210;
 
 export type ProprietesEpingleArticle = {
   version: typeof VERSION_EPINGLE_ARTICLE;
@@ -85,6 +88,23 @@ export interface PlanEpingleArticle {
   /** Soulignements d'orange (un par mot-clé), px de l'image. */
   traits: RectPx[];
   pied: { texte: string; px: RectPx; taille: number };
+  /** Logo Axion-IA, posé dans la marge du bas, sans chevaucher le pied, les lignes ni les traits. */
+  logo: { px: RectPx };
+}
+
+/** Rectangle du logo Axion-IA : largeur fixe, hauteur au prorata, centré dans la marge du bas. */
+function rectLogoEpingle(): RectPx {
+  const { largeur, hauteur } = DIMENSIONS_EPINGLE_ARTICLE;
+  const zone = zoneEpingleArticle();
+  const logoLargeur = LARGEUR_LOGO_EPINGLE;
+  const logoHauteur = Math.round((logoLargeur * LOGO_AXION_EPINGLE.hauteur) / LOGO_AXION_EPINGLE.largeur);
+  const margeBas = hauteur - (zone.y + zone.hauteur);
+  return {
+    x: Math.round((largeur - logoLargeur) / 2),
+    y: zone.y + zone.hauteur + Math.round((margeBas - logoHauteur) / 2),
+    largeur: logoLargeur,
+    hauteur: logoHauteur,
+  };
 }
 
 /** Coupe en lignes qui tiennent dans `largeur` (glouton) ; null si un mot seul déborde. */
@@ -152,5 +172,6 @@ export function planifierEpingleArticle(p: ProprietesEpingleArticle): PlanEpingl
     lignes: posees,
     traits,
     pied: { texte: p.pied.trim(), px: { x: zone.x, y: zone.y + zone.hauteur - hauteurPied, largeur: zone.largeur, hauteur: hauteurPied }, taille: taillePied },
+    logo: { px: rectLogoEpingle() },
   };
 }
