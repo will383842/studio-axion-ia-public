@@ -1,8 +1,11 @@
 /**
  * Image d'une épingle (PUR) : le type RÉEL et les dimensions se lisent dans les premiers octets (PNG, JPEG, WebP), jamais dans
  * l'extension. Règles (ADR-0015) : JPEG, PNG ou WebP ; ratio 2:3 à ± 1 % ; largeur ≥ 1 000 px ; 20 Mo au plus.
+ * Vignette d'une épingle VIDÉO (V1h) : même largeur et même taille, mais proportion 9:16 à ± 1 % (même tolérance).
  */
 export type MimeEpingle = "image/jpeg" | "image/png" | "image/webp";
+/** Proportion exigée d'une image d'épingle : 2:3 pour une image seule, 9:16 pour la vignette d'une vidéo. */
+export type FormatImageEpingle = "2:3" | "9:16";
 export interface EnteteImage {
   mime: MimeEpingle;
   largeur: number;
@@ -57,12 +60,17 @@ export function lireEnteteImage(b: Uint8Array): EnteteImage | null {
   return null;
 }
 
-/** Raisons pour lesquelles l'image ne convient pas à une épingle ; liste vide = conforme. */
-export function raisonsImageEpingle(e: EnteteImage | null, taille: number): string[] {
+/**
+ * Raisons pour lesquelles l'image ne convient pas à une épingle ; liste vide = conforme.
+ * `format` : 2:3 par défaut (aucune régression image) ; 9:16 pour la vignette d'une épingle vidéo.
+ */
+export function raisonsImageEpingle(e: EnteteImage | null, taille: number, format: FormatImageEpingle = "2:3"): string[] {
   if (!e) return ["image : ni PNG, ni JPEG, ni WebP lisible"];
   const r: string[] = [];
   if (e.largeur < EPINGLE_LARGEUR_MIN) r.push(`image : largeur ${e.largeur} px, 1 000 px au moins`);
-  if (Math.abs(e.largeur / e.hauteur - 2 / 3) > (2 / 3) * 0.01) r.push(`image : ${e.largeur} × ${e.hauteur}, le format 2:3 (± 1 %) est exigé`);
+  const [largeurFormat, hauteurFormat] = format === "9:16" ? [9, 16] : [2, 3];
+  const ratio = largeurFormat / hauteurFormat;
+  if (Math.abs(e.largeur / e.hauteur - ratio) > ratio * 0.01) r.push(`image : ${e.largeur} × ${e.hauteur}, le format ${format} (± 1 %) est exigé`);
   if (taille > EPINGLE_TAILLE_MAX) r.push("image : 20 Mo au plus");
   if (taille <= 0) r.push("image : fichier vide");
   return r;
