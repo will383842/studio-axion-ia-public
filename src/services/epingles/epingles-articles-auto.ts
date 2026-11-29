@@ -117,7 +117,7 @@ export async function tourEpinglesArticles(dep: DependancesEpinglesArticles = {}
     if (Number.isFinite(derniereMs) && quand.getTime() - derniereMs < INTERVALLE_TOUR_MS) return;
 
     // 2. Articles du site. Site muet : aucune date écrite, nouvel essai au tour suivant.
-    const lecture = await (dep.lireArticles ?? lireArticlesDuSite)();
+    const lecture = await (dep.lireArticles ?? (() => lireArticlesDuSite({})))();
     if (!lecture.ok) {
       await noter(lecture.raison);
       return;
@@ -216,8 +216,8 @@ export async function tourEpinglesArticles(dep: DependancesEpinglesArticles = {}
       await ecrireParametre(PARAM_FAITS, tous.slice(-FAITS_MAX));
     }
     await ecrireParametre(PARAM_DERNIERE, quand.toISOString());
-  } catch (e) {
-    // Jamais de secret ni de corps de réponse : seulement le message d'erreur local.
-    console.error("[studio] épingles d'articles en échec", e instanceof Error ? e.message : "erreur inconnue");
+  } catch {
+    // Jamais le message de l'erreur (il peut porter un secret ou un corps de réponse) : seulement un texte fixe.
+    await journal("epingles-articles", "[studio] épingles d'articles en échec").catch(() => undefined);
   }
 }

@@ -237,3 +237,126 @@ describe("A1b · validation du fondateur", () => {
     expect(valider.mock.calls[0][1]).toEqual(["cre_vis_art-1", "cre_vis_art-2"]);
   });
 });
+
+describe("A1b · correctif de la PR #1867", () => {
+  it("a. rapport « pret » et « deja-la » : leurs slugs sont notés, une ligne « refusee » ne l'est pas", async () => {
+    const articles = [
+      article("recent", "2026-11-20T09:00:00Z"),
+      article("moyen", "2026-11-19T09:00:00Z"),
+      article("ancien", "2026-11-18T09:00:00Z"),
+    ];
+    const importer = vi.fn(async (_d: DepsLot, s: SaisieLot): Promise<ResultatImport> => {
+      const n = (JSON.parse(s.json) as { epingles: unknown[] }).epingles.length;
+      return {
+        rapport: {
+          ok: true,
+          empreinte: "emp",
+          lus: n,
+          lignes: [
+            { numero: 1, statut: "pret" as const, raisons: [] },
+            { numero: 2, statut: "deja-la" as const, raisons: [] },
+            { numero: 3, statut: "refusee" as const, raisons: ["refusée"] },
+          ],
+          imagesAttendues: [],
+          avertissements: [],
+        },
+        crees: 1,
+        dejaLa: 1,
+        refusees: 1,
+        enAttente: 0,
+        creneauIds: [],
+      };
+    });
+    await tourEpinglesArticles(depsTour({ articles, importer }));
+    expect(await lireParametre(PARAM_FAITS, [])).toEqual(["recent", "moyen"]);
+  });
+
+  it("b. plus de 2000 slugs : exactement 2000 gardés, les plus anciens disparaissent", async () => {
+    const existants = Array.from({ length: 2005 }, (_, i) => `slug-${i}`);
+    await ecrireParametre(PARAM_FAITS, existants);
+    const { importer } = importerCapture();
+    await tourEpinglesArticles(depsTour({ articles: [article("tout-neuf")], importer }));
+
+    const faits = await lireParametre<string[]>(PARAM_FAITS, []);
+    expect(faits).toHaveLength(2000);
+    for (const vieux of ["slug-0", "slug-1", "slug-2", "slug-3", "slug-4"]) expect(faits).not.toContain(vieux);
+    expect(faits).toContain("slug-2004");
+    expect(faits).toContain("tout-neuf");
+  });
+
+  it("c. thème absent de la correspondance : slug noté, aucun import tenté", async () => {
+    const importer = importerVide();
+    const horsTableau: ArticleDuSite = {
+      slug: "hors-tableau",
+      titre: "Comment automatiser vos devis hors-tableau ?",
+      extrait: "Un devis bien réglé évite les oublis et accélère la relance.",
+      theme: { slug: "inconnu", nom: "inconnu" },
+      url: "https://exemple.fr/blog/hors-tableau",
+      publieLe: "2026-11-20T09:00:00Z",
+    };
+    await tourEpinglesArticles(depsTour({ articles: [horsTableau], importer }));
+    expect(importer).not.toHaveBeenCalled();
+    expect(await lireParametre(PARAM_FAITS, [])).toEqual(["hors-tableau"]);
+    expect(await lireParametre(PARAM_DERNIERE, null)).toBe(MAINTENANT.toISOString());
+  });
+
+  it("d. fabriquerImage qui rejette : slug NON noté, aucun import", async () => {
+    const importer = importerVide();
+    const d = depsTour({ articles: [article("image-ko")], importer });
+    d.fabriquerImage = vi.fn(async () => {
+      throw new Error("rendu impossible");
+    });
+    await tourEpinglesArticles(d);
+    expect(importer).not.toHaveBeenCalled();
+    expect(await lireParametre(PARAM_FAITS, [])).toEqual([]);
+    expect(await lireParametre(PARAM_DERNIERE, null)).toBe(MAINTENANT.toISOString());
+  });
+
+  it("e. écart exactement égal à 24 h : le tour lit les articles (pas bloqué)", async () => {
+    await ecrireParametre(PARAM_DERNIERE, "2026-11-28T10:00:00.000Z");
+    const d = depsTour();
+    await tourEpinglesArticles(d);
+    expect(vi.mocked(d.lireArticles!)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(d.importer!)).toHaveBeenCalledTimes(1);
+  });
+
+  it("f. la saisie passée à importerLot porte le compte Pinterest unique attendu", async () => {
+    const { saisies, importer } = importerCapture();
+    await tourEpinglesArticles(depsTour({ articles: [article("avec-compte")], importer }));
+    expect(saisies).toHaveLength(1);
+    expect(saisies[0].compte).toBe(COMPTE);
+  });
+
+  it("g. un article sans publieLe est classé le plus ancien", async () => {
+    const articles = [
+      article("s-recent", "2026-11-25T09:00:00Z"),
+      article("s-moyen", "2026-11-24T09:00:00Z"),
+      article("s-ancien", "2026-11-23T09:00:00Z"),
+      article("sans-date", null),
+    ];
+    const { saisies, importer } = importerCapture();
+    await tourEpinglesArticles(depsTour({ articles, importer }));
+    const epingles = (JSON.parse(saisies[0].json) as { epingles: { cle: string }[] }).epingles;
+    expect(epingles.map((e) => e.cle)).toEqual(["art-s-recent", "art-s-moyen", "art-s-ancien"]);
+  });
+
+  it("h. une erreur de lecture ne livre jamais son message (faux secret) au journal", async () => {
+    const messages: string[] = [];
+    const d = depsTour();
+    d.journaliser = vi.fn(async (_type: string, message: string) => {
+      messages.push(message);
+    });
+    d.lireArticles = vi.fn(async () => {
+      throw new Error("panne avec SECRET-TEST-XYZ dans le message");
+    });
+    const erreur = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => {
+      messages.push(a.map(String).join(" "));
+    });
+    try {
+      await tourEpinglesArticles(d);
+    } finally {
+      erreur.mockRestore();
+    }
+    expect(messages.join("\n")).not.toContain("SECRET-TEST-XYZ");
+  });
+});
