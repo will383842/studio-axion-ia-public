@@ -29,18 +29,20 @@ export interface ArticleDuSite {
   publieLe: string | null;
 }
 
-const schemaTheme = z.object({ slug: z.string(), nom: z.string() });
+// Pas de .strict() : un champ inconnu ajouté plus tard par le site est ignoré, sans casser le Studio.
+const schemaTheme = z.object({ slug: z.string().min(1), nom: z.string().min(1) });
 const schemaArticle = z.object({
-  slug: z.string(),
-  titre: z.string(),
+  slug: z.string().min(1),
+  titre: z.string().min(1),
+  // Sans min : le site envoie "" quand l'article n'a pas d'extrait ; versArticlePourEpingle l'écarte ensuite.
   extrait: z.string(),
   theme: schemaTheme.nullable(),
-  url: z.string().regex(/^https:\/\//i),
-  publieLe: z.string().nullable(),
+  url: z.string().min(1).regex(/^https:\/\//i),
+  publieLe: z.string().datetime().nullable(),
 });
 const schemaReponse = z.object({
   schemaVersion: z.literal(1),
-  luLe: z.string(),
+  luLe: z.string().datetime(),
   articles: z.array(schemaArticle).max(ARTICLES_MAX),
 });
 

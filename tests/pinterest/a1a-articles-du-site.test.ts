@@ -11,17 +11,19 @@ import {
   versArticlePourEpingle,
   type ArticleDuSite,
 } from "@/services/epingles/articles-du-site";
+import { SECRET_SITE_LONGUEUR_MIN } from "@/services/parcours-mot";
 import type { ArticlePourEpingle } from "@/services/epingles/texte-epingle-article";
 
 const SECRET = "s".repeat(40);
 const ENV = { SITE_GUIDES_RESEAU_SECRET: SECRET, SITE_VIDEOS_URL: "https://site.exemple" };
 const CHEMIN_ATTENDU = "/api/content-gen/articles-epingles";
+const LU_LE = "2026-11-29T00:00:00.000Z";
 
 const article: ArticleDuSite = {
   slug: "relancer-un-devis",
   titre: "Comment relancer un devis sans agacer son client ?",
   extrait: "Rappelez le contexte, proposez une date et laissez le choix.",
-  theme: { slug: "devis", nom: "devis" },
+  theme: { slug: "devis", nom: "Devis rapide" },
   url: "https://site.exemple/blog/relancer-un-devis",
   publieLe: "2026-11-01T09:00:00Z",
 };
@@ -63,6 +65,7 @@ describe("lireArticlesDuSite", () => {
     expect(String(url)).not.toContain("?");
     expect(init?.method).toBe("GET");
     const h = init?.headers as Record<string, string>;
+    expect(h["x-axion-horodatage"]).toBe(String(Math.floor(1_800_000_000_000 / 1000)));
     expect(h["x-axion-horodatage"]).toMatch(/^[0-9]{10}$/);
     expect(h["x-axion-nonce"]).toMatch(/^[0-9a-f]{32}$/);
     expect(h["x-axion-signature"]).toMatch(/^v1=[0-9a-f]{64}$/);
@@ -79,7 +82,7 @@ describe("lireArticlesDuSite", () => {
   });
 
   it("l'adresse de base est reprise sans slash final", async () => {
-    const f = vi.fn(async (_u: string | URL | Request) => (void _u, reponse({ schemaVersion: 1, luLe: "t", articles: [] })));
+    const f = vi.fn(async (_u: string | URL | Request) => (void _u, reponse({ schemaVersion: 1, luLe: LU_LE, articles: [] })));
     await lireArticlesDuSite({ env: { ...ENV, SITE_VIDEOS_URL: "https://site.exemple/" }, fetch: f as unknown as typeof fetch });
     expect(String(f.mock.calls[0][0])).toBe(`https://site.exemple${CHEMIN_ATTENDU}`);
   });
@@ -103,14 +106,20 @@ describe("lireArticlesDuSite", () => {
   });
 
   it("schemaVersion 2, JSON illisible ou plus de 500 articles → reponse_invalide", async () => {
-    const v2 = vi.fn(async () => reponse({ schemaVersion: 2, luLe: "t", articles: [article] }));
+    const v2 = vi.fn(async () => reponse({ schemaVersion: 2, luLe: LU_LE, articles: [article] }));
     expect(await lireArticlesDuSite({ env: ENV, fetch: v2 as unknown as typeof fetch })).toEqual({ ok: false, raison: "reponse_invalide" });
 
     const illisible = vi.fn(async () => new Response("pas du json", { status: 200 }));
     expect(await lireArticlesDuSite({ env: ENV, fetch: illisible as unknown as typeof fetch })).toEqual({ ok: false, raison: "reponse_invalide" });
 
-    const trop = vi.fn(async () => reponse({ schemaVersion: 1, luLe: "t", articles: Array.from({ length: ARTICLES_MAX + 1 }, () => article) }));
+    const trop = vi.fn(async () => reponse({ schemaVersion: 1, luLe: LU_LE, articles: Array.from({ length: ARTICLES_MAX + 1 }, () => article) }));
     expect(await lireArticlesDuSite({ env: ENV, fetch: trop as unknown as typeof fetch })).toEqual({ ok: false, raison: "reponse_invalide" });
+
+    const max = vi.fn(async () => reponse({ schemaVersion: 1, luLe: LU_LE, articles: Array.from({ length: ARTICLES_MAX }, () => article) }));
+    expect(await lireArticlesDuSite({ env: ENV, fetch: max as unknown as typeof fetch })).toEqual({
+      ok: true,
+      articles: Array.from({ length: ARTICLES_MAX }, () => article),
+    });
   });
 
   it("url en http ou theme incomplet → reponse_invalide", async () => {
@@ -119,14 +128,50 @@ describe("lireArticlesDuSite", () => {
       { ...article, theme: { slug: "devis" } },
       { ...article, extrait: 42 },
     ]) {
-      const f = vi.fn(async () => reponse({ schemaVersion: 1, luLe: "t", articles: [mauvais] }));
+      const f = vi.fn(async () => reponse({ schemaVersion: 1, luLe: LU_LE, articles: [mauvais] }));
       expect(await lireArticlesDuSite({ env: ENV, fetch: f as unknown as typeof fetch })).toEqual({ ok: false, raison: "reponse_invalide" });
     }
   });
 
+  it("titre vide → reponse_invalide", async () => {
+    const f = vi.fn(async () => reponse({ schemaVersion: 1, luLe: LU_LE, articles: [{ ...article, titre: "" }] }));
+    expect(await lireArticlesDuSite({ env: ENV, fetch: f as unknown as typeof fetch })).toEqual({ ok: false, raison: "reponse_invalide" });
+  });
+
+  it("luLe qui n'est pas une date ISO → reponse_invalide", async () => {
+    const f = vi.fn(async () => reponse({ schemaVersion: 1, luLe: "t", articles: [article] }));
+    expect(await lireArticlesDuSite({ env: ENV, fetch: f as unknown as typeof fetch })).toEqual({ ok: false, raison: "reponse_invalide" });
+  });
+
+  it("extrait vide accepté à la lecture, puis écarté par versArticlePourEpingle", async () => {
+    const sansExtrait: ArticleDuSite = { ...article, extrait: "" };
+    const f = vi.fn(async () => reponse({ schemaVersion: 1, luLe: LU_LE, articles: [sansExtrait] }));
+    const r = await lireArticlesDuSite({ env: ENV, fetch: f as unknown as typeof fetch });
+    expect(r).toEqual({ ok: true, articles: [sansExtrait] });
+    if (r.ok) expect(versArticlePourEpingle(r.articles[0])).toBeNull();
+  });
+
+  it("secret d'exactement le minimum accepté, un caractère de moins non relié", async () => {
+    const auMinimum = vi.fn(async () => reponse({ schemaVersion: 1, luLe: LU_LE, articles: [] }));
+    const r = await lireArticlesDuSite({
+      env: { SITE_GUIDES_RESEAU_SECRET: "s".repeat(SECRET_SITE_LONGUEUR_MIN), SITE_VIDEOS_URL: ENV.SITE_VIDEOS_URL },
+      fetch: auMinimum as unknown as typeof fetch,
+    });
+    expect(r).toEqual({ ok: true, articles: [] });
+    expect(auMinimum).toHaveBeenCalledTimes(1);
+
+    const tropCourt = vi.fn();
+    const refus = await lireArticlesDuSite({
+      env: { SITE_GUIDES_RESEAU_SECRET: "s".repeat(SECRET_SITE_LONGUEUR_MIN - 1), SITE_VIDEOS_URL: ENV.SITE_VIDEOS_URL },
+      fetch: tropCourt as unknown as typeof fetch,
+    });
+    expect(refus).toEqual({ ok: false, raison: "non_relie" });
+    expect(tropCourt).not.toHaveBeenCalled();
+  });
+
   it("thème null et date null sont acceptés", async () => {
     const sansTheme: ArticleDuSite = { ...article, theme: null, publieLe: null };
-    const f = vi.fn(async () => reponse({ schemaVersion: 1, luLe: "t", articles: [sansTheme] }));
+    const f = vi.fn(async () => reponse({ schemaVersion: 1, luLe: LU_LE, articles: [sansTheme] }));
     expect(await lireArticlesDuSite({ env: ENV, fetch: f as unknown as typeof fetch })).toEqual({ ok: true, articles: [sansTheme] });
   });
 });
@@ -144,7 +189,7 @@ describe("versArticlePourEpingle", () => {
   it("cas normal : mot pour mot, le titre sert de question et l'extrait de réponse", () => {
     const attendu: ArticlePourEpingle = {
       titre: article.titre,
-      motCle: "devis",
+      motCle: "Devis rapide",
       question: article.titre,
       reponse: article.extrait,
       url: article.url,
