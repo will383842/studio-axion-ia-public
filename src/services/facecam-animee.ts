@@ -238,7 +238,6 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
     ...(extraitsMaison ? { extraitsMaison: true } : {}),
     ...(zoomGratuit ? { zoomGratuit: true } : {}),
     ...(garderMaster ? { garderMaster: true } : {}),
-    ...(ameliorerPrise ? { ameliorerPrise: true } : {}),
     async transcrire({ priseCle, appelId }) {
       if (dep.transcrire) return dep.transcrire({ priseCle, appelId });
       const [{ fournisseurFacecam }, { lireJsonGz }] = await Promise.all([import("@/fournisseurs/facecam"), import("./monteur-facecam")]);
@@ -285,28 +284,34 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
       if (e.statut === "echec") return null;
       return visageDeLaPiste(await lireJsonGz<Parameters<typeof visageDeLaPiste>[0]>(e.resultat.pisteVisageCle).catch(() => null));
     },
-    async ameliorer({ priseCle, appelId }) {
-      if (dep.ameliorer) return dep.ameliorer({ priseCle, appelId });
-      const [{ fournisseurFacecam }] = await Promise.all([import("@/fournisseurs/facecam")]);
-      const facecam = fournisseurFacecam({ reel: true });
-      const cleImage = cleFA(`${appelId}-image.mp4`);
-      let e = await facecam.suivre("image", appelId);
-      if (e.statut === "echec" && e.erreur.travailInconnu) {
-        e = await facecam.soumettre("image", {
-          idTravail: appelId,
-          source: await signerLecture(priseCle),
-          depots: { image: await signerDepot(cleImage, "video/mp4") },
-          imagesParSec: 30,
-          parametres: { cles: { image: cleImage } },
-        });
-      }
-      // GV2-04 : « injoignable » est compté par la chaîne (30 min au plus) ; la file normale ne l'est jamais.
-      if (e.statut === "echec" && e.erreur.injoignable) throw new EnCoursChaineV4("La retouche de la prise", undefined, "injoignable");
-      if (e.statut === "en_file" || e.statut === "en_cours") throw new EnCoursChaineV4("La retouche de la prise");
-      // Retouche impossible ou ratée : la chaîne rend la prise BRUTE (jamais un échec).
-      if (e.statut === "echec") return null;
-      return { priseCle: e.resultat.fichierCle };
-    },
+    // P-04b : les DEUX clés n'apparaissent que réglage allumé (éteint : liste de clés inchangée, tests existants).
+    ...(ameliorerPrise
+      ? {
+          ameliorerPrise: true as const,
+          async ameliorer({ priseCle, appelId }: { priseCle: string; appelId: string }) {
+            if (dep.ameliorer) return dep.ameliorer({ priseCle, appelId });
+            const [{ fournisseurFacecam }] = await Promise.all([import("@/fournisseurs/facecam")]);
+            const facecam = fournisseurFacecam({ reel: true });
+            const cleImage = cleFA(`${appelId}-image.mp4`);
+            let e = await facecam.suivre("image", appelId);
+            if (e.statut === "echec" && e.erreur.travailInconnu) {
+              e = await facecam.soumettre("image", {
+                idTravail: appelId,
+                source: await signerLecture(priseCle),
+                depots: { image: await signerDepot(cleImage, "video/mp4") },
+                imagesParSec: 30,
+                parametres: { cles: { image: cleImage } },
+              });
+            }
+            // GV2-04 : « injoignable » est compté par la chaîne (30 min au plus) ; la file normale ne l'est jamais.
+            if (e.statut === "echec" && e.erreur.injoignable) throw new EnCoursChaineV4("La retouche de la prise", undefined, "injoignable");
+            if (e.statut === "en_file" || e.statut === "en_cours") throw new EnCoursChaineV4("La retouche de la prise");
+            // Retouche impossible ou ratée : la chaîne rend la prise BRUTE (jamais un échec).
+            if (e.statut === "echec") return null;
+            return { priseCle: e.resultat.fichierCle };
+          },
+        }
+      : {}),
     async plafondClaudeAtteint() {
       const { plafondClaudeDuMoisAtteint } = await import("./plafond-claude");
       return plafondClaudeDuMoisAtteint(dep.origine ?? (await (await import("./mode-budget")).origineDeLaVideo(dep.videoId)));

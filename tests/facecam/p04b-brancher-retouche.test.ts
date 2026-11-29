@@ -73,27 +73,31 @@ beforeEach(() => {
 });
 
 describe("P-04b : réglage lu par le service", () => {
-  it("éteint (absent) ou autre valeur que `true` exact : aucune clé `ameliorerPrise`", async () => {
+  it("éteint (absent) ou autre valeur que `true` exact : AUCUNE des deux clés", async () => {
     for (const valeur of [undefined, "true", 1, null, false]) {
       reglages(valeur === undefined ? {} : { [PARAM_AMELIORER_PRISE_FA]: valeur });
       const outils = await fabrique();
       expect("ameliorerPrise" in outils, `${String(valeur)}`).toBe(false);
+      expect("ameliorer" in outils, `${String(valeur)}`).toBe(false);
     }
   });
 
-  it("allumé (true exact) : `outils.ameliorerPrise === true`", async () => {
+  it("allumé (true exact) : `ameliorerPrise === true` ET la méthode `ameliorer`", async () => {
     reglages({ [PARAM_AMELIORER_PRISE_FA]: true });
     const outils = await fabrique();
     expect(outils.ameliorerPrise).toBe(true);
+    expect(typeof outils.ameliorer).toBe("function");
+    expect("ameliorer" in outils).toBe(true);
   });
 
-  it("lecture du paramètre qui lève : éteint", async () => {
+  it("lecture du paramètre qui lève : AUCUNE des deux clés", async () => {
     lire.mockImplementation(async (id: string, defaut: unknown) => {
       if (id === PARAM_AMELIORER_PRISE_FA) throw new Error("lecture");
       return defaut;
     });
     const outils = await fabrique();
     expect("ameliorerPrise" in outils).toBe(false);
+    expect("ameliorer" in outils).toBe(false);
   });
 });
 
@@ -114,6 +118,7 @@ describe("P-04b : méthode `ameliorer` du service", () => {
   });
 
   it("travail terminé : rend `{ priseCle: clé du fichier retouché }`", async () => {
+    reglages({ [PARAM_AMELIORER_PRISE_FA]: true });
     facecam.suivre.mockResolvedValueOnce({ statut: "termine", resultat: { fichierCle: RETOUCHEE } });
     const outils = await fabrique();
     expect(await outils.ameliorer!({ priseCle: BRUTE, appelId: "a" })).toEqual({ priseCle: RETOUCHEE });
@@ -121,6 +126,7 @@ describe("P-04b : méthode `ameliorer` du service", () => {
   });
 
   it("en file ou en cours : lève `EnCoursChaineV4(\"La retouche de la prise\")`", async () => {
+    reglages({ [PARAM_AMELIORER_PRISE_FA]: true });
     for (const statut of ["en_file", "en_cours"] as const) {
       facecam.suivre.mockReset();
       facecam.suivre.mockResolvedValueOnce({ statut });
@@ -132,6 +138,7 @@ describe("P-04b : méthode `ameliorer` du service", () => {
   });
 
   it("échec définitif du travail : rend `null`", async () => {
+    reglages({ [PARAM_AMELIORER_PRISE_FA]: true });
     facecam.suivre.mockResolvedValueOnce({ statut: "echec", erreur: { code: "refuse", reessayable: false, message: "m" } });
     const outils = await fabrique();
     expect(await outils.ameliorer!({ priseCle: BRUTE, appelId: "a" })).toBeNull();
@@ -143,6 +150,7 @@ describe("P-04b : chaîne branchée sur `outils.ameliorerPrise`", () => {
     reglages({});
     const outils = await fabrique();
     expect("ameliorerPrise" in outils).toBe(false);
+    expect("ameliorer" in outils).toBe(false);
     await avancerChaineV4(etatAuRendu(), outils).catch(() => undefined);
     expect(facecam.suivre).not.toHaveBeenCalled();
     expect(facecam.soumettre).not.toHaveBeenCalled();
