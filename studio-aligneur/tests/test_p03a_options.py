@@ -233,15 +233,30 @@ class _PasseDouble:
         return img
 
 
-def _executer_passe_a_30_avec_images():
+class _PointsDouble:
+    """Double de `image.Points` : `mesurer_image` étant doublé, l'objet n'est là que pour rendre `P` non nul."""
+
+    def __init__(self, *_args, **_kwargs):
+        pass
+
+    def a(self, _t):
+        return None
+
+
+def _executer_passe_a_30_avec_images(progression_valeurs: list[int] | None = None, mesures: list[int] | None = None):
     """`executer_passe` à 30 i/s, images comprises : rend (passes, encodeurs, lectures).
 
     Le double de `lire_images` rend `round(fenêtre × 30)` images par appel (mesures comprises), comme FFmpeg ; le double
     de `Passe` note les `t` traités ; chaque faux encodeur compte ses écritures (`enc.stdin.write`).
+
+    Si `progression_valeurs` est fourni, il reçoit chaque pourcentage rendu par l'exécutant. Si `mesures` est fourni,
+    des points factices rendent `P` non nul (sans eux, `executer_passe` n'appelle jamais `mesurer_image`) et il reçoit
+    l'indice `n` de chaque image mesurée (`n in a_mesurer`).
     """
     import numpy as np
 
     passes, encodeurs, lectures, commandes = [], [], [], []
+    passe_courante = None
 
     def lire_images(source, filtre, largeur, hauteur, debut=0.0, duree=None, profondeur16=False):
         lectures.append({"filtre": filtre, "debut": debut, "duree": duree, "profondeur16": profondeur16})
@@ -255,9 +270,20 @@ def _executer_passe_a_30_avec_images():
         return images()
 
     def faux_passe(*_args, **_kwargs):
-        passe = _PasseDouble()
-        passes.append(passe)
-        return passe
+        nonlocal passe_courante
+        passe_courante = _PasseDouble()
+        passes.append(passe_courante)
+        return passe_courante
+
+    def faux_mesurer_image(*_args, **_kwargs):
+        # `mesurer_image` est appelée juste après `traiter` de la même image : le dernier `t` noté porte l'indice `n`.
+        if mesures is not None and passe_courante is not None:
+            mesures.append(len(passe_courante.appels_t) - 1)
+        return None
+
+    def progression(pourcentage):
+        if progression_valeurs is not None:
+            progression_valeurs.append(pourcentage)
 
     def faux_encodeur(chemin, largeur, hauteur, filtre, images_par_sec=media.IMAGES_PAR_SEC):
         with open(chemin, "wb"):
@@ -276,17 +302,21 @@ def _executer_passe_a_30_avec_images():
                 "etape": "passe", "imagesParSec": 30,
                 "bande": {"x": 0, "largeur": 4},
                 "cles": {"image": "facecam/v/ver/image-10bits.mp4"},
+                # Les points ne servent qu'à faire appeler `mesurer_image` (mesures demandées).
+                **({"points": os.path.join(dossier, "points.json.gz")} if mesures is not None else {}),
             },
         }
         with mock.patch.object(image, "sonder", return_value=SONDE_31_S), \
                 mock.patch.object(image, "lire_images", side_effect=lire_images), \
                 mock.patch.object(image, "Passe", side_effect=faux_passe), \
-                mock.patch.object(image, "mesurer_image", return_value=None), \
+                mock.patch.object(image, "mesurer_image", side_effect=faux_mesurer_image), \
+                mock.patch.object(image, "Points", _PointsDouble), \
+                mock.patch.object(image, "lire_json_gz", return_value={}), \
                 mock.patch.object(image, "encodeur", side_effect=faux_encodeur), \
                 mock.patch.object(image, "executer", side_effect=_faux_executer(commandes)), \
                 mock.patch.object(image, "deposer_fichier", return_value=None), \
                 mock.patch.object(image, "nettoyer_dossier", return_value=None):
-            image.executer_passe(demande, dossier, lambda _p: None)
+            image.executer_passe(demande, dossier, progression)
     return passes, encodeurs, lectures
 
 
@@ -321,6 +351,40 @@ class PasseEcritLesTranchesALaCadence(unittest.TestCase):
 
         # 1re tranche : debut = 0, donc aucun preroll et toutes les images (30 × 30) sont écrites.
         self.assertEqual(encodeurs[0].stdin.write.call_count, round(30.0 * 30))
+
+    def test_progression_et_mesures_suivent_la_cadence(self):
+        """`total` (progression) et `a_mesurer` (images mesurées) sont figés à 30 i/s, pas seulement à 25.
+
+        Calcul à la main depuis `executer_passe` (sonde 31 s, deux tranches, ECHANTILLONS_MESURE = 12,
+        PREROLL_IMAGES = 10, instants t_k = 31 × (k + 0,5) / 12) :
+
+        - Progression dans une tranche : `8 + int(84 × (i + min(1, n/total)) / len(liste))` tous les `n % cadence == 0`,
+          puis `8 + int(84 × (i + 1) / len(liste))` en fin de tranche, et `95` à la fin.
+          Tranche 0 (0→30 s, total = 30 × 30 = 900, i = 0) : `8 + int(42 × n / 900)` → 9, 10, 12 … 48, 50.
+          Tranche 1 (30→31 s, preroll = 10/30, total = round((1 + 10/30) × 30) = 40, i = 1) : n = 30 →
+          `8 + int(42 × 1,75)` = 81, puis fin de tranche 92, puis 95.
+          À 25 i/s (mutation `× 25` dans `total`) : total vaudrait 750 puis 33 → la tranche 0 donnerait
+          9, 11, 13, 14 … 56 puis 50 (n = 900, `min(1, ...)` atteint avant total) et la tranche 1, 88 : la liste
+          ci-dessous les refuse.
+
+        - Images mesurées : `a_mesurer` = `{int(round((t_k − (debut − preroll)) × cadence))}`. Les 12 instants sont
+          dans la tranche 0 (`t_11 = 29,708 s < 30`), aucun dans la tranche 1 ; à 30 i/s leurs indices sont
+          `round(77,5 × (k + 0,5))` = 39, 116, 194, 271, 349, 426, 504, 581, 659, 736, 814, 891.
+          À 25 i/s ce serait 32, 97, 161, 226, 291, 355, 420, 484, 549, 614, 678, 743 : aucune valeur commune.
+        """
+        progressions, mesures = [], []
+        _executer_passe_a_30_avec_images(progressions, mesures)
+
+        self.assertEqual(progressions, [
+            8,
+            9, 10, 12, 13, 15, 16, 17, 19, 20, 22, 23, 24, 26, 27, 29, 30, 31, 33, 34, 36, 37, 38, 40, 41, 43, 44,
+            45, 47, 48, 50,
+            50,  # fin de la 1re tranche (même pourcentage que la dernière image)
+            81,  # unique palier de la 2e tranche : n = 30, total = 40
+            92,  # fin de la 2e tranche
+            95,  # fin de la passe
+        ])
+        self.assertEqual(mesures, [39, 116, 194, 271, 349, 426, 504, 581, 659, 736, 814, 891])
 
 
 def _executer_son_simule(parametres: dict):
