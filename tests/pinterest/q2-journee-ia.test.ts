@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Correspondance, LectureCorrespondance } from "@/domaine/epingles/tableau-theme";
 import type { CanalPublication } from "@/fournisseurs/types";
 import { reinitialiserDepots } from "@/donnees/memoire";
+import { raisonsQualiteEpingle } from "@/domaine/epingles/qualite-texte";
 import { ecrireParametre, lireParametre } from "@/services/_commun";
 import type { ArticleDuSite } from "@/services/epingles/articles-du-site";
 import type { DepsImageArticle } from "@/services/epingles/fabriquer-image-article";
@@ -38,7 +39,7 @@ const CANAUX_UN: CanalPublication[] = [
 ];
 
 const DESCRIPTION_ATTENDUE =
-  "Une journée sur place pour mettre l'IA au travail dans votre entreprise : vos tâches répétitives repérées, votre équipe formée, des gains chiffrés dans un rapport.";
+  "devis : Une journée sur place pour mettre l'IA au travail dans votre entreprise : vos tâches répétitives repérées, votre équipe formée, des gains chiffrés dans un rapport.";
 
 function article(slug: string, publieLe: string): ArticleDuSite {
   return {
@@ -181,10 +182,21 @@ describe("Q2 · une épingle sur quatre vers la Journée IA", () => {
   });
 
   it("description Journée IA : aucun chiffre suivi de « € », jamais « garanti »", () => {
-    const d = descriptionJourneeIA("Un article qui parle de 12 € et d'un résultat garanti.");
+    const d = descriptionJourneeIA("devis");
     expect(d).toBe(DESCRIPTION_ATTENDUE);
     expect(d).not.toMatch(/\d\s*€/);
     expect(d).not.toMatch(/garanti/i);
     expect(d).toContain("journée sur place");
+  });
+
+  it("description Journée IA : acceptée par les contrôles stricts de l'import (mot-clé présent, assez longue)", () => {
+    const raisons = raisonsQualiteEpingle({
+      titre: "Cas d'usage : 3 quick wins IA opérationnels",
+      description: descriptionJourneeIA("Cas d'usage"),
+      texteAlternatif: "Image verticale avec le titre de l'article et l'adresse du site.",
+      url: `https://${DOMAINE}${LIEN_JOURNEE_IA_CHEMIN}`,
+      motCle: "Cas d'usage",
+    });
+    expect(raisons).toEqual([]);
   });
 });

@@ -42,11 +42,12 @@ export const UNE_SUR = 4;
 const DESCRIPTION_JOURNEE_IA =
   "Une journée sur place pour mettre l'IA au travail dans votre entreprise : vos tâches répétitives repérées, votre équipe formée, des gains chiffrés dans un rapport.";
 
-/** Description de l'épingle « Journée IA » (pure) : le texte fixe, quelle que soit la description de l'article. */
-export function descriptionJourneeIA(descriptionArticle: string): string {
-  // La description de l'article ne change pas le texte de la Journée IA : elle n'est lue que pour garder l'interface.
-  void descriptionArticle;
-  return DESCRIPTION_JOURNEE_IA;
+/**
+ * Description de l'épingle « Journée IA » (pure) : le mot-clé de l'article (exigé par les contrôles de l'import) puis le
+ * texte fixe, quelle que soit la description de l'article.
+ */
+export function descriptionJourneeIA(motCle: string): string {
+  return `${motCle.trim()} : ${DESCRIPTION_JOURNEE_IA}`;
 }
 
 /** Un tour par 24 h au plus. */
@@ -209,7 +210,7 @@ export async function tourEpinglesArticles(dep: DependancesEpinglesArticles = {}
       const ligne = ligneLotImageArticle(
         {
           titre: r.texte.titre,
-          description: journeeIA ? descriptionJourneeIA(r.texte.description) : r.texte.description,
+          description: journeeIA ? descriptionJourneeIA(r.texte.motCle) : r.texte.description,
           url: journeeIA ? `https://${domaineSite}${LIEN_JOURNEE_IA_CHEMIN}` : r.texte.url,
           tableau: trouve.ok ? trouve.tableau : TABLEAU_PAR_DEFAUT_ARTICLES,
           texteAlternatif: r.texte.texteAlternatif,
