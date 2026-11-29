@@ -140,9 +140,52 @@ describe("essai-modele-tiers.yml (lot L2)", () => {
     expect(run).toContain("-H @");
   });
 
-  it("le signe de stripe_balance DeepInfra est fige (hypothese Stripe : credit negatif, en centimes)", () => {
-    expect(TEXTE).toContain("STRIPE_SIGNE=-1");
+  it("stripe_balance DeepInfra : negatif = ok (centimes), 0 ou positif = inconnu, signe a confirmer", () => {
     expect(TEXTE).toContain("STRIPE_DIVISEUR=100");
+    expect(TEXTE).not.toContain("STRIPE_SIGNE");
+    expect(TEXTE).toContain("signe a confirmer par un releve reel");
+    expect(TEXTE).toContain('if ($n != null and $n < 0) then {etat:"ok",usd:(-$n / $div)} else {etat:"inconnu",usd:null} end');
+  });
+
+  it("Soldes (cle) : 402 = vide, tout autre code (403, 429, panne) = inconnu, pour les deux fournisseurs", () => {
+    const run = corpsRun(bloc("choisir").split(/^ {6}- /m).find((e) => e.startsWith("name: Soldes (cle)"))!.split("\n")).join("\n");
+    expect((run.match(/^\s*402\) D[SI]='\{"etat":"vide","usd":0\}' ;;$/gm) ?? []).length).toBe(2);
+    expect((run.match(/^\s*\*\) D[SI]='\{"etat":"inconnu","usd":null\}' ;;$/gm) ?? []).length).toBe(2);
+    expect(/\*\) D[SI]='\{"etat":"vide"/.test(run)).toBe(false);
+  });
+
+  it("secrets.DEEPINFRA_BILLING_KEY n'apparait qu'une seule fois (etape Soldes)", () => {
+    const code = LIGNES.filter((l) => !/^\s*#/.test(l)).join("\n");
+    expect((code.match(/secrets\.DEEPINFRA_BILLING_KEY/g) ?? []).length).toBe(1);
+  });
+
+  it("ANTHROPIC_AUTH_TOKEN et CLE ne dependent que de needs.choisir.outputs.fournisseur", () => {
+    const l = LIGNES.filter((x) => /^\s*(ANTHROPIC_AUTH_TOKEN|CLE):\s*\$\{\{/.test(x));
+    expect(l.length).toBeGreaterThanOrEqual(4);
+    for (const x of l) {
+      const refs = [...x.matchAll(/\b(needs|inputs|github|env|steps|vars)\.[A-Za-z0-9_.-]+/g)].map((m) => m[0]);
+      expect(refs.every((r) => r === "needs.choisir.outputs.fournisseur"), x).toBe(true);
+    }
+  });
+
+  it("garde horaire : teste FOURNISSEUR === \"deepseek\" et appelle deepseekAutorise", () => {
+    for (const n of ["coder", "relire-pr"]) {
+      const b = bloc(n);
+      expect(b, n).toContain('process.env.FOURNISSEUR === "deepseek"');
+      expect(b, n).toContain("M.deepseekAutorise(new Date(), duree)");
+    }
+  });
+
+  it("mode PR : le fournisseur passe a deepseek avant d'appeler le module", () => {
+    const b = bloc("choisir");
+    const i = b.indexOf('const fournisseur = pr !== "" ? "deepseek" : fournisseurSaisi;');
+    expect(i).toBeGreaterThan(0);
+    expect(i).toBeLessThan(b.indexOf("M.choisir("));
+  });
+
+  it("description : plus de cout calcule ; heures creuses DeepSeek, heures pleines DeepInfra", () => {
+    expect(/cout calcule/.test(TEXTE)).toBe(false);
+    expect(TEXTE).toContain("en heures creuses DeepSeek direct, en heures pleines DeepInfra Flash (secours : l'autre compte si solde vide)");
   });
 
   it("sur() accepte 74 caracteres", () => {
