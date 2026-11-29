@@ -558,10 +558,22 @@ export interface VideoEpingle {
 export function raisonsVideoEpingle(v: VideoEpingle): string[] {
   const r: string[] = [];
   if (v.mime !== "video/mp4") r.push("la vidéo doit être au format MP4");
-  if (!(v.largeur >= 1080)) r.push("la vidéo doit faire 1 080 px de large au moins");
-  if (!(v.largeur > 0 && v.hauteur > 0) || Math.abs(v.largeur / v.hauteur / (9 / 16) - 1) > 0.01) r.push("la vidéo doit être verticale en 9:16");
-  if (!(v.dureeSec >= 4 && v.dureeSec <= 300)) r.push("la vidéo doit durer de 4 secondes à 5 minutes");
-  if (!(v.taille <= 1_073_741_824)) r.push("la vidéo dépasse 1 Go");
+
+  // Mesures absentes ou non finies (NaN, Infinity) : refusées, jamais comparées telles quelles.
+  const dimensionsFinies = Number.isFinite(v.largeur) && Number.isFinite(v.hauteur);
+  if (!dimensionsFinies) {
+    r.push("les dimensions de la vidéo sont inconnues");
+  } else {
+    if (!(v.largeur >= 1080)) r.push("la vidéo doit faire 1 080 px de large au moins");
+    if (!(v.largeur > 0 && v.hauteur > 0) || Math.abs(v.largeur / v.hauteur / (9 / 16) - 1) > 0.01) r.push("la vidéo doit être verticale en 9:16");
+  }
+
+  if (!Number.isFinite(v.dureeSec)) r.push("la durée de la vidéo est inconnue");
+  else if (!(v.dureeSec >= 4 && v.dureeSec <= 300)) r.push("la vidéo doit durer de 4 secondes à 5 minutes");
+
+  if (!Number.isFinite(v.taille) || v.taille <= 0) r.push("la taille de la vidéo est inconnue");
+  else if (!(v.taille <= 1_073_741_824)) r.push("la vidéo dépasse 1 Go");
+
   return r;
 }
 
