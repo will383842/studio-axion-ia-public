@@ -1,6 +1,6 @@
-# ESSAI D'UN MODELE DE CODE TIERS (Kimi ou DeepSeek) : fait coder UNE fiche par Claude Code sans interface, puis livre un correctif VALIDE en artefact.
+# ESSAI D'UN MODELE DE CODE TIERS (Kimi, DeepSeek ou DeepInfra) : fait coder UNE fiche par Claude Code sans interface, puis livre un correctif VALIDE en artefact.
 # But : comparer qualite et cout sur une fiche bornee. Declenchement manuel seulement.
-# NE JAMAIS FUSIONNER SANS RELECTURE OPUS. Secrets requis : KIMI_API_KEY et/ou DEEPSEEK_API_KEY. Aucun secret Anthropic.
+# NE JAMAIS FUSIONNER SANS RELECTURE OPUS. Secrets requis : KIMI_API_KEY, DEEPSEEK_API_KEY et/ou DEEPINFRA_API_KEY. Aucun secret Anthropic.
 # Le job 1 (coder) est NON FIABLE PAR CONCEPTION : le modele tiers peut y executer du code et y lire sa propre cle.
 # Un PLAFOND DE DEPENSE BAS est donc obligatoire sur le compte du fournisseur. Le job 1 n'a aucun droit d'ecriture ;
 # le job 2 (verifier-correctif), sur une machine neuve et en lecture seule, verifie tout puis envoie le correctif valide
@@ -20,10 +20,10 @@ on:
         description: "Fournisseur du modele"
         required: true
         type: choice
-        options: [deepseek, kimi]
+        options: [deepseek, kimi, deepinfra]
         default: deepseek
       modele:
-        description: "Nom du modele (vide = defaut du fournisseur : deepseek-flash / kimi-k3[1m] ; tache difficile : deepseek-v4-pro)"
+        description: "Nom du modele (vide = defaut du fournisseur : deepseek-flash / kimi-k3[1m] / deepseek-ai/DeepSeek-V4.1-Flash ; tache difficile : deepseek-v4-pro ; deepinfra : aussi XiaomiMiMo/MiMo-V2.6-Flash)"
         required: false
         type: string
         default: ""
@@ -49,7 +49,7 @@ on:
         options: ["1", "2", "0"]
         default: "1"
       relecteur:
-        description: "Modele relecteur (auto = deepseek-flash avec deepseek, kimi-k3[1m] avec kimi ; argent, contrat, donnees ou migration : deepseek-v4-pro)"
+        description: "Modele relecteur (auto = deepseek-flash avec deepseek, kimi-k3[1m] avec kimi, le modele code avec deepinfra ; argent, contrat, donnees ou migration : deepseek-v4-pro)"
         required: false
         type: choice
         options: [auto, deepseek-v4-pro, deepseek-flash, "kimi-k3[1m]"]
@@ -103,6 +103,7 @@ jobs:
           # Booleens seulement : la valeur des secrets n'est exposee qu'a l'etape du modele.
           KIMI_PRESENT: ${{ secrets.KIMI_API_KEY != '' }}
           DEEPSEEK_PRESENT: ${{ secrets.DEEPSEEK_API_KEY != '' }}
+          DEEPINFRA_PRESENT: ${{ secrets.DEEPINFRA_API_KEY != '' }}
         run: |
           if ! [[ "$NOM" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]]; then
             echo "::error::Entree nom invalide : 1 a 40 caracteres, minuscules, chiffres et tirets."; exit 1
@@ -116,11 +117,12 @@ jobs:
           case "$FOURNISSEUR" in
             kimi)     [ "$KIMI_PRESENT" = "true" ]     || { echo "::error::Le secret KIMI_API_KEY est vide ou absent : ajoute-le dans les secrets du depot."; exit 1; } ;;
             deepseek) [ "$DEEPSEEK_PRESENT" = "true" ] || { echo "::error::Le secret DEEPSEEK_API_KEY est vide ou absent : ajoute-le dans les secrets du depot."; exit 1; } ;;
+            deepinfra) [ "$DEEPINFRA_PRESENT" = "true" ] || { echo "::error::Le secret DEEPINFRA_API_KEY est vide ou absent : ajoute-le dans les secrets du depot."; exit 1; } ;;
             *) echo "::error::Fournisseur inconnu : $FOURNISSEUR"; exit 1 ;;
           esac
           case "$RELECTURE" in 0|1|2) ;; *) echo "::error::Entree relecture_tierce invalide."; exit 1 ;; esac
           case "$RELECTEUR_SAISI" in
-            auto|"") if [ "$FOURNISSEUR" = "kimi" ]; then RELECTEUR='kimi-k3[1m]'; else RELECTEUR='deepseek-flash'; fi ;;
+            auto|"") if [ "$FOURNISSEUR" = "kimi" ]; then RELECTEUR='kimi-k3[1m]'; elif [ "$FOURNISSEUR" = "deepinfra" ]; then RELECTEUR="${MODELE_SAISI:-deepseek-ai/DeepSeek-V4.1-Flash}"; else RELECTEUR='deepseek-flash'; fi ;;
             deepseek-v4-pro|deepseek-flash) [ "$FOURNISSEUR" = "deepseek" ] || { echo "::error::Entree relecteur incompatible avec le fournisseur."; exit 1; }; RELECTEUR="$RELECTEUR_SAISI" ;;
             'kimi-k3[1m]') [ "$FOURNISSEUR" = "kimi" ] || { echo "::error::Entree relecteur incompatible avec le fournisseur."; exit 1; }; RELECTEUR="$RELECTEUR_SAISI" ;;
             *) echo "::error::Entree relecteur invalide."; exit 1 ;;
@@ -179,6 +181,7 @@ jobs:
         run: |
           if [ -n "$MODELE_SAISI" ]; then MODELE="$MODELE_SAISI"
           elif [ "$FOURNISSEUR" = "kimi" ]; then MODELE='kimi-k3[1m]'
+          elif [ "$FOURNISSEUR" = "deepinfra" ]; then MODELE='deepseek-ai/DeepSeek-V4.1-Flash'
           else MODELE='deepseek-flash'; fi
           printf 'MODELE=%s\n' "$MODELE" >> "$GITHUB_ENV"
           cat > "$RUNNER_TEMP/reglages-essai.json" <<'JSON'
@@ -253,8 +256,8 @@ jobs:
         env:
           NOM: ${{ inputs.nom }}
           MAX_TOURS: ${{ inputs.max_tours }}
-          ANTHROPIC_BASE_URL: ${{ inputs.fournisseur == 'kimi' && 'https://api.moonshot.ai/anthropic' || 'https://api.deepseek.com/anthropic' }}
-          ANTHROPIC_AUTH_TOKEN: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || '' }}
+          ANTHROPIC_BASE_URL: ${{ inputs.fournisseur == 'kimi' && 'https://api.moonshot.ai/anthropic' || inputs.fournisseur == 'deepinfra' && 'https://api.deepinfra.com/anthropic' || 'https://api.deepseek.com/anthropic' }}
+          ANTHROPIC_AUTH_TOKEN: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || inputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
           CLAUDE_CODE_ATTRIBUTION_HEADER: "0"
         run: |
@@ -354,7 +357,7 @@ jobs:
           }
           # instantane : sans aucune cle dans l environnement des commandes (git, rsync, sudo).
           instantane() {
-            ( unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN KIMI_API_KEY DEEPSEEK_API_KEY; instantane_corps "$@" )
+            ( unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN KIMI_API_KEY DEEPSEEK_API_KEY DEEPINFRA_API_KEY; instantane_corps "$@" )
           }
           SH
           source "$RUNNER_TEMP/codeur.sh"
@@ -385,8 +388,8 @@ jobs:
           NOM: ${{ inputs.nom }}
           MAX_TOURS: ${{ inputs.max_tours }}
           RELECTURE: ${{ inputs.relecture_tierce }}
-          ANTHROPIC_BASE_URL: ${{ inputs.fournisseur == 'kimi' && 'https://api.moonshot.ai/anthropic' || 'https://api.deepseek.com/anthropic' }}
-          ANTHROPIC_AUTH_TOKEN: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || '' }}
+          ANTHROPIC_BASE_URL: ${{ inputs.fournisseur == 'kimi' && 'https://api.moonshot.ai/anthropic' || inputs.fournisseur == 'deepinfra' && 'https://api.deepinfra.com/anthropic' || 'https://api.deepseek.com/anthropic' }}
+          ANTHROPIC_AUTH_TOKEN: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || inputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
           CLAUDE_CODE_ATTRIBUTION_HEADER: "0"
           CONSIGNE_RELECTEUR: |-
@@ -616,7 +619,7 @@ jobs:
         id: cle
         if: always() && steps.valider.outcome == 'success'
         env:
-          CLE: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || '' }}
+          CLE: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || inputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
         run: |
           [ -d "$RUNNER_TEMP/essai" ] || { echo "Rien a envoyer."; exit 0; }
           [ -n "$CLE" ] || { echo "::error::Cle du fournisseur absente : controle impossible, rien n'est envoye."; exit 1; }
@@ -662,14 +665,15 @@ jobs:
           if [ -n "$MODELE_SAISI" ] && ! [[ "$MODELE_SAISI" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}(\[[0-9a-z]{1,8}\])?$ ]]; then
             echo "::error::Entree modele invalide."; exit 1
           fi
-          case "$FOURNISSEUR" in kimi|deepseek) ;; *) echo "::error::Fournisseur inconnu."; exit 1 ;; esac
+          case "$FOURNISSEUR" in kimi|deepseek|deepinfra) ;; *) echo "::error::Fournisseur inconnu."; exit 1 ;; esac
           if [ -n "$MODELE_SAISI" ]; then MODELE="$MODELE_SAISI"
           elif [ "$FOURNISSEUR" = "kimi" ]; then MODELE='kimi-k3[1m]'
+          elif [ "$FOURNISSEUR" = "deepinfra" ]; then MODELE='deepseek-ai/DeepSeek-V4.1-Flash'
           else MODELE='deepseek-flash'; fi
           printf 'MODELE=%s\n' "$MODELE" >> "$GITHUB_ENV"
           case "$RELECTURE" in 0|1|2) ;; *) echo "::error::Entree relecture_tierce invalide."; exit 1 ;; esac
           case "$RELECTEUR_SAISI" in
-            auto|"") if [ "$FOURNISSEUR" = "kimi" ]; then RELECTEUR='kimi-k3[1m]'; else RELECTEUR='deepseek-flash'; fi ;;
+            auto|"") if [ "$FOURNISSEUR" = "kimi" ]; then RELECTEUR='kimi-k3[1m]'; elif [ "$FOURNISSEUR" = "deepinfra" ]; then RELECTEUR="${MODELE_SAISI:-deepseek-ai/DeepSeek-V4.1-Flash}"; else RELECTEUR='deepseek-flash'; fi ;;
             deepseek-v4-pro|deepseek-flash) [ "$FOURNISSEUR" = "deepseek" ] || { echo "::error::Entree relecteur incompatible avec le fournisseur."; exit 1; }; RELECTEUR="$RELECTEUR_SAISI" ;;
             'kimi-k3[1m]') [ "$FOURNISSEUR" = "kimi" ] || { echo "::error::Entree relecteur incompatible avec le fournisseur."; exit 1; }; RELECTEUR="$RELECTEUR_SAISI" ;;
             *) echo "::error::Entree relecteur invalide."; exit 1 ;;
@@ -1439,7 +1443,7 @@ jobs:
         id: cle
         if: always() && steps.valider.outcome == 'success'
         env:
-          CLE: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || '' }}
+          CLE: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || inputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
         run: |
           [ -d "$RUNNER_TEMP/essai" ] || { echo "Rien a envoyer."; exit 0; }
           [ -n "$CLE" ] || { echo "::error::Cle du fournisseur absente : controle impossible, rien n'est envoye."; exit 1; }
