@@ -403,23 +403,84 @@ describe("PR 6 · import puis « Valider ce lot »", () => {
     expect(visuel.epingle?.lien).toBe(ligne(2).url);
     expect(visuel.titre).toBe("Titre corrigé");
   });
-  it("créneau « archive » en base : n'empêche pas une autre épingle d'adopter son couple lien + tableau", async () => {
+  it("créneau « archive » en base : le couple de A reste occupé, B qui l'adopte est refusée", async () => {
     deposer(1); deposer(2);
     await enregistrerEnBase(ligne(1), "cle-a");
     await enregistrerEnBase(ligne(2), "cle-b");
     await depots().creneauxEditoriaux.modifier(idCreneauEpingle("cle-a"), { statut: "archive" });
     const d = deps();
     d.maintenant = () => "2098-12-02T08:00:00.000Z";
-    // L'épingle A (créneau archivé) figure dans le fichier ; B adopte son lien et son tableau.
+    // L'ancien `obtenir` retrouvait le créneau archivé de A : son couple lien + tableau reste donc occupé, et B qui
+    // l'adopte (A est présente « déjà là » dans le même lot) est refusée.
     const r = await importerLot(d, saisie(json(
       ligne(1, { cle: "cle-a" }),
       ligne(2, { cle: "cle-b", titre: "Titre corrigé", url: ligne(1).url }),
     )));
-    expect(r).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 1, refusees: 0 });
-    expect(r.rapport.lignes.map((l) => l.statut)).toEqual(["deja-la", "mise-a-jour"]);
-    const visuel = (await depots().visuels.obtenir(idVisuelEpingle("cle-b")))!;
-    expect(visuel.epingle?.lien).toBe(ligne(1).url);
-    expect(visuel.titre).toBe("Titre corrigé");
+    expect(r).toMatchObject({ crees: 0, misesAJour: 0, dejaLa: 1, refusees: 1 });
+    expect(r.rapport.lignes.map((l) => l.statut)).toEqual(["deja-la", "refusee"]);
+    expect(r.rapport.lignes[1].raisons).toEqual(["même lien et même tableau déjà programmés"]);
+    // A et son créneau archivé restent intacts.
+    const visuelA = (await depots().visuels.obtenir(idVisuelEpingle("cle-a")))!;
+    expect(visuelA.titre).toBe(ligne(1).titre);
+    expect(visuelA.epingle?.lien).toBe(ligne(1).url);
+    const creneauA = (await depots().creneauxEditoriaux.obtenir(idCreneauEpingle("cle-a")))!;
+    expect(creneauA.statut).toBe("archive");
+    // B n'a pas été écrite non plus.
+    const visuelB = (await depots().visuels.obtenir(idVisuelEpingle("cle-b")))!;
+    expect(visuelB.titre).toBe(ligne(2).titre);
+    expect(visuelB.epingle?.lien).toBe(ligne(2).url);
+    expect((await depots().creneauxEditoriaux.obtenir(idCreneauEpingle("cle-b")))?.textes?.pinterest?.texte).toBe(ligne(2).description);
+  });
+  it("visuel en corbeille + créneau archivé : réimport de la même ligne → déjà là, aucune écriture, créneau toujours archivé", async () => {
+    deposer(1);
+    expect((await importerLot(deps(), saisie(json(ligne(1))))).crees).toBe(1);
+    const visuelAvant = (await depots().visuels.lister((v) => v.famille === "epingle"))[0];
+    const creneauAvant = (await depots().creneauxEditoriaux.lister())[0];
+    await depots().visuels.modifier(visuelAvant.id, { corbeilleLe: "2098-12-02T08:00:00.000Z" });
+    await depots().creneauxEditoriaux.modifier(creneauAvant.id, { statut: "archive" });
+    const visuelCorbeille = (await depots().visuels.obtenir(visuelAvant.id))!;
+    const creneauArchive = (await depots().creneauxEditoriaux.obtenir(creneauAvant.id))!;
+    const d = deps();
+    d.maintenant = () => "2098-12-03T08:00:00.000Z";
+    const r = await importerLot(d, saisie(json(ligne(1))));
+    expect(r).toMatchObject({ crees: 0, misesAJour: 0, dejaLa: 1, refusees: 0 });
+    expect(r.rapport.lignes[0].statut).toBe("deja-la");
+    // Aucune écriture : le visuel reste à la corbeille et le créneau archivé, à l'octet près.
+    const visuel = (await depots().visuels.obtenir(visuelAvant.id))!;
+    expect(visuel).toEqual(visuelCorbeille);
+    expect(visuel.corbeilleLe).toBe("2098-12-02T08:00:00.000Z");
+    expect(visuel.titre).toBe(ligne(1).titre);
+    const creneau = (await depots().creneauxEditoriaux.obtenir(creneauAvant.id))!;
+    expect(creneau).toEqual(creneauArchive);
+    expect(creneau.statut).toBe("archive");
+  });
+  it("deux créneaux non archivés sur le même visuel : le couple retenu est celui du premier de la liste", async () => {
+    deposer(1); deposer(2); deposer(3);
+    await enregistrerEnBase(ligne(1), "cle-a"); // premier créneau de A : Idées (111)
+    // Second créneau du MÊME visuel A, dans un autre tableau (333), inséré après : il ne doit pas être retenu.
+    await depots().creneauxEditoriaux.enregistrer({
+      id: "cre-a-2", jourVise: "2099-01-05", heuresParReseau: { pinterest: "2099-01-05T12:30:00.000Z" },
+      compteCible: `${COMPTE}:pin:333`, visuelId: idVisuelEpingle("cle-a"),
+      textes: { pinterest: { texte: "Autre", premierCommentaire: "" } }, statut: "a_valider", decalages: 0, origine: "vous",
+    });
+    await enregistrerEnBase(ligne(2), "cle-b", "", `${COMPTE}:pin:333`);
+    await enregistrerEnBase(ligne(3), "cle-c", "", `${COMPTE}:pin:111`);
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    // B (couple A · Guides) est acceptée ; C (couple A · Idées) est refusée : c'est le PREMIER créneau de A qui compte.
+    const r = await importerLot(d, saisie(json(
+      ligne(2, { cle: "cle-b", titre: "Titre corrigé", url: ligne(1).url }),
+      ligne(3, { cle: "cle-c", titre: "Titre corrigé", url: ligne(1).url }),
+    )));
+    expect(r).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 0, refusees: 1 });
+    expect(r.rapport.lignes.map((l) => l.statut)).toEqual(["mise-a-jour", "refusee"]);
+    expect(r.rapport.lignes[1].raisons).toEqual(["même lien et même tableau déjà programmés"]);
+    const visuelB = (await depots().visuels.obtenir(idVisuelEpingle("cle-b")))!;
+    expect(visuelB.epingle?.lien).toBe(ligne(1).url);
+    expect(visuelB.titre).toBe("Titre corrigé");
+    const visuelC = (await depots().visuels.obtenir(idVisuelEpingle("cle-c")))!;
+    expect(visuelC.epingle?.lien).toBe(ligne(3).url);
+    expect(visuelC.titre).toBe(ligne(3).titre);
   });
   it("réimport après un vrai importerLot : titre modifié → mise à jour, sans refus ni doublon", async () => {
     deposer(1);

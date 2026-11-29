@@ -290,11 +290,15 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
     // Anti-répétition « même lien + même tableau » pour les mises à jour : on recompose les couples déjà programmés par
     // les autres visuels (même règle que `analyserLot`), puis ceux revendiqués par chaque ligne du lot. La même épingle
     // réimportée avec son propre lien inchangé reste acceptée : son propre couple ne compte pas comme « autre ».
+    // `visuelsEnBase` / `creneauxEnBase` (corbeille et archive exclus) ne servent QU'AUX couples déjà programmés.
     const visuelsEnBase = await deps.depots.visuels.lister((v) => v.famille === "epingle" && !v.corbeilleLe);
     const creneauxEnBase = await deps.depots.creneaux.lister((c) => !(c.statut === "archive"));
-    // Listes chargées en bloc : on les indexe par identifiant pour que les boucles ci-dessous ne rappellent plus `obtenir`.
-    const visuelParId = new Map(visuelsEnBase.map((v) => [v.id, v]));
-    const creneauParId = new Map(creneauxEnBase.map((c) => [c.id, c]));
+    // Index par identifiant construits sur des listes NON filtrées : l'ancien code appelait `obtenir`, qui retrouvait
+    // aussi un visuel à la corbeille et un créneau archivé. On garde exactement ce comportement.
+    const tousVisuels = await deps.depots.visuels.lister((v) => v.famille === "epingle");
+    const tousCreneaux = await deps.depots.creneaux.lister();
+    const visuelParId = new Map(tousVisuels.map((v) => [v.id, v]));
+    const creneauParId = new Map(tousCreneaux.map((c) => [c.id, c]));
     // Un visuel peut avoir plusieurs créneaux : on garde le premier de la liste, comme l'ancien `find`.
     const creneauParVisuelId = new Map<string, CreneauEditorial>();
     for (const c of creneauxEnBase) {
