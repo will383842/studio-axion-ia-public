@@ -259,7 +259,8 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
           };
           const creneau: CreneauEditorial = {
             ...c,
-            textes: { ...c.textes, pinterest: { texte: e.description, premierCommentaire: c.textes?.pinterest?.premierCommentaire ?? "" } },
+            // Premier commentaire : fourni (non vide) par le nouveau fichier, il remplace l'ancien ; sinon l'ancien est conservé.
+            textes: { ...c.textes, pinterest: { texte: e.description, premierCommentaire: e.premierCommentaire?.trim() ? e.premierCommentaire : (c.textes?.pinterest?.premierCommentaire ?? "") } },
           };
           lot.enregistrer.push({ collection: "visuels", entite: visuel }, { collection: "creneauxEditoriaux", entite: creneau });
           l.statut = "mise-a-jour";
@@ -287,7 +288,7 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
       };
       const creneau: CreneauEditorial = {
         id: creneauId, jourVise: l.placement.jour, heuresParReseau: { pinterest: l.placement.instant }, compteCible: l.tableauId, visuelId,
-        textes: { pinterest: { texte: e.description, premierCommentaire: "" } }, statut: "a_valider", decalages: 0, origine: "vous",
+        textes: { pinterest: { texte: e.description, premierCommentaire: e.premierCommentaire ?? "" } }, statut: "a_valider", decalages: 0, origine: "vous",
       };
       lot.enregistrer.push({ collection: "visuels", entite: visuel }, { collection: "creneauxEditoriaux", entite: creneau });
       crees++;

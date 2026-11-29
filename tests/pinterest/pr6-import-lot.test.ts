@@ -67,6 +67,34 @@ describe("PR 6 · format du lot", () => {
     for (const brut of ["pas du json", "[]", JSON.stringify({ version: 2, epingles: [] }), JSON.stringify({ version: 1, epingles: [] })]) expect(lireLotEpingles(brut, "exemple.fr").ok).toBe(false);
     expect(lireLotEpingles(lot(...Array.from({ length: 501 }, () => ligne())), "exemple.fr").ok).toBe(false);
   });
+  it("premierCommentaire : espaces de bord et multiples normalisés", () => {
+    const r = lireLotEpingles(lot(ligne({ premierCommentaire: "  Nouveau   commentaire  " })), "exemple.fr");
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.lignes[0].epingle?.premierCommentaire).toBe("Nouveau commentaire");
+  });
+  it("premierCommentaire : 2000 signes acceptés, 2001 refusés", () => {
+    const r = lireLotEpingles(lot(ligne({ premierCommentaire: "a".repeat(2000) }), ligne({ premierCommentaire: "a".repeat(2001) })), "exemple.fr");
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.lignes[0].erreurs).toEqual([]);
+      expect(r.lignes[1].erreurs).toContain("premier commentaire : 2000 signes au plus");
+    }
+  });
+  it("premierCommentaire refusé : prix, mot interdit, valeur non-chaîne", () => {
+    const montant = "Offre à 12" + " " + "€";
+    const motInterdit = ["cert", "ifié"].join("");
+    const r = lireLotEpingles(lot(
+      ligne({ premierCommentaire: montant }),
+      ligne({ premierCommentaire: `Un ${motInterdit} par nos soins` }),
+      ligne({ premierCommentaire: 123 }),
+    ), "exemple.fr");
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.lignes[0].erreurs).toContain("premier commentaire : prix interdit");
+      expect(r.lignes[1].erreurs).toContain("premier commentaire : mot interdit");
+      expect(r.lignes[2].erreurs.length).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe("PR 6 · planification", () => {
@@ -124,7 +152,7 @@ function deps() {
 }
 
 /** Simule une épingle « à valider » déjà en base, sous la forme écrite par `importerLot` (visuel + créneau lié), avec une clé stable. */
-async function enregistrerEnBase(e: { titre: string; description: string; url: string; texteAlternatif: string; contenuIA: boolean; image: string }, cle: string) {
+async function enregistrerEnBase(e: { titre: string; description: string; url: string; texteAlternatif: string; contenuIA: boolean; image: string }, cle: string, premierCommentaire = "") {
   const img = images[e.image];
   const entete = lireEnteteImage(img.debut)!;
   const maintenant = "2098-12-01T08:00:00.000Z";
@@ -136,7 +164,7 @@ async function enregistrerEnBase(e: { titre: string; description: string; url: s
   });
   await depots().creneauxEditoriaux.enregistrer({
     id: idCreneauEpingle(cle), jourVise: "2099-01-05", heuresParReseau: { pinterest: "2099-01-05T08:30:00.000Z" }, compteCible: `${COMPTE}:pin:111`, visuelId,
-    textes: { pinterest: { texte: e.description, premierCommentaire: "" } }, statut: "a_valider", decalages: 0, origine: "vous",
+    textes: { pinterest: { texte: e.description, premierCommentaire } }, statut: "a_valider", decalages: 0, origine: "vous",
   });
 }
 
@@ -210,6 +238,50 @@ describe("PR 6 · import puis « Valider ce lot »", () => {
     expect(creneau.textes?.pinterest).toEqual({ texte: "Description corrigée", premierCommentaire: "" });
     expect(await depots().visuels.lister((v) => v.famille === "epingle")).toHaveLength(1);
     expect(await depots().creneauxEditoriaux.lister()).toHaveLength(1);
+  });
+  it("réimport d'une épingle qui a déjà un premier commentaire : fourni dans le nouveau fichier, il remplace l'ancien", async () => {
+    deposer(1);
+    const cle = "cle-fixe";
+    await enregistrerEnBase(ligne(1), cle, "Ancien premier commentaire");
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    const r2 = await importerLot(d, saisie(json(ligne(1, { cle, premierCommentaire: "Nouveau premier commentaire" }))));
+    expect(r2).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 0 });
+    expect(r2.rapport.lignes[0].statut).toBe("mise-a-jour");
+    const creneau = (await depots().creneauxEditoriaux.obtenir(idCreneauEpingle(cle)))!;
+    expect(creneau.textes?.pinterest?.premierCommentaire).toBe("Nouveau premier commentaire");
+  });
+  it("réimport d'une épingle qui a déjà un premier commentaire : absent du nouveau fichier, l'ancien est conservé", async () => {
+    deposer(1);
+    const cle = "cle-fixe";
+    await enregistrerEnBase(ligne(1), cle, "Ancien premier commentaire");
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    const r2 = await importerLot(d, saisie(json(ligne(1, { cle, titre: "Titre corrigé" }))));
+    expect(r2).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 0 });
+    expect(r2.rapport.lignes[0].statut).toBe("mise-a-jour");
+    const creneau = (await depots().creneauxEditoriaux.obtenir(idCreneauEpingle(cle)))!;
+    expect(creneau.textes?.pinterest?.texte).toBe(ligne(1).description);
+    expect(creneau.textes?.pinterest?.premierCommentaire).toBe("Ancien premier commentaire");
+  });
+  it("réimport : premierCommentaire vide dans le nouveau fichier, l'ancien est conservé", async () => {
+    deposer(1);
+    const cle = "cle-fixe";
+    await enregistrerEnBase(ligne(1), cle, "Ancien premier commentaire");
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    const r2 = await importerLot(d, saisie(json(ligne(1, { cle, premierCommentaire: "" }))));
+    expect(r2).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 0 });
+    expect(r2.rapport.lignes[0].statut).toBe("mise-a-jour");
+    const creneau = (await depots().creneauxEditoriaux.obtenir(idCreneauEpingle(cle)))!;
+    expect(creneau.textes?.pinterest?.premierCommentaire).toBe("Ancien premier commentaire");
+  });
+  it("import neuf d'une épingle avec un premier commentaire : il est enregistré", async () => {
+    deposer(1);
+    const r = await importerLot(deps(), saisie(json(ligne(1, { premierCommentaire: "Premier commentaire neuf" }))));
+    expect(r).toMatchObject({ crees: 1, dejaLa: 0, refusees: 0 });
+    const creneau = (await depots().creneauxEditoriaux.lister())[0];
+    expect(creneau.textes?.pinterest?.premierCommentaire).toBe("Premier commentaire neuf");
   });
   it("refus de toucher un « validé » : la ligne reste « déjà là », rien n'est modifié", async () => {
     deposer(1);

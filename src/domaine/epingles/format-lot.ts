@@ -2,7 +2,7 @@
  * Format de l'import en lot d'épingles, version 1 (PUR). Un lot = un JSON ; chaque épingle est contrôlée ligne par ligne :
  * une ligne fausse est refusée avec sa raison, les autres passent ; un fichier de mauvaise forme n'écrit rien.
  *
- * { "version": 1, "epingles": [{ "cle"?, "titre", "description", "url", "tableau", "texteAlternatif", "contenuIA", "image" }] }
+ * { "version": 1, "epingles": [{ "cle"?, "titre", "description", "premierCommentaire"?, "url", "tableau", "texteAlternatif", "contenuIA", "image" }] }
  */
 import { z } from "zod";
 import { motsInterditsEnvoiZernio } from "../../fournisseurs/publication/mots-interdits-envoi";
@@ -23,6 +23,11 @@ export interface EpingleDuLot {
   cle?: string;
   titre: string;
   description: string;
+  /**
+   * Premier commentaire (facultatif). Au réimport d'une épingle déjà là : fourni (non vide), il remplace l'ancien ;
+   * absent ou vide, l'ancien est conservé.
+   */
+  premierCommentaire?: string;
   /** Mot-clé de l'article (lignes d'article) : active les contrôles de qualité stricts (Q1a). */
   motCle?: string;
   url: string;
@@ -72,6 +77,7 @@ export function schemaEpingle(domaineSite: string) {
       cle: z.string().trim().regex(/^[A-Za-z0-9_-]{1,80}$/, "clé : lettres, chiffres, - et _ (80 au plus)").optional(),
       titre: z.string().transform(normaliser).pipe(z.string().min(1, "titre vide").max(TITRE_EPINGLE_MAX, `titre : ${TITRE_EPINGLE_MAX} signes au plus`).refine(sansMotInterdit, "titre : mot interdit").refine((s) => !contientPrix(s), "titre : prix interdit")),
       description: z.string().trim().min(1, "description vide").max(DESCRIPTION_EPINGLE_MAX, `description : ${DESCRIPTION_EPINGLE_MAX} signes au plus`).refine(sansMotInterdit, "description : mot interdit").refine((s) => !contientPrix(s), "description : prix interdit"),
+      premierCommentaire: z.string().transform(normaliser).pipe(z.string().max(2000, "premier commentaire : 2000 signes au plus").refine(sansMotInterdit, "premier commentaire : mot interdit").refine((s) => !contientPrix(s), "premier commentaire : prix interdit")).optional(),
       motCle: z.string().transform(normaliser).pipe(z.string().min(2, "mot-clé trop court").max(80, "mot-clé : 80 signes au plus").refine(sansMotInterdit, "mot-clé : mot interdit").refine((s) => !contientPrix(s), "mot-clé : prix interdit")).optional(),
       url: z.string().trim().max(2000, "lien trop long").refine((u) => lienDuSite(u, domaineSite), "lien : https vers le site, domaine exact, sans identifiants ni port").refine((u) => !contientPrix(lienDecode(u)), "lien : prix interdit").refine(sansMotInterdit, "lien : mot interdit"),
       tableau: z.string().trim().min(1, "tableau manquant"),
