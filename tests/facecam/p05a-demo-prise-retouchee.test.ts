@@ -106,6 +106,18 @@ describe("P-05a démo : éteint = identique", () => {
     expect(eteint.rendus[0].entrees).toEqual(absent.rendus[0].entrees);
     expect(eteint.rendus[0].parametres).toEqual(absent.rendus[0].parametres);
   });
+
+  it("option éteinte ou absente MAIS état déjà porteur de amelioration: { priseCle } → le rendu reçoit la clé BRUTE", async () => {
+    for (const option of [undefined, false] as const) {
+      const fait: EtatDemo = { ...etatPret(), amelioration: { priseCle: RETOUCHEE } };
+      const { d, rendus, ameliorations } = capteurs(async () => ({ priseCle: RETOUCHEE }));
+      const etat = await avancerChaineDemo(fait, commande(option), ctx, d);
+      expect(rendus).toHaveLength(1);
+      expect(rendus[0].entrees.facecam).toBe(lire(BRUTE));
+      expect(ameliorations).toHaveLength(0);
+      expect(etat.amelioration).toEqual({ priseCle: RETOUCHEE });
+    }
+  });
 });
 
 describe("P-05a démo : méthode absente, option vraie", () => {
