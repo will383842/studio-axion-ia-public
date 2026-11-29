@@ -555,7 +555,7 @@
    }
   },
   {
-   "nom": "melange A midi : deepinfra",
+   "nom": "melange A midi : deepseek direct en heures creuses",
    "entree": {
     "fournisseur": "auto",
     "modele": "deepseek-flash",
@@ -585,9 +585,9 @@
    },
    "attendu": {
     "decision": "ok",
-    "fournisseur": "deepinfra",
+    "fournisseur": "deepseek",
     "raison": "",
-    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "modele": "deepseek-flash",
     "relecteur": ""
    }
   },
@@ -703,7 +703,7 @@
    }
   },
   {
-   "nom": "prix DI inconnu (repli) melange A : deepinfra",
+   "nom": "prix DI inconnu (repli) melange A : deepseek direct en heures creuses",
    "entree": {
     "fournisseur": "auto",
     "modele": "deepseek-flash",
@@ -729,9 +729,9 @@
    },
    "attendu": {
     "decision": "ok",
-    "fournisseur": "deepinfra",
+    "fournisseur": "deepseek",
     "raison": "",
-    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "modele": "deepseek-flash",
     "relecteur": ""
    }
   },
@@ -880,7 +880,7 @@
    }
   },
   {
-   "nom": "soldes inconnus = non ok",
+   "nom": "soldes inconnus = passent, deepseek en heures creuses",
    "entree": {
     "fournisseur": "auto",
     "modele": "deepseek-flash",
@@ -905,10 +905,10 @@
     "maintenant": "2026-12-01T12:00:00Z"
    },
    "attendu": {
-    "decision": "reporte",
-    "fournisseur": "aucun",
-    "raison": "soldes-vides",
-    "modele": "",
+    "decision": "ok",
+    "fournisseur": "deepseek",
+    "raison": "",
+    "modele": "deepseek-flash",
     "relecteur": ""
    }
   },
@@ -1870,7 +1870,7 @@
    }
   },
   {
-   "nom": "prixDI negatif : repli, melange A -> deepinfra",
+   "nom": "prixDI negatif : repli, melange A -> deepseek direct",
    "entree": {
     "fournisseur": "auto",
     "modele": "deepseek-flash",
@@ -1900,9 +1900,9 @@
    },
    "attendu": {
     "decision": "ok",
-    "fournisseur": "deepinfra",
+    "fournisseur": "deepseek",
     "raison": "",
-    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "modele": "deepseek-flash",
     "relecteur": ""
    }
   },
@@ -1937,9 +1937,9 @@
    },
    "attendu": {
     "decision": "ok",
-    "fournisseur": "deepinfra",
+    "fournisseur": "deepseek",
     "raison": "",
-    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "modele": "deepseek-flash",
     "relecteur": ""
    }
   },
@@ -1974,9 +1974,9 @@
    },
    "attendu": {
     "decision": "ok",
-    "fournisseur": "deepinfra",
+    "fournisseur": "deepseek",
     "raison": "",
-    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "modele": "deepseek-flash",
     "relecteur": ""
    }
   },
@@ -2702,6 +2702,151 @@
     "decision": "refus",
     "fournisseur": "aucun",
     "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "creux, deux soldes ok : deepseek",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "prixDI": null,
+    "profil": null,
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "ok",
+    "fournisseur": "deepseek",
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "creux, solde DeepSeek vide : deepinfra",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "prixDI": null,
+    "profil": null,
+    "soldeDS": {
+     "etat": "vide",
+     "usd": 0
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "ok",
+    "fournisseur": "deepinfra",
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "creux, solde DeepSeek inconnu : deepseek",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "prixDI": null,
+    "profil": null,
+    "soldeDS": {
+     "etat": "inconnu",
+     "usd": null
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "ok",
+    "fournisseur": "deepseek",
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "pleines, solde DeepInfra inconnu : deepinfra",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "prixDI": null,
+    "profil": null,
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "inconnu",
+     "usd": null
+    },
+    "maintenant": "2026-12-01T07:00:00Z"
+   },
+   "attendu": {
+    "decision": "ok",
+    "fournisseur": "deepinfra",
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "pleines, solde DeepInfra vide : report",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "prixDI": null,
+    "profil": null,
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "vide",
+     "usd": 0
+    },
+    "maintenant": "2026-12-01T07:00:00Z"
+   },
+   "attendu": {
+    "decision": "reporte",
+    "fournisseur": "aucun",
+    "raison": "solde-di",
     "modele": "",
     "relecteur": ""
    }

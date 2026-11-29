@@ -1,6 +1,6 @@
-# ESSAI D'UN MODELE DE CODE TIERS (Kimi, DeepSeek ou DeepInfra) : fait coder UNE fiche par Claude Code sans interface, puis livre un correctif VALIDE en artefact.
+# ESSAI D'UN MODELE DE CODE TIERS (DeepSeek, en direct ou chez DeepInfra Standard) : fait coder UNE fiche par Claude Code sans interface, puis livre un correctif VALIDE en artefact.
 # But : comparer qualite et cout sur une fiche bornee. Declenchement manuel seulement.
-# NE JAMAIS FUSIONNER SANS RELECTURE OPUS. Secrets requis : KIMI_API_KEY, DEEPSEEK_API_KEY et/ou DEEPINFRA_API_KEY. Aucun secret Anthropic.
+# NE JAMAIS FUSIONNER SANS RELECTURE OPUS. Secrets requis : DEEPSEEK_API_KEY et/ou DEEPINFRA_API_KEY, plus DEEPINFRA_BILLING_KEY pour lire les soldes. Aucun secret Anthropic.
 # Le job 1 (coder) est NON FIABLE PAR CONCEPTION : le modele tiers peut y executer du code et y lire sa propre cle.
 # Un PLAFOND DE DEPENSE BAS est donc obligatoire sur le compte du fournisseur. Le job 1 n'a aucun droit d'ecriture ;
 # le job 2 (verifier-correctif), sur une machine neuve et en lecture seule, verifie tout puis envoie le correctif valide
@@ -8,6 +8,7 @@
 # DEPOT PUBLIC : la fiche est lue dans $GITHUB_EVENT_PATH, jamais via `env:`, elle n'est pas recopiee dans le resume,
 # et aucune reponse du modele n'est journalisee. Ne JAMAIS activer le mode debug sur ce workflow.
 name: essai-modele-tiers
+run-name: essai ${{ inputs.nom }} (${{ inputs.fournisseur }})
 
 on:
   workflow_dispatch:
@@ -17,13 +18,13 @@ on:
         required: true
         type: string
       fournisseur:
-        description: "Fournisseur du modele"
+        description: "Fournisseur du modele (auto = choisi par le job choisir selon l'heure et les soldes : en heures creuses DeepSeek direct, en heures pleines DeepInfra Flash (secours : l'autre compte si solde vide))"
         required: true
         type: choice
-        options: [deepseek, kimi, deepinfra]
-        default: deepseek
+        options: [auto, deepseek, deepinfra]
+        default: auto
       modele:
-        description: "Nom du modele (vide = defaut du fournisseur : deepseek-flash / kimi-k3[1m] / deepseek-ai/DeepSeek-V4.1-Flash ; tache difficile : deepseek-v4-pro ; deepinfra : aussi XiaomiMiMo/MiMo-V2.6-Flash)"
+        description: "Nom du modele (vide = defaut du fournisseur : deepseek-flash / deepseek-ai/DeepSeek-V4.1-Flash ; tache difficile : deepseek-v4-pro, jamais avec deepinfra)"
         required: false
         type: string
         default: ""
@@ -49,10 +50,10 @@ on:
         options: ["1", "2", "0"]
         default: "1"
       relecteur:
-        description: "Modele relecteur (auto = deepseek-flash avec deepseek, kimi-k3[1m] avec kimi, le modele code avec deepinfra ; argent, contrat, donnees ou migration : deepseek-v4-pro)"
+        description: "Modele relecteur (auto = deepseek-flash avec deepseek, le modele code avec deepinfra ; argent, contrat, donnees ou migration : deepseek-v4-pro, DeepSeek direct en heures creuses seulement)"
         required: false
         type: choice
-        options: [auto, deepseek-v4-pro, deepseek-flash, "kimi-k3[1m]"]
+        options: [auto, deepseek-v4-pro, deepseek-flash]
         default: auto
       pr:
         description: "Numero d'une PR deja ouverte : mode relecture seule (rien n'est code, DeepSeek relit le diff : flash par defaut, v4-pro via relecteur si sensible ; vide = mode normal)"
@@ -70,17 +71,186 @@ permissions: {}
 # Regex des chemins interdits (insensible a la casse, grep -Ei), partagee par la garde du job de confiance et par la
 # boucle de relecture du job coder. Liste commentee dans l'etape "Garde des chemins interdits".
 env:
-  INTERDIT: '(^|/)\.prettierrc[^/]*(/|$)|(^|/)package\.ya?ml(/|$)|(^|/)node_modules/|(^|/)prettier\.config\.[^/]*(/|$)|(^|/)\.prettierignore(/|$)|(^|/)\.editorconfig(/|$)|^(\.github/|\.claude/|\.mcp\.json$|\.npmrc$|Dockerfile|docker-compose|deploiement/|pilotage/|outils/gardes/|outils/licences/|outils/zernio/|outils/demo-m5/cles\.ts$|scripts/echecs-connus\.json$|src/briques/options-payantes/|src/components/options-payantes/|src/app/connexion/|src/app/api/|src/services/migrations/|src/components/migration/|src/app/\(studio\)/reglages/|src/components/reglages/|src/components/google-drive/|src/briques/droits/|src/fournisseurs/.*zernio|src/services/parcours-|src/services/mots-|src/domaine/guide-reseau/|src/components/mots/|src/app/\(studio\)/mots/|tests/zernio/|docs/zernio/|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|scripts/comparer-echecs\.mjs$|scripts/coordinateur\.mjs$)|(^|/)package\.json(/|$)|(^|/)\.git[^/]*|(^|/)(AGENTS|CLAUDE)\.md$|(^|/)(next|vitest|eslint|postcss|playwright[^/.]*)\.config\.[^/]*$|(^|/)[^/]*\.config\.[^/]*(/|$)|(^|/)tsconfig[^/]*\.json(/|$)|parcours-conversation\.ts$|(^|/)(migrations|prisma)/|(^|/)\.env|secret|\.pem$|\.key$|(^|/)Dockerfile[^/]*$|(^|/)docker-compose[^/]*$|paiement|payment|facturation|billing|invoice|stripe|authent|auth\.|(^|/)auth/|licence|credential|(^|/)\.pnpmfile\.c?js$|(^|/)\.vscode/|(^|/)\.devcontainer/|(^|/)\.husky/'
+  INTERDIT: '(^|/)\.prettierrc[^/]*(/|$)|(^|/)package\.ya?ml(/|$)|(^|/)node_modules/|(^|/)prettier\.config\.[^/]*(/|$)|(^|/)\.prettierignore(/|$)|(^|/)\.editorconfig(/|$)|^(\.github/|\.claude/|\.mcp\.json$|\.npmrc$|Dockerfile|docker-compose|deploiement/|pilotage/|outils/gardes/|tests/outils/heures-tiers|tests/outils/essai-modele-tiers-workflow|outils/licences/|outils/zernio/|outils/demo-m5/cles\.ts$|scripts/echecs-connus\.json$|src/briques/options-payantes/|src/components/options-payantes/|src/app/connexion/|src/app/api/|src/services/migrations/|src/components/migration/|src/app/\(studio\)/reglages/|src/components/reglages/|src/components/google-drive/|src/briques/droits/|src/fournisseurs/.*zernio|src/services/parcours-|src/services/mots-|src/domaine/guide-reseau/|src/components/mots/|src/app/\(studio\)/mots/|tests/zernio/|docs/zernio/|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|scripts/comparer-echecs\.mjs$|scripts/coordinateur\.mjs$)|(^|/)package\.json(/|$)|(^|/)\.git[^/]*|(^|/)(AGENTS|CLAUDE)\.md$|(^|/)(next|vitest|eslint|postcss|playwright[^/.]*)\.config\.[^/]*$|(^|/)[^/]*\.config\.[^/]*(/|$)|(^|/)tsconfig[^/]*\.json(/|$)|parcours-conversation\.ts$|(^|/)(migrations|prisma)/|(^|/)\.env|secret|\.pem$|\.key$|(^|/)Dockerfile[^/]*$|(^|/)docker-compose[^/]*$|paiement|payment|facturation|billing|invoice|stripe|authent|auth\.|(^|/)auth/|licence|credential|(^|/)\.pnpmfile\.c?js$|(^|/)\.vscode/|(^|/)\.devcontainer/|(^|/)\.husky/'
 
 concurrency:
   group: essai-modele-tiers-${{ inputs.fournisseur }}-${{ inputs.nom }}-${{ inputs.pr }}
   cancel-in-progress: false
 
 jobs:
+  # ---------------------------------------------------------------------------------------------------------------
+  # Job de confiance : fait autorite sur le fournisseur, le modele et le relecteur. L'heure vient de l'horloge du runner.
+  # Etape "Soldes (cle)" : les cles n'y sont que dans son env: et elle ne fait que des curl. L'etape qui decide n'a aucune cle.
+  # Un report (heure pleine, solde) donne un job VERT avec fournisseur=aucun ; seul un refus dur est rouge.
+  # Depot public : le bilan ne contient que des enumerations, aucun montant.
+  # ---------------------------------------------------------------------------------------------------------------
+  choisir:
+    name: choisir le fournisseur (confiance)
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      fournisseur: ${{ steps.choix.outputs.fournisseur }}
+      modele: ${{ steps.choix.outputs.modele }}
+      relecteur: ${{ steps.choix.outputs.relecteur }}
+      raison: ${{ steps.choix.outputs.raison }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: outils/gardes/heures-tiers.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Sans aucune cle. Ecrit aussi le script commun des deux etapes de decision, dans le dossier temporaire du runner.
+      - name: Refus durs
+        env:
+          FOURNISSEUR: ${{ inputs.fournisseur }}
+          MODELE_SAISI: ${{ inputs.modele }}
+          RELECTEUR_SAISI: ${{ inputs.relecteur }}
+          PR: ${{ inputs.pr }}
+          NOM: ${{ inputs.nom }}
+        run: |
+          cat > "$RUNNER_TEMP/choix.mjs" <<'MJS'
+          import fs from "node:fs";
+          import path from "node:path";
+          import { pathToFileURL } from "node:url";
+          const T = process.env.RUNNER_TEMP;
+          const E = process.env;
+          const M = await import(pathToFileURL(path.join(E.GITHUB_WORKSPACE, "outils/gardes/heures-tiers.mjs")).href);
+          const mode = process.argv[2];
+          const DI = "deepseek-ai/DeepSeek-V4.1-Flash";
+          const ETATS = ["ok", "vide", "inconnu"];
+          const bilan = (b) => fs.writeFileSync(path.join(T, "choix-bilan.json"), JSON.stringify(b));
+          const raisonSure = (r) => (M.RAISONS_PERMISES.includes(r) ? r : "entree-invalide");
+          const stop = (raison, soldes) => {
+            const r = raisonSure(raison);
+            bilan({ decision: "refus", raison: r, fournisseur: "aucun", modele: "", soldes: soldes || { ds: "inconnu", di: "inconnu" } });
+            console.log("::error::REFUS:" + r);
+            process.exit(1);
+          };
+          const fournisseurSaisi = E.FOURNISSEUR || "";
+          const modeleSaisi = E.MODELE_SAISI || "";
+          const relSaisi = E.RELECTEUR_SAISI || "";
+          const pr = E.PR || "";
+          const nom = E.NOM || "";
+          // Mode PR (relecture seule) : toujours DeepSeek, quel que soit le fournisseur saisi (evite le refus modele-hors-liste).
+          const fournisseur = pr !== "" ? "deepseek" : fournisseurSaisi;
+          if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(nom)) stop("entree-invalide");
+          if (pr !== "" && !/^[1-9][0-9]{0,6}$/.test(pr)) stop("entree-invalide");
+          if (modeleSaisi !== "" && !/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,63}(\[[0-9a-z]{1,8}\])?$/.test(modeleSaisi)) stop("entree-invalide");
+          if (!["auto", "", "deepseek-v4-pro", "deepseek-flash"].includes(relSaisi)) stop("entree-invalide");
+          const rel = relSaisi === "auto" ? "" : relSaisi;
+          let modele = pr !== "" ? "deepseek-flash" : modeleSaisi;
+          if (modele === "") modele = fournisseur === "deepinfra" ? DI : "deepseek-flash";
+          const gamme = modele === "deepseek-v4-pro" ? "pro" : "flash";
+          const decider = (soldeDS, soldeDI, prixDI) =>
+            M.choisir({ fournisseur, modele, gamme, relecteur: rel, pr, maintenant: new Date(), soldeDS, soldeDI, prixDI, profil: null });
+          const lire = (f) => { try { return JSON.parse(fs.readFileSync(path.join(T, f), "utf8")); } catch (e) { return null; } };
+          const solde = (x) => (x && ETATS.includes(x.etat) && (x.usd === null || (typeof x.usd === "number" && Number.isFinite(x.usd))) ? { etat: x.etat, usd: x.usd } : { etat: "inconnu", usd: null });
+          if (mode === "durs") {
+            const riche = { etat: "ok", usd: 1e9 };
+            const r = decider(riche, riche, null);
+            if (r.decision === "refus") stop(r.raison);
+            console.log("Aucun refus dur.");
+            process.exit(0);
+          }
+          const s = lire("soldes.json") || {};
+          const sDS = solde(s.ds);
+          const sDI = solde(s.di);
+          const prixDI = M.prixDeepinfra(lire("prix-di.json"));
+          const r = decider(sDS, sDI, prixDI);
+          const soldes = { ds: sDS.etat, di: sDI.etat };
+          if (r.decision === "refus") stop(r.raison, soldes);
+          if (!["ok", "reporte"].includes(r.decision)) stop("entree-invalide", soldes);
+          const raison = r.decision === "ok" ? "" : raisonSure(r.raison);
+          let sortie = { fournisseur: "aucun", modele: "", relecteur: "" };
+          if (r.decision === "ok") {
+            const okModele = /^(deepseek-flash|deepseek-v4-pro|deepseek-ai\/DeepSeek-V4\.1-Flash)$/.test(r.modele);
+            const okRel = /^(|deepseek-flash|deepseek-v4-pro|deepseek-ai\/DeepSeek-V4\.1-Flash)$/.test(r.relecteur);
+            const coherent = (r.fournisseur === "deepinfra" && r.modele === DI) || (r.fournisseur === "deepseek" && r.modele !== DI);
+            if (!okModele || !okRel || !coherent) stop("entree-invalide", soldes);
+            sortie = { fournisseur: r.fournisseur, modele: r.modele, relecteur: r.relecteur };
+          }
+          bilan({ decision: r.decision, raison, fournisseur: sortie.fournisseur, modele: sortie.modele, soldes });
+          fs.appendFileSync(E.GITHUB_OUTPUT, "fournisseur=" + sortie.fournisseur + "\nmodele=" + sortie.modele + "\nrelecteur=" + sortie.relecteur + "\nraison=" + raison + "\n");
+          console.log("Decision : " + r.decision + (raison ? " (" + raison + ")" : "") + ", fournisseur : " + sortie.fournisseur);
+          MJS
+          node "$RUNNER_TEMP/choix.mjs" durs
+
+      # Les cles ne sont que dans l'env: de cette etape, qui ne fait que des curl. Les en-tetes passent par des fichiers (curl -H @fichier),
+      # jamais par la ligne de commande. Jamais de trace d'execution, jamais d'affichage d'une reponse. Resultat : booleens et nombres seulement.
+      # Signe de stripe_balance (DeepInfra) : hypothese Stripe (credit = negatif, en centimes), signe a confirmer par un releve reel sur une vraie reponse (plan 5.1 et 6.3).
+      - name: Soldes (cle)
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPINFRA_BILLING_KEY: ${{ secrets.DEEPINFRA_BILLING_KEY }}
+        run: |
+          umask 077
+          D="$RUNNER_TEMP"
+          trap 'rm -f "$D"/h-ds.txt "$D"/h-di.txt "$D"/ds-reponse.json "$D"/di-reponse.json' EXIT
+          STRIPE_DIVISEUR=100
+          DS='{"etat":"inconnu","usd":null}'
+          DI='{"etat":"inconnu","usd":null}'
+          if [ -n "$DEEPSEEK_API_KEY" ]; then
+            printf 'Authorization: Bearer %s\n' "$DEEPSEEK_API_KEY" > "$D/h-ds.txt"
+            CODE=$(curl -sS -o "$D/ds-reponse.json" -w '%{http_code}' --max-time 20 -H @"$D/h-ds.txt" https://api.deepseek.com/user/balance 2>/dev/null) || CODE=000
+            case "$CODE" in
+              200) DS=$(jq -c '((.balance_infos // []) | map(select(.currency == "USD")) | .[0].total_balance) as $t | (try ($t | tonumber) catch null) as $u | if .is_available == false then {etat:"vide",usd:0} elif (.is_available == true and $u != null) then {etat:"ok",usd:$u} else {etat:"inconnu",usd:null} end' "$D/ds-reponse.json" 2>/dev/null) || DS='{"etat":"inconnu","usd":null}' ;;
+              402) DS='{"etat":"vide","usd":0}' ;;
+              *) DS='{"etat":"inconnu","usd":null}' ;;
+            esac
+          fi
+          if [ -n "$DEEPINFRA_BILLING_KEY" ]; then
+            printf 'Authorization: Bearer %s\n' "$DEEPINFRA_BILLING_KEY" > "$D/h-di.txt"
+            CODE=$(curl -sS -o "$D/di-reponse.json" -w '%{http_code}' --max-time 20 -H @"$D/h-di.txt" https://api.deepinfra.com/payment/checklist 2>/dev/null) || CODE=000
+            case "$CODE" in
+              # signe a confirmer par un releve reel : negatif = credit (ok) ; 0 ou positif = inconnu (jamais "vide" sur une hypothese)
+              200) DI=$(jq -c --argjson div "$STRIPE_DIVISEUR" '(try (.stripe_balance | tonumber) catch null) as $n | if ($n != null and $n < 0) then {etat:"ok",usd:(-$n / $div)} else {etat:"inconnu",usd:null} end' "$D/di-reponse.json" 2>/dev/null) || DI='{"etat":"inconnu","usd":null}' ;;
+              402) DI='{"etat":"vide","usd":0}' ;;
+              *) DI='{"etat":"inconnu","usd":null}' ;;
+            esac
+          fi
+          jq -n --argjson ds "$DS" --argjson di "$DI" '{ds:$ds,di:$di}' > "$D/soldes.json" || echo '{"ds":{"etat":"inconnu","usd":null},"di":{"etat":"inconnu","usd":null}}' > "$D/soldes.json"
+
+      # Lecture publique des prix DeepInfra, sans cle. Un echec laisse un fichier vide : le module prend alors les prix de repli.
+      # Journal seulement : le choix du fournisseur ne depend plus des prix.
+      - name: Prix DeepInfra
+        run: |
+          curl -sS --max-time 20 -o "$RUNNER_TEMP/prix-di.json" https://api.deepinfra.com/models/deepseek-ai/DeepSeek-V4.1-Flash 2>/dev/null || : > "$RUNNER_TEMP/prix-di.json"
+
+      # Sans aucune cle. Les sorties sont validees dans le script avant d'etre ecrites dans GITHUB_OUTPUT.
+      - name: Choisir (sans cle)
+        id: choix
+        env:
+          FOURNISSEUR: ${{ inputs.fournisseur }}
+          MODELE_SAISI: ${{ inputs.modele }}
+          RELECTEUR_SAISI: ${{ inputs.relecteur }}
+          PR: ${{ inputs.pr }}
+          NOM: ${{ inputs.nom }}
+        run: |
+          node "$RUNNER_TEMP/choix.mjs" choisir
+
+      - name: Bilan du choix
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: choix-${{ inputs.nom }}
+          path: ${{ runner.temp }}/choix-bilan.json
+          if-no-files-found: ignore
+          retention-days: 1
+
   coder:
     name: coder (non fiable)
+    needs: choisir
     # Proprietaire du depot, depuis master seulement (comme claude-credit-api.yml).
-    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/master' && inputs.pr == ''
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/master' && inputs.pr == '' && needs.choisir.result == 'success' && needs.choisir.outputs.fournisseur != 'aucun'
     runs-on: ubuntu-latest
     timeout-minutes: 80
     env:
@@ -91,17 +261,44 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Module de confiance (heures pleines)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: outils/gardes/heures-tiers.mjs
+          sparse-checkout-cone-mode: false
+          path: gardes-confiance
+          persist-credentials: false
+
+      # Premiere etape executable, sans cle, avant tout modele : si DeepSeek direct risque de tomber en heure pleine, le job s'arrete.
+      - name: Garde horaire
+        env:
+          FOURNISSEUR: ${{ needs.choisir.outputs.fournisseur }}
+          DUREE: "80"
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$RUNNER_TEMP/debut.txt"
+          cat > "$RUNNER_TEMP/garde-horaire.mjs" <<'MJS'
+          import path from "node:path";
+          import { pathToFileURL } from "node:url";
+          const M = await import(pathToFileURL(path.join(process.env.GITHUB_WORKSPACE, "gardes-confiance/outils/gardes/heures-tiers.mjs")).href);
+          const duree = Number(process.env.DUREE);
+          if (process.env.FOURNISSEUR === "deepseek" && !M.deepseekAutorise(new Date(), duree)) {
+            console.log("::error::REPORT:heure-pleine");
+            process.exit(1);
+          }
+          MJS
+          node "$RUNNER_TEMP/garde-horaire.mjs"
+
       - name: Valider les entrees et le secret du fournisseur
         id: valider
         env:
-          FOURNISSEUR: ${{ inputs.fournisseur }}
+          FOURNISSEUR: ${{ needs.choisir.outputs.fournisseur }}
           NOM: ${{ inputs.nom }}
-          MODELE_SAISI: ${{ inputs.modele }}
+          MODELE_SAISI: ${{ needs.choisir.outputs.modele }}
           MAX_TOURS: ${{ inputs.max_tours }}
           RELECTURE: ${{ inputs.relecture_tierce }}
-          RELECTEUR_SAISI: ${{ inputs.relecteur }}
+          RELECTEUR_SAISI: ${{ needs.choisir.outputs.relecteur }}
           # Booleens seulement : la valeur des secrets n'est exposee qu'a l'etape du modele.
-          KIMI_PRESENT: ${{ secrets.KIMI_API_KEY != '' }}
           DEEPSEEK_PRESENT: ${{ secrets.DEEPSEEK_API_KEY != '' }}
           DEEPINFRA_PRESENT: ${{ secrets.DEEPINFRA_API_KEY != '' }}
         run: |
@@ -115,18 +312,19 @@ jobs:
             echo "::error::Entree max_tours invalide : entier de 1 a 150."; exit 1
           fi
           case "$FOURNISSEUR" in
-            kimi)     [ "$KIMI_PRESENT" = "true" ]     || { echo "::error::Le secret KIMI_API_KEY est vide ou absent : ajoute-le dans les secrets du depot."; exit 1; } ;;
             deepseek) [ "$DEEPSEEK_PRESENT" = "true" ] || { echo "::error::Le secret DEEPSEEK_API_KEY est vide ou absent : ajoute-le dans les secrets du depot."; exit 1; } ;;
             deepinfra) [ "$DEEPINFRA_PRESENT" = "true" ] || { echo "::error::Le secret DEEPINFRA_API_KEY est vide ou absent : ajoute-le dans les secrets du depot."; exit 1; } ;;
             *) echo "::error::Fournisseur inconnu : $FOURNISSEUR"; exit 1 ;;
           esac
           case "$RELECTURE" in 0|1|2) ;; *) echo "::error::Entree relecture_tierce invalide."; exit 1 ;; esac
           case "$RELECTEUR_SAISI" in
-            auto|"") if [ "$FOURNISSEUR" = "kimi" ]; then RELECTEUR='kimi-k3[1m]'; elif [ "$FOURNISSEUR" = "deepinfra" ]; then RELECTEUR="${MODELE_SAISI:-deepseek-ai/DeepSeek-V4.1-Flash}"; else RELECTEUR='deepseek-flash'; fi ;;
+            auto|"") if [ "$FOURNISSEUR" = "deepinfra" ]; then RELECTEUR='deepseek-ai/DeepSeek-V4.1-Flash'; else RELECTEUR='deepseek-flash'; fi ;;
             deepseek-v4-pro|deepseek-flash) [ "$FOURNISSEUR" = "deepseek" ] || { echo "::error::Entree relecteur incompatible avec le fournisseur."; exit 1; }; RELECTEUR="$RELECTEUR_SAISI" ;;
-            'kimi-k3[1m]') [ "$FOURNISSEUR" = "kimi" ] || { echo "::error::Entree relecteur incompatible avec le fournisseur."; exit 1; }; RELECTEUR="$RELECTEUR_SAISI" ;;
             *) echo "::error::Entree relecteur invalide."; exit 1 ;;
           esac
+          if [ "$FOURNISSEUR" = "deepinfra" ]; then
+            [ "$MODELE_SAISI" = 'deepseek-ai/DeepSeek-V4.1-Flash' ] && [ "$RELECTEUR" = 'deepseek-ai/DeepSeek-V4.1-Flash' ] || { echo "::error::deepinfra : seul le Flash exact est permis (modele et relecteur)."; exit 1; }
+          fi
           printf 'RELECTEUR=%s\n' "$RELECTEUR" >> "$GITHUB_ENV"
 
       - name: Resoudre la branche de depart en un commit fixe
@@ -176,11 +374,10 @@ jobs:
 
       - name: Choisir le modele et ecrire les reglages (hors depot)
         env:
-          FOURNISSEUR: ${{ inputs.fournisseur }}
-          MODELE_SAISI: ${{ inputs.modele }}
+          FOURNISSEUR: ${{ needs.choisir.outputs.fournisseur }}
+          MODELE_SAISI: ${{ needs.choisir.outputs.modele }}
         run: |
           if [ -n "$MODELE_SAISI" ]; then MODELE="$MODELE_SAISI"
-          elif [ "$FOURNISSEUR" = "kimi" ]; then MODELE='kimi-k3[1m]'
           elif [ "$FOURNISSEUR" = "deepinfra" ]; then MODELE='deepseek-ai/DeepSeek-V4.1-Flash'
           else MODELE='deepseek-flash'; fi
           printf 'MODELE=%s\n' "$MODELE" >> "$GITHUB_ENV"
@@ -256,8 +453,8 @@ jobs:
         env:
           NOM: ${{ inputs.nom }}
           MAX_TOURS: ${{ inputs.max_tours }}
-          ANTHROPIC_BASE_URL: ${{ inputs.fournisseur == 'kimi' && 'https://api.moonshot.ai/anthropic' || inputs.fournisseur == 'deepinfra' && 'https://api.deepinfra.com/anthropic' || 'https://api.deepseek.com/anthropic' }}
-          ANTHROPIC_AUTH_TOKEN: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || inputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
+          ANTHROPIC_BASE_URL: ${{ needs.choisir.outputs.fournisseur == 'deepinfra' && 'https://api.deepinfra.com/anthropic' || 'https://api.deepseek.com/anthropic' }}
+          ANTHROPIC_AUTH_TOKEN: ${{ needs.choisir.outputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || needs.choisir.outputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
           CLAUDE_CODE_ATTRIBUTION_HEADER: "0"
         run: |
@@ -357,7 +554,7 @@ jobs:
           }
           # instantane : sans aucune cle dans l environnement des commandes (git, rsync, sudo).
           instantane() {
-            ( unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN KIMI_API_KEY DEEPSEEK_API_KEY DEEPINFRA_API_KEY; instantane_corps "$@" )
+            ( unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN DEEPSEEK_API_KEY DEEPINFRA_API_KEY; instantane_corps "$@" )
           }
           SH
           source "$RUNNER_TEMP/codeur.sh"
@@ -388,8 +585,8 @@ jobs:
           NOM: ${{ inputs.nom }}
           MAX_TOURS: ${{ inputs.max_tours }}
           RELECTURE: ${{ inputs.relecture_tierce }}
-          ANTHROPIC_BASE_URL: ${{ inputs.fournisseur == 'kimi' && 'https://api.moonshot.ai/anthropic' || inputs.fournisseur == 'deepinfra' && 'https://api.deepinfra.com/anthropic' || 'https://api.deepseek.com/anthropic' }}
-          ANTHROPIC_AUTH_TOKEN: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || inputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
+          ANTHROPIC_BASE_URL: ${{ needs.choisir.outputs.fournisseur == 'deepinfra' && 'https://api.deepinfra.com/anthropic' || 'https://api.deepseek.com/anthropic' }}
+          ANTHROPIC_AUTH_TOKEN: ${{ needs.choisir.outputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || needs.choisir.outputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
           CLAUDE_CODE_ATTRIBUTION_HEADER: "0"
           CONSIGNE_RELECTEUR: |-
@@ -613,13 +810,94 @@ jobs:
           instantane "$RUNNER_TEMP/essai/essai-$NOM.patch"
           sudo chown root:root /srv/essai
 
+      # Erreur de solde vu par Claude Code (HTTP 402 ou Insufficient Balance) : motif exact a confirmer au premier cas reel (plan 5.2).
+      # Aucune sortie du modele n'est affichee.
+      - name: Signal solde vide
+        if: always() && steps.valider.outcome == 'success'
+        env:
+          FOURNISSEUR: ${{ needs.choisir.outputs.fournisseur }}
+          NOM: ${{ inputs.nom }}
+        run: |
+          D="$RUNNER_TEMP/essai"
+          [ -d "$D" ] || exit 0
+          [[ "$NOM" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || exit 0
+          TROUVE=0
+          for f in "$D/essai-$NOM.json" "$D"/relecture-*.json "$D"/correction-*.json; do
+            [ -f "$f" ] || continue
+            if jq -e '(if type == "array" then (map(select(.type == "result")) | .[0]) else . end) | select(.is_error == true) | (.result // "") | test("API Error: 402|Insufficient Balance|insufficient[_ ]balance"; "i")' "$f" > /dev/null 2>&1; then TROUVE=1; fi
+            if [ -f "$f.err" ] && grep -Eiq 'Insufficient Balance|insufficient[_ ]balance|API Error: 402' "$f.err"; then TROUVE=1; fi
+          done
+          if [ "$TROUVE" = "1" ]; then
+            printf 'ARRET=solde\n' > "$D/bilan-solde.txt"
+            case "$FOURNISSEUR" in deepseek|deepinfra) echo "::error::SOLDE:$FOURNISSEUR" ;; *) echo "::error::SOLDE:inconnu" ;; esac
+            exit 1
+          fi
+
+      # Jetons : entiers bornes seulement (depot public). Source de confiance : le jetons de verifier-correctif dans correctif-valide-*.
+      - name: Jetons (entiers seulement)
+        if: always() && steps.valider.outcome == 'success'
+        env:
+          FOURNISSEUR: ${{ needs.choisir.outputs.fournisseur }}
+          MODELE_CHOISI: ${{ needs.choisir.outputs.modele }}
+          NOM: ${{ inputs.nom }}
+        run: |
+          D="$RUNNER_TEMP/essai"
+          [ -d "$D" ] || exit 0
+          mkdir -p "$RUNNER_TEMP/jetons"
+          cat > "$RUNNER_TEMP/jetons.cjs" <<'JS'
+          const fs = require("fs");
+          const [dir, out] = process.argv.slice(2);
+          const E = process.env;
+          const entier = v => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(Math.floor(n), 2000000000) : 0; };
+          const tot = { entree: 0, cache: 0, cache_ecrit: 0, sortie: 0, passes: 0 };
+          for (const f of fs.readdirSync(dir)) {
+            if (!/^(essai-[a-z0-9-]+|relecture-[0-9]+|correction-[0-9]+)\.json$/.test(f)) continue;
+            try {
+              const j = JSON.parse(fs.readFileSync(dir + "/" + f, "utf8"));
+              const s = Array.isArray(j) ? (j.find(x => x && x.type === "result") || {}) : (j || {});
+              const mu = Object.values(s.modelUsage && typeof s.modelUsage === "object" ? s.modelUsage : {});
+              if (mu.length) {
+                for (const m of mu) {
+                  tot.entree += entier(m && m.inputTokens);
+                  tot.cache += entier(m && m.cacheReadInputTokens);
+                  tot.cache_ecrit += entier(m && m.cacheCreationInputTokens);
+                  tot.sortie += entier(m && m.outputTokens);
+                }
+              } else {
+                const u = s.usage || {};
+                tot.entree += entier(u.input_tokens);
+                tot.cache += entier(u.cache_read_input_tokens);
+                tot.cache_ecrit += entier(u.cache_creation_input_tokens);
+                tot.sortie += entier(u.output_tokens);
+              }
+              tot.passes += 1;
+            } catch (e) { /* passe illisible : ignoree */ }
+          }
+          let debut = "";
+          try { debut = fs.readFileSync(E.RUNNER_TEMP + "/debut.txt", "utf8").trim(); } catch (e) { debut = ""; }
+          if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/.test(debut)) debut = "";
+          const four = /^(deepseek|deepinfra)$/.test(E.FOURNISSEUR || "") ? E.FOURNISSEUR : "";
+          const modele = /^(deepseek-flash|deepseek-v4-pro|deepseek-ai\/DeepSeek-V4\.1-Flash)$/.test(E.MODELE_CHOISI || "") ? E.MODELE_CHOISI : "";
+          fs.writeFileSync(out, JSON.stringify({ fournisseur: four, modele, debut, ...tot }));
+          JS
+          node "$RUNNER_TEMP/jetons.cjs" "$D" "$RUNNER_TEMP/jetons/jetons.json"
+
+      - name: Envoyer les jetons
+        if: always() && steps.valider.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jetons-${{ inputs.nom }}
+          path: ${{ runner.temp }}/jetons/jetons.json
+          if-no-files-found: ignore
+          retention-days: 1
+
       # Avant tout envoi : la valeur EXACTE de la cle du fournisseur ne doit figurer dans aucun fichier envoye (audit du 28/11).
       # La cle passe par env: seulement, n'est jamais affichee ; si elle est trouvee (ou si le controle est impossible), rien n'est envoye.
       - name: Controler l'absence de la cle dans les fichiers a envoyer
         id: cle
         if: always() && steps.valider.outcome == 'success'
         env:
-          CLE: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || inputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
+          CLE: ${{ needs.choisir.outputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || needs.choisir.outputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
         run: |
           [ -d "$RUNNER_TEMP/essai" ] || { echo "Rien a envoyer."; exit 0; }
           [ -n "$CLE" ] || { echo "::error::Cle du fournisseur absente : controle impossible, rien n'est envoye."; exit 1; }
@@ -633,7 +911,7 @@ jobs:
         if: always() && steps.valider.outcome == 'success' && steps.cle.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: essai-${{ inputs.fournisseur }}-${{ inputs.nom }}
+          name: essai-${{ needs.choisir.outputs.fournisseur }}-${{ inputs.nom }}
           path: |
             ${{ runner.temp }}/essai/essai-${{ inputs.nom }}.json
             ${{ runner.temp }}/essai/essai-${{ inputs.nom }}.patch
@@ -642,12 +920,14 @@ jobs:
             ${{ runner.temp }}/essai/verdict-*.json
             ${{ runner.temp }}/essai/relecture-*.json
             ${{ runner.temp }}/essai/correction-*.json
+            ${{ runner.temp }}/essai/bilan-solde.txt
           if-no-files-found: warn
           retention-days: 1
 
   verifier-correctif:
     name: verifier le correctif (confiance, lecture seule)
-    needs: coder
+    needs: [choisir, coder]
+    if: needs.choisir.result == 'success' && needs.choisir.outputs.fournisseur != 'aucun'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -655,29 +935,30 @@ jobs:
     steps:
       - name: Valider les entrees
         env:
-          FOURNISSEUR: ${{ inputs.fournisseur }}
+          FOURNISSEUR: ${{ needs.choisir.outputs.fournisseur }}
           NOM: ${{ inputs.nom }}
-          MODELE_SAISI: ${{ inputs.modele }}
+          MODELE_SAISI: ${{ needs.choisir.outputs.modele }}
           RELECTURE: ${{ inputs.relecture_tierce }}
-          RELECTEUR_SAISI: ${{ inputs.relecteur }}
+          RELECTEUR_SAISI: ${{ needs.choisir.outputs.relecteur }}
         run: |
           [[ "$NOM" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || { echo "::error::Entree nom invalide."; exit 1; }
           if [ -n "$MODELE_SAISI" ] && ! [[ "$MODELE_SAISI" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}(\[[0-9a-z]{1,8}\])?$ ]]; then
             echo "::error::Entree modele invalide."; exit 1
           fi
-          case "$FOURNISSEUR" in kimi|deepseek|deepinfra) ;; *) echo "::error::Fournisseur inconnu."; exit 1 ;; esac
+          case "$FOURNISSEUR" in deepseek|deepinfra) ;; *) echo "::error::Fournisseur inconnu."; exit 1 ;; esac
           if [ -n "$MODELE_SAISI" ]; then MODELE="$MODELE_SAISI"
-          elif [ "$FOURNISSEUR" = "kimi" ]; then MODELE='kimi-k3[1m]'
           elif [ "$FOURNISSEUR" = "deepinfra" ]; then MODELE='deepseek-ai/DeepSeek-V4.1-Flash'
           else MODELE='deepseek-flash'; fi
           printf 'MODELE=%s\n' "$MODELE" >> "$GITHUB_ENV"
           case "$RELECTURE" in 0|1|2) ;; *) echo "::error::Entree relecture_tierce invalide."; exit 1 ;; esac
           case "$RELECTEUR_SAISI" in
-            auto|"") if [ "$FOURNISSEUR" = "kimi" ]; then RELECTEUR='kimi-k3[1m]'; elif [ "$FOURNISSEUR" = "deepinfra" ]; then RELECTEUR="${MODELE_SAISI:-deepseek-ai/DeepSeek-V4.1-Flash}"; else RELECTEUR='deepseek-flash'; fi ;;
+            auto|"") if [ "$FOURNISSEUR" = "deepinfra" ]; then RELECTEUR='deepseek-ai/DeepSeek-V4.1-Flash'; else RELECTEUR='deepseek-flash'; fi ;;
             deepseek-v4-pro|deepseek-flash) [ "$FOURNISSEUR" = "deepseek" ] || { echo "::error::Entree relecteur incompatible avec le fournisseur."; exit 1; }; RELECTEUR="$RELECTEUR_SAISI" ;;
-            'kimi-k3[1m]') [ "$FOURNISSEUR" = "kimi" ] || { echo "::error::Entree relecteur incompatible avec le fournisseur."; exit 1; }; RELECTEUR="$RELECTEUR_SAISI" ;;
             *) echo "::error::Entree relecteur invalide."; exit 1 ;;
           esac
+          if [ "$FOURNISSEUR" = "deepinfra" ]; then
+            [ "$MODELE_SAISI" = 'deepseek-ai/DeepSeek-V4.1-Flash' ] && [ "$RELECTEUR" = 'deepseek-ai/DeepSeek-V4.1-Flash' ] || { echo "::error::deepinfra : seul le Flash exact est permis (modele et relecteur)."; exit 1; }
+          fi
           printf 'RELECTEUR=%s\n' "$RELECTEUR" >> "$GITHUB_ENV"
           printf 'RELECTURE=%s\n' "$RELECTURE" >> "$GITHUB_ENV"
 
@@ -698,7 +979,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: essai-${{ inputs.fournisseur }}-${{ inputs.nom }}
+          name: essai-${{ needs.choisir.outputs.fournisseur }}-${{ inputs.nom }}
           path: ${{ runner.temp }}/essai
 
       - name: Verifier le modele reellement utilise
@@ -708,7 +989,7 @@ jobs:
           node -e '
             const fs = require("fs");
             const dir = process.env.RUNNER_TEMP + "/essai/";
-            const sur = x => /^[A-Za-z0-9._:\/\[\]-]{1,40}$/.test(x) && !/^sk-/i.test(x);
+            const sur = x => /^[A-Za-z0-9._:\/\[\]-]{1,74}$/.test(x) && !/^sk-/i.test(x);
             const norme = x => x.replace(/\[[^\]]*\]$/, "").toLowerCase();
             const lire = f => { const j = JSON.parse(fs.readFileSync(dir + f, "utf8")); return Array.isArray(j) ? (j.find(x => x.type === "result") || {}) : j; };
             // strict : la passe initiale du codeur (essai-NOM.json) ; sinon une passe de relecture ou de correction (avertissement seulement si non terminee).
@@ -1015,7 +1296,7 @@ jobs:
         env:
           BASE: ${{ inputs.base }}
           BASE_SHA: ${{ needs.coder.outputs.base_sha }}
-          FOURNISSEUR: ${{ inputs.fournisseur }}
+          FOURNISSEUR: ${{ needs.choisir.outputs.fournisseur }}
           NOM: ${{ inputs.nom }}
         run: |
           node -e '
@@ -1023,12 +1304,12 @@ jobs:
             const j = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/essai/essai-" + process.env.NOM + ".json", "utf8"));
             const s = Array.isArray(j) ? (j.find(x => x.type === "result") || {}) : j;
             const u = s.usage || {};
-            const sur = x => /^[A-Za-z0-9._:\/\[\]-]{1,40}$/.test(x) && !/^sk-/i.test(x);
+            const sur = x => /^[A-Za-z0-9._:\/\[\]-]{1,74}$/.test(x) && !/^sk-/i.test(x);
             const nb = v => Number.isFinite(Number(v)) ? String(Number(v)) : "?";
             // Depot public : la fiche n est PAS recopiee ici (le pilote la connait).
             const CATS = ["mutation", "borne", "texte_exact", "hors_liste", "ecart_fiche", "oubli", "autre"];
             const GRAVS = ["bloquant", "mineur"];
-            const ARRETS = ["bon", "tours_max", "budget", "patch_trop_gros", "relecteur_echoue", "verdict_illisible", "correction_echouee", "sans_progres"];
+            const ARRETS = ["bon", "tours_max", "budget", "patch_trop_gros", "relecteur_echoue", "verdict_illisible", "correction_echouee", "sans_progres", "solde"];
             const VERDS = ["BON", "A_CORRIGER", "ILLISIBLE", ""];
             const fin = x => x === null || (typeof x === "number" && Number.isFinite(x));
             const cout = x => x === null ? "?" : nb(x);
@@ -1112,7 +1393,7 @@ jobs:
       - name: Envoyer le correctif valide
         uses: actions/upload-artifact@v4
         with:
-          name: correctif-valide-${{ inputs.fournisseur }}-${{ inputs.nom }}
+          name: correctif-valide-${{ needs.choisir.outputs.fournisseur }}-${{ inputs.nom }}
           path: |
             ${{ runner.temp }}/essai/essai-${{ inputs.nom }}.json
             ${{ runner.temp }}/essai/essai-${{ inputs.nom }}.patch
@@ -1126,7 +1407,8 @@ jobs:
   # ---------------------------------------------------------------------------------------------------------------
   relire-pr:
     name: relire une PR (non fiable)
-    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/master' && inputs.pr != ''
+    needs: choisir
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/master' && inputs.pr != '' && needs.choisir.result == 'success' && needs.choisir.outputs.fournisseur != 'aucun'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -1136,13 +1418,41 @@ jobs:
       sha: ${{ steps.pr.outputs.sha }}
       base: ${{ steps.pr.outputs.base }}
     steps:
+      - name: Module de confiance (heures pleines)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: outils/gardes/heures-tiers.mjs
+          sparse-checkout-cone-mode: false
+          path: gardes-confiance
+          persist-credentials: false
+
+      # Premiere etape executable, sans cle, avant tout modele : si DeepSeek direct risque de tomber en heure pleine, le job s'arrete.
+      - name: Garde horaire
+        env:
+          FOURNISSEUR: ${{ needs.choisir.outputs.fournisseur }}
+          DUREE: "40"
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$RUNNER_TEMP/debut.txt"
+          cat > "$RUNNER_TEMP/garde-horaire.mjs" <<'MJS'
+          import path from "node:path";
+          import { pathToFileURL } from "node:url";
+          const M = await import(pathToFileURL(path.join(process.env.GITHUB_WORKSPACE, "gardes-confiance/outils/gardes/heures-tiers.mjs")).href);
+          const duree = Number(process.env.DUREE);
+          if (process.env.FOURNISSEUR === "deepseek" && !M.deepseekAutorise(new Date(), duree)) {
+            console.log("::error::REPORT:heure-pleine");
+            process.exit(1);
+          }
+          MJS
+          node "$RUNNER_TEMP/garde-horaire.mjs"
+
       - name: Valider les entrees (relecture seule)
         id: valider
         env:
-          FOURNISSEUR: ${{ inputs.fournisseur }}
+          FOURNISSEUR: ${{ needs.choisir.outputs.fournisseur }}
           NOM: ${{ inputs.nom }}
           PR: ${{ inputs.pr }}
-          RELECTEUR_SAISI: ${{ inputs.relecteur }}
+          RELECTEUR_SAISI: ${{ needs.choisir.outputs.relecteur }}
           DEEPSEEK_PRESENT: ${{ secrets.DEEPSEEK_API_KEY != '' }}
         run: |
           [[ "$PR" =~ ^[1-9][0-9]{0,6}$ ]] || { echo "::error::Entree pr invalide."; exit 1; }
@@ -1439,11 +1749,34 @@ jobs:
           sudo pkill -KILL -u essai || true
           sudo chown -R runner: "$GITHUB_WORKSPACE"
 
+      # Erreur de solde vu par Claude Code (HTTP 402 ou Insufficient Balance) : motif exact a confirmer au premier cas reel (plan 5.2).
+      # Aucune sortie du modele n'est affichee.
+      - name: Signal solde vide
+        if: always() && steps.valider.outcome == 'success'
+        env:
+          FOURNISSEUR: ${{ needs.choisir.outputs.fournisseur }}
+          NOM: ${{ inputs.nom }}
+        run: |
+          D="$RUNNER_TEMP/essai"
+          [ -d "$D" ] || exit 0
+          [[ "$NOM" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || exit 0
+          TROUVE=0
+          for f in "$D"/relecture-*.json; do
+            [ -f "$f" ] || continue
+            if jq -e '(if type == "array" then (map(select(.type == "result")) | .[0]) else . end) | select(.is_error == true) | (.result // "") | test("API Error: 402|Insufficient Balance|insufficient[_ ]balance"; "i")' "$f" > /dev/null 2>&1; then TROUVE=1; fi
+            if [ -f "$f.err" ] && grep -Eiq 'Insufficient Balance|insufficient[_ ]balance|API Error: 402' "$f.err"; then TROUVE=1; fi
+          done
+          if [ "$TROUVE" = "1" ]; then
+            printf 'ARRET=solde\n' > "$D/bilan-solde.txt"
+            case "$FOURNISSEUR" in deepseek|deepinfra) echo "::error::SOLDE:$FOURNISSEUR" ;; *) echo "::error::SOLDE:inconnu" ;; esac
+            exit 1
+          fi
+
       - name: Controler l'absence de la cle dans les fichiers a envoyer
         id: cle
         if: always() && steps.valider.outcome == 'success'
         env:
-          CLE: ${{ inputs.fournisseur == 'kimi' && secrets.KIMI_API_KEY || inputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || inputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
+          CLE: ${{ needs.choisir.outputs.fournisseur == 'deepseek' && secrets.DEEPSEEK_API_KEY || needs.choisir.outputs.fournisseur == 'deepinfra' && secrets.DEEPINFRA_API_KEY || '' }}
         run: |
           [ -d "$RUNNER_TEMP/essai" ] || { echo "Rien a envoyer."; exit 0; }
           [ -n "$CLE" ] || { echo "::error::Cle du fournisseur absente : controle impossible, rien n'est envoye."; exit 1; }
@@ -1466,8 +1799,8 @@ jobs:
 
   publier-verdict:
     name: publier le verdict (confiance)
-    needs: relire-pr
-    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/master' && inputs.pr != ''
+    needs: [choisir, relire-pr]
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/master' && inputs.pr != '' && needs.choisir.result == 'success' && needs.choisir.outputs.fournisseur != 'aucun'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
