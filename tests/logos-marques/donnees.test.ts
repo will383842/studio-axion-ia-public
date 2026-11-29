@@ -6,10 +6,17 @@ import { describe, expect, it } from "vitest";
 import { LOGOS_MARQUES, LICENCE_SOURCE_LOGOS, VERSION_SOURCE_LOGOS } from "../../src/briques/motion/logos-marques/donnees";
 
 describe("base LOGOS_MARQUES", () => {
-  it("contient les 139 marques annoncées, toutes en attente de validation", () => {
+  it("contient les 139 marques annoncées, toutes validées par Williams", () => {
     const entrees = Object.values(LOGOS_MARQUES);
     expect(entrees.length).toBe(139);
-    for (const logo of entrees) expect(logo.statut).toBe("a-valider");
+    for (const logo of entrees) expect(logo.statut).toBe("valide");
+  });
+
+  it("les 139 entrées portent le statut « valide » (validation du 29/11/2026)", () => {
+    const entrees = Object.values(LOGOS_MARQUES);
+    expect(entrees).toHaveLength(139);
+    expect(entrees.filter((logo) => logo.statut === "valide")).toHaveLength(139);
+    expect(entrees.filter((logo) => logo.statut !== "valide")).toEqual([]);
   });
 
   it("chaque logo a un tracé non vide et des métadonnées valides", () => {
