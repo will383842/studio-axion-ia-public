@@ -82,6 +82,17 @@ describe("RAP-4 · texte d'une rapatriée relu chez le diffuseur", () => {
     expect((await depots().publications.obtenir("r1"))?.texte).toBe("Texte instagram");
   });
 
+  it("contenu absent ou vide chez le diffuseur : le texte local est gardé", async () => {
+    await locale("r1", "Texte local");
+    await locale("r2", "Texte local 2");
+    const sans = postChezDiffuseur("post-r2", "");
+    delete (sans as { content?: string }).content;
+    injecterClientZernio(diffuseur([postChezDiffuseur("post-r1", ""), sans]).client);
+    await sync();
+    expect((await depots().publications.obtenir("r1"))?.texte).toBe("Texte local");
+    expect((await depots().publications.obtenir("r2"))?.texte).toBe("Texte local 2");
+  });
+
   it("média différent : le résumé du média est mis à jour", async () => {
     await locale("r1", "Même texte");
     const post = postChezDiffuseur("post-r1", "Même texte", { mediaItems: [{ type: "image", url: "https://exemple.invalid/a.jpg" }] } as Partial<PostZernio>);
