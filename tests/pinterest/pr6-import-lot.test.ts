@@ -403,6 +403,39 @@ describe("PR 6 · import puis « Valider ce lot »", () => {
     expect(visuel.epingle?.lien).toBe(ligne(2).url);
     expect(visuel.titre).toBe("Titre corrigé");
   });
+  it("créneau « archive » en base : n'empêche pas une autre épingle d'adopter son couple lien + tableau", async () => {
+    deposer(1); deposer(2);
+    await enregistrerEnBase(ligne(1), "cle-a");
+    await enregistrerEnBase(ligne(2), "cle-b");
+    await depots().creneauxEditoriaux.modifier(idCreneauEpingle("cle-a"), { statut: "archive" });
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    // L'épingle A (créneau archivé) figure dans le fichier ; B adopte son lien et son tableau.
+    const r = await importerLot(d, saisie(json(
+      ligne(1, { cle: "cle-a" }),
+      ligne(2, { cle: "cle-b", titre: "Titre corrigé", url: ligne(1).url }),
+    )));
+    expect(r).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 1, refusees: 0 });
+    expect(r.rapport.lignes.map((l) => l.statut)).toEqual(["deja-la", "mise-a-jour"]);
+    const visuel = (await depots().visuels.obtenir(idVisuelEpingle("cle-b")))!;
+    expect(visuel.epingle?.lien).toBe(ligne(1).url);
+    expect(visuel.titre).toBe("Titre corrigé");
+  });
+  it("réimport après un vrai importerLot : titre modifié → mise à jour, sans refus ni doublon", async () => {
+    deposer(1);
+    const r1 = await importerLot(deps(), saisie(json(ligne(1))));
+    expect(r1).toMatchObject({ crees: 1, refusees: 0, enAttente: 0 });
+    const visuelAvant = (await depots().visuels.lister((v) => v.famille === "epingle"))[0];
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    const r2 = await importerLot(d, saisie(json(ligne(1, { titre: "Titre modifié" }))));
+    expect(r2).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 0, refusees: 0 });
+    expect(r2.rapport.lignes[0].statut).toBe("mise-a-jour");
+    expect(await depots().visuels.lister((v) => v.famille === "epingle")).toHaveLength(1);
+    expect(await depots().creneauxEditoriaux.lister()).toHaveLength(1);
+    const visuel = (await depots().visuels.obtenir(visuelAvant.id))!;
+    expect(visuel.titre).toBe("Titre modifié");
+  });
   it("lot mixte : une neuve et une déjà là → 1 créée, 1 mise à jour", async () => {
     deposer(1); deposer(2);
     await enregistrerEnBase(ligne(1), "cle-a");
