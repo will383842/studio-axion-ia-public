@@ -24,7 +24,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: (
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const commun = await import("@/services/_commun");
-const { PARAM_PRONONCIATIONS_TABLEAU, decouperScriptTableau, fabriquerVideoTableau, lireBrouillonTableau, rouvrirFicheTableau, travaillerTachesTableau, cocherDejaVuTableau } = await import("@/services/tableau-creation");
+const { PARAM_PRONONCIATIONS_TABLEAU, decouperScriptTableau, ecranCreationTableau, fabriquerVideoTableau, lireBrouillonTableau, rouvrirFicheTableau, travaillerTachesTableau, cocherDejaVuTableau } = await import("@/services/tableau-creation");
 const { prononciationsActives } = await import("@/domaine/prononciations");
 const { estimerFabrication } = await import("../../src/moteurs/montage-tableau/fabriquer");
 const { TARIF_VOIX_CENTIMES_PAR_CARACTERE } = await import("@/services/tableau-outils");
@@ -356,5 +356,30 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
     expect(r).toMatchObject({ statut: "lancee", videoId });
     const entrees = (await depots().videos.obtenir(videoId))!.entrees as { tableau: { voixPayee?: { travailId: string } } };
     expect(entrees.tableau.voixPayee?.travailId).toBe(travailId);
+  });
+
+  it("le brouillon affiche le prix et l'état de voix que la fabrication réclamera, prononciations allumées", async () => {
+    // La base allonge nettement le texte payé : le prix du brouillon doit être celui de la voix SUBSTITUÉE, pas celui
+    // de la voix d'origine (sinon la console annonce un prix que la fabrication ne réclamera pas).
+    const baseLongue = [{ mot: "réponses", prononciation: "ré-pon-seu, des réponses claires, nettes et précises" }];
+    const lectures = await lecturesVoixMaxDuReglage();
+    const prixDe = (f: FicheTableau, liste: { mot: string; prononciation: string }[]) => estimerFabrication(f, TARIF_VOIX_CENTIMES_PAR_CARACTERE, liste, { lecturesVoixMax: lectures }).centimes;
+
+    // 1) Voix payée SANS prononciations (drapeau éteint à l'époque), drapeau allumé maintenant : la fabrication la
+    //    relira, le brouillon doit donc l'annoncer « relue » avec le prix de la voix substituée (jamais 0 €).
+    const { videoId } = await payerLaVoixPuisRouvrir(baseLongue, false);
+    await commun.ecrireParametre(PARAM_PRONONCIATIONS_TABLEAU, true);
+    const ficheLue = lireBrouillonTableau((await depots().videos.obtenir(videoId))!)!.versions.at(-1)!.fiche as FicheTableau;
+    const attendu = prixDe(ficheLue, baseLongue);
+    expect(attendu).toBeGreaterThan(prixDe(ficheLue, [])); // la substitution allonge bien le texte payé
+    const brouillon = (await ecranCreationTableau(videoId, { aujourdhui: AUJOURDHUI_EXEMPLES })).brouillon!;
+    expect(brouillon.voix).toBe("relue");
+    expect(brouillon.coutVoixCentimes).toBe(attendu);
+
+    // 2) Voix payée AVEC les mêmes prononciations : rien à relire ni à repayer, « réutilisée » à 0 €.
+    const { videoId: videoReutilisee } = await payerLaVoixPuisRouvrir(baseLongue, true);
+    const reutilisee = (await ecranCreationTableau(videoReutilisee, { aujourdhui: AUJOURDHUI_EXEMPLES })).brouillon!;
+    expect(reutilisee.voix).toBe("reutilisee");
+    expect(reutilisee.coutVoixCentimes).toBe(0);
   });
 });
