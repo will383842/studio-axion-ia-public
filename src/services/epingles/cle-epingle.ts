@@ -32,14 +32,22 @@ export function cleEpingle(o: { lien: string; imageSha256: string }): string {
   return `ep2-${sha256(`${normaliserLienEpingle(o.lien)}|${o.imageSha256.toLowerCase()}`).slice(0, 16)}`;
 }
 
-/** Toutes les clés d'une épingle déjà rangée : la clé en base (si présente) et la clé unique recalculée. Ne lève jamais. */
-export function clesConnuesDuVisuel(v: { epingle?: { cle?: string; lien?: string; image?: { sha256?: string } } }): string[] {
+/**
+ * Toutes les clés d'une épingle déjà rangée : la clé en base (si présente) et la clé unique recalculée. Ne lève jamais.
+ * Épingle vidéo (V1d) : l'empreinte est celle de `video.sha256` quand la vidéo est là, sinon celle de `image.sha256`.
+ */
+export function clesConnuesDuVisuel(v: {
+  epingle?: { cle?: string; lien?: string; image?: { sha256?: string }; video?: { sha256?: string } };
+}): string[] {
   const cles: string[] = [];
   const e = v?.epingle;
   if (!e) return cles;
   if (typeof e.cle === "string" && e.cle !== "") cles.push(e.cle);
-  if (typeof e.lien === "string" && e.image && typeof e.image.sha256 === "string" && e.image.sha256 !== "") {
-    const unique = cleEpingle({ lien: e.lien, imageSha256: e.image.sha256 });
+  const shaVideo = typeof e.video?.sha256 === "string" && e.video.sha256 !== "" ? e.video.sha256 : undefined;
+  const shaImage = typeof e.image?.sha256 === "string" && e.image.sha256 !== "" ? e.image.sha256 : undefined;
+  const empreinte = shaVideo ?? shaImage;
+  if (typeof e.lien === "string" && empreinte !== undefined) {
+    const unique = cleEpingle({ lien: e.lien, imageSha256: empreinte });
     if (!cles.includes(unique)) cles.push(unique);
   }
   return cles;
