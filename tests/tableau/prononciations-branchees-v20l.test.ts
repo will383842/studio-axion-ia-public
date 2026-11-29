@@ -348,6 +348,32 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
     expect(entrees.tableau.voixPayee).toBeUndefined();
   });
 
+  it("une voix payée avec prononciations n'est pas réutilisée quand les prononciations sont éteintes", async () => {
+    // Première fabrication : drapeau ALLUMÉ, la voix lit « ré-pon-seu » (payée AVEC les prononciations).
+    const { videoId } = await payerLaVoixPuisRouvrir(BASE_REPONSES, true);
+    // Drapeau ÉTEINT ensuite : le moteur lira « réponses » tel quel, une AUTRE voix que celle payée : relue et payée.
+    await commun.ecrireParametre(PARAM_PRONONCIATIONS_TABLEAU, false);
+    const ficheLue = lireBrouillonTableau((await depots().videos.obtenir(videoId))!)!.versions.at(-1)!.fiche as FicheTableau;
+    const attendu = estimerFabrication(ficheLue, TARIF_VOIX_CENTIMES_PAR_CARACTERE, [], { lecturesVoixMax: await lecturesVoixMaxDuReglage() }).centimes;
+    expect(attendu).toBeGreaterThan(0);
+
+    // Console : la voix payée AVEC prononciations ne vaut plus (le moteur relira sans elles) : accord requis, « relue », prix non nul.
+    const prix = await fabriquerVideoTableau(videoId, undefined, depsFabrication, repereFiche(ficheLue));
+    if (prix.statut !== "accord-requis") throw new Error(`accord attendu : ${JSON.stringify(prix)}`);
+    expect(prix.phrase).toContain("relue");
+    expect(prix.centimes).toBe(attendu);
+    expect(prix.centimes).toBeGreaterThan(0);
+    // Rien n'est écrit comme voix reprise : elle sera bien relue et payée.
+    const entrees = (await depots().videos.obtenir(videoId))!.entrees as { tableau: { voixPayee?: unknown } };
+    expect(entrees.tableau.voixPayee).toBeUndefined();
+
+    // Brouillon : annoncé « relue » avec le même prix non nul (jamais « réutilisée » à 0 €).
+    const brouillon = (await ecranCreationTableau(videoId, { aujourdhui: AUJOURDHUI_EXEMPLES })).brouillon!;
+    expect(brouillon.voix).toBe("relue");
+    expect(brouillon.coutVoixCentimes).toBe(attendu);
+    expect(brouillon.coutVoixCentimes).toBeGreaterThan(0);
+  });
+
   it("mêmes prononciations des deux côtés : la voix payée est réutilisée à 0 €", async () => {
     // Première fabrication : drapeau ALLUMÉ, la voix lit déjà « ré-pon-seu ».
     const { videoId, travailId } = await payerLaVoixPuisRouvrir(BASE_REPONSES, true);

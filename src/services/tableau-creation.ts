@@ -1234,7 +1234,8 @@ function prononciationsDeLaVoixPayee(version: VersionVideo | null): readonly { m
  *
  * `prononciations` : la liste que le moteur appliquera à ce lancement (drapeau allumé). Fournie, la voix n'est
  * réutilisée que si le TEXTE QUE LE MOTEUR LIRA est le même que celui payé à l'époque — les prononciations changent ce
- * texte, donc l'empreinte de la voix. Absente (drapeau éteint) : comparaison d'avant, strictement inchangée.
+ * texte, donc l'empreinte de la voix. Absente (drapeau éteint) : le moteur lira le texte sans prononciations, et la
+ * comparaison se fait contre ce texte-là (`?? []`) ; une voix payée AVEC prononciations n'est donc pas réutilisée.
  */
 export async function voixDejaPayee(videoId: Id, b: Pick<BrouillonTableau, "versions" | "donnees">, fiche: FicheTableau, prononciations?: readonly { mot: string; prononciation: string }[]): Promise<{ etat: "reutilisee"; reprise: VoixPayee } | { etat: "relue" } | null> {
   for (const t of await fabricationsDe(videoId)) {
@@ -1245,9 +1246,11 @@ export async function voixDejaPayee(videoId: Id, b: Pick<BrouillonTableau, "vers
     const avant = e.version ? b.versions[e.version - 1]?.fiche : undefined;
     if (!avant) return { etat: "relue" };
     const memeTexteDit = empreinteTexteDit(avant, e.sorties ?? [], e.mot) === empreinteTexteDit(fiche, sortiesDesReseaux(b.donnees.reseaux), b.donnees.mot);
-    // S2-16-c (correctif ARGENT) : une voix payée sans prononciations ne vaut plus pour un lancement qui les applique
-    // (le texte substitué donne une autre empreinte de voix) : elle est RELUE et payée, avec l'accord habituel.
-    const memeVoix = prononciations === undefined || texteVoixTableau(avant, prononciationsDeLaVoixPayee(version)) === texteVoixTableau(fiche, prononciations);
+    // S2-16-c (correctif ARGENT) : comparer TOUJOURS le texte que la voix lira à celui payé à l'époque, jamais de
+    // court-circuit. Drapeau éteint, le moteur lira le texte SANS prononciations (`?? []`) : une voix payée AVEC
+    // prononciations ne vaut plus (autre `cleVoix`) et la voix est RELUE et payée. Payée sans prononciations des deux
+    // côtés, la comparaison reste celle d'avant : réutilisée à 0 €.
+    const memeVoix = texteVoixTableau(avant, prononciationsDeLaVoixPayee(version)) === texteVoixTableau(fiche, prononciations ?? []);
     return memeTexteDit && memeVoix ? { etat: "reutilisee", reprise } : { etat: "relue" };
   }
   return null;
@@ -1422,7 +1425,7 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
   // décision de réutiliser la voix déjà payée. Drapeau éteint : liste vide, exactement comme avant.
   const prononciationsCourantes = prononciationsTableau ? prononciationsActives(await depots().prononciations.lister(), { voixId: distribution[0]?.voixId, personnageId: distribution[0]?.personnageId }) : [];
   // Voix déjà payée par une fabrication arrêtée, même texte dit ET mêmes prononciations : reprise, aucun prix ;
-  // texte ou prononciations changés : relue et payée. Drapeau éteint : comparaison d'avant, inchangée.
+  // texte ou prononciations changés : relue et payée. Drapeau éteint : une voix payée AVEC prononciations est relue.
   const dejaPayee = sansVoix ? null : await voixDejaPayee(video.id, brouillon, r.fiche, prononciationsTableau ? prononciationsCourantes : undefined);
   // 14/10 : contrôle de ressemblance de la voix : le prix confirmé couvre toutes les lectures possibles (3 au plus).
   const montant = sansVoix ? COUT_VOIX_SANS_VOIX_CENTIMES : dejaPayee?.etat === "reutilisee" ? 0 : estimerFabrication(r.fiche, TARIF_VOIX_CENTIMES_PAR_CARACTERE, prononciationsCourantes, { lecturesVoixMax: await lecturesVoixMaxDuReglage() }).centimes;
