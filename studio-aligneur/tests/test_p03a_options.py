@@ -468,6 +468,29 @@ class CadrageSuitLaCadenceDeLaPasse(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("-frames:v") + 1], "25")
         self.assertEqual(cmd[cmd.index("-g") + 1], "25")
 
+    def test_executer_cadrage_transmet_la_cadence_aux_controles(self):
+        # Le câblage (et non le seul calcul) : `executer_cadrage` passe 30 à `controles_machine` en DERNIER argument.
+        commandes = []
+        with tempfile.TemporaryDirectory(prefix="p03a-cadrage-cadence-") as dossier:
+            demande = {
+                "source": os.path.join(dossier, "prise.mov"),
+                "depots": {"montage": os.path.join(dossier, "sortie", "montage.mov")},
+                "parametres": {
+                    "etape": "cadrage", "imagesParSec": 30, "plans": [dict(PLAN_CADRAGE)],
+                    "bande": {"x": 0}, "sortie": {"largeur": 108, "hauteur": 192},
+                },
+            }
+            with mock.patch.object(image, "sonder", return_value={"largeur": 1000, "hauteur": 1000, "duree": 1.0, "hdr": False}), \
+                    mock.patch.object(image, "controles_machine", return_value={}) as controles, \
+                    mock.patch.object(image, "executer", side_effect=_faux_executer(commandes)), \
+                    mock.patch.object(image, "deposer_fichier", return_value=None), \
+                    mock.patch.object(image, "nettoyer_dossier", return_value=None):
+                image.executer_cadrage(demande, dossier, lambda _p: None)
+        self.assertEqual(controles.call_count, 1)
+        # Signature : (chemin, plans, piste, dossier, avec_son, prise, sortie_px, images_par_sec).
+        self.assertEqual(controles.call_args.args[-1], 30)
+        self.assertEqual(controles.call_args.args[-2:], ((108, 192), 30))
+
 
 # Décor appliqué : le morceau est encodé à 25 i/s (decor.py) et couvre 0,400 s → 0,800 s. Le plan (PLAN_CADRAGE) lit
 # 0,500 s → 1,500 s de la prise, monté sur 1,000 s : à 30 i/s la borne du décor tombe à l'image 24, à 25 i/s à la 20.
@@ -561,6 +584,19 @@ class ControlesALaCadenceDeLaPasse(unittest.TestCase):
             synchro_30 = image.decalage_synchro("x.mov", plans_synchro, "prise.mov", 30)
         self.assertEqual(synchro_25["images"], -3)
         self.assertEqual(synchro_30["images"], -4)
+
+    def test_controles_machine_transmet_la_cadence_a_decalage_synchro(self):
+        # Le câblage (et non le seul calcul) : `controles_machine` passe 30 à `decalage_synchro` en DERNIER argument.
+        plans = [{"debutSec": 0.0, "finSec": 1.0, "priseDebutSec": 0.0}]
+        with mock.patch.object(image, "detections", return_value=[]), \
+                mock.patch.object(son, "mesurer_ebur128", return_value={"lufs": -14.0, "crete": -1.6}), \
+                mock.patch.object(image, "decalage_synchro", return_value={"images": 4}) as decalage:
+            resultat = image.controles_machine("x.mov", plans, None, "/tmp", True, "prise.mov", None, 30)
+        self.assertEqual(decalage.call_count, 1)
+        # Signature : (chemin, plans, prise, images_par_sec).
+        self.assertEqual(decalage.call_args.args[-1], 30)
+        self.assertEqual(decalage.call_args.args, ("x.mov", plans, "prise.mov", 30))
+        self.assertEqual(resultat["decalageSynchroImages"], 4)
 
 
 if __name__ == "__main__":
