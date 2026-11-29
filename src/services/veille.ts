@@ -27,6 +27,7 @@ import { depots, ErreurStudio, fournisseur, horodatage, journaliser, lireParamet
 import { exigerSession } from "./auth";
 import { creerNotification, emailActif } from "./notifications";
 import { tourSite } from "./source-axion";
+import { tourEpinglesArticles } from "./epingles/epingles-articles-auto";
 
 export interface DependancesVeille {
   appeler?: typeof fetch;
@@ -242,6 +243,7 @@ export function demarrerVeille(): boolean {
   const tour = () => {
     void tourVeille();
     void tourSite();
+    void tourEpinglesArticles();
   };
   e.depart = setTimeout(tour, DEPART_VEILLE_MS);
   e.minuterie = setInterval(tour, INTERVALLE_VEILLE_MS);

@@ -5,7 +5,7 @@
  */
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { etatDepuisStatut } from "./PastilleStatutPlan";
-import { TYPES_CONTENU, heureLisible, jourLisible, nomReseau, reseauConnu, trierEntrees, type TypeContenu } from "./CarteEntreeCalendrier";
+import { TYPES_CONTENU, typeAffiche, heureLisible, jourLisible, nomReseau, reseauConnu, trierEntrees, type TypeContenu } from "./CarteEntreeCalendrier";
 import { PHRASES_VERROU, lireCleFiche, phraseEtat, sansPremierCommentaire, verrouFiche, type EntreeFiche, type RaisonVerrou } from "./FicheEntree";
 import { cleJour, heure as heureDeParis } from "@/lib/dates";
 import { RESEAUX } from "@/reseaux";
@@ -26,15 +26,32 @@ export interface VisuelApercu {
   dureeSec?: number;
 }
 
+/** Ce que montre l'aperçu d'une épingle (visuel de famille « epingle ») : l'image est une adresse signée, lue à la demande. */
+export interface DonneesEpingle {
+  imageUrl: string | null;
+  titre: string;
+  texteAlternatif: string;
+  lien: string;
+  contenuIA: boolean;
+  /** Domaine exigé à l'envoi (réglage `site.domaine`). */
+  domaine: string;
+}
+
 /** Une entrée telle que le panneau la montre : la fiche (texte, premier commentaire), plus le visuel et la campagne. */
 export interface EntreeApercu extends EntreeFiche {
   media?: VisuelApercu;
+  /** Épingle Pinterest : image, texte alternatif, titre, lien (aperçu `ApercuEpingle`). */
+  epingle?: DonneesEpingle;
   /** Campagne d'origine ; absente ou vide : aucune ligne. */
   campagne?: string;
   /** Lien vers la vidéo d'origine (ouvre sa page ; ne publie rien). */
   lienSource?: string;
   /** Nom du compte visé (deux LinkedIn, deux Facebook) ; absent : aucune ligne. */
   canalNom?: string;
+  /** Pinterest : nom du tableau, lu dans les canaux Zernio enregistrés ; absent si inconnu. */
+  tableauPinterest?: string;
+  /** Pinterest : vrai si l'envoi Pinterest ET la publication éditoriale sont allumés ; absent ou faux sinon */
+  envoiAllume?: boolean;
   /** RAP · adresse de la publication chez le diffuseur, si elle est connue ; n'est montrée que si `adresseDiffuseurSure` l'accepte. */
   lienDiffuseur?: string;
   /** Essai borné : vrai sur la seule entrée couverte par l'essai (pastille « Essai »). */
@@ -51,9 +68,9 @@ export const LIBELLES_ENVOI: TableLibelles = {
   ...LIBELLES_ESSAI,
   en_cours: { libelle: "Envoi en cours", ton: "neutre" },
   a_verifier: { libelle: "À vérifier", ton: "ambre" },
-  brouillon_buffer: { libelle: "Brouillon chez le diffuseur", ton: "neutre" },
+  brouillon_buffer: { libelle: "Brouillon sur Zernio", ton: "neutre" },
   // RAP-3 : publications reprises du diffuseur. « Retirée » est un geste local : le post reste chez le diffuseur.
-  programme_diffuseur: { libelle: "Programmée chez le diffuseur", ton: "ambre" },
+  programme_diffuseur: { libelle: "Programmée sur Zernio", ton: "ambre" },
   retire_diffuseur: { libelle: "Retirée du calendrier", ton: "neutre" },
 };
 
@@ -65,6 +82,7 @@ const DISPOSITIONS: Readonly<Record<string, Disposition>> = {
   facebook: "texte-dessus",
   instagram: "media-dessus",
   tiktok: "legende-sur-media",
+  pinterest: "media-dessus",
 };
 
 export interface ApercuReseau {
@@ -136,7 +154,7 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
   return {
     nomReseau: reseauConnu(entree.reseau) ? nomReseau(entree.reseau) : "Réseau",
     disposition: DISPOSITIONS[entree.reseau] ?? "texte-dessus",
-    formatLibelle: [type?.libelle ?? "Publication", ratio].filter(Boolean).join(" · "),
+    formatLibelle: [(type ? typeAffiche(entree.reseau, entree.type as TypeContenu).libelle : "Publication"), ratio].filter(Boolean).join(" · "),
     texte,
     hashtags: extraireHashtags(texte),
     premierCommentaire,
@@ -145,7 +163,7 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
     dateDite,
     heure,
     campagne: entree.campagne?.trim() ? entree.campagne.trim() : null,
-    phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree),
+    phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree, { envoiAllume: entree.envoiAllume === true }),
     verrou,
     deplacable,
     phraseVerrou: verrou ? PHRASES_VERROU[verrou] : deplacable ? null : entree.chezDiffuseur ? PHRASE_DEPLACER_CHEZ_DIFFUSEUR : PHRASE_DEPUIS_LA_VIDEO,
@@ -182,6 +200,8 @@ export interface PublicationApercu {
   video?: { titre: string; vignette: string | null; video: string | null } | null;
   /** Nom du compte visé (lot R1b). */
   canalNom?: string;
+  /** Compte ou tableau visé ; Pinterest : "<compte>:pin:<idTableau>". */
+  canalId?: string;
   /** État de l'envoi par Buffer (« refuse », « absent », « a-verifier », « en-cours »…), s'il y en a un. */
   etatEnvoi?: string;
   /** RAP-3 · publication reprise du diffuseur (née chez lui, pas au Studio). */
@@ -192,11 +212,25 @@ export interface PublicationApercu {
   mediaDiffuseur?: { type: string; nombre: number; miniature?: string };
 }
 
+/**
+ * Nom du tableau Pinterest visé par une publication, lu dans les canaux Zernio enregistrés (`<compte> · <tableau>`).
+ * Inconnu, identifiant sans « :pin: » (un compte, pas un tableau) ou nom vide après le compte : undefined — jamais l'identifiant brut.
+ */
+export function nomTableauPinterest(canalId: string | undefined, canaux: readonly { id: string; nom: string; service: string }[] | undefined): string | undefined {
+  if (typeof canalId !== "string" || !canalId || !canalId.includes(":pin:")) return undefined;
+  if (!Array.isArray(canaux)) return undefined;
+  const c = canaux.find((x) => x?.service === "pinterest" && x?.id === canalId);
+  if (!c) return undefined;
+  if (typeof c.nom !== "string") return undefined;
+  const n = c.nom.split(" · ").slice(1).join(" · ").trim();
+  return n || undefined;
+}
+
 /** Une rapatriée : même définition que `estRapatriee` (domaine), sur la forme des données de la page. */
 const reprise = (p: Pick<PublicationApercu, "via" | "rapatrieeLe" | "videoId" | "visuelId">): boolean => p.via === "zernio" && !!p.rapatrieeLe && !p.videoId && !p.visuelId;
 
 /** RAP-3 · le déplacement se fait chez le diffuseur : pas de bouton « Déplacer » ni de champ date pour une rapatriée. */
-export const PHRASE_DEPLACER_CHEZ_DIFFUSEUR = "Pour changer la date, déplacez-la chez le diffuseur : le calendrier suivra.";
+export const PHRASE_DEPLACER_CHEZ_DIFFUSEUR = "Pour changer la date, déplacez-la sur Zernio : le calendrier suivra.";
 
 /** RAP · phrase de la fiche d'une publication reprise : lecture seule. */
 export const PHRASE_LECTURE_SEULE_DIFFUSEUR = "Cette publication vient du diffuseur : elle se modifie et se déplace chez lui.";
