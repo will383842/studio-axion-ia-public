@@ -15,6 +15,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { decoderPcm, FREQUENCE } from "../audio/pcm.js";
 import { executerAvecErreurs, FFMPEG } from "../outils.js";
+import { CIBLE_LUFS, CRETE_DBTP } from "../operations/niveau-sonore.js";
 import { lireLoudnorm, mesurerFichier, type MesuresSon } from "./mesure.js";
 import { poserBruitages, type BruitageAMixer } from "./bruitages.js";
 
@@ -192,7 +193,9 @@ export interface SonPrepare {
  */
 export async function preparerSon(e: EntreeSon): Promise<SonPrepare> {
   const mesureLoud = async (entree: string, filtres: string[]) => {
-    const { erreurs } = await executerAvecErreurs(FFMPEG, ["-hide_banner", "-nostats", "-i", entree, "-af", [...filtres, "loudnorm=I=-14:TP=-1.5:LRA=20:print_format=json"].join(","), "-f", "null", "-"], e.signal);
+    // Cible lue dans `niveau-sonore.ts`. LRA=20 reste littéral : ce n'est PAS `PLAGE_LRA` (11), la mesure de la
+    // chaîne garde sa plage d'origine, inchangée octet pour octet.
+    const { erreurs } = await executerAvecErreurs(FFMPEG, ["-hide_banner", "-nostats", "-i", entree, "-af", [...filtres, `loudnorm=I=${CIBLE_LUFS}:TP=${CRETE_DBTP}:LRA=20:print_format=json`].join(","), "-f", "null", "-"], e.signal);
     return lireLoudnorm(erreurs);
   };
   const brut = await mesureLoud(e.voix, []);

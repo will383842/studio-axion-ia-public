@@ -22,6 +22,16 @@ export interface DemandeFacecam {
   depots?: Record<string, string>;
   /** Paramètres propres à la route (texte validé, crans d'image, plages à segmenter…). */
   parametres?: Record<string, unknown>;
+  /**
+   * Route `image` seulement : cadence d'images par seconde demandée au conteneur. Facultatif et transmis tel quel
+   * dans le corps UNIQUEMENT s'il est fourni (absent = corps strictement identique à l'ancien, octet pour octet).
+   */
+  imagesParSec?: number;
+  /**
+   * Route `son` seulement : normalisation du niveau demandée au conteneur. Facultatif et transmise telle quelle
+   * dans le corps UNIQUEMENT si elle est fournie (absente = corps strictement identique à l'ancien, octet pour octet).
+   */
+  normaliser?: boolean;
 }
 
 /** Ce que rend chaque route : des clés R2 et des mesures, jamais de données lourdes. */

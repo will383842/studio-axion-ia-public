@@ -48,6 +48,7 @@ import {
   mesuresVoixAPlat,
 } from "../audio/voix.js";
 import { deposer, dureeMedia, executer, FFMPEG, telecharger } from "../outils.js";
+import { PREFIXE_FILTRE_LOUDNORM } from "./niveau-sonore.js";
 
 function intervalles(valeur: unknown, nom: string): Intervalle[] {
   if (!Array.isArray(valeur)) throw new ErreurRendu({ code: "refuse", reessayable: false, message: `Paramètre « ${nom} » manquant.` });
@@ -83,8 +84,8 @@ export function ajouterSilenceFin(x: Float32Array, sec: number): Float32Array {
   return y;
 }
 
-/** Filtres permis dans une recette (rien d'autre n'entre dans le graphe FFmpeg). */
-const FILTRE_PERMIS = /^(atempo=[0-9.]+|highpass=f=[0-9.]+|acompressor=[A-Za-z0-9=:.-]+|loudnorm=[A-Za-z0-9=:.-]+)$/;
+/** Filtres permis dans une recette (rien d'autre n'entre dans le graphe FFmpeg). Le préfixe `loudnorm=` vient de `niveau-sonore.ts`. */
+const FILTRE_PERMIS = new RegExp(`^(atempo=[0-9.]+|highpass=f=[0-9.]+|acompressor=[A-Za-z0-9=:.-]+|${PREFIXE_FILTRE_LOUDNORM}[A-Za-z0-9=:.-]+)$`);
 
 /** Réglages d'une porte de bruit (recette du tableau, 14/10/2026). */
 export interface PorteBruit {
@@ -173,7 +174,7 @@ export function argumentsRecette(source: string, sortie: string, parametres: Rec
   });
   // Porte de bruit : juste avant la `loudnorm` (le dernier filtre de la recette), après le compresseur.
   const porte = lirePorte(parametres.porte);
-  const iNiveau = filtres.findIndex((x) => x.startsWith("loudnorm="));
+  const iNiveau = filtres.findIndex((x) => x.startsWith(PREFIXE_FILTRE_LOUDNORM));
   const coupe = iNiveau < 0 ? filtres.length : iNiveau;
   const avantPorte = porte ? filtres.slice(0, coupe) : [];
   const chaine = [...(porte ? filtres.slice(coupe) : filtres), "aresample=48000", ...(fonduSortie > 0 ? [`afade=t=out:st=${f(debutFondu)}:d=${f(fonduSortie)}`] : []), ...(silence > 0 ? [`apad=pad_dur=${f(silence)}`] : [])].join(",");

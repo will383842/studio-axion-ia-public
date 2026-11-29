@@ -27,6 +27,8 @@ export interface EpingleVisuel {
   /** Mention « modifié par IA » : booléen obligatoire, jamais déduit. */
   contenuIA: boolean;
   image: { cle: string; largeur: number; hauteur: number; mime: "image/jpeg" | "image/png" | "image/webp"; sha256: string; taille: number };
+  /** Vidéo facultative (V1d) : la vignette `image` reste obligatoire, la clé se calcule sur la vidéo quand elle existe. */
+  video?: { cle: string; mime: "video/mp4"; largeur: number; hauteur: number; dureeSec: number; taille: number; sha256: string; videoId: string };
   /** Clé de l'épingle (anti-doublon de l'import). */
   cle: string;
 }
