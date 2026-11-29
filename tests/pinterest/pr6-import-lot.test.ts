@@ -9,13 +9,14 @@ import { lireLotEpingles } from "@/domaine/epingles/format-lot";
 import { lireEnteteImage, raisonsImageEpingle } from "@/domaine/epingles/image";
 import { alterner, planifierEpingles } from "@/domaine/epingles/planification";
 import type { CanalPublication } from "@/fournisseurs/types";
+import type { Visuel } from "@/domaine/visuels/visuel";
 
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
 
 const { reinitialiserDepots, depots, appliquerLot } = await import("@/donnees/memoire");
-const { analyserLot, importerLot, resumeLot, validerLot, idVisuelEpingle, idCreneauEpingle } = await import("@/services/epingles/import-lot");
+const { analyserLot, importerLot, resumeLot, validerLot, idVisuelEpingle, idCreneauEpingle, cleEpingle } = await import("@/services/epingles/import-lot");
 const { validerParLeFondateur } = await import("@/components/visuels/BoutonProgrammerVisuel");
 const pub = await import("@/services/publications");
 const { listerCarrousels } = await import("@/visuels/services/vues");
@@ -430,6 +431,78 @@ describe("PR 6 · import puis « Valider ce lot »", () => {
     expect(visuelB.titre).toBe(ligne(2).titre);
     expect(visuelB.epingle?.lien).toBe(ligne(2).url);
     expect((await depots().creneauxEditoriaux.obtenir(idCreneauEpingle("cle-b")))?.textes?.pinterest?.texte).toBe(ligne(2).description);
+  });
+  it("visuel non-épingle (carrousel) portant l'id de l'épingle : la ligne est « déjà là », le carrousel n'est pas modifié", async () => {
+    deposer(1);
+    // La clé d'une ligne neuve se calcule sur le lien et l'empreinte de l'image : c'est celle que l'import cherchera.
+    const cle = cleEpingle({ lien: ligne(1).url, imageSha256: images["img1.png"].sha256 });
+    const carrousel: Visuel = {
+      id: idVisuelEpingle(cle), famille: "carrousel", titre: "Carrousel existant", entree: { type: "sujet", sujet: "Un sujet" },
+      statut: "valide", modeTexte: "simulation", versionSpec: 1, coutCentimes: 0,
+      creeLe: "2098-12-01T08:00:00.000Z", modifieLe: "2098-12-01T08:00:00.000Z",
+    };
+    await depots().visuels.enregistrer(carrousel);
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    const r = await importerLot(d, saisie(json(ligne(1, { titre: "Titre corrigé" }))));
+    expect(r).toMatchObject({ crees: 0, misesAJour: 0, dejaLa: 1, refusees: 0 });
+    expect(r.rapport.lignes[0].statut).toBe("deja-la");
+    // Le carrousel garde son id : il n'est ni écrasé ni complété par l'épingle.
+    expect(await depots().visuels.obtenir(idVisuelEpingle(cle))).toEqual(carrousel);
+    expect(await depots().visuels.lister((v) => v.famille === "epingle")).toHaveLength(0);
+    expect(await depots().creneauxEditoriaux.lister()).toHaveLength(0);
+  });
+  it("seul le créneau existe (visuel absent) : la ligne reste « déjà là », rien n'est écrit", async () => {
+    deposer(1);
+    // La clé d'une ligne neuve se calcule sur le lien et l'empreinte de l'image : c'est celle que l'import cherchera.
+    const cle = cleEpingle({ lien: ligne(1).url, imageSha256: images["img1.png"].sha256 });
+    await depots().creneauxEditoriaux.enregistrer({
+      id: idCreneauEpingle(cle), jourVise: "2099-01-05", heuresParReseau: { pinterest: "2099-01-05T08:30:00.000Z" },
+      compteCible: `${COMPTE}:pin:111`, visuelId: idVisuelEpingle(cle),
+      textes: { pinterest: { texte: ligne(1).description, premierCommentaire: "" } }, statut: "a_valider", decalages: 0, origine: "vous",
+    });
+    const creneau = (await depots().creneauxEditoriaux.obtenir(idCreneauEpingle(cle)))!;
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    const r = await importerLot(d, saisie(json(ligne(1, { titre: "Titre corrigé" }))));
+    expect(r).toMatchObject({ crees: 0, misesAJour: 0, dejaLa: 1, refusees: 0 });
+    expect(r.rapport.lignes[0].statut).toBe("deja-la");
+    expect(await depots().visuels.lister()).toHaveLength(0);
+    expect(await depots().creneauxEditoriaux.obtenir(idCreneauEpingle(cle))).toEqual(creneau);
+  });
+  it("seul le visuel existe (créneau absent) : la ligne reste « déjà là », rien n'est écrit", async () => {
+    deposer(1);
+    const cle = "cle-a";
+    await enregistrerEnBase(ligne(1), cle);
+    await depots().creneauxEditoriaux.supprimer(idCreneauEpingle(cle));
+    const visuel = (await depots().visuels.obtenir(idVisuelEpingle(cle)))!;
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    const r = await importerLot(d, saisie(json(ligne(1, { cle, titre: "Titre corrigé" }))));
+    expect(r).toMatchObject({ crees: 0, misesAJour: 0, dejaLa: 1, refusees: 0 });
+    expect(r.rapport.lignes[0].statut).toBe("deja-la");
+    expect(await depots().visuels.obtenir(idVisuelEpingle(cle))).toEqual(visuel);
+    expect(await depots().creneauxEditoriaux.lister()).toHaveLength(0);
+  });
+  it("créneau archivé d'une épingle ABSENTE du lot : il ne bloque pas B qui adopte son lien et son tableau (mise à jour acceptée)", async () => {
+    deposer(1); deposer(2);
+    await enregistrerEnBase(ligne(1), "cle-a");
+    await enregistrerEnBase(ligne(2), "cle-b");
+    await depots().creneauxEditoriaux.modifier(idCreneauEpingle("cle-a"), { statut: "archive" });
+    const d = deps();
+    d.maintenant = () => "2098-12-02T08:00:00.000Z";
+    // A (et son créneau archivé) n'est PAS dans le lot : son couple lien + tableau n'occupe donc rien.
+    const r = await importerLot(d, saisie(json(ligne(2, { cle: "cle-b", titre: "Titre corrigé", url: ligne(1).url }))));
+    expect(r).toMatchObject({ crees: 0, misesAJour: 1, dejaLa: 0, refusees: 0 });
+    expect(r.rapport.lignes.map((l) => l.statut)).toEqual(["mise-a-jour"]);
+    const visuelB = (await depots().visuels.obtenir(idVisuelEpingle("cle-b")))!;
+    expect(visuelB.titre).toBe("Titre corrigé");
+    expect(visuelB.epingle?.lien).toBe(ligne(1).url);
+    // A, absente du lot, reste intacte et son créneau reste archivé.
+    const visuelA = (await depots().visuels.obtenir(idVisuelEpingle("cle-a")))!;
+    expect(visuelA.titre).toBe(ligne(1).titre);
+    expect(visuelA.epingle?.lien).toBe(ligne(1).url);
+    expect((await depots().creneauxEditoriaux.obtenir(idCreneauEpingle("cle-a")))?.statut).toBe("archive");
   });
   it("visuel en corbeille + créneau archivé : réimport de la même ligne → déjà là, aucune écriture, créneau toujours archivé", async () => {
     deposer(1);

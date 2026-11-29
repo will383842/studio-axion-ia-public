@@ -295,7 +295,7 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
     const creneauxEnBase = await deps.depots.creneaux.lister((c) => !(c.statut === "archive"));
     // Index par identifiant construits sur des listes NON filtrées : l'ancien code appelait `obtenir`, qui retrouvait
     // aussi un visuel à la corbeille et un créneau archivé. On garde exactement ce comportement.
-    const tousVisuels = await deps.depots.visuels.lister((v) => v.famille === "epingle");
+    const tousVisuels = await deps.depots.visuels.lister();
     const tousCreneaux = await deps.depots.creneaux.lister();
     const visuelParId = new Map(tousVisuels.map((v) => [v.id, v]));
     const creneauParId = new Map(tousCreneaux.map((c) => [c.id, c]));
