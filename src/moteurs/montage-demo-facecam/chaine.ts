@@ -45,6 +45,12 @@ export interface DependancesDemo {
   urlLecture: (cle: string) => Promise<string>;
   urlDepot: (cle: string, mime: string) => Promise<string>;
   maintenant?: () => number;
+  /**
+   * P-05a : prise retouchée (faite ailleurs). Rend la clé de la prise retouchée, ou `null` quand la retouche n'a pas
+   * abouti : la chaîne rend alors la prise BRUTE (une erreur est traitée comme `null`, jamais un échec).
+   * Absent (par défaut) : aucune retouche, rendu inchangé.
+   */
+  ameliorer?(d: { priseCle: string; appelId: string }): Promise<{ priseCle: string } | null>;
 }
 
 export interface TravailDistant {
@@ -76,6 +82,12 @@ export interface EtatDemo {
   /** Réserves « À vérifier · … » (la vidéo sort quand même). */
   reserves: string[];
   sorties: Partial<Record<Ratio, { fichierCle: string }>>;
+  /**
+   * P-05a : clé de la prise retouchée (option ÉTEINTE par défaut), gardée pour la reprise : la retouche n'est jamais
+   * demandée deux fois. `null` : retouche impossible ou ratée, la prise BRUTE est rendue (jamais d'échec de la chaîne
+   * pour cela). Absent : option éteinte, ou retouche pas encore faite.
+   */
+  amelioration?: { priseCle: string } | null;
   fini?: boolean;
   echec?: { message: string; reessayable: boolean };
 }
@@ -92,6 +104,15 @@ export function ratiosDemo(commande: Pick<CommandeFabrication, "ratios">): Ratio
 
 export function cleDemo(c: Pick<CommandeFabrication, "videoId">, versionId: string, nom: string): string {
   return `demo-facecam/${c.videoId}/${versionId}/${nom}`;
+}
+
+/**
+ * P-05a : option d'amélioration de la prise, lue dans les entrées de la démo (`entrees.demoFacecam.ameliorerPrise`).
+ * Absente ou fausse (défaut) : la chaîne et les propriétés de rendu sont strictement celles d'aujourd'hui.
+ */
+export function ameliorerPriseDemo(commande: Pick<CommandeFabrication, "entrees">): boolean {
+  const brut = ((commande.entrees ?? {}) as { demoFacecam?: Record<string, unknown> }).demoFacecam;
+  return brut?.ameliorerPrise === true;
 }
 
 const idDistant = (travailId: string, nom: string, essai: number) => `${travailId}-${nom}${essai > 1 ? `-e${essai}` : ""}`.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 200);
@@ -347,6 +368,19 @@ export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeF
 
   // --- 5. Rendu : 4:5 d'abord, puis les exports réseaux ------------------------------------------------------------
   if (etat.plan) {
+    // P-05a : prise retouchée (option ÉTEINTE par défaut) : UNE fois, résultat gardé dans l'état ; une reprise ne la redemande pas.
+    const ameliorerPrise = ameliorerPriseDemo(commande);
+    if (ameliorerPrise && deps.ameliorer && etat.amelioration === undefined) {
+      let retouchee: { priseCle: string } | null = null;
+      try {
+        retouchee = await deps.ameliorer({ priseCle: entrees.facecam.cle, appelId: `demo-ameliorer-${ctx.versionId}` });
+      } catch {
+        retouchee = null; // retouche ratée : la prise BRUTE est rendue, la chaîne n'échoue jamais pour cela.
+      }
+      return { ...etat, amelioration: retouchee };
+    }
+    // Option éteinte : clé brute, exactement comme aujourd'hui. Sinon : clé retouchée quand elle existe, brute sinon.
+    const cleFacecam = ameliorerPrise ? (etat.amelioration?.priseCle ?? entrees.facecam.cle) : entrees.facecam.cle;
     const ratios = ratiosDemo(commande);
     const styleDemo = styleSousTitresDemo(commande);
     for (const ratio of ratios) {
@@ -357,7 +391,7 @@ export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeF
       if (styleDemo && etat.mots && calqueSousTitresDemo(etat.mots, ratio, styleDemo)?.deplace) ajouterRemarque(etat, "SOUS_TITRES_DEPLACES", "Sous-titres déplacés pour ne pas cacher le visage.");
       const p = prochain(nom);
       const cle = cleDemo(commande, ctx.versionId, `demo-${ratio.replace(":", "x")}.mp4`);
-      const entreesRendu: Record<string, string> = { facecam: await deps.urlLecture(entrees.facecam.cle) };
+      const entreesRendu: Record<string, string> = { facecam: await deps.urlLecture(cleFacecam) };
       entreesRendu.ecran = entrees.ecran ? await deps.urlLecture(entrees.ecran.cle) : entreesRendu.facecam;
       await deps.rendu.soumettre({
         idRendu: p.id,
