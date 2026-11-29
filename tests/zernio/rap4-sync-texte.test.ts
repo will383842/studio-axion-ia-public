@@ -93,6 +93,20 @@ describe("RAP-4 · texte d'une rapatriée relu chez le diffuseur", () => {
     expect((await depots().publications.obtenir("r2"))?.texte).toBe("Texte local 2");
   });
 
+  it("texte fait seulement d'espaces chez le diffuseur : le texte local est gardé", async () => {
+    await locale("r1", "Texte local");
+    injecterClientZernio(diffuseur([postChezDiffuseur("post-r1", "   ")]).client);
+    await sync();
+    expect((await depots().publications.obtenir("r1"))?.texte).toBe("Texte local");
+  });
+
+  it("rapatriée d'origine externe dont le post porte une clé Studio dans ses métadonnées : texte intact", async () => {
+    await locale("r1", "Texte local");
+    injecterClientZernio(diffuseur([postChezDiffuseur("post-r1", "Modifié chez Zernio", { metadata: { origine: "import-buffer", studioCle: "studio-exemple" } })]).client);
+    await sync();
+    expect((await depots().publications.obtenir("r1"))?.texte).toBe("Texte local");
+  });
+
   it("média différent : le résumé du média est mis à jour", async () => {
     await locale("r1", "Même texte");
     const post = postChezDiffuseur("post-r1", "Même texte", { mediaItems: [{ type: "image", url: "https://exemple.invalid/a.jpg" }] } as Partial<PostZernio>);

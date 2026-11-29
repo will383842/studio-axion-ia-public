@@ -95,8 +95,8 @@ export function mediaDe(post: PostZernio): NonNullable<Publication["mediaDiffuse
 }
 
 /**
- * RAP-4 · Contenu à rafraîchir sur une publication RAPATRIÉE déjà connue : texte (même règle qu'à la création : `customContent` de la
- * plateforme, sinon `content`) et média vus chez le diffuseur. Jamais pour une publication d'origine Studio (`origineDiffuseur`
+ * RAP-4 · Contenu à rafraîchir sur une publication RAPATRIÉE déjà connue : texte (`customContent` de la plateforme, sinon `content` : à la création c'est `??`, ici `||`, donc un `customContent` vide
+ * retombe sur `content`) et média vus chez le diffuseur. Jamais pour une publication d'origine Studio (`origineDiffuseur`
  * « studio » ou clé d'envoi du Studio) : son texte fait foi au Studio. Pur : renvoie seulement les champs qui DIFFÈRENT (vide = rien à écrire). Un texte absent ou vide chez le diffuseur n'efface jamais le texte local.
  */
 export function contenuARafraichir(
@@ -108,7 +108,7 @@ export function contenuARafraichir(
   const sortie: Partial<Pick<Publication, "texte" | "mediaDiffuseur">> = {};
   // Jamais de texte local remplacé par du vide : contenu absent ou vide chez le diffuseur = texte local gardé.
   const texte = pf.customContent || post.content;
-  if (typeof texte === "string" && texte && texte !== p.texte) sortie.texte = texte;
+  if (typeof texte === "string" && texte.trim() && texte !== p.texte) sortie.texte = texte;
   const media = mediaDe(post);
   if (JSON.stringify(media) !== JSON.stringify(p.mediaDiffuseur ?? { type: "aucun", nombre: 0 })) sortie.mediaDiffuseur = media;
   return sortie;
