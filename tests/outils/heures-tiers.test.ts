@@ -5,7 +5,7 @@ import path from "node:path";
 import {
   estPleine, deepseekAutorise, prochaineFenetre, prixDeepseek, prixDeepinfra, coutEstime, soldeOk, choisir,
   JOURS_PLEINS_EXTRA, MARGE_CODER, MARGE_PR, MODELES_DEEPINFRA_PERMIS, PROFIL_DEFAUT, PRIX_DEEPSEEK_REPLI,
-  RAISONS_PERMISES, anneeCouverte,
+  RAISONS_PERMISES, anneeCouverte, MODELES_DEEPSEEK_PERMIS, PLEINES, PRIX_DEEPSEEK, COUT_PREVU,
 } from "../../outils/gardes/heures-tiers.mjs";
 
 const SOURCE = path.resolve(__dirname, "../../outils/gardes/heures-tiers.mjs");
@@ -45,12 +45,47 @@ describe("vecteurs communs", () => {
     }
   });
   it("choisir : tous les cas", () => {
-    expect(V.choisir.length).toBeGreaterThan(40);
+    expect(V.choisir.length).toBeGreaterThan(70);
     for (const c of V.choisir) {
       const r = choisir(c.entree);
-      expect([c.nom, r.decision, r.fournisseur, r.raison]).toEqual([c.nom, c.attendu.decision, c.attendu.fournisseur, c.attendu.raison]);
+      const a = c.attendu;
+      expect([c.nom, r.decision, r.fournisseur, r.raison, r.modele, r.relecteur]).toEqual([c.nom, a.decision, a.fournisseur, a.raison, a.modele, a.relecteur]);
       if (r.raison) expect(RAISONS_PERMISES).toContain(r.raison);
     }
+  });
+  it("choisir : modele et relecteur en sortie appartiennent toujours à une énumération fermée", () => {
+    const modeles = ["", ...MODELES_DEEPSEEK_PERMIS, ...MODELES_DEEPINFRA_PERMIS];
+    const relecteurs = ["", ...MODELES_DEEPSEEK_PERMIS, ...MODELES_DEEPINFRA_PERMIS];
+    const hostiles = ["", "kimi", "deepseek-reasoner", "deepseek-V4-PRO", "x\nfournisseur=deepinfra", "deepseek-flash\n", MODELES_DEEPINFRA_PERMIS[0] + ":flex", ...MODELES_DEEPSEEK_PERMIS, ...MODELES_DEEPINFRA_PERMIS];
+    const nb = { ok: 0, refus: 0, reporte: 0 };
+    for (const fournisseur of ["auto", "deepseek", "deepinfra", "kimi", "inconnu"])
+      for (const gamme of ["flash", "pro"])
+        for (const modele of hostiles)
+          for (const relecteur of hostiles)
+            for (const pr of ["", "7"])
+              for (const maintenant of ["2026-12-01T07:00:00Z", "2026-12-01T12:00:00Z"]) {
+                const r = choisir({ fournisseur, modele, gamme, relecteur, pr, maintenant: D(maintenant), soldeDS: { etat: "ok", usd: 9 }, soldeDI: { etat: "ok", usd: 9 }, prixDI: null, profil: null });
+                expect(modeles).toContain(r.modele);
+                expect(relecteurs).toContain(r.relecteur);
+                expect(["ok", "reporte", "refus"]).toContain(r.decision);
+                expect(["deepseek", "deepinfra", "aucun"]).toContain(r.fournisseur);
+                if (r.decision === "ok" && r.fournisseur === "deepinfra") expect(r.modele).toBe(MODELES_DEEPINFRA_PERMIS[0]);
+                if (r.decision === "ok" && r.fournisseur === "deepseek") expect(MODELES_DEEPSEEK_PERMIS).toContain(r.modele);
+                if (r.decision !== "ok") expect([r.modele, r.relecteur]).toEqual(["", ""]);
+                nb[r.decision as "ok"]++;
+              }
+    expect(nb.ok).toBeGreaterThan(0);
+    expect(nb.refus).toBeGreaterThan(0);
+  });
+  it("jamais de sortie kimi ni de DeepInfra en Pro, quelles que soient les entrées", () => {
+    for (const fournisseur of ["auto", "deepseek", "deepinfra", "kimi"])
+      for (const modele of ["deepseek-flash", "deepseek-v4-pro", MODELES_DEEPINFRA_PERMIS[0]])
+        for (const gamme of ["flash", "pro"])
+          for (const maintenant of ["2026-12-01T07:00:00Z", "2026-12-01T12:00:00Z", "2026-12-05T12:00:00Z"]) {
+            const r = choisir({ fournisseur, modele, gamme, relecteur: "", pr: "", maintenant: D(maintenant), soldeDS: { etat: "ok", usd: 9 }, soldeDI: { etat: "ok", usd: 9 } });
+            expect(r.fournisseur).not.toBe("kimi");
+            if (gamme === "pro" || modele === "deepseek-v4-pro") expect(r.fournisseur).not.toBe("deepinfra");
+          }
   });
 });
 
@@ -106,9 +141,16 @@ describe("coût et solde", () => {
   });
 });
 
-describe("liste blanche DeepInfra", () => {
-  it("une seule entrée, égalité stricte", () => {
+describe("listes blanches et constantes gelées", () => {
+  it("une seule entrée DeepInfra, égalité stricte", () => {
     expect(MODELES_DEEPINFRA_PERMIS).toEqual(["deepseek-ai/DeepSeek-V4.1-Flash"]);
+  });
+  it("liste DeepSeek fermée", () => {
+    expect(MODELES_DEEPSEEK_PERMIS).toEqual(["deepseek-flash", "deepseek-v4-pro"]);
+  });
+  it("gel en profondeur", () => {
+    for (const o of [MODELES_DEEPINFRA_PERMIS, MODELES_DEEPSEEK_PERMIS, PLEINES, PLEINES[0], PLEINES[1], PRIX_DEEPSEEK, PRIX_DEEPSEEK.flash, PRIX_DEEPSEEK.pro, PROFIL_DEFAUT, COUT_PREVU, RAISONS_PERMISES, PRIX_DEEPSEEK_REPLI, PRIX_DEEPSEEK_REPLI.flash])
+      expect(Object.isFrozen(o)).toBe(true);
   });
 });
 

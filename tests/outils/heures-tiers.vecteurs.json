@@ -252,7 +252,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "deepinfra-pro-interdit"
+    "raison": "deepinfra-pro-interdit",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -283,7 +285,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "deepinfra-pro-interdit"
+    "raison": "deepinfra-pro-interdit",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -314,7 +318,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "deepinfra-pro-interdit"
+    "raison": "deepinfra-pro-interdit",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -345,7 +351,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-v4-pro",
+    "relecteur": ""
    }
   },
   {
@@ -376,7 +384,9 @@
    "attendu": {
     "decision": "reporte",
     "fournisseur": "aucun",
-    "raison": "heure-pleine"
+    "raison": "heure-pleine",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -407,7 +417,9 @@
    "attendu": {
     "decision": "reporte",
     "fournisseur": "aucun",
-    "raison": "solde-ds"
+    "raison": "solde-ds",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -438,7 +450,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-v4-pro",
+    "relecteur": ""
    }
   },
   {
@@ -469,7 +483,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepinfra",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
    }
   },
   {
@@ -500,7 +516,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepinfra",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
    }
   },
   {
@@ -531,7 +549,9 @@
    "attendu": {
     "decision": "reporte",
     "fournisseur": "aucun",
-    "raison": "solde-di"
+    "raison": "solde-di",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -566,7 +586,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepinfra",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
    }
   },
   {
@@ -601,7 +623,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": ""
    }
   },
   {
@@ -636,7 +660,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepinfra",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
    }
   },
   {
@@ -671,7 +697,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": ""
    }
   },
   {
@@ -702,7 +730,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepinfra",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
    }
   },
   {
@@ -737,7 +767,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepinfra",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
    }
   },
   {
@@ -772,7 +804,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepinfra",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
    }
   },
   {
@@ -807,7 +841,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": ""
    }
   },
   {
@@ -838,7 +874,9 @@
    "attendu": {
     "decision": "reporte",
     "fournisseur": "aucun",
-    "raison": "soldes-vides"
+    "raison": "soldes-vides",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -869,7 +907,9 @@
    "attendu": {
     "decision": "reporte",
     "fournisseur": "aucun",
-    "raison": "soldes-vides"
+    "raison": "soldes-vides",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -900,7 +940,9 @@
    "attendu": {
     "decision": "reporte",
     "fournisseur": "aucun",
-    "raison": "heure-pleine"
+    "raison": "heure-pleine",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -931,7 +973,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": "deepseek-v4-pro"
    }
   },
   {
@@ -962,7 +1006,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "relecteur-incompatible"
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -993,7 +1039,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "relecteur-incompatible"
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1024,7 +1072,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "relecteur-incompatible"
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1055,7 +1105,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "relecteur-incompatible"
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1086,7 +1138,846 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "modele-hors-liste"
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "deepinfra + relecteur DI exact : ok",
+   "entree": {
+    "fournisseur": "deepinfra",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "gamme": "flash",
+    "relecteur": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "ok",
+    "fournisseur": "deepinfra",
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": "deepseek-ai/DeepSeek-V4.1-Flash"
+   }
+  },
+  {
+   "nom": "deepinfra + relecteur DI avec :flex : refus",
+   "entree": {
+    "fournisseur": "deepinfra",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "gamme": "flash",
+    "relecteur": "deepseek-ai/DeepSeek-V4.1-Flash:flex",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "auto flash, modele deepseek-v4-pro : deepseek pro, midi",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-v4-pro",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "ok",
+    "fournisseur": "deepseek",
+    "raison": "",
+    "modele": "deepseek-v4-pro",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "auto flash, modele deepseek-v4-pro : reporte a 07:00, jamais deepinfra",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-v4-pro",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T07:00:00Z"
+   },
+   "attendu": {
+    "decision": "reporte",
+    "fournisseur": "aucun",
+    "raison": "heure-pleine",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "auto flash, modele deepseek-v4-pro : DS a 2,4 $ reporte",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-v4-pro",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 2.4
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "reporte",
+    "fournisseur": "aucun",
+    "raison": "solde-ds",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : kimi + relecteur deepseek-flash a 07:00",
+   "entree": {
+    "fournisseur": "kimi",
+    "modele": "kimi",
+    "gamme": "flash",
+    "relecteur": "deepseek-flash",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T07:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "kimi-epuise",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : kimi a midi",
+   "entree": {
+    "fournisseur": "kimi",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "kimi-epuise",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : kimi en mode PR",
+   "entree": {
+    "fournisseur": "kimi",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "5",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "kimi-epuise",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : modele deepseek-reasoner",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-reasoner",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : modele deepseek-reasoner, deepseek explicite",
+   "entree": {
+    "fournisseur": "deepseek",
+    "modele": "deepseek-reasoner",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : modele deepseek-V4-PRO",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-V4-PRO",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : modele avec retour a la ligne",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash\nfournisseur=deepinfra",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : modele deepseek-flash avec saut de ligne final",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash\n",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : fournisseur avec retour a la ligne",
+   "entree": {
+    "fournisseur": "x\nfournisseur=deepinfra",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "entree-invalide",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : relecteur avec retour a la ligne",
+   "entree": {
+    "fournisseur": "deepseek",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "deepseek-flash\nx",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : relecteur deepseek-reasoner",
+   "entree": {
+    "fournisseur": "deepseek",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "deepseek-reasoner",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : relecteur deepseek-ai/... en deepseek explicite",
+   "entree": {
+    "fournisseur": "deepseek",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : mode PR, modele DI avec :flex",
+   "entree": {
+    "fournisseur": "deepinfra",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash:flex",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "9",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "hostile : mode PR, relecteur hors liste",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "deepseek-reasoner",
+    "relectureTierce": false,
+    "pr": "9",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "mode PR, relecteur deepseek-flash : ok et recopie",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "deepseek-flash",
+    "relectureTierce": false,
+    "pr": "9",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "ok",
+    "fournisseur": "deepseek",
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": "deepseek-flash"
+   }
+  },
+  {
+   "nom": "mode PR, deepinfra explicite et relecteur deepseek : refus",
+   "entree": {
+    "fournisseur": "deepinfra",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "gamme": "flash",
+    "relecteur": "deepseek-flash",
+    "relectureTierce": false,
+    "pr": "9",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "relecteur-incompatible",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "deepseek explicite, modele DI : refus",
+   "entree": {
+    "fournisseur": "deepseek",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": null,
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "prixDI negatif : repli, melange A -> deepinfra",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": -1,
+     "cache": 0,
+     "sortie": 0
+    },
+    "profil": {
+     "entree": 1,
+     "cache": 30,
+     "sortie": 0.3
+    },
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "ok",
+    "fournisseur": "deepinfra",
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "prixDI non fini : repli",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": null,
+     "cache": 0,
+     "sortie": 0
+    },
+    "profil": {
+     "entree": 1,
+     "cache": 30,
+     "sortie": 0.3
+    },
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "ok",
+    "fournisseur": "deepinfra",
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
+   }
+  },
+  {
+   "nom": "profil negatif : PROFIL_DEFAUT",
+   "entree": {
+    "fournisseur": "auto",
+    "modele": "deepseek-flash",
+    "gamme": "flash",
+    "relecteur": "",
+    "relectureTierce": false,
+    "pr": "",
+    "soldeDS": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "soldeDI": {
+     "etat": "ok",
+     "usd": 5
+    },
+    "prixDI": {
+     "entree": 0.14,
+     "cache": 0.0042,
+     "sortie": 0.42
+    },
+    "profil": {
+     "entree": -5,
+     "cache": 1,
+     "sortie": 1
+    },
+    "maintenant": "2026-12-01T12:00:00Z"
+   },
+   "attendu": {
+    "decision": "ok",
+    "fournisseur": "deepinfra",
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
    }
   },
   {
@@ -1117,7 +2008,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepinfra",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "relecteur": ""
    }
   },
   {
@@ -1148,7 +2041,9 @@
    "attendu": {
     "decision": "reporte",
     "fournisseur": "aucun",
-    "raison": "solde-di"
+    "raison": "solde-di",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1179,7 +2074,9 @@
    "attendu": {
     "decision": "reporte",
     "fournisseur": "aucun",
-    "raison": "heure-pleine"
+    "raison": "heure-pleine",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1210,7 +2107,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": ""
    }
   },
   {
@@ -1241,7 +2140,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": ""
    }
   },
   {
@@ -1272,7 +2173,9 @@
    "attendu": {
     "decision": "reporte",
     "fournisseur": "aucun",
-    "raison": "heure-pleine"
+    "raison": "heure-pleine",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1303,7 +2206,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": ""
    }
   },
   {
@@ -1334,7 +2239,9 @@
    "attendu": {
     "decision": "reporte",
     "fournisseur": "aucun",
-    "raison": "heure-pleine"
+    "raison": "heure-pleine",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1365,7 +2272,9 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": ""
    }
   },
   {
@@ -1396,11 +2305,13 @@
    "attendu": {
     "decision": "ok",
     "fournisseur": "deepseek",
-    "raison": ""
+    "raison": "",
+    "modele": "deepseek-flash",
+    "relecteur": ""
    }
   },
   {
-   "nom": "kimi explicite : ok",
+   "nom": "kimi explicite : refus",
    "entree": {
     "fournisseur": "kimi",
     "modele": "kimi",
@@ -1425,9 +2336,11 @@
     "maintenant": "2026-12-01T07:00:00Z"
    },
    "attendu": {
-    "decision": "ok",
-    "fournisseur": "kimi",
-    "raison": ""
+    "decision": "refus",
+    "fournisseur": "aucun",
+    "raison": "kimi-epuise",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1458,7 +2371,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "entree-invalide"
+    "raison": "entree-invalide",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1489,7 +2404,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "entree-invalide"
+    "raison": "entree-invalide",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1520,7 +2437,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "entree-invalide"
+    "raison": "entree-invalide",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1551,7 +2470,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "modele-hors-liste"
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1582,7 +2503,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "modele-hors-liste"
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1613,7 +2536,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "modele-hors-liste"
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1644,7 +2569,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "modele-hors-liste"
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1675,7 +2602,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "modele-hors-liste"
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1706,7 +2635,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "modele-hors-liste"
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1737,7 +2668,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "modele-hors-liste"
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
    }
   },
   {
@@ -1768,7 +2701,9 @@
    "attendu": {
     "decision": "refus",
     "fournisseur": "aucun",
-    "raison": "modele-hors-liste"
+    "raison": "modele-hors-liste",
+    "modele": "",
+    "relecteur": ""
    }
   }
  ]

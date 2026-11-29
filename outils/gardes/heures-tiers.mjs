@@ -1,9 +1,14 @@
 // [TIERS-L1] Module pur : heures pleines DeepSeek, prix, solde et choix du fournisseur.
 // Aucun réseau, aucun accès disque. Seulement des méthodes UTC (getUTC*).
 // Une copie à l'identique vit dans le dépôt privé de la file d'attente ; les vecteurs de test sont communs.
+//
+// HEURE : le paramètre `maintenant` de choisir() existe pour les tests seulement. En production (workflow, lanceur),
+// l'heure vient TOUJOURS de `new Date()` sur la machine qui exécute, jamais d'un JSON, d'une entrée de workflow ou
+// d'un argument. Ce module n'a pas de point d'entrée en ligne de commande ; tout appelant (lot L2) doit respecter cela.
+// SEUL DeepSeek (en direct ou chez DeepInfra) est permis : fournisseur kimi = refus, quel que soit le reste.
 
 /** Plages pleines, en heures UTC, du lundi au vendredi : [début, fin[. */
-export const PLEINES = [[1, 4], [6, 10]];
+export const PLEINES = Object.freeze([Object.freeze([1, 4]), Object.freeze([6, 10])]);
 
 /**
  * Week-ends OUVRÉS en Chine (rattrapages de fêtes), traités comme un lundi-vendredi.
@@ -18,30 +23,32 @@ export const JOURS_PLEINS_EXTRA = { 2026: [], 2027: [] };
 export const MARGE_CODER = 90;
 export const MARGE_PR = 50;
 
-export const MODELES_DEEPINFRA_PERMIS = ["deepseek-ai/DeepSeek-V4.1-Flash"];
+export const MODELES_DEEPINFRA_PERMIS = Object.freeze(["deepseek-ai/DeepSeek-V4.1-Flash"]);
+/** Modèles DeepSeek directs permis, égalité stricte (aucun préfixe, aucune variante). */
+export const MODELES_DEEPSEEK_PERMIS = Object.freeze(["deepseek-flash", "deepseek-v4-pro"]);
 
 /** USD par million de jetons, heures creuses. */
-export const PRIX_DEEPSEEK = {
-  flash: { entree: 0.15, cache: 0.003, sortie: 0.6 },
-  pro: { entree: 0.66, cache: 0.022, sortie: 1.98 },
-};
+export const PRIX_DEEPSEEK = Object.freeze({
+  flash: Object.freeze({ entree: 0.15, cache: 0.003, sortie: 0.6 }),
+  pro: Object.freeze({ entree: 0.66, cache: 0.022, sortie: 1.98 }),
+});
 const doubler = (p) => ({ entree: p.entree * 2, cache: p.cache * 2, sortie: p.sortie * 2 });
 /** Repli prudent : prix doublés (la comparaison favorise alors DeepInfra, le coût est surestimé). */
-export const PRIX_DEEPSEEK_REPLI = {
-  flash: doubler(PRIX_DEEPSEEK.flash),
-  pro: doubler(PRIX_DEEPSEEK.pro),
-};
-export const PRIX_DEEPINFRA_REPLI = { entree: 0.14, cache: 0.0042, sortie: 0.42 };
+export const PRIX_DEEPSEEK_REPLI = Object.freeze({
+  flash: Object.freeze(doubler(PRIX_DEEPSEEK.flash)),
+  pro: Object.freeze(doubler(PRIX_DEEPSEEK.pro)),
+});
+export const PRIX_DEEPINFRA_REPLI = Object.freeze({ entree: 0.14, cache: 0.0042, sortie: 0.42 });
 
 /**
  * Millions de jetons par run, MESURÉS le 29/11/2026 : moyenne de 8 runs DeepSeek Flash réussis du Studio
  * (artefacts de résultat, hors essai court), champ usage : entrée 78,9 k, cache lu 3 003 k, sortie 44,7 k.
  * Le cache écrit est nul sur tous les runs.
  */
-export const PROFIL_DEFAUT = { entree: 0.079, cache: 3.0, sortie: 0.045 };
+export const PROFIL_DEFAUT = Object.freeze({ entree: 0.079, cache: 3.0, sortie: 0.045 });
 
 /** Solde minimal (USD) pour lancer un run. */
-export const COUT_PREVU = { flash: 0.4, pro: 2.5 };
+export const COUT_PREVU = Object.freeze({ flash: 0.4, pro: 2.5 });
 
 const MIN = 60000;
 const DEEPINFRA_FLASH = MODELES_DEEPINFRA_PERMIS[0];
@@ -136,11 +143,13 @@ const sortie = (decision, fournisseur, modele, relecteur, raison) => ({ decision
 const refus = (raison) => sortie("refus", "aucun", "", "", raison);
 const reporte = (raison) => sortie("reporte", "aucun", "", "", raison);
 
-const estRelecteurDS = (r) => r.startsWith("deepseek-") && r !== DEEPINFRA_FLASH;
+const triplet = (p) => !!p && typeof p === "object" && ["entree", "cache", "sortie"].every((k) => fini(p[k]) && p[k] >= 0);
 
 /**
- * Décide du fournisseur d'un run. `prixDI` = prix déjà lus (prixDeepinfra) ou null ;
- * `relectureTierce` est accepté pour compatibilité et n'influence pas le choix.
+ * Décide du fournisseur d'un run. `prixDI` = prix déjà lus (prixDeepinfra) ou null ; `profil` = mélange mesuré ou null.
+ * Un prixDI ou un profil invalide (non fini, négatif, incomplet) retombe sur le repli. `relectureTierce` est accepté
+ * pour compatibilité et n'influence pas le choix. `maintenant` : voir la note de tête (tests seulement).
+ * Les sorties `modele` et `relecteur` ne sont JAMAIS recopiées de l'entrée : elles appartiennent à une énumération fermée.
  */
 export function choisir(e) {
   const x = e && typeof e === "object" ? e : {};
@@ -154,15 +163,29 @@ export function choisir(e) {
   if (gamme !== "flash" && gamme !== "pro") return refus("entree-invalide");
   if (!["auto", "deepseek", "deepinfra", "kimi"].includes(fournisseur)) return refus("entree-invalide");
 
-  const relPro = rel === "deepseek-v4-pro";
-  const modeleDS = gamme === "pro"
-    ? (estRelecteurDS(modele) ? modele : "deepseek-v4-pro")
-    : (estRelecteurDS(modele) && modele !== "deepseek-v4-pro" ? modele : "deepseek-flash");
-  const seuilDS = gamme === "pro" || relPro ? COUT_PREVU.pro : COUT_PREVU.flash;
-  const seuilDI = COUT_PREVU.flash;
+  // Seul DeepSeek est permis (décision du 30/11) : kimi est refusé quels que soient le modèle et le relecteur.
+  if (fournisseur === "kimi") return refus("kimi-epuise");
 
   // Refus dur : jamais DeepInfra en Pro, à toute heure, quel que soit le solde.
   if (fournisseur === "deepinfra" && gamme === "pro") return refus("deepinfra-pro-interdit");
+
+  // Modèle : égalité stricte avec une liste fermée (DeepSeek ; en mode PR, DeepInfra explicite est accepté puis ramené à DeepSeek).
+  const dsOk = MODELES_DEEPSEEK_PERMIS.includes(modele);
+  const diOk = modele === DEEPINFRA_FLASH;
+  const modeleOk = fournisseur === "deepinfra" ? diOk : pr !== "" ? dsOk || diOk : dsOk;
+  if (!modeleOk) return refus("modele-hors-liste");
+
+  // Relecteur : contrôlé sur TOUS les chemins (vide, liste DeepSeek, ou DeepInfra Flash exact pour deepinfra).
+  const relDS = rel === "" || MODELES_DEEPSEEK_PERMIS.includes(rel);
+  const relDI = rel === "" || rel === DEEPINFRA_FLASH;
+  const relOk = fournisseur === "deepinfra" ? (pr !== "" ? rel === "" : relDI) : relDS;
+  if (!relOk) return refus("relecteur-incompatible");
+
+  const relPro = rel === "deepseek-v4-pro";
+  const pro = gamme === "pro" || modele === "deepseek-v4-pro";
+  const modeleDS = pro ? "deepseek-v4-pro" : "deepseek-flash";
+  const seuilDS = pro || relPro ? COUT_PREVU.pro : COUT_PREVU.flash;
+  const seuilDI = COUT_PREVU.flash;
 
   const chezDeepseek = (marge) => {
     if (!deepseekAutorise(maintenant, marge)) return reporte("heure-pleine");
@@ -174,26 +197,19 @@ export function choisir(e) {
   if (pr !== "") return chezDeepseek(MARGE_PR);
 
   if (fournisseur === "deepinfra") {
-    if (modele !== DEEPINFRA_FLASH) return refus("modele-hors-liste");
-    if (rel !== "") {
-      if (estRelecteurDS(rel)) return refus("relecteur-incompatible");
-      if (rel !== DEEPINFRA_FLASH) return refus("modele-hors-liste");
-    }
     if (!soldeOk(x.soldeDI, seuilDI)) return reporte("solde-di");
     return sortie("ok", "deepinfra", DEEPINFRA_FLASH, rel, "");
   }
 
   if (fournisseur === "deepseek") return chezDeepseek(MARGE_CODER);
 
-  if (fournisseur === "kimi") return sortie("ok", "kimi", modele, rel, "");
-
   // auto
-  if (gamme === "pro" || relPro) return chezDeepseek(MARGE_CODER);
+  if (pro || relPro) return chezDeepseek(MARGE_CODER);
   if (rel !== "") return refus("relecteur-incompatible");
 
   const creux = deepseekAutorise(maintenant, MARGE_CODER);
-  const pDI = x.prixDI ?? PRIX_DEEPINFRA_REPLI;
-  const profil = x.profil ?? PROFIL_DEFAUT;
+  const pDI = triplet(x.prixDI) ? x.prixDI : PRIX_DEEPINFRA_REPLI;
+  const profil = triplet(x.profil) ? x.profil : PROFIL_DEFAUT;
   const dsMoinsCher = creux && coutEstime(prixDeepseek("flash", maintenant), profil) < coutEstime(pDI, profil);
   const ordre = dsMoinsCher ? ["deepseek", "deepinfra"] : ["deepinfra", "deepseek"];
   for (const f of ordre) {
