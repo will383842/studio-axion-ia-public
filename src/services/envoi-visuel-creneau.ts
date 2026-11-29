@@ -56,7 +56,9 @@ async function verifierFichiers(visuelId: string, reseau: ReseauVisuelEnvoi, o: 
   // Épingle : un seul fichier (l'image déposée), son texte alternatif est celui de l'épingle (pas de texte par page).
   if (reseau === "pinterest") {
     if (v && v.famille !== "epingle") throw new ErreurStudio("VISUEL_REFUSE", "Seule une épingle part sur Pinterest : rien n'est parti.");
-    const cle = v?.epingle?.image?.cle;
+    // V1e2 : une épingle vidéo vérifie SON fichier (le champ `video` de l'épingle stockée) ; sinon l'image, inchangé.
+    const epingle = v?.epingle as unknown as { image?: { cle?: string }; video?: { cle?: string } } | undefined;
+    const cle = epingle?.video ? epingle.video.cle : epingle?.image?.cle;
     if (typeof cle !== "string" || !cle.trim()) throw ABSENT();
     await verifierExistence([cle], o);
     return;
