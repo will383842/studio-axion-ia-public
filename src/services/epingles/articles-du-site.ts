@@ -1,0 +1,86 @@
+/**
+ * ARTICLES DU BLOG (fiche A1a) : lecture signée de la liste des articles publiés sur le site, pour en faire des épingles.
+ * Même secret (`SITE_GUIDES_RESEAU_SECRET`), même adresse de base (`SITE_VIDEOS_URL`) et même signature HMAC que les autres
+ * appels du Studio vers le site : aucune nouvelle variable d'environnement. Le `fetch` est injectable (faux fetch des essais).
+ * Rien du secret, d'une signature ou d'un en-tête n'est journalisé. Sans secret ou sans adresse : « non relié », aucun appel.
+ */
+import "server-only";
+import { z } from "zod";
+import { creerTransportHttp } from "@/fournisseurs/site/http";
+import { signerAppel } from "@/fournisseurs/site/signature";
+import type { ReponseSite } from "@/fournisseurs/site/types";
+import { SECRET_SITE_LONGUEUR_MIN, VARIABLE_SECRET_SITE_GUIDES } from "../parcours-mot";
+import type { ArticlePourEpingle } from "./texte-epingle-article";
+
+/** Route LECTURE seule du site : la liste des articles publiés, transformable en épingles. */
+export const CHEMIN_ARTICLES_EPINGLES = "/api/content-gen/articles-epingles";
+/** Une lecture de liste est courte : 10 s au plus. */
+export const DELAI_LECTURE_ARTICLES_MS = 10_000;
+/** Le site ne peut pas renvoyer plus d'articles que cela : au-delà, la réponse est refusée en bloc. */
+export const ARTICLES_MAX = 500;
+
+/** Article publié sur le site, tel que la route le décrit (champs seuls utiles à une épingle). */
+export interface ArticleDuSite {
+  slug: string;
+  titre: string;
+  extrait: string;
+  theme: { slug: string; nom: string } | null;
+  url: string;
+  publieLe: string | null;
+}
+
+const schemaTheme = z.object({ slug: z.string(), nom: z.string() });
+const schemaArticle = z.object({
+  slug: z.string(),
+  titre: z.string(),
+  extrait: z.string(),
+  theme: schemaTheme.nullable(),
+  url: z.string().regex(/^https:\/\//i),
+  publieLe: z.string().nullable(),
+});
+const schemaReponse = z.object({
+  schemaVersion: z.literal(1),
+  luLe: z.string(),
+  articles: z.array(schemaArticle).max(ARTICLES_MAX),
+});
+
+export type ResultatLectureArticles = { ok: true; articles: ArticleDuSite[] } | { ok: false; raison: "non_relie" | "refuse" | "indisponible" | "reponse_invalide" };
+
+/**
+ * Lit la liste des articles du site, signée (GET, corps vide). Ne lève jamais :
+ * non relié (secret absent/trop court, adresse absente ou non http(s)), refus (401/403), indisponible (autre statut ou panne),
+ * réponse invalide (schéma inattendu).
+ */
+export async function lireArticlesDuSite(o: {
+  env?: Record<string, string | undefined>;
+  fetch?: typeof fetch;
+  maintenantMs?: number;
+}): Promise<ResultatLectureArticles> {
+  const env = o.env ?? process.env;
+  const secret = env[VARIABLE_SECRET_SITE_GUIDES]?.trim();
+  const url = env.SITE_VIDEOS_URL?.trim();
+  if (!secret || secret.length < SECRET_SITE_LONGUEUR_MIN || !url || !/^https?:\/\//i.test(url)) return { ok: false, raison: "non_relie" };
+  const entetes = signerAppel({ secret, methode: "GET", chemin: CHEMIN_ARTICLES_EPINGLES, corps: "", horodatageSec: Math.floor((o.maintenantMs ?? Date.now()) / 1000) });
+  const transport = creerTransportHttp({ url, fetch: o.fetch ?? ((...a) => fetch(...a)), delaiMs: DELAI_LECTURE_ARTICLES_MS });
+  let r: ReponseSite;
+  try {
+    r = await transport({ methode: "GET", chemin: CHEMIN_ARTICLES_EPINGLES, corps: "", entetes });
+  } catch {
+    // Coupure, délai, redirection refusée : rien n'a pu être lu.
+    return { ok: false, raison: "indisponible" };
+  }
+  if (r.statut === 401 || r.statut === 403) return { ok: false, raison: "refuse" };
+  if (r.statut !== 200) return { ok: false, raison: "indisponible" };
+  const lu = schemaReponse.safeParse(r.corps);
+  if (!lu.success) return { ok: false, raison: "reponse_invalide" };
+  return { ok: true, articles: lu.data.articles };
+}
+
+/**
+ * Transforme un article du site en entrée d'épingle. `null` si l'article est inutilisable : sans thème (pas de mot-clé)
+ * ou sans extrait (pas de réponse). Sinon le titre sert de question et l'extrait de réponse, mot pour mot.
+ */
+export function versArticlePourEpingle(a: ArticleDuSite): ArticlePourEpingle | null {
+  if (a.theme === null || a.extrait.trim() === "") return null;
+  return { titre: a.titre, motCle: a.theme.nom, question: a.titre, reponse: a.extrait, url: a.url };
+}
