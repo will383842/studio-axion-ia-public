@@ -51,6 +51,13 @@ export const DOMAINE: Domaine = {
       motif: /"tableau-anime": \{ capacites: \["objet\.chiffre", "objet\.etape", "objet\.marque"\] \},/,
       declare: /interpreterReglageBibliotheque\(v === undefined \|\| v === null \? PAR_DEFAUT\[formatId\] : v\)/,
     },
+    {
+      // FICHE 07 du plan des effets V4 : un interrupteur par générateur, ÉTEINT par défaut (seul `true` exact ou `{ actif: true }` allume) ; aucun générateur n'est branché. La fabrique de la clé est `cleReglageRythme` (src/briques/rythme-video/reglage.ts), que le service emploie en gabarit.
+      gabarit: "rythmeVideo.*",
+      etat: "eteint",
+      appel: "src/services/rythme-video.ts",
+      motif: /lireParametre<unknown>\(`rythmeVideo\.\$\{generateur\}`, false\)/,
+    },
   ],
   planScenes: {
     "planScenes.casConcret": "allume",
@@ -78,6 +85,6 @@ export const DOMAINE: Domaine = {
     "services/illustrations.ts:cleEconomique(videoId)": { couvre: "illustrations.economique.*" },
   },
   env: [],
-  nombre: { litterales: 3, constantes: 8, gabarits: 4, planScenes: 3, retouche: 0, exclusCles: 7, parExpression: 8, env: 0 },
+  nombre: { litterales: 3, constantes: 8, gabarits: 5, planScenes: 3, retouche: 0, exclusCles: 7, parExpression: 8, env: 0 },
   retirees: [],
 };
