@@ -110,4 +110,46 @@ describe("controlerValidationAuto", () => {
   it("archivé sans refus ni retrait", () => {
     expect(raisons(base({ statut: "archive" }))).toContain("Archivé : il ne se valide pas seul.");
   });
+
+  it("prix et mots interdits aussi dans le premier commentaire", () => {
+    const avec = (premierCommentaire: string) => base({ textes: { pinterest: { texte: "Une description complète et conforme.", premierCommentaire } } });
+    expect(raisons(avec("Offre à 1490 € seulement"))).toContain("Un prix ne doit pas figurer dans la publication.");
+    expect(raisons(avec("Partout, même à Grenoble"))).toContain("Mot interdit : Grenoble.");
+    expect(raisons(avec("Société OÜ"))).toContain("Mot interdit : « OÜ ».");
+  });
+
+  it("prix et mots interdits aussi dans le lien", () => {
+    expect(raisons(base({ lien: "https://axion-ia.fr/grenoble" }))).toContain("Mot interdit : Grenoble.");
+    expect(raisons(base({ lien: "https://axion-ia.fr/offre-1490-euros" }))).not.toEqual([]);
+  });
+
+  it("mots interdits : le libellé exact de chaque mot", () => {
+    const avec = (texte: string) => raisons(base({ textes: { pinterest: { texte, premierCommentaire: "" } } }));
+    expect(avec("Nous sommes à Grenoble")).toContain("Mot interdit : Grenoble.");
+    expect(avec("Aucun gain garanti ici")).toContain("Mot interdit : « Aucun gain garanti ».");
+    expect(avec("Basés en Estonie")).toContain("Mot interdit : Estonie.");
+  });
+
+  it("aucun réseau prévu : refusé", () => {
+    expect(raisons(base({ heuresParReseau: {}, textes: {} }))).toContain("Aucun texte de réseau.");
+  });
+
+  it("texte « Lorem ipsum » : texte d'exemple", () => {
+    expect(raisons(base({ textes: { pinterest: { texte: "Lorem ipsum dolor sit amet", premierCommentaire: "" } } }))).toContain(
+      "Texte du réseau Pinterest : c'est encore un texte d'exemple.",
+    );
+  });
+
+  it("visuel vide ou fait d'espaces : absent", () => {
+    expect(raisons(base({ visuelId: "" }))).toContain("Visuel absent.");
+    expect(raisons(base({ visuelId: "   " }))).toContain("Visuel absent.");
+  });
+
+  it("déjà validé : chaque marque suffit seule", () => {
+    const deja = "Déjà validé : la validation automatique ne le refait pas.";
+    expect(raisons(base({ valideeLe: "2026-11-30T10:00:00Z" }))).toContain(deja);
+    for (const statut of ["valide", "programme", "publie", "echec"] as const) {
+      expect(raisons(base({ statut }))).toContain(deja);
+    }
+  });
 });
