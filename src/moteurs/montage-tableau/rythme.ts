@@ -19,6 +19,17 @@
  * la validation dira ce qui manque.
  */
 import { debutsDePhrase, mots, motsPleins, racine } from "@/domaine/controles-script/texte";
+import { type MotHorodate } from "@/domaine/types";
+import { avecEmpreintes } from "@/briques/plan-scenes/empreinte";
+import { VERSION_PLAN_SCENES, type FormatPlan, type MotMinute, type PlanValide, type ScenePlan } from "@/briques/plan-scenes/schema";
+import { SCENE_MIN_MS, TRANSITION_MAX_MS, TRANSITION_MIN_MS } from "@/briques/plan-scenes/zones";
+import { niveauDepuisDosage, type NiveauEffectif } from "@/briques/rythme-video/correspondances";
+import { niveauParDefaut } from "@/briques/rythme-video/constantes";
+import { depuisPlanificateur, distribuerEffets, type MotAppui } from "@/briques/rythme-video/distributeur";
+import { CATALOGUE_EFFETS_RYTHME } from "@/briques/rythme-video/effets/catalogue";
+import type { DescripteurEffet, PoseEffet, RatioEffet } from "@/briques/rythme-video/effets/contrat";
+import { DOSAGE_DU_GENERATEUR, effetsPermis } from "@/briques/rythme-video/effets/par-generateur";
+import { planifierRythme } from "@/briques/rythme-video/planifier";
 import { STYLE_BLOCS_2, STYLE_REFERENCE_1, STYLE_REFERENCE_2, STYLE_REFERENCE_3, bornesFicheTableau, type EcranTableau, type ElementTableau, type FicheTableau, type SceneTableau } from "./fiche";
 import { CARACTERES_PAR_SECONDE, DEBUT_DOULEUR_MS, ECART_EVENEMENT_MAX_MS, GESTES_FORTS, MARQUES_FORTES, cleSimple, motsClesDouleur, instantAncre, momentsDuStylo, tempsScenes, trousRythme, type TempsScene } from "./regles";
 
@@ -544,5 +555,351 @@ export function reparerRythme<T>(brute: T, reglages: ReglagesRythme = {}): T {
     return reparerRythmeFiche(brute, reglages) as T;
   } catch {
     return brute;
+  }
+}
+
+/* ================================================================== */
+/* EFFETS-V4 fiche 35 : poses du rythme du TABLEAU ANIMÉ               */
+/* ================================================================== */
+
+/**
+ * POSES DU RYTHME DU TABLEAU ANIMÉ — fiche 35 du plan des effets V4 : brancher l'interrupteur
+ * `rythmeVideo.tableau-anime`.
+ *
+ * GÉNÉRATEUR. Côté rythme-vidéo il s'appelle « tableau-anime » ; côté dosage de l'animation il s'appelle « tableau ».
+ * La correspondance de `effets/par-generateur.ts` (`DOSAGE_DU_GENERATEUR`) traduit l'un en l'autre, et le niveau vient
+ * de `niveauDepuisDosage(cran, "tableau")` (aucun | sobre | standard | dynamique).
+ *
+ * ÉTEINT (le défaut : `actif !== true`), `posesRythmeTableau` rend LA MÊME FICHE (le même objet), aucune pose et aucun
+ * plan : la sortie d'avant la fiche, à l'identique.
+ *
+ * ALLUMÉ :
+ *  - la table des poses est `EFFETS_POSES_TABLEAU` : liste-construite, liste-cascade, etape-fond-flou, fin-logo-noir,
+ *    et RIEN d'autre. Elle est la BORNE HAUTE, jamais une promesse de rendu : la matrice B.3 (`effetsPermis`) décide
+ *    ensuite. Pour « tableau-anime » elle n'ouvre jamais `etape-fond-flou` (famille P, elle exige un visage filmé) ;
+ *    `fin-logo-noir` (motsMax 0) n'est jamais posé par le distributeur ; seules `liste-construite` et `liste-cascade`
+ *    (famille T, calque) se posent donc réellement, au niveau « dynamique » ;
+ *  - une pose ne se pose JAMAIS pendant qu'un trait se trace : les intervalles de dessin sont ceux de
+ *    `momentsDuStylo` (`regles.ts` : ligne, dessin, chiffre, preuve, geste, page tournée, visuel et bloc). Une pose qui
+ *    toucherait l'un d'eux est ABANDONNÉE — jamais déplacée, jamais raccourcie au prix d'un chevauchement ;
+ *  - AUCUNE COUPE N'EST AJOUTÉE : la fiche est rendue telle quelle (mêmes scènes, mêmes pages, mêmes ancres) et le
+ *    plan de poses est un CALQUE (`transition: fondu`) ; aucun effet de portée « coupe » n'entre dans la table.
+ *
+ * Le plan rendu est un plan de scènes ordinaire (pièce `liste-au-mot` pour les deux listes), recopié des MOTS DITS
+ * (aucun texte inventé) ; il se pose par-dessus la composition du tableau (`supplements.planScenes`). `null` quand
+ * aucune pose ne survit au filtre ou quand le format est illisible.
+ *
+ * PUR : aucun réseau, aucune horloge, aucun `Math.random`. Le seul hasard vient de la graine FIXE du distributeur
+ * (deux appels identiques rendent le même résultat). Ne lève jamais : une entrée absurde rend la fiche reçue, aucune
+ * pose et aucun plan.
+ */
+
+/** Générateur du rythme-vidéo dont ce module branche les poses. */
+export const GENERATEUR_RYTHME_TABLEAU = "tableau-anime";
+
+/** Générateur du dosage de l'animation, par la correspondance de `par-generateur.ts` (« tableau »). */
+export const GENERATEUR_DOSAGE_TABLEAU = DOSAGE_DU_GENERATEUR[GENERATEUR_RYTHME_TABLEAU];
+
+/** Niveau retenu quand le cran du dosage est absent : le profil du générateur (« standard »). */
+export const NIVEAU_RYTHME_TABLEAU = niveauParDefaut(GENERATEUR_RYTHME_TABLEAU);
+
+/** Graine fixe du distributeur (la même que les fiches 29 à 34) : le seul hasard du module. */
+export const GRAINE_RYTHME_TABLEAU = 2027;
+
+/**
+ * BORNE HAUTE des poses du tableau : les quatre effets de la fiche, dans son ordre. La matrice B.3 et les pièces
+ * décident ensuite (`effetsPosesTableau`, `effetsPosablesTableau`).
+ */
+export const EFFETS_POSES_TABLEAU: readonly string[] = Object.freeze(["liste-construite", "liste-cascade", "etape-fond-flou", "fin-logo-noir"]);
+
+/**
+ * Effets de la table qui n'ont AUCUNE pièce de rendu : `fin-logo-noir` (et son `motsMax: 0`, qui interdit au
+ * distributeur de le poser sur un mot). Il reste dans la table comme borne haute, jamais dans les poses.
+ */
+export const EFFETS_SANS_PIECE_TABLEAU: readonly string[] = Object.freeze(["fin-logo-noir"]);
+
+/**
+ * Effets de la table que la matrice B.3 n'ouvre JAMAIS au tableau animé : `etape-fond-flou` exige un visage filmé.
+ * Le tableau n'en a pas : il ne se pose pas, même « dynamique ».
+ */
+export const EFFETS_FERMES_PAR_MATRICE_TABLEAU: readonly string[] = Object.freeze(["etape-fond-flou"]);
+
+/** La pièce du plan de scènes qui dessine chaque pose posable (aucune pièce inventée). */
+export const PIECES_POSES_TABLEAU: Readonly<Record<string, "liste-au-mot" | "etapes">> = Object.freeze({
+  "liste-construite": "liste-au-mot",
+  "liste-cascade": "liste-au-mot",
+  "etape-fond-flou": "etapes",
+});
+
+/** Longueur maximale d'une ligne de liste (celle de la pièce `liste-au-mot`). */
+const LIGNE_POSE_TABLEAU_MAX = 40;
+/** Lignes au plus dans une pièce de liste (`liste-au-mot`, `etapes`). */
+const LIGNES_POSE_TABLEAU_MAX = 6;
+/** Durée d'entrée visée d'une scène de pose (ms), bornée par celles du plan de scènes. */
+const TRANSITION_POSE_TABLEAU_MS = 400;
+
+const nombreFini = (valeur: unknown): valeur is number => typeof valeur === "number" && Number.isFinite(valeur);
+const estNiveau = (valeur: unknown): valeur is NiveauEffectif => valeur === "aucun" || valeur === "sobre" || valeur === "standard" || valeur === "dynamique";
+
+/**
+ * Niveau de rythme pour un cran du dosage : la correspondance de `niveauDepuisDosage` (« equilibre » → « standard »).
+ * Un cran absent ou inconnu retombe sur le niveau par défaut du rythme.
+ */
+export function niveauPosesTableau(cran: unknown): NiveauEffectif {
+  return niveauDepuisDosage(cran, GENERATEUR_DOSAGE_TABLEAU);
+}
+
+/** Le niveau demandé : un niveau explicite valide, sinon le cran du dosage traduit. Ne lève jamais. */
+function niveauDeLaDemande(d: { niveau?: unknown; cran?: unknown }): NiveauEffectif {
+  const niveau = d?.niveau;
+  return estNiveau(niveau) ? niveau : niveauPosesTableau(d?.cran);
+}
+
+/** Les poses de la table ouvertes par la matrice B.3 à ce niveau, dans l'ordre de la table. */
+export function effetsPosesTableau(niveau: unknown): string[] {
+  if (!estNiveau(niveau)) return [];
+  const permis = new Set(effetsPermis(GENERATEUR_RYTHME_TABLEAU, niveau));
+  return EFFETS_POSES_TABLEAU.filter((id) => permis.has(id));
+}
+
+/** Les poses de la table qui ont une PIÈCE de rendu : les seules que le distributeur reçoit en permission. */
+export function effetsPosablesTableau(niveau: unknown): string[] {
+  return effetsPosesTableau(niveau).filter((id) => Object.hasOwn(PIECES_POSES_TABLEAU, id));
+}
+
+/**
+ * Le catalogue du distributeur, réduit aux poses posables et marquées « pret » DANS CETTE COPIE : leurs pièces
+ * existent, alors que le catalogue partagé les porte encore « a-venir » — le distributeur n'ose jamais un effet
+ * « a-venir », et le catalogue partagé n'est JAMAIS modifié ici.
+ */
+const CATALOGUE_POSES_TABLEAU: readonly DescripteurEffet[] = Object.freeze(
+  CATALOGUE_EFFETS_RYTHME.filter((d) => Object.hasOwn(PIECES_POSES_TABLEAU, d.id)).map((d) => Object.freeze({ ...d, etat: "pret" as const })),
+);
+
+/** Ratio de la toile : 16:9 quand elle est plus large que haute, 9:16 sinon (les deux ratios du catalogue). */
+export function ratioDuFormatTableau(format: { largeur?: unknown; hauteur?: unknown } | undefined): RatioEffet {
+  const largeur = format?.largeur;
+  const hauteur = format?.hauteur;
+  return nombreFini(largeur) && nombreFini(hauteur) && largeur > hauteur ? "16:9" : "9:16";
+}
+
+/** Un intervalle de dessin (ms), bornes dans le temps de la vidéo calée. */
+export interface IntervalleDessin {
+  debutMs: number;
+  finMs: number;
+}
+
+/**
+ * Les intervalles où le stylo trace quelque chose (`momentsDuStylo`) : ligne, dessin, chiffre, preuve, geste, page
+ * tournée, pastille, visuel ou bloc. Une pose ne doit en toucher AUCUN. Ne lève jamais : une fiche illisible rend [].
+ */
+export function intervallesDessin(fiche: FicheTableau): IntervalleDessin[] {
+  try {
+    return momentsDuStylo(fiche)
+      .moments.filter((m) => nombreFini(m.ms) && nombreFini(m.duree) && m.duree > 0)
+      .map((m) => ({ debutMs: Math.round(m.ms), finMs: Math.round(m.ms + m.duree) }))
+      .sort((a, b) => a.debutMs - b.debutMs);
+  } catch {
+    return [];
+  }
+}
+
+/** Une pose touche-t-elle un intervalle de dessin ? (bornes ouvertes : finir quand le trait finit ne le touche pas). */
+function toucheUnDessin(pose: Pick<PoseEffet, "debutMs" | "finMs">, dessins: readonly IntervalleDessin[]): boolean {
+  return dessins.some((d) => pose.debutMs < d.finMs && d.debutMs < pose.finMs);
+}
+
+/** Mots du montage en mots du plan (ms), la liste gardant sa LONGUEUR et son ORDRE (une entrée illisible devient NaN). */
+function motsMinuteTableau(mots: readonly MotHorodate[] | undefined): MotMinute[] {
+  const liste: readonly MotHorodate[] = Array.isArray(mots) ? (mots as readonly MotHorodate[]) : [];
+  return liste.map((m) => ({
+    texte: m && typeof m.mot === "string" ? m.mot : "",
+    debutMs: m && nombreFini(m.debutSec) && m.debutSec >= 0 ? Math.round(m.debutSec * 1000) : Number.NaN,
+    finMs: m && nombreFini(m.finSec) && m.finSec >= m.debutSec ? Math.round(m.finSec * 1000) : Number.NaN,
+  }));
+}
+
+/** Ce que la porte reçoit : l'interrupteur, la fiche calée, les mots du montage et la toile de sortie. */
+export interface DemandePosesTableau {
+  /** L'interrupteur : seul `true` exact allume. Absent ou faux : la fiche reçue, aucune pose, aucun plan. */
+  actif: boolean;
+  /** Fiche calée (temps des scènes posés par la voix) : elle n'est JAMAIS copiée ni coupée. */
+  fiche: FicheTableau;
+  /** Mots de la vidéo montée (temps du montage, secondes). */
+  mots: readonly MotHorodate[];
+  /** Durée de la vidéo montée, en secondes. */
+  dureeSec: number;
+  /** Toile de sortie : 1080 × 1920 (9:16) ou 1920 × 1080 (16:9). */
+  format: { largeur: number; hauteur: number };
+  /** Cran du dosage de l'animation (`sobre`, `equilibre`, `dynamique`…) ; absent : niveau par défaut. */
+  cran?: unknown;
+  /** Niveau explicite (prioritaire sur le cran), pour les tests et les appelants qui le connaissent déjà. */
+  niveau?: unknown;
+  /** Graine du distributeur. Absente : la graine fixe du module. */
+  graine?: number;
+}
+
+/** Ce que la porte rend : la fiche (toujours la même) et, quand elles survivent au filtre, les poses et leur plan. */
+export interface ResultatPosesTableau {
+  /** LA MÊME fiche que celle reçue : aucune scène, aucune page, aucune ancre ne bouge. */
+  fiche: FicheTableau;
+  /** Poses du distributeur, hors tracé, triées par début. */
+  poses: PoseEffet[];
+  /** Calque du plan de scènes des poses (`null` : rien à poser). */
+  plan: PlanValide | null;
+}
+
+/** Indices des mots DITS couverts par une pose, depuis son mot d'appui tant que leur début tombe dans la pose. PUR. */
+export function motsDitsDeLaPoseTableau(mots: readonly MotMinute[], pose: Pick<PoseEffet, "motIndex" | "debutMs" | "finMs">): number[] {
+  const dansLaPose = (k: number) => !!mots[k] && nombreFini(mots[k].debutMs) && mots[k].debutMs >= pose.debutMs - 1e-6 && mots[k].debutMs < pose.finMs - 1e-6;
+  const depart = pose.motIndex >= 0 && dansLaPose(pose.motIndex) ? pose.motIndex : mots.findIndex((_m, k) => dansLaPose(k));
+  if (depart < 0) return [];
+  const dedans: number[] = [];
+  for (let k = depart; k < mots.length && dansLaPose(k); k++) dedans.push(k);
+  return dedans;
+}
+
+/** Coupe un texte à `max` caractères, à la fin d'un mot (jamais au milieu d'un mot, sauf mot unique plus long). */
+function couperAuMotTableau(texte: string, max: number): string {
+  const propre = texte.replace(/\s+/g, " ").trim();
+  if (propre.length <= max) return propre;
+  const coupe = propre.slice(0, max + 1);
+  const espace = coupe.lastIndexOf(" ");
+  return (espace > 0 ? coupe.slice(0, espace) : propre.slice(0, max)).replace(/[\s,:;.\-]+$/g, "");
+}
+
+/** Position d'une pose : le bas pour un calque, le plein écran pour un plein-cadre, le centre sinon. */
+function positionDeLaPoseTableau(effetId: string): "bas" | "centre" | "plein" {
+  const d = CATALOGUE_EFFETS_RYTHME.find((x) => x.id === effetId);
+  if (d && (d.portee === "plein-cadre" || d.portee === "enveloppe-video")) return "plein";
+  if (d && d.portee === "calque") return "bas";
+  return "centre";
+}
+
+/** Durée d'entrée d'une scène de pose : jamais plus du tiers de la scène, jamais hors des bornes du validateur. */
+function transitionDeLaPoseTableau(dureeMs: number): number {
+  const plafond = Math.max(TRANSITION_MIN_MS, Math.min(TRANSITION_MAX_MS, Math.floor(dureeMs / 3)));
+  return Math.min(plafond, TRANSITION_POSE_TABLEAU_MS);
+}
+
+/** Début du prochain dessin APRÈS `ms` (ou la fin de la vidéo), pour ne pas étendre une pose dessus. */
+function prochainDessin(ms: number, dessins: readonly IntervalleDessin[], dureeMs: number): number {
+  return dessins.reduce((min, d) => (d.debutMs >= ms ? Math.min(min, d.debutMs) : min), dureeMs);
+}
+
+/** Une scène de pose, ou `null` si la pièce ne peut pas se poser (moins de deux mots, pas de place hors tracé). */
+function sceneDeLaPoseTableau(pose: PoseEffet, rang: number, mots: readonly MotMinute[], dureeMs: number, dessins: readonly IntervalleDessin[]): ScenePlan | null {
+  const piece = PIECES_POSES_TABLEAU[pose.effetId];
+  if (!piece) return null;
+  const indices = motsDitsDeLaPoseTableau(mots, pose);
+  if (indices.length < 2) return null;
+  const debutMs = Math.max(0, Math.round(pose.debutMs));
+  const finPose = Math.min(Math.round(pose.finMs), dureeMs);
+  if (!(finPose > debutMs)) return null;
+  // La scène tient au minimum de la pièce, sans jamais mordre sur le prochain trait.
+  const finMs = Math.min(Math.max(finPose, debutMs + SCENE_MIN_MS), prochainDessin(debutMs, dessins, dureeMs), dureeMs);
+  if (finMs - debutMs < SCENE_MIN_MS) return null;
+  const elements = indices
+    .slice(0, LIGNES_POSE_TABLEAU_MAX)
+    .map((k) => ({ texte: couperAuMotTableau(mots[k].texte, LIGNE_POSE_TABLEAU_MAX), surMot: k, aMs: Math.max(0, Math.round(mots[k].debutMs - debutMs)) }))
+    .filter((e) => e.texte !== "");
+  if (elements.length < 2) return null;
+  return {
+    id: `poses-tableau-${rang + 1}`,
+    version: 1,
+    mots: { premier: indices[0] as number, dernier: indices[indices.length - 1] as number },
+    debutMs,
+    finMs,
+    niveau: 1,
+    position: positionDeLaPoseTableau(pose.effetId),
+    transition: { entree: "fondu", sortie: "fondu", dureeMs: transitionDeLaPoseTableau(finMs - debutMs) },
+    piece,
+    parametres: { elements },
+  } as unknown as ScenePlan;
+}
+
+/** Plan de scènes des poses (calque transparent), empreintes comprises ; `null` si aucune scène ne tient. */
+export function planDesPosesTableau(poses: readonly PoseEffet[], mots: readonly MotMinute[], format: { largeur: number; hauteur: number }, dureeMs: number, dessins: readonly IntervalleDessin[] = []): PlanValide | null {
+  const largeur = format?.largeur;
+  const hauteur = format?.hauteur;
+  if (!nombreFini(largeur) || !nombreFini(hauteur) || !Number.isInteger(largeur) || !Number.isInteger(hauteur) || largeur < 320 || largeur > 4096 || hauteur < 320 || hauteur > 4096) return null;
+  if (!(dureeMs > 0) || !poses.length) return null;
+  const scenes = poses.flatMap((p, k) => {
+    const s = sceneDeLaPoseTableau(p, k, mots, Math.round(dureeMs), dessins);
+    return s ? [s] : [];
+  });
+  if (!scenes.length) return null;
+  const fin = scenes.reduce((m, s) => Math.max(m, s.finMs), 0);
+  // Les mots du plan gardent leur LONGUEUR et leur ORDRE : une entrée illisible devient un mot sans horaire (0).
+  const motsPlan: MotMinute[] = mots.map((m) => ({ texte: m.texte, debutMs: nombreFini(m.debutMs) ? Math.max(0, Math.round(m.debutMs)) : 0, finMs: nombreFini(m.finMs) ? Math.max(0, Math.round(m.finMs)) : 0 }));
+  const fmt: FormatPlan = { largeur, hauteur, fps: 25 };
+  return avecEmpreintes({
+    version: VERSION_PLAN_SCENES,
+    format: fmt,
+    facecam: false,
+    dureeMs: Math.max(Math.round(dureeMs), fin, 1),
+    habillage: { fond: "ivoire", accent: "terracotta" },
+    mots: motsPlan,
+    scenes: [...scenes].sort((a, b) => a.debutMs - b.debutMs),
+  });
+}
+
+/**
+ * Poses du rythme du tableau, décidées par le distributeur puis débarrassées de celles qui tomberaient pendant un
+ * tracé. `[]` quand la durée est illisible ou nulle, quand aucun mot n'est lisible ou quand aucune pose posable n'est
+ * ouverte à ce niveau. PUR et TOTAL : ne lève jamais.
+ */
+export function posesDuRythmeTableau(d: DemandePosesTableau): PoseEffet[] {
+  const dureeMs = d && nombreFini(d.dureeSec) ? Math.round(Math.max(0, d.dureeSec) * 1000) : 0;
+  if (!(dureeMs > 0)) return [];
+  const mots = motsMinuteTableau(d?.mots);
+  if (!mots.length || !mots.some((m) => nombreFini(m.debutMs))) return [];
+  const niveau = niveauDeLaDemande(d);
+  if (niveau === "aucun") return [];
+  const permis = effetsPosablesTableau(niveau);
+  if (!permis.length) return [];
+  const ratio = ratioDuFormatTableau(d?.format);
+  const appuis: MotAppui[] = mots.map((m) => ({ mot: m.texte, debutMs: m.debutMs }));
+  const rythme = planifierRythme({
+    dureeMs,
+    format: ratio === "16:9" ? "horizontal" : "vertical",
+    generateur: GENERATEUR_RYTHME_TABLEAU,
+    niveau,
+    motsMs: appuis.map((a) => a.debutMs).filter(nombreFini),
+  });
+  const poses = distribuerEffets({
+    instants: depuisPlanificateur(rythme),
+    mots: appuis,
+    dureeMs,
+    niveau,
+    ratio,
+    permis,
+    catalogue: CATALOGUE_POSES_TABLEAU,
+    graine: d && nombreFini(d.graine) ? Math.trunc(d.graine) : GRAINE_RYTHME_TABLEAU,
+  });
+  if (!poses.length) return [];
+  // Aucun trait ne doit être recouvert : une pose qui touche un dessin est abandonnée (jamais déplacée).
+  const dessins = d?.fiche ? intervallesDessin(d.fiche) : [];
+  return poses.filter((p) => !toucheUnDessin(p, dessins));
+}
+
+/**
+ * La porte des poses du tableau : ÉTEINTE (le défaut), la fiche reçue est rendue telle quelle (même objet), sans pose
+ * ni plan. Allumée, les poses du distributeur (hors tracé) et leur calque de plan de scènes ; la fiche n'est JAMAIS
+ * coupée ni recopiée, et aucun effet de portée « coupe » n'entre dans la table. PUR et TOTAL : ne lève jamais.
+ */
+export function posesRythmeTableau(d: DemandePosesTableau): ResultatPosesTableau {
+  const fiche = (d?.fiche ?? undefined) as FicheTableau;
+  try {
+    if (d?.actif !== true) return { fiche, poses: [], plan: null };
+    const poses = posesDuRythmeTableau(d);
+    if (!poses.length) return { fiche, poses: [], plan: null };
+    const dureeMs = nombreFini(d.dureeSec) ? Math.round(Math.max(0, d.dureeSec) * 1000) : 0;
+    const mots = motsMinuteTableau(d.mots);
+    const dessins = fiche ? intervallesDessin(fiche) : [];
+    const plan = planDesPosesTableau(poses, mots, d.format, dureeMs, dessins);
+    return { fiche, poses, plan };
+  } catch {
+    return { fiche, poses: [], plan: null };
   }
 }
