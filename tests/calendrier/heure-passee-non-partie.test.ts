@@ -13,6 +13,7 @@ describe("heure passée non partie", () => {
     const p = phraseEtat(entree as never, { envoiAllume: true, maintenant: T + 6 * 60_000 });
     expect(p).toMatch(/Heure passée/);
     expect(p).not.toMatch(/Partira seule/);
+    expect(p).toMatch(/peut-être déjà partie/);
   });
   it("sans horloge ou sans heure : pas d'alerte", () => {
     expect(heurePasseeNonPartie(entree as never)).toBe(false);

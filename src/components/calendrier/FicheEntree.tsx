@@ -143,7 +143,7 @@ export function heurePasseeNonPartie(entree: Pick<EntreeFiche, "jour" | "heure">
 export function phraseEtat(entree: Pick<EntreeFiche, "etat" | "jour" | "heure" | "envoiAbsent">, options: { envoiAllume?: boolean; maintenant?: number } = {}): string {
   switch (entree.etat) {
     case "programme": {
-      if (heurePasseeNonPartie(entree, options.maintenant)) return "Heure passée : cette publication n'est pas partie. Reprogrammez-la ou supprimez-la.";
+      if (heurePasseeNonPartie(entree, options.maintenant)) return "Heure passée : le Studio n'a pas encore reçu la confirmation de publication. Elle est peut-être déjà partie : vérifiez sur le réseau avant de la reprogrammer.";
       if (options.envoiAllume !== true) return "Programmé, envoi éteint : rien ne partira tant que l'envoi n'est pas allumé.";
       const jour = libelleJour(entree.jour);
       const heure = heureLisible(entree.heure);
