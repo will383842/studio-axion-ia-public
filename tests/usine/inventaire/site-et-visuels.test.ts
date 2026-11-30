@@ -6,6 +6,7 @@ export const DOMAINE: Domaine = {
   nom: "site-et-visuels",
   litterales: {
     "site.lienDansYoutube": "eteint",
+    "site.domaine": "valeur", // Pinterest (ADR-0015) : domaine du site pour le lien d'une épingle ; défaut = hôte de BASE_PUBLIQUE
   },
   constantes: [
     { cle: "carrousels.actif", etat: "eteint", appel: "src/visuels/interrupteur.ts", motif: /lireParametre<unknown>\(cleDe\(famille\), false\)\) === true/ },
@@ -67,6 +68,6 @@ export const DOMAINE: Domaine = {
     "visuels/services/production.ts:PREFIXE_REGISTRE + empreinte": { exclu: "dedoublonnage" },
   },
   env: [],
-  nombre: { litterales: 1, constantes: 6, gabarits: 3, planScenes: 0, retouche: 0, exclusCles: 10, parExpression: 12, env: 0 },
+  nombre: { litterales: 2, constantes: 6, gabarits: 3, planScenes: 0, retouche: 0, exclusCles: 10, parExpression: 12, env: 0 },
   retirees: [],
 };
