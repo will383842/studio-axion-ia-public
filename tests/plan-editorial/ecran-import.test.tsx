@@ -225,6 +225,13 @@ describe("importer : tout ou rien, contrôle lus = créés", () => {
     await d.creneauxEditoriaux.enregistrer({ ...existant, statut: "archive" });
     expect((await analyserImport({ texte: "2026-12-03;09:30;linkedin;plus de gêne" })).avertissements).toEqual([]);
   });
+  it("cadence par COMPTE : un créneau d'un autre compte du même réseau n'avertit plus", async () => {
+    await importerPublications({ texte: "2026-12-03;09:00;linkedin;compte A", compteCible: COMPTE, cle: "kpc1" });
+    // Même réseau, même heure, mais un autre compte : plus de proximité ni de quota.
+    expect(await importerPublications({ texte: "2026-12-03;09:00;linkedin;compte B", compteCible: "compte-fictif-2", cle: "kpc2" })).toMatchObject({ ok: true, lus: 1, crees: 1 });
+    // Le même compte, lui, avertit toujours.
+    expect(await importerPublications({ texte: "2026-12-03;09:00;linkedin;compte A bis", compteCible: COMPTE, cle: "kpc3" })).toMatchObject({ ok: false, aConfirmer: true });
+  });
   it("week-end LinkedIn : avertissement, jamais bloqué", async () => {
     const texte = "2026-12-05;09:00;linkedin;samedi";
     const r = await importerPublications({ texte, compteCible: COMPTE, cle: "kw" });
