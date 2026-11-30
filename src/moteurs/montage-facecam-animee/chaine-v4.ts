@@ -28,6 +28,7 @@ import { MENTION_PLAFOND_FACECAM_ANIMEE } from "./index";
 import { PHRASE_REALISATEUR_PANNE, realiser, type DependancesRealisateur, type EntreeRealisateur, type HistoriqueVideo, type MotTranscrit } from "./realisateur";
 import { controlerDiversiteV4, estRendableV4 } from "./realisateur/regles-v4";
 import { indicesMotsInterditsEcran } from "./realisateur/mots";
+import { joindrePlansScenes, rythmeFacecamAnimee } from "./rythme";
 import { zoomsPriseV4 } from "./zoom-gratuit-v4";
 import { plaquettesSansVideo, type PlaquetteRetireeV4 } from "./videos-v4";
 import { ESSAIS_REPLI_SANS_VIDEO_V4, elementsPourRepliV4, nomsRetireesV4, phraseRepliEchecV4, phraseRepliOkV4 } from "./repli-sans-video-v4";
@@ -725,7 +726,11 @@ export async function avancerChaineV4(etat: EtatChaineV4, outils: OutilsChaineV4
         return { ...etat, amelioration: retouchee };
       }
       const priseCle = etat.amelioration?.priseCle ?? etat.demande.priseCle;
-      const planRendu = etat.planScenes?.plan ? { ...etat.realisation.plan, planScenes: retirerPiecesSousV4(etat.planScenes.plan, intervallesV4(etat.realisation.plan)) } : etat.realisation.plan;
+      // EFFETS-V4 fiche 32 : les calques de la famille T du rythme (`rythmeVideo.facecam-animee`, éteint par défaut) se
+      // posent avec le plan de scènes ; `retirerPiecesSousV4` (marge 200 ms) les retire sous les plaquettes v4.
+      const calquesRythme = await rythmeFacecamAnimee({ plan: etat.realisation.plan, mots: etat.coupes.mots, dureeSec: etat.coupes.dureeSec, format: FORMAT_PLAN_FACECAM_ANIMEE });
+      const planScenesRendu = calquesRythme.plan ? joindrePlansScenes(calquesRythme.plan, etat.planScenes?.plan) : etat.planScenes?.plan;
+      const planRendu = planScenesRendu ? { ...etat.realisation.plan, planScenes: retirerPiecesSousV4(planScenesRendu, intervallesV4(etat.realisation.plan)) } : etat.realisation.plan;
       const gardes = etat.coupes.gardes;
       const dims = etat.cadrage ? SORTIE_V4 : etat.transcription?.largeur && etat.transcription?.hauteur && etat.transcription.largeur < etat.transcription.hauteur ? { largeur: etat.transcription.largeur, hauteur: etat.transcription.hauteur } : undefined;
       const zoomsPrise = outils.zoomGratuit === true && dims ? zoomsPriseV4({ actif: true, plan: etat.realisation.plan, gardes, dureeSec: etat.coupes.dureeSec, largeur: dims.largeur, hauteur: dims.hauteur }) : undefined;
