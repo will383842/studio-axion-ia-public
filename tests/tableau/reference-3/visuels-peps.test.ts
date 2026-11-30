@@ -298,23 +298,28 @@ describe("rétrocompatibilité : une fiche sans visuel ni bloc se rend comme sur
   // FIX-TABLEAU-ETIQUETTES-FORME (18/11, D1 Williams) : empreintes « temoin/* » recalculées ; seule la page 3 (celle de l'idée
   // reçue) change, dans les 4 sorties : plus de « ✕ Idée reçue » (la phrase seule, barrée) et la page se repose à l'échelle
   // que sa place libérée permet ; les 10 autres pages sont identiques à master (diff avant/après au journal).
+  // P7-b (29/11/2026, décision de Williams du 21/11 : Manrope partout) : les SEIZE empreintes sont recalculées. Le style
+  // « reference/3 » mesure et dessine désormais en Manrope (`src/briques/stylo/metriques-ecriture.ts`), les largeurs
+  // changent, donc les pages, les propriétés de scènes et les plans aussi. Le contrôle est inchangé (aucun visuel, aucun
+  // bloc orange : la fiche témoin se rend comme avant la fonctionnalité) ; seules les empreintes de référence sont
+  // relevées de nouveau.
   const MASTER: Record<string, string> = {
-    "temoin/vertical": "27a8b80f6e65fd9e cdea9ff28f051b1f 21b2e496d4807ea4",
-    "temoin/portrait": "2570caab50204406 ed9d68ba2a1897ac 7f69e4ef9e38280c",
-    "temoin/carre": "151fcd2a925b2119 54e8420a05170985 3d61055a7145a894",
-    "temoin/horizontal": "dd34f3019f995c34 bd1120781fee69de da4651c8b7fd233a",
-    "formation/vertical": "d0be86a7a6de29cb f46c80e65d844b29 5e651200a514e0a2",
-    "formation/portrait": "d8b3e6685ee27189 ecb7f343d311f782 b0aa3d5d1cf85f59",
-    "formation/carre": "4d20843aef23dca8 8d8a75c6af7c3575 6b85980832d8e0c9",
-    "formation/horizontal": "a28a47f2b3b6fb1e b36d07e36b0db052 b82bb4c091ef7959",
-    "ecriture/vertical": "e62d51030458622a bf2bc86b17d4442c 4402f893c758bc34",
-    "ecriture/portrait": "488ed040b328ba63 f5e4084bfd1ecf86 8d6f4033fd66cc8e",
-    "ecriture/carre": "0b56fbb63d0b950a 91cdbca72e605410 5df3feffa4b69431",
-    "ecriture/horizontal": "6eb8ed462ee9b699 3efc1c32dc63df8c d9c0fbecc519ccb1",
-    "gabarit/vertical": "e977afa88b5a8f79 43426e58e9783502 7071298d2ecb5823",
-    "gabarit/portrait": "09967c8d13febaca 1aeaa897dd5ab9f9 57037c50d5a77c53",
-    "gabarit/carre": "4e4068b19e7af4a4 c1c63b3b968d29d3 f5bbc1dabd66756f",
-    "gabarit/horizontal": "82a696965d7bdba9 7e0a439716a993b9 a004ab5c0f46f3d5",
+    "temoin/vertical": "ededc98eab7d4447 7a8a514a2226b57d 9346afa98b6ee605",
+    "temoin/portrait": "158a7442934d3469 e0e66bbc2e5d84f2 11c6ec09491dd208",
+    "temoin/carre": "e083f4fe1fedc6b7 603b392168303397 bb330f41541e7b6d",
+    "temoin/horizontal": "5069558b1667d935 2c06a5750d17ecc9 728f47ffb389393e",
+    "formation/vertical": "df203e69d3340c3b dfe19f05c3ce2fd2 2cced5fb1098d62f",
+    "formation/portrait": "d07d6fda279a4601 fc633743873437cf 3f0678adacf95267",
+    "formation/carre": "af034b213c3e91f8 781fb6dc66f4f253 ed59fc5d1b81db3d",
+    "formation/horizontal": "16f0a2846ec16f57 e83e25120340d27a 53ca37e174a84499",
+    "ecriture/vertical": "8ca9f4fd939c9d3c 56d95b86743f219d 932087b9fb197cf8",
+    "ecriture/portrait": "7adffc5479ed3d6e ec478118651065e4 e853dc86becfa6c2",
+    "ecriture/carre": "0dbf7c2343801c39 06180cbf4c39c29e 36c837c2d6e58f37",
+    "ecriture/horizontal": "e9c1c046128850be 3892f156e9f71d69 ef9947e1cf27a09e",
+    "gabarit/vertical": "7c766436b1124a91 b6accde9889ddd1c c8e789310bba7671",
+    "gabarit/portrait": "4a5fdcd14d0b6f3f 0e7ae3a6d1f94c72 2882359285847f83",
+    "gabarit/carre": "96afb2155f99783a f1ea980e0051765f 740b7215de9c3a35",
+    "gabarit/horizontal": "77b5b03d7a171e5b 1a0510089a352821 18a85c0159aabfd0",
   };
   const h = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex").slice(0, 16);
   for (const [nom, calee] of Object.entries({ temoin: caleeTemoin3, formation: caleeFormationV3, ecriture: caleeEcritureALHeure, gabarit: caleeGabaritCadre }))

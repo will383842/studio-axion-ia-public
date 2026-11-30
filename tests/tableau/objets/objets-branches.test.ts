@@ -20,9 +20,13 @@ import { ficheDemonstration } from "../regles/exemples";
 import { doubles } from "../fabriquer/doubles";
 
 const FIN = { fin: "Enregistrez cette vidéo pour la refaire" };
-/** Clés (nom de fichier) des scènes rendues, relevées sur master 41fc7e4f (page écrite, puis reference/1). */
-const TEMOIN_PAGE = ["b79447c0fffe3d3fd68c16886aefb338.mp4", "56724138e20770da7d9d273eda1cc320.mp4", "a507472bc9f6cbdd9966b039cd917515.mp4", "b74e0158f4d4af620b55e9d759b9b118.mp4", "117d73db34c925efe987d8f81372556e.mp4", "b82b506bd7c1e497596ba96dc5134ca0.mp4", "548e58ce65d42a531bd0d5a812e7aacb.mp4"];
-const TEMOIN_REF1 = ["ae1ecf3cb846a192b7f8b8136089455b.mp4", "7ed5c230dde32299dcc4c88af36b7619.mp4", "70ca8c9eee55f823eaefb77ca5ac3dc5.mp4", "5f77d80d9029ac27225204af3bd9a188.mp4", "8826f4b0920615052a8e26ad1bba5003.mp4", "dec1852a9aae9e8b58f12d236959ea56.mp4"];
+/** Clés (nom de fichier) des scènes rendues, relevées sur master 41fc7e4f (page écrite, puis reference/1).
+ *  RECALCULÉES le 29/11/2026 (P7-b, décision de Williams du 21/11 : Manrope partout) : la mise en page du tableau
+ *  mesure désormais dans Manrope (chasses de `src/briques/stylo/metriques-ecriture.ts`) au lieu des polices d'avant,
+ *  donc les pages changent de géométrie et les clés de scènes rendues avec elles. Le contrôle « éteint = identique »
+ *  (aucun champ `objets` sans permis) est inchangé : seules les empreintes de référence sont relevées de nouveau. */
+const TEMOIN_PAGE = ["7c05060ab07a2d39dd84e265b9ea9cbb.mp4", "f9f0caf85ac8eb9044abd861f3f3773f.mp4", "bc8809ff66f350e6572ca28171207eb0.mp4", "f5ae0a27f66b002f643c2f153c227fad.mp4", "298bc7f063962ba2fca47edd457d6d4c.mp4", "0e455602b285b16ea22faba2e3662c51.mp4", "28a9e6afa71596004d7e2ea25e0641c4.mp4"];
+const TEMOIN_REF1 = ["87e9e703e102005d75a521606555edb8.mp4", "8bfdc52c05a282fd9a7e33827c93d26b.mp4", "6b023a52e271435da267eb29f3330c82.mp4", "cfd6b84afb73560b7f7f43707d4442e9.mp4", "d8dd49817f1cedbe7d17871603f6bd72.mp4", "9b6bfd0fb61f14b24d52063fb419cc18.mp4"];
 
 /** Fiche de reference/1 où la 5e scène (s05, page encore vide) commence par dire « 3 clients ». */
 function ficheAvecNombre() {

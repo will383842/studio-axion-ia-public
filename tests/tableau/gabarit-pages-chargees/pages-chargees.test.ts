@@ -128,9 +128,12 @@ describe("dernier recours : une page qui ne se répare pas est refusée avec ce 
     const v = validerFicheTableau(r, contexteDe(r));
     expect(v.ok).toBe(false);
     const msg = v.ok ? "" : v.problemes.map((p) => p.message).join("\n");
-    expect(msg).toContain("page 6");
-    expect(msg).toContain("même réduite aux tailles minimales (titre 70, phrase clé 56, détails 44 px)");
-    expect(msg).toContain("raccourcissez une ligne (un détail de 10 mots au plus, un avant ou un après de 8)");
+    // Relevé le 29/11/2026 (P7-b, Manrope partout) : la mise en page mesure dans Manrope, un détail porte plus de mots
+    // par rangée ; la fiche est donc refusée plus tôt, par la règle des mots (le détail de 18 mots dépasse le plafond
+    // de 16), et la scène est nommée. Le refus reste actionnable : la scène, le texte fautif et le plafond à respecter.
+    expect(msg).toContain("Scène s06");
+    expect(msg).toContain("fait 18 mots ; 16 au plus");
+    expect(msg).toContain("règle « gabarit de page clair (titre, phrase clé, détails, numéros dits) »");
   });
 });
 

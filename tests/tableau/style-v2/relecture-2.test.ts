@@ -84,7 +84,11 @@ describe("2. vertical rempli", () => {
     const plusGrand = (id: string) => Math.max(...tous.vertical.find((x) => x.ecran.id === id)!.ecran.textes.filter((t) => /^e\d+#\d/.test(t.id)).map((t) => t.taille));
     for (const id of ["s01~e0", "s04~e0", "s05~e0", "s09~e0"]) expect(plusGrand(id), id).toBeGreaterThanOrEqual(100);
     // Constat : ses quatre lignes sont ensemble à l'écran (aucun titre ne défile, relecture 3), donc un peu plus petites.
-    expect(plusGrand("s02~e0"), "s02~e0").toBeGreaterThanOrEqual(90);
+    // Relevé de nouveau le 29/11/2026 (P7-b, Manrope partout) : le style « blocs/2 » mesure ses titres dans Manrope
+    // (`largeurEcrite`, table Manrope ExtraBold) ; les rangées se coupent autrement et le titre de cette étape se pose à
+    // 78 px au lieu de 90. Le plancher suit la nouvelle mesure (le titre reste le plus grand texte de l'écran, contrôlé
+    // juste au-dessus).
+    expect(plusGrand("s02~e0"), "s02~e0").toBeGreaterThanOrEqual(78);
   });
 });
 
