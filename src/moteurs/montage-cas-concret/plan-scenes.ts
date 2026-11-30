@@ -17,6 +17,7 @@ import { adapterPlan } from "@/briques/plan-scenes-generateurs/adaptateur";
 import { tranchePlan } from "@/briques/plan-scenes-generateurs/tranche";
 import { PLAFONDS_PAR_DEFAUT } from "@/briques/motion/habillage-commun/types";
 import { graineHabillage, habillerTranches } from "./habillage-plan";
+import { poserRythmeAuPlan, rythmeCasConcret } from "./rythme";
 
 export interface EcranPourPlan {
   id: string;
@@ -46,7 +47,7 @@ export const FORMAT_PLAN_CAS_CONCRET = { largeur: 1080, hauteur: 1920, fps: 25 a
 
 export const cleTranche = (groupe: string, ecran: string) => `${groupe}/${ecran}`;
 
-export async function planScenesCasConcret(o: { groupes: GroupePourPlan[]; appeler?: AppelClaude; memo?: MemoPlanScenes; format?: typeof FORMAT_PLAN_CAS_CONCRET; habillage?: { actif: boolean; graine: string }; objetsPermis?: readonly string[]; motCle?: { actif: boolean; sujet: string; motsInterdits: string[] } }): Promise<ResultatPlanCasConcret> {
+export async function planScenesCasConcret(o: { groupes: GroupePourPlan[]; appeler?: AppelClaude; memo?: MemoPlanScenes; format?: typeof FORMAT_PLAN_CAS_CONCRET; habillage?: { actif: boolean; graine: string }; objetsPermis?: readonly string[]; motCle?: { actif: boolean; sujet: string; motsInterdits: string[] }; rythme?: { actif: boolean; cran?: unknown; lire?: (generateur: string) => Promise<{ niveau?: string } | null> } }): Promise<ResultatPlanCasConcret> {
   const format = o.format ?? FORMAT_PLAN_CAS_CONCRET;
   const tranches: Record<string, PlanValide> = {};
   const memo: MemoPlanScenes = {};
@@ -66,6 +67,12 @@ export async function planScenesCasConcret(o: { groupes: GroupePourPlan[]; appel
     if (o.motCle?.actif === true && g === o.groupes[0]) {
       const pose = poserMotCleAuPlan(plan, plan.mots, o.motCle.sujet, o.motCle.motsInterdits);
       if (pose !== plan) plan = validerPlan(pose, { mots: plan.mots, format, facecam: false, dureeMs: plan.dureeMs, ...(o.objetsPermis?.length ? { objetsPermis: o.objetsPermis } : {}) }).plan;
+    }
+    // EFFETS-V4 (fiche 34) : poses T/P/L du rythme dans les TROUS du plan, derrière `rythmeVideo.cas-concret` (lu par
+    // `o.rythme.lire` : absent = ÉTEINT, le défaut) ; éteint, le plan est rendu TEL QUEL, mêmes empreintes de scènes.
+    if (o.rythme?.actif === true) {
+      const rythme = await rythmeCasConcret({ plan, cran: o.rythme.cran }, o.rythme.lire ? { lire: o.rythme.lire } : undefined);
+      if (rythme.poses.length) plan = poserRythmeAuPlan(plan, rythme.poses, { ...(o.objetsPermis?.length ? { objetsPermis: o.objetsPermis } : {}) });
     }
     for (const e of g.ecrans) {
       const t = tranchePlan(plan, e.debutMs, e.finMs);
