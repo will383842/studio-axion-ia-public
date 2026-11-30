@@ -136,6 +136,25 @@ export function estVerrouillee(entree: Pick<EntreeCarte, "etat" | "jour">, aujou
   return jourLisible(entree.jour) && jourLisible(aujourdhui) && entree.jour < aujourdhui;
 }
 
+/** Fenêtre (en jours) dans laquelle une publication du calendrier doit déjà être chez Zernio. */
+const FENETRE_ZERNIO_JOURS = 7;
+const ETATS_A_ENVOYER = ["brouillon", "a_valider", "programme", "a_corriger"];
+
+/**
+ * Une publication du calendrier qui n'est PAS chez Zernio alors qu'elle devrait y être (jour passé ou dans les 7 prochains jours) :
+ * renvoie la raison, en français simple ; sinon undefined. Les publications reprises de Zernio, publiées ou en idée n'en ont jamais.
+ */
+export function raisonPasChezZernio(entree: Pick<EntreeCarte, "etat" | "jour"> & { chezDiffuseur?: boolean }, aujourdhui: string): string | undefined {
+  if (entree.chezDiffuseur || !ETATS_A_ENVOYER.includes(entree.etat) || !jourLisible(entree.jour) || !jourLisible(aujourdhui)) return undefined;
+  const limite = new Date(`${aujourdhui}T00:00:00Z`);
+  limite.setUTCDate(limite.getUTCDate() + FENETRE_ZERNIO_JOURS);
+  if (entree.jour > limite.toISOString().slice(0, 10)) return undefined;
+  if (entree.etat === "a_corriger") return "L'envoi vers Zernio a échoué ou a été refusé : rien n'est parti.";
+  if (entree.jour < aujourdhui) return "Date passée : cette publication n'est jamais partie chez Zernio.";
+  if (entree.etat === "brouillon") return "Brouillon : pas encore envoyé à Zernio (légende ou validation manquante).";
+  return "Pas chez Zernio : l'envoi est éteint, ou la légende manque.";
+}
+
 /** Ordre d'affichage : jour, puis heure (sans heure en dernier), puis clé. Ne modifie pas la liste reçue. */
 export function trierEntrees<T extends Pick<EntreeCarte, "cle" | "jour" | "heure">>(entrees: readonly T[]): T[] {
   const h = (e: T) => heureLisible(e.heure) ?? "99:99";
@@ -169,6 +188,8 @@ export function libelleCarte(entree: EntreeCarte, libellesEtat?: TableLibelles):
 }
 
 export interface ProprietesCarteEntreeCalendrier {
+  /** Raison pour laquelle la publication n'est pas chez Zernio (carte surlignée en orange) ; absente : rien à signaler. */
+  pasChezZernio?: string;
   entree: EntreeCarte;
   /** Table de libellés d'état fournie de l'extérieur (CAL-10) ; complète la table par défaut. */
   libellesEtat?: TableLibelles;
@@ -205,14 +226,15 @@ export function PlusCase({ jour, aujourdhui, reseau, onOuvrir, className }: { jo
  * Carte courte d'une publication, en trois lignes : (1) picto du réseau, heure et compte, (2) type, (3) état.
  * Le liseré de gauche prend la couleur du réseau (`--c`) ; l'état d'idée est en pointillé.
  */
-export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
+export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
   const type = typeAffiche(entree.reseau, entree.type);
   const heure = heureLisible(entree.heure);
   // Le libellé remplace le contenu pour un lecteur d'écran : le verrou et l'alerte y sont donc redits.
-  const libelle = [libelleCarte(entree, libellesEtat), verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", alerte && `à compléter : ${alerte}`].filter(Boolean).join(", ");
+  const libelle = [libelleCarte(entree, libellesEtat), verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`].filter(Boolean).join(", ");
   const classes = cn(
     "block w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors",
     entree.etat === "idee" && "border-dashed",
+    pasChezZernio && "bg-[#fff1e6] ring-2 ring-[#ea580c]",
     (href || onOuvrir) && "hover:border-trait-fort hover:border-l-[color:var(--c)]",
     className,
   );
@@ -248,6 +270,11 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
           <Pastille ton="ambre" icone="attention">
             Trop proches
           </Pastille>
+        )}
+        {pasChezZernio && (
+          <span data-pas-chez-zernio title={pasChezZernio} className="rounded-full bg-[#ea580c] px-1.5 text-[11px] font-bold text-white">
+            Pas chez Zernio
+          </span>
         )}
       </span>
       {entree.chezDiffuseur ? (
