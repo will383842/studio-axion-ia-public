@@ -12,7 +12,12 @@ const base = { reseau: "pinterest", date: T, texte: "Audit IA aux Ulis", creeLe:
 const ligne = { ...base, id: "pub_envoi:vis_ep-1:pinterest:v0", visuelId: "vis_ep-1", statut: "programmee", via: "manuel" };
 const envoi = { ...base, id: "pub-abc123", visuelId: "vis_ep-1", statut: "brouillon", via: "zernio", canalId: "c1:pin:b1", etatEnvoi: "envoye", idExterne: "z1", cleEnvoi: "k".repeat(64) };
 
-beforeEach(() => { reinitialiserDepots(); });
+beforeEach(async () => {
+  reinitialiserDepots();
+  // Les publications de démonstration tombent dans la plage testée (dates relatives à aujourd'hui) : on part d'un dépôt
+  // vide, sinon « une seule carte » et « rien n'est supprimé » compteraient aussi pub-5 à pub-8.
+  for (const p of await depots().publications.lister()) await depots().publications.supprimer(p.id);
+});
 
 describe("ecarterDoublonsEnvoi (pur)", () => {
   it("reconnaît la ligne de programmation", () => {
