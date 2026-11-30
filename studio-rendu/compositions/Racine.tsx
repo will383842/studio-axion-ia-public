@@ -151,7 +151,8 @@ export function Racine() {
       <CompositionsMotion />
       {/* Facecam lot F3 : effets spéciaux à la demande (objet 3D dans la main, vitre, pli, zoom traversant). */}
       <CompositionsEffets />
-      {/* Planches 9:16 / 16:9 des effets V4 (fiche 26). */}
+      {/* Effets V4 (fiche 26) : un rendu de contrôle 9:16 et un 16:9 par effet, lancés à la main dans le Studio.
+          Les grilles de petits objets (C9-39, C9-40) ne s'inscrivent JAMAIS ici : elles ont leur propre entrée. */}
       <CompositionsEffetsV4 />
       <CompositionsTableau />
       <CompositionsCasConcret />
