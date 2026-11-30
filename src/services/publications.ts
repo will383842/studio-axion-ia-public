@@ -20,6 +20,7 @@ import { nouvelId } from "@/lib/ids";
 import { commandeEnEssai } from "@/moteurs";
 import { estCleDemo } from "@/domaine/miniatures";
 import { cleJour } from "@/lib/dates";
+import { ecarterDoublonsEnvoi, estLigneDeProgrammation } from "@/domaine/doublon-envoi";
 import { dureeDeLaVideo } from "@/domaine/duree-video";
 import { avertissementReelFacebook } from "@/domaine/reel-facebook";
 import { lienDeVersion, PAGE_SUIVIE_PAR_DEFAUT } from "@/domaine/mesures";
@@ -1510,7 +1511,11 @@ export async function listerCalendrier(debutIso: string, finIso: string): Promis
   // Une publication (même un essai) d'une vidéo d'exemple suit l'interrupteur « Afficher les exemples ».
   // Une vidéo archivée sort du calendrier ; ses publications reviennent si elle est restaurée.
   const videosMasquees = new Set((await depots().videos.lister((v) => !exemplesVideo(v) || v.statut === "archivee")).map((v) => v.id));
-  const pubs = await depots().publications.lister((p) => exemples(p) && (!!sourceSure(p) || (estRapatriee(p) && !p.retireeLe)) && !videosMasquees.has(videoIdSure(p) ?? "") && p.date >= debutIso && p.date <= finIso);
+  const dansLaPlage = await depots().publications.lister((p) => exemples(p) && (!!sourceSure(p) || (estRapatriee(p) && !p.retireeLe)) && !videosMasquees.has(videoIdSure(p) ?? "") && p.date >= debutIso && p.date <= finIso);
+  // Une épingle = une carte : la ligne de programmation s'efface devant l'envoi (Publication zernio) du même visuel et réseau. Affichage seulement.
+  const visuelsDesLignes = new Set(dansLaPlage.filter(estLigneDeProgrammation).map((p) => p.visuelId));
+  const envois = visuelsDesLignes.size ? await depots().publications.lister((p) => p.via === "zernio" && !!p.visuelId && visuelsDesLignes.has(p.visuelId)) : [];
+  const pubs = ecarterDoublonsEnvoi(dansLaPlage, envois);
   pubs.sort((a, b) => a.date.localeCompare(b.date));
   const parJour = new Map<string, JourCalendrier["publications"]>();
   const cartes = new Map<string, VueVideoCarte | null>();
