@@ -9,6 +9,7 @@ import { metaVignette } from "./commune/vignette/socle";
 import type { ProprietesVignetteAxion } from "./commune/vignette/VignetteAxion";
 import { CompositionsMotion } from "./commune/motion";
 import { CompositionsEffets } from "./commune/effets";
+import { CompositionsEffetsV4 } from "./commune/effets-v4/Compositions";
 import { CompositionsTableau } from "./tableau/Compositions";
 import { CompositionsCasConcret } from "./cas-concret/Compositions";
 import { CompositionsInterfaceClaire } from "./interface-claire/Compositions";
@@ -150,6 +151,8 @@ export function Racine() {
       <CompositionsMotion />
       {/* Facecam lot F3 : effets spéciaux à la demande (objet 3D dans la main, vitre, pli, zoom traversant). */}
       <CompositionsEffets />
+      {/* Planches 9:16 / 16:9 des effets V4 (fiche 26). */}
+      <CompositionsEffetsV4 />
       <CompositionsTableau />
       <CompositionsCasConcret />
       {/* Face caméra animé, style « interface claire » (14/10) : générateur indépendant, dossier `interface-claire/`. */}
