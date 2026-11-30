@@ -104,11 +104,34 @@ export interface ApercuReseau {
   verrou: RaisonVerrou | null;
   /** Faux : la date ne se change pas d'ici (publication reçue de sa vidéo) ; le champ est éteint d'emblée. */
   deplacable: boolean;
+  /**
+   * Vrai : publication DÉJÀ programmée (entrée de créneau, à venir, pas reprise du diffuseur). Sa date se change quand même
+   * d'ici — le Studio la retire chez Zernio puis la recrée —, alors que son texte, lui, reste verrouillé (`verrouFiche`).
+   */
+  programmeeDeplacable: boolean;
   phraseVerrou: string | null;
 }
 
 /** Phrase montrée d'emblée quand la date ne se change pas depuis l'aperçu. */
 export const PHRASE_DEPUIS_LA_VIDEO = "Cette publication se déplace depuis sa vidéo : ouvrez-la pour changer sa date.";
+
+/** Sous le champ de date d'une publication déjà programmée : ce qui bouge (la date), et où le déplacement est refait. */
+export const PHRASE_DEPLACER_CHEZ_ZERNIO = "L'heure ne change pas. Le déplacement est aussi fait chez Zernio.";
+
+/**
+ * Vrai pour une publication DÉJÀ programmée qui se déplace depuis le calendrier : entrée de créneau, jour à venir (ou aujourd'hui),
+ * jamais une reprise du diffuseur. Le texte ne s'ouvre pas pour autant : seule la date bouge (voir `verrouFiche`).
+ */
+export function estProgrammeeDeplacable(entree: Pick<EntreeFiche, "cle" | "jour" | "etat" | "chezDiffuseur">, aujourdhui: string): boolean {
+  return (
+    entree.etat === "programme" &&
+    entree.chezDiffuseur !== true &&
+    lireCleFiche(entree.cle)?.origine === "creneau" &&
+    jourLisible(entree.jour) &&
+    jourLisible(aujourdhui) &&
+    entree.jour >= aujourdhui
+  );
+}
 
 const MOT_DIESE = /(?<![\p{L}\p{N}_&#])#([\p{L}\p{N}_]{2,40})/gu;
 
@@ -144,6 +167,7 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
   const dateDite = !jourOk ? "Date illisible" : heure ? `${jourDit} à ${heure}, heure de Paris` : jourDit;
   const verrou = verrouFiche(entree, aujourdhui);
   const deplacable = lireCleFiche(entree.cle)?.origine === "creneau" && !entree.chezDiffuseur;
+  const programmeeDeplacable = estProgrammeeDeplacable(entree, aujourdhui);
   const texte = typeof entree.texte === "string" ? entree.texte : "";
   const commentaire = typeof entree.premierCommentaire === "string" ? entree.premierCommentaire.trim() : "";
   const sans = sansPremierCommentaire(entree.reseau);
@@ -166,7 +190,9 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
     phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree, { envoiAllume: entree.envoiAllume === true, maintenant: Date.now() }),
     verrou,
     deplacable,
-    phraseVerrou: verrou ? PHRASES_VERROU[verrou] : deplacable ? null : entree.chezDiffuseur ? PHRASE_DEPLACER_CHEZ_DIFFUSEUR : PHRASE_DEPUIS_LA_VIDEO,
+    programmeeDeplacable,
+    // Déjà programmée et déplaçable : on dit ce qui bouge (la date) au lieu du verrou de texte, qui ne concerne pas ce champ.
+    phraseVerrou: programmeeDeplacable ? PHRASE_DEPLACER_CHEZ_ZERNIO : verrou ? PHRASES_VERROU[verrou] : deplacable ? null : entree.chezDiffuseur ? PHRASE_DEPLACER_CHEZ_DIFFUSEUR : PHRASE_DEPUIS_LA_VIDEO,
   };
 }
 

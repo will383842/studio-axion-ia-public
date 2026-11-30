@@ -10,6 +10,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { decalerEntree } from "@/app/(studio)/calendrier/actions/decaler";
+import { deplacerProgrammationAction } from "@/app/(studio)/calendrier/actions/deplacer";
 import { Icone } from "@/components/ui/Icone";
 import { cn } from "@/lib/cn";
 import { plageSemaine } from "@/lib/calendrier-plages";
@@ -17,7 +18,7 @@ import { RESEAUX_CALENDRIER } from "./BarreFiltres";
 import { MonogrammeReseau, estBrouillonDiffuseur, typeAffiche, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { GrilleSemaine } from "./GrilleSemaine";
 import { PHRASES_VERROU, lireCleFiche, verrouFiche } from "./FicheEntree";
-import { LIBELLES_ENVOI, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, PHRASE_DEPUIS_LA_VIDEO, apercuReseau, deplacerEntree, entreeVoisine, extraireHashtags, type EntreeApercu } from "./apercu-reseau";
+import { LIBELLES_ENVOI, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, PHRASE_DEPUIS_LA_VIDEO, apercuReseau, deplacerEntree, entreeVoisine, estProgrammeeDeplacable, extraireHashtags, type EntreeApercu } from "./apercu-reseau";
 import { AlerteDureeReseau } from "@/components/publication/AlerteDureeReseau";
 import { ApercuMedia } from "./ApercuMedia";
 import { ApercuEpingle } from "@/components/visuels/ApercuEpingle";
@@ -245,7 +246,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
           type="date"
           value={entree.jour}
           min={aujourdhui}
-          disabled={a.verrou !== null || !a.deplacable}
+          disabled={!a.deplacable || (a.verrou !== null && !a.programmeeDeplacable)}
           onChange={(e) => {
             if (e.target.value) onChangerDate(e.target.value);
           }}
@@ -275,6 +276,9 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 
 export type DecalerLeJour = (saisie: { id: string; nouveauJour: string; raison: string; cle: string }) => Promise<{ ok: true; donnees: unknown; avertissement?: string } | { ok: false; message: string }>;
 
+/** Action de CAL-23 pour une publication DÉJÀ programmée : elle la retire chez Zernio puis la recrée au nouveau jour. */
+export type DeplacerLaProgrammation = (cle: string, nouveauJour: string, cleFormulaire: string) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>;
+
 export interface ProprietesSemaineAvecApercu {
   entrees: readonly EntreeApercu[];
   /** N'importe quel jour de Paris de la semaine à montrer. */
@@ -283,6 +287,8 @@ export interface ProprietesSemaineAvecApercu {
   aujourdhui: string;
   /** Action de décalage de L4-06 (doublure en test). */
   decaler?: DecalerLeJour;
+  /** Action de déplacement d'une publication déjà programmée, CAL-23 (doublure en test). */
+  deplacerProgramme?: DeplacerLaProgrammation;
   /** Filtres du calendrier (CAL-12) : la grille et les flèches Précédente / Suivante ne parcourent que les entrées gardées. Absent : toutes. */
   criteres?: CriteresFiltre;
 }
@@ -291,7 +297,14 @@ const RAISON = "Déplacée depuis l'aperçu du calendrier";
 const JOUR_COURT = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /** La semaine en couloirs et son panneau d'aperçu : un clic ouvre, les flèches passent, la date se voit aussitôt. */
-export function SemaineAvecApercu({ entrees, semaineDu, aujourdhui, decaler = decalerEntree as DecalerLeJour, criteres }: ProprietesSemaineAvecApercu): ReactNode {
+export function SemaineAvecApercu({
+  entrees,
+  semaineDu,
+  aujourdhui,
+  decaler = decalerEntree as DecalerLeJour,
+  deplacerProgramme = deplacerProgrammationAction as DeplacerLaProgrammation,
+  criteres,
+}: ProprietesSemaineAvecApercu): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [deplacements, setDeplacements] = useState<Readonly<Record<string, string>>>({});
   const [retour, setRetour] = useState<{ texte: string; ton: "alerte" | "info" } | null>(null);
@@ -323,8 +336,12 @@ export function SemaineAvecApercu({ entrees, semaineDu, aujourdhui, decaler = de
 
   async function changerDate(jour: string) {
     if (!courante || !jourLisible(jour) || jour === courante.jour) return;
-    const verrou = verrouFiche(courante, aujourdhui);
-    if (verrou) return refuser(PHRASES_VERROU[verrou]);
+    // Déjà programmée (entrée de créneau, à venir) : sa date se change quand même ; son texte reste verrouillé par ailleurs.
+    const programmee = estProgrammeeDeplacable(courante, aujourdhui);
+    if (!programmee) {
+      const verrou = verrouFiche(courante, aujourdhui);
+      if (verrou) return refuser(PHRASES_VERROU[verrou]);
+    }
     if (jour < aujourdhui) return refuser("Impossible : ce jour est passé.");
     const cle = lireCleFiche(courante.cle);
     if (!cle || cle.origine !== "creneau") return refuser(PHRASE_DEPUIS_LA_VIDEO);
@@ -335,18 +352,31 @@ export function SemaineAvecApercu({ entrees, semaineDu, aujourdhui, decaler = de
       setDeplacements((d) => Object.fromEntries([...Object.entries(d).filter(([k]) => k !== courante.cle), ...(avant ? [[courante.cle, avant]] : [])]));
     setDeplacements((d) => ({ ...d, [courante.cle]: jour }));
     setRetour(null);
+    // Phrase du jour hors de la grille montrée : la carte n'y sera plus, il faut le dire.
+    const autreSemaine = !plageSemaine(semaineDu).jours.includes(jour)
+      ? `Déplacée au ${JOUR_COURT.format(new Date(`${jour}T12:00:00Z`))}, dans une autre semaine : elle n'est plus dans cette grille.`
+      : null;
     try {
-      const r = await decaler({ id: cle.id, nouveauJour: jour, raison: RAISON, cle: crypto.randomUUID() });
-      if (!r.ok) {
-        revenir();
-        refuser(r.message);
+      if (programmee) {
+        // CAL-23 : le Studio la retire chez Zernio puis la recrée au nouveau jour. Aucune écriture locale : le serveur seul décide.
+        const r = await deplacerProgramme(courante.cle, jour, crypto.randomUUID());
+        if (!r.ok) {
+          revenir();
+          refuser(r.message);
+        } else {
+          const texte = [autreSemaine, r.donnees.message].filter(Boolean).join(" ");
+          if (texte) setRetour({ texte, ton: "info" });
+        }
       } else {
-        // Décalage réussi : rien n'est remis en place. Avertissement du serveur repris tel quel, après la phrase « autre semaine » s'il y a lieu.
-        const autreSemaine = !plageSemaine(semaineDu).jours.includes(jour)
-          ? `Déplacée au ${JOUR_COURT.format(new Date(`${jour}T12:00:00Z`))}, dans une autre semaine : elle n'est plus dans cette grille.`
-          : null;
-        const texte = [autreSemaine, r.avertissement].filter(Boolean).join(" ");
-        if (texte) setRetour({ texte, ton: "info" });
+        const r = await decaler({ id: cle.id, nouveauJour: jour, raison: RAISON, cle: crypto.randomUUID() });
+        if (!r.ok) {
+          revenir();
+          refuser(r.message);
+        } else {
+          // Décalage réussi : rien n'est remis en place. Avertissement du serveur repris tel quel, après la phrase « autre semaine » s'il y a lieu.
+          const texte = [autreSemaine, r.avertissement].filter(Boolean).join(" ");
+          if (texte) setRetour({ texte, ton: "info" });
+        }
       }
     } catch {
       revenir();
