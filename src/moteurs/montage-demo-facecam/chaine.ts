@@ -29,6 +29,7 @@ import { grouperMots } from "@/briques/sous-titres/groupement";
 import { lireEntreesDemo, type EntreesDemo } from "./entrees";
 import { decalageParLesMots, DUREE_CARTE_FIN_MS, FPS_DEMO, miseEnPageDemo, RATIO_MAITRE_DEMO, recadrage, type RatioDemo } from "./mise-en-page";
 import { pistesEcran, planPourCalque, type PistesEcran } from "./pistes";
+import { rythmeDemoFacecam } from "./rythme";
 import { ID_COMPOSITION_DEMO_FACECAM, type GroupeSousTitre, type ProprietesDemoFacecam } from "./proprietes";
 import { EnCoursChaineV4 } from "@/moteurs/montage-facecam-animee/chaine-v4";
 
@@ -394,6 +395,9 @@ export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeF
       if (styleDemo && etat.mots && calqueSousTitresDemo(etat.mots, ratio, styleDemo)?.deplace) ajouterRemarque(etat, "SOUS_TITRES_DEPLACES", "Sous-titres déplacés pour ne pas cacher le visage.");
       const p = prochain(nom);
       const cle = cleDemo(commande, ctx.versionId, `demo-${ratio.replace(":", "x")}.mp4`);
+      // EFFETS-V4 fiche 31 : poses du rythme lues sur `rythmeVideo.demo-facecam` (éteint : rien ne change).
+      const rythme = await rythmeDemoFacecam(commande, etat.mots ?? [], etat.dureeSec ?? 0, ratio);
+      const proprietes = proprietesDemo(etat, entrees, ratio, styleDemo);
       const entreesRendu: Record<string, string> = { facecam: await deps.urlLecture(cleFacecam) };
       entreesRendu.ecran = entrees.ecran ? await deps.urlLecture(entrees.ecran.cle) : entreesRendu.facecam;
       await deps.rendu.soumettre({
@@ -402,7 +406,7 @@ export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeF
         file: "longue",
         entrees: entreesRendu,
         sortie: { urlDepot: await deps.urlDepot(cle, "video/mp4"), cle },
-        parametres: { composition: ID_COMPOSITION_DEMO_FACECAM, proprietes: proprietesDemo(etat, entrees, ratio, styleDemo) },
+        parametres: { composition: ID_COMPOSITION_DEMO_FACECAM, proprietes: rythme.poses.length ? { ...proprietes, posesRythme: rythme.poses } : proprietes },
       });
       t[nom] = { id: p.id, essais: p.essais, statut: "soumis" };
     }
