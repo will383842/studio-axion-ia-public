@@ -60,6 +60,9 @@ import { legendeDuChiffre } from "./legende-chiffre";
 import { chiffresDuTexte } from "./regles";
 import { REGLES_SCENE_IV } from "./regles-scene";
 import { sousTitresIV, type MotFort, type SousTitresIV } from "./sous-titres";
+// EFFETS-V4 (fiche 36) : le rythme de la vidéo — les instants de changement d'image suivent la courbe d'accroche
+// (`densiteA`), et les poses T / P / L voyagent avec la ligne jusqu'au rendu. Éteint (le défaut) : rien de tout cela.
+import { avecRythmeIV, niveauRythmeImageVideo, redistribuerPlansIV, type RythmeLigneIV } from "./rythme";
 import { appliquerVarieteIV, type RepliVarieteIV } from "./variete";
 import { afficheIV, type AfficheIV } from "./variete/axes/ouverture";
 
@@ -110,6 +113,8 @@ export interface EntreeMiseEnSceneIV {
    * pour un état neuf (voix « voix-iv/3 ») : absent, la ligne d'une vidéo existante reste identique (même rendu, même clé).
    */
   texteEcrit?: true;
+  /** EFFETS-V4 (fiche 36) : rythme de la vidéo (`rythmeVideo.image-video`) ; absent : la ligne d'avant la fiche. */
+  rythme?: { cran?: unknown };
 }
 
 /** Ce que montre un plan : le composant qui le rend. */
@@ -235,6 +240,8 @@ export interface LigneDeTempsIV {
    * pendant `images` image(s) seulement (`variete/axes/ouverture.ts`). Absente si l'accroche n'a aucun texte.
    */
   affiche?: AfficheIV;
+  /** EFFETS-V4 (fiche 36) : rythme de la vidéo (niveau du dosage et poses T / P / L) ; absent : interrupteur éteint. */
+  rythme?: RythmeLigneIV;
 }
 
 export interface ResultatMiseEnSceneIV {
@@ -581,6 +588,8 @@ export function mettreEnSceneIV(entree: EntreeMiseEnSceneIV): ResultatMiseEnScen
   const clesCarte = clesDeLaCarte(carte);
   const toutesCles = new Set(clesCarte.values());
   const parId = new Map(carte.noeuds.map((n) => [n.id, n]));
+  // EFFETS-V4 (fiche 36) : le niveau du rythme vient du cran du dosage ; éteint (le défaut), rien ne bouge.
+  const niveauRythme = entree.rythme ? niveauRythmeImageVideo(entree.rythme.cran) : null;
 
   // 1. Bornes des écrans du corps.
   const debutFin = fin && calage.fin.length ? Math.max(0, arrondi(calage.fin[0].debutSec - R.avance)) : dureeSec;
@@ -620,6 +629,9 @@ export function mettreEnSceneIV(entree: EntreeMiseEnSceneIV): ResultatMiseEnScen
   const chiffresDitsDesEcrans = () => ctxs.flatMap((c) => c.chiffres.filter((x) => toutesCles.has(x.cle)).map((x) => ({ cle: x.cle, brut: x.brut, t: arrondi(heureDite(c, x.rang)), ecran: c.e.id })));
   for (let tour = 0; tour <= 40; tour++) {
     plans = construirePlans(places, carte, dureeSec, debutFin, finPlans);
+    // EFFETS-V4 (fiche 36) : les instants de changement d'image suivent la courbe d'accroche — on DÉPLACE les coupes
+    // intérieures, on n'en ajoute pas : même nombre de plans, même durée, aucun coût de plus.
+    if (niveauRythme) plans = redistribuerPlansIV(plans, dureeSec, niveauRythme);
     const caches = new Set<string>();
     blocs = construireBlocs(places, plans, carte, dureeSec, debutFin, finPlans, finEls, caches, format);
     if (entree.variete) {
@@ -665,8 +677,10 @@ export function mettreEnSceneIV(entree: EntreeMiseEnSceneIV): ResultatMiseEnScen
     ...(queue ? { queue } : {}),
     ...(affiche ? { affiche } : {}),
   };
-  const rapport = controlerMiseEnSceneIV(ligne, { carte, fiche, reseaux: entree.reseaux, bruitages: poses, voix: calage.voix, ...(entree.styleSousTitres ? { styleSousTitres: entree.styleSousTitres } : {}) });
-  return { ok: rapport.bloquants.length === 0, ligne, rapport, phrases: rapport.bloquants.map((b) => b.phrase), ...(calage.remarques.length ? { remarquesCalage: calage.remarques } : {}) };
+  // EFFETS-V4 (fiche 36) : les poses T / P / L du rythme voyagent avec la ligne (le rendu les lit quand elles existent).
+  const ligneRythmee = niveauRythme ? avecRythmeIV(ligne, niveauRythme) : ligne;
+  const rapport = controlerMiseEnSceneIV(ligneRythmee, { carte, fiche, reseaux: entree.reseaux, bruitages: poses, voix: calage.voix, ...(entree.styleSousTitres ? { styleSousTitres: entree.styleSousTitres } : {}) });
+  return { ok: rapport.bloquants.length === 0, ligne: ligneRythmee, rapport, phrases: rapport.bloquants.map((b) => b.phrase), ...(calage.remarques.length ? { remarquesCalage: calage.remarques } : {}) };
 }
 
 /* ------------------------------------------------------------------ */
