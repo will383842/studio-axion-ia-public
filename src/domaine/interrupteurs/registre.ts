@@ -1,12 +1,14 @@
 /**
  * L5-07 · registre PUR des interrupteurs de la publication (existant recensé, rien de neuf n'est allumé).
- * Deux interrupteurs, en français simple : « Envoi automatique » et « Premier commentaire ».
+ * Trois interrupteurs, en français simple : « Envoi automatique », « Premier commentaire » et « Validation automatique ».
  * Le réglage du premier commentaire sert UNIQUEMENT à couper : faux/absent = le premier commentaire part (comportement actuel).
+ * Le réglage de validation automatique est FAUX par défaut : rien ne se valide seul tant qu'il n'est pas allumé.
  */
 export const CLE_ENVOI_AUTOMATIQUE = "publication.editoriale_active";
 export const CLE_PREMIER_COMMENTAIRE_COUPE = "publication.premier_commentaire_coupe";
+export const CLE_VALIDATION_AUTO = "publication.validation_auto_active";
 
-export type IdInterrupteurPublication = "envoi-automatique" | "premier-commentaire";
+export type IdInterrupteurPublication = "envoi-automatique" | "premier-commentaire" | "validation-auto";
 
 export interface DefinitionInterrupteurPublication {
   id: IdInterrupteurPublication;
@@ -34,6 +36,14 @@ export const INTERRUPTEURS_PUBLICATION: readonly DefinitionInterrupteurPublicati
     sens: "inverse",
     phraseAllume: "Allumé : le premier commentaire que vous avez écrit part avec la publication (Facebook et LinkedIn).",
     phraseEteint: "Éteint : la publication part sans son premier commentaire.",
+  },
+  {
+    id: "validation-auto",
+    libelle: "Validation automatique",
+    cle: CLE_VALIDATION_AUTO,
+    sens: "direct",
+    phraseAllume: "Allumée : les publications complètes et conformes se valident seules. Rien ne part tant que l'envoi n'est pas ouvert.",
+    phraseEteint: "Éteinte : chaque publication attend votre validation.",
   },
 ];
 

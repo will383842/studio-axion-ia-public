@@ -1,5 +1,5 @@
 /**
- * L5-07 · lecture et écriture des deux interrupteurs de la publication (Envoi automatique, Premier commentaire).
+ * L5-07 · lecture et écriture des trois interrupteurs de la publication (Envoi automatique, Premier commentaire, Validation automatique).
  * Serveur seulement, aucun appel réseau ni payant. Seul le booléen exact `true` compte (voir le registre).
  */
 import "server-only";

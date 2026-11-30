@@ -16,6 +16,7 @@
  *     posée sous le MÊME `sousVerrou` que la relecture du plan (jamais de notification sous ce verrou), et lue par la garde
  *     `garde-creneau-diffuseur.ts` : un décalage ou une modification du texte ne passe plus entre la relecture et le PUT.
  */
+import { validerAutomatiquementCreneaux } from "./validation-auto-calendrier";
 import "server-only";
 import { estReseauVisuelEnvoi, PINTEREST_TOUR_GENERAL, type ReseauVisuelEnvoi, type ReseauEnvoiCreneau } from "@/domaine/reseaux-visuel-envoi";
 import { occupeBuffer } from "@/domaine/buffer";
@@ -509,6 +510,12 @@ export async function tourEnvoisCalendrierServeur(options: InjectionsEnvoiCalend
       };
       const ligne = await dansEssai(id, () => envoyerDepuisCreneau({ ...deps, etats: etatsEssai, porteEssai: (c) => essaiCouvre(c, "brouillon") }, id));
       return { annules, resultat: { lignes: ligne ? [ligne] : [], erreurs: [] }, essai: ligne };
+    }
+    // Validation automatique (réglage éteint par défaut : le service ne lit ni n écrit rien tant qu il est éteint). Une erreur ne bloque jamais l envoi.
+    try {
+      await validerAutomatiquementCreneaux();
+    } catch {
+      /* sans effet sur le tour */
     }
     const resultat = await tourEnvoisCalendrier(deps);
     return { annules, resultat };
