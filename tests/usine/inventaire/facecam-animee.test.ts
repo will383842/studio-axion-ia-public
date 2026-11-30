@@ -15,6 +15,7 @@ export const DOMAINE: Domaine = {
     { cle: "facecamAnimee.plafondClaudeUsd", etat: "valeur", appel: "src/services/facecam-animee.ts", motif: /lireParametre<number>\(PARAM_PLAFOND_CLAUDE_FA, PLAFOND_CLAUDE_FA_USD\)/ },
     { cle: "facecamAnimee.plafondVideosUsd", etat: "valeur", appel: "src/services/depense-claude-video.ts", motif: /parametre: PARAM_PLAFOND_VIDEOS_FA, defautUsd: PLAFOND_VIDEOS_FA_USD/ },
     { cle: "facecamAnimee.telephoneVideo", etat: "eteint", appel: "src/moteurs/montage-facecam-animee/realisateur/consigne-telephone-video.ts", motif: /lire\(PARAM_TELEPHONE_VIDEO_FA, false\)\) === true/ },
+    { cle: "facecamAnimee.ameliorerPrise", etat: "eteint", appel: "src/services/facecam-animee.ts", motif: /lireParametre<unknown>\(PARAM_AMELIORER_PRISE_FA, false\)/ }, // P-04b : retouche de la prise, éteinte par défaut
   ],
   gabarits: [],
   planScenes: {},
@@ -24,6 +25,6 @@ export const DOMAINE: Domaine = {
     "services/depense-claude-video.ts:p.parametre": { couvre: "facecamAnimee.plafondVideosUsd" },
   },
   env: [],
-  nombre: { litterales: 0, constantes: 9, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 0, parExpression: 1, env: 0 },
+  nombre: { litterales: 0, constantes: 10, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 0, parExpression: 1, env: 0 },
   retirees: [],
 };
