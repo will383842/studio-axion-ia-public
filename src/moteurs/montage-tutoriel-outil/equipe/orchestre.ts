@@ -31,6 +31,9 @@ import { realiser, type ParcoursTutoriel } from "./realisateur";
 import { etablirRegistre, type RegistreTextes } from "./registre-textes";
 import { entreeScenariste, figerScriptChoisi, lirePropositionScripts, roleScenariste, type PropositionScripts, type ScriptChoisi } from "./scenariste";
 import { entreeStrategeValeur, lireFicheValeur, roleStrategeValeur, type FicheValeur } from "./strategie-valeur";
+// EFFETS-V4 (fiche 37) : le rythme du tutoriel — le niveau du cran du dosage et le mode de voix partent avec le parcours
+// dessiné par le réalisateur ; éteint (le défaut), le parcours est celui d'avant la fiche, à l'identique.
+import { avecRythmeTutoriel, niveauRythmeTutorielOutil, type RythmeTutorielParcours } from "../rythme";
 
 /* ------------------------------------------------------------------ */
 /* Rôles de l'équipe (lu par T-EXT-42 pour le devis)                    */
@@ -145,6 +148,10 @@ export interface EntreesEquipe {
   phraseOuverte?: boolean;
   /** Williams a demandé d'ajuster un script fourni : seul `true` exact compte. */
   ajusterDemande?: true;
+  /** EFFETS-V4 (fiche 37) : le rythme du tutoriel, lu par le service (`rythmeVideo.tutoriel-outil`) ; absent : éteint. */
+  rythme?: { actif?: boolean; cran?: unknown };
+  /** EFFETS-V4 (fiche 37) : mode sans voix (`modeVoix === "sans-voix"`) : aucun effet calé sur des mots. */
+  sansVoix?: boolean;
 }
 
 export type PauseEquipe = { code: string; message: string };
@@ -398,7 +405,11 @@ function pas(e: EtatEquipe, entrees: EntreesEquipe, phraseOuverte: boolean): Pas
     const r = realiser({ cahier, carte, fiche, script: provisoire, largeur: f.largeur, hauteur: f.hauteur });
     // Le réalisateur refuse (règles) : Williams le lit tel quel, rien n'a échoué.
     if (!r.ok) return { pause: { code: CODE_EQUIPE_BLOQUEE, message: `${MESSAGE_BLOQUEE} (${(r.erreurs[0] ?? "parcours impossible").replace(/\s+/g, " ").slice(0, 160)})` } };
-    return local("realisateur", { ...e, parcours: r.parcours }, "Le parcours de la vidéo est dessiné.");
+    // EFFETS-V4 (fiche 37) : allumé, le parcours part avec le rythme du tutoriel (le niveau du cran et le mode de voix ;
+    // les poses se calent plus tard, sur les mots mesurés) ; éteint (le défaut), le parcours est celui d'avant la fiche.
+    const demandeRythme = entrees.rythme;
+    const rythme: RythmeTutorielParcours | null = demandeRythme && demandeRythme.actif === true ? { niveau: niveauRythmeTutorielOutil(demandeRythme.cran), sansVoix: entrees.sansVoix === true } : null;
+    return local("realisateur", { ...e, parcours: rythme ? avecRythmeTutoriel(r.parcours, rythme) : r.parcours }, "Le parcours de la vidéo est dessiné.");
   }
   const parcours = e.parcours;
 
