@@ -1,11 +1,15 @@
 /**
  * PETITS OBJETS — anneau (ou camembert) de part (N-08a) : « 30 % » dessiné en arc. Pièce pure, NON inscrite (rien ne l'importe).
- * L'arc monte de 0 à la part pendant l'entrée ; le chiffre au centre est la valeur reçue, écrite comme `gros-chiffre.tsx`, jamais
+ * L'arc monte de 0 à la part pendant l'entrée ; le chiffre affiché est la valeur reçue, écrite comme `gros-chiffre.tsx`, jamais
  * arrondie ni animée. Aucun nombre n'est fabriqué ici (`donnees: "nombres-dits"`). Part en ton `accent`, reste en ton `neutre`.
+ * CORRECTIONS-PLANCHES-V4 (défauts 3 et 4) : la figure occupe le HAUT de la toile, le chiffre et son libellé sont POSÉS SOUS
+ * elle — ils ne chevauchent donc ni le trait de l'anneau, ni la tête de la silhouette témoin des planches (zone du visage :
+ * 14 à 56 % de la case). Le libellé ne descend jamais sous le plancher lisible (32 px sur 1080 de large).
  * Imports relatifs seulement (dossier lu par le rendu).
  */
 import type { JSX } from "react";
 import { PILE_CSS } from "../../charte/axion-2026";
+import { TAILLE_TEXTE_OBJET_MIN } from "../jetons";
 import type { DefinitionObjet } from "./contrat";
 import { ecrireNombreFr } from "./gros-chiffre";
 import { phaseObjet } from "./progres";
@@ -29,11 +33,18 @@ const VALEUR_MAX = 1e12;
 const DECIMALES_MAX = 2;
 const MOTS_LIBELLE_MAX = 3;
 const LONGUEUR_LIBELLE_MAX = 24;
-const ANNEAU = { cx: 500, cy: 500, r: 240, epaisseur: 60 } as const;
-const DISQUE = { cx: 500, cy: 340, r: 170 } as const;
+/** Figure posée dans le HAUT de la toile : son bord bas (330 + 200 + 26 = 556) reste au-dessus du chiffre. */
+const ANNEAU = { cx: 500, cy: 330, r: 200, epaisseur: 52 } as const;
+const DISQUE = { cx: 500, cy: 330, r: 170 } as const;
 const TAILLE_CHIFFRE_MAX = 150;
 const LARGEUR_CHIFFRE = 330;
-const TAILLE_LIBELLE = 40;
+/** Défaut 3 : le libellé ne descend jamais sous le plancher lisible (50 unités × 0,653 = 32,6 px sur 1080 de large). */
+const TAILLE_LIBELLE = TAILLE_TEXTE_OBJET_MIN;
+/** Lignes de texte SOUS la figure (bord bas 556) : chiffre, puis « % », puis le libellé. Toutes sous 56 % de la toile. */
+const Y_CHIFFRE = 700;
+const Y_UNITE = 756;
+const Y_LIBELLE_SANS_UNITE = 790;
+const Y_LIBELLE = 850;
 const OPACITE_RESTE = 0.25;
 
 const decimalesOk = (v: number): boolean => {
@@ -108,8 +119,8 @@ export const OBJET_ANNEAU_DONNEES: DefinitionObjet<ParametresAnneauDonnees> = {
     const texte = ecrireNombreFr(parametres.valeur, decimalesDe(parametres.valeur));
     const taille = Math.min(TAILLE_CHIFFRE_MAX, LARGEUR_CHIFFRE / (texte.length * 0.62));
     const anneau = forme === "anneau";
-    const yChiffre = anneau ? 520 : 650;
-    const yLibelle = anneau ? 590 : 710;
+    const avecUnite = total === TOTAL_DEFAUT;
+    const yLibelle = avecUnite ? Y_LIBELLE : Y_LIBELLE_SANS_UNITE;
     return (
       <svg viewBox={`0 0 ${L} ${H}`} width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible" }}>
         <g opacity={phase.opacite}>
@@ -140,16 +151,16 @@ export const OBJET_ANNEAU_DONNEES: DefinitionObjet<ParametresAnneauDonnees> = {
               )}
             </>
           )}
-          <text data-role="chiffre" x={500} y={yChiffre} textAnchor="middle" fontFamily={PILE_CSS} fontWeight={800} fontSize={taille.toFixed(1)} fill={cReste}>
+          <text data-role="chiffre" x={500} y={Y_CHIFFRE} textAnchor="middle" fontFamily={PILE_CSS} fontWeight={800} fontSize={taille.toFixed(1)} fill={cReste}>
             {texte}
           </text>
-          {total === TOTAL_DEFAUT ? (
-            <text data-role="unite" x={500} y={yChiffre + 50} textAnchor="middle" fontFamily={PILE_CSS} fontWeight={600} fontSize={TAILLE_LIBELLE} fill={cReste}>
+          {avecUnite ? (
+            <text data-role="unite" x={500} y={Y_UNITE} textAnchor="middle" fontFamily={PILE_CSS} fontWeight={600} fontSize={TAILLE_LIBELLE} fill={cReste}>
               %
             </text>
           ) : null}
           {parametres.libelle ? (
-            <text data-role="libelle" x={500} y={yLibelle + (total === TOTAL_DEFAUT ? 50 : 0)} textAnchor="middle" fontFamily={PILE_CSS} fontWeight={600} fontSize={TAILLE_LIBELLE} fill={cReste}>
+            <text data-role="libelle" x={500} y={yLibelle} textAnchor="middle" fontFamily={PILE_CSS} fontWeight={600} fontSize={TAILLE_LIBELLE} fill={cReste}>
               {parametres.libelle}
             </text>
           ) : null}

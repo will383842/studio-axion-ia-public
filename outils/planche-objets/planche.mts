@@ -34,7 +34,12 @@ writeFileSync(
   `import React from "react";
 import { Composition, registerRoot } from "remotion";
 import { PlancheObjetsAttente } from "../../outils/planche-objets/PlancheObjetsAttente";
-const Planche: React.FC<any> = ({ format, fond }) => <PlancheObjetsAttente format={format} fond={fond} />;
+import { chargerPoliceMarque } from "../../studio-rendu/compositions/commune/police-marque";
+const Planche: React.FC<any> = ({ format, fond }) => {
+  // Manrope chargée DANS le rendu : sans elle, Chromium dessine le repli générique (Arial/DejaVu) au lieu de la police de marque.
+  chargerPoliceMarque();
+  return <PlancheObjetsAttente format={format} fond={fond} />;
+};
 registerRoot(() => (<>${COMPOSITIONS.map((c) => {
     const [w, h] = FORMATS[c.format as keyof typeof FORMATS];
     return `<Composition id="${c.id}" component={Planche} width={${w}} height={${h}} fps={25} durationInFrames={100} defaultProps={{ format: "${c.format}", fond: "${c.fond}" }} />`;

@@ -25,10 +25,18 @@ export interface BarreTemps {
   couleur: string;
   /** Rail : même y et même hauteur que la barre, pleine largeur de la zone, terracotta atténué ; indépendant du temps. La barre est toujours incluse dans le rail. */
   rail: { boite: { x: number; y: number; largeur: number; hauteur: number }; couleur: string };
+  /** Repères de lecture du rail (défaut 9), indépendants du temps : `x` en % du cadre, `position` = part du rail (0..1). */
+  reperes: readonly { position: number; x: number }[];
 }
 
 /** Opacité du rail (teinte de la charte atténuée). */
 export const OPACITE_RAIL = 0.28;
+
+/**
+ * CORRECTIONS-PLANCHES-V4 (défaut 9) : repères fixes du rail, de 0 à 100 % — sans eux, l'avancement ne se lit que
+ * par le pourcentage écrit. Ce sont des fractions du rail, jamais des instants : ils ne dépendent pas du temps.
+ */
+export const REPERES_BARRE_TEMPS = [0, 0.25, 0.5, 0.75, 1] as const;
 
 const borne01 = (n: number): number => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0);
 const marge = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0);
@@ -45,5 +53,6 @@ export function barreTemps(p: { image: number; dureeImages: number; zone: Marges
     boite: { x: gauche, y, largeur: largeurZone * progression, hauteur },
     couleur: accentSur(p.fond, "terracotta"),
     rail: { boite: { x: gauche, y, largeur: largeurZone, hauteur }, couleur: avecOpacite(accentSur(p.fond, "terracotta"), OPACITE_RAIL) },
+    reperes: REPERES_BARRE_TEMPS.map((position) => ({ position, x: gauche + largeurZone * position })),
   };
 }
