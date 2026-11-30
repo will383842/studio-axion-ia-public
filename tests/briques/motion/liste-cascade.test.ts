@@ -353,13 +353,13 @@ describe("fiche 20 garde statique", () => {
     expect(MOTIFS.filter(([, re]) => re.test(texte)).map(([n]) => n)).toEqual([]);
     expect(texte).not.toMatch(/cubic-bezier|Easing\.bezier|damping|stiffness/);
   });
-  it("non inscrit : aucun index ni registre ne le nomme", () => {
+  it("inscrit au plan de scènes (fiche 25, porte fermée) mais absent des index et du registre", () => {
+    // EFFETS-V4 fiche 25 : `objets-inscrits.ts` le nomme désormais (porte fermée) ; le registre, les index et les toiles restent fermés.
     const catalogues = [
       join(SRC, "briques", "motion", "petits-objets", "index.ts"),
       join(SRC, "briques", "plan-scenes-objets", "index.ts"),
       join(SRC, "briques", "plan-scenes-objets", "registre.ts"),
       join(SRC, "briques", "plan-scenes-objets", "regles.ts"),
-      join(SRC, "briques", "plan-scenes", "briques", "objets-inscrits.ts"),
       join(SRC, "briques", "plan-scenes", "toiles.ts"),
     ];
     for (const chemin of catalogues) expect(readFileSync(chemin, "utf8")).not.toMatch(/liste-cascade|OBJET_LISTE_CASCADE/);

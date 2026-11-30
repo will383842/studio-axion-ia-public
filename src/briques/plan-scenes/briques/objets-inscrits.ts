@@ -39,6 +39,9 @@ import { OBJET_FRISE_MONTAGE, EXEMPLES_FRISE } from "../../motion/petits-objets/
 import { OBJET_PELLICULE, EXEMPLES_PELLICULE } from "../../motion/petits-objets/pellicule";
 import { OBJET_ONDE_MOTIF, EXEMPLES_ONDE } from "../../motion/petits-objets/onde";
 import { OBJET_VOLET_AVANT_APRES } from "../../motion/petits-objets/volet-avant-apres";
+import { OBJET_NUAGE_PAPIERS } from "../../motion/petits-objets/nuage-papiers";
+import { OBJET_LISTE_CASCADE } from "../../motion/petits-objets/liste-cascade";
+import { OBJET_TAMPON_ECHEC } from "../../motion/petits-objets/tampon-echec";
 import type { DefinitionObjet } from "../../motion/petits-objets/contrat";
 import { validerVoletPlan } from "./volet-plan";
 import { RenduVoletPlan } from "./rendu-volet-plan";
@@ -67,6 +70,8 @@ export const OBJETS_PLAN_SCENES = [
   DEF_DOSSIER, DEF_CHRONO, DEF_BARRE_PROGRESSION, OBJET_ETAPE_SEGMENTS, DEF_APPEL_ACTION, DEF_APPEL_MOT, DEF_APPEL_RDV, OBJET_FRISE_MONTAGE, OBJET_PELLICULE, OBJET_ONDE_MOTIF,
   // N-05-VOLET-d-v20j : le volet avant / après, sans adresse (porte fermée)
   DEF_VOLET_PLAN,
+  // EFFETS-V4 : porte fermée — nuage de papiers, liste en cascade et tampon d'échec (inscrits, jamais permis par défaut)
+  OBJET_NUAGE_PAPIERS, OBJET_LISTE_CASCADE, OBJET_TAMPON_ECHEC,
 ];
 
 /** Graine fixe et pure : somme des codes de caractères de l'identifiant. */
