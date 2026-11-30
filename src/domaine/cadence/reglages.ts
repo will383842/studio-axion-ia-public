@@ -37,6 +37,12 @@ export interface ObjectifCadence {
 /** Jours de la semaine, 0 = dimanche … 6 = samedi (même convention que `Date.getDay`). */
 export const JOURS_SEMAINE: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
 
+/** Plage horaire d'un jour, en heure de Paris : « HH:MM », début inclus et fin exclue. */
+export interface PlageHoraire {
+  debut: string;
+  fin: string;
+}
+
 /**
  * Objectif de publication d'UN compte, par semaine. `storiesParJour` est à part : une story n'est jamais comptée
  * comme un post et ne consomme donc ni le quota hebdomadaire ni l'écart entre deux posts.
@@ -50,6 +56,17 @@ export interface ObjectifSemaine {
   ecartMinHeures: number;
   /** Stories par jour, hors posts (0 : aucune story). */
   storiesParJour: number;
+  /**
+   * Plage horaire propre au dimanche (décision E1 : 18 h-20 h pour LinkedIn). Absente : rien de particulier le
+   * dimanche, les heures de `reseaux.<réseau>` s'appliquent comme les autres jours. C'est une indication du
+   * registre : elle ne bloque ni ne déplace aucun créneau.
+   */
+  plageDimanche?: PlageHoraire;
+  /**
+   * « AAAA-MM-JJ » du premier jour d'un test de cadence, ou null tant qu'il n'a pas commencé. Absente : aucun test.
+   * Le studio ne décide RIEN tout seul à partir de cette date (voir `DUREE_TEST_LINKEDIN_SEMAINES`).
+   */
+  dateDebutTest?: string | null;
 }
 
 /** Registre unique des objectifs par compte : la clé est l'identifiant de cible du calendrier. */
@@ -93,27 +110,51 @@ export const CIBLES_OBJECTIF_SEMAINE = {
 export type ModeleObjectifSemaine = (typeof CIBLES_OBJECTIF_SEMAINE)[keyof typeof CIBLES_OBJECTIF_SEMAINE];
 
 const JOURS_TOUS = [...JOURS_SEMAINE];
-const objectifSemaine = (minParSemaine: number, maxParSemaine: number, joursAutorises: readonly number[], ecartMinHeures: number, storiesParJour: number): ObjectifSemaine => ({
+/** Champs facultatifs d'un objectif : absents, ils ne figurent pas dans l'objectif construit (valeur de départ des autres réseaux inchangée). */
+type OptionsObjectif = Pick<ObjectifSemaine, "plageDimanche" | "dateDebutTest">;
+const objectifSemaine = (
+  minParSemaine: number,
+  maxParSemaine: number,
+  joursAutorises: readonly number[],
+  ecartMinHeures: number,
+  storiesParJour: number,
+  options: OptionsObjectif = {},
+): ObjectifSemaine => ({
   minParSemaine,
   maxParSemaine,
   joursAutorises: [...joursAutorises],
   ecartMinHeures,
   storiesParJour,
+  ...(options.plageDimanche ? { plageDimanche: { ...options.plageDimanche } } : {}),
+  ...(options.dateDebutTest !== undefined ? { dateDebutTest: options.dateDebutTest } : {}),
 });
 const copieObjectif = (o: ObjectifSemaine): ObjectifSemaine =>
-  objectifSemaine(o.minParSemaine, o.maxParSemaine, o.joursAutorises, o.ecartMinHeures, o.storiesParJour);
+  objectifSemaine(o.minParSemaine, o.maxParSemaine, o.joursAutorises, o.ecartMinHeures, o.storiesParJour, {
+    plageDimanche: o.plageDimanche,
+    dateDebutTest: o.dateDebutTest,
+  });
+
+/** Plage du dimanche soir du test de cadence LinkedIn (décision E1) : 18 h-20 h, heure de Paris. */
+const PLAGE_DIMANCHE_SOIR: PlageHoraire = { debut: "18:00", fin: "20:00" };
 
 /**
- * Valeurs de départ. LinkedIn profil : 7 posts par semaine, donc TOUS les jours, dimanche inclus (le créneau du
- * dimanche vise le soir, 18 h-20 h, réglé par les heures de `reseaux.linkedin`). Facebook ne reçoit qu'un modèle
- * de PAGE : une cible sans `:fb:` n'est jamais traitée comme un profil personnel, et une cible qui nomme un profil
- * personnel (`…:fb:profil`) ne reçoit rien du tout (décision C5 : Facebook = pages pro seulement, aucun profil
- * personnel dans les objectifs ni dans les cibles). Instagram porte ses stories à part. Pinterest reprend les
- * 4 épingles par jour de `REGLAGES_CADENCE_DEFAUT.reseaux.pinterest`.
+ * Durée du test de cadence LinkedIn (décision E1) : 4 semaines à compter de `dateDebutTest`. Constante de LECTURE
+ * seulement : le studio n'en déduit aucune décision tout seul (ni arrêt, ni bilan, ni retour en arrière).
+ */
+export const DUREE_TEST_LINKEDIN_SEMAINES = 4;
+
+/**
+ * Valeurs de départ. LinkedIn : 7 posts par semaine, donc TOUS les jours, dimanche inclus, avec la plage du dimanche
+ * soir 18 h-20 h (décision E1, test de 4 semaines — `dateDebutTest` reste null tant qu'il n'a pas commencé ; la durée
+ * du test est `DUREE_TEST_LINKEDIN_SEMAINES`). Facebook ne reçoit qu'un modèle de PAGE : une cible sans `:fb:` n'est
+ * jamais traitée comme un profil personnel, et une cible qui nomme un profil personnel (`…:fb:profil`) ne reçoit rien
+ * du tout (décision C5 : Facebook = pages pro seulement, aucun profil personnel dans les objectifs ni dans les
+ * cibles). Instagram porte ses stories à part. Pinterest reprend les 4 épingles par jour de
+ * `REGLAGES_CADENCE_DEFAUT.reseaux.pinterest`. Aucun autre réseau ne porte de plage du dimanche ni de date de test.
  */
 export const OBJECTIFS_SEMAINE_DEFAUT: ObjectifsSemaine = {
-  [CIBLES_OBJECTIF_SEMAINE.linkedinProfil]: objectifSemaine(7, 7, JOURS_TOUS, 4, 0),
-  [CIBLES_OBJECTIF_SEMAINE.linkedinPage]: objectifSemaine(3, 5, JOURS_TOUS, 4, 0),
+  [CIBLES_OBJECTIF_SEMAINE.linkedinProfil]: objectifSemaine(7, 7, JOURS_TOUS, 4, 0, { plageDimanche: PLAGE_DIMANCHE_SOIR, dateDebutTest: null }),
+  [CIBLES_OBJECTIF_SEMAINE.linkedinPage]: objectifSemaine(7, 7, JOURS_TOUS, 4, 0, { plageDimanche: PLAGE_DIMANCHE_SOIR, dateDebutTest: null }),
   [CIBLES_OBJECTIF_SEMAINE.instagram]: objectifSemaine(4, 5, JOURS_TOUS, 3, 1),
   [CIBLES_OBJECTIF_SEMAINE.facebookPage]: objectifSemaine(3, 5, JOURS_TOUS, 4, 0),
   [CIBLES_OBJECTIF_SEMAINE.pinterest]: objectifSemaine(28, 28, JOURS_TOUS, 3.5, 0),
@@ -253,6 +294,17 @@ const etatLu = (v: unknown): EtatPremierCommentaire | undefined => ETATS_PREMIER
 /* ------------------------- Objectifs par semaine et par compte ------------------------- */
 
 const entierDans = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+const heureLisible = (v: unknown): v is string => typeof v === "string" && HEURE.test(v);
+const dateLisible = (v: unknown): v is string => typeof v === "string" && DATE.test(v);
+
+/** Erreur d'une plage du dimanche, ou null si elle est lisible : « HH:MM », début strictement avant la fin. */
+function erreurPlageDimanche(v: unknown): string | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return "plageDimanche : objet { debut, fin } attendu";
+  const { debut, fin } = v as Record<string, unknown>;
+  if (!heureLisible(debut) || !heureLisible(fin)) return "plageDimanche : heures « HH:MM » attendues pour debut et fin";
+  if (debut >= fin) return "plageDimanche : le début doit être avant la fin";
+  return null;
+}
 
 /**
  * Erreurs d'un objectif de compte. Liste vide = valide. Une valeur hors bornes ou un `min > max` est REFUSÉ (jamais
@@ -282,6 +334,11 @@ export function erreursObjectifSemaine(brut: unknown): string[] {
     out.push(`ecartMinHeures : nombre de ${bornesEcart.min} à ${bornesEcart.max} attendu`);
   }
   if (!entierDans(o.storiesParJour, bornesStories.min, bornesStories.max)) out.push(`storiesParJour : entier de ${bornesStories.min} à ${bornesStories.max} attendu`);
+  if (o.plageDimanche !== undefined) {
+    const erreur = erreurPlageDimanche(o.plageDimanche);
+    if (erreur) out.push(erreur);
+  }
+  if (o.dateDebutTest !== undefined && o.dateDebutTest !== null && !dateLisible(o.dateDebutTest)) out.push("dateDebutTest : date « AAAA-MM-JJ » ou null attendue");
   return out;
 }
 
@@ -293,7 +350,10 @@ export function validerObjectifSemaine(brut: unknown): brut is ObjectifSemaine {
 /** Lit un objectif : `undefined` s'il est invalide (on refuse, on ne corrige pas en silence). */
 export function lireObjectifSemaine(brut: unknown): ObjectifSemaine | undefined {
   if (!validerObjectifSemaine(brut)) return undefined;
-  return objectifSemaine(brut.minParSemaine, brut.maxParSemaine, [...brut.joursAutorises].sort((a, b) => a - b), brut.ecartMinHeures, brut.storiesParJour);
+  return objectifSemaine(brut.minParSemaine, brut.maxParSemaine, [...brut.joursAutorises].sort((a, b) => a - b), brut.ecartMinHeures, brut.storiesParJour, {
+    plageDimanche: brut.plageDimanche,
+    dateDebutTest: brut.dateDebutTest,
+  });
 }
 
 /** Un objectif déduit d'une ancienne cadence par jour : quota × 7, écart en minutes converti en heures, tous les jours. */
