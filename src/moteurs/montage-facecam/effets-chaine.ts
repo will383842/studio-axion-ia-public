@@ -9,7 +9,9 @@
  *     AVANT l'effet ; le MP4 se pose comme une carte plein écran (coupe franche, son de la piste dessous) ;
  *   - effet raté (main introuvable ou rendu en panne) : retiré, « 1 élément non fait », drapeau « Réessayer » ;
  *   - bruitage de verre (banque `public/bruitages/verre-1.wav`) posé au mot, sous la voix, si la consigne le veut ;
- *   - une image de contrôle au milieu de chaque effet (opération `image-fixe` existante) pour la relecture Claude.
+ *   - une image de contrôle au milieu de chaque effet (opération `image-fixe` existante) pour la relecture Claude ;
+ *   - EFFETS-V4 fiche 30 : les effets qui ENVELOPPENT la vidéo (poses du rythme) deviennent des rendus par plages
+ *     (`enveloppes-rythme.ts`), préparés comme les effets spéciaux ; interrupteur éteint : rien de plus qu'avant.
  */
 import type { BaseComposition, OutilsMontage } from "@/briques/composition/montage";
 import type { Intervalle } from "@/briques/coupes";
@@ -18,11 +20,13 @@ import { GAIN_SOUS_VOIX_DB } from "@/briques/intensite/bruitages";
 import type { BruitagePlace } from "@/briques/intensite/types";
 import { miseEnPage, preparerCarte } from "@/briques/motion";
 import type { PisteVisage, PlanCamera } from "@/briques/realisation";
+import type { PoseEffet } from "@/briques/rythme-video/effets/contrat"; // EFFETS-V4 fiche 30
 import type { PassageFacecam } from "@/domaine/facecam";
 import type { CommandeFabrication } from "@/domaine/types";
 import { suivreRendu } from "@/fournisseurs/rendu/client";
 import type { DemandeRendu } from "@/fournisseurs/types";
 import { preparerEffetsFacecam, type RenduEffetFacecam } from "./effets-speciaux";
+import { demandesEnveloppes, ENVELOPPES_RYTHME_ACTIVES } from "./enveloppes-rythme"; // EFFETS-V4 fiche 30
 import { passageEffetSpecial } from "./monteur/effets";
 import { monteeVersPrise } from "./monteur/temps";
 import { demandeRenduCarte } from "./raccords";
@@ -150,6 +154,9 @@ export interface EntreeEffetsChaine {
   /** Image de contrôle du début (vignette décodée), pour la lumière de l'objet 3D. */
   vignette?: ImageRvb | null;
   dureeSec: number;
+  /** EFFETS-V4 fiche 30 : poses du rythme (`rythmeFacecam`), en temps du montage. Absentes : rien de neuf (la chaîne
+   *  ne les passe pas encore : voir RESTE.md). Lues seulement si `ENVELOPPES_RYTHME_ACTIVES` est allumé. */
+  poses?: PoseEffet[];
 }
 
 export interface EffetsPrepares {
@@ -186,8 +193,11 @@ export async function preparerEffetsChaine(e: EntreeEffetsChaine, outils: Pick<O
   const lumiere = lumiereDeLaVignette(e.vignette, e.piste, coupes, cadre);
   const realisme = realismeDeLaVignette(e.vignette, largeur);
   const r = preparerEffetsFacecam({ passages: e.passages, ...(e.piste ? { piste: e.piste } : {}), coupes, cadre, largeur, hauteur, raccordsSec: e.raccordsSec, pisteMonteeCle: e.pisteMonteeCle, prefixe: e.prefixe, ...(lumiere ? { lumiere } : {}), ...realisme });
+  // EFFETS-V4 fiche 30 : les effets qui enveloppent la vidéo (poses du rythme) rendent une composition par plage ;
+  // l'effet spécial du monteur gagne sur une plage qu'il occupe (`r.rendus`). Interrupteur éteint : aucune demande.
+  const enveloppes = demandesEnveloppes({ actif: ENVELOPPES_RYTHME_ACTIVES, poses: e.poses ?? [], dureeSec: e.dureeSec, sourceCle: e.pisteMonteeCle, prefixe: e.prefixe, occupe: r.rendus });
   // Un effet qui déborde de la vidéo (fin de prise) est ramené à sa durée ; vide : écarté.
-  const rendus = r.rendus.filter((x) => x.debutSec < e.dureeSec - 0.2);
+  const rendus = [...r.rendus, ...enveloppes].filter((x) => x.debutSec < e.dureeSec - 0.2);
   const effets: EffetChaine[] = [];
   const cartes: EffetsPrepares["cartes"] = [];
   for (const rendu of rendus) {
