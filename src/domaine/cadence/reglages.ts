@@ -72,9 +72,13 @@ export const OBJECTIF_SEMAINE_AUCUN: ObjectifSemaine = {
   storiesParJour: 0,
 };
 
+/** Marqueur d'un PROFIL PERSONNEL dans une cible (« …:li:profil »). Aucune cible Facebook ne le porte (décision C5 : pages pro seulement). */
+const PROFIL_PERSONNEL = "profil";
+
 /**
  * Clés de MODÈLE du registre, pour les comptes qu'on ne connaît pas encore : un compte réel (par exemple
  * `acc_123:li:profil` ou `acc_123:li:456`) est résolu vers l'un de ces modèles, puis son entrée exacte l'emporte.
+ * Facebook n'a qu'un modèle de PAGE PRO (`facebook:page`) : aucun modèle de profil personnel.
  */
 export const CIBLES_OBJECTIF_SEMAINE = {
   linkedinProfil: "linkedin:profil",
@@ -102,8 +106,10 @@ const copieObjectif = (o: ObjectifSemaine): ObjectifSemaine =>
 /**
  * Valeurs de départ. LinkedIn profil : 7 posts par semaine, donc TOUS les jours, dimanche inclus (le créneau du
  * dimanche vise le soir, 18 h-20 h, réglé par les heures de `reseaux.linkedin`). Facebook ne reçoit qu'un modèle
- * de PAGE : une cible sans `:fb:` n'est jamais traitée comme un profil personnel. Instagram porte ses stories
- * à part. Pinterest reprend les 4 épingles par jour de `REGLAGES_CADENCE_DEFAUT.reseaux.pinterest`.
+ * de PAGE : une cible sans `:fb:` n'est jamais traitée comme un profil personnel, et une cible qui nomme un profil
+ * personnel (`…:fb:profil`) ne reçoit rien du tout (décision C5 : Facebook = pages pro seulement, aucun profil
+ * personnel dans les objectifs ni dans les cibles). Instagram porte ses stories à part. Pinterest reprend les
+ * 4 épingles par jour de `REGLAGES_CADENCE_DEFAUT.reseaux.pinterest`.
  */
 export const OBJECTIFS_SEMAINE_DEFAUT: ObjectifsSemaine = {
   [CIBLES_OBJECTIF_SEMAINE.linkedinProfil]: objectifSemaine(7, 7, JOURS_TOUS, 4, 0),
@@ -330,7 +336,9 @@ export function lireObjectifsSemaine(brut: unknown, anciens: Record<IdReseau, Ca
 /**
  * Modèle d'objectif d'une cible du calendrier : `…:li:profil`, `…:li:<n°>`, `…:fb:<pageId>`, `…:pin:<tableau>` ;
  * ou le réseau déclaré pour un compte nu (Instagram, TikTok, YouTube). Facebook et LinkedIn sans précision de page
- * ou de profil ne reçoivent AUCUN modèle : on ne devine jamais un profil personnel.
+ * ou de profil ne reçoivent AUCUN modèle : on ne devine jamais un profil personnel. Facebook ne reçoit un modèle que
+ * pour une PAGE (`…:fb:<pageId>`) : une cible qui nomme un profil personnel (`…:fb:profil`) est neutre, comme une
+ * cible Facebook sans page (décision C5 : pages pro seulement).
  */
 export function modeleObjectifSemaine(cible: string, reseau?: IdReseau): ModeleObjectifSemaine | undefined {
   const c = cible.trim();
@@ -342,7 +350,7 @@ export function modeleObjectifSemaine(cible: string, reseau?: IdReseau): ModeleO
     const [, genre, reste] = morceaux;
     if (genre === "li" && reste === "profil") return CIBLES_OBJECTIF_SEMAINE.linkedinProfil;
     if (genre === "li" && /^\d{1,20}$/.test(reste)) return CIBLES_OBJECTIF_SEMAINE.linkedinPage;
-    if (genre === "fb" && reste) return CIBLES_OBJECTIF_SEMAINE.facebookPage;
+    if (genre === "fb" && reste && reste !== PROFIL_PERSONNEL) return CIBLES_OBJECTIF_SEMAINE.facebookPage;
     if (genre === "pin" && reste) return CIBLES_OBJECTIF_SEMAINE.pinterest;
   }
   if (reseau === "instagram") return CIBLES_OBJECTIF_SEMAINE.instagram;

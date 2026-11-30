@@ -43,6 +43,16 @@ describe("objectifs par semaine : valeurs de départ", () => {
     expect(modeleObjectifSemaine("un-compte-sans-page", "facebook")).toBeUndefined();
   });
 
+  it("C5 : aucune cible de cadence ne désigne un profil Facebook perso, la page pro reste", () => {
+    const cibles = Object.values(CIBLES_OBJECTIF_SEMAINE);
+    // Une seule cible Facebook, et c'est une page pro.
+    expect(cibles.filter((c) => c.startsWith("facebook"))).toEqual(["facebook:page"]);
+    expect(cibles.some((c) => c.endsWith(":profil") && c.startsWith("facebook"))).toBe(false);
+    expect(OBJECTIFS_SEMAINE_DEFAUT["facebook:profil"]).toBeUndefined();
+    // La page pro garde son objectif par défaut.
+    expect(OBJECTIFS_SEMAINE_DEFAUT[CIBLES_OBJECTIF_SEMAINE.facebookPage]).toBeDefined();
+  });
+
   it("Pinterest reprend la cadence actuelle : 4 épingles par jour, 210 minutes d'écart", () => {
     const o = OBJECTIFS_SEMAINE_DEFAUT[CIBLES_OBJECTIF_SEMAINE.pinterest];
     expect([o.minParSemaine, o.maxParSemaine]).toEqual([28, 28]);
@@ -174,6 +184,15 @@ describe("objectifs par semaine : lecture par cible", () => {
     const r = REGLAGES_CADENCE_DEFAUT;
     expect(objectifSemainePour(r, "acc_1", "facebook")).toEqual(OBJECTIF_SEMAINE_AUCUN);
     expect(objectifSemainePour(r, "acc_1", "linkedin")).toEqual(OBJECTIF_SEMAINE_AUCUN);
+  });
+
+  it("C5 : une cible Facebook qui nomme un profil perso n'est jamais traitée comme une page", () => {
+    const r = REGLAGES_CADENCE_DEFAUT;
+    expect(modeleObjectifSemaine("acc_1:fb:profil")).toBeUndefined();
+    expect(modeleObjectifSemaine("acc_1:fb:profil", "facebook")).toBeUndefined();
+    expect(objectifSemainePour(r, "acc_1:fb:profil", "facebook")).toEqual(OBJECTIF_SEMAINE_AUCUN);
+    // La page pro du même compte garde son objectif : la règle ne touche qu'au profil perso.
+    expect(objectifSemainePour(r, "acc_1:fb:456", "facebook")).toEqual(OBJECTIFS_SEMAINE_DEFAUT[CIBLES_OBJECTIF_SEMAINE.facebookPage]);
   });
 
   it("les stories restent à part du quota de posts", () => {
