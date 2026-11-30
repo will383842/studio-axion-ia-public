@@ -249,6 +249,8 @@ export interface ProprietesFicheEntree {
   entree: EntreeFiche;
   /** Jour de Paris « AAAA-MM-JJ » : la limite du verrou. */
   aujourdhui: string;
+  /** Instant courant (ms), fourni par l'appelant : le rendu reste pur. Absent : pas de contrôle « heure passée ». */
+  maintenant?: number;
   /** « volet » (à droite, par défaut) ou « feuille » (en bas, sur téléphone). L'hôte gère l'ouverture et le focus. */
   presentation?: "volet" | "feuille";
   /** Action du formulaire (action serveur, ou geste du composant client). Absente : lecture seule. */
@@ -320,6 +322,7 @@ function Navigation({ libelle, lien, geste, children }: { libelle: string; lien?
 export function FicheEntree({
   entree,
   aujourdhui,
+  maintenant,
   presentation = "volet",
   action,
   boutonPrincipal: boutonPrincipalDonne = "Enregistrer le texte",
@@ -484,7 +487,7 @@ export function FicheEntree({
 
       <div className={cn("rounded-champ border px-3 py-2 text-sm font-semibold", (etatConnu && TONS_ETAT[entree.etat]) || TONS_ETAT.brouillon)}>
         <PastilleStatutPlan etat={entree.etat} libelles={libellesEtat} className="mr-2" />
-        {phraseEtat(entree, { envoiAllume, maintenant: Date.now() })}
+        {phraseEtat(entree, { envoiAllume, maintenant })}
       </div>
       {verrou && verrou !== "publiee" && (
         <p className="flex items-start gap-1.5 text-sm text-texte-doux">
