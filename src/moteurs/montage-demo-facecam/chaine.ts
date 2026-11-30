@@ -31,6 +31,7 @@ import { decalageParLesMots, DUREE_CARTE_FIN_MS, FPS_DEMO, miseEnPageDemo, RATIO
 import { pistesEcran, planPourCalque, type PistesEcran } from "./pistes";
 import { ID_COMPOSITION_DEMO_FACECAM, type GroupeSousTitre, type ProprietesDemoFacecam } from "./proprietes";
 import { EnCoursChaineV4 } from "@/moteurs/montage-facecam-animee/chaine-v4";
+import { rythmeDemoFacecam, type PoseDemo } from "@/moteurs/montage-demo-facecam/rythme";
 
 export const ESSAIS_MAX_DEMO = 3;
 
@@ -90,6 +91,8 @@ export interface EtatDemo {
    * pour cela). Absent : option éteinte, ou retouche pas encore faite.
    */
   amelioration?: { priseCle: string } | null;
+  /** EFFETS-V4 fiche 31 : poses du rythme de la démo (`rythmeVideo.demo-facecam`) ; absent : rien n'est posé. */
+  posesEffets?: PoseDemo[];
   fini?: boolean;
   echec?: { message: string; reessayable: boolean };
 }
@@ -366,6 +369,12 @@ export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeF
       etat.sourcePlan = "repli";
       ajouterRemarque(etat, "PLAN_SIMPLE", "Motion design simple (légendes) : la composition par l'IA n'est pas branchée.");
     }
+  }
+
+  // EFFETS-V4 fiche 31 : poses d'effets lues sur `rythmeVideo.demo-facecam` (éteint : rien n'est posé, rien ne change).
+  if (etat.plan && !etat.posesEffets) {
+    const rythmeDemo = await rythmeDemoFacecam(commande, etat.mots ?? [], etat.dureeSec ?? 0, RATIO_MAITRE_DEMO);
+    if (rythmeDemo.poses.length) etat.posesEffets = rythmeDemo.poses;
   }
 
   // --- 5. Rendu : 4:5 d'abord, puis les exports réseaux ------------------------------------------------------------
