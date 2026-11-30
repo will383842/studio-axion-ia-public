@@ -163,7 +163,7 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
     dateDite,
     heure,
     campagne: entree.campagne?.trim() ? entree.campagne.trim() : null,
-    phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree, { envoiAllume: entree.envoiAllume === true }),
+    phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree, { envoiAllume: entree.envoiAllume === true, maintenant: Date.now() }),
     verrou,
     deplacable,
     phraseVerrou: verrou ? PHRASES_VERROU[verrou] : deplacable ? null : entree.chezDiffuseur ? PHRASE_DEPLACER_CHEZ_DIFFUSEUR : PHRASE_DEPUIS_LA_VIDEO,
