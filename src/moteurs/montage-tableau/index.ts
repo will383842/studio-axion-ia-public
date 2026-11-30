@@ -415,6 +415,9 @@ async function tourDeChaine(commande: CommandeFabrication, outils: OutilsTableau
     ...((n) => (reste.intensiteSousTitres === undefined && n ? { intensiteSousTitres: n } : {}))(intensiteSousTitresTableau(commande.dosageMotion?.cran, commande.sousTitres?.intensite)),
     // 17/11 (FIX-SOUS-TITRES-TABLEAU) : le repli « equilibre » de reglageIntensite n'est pas un choix de la vidéo : le tableau prend son défaut (un seul style).
     ...(reste.intensiteSousTitres === undefined && intensiteEstLeRepli(commande) ? { intensiteSousTitres: INTENSITE_SOUS_TITRES_TABLEAU } : {}),
+    // EFFETS-V4 (fiche 35) : le rythme du tableau animé — le cran du dosage de la vidéo ; l'interrupteur
+    // `rythmeVideo.tableau-anime` est lu par le service, ÉTEINT par défaut : rien ne change tant qu'il n'est pas allumé.
+    ...(reste.rythme === undefined && commande.dosageMotion?.cran ? { rythme: { cran: commande.dosageMotion.cran } } : {}),
     // Case « déjà vu » cochée à la création : la relecture de la fabrication la lit (sans elle, la relecture bloque).
     ...(!reste.dejaVu && entrees.dejaVu ? { dejaVu: entrees.dejaVu } : {}),
     // S2-16-c : la base de prononciation (liste de la commande) SEULEMENT si le drapeau a été figé au lancement ; sinon rien ne change.

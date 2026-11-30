@@ -110,6 +110,7 @@ import { RECETTE_VOIX_TABLEAU, reglagesRecette } from "./recette-voix";
 import { appelEnFinDeFiche, estPageEcrite, estStyleBlocs2, estStyleReference2, estStyleReference3 } from "./fiche";
 import { problemesAnimation3 } from "./controles-v3";
 import { pagesDuStyle } from "./densite";
+import { poserRythmeSurFiche, rythmeTableau, type DepsRythmeTableau } from "./rythme-effets";
 
 export { pagesDuStyle } from "./densite";
 import { controlerAnimationTableau } from "./controles-tableau";
@@ -387,6 +388,12 @@ export interface OutilsFabrication {
   attendre?: () => Promise<void>;
   /** Horloge des durées d'étape (ms). */
   horloge?: () => number;
+  /**
+   * EFFETS-V4 (fiche 35) : le rythme du tableau animé — le cran du dosage de la vidéo, et la lecture du réglage
+   * `rythmeVideo.tableau-anime` quand l'appelant la fournit (les tests l'injectent). Absent : le rythme lit le réglage
+   * par le service, comme les autres générateurs ; l'interrupteur est ÉTEINT par défaut, donc rien ne change.
+   */
+  rythme?: { cran?: string; lire?: DepsRythmeTableau["lire"] };
 }
 
 export { appelDeLaFin, finDeLaSortie, type FinRetenue } from "./relecture";
@@ -858,7 +865,7 @@ export async function fabriquerTableau(o: OutilsFabrication): Promise<CompteRend
 
   // 1. Fiche.
   const brute = await o.lireFiche();
-  const fiche = await etape("fiche", empreinte("fiche", brute, o.contexte), async () => {
+  const ficheValidee = await etape("fiche", empreinte("fiche", brute, o.contexte), async () => {
     // « reference/3 » : une page qui ne tient pas dans le style du tableau passe d'elle-même à une page de plus (la
     // fiche gardée a pu être mise en forme avant ce contrôle, vidéo v-6616b3800357), avant toute relecture.
     const r = validerFicheTableau(pagesDuStyle(brute), o.contexte);
@@ -866,6 +873,10 @@ export async function fabriquerTableau(o: OutilsFabrication): Promise<CompteRend
     // Trois styles du tableau (16/10/2026) : le style de la série, si la fiche n'en a pas.
     return avecStyleTableau(r.fiche);
   });
+  // EFFETS-V4 (fiche 35) : le rythme du tableau animé — une ligne par pose, jamais pendant qu'un dessin se trace,
+  // jamais une coupe. Éteint (le défaut, `rythmeVideo.tableau-anime`) : la fiche est rendue TELLE QUELLE (même objet).
+  const rythme = await rythmeTableau({ fiche: ficheValidee, cran: o.rythme?.cran }, o.rythme?.lire ? { lire: o.rythme.lire } : undefined);
+  const fiche = poserRythmeSurFiche(ficheValidee, rythme.poses, o.contexte);
   const commit = o.versionCode?.trim() || "inconnu";
   await tracer({ type: "code", cle: `code:${VERSION_FABRICATION}@${commit}`, donnees: { chaine: VERSION_FABRICATION, commit, stylo: fiche.stylo, style: fiche.habillage } });
   if (o.traceScriptId) await tracer({ type: "script", cle: `script-genere:${o.traceScriptId}`, donnees: { origine: "generateur", traceScriptId: o.traceScriptId, lien: `/tableau/traces/${encodeURIComponent(o.traceScriptId)}` } });
