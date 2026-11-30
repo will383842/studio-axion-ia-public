@@ -32,7 +32,8 @@ import { analyserImport, importerPublications } from "@/app/(studio)/calendrier/
 import PageImporter from "@/app/(studio)/calendrier/importer/page";
 import { FeuilleImportPlan, importerInactif } from "@/components/plan-editorial/FeuilleImportPlan";
 import { etatDepuisStatut, libelleEtat } from "@/components/calendrier/PastilleStatutPlan";
-import { lireStockageFiche } from "@/services/calendrier-fiche";
+import { ecrireStockageFiche, lireStockageFiche } from "@/services/calendrier-fiche";
+import { premierCommentaireImporte } from "@/services/premier-commentaire";
 
 let d: ReturnType<typeof reinitialiserDepots>;
 beforeEach(() => { d = reinitialiserDepots(); vi.useFakeTimers({ now: new Date("2026-11-20T10:00:00Z") }); });
@@ -255,6 +256,55 @@ describe("importer : tout ou rien, contrôle lus = créés", () => {
   it("heure d'hiver et d'été de Paris, jamais UTC (09:00 le 1er juillet = 07:00Z)", async () => {
     await importerPublications({ texte: "2027-07-01;09:00;instagram;été", compteCible: COMPTE, cle: "ke", confirmer: true });
     expect((await d.creneauxEditoriaux.lister())[0].heuresParReseau.instagram).toBe("2027-07-01T07:00:00.000Z");
+  });
+});
+
+describe("premier commentaire proposé à l'import (E4)", () => {
+  const cleDe = (id: string, reseau: "linkedin" | "tiktok") => ({ cle: `creneau:${id}|${reseau}`, origine: "creneau" as const, id, reseau });
+  /** Le seul créneau du dépôt, et sa clé de fiche pour ce réseau. */
+  const seule = async (reseau: "linkedin" | "tiktok") => {
+    const [c] = await d.creneauxEditoriaux.lister();
+    return { c, cle: cleDe(c.id, reseau) };
+  };
+  it("un premier commentaire est proposé avec le texte importé (LinkedIn)", async () => {
+    expect(await importerPublications({ texte: "2026-12-03;09:00;linkedin;Publication fictive", compteCible: COMPTE, cle: "kpc" })).toMatchObject({ ok: true, crees: 1 });
+    const { cle } = await seule("linkedin");
+    const range = await lireStockageFiche(cle);
+    expect(range.texte).toBe("Publication fictive");
+    expect(range.premierCommentaire).toBe(premierCommentaireImporte("linkedin"));
+    expect(range.premierCommentaire).toBeTruthy();
+  });
+  it("TikTok : le texte est rangé, aucun premier commentaire (il n'y part pas)", async () => {
+    await importerPublications({ texte: "2026-12-03;09:00;tiktok;Publication fictive", compteCible: COMPTE, cle: "kpt" });
+    const { cle } = await seule("tiktok");
+    const range = await lireStockageFiche(cle);
+    expect(range.texte).toBe("Publication fictive");
+    expect(range.premierCommentaire).toBeUndefined();
+  });
+  it("rejeu : un premier commentaire déjà modifié n'est pas écrasé", async () => {
+    const texte = "2026-12-03;09:00;linkedin;Publication fictive";
+    await importerPublications({ texte, compteCible: COMPTE, cle: "kpm" });
+    const { cle } = await seule("linkedin");
+    await ecrireStockageFiche(cle, { premierCommentaire: "Commentaire relu et corrigé à la main." });
+    expect(await importerPublications({ texte, compteCible: COMPTE, cle: "kpm" })).toMatchObject({ ok: true, lus: 1, crees: 1 });
+    const range = await lireStockageFiche(cle);
+    expect(range.premierCommentaire).toBe("Commentaire relu et corrigé à la main.");
+    expect(range.texte).toBe("Publication fictive");
+  });
+  it("rejeu : un premier commentaire absent ou vidé est (re)proposé", async () => {
+    const texte = "2026-12-03;09:00;linkedin;Publication fictive";
+    await importerPublications({ texte, compteCible: COMPTE, cle: "kpv2" });
+    const { cle } = await seule("linkedin");
+    await ecrireStockageFiche(cle, { premierCommentaire: "   " });
+    await importerPublications({ texte, compteCible: COMPTE, cle: "kpv2" });
+    expect((await lireStockageFiche(cle)).premierCommentaire).toBe(premierCommentaireImporte("linkedin"));
+  });
+  it("texte vide : ni texte ni premier commentaire rangés", async () => {
+    expect(await importerPublications({ texte: "2026-12-03;09:00;linkedin;", compteCible: COMPTE, cle: "kpvide", confirmer: true })).toMatchObject({ ok: true, lus: 1, crees: 1 });
+    const { cle } = await seule("linkedin");
+    const range = await lireStockageFiche(cle);
+    expect(range.texte).toBeUndefined();
+    expect(range.premierCommentaire).toBeUndefined();
   });
 });
 

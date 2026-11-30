@@ -6,6 +6,8 @@
  * - Chaque publication naît « propose » puis passe aussitôt « à valider » : rien ne part avant la validation du fondateur, et ces actions n'appellent jamais le diffuseur.
  * - Seule une erreur de format bloque (et alors rien n'est écrit). Le passé, une proximité, un quota atteint ou un week-end
  *   avertissent et se confirment d'un clic : un ajout fait à la main n'est jamais mis de côté.
+ * - E4 : chaque publication reçoit aussi un premier commentaire PROPOSÉ, à relire ; il ne part jamais tout seul et un
+ *   rejeu de l'import n'écrase pas celui que l'utilisateur a déjà modifié.
  * - Contrôle « lus = créés » rendu à l'écran. Idempotent : la clé du formulaire donne les identifiants.
  */
 import { revalidatePath } from "next/cache";
@@ -15,8 +17,9 @@ import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
 import type { IdReseau } from "@/domaine/types";
 import { ajouterJoursParis, resoudreHeureParis } from "@/lib/horloge-paris";
 import { exigerSession } from "@/services/auth";
-import { ecrireStockageFiche } from "@/services/calendrier-fiche";
+import { ecrireStockageFiche, lireStockageFiche } from "@/services/calendrier-fiche";
 import { creerVerrou, depots, maintenant } from "@/services/_commun";
+import { premierCommentaireImporte } from "@/services/premier-commentaire";
 import { changerStatut, creerCreneau, type CreneauPlan, type DepotsPlan } from "@/services/plan-editorial";
 
 export interface SaisieImport {
@@ -283,7 +286,14 @@ export async function importerPublications(demande: DemandeImport): Promise<Resu
         // Le fondateur l'a apportée : elle arrive « À valider » (jamais « idée de l'IA »). Un rejeu ne touche pas une ligne déjà avancée.
         if (c.statut === "propose") c = await changerStatut(depotsPlan(), c.id, "a_valider", "studio", maintenant());
         const cleFiche = lireCleFiche(`creneau:${c.id}|${v.l.reseau}`);
-        if (cleFiche && v.l.texte) await ecrireStockageFiche(cleFiche, { texte: v.l.texte });
+        // E4 : le texte importé est rangé tel quel, avec un premier commentaire proposé quand le réseau en a un.
+        // Rien n'est écrit sans texte (le commentaire ne part jamais seul), et un rejeu garde le commentaire déjà
+        // rangé — donc celui que l'utilisateur a relu ou modifié. Absent ou vide, il est (re)proposé.
+        if (cleFiche && v.l.texte) {
+          const range = await lireStockageFiche(cleFiche);
+          const commentaire = range.premierCommentaire ?? premierCommentaireImporte(v.l.reseau) ?? "";
+          await ecrireStockageFiche(cleFiche, { texte: v.l.texte, ...(commentaire ? { premierCommentaire: commentaire } : {}) });
+        }
         crees++;
       }
       if (crees !== lus) return { ok: false, message: `Contrôle non tenu : ${lus} lignes lues, ${crees} créées. Relancez l'import avec le même formulaire.` };
