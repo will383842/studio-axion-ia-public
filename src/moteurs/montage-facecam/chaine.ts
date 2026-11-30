@@ -40,6 +40,7 @@ import { multicameraPourComposition, type PisteMulticamera } from "@/briques/mul
 import { corrigerMots, intensiteLutCommande, emphaseDuScript, habillageFacecam, type CartePosee, type HabillageFacecam } from "./habillage";
 import { ajustementsAuMontage, priseVersMonteeGardes, type AjustementCarteAutoMonte, type CarteAutoVue } from "./cartes-video";
 import { retireesAvecDosage } from "./dosage";
+import { rythmeFacecam } from "./rythme";
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
 // Lot I : effets spéciaux du lot F3 branchés dans l'habillage.
@@ -679,9 +680,14 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     if (rate("visages") || pisteIllisible) sauter("Le cadrage du visage", "Le visage n'a pas été suivi : cadre centré.");
     const sourceDim = piste?.largeurSource && piste.hauteurSource ? { largeur: piste.largeurSource, hauteur: piste.hauteurSource } : dimensionsSource(etat);
     const m = termine("transcrire") ? await motsDeLaTranscription() : [];
-    const r = realiser({ gardes: etat.coupes.gardes, mots: m, piste, source: sourceDim, rythme: "equilibre" });
+    // EFFETS-V4 fiche 29 : rythme, zooms d'impact et poses lus sur `rythmeVideo.facecam` (éteint : rien ne change).
+    const rythme = await rythmeFacecam(c, motsDuMontage(m, etat.coupes.gardes), etat.coupes.dureeSortieSec, "9:16");
+    const r = realiser({ gardes: etat.coupes.gardes, mots: m, piste, source: sourceDim, rythme: rythme.rythmeRealisation });
+    const zoomsMonteur = zoomsDesPassages(entrees.passages);
+    // EFFETS-V4 fiche 29 : les zooms d'impact viennent APRÈS ceux du monteur, qui gagne en cas de chevauchement.
+    const zoomsImpacts = rythme.zoomsImpact.filter((z) => !zoomsMonteur.some((x) => z.debutSec < x.finSec && x.debutSec < z.finSec));
     // V6 « interdit de mentir » : les zooms demandés au monteur deviennent des plans serrés (rendus au cadrage).
-    etat.plans = appliquerZooms(r.plans, zoomsDesPassages(entrees.passages), sourceDim);
+    etat.plans = appliquerZooms(r.plans, [...zoomsMonteur, ...zoomsImpacts], sourceDim);
     // Lot F1 : plans des autres formats demandés (aucun : rien n'est écrit).
     preparerDeclinaisons(etat, c, { piste, source: sourceDim });
   }
