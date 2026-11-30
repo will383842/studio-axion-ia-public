@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CIBLES_OBJECTIF_SEMAINE,
+  DUREE_TEST_LINKEDIN_SEMAINES,
   JOURS_SEMAINE,
   OBJECTIF_SEMAINE_AUCUN,
   OBJECTIFS_SEMAINE_DEFAUT,
@@ -25,9 +26,11 @@ describe("objectifs par semaine : valeurs de départ", () => {
     expect(o.storiesParJour).toBe(0);
   });
 
-  it("LinkedIn page pro : 3 à 5", () => {
+  it("LinkedIn page pro : 7 posts sur 7, dimanche inclus (décision E1, comme le profil)", () => {
     const o = OBJECTIFS_SEMAINE_DEFAUT[CIBLES_OBJECTIF_SEMAINE.linkedinPage];
-    expect([o.minParSemaine, o.maxParSemaine]).toEqual([3, 5]);
+    expect([o.minParSemaine, o.maxParSemaine]).toEqual([7, 7]);
+    expect(o.joursAutorises).toEqual(TOUS_LES_JOURS);
+    expect(o.joursAutorises).toContain(0); // 0 = dimanche
   });
 
   it("Instagram : 4 à 5, avec une story par jour à part", () => {
@@ -62,6 +65,30 @@ describe("objectifs par semaine : valeurs de départ", () => {
 
   it("les valeurs par défaut sont toutes valides", () => {
     for (const o of Object.values(OBJECTIFS_SEMAINE_DEFAUT)) expect(validerObjectifSemaine(o)).toBe(true);
+  });
+
+  it("LinkedIn porte la plage du dimanche soir 18 h-20 h (décision E1)", () => {
+    const profil = OBJECTIFS_SEMAINE_DEFAUT[CIBLES_OBJECTIF_SEMAINE.linkedinProfil];
+    const page = OBJECTIFS_SEMAINE_DEFAUT[CIBLES_OBJECTIF_SEMAINE.linkedinPage];
+    expect(profil.plageDimanche).toEqual({ debut: "18:00", fin: "20:00" });
+    expect(page.plageDimanche).toEqual({ debut: "18:00", fin: "20:00" });
+  });
+
+  it("le test LinkedIn dure 4 semaines (constante exportée, aucune décision automatique)", () => {
+    expect(DUREE_TEST_LINKEDIN_SEMAINES).toBe(4);
+  });
+
+  it("la date de début du test LinkedIn est déclarée mais pas décidée : null tant qu'il n'a pas commencé", () => {
+    expect(OBJECTIFS_SEMAINE_DEFAUT[CIBLES_OBJECTIF_SEMAINE.linkedinProfil].dateDebutTest).toBeNull();
+    expect(OBJECTIFS_SEMAINE_DEFAUT[CIBLES_OBJECTIF_SEMAINE.linkedinPage].dateDebutTest).toBeNull();
+  });
+
+  it("aucun autre réseau ne reçoit de plage du dimanche ni de date de test : valeur de départ inchangée", () => {
+    for (const [cle, o] of Object.entries(OBJECTIFS_SEMAINE_DEFAUT)) {
+      if (cle.startsWith("linkedin")) continue;
+      expect(o.plageDimanche).toBeUndefined();
+      expect(o.dateDebutTest).toBeUndefined();
+    }
   });
 });
 
@@ -116,6 +143,25 @@ describe("objectifs par semaine : validation", () => {
   it("l'objectif neutre est valide (aucun jour, aucun post)", () => {
     expect(validerObjectifSemaine(OBJECTIF_SEMAINE_AUCUN)).toBe(true);
   });
+
+  it("accepte une plage du dimanche lisible et une date de début de test, ou leur absence", () => {
+    expect(erreursObjectifSemaine({ ...valide, plageDimanche: { debut: "18:00", fin: "20:00" }, dateDebutTest: "2026-12-06" })).toEqual([]);
+    expect(validerObjectifSemaine({ ...valide, plageDimanche: { debut: "18:00", fin: "20:00" }, dateDebutTest: null })).toBe(true);
+    expect(validerObjectifSemaine(valide)).toBe(true);
+  });
+
+  it("refuse une plage du dimanche illisible ou à l'envers, au lieu de la corriger", () => {
+    for (const mauvaise of [{ debut: "20:00", fin: "18:00" }, { debut: "8h", fin: "20:00" }, { debut: "18:00" }, { debut: "18:00", fin: "20:00:00" }, "18:00-20:00", []]) {
+      expect(validerObjectifSemaine({ ...valide, plageDimanche: mauvaise })).toBe(false);
+      expect(lireObjectifSemaine({ ...valide, plageDimanche: mauvaise })).toBeUndefined();
+    }
+  });
+
+  it("refuse une date de début de test qui n'est pas « AAAA-MM-JJ »", () => {
+    expect(validerObjectifSemaine({ ...valide, dateDebutTest: "06/12/2026" })).toBe(false);
+    expect(validerObjectifSemaine({ ...valide, dateDebutTest: "2026-12" })).toBe(false);
+    expect(validerObjectifSemaine({ ...valide, dateDebutTest: undefined })).toBe(true);
+  });
 });
 
 describe("objectifs par semaine : migration douce et repli", () => {
@@ -148,6 +194,20 @@ describe("objectifs par semaine : migration douce et repli", () => {
     });
     expect(r.objectifsSemaine["acc_1:li:profil"]).toEqual(personnalise);
     expect(r.objectifsSemaine["acc_2:fb:999"]).toBeUndefined();
+  });
+
+  it("la plage du dimanche et la date de début de test d'un compte enregistré sont relues telles quelles", () => {
+    const avecTest = { minParSemaine: 7, maxParSemaine: 7, joursAutorises: TOUS_LES_JOURS, ecartMinHeures: 4, storiesParJour: 0, plageDimanche: { debut: "18:00", fin: "20:00" }, dateDebutTest: "2026-12-06" };
+    const r = normaliserReglagesCadence({ objectifsSemaine: { "acc_1:li:profil": avecTest } });
+    expect(r.objectifsSemaine["acc_1:li:profil"]).toEqual(avecTest);
+  });
+
+  it("une plage du dimanche illisible fait rejeter TOUT l'objectif enregistré, qui retombe sur la valeur de départ", () => {
+    const r = normaliserReglagesCadence({
+      objectifsSemaine: { "acc_1:li:profil": { minParSemaine: 1, maxParSemaine: 1, joursAutorises: [1], ecartMinHeures: 1, storiesParJour: 0, plageDimanche: { debut: "20:00", fin: "18:00" } } },
+    });
+    expect(r.objectifsSemaine["acc_1:li:profil"]).toBeUndefined();
+    expect(objectifSemainePour(r, "acc_1:li:profil")).toEqual(OBJECTIFS_SEMAINE_DEFAUT[CIBLES_OBJECTIF_SEMAINE.linkedinProfil]);
   });
 
   it("n'entasse pas les clés vides ou trop longues", () => {
