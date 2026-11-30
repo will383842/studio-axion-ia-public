@@ -50,6 +50,7 @@ import { iconeDe } from "@/domaine/image-video/icones";
 import type { ReseauIV } from "@/domaine/image-video/plafonds";
 import type { MotHorodate } from "@/domaine/types";
 import { poserBruitagesIV, type BruitageValideIV, type EvenementIV, type GenreEvenement } from "./bruitages";
+import { plansImageVideo } from "./rythme";
 import { calerFiche, cleMot, type CalageIV, type MotCale } from "./calage";
 import { ecranV4Tient } from "./ecrans-v4";
 import { cleChiffre, clesDeLaCarte, clesDuTexte, controlerMiseEnSceneIV, instantsVisibles, type RapportMiseEnSceneIV } from "./controles-scene";
@@ -99,6 +100,8 @@ export interface EntreeMiseEnSceneIV {
   variete?: RecetteVarieteIV;
   /** Format d'image (défaut 9:16). */
   format?: FormatIV;
+  /** EFFETS-V4 fiche 36 : rythme de l'image → vidéo (`rythmeVideo.image-video`) ; absent ou faux : sortie identique. */
+  rythmeImageVideo?: { actif?: boolean; niveau?: unknown };
   /** Graine de la vidéo (son identifiant) : variante de départ des bruitages (lot TIR) ; absente : départ à 0. */
   graine?: string;
   /** GV-ST-03c : style de sous-titres choisi (celui de la demande) ; absent : charte duo, mesure d'avant. */
@@ -620,6 +623,8 @@ export function mettreEnSceneIV(entree: EntreeMiseEnSceneIV): ResultatMiseEnScen
   const chiffresDitsDesEcrans = () => ctxs.flatMap((c) => c.chiffres.filter((x) => toutesCles.has(x.cle)).map((x) => ({ cle: x.cle, brut: x.brut, t: arrondi(heureDite(c, x.rang)), ecran: c.e.id })));
   for (let tour = 0; tour <= 40; tour++) {
     plans = construirePlans(places, carte, dureeSec, debutFin, finPlans);
+    // EFFETS-V4 fiche 36 : allumé, les changements d'image suivent la courbe d'accroche ; éteint, les plans sont identiques.
+    plans = plansImageVideo({ actif: entree.rythmeImageVideo?.actif === true, plans, dureeSec, niveau: entree.rythmeImageVideo?.niveau });
     const caches = new Set<string>();
     blocs = construireBlocs(places, plans, carte, dureeSec, debutFin, finPlans, finEls, caches, format);
     if (entree.variete) {
