@@ -99,7 +99,11 @@ describe("EFFETS-V4 · capacités du catalogue", () => {
     expect(LIGNES_EFFETS_V4).toHaveLength(21);
   });
 
-  it("(f) aucun profil modifié : aucun des 21 ids n'est écrit dans un profil, et la porte les refuse partout", () => {
+  // `porteCapacite` lit la règle du profil figé, PAS l'état du catalogue : un profil permissif qui listerait un de
+  // ces ids `prevu` verrait la porte le déclarer permis. L'invariant « prevu ⇒ refusé » vient donc de l'absence de
+  // ces ids dans TOUS les profils du code (vérifiée ci-dessous), pas de la porte elle-même — on ne peut pas exiger
+  // d'elle ce qu'elle ne lit pas sans modifier `moteur.ts`, hors fiche.
+  it("(f) aucun profil modifié : aucun des 21 ids n'est listé dans les profils du code, donc la porte refuse", () => {
     for (const p of PROFILS) {
       for (const id of IDS_ATTENDUS) {
         expect(Object.hasOwn(p.capacites, id), `${p.id} ${id}`).toBe(false);
@@ -121,14 +125,26 @@ describe("EFFETS-V4 · capacités du catalogue", () => {
   // en 1080×1920 (9:16) ET 1920×1080 (16:9), durée courte (≤ 2 s) et longue » se vérifie à l'implémentation de
   // chaque effet (fiches d'effet), pas à l'inscription des capacités — cette fiche-ci n'exige que présence, état
   // `prevu` et unicité des ids.
+  //
+  // Les bornes sont INCLUSES (2000 ms admissible) : les comparateurs passent par deux fonctions exercées aussi sur
+  // des valeurs synthétiques à exactement 2000 ms puis 2001/1999 ms, sinon un `<=` muté en `<` (ou `>=` en `>`)
+  // resterait invisible — aucun effet du catalogue n'a `min` ou `max` à 2000.
   it("(g) métadonnées du catalogue du rythme : les 21 effets déclarent 9:16 et 16:9, et une plage encadrant 2 s", () => {
     const effets = CATALOGUE_EFFETS_RYTHME.filter((e) => e.etat !== "pret");
     expect(effets.map((e) => `rythme.${e.id}`)).toEqual(IDS_ATTENDUS); // exactement les 21 qui reçoivent une capacité
+
+    const admetPoseCourte = (e: { dureeMs: { min: number; max: number } }) => e.dureeMs.min <= 2000;
+    const admetPoseLongue = (e: { dureeMs: { min: number; max: number } }) => e.dureeMs.max >= 2000;
+    expect(admetPoseCourte({ dureeMs: { min: 2000, max: 2000 } })).toBe(true); // 2000 ms : borne incluse
+    expect(admetPoseCourte({ dureeMs: { min: 2001, max: 2000 } })).toBe(false);
+    expect(admetPoseLongue({ dureeMs: { min: 2000, max: 2000 } })).toBe(true); // 2000 ms : borne incluse
+    expect(admetPoseLongue({ dureeMs: { min: 2000, max: 1999 } })).toBe(false);
+
     for (const effet of effets) {
       expect(effet.ratios, effet.id).toContain("9:16");
       expect(effet.ratios, effet.id).toContain("16:9");
-      expect(effet.dureeMs.min, effet.id).toBeLessThanOrEqual(2000); // une pose courte (≤ 2 s) est admissible
-      expect(effet.dureeMs.max, effet.id).toBeGreaterThanOrEqual(2000); // une pose longue aussi
+      expect(admetPoseCourte(effet), effet.id).toBe(true); // une pose courte (≤ 2 s) est admissible
+      expect(admetPoseLongue(effet), effet.id).toBe(true); // une pose longue aussi
     }
   });
 
@@ -136,7 +152,13 @@ describe("EFFETS-V4 · capacités du catalogue", () => {
     const source = readFileSync(FICHIER, "utf8");
     const code = source.split("\n").filter((l) => !/^\s*(\*|\/\*|\/\/)/.test(l)).join("\n");
     expect(code).not.toMatch(/["'`]rythme\./); // aucun identifiant de capacité écrit en dur
-    for (const mot of ["@/services/", "studio-rendu", "Math.random", "Date", "fetch", "node:", "process."]) {
+    for (const mot of [
+      "@/services/", "studio-rendu", "node:", "process.",
+      // Horloge, réseau, hasard et ordonnancement : la recherche littérale est complétée par les formes calculées
+      // (`globalThis`, `performance`, minuteries) qu'un mutant pourrait préférer aux globaux directs.
+      "Math.random", "Date", "fetch", "performance", "setTimeout", "setInterval", "queueMicrotask",
+      "requestAnimationFrame", "crypto", "globalThis",
+    ]) {
       expect(source.includes(mot), mot).toBe(false);
     }
     const imports = source.split("\n").filter((l) => /^\s*import\b/.test(l)).map((l) => l.match(/from\s+"([^"]+)"/)?.[1]);
