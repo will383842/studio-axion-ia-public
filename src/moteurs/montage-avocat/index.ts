@@ -66,6 +66,7 @@ import { multicameraPourComposition, type PisteMulticamera } from "@/briques/mul
 import { multicameraDemandeeAvocat, servicesAvocat, type PasseMulticameraAvocat } from "./branchements";
 import { appliquerZoomsAvocat, deciderMonteurAvocat, optionMonteurAvocat, type DecisionsMonteurAvocat } from "./monteur";
 import { optionMotionAvocat, poserMotionAvocat, resumeMotionAvocat } from "./motion";
+import { niveauIntensiteAvocat } from "./rythme";
 import { cartesPourFormat, ratiosMotion } from "@/briques/motion";
 
 export { empreinteAudioMaitre } from "./empreinte";
@@ -756,12 +757,15 @@ export function creerMoteurMontageAvocat(deps: DependancesMoteurAvocat = {}): Mo
     return x && typeof x === "object" ? (x as Record<string, ChoixBruitagePlan | null>) : undefined;
   }
 
-  function orchestrer(c: CommandeFabrication, plans: PlanProduit[], segments: SegmentSousTitres[], mots: MotReporte[], dureeSec: number): SortieOrchestrationMontage | null {
+  async function orchestrer(c: CommandeFabrication, plans: PlanProduit[], segments: SegmentSousTitres[], mots: MotReporte[], dureeSec: number): Promise<SortieOrchestrationMontage | null> {
     if (!c.intensite || !plans.length) return null;
     const segs = segmentsDe(c);
     const relancesSec = segs.filter((s, i) => i > 0 && s.bloc !== segs[i - 1].bloc).flatMap((s) => mots.find((m) => m.segmentId === s.id)?.debutSec ?? []);
+    // EFFETS-V4 (fiche 33) : allumé (`rythmeVideo.avocat`), le niveau vient du dosage borné à sobre|standard ;
+    // éteint (le défaut), `orchestrerMontage` reçoit `c.intensite.niveau` comme aujourd'hui.
+    const niveau = (await niveauIntensiteAvocat(c)) ?? c.intensite.niveau;
     return orchestrerMontage({
-      niveau: c.intensite.niveau,
+      niveau,
       dureeSec,
       // « Retirer / ajouter le son » choisi à l'Aperçu (par phrase) ou après fabrication (par plan).
       plans: avecChoixBruitages(plans, c.plans, choixApres(c)),
@@ -849,7 +853,7 @@ export function creerMoteurMontageAvocat(deps: DependancesMoteurAvocat = {}): Mo
     // Correcteur réel 2 : décor relié à un look HeyGen : les pistes PORTENT le décor (chemin `lookReel`, `pistesDepuisLook`).
     const double = travail.parametres?.double as EtatDoubleMoteur | undefined;
     const prises = audio?.pisteVideo ? { pistesDouble: { [recetteDe(c).angles.principal]: audio.pisteVideo }, pistesDepuisLook: true } : double ? compositionDuDouble(double) : {};
-    const o = orchestrer(c, plans, segments, mots, dureeSec);
+    const o = await orchestrer(c, plans, segments, mots, dureeSec);
     const h = supplementsMissionH(c, travail.parametres);
     if (!o) return { plans, segments, dureeSec, mots: audio?.mots, audioCle: audio?.fichierCle, ...prises, ...h };
     return { plans: o.plans, segments: o.segments, dureeSec, mots: audio?.mots, audioCle: audio?.fichierCle, bruitages: o.bruitages, rapportIntensite: o.rapport, ...prises, ...h };
@@ -1565,7 +1569,7 @@ export function creerMoteurMontageAvocat(deps: DependancesMoteurAvocat = {}): Mo
       const dureeSec = decoupes.at(-1)?.finSec ?? Math.round(mots.at(-1)?.finSec ?? c.dureeCibleSec);
       const sousTitres = await sousTitresDe(c, mots, dureeSec);
       // Lot « intensité » : la maquette montre le montage tel que la courbe l'a arbitré.
-      const o = orchestrer(c, decoupes, sousTitres ?? [], mots, dureeSec);
+      const o = await orchestrer(c, decoupes, sousTitres ?? [], mots, dureeSec);
       const plans = o?.plans ?? decoupes;
       return {
         dureeSec: +dureeSec.toFixed(2),
