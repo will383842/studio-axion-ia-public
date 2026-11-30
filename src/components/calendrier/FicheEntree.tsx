@@ -6,6 +6,7 @@ import { modePremierCommentaire } from "@/domaine/ecriture-post/commentaire";
 import { cn } from "@/lib/cn";
 import { estReseauDeclinaison } from "@/reseaux/codes";
 import { controlerProgrammation } from "@/services/controle-programmation";
+import { instantParis } from "@/lib/horloge-paris";
 import { libelleJour } from "./BarreVue";
 import { MonogrammeReseau, TYPES_CONTENU, heureLisible, jourLisible, nomReseau, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { RetirerProgrammation } from "./RetirerProgrammation";
@@ -132,9 +133,17 @@ export const PHRASES_VERROU: Readonly<Record<RaisonVerrou, string>> = {
  * Ce que l'état veut dire, en une phrase. « Partira seule » ne s'écrit que si l'envoi est allumé (`envoiAllume`,
  * faux par défaut) : sinon la fiche dit « envoi éteint ».
  */
-export function phraseEtat(entree: Pick<EntreeFiche, "etat" | "jour" | "heure" | "envoiAbsent">, options: { envoiAllume?: boolean } = {}): string {
+/** Une entrée « programmée » dont l'heure (Paris) est passée depuis plus de 5 minutes n'est pas partie : on ne dit jamais « partira seule ». */
+export function heurePasseeNonPartie(entree: Pick<EntreeFiche, "jour" | "heure">, maintenant?: number): boolean {
+  if (typeof maintenant !== "number" || !entree.jour || !entree.heure) return false;
+  const t = Date.parse(instantParis(entree.jour, entree.heure));
+  return Number.isFinite(t) && maintenant - t > 5 * 60_000;
+}
+
+export function phraseEtat(entree: Pick<EntreeFiche, "etat" | "jour" | "heure" | "envoiAbsent">, options: { envoiAllume?: boolean; maintenant?: number } = {}): string {
   switch (entree.etat) {
     case "programme": {
+      if (heurePasseeNonPartie(entree, options.maintenant)) return "Heure passée : le Studio n'a pas encore reçu la confirmation de publication. Elle est peut-être déjà partie : vérifiez sur le réseau avant de la reprogrammer.";
       if (options.envoiAllume !== true) return "Programmé, envoi éteint : rien ne partira tant que l'envoi n'est pas allumé.";
       const jour = libelleJour(entree.jour);
       const heure = heureLisible(entree.heure);
@@ -240,6 +249,8 @@ export interface ProprietesFicheEntree {
   entree: EntreeFiche;
   /** Jour de Paris « AAAA-MM-JJ » : la limite du verrou. */
   aujourdhui: string;
+  /** Instant courant (ms), fourni par l'appelant : le rendu reste pur. Absent : pas de contrôle « heure passée ». */
+  maintenant?: number;
   /** « volet » (à droite, par défaut) ou « feuille » (en bas, sur téléphone). L'hôte gère l'ouverture et le focus. */
   presentation?: "volet" | "feuille";
   /** Action du formulaire (action serveur, ou geste du composant client). Absente : lecture seule. */
@@ -311,6 +322,7 @@ function Navigation({ libelle, lien, geste, children }: { libelle: string; lien?
 export function FicheEntree({
   entree,
   aujourdhui,
+  maintenant,
   presentation = "volet",
   action,
   boutonPrincipal: boutonPrincipalDonne = "Enregistrer le texte",
@@ -475,7 +487,7 @@ export function FicheEntree({
 
       <div className={cn("rounded-champ border px-3 py-2 text-sm font-semibold", (etatConnu && TONS_ETAT[entree.etat]) || TONS_ETAT.brouillon)}>
         <PastilleStatutPlan etat={entree.etat} libelles={libellesEtat} className="mr-2" />
-        {phraseEtat(entree, { envoiAllume })}
+        {phraseEtat(entree, { envoiAllume, maintenant })}
       </div>
       {verrou && verrou !== "publiee" && (
         <p className="flex items-start gap-1.5 text-sm text-texte-doux">
