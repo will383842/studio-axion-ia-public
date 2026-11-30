@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EnTetePage } from "@/components/ui/EnTetePage";
 import { EtatVide } from "@/components/ui/EtatVide";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
+import { AlerteCadence } from "@/components/calendrier/AlerteCadence";
 import { AlerteProximite } from "@/components/calendrier/AlerteProximite";
 import { BandeauAujourdhui } from "@/components/calendrier/BandeauAujourdhui";
 import { BandeauEcartDiffuseur } from "@/components/calendrier/BandeauEcartDiffuseur";
@@ -39,6 +40,7 @@ import { GrilleMois } from "@/components/calendrier/GrilleMois";
 import type { EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier";
 import { listerAProgrammer, listerCalendrier, type JourCalendrier } from "@/services/publications";
 import { exigerSession } from "@/services/auth";
+import { lireReglagesCadence } from "@/services/reglages-cadence";
 import { usineActive } from "@/services/usine-porte";
 
 export const metadata: Metadata = { title: "Calendrier" };
@@ -143,7 +145,8 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   // Avec ?date=, la navigation reste portée par ?date= (pas de saut si la date dépasse ±52 semaines).
   const lienSemaine = (delta: number) => avecReseaux(dateDemandee ? `/calendrier?vue=semaine&date=${ajouterJoursParis(lundiCle, delta * 7)}` : `/calendrier?semaine=${decalageDemande + delta}`, reseauxActifs, suiteF);
   const jours = plage.jours.map((j) => new Date(`${j}T12:00:00Z`));
-  const [calendrier, aProgrammer] = await Promise.all([listerCalendrier(plage.debutIso, plage.finIso), listerAProgrammer()]);
+  // Les réglages de cadence (heures proposées, quota par jour, objectifs) servent aux avertissements affichés sous l'alerte de proximité (C2b2) : lecture seule, jamais bloquante.
+  const [calendrier, aProgrammer, reglagesCadence] = await Promise.all([listerCalendrier(plage.debutIso, plage.finIso), listerAProgrammer(), lireReglagesCadence()]);
   const parJour = new Map(calendrier.map((j) => [j.jour, j.publications]));
   const aujourdhui = aujourdhuiCle;
   // Les essais (rien n'a été envoyé) ne comptent pas comme des publications : ils sont annoncés à part.
@@ -200,6 +203,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
       {usineActive() && <div key={lundiCle} className="mb-3"><BoutonProposerSemaine key={lundiCle} debutSemaine={lundiCle} proposer={proposerSemaineAction} /></div>}
       {jours.some((j) => cleJour(j) === aujourdhui) && <BandeauAujourdhui entrees={visiblesReelles} aujourdhui={aujourdhui} />}
       <AlerteProximite entrees={visiblesReelles} className="mb-3" />
+      <AlerteCadence entrees={visiblesReelles} reglages={reglagesCadence} className="mb-3" />
       <p className="mb-5 text-center text-xs tabular-nums text-texte-faible">
         {moisAnnee.format(jours[0])} – {moisAnnee.format(jours[6])} · {total} publication{total > 1 ? "s" : ""}
         {essais > 0 && ` · ${essais} essai${essais > 1 ? "s" : ""}`}
