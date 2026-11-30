@@ -50,6 +50,8 @@ import { coupesActives } from "./monteur/temps";
 import { aSoumettre, apresSoumission, delaiSansProgresMs, lireCarteGardee, prochaineSoumission, sansReprise, sansVeille, suiviFige, suiviSansEssai, veilleProgres } from "./reprise";
 import { empreinte, etatPourRetouche, gardesDepuisCoupes, partiesARefaire, repriseDeLaChaine, signatureMontage, texteMonteDesGardes, VERSION_CONTROLES } from "./retouche";
 import { instantsDeControle, type InstantControle } from "./relecture";
+// EFFETS-V4 (fiche 29) : le rythme de la réalisation (dosage + interrupteur `rythmeVideo.facecam`).
+import { rythmeFacecam } from "./rythme";
 import { cartesDesPassages as cartesDe } from "./raccords";
 import type { PassageMonteur } from "./monteur/appliquer";
 import { MESSAGE_EFFET_RATE, planAvecEffets, plansLargesPendant, selonEffetsRealistes, type EffetRealistePrepare, type ResultatEffetRealiste } from "@/briques/effet-realiste";
@@ -679,9 +681,12 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     if (rate("visages") || pisteIllisible) sauter("Le cadrage du visage", "Le visage n'a pas été suivi : cadre centré.");
     const sourceDim = piste?.largeurSource && piste.hauteurSource ? { largeur: piste.largeurSource, hauteur: piste.hauteurSource } : dimensionsSource(etat);
     const m = termine("transcrire") ? await motsDeLaTranscription() : [];
-    const r = realiser({ gardes: etat.coupes.gardes, mots: m, piste, source: sourceDim, rythme: "equilibre" });
+    // EFFETS-V4 (fiche 29) : le rythme vient du dosage (interrupteur `rythmeVideo.facecam` éteint : « equilibre »).
+    const rythme = await rythmeFacecam(c, motsDuMontage(m, etat.coupes.gardes), etat.coupes.dureeSortieSec, FORMAT_PLAN_FACECAM.largeur / FORMAT_PLAN_FACECAM.hauteur);
+    const r = realiser({ gardes: etat.coupes.gardes, mots: m, piste, source: sourceDim, rythme: rythme.rythmeRealisation });
     // V6 « interdit de mentir » : les zooms demandés au monteur deviennent des plans serrés (rendus au cadrage).
-    etat.plans = appliquerZooms(r.plans, zoomsDesPassages(entrees.passages), sourceDim);
+    // EFFETS-V4 (fiche 29) : les zooms d'impact s'ajoutent APRÈS ceux du monteur (le monteur gagne au chevauchement).
+    etat.plans = appliquerZooms(r.plans, [...zoomsDesPassages(entrees.passages), ...rythme.zoomsImpact], sourceDim);
     // Lot F1 : plans des autres formats demandés (aucun : rien n'est écrit).
     preparerDeclinaisons(etat, c, { piste, source: sourceDim });
   }
