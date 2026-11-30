@@ -11,7 +11,7 @@ import { CarteProposition } from "./CarteProposition";
 import type { IdeeUsine } from "@/domaine/usine";
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { libelleJour } from "./BarreVue";
-import { CarteEntreeCalendrier, MonogrammeReseau, estVerrouillee, heureLisible, jourLisible, nomReseau, styleReseau, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { CarteEntreeCalendrier, MonogrammeReseau, estVerrouillee, raisonPasChezZernio, heureLisible, jourLisible, nomReseau, styleReseau, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
 
 export type DensiteSemaine = "compact" | "visuel";
 
@@ -391,7 +391,7 @@ function corpsGrille( { semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALEND
   };
 
   const carteSeule = (e: EntreeCarte) => (
-    <CarteEntreeCalendrier key={e.cle} entree={e} avecTitre={avecTitre} libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} alerte={alertes?.get(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
+    <CarteEntreeCalendrier key={e.cle} entree={e} avecTitre={avecTitre} libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} pasChezZernio={raisonPasChezZernio(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} alerte={alertes?.get(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
   );
 
   const carteDe = (e: EntreeCarte) => (g && peutGlisser(e, aujourdhui) ? g.envelopper(e, jours, carteSeule(e)) : carteSeule(e));
