@@ -11,7 +11,9 @@ import { lireEcartCalendrier } from "@/services/ecart-calendrier";
 import type { EcartCalendrier } from "@/services/zernio";
 import { VueAgenda } from "@/components/calendrier/VueAgenda";
 import { BoutonProposerSemaine } from "@/components/calendrier/BoutonProposerSemaine";
+import { BoutonValiderBrouillonsPinterest } from "@/components/calendrier/BoutonValiderBrouillonsPinterest";
 import { proposerSemaineAction } from "./actions/proposer-semaine";
+import { validerBrouillonsPinterestAction } from "./actions/valider-brouillons-pinterest";
 import { VueVide } from "@/components/calendrier/VueVide";
 import { SemaineAvecApercu } from "@/components/calendrier/ApercuPublication";
 import { suiteFiltres } from "@/components/calendrier/Filtres";
@@ -201,6 +203,8 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
       <PanneauAFaire entrees={aFaire} />
       {/* CAL-18 : l'usine propose, le Studio affiche ; la validation se fait dans l'écran « À valider » de l'usine. Rien n'est allumé : sans usine reliée, le bouton reste masqué ; l'adresse de « À valider » est facultative (sans elle, seul le lien manque). key : les cartes d'une semaine ne passent jamais sur une autre. */}
       {usineActive() && <div key={lundiCle} className="mb-3"><BoutonProposerSemaine key={lundiCle} debutSemaine={lundiCle} proposer={proposerSemaineAction} /></div>}
+      {/* PARTIE 2 : un clic du fondateur valide les brouillons Pinterest des 7 prochains jours ; rien ne part d'ici vers Zernio. */}
+      <BoutonValiderBrouillonsPinterest valider={validerBrouillonsPinterestAction} />
       {jours.some((j) => cleJour(j) === aujourdhui) && <BandeauAujourdhui entrees={visiblesReelles} aujourdhui={aujourdhui} />}
       <AlerteProximite entrees={visiblesReelles} className="mb-3" />
       <AlerteCadence entrees={visiblesReelles} reglages={reglagesCadence} className="mb-3" />
