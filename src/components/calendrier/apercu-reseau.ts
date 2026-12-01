@@ -109,6 +109,11 @@ export interface ApercuReseau {
    * d'ici — le Studio la retire chez Zernio puis la recrée —, alors que son texte, lui, reste verrouillé (`verrouFiche`).
    */
   programmeeDeplacable: boolean;
+  /**
+   * Vrai : publication LOCALE programmée (ligne « manuel » du Studio, pas encore confiée au diffuseur). Sa date se change
+   * d'ici, en local, sans aucun appel réseau ; son texte reste verrouillé comme pour toute entrée programmée.
+   */
+  publicationLocaleDeplacable: boolean;
   phraseVerrou: string | null;
 }
 
@@ -119,6 +124,11 @@ export const PHRASE_DEPUIS_LA_VIDEO = "Cette publication se déplace depuis sa v
 export const PHRASE_DEPLACER_CHEZ_ZERNIO = "L'heure ne change pas. Le déplacement est aussi fait chez Zernio.";
 
 /**
+ * Sous le champ de date d'une publication locale programmée : rien n'est parti, le changement ne quitte pas le Studio.
+ */
+export const PHRASE_DEPLACER_LOCAL = "L'heure ne change pas. Cette publication n'est pas encore partie : seul le calendrier du Studio change.";
+
+/**
  * Vrai pour une publication DÉJÀ programmée qui se déplace depuis le calendrier : entrée de créneau, jour à venir (ou aujourd'hui),
  * jamais une reprise du diffuseur. Le texte ne s'ouvre pas pour autant : seule la date bouge (voir `verrouFiche`).
  */
@@ -127,6 +137,23 @@ export function estProgrammeeDeplacable(entree: Pick<EntreeFiche, "cle" | "jour"
     entree.etat === "programme" &&
     entree.chezDiffuseur !== true &&
     lireCleFiche(entree.cle)?.origine === "creneau" &&
+    jourLisible(entree.jour) &&
+    jourLisible(aujourdhui) &&
+    entree.jour >= aujourdhui
+  );
+}
+
+/**
+ * Vrai pour une publication LOCALE programmée qui se déplace depuis le calendrier : ligne « manuel » du Studio, jour à venir,
+ * jamais une reprise du diffuseur, jamais une vidéo (elle garde son propre chemin). Le service serveur relit l'envoi avant
+ * d'écrire : cette règle n'ouvre le champ que pour les cas visibles ici.
+ */
+export function estPublicationLocaleDeplacable(entree: Pick<EntreeFiche, "cle" | "jour" | "etat" | "chezDiffuseur" | "type">, aujourdhui: string): boolean {
+  return (
+    entree.etat === "programme" &&
+    entree.chezDiffuseur !== true &&
+    entree.type !== "video" &&
+    lireCleFiche(entree.cle)?.origine === "publication" &&
     jourLisible(entree.jour) &&
     jourLisible(aujourdhui) &&
     entree.jour >= aujourdhui
@@ -166,8 +193,12 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
   const jourDit = jourOk ? JOUR_DIT.format(new Date(`${entree.jour}T12:00:00Z`)) : "";
   const dateDite = !jourOk ? "Date illisible" : heure ? `${jourDit} à ${heure}, heure de Paris` : jourDit;
   const verrou = verrouFiche(entree, aujourdhui);
-  const deplacable = lireCleFiche(entree.cle)?.origine === "creneau" && !entree.chezDiffuseur;
+  const origine = lireCleFiche(entree.cle)?.origine;
+  const deplacable = origine === "creneau" && !entree.chezDiffuseur;
   const programmeeDeplacable = estProgrammeeDeplacable(entree, aujourdhui);
+  const publicationLocaleDeplacable = estPublicationLocaleDeplacable(entree, aujourdhui);
+  // Une vidéo garde son propre chemin : même programmée, elle ne se déplace pas d'ici, elle se déplace depuis sa vidéo.
+  const depuisLaVideo = origine === "publication" && entree.type === "video" && entree.chezDiffuseur !== true;
   const texte = typeof entree.texte === "string" ? entree.texte : "";
   const commentaire = typeof entree.premierCommentaire === "string" ? entree.premierCommentaire.trim() : "";
   const sans = sansPremierCommentaire(entree.reseau);
@@ -191,8 +222,22 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
     verrou,
     deplacable,
     programmeeDeplacable,
+    publicationLocaleDeplacable,
     // Déjà programmée et déplaçable : on dit ce qui bouge (la date) au lieu du verrou de texte, qui ne concerne pas ce champ.
-    phraseVerrou: programmeeDeplacable ? PHRASE_DEPLACER_CHEZ_ZERNIO : verrou ? PHRASES_VERROU[verrou] : deplacable ? null : entree.chezDiffuseur ? PHRASE_DEPLACER_CHEZ_DIFFUSEUR : PHRASE_DEPUIS_LA_VIDEO,
+    phraseVerrou: publicationLocaleDeplacable
+      ? PHRASE_DEPLACER_LOCAL
+      : programmeeDeplacable
+        ? PHRASE_DEPLACER_CHEZ_ZERNIO
+        : // Une vidéo programmée garde son chemin ; un vrai verrou (publiée, passée, illisible) reste dit tel quel.
+          depuisLaVideo && (verrou === null || verrou === "confiee")
+          ? PHRASE_DEPUIS_LA_VIDEO
+          : verrou
+            ? PHRASES_VERROU[verrou]
+            : deplacable
+              ? null
+              : entree.chezDiffuseur
+                ? PHRASE_DEPLACER_CHEZ_DIFFUSEUR
+                : PHRASE_DEPUIS_LA_VIDEO,
   };
 }
 

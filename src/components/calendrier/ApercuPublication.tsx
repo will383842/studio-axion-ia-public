@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { decalerEntree } from "@/app/(studio)/calendrier/actions/decaler";
 import { deplacerProgrammationAction } from "@/app/(studio)/calendrier/actions/deplacer";
+import { deplacerPublicationLocaleAction } from "@/app/(studio)/calendrier/actions/deplacer-publication-locale";
 import { Icone } from "@/components/ui/Icone";
 import { cn } from "@/lib/cn";
 import { plageSemaine } from "@/lib/calendrier-plages";
@@ -18,7 +19,7 @@ import { RESEAUX_CALENDRIER } from "./BarreFiltres";
 import { MonogrammeReseau, estBrouillonDiffuseur, typeAffiche, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { GrilleSemaine } from "./GrilleSemaine";
 import { PHRASES_VERROU, lireCleFiche, verrouFiche } from "./FicheEntree";
-import { LIBELLES_ENVOI, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, PHRASE_DEPUIS_LA_VIDEO, apercuReseau, deplacerEntree, entreeVoisine, estProgrammeeDeplacable, extraireHashtags, type EntreeApercu } from "./apercu-reseau";
+import { LIBELLES_ENVOI, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, PHRASE_DEPUIS_LA_VIDEO, apercuReseau, deplacerEntree, entreeVoisine, estProgrammeeDeplacable, estPublicationLocaleDeplacable, extraireHashtags, type EntreeApercu } from "./apercu-reseau";
 import { AlerteDureeReseau } from "@/components/publication/AlerteDureeReseau";
 import { ApercuMedia } from "./ApercuMedia";
 import { ApercuEpingle } from "@/components/visuels/ApercuEpingle";
@@ -246,7 +247,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
           type="date"
           value={entree.jour}
           min={aujourdhui}
-          disabled={!a.deplacable || (a.verrou !== null && !a.programmeeDeplacable)}
+          disabled={!(a.deplacable || a.publicationLocaleDeplacable) || (a.verrou !== null && !a.programmeeDeplacable && !a.publicationLocaleDeplacable)}
           onChange={(e) => {
             if (e.target.value) onChangerDate(e.target.value);
           }}
@@ -279,6 +280,9 @@ export type DecalerLeJour = (saisie: { id: string; nouveauJour: string; raison: 
 /** Action de CAL-23 pour une publication DÉJÀ programmée : elle la retire chez Zernio puis la recrée au nouveau jour. */
 export type DeplacerLaProgrammation = (cle: string, nouveauJour: string, cleFormulaire: string) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>;
 
+/** Action d'une publication LOCALE programmée : elle change seulement la date du Studio, sans aucun appel au diffuseur. */
+export type DeplacerLaPublicationLocale = (cle: string, nouveauJour: string, cleFormulaire: string) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>;
+
 export interface ProprietesSemaineAvecApercu {
   entrees: readonly EntreeApercu[];
   /** N'importe quel jour de Paris de la semaine à montrer. */
@@ -289,6 +293,8 @@ export interface ProprietesSemaineAvecApercu {
   decaler?: DecalerLeJour;
   /** Action de déplacement d'une publication déjà programmée, CAL-23 (doublure en test). */
   deplacerProgramme?: DeplacerLaProgrammation;
+  /** Action de déplacement d'une publication LOCALE programmée, pas encore partie (doublure en test). */
+  deplacerLocale?: DeplacerLaPublicationLocale;
   /** Filtres du calendrier (CAL-12) : la grille et les flèches Précédente / Suivante ne parcourent que les entrées gardées. Absent : toutes. */
   criteres?: CriteresFiltre;
 }
@@ -303,6 +309,7 @@ export function SemaineAvecApercu({
   aujourdhui,
   decaler = decalerEntree as DecalerLeJour,
   deplacerProgramme = deplacerProgrammationAction as DeplacerLaProgrammation,
+  deplacerLocale = deplacerPublicationLocaleAction as DeplacerLaPublicationLocale,
   criteres,
 }: ProprietesSemaineAvecApercu): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
@@ -337,14 +344,16 @@ export function SemaineAvecApercu({
   async function changerDate(jour: string) {
     if (!courante || !jourLisible(jour) || jour === courante.jour) return;
     // Déjà programmée (entrée de créneau, à venir) : sa date se change quand même ; son texte reste verrouillé par ailleurs.
+    // Publication LOCALE programmée : même chose, mais le changement reste dans le Studio (aucun appel au diffuseur).
+    const locale = estPublicationLocaleDeplacable(courante, aujourdhui);
     const programmee = estProgrammeeDeplacable(courante, aujourdhui);
-    if (!programmee) {
+    if (!programmee && !locale) {
       const verrou = verrouFiche(courante, aujourdhui);
       if (verrou) return refuser(PHRASES_VERROU[verrou]);
     }
     if (jour < aujourdhui) return refuser("Impossible : ce jour est passé.");
     const cle = lireCleFiche(courante.cle);
-    if (!cle || cle.origine !== "creneau") return refuser(PHRASE_DEPUIS_LA_VIDEO);
+    if (!locale && (!cle || cle.origine !== "creneau")) return refuser(PHRASE_DEPUIS_LA_VIDEO);
     if (enCours.current) return;
     enCours.current = true;
     const avant = deplacements[courante.cle];
@@ -357,7 +366,17 @@ export function SemaineAvecApercu({
       ? `Déplacée au ${JOUR_COURT.format(new Date(`${jour}T12:00:00Z`))}, dans une autre semaine : elle n'est plus dans cette grille.`
       : null;
     try {
-      if (programmee) {
+      if (locale) {
+        // Publication locale : le service change seulement la date du Studio. Aucun appel au diffuseur, aucun faux succès.
+        const r = await deplacerLocale(courante.cle, jour, crypto.randomUUID());
+        if (!r.ok) {
+          revenir();
+          refuser(r.message);
+        } else {
+          const texte = [autreSemaine, r.donnees.message].filter(Boolean).join(" ");
+          if (texte) setRetour({ texte, ton: "info" });
+        }
+      } else if (programmee) {
         // CAL-23 : le Studio la retire chez Zernio puis la recrée au nouveau jour. Aucune écriture locale : le serveur seul décide.
         const r = await deplacerProgramme(courante.cle, jour, crypto.randomUUID());
         if (!r.ok) {
@@ -367,7 +386,7 @@ export function SemaineAvecApercu({
           const texte = [autreSemaine, r.donnees.message].filter(Boolean).join(" ");
           if (texte) setRetour({ texte, ton: "info" });
         }
-      } else {
+      } else if (cle && cle.origine === "creneau") {
         const r = await decaler({ id: cle.id, nouveauJour: jour, raison: RAISON, cle: crypto.randomUUID() });
         if (!r.ok) {
           revenir();
@@ -377,6 +396,10 @@ export function SemaineAvecApercu({
           const texte = [autreSemaine, r.avertissement].filter(Boolean).join(" ");
           if (texte) setRetour({ texte, ton: "info" });
         }
+      } else {
+        // Inatteignable après la garde ci-dessus ; on rend la carte à son jour plutôt que de laisser un faux déplacement.
+        revenir();
+        refuser(PHRASE_DEPUIS_LA_VIDEO);
       }
     } catch {
       revenir();
