@@ -149,7 +149,8 @@ export async function deplacerPublicationLocale(d: DepsDeplacerPublicationLocale
 
   const le = maintenant.toISOString();
   try {
-    await d.appliquer({ supprimer: [], enregistrer: [{ collection: "publications", entite: { ...p, date: nouvelleDate, modifieLe: le } }] });
+    const deplacee: Publication = { ...p, date: nouvelleDate, modifieLe: le };
+    await d.appliquer({ supprimer: [], enregistrer: [{ collection: "publications", entite: deplacee }] });
   } catch {
     return refus(PHRASES_DEPLACEMENT_LOCAL.echecEcriture);
   }
