@@ -45,7 +45,18 @@ export interface LigneLue {
   erreurs: string[];
 }
 
-export type LotLu = { ok: true; lignes: LigneLue[] } | { ok: false; erreur: string };
+/**
+ * Déclarations FACULTATIVES du lot pour le site (St-1) : `surSite`, `sourceImage`, `personne`. Absentes = lot inchangé.
+ * Rien n'est envoyé au site ici : elles sont seulement lues (et lues de travers = erreur du fichier).
+ */
+export const schemaDeclarationsLot = z.object({
+  surSite: z.union([z.literal(true), z.literal("infographie-sans-personne")]).optional(),
+  sourceImage: z.union([z.enum(["maison", "photo-williams"]), z.object({ genre: z.literal("unsplash"), photographe: z.string().trim().min(1, "photographe : nom obligatoire"), urlPhoto: z.string().trim().url("urlPhoto : adresse https attendue").optional() }).strict()]).optional(),
+  personne: z.enum(["williams", "aucune"]).optional(),
+}).strict();
+export type DeclarationsLot = z.infer<typeof schemaDeclarationsLot>;
+
+export type LotLu = { ok: true; lignes: LigneLue[]; declarations?: DeclarationsLot } | { ok: false; erreur: string };
 
 const normaliser = (s: string): string => s.replace(/\s+/g, " ").trim();
 const sansMotInterdit = (s: string) => motsInterditsEnvoiZernio(s).length === 0;
@@ -103,6 +114,12 @@ export function lireLotEpingles(brut: string, domaineSite: string): LotLu {
   if (!Array.isArray(o.epingles)) return { ok: false, erreur: "« epingles » doit être une liste." };
   if (o.epingles.length === 0) return { ok: false, erreur: "Le lot est vide." };
   if (o.epingles.length > LOT_EPINGLES_LIGNES_MAX) return { ok: false, erreur: `Au plus ${LOT_EPINGLES_LIGNES_MAX} épingles par lot.` };
+  let declarations: DeclarationsLot | undefined;
+  if (o.surSite !== undefined || o.sourceImage !== undefined || o.personne !== undefined) {
+    const d = schemaDeclarationsLot.safeParse({ surSite: o.surSite, sourceImage: o.sourceImage, personne: o.personne });
+    if (!d.success) return { ok: false, erreur: `Déclarations du lot pour le site : ${d.error.issues.map((x) => `${x.path.join(".") || "valeur"} — ${x.message}`).join(" ; ")}` };
+    declarations = d.data;
+  }
   const schema = schemaEpingle(domaineSite);
   const lignes = o.epingles.map((brute, i): LigneLue => {
     const r = schema.safeParse(brute);
@@ -110,5 +127,5 @@ export function lireLotEpingles(brut: string, domaineSite: string): LotLu {
     const raisons = raisonsQualiteEpingle(r.data);
     return raisons.length > 0 ? { numero: i + 1, erreurs: raisons } : { numero: i + 1, epingle: r.data as EpingleDuLot, erreurs: [] };
   });
-  return { ok: true, lignes };
+  return declarations ? { ok: true, lignes, declarations } : { ok: true, lignes };
 }

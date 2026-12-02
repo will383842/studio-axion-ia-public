@@ -10,7 +10,10 @@ export const CLE_VALIDATION_AUTO = "publication.validation_auto_active";
 /** Contrôle SEO avant le départ d'une épingle : ALLUMÉ par défaut (seule la valeur `false` l'éteint : tout devient avertissement). */
 export const CLE_CONTROLE_EPINGLE_ACTIF = "publication.controle_epingle_actif";
 
-export type IdInterrupteurPublication = "envoi-automatique" | "premier-commentaire" | "validation-auto" | "controle-epingle";
+/** Infographies sur les pages du site (St-1) : ÉTEINT par défaut (réglage direct : absent = éteint). Rien n'est envoyé au site tant que St-2 n'existe pas. */
+export const CLE_INFOGRAPHIES_SITE_ACTIF = "publication.infographies_site_actif";
+
+export type IdInterrupteurPublication = "envoi-automatique" | "premier-commentaire" | "validation-auto" | "controle-epingle" | "infographies-site";
 
 export interface DefinitionInterrupteurPublication {
   id: IdInterrupteurPublication;
@@ -54,6 +57,14 @@ export const INTERRUPTEURS_PUBLICATION: readonly DefinitionInterrupteurPublicati
     sens: "defaut-allume",
     phraseAllume: "Allumé : une épingle dont la page cible, le titre ou le texte alternatif ne respecte pas les règles SEO est refusée avant son départ.",
     phraseEteint: "Éteint : le contrôle des épingles signale les écarts mais ne retient plus aucune épingle.",
+  },
+  {
+    id: "infographies-site",
+    libelle: "Infographies sur le site",
+    cle: CLE_INFOGRAPHIES_SITE_ACTIF,
+    sens: "direct",
+    phraseAllume: "Allumé : les infographies éligibles pourront être présentées sur leur page du site (l'envoi au site viendra dans un lot suivant).",
+    phraseEteint: "Éteint : aucune infographie n'est préparée ni envoyée au site. Les épingles restent sur Pinterest.",
   },
 ];
 
