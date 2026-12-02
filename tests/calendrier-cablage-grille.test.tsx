@@ -86,11 +86,11 @@ describe("pastilles de premier commentaire sur les cartes de la grille", () => {
     expect(h).toMatch(/aria-label="[^"]*1er commentaire : non/);
   });
 
-  it("état non évalué : « à vérifier », jamais « non »", () => {
+  it("1er commentaire inconnu : la carte n'affiche aucune pastille « à vérifier » ni « non »", () => {
     const e = carte("a1", "2026-11-11", { reseau: "facebook" });
     const h = rendre({ entrees: [e], pastilles: new Map([[e.cle, pastillesCommentaire({ reseau: "facebook" })]]) });
-    expect(h).toContain('data-pastille-commentaire="non-evalue"');
-    expect(h).toContain("1er commentaire : à vérifier");
+    expect(h).not.toContain("data-pastille-commentaire");
+    expect(h).not.toContain("1er commentaire : à vérifier");
     expect(h).not.toContain("1er commentaire : non");
   });
 

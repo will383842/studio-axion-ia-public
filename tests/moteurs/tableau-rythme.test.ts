@@ -23,14 +23,12 @@ import { FORMAT_TABLEAU, STYLE_REFERENCE_1, type ElementTableau, type FicheTable
 import {
   EFFETS_FERMES_PAR_MATRICE_TABLEAU,
   EFFETS_POSES_TABLEAU,
-  EFFETS_SANS_MOT_TABLEAU,
   EFFETS_SANS_PIECE_TABLEAU,
   GENERATEUR_DOSAGE_TABLEAU,
   GENERATEUR_RYTHME_TABLEAU,
   GRAINE_RYTHME_TABLEAU,
   NIVEAU_RYTHME_TABLEAU,
   PIECES_POSES_TABLEAU,
-  effetsDistribuablesTableau,
   effetsPosablesTableau,
   effetsPosesTableau,
   intervallesDessin,
@@ -128,8 +126,9 @@ describe("poses du rythme du tableau — la porte est ÉTEINTE par défaut", () 
 
   it("allumé mais AUCUN niveau ouvert : la fiche reçue, aucune pose", () => {
     const fiche = ficheDe(30);
-    // Niveau « aucun », puis un niveau illisible : le repli sur le cran du dosage vaut aussi « aucun ».
-    for (const o of [{ niveau: "aucun" }, { niveau: 42, cran: "aucun" }, { niveau: "toString", cran: "aucun" }]) {
+    // Niveau « aucun », puis un niveau illisible (repli sur le cran du dosage, ici sans cran : « standard », qui
+    // n'ouvre aucune pose posable).
+    for (const o of [{ niveau: "aucun" }, { niveau: 42, cran: undefined }, { niveau: "toString", cran: undefined }]) {
       const r = posesRythmeTableau(demande({ format: CAS[0]!.format, dureeSec: 30, fiche, ...o }));
       expect(r.fiche).toBe(fiche);
       expect(r.poses).toEqual([]);
@@ -144,14 +143,11 @@ describe("poses du rythme du tableau — la porte est ÉTEINTE par défaut", () 
 });
 
 describe("poses du rythme du tableau — la table et la matrice B.3", () => {
-  it("la table est celle de la fiche : six effets, aucun autre", () => {
-    expect([...EFFETS_POSES_TABLEAU]).toEqual(["nuage-papiers", "liste-construite", "liste-cascade", "etape-fond-flou", "fin-logo-noir", "barre-temps"]);
-    expect([...EFFETS_SANS_PIECE_TABLEAU]).toEqual(["fin-logo-noir", "nuage-papiers", "barre-temps"]);
-    expect([...EFFETS_SANS_MOT_TABLEAU]).toEqual(["nuage-papiers", "barre-temps"]);
+  it("la table est celle de la fiche : quatre effets, aucun autre", () => {
+    expect([...EFFETS_POSES_TABLEAU]).toEqual(["liste-construite", "liste-cascade", "etape-fond-flou", "fin-logo-noir"]);
+    expect([...EFFETS_SANS_PIECE_TABLEAU]).toEqual(["fin-logo-noir"]);
     expect([...EFFETS_FERMES_PAR_MATRICE_TABLEAU]).toEqual(["etape-fond-flou"]);
     for (const id of EFFETS_POSES_TABLEAU) expect(descripteur(id), id).toBeDefined();
-    expect(descripteur("nuage-papiers")).toMatchObject({ famille: "F", portee: "calque", motsMax: 0 });
-    expect(descripteur("barre-temps")).toMatchObject({ famille: "F", portee: "enveloppe-video", motsMax: 0 });
   });
 
   it("les deux noms du générateur passent par la correspondance de par-generateur.ts", () => {
@@ -177,12 +173,12 @@ describe("poses du rythme du tableau — la table et la matrice B.3", () => {
     }
     expect(effetsPosesTableau("aucun")).toEqual([]);
     expect(effetsPosesTableau("sobre")).toEqual(["fin-logo-noir"]);
-    expect(effetsPosesTableau("standard")).toEqual(["nuage-papiers", "fin-logo-noir"]);
-    expect(effetsPosesTableau("dynamique")).toEqual(["nuage-papiers", "liste-construite", "liste-cascade", "fin-logo-noir", "barre-temps"]);
+    expect(effetsPosesTableau("standard")).toEqual(["fin-logo-noir"]);
+    expect(effetsPosesTableau("dynamique")).toEqual(["liste-construite", "liste-cascade", "fin-logo-noir"]);
     for (const niveau of NIVEAUX) expect(effetsPosesTableau(niveau), niveau).not.toContain("etape-fond-flou");
   });
 
-  it("les poses POSABLES (scène du plan) sont celles qui ont une pièce : seule la liste reste", () => {
+  it("les poses POSABLES sont celles qui ont une pièce : seule la liste reste", () => {
     expect(effetsPosablesTableau("dynamique")).toEqual(["liste-construite", "liste-cascade"]);
     expect(effetsPosablesTableau("standard")).toEqual([]);
     expect(effetsPosablesTableau("sobre")).toEqual([]);
@@ -192,14 +188,6 @@ describe("poses du rythme du tableau — la table et la matrice B.3", () => {
     // « fin-logo-noir » ne peut pas se poser sur un mot (motsMax 0) ; « etape-fond-flou » exige un visage filmé.
     expect(descripteur("fin-logo-noir")).toMatchObject({ famille: "P", portee: "plein-cadre", motsMax: 0 });
     expect(descripteur("etape-fond-flou")).toMatchObject({ famille: "P", exigeVisage: true, exigeVideoFacecam: true });
-  });
-
-  it("les poses DISTRIBUABLES ajoutent les deux effets sans mot de la fiche br-papier-barre-v1", () => {
-    // Le papier entre dès « standard », la barre de temps seulement en « dynamique » (matrice B.3).
-    expect(effetsDistribuablesTableau("sobre")).toEqual([]);
-    expect(effetsDistribuablesTableau("standard")).toEqual(["nuage-papiers"]);
-    expect(effetsDistribuablesTableau("dynamique")).toEqual(["nuage-papiers", "liste-construite", "liste-cascade", "barre-temps"]);
-    for (const id of EFFETS_SANS_MOT_TABLEAU) expect(effetsDistribuablesTableau("dynamique"), id).toContain(id);
   });
 
   it("le catalogue partagé n'est jamais modifié : les listes restent « a-venir »", () => {
@@ -233,7 +221,7 @@ describe("poses du rythme du tableau — allumé : hors tracé, aucune coupe (9:
         // 2. Aucune pose ne touche un intervalle de tracé.
         const dessins = intervallesDessin(fiche);
         expect(dessins.length, `${nom} ${duree} s : le dessin de la fiche est bien tracé`).toBeGreaterThan(0);
-        const permis = new Set(effetsDistribuablesTableau("dynamique"));
+        const permis = new Set(effetsPosablesTableau("dynamique"));
         for (const pose of r.poses) {
           expect(permis, pose.effetId).toContain(pose.effetId);
           expect(descripteur(pose.effetId)!.portee, pose.effetId).not.toBe("coupe");

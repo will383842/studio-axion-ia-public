@@ -24,18 +24,15 @@ import { NIVEAUX_RYTHME } from "@/briques/rythme-video/constantes";
 import { planScenesCasConcret, type GroupePourPlan } from "@/moteurs/montage-cas-concret/plan-scenes";
 import {
   EFFETS_POSES_CAS_CONCRET,
-  EFFETS_SANS_MOT_CAS_CONCRET,
   EFFETS_SANS_PIECE_CAS_CONCRET,
   FAMILLES_POSES_CAS_CONCRET,
   GENERATEUR_RYTHME_CAS_CONCRET,
   NIVEAU_RYTHME_CAS_CONCRET,
   PIECES_POSES_CAS_CONCRET,
-  effetsDistribuablesCasConcret,
   effetsPosablesCasConcret,
   effetsPosesCasConcret,
   niveauPosesCasConcret,
   poserPosesCasConcret,
-  posesDuRythmeCasConcret,
   ratioDuPlan,
   type DemandePosesCasConcret,
 } from "@/moteurs/montage-cas-concret/rythme";
@@ -152,13 +149,10 @@ describe("rythme du cas concret — la porte est ÉTEINTE par défaut", () => {
 });
 
 describe("rythme du cas concret — les poses permises (table ∩ matrice B.3)", () => {
-  it("la table est celle de la fiche : les familles T, P, L et F du catalogue, jamais C ni V", () => {
-    expect([...FAMILLES_POSES_CAS_CONCRET]).toEqual(["T", "P", "L", "F"]);
-    expect([...EFFETS_POSES_CAS_CONCRET]).toEqual(["pastille-montante", "pile-pastilles", "mot-emphase", "surlignage-groupe", "nuage-papiers", "liste-construite", "liste-cascade", "noir-blanc-tampon", "fin-logo-noir", "barre-temps"]);
+  it("la table est celle de la fiche : les familles T, P et L du catalogue, jamais C, F ni V", () => {
+    expect([...FAMILLES_POSES_CAS_CONCRET]).toEqual(["T", "P", "L"]);
+    expect([...EFFETS_POSES_CAS_CONCRET]).toEqual(["pastille-montante", "pile-pastilles", "mot-emphase", "surlignage-groupe", "liste-construite", "liste-cascade", "noir-blanc-tampon", "fin-logo-noir"]);
     for (const id of EFFETS_POSES_CAS_CONCRET) expect(FAMILLES_POSES_CAS_CONCRET, id).toContain(descripteur(id)!.famille);
-    expect([...EFFETS_SANS_MOT_CAS_CONCRET]).toEqual(["nuage-papiers", "barre-temps"]);
-    expect(descripteur("nuage-papiers")).toMatchObject({ famille: "F", portee: "calque" });
-    expect(descripteur("barre-temps")).toMatchObject({ famille: "F", portee: "enveloppe-video" });
     expect(GENERATEUR_RYTHME_CAS_CONCRET).toBe("cas-concret");
     expect(NIVEAU_RYTHME_CAS_CONCRET).toBe("sobre");
   });
@@ -171,26 +165,8 @@ describe("rythme du cas concret — les poses permises (table ∩ matrice B.3)",
     // « aucun » n'est pas ouvert au cas concret : le cran qui retire tout ne pose rien.
     expect(effetsPosesCasConcret("aucun")).toEqual([]);
     expect(effetsPosesCasConcret("sobre")).toEqual(["mot-emphase", "fin-logo-noir"]);
-    expect(effetsPosesCasConcret("standard")).toEqual(["pastille-montante", "mot-emphase", "surlignage-groupe", "nuage-papiers", "fin-logo-noir"]);
+    expect(effetsPosesCasConcret("standard")).toEqual(["pastille-montante", "mot-emphase", "surlignage-groupe", "fin-logo-noir"]);
     expect(effetsPosesCasConcret("dynamique")).toEqual([...EFFETS_POSES_CAS_CONCRET]);
-  });
-
-  it("les poses DISTRIBUABLES ajoutent les deux effets sans mot de la fiche br-papier-barre-v1", () => {
-    expect(effetsDistribuablesCasConcret("sobre")).toEqual(["mot-emphase"]);
-    expect(effetsDistribuablesCasConcret("standard")).toEqual(["pastille-montante", "mot-emphase", "nuage-papiers"]);
-    expect(effetsDistribuablesCasConcret("dynamique")).toEqual(["pastille-montante", "pile-pastilles", "mot-emphase", "nuage-papiers", "liste-construite", "liste-cascade", "barre-temps"]);
-    for (const id of EFFETS_SANS_MOT_CAS_CONCRET) expect(effetsDistribuablesCasConcret("dynamique"), id).toContain(id);
-  });
-
-  it("les DECISIONS de poses (sans scène) : éteintes par défaut, papier et barre de temps ouverts par la matrice", () => {
-    const plan = planTroue(FORMAT_9_16, 24000);
-    expect(posesDuRythmeCasConcret({ actif: false, plan })).toEqual([]);
-    expect(posesDuRythmeCasConcret({ actif: true, plan, niveau: "aucun" })).toEqual([]);
-    const poses = posesDuRythmeCasConcret({ actif: true, plan, niveau: "dynamique" });
-    expect(Array.isArray(poses)).toBe(true);
-    for (const pose of poses) expect(effetsDistribuablesCasConcret("dynamique")).toContain(pose.effetId);
-    // Deux appels identiques : mêmes décisions (graine fixe, aucune horloge).
-    expect(posesDuRythmeCasConcret({ actif: true, plan, niveau: "dynamique" })).toEqual(poses);
   });
 
   it("les poses POSABLES sont celles qui ont une pièce : les trois autres sont écartées, jamais inventées", () => {

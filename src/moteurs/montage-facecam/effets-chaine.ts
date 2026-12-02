@@ -20,11 +20,11 @@ import { miseEnPage, preparerCarte } from "@/briques/motion";
 import type { PisteVisage, PlanCamera } from "@/briques/realisation";
 import type { PoseEffet, RatioEffet } from "@/briques/rythme-video/effets/contrat";
 import type { PassageFacecam } from "@/domaine/facecam";
-import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
+import type { CommandeFabrication } from "@/domaine/types";
 import { suivreRendu } from "@/fournisseurs/rendu/client";
 import type { DemandeRendu } from "@/fournisseurs/types";
 import { preparerEffetsFacecam, type RenduEffetFacecam } from "./effets-speciaux";
-import { effetEnveloppeChaine, effetFeutreChaine, enveloppesRythme, feutresRythme } from "./enveloppes-rythme";
+import { effetEnveloppeChaine, enveloppesRythme } from "./enveloppes-rythme";
 import { passageEffetSpecial } from "./monteur/effets";
 import { monteeVersPrise } from "./monteur/temps";
 import { demandeRenduCarte } from "./raccords";
@@ -140,8 +140,6 @@ export interface EntreeEffetsChaine {
   passages: PassageFacecam[];
   /** EFFETS-V4 fiche 30 : poses du rythme (`rythmeFacecam`) des effets qui enveloppent la vidéo. Absentes : rien. */
   poses?: readonly PoseEffet[];
-  /** Fiche br-feutre-pose-v1 : mots du montage, dans l'ordre des `motIndex` des poses (le mot fort que le feutre marque). */
-  mots?: readonly MotHorodate[];
   /** EFFETS-V4 fiche 30 : ratio de sortie des compositions (défaut « 9:16 », celui de la chaîne face caméra). */
   ratio?: RatioEffet;
   piste?: PisteVisage | null;
@@ -217,12 +215,6 @@ export async function preparerEffetsChaine(e: EntreeEffetsChaine, outils: Pick<O
   if (enveloppes.demandes.length) {
     const signeEnv = await outils.signer({}, enveloppes.demandes.map((d) => ({ cle: d.cle, mime: "video/mp4" })));
     for (const d of enveloppes.demandes) effets.push(effetEnveloppeChaine(d, signeEnv.depots[d.cle] ?? ""));
-  }
-  // Fiche br-feutre-pose-v1 : le trait au feutre (poses du rythme) se pose en carte, sans lire la vidéo source.
-  const feutres = feutresRythme({ poses: e.poses, mots: e.mots, ratio: e.ratio ?? "9:16", dureeSec: e.dureeSec, prefixe: e.prefixe });
-  if (feutres.demandes.length) {
-    const signeFeutre = await outils.signer({}, feutres.demandes.map((d) => ({ cle: d.cle, mime: "video/mp4" })));
-    for (const d of feutres.demandes) effets.push(effetFeutreChaine(d, signeFeutre.depots[d.cle] ?? ""));
   }
   const gardes = new Set(effets.map((x) => x.id));
   const bruitages: BruitagePlace[] = r.bruitages

@@ -32,28 +32,12 @@
  * Le catalogue partagé n'est JAMAIS modifié : une copie locale marque « pret » les seules poses de la table que le
  * distributeur reçoit.
  *
- * FICHE br-verre-etape-v1 : LE VERRE ET LA PRISE FLOUTÉE DE L'ÉTAPE. Deux ajouts, tous deux dans la TABLE (la borne
- * haute), jamais dans le catalogue partagé :
- *  - `verre` (carte en verre dépoli, famille F, « pret » au catalogue) entre dans `EFFETS_POSES_TUTORIEL_OUTIL`. La
- *    matrice B.3 l'ouvre au tutoriel d'outil au niveau « dynamique » ; le distributeur, lui, ne l'ose pas
- *    (`motsMax: 0` : il ne couvre aucun mot), d'où `EFFETS_SANS_MOT_TUTORIEL_OUTIL`. Rien de neuf ne sort donc
- *    aujourd'hui ; le jour où un descripteur du verre couvrira un mot, il se posera sans toucher à ce module ;
- *  - `etape-fond-flou` (l'étape numérotée) était déjà dans la table : ce que cette fiche ajoute, c'est SA PRISE
- *    FLOUTÉE (C11-C2). `fenetresEtapesTutorielOutil` convertit chaque pose de l'étape en fenêtre de flou du DÉCOR par
- *    la pièce PURE `fondFlouSousEtape` (`briques/motion/titres-couverture/fond-etape.ts`), et `rythmeTutorielOutil` la
- *    rend avec ses poses et ses logos. La matrice fermant l'étape au tutoriel d'outil, la liste est vide aujourd'hui :
- *    la mécanique est en place, elle ne s'allumera qu'avec l'étape. La durée de la fenêtre (2,5 s) et ses valeurs
- *    viennent de la pièce : la pose ne dit que l'INSTANT de départ, comme la planche C11-T6b-c. Le flou vise le décor
- *    (`cible: "decor"`), jamais la personne.
- *
  * PUR : aucun réseau, aucune horloge, aucun `Math.random`, aucun import de service. Le seul hasard vient de la graine
  * FIXE du distributeur (`GRAINE_RYTHME_TUTORIEL_OUTIL`). Ne lève jamais : une entrée absurde rend `[]`.
  */
-import type { FenetreFondFlou, OptionsFondFlouCarte } from "@/briques/motion/habillage-commun/fond-flou-carte";
 import { resoudreLogo } from "@/briques/motion/logos-outils/resoudre";
 import { DESSINS_LOGOS } from "@/briques/motion/logos-outils/dessins";
 import type { DessinLogo } from "@/briques/motion/logos-outils/types";
-import { fondFlouSousEtape } from "@/briques/motion/titres-couverture/fond-etape";
 import { niveauParDefaut, type NiveauRythme } from "@/briques/rythme-video/constantes";
 import { niveauDepuisDosage, type NiveauEffectif } from "@/briques/rythme-video/correspondances";
 import { distribuerEffets, depuisPlanificateur, type MotAppui } from "@/briques/rythme-video/distributeur";
@@ -75,8 +59,8 @@ export const GRAINE_RYTHME_TUTORIEL_OUTIL = 2027;
 /** Niveau retenu quand rien n'est demandé : le profil du générateur (« sobre »). */
 export const NIVEAU_RYTHME_TUTORIEL_OUTIL: NiveauEffectif = niveauParDefaut(GENERATEUR_RYTHME_TUTORIEL_OUTIL);
 
-/** Les familles de la fiche : le PLEIN-CADRE, le TEXTE (surlignage, listes), les IMAGES (capture) et la FORME (verre). */
-export const FAMILLES_POSES_TUTORIEL_OUTIL: readonly FamilleEffet[] = Object.freeze(["P", "T", "V", "F"] as const);
+/** Les familles de la fiche : le PLEIN-CADRE, le TEXTE (surlignage, listes) et les IMAGES (capture). */
+export const FAMILLES_POSES_TUTORIEL_OUTIL: readonly FamilleEffet[] = Object.freeze(["P", "T", "V"] as const);
 
 /**
  * BORNE HAUTE des poses du tutoriel d'outil : les effets de la fiche, dans son ordre. La matrice B.3 décide ensuite
@@ -88,17 +72,13 @@ export const EFFETS_POSES_TUTORIEL_OUTIL: readonly string[] = Object.freeze([
   "capture-fond-flou",
   "liste-construite",
   "liste-cascade",
-  "verre",
 ] as const);
 
-/** L'effet de l'étape numérotée : « Étape N » sur décor flouté, dont la prise floutée vient de `fond-etape.ts` (C11-C2). */
-export const EFFET_ETAPE_TUTORIEL_OUTIL = "etape-fond-flou";
-
 /** Effet de la table que la matrice B.3 ferme au tutoriel d'outil : il exige un visage filmé, ce format n'en a pas. */
-export const EFFETS_FERMES_PAR_MATRICE_TUTORIEL_OUTIL: readonly string[] = Object.freeze([EFFET_ETAPE_TUTORIEL_OUTIL] as const);
+export const EFFETS_FERMES_PAR_MATRICE_TUTORIEL_OUTIL: readonly string[] = Object.freeze(["etape-fond-flou"] as const);
 
-/** Effets de la table que le distributeur ne pose jamais : `motsMax: 0`, ils ne couvrent aucun mot. */
-export const EFFETS_SANS_MOT_TUTORIEL_OUTIL: readonly string[] = Object.freeze(["capture-fond-flou", "verre"] as const);
+/** Effet de la table que le distributeur ne pose jamais : `motsMax: 0`, il ne couvre aucun mot. */
+export const EFFETS_SANS_MOT_TUTORIEL_OUTIL: readonly string[] = Object.freeze(["capture-fond-flou"] as const);
 
 /** Effet du catalogue qui ouvre les logos d'outils dans la matrice B.3 (standard et dynamique). */
 export const EFFET_LOGOS_OUTILS = "rangee-logos";
@@ -356,45 +336,13 @@ export function logosOutilsTutorielOutil(d: DemandePosesTutorielOutil): PoseLogo
   }
 }
 
-/** Les options de la prise floutée, réduites à un objet lisible : une valeur absurde rend les défauts de la pièce. */
-function optionsFondFlou(options: OptionsFondFlouCarte | undefined): OptionsFondFlouCarte {
-  return options && typeof options === "object" && !Array.isArray(options) ? options : {};
-}
-
-/**
- * Fenêtres de flou du DÉCOR sous les poses de l'étape numérotée (C11-C2) : une fenêtre par pose de
- * `EFFET_ETAPE_TUTORIEL_OUTIL`, dans l'ordre du temps, calculée par la pièce PURE `fondFlouSousEtape`.
- *
- * La durée (2,5 s : entrée 0,3 + tenue 2 + sortie 0,2) et les valeurs viennent de la pièce : la POSE ne dit que
- * l'INSTANT de départ de l'étape, exactement comme la planche C11-T6b-c. Chaque fenêtre porte `cible: "decor"` : le
- * flou ne peut atteindre que le décor, jamais la personne. Une pose d'un autre effet ne donne aucune fenêtre.
- *
- * `[]` quand aucune pose n'est une étape — c'est le cas aujourd'hui, la matrice B.3 fermant l'étape au tutoriel
- * d'outil (`EFFETS_FERMES_PAR_MATRICE_TUTORIEL_OUTIL`) : la mécanique est en place, elle attend l'étape. PUR et TOTAL :
- * ne lève jamais, une entrée illisible est ignorée.
- */
-export function fenetresEtapesTutorielOutil(poses: readonly PoseEffet[], options: OptionsFondFlouCarte = {}): FenetreFondFlou[] {
-  const liste: readonly PoseEffet[] = Array.isArray(poses) ? (poses as readonly PoseEffet[]) : [];
-  const debutsMs = liste
-    .filter((p) => !!p && p.effetId === EFFET_ETAPE_TUTORIEL_OUTIL && fini(p.debutMs) && p.debutMs >= 0)
-    .map((p) => p.debutMs)
-    .sort((a, b) => a - b);
-  const reglages = optionsFondFlou(options);
-  const fenetres: FenetreFondFlou[] = [];
-  for (const debutMs of debutsMs) fenetres.push(...fondFlouSousEtape(debutMs / 1000, reglages));
-  return fenetres;
-}
-
-/** Ce que le rythme du tutoriel d'outil décide quand l'interrupteur est allumé : ses poses, ses logos et ses étapes. */
+/** Ce que le rythme du tutoriel d'outil décide quand l'interrupteur est allumé : ses poses et ses logos. */
 export interface ResultatRythmeTutorielOutil {
   poses: PoseTutorielOutil[];
   logos: PoseLogoOutil[];
-  /** Prise floutée de chaque pose de l'étape numérotée (C11-C2), dans l'ordre du temps. */
-  fenetresEtapes: FenetreFondFlou[];
 }
 
-/** Le rythme complet (poses de la table, logos d'outils et étapes) : éteint ou sans voix, trois listes vides. Ne lève jamais. */
+/** Le rythme complet (poses de la table et logos d'outils) : éteint ou sans voix, deux listes vides. Ne lève jamais. */
 export function rythmeTutorielOutil(d: DemandePosesTutorielOutil): ResultatRythmeTutorielOutil {
-  const poses = posesRythmeTutorielOutil(d);
-  return { poses, logos: logosOutilsTutorielOutil(d), fenetresEtapes: fenetresEtapesTutorielOutil(poses) };
+  return { poses: posesRythmeTutorielOutil(d), logos: logosOutilsTutorielOutil(d) };
 }

@@ -16,8 +16,6 @@ import { readFileSync } from "node:fs";
 import { hash } from "@node-rs/argon2";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
-import { FOND_FLOU_DEFAUT } from "@/briques/motion/habillage-commun/fond-flou-carte";
-import { ENTREE_S, SORTIE_S, TENUE_S } from "@/briques/motion/titres-couverture/etapes";
 import { CATALOGUE_EFFETS_RYTHME } from "@/briques/rythme-video/effets/catalogue";
 import type { PoseEffet, RatioEffet } from "@/briques/rythme-video/effets/contrat";
 import { effetsPermis } from "@/briques/rythme-video/effets/par-generateur";
@@ -25,17 +23,13 @@ import { NIVEAUX_RYTHME, NIVEAU_PAR_DEFAUT, type NiveauRythme } from "@/briques/
 import { versNiveauIntensite } from "@/briques/rythme-video/correspondances";
 import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
 import {
-  EFFETS_FERMES_PAR_MATRICE_AVOCAT,
   EFFETS_JAMAIS_POSES_AVOCAT,
   EFFETS_POSES_AVOCAT,
-  EFFETS_SANS_MOT_AVOCAT,
-  EFFET_ETAPE_AVOCAT,
   ENTREE_RYTHME_AVOCAT,
   GENERATEUR_RYTHME_AVOCAT,
   NIVEAU_MAX_AVOCAT,
   NIVEAU_MIN_AVOCAT,
   effetsPosesAvocat,
-  fenetresEtapesAvocat,
   niveauIntensiteRythmeAvocat,
   niveauRythmeAvocat,
   posesRythmeAvocat,
@@ -144,8 +138,8 @@ describe("rythmeAvocat — le niveau du dosage, borné à sobre|standard", () =>
 });
 
 describe("rythmeAvocat — les poses permises (table ∩ matrice B.3)", () => {
-  it("la table des poses est celle de la fiche : cinq poses, jamais les deux interdites", () => {
-    expect([...EFFETS_POSES_AVOCAT]).toEqual(["surlignage-groupe", "etape-fond-flou", "liste-construite", "liste-cascade", "verre"]);
+  it("la table des poses est celle de la fiche : quatre poses, jamais les deux interdites", () => {
+    expect([...EFFETS_POSES_AVOCAT]).toEqual(["surlignage-groupe", "etape-fond-flou", "liste-construite", "liste-cascade"]);
     expect([...EFFETS_JAMAIS_POSES_AVOCAT]).toEqual(["noir-blanc-tampon", "nuage-papiers"]);
     for (const interdit of EFFETS_JAMAIS_POSES_AVOCAT) expect(EFFETS_POSES_AVOCAT).not.toContain(interdit);
   });
@@ -251,104 +245,8 @@ describe("rythmeAvocat — les poses du distributeur (9:16 et 16:9, 2 s et 30 s)
     const aVenir = effetsPosesAvocat("standard").filter((id) => descripteur(id)!.etat === "a-venir");
     expect(aVenir).toContain("surlignage-groupe"); // la table l'ouvre, le catalogue ne l'a pas encore prêt
     for (const ratio of RATIOS) for (const duree of DUREES) for (const pose of posesRythmeAvocat(demande(ratio, duree, "standard"))) expect(aVenir).not.toContain(pose.effetId);
-    // Les deux poses déjà « pret » au catalogue partagé : l'étape numérotée et le verre (br-verre-etape-v1).
-    const prets = EFFETS_POSES_AVOCAT.filter((id) => descripteur(id)!.etat === "pret");
-    expect(prets).toEqual([EFFET_ETAPE_AVOCAT, "verre"]);
-    for (const id of EFFETS_POSES_AVOCAT) if (!prets.includes(id)) expect(descripteur(id)!.etat, id).toBe("a-venir");
-  });
-});
-
-describe("br-verre-etape-v1 — le verre entre dans la table, la matrice le ferme encore", () => {
-  it("la table ouvre le verre en FIN de liste, sans bouger l'ordre de la fiche", () => {
-    expect(EFFETS_POSES_AVOCAT[EFFETS_POSES_AVOCAT.length - 1]).toBe("verre");
-    expect([...EFFETS_POSES_AVOCAT].slice(0, 4)).toEqual(["surlignage-groupe", "etape-fond-flou", "liste-construite", "liste-cascade"]);
-    expect(descripteur("verre")).toMatchObject({ famille: "F", portee: "calque", etat: "pret", motsMax: 0 });
-  });
-
-  it("la matrice B.3 ferme le verre à l'avocat : rien de neuf ne sort, à aucun niveau", () => {
-    expect([...EFFETS_FERMES_PAR_MATRICE_AVOCAT]).toEqual(["verre"]);
-    for (const id of EFFETS_FERMES_PAR_MATRICE_AVOCAT) {
-      expect(EFFETS_POSES_AVOCAT).toContain(id); // dans la table (borne haute)…
-      for (const niveau of NIVEAUX_RYTHME) {
-        expect(effetsPermis(GENERATEUR_RYTHME_AVOCAT, niveau), niveau).not.toContain(id); // …fermé par la matrice
-        expect(effetsPosesAvocat(niveau), niveau).not.toContain(id);
-      }
-    }
-    // Le verre est fermé comme le nuage de papiers : l'avocat n'a ni nuage ni éventail.
-    for (const niveau of NIVEAUX_RYTHME) expect(effetsPermis(GENERATEUR_RYTHME_AVOCAT, niveau)).not.toContain("nuage-papiers");
-  });
-
-  it("le distributeur ne poserait pas le verre : `motsMax: 0`, il ne couvre aucun mot", () => {
-    expect([...EFFETS_SANS_MOT_AVOCAT]).toEqual(["verre"]);
-    for (const id of EFFETS_SANS_MOT_AVOCAT) expect(descripteur(id)!.motsMax, id).toBe(0);
-    for (const ratio of RATIOS) for (const duree of DUREES) for (const pose of posesRythmeAvocat(demande(ratio, duree, "standard"))) expect(pose.effetId).not.toBe("verre");
-  });
-});
-
-describe("br-verre-etape-v1 — la prise floutée de l'étape numérotée (C11-C2)", () => {
-  /** Une pose du distributeur, réduite à ce que la prise floutée lit. */
-  const pose = (effetId: string, debutMs: number, finMs = debutMs + 2000): PoseEffet => ({ effetId, debutMs, finMs, motIndex: 0, zone: "plein" });
-
-  it("une fenêtre par pose d'étape, celle de la pièce : 2,5 s, décor seulement, valeurs par défaut", () => {
-    expect(ENTREE_S + TENUE_S + SORTIE_S).toBeCloseTo(2.5, 10);
-    const fenetres = fenetresEtapesAvocat([pose(EFFET_ETAPE_AVOCAT, 2000), pose(EFFET_ETAPE_AVOCAT, 12000)]);
-    expect(fenetres).toHaveLength(2);
-    expect(fenetres.map((f) => f.debutSec)).toEqual([2, 12]);
-    for (const f of fenetres) {
-      expect(f.finSec - f.debutSec).toBeCloseTo(ENTREE_S + TENUE_S + SORTIE_S, 10);
-      expect(f.flouPx).toBe(FOND_FLOU_DEFAUT.flouPx);
-      expect(f.assombrir).toBe(FOND_FLOU_DEFAUT.assombrir);
-      expect(f.fonduSec).toBe(FOND_FLOU_DEFAUT.fonduSec);
-      // Le flou vise le DÉCOR : jamais la personne.
-      expect(f.cible).toBe("decor");
-    }
-  });
-
-  it("les fenêtres sortent dans l'ordre du temps, quelle que soit l'ordre des poses", () => {
-    const desordre = [pose(EFFET_ETAPE_AVOCAT, 9000), pose("surlignage-groupe", 100), pose(EFFET_ETAPE_AVOCAT, 3000)];
-    expect(fenetresEtapesAvocat(desordre).map((f) => f.debutSec)).toEqual([3, 9]);
-  });
-
-  it("aucune autre pose ne donne de fenêtre ; aucune pose : aucune fenêtre", () => {
-    expect(fenetresEtapesAvocat([])).toEqual([]);
-    expect(fenetresEtapesAvocat([pose("surlignage-groupe", 0), pose("liste-construite", 4000)])).toEqual([]);
-    // Une pose illisible est ignorée, jamais une exception.
-    const absurdes = [null, { effetId: EFFET_ETAPE_AVOCAT, debutMs: Number.NaN }, { effetId: EFFET_ETAPE_AVOCAT, debutMs: -1 }, { effetId: EFFET_ETAPE_AVOCAT }] as unknown as PoseEffet[];
-    expect(fenetresEtapesAvocat(absurdes)).toEqual([]);
-    expect(fenetresEtapesAvocat(null as unknown as PoseEffet[])).toEqual([]);
-    expect(fenetresEtapesAvocat(undefined as unknown as PoseEffet[])).toEqual([]);
-  });
-
-  it("les options de la pièce sont respectées et bornées ; une option absurde rend les défauts", () => {
-    const f = fenetresEtapesAvocat([pose(EFFET_ETAPE_AVOCAT, 0)], { flouPx: 99, assombrir: 5, fonduSec: 9 })[0];
-    expect([f.flouPx, f.assombrir, f.fonduSec]).toEqual([24, 0.6, 0.4]);
-    expect(fenetresEtapesAvocat([pose(EFFET_ETAPE_AVOCAT, 0)], null as never)[0].flouPx).toBe(FOND_FLOU_DEFAUT.flouPx);
-    // `decorSepare: false` : le décor n'est pas séparé de la personne, donc aucune fenêtre (garde de la pièce).
-    expect(fenetresEtapesAvocat([pose(EFFET_ETAPE_AVOCAT, 0)], { decorSepare: false })).toEqual([]);
-  });
-
-  it("la pièce est appelée telle quelle : deux appels identiques rendent le même résultat", () => {
-    const poses = [pose(EFFET_ETAPE_AVOCAT, 2500)];
-    expect(fenetresEtapesAvocat(poses)).toEqual(fenetresEtapesAvocat(poses));
-    expect(fenetresEtapesAvocat(poses)[0].debutSec).toBe(2.5);
-  });
-
-  it("allumé : `rythmeAvocat` rend la prise floutée de ses propres poses d'étape", () => {
-    for (const ratio of RATIOS) {
-      const r = rythmeAvocat(commande(true, "equilibre"), motsDe(30), 30, ratio)!;
-      expect(r.fenetresEtapes).toEqual(fenetresEtapesAvocat(r.poses));
-      for (const f of r.fenetresEtapes) {
-        expect(f.cible).toBe("decor");
-        expect(r.poses.some((p) => p.effetId === EFFET_ETAPE_AVOCAT && p.debutMs === Math.round(f.debutSec * 1000))).toBe(true);
-      }
-    }
-  });
-
-  it("le module importe la pièce (jamais une copie) et n'écrit aucun flou à la main", () => {
-    const src = readFileSync(new URL("../../src/moteurs/montage-avocat/rythme.ts", import.meta.url), "utf8");
-    expect(src).toContain('from "@/briques/motion/titres-couverture/fond-etape"');
-    expect(src).toContain("fondFlouSousEtape(");
-    expect(src).not.toMatch(/flouPx:\s*\d/); // aucune valeur de flou recopiée : elles viennent de la pièce
+    for (const id of EFFETS_POSES_AVOCAT) if (id !== "etape-fond-flou") expect(descripteur(id)!.etat).toBe("a-venir");
+    expect(descripteur("etape-fond-flou")!.etat).toBe("pret");
   });
 });
 
@@ -356,7 +254,7 @@ describe("rythmeAvocat — la porte unique du module", () => {
   it("éteint : `null` (la sortie d'avant la fiche) ; allumé : niveau, intensité et poses", () => {
     expect(rythmeAvocat(commande(), motsDe(30), 30, "9:16")).toBeNull();
     const r = rythmeAvocat(commande(true, "equilibre"), motsDe(30), 30, "9:16")!;
-    expect(Object.keys(r).sort()).toEqual(["fenetresEtapes", "niveau", "niveauIntensite", "poses"]);
+    expect(Object.keys(r).sort()).toEqual(["niveau", "niveauIntensite", "poses"]);
     expect(r.niveau).toBe(NIVEAU_MAX_AVOCAT);
     expect(r.niveauIntensite).toBe(versNiveauIntensite(NIVEAU_MAX_AVOCAT));
     expect(r.poses).toEqual(posesRythmeAvocat(demande("9:16", 30, NIVEAU_MAX_AVOCAT)));

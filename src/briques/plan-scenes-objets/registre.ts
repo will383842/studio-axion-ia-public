@@ -100,26 +100,6 @@ const LISTE: readonly DefinitionObjet<unknown>[] = [
 /** Liste source (avant construction de la table), exposée pour tester l'unicité des identifiants. Non exportée par `index.ts`. */
 export const OBJETS_INSCRITS: readonly DefinitionObjet<unknown>[] = Object.freeze([...LISTE]);
 
-/**
- * BR-C9-42-OBJETS-v1 — les 4 petits objets ANIMÉS que rejoue la planche d'attente des petits objets : l'appel à
- * l'action (C9-12a), l'anneau de données (N-08a), le compteur à rouleau (N-08b) et le bouton « Prendre rendez-vous »
- * (C10-13). C'est le lien planche → plan de scènes : les quatre sont inscrits ci-dessus (donc dans la table
- * `REGISTRE_OBJETS`), au catalogue du plan de scènes (`catalogue.ts`) et au registre de rendu du plan de scènes
- * (`plan-scenes/briques/index.ts`, `RENDUS_BRIQUES`) : une scène qui les porte est dessinée telle quelle.
- * Le calque des objets du tableau (`studio-rendu/compositions/tableau/ObjetsTableau.tsx`) ne les dessine pas : l'appel
- * au rendez-vous est réservé au registre (garde de `tests/petits-objets/appel-rdv.test.ts`).
- *
- * ÉTEINT PAR DÉFAUT : aucun profil du code ne permet la capacité des deux appels (`objet.appel`) ; le seul profil qui
- * ouvre les deux chiffres (`objet.chiffre` : le tableau animé) ne les pose jamais ; et aucune règle fixe de `regles.ts`
- * ne les propose — sans pose, la consigne, le plan et l'écran restent ceux d'avant. Gelé, dans l'ordre de la planche.
- */
-export const OBJETS_PLANCHE_ATTENTE: readonly IdPetitObjet[] = Object.freeze([
-  "objet-appel-action",
-  "objet-anneau-donnees",
-  "objet-compteur-rouleau",
-  "objet-appel-rdv",
-]);
-
 export const REGISTRE_OBJETS: Readonly<Record<IdPetitObjet, DefinitionObjet<unknown>>> = Object.freeze(
   Object.fromEntries(LISTE.map((d) => [d.id, d])) as Record<IdPetitObjet, DefinitionObjet<unknown>>,
 );
@@ -132,21 +112,4 @@ export function definitionObjet(id: string): DefinitionObjet<unknown> | undefine
 /** Identifiants inscrits, triés. */
 export function idsObjets(): IdPetitObjet[] {
   return (Object.keys(REGISTRE_OBJETS) as IdPetitObjet[]).sort();
-}
-
-/**
- * BR-C9-42-OBJETS-v1 — porte PURE des 4 objets de la planche d'attente (`OBJETS_PLANCHE_ATTENTE`), lue avec le même
- * réglage que le plan de scènes : `permis` est la liste `objetsPermis` du plan (celle que calcule
- * `pieces-permises.ts` depuis les capacités du profil). Rend leurs définitions, dans l'ordre du registre, et seulement
- * celles que la porte ouvre ; `permis` absent, vide ou illisible = `[]` (ÉTEINT : rien ne change, rien n'est posé).
- * Fonction pure, ne lève jamais, ne lit aucun réglage elle-même. NON BRANCHÉE : rien ne l'appelle encore (une fiche de
- * suite la branchera par UNE ligne dans la chaîne du cas concret, quand un profil ouvrira `objet.appel` ou `objet.chiffre`).
- */
-export function objetsPlancheAttente(permis: readonly string[] | undefined): readonly DefinitionObjet<unknown>[] {
-  try {
-    if (!Array.isArray(permis)) return [];
-    return Object.freeze(OBJETS_INSCRITS.filter((d) => OBJETS_PLANCHE_ATTENTE.includes(d.id) && permis.includes(d.id)));
-  } catch {
-    return [];
-  }
 }

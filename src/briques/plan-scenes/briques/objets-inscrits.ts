@@ -42,7 +42,7 @@ import { OBJET_VOLET_AVANT_APRES } from "../../motion/petits-objets/volet-avant-
 import { OBJET_NUAGE_PAPIERS } from "../../motion/petits-objets/nuage-papiers";
 import { OBJET_LISTE_CASCADE } from "../../motion/petits-objets/liste-cascade";
 import { OBJET_TAMPON_ECHEC } from "../../motion/petits-objets/tampon-echec";
-import type { DefinitionObjet, IdPetitObjet } from "../../motion/petits-objets/contrat";
+import type { DefinitionObjet } from "../../motion/petits-objets/contrat";
 import { validerVoletPlan } from "./volet-plan";
 import { RenduVoletPlan } from "./rendu-volet-plan";
 import { envelopperObjets } from "./objets";
@@ -82,16 +82,6 @@ export function graineObjet(id: string): number {
 }
 
 export const PIECES_OBJETS = envelopperObjets(OBJETS_PLAN_SCENES, graineObjet);
-
-/**
- * EFFETS-V4 br-papier-barre-v1 : effets du rythme vidéo dont le rendu est un petit objet DÉJÀ INSCRIT ici (id d'effet
- * du catalogue → id d'objet). Le papier découpé (`nuage-papiers`) se dessine avec `objet-nuage-papiers`, dont les
- * bornes de durée vivent dans `PIECES_OBJETS`. La barre de temps n'est pas un petit objet : elle a sa composition
- * d'enveloppe (`BarreTemps-9x16` / `BarreTemps-16x9`), hors de ce registre.
- */
-export const OBJETS_DES_EFFETS_RYTHME: Readonly<Record<string, IdPetitObjet>> = Object.freeze({
-  "nuage-papiers": "objet-nuage-papiers",
-});
 
 const objet = (id: "objet-gros-chiffre" | "objet-etape" | "objet-cartes-coche" | "objet-coche" | "objet-soulignement-droit" | "objet-croix" | "objet-mot-barre" | "objet-compteur-rouleau" | "objet-carton-definition" | "objet-fleche-main-levee" | "objet-croquis" | "objet-feutre-entourage" | "objet-feutre-soulignement" | "objet-carton-magazine" | "objet-tourne" | "objet-particules" | "objet-panneau-reglages" | "objet-anneau-donnees" | "objet-soulignement-vague" | "objet-soulignement-double" | "objet-surligneur" | "objet-fleche-droite" | "objet-fleche-courbe" | "objet-fleche-pointillee" | "objet-cadre-rectangle" | "objet-cadre-coins" | "objet-cadre-passage" | "objet-cercle" | "objet-ovale" | "objet-double-boucle" | "objet-pastille-icone" | "objet-etiquette-icone" | "objet-badge" | "objet-tampon" | "objet-bulle-parole" | "objet-bulle-pensee" | "objet-bulle-notification" | "objet-post-it" | "objet-schema-flux" | "objet-schema-etoile" | "objet-icones-reliees" | "objet-agents-globe" | "objet-grille-pointillee" | "objet-vignettes-numerotees" | "objet-fenetre-app" | "objet-terminal-commande" | "objet-dossier" | "objet-chrono" | "objet-barre-progression" | "objet-etape-segments" | "objet-appel-action" | "objet-appel-mot" | "objet-appel-rdv" | "objet-frise-montage" | "objet-pellicule" | "objet-onde-motif" | "objet-volet-avant-apres", nom: string, description: string, def: { toile: { largeur: number; hauteur: number } }, exemple: unknown): DefinitionBrique => ({
   id,
