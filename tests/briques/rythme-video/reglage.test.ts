@@ -225,15 +225,15 @@ describe("reglage.ts — pureté", () => {
   });
 });
 
-describe("services/rythme-video.ts — le service lit la clé de la brique, éteint par défaut", () => {
+describe("services/rythme-video.ts — le service lit la clé de la brique, allumé par défaut", () => {
   const service = readFileSync(new URL("../../../src/services/rythme-video.ts", import.meta.url), "utf8");
 
-  it("ouvre le gabarit `rythmeVideo.<générateur>` avec le défaut `false`", () => {
-    expect(service).toMatch(/lireParametre<unknown>\(`rythmeVideo\.\$\{generateur\}`, false\)/);
+  it("ouvre le gabarit `rythmeVideo.<générateur>` avec le défaut `true`", () => {
+    expect(service).toMatch(/lireParametre<unknown>\(`rythmeVideo\.\$\{generateur\}`, true\)/);
   });
 
   it("ce gabarit rend EXACTEMENT la clé de `cleReglageRythme`, pour les neuf générateurs", () => {
-    const gabarit = service.match(/lireParametre<unknown>\(`([^`]+)`, false\)/)?.[1];
+    const gabarit = service.match(/lireParametre<unknown>\(`([^`]+)`, true\)/)?.[1];
     expect(gabarit).toBe("rythmeVideo.${generateur}");
     for (const generateur of GENERATEURS) expect(gabarit!.replace("${generateur}", generateur)).toBe(cleReglageRythme(generateur));
   });
@@ -245,7 +245,7 @@ describe("services/rythme-video.ts — le service lit la clé de la brique, éte
 
   it("dépôts mémoire : le vrai service suit la même décision que la brique", async () => {
     reinitialiserDepots();
-    for (const generateur of GENERATEURS) expect(await lireReglageRythme(generateur), generateur).toBeNull(); // rien en base = éteint
+    for (const generateur of GENERATEURS) expect(await lireReglageRythme(generateur), generateur).toEqual({}); // rien en base = allumé (02/12)
     await ecrireParametre("rythmeVideo.facecam", true);
     await ecrireParametre("rythmeVideo.avocat", { actif: true, niveau: "sobre" });
     await ecrireParametre("rythmeVideo.cas-concret", false);
@@ -254,6 +254,6 @@ describe("services/rythme-video.ts — le service lit la clé de la brique, éte
     expect(await lireReglageRythme("avocat")).toEqual({ niveau: "sobre" });
     expect(await lireReglageRythme("cas-concret")).toBeNull();
     expect(await lireReglageRythme("tableau-anime")).toBeNull();
-    expect(await lireReglageRythme("neutre")).toBeNull();
+    expect(await lireReglageRythme("neutre")).toEqual({});
   });
 });

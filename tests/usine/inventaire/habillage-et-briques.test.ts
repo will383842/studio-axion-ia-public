@@ -52,11 +52,11 @@ export const DOMAINE: Domaine = {
       declare: /interpreterReglageBibliotheque\(v === undefined \|\| v === null \? PAR_DEFAUT\[formatId\] : v\)/,
     },
     {
-      // FICHE 07 du plan des effets V4 : un interrupteur par générateur, ÉTEINT par défaut (seul `true` exact ou `{ actif: true }` allume) ; aucun générateur n'est branché. La fabrique de la clé est `cleReglageRythme` (src/briques/rythme-video/reglage.ts), que le service emploie en gabarit.
+      // FICHE 07 du plan des effets V4 : un interrupteur par générateur, ALLUMÉ par défaut depuis le 02/12 (Williams : effets de rythme branchés et gratuits ; `false` en base éteint). La fabrique de la clé est `cleReglageRythme` (src/briques/rythme-video/reglage.ts), que le service emploie en gabarit.
       gabarit: "rythmeVideo.*",
-      etat: "eteint",
+      etat: "allume",
       appel: "src/services/rythme-video.ts",
-      motif: /lireParametre<unknown>\(`rythmeVideo\.\$\{generateur\}`, false\)/,
+      motif: /lireParametre<unknown>\(`rythmeVideo\.\$\{generateur\}`, true\)/,
     },
   ],
   planScenes: {
