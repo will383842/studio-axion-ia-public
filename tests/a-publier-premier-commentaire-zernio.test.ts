@@ -12,9 +12,8 @@ describe("état du premier commentaire selon l'outil", () => {
   it("Zernio : TikTok, YouTube à la main", () => {
     for (const r of ["tiktok", "youtube"]) expect(etatPremierCommentaire("zernio", r)).toBe("a-la-main");
   });
-  it("Zernio : Instagram automatique (essai du 20/11/2026) ; Facebook et LinkedIn à confirmer", () => {
-    expect(etatPremierCommentaire("zernio", "instagram")).toBe("auto");
-    for (const r of ["facebook", "linkedin"]) expect(etatPremierCommentaire("zernio", r)).toBe("a-confirmer");
+  it("Zernio : Instagram, Facebook et LinkedIn à confirmer", () => {
+    for (const r of ["instagram", "facebook", "linkedin"]) expect(etatPremierCommentaire("zernio", r)).toBe("a-confirmer");
   });
   it("Buffer : comportement inchangé (Instagram, Facebook, LinkedIn automatiques)", () => {
     for (const r of ["instagram", "facebook", "linkedin"]) expect(etatPremierCommentaire("buffer", r)).toBe("auto");
