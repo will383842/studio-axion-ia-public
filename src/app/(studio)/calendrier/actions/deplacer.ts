@@ -13,7 +13,7 @@ import { depots, essayer, ErreurStudio, sousVerrou, type Resultat } from "@/serv
 import { exigerSession } from "@/services/auth";
 import { CODES_RETRAIT } from "@/services/retirer-programmation";
 import { CODES_DEPLACEMENT, modifierTexteProgrammeServeur, type ResultatDeplacement } from "@/services/deplacer-programmation";
-import { creneauDeLaCarteServeur, deplacerCarteServeur, retirerCarteServeur } from "@/services/carte-calendrier-creneau";
+import { creneauDeLaCarteServeur, deplacerCarteServeur, messageAvecAvertissement, retirerCarteServeur } from "@/services/carte-calendrier-creneau";
 
 const NON_DEPLACABLE = "Seule une publication programmée d'un créneau se déplace d'ici.";
 const CLE_FORMULAIRE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -47,13 +47,13 @@ export interface DonneesDeplacement {
   message: string;
 }
 
-function conclure(r: ResultatDeplacement): DonneesDeplacement {
+function conclure(r: ResultatDeplacement & { avertissement?: string }): DonneesDeplacement {
   if (!r.ok) {
     if (r.ecritures) revalidatePath("/calendrier"); // retrait partiel ou retour dans « À placer » : l'écran doit refléter ce qui a bougé
     throw new ErreurStudio(CODES_DEPLACEMENT[r.etat], r.message);
   }
   revalidatePath("/calendrier");
-  return { creneauId: r.creneauId, message: r.message };
+  return { creneauId: r.creneauId, message: messageAvecAvertissement(r) };
 }
 
 /** Déplace une publication programmée au jour choisi (l'heure de Paris de chaque réseau est gardée). */
@@ -131,7 +131,7 @@ export async function retirerProgrammationDepuisApercuAction(cle: string, confir
         if (r.ecritures) revalidatePath("/calendrier");
         throw new ErreurStudio(CODES_RETRAIT[r.etat], r.message);
       }
-      return { creneauId: r.creneauId, annulableJusquA: r.annulableJusquA, message: r.message };
+      return { creneauId: r.creneauId, annulableJusquA: r.annulableJusquA, message: messageAvecAvertissement(r) };
     }),
   );
 }

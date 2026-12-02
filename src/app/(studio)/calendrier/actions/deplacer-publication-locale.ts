@@ -16,7 +16,7 @@ import {
   type ResultatDeplacementLocale,
 } from "@/services/deplacer-publication-locale";
 import { CODES_DEPLACEMENT } from "@/services/deplacer-programmation";
-import { creneauDeLaCarteServeur, deplacerCarteServeur } from "@/services/carte-calendrier-creneau";
+import { creneauDeLaCarteServeur, deplacerCarteServeur, messageAvecAvertissement } from "@/services/carte-calendrier-creneau";
 
 const NON_DEPLACABLE = "Seule une publication locale du Studio, pas encore partie, se déplace d'ici.";
 const CLE_FORMULAIRE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -50,7 +50,7 @@ export async function deplacerPublicationLocaleAction(cle: string, nouveauJour: 
           throw new ErreurStudio(CODES_DEPLACEMENT[r.etat], r.message);
         }
         revalidatePath("/calendrier");
-        return { publicationId: k.id, message: r.message };
+        return { publicationId: k.id, message: messageAvecAvertissement(r) };
       }
       return conclure(await deplacerPublicationLocaleServeur({ publicationId: k.id, reseau: k.reseau, nouveauJour, cle: cleFormulaire }));
     }),

@@ -23,6 +23,9 @@ import type { ResultatAnnulation, ResultatRetrait } from "@/services/retirer-pro
 
 /** Avertissement affichable : le diffuseur a bien répondu, mais la remise en ordre des cartes du calendrier a échoué. */
 export type AvecAvertissement<T> = T & { avertissement?: string };
+
+/** La phrase montrée à l'écran : le message du service, suivi de l'avertissement éventuel (visible, non bloquant). */
+export const messageAvecAvertissement = (r: { message: string; avertissement?: string }): string => (r.avertissement ? `${r.message} ${r.avertissement}` : r.message);
 const AVERTISSEMENT_RANGEMENT = "Fait chez le diffuseur, mais le calendrier n'a pas pu être remis en ordre : actualisez la page ou vérifiez la carte.";
 
 export interface DepsCarteCreneau {

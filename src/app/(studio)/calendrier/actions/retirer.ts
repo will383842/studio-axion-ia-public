@@ -11,7 +11,8 @@ import { appliquerLot } from "@/donnees/memoire";
 import { depots, essayer, ErreurStudio, maintenant, sousVerrou, type Resultat } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
 import { PHRASES_RETRAIT, RefusRetrait, retirerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
-import { annulerRetraitServeur, CODES_RETRAIT, retirerProgrammationServeur } from "@/services/retirer-programmation";
+import { annulerCarteServeur, messageAvecAvertissement } from "@/services/carte-calendrier-creneau";
+import { CODES_RETRAIT, retirerProgrammationServeur } from "@/services/retirer-programmation";
 
 const SEULEMENT_CARROUSELS = "Seules les publications d'un carrousel se retirent d'ici pour le moment.";
 
@@ -80,10 +81,10 @@ export async function annulerRetraitAction(creneauId: string): Promise<Resultat<
   await exigerSession();
   return essayer(() =>
     sousVerrou(async () => {
-      const r = await annulerRetraitServeur(creneauId);
+      const r = await annulerCarteServeur(creneauId);
       if (!r.ok) throw new ErreurStudio("RETRAIT_ANNULATION_REFUSEE", r.message);
       revalidatePath("/calendrier");
-      return { creneauId: r.creneauId, message: r.message };
+      return { creneauId: r.creneauId, message: messageAvecAvertissement(r) };
     }),
   );
 }
