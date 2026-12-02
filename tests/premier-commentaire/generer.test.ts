@@ -17,8 +17,8 @@ describe("mode selon le réseau", () => {
   it("LinkedIn et Facebook : transmis, à confirmer, repli à la main", () => {
     for (const r of ["linkedin", "facebook"] as const) expect(modePremierCommentaire(r)).toEqual({ mode: "a-confirmer", transmettre: true, copier: true });
   });
-  it("Instagram : à la main tant que RC-08 n'a rien prouvé, automatique après", () => {
-    expect(modePremierCommentaire("instagram")).toEqual({ mode: "a-la-main", transmettre: false, copier: true });
+  it("Instagram : automatique (preuve de l'essai réel du 20/11/2026), avec ou sans l'ancienne option", () => {
+    expect(modePremierCommentaire("instagram")).toEqual({ mode: "auto", transmettre: true, copier: true });
     expect(modePremierCommentaire("instagram", { preuveRC08: true })).toEqual({ mode: "auto", transmettre: true, copier: true });
   });
   it("TikTok : jamais, même après la preuve", () => {
@@ -71,16 +71,17 @@ describe("proposerPremierCommentaire(contenuSource, reseau) : sans videoId", () 
     expect(p.firstComment).toContain(LIEN);
     expect(p.copier).toBe(true);
   });
-  it("Instagram et TikTok : bouton Copier, aucun firstComment", async () => {
-    for (const r of ["instagram", "tiktok"] as const) {
-      const p = await proposerPremierCommentaire(contenu, r, { objectif: "lien", lien: LIEN });
-      expect(p.mode).toBe("a-la-main");
-      expect(p.copier).toBe(true);
-      expect(p.texte).toBeTruthy();
-      expect("firstComment" in p).toBe(false);
-    }
+  it("TikTok : bouton Copier, aucun firstComment", async () => {
+    const p = await proposerPremierCommentaire(contenu, "tiktok", { objectif: "lien", lien: LIEN });
+    expect(p.mode).toBe("a-la-main");
+    expect(p.copier).toBe(true);
+    expect(p.texte).toBeTruthy();
+    expect("firstComment" in p).toBe(false);
   });
-  it("Instagram après la preuve RC-08 : automatique ; TikTok jamais", async () => {
+  it("Instagram : automatique, firstComment transmis (même sans l'ancienne option) ; TikTok jamais", async () => {
+    const ig = await proposerPremierCommentaire(contenu, "instagram", { objectif: "lien", lien: LIEN });
+    expect(ig.mode).toBe("auto");
+    expect(ig.firstComment).toBe(ig.texte);
     expect((await proposerPremierCommentaire(contenu, "instagram", { preuveRC08: true })).firstComment).toBeTruthy();
     expect("firstComment" in (await proposerPremierCommentaire(contenu, "tiktok", { preuveRC08: true }))).toBe(false);
   });

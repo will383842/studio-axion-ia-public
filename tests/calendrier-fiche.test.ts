@@ -578,15 +578,16 @@ describe("composant FicheEntree", () => {
     expect(lisible(h)).toContain("Réponses aux commentaires : toujours à la main sur TikTok.");
   });
 
-  it("LinkedIn et Facebook : « Enregistré dans le calendrier. » sans promesse d'envoi ; Instagram : à poser à la main", () => {
+  it("LinkedIn et Facebook : « Enregistré dans le calendrier. » sans promesse d'envoi, Instagram compris (envoi prouvé le 20/11/2026)", () => {
     expect(lisible(rendre())).toContain("Enregistré dans le calendrier.");
     expect(lisible(rendre())).toContain("Réponses aux commentaires : toujours à la main sur LinkedIn.");
     const fb = lisible(rendre({ entree: { ...base, reseau: "facebook" } }));
     expect(fb).toContain("Enregistré dans le calendrier.");
     expect(fb).not.toContain("Réponses aux commentaires");
     const ig = lisible(rendre({ entree: { ...base, reseau: "instagram" } }));
-    expect(ig).toContain("À poser à la main sur Instagram, juste après la publication.");
-    expect(ig).not.toContain("Enregistré dans le calendrier.");
+    expect(ig).toContain("Enregistré dans le calendrier.");
+    expect(ig).not.toContain("À poser à la main sur Instagram");
+    expect(lisible(rendre({ entree: { ...base, reseau: "tiktok" } }))).toContain("À poser à la main sur TikTok, juste après la publication.");
   });
 
   it("texte vide : la fiche dit ce qui manque ; un message fourni et une erreur s'affichent", () => {

@@ -49,7 +49,7 @@ describe("CAL-19 : règles par réseau", () => {
     expect(REGLAGES_CADENCE_DEFAUT.regles.tiktok.texteMax).toMatchObject({ valeur: 2200, verifieLe: "2026-11-12" });
     // Le premier commentaire a trois états ; seul LinkedIn porte une règle de PDF.
     expect(REGLAGES_CADENCE_DEFAUT.regles.linkedin.premierCommentaire.valeur).toBe("a-confirmer");
-    expect(REGLAGES_CADENCE_DEFAUT.regles.instagram.premierCommentaire.valeur).toBe("a-la-main");
+    expect(REGLAGES_CADENCE_DEFAUT.regles.instagram.premierCommentaire.valeur).toBe("auto");
     expect(REGLAGES_CADENCE_DEFAUT.regles.instagram.pdfCarrousel).toBeUndefined();
   });
 
