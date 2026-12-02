@@ -22,6 +22,12 @@ function rangEnvoi(e: Champs): number {
 
 /** Jour de Paris (comme le calendrier) ; vide si pas de date. */
 const jourDe = (p: Champs): string => (p.date ? cleJour(p.date) : "");
+/** Écart en jours (jours de Paris) entre deux lignes ; infini si une date manque. */
+const ecartJours = (x: Champs, y: Champs): number => {
+  const a = Date.parse(`${jourDe(x)}T00:00:00Z`);
+  const b = Date.parse(`${jourDe(y)}T00:00:00Z`);
+  return Number.isNaN(a) || Number.isNaN(b) ? Infinity : Math.abs(a - b) / 86400000;
+};
 /** Visuel et réseau (rapprochement d'une ligne de programmation avec un envoi). */
 const cleVisuel = (p: Champs): string => `${p.visuelId}|${p.reseau}`;
 /** Clé du tri entre envois Zernio : visuel, réseau, tableau et jour de Paris. */
@@ -39,14 +45,14 @@ const estEnvoiVisuel = (e: Champs): boolean => e.via === "zernio" && !!e.visuelI
 export function ecarterDoublonsEnvoi<T extends Champs>(publications: readonly T[], envois: readonly Champs[]): T[] {
   const visibles = new Set(publications.map((p) => p.id));
   const bs = envois.filter((e) => e.via === "zernio" && !!e.visuelId && !e.retireeLe && visibles.has(e.id));
-  // Chaque ligne A ne couvre qu'un seul B : d'abord le même jour (Paris), puis, à défaut, un B libre du même visuel et réseau.
-  const lignesA = publications.filter(estLigneDeProgrammation).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  // Chaque ligne A ne couvre qu'un seul B : d'abord le même jour (Paris), puis, à défaut, un B libre du même visuel et réseau à 7 jours au plus.
+  const lignesA = publications.filter(estLigneDeProgrammation).sort((x, y) => Date.parse(x.date ?? "") - Date.parse(y.date ?? "") || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   const utilises = new Set<Champs>();
   const couvertes = new Set<T>();
   const apparier = (memeJour: boolean) => {
     for (const a of lignesA) {
       if (couvertes.has(a)) continue;
-      const b = bs.find((e) => !utilises.has(e) && cleVisuel(e) === cleVisuel(a) && (!memeJour || jourDe(e) === jourDe(a)));
+      const b = bs.find((e) => !utilises.has(e) && cleVisuel(e) === cleVisuel(a) && (memeJour ? jourDe(e) === jourDe(a) : ecartJours(e, a) <= 7));
       if (b) { utilises.add(b); couvertes.add(a); }
     }
   };

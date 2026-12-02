@@ -77,10 +77,21 @@ describe("rapprochement A/B : canal, jour de Paris, un seul B par A", () => {
     await poser(A(), B({ date: "2026-12-06T07:30:00.000Z" }));
     expect((await ids()).cal).toEqual(["pub-b1"]);
   });
-  it("frontière de jour à Paris : A 23:30 UTC et B 00:10 UTC le lendemain = même jour, une carte", () => {
+  it("frontière de jour à Paris : A 23:30 UTC (le 3 à Paris) et B 07:00 UTC le 3 = même jour, une carte", () => {
     const a = A({ date: "2026-12-02T23:30:00.000Z" });
     const b = B({ date: "2026-12-03T07:00:00.000Z" });
     expect(ecarterDoublonsEnvoi([a, b] as never, [b] as never).map((p) => p.id)).toEqual(["pub-b1"]);
+  });
+  it("jour de Paris : a1 à 23:30 UTC (le 3 à Paris) est couverte par b du 3, a0 du 2 reste", () => {
+    const a0 = A({ date: "2026-12-02T10:00:00.000Z" });
+    const a1 = A({ id: "pub_envoi:vis_ep1:pinterest:v1", date: "2026-12-02T23:30:00.000Z" });
+    const b = B({ date: "2026-12-03T07:00:00.000Z" });
+    expect(ecarterDoublonsEnvoi([a0, a1, b] as never, [b] as never).map((p) => p.id).sort()).toEqual(["pub-b1", "pub_envoi:vis_ep1:pinterest:v0"]);
+  });
+  it("B du même visuel 20 jours plus tard : A reste (deux cartes)", () => {
+    const a = A();
+    const b = B({ date: "2026-12-22T07:30:00.000Z" });
+    expect(ecarterDoublonsEnvoi([a, b] as never, [b] as never).map((p) => p.id).sort()).toEqual(["pub-b1", "pub_envoi:vis_ep1:pinterest:v0"]);
   });
   it("A v0 + A v1 + un seul B : v1 reste", () => {
     const a0 = A({ date: "2026-12-02T07:30:00.000Z" });
