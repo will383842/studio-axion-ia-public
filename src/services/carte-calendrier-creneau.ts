@@ -88,12 +88,13 @@ export async function deplacerCarte(
     const enregistrer: LotEcritures["enregistrer"] = [];
     for (const p of await lignesManuelles(d, apres)) {
       const h = heureDu(apres, p.reseau);
-      if (h && h !== p.date) enregistrer.push({ collection: "publications", entite: { ...p, date: h, modifieLe: le } });
+      if (h && h !== p.date) { const entite: Publication = { ...p, date: h, modifieLe: le }; enregistrer.push({ collection: "publications", entite }); }
     }
     for (const v of vivantes) {
       const maintenantLa = await d.publications.obtenir(v.id);
       if (maintenantLa && !maintenantLa.retireeLe && maintenantLa.statut !== "publiee" && !occupeBuffer(maintenantLa)) {
-        enregistrer.push({ collection: "publications", entite: { ...maintenantLa, retireeLe: le, modifieLe: le } });
+        const entite: Publication = { ...maintenantLa, retireeLe: le, modifieLe: le };
+        enregistrer.push({ collection: "publications", entite });
       }
     }
     if (enregistrer.length > 0) await d.appliquer({ supprimer: [], enregistrer });
@@ -118,7 +119,8 @@ export async function retirerCarte(
     for (const v of vivantes) {
       const maintenantLa = await d.publications.obtenir(v.id);
       if (maintenantLa && !maintenantLa.retireeLe && maintenantLa.statut !== "publiee") {
-        enregistrer.push({ collection: "publications", entite: { ...maintenantLa, etatEnvoi: "absent", retireeLe: le, modifieLe: le } });
+        const entite: Publication = { ...maintenantLa, etatEnvoi: "absent", retireeLe: le, modifieLe: le };
+        enregistrer.push({ collection: "publications", entite });
       }
     }
     const supprimer = manuelles.map((p) => ({ collection: "publications" as const, id: p.id }));
