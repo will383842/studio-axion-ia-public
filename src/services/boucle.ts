@@ -50,6 +50,7 @@ import "./cas-concret-branchements";
 import "./tutoriel-branchements";
 import "./demo-facecam-branchements";
 import "./video-longue-branchements";
+import "./tableau-de-bord-branchements";
 import "./image-video";
 import "./facecam-animee";
 import { abandonnerAppelsFiges, avecDelai, ecrireAvancement, ecrirePanne, executerSuites, lireTravauxAAvancer, rattraperFinitions, rejouerFinsInterrompues, signalerTravailEnErreur, suivreRetourTardif, type ChoixMoteur, type SuiteFabrication } from "./travaux";
