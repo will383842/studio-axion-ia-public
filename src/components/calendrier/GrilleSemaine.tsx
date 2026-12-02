@@ -10,6 +10,7 @@ import { RESEAUX_CALENDRIER } from "./BarreFiltres";
 import { CarteProposition } from "./CarteProposition";
 import type { IdeeUsine } from "@/domaine/usine";
 import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
+import type { VerdictSeoGeo } from "@/domaine/calendrier/verdict-seo-geo";
 import { compte } from "./rangees-calendrier";
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { libelleJour } from "./BarreVue";
@@ -48,6 +49,8 @@ export interface ProprietesGrilleSemaine {
   rangees?: readonly RangeeGrille[];
   /** Pastilles « 1er commentaire » et « mot à commenter » par clé de carte (voir `pastillesCommentaire`) ; absente : aucune pastille. */
   pastilles?: ReadonlyMap<string, PastillesCommentaire>;
+  /** Verdict SEO/GEO par clé de carte (voir `verdictSeoGeo`) ; absent : aucune pastille SEO/GEO. */
+  seoGeo?: ReadonlyMap<string, VerdictSeoGeo>;
   /**
    * Publications comptées par case, clé « idRangée|jour », sur TOUTE la semaine (sans filtres) : le « Manque » d'une case ne dépend
    * pas du filtre actif. Une rangée connue sans clé vaut 0. Absente, ou rangée de secours : on compte les entrées reçues.
@@ -375,7 +378,7 @@ function GrilleSemaineGlissable(p: ProprietesGrilleSemaine) {
   return corpsGrille(p, g);
 }
 
-function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienEntree, onOuvrirEntree, lienJour, onOuvrirJour, lienAjout, onAjouter, attendu, maxParCase, densite, lienPlus, onVoirPlus, libellesEtat, tropProches, alertes, manquesParJour, aCompleter, filtresActifs, propositions, pastilles, compteParCase, className }: ProprietesGrilleSemaine, g: Glisse | undefined) {
+function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienEntree, onOuvrirEntree, lienJour, onOuvrirJour, lienAjout, onAjouter, attendu, maxParCase, densite, lienPlus, onVoirPlus, libellesEtat, tropProches, alertes, manquesParJour, aCompleter, filtresActifs, propositions, pastilles, seoGeo, compteParCase, className }: ProprietesGrilleSemaine, g: Glisse | undefined) {
   const rangeesDonnees = rangeesProp && rangeesProp.length > 0 ? rangeesProp : undefined;
   const glissable = Boolean(g);
   const saisie = g?.saisie;
@@ -498,7 +501,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
   };
 
   const carteSeule = (e: EntreeCarte) => (
-    <CarteEntreeCalendrier key={e.cle} entree={e} avecTitre={avecTitre} libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} pasChezZernio={raisonPasChezZernio(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} alerte={alertes?.get(e.cle)} pastilles={pastilles?.get(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
+    <CarteEntreeCalendrier key={e.cle} entree={e} avecTitre={avecTitre} libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} pasChezZernio={raisonPasChezZernio(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} alerte={alertes?.get(e.cle)} pastilles={pastilles?.get(e.cle)} seoGeo={seoGeo?.get(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
   );
 
   const carteDe = (e: EntreeCarte) => (g && peutGlisser(e, aujourdhui) ? g.envelopper(e, jours, carteSeule(e)) : carteSeule(e));
