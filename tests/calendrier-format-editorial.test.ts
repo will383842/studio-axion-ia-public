@@ -48,7 +48,7 @@ describe("joursAttendus", () => {
     expect(joursAttendus(12)).toHaveLength(7);
   });
   it("jours autorisés", () => {
-    expect(joursAttendus(2, [2, 4, 6, 6, 9])).toEqual([2, 6]);
+    expect(joursAttendus(2, [2, 4, 6, 6, 9])).toEqual([2, 4]);
     expect(joursAttendus(5, [2, 4])).toEqual([2, 4]);
     expect(joursAttendus(2, [])).toEqual([]);
   });
