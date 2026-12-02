@@ -10,7 +10,7 @@ const site = vi.hoisted(() => ({ catalogue: null as unknown }));
 vi.mock("@/services/auth", () => ({ exigerSession: vi.fn(async () => ({})) }));
 vi.mock("@/services/cibles-site", async (orig) => ({ ...(await orig<Record<string, unknown>>()), lireCiblesSite: async () => site.catalogue }));
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
-const { porteReponseMotPublication, purgerPlacesReponseMot, PARAM_REPONSES_MOT_PUBLICATION } = await import("@/services/parcours-reponse-mot");
+const { porteReponseMotPublication, retirerPlacesExpireesReponseMot, PARAM_REPONSES_MOT_PUBLICATION } = await import("@/services/parcours-reponse-mot");
 const { passerDossierOppose } = await import("@/services/parcours-dossier");
 const { PARAM_MOTS_MULTIPLES } = await import("@/services/parcours-mots-multiples");
 const { lireParametre } = await import("@/services/_commun");
@@ -128,15 +128,15 @@ describe("porte (registre d'idempotence)", () => {
     expect(await appel(charge({ idCommentaire: undefined }))).toEqual({ action: "silence", motif: "commentaire_sans_id" });
     expect(await lireParametre(PARAM_REPONSES_MOT_PUBLICATION, {})).toEqual({});
   });
-  it("purge : une entrée plus vieille que la durée d'expiration disparaît, une récente reste", async () => {
+  it("retrait des expirées : une entrée plus vieille que la durée d'expiration disparaît, une récente reste", async () => {
     await appel(charge());
     await appel(charge({ idCommentaire: "com-fictif-9" }), { empreinteAuteur: "emp-personne-B" });
     const t = Date.parse("2026-12-02T10:00:00Z");
-    expect(await purgerPlacesReponseMot(t + 6 * 24 * 3600_000, 7 * 24 * 3600_000)).toBe(0);
-    expect(await purgerPlacesReponseMot(t + 8 * 24 * 3600_000, 7 * 24 * 3600_000)).toBe(2);
+    expect(await retirerPlacesExpireesReponseMot(t + 6 * 24 * 3600_000, 7 * 24 * 3600_000)).toBe(0);
+    expect(await retirerPlacesExpireesReponseMot(t + 8 * 24 * 3600_000, 7 * 24 * 3600_000)).toBe(2);
     expect(await lireParametre(PARAM_REPONSES_MOT_PUBLICATION, {})).toEqual({});
   });
-  it("purge à la même cadence que expirerConversations", async () => {
+  it("retrait à la même cadence que expirerConversations", async () => {
     await appel(charge());
     await C.expirerConversations({ env: ENV, maintenantMs: Date.parse("2026-12-02T10:00:00Z") + 8 * 24 * 3600_000 });
     expect(await lireParametre(PARAM_REPONSES_MOT_PUBLICATION, {})).toEqual({});

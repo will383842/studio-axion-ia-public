@@ -8,7 +8,7 @@
  *    et date. Jamais d'identifiant brut de personne ou de commentaire, jamais de texte, de pseudo ni d'adresse.
  *  - Lecture, décision et réservation dans UN SEUL verrou : deux commentaires simultanés de la même personne ne passent pas tous les deux.
  *  - La clé de la personne est l'empreinte de la RACINE de son dossier (stable à travers les rotations de clés), jamais la forme courante.
- *  - La place réservée est libérée par l'appelant si l'événement est clos sans envoi ; les entrées sont purgées à l'expiration des conversations et effacées avec le dossier opposé.
+ *  - La place réservée est libérée par l'appelant si l'événement est clos sans envoi ; les entrées expirées sont retirées à l'expiration des conversations et effacées avec le dossier opposé.
  *  - Un même commentaire rejoué (report, réessai) repasse la porte ; un AUTRE commentaire de la même personne sur la même publication est écarté.
  *  - Journal et erreurs : des codes seulement (motif de silence), jamais de donnée de personne.
  */
@@ -93,8 +93,8 @@ export async function effacerPlacesReponseMot(racine: string): Promise<void> {
   }
 }
 
-/** Purge les places plus vieilles que `dureeMs` (même durée que l'expiration des conversations). Rend le nombre d'entrées retirées. Meilleur effort. */
-export async function purgerPlacesReponseMot(maintenantMs: number, dureeMs: number): Promise<number> {
+/** Retire les places plus vieilles que `dureeMs` (même durée que l'expiration des conversations). Rend le nombre d'entrées retirées. Meilleur effort. */
+export async function retirerPlacesExpireesReponseMot(maintenantMs: number, dureeMs: number): Promise<number> {
   try {
     return await sousVerrou(async () => {
       const registre = await lireParametre<Registre>(PARAM_REPONSES_MOT_PUBLICATION, {});

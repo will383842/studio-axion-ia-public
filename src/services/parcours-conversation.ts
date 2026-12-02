@@ -45,7 +45,7 @@ import { auteurEssaiPermis, auteursEssai, cibleEssaiPermise, essaiActif } from "
 import { estMotOpposition } from "@/domaine/guide-reseau/opposition";
 import { chercherRacine, douterDossier, formesDe, lireDossier, marquerDossierOppose, mettreEnFileDossier, opposerDossier, passerDossierOppose, racineDeLaPersonne, reserverParcours, textesValidesPourLeMot, validationPourEnvoi } from "./parcours-dossier";
 import { motsMultiplesActifs } from "./parcours-mots-multiples";
-import { libererPlaceReponseMot, porteReponseMotPublication, purgerPlacesReponseMot } from "./parcours-reponse-mot";
+import { libererPlaceReponseMot, porteReponseMotPublication, retirerPlacesExpireesReponseMot } from "./parcours-reponse-mot";
 import { appliquerReglageParcours, type EtatReglagesParcours, type ReglageParcours, type ResultatReglage } from "./parcours-reglages";
 import { instagramPublicActif, instagramSuivreActif } from "./parcours-instagram";
 import { CHEMIN_DEMANDES_GUIDE, transportDuSite } from "./parcours-mot";
@@ -2258,7 +2258,7 @@ export async function expirerConversations(o: { env?: Env; maintenantMs?: number
   const now = o.maintenantMs ?? Date.now();
   const expirees = await expirerSousVerrou(now, o.enVol ?? processus().enVol);
   // Registre « une réponse par personne et par publication » : mêmes 7 jours que l'expiration des conversations, au même endroit.
-  await purgerPlacesReponseMot(now, EXPIRATION_MS).catch(() => undefined);
+  await retirerPlacesExpireesReponseMot(now, EXPIRATION_MS).catch(() => undefined);
   // Même cadence : la réduction des identifiants bruts (éteinte par défaut) suit l'expiration. Une panne ici n'empêche jamais l'expiration.
   await reduireIdentifiants({ env: o.env, maintenantMs: now }).catch(() => undefined);
   return expirees;
