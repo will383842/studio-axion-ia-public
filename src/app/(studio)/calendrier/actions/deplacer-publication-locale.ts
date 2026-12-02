@@ -15,6 +15,8 @@ import {
   deplacerPublicationLocaleServeur,
   type ResultatDeplacementLocale,
 } from "@/services/deplacer-publication-locale";
+import { CODES_DEPLACEMENT } from "@/services/deplacer-programmation";
+import { creneauDeLaCarteServeur, deplacerCarteServeur, messageAvecAvertissement } from "@/services/carte-calendrier-creneau";
 
 const NON_DEPLACABLE = "Seule une publication locale du Studio, pas encore partie, se déplace d'ici.";
 const CLE_FORMULAIRE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -39,6 +41,17 @@ export async function deplacerPublicationLocaleAction(cle: string, nouveauJour: 
       const k = lireCleFiche(cle);
       if (k?.origine !== "publication") throw new ErreurStudio(CODES_DEPLACEMENT_LOCAL.refuse, NON_DEPLACABLE);
       if (typeof cleFormulaire !== "string" || !CLE_FORMULAIRE.test(cleFormulaire)) throw new ErreurStudio(CODES_DEPLACEMENT_LOCAL.refuse, "Rechargez la page, puis réessayez.");
+      // Carte reliée à un créneau (épingle, carrousel) : le créneau se déplace, chez Zernio aussi, et ses cartes suivent.
+      const creneauId = await creneauDeLaCarteServeur(k.id, k.reseau);
+      if (creneauId) {
+        const r = await deplacerCarteServeur({ creneauId, nouveauJour, cle: cleFormulaire });
+        if (!r.ok) {
+          if (r.ecritures) revalidatePath("/calendrier");
+          throw new ErreurStudio(CODES_DEPLACEMENT[r.etat], r.message);
+        }
+        revalidatePath("/calendrier");
+        return { publicationId: k.id, message: messageAvecAvertissement(r) };
+      }
       return conclure(await deplacerPublicationLocaleServeur({ publicationId: k.id, reseau: k.reseau, nouveauJour, cle: cleFormulaire }));
     }),
   );

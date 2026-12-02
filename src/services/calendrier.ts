@@ -46,7 +46,8 @@ async function chercherMedia(d: DepotsCalendrier, source: { videoId?: string; vi
 /** Entrées du calendrier entre deux jours de Paris (AAAA-MM-JJ, bornes incluses). */
 export async function listerEntrees(d: DepotsCalendrier, du: string, au: string): Promise<EntreeCalendrier[]> {
   const dansLaPlage = await d.publications.lister((p) => {
-    if (!sourceSure(p) && !(estRapatriee(p) && !p.retireeLe)) return false;
+    // Une publication retirée du calendrier (`retireeLe` : reprise du diffuseur, ou envoi retiré chez Zernio par un déplacement) n'y paraît plus.
+    if (p.retireeLe || (!sourceSure(p) && !estRapatriee(p))) return false;
     const j = cleJour(p.date);
     return j >= du && j <= au;
   });

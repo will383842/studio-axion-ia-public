@@ -95,6 +95,8 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
   // CAL-23 : une entrée de créneau programmée (chez le diffuseur) se retire par l'action de CAL-22 ; l'ancien geste local reste pour les autres.
   const retirableChezDiffuseur = lireCleFiche(entree.cle)?.origine === "creneau" && entree.etat === "programme" && jourLisible(entree.jour) && entree.jour >= aujourdhui;
   const retirable = lireCleFiche(entree.cle)?.origine === "publication" && entree.etat === "programme" && entree.type === "carrousel" && jourLisible(entree.jour) && entree.jour >= aujourdhui;
+  // Carte « publication » d'un visuel programmé (épingle, image) : le serveur retrouve son créneau et la retire chez Zernio puis du calendrier.
+  const retirableCarteCreneau = !retirable && lireCleFiche(entree.cle)?.origine === "publication" && entree.etat === "programme" && entree.type !== "video" && entree.chezDiffuseur !== true && jourLisible(entree.jour) && entree.jour >= aujourdhui;
 
   // RAP-3 : post repris du diffuseur. Seul geste : le retirer du calendrier (local, il reste programmé chez le diffuseur).
   const chez = entree.chezDiffuseur === true;
@@ -270,7 +272,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
       )}
       {retirable && <RetirerDuCalendrier key={entree.cle} cle={entree.cle} />}
       {retirableRapatriee && <RetirerRapatriee key={entree.cle} publicationId={lireCleFiche(entree.cle)!.id} brouillon={estBrouillonDiffuseur(entree.etat) || !!entree.brouillonRepris} introuvable={entree.etat === "a_verifier"} />}
-      {retirableChezDiffuseur && <RetirerProgrammation key={entree.cle} cle={entree.cle} />}
+      {(retirableChezDiffuseur || retirableCarteCreneau) && <RetirerProgrammation key={entree.cle} cle={entree.cle} />}
     </aside>
     </TiroirAccessible>
   );
