@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { construireSeoGeo, type ReseauSeo } from "@/services/seo-geo-publication";
+import { construireSeoGeo, nettoyerInterdits, type ReseauSeo } from "@/services/seo-geo-publication";
 
 const base = {
   titre: "Trois tâches que l'IA fait gagner du temps à votre équipe",
@@ -60,19 +60,75 @@ describe("SEO/GEO publication", () => {
     expect(r.lienAvecUtm.endsWith("#haut")).toBe(true);
   });
 
-  it("interdits : jamais écrits, même en entrée", () => {
+  it("interdits : jamais écrits, même en entrée (variantes, NFD)", () => {
+    const V = ["Gren" + "oble", "gren" + "oblois", "Es" + "tonie", "es" + "tonien", "O" + "Ü", "O" + "Ü", "lui" + "-même", "son " + "équipe", "Aucun gain " + "garanti"];
+    const tout0 = `IA à ${V[0]} pour PME. Offre ${V[1]} et ${V[2]} ${V[3]} ${V[4]} ${V[5]}. ${V[6]} ${V[7]}. ${V[8]}. Les PME gagnent du temps ensuite.`;
     for (const reseau of ["pinterest", "instagram", "facebook", "linkedin"] as ReseauSeo[]) {
-      const r = construireSeoGeo({
-        ...base,
-        reseau,
-        titre: "IA à Grenoble pour PME",
-        texte: "Aucun gain garanti. Offre pour Grenoble et OÜ Estonie. Les PME gagnent du temps ensuite.",
-        ville: "Grenoble",
-      });
-      const tout = JSON.stringify(r);
-      expect(tout).not.toMatch(/grenoble/i);
+      const r = construireSeoGeo({ ...base, reseau, titre: `IA à ${V[0]} pour PME`, texte: tout0, ville: V[0] });
+      const tout = JSON.stringify(r).normalize("NFC");
+      expect(tout).not.toMatch(/gren[o0]bl/i);
       expect(tout).not.toMatch(/aucun gain garanti/i);
-      expect(tout).not.toMatch(/estonie|OÜ/);
+      expect(tout).not.toMatch(/estoni|OÜ/i);
+      expect(tout).not.toMatch(/lui-m[êe]me|son [ée]quipe/i);
+      expect(tout).not.toMatch(/IA à pour/);
+      expect(r.jsonLd.contentLocation).toBeUndefined();
     }
+    expect(nettoyerInterdits(`IA à ${V[0]} pour PME`)).toBe("IA pour PME");
+  });
+
+  it("sauts de ligne conservés : phrases distinctes", () => {
+    const r = construireSeoGeo({ ...base, reseau: "facebook", texte: "Première phrase assez longue\n\nDeuxième phrase assez longue" });
+    expect(r.questionsReponsesIA[0].reponse).toBe("Première phrase assez longue");
+    expect(r.questionsReponsesIA[1].reponse).toBe("Deuxième phrase assez longue");
+    expect(nettoyerInterdits("a\n\nb")).toBe("a\n\nb");
+  });
+
+  it("titre long : slug sans ellipse, nom de fichier et campagne valides", () => {
+    const titre = "Comment automatiser progressivement la facturation de votre entreprise grâce à l'intelligence artificielle sans perdre le contrôle";
+    const r = construireSeoGeo({ ...base, reseau: "pinterest", titre });
+    expect(r.nomFichier).toMatch(/^[a-z0-9-]+\.jpg$/);
+    expect(r.nomFichier.length).toBeLessThanOrEqual(60);
+    expect(r.utm.utm_campaign).toMatch(/^[a-z0-9-]+$/);
+    expect(r.utm.utm_campaign.length).toBeLessThanOrEqual(80);
+    expect(r.utm.utm_campaign).not.toMatch(/-$/);
+  });
+
+  it("plafonds par réseau", () => {
+    const long = "Phrase de test assez longue pour remplir. ".repeat(200);
+    const titre = "Titre très long ".repeat(30);
+    const lim = { pinterest: [100, 500], instagram: [110, 2200], facebook: [110, 2200], linkedin: [110, 3000] } as const;
+    for (const reseau of ["pinterest", "instagram", "facebook", "linkedin"] as ReseauSeo[]) {
+      const r = construireSeoGeo({ ...base, reseau, titre, texte: long });
+      expect((r.jsonLd.name as string).length).toBeLessThanOrEqual(lim[reseau][0]);
+      expect((r.jsonLd.description as string).length).toBeLessThanOrEqual(lim[reseau][1]);
+      expect(r.premierCommentaire.length).toBeLessThanOrEqual(2200);
+    }
+  });
+
+  it("lien et jour invalides rejetés ; fragment et requête conservés", () => {
+    expect(() => construireSeoGeo({ ...base, reseau: "linkedin", lienCible: "pas un lien" })).toThrow();
+    expect(() => construireSeoGeo({ ...base, reseau: "linkedin", lienCible: "javascript:alert(1)" })).toThrow();
+    expect(() => construireSeoGeo({ ...base, reseau: "linkedin", jour: "2026-02-31" })).toThrow();
+    const r = construireSeoGeo({ ...base, reseau: "linkedin", lienCible: "https://axion-ia.com/a?x=1&y=2#h?z#k" });
+    expect(r.lienAvecUtm).toContain("x=1");
+    expect(r.lienAvecUtm).toContain("y=2");
+    expect(r.lienAvecUtm.endsWith("#h?z#k")).toBe(true);
+  });
+
+  it("JSON-LD : url propre, contentUrl image, partout en France sans ville seulement", () => {
+    const r = construireSeoGeo({ ...base, reseau: "pinterest", lienCible: "https://axion-ia.com/a?utm_source=x&k=1", imageUrl: "https://axion-ia.com/img/a.jpg" });
+    expect(r.jsonLd.url).toBe("https://axion-ia.com/a?k=1");
+    expect(r.jsonLd.contentUrl).toBe("https://axion-ia.com/img/a.jpg");
+    expect(r.texteAlternatif).toContain("partout en France");
+    const v = construireSeoGeo({ ...base, reseau: "instagram", ville: "Lyon" });
+    expect(v.texteAlternatif).not.toContain("partout en France");
+    expect(v.premierCommentaire).not.toContain("partout en France");
+    expect(JSON.stringify(v.questionsReponsesIA)).not.toContain("partout en France");
+  });
+
+  it("hashtags : accents conservés ; réponse 2 distincte de la 1", () => {
+    const r = construireSeoGeo({ ...base, reseau: "instagram", titre: "Éviter les erreurs", texte: "Une seule phrase assez longue ici." });
+    expect(r.premierCommentaire).toContain("#Éviter");
+    expect(r.questionsReponsesIA[1].reponse).not.toBe(r.questionsReponsesIA[0].reponse);
   });
 });
