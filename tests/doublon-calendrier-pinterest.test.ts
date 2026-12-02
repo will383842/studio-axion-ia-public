@@ -132,7 +132,8 @@ describe("badge « Pas chez Zernio »", () => {
   });
 
   it("envoi Zernio hors plage : la ligne locale porte envoiConnu (jamais Manquée) ; sans envoi, non", async () => {
-    await poser(A({ date: "2026-12-02T07:30:00.000Z" }), B({ date: "2026-12-25T07:30:00.000Z" }));
+    // Envoi à 6 jours (11 déc.), hors de la plage : connu. Au-delà de 7 jours il ne compte plus (voir plus bas).
+    await poser(A({ date: "2026-12-05T07:30:00.000Z" }), B({ date: "2026-12-11T07:30:00.000Z" }));
     const j = (await listerCalendrier("2026-12-01T00:00:00.000Z", "2026-12-10T23:59:59.000Z")).flatMap((x) => x.publications);
     expect(j.map((p) => p.id)).toEqual(["pub_envoi:vis_ep1:pinterest:v0"]);
     expect(j[0].envoiConnu).toBe(true);
