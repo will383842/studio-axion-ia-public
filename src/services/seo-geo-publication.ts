@@ -31,7 +31,7 @@ export interface SortieSeoGeo {
   jsonLd: Record<string, unknown>;
 }
 
-const INTERDITS: RegExp[] = [/gren[o0]ble/gi, /aucun\s+gain\s+garanti/gi, /\bestonie\b/gi, /\bOÜ\b/g];
+const INTERDITS: RegExp[] = [/gren[o0]ble/gi, /aucun\s+gain\s+garanti/gi, /\bestonie\b/gi, /(?<![A-Za-z])O[Üü](?![A-Za-z])/g];
 
 /** Retire tout terme interdit (jamais écrit dans une sortie). */
 export function nettoyerInterdits(s: string): string {
