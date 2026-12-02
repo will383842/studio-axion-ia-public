@@ -181,7 +181,22 @@ describe("annuler le retrait, retrait partiel, rangement en échec", () => {
     m.cres.set("cre_1", creneau({ statut: "archive", retireLe: LE }));
     const r = await annulerCarte(m.d, "cre_1", async () => ({ ok: true, creneauId: "cre_1-reprise", message: "Remise." }));
     expect(r.ok).toBe(true);
-    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_1")!.retireeLe).toBeUndefined();
+    // La reprise a un nouvel id : la ligne suit son créneau (suffixe réécrit), l'ancienne ligne rangée disparaît.
+    expect(m.pubs.has("pub_envoi:vis_1:pinterest:v0:cre_1")).toBe(false);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_1-reprise")).toMatchObject({ date: AVANT });
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_1-reprise")!.retireeLe).toBeUndefined();
+  });
+  it("horloges différentes (le créneau a son propre retireLe) : l'annulation restaure quand même", async () => {
+    const RETIRE_LE = "2026-12-10T10:00:03.000Z"; // horloge de retirerProgrammation, différente de d.maintenant() (LE)
+    const m = monde([ligne()], [creneau()]);
+    await retirerCarte(m.d, "cre_1", async () => {
+      m.cres.set("cre_1", creneau({ statut: "archive", retireLe: RETIRE_LE }));
+      return retire;
+    });
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_1")!.retireeLe).toBe(RETIRE_LE);
+    await annulerCarte(m.d, "cre_1", async () => ({ ok: true, creneauId: "cre_1-reprise", message: "Remise." }));
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_1-reprise")!.retireeLe).toBeUndefined();
+    expect(m.pubs.has("pub_envoi:vis_1:pinterest:v0:cre_1")).toBe(false);
   });
   it("annulation refusée : rien n'est touché", async () => {
     const m = monde([ligne({ retireeLe: LE })], [creneau({ statut: "archive", retireLe: LE })]);

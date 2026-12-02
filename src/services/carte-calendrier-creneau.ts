@@ -147,7 +147,10 @@ export async function retirerCarte(
         enregistrer.push({ collection: "publications", entite });
       }
     }
-    if (!partiel) for (const p of manuelles) { const entite: Publication = { ...p, retireeLe: le, modifieLe: le }; enregistrer.push({ collection: "publications", entite }); }
+    // Les lignes rangées portent le `retireLe` DU CRÉNEAU (relu après le retrait : retirerProgrammation a sa propre horloge), pour que
+    // `annulerCarte` les retrouve par égalité.
+    const marque = (await d.creneau(avant.id))?.retireLe ?? le;
+    if (!partiel) for (const p of manuelles) { const entite: Publication = { ...p, retireeLe: marque, modifieLe: le }; enregistrer.push({ collection: "publications", entite }); }
     if (enregistrer.length > 0) await d.appliquer({ supprimer: [], enregistrer });
   });
   return avertissement ? { ...r, avertissement } : r;
@@ -165,11 +168,24 @@ export async function annulerCarte(
   const avertissement = await rangerSansEchouer(async () => {
     const le = d.maintenant();
     const enregistrer: LotEcritures["enregistrer"] = [];
+    // La reprise a un NOUVEL id (`<id>-reprise`) : la ligne restaurée prend le suffixe du nouvel id pour suivre son créneau
+    // (l'ancienne ligne, rangée, est effacée). Une ligne déjà née pour la reprise n'est pas doublonnée.
+    const nouvelId = r.creneauId;
+    const supprimer: LotEcritures["supprimer"] = [];
     for (const p of await lignesManuelles(d, avant, avant.retireLe)) {
-      const { retireeLe: _r, ...reste } = p;
-      enregistrer.push({ collection: "publications", entite: { ...reste, modifieLe: le } as Publication });
+      if (nouvelId === avant.id) {
+        const { retireeLe: _r, ...reste } = p;
+        enregistrer.push({ collection: "publications", entite: { ...reste, modifieLe: le } as Publication });
+        continue;
+      }
+      const idReprise = p.id.slice(0, p.id.length - avant.id.length) + nouvelId;
+      supprimer.push({ collection: "publications", id: p.id });
+      if (!(await d.publications.obtenir(idReprise))) {
+        const { retireeLe: _r, ...reste } = p;
+        enregistrer.push({ collection: "publications", entite: { ...reste, id: idReprise, modifieLe: le } as Publication });
+      }
     }
-    if (enregistrer.length > 0) await d.appliquer({ supprimer: [], enregistrer });
+    if (enregistrer.length > 0 || supprimer.length > 0) await d.appliquer({ supprimer, enregistrer });
   });
   return avertissement ? { ...r, avertissement } : r;
 }
