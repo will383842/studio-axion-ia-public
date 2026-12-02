@@ -14,7 +14,7 @@ import { cleJour } from "@/lib/dates";
 import { depots, ecrireParametre, ErreurStudio, lireParametre } from "@/services/_commun";
 
 export const FICHE_INTROUVABLE = "Cette publication est introuvable dans le calendrier. Rechargez la page.";
-const ETATS_ENVOI_CONFIES: readonly string[] = ["en-cours", "envoye", "a-verifier"];
+export const ETATS_ENVOI_CONFIES: readonly string[] = ["en-cours", "envoye", "a-verifier"];
 
 export type SourceFiche = { origine: "publication"; publication: Publication } | { origine: "creneau"; creneau: CreneauEditorial };
 export interface FicheChargee {

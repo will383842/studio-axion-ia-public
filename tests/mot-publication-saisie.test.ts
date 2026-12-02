@@ -8,6 +8,9 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
+const site: { valeur: unknown } = { valeur: null };
+vi.mock("@/services/cibles-site", () => ({ lireCiblesSite: async () => site.valeur }));
+const guideCat = (code: string, actif = true) => ({ code, type: "guide", titre: code, actif, test: false });
 
 const { depots, reinitialiserDepots } = await import("@/donnees/memoire");
 const { signerJeton, DUREE_COURTE_SEC } = await import("@/lib/jeton-session");
@@ -31,6 +34,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(MIDI));
   reinitialiserDepots();
   temoin.valeur = undefined;
+  site.valeur = { catalogue: ["guide-a", "g1", "g2"].map((c) => guideCat(c)), liaisons: [], luLe: 0, ignores: 0, depuisCopie: false };
 });
 afterEach(() => vi.useRealTimers());
 
@@ -105,6 +109,65 @@ describe("enregistrerMotPublicationAction", () => {
     await session();
     expect((await enregistrerMotPublicationAction("creneau:x|instagram", "GUIDE")).ok).toBe(false);
     expect((await enregistrerMotPublicationAction(cle("inconnue", "instagram"), "GUIDE")).ok).toBe(false);
+  });
+});
+
+describe("enregistrerMotPublicationAction : état de la publication et guide", () => {
+  const ecrit = async (id: string) => (await depots().publications.obtenir(id))?.motCommentaire;
+  it.each([
+    ["statut programmee", { statut: "programmee" }],
+    ["idExterne présent", { idExterne: "zer_1" }],
+    ["etatEnvoi en-cours", { etatEnvoi: "en-cours" }],
+    ["statut publiee", { statut: "publiee" }],
+    ["statut echec", { statut: "echec" }],
+    ["statut annule", { statut: "annule" }],
+  ])("refuse sans écrire : %s", async (_n, champs) => {
+    await session();
+    await pub("p1", champs as Partial<Publication>);
+    const r = await enregistrerMotPublicationAction(cle("p1", "instagram"), "GUIDE");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/confiée|partie|introuvable/);
+    expect(await ecrit("p1")).toBeUndefined();
+  });
+
+  it.each([[42], [{}], [["g1"]], ["x".repeat(81)], ["inconnu"]])("guide refusé sans lever ni écrire : %j", async (g) => {
+    await session();
+    await pub("p1");
+    const r = await enregistrerMotPublicationAction(cle("p1", "instagram"), "GUIDE", g);
+    expect(r.ok).toBe(false);
+    expect(await ecrit("p1")).toBeUndefined();
+  });
+
+  it("refuse clairement si le catalogue du site est indisponible", async () => {
+    await session();
+    await pub("p1");
+    site.valeur = null;
+    const r = await enregistrerMotPublicationAction(cle("p1", "instagram"), "GUIDE", "g1");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/indisponible/);
+    expect(await ecrit("p1")).toBeUndefined();
+  });
+
+  it("préserve texte, idExterne vide, visuelId et autres champs après écriture", async () => {
+    await session();
+    await pub("p1", { visuelId: "vis-1", texte: "Tapez GUIDE pour le recevoir.", hashtags: ["a"] } as Partial<Publication>);
+    expect((await enregistrerMotPublicationAction(cle("p1", "instagram"), "GUIDE", "g1")).ok).toBe(true);
+    expect(await depots().publications.obtenir("p1")).toMatchObject({ visuelId: "vis-1", texte: "Tapez GUIDE pour le recevoir.", statut: "programme", videoId: "v", motCommentaire: "GUIDE", guideId: "g1" });
+  });
+
+  it("refuse si la publication est confiée entre la lecture et l'écriture (relecture avant écriture)", async () => {
+    await session();
+    await pub("p1");
+    const d = depots();
+    const vrai = d.publications.obtenir.bind(d.publications);
+    let n = 0;
+    vi.spyOn(d.publications, "obtenir").mockImplementation(async (id: string) => {
+      const p = await vrai(id);
+      return ++n >= 2 && p ? ({ ...p, idExterne: "zer_9" } as Publication) : p;
+    });
+    const r = await enregistrerMotPublicationAction(cle("p1", "instagram"), "GUIDE");
+    expect(r.ok).toBe(false);
+    expect(await vrai("p1").then((p) => p?.motCommentaire)).toBeUndefined();
   });
 });
 
