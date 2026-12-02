@@ -47,7 +47,7 @@ async function exigerGuideDuCatalogue(guide: string): Promise<void> {
     site = null;
   }
   if (!site) throw new ErreurStudio("MOT_REFUSE", "Le catalogue des guides du site est indisponible : impossible de vérifier le guide. Réessayez dans un instant. Rien n'a été changé.");
-  if (!site.catalogue.some((e) => e.code === guide && e.actif)) throw new ErreurStudio("MOT_REFUSE", "Ce guide est introuvable ou inactif dans le catalogue du site. Rien n'a été changé.");
+  if (!site.catalogue.some((e) => e.code === guide && e.type === "guide" && e.actif)) throw new ErreurStudio("MOT_REFUSE", "Ce guide est introuvable ou inactif dans le catalogue du site. Rien n'a été changé.");
 }
 
 export async function enregistrerMotPublicationAction(
@@ -66,15 +66,15 @@ export async function enregistrerMotPublicationAction(
       if (fiche.source.origine !== "publication") throw new ErreurStudio("MOT_REFUSE", "Cette publication est introuvable. Rechargez la page.");
       if (fiche.entree.confiee || publicationFigee(fiche.source.publication)) throw new ErreurStudio("MOT_REFUSE", PHRASE_ETAT_CONFIE);
       const p = fiche.source.publication;
-      const autres = await depots().publications.lister((x) => x.id !== p.id && !!x.motCommentaire);
-      const verdict = verifierMotPublication(p, fiche.entree.premierCommentaire ?? "", autres, { mot, guideId: guide ?? p.guideId });
-      if (!verdict.ok) throw new ErreurStudio("MOT_REFUSE", verdict.message);
-      // On réécrit la publication entière : `modifier` ne sait pas retirer un champ.
-      // Relecture juste avant d'écrire : d'autres écritures de publication ne passent pas par ce verrou.
+      // Relecture juste avant de vérifier et d'écrire : d'autres écritures de publication ne passent pas par ce verrou.
       const frais = await depots().publications.obtenir(p.id);
       if (!frais || publicationFigee(frais) || frais.statut !== p.statut || frais.idExterne !== p.idExterne || frais.etatEnvoi !== p.etatEnvoi) {
         throw new ErreurStudio("MOT_REFUSE", "Cette publication vient de changer d'état. Rechargez la page : rien n'a été changé.");
       }
+      const autres = await depots().publications.lister((x) => x.id !== frais.id && !!x.motCommentaire);
+      const verdict = verifierMotPublication(frais, fiche.entree.premierCommentaire ?? "", autres, { mot, guideId: guide ?? frais.guideId });
+      if (!verdict.ok) throw new ErreurStudio("MOT_REFUSE", verdict.message);
+      // On réécrit la publication entière : `modifier` ne sait pas retirer un champ.
       const { motCommentaire: _m, guideId: _g, ...reste } = frais;
       await depots().publications.enregistrer({
         ...reste,

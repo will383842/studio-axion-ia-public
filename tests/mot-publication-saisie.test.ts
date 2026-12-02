@@ -138,6 +138,16 @@ describe("enregistrerMotPublicationAction : état de la publication et guide", (
     expect(await ecrit("p1")).toBeUndefined();
   });
 
+  it("refuse un élément actif du catalogue qui n'est pas de type guide (adresse)", async () => {
+    await session();
+    await pub("p1");
+    site.valeur = { catalogue: [{ code: "adr-1", type: "adresse", titre: "Adresse", actif: true, test: false }], liaisons: [], luLe: 0, ignores: 0, depuisCopie: false };
+    const r = await enregistrerMotPublicationAction(cle("p1", "instagram"), "GUIDE", "adr-1");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/introuvable ou inactif/);
+    expect(await ecrit("p1")).toBeUndefined();
+  });
+
   it("refuse clairement si le catalogue du site est indisponible", async () => {
     await session();
     await pub("p1");
@@ -164,6 +174,23 @@ describe("enregistrerMotPublicationAction : état de la publication et guide", (
     vi.spyOn(d.publications, "obtenir").mockImplementation(async (id: string) => {
       const p = await vrai(id);
       return ++n >= 2 && p ? ({ ...p, idExterne: "zer_9" } as Publication) : p;
+    });
+    const r = await enregistrerMotPublicationAction(cle("p1", "instagram"), "GUIDE");
+    expect(r.ok).toBe(false);
+    expect(await vrai("p1").then((p) => p?.motCommentaire)).toBeUndefined();
+  });
+});
+
+describe("enregistrerMotPublicationAction : vérification sur la publication relue", () => {
+  it("vérifie le mot contre la légende fraîche (relue sous verrou), pas contre celle lue avant", async () => {
+    await session();
+    await pub("p1");
+    const d = depots();
+    const vrai = d.publications.obtenir.bind(d.publications);
+    let n = 0;
+    vi.spyOn(d.publications, "obtenir").mockImplementation(async (id: string) => {
+      const p = await vrai(id);
+      return ++n >= 2 && p ? ({ ...p, texte: "Légende réécrite sans le mot." } as Publication) : p;
     });
     const r = await enregistrerMotPublicationAction(cle("p1", "instagram"), "GUIDE");
     expect(r.ok).toBe(false);
