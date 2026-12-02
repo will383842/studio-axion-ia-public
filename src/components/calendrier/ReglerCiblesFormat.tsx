@@ -1,13 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CLES_CIBLES_FORMAT, type CiblesFormat as CiblesFormatType } from "@/domaine/cadence/cibles-format";
+import { type CiblesFormat as CiblesFormatType } from "@/domaine/cadence/cibles-format";
 import type { Resultat } from "@/services/_commun";
 import { CiblesFormat } from "./CiblesFormat";
-import { CIBLES_SUIVIES_AILLEURS } from "./rangees-calendrier";
-
-/** Les cibles de stories se règlent dans Réglages > Cadence : pas de champ orphelin ici. « videosCourtes » (ancienne cible tous réseaux) n'est plus montrée : elle ferait double emploi avec TikTok et Shorts. */
-const CLES_MONTREES = CLES_CIBLES_FORMAT.filter((c) => !CIBLES_SUIVIES_AILLEURS.includes(c) && c !== "videosCourtes");
 
 export type EnregistrerCibles = (valeurs: CiblesFormatType) => Promise<Resultat<CiblesFormatType>>;
 
@@ -35,7 +31,7 @@ export function ReglerCiblesFormat({ valeursInitiales, enregistrer }: { valeursI
         }}
       >
         <p className="text-sm text-texte-doux">Les stories se règlent dans Réglages &gt; Cadence.</p>
-        <CiblesFormat cles={CLES_MONTREES} valeurs={valeurs} onChange={(cle, valeur) => setValeurs((v) => ({ ...v, [cle]: valeur }))} />
+        <CiblesFormat valeurs={valeurs} onChange={(cle, valeur) => setValeurs((v) => ({ ...v, [cle]: valeur }))} />
         <div className="flex items-center gap-3">
           <button type="submit" disabled={enCours} className="inline-flex min-h-[38px] items-center rounded-[10px] bg-accent px-3 text-sm font-bold text-sur-accent disabled:opacity-60">
             {enCours ? "Enregistrement…" : "Enregistrer les cibles"}

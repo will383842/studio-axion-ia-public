@@ -10,7 +10,9 @@ import { cn } from "@/lib/cn";
 import { chercherDefinitionAffichage } from "@/reseaux/hors-video";
 import { PictoReseau } from "./PictoReseau";
 import { VignetteDiffuseur } from "./VignetteDiffuseur";
-import { couleurReseau, repliReseau } from "./couleurs-reseaux";
+import { SURCHARGES_RESEAUX, SUR_COULEUR_RESEAU, couleurReseau, repliReseau } from "./couleurs-reseaux";
+import { PastilleFormat } from "./PastilleFormat";
+import { FORMATS_AFFICHES, bouge, formatAfficheSimple, nombreVisuels, type FormatAffiche } from "./formats-visuels";
 import { PastilleStatutPlan, etatDepuisStatut, statutConnu, libelleEtat, type EtatAffiche, type TableLibelles, type TableStatuts } from "./PastilleStatutPlan";
 
 export type TypeContenu = "video" | "carrousel" | "infographie" | "image";
@@ -32,10 +34,11 @@ export function typeAffiche(reseau: string, type: TypeContenu): { libelle: strin
   return reseau === "pinterest" && type === "image" ? { ...t, libelle: "Épingle" } : t;
 }
 
-/** Libellé court d'une vidéo : « Reel » (marque reel), « Short » (YouTube Shorts), sinon « Vidéo ». Absent pour une image, un carrousel, une infographie. */
+/** Libellé court d'une vidéo : « Reel » (Instagram, Facebook), « Short » (YouTube Shorts), sinon « Vidéo ». Absent pour une image, un carrousel, une infographie. */
 export function libelleVideo(entree: Pick<EntreeCarte, "reseau" | "type" | "reel">): "Reel" | "Short" | "Vidéo" | null {
   if (entree.type !== "video") return null;
-  return entree.reel ? "Reel" : entree.reseau === "youtube-shorts" ? "Short" : "Vidéo";
+  const f = formatAfficheSimple(entree);
+  return f === "reel" ? "Reel" : f === "short" ? "Short" : "Vidéo";
 }
 
 /** Durée dite « 45 s » ou « 1 min 05 » ; absente ou illisible : null (rien d'inventé). */
@@ -74,6 +77,10 @@ export interface EntreeCarte {
   vignette?: string;
   /** Vidéo verticale 9:16 sur Instagram ou Facebook (voir `estReel`) : la carte porte le repère « Reel ». */
   reel?: boolean;
+  /** Durée de la vidéo en secondes, si le média la donne (pastille « · 45 s ») ; absente : rien d'affiché. */
+  dureeSec?: number;
+  /** Nombre de visuels d'un carrousel (2 au moins) ; absent : rien d'affiché. */
+  visuels?: number;
   /** Marques de format éditorial (voir `formatDe`) ; absentes : le format se lit sur le type et le réseau. */
   story?: boolean;
   /** Infographie animée (marque de la publication, lue seulement) : format « Infographie animée » du bilan. */
@@ -126,8 +133,10 @@ export function monogrammeReseau(reseau: IdReseau): string {
  */
 export function styleReseau(reseau: IdReseau | string | null | undefined): CSSProperties {
   const jeton = typeof reseau === "string" && reseauConnu(reseau) ? couleurReseau(reseau) : undefined;
-  if (!jeton) return { "--c": "var(--trait-fort)" } as CSSProperties;
-  return { "--c": `${jeton.slice(0, -1)}, ${repliReseau(reseau as IdReseau)})` } as CSSProperties;
+  if (!jeton) return { "--c": "var(--trait-fort)", "--sur-c": SUR_COULEUR_RESEAU } as CSSProperties;
+  const surcharge = SURCHARGES_RESEAUX[reseau as IdReseau];
+  const c = surcharge ? `light-dark(${surcharge.clair}, ${surcharge.sombre})` : `${jeton.slice(0, -1)}, ${repliReseau(reseau as IdReseau)})`;
+  return { "--c": c, "--sur-c": SUR_COULEUR_RESEAU } as CSSProperties;
 }
 
 /** Picto d'un réseau (monogramme). Décoratif : le nom du réseau est toujours écrit ou dit à côté. */
@@ -136,7 +145,7 @@ export function MonogrammeReseau({ reseau, taille = "md", className }: { reseau:
     <span
       aria-hidden
       className={cn(
-        "inline-grid shrink-0 place-items-center border-2 border-[color:var(--c)] bg-surface-1 font-bold leading-none text-texte",
+        "inline-grid shrink-0 place-items-center border-0 bg-[color:var(--c)] font-extrabold leading-none text-[color:var(--sur-c)]",
         taille === "sm" ? "size-[18px] rounded-[5px] text-[9px]" : "size-[22px] rounded-md text-[11px]",
         className,
       )}
@@ -153,7 +162,7 @@ export function MonogrammeReseau({ reseau, taille = "md", className }: { reseau:
 export function RepereReseau({ reseau, nombre, className }: { reseau: IdReseau; nombre: number; className?: string }) {
   return (
     <span title={`${nomReseau(reseau)} : ${nombre}`} data-reseau={reseau} style={styleReseau(reseau)} className={cn("rounded-md border-2 border-[color:var(--c)] bg-surface-1 px-1 text-[11px] font-extrabold tabular-nums text-texte", className)}>
-      {monogrammeReseau(reseau)} {nombre}
+      <span className="rounded-[4px] bg-[color:var(--c)] px-0.5 text-[color:var(--sur-c)]">{monogrammeReseau(reseau)}</span> {nombre}
     </span>
   );
 }
@@ -213,9 +222,11 @@ export function cartesDepuisEntrees(entrees: readonly EntreeCalendrier[], option
   });
 }
 
-/** Ce qu'un lecteur d'écran dit de la carte : réseau, compte, type, heure, état. */
-export function libelleCarte(entree: EntreeCarte, libellesEtat?: TableLibelles): string {
-  return [nomReseau(entree.reseau), entree.compte, TYPES_CONTENU[entree.type] ? typeAffiche(entree.reseau, entree.type).libelle : undefined, entree.reel ? "Reel" : undefined, heureLisible(entree.heure), libelleEtat(entree.etat, libellesEtat).libelle].filter(Boolean).join(", ");
+/** Ce qu'un lecteur d'écran dit de la carte : réseau, compte, format (avec nombre de visuels et durée, sans doublon), heure, état. */
+export function libelleCarte(entree: EntreeCarte, libellesEtat?: TableLibelles, format: FormatAffiche = formatAfficheSimple(entree)): string {
+  const visuels = format === "carrousel" ? nombreVisuels(entree) : null;
+  const duree = bouge(format, entree.type) ? dureeLisible(entree.dureeSec) : null;
+  return [nomReseau(entree.reseau), entree.compte, FORMATS_AFFICHES[format].libelle, visuels ? `${visuels} visuels` : undefined, duree ? `durée ${duree}` : undefined, heureLisible(entree.heure), libelleEtat(entree.etat, libellesEtat).libelle].filter(Boolean).join(", ");
 }
 
 export interface ProprietesCarteEntreeCalendrier {
@@ -238,8 +249,10 @@ export interface ProprietesCarteEntreeCalendrier {
   onOuvrir?: (entree: EntreeCarte) => void;
   /** Pastilles « 1er commentaire » et « mot à commenter » (voir `pastillesCommentaire`) ; absente : aucun changement de rendu. */
   pastilles?: PastillesCommentaire;
-  /** Libellé du format éditorial (Reel, Épingle, Carrousel…), montré en pastille et lu à voix haute ; absent : rien de changé. */
-  formatLibelle?: string;
+  /** Format affiché (Reel, Épingle, Carrousel…), en une seule pastille ; absent : lu sur la carte (`formatAfficheSimple`). */
+  format?: FormatAffiche;
+  /** Écrit le nom du réseau à côté du picto (défaut : oui). La grille met `false` : le nom est déjà dans l'en-tête de groupe ; l'aria-label le garde toujours. */
+  avecNomReseau?: boolean;
   className?: string;
 }
 
@@ -261,15 +274,15 @@ export function PlusCase({ jour, aujourdhui, reseau, onOuvrir, className }: { jo
  * Carte courte d'une publication, en trois lignes : (1) picto du réseau, heure et compte, (2) type, (3) état.
  * Le liseré de gauche prend la couleur du réseau (`--c`) ; l'état d'idée est en pointillé.
  */
-export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, pastilles, formatLibelle, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
-  const type = typeAffiche(entree.reseau, entree.type);
+export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, pastilles, format, avecNomReseau = true, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
+  const f = format ?? formatAfficheSimple(entree);
   const heure = heureLisible(entree.heure);
-  const video = libelleVideo(entree);
-  const duree = video ? dureeLisible((entree as { media?: { dureeSec?: number } }).media?.dureeSec) : null;
+  const duree = bouge(f, entree.type) ? dureeLisible(entree.dureeSec) : null;
+  const visuels = f === "carrousel" ? nombreVisuels(entree) : null;
   // Le libellé remplace le contenu pour un lecteur d'écran : le verrou et l'alerte y sont donc redits.
   // La pastille « 1er commentaire » n'existe que si la donnée est connue (oui/non) ; un mot seul ne la justifie pas.
   const commentaireEvalue = pastilles?.commentaire.etat === "oui" || pastilles?.commentaire.etat === "non";
-  const libelle = [libelleCarte(entree, libellesEtat), formatLibelle && formatLibelle !== type.libelle && formatLibelle !== video && !entree.reel && `format ${formatLibelle}`, duree && `durée ${duree}`, verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, commentaireEvalue ? pastilles?.commentaire.etiquette : undefined, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
+  const libelle = [libelleCarte(entree, libellesEtat, f), verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, commentaireEvalue ? pastilles?.commentaire.etiquette : undefined, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
   const classes = cn(
     "block w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors",
     entree.etat === "idee" && "border-dashed",
@@ -281,7 +294,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
   const contenu: ReactNode = (
     <>
       <span data-ligne="1" className="flex items-center gap-1.5">
-        <PictoReseau reseau={entree.reseau} taille="sm" className="text-xs font-bold text-texte" />
+        <PictoReseau reseau={entree.reseau} taille="sm" avecNom={avecNomReseau} className="text-xs font-bold text-texte" />
         {heure && <span className="text-sm font-extrabold tabular-nums text-texte">{heure}</span>}
         {entree.compte && (
           <span data-compte className="whitespace-nowrap rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
@@ -300,28 +313,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
         )}
       </span>
       <span data-ligne="2" className="mb-1 mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-xs font-semibold text-texte-doux">
-        {video ? (
-          <span data-video={video} {...(entree.reel && formatLibelle !== "Reel" ? { "data-reel": "" } : {})} className="inline-flex items-center gap-1 rounded-full border border-accent bg-texte px-1.5 py-px text-[11px] font-extrabold text-surface-1">
-            <Icone nom="lecture" size={11} />
-            {video}
-            {duree && <span data-duree className="font-semibold tabular-nums">· {duree}</span>}
-          </span>
-        ) : (
-          <>
-            <Icone nom={type.icone} size={12} />
-            {type.libelle}
-          </>
-        )}
-        {formatLibelle && formatLibelle !== type.libelle && formatLibelle !== video && (
-          <span data-format-libelle className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
-            {formatLibelle}
-          </span>
-        )}
-        {!video && entree.reel && formatLibelle !== "Reel" && (
-          <span data-reel className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
-            Reel
-          </span>
-        )}
+        <PastilleFormat format={f} type={entree.type} duree={duree} visuels={visuels} />
       </span>
       <span data-ligne="3" className="flex flex-wrap gap-1">
         <PastilleStatutPlan etat={entree.etat} libelles={libellesEtat} />

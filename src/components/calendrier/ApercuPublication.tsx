@@ -15,8 +15,10 @@ import { deplacerPublicationLocaleAction } from "@/app/(studio)/calendrier/actio
 import { Icone } from "@/components/ui/Icone";
 import { cn } from "@/lib/cn";
 import { plageSemaine } from "@/lib/calendrier-plages";
-import { RESEAUX_CALENDRIER } from "./BarreFiltres";
-import { MonogrammeReseau, dureeLisible, estBrouillonDiffuseur, libelleVideo, typeAffiche, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { ORDRE_RESEAUX, RESEAUX_CALENDRIER } from "./BarreFiltres";
+import { PastilleFormat } from "./PastilleFormat";
+import { nombreVisuels } from "./formats-visuels";
+import { MonogrammeReseau, dureeLisible, estBrouillonDiffuseur, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { GrilleSemaine } from "./GrilleSemaine";
 import { PHRASES_VERROU, lireCleFiche, verrouFiche } from "./FicheEntree";
 import { LIBELLES_ENVOI, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, PHRASE_DEPUIS_LA_VIDEO, apercuReseau, deplacerEntree, entreeVoisine, estProgrammeeDeplacable, estPublicationLocaleDeplacable, extraireHashtags, type EntreeApercu } from "./apercu-reseau";
@@ -41,7 +43,7 @@ import { TiroirAccessible } from "./TiroirAccessible";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import type { IdReseau } from "@/domaine/types";
 import type { CiblesFormat } from "@/domaine/cadence/cibles-format";
-import { compteursParCase, entreeCompteur, pastillesDesEntrees, rangeesDeCadence, type EntreeCompteur } from "./rangees-calendrier";
+import { compteursParCase, entreeCompteur, formatAfficheDeEntree, formatsDesEntrees, pastillesDesEntrees, rangeesDeCadence, type EntreeCompteur } from "./rangees-calendrier";
 
 export interface ProprietesApercuPublication {
   /** L'entrée à montrer ; absente (panneau fermé ou entrée disparue) : rien n'est rendu. */
@@ -96,7 +98,6 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
   const a = apercuReseau(entree, aujourdhui);
   // T13 : le mot lié à la publication (registre des mots) arrive jusqu'au bloc ; sans mot fourni par l'appelant, on ne montre que lui.
   const motsAffiches: MotsPublication | null | undefined = mots ?? (entree.mot ? { mot: entree.mot, commentaires: null } : null);
-  const type = typeAffiche(entree.reseau, entree.type);
   const nom = a.nomReseau;
   // Retrait : seulement une publication de carrousel « programmée », à venir (le serveur refuse le reste).
   // CAL-23 : une entrée de créneau programmée (chez le diffuseur) se retire par l'action de CAL-22 ; l'ancien geste local reste pour les autres.
@@ -171,19 +172,12 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 
       <h2 className="mt-3 flex items-center gap-2 font-titre text-lg text-texte">
         {reseauConnu(entree.reseau) && <MonogrammeReseau reseau={entree.reseau} />}
-        {nom} · {libelleVideo(entree) ? (
-          <span data-video={libelleVideo(entree)} aria-label={`${libelleVideo(entree)}${dureeLisible(entree.media?.dureeSec) ? `, durée ${dureeLisible(entree.media?.dureeSec)}` : ""}`} className="inline-flex items-center gap-1 rounded-full border border-accent bg-texte px-2 py-px text-sm font-extrabold text-surface-1">
-            <Icone nom="lecture" size={13} />
-            {libelleVideo(entree)}
-            {dureeLisible(entree.media?.dureeSec) && <span className="font-semibold tabular-nums">· {dureeLisible(entree.media?.dureeSec)}</span>}
-          </span>
-        ) : (
-          type.libelle
-        )}
+        {nom}
+        <PastilleFormat format={formatAfficheDeEntree(entree)} type={entree.type} duree={dureeLisible(entree.media?.dureeSec)} visuels={formatAfficheDeEntree(entree) === "carrousel" ? nombreVisuels(entree) : null} />
       </h2>
       <p className="text-xs text-texte-faible">{a.dateDite}</p>
       {chez && entree.canalNom && <p data-compte-fiche className="text-xs text-texte-faible">Compte : {entree.canalNom}</p>}
-      <p className="mt-1 text-xs text-texte-faible">Format : {a.formatLibelle}</p>
+      <p className="mt-1 text-xs text-texte-faible">Cadre : {a.media.ratio}</p>
       {entree.media?.genre === "video" && (
         <div className="mt-1">
           <AlerteDureeReseau reseaux={[entree.reseau]} dureeSec={entree.media.dureeSec} />
@@ -360,7 +354,8 @@ export function SemaineAvecApercu({
   const pourCompteurs = useMemo(() => (entreesSemaine ?? liste.map(entreeCompteur)).map((e) => (deplacements[e.cle] ? { ...e, jour: deplacements[e.cle] } : e)), [entreesSemaine, liste, deplacements]);
   const courante = ouverte ? liste.find((e) => e.cle === ouverte) : undefined;
   // Un réseau hors des quatre du calendrier garde son couloir : rien n'est caché.
-  const reseaux: IdReseau[] = useMemo(() => [...RESEAUX_CALENDRIER, ...Array.from(new Set(liste.map((e) => e.reseau))).filter((r) => !RESEAUX_CALENDRIER.includes(r))], [liste]);
+  // Les réseaux filtrés disparaissent (aucune rangée vide) ; l'ordre est celui du calendrier.
+  const reseaux: IdReseau[] = useMemo(() => ORDRE_RESEAUX.filter((r) => (RESEAUX_CALENDRIER.includes(r) || liste.some((e) => e.reseau === r)) && (!criteres?.reseaux || criteres.reseaux.includes(r))), [liste, criteres]);
 
   const ouvrir = (carte: EntreeCarte) => {
     if (!liste.some((e) => e.cle === carte.cle)) return;
@@ -379,6 +374,7 @@ export function SemaineAvecApercu({
   const rangees = useMemo(() => (cibles ? rangeesDeCadence(cibles, pourCompteurs, reseaux) : undefined), [cibles, pourCompteurs, reseaux]);
   const compteParCase = useMemo(() => (rangees ? compteursParCase(rangees, pourCompteurs) : undefined), [rangees, pourCompteurs]);
   const pastilles = useMemo(() => pastillesDesEntrees(visibles), [visibles]);
+  const formats = useMemo(() => formatsDesEntrees(visibles), [visibles]);
   const refuser = (texte: string) => setRetour({ texte, ton: "alerte" });
 
   async function changerDate(jour: string) {
@@ -451,7 +447,7 @@ export function SemaineAvecApercu({
 
   return (
     <>
-      <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} />
+      <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} />
       <SectionReels entrees={visibles.filter((e) => e.reel)} jours={plageSemaine(semaineDu).jours} />
       {courante && (
         <ApercuPublication

@@ -10,8 +10,9 @@ import type { EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier"
 
 const AUJ = "2026-11-11";
 const e = (cle: string, o: Partial<EntreeCarte> = {}): EntreeCarte => ({ cle, jour: AUJ, reseau: "instagram", type: "image", etat: "programme", ...o });
-const cibles = (o: Partial<CiblesFormat> = {}): CiblesFormat => ({ ...CIBLES_FORMAT_DEFAUT, infographies: 2, infographiesAnimees: 2, ...o });
-const ligne = (entrees: EntreeCarte[], f: "infographie" | "infographie-animee", c = cibles()) => bilanDesEntrees(entrees, c, AUJ).lignes.find((l) => l.format === f);
+// T15 : une cible par réseau (Instagram et LinkedIn ici) ; les anciennes cibles « tous réseaux » ne sont plus comptées.
+const cibles = (o: Partial<CiblesFormat> = {}): CiblesFormat => ({ ...CIBLES_FORMAT_DEFAUT, infographiesInstagram: 2, animeesInstagram: 2, animeesLinkedin: 0, infographiesLinkedin: 0, ...o });
+const ligne = (entrees: EntreeCarte[], f: "infographie" | "infographie-animee", c = cibles(), reseau = "instagram") => bilanDesEntrees(entrees, c, AUJ).lignes.find((l) => l.format === f && l.reseau === reseau);
 
 describe("T8 · classement", () => {
   it("animee === true : infographie animée, quel que soit le type", () => {
@@ -41,7 +42,7 @@ describe("T8 · réseaux où l'animée n'est pas permise", () => {
     const c = cibles({ epinglesPinterest: 7 });
     const b = bilanDesEntrees(entrees, c, AUJ);
     expect(b.lignes.find((l) => l.format === "epingle" && l.reseau === "pinterest")).toMatchObject({ programme: 1 });
-    expect(b.lignes.find((l) => l.format === "infographie-animee")).toMatchObject({ programme: 0 });
+    expect(b.lignes.find((l) => l.format === "infographie-animee" && l.reseau === "instagram")).toMatchObject({ programme: 0 });
   });
   it("une épingle animée est acceptée par pinterest-epingles", () => {
     const r = rangeesDeCadence(cibles(), [], ["pinterest"]);
@@ -51,13 +52,16 @@ describe("T8 · réseaux où l'animée n'est pas permise", () => {
 
 describe("T8 · bilan et cible", () => {
   it("la cible animée est une ligne du bilan", () => {
-    expect(ciblesDepuisReglages(cibles()).find((x) => x.format === "infographie-animee")).toMatchObject({ reseau: TOUS_RESEAUX, parSemaine: 2 });
-    expect(ciblesDepuisReglages(cibles({ infographiesAnimees: 0 })).some((x) => x.format === "infographie-animee")).toBe(false);
+    expect(ciblesDepuisReglages(cibles()).find((x) => x.format === "infographie-animee")).toMatchObject({ reseau: "instagram", parSemaine: 2 });
+    expect(ciblesDepuisReglages(cibles()).some((x) => x.reseau === TOUS_RESEAUX)).toBe(false);
+    expect(ciblesDepuisReglages(cibles({ animeesInstagram: 0 })).some((x) => x.format === "infographie-animee")).toBe(false);
   });
   it("compte les animées programmées et le manque", () => {
-    const entrees = [e("a", { type: "infographie", animee: true }), e("b", { type: "image", animee: true, reseau: "linkedin" })];
+    const entrees = [e("a", { type: "infographie", animee: true }), e("b", { type: "image", animee: true })];
     expect(ligne(entrees, "infographie-animee")).toMatchObject({ cible: 2, programme: 2, manque: 0, autorise: true });
     expect(ligne(entrees.slice(0, 1), "infographie-animee")).toMatchObject({ programme: 1, manque: 1 });
+    // Réseau par réseau : une animée LinkedIn ne compte pas chez Instagram.
+    expect(ligne([e("l", { type: "image", animee: true, reseau: "linkedin" })], "infographie-animee")).toMatchObject({ programme: 0, manque: 2 });
   });
   it("pas de double comptage avec l'infographie simple", () => {
     const entrees = [e("s", { type: "infographie" }), e("a", { type: "infographie", animee: true })];
@@ -70,17 +74,20 @@ describe("T8 · bilan et cible", () => {
 });
 
 describe("T8 · rangées", () => {
-  it("une animée tombe dans « Publications » une seule fois (pas de rangée propre)", () => {
-    const r = rangeesDeCadence(cibles(), [e("a", { type: "infographie", animee: true }), e("s", { type: "infographie" })], ["instagram"]);
-    const pub = r.find((x) => x.id === "instagram-publications")!;
+  it("une animée tombe dans la rangée « Infographies » de son réseau, une seule fois", () => {
     const anim = e("a", { type: "infographie", animee: true });
-    expect(pub.accepte(anim)).toBe(true);
+    const simple = e("s", { type: "infographie" });
+    const r = rangeesDeCadence(cibles(), [anim, simple], ["instagram"]);
+    const infos = r.find((x) => x.id === "instagram-infographies")!;
+    expect(infos.accepte(anim)).toBe(true);
+    expect(infos.accepte(simple)).toBe(true);
+    expect(infos).toMatchObject({ cible: 4, programme: 2, manque: 2 });
+    expect(r.find((x) => x.id === "instagram-publications")!.accepte(anim)).toBe(false);
     expect(r.find((x) => x.id === "instagram-reels")!.accepte(anim)).toBe(false);
-    const entrees = [anim, e("s", { type: "infographie" })];
     const parCase = compteursParCase(r, [anim]);
-    expect(parCase.get(`instagram-publications|${AUJ}`)).toBe(1);
-    expect([...parCase.values()].reduce((a, b) => a + b, 0)).toBe(ligne(entrees, "infographie-animee")!.programme);
-    expect(r.filter((x) => x.accepte(e("a", { type: "infographie", animee: true }))).length).toBe(1);
+    expect(parCase.get(`instagram-infographies|${AUJ}`)).toBe(1);
+    expect([...parCase.values()].reduce((a, b) => a + b, 0)).toBe(1);
+    expect(r.filter((x) => x.accepte(anim)).length).toBe(1);
   });
 });
 

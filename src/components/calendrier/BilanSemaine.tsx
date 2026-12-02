@@ -1,20 +1,15 @@
 /**
- * Bilan de la semaine par format et réseau : cible, programmé, manque, jours manqués.
+ * Bilan de la semaine par réseau puis par format : cible, programmé, progression, manque, jours manqués.
  * Composant serveur pur : consomme le résultat de `bilanSemaine`, aucun accès base, aucune horloge.
  */
-import { LIBELLES_FORMAT, type BilanSemaine as Bilan } from "@/domaine/calendrier/format-editorial";
+import type { BilanSemaine as Bilan } from "@/domaine/calendrier/format-editorial";
+import type { IdReseau } from "@/domaine/types";
+import { formatDeLigne, pourcentage, regrouperBilan } from "./bilan-par-reseau";
+import { MonogrammeReseau, nomReseau as nomReseauConnu, reseauConnu, styleReseau } from "./CarteEntreeCalendrier";
+import { PastilleFormat } from "./PastilleFormat";
 
-const NOMS_RESEAUX: Readonly<Record<string, string>> = {
-  pinterest: "Pinterest",
-  instagram: "Instagram",
-  facebook: "Facebook",
-  linkedin: "LinkedIn",
-  tiktok: "TikTok",
-  youtube: "YouTube",
-  "youtube-shorts": "YouTube Shorts",
-  tous: "Tous les réseaux",
-};
-export const nomReseau = (r: string): string => NOMS_RESEAUX[r] ?? r;
+/** Nom du réseau ; un réseau inconnu garde son nom brut (rien d'inventé). */
+export const nomReseau = (r: string): string => (reseauConnu(r) ? nomReseauConnu(r) : r);
 
 const JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 
@@ -26,44 +21,73 @@ export function jourLisible(j: string): string {
   return `${JOURS[rang]} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
 }
 
+/** Classes du signal « manque » (texte ET fond : jamais la couleur seule). */
+export const CLASSES_MANQUE = "bg-[#fff1e6] text-[#c2410c]";
+
+/** Barre de progression décorative (le chiffre est écrit à côté). */
+export function BarreProgression({ programme, cible }: { programme: number; cible: number }) {
+  return (
+    <span aria-hidden="true" className="block h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
+      <span className="block h-full rounded-full bg-[color:var(--c)]" style={{ width: `${pourcentage(programme, cible)}%` }} />
+    </span>
+  );
+}
+
 export function BilanSemaine({ bilan }: { bilan: Bilan }) {
+  const groupes = regrouperBilan(bilan);
   return (
     <section aria-labelledby="bilan-semaine-titre">
       <h2 id="bilan-semaine-titre">Bilan de la semaine par format</h2>
       {bilan.lignes.length === 0 ? (
         <p>Aucune cible définie pour cette semaine.</p>
       ) : (
-        <table>
-          <caption>Cible, programmé et manque par format et par réseau</caption>
+        <table className="w-full border-separate border-spacing-0 text-left text-sm">
+          <caption>Cible, programmé et manque par réseau puis par format</caption>
           <thead>
             <tr>
               <th scope="col">Format</th>
-              <th scope="col">Réseau</th>
               <th scope="col">Cible</th>
               <th scope="col">Programmé</th>
-              <th scope="col">Manque</th>
-              <th scope="col">Jours manqués</th>
+              <th scope="col">Progression</th>
+              <th scope="col">Manque / jours manqués</th>
             </tr>
           </thead>
-          <tbody>
-            {bilan.lignes.map((l, i) => {
-              const manque = l.manque > 0;
-              return (
-                <tr key={`${l.format}-${l.reseau}-${i}`}>
-                  <th scope="row">{LIBELLES_FORMAT[l.format]}</th>
-                  <td>{nomReseau(l.reseau)}</td>
-                  <td>{l.cible}</td>
-                  <td>{l.programme}</td>
-                  <td data-manque={manque ? "oui" : "non"} style={manque ? { backgroundColor: "#fff1e6", color: "#c2410c", fontWeight: 600 } : undefined}>
-                    {!l.autorise ? "Sans objet" : manque ? `Manque ${l.manque}` : "Complet"}
-                  </td>
-                  <td>
-                    {!l.autorise ? "Format non permis sur ce réseau" : l.joursManques.length === 0 ? "Aucun" : l.joursManques.map(jourLisible).join(", ")}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
+          {groupes.map((g) => (
+            <tbody key={g.reseau} data-groupe-bilan={g.reseau} style={styleReseau(g.reseau)}>
+              <tr>
+                <th scope="rowgroup" colSpan={5} className="border-l-[5px] border-l-[color:var(--c)] bg-surface-2 px-2 py-1.5 text-left">
+                  <span className="inline-flex flex-wrap items-center gap-2 font-extrabold text-texte">
+                    {reseauConnu(g.reseau) && <MonogrammeReseau reseau={g.reseau as IdReseau} />}
+                    {nomReseau(g.reseau)}
+                    <span className="font-bold tabular-nums text-texte-doux">
+                      {g.programme} / {g.cible}
+                    </span>
+                  </span>
+                  <BarreProgression programme={g.programme} cible={g.cible} />
+                </th>
+              </tr>
+              {g.lignes.map((l, i) => {
+                const manque = l.manque > 0;
+                return (
+                  <tr key={`${l.format}-${l.reseau}-${i}`}>
+                    <th scope="row">
+                      <PastilleFormat format={formatDeLigne(l)} />
+                    </th>
+                    <td>{l.cible}</td>
+                    <td>{l.programme}</td>
+                    <td>
+                      <BarreProgression programme={l.programme} cible={l.cible} />
+                    </td>
+                    <td data-manque={manque ? "oui" : "non"} className={manque ? `font-semibold ${CLASSES_MANQUE}` : undefined}>
+                      {!l.autorise ? "Sans objet" : manque ? `Manque ${l.manque}` : "Complet"}
+                      {" · "}
+                      {!l.autorise ? "Format non permis sur ce réseau" : l.joursManques.length === 0 ? "Aucun" : l.joursManques.map(jourLisible).join(", ")}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
         </table>
       )}
       {bilan.inconnus > 0 && (

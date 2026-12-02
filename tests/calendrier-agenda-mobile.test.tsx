@@ -30,7 +30,8 @@ describe("Agenda mobile : format et pastille", () => {
     expect(h).not.toMatch(/data-format-libelle[^>]*>Épingle</); // déjà dans le libellé de type : pas de pastille en double
     expect(h).toContain(">Story<");
     expect(h).not.toMatch(/data-format-libelle[^>]*>Carrousel</);
-    expect(h).toContain("Instagram, Vidéo, Reel, 09:00");
+    expect(h).toContain("Instagram, Reel, 09:00");
+    expect(h).not.toContain("Vidéo, Reel");
     expect(h).not.toContain("format Reel");
   });
   it("Épingle n'apparaît qu'une fois sur la carte de l'épingle", () => {
@@ -41,19 +42,21 @@ describe("Agenda mobile : format et pastille", () => {
     const c = rendre().split("<button").filter((b) => b.includes("Carrousel"))[0] ?? "";
     expect(c.match(/>Carrousel</g)).toHaveLength(1);
   });
-  it("Reel : une seule pastille, pas de data-reel en double", () => {
+  it("Reel : une seule pastille de format, aucun ancien repère", () => {
     const c = carteRendue("reel");
-    // T14 : la pastille ▶ « Reel » (data-video) remplace la pastille de format ; une seule des deux, jamais les deux.
-    expect(c.match(/data-format-libelle|data-video/g)).toHaveLength(1);
-    expect(c).not.toContain("data-reel");
+    expect(c.match(/data-format="/g)).toHaveLength(1);
+    expect(c).toContain('data-format="reel"');
+    expect(c).not.toMatch(/data-format-libelle|data-video|data-reel/);
   });
-  it("reel sur story, TikTok ou carrousel : la pastille Reel reste visible, sans contradiction dans le libellé", () => {
-    const es = [carte({ cle: "rs", reel: true, story: true, type: "image" }), carte({ cle: "rt", reel: true, reseau: "tiktok" }), carte({ cle: "rc", reel: true, reseau: "facebook", type: "carrousel" })];
+  it("reel marqué sur story, TikTok ou carrousel : une seule pastille, celle du vrai format (Story, Vidéo, Carrousel)", () => {
+    const es = [carte({ cle: "rs", reel: true, story: true, type: "image" }), carte({ cle: "rt", reel: true, reseau: "tiktok" }), carte({ cle: "rc", reel: true, reseau: "facebook", type: "carrousel" }), carte({ cle: "rl", reel: true, reseau: "linkedin" })];
     const h = renderToStaticMarkup(<VueAgenda entrees={es as unknown as EntreeApercu[]} semaineDu={AUJOURDHUI} aujourdhui={AUJOURDHUI} {...annotationsAgenda(es)} />);
-    for (const k of ["rs", "rt", "rc"]) {
+    const attendu = { rs: "story", rt: "video", rc: "carrousel", rl: "video" };
+    for (const [k, f] of Object.entries(attendu)) {
       const c = h.split("data-carte=").find((b) => b.startsWith(`"${k}"`)) ?? "";
-      expect(c, k).toContain("data-reel");
-      expect(c, k).not.toMatch(/aria-label="[^"]*format /);
+      expect(c.match(/data-format="/g), k).toHaveLength(1);
+      expect(c, k).toContain(`data-format="${f}"`);
+      expect(c, k).not.toContain("Reel");
     }
   });
   it("montre la pastille 1er commentaire seulement si connue et utile", () => {
@@ -78,10 +81,10 @@ describe("Bilan compact (téléphone)", () => {
   const bilan = bilanSemaine([{ jour: "2026-11-09", reseau: "instagram", type: "video", ratio: "9:16", dureeSec: 20 }], [{ format: "reel", reseau: "instagram", parSemaine: 3 }], AUJOURDHUI, AUJOURDHUI);
   const h = renderToStaticMarkup(<BilanCompact bilan={bilan} />);
   it("dit cible, programmé et manque par format, avec aria-label", () => {
-    expect(h).toContain("Reel, Instagram");
+    expect(h).toContain('data-format="reel"');
     expect(h).toContain("1 / 3");
     expect(h).toContain("Manque 2");
-    expect(h).toContain('aria-label="Reel, Instagram : cible 3, programmé 1, manque 2"');
+    expect(h).toContain('aria-label="Instagram, Reel : cible 3, programmé 1, manque 2"');
   });
   it("sans tableau, sans défilement horizontal, lignes de 44 px", () => {
     expect(h).not.toContain("<table");

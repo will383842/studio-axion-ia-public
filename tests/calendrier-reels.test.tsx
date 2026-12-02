@@ -64,10 +64,11 @@ describe("ratioDeVideo", () => {
 describe("carte du calendrier", () => {
   it("porte le repère « Reel » seulement si l'entrée en est un, et le dit à l'oral", () => {
     const avec = renderToStaticMarkup(<CarteEntreeCalendrier entree={carte({ reel: true })} />);
-    expect(avec).toContain("data-reel");
+    expect(avec).toContain('data-format="reel"');
     expect(avec).toContain(">Reel<");
-    expect(avec).toContain("Vidéo, Reel");
-    expect(renderToStaticMarkup(<CarteEntreeCalendrier entree={carte()} />)).not.toContain("data-reel");
+    expect(avec).toContain("Instagram, Reel");
+    expect(avec).not.toContain("Vidéo, Reel");
+    expect(renderToStaticMarkup(<CarteEntreeCalendrier entree={carte()} />)).not.toContain('data-format="reel"');
     expect(libelleCarte(carte())).not.toContain("Reel");
   });
 });

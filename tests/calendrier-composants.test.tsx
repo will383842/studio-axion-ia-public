@@ -170,10 +170,12 @@ describe("CarteEntreeCalendrier", () => {
   });
 
   it("couleur du réseau : un point d'extension (--res-<réseau>), aucune couleur figée dans le composant", () => {
-    expect(styleReseau("tiktok")).toEqual({ "--c": "var(--res-tiktok, var(--trait-fort))" });
-    const html = rendre(<CarteEntreeCalendrier entree={carte({ reseau: "facebook" })} />);
-    expect(html).toContain("--c:var(--res-facebook, var(--trait-fort))");
-    expect(html).toContain('data-reseau="facebook"');
+    // T15 : Facebook et TikTok ont leur propre couleur (light-dark) ; les autres lisent le jeton --res-<réseau>.
+    expect(styleReseau("tiktok")).toEqual({ "--c": "light-dark(#0b7a75, #5fd3cd)", "--sur-c": "var(--surface-1)" });
+    expect(styleReseau("youtube")).toEqual({ "--c": "var(--res-youtube, var(--trait-fort))", "--sur-c": "var(--surface-1)" });
+    const html = rendre(<CarteEntreeCalendrier entree={carte({ reseau: "instagram" })} />);
+    expect(html).toContain("--c:var(--res-instagram, var(--trait-fort))");
+    expect(html).toContain('data-reseau="instagram"');
     expect(html).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
   });
 
@@ -282,7 +284,7 @@ describe("GrilleMois", () => {
     expect(repere).toContain('title="LinkedIn : 2"');
     expect(repere).toContain('data-reseau="linkedin"');
     expect(repere).toContain("--c:var(--res-linkedin, var(--trait-fort))");
-    expect(repere).toMatch(/>in 2</);
+    expect(repere).toMatch(/>in<\/span> 2</);
     const html = rendre(<GrilleMois mois="2026-11" aujourdhui={AUJOURDHUI} entrees={[carte({ reseau: "linkedin" }), carte({ reseau: "linkedin", heure: "12:00" })]} />);
     expect(html).toContain(repere);
   });

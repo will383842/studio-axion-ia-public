@@ -49,7 +49,8 @@ import { lireCiblesFormat } from "@/services/reglages-cibles-format";
 import { BilanSemaine } from "@/components/calendrier/BilanSemaine";
 import { ReglerCiblesFormat } from "@/components/calendrier/ReglerCiblesFormat";
 import { BilanCompact } from "@/components/calendrier/BilanCompact";
-import { annotationsAgenda, bilanDesEntrees, entreeCompteur } from "@/components/calendrier/rangees-calendrier";
+import { LegendeCalendrier } from "@/components/calendrier/LegendeCalendrier";
+import { annotationsAgenda, bilanDesEntrees, entreeAvecFormat, entreeCompteur } from "@/components/calendrier/rangees-calendrier";
 import { enregistrerCiblesFormatAction } from "./actions/cibles-format";
 import { usineActive } from "@/services/usine-porte";
 
@@ -170,7 +171,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   });
   // Entrées de la semaine et filtres RC-37 : pour l'instant les réseaux allumés (?reseaux=), partagés par la grille et l'agenda.
   // Même état affiché sur ordinateur et sur téléphone : un envoi refusé, à vérifier ou en cours n'est plus « Programmé ».
-  const entreesBrutes = await entreesAvecMedias(semaine, new Date(maintenant));
+  const entreesBrutes = (await entreesAvecMedias(semaine, new Date(maintenant))).map(entreeAvecFormat);
   // Tous les réseaux de la barre allumés : aucun filtre (YouTube et les autres réseaux restent visibles).
   const criteresComplets: CriteresFiltre = { ...filtres, reseaux: reseauxActifs.length === RESEAUX_CALENDRIER.length ? undefined : reseauxActifs };
   // Le mot est déjà appliqué ici (sur titre + texte) : la grille et l'Agenda reçoivent des critères SANS mot, sinon ils refiltreraient sur le titre seul.
@@ -227,6 +228,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
 
       {/* Mobile (860 px et moins) : mode Agenda, la semaine en liste jour par jour (CAL-12b) ; un appui ouvre le tiroir. */}
       <div className="min-[861px]:hidden">
+        <LegendeCalendrier />
         <VueAgenda entrees={entreesSemaine} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} suiteJour={suite} {...annotationsAgenda(entreesSemaine)} />
       </div>
       {/* « Libre » seulement quand rien n'est listé, essais compris (E2E-1 n° 16). Sur téléphone l'Agenda le dit déjà jour par jour : ordinateur seulement. */}
@@ -238,6 +240,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
 
       {/* Ordinateur : la semaine en couloirs ; un clic sur une carte ouvre l'aperçu à droite, sans quitter le calendrier (RC-36). */}
       <div className="hidden min-[861px]:block">
+        <LegendeCalendrier />
         <SemaineAvecApercu entrees={entreesSemaine} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} cibles={ciblesFormat} entreesSemaine={entreesCompteurs} />
       </div>
 
