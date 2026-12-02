@@ -32,6 +32,8 @@ import { RetirerProgrammation } from "./RetirerProgrammation";
 import { RetirerRapatriee } from "./RetirerRapatriee";
 import { VignetteDiffuseur } from "./VignetteDiffuseur";
 import type { CodeControle } from "@/services/pret-a-partir";
+import { SaisieMotCommentaire } from "./SaisieMotCommentaire";
+import { motAdmissible } from "@/domaine/guide-reseau/mot-publication";
 import { BlocMotsCommentaires, type MotsPublication } from "./BlocMotsCommentaires";
 import { accepteReponseAutomatique, nomReponseALaMain } from "@/domaine/calendrier/reponses-auto";
 import { TiroirAccessible } from "./TiroirAccessible";
@@ -213,7 +215,12 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
       )}
 
       {accepteReponseAutomatique(entree.reseau) ? (
-        <BlocMotsCommentaires reseau={entree.reseau} mots={mots} />
+        <>
+          <BlocMotsCommentaires reseau={entree.reseau} mots={mots} />
+          {lireCleFiche(entree.cle)?.origine === "publication" && motAdmissible({ reseau: entree.reseau, story: false }) /* une Story est refusée par le serveur */ && (
+            <SaisieMotCommentaire key={entree.cle} cle={entree.cle} mot={mots?.mot ?? undefined} />
+          )}
+        </>
       ) : (
         nomReponseALaMain(entree.reseau) && (
           <section aria-label="Réponses aux commentaires" className="mt-2 text-sm text-texte-doux">
