@@ -23,4 +23,19 @@ describe("un envoi refusé couvre la ligne locale", () => {
   it("envoi retiré : la ligne locale reste", () => {
     expect(ecarterDoublonsEnvoi([ligne] as never, [{ ...refuse, retireeLe: "2026-12-01T00:00:00.000Z" }] as never).length).toBe(1);
   });
+  it("envoi hors plage (non affiché) : la ligne locale reste", () => {
+    const horsPlage = { ...refuse, id: "pub-hors", date: "2027-01-20T11:30:00.000Z" };
+    expect(ecarterDoublonsEnvoi([ligne] as never, [horsPlage] as never).map((p) => p.id)).toEqual([ligne.id]);
+  });
+  it("envoi refusé non affiché : la ligne locale reste", () => {
+    expect(ecarterDoublonsEnvoi([ligne] as never, [refuse] as never).map((p) => p.id)).toEqual([ligne.id]);
+  });
+  it("envoi d'un autre jour absent de la plage : la ligne locale reste", () => {
+    const autreJour = { ...refuse, id: "pub-autre", date: "2026-12-20T09:00:00.000Z", etatEnvoi: "echec" };
+    expect(ecarterDoublonsEnvoi([ligne] as never, [autreJour] as never).length).toBe(1);
+  });
+  it("envoi visible dans la plage : il couvre la ligne locale", () => {
+    const visible = { ...refuse, id: "pub-ok", etatEnvoi: "envoye" };
+    expect(ecarterDoublonsEnvoi([ligne, visible] as never, [visible] as never).map((p) => p.id)).toEqual(["pub-ok"]);
+  });
 });
