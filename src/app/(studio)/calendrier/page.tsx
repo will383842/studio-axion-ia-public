@@ -48,7 +48,8 @@ import { lireReglagesCadence } from "@/services/reglages-cadence";
 import { lireCiblesFormat } from "@/services/reglages-cibles-format";
 import { BilanSemaine } from "@/components/calendrier/BilanSemaine";
 import { ReglerCiblesFormat } from "@/components/calendrier/ReglerCiblesFormat";
-import { bilanDesEntrees, entreeCompteur } from "@/components/calendrier/rangees-calendrier";
+import { BilanCompact } from "@/components/calendrier/BilanCompact";
+import { annotationsAgenda, bilanDesEntrees, entreeCompteur } from "@/components/calendrier/rangees-calendrier";
 import { enregistrerCiblesFormatAction } from "./actions/cibles-format";
 import { usineActive } from "@/services/usine-porte";
 
@@ -201,7 +202,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         lienTout={avecReseaux(adresseSemaine, [...RESEAUX_CALENDRIER], suiteF)}
         filtres={{ criteres: filtres, base: baseSemaine }}
         lienAjouter={lienAjouter()}
-        lienBilan="#bilan-semaine-titre"
+        lienBilan="#bilan-semaine"
         liens={{
           precedent: lienSemaine(-1),
           suivant: lienSemaine(1),
@@ -226,7 +227,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
 
       {/* Mobile (860 px et moins) : mode Agenda, la semaine en liste jour par jour (CAL-12b) ; un appui ouvre le tiroir. */}
       <div className="min-[861px]:hidden">
-        <VueAgenda entrees={entreesSemaine} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} suiteJour={suite} />
+        <VueAgenda entrees={entreesSemaine} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} suiteJour={suite} {...annotationsAgenda(entreesSemaine)} />
       </div>
       {/* « Libre » seulement quand rien n'est listé, essais compris (E2E-1 n° 16). Sur téléphone l'Agenda le dit déjà jour par jour : ordinateur seulement. */}
       {semaine.length === 0 && !jours.some((j) => cleJour(j) === aujourdhui) && (
@@ -241,8 +242,14 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
       </div>
 
       {/* Bilan de la semaine par format et réseau (cibles réglables) : ordinateur et téléphone. */}
-      <div className="mt-4">
-        <BilanSemaine bilan={bilan} />
+      <div id="bilan-semaine" className="mt-4 scroll-mt-2">
+        {/* Téléphone : bilan compact en lignes (pas de tableau à faire défiler) ; ordinateur : le tableau complet. */}
+        <div className="min-[861px]:hidden">
+          <BilanCompact bilan={bilan} />
+        </div>
+        <div className="max-[860px]:hidden">
+          <BilanSemaine bilan={bilan} />
+        </div>
         <ReglerCiblesFormat valeursInitiales={ciblesFormat} enregistrer={enregistrerCiblesFormatAction} />
       </div>
 

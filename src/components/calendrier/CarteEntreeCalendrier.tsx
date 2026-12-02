@@ -219,6 +219,8 @@ export interface ProprietesCarteEntreeCalendrier {
   onOuvrir?: (entree: EntreeCarte) => void;
   /** Pastilles « 1er commentaire » et « mot à commenter » (voir `pastillesCommentaire`) ; absente : aucun changement de rendu. */
   pastilles?: PastillesCommentaire;
+  /** Libellé du format éditorial (Reel, Épingle, Carrousel…), montré en pastille et lu à voix haute ; absent : rien de changé. */
+  formatLibelle?: string;
   className?: string;
 }
 
@@ -240,11 +242,11 @@ export function PlusCase({ jour, aujourdhui, reseau, onOuvrir, className }: { jo
  * Carte courte d'une publication, en trois lignes : (1) picto du réseau, heure et compte, (2) type, (3) état.
  * Le liseré de gauche prend la couleur du réseau (`--c`) ; l'état d'idée est en pointillé.
  */
-export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, pastilles, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
+export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, pastilles, formatLibelle, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
   const type = typeAffiche(entree.reseau, entree.type);
   const heure = heureLisible(entree.heure);
   // Le libellé remplace le contenu pour un lecteur d'écran : le verrou et l'alerte y sont donc redits.
-  const libelle = [libelleCarte(entree, libellesEtat), verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, pastilles?.commentaire.etiquette, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
+  const libelle = [libelleCarte(entree, libellesEtat), formatLibelle && `format ${formatLibelle}`, verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, pastilles?.commentaire.etiquette, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
   const classes = cn(
     "block w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors",
     entree.etat === "idee" && "border-dashed",
@@ -277,7 +279,12 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
       <span data-ligne="2" className="mb-1 mt-0.5 flex items-center gap-1 text-xs font-semibold text-texte-doux">
         <Icone nom={type.icone} size={12} />
         {type.libelle}
-        {entree.reel && (
+        {formatLibelle && (
+          <span data-format-libelle className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+            {formatLibelle}
+          </span>
+        )}
+        {entree.reel && !formatLibelle && (
           <span data-reel className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
             Reel
           </span>
