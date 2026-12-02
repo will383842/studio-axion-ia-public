@@ -1214,6 +1214,19 @@ export interface Publication extends EntiteBase {
   angle?: string;
   campagne?: string;
   motCle?: string;
+  /* --- T10 PR1 · mot de commentaire par publication (ajouts purs, facultatifs, rien d'allumé) --- */
+  /** Mot à commenter pour recevoir le guide (format du registre des mots). Absent : aucun mot. */
+  motCommentaire?: string;
+  /** Code du guide visé par le mot (le « codeAttendu » de la liaison côté site). */
+  guideId?: string;
+  /** Identifiant du post chez la plateforme (pour rattacher les commentaires reçus). */
+  idPostPlateforme?: string;
+  /** Interrupteur de réponse automatique PAR POST. ÉTEINT si absent. Ne jamais confondre avec `animee`. */
+  reponseAutoMot?: boolean;
+  /** Liaison mot ↔ guide validée : empreinte et date de la validation. */
+  liaisonMot?: { empreinte: string; valideeLe: string };
+  /** Infographie animée. Absent : fixe. Sans rapport avec `reponseAutoMot`. */
+  animee?: boolean;
 }
 
 /** CAL-15 · état de l'indicateur d'équilibre de la semaine : replié par défaut. */
