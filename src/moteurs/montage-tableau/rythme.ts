@@ -20,6 +20,8 @@
  */
 import { debutsDePhrase, mots, motsPleins, racine } from "@/domaine/controles-script/texte";
 import { type MotHorodate } from "@/domaine/types";
+import { peutPoserPapier } from "@/briques/motion/petits-objets/papier-decoupe";
+import { OBJETS_DES_EFFETS_RYTHME } from "@/briques/plan-scenes/briques/objets-inscrits";
 import { avecEmpreintes } from "@/briques/plan-scenes/empreinte";
 import { VERSION_PLAN_SCENES, type FormatPlan, type MotMinute, type PlanValide, type ScenePlan } from "@/briques/plan-scenes/schema";
 import { SCENE_MIN_MS, TRANSITION_MAX_MS, TRANSITION_MIN_MS } from "@/briques/plan-scenes/zones";
@@ -574,11 +576,13 @@ export function reparerRythme<T>(brute: T, reglages: ReglagesRythme = {}): T {
  * plan : la sortie d'avant la fiche, à l'identique.
  *
  * ALLUMÉ :
- *  - la table des poses est `EFFETS_POSES_TABLEAU` : liste-construite, liste-cascade, etape-fond-flou, fin-logo-noir,
- *    et RIEN d'autre. Elle est la BORNE HAUTE, jamais une promesse de rendu : la matrice B.3 (`effetsPermis`) décide
- *    ensuite. Pour « tableau-anime » elle n'ouvre jamais `etape-fond-flou` (famille P, elle exige un visage filmé) ;
- *    `fin-logo-noir` (motsMax 0) n'est jamais posé par le distributeur ; seules `liste-construite` et `liste-cascade`
- *    (famille T, calque) se posent donc réellement, au niveau « dynamique » ;
+ *  - la table des poses est `EFFETS_POSES_TABLEAU` : nuage-papiers, liste-construite, liste-cascade, etape-fond-flou,
+ *    fin-logo-noir, barre-temps, et RIEN d'autre. Elle est la BORNE HAUTE, jamais une promesse de rendu : la matrice
+ *    B.3 (`effetsPermis`) décide ensuite. Pour « tableau-anime » elle n'ouvre jamais `etape-fond-flou` (famille P,
+ *    elle exige un visage filmé) ; `fin-logo-noir` (motsMax 0) n'est jamais posé par le distributeur ; les listes
+ *    (famille T, calque) se posent au niveau « dynamique », `nuage-papiers` dès « standard » (une scène sur trois au
+ *    plus, règle de `papier-decoupe.ts`) et `barre-temps` en « dynamique » ; ces deux derniers sont des DÉCISIONS de
+ *    pose (papier : petit objet INSCRIT ; barre : composition d'enveloppe), jamais des scènes du plan ;
  *  - une pose ne se pose JAMAIS pendant qu'un trait se trace : les intervalles de dessin sont ceux de
  *    `momentsDuStylo` (`regles.ts` : ligne, dessin, chiffre, preuve, geste, page tournée, visuel et bloc). Une pose qui
  *    toucherait l'un d'eux est ABANDONNÉE — jamais déplacée, jamais raccourcie au prix d'un chevauchement ;
@@ -607,16 +611,29 @@ export const NIVEAU_RYTHME_TABLEAU = niveauParDefaut(GENERATEUR_RYTHME_TABLEAU);
 export const GRAINE_RYTHME_TABLEAU = 2027;
 
 /**
- * BORNE HAUTE des poses du tableau : les quatre effets de la fiche, dans son ordre. La matrice B.3 et les pièces
+ * BORNE HAUTE des poses du tableau : les effets de la fiche, dans l'ordre du catalogue. La matrice B.3 et les pièces
  * décident ensuite (`effetsPosesTableau`, `effetsPosablesTableau`).
+ *
+ * FICHE br-papier-barre-v1 : `nuage-papiers` (papier découpé) et `barre-temps` (barre de temps) entrent dans la table.
+ * Les deux sont sans mot au catalogue partagé (`motsMax: 0`), donc le distributeur ne les poserait jamais ; une COPIE
+ * LOCALE du catalogue (voir `CATALOGUE_POSES_TABLEAU`) leur rend UN mot d'appui, sans modifier le catalogue partagé.
+ * Le papier suit la règle « au plus une scène sur trois » (`papier-decoupe.ts`) ; la barre de temps reste une
+ * enveloppe, décidée ici et rendue par sa composition, jamais par une scène du plan.
  */
-export const EFFETS_POSES_TABLEAU: readonly string[] = Object.freeze(["liste-construite", "liste-cascade", "etape-fond-flou", "fin-logo-noir"]);
+export const EFFETS_POSES_TABLEAU: readonly string[] = Object.freeze(["nuage-papiers", "liste-construite", "liste-cascade", "etape-fond-flou", "fin-logo-noir", "barre-temps"]);
 
 /**
- * Effets de la table qui n'ont AUCUNE pièce de rendu : `fin-logo-noir` (et son `motsMax: 0`, qui interdit au
- * distributeur de le poser sur un mot). Il reste dans la table comme borne haute, jamais dans les poses.
+ * Effets de la table qui n'ont AUCUNE pièce de rendu au plan de scènes : `fin-logo-noir` (et son `motsMax: 0`), et
+ * les deux effets de la fiche br-papier-barre-v1 (`nuage-papiers` est un petit objet INSCRIT, `barre-temps` une
+ * composition d'enveloppe). Ils restent dans la table comme borne haute, jamais dans les scènes du plan.
  */
-export const EFFETS_SANS_PIECE_TABLEAU: readonly string[] = Object.freeze(["fin-logo-noir"]);
+export const EFFETS_SANS_PIECE_TABLEAU: readonly string[] = Object.freeze(["fin-logo-noir", "nuage-papiers", "barre-temps"]);
+
+/**
+ * Effets de la table sans mot au catalogue partagé (`motsMax: 0`) : le distributeur ne les pose QUE si la copie
+ * locale leur rend un mot d'appui (c'est le branchement de la fiche br-papier-barre-v1).
+ */
+export const EFFETS_SANS_MOT_TABLEAU: readonly string[] = Object.freeze(["nuage-papiers", "barre-temps"]);
 
 /**
  * Effets de la table que la matrice B.3 n'ouvre JAMAIS au tableau animé : `etape-fond-flou` exige un visage filmé.
@@ -662,18 +679,33 @@ export function effetsPosesTableau(niveau: unknown): string[] {
   return EFFETS_POSES_TABLEAU.filter((id) => permis.has(id));
 }
 
-/** Les poses de la table qui ont une PIÈCE de rendu : les seules que le distributeur reçoit en permission. */
+/** Les poses de la table qui ont une PIÈCE de rendu au plan de scènes : celles qui peuvent faire une scène. */
 export function effetsPosablesTableau(niveau: unknown): string[] {
   return effetsPosesTableau(niveau).filter((id) => Object.hasOwn(PIECES_POSES_TABLEAU, id));
 }
 
+/** Les effets sans mot de la fiche, en ensemble : leur copie locale reçoit UN mot d'appui. */
+const SANS_MOT_TABLEAU: ReadonlySet<string> = new Set(EFFETS_SANS_MOT_TABLEAU);
+
 /**
- * Le catalogue du distributeur, réduit aux poses posables et marquées « pret » DANS CETTE COPIE : leurs pièces
+ * Les poses que le DISTRIBUTEUR reçoit : celles qui ont une pièce, plus les deux effets sans mot de la fiche
+ * br-papier-barre-v1 (leur copie locale leur rend un mot). Un effet fermé par la matrice n'y entre jamais.
+ */
+export function effetsDistribuablesTableau(niveau: unknown): string[] {
+  const permis = new Set(effetsPermis(GENERATEUR_RYTHME_TABLEAU, niveau));
+  return EFFETS_POSES_TABLEAU.filter((id) => (Object.hasOwn(PIECES_POSES_TABLEAU, id) || SANS_MOT_TABLEAU.has(id)) && permis.has(id));
+}
+
+/**
+ * Le catalogue du distributeur, réduit aux poses distribuables et marquées « pret » DANS CETTE COPIE : leurs pièces
  * existent, alors que le catalogue partagé les porte encore « a-venir » — le distributeur n'ose jamais un effet
- * « a-venir », et le catalogue partagé n'est JAMAIS modifié ici.
+ * « a-venir », et le catalogue partagé n'est JAMAIS modifié ici. Les deux effets sans mot de la fiche
+ * br-papier-barre-v1 reçoivent EN PLUS `motsMax: 1` : sans ce mot d'appui, `estDescripteurUtilisable` les refuserait.
  */
 const CATALOGUE_POSES_TABLEAU: readonly DescripteurEffet[] = Object.freeze(
-  CATALOGUE_EFFETS_RYTHME.filter((d) => Object.hasOwn(PIECES_POSES_TABLEAU, d.id)).map((d) => Object.freeze({ ...d, etat: "pret" as const })),
+  CATALOGUE_EFFETS_RYTHME.filter((d) => Object.hasOwn(PIECES_POSES_TABLEAU, d.id) || SANS_MOT_TABLEAU.has(d.id)).map((d) =>
+    Object.freeze({ ...d, etat: "pret" as const, ...(SANS_MOT_TABLEAU.has(d.id) ? { motsMax: 1 } : {}) }),
+  ),
 );
 
 /** Ratio de la toile : 16:9 quand elle est plus large que haute, 9:16 sinon (les deux ratios du catalogue). */
@@ -845,9 +877,23 @@ export function planDesPosesTableau(poses: readonly PoseEffet[], mots: readonly 
 }
 
 /**
+ * Règle du papier découpé (`papier-decoupe.ts`) : « au plus 1 scène sur 3 ». Les poses `nuage-papiers` au-delà du
+ * quota sont RETIRÉES (jamais déplacées) ; les autres effets gardent leur place. Fonction pure.
+ */
+function limiterPapierTableau(poses: readonly PoseEffet[], nbScenes: number): PoseEffet[] {
+  let deja = 0;
+  return poses.filter((pose) => {
+    if (!Object.hasOwn(OBJETS_DES_EFFETS_RYTHME, pose.effetId)) return true;
+    if (!peutPoserPapier(deja, nbScenes)) return false;
+    deja += 1;
+    return true;
+  });
+}
+
+/**
  * Poses du rythme du tableau, décidées par le distributeur puis débarrassées de celles qui tomberaient pendant un
- * tracé. `[]` quand la durée est illisible ou nulle, quand aucun mot n'est lisible ou quand aucune pose posable n'est
- * ouverte à ce niveau. PUR et TOTAL : ne lève jamais.
+ * tracé. `[]` quand la durée est illisible ou nulle, quand aucun mot n'est lisible ou quand aucune pose distribuable
+ * n'est ouverte à ce niveau. PUR et TOTAL : ne lève jamais.
  */
 export function posesDuRythmeTableau(d: DemandePosesTableau): PoseEffet[] {
   const dureeMs = d && nombreFini(d.dureeSec) ? Math.round(Math.max(0, d.dureeSec) * 1000) : 0;
@@ -856,7 +902,7 @@ export function posesDuRythmeTableau(d: DemandePosesTableau): PoseEffet[] {
   if (!mots.length || !mots.some((m) => nombreFini(m.debutMs))) return [];
   const niveau = niveauDeLaDemande(d);
   if (niveau === "aucun") return [];
-  const permis = effetsPosablesTableau(niveau);
+  const permis = effetsDistribuablesTableau(niveau);
   if (!permis.length) return [];
   const ratio = ratioDuFormatTableau(d?.format);
   const appuis: MotAppui[] = mots.map((m) => ({ mot: m.texte, debutMs: m.debutMs }));
@@ -878,9 +924,11 @@ export function posesDuRythmeTableau(d: DemandePosesTableau): PoseEffet[] {
     graine: d && nombreFini(d.graine) ? Math.trunc(d.graine) : GRAINE_RYTHME_TABLEAU,
   });
   if (!poses.length) return [];
+  // Le papier découpé ne se pose qu'une scène sur trois (règle de `papier-decoupe.ts`).
+  const limites = limiterPapierTableau(poses, d?.fiche?.scenes?.length ?? 0);
   // Aucun trait ne doit être recouvert : une pose qui touche un dessin est abandonnée (jamais déplacée).
   const dessins = d?.fiche ? intervallesDessin(d.fiche) : [];
-  return poses.filter((p) => !toucheUnDessin(p, dessins));
+  return limites.filter((p) => !toucheUnDessin(p, dessins));
 }
 
 /**

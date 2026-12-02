@@ -13,9 +13,11 @@
  * ALLUMÉ :
  *  - le niveau vient de l'appelant (`niveau`), borné par la matrice B.3 : `effetsPermis("cas-concret", niveau)` ; un
  *    niveau absent, inconnu ou fermé (« aucun » n'est pas ouvert au cas concret) ne pose rien ;
- *  - la TABLE des poses est celle des familles T (texte), P (plein-cadre) et L (lumière) du catalogue du rythme :
- *    `EFFETS_POSES_CAS_CONCRET`. Elle est la BORNE HAUTE, jamais une promesse de rendu : ce qui se pose vraiment est
- *    l'intersection de cette table, de la matrice et des pièces qui existent au plan de scènes (`PIECES_POSES_...`) ;
+ *  - la TABLE des poses est celle des familles T (texte), P (plein-cadre), L (lumière) et F (formes) du catalogue du
+ *    rythme : `EFFETS_POSES_CAS_CONCRET`. Elle est la BORNE HAUTE, jamais une promesse de rendu : ce qui se pose
+ *    vraiment est l'intersection de cette table, de la matrice et des pièces qui existent au plan de scènes
+ *    (`PIECES_POSES_...`) ; les deux formes de la fiche br-papier-barre-v1 (`nuage-papiers`, `barre-temps`) sont
+ *    DÉCIDÉES par `posesDuRythmeCasConcret` mais ne font pas de scène ;
  *  - les poses viennent du distributeur (`distribuerEffets`) sur les appuis du planificateur (`planifierRythme`,
  *    générateur « cas-concret »), avec une graine FIXE : deux appels identiques rendent le même plan ;
  *  - chaque pose devient une SCÈNE NEUVE (`niveau` 1) dans un trou : pièce du plan de scènes, position de la portée de
@@ -28,7 +30,10 @@
  *    sait tracer sur les sous-titres (même exception que la fiche 32). Il faudrait une pièce dédiée : à demander ;
  *  - `fin-logo-noir` (P, plein-cadre) et `noir-blanc-tampon` (L, enveloppe-video) : aucune pièce du plan de scènes ne
  *    les rend (le second est le noir et blanc de toute la vidéo, pas le seul tampon) ET le distributeur ne les pose
- *    jamais : `motsMax: 0` au catalogue, donc aucun mot ne les porte (voir `estDescripteurUtilisable`).
+ *    jamais : `motsMax: 0` au catalogue, donc aucun mot ne les porte (voir `estDescripteurUtilisable`) ;
+ *  - `nuage-papiers` (F, calque) et `barre-temps` (F, enveloppe-video), fiche br-papier-barre-v1 : ils sont DÉCIDÉS
+ *    (la copie locale du catalogue leur rend un mot, le papier reste borné à une scène sur trois) mais ne font aucune
+ *    scène : le premier est un petit objet INSCRIT, la seconde une composition d'enveloppe (`BarreTemps-*`).
  *
  * PETITS OBJETS : un petit objet n'est posé QUE s'il est INSCRIT au registre du plan de scènes
  * (`briques/plan-scenes/briques/objets-inscrits.ts`, importé ici : `PIECES_OBJETS`) ET ouvert par la porte des objets
@@ -39,7 +44,8 @@
  * PUR : aucun réseau, aucune horloge, aucun `Math.random`, aucun import de service. Le seul hasard vient de la graine
  * fixe du distributeur. Ne lève JAMAIS : une entrée absurde rend le plan reçu, tel quel.
  */
-import { PIECES_OBJETS } from "@/briques/plan-scenes/briques/objets-inscrits";
+import { peutPoserPapier } from "@/briques/motion/petits-objets/papier-decoupe";
+import { OBJETS_DES_EFFETS_RYTHME, PIECES_OBJETS } from "@/briques/plan-scenes/briques/objets-inscrits";
 import { avecEmpreintes } from "@/briques/plan-scenes/empreinte";
 import type { MotMinute, PlanValide, ScenePlan } from "@/briques/plan-scenes/schema";
 import { SCENE_MIN_MS, TRANSITION_MAX_MS, TRANSITION_MIN_MS } from "@/briques/plan-scenes/zones";
@@ -65,31 +71,43 @@ export const NIVEAU_RYTHME_CAS_CONCRET: NiveauRythme = niveauParDefaut(GENERATEU
 export type NiveauPosesCasConcret = NiveauEffectif;
 
 /**
- * Les familles de la fiche : le TEXTE, le PLEIN-CADRE et la LUMIÈRE. Jamais un cadre, une caméra, une forme, une
- * fenêtre ou une illustration (familles C, F, V) : le cas concret est un format d'écrans, pas de caméra.
+ * Les familles de la fiche : le TEXTE, le PLEIN-CADRE, la LUMIÈRE et la FORME (fiche br-papier-barre-v1 : le papier
+ * découpé et la barre de temps sont des formes). Jamais un cadre, une caméra, une fenêtre ou une illustration
+ * (familles C, V) : le cas concret est un format d'écrans, pas de caméra.
  */
-export const FAMILLES_POSES_CAS_CONCRET: readonly FamilleEffet[] = Object.freeze(["T", "P", "L"] as const);
+export const FAMILLES_POSES_CAS_CONCRET: readonly FamilleEffet[] = Object.freeze(["T", "P", "L", "F"] as const);
 
 /**
- * BORNE HAUTE des poses du cas concret : les effets des familles T, P et L que la matrice B.3 ouvre à ce générateur,
- * dans l'ordre du catalogue. La matrice et les pièces décident ensuite (voir `effetsPosablesCasConcret`).
+ * BORNE HAUTE des poses du cas concret : les effets des familles T, P, L et F que la matrice B.3 ouvre à ce
+ * générateur, dans l'ordre du catalogue. La matrice et les pièces décident ensuite (voir `effetsPosablesCasConcret`).
+ *
+ * FICHE br-papier-barre-v1 : `nuage-papiers` (papier découpé) et `barre-temps` (barre de temps) entrent dans la table.
+ * Les deux sont sans mot au catalogue partagé (`motsMax: 0`) ; une COPIE LOCALE du catalogue leur rend UN mot d'appui
+ * (`CATALOGUE_POSES`) pour que le distributeur puisse les poser, sans modifier le catalogue partagé.
  */
 export const EFFETS_POSES_CAS_CONCRET: readonly string[] = Object.freeze([
   "pastille-montante",
   "pile-pastilles",
   "mot-emphase",
   "surlignage-groupe",
+  "nuage-papiers",
   "liste-construite",
   "liste-cascade",
   "noir-blanc-tampon",
   "fin-logo-noir",
+  "barre-temps",
 ]);
 
 /**
- * Effets de la table que ce module ne pose pas : le surlignage (il dessinerait sur les sous-titres) et les deux effets
- * sans mot (`motsMax: 0`, donc jamais posés par le distributeur) qui n'ont d'ailleurs aucune pièce au plan de scènes.
+ * Effets de la table que ce module ne pose pas dans le plan de scènes : le surlignage (il dessinerait sur les
+ * sous-titres), les deux effets sans mot (`motsMax: 0`) qui n'ont aucune pièce, et les deux effets de la fiche
+ * br-papier-barre-v1 (le papier est un petit objet INSCRIT, la barre une composition d'enveloppe). Ils restent dans la
+ * table comme borne haute, jamais dans les scènes.
  */
-export const EFFETS_SANS_PIECE_CAS_CONCRET: readonly string[] = Object.freeze(["surlignage-groupe", "noir-blanc-tampon", "fin-logo-noir"]);
+export const EFFETS_SANS_PIECE_CAS_CONCRET: readonly string[] = Object.freeze(["surlignage-groupe", "noir-blanc-tampon", "fin-logo-noir", "nuage-papiers", "barre-temps"]);
+
+/** Effets de la table sans mot au catalogue partagé (`motsMax: 0`) : la copie locale leur rend un mot d'appui. */
+export const EFFETS_SANS_MOT_CAS_CONCRET: readonly string[] = Object.freeze(["nuage-papiers", "barre-temps"]);
 
 /** Une pose de la table : sa pièce de repli (jamais gardée), son style, et le petit objet INSCRIT qu'elle préfère. */
 export interface PiecePoseCasConcret {
@@ -162,18 +180,33 @@ export function effetsPosesCasConcret(niveau: unknown): string[] {
   return EFFETS_POSES_CAS_CONCRET.filter((id) => permis.has(id));
 }
 
-/** Les poses qui ont une PIÈCE au plan de scènes : les seules que le distributeur reçoit en permission. */
+/** Les poses qui ont une PIÈCE au plan de scènes : celles qui peuvent vraiment faire une scène. */
 export function effetsPosablesCasConcret(niveau: unknown): string[] {
   return effetsPosesCasConcret(niveau).filter((id) => Object.hasOwn(PIECES_POSES_CAS_CONCRET, id));
 }
 
+/** Les effets sans mot de la fiche, en ensemble : leur copie locale reçoit UN mot d'appui. */
+const SANS_MOT_CAS_CONCRET: ReadonlySet<string> = new Set(EFFETS_SANS_MOT_CAS_CONCRET);
+
 /**
- * Le catalogue du distributeur, réduit aux poses de la table et marquées « pret » DANS CETTE COPIE : leurs pièces de
+ * Les poses que le DISTRIBUTEUR reçoit : celles qui ont une pièce, plus les deux effets sans mot de la fiche
+ * br-papier-barre-v1 (leur copie locale leur rend un mot). Un effet fermé par la matrice n'y entre jamais.
+ */
+export function effetsDistribuablesCasConcret(niveau: unknown): string[] {
+  const permis = new Set(effetsPermis(GENERATEUR_RYTHME_CAS_CONCRET, niveauPosesCasConcret(niveau)));
+  return EFFETS_POSES_CAS_CONCRET.filter((id) => (Object.hasOwn(PIECES_POSES_CAS_CONCRET, id) || SANS_MOT_CAS_CONCRET.has(id)) && permis.has(id));
+}
+
+/**
+ * Le catalogue du distributeur, réduit aux poses distribuables et marquées « pret » DANS CETTE COPIE : leurs pièces de
  * rendu existent (le plan de scènes les dessine), alors que le catalogue partagé les porte encore « a-venir » — le
- * distributeur n'ose jamais un effet « a-venir », et le catalogue partagé n'est JAMAIS modifié ici.
+ * distributeur n'ose jamais un effet « a-venir », et le catalogue partagé n'est JAMAIS modifié ici. Les deux effets
+ * sans mot de la fiche br-papier-barre-v1 reçoivent EN PLUS `motsMax: 1` : sans ce mot d'appui, ils seraient refusés.
  */
 const CATALOGUE_POSES: readonly DescripteurEffet[] = Object.freeze(
-  CATALOGUE_EFFETS_RYTHME.filter((d) => Object.hasOwn(PIECES_POSES_CAS_CONCRET, d.id)).map((d) => Object.freeze({ ...d, etat: "pret" as const })),
+  CATALOGUE_EFFETS_RYTHME.filter((d) => Object.hasOwn(PIECES_POSES_CAS_CONCRET, d.id) || SANS_MOT_CAS_CONCRET.has(d.id)).map((d) =>
+    Object.freeze({ ...d, etat: "pret" as const, ...(SANS_MOT_CAS_CONCRET.has(d.id) ? { motsMax: 1 } : {}) }),
+  ),
 );
 
 /** Position d'une scène posée : le plein écran pour un effet plein-cadre, le centre sinon (défaut hors face caméra). */
@@ -299,51 +332,122 @@ function scenesDesPoses(poses: readonly PoseEffet[], mots: readonly MotMinute[],
   return neuves;
 }
 
+/** Ce qu'il faut pour décider les poses : le plan, ses mots, son cadre, le niveau et la graine. */
+interface ContextePosesCasConcret {
+  plan: PlanValide;
+  dureeMs: number;
+  niveau: NiveauEffectif;
+  mots: MotMinute[];
+  appuis: MotAppui[];
+  ratio: RatioEffet;
+  permis: string[];
+  graine: number;
+}
+
+/**
+ * Lit une demande de poses : `null` quand elle est éteinte, sans plan, sans niveau ouvert, sans durée, sans mot ou
+ * quand la matrice n'ouvre aucune pose distribuable. Ne lève jamais.
+ */
+function contextePosesCasConcret(d: DemandePosesCasConcret): ContextePosesCasConcret | null {
+  const plan = d?.plan;
+  // Sans scène, il n'y a pas de plan à enrichir : le module n'invente jamais un plan (il n'ajoute que dans ses trous).
+  if (d?.actif !== true || !plan || !Array.isArray(plan.scenes) || !plan.scenes.length) return null;
+  const niveau = niveauPosesCasConcret(d.niveau);
+  const permis = effetsDistribuablesCasConcret(niveau);
+  if (!permis.length) return null;
+  const dureeMs = Math.round(plan.dureeMs);
+  if (!(dureeMs > 0)) return null;
+  const bruts = Array.isArray(plan.mots) ? plan.mots : [];
+  if (!bruts.length) return null;
+  // La liste garde sa LONGUEUR et son ORDRE : une entrée illisible devient un mot vide sans horaire, que ni
+  // l'ancrage ni les bornes ne retiennent — les index des poses restent ceux des mots du plan.
+  const mots: MotMinute[] = bruts.map((m) => ({ texte: m && typeof m.texte === "string" ? m.texte : "", debutMs: m && fini(m.debutMs) ? Math.round(m.debutMs) : Number.NaN, finMs: m && fini(m.finMs) ? Math.round(m.finMs) : Number.NaN }));
+  const appuis: MotAppui[] = mots.map((m) => ({ mot: m.texte, debutMs: m.debutMs }));
+  return {
+    plan,
+    dureeMs,
+    niveau,
+    mots,
+    appuis,
+    ratio: ratioDuPlan(plan.format),
+    permis,
+    graine: fini(d.graine) ? Math.trunc(d.graine) : GRAINE_RYTHME_CAS_CONCRET,
+  };
+}
+
+/**
+ * Règle du papier découpé (`papier-decoupe.ts`) : « au plus 1 scène sur 3 ». Les poses `nuage-papiers` au-delà du
+ * quota sont RETIRÉES (jamais déplacées) ; les autres effets gardent leur place. Fonction pure.
+ */
+function limiterPapierCasConcret(poses: readonly PoseEffet[], nbScenes: number): PoseEffet[] {
+  let deja = 0;
+  return poses.filter((pose) => {
+    if (!Object.hasOwn(OBJETS_DES_EFFETS_RYTHME, pose.effetId)) return true;
+    if (!peutPoserPapier(deja, nbScenes)) return false;
+    deja += 1;
+    return true;
+  });
+}
+
+/** Les poses du distributeur pour un contexte lisible, papier limité à une scène sur trois. */
+function posesCalculeesCasConcret(c: ContextePosesCasConcret): PoseEffet[] {
+  const rythme = planifierRythme({
+    dureeMs: c.dureeMs,
+    format: c.ratio === "16:9" ? "horizontal" : "vertical",
+    generateur: GENERATEUR_RYTHME_CAS_CONCRET,
+    ...(c.niveau === "aucun" ? {} : { niveau: c.niveau }),
+    motsMs: c.appuis.map((a) => a.debutMs).filter(fini),
+  });
+  const poses = distribuerEffets({
+    instants: depuisPlanificateur(rythme),
+    mots: c.appuis,
+    dureeMs: c.dureeMs,
+    niveau: c.niveau,
+    ratio: c.ratio,
+    permis: c.permis,
+    catalogue: CATALOGUE_POSES,
+    graine: c.graine,
+  });
+  return limiterPapierCasConcret(poses, c.plan.scenes.length);
+}
+
+/**
+ * Les poses du rythme du cas concret, SANS les poser dans le plan : la DÉCISION du distributeur, papier découpé
+ * limité à une scène sur trois. ÉTEINT (le défaut) ou entrée illisible : `[]`. PUR et TOTAL : ne lève jamais.
+ */
+export function posesDuRythmeCasConcret(d: DemandePosesCasConcret): PoseEffet[] {
+  try {
+    const c = contextePosesCasConcret(d);
+    return c ? posesCalculeesCasConcret(c) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Alias du nom des autres générateurs (`posesRythmeAvocat`, `posesRythmeImageVideo`) : la même décision de poses. */
+export function posesRythmeCasConcret(d: DemandePosesCasConcret): PoseEffet[] {
+  return posesDuRythmeCasConcret(d);
+}
+
 /**
  * Les poses du rythme du cas concret, posées dans les TROUS du plan de scènes.
  *
  * ÉTEINT (`actif !== true`), sans niveau ouvert, sans mot lisible, sans pose du distributeur ou sans trou assez grand :
  * LE MÊME plan est rendu (mêmes scènes, mêmes empreintes). Allumé : les scènes neuves s'ajoutent, triées par instant,
- * et les scènes existantes gardent leur contenu, leurs bornes et leur empreinte. PUR et TOTAL : ne lève jamais.
+ * et les scènes existantes gardent leur contenu, leurs bornes et leur empreinte. Le papier découpé et la barre de temps
+ * sont DÉCIDÉS (voir `posesDuRythmeCasConcret`) mais ne font pas de scène : l'un est un petit objet, l'autre une
+ * composition d'enveloppe. PUR et TOTAL : ne lève jamais.
  */
 export function poserPosesCasConcret(d: DemandePosesCasConcret): PlanValide {
   const plan = d?.plan;
   try {
-    // Sans scène, il n'y a pas de plan à enrichir : le module n'invente jamais un plan (il n'ajoute que dans ses trous).
-    if (d?.actif !== true || !plan || !Array.isArray(plan.scenes) || !plan.scenes.length) return plan;
-    const niveau = niveauPosesCasConcret(d.niveau);
-    const permis = effetsPosablesCasConcret(niveau);
-    if (!permis.length) return plan;
-    const dureeMs = Math.round(plan.dureeMs);
-    if (!(dureeMs > 0)) return plan;
-    const bruts = Array.isArray(plan.mots) ? plan.mots : [];
-    if (!bruts.length) return plan;
-    // La liste garde sa LONGUEUR et son ORDRE : une entrée illisible devient un mot vide sans horaire, que ni
-    // l'ancrage ni les bornes ne retiennent — les index des poses restent ceux des mots du plan.
-    const mots: MotMinute[] = bruts.map((m) => ({ texte: m && typeof m.texte === "string" ? m.texte : "", debutMs: m && fini(m.debutMs) ? Math.round(m.debutMs) : Number.NaN, finMs: m && fini(m.finMs) ? Math.round(m.finMs) : Number.NaN }));
-    const appuis: MotAppui[] = mots.map((m) => ({ mot: m.texte, debutMs: m.debutMs }));
-    const ratio = ratioDuPlan(plan.format);
-    const rythme = planifierRythme({
-      dureeMs,
-      format: ratio === "16:9" ? "horizontal" : "vertical",
-      generateur: GENERATEUR_RYTHME_CAS_CONCRET,
-      ...(niveau === "aucun" ? {} : { niveau }),
-      motsMs: appuis.map((a) => a.debutMs).filter(fini),
-    });
-    const poses = distribuerEffets({
-      instants: depuisPlanificateur(rythme),
-      mots: appuis,
-      dureeMs,
-      niveau,
-      ratio,
-      permis,
-      catalogue: CATALOGUE_POSES,
-      graine: fini(d.graine) ? Math.trunc(d.graine) : GRAINE_RYTHME_CAS_CONCRET,
-    });
+    const c = contextePosesCasConcret(d);
+    if (!c) return plan;
+    const poses = posesCalculeesCasConcret(c);
     if (!poses.length) return plan;
-    const neuves = scenesDesPoses(poses, mots, plan, d.objetsPermis);
+    const neuves = scenesDesPoses(poses, c.mots, c.plan, d.objetsPermis);
     if (!neuves.length) return plan;
-    return avecEmpreintes({ ...plan, scenes: [...plan.scenes, ...neuves].sort((a, b) => a.debutMs - b.debutMs) });
+    return avecEmpreintes({ ...c.plan, scenes: [...c.plan.scenes, ...neuves].sort((a, b) => a.debutMs - b.debutMs) });
   } catch {
     return plan;
   }
