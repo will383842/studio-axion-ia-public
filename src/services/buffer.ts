@@ -25,7 +25,7 @@ import type { CanalPublication, FournisseurPublication } from "@/fournisseurs/ty
 import { ErreurBuffer } from "@/fournisseurs/publication/buffer";
 import { VARIABLE_CLE_BUFFER } from "@/fournisseurs/mesures/buffer";
 import { cleDans } from "@/fournisseurs/mesures/commun";
-import { listerReseaux, obtenirReseau } from "@/reseaux";
+import { listerReseaux } from "@/reseaux";
 import { nomDuReseau } from "@/reseaux/hors-video";
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant, sousVerrou } from "./_commun";
 import { exigerSession } from "./auth";
@@ -168,14 +168,14 @@ export async function choisirCanalBuffer(reseau: IdReseau, canalId: string | str
     const reste = { ...actuelle };
     delete reste[reseau];
     await ecrireParametre(PARAM_CORRESPONDANCE, reste);
-    await journaliser("reglages", `L'ancien outil : ${obtenirReseau(reseau).nom}, compte choisi à chaque envoi`);
+    await journaliser("reglages", `L'ancien outil : ${nomDuReseau(reseau)}, compte choisi à chaque envoi`);
     return;
   }
   const lus = (await canauxEnregistres())?.canaux ?? [];
   const canaux = ids.map((id) => lus.find((c) => c.id === id));
   if (canaux.some((c) => !c || c.service !== serviceHistorique(reseau))) throw new ErreurStudio("COMPTE_INCONNU", "Ce compte n'est pas relié à ce réseau dans l'ancien outil : actualisez les comptes.");
   await ecrireParametre(PARAM_CORRESPONDANCE, { ...actuelle, [reseau]: ids });
-  await journaliser("reglages", `L'ancien outil : ${obtenirReseau(reseau).nom}, proposé par défaut : ${canaux.map((c) => `« ${c!.nom} »`).join(" et ")}`);
+  await journaliser("reglages", `L'ancien outil : ${nomDuReseau(reseau)}, proposé par défaut : ${canaux.map((c) => `« ${c!.nom} »`).join(" et ")}`);
 }
 
 export async function definirModeBuffer(mode: ModeEnvoiPublication): Promise<void> {
@@ -377,7 +377,7 @@ export async function marquerEnvoiVerifie(publicationId: Id): Promise<Publicatio
     if (p.etatEnvoi !== "a-verifier") throw new ErreurStudio("PAS_A_VERIFIER", "Cet envoi n'est pas à vérifier : rien à marquer.");
     const vid = videoIdSure(p);
     const modifiee = await depots().publications.modifier(p.id, { etatEnvoi: "envoye", erreur: undefined, etatLuLe: maintenant() });
-    await journaliser("publication", `Envoi marqué comme vérifié à la main (${obtenirReseau(p.reseau).nom}) : rien n'a été modifié chez l'outil de publication.`, vid ? { type: "video", id: vid } : undefined);
+    await journaliser("publication", `Envoi marqué comme vérifié à la main (${nomDuReseau(p.reseau)}) : rien n'a été modifié chez l'outil de publication.`, vid ? { type: "video", id: vid } : undefined);
     return modifiee;
   });
 }
@@ -450,7 +450,7 @@ export async function synchroniserEtatsBuffer(options: { force?: boolean; instan
     if (etat.lien && etat.lien !== p.urlPubliee) changement.urlPubliee = etat.lien;
     if (etat.statut === "publiee" && etat.envoyeeLe) changement.date = etat.envoyeeLe;
     else if (etat.date && etat.statut === "programmee") changement.date = etat.date;
-    const raisonEchec = `L'ancien outil n'a pas pu publier sur ${obtenirReseau(p.reseau).nom} : voyez la raison chez lui.`;
+    const raisonEchec = `L'ancien outil n'a pas pu publier sur ${nomDuReseau(p.reseau)} : voyez la raison chez lui.`;
     if (etat.statut === "echec") changement.erreur = raisonEchec;
     const ecrite = await ecrireSiInchange(p, changement);
     if (!ecrite || etat.statut === p.statut) continue;
@@ -458,7 +458,7 @@ export async function synchroniserEtatsBuffer(options: { force?: boolean; instan
     if (etat.statut === "publiee") {
       if (vid) await d.videos.modifier(vid, { etapeEditoriale: "publiee" });
       if (p.varianteId) await synchroniserEtats(p.varianteId);
-      await journaliser("publication", `Publiée par l'ancien outil sur ${obtenirReseau(p.reseau).nom}`, entite);
+      await journaliser("publication", `Publiée par l'ancien outil sur ${nomDuReseau(p.reseau)}`, entite);
     } else if (etat.statut === "programmee") {
       if (vid) await passerProgrammee(vid);
       if (p.varianteId) await synchroniserEtats(p.varianteId);

@@ -16,7 +16,7 @@ import { avisMalgreVoyant, demandeConfirmationVoyant, patchTraceVoyant } from "@
 import type { ViolationControle } from "@/domaine/controles-script";
 import { scriptRelu, type LigneScript, type PastilleControle } from "@/domaine/relecture-script";
 import type { BlocScript, Id, IdReseau, Ratio, Script, ScriptMaitre, VarianteReseau } from "@/domaine/types";
-import { obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 import { exigerSession } from "./auth";
 import { memoriserCorrectionsWill } from "./apprentissage";
 import { cleRetouches, enregistrerRetouche, RETOUCHES_MAX_PAR_VERSION } from "./boucle-generation";
@@ -162,7 +162,7 @@ async function lotDe(m: ScriptMaitre, versions: VarianteReseau[]): Promise<{ lot
     varianteId: v.id,
     code: v.code,
     reseau: v.reseau,
-    nomReseau: obtenirReseau(v.reseau).nom,
+    nomReseau: nomDuReseau(v.reseau),
     scriptId: v.scriptId,
     corpsScript: scripts.get(v.scriptId)!.blocs,
     versionsSurLeCorps: toutes.filter((x) => x.scriptId === v.scriptId).length,
