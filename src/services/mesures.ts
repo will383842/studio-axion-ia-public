@@ -25,7 +25,7 @@ import {
   type VersionProgrammable,
 } from "@/domaine/mesures";
 import { type Id, type ModeEnvoiPublication, type Publication, type ReseauDeclinaison, videoIdDe, videoIdSure } from "@/domaine/types";
-import { obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 import { depots, ErreurStudio, filtreExemples, fournisseurSimule, journaliser, lireParametre, maintenant } from "./_commun";
 import { exigerSession } from "./auth";
 import { obtenirSujet, synchroniserEtats } from "./generateur";
@@ -105,7 +105,7 @@ export async function listerMesuresASaisir(instant: Date = new Date()): Promise<
       varianteId: p.varianteId!,
       code: v?.code ?? "",
       reseau: p.reseau as ReseauDeclinaison,
-      reseauNom: obtenirReseau(p.reseau).nom,
+      reseauNom: nomDuReseau(p.reseau),
       titre: m?.angle?.titre ?? m?.brief.idee ?? video?.titre ?? "",
       jour,
       datePublication: p.date,
