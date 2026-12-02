@@ -4,6 +4,7 @@ import { entreeDepuisPublication, nomTableauPinterest, type DonneesEpingle, type
 import { LIMITE_PAGES } from "@/services/pdf-pages";
 import { DUREE_LECTURE_SEC } from "@/services/medias-deposes";
 import { depots, fournisseur, lireParametre } from "@/services/_commun";
+import { estReel, ratioDeVideo } from "@/domaine/calendrier/reels";
 import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
 import type { CreneauEditorial } from "@/domaine/plan-editorial/types";
 
@@ -88,9 +89,14 @@ async function messageDuCreneau(lirePlan: () => Promise<CreneauEditorial[]>, vis
  */
 async function avecDuree(base: EntreeApercu, videoId: string): Promise<EntreeApercu> {
   try {
-    const dureeSec = (await depots().videos.obtenir(videoId))?.dureeCibleSec;
-    if (!base.media || typeof dureeSec !== "number" || !(dureeSec > 0)) return base;
-    return { ...base, media: { ...base.media, dureeSec } };
+    const video = await depots().videos.obtenir(videoId);
+    if (!base.media) return base;
+    const duree = video?.dureeCibleSec;
+    const dureeSec = typeof duree === "number" && duree > 0 ? duree : undefined;
+    const ratio = ratioDeVideo(video?.ratios);
+    if (dureeSec === undefined && ratio === undefined) return base;
+    const reel = estReel({ reseau: base.reseau, type: "video", ratio, dureeSec });
+    return { ...base, media: { ...base.media, ...(dureeSec !== undefined ? { dureeSec } : {}), ...(ratio !== undefined ? { ratio } : {}) }, ...(reel ? { reel: true } : {}) };
   } catch {
     return base;
   }

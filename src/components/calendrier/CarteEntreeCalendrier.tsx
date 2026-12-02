@@ -55,6 +55,8 @@ export interface EntreeCarte {
   brouillonRepris?: boolean;
   /** RAP-3 · adresse DU STUDIO de la miniature (jamais celle du diffuseur) ; absente : carte texte, sans image. */
   vignette?: string;
+  /** Vidéo verticale 9:16 sur Instagram ou Facebook (voir `estReel`) : la carte porte le repère « Reel ». */
+  reel?: boolean;
 }
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -184,7 +186,7 @@ export function cartesDepuisEntrees(entrees: readonly EntreeCalendrier[], option
 
 /** Ce qu'un lecteur d'écran dit de la carte : réseau, compte, type, heure, état. */
 export function libelleCarte(entree: EntreeCarte, libellesEtat?: TableLibelles): string {
-  return [nomReseau(entree.reseau), entree.compte, TYPES_CONTENU[entree.type] ? typeAffiche(entree.reseau, entree.type).libelle : undefined, heureLisible(entree.heure), libelleEtat(entree.etat, libellesEtat).libelle].filter(Boolean).join(", ");
+  return [nomReseau(entree.reseau), entree.compte, TYPES_CONTENU[entree.type] ? typeAffiche(entree.reseau, entree.type).libelle : undefined, entree.reel ? "Reel" : undefined, heureLisible(entree.heure), libelleEtat(entree.etat, libellesEtat).libelle].filter(Boolean).join(", ");
 }
 
 export interface ProprietesCarteEntreeCalendrier {
@@ -263,6 +265,11 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
       <span data-ligne="2" className="mb-1 mt-0.5 flex items-center gap-1 text-xs font-semibold text-texte-doux">
         <Icone nom={type.icone} size={12} />
         {type.libelle}
+        {entree.reel && (
+          <span data-reel className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+            Reel
+          </span>
+        )}
       </span>
       <span data-ligne="3" className="flex flex-wrap gap-1">
         <PastilleStatutPlan etat={entree.etat} libelles={libellesEtat} />

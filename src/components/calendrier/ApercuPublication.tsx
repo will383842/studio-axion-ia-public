@@ -22,6 +22,8 @@ import { PHRASES_VERROU, lireCleFiche, verrouFiche } from "./FicheEntree";
 import { LIBELLES_ENVOI, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, PHRASE_DEPUIS_LA_VIDEO, apercuReseau, deplacerEntree, entreeVoisine, estProgrammeeDeplacable, estPublicationLocaleDeplacable, extraireHashtags, type EntreeApercu } from "./apercu-reseau";
 import { AlerteDureeReseau } from "@/components/publication/AlerteDureeReseau";
 import { ApercuMedia } from "./ApercuMedia";
+import { AlerteReel } from "./AlerteReel";
+import { SectionReels } from "./SectionReels";
 import { ApercuEpingle } from "@/components/visuels/ApercuEpingle";
 import { PastilleStatutPlan } from "./PastilleStatutPlan";
 import { PretAPartir } from "./PretAPartir";
@@ -167,6 +169,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
       {entree.media?.genre === "video" && (
         <div className="mt-1">
           <AlerteDureeReseau reseaux={[entree.reseau]} dureeSec={entree.media.dureeSec} />
+          <AlerteReel description={{ reseau: entree.reseau, type: "video", ratio: entree.media.ratio, dureeSec: entree.media.dureeSec }} />
         </div>
       )}
 
@@ -412,6 +415,7 @@ export function SemaineAvecApercu({
   return (
     <>
       <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} />
+      <SectionReels entrees={visibles.filter((e) => e.reel)} jours={plageSemaine(semaineDu).jours} />
       {courante && (
         <ApercuPublication
           entree={courante}
