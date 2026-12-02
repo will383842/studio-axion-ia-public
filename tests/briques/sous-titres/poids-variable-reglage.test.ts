@@ -43,11 +43,11 @@ describe("clé `sousTitres.poidsVariable.<générateur>`", () => {
 });
 
 describe("seul `true` exact allume", () => {
-  it("`true` allume et demande la clé du générateur avec le défaut `false`", async () => {
+  it("`true` allume et demande la clé du générateur avec le défaut `true`", async () => {
     for (const generateur of GENERATEURS_POIDS_VARIABLE) {
       const appels: Appel[] = [];
       await expect(poidsVariableAllume(generateur, lecteur(true, appels))).resolves.toBe(true);
-      expect(appels).toEqual([{ cle: `sousTitres.poidsVariable.${generateur}`, defaut: false }]);
+      expect(appels).toEqual([{ cle: `sousTitres.poidsVariable.${generateur}`, defaut: true }]);
     }
   });
 
