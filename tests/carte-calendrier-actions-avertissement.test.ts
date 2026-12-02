@@ -44,7 +44,7 @@ vi.mock("@/services/carte-calendrier-creneau", async () => ({ messageAvecAvertis
 const ancien = vi.hoisted(() => ({ annulerRetraitServeur: vi.fn() }));
 vi.mock("@/services/retirer-programmation", () => ({ CODES_RETRAIT: {}, retirerProgrammationServeur: async () => ({}), ...ancien }));
 
-const { annulerRetraitAction } = await import("@/app/(studio)/calendrier/actions/retirer");
+const { annulerRetraitAction, retirerProgrammationAction } = await import("@/app/(studio)/calendrier/actions/retirer");
 const { deplacerProgrammationAction, retirerProgrammationDepuisApercuAction } = await import("@/app/(studio)/calendrier/actions/deplacer");
 
 beforeEach(() => vi.clearAllMocks());
@@ -70,6 +70,12 @@ describe("actions du calendrier : carte + avertissement", () => {
     carte.creneauDeLaCarteServeur.mockResolvedValue("cre_1");
     carte.retirerCarteServeur.mockResolvedValue({ ok: true, etat: "retire", message: "Retirée.", creneauId: "cre_1", annulableJusquA: "x", avertissement: AVERT });
     const r = await retirerProgrammationDepuisApercuAction("publication:pub-1|pinterest", "retirer");
+    expect(r).toMatchObject({ ok: true, donnees: { message: `Retirée. ${AVERT}` } });
+  });
+  it("retirer (CAL-22) passe par retirerCarteServeur et montre l'avertissement", async () => {
+    carte.retirerCarteServeur.mockResolvedValue({ ok: true, etat: "retire", message: "Retirée.", creneauId: "cre_1", annulableJusquA: "x", avertissement: AVERT });
+    const r = await retirerProgrammationAction("creneau:cre_1|pinterest", "retirer");
+    expect(carte.retirerCarteServeur).toHaveBeenCalledWith("cre_1");
     expect(r).toMatchObject({ ok: true, donnees: { message: `Retirée. ${AVERT}` } });
   });
 });
