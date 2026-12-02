@@ -22,4 +22,28 @@ describe("pastillesCommentaire", () => {
   it("n'écrit jamais « commentez »", () => {
     expect(JSON.stringify(pastillesCommentaire({ reseau: "instagram", texteCommentaire: true, mot: "GUIDE" }))).not.toMatch(/commentez/i);
   });
+  describe("verdict du mot", () => {
+    const base = { reseau: "instagram", mot: "GUIDE" } as const;
+    it("prêt seulement si guide trouvé + système allumé + validations ok", () => {
+      const m = pastillesCommentaire({ ...base, guide: "trouve", systeme: "allume", validations: "ok" }).mot;
+      expect(m).toMatchObject({ etat: "pret", etiquette: "mot GUIDE → guide trouvé · prêt", alerte: false });
+    });
+    it("guide manquant ou non vérifié", () => {
+      expect(pastillesCommentaire({ ...base, guide: "manquant", systeme: "allume", validations: "ok" }).mot).toMatchObject({ etat: "manquant", etiquette: "mot GUIDE → guide MANQUANT", alerte: true });
+      expect(pastillesCommentaire({ ...base, guide: "inconnu", systeme: "allume", validations: "ok" }).mot?.etiquette).toBe("mot GUIDE → guide non vérifié");
+    });
+    it("système éteint et validations en attente", () => {
+      expect(pastillesCommentaire({ ...base, guide: "trouve", systeme: "eteint", validations: "ok" }).mot?.etiquette).toContain("système éteint");
+      expect(pastillesCommentaire({ ...base, guide: "trouve", systeme: "allume", validations: "en-attente" }).mot?.etiquette).toContain("validations en attente");
+    });
+    it("jamais prêt sans preuve", () => {
+      for (const e of [{ guide: "trouve" }, { guide: "trouve", systeme: "allume" }, { guide: "trouve", validations: "ok" }] as const) {
+        expect(pastillesCommentaire({ ...base, ...e }).mot?.etat).not.toBe("pret");
+      }
+    });
+    it("sans information de guide : étiquette neutre, et rien hors Facebook/Instagram", () => {
+      expect(pastillesCommentaire(base).mot).toMatchObject({ etat: "non-evalue", alerte: false });
+      expect(pastillesCommentaire({ reseau: "tiktok", mot: "GUIDE", guide: "manquant" }).mot).toBeUndefined();
+    });
+  });
 });

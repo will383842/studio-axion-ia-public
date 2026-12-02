@@ -296,7 +296,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
             {pastilles.commentaire.etiquette}
           </span>
           {pastilles.mot && (
-            <span data-pastille-mot className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+            <span data-pastille-mot={pastilles.mot.etat} className={cn("rounded-full border px-1.5 text-[11px] font-bold", pastilles.mot.alerte ? "border-[#c2410c] bg-[#fff1e6] text-[#c2410c]" : "border-trait-fort bg-surface-2 text-texte")}>
               {pastilles.mot.etiquette}
             </span>
           )}
