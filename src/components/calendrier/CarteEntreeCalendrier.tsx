@@ -52,6 +52,8 @@ export interface EntreeCarte {
   compte?: string;
   /** RAP-3 · publication reprise du diffuseur : la carte le dit et montre le début du texte. */
   chezDiffuseur?: boolean;
+  /** Envoi réellement parti chez Zernio (via zernio, envoyé, avec identifiant) : jamais « Pas chez Zernio ». Ne rend pas la carte non déplaçable. */
+  envoyeChezZernio?: boolean;
   /** RAP-3 · repris du diffuseur en brouillon (l'état affiché peut alors être « à vérifier »). */
   brouillonRepris?: boolean;
   /** RAP-3 · adresse DU STUDIO de la miniature (jamais celle du diffuseur) ; absente : carte texte, sans image. */
@@ -147,8 +149,8 @@ const ETATS_A_ENVOYER = ["brouillon", "a_valider", "programme", "a_corriger"];
  * Une publication du calendrier qui n'est PAS chez Zernio alors qu'elle devrait y être (jour passé ou dans les 6 prochains jours) :
  * renvoie la raison, en français simple ; sinon undefined. Les publications reprises de Zernio, publiées ou en idée n'en ont jamais.
  */
-export function raisonPasChezZernio(entree: Pick<EntreeCarte, "etat" | "jour"> & { chezDiffuseur?: boolean }, aujourdhui: string): string | undefined {
-  if (entree.chezDiffuseur || !ETATS_A_ENVOYER.includes(entree.etat) || !jourLisible(entree.jour) || !jourLisible(aujourdhui)) return undefined;
+export function raisonPasChezZernio(entree: Pick<EntreeCarte, "etat" | "jour"> & { chezDiffuseur?: boolean; envoyeChezZernio?: boolean }, aujourdhui: string): string | undefined {
+  if (entree.chezDiffuseur || entree.envoyeChezZernio || !ETATS_A_ENVOYER.includes(entree.etat) || !jourLisible(entree.jour) || !jourLisible(aujourdhui)) return undefined;
   const limite = new Date(`${aujourdhui}T00:00:00Z`);
   limite.setUTCDate(limite.getUTCDate() + FENETRE_ZERNIO_JOURS);
   if (entree.jour > limite.toISOString().slice(0, 10)) return undefined;
