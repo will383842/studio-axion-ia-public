@@ -5,7 +5,7 @@
  */
 import { hash } from "@node-rs/argon2";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
+import { mockHeaders, mockNavigation, reinitialiserRequete } from "./helpers/next-mocks";
 
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
@@ -22,7 +22,7 @@ beforeAll(async () => {
 });
 
 const { injecterClientZernio, synchroniserEtatsZernio } = await import("@/services/zernio");
-const { creerFauxClientZernio } = await import("./aides/faux-zernio");
+const { creerFauxClientZernio } = await import("./zernio/aides/faux-zernio");
 
 const T0 = Date.parse("2026-11-11T08:00:00Z");
 const iso = (ms: number) => new Date(ms).toISOString();
