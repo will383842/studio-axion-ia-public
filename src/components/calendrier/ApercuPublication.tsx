@@ -221,7 +221,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
       {accepteReponseAutomatique(entree.reseau) ? (
         <>
           <BlocMotsCommentaires reseau={entree.reseau} mots={motsAffiches} />
-          {lireCleFiche(entree.cle)?.origine === "publication" && motAdmissible({ reseau: entree.reseau, story: entree.story === true }) /* une Story est refusée par le serveur */ && (
+          {lireCleFiche(entree.cle)?.origine === "publication" && !entree.chezDiffuseur && motAdmissible({ reseau: entree.reseau, story: entree.story === true }) /* une Story est refusée par le serveur */ && (
             <SaisieMotCommentaire key={entree.cle} cle={entree.cle} mot={entree.motSaisi ?? motsAffiches?.mot ?? undefined} guideId={entree.guideId} />
           )}
         </>

@@ -56,4 +56,16 @@ describe("T13 pastille « mot : X »", () => {
     expect(html).toMatch(/id="mot-publication:p1\|instagram"[^>]*value="guide"|value="guide"[^>]*id="mot-publication:p1\|instagram"/);
     expect(html).toMatch(/id="guide-publication:p1\|instagram"[^>]*value="g1"|value="g1"[^>]*id="guide-publication:p1\|instagram"/);
   });
+  it("essai (simulation) avec mot : le champ de saisie garde le mot", () => {
+    const e = entreeDepuisPublication(pub({ motCommentaire: "guide", via: "simulation" }));
+    expect(e.motSaisi).toBe("guide");
+    const html = renderToStaticMarkup(<ApercuPublication entree={e} aujourdhui="2026-12-02" onPrecedente={() => {}} onSuivante={() => {}} onFermer={() => {}} onChangerDate={() => {}} />);
+    expect(html).toMatch(/id="mot-publication:p1\|instagram"[^>]*value="guide"|value="guide"[^>]*id="mot-publication:p1\|instagram"/);
+  });
+  it("rapatriée (chez le diffuseur) : pas de champ de saisie du mot", () => {
+    const e = { ...entreeDepuisPublication(pub({ motCommentaire: "guide" })), chezDiffuseur: true };
+    const html = renderToStaticMarkup(<ApercuPublication entree={e} aujourdhui="2026-12-02" onPrecedente={() => {}} onSuivante={() => {}} onFermer={() => {}} onChangerDate={() => {}} />);
+    expect(html).not.toContain("data-saisie-mot");
+    expect(html).not.toContain('id="mot-publication');
+  });
 });
