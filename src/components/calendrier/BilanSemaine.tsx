@@ -12,6 +12,7 @@ const NOMS_RESEAUX: Readonly<Record<string, string>> = {
   tiktok: "TikTok",
   youtube: "YouTube",
   "youtube-shorts": "YouTube Shorts",
+  tous: "Tous les réseaux",
 };
 const nomReseau = (r: string): string => NOMS_RESEAUX[r] ?? r;
 

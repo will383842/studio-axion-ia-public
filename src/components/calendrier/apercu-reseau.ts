@@ -289,6 +289,8 @@ export interface PublicationApercu {
   mediaDiffuseur?: { type: string; nombre: number; miniature?: string };
   /** Un envoi Zernio non retiré existe pour ce visuel et ce réseau (posé par le calendrier) : jamais « Manquée ». */
   envoiConnu?: boolean;
+  /** Story Instagram ou Facebook (marque de la publication) : format « Story » du bilan. */
+  story?: boolean;
 }
 
 /**
@@ -348,6 +350,7 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
     media: estVideo ? { genre: "video", url: p.video?.video ?? null, poster: p.video?.vignette ?? null } : { genre: "image", url: p.video?.vignette ?? null },
     lienSource: estVideo ? `/videos/${p.videoId}` : undefined,
     canalNom: p.canalNom || undefined,
+    story: p.story === true ? true : undefined,
   };
 }
 

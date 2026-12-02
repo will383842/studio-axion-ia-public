@@ -39,8 +39,15 @@ export const RESEAUX_PAR_FORMAT: Readonly<Record<FormatEditorial, readonly IdRes
   inconnu: [],
 };
 
-/** Vrai si le format est permis sur ce réseau (réseau inconnu : faux). */
+/**
+ * Pseudo-réseau d'une cible qui vaut pour l'ensemble des réseaux où le format est permis (ex. « 3 carrousels par semaine »,
+ * peu importe le réseau). Utilisé seulement dans une `CibleFormat`, jamais sur une entrée.
+ */
+export const TOUS_RESEAUX = "tous";
+
+/** Vrai si le format est permis sur ce réseau (réseau inconnu : faux). « tous » : permis s'il l'est quelque part. */
 export function formatAutorise(format: FormatEditorial, reseau: string): boolean {
+  if (reseau === TOUS_RESEAUX) return (RESEAUX_PAR_FORMAT[format] ?? []).length > 0;
   return (RESEAUX_PAR_FORMAT[format] ?? []).includes(reseau as IdReseau);
 }
 
@@ -55,6 +62,8 @@ export interface EntreeFormat {
   story?: boolean;
   /** Infographie animée (visuel de famille infographie rendu en mouvement). */
   animee?: boolean;
+  /** Article (publication qui présente un article du site) : format « article ». */
+  article?: boolean;
   /** « 9:16 », « 4:5 »… */
   ratio?: string | null;
   dureeSec?: number | null;
@@ -65,16 +74,21 @@ export interface EntreeFormat {
 const dureeConnue = (d?: number | null): d is number => typeof d === "number" && Number.isFinite(d) && d > 0;
 
 /**
- * Format éditorial d'une entrée. Ordre : story ; animée (infographie ou vidéo) = infographie animée, avant le reel ; image sur Pinterest = épingle ; infographie ou carrousel ;
+ * Format éditorial d'une entrée. Ordre : story ; article ; animée (infographie ou vidéo) = infographie animée, avant le reel ; image sur Pinterest = épingle ; infographie ou carrousel ;
  * vidéo 9:16 avec durée connue = reel ; autre vidéo = vidéo longue ; sinon « inconnu ».
  */
 export function formatDe(e: EntreeFormat): FormatEditorial {
   if (e.story === true) return "story";
+  if (e.article === true) return "article";
   if (e.animee === true && (e.type === "infographie" || e.type === "video")) return "infographie-animee";
   if (e.reseau === "pinterest" && e.type === "image") return "epingle";
   if (e.type === "infographie") return "infographie";
   if (e.type === "carrousel") return "carrousel";
-  if (e.type === "video") return e.ratio === "9:16" && dureeConnue(e.dureeSec) ? "reel" : "video-longue";
+  if (e.type === "video") {
+    if (e.ratio === "9:16" && dureeConnue(e.dureeSec)) return "reel";
+    // TikTok et YouTube Shorts : une vidéo qui n'est pas un reel y est une vidéo courte.
+    return e.reseau === "tiktok" || e.reseau === "youtube-shorts" ? "video-courte" : "video-longue";
+  }
   return "inconnu";
 }
 
@@ -130,15 +144,16 @@ function jourValide(jour: string): boolean {
 }
 
 /**
- * Bilan de la semaine (lundi à dimanche) qui contient `maintenant` (jour de Paris, AAAA-MM-JJ).
+ * Bilan de la semaine (lundi à dimanche) qui contient `semaine` (par défaut `maintenant`), jours de Paris, AAAA-MM-JJ.
  * Une ligne par cible. « programme » ne compte que les entrées réelles : une carte d'état « manquee » compte comme manque.
  * Un jour attendu est « passé » s'il est strictement avant `maintenant`.
  * Lève une RangeError si `maintenant` n'est pas un jour valide (pas de repli silencieux).
  */
-export function bilanSemaine(entrees: readonly EntreeFormat[], cibles: readonly CibleFormat[], maintenant: string): BilanSemaine {
+export function bilanSemaine(entrees: readonly EntreeFormat[], cibles: readonly CibleFormat[], maintenant: string, semaine: string = maintenant): BilanSemaine {
   if (!jourValide(maintenant)) throw new RangeError(`Jour illisible : « ${maintenant} » (attendu AAAA-MM-JJ).`);
-  const rang = (new Date(enMs(maintenant)).getUTCDay() + 6) % 7; // 0 = lundi
-  const lundi = enMs(maintenant) - rang * MS_JOUR;
+  if (!jourValide(semaine)) throw new RangeError(`Jour illisible : « ${semaine} » (attendu AAAA-MM-JJ).`);
+  const rang = (new Date(enMs(semaine)).getUTCDay() + 6) % 7; // 0 = lundi
+  const lundi = enMs(semaine) - rang * MS_JOUR;
   const jours = Array.from({ length: 7 }, (_, i) => enJour(lundi + i * MS_JOUR));
   const classees = entrees
     .filter((e) => jours.includes(e.jour))
@@ -148,7 +163,7 @@ export function bilanSemaine(entrees: readonly EntreeFormat[], cibles: readonly 
   const lignes = cibles.map((c): LigneBilanFormat => {
     const cible = Number.isFinite(c.parSemaine) ? Math.max(0, Math.floor(c.parSemaine)) : 0;
     const autorise = formatAutorise(c.format, c.reseau);
-    const reelles = classees.filter((x) => x.reelle && x.f === c.format && x.e.reseau === c.reseau);
+    const reelles = classees.filter((x) => x.reelle && x.f === c.format && (c.reseau === TOUS_RESEAUX ? formatAutorise(x.f, x.e.reseau) : x.e.reseau === c.reseau));
     const programme = reelles.length;
     if (!autorise) return { format: c.format, reseau: c.reseau, cible, programme, manque: 0, autorise, joursManques: [] };
     const joursManques = joursAttendus(cible, c.joursAutorises)

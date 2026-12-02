@@ -62,6 +62,8 @@ const dateParis = (iso: string): string => {
 interface MessageEnvoi {
   message?: string;
   aCompleter?: boolean;
+  /** Premier commentaire retenu pour ce réseau dans le créneau (vide : « non » ; absent : non évalué). */
+  premierCommentaire?: string;
 }
 
 /** Message d'envoi du créneau vivant d'un visuel sur un réseau : « à compléter » d'abord, sinon le dernier refus. Ne lève jamais. */
@@ -70,14 +72,16 @@ async function messageDuCreneau(lirePlan: () => Promise<CreneauEditorial[]>, vis
     const plan = await lirePlan();
     const c = plan.find((x) => x.visuelId === visuelId && (x.statut === "valide" || x.statut === "programme") && !x.retireLe && !x.refuseLe && !!(x.heuresParReseau as Record<string, string | undefined>)[reseau]);
     if (!c) return {};
+    const retenu = (c.textes as Record<string, { premierCommentaire?: unknown } | undefined> | undefined)?.[reseau]?.premierCommentaire;
+    const commentaire: MessageEnvoi = typeof retenu === "string" ? { premierCommentaire: retenu } : {};
     const { etatEnvoiDuCreneau } = await import("@/services/branchement-envoi-calendrier");
     const e = await etatEnvoiDuCreneau(c, reseau as never);
-    if (e.aCompleter) return { message: e.aCompleter, aCompleter: true };
+    if (e.aCompleter) return { ...commentaire, message: e.aCompleter, aCompleter: true };
     if (e.dernierRefus) {
       const quand = dateParis(e.dernierRefus.le);
-      return { message: `Dernier envoi refusé${quand ? ` ${quand}` : ""} : ${e.dernierRefus.raison}` };
+      return { ...commentaire, message: `Dernier envoi refusé${quand ? ` ${quand}` : ""} : ${e.dernierRefus.raison}` };
     }
-    return {};
+    return commentaire;
   } catch {
     return {};
   }
@@ -199,6 +203,7 @@ export async function entreesAvecMedias(semaine: PublicationApercu[], maintenant
       return {
         ...base,
         ...(envoi.message ? { message: envoi.message } : {}),
+        ...(envoi.premierCommentaire !== undefined ? { premierCommentaire: envoi.premierCommentaire } : {}),
         ...(envoi.aCompleter ? { texte: "" } : {}),
         type,
         media: type === "infographie" ? { genre: "image", url: premiere, pages } : { genre: "image", url: null, pages },

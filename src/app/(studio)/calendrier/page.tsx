@@ -45,6 +45,11 @@ import type { EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier"
 import { listerAProgrammer, listerCalendrier, type JourCalendrier } from "@/services/publications";
 import { exigerSession } from "@/services/auth";
 import { lireReglagesCadence } from "@/services/reglages-cadence";
+import { lireCiblesFormat } from "@/services/reglages-cibles-format";
+import { BilanSemaine } from "@/components/calendrier/BilanSemaine";
+import { ReglerCiblesFormat } from "@/components/calendrier/ReglerCiblesFormat";
+import { bilanDesEntrees, entreeCompteur } from "@/components/calendrier/rangees-calendrier";
+import { enregistrerCiblesFormatAction } from "./actions/cibles-format";
 import { usineActive } from "@/services/usine-porte";
 
 export const metadata: Metadata = { title: "Calendrier" };
@@ -150,7 +155,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   const lienSemaine = (delta: number) => avecReseaux(dateDemandee ? `/calendrier?vue=semaine&date=${ajouterJoursParis(lundiCle, delta * 7)}` : `/calendrier?semaine=${decalageDemande + delta}`, reseauxActifs, suiteF);
   const jours = plage.jours.map((j) => new Date(`${j}T12:00:00Z`));
   // Les réglages de cadence (heures proposées, quota par jour, objectifs) servent aux avertissements affichés sous l'alerte de proximité (C2b2) : lecture seule, jamais bloquante.
-  const [calendrier, aProgrammer, reglagesCadence] = await Promise.all([listerCalendrier(plage.debutIso, plage.finIso), listerAProgrammer(), lireReglagesCadence()]);
+  const [calendrier, aProgrammer, reglagesCadence, ciblesFormat] = await Promise.all([listerCalendrier(plage.debutIso, plage.finIso), listerAProgrammer(), lireReglagesCadence(), lireCiblesFormat()]);
   const parJour = new Map(calendrier.map((j) => [j.jour, j.publications]));
   const aujourdhui = aujourdhuiCle;
   // Les essais (rien n'a été envoyé) ne comptent pas comme des publications : ils sont annoncés à part.
@@ -174,6 +179,9 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   // Les essais (rien n'a été envoyé) ne comptent pas comme des publications, ni pour le bandeau, ni pour l'alerte.
   const visiblesReelles = visibles.filter((e) => e.etat !== "essai");
   const total = visiblesReelles.length;
+  // Bilan par format et réseau : toute la semaine, SANS les filtres (les cibles ne dépendent pas de ce qu'on regarde).
+  const bilan = bilanDesEntrees(entreesBrutes, ciblesFormat, aujourdhui, lundiCle);
+  const entreesCompteurs = entreesBrutes.map(entreeCompteur);
   const essais = visibles.length - total;
   const semainePassee = plage.jours[6] < aujourdhui;
   const lienAujourdhui = `/calendrier${suite ? `?${suite.slice(1)}` : ""}`;
@@ -193,6 +201,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         lienTout={avecReseaux(adresseSemaine, [...RESEAUX_CALENDRIER], suiteF)}
         filtres={{ criteres: filtres, base: baseSemaine }}
         lienAjouter={lienAjouter()}
+        lienBilan="#bilan-semaine-titre"
         liens={{
           precedent: lienSemaine(-1),
           suivant: lienSemaine(1),
@@ -228,7 +237,13 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
 
       {/* Ordinateur : la semaine en couloirs ; un clic sur une carte ouvre l'aperçu à droite, sans quitter le calendrier (RC-36). */}
       <div className="hidden min-[861px]:block">
-        <SemaineAvecApercu entrees={entreesSemaine} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} />
+        <SemaineAvecApercu entrees={entreesSemaine} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} cibles={ciblesFormat} entreesSemaine={entreesCompteurs} />
+      </div>
+
+      {/* Bilan de la semaine par format et réseau (cibles réglables) : ordinateur et téléphone. */}
+      <div className="mt-4">
+        <BilanSemaine bilan={bilan} />
+        <ReglerCiblesFormat valeursInitiales={ciblesFormat} enregistrer={enregistrerCiblesFormatAction} />
       </div>
 
       {/* Stories Instagram et Facebook : section à part des posts, lecture seule (compteur de la cadence). */}
