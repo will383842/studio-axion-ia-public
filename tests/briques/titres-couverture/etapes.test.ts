@@ -151,12 +151,18 @@ describe("garde statique", () => {
     expect(src).not.toMatch(/from\s+["']@\/services/);
     expect(src).not.toMatch(/require\(/);
   });
-  it("seuls EtapeMontante.tsx et PastilleContexte.tsx l'importent", () => {
+  it("seuls EtapeMontante.tsx, PastilleContexte.tsx et la planche des effets V4 l'importent", () => {
     const sortie = execSync(
       `grep -rlE "titres-couverture/etapes" src studio-rendu --include=*.ts --include=*.tsx || true`,
       { encoding: "utf8" },
     );
+    // BR-RACINE-V4-V1 : la planche « Étape N » sur décor flouté (`EtapeFondFlou-9x16` / `-16x9`) et ses exemples
+    // (le type `RatioCouverture` de la pastille). Rien ne les appelle : l'étape reste ÉTEINTE en production.
+    // `catalogue.ts` ne fait que CITER le chemin dans le champ `source` de `etape-fond-flou` (aucun import).
     expect(sortie.trim().split("\n").filter(Boolean).sort()).toEqual([
+      "src/briques/rythme-video/effets/catalogue.ts",
+      "studio-rendu/compositions/commune/effets-v4/Compositions.tsx",
+      "studio-rendu/compositions/commune/effets-v4/exemples.ts",
       "studio-rendu/compositions/commune/titres-couverture/EtapeMontante.tsx",
       "studio-rendu/compositions/commune/titres-couverture/PastilleContexte.tsx",
     ]);
