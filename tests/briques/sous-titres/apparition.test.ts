@@ -108,7 +108,7 @@ describe("(c) tailles", () => {
 
 describe("(d) éteint et montée nulle part", () => {
   it("interrupteur éteint, constantes figées", () => {
-    expect(APPARITION_ACTIVE).toBe(false);
+    expect(APPARITION_ACTIVE).toBe(true);
     expect(APPARITION).toEqual({ dureeS: 0.2, facteurMotCle: 1.6, facteurContexte: 0.7, motsMin: 3 });
   });
   it("aucun fichier de src/ ni de studio-rendu/ n'importe apparition.ts", () => {

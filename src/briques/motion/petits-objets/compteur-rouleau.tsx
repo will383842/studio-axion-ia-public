@@ -7,6 +7,8 @@
  */
 import type { JSX } from "react";
 import { PILE_CSS } from "../../charte/axion-2026";
+import { GRAISSES } from "../jetons";
+import { largeurMotMotion } from "../mesure";
 import type { DefinitionObjet } from "./contrat";
 import { ecrireNombreFr } from "./gros-chiffre";
 import { phaseObjet } from "./progres";
@@ -30,9 +32,20 @@ const PREFIXE_MAX = 2;
 const SUFFIXE_MAX = 4;
 const LARGEUR_MAX = 560; // ≤ 60 % du cadre
 const TAILLE_MAX = 260;
-const LARGEUR_CHIFFRE = 0.62; // chiffres tabulaires, en fraction de la taille
 const HAUTEUR_LIGNE = 1.1;
 const TOURS_MAX = 4;
+const CHIFFRES = "0123456789";
+
+/**
+ * CORRECTIONS-PLANCHES-V4-V2 (défaut 1) : la largeur d'une cellule est la CHASSE RÉELLE du caractère en Manrope
+ * ExtraBold (métriques de la police, `largeurMotMotion`), et non un 0,62 em qui ne vaut que pour les chiffres.
+ * Avant, le « m » de « 20 min » (≈ 0,85 em) débordait de sa cellule et venait chevaucher le chiffre voisin.
+ * Les chiffres gardent une chasse UNIQUE — celle du plus large — pour que les colonnes du rouleau ne tremblent pas.
+ * Un blanc (fine insécable ou insécable, cf. `ecrireNombreFr`) prend la chasse de l'espace, jamais celle d'une lettre.
+ */
+const chasseEm = (c: string): number => largeurMotMotion(c.trim() === "" ? " " : c, 1, GRAISSES.affiche);
+const CHASSE_CHIFFRE = Math.max(...[...CHIFFRES].map(chasseEm));
+const chasseDe = (c: string): number => (CHIFFRES.includes(c) ? CHASSE_CHIFFRE : chasseEm(c));
 
 function valider(p: unknown): ParametresRouleau | null {
   try {
@@ -78,10 +91,19 @@ export const OBJET_COMPTEUR_ROULEAU: DefinitionObjet<ParametresRouleau> = {
     const nombre = ecrireNombreFr(parametres.valeur, parametres.decimales ?? 0);
     const complet = `${prefixe}${nombre}${suffixe}`;
     const cellules = [...complet];
-    const taille = Math.min(TAILLE_MAX, LARGEUR_MAX / (cellules.length * LARGEUR_CHIFFRE));
-    const largeur = taille * LARGEUR_CHIFFRE;
+    // Chaque cellule avance de la chasse réelle de SON caractère : « min » ne recouvre plus « 20 ».
+    const chasses = cellules.map(chasseDe);
+    const totalEm = chasses.reduce((s, v) => s + v, 0);
+    const taille = Math.min(TAILLE_MAX, LARGEUR_MAX / totalEm);
+    const largeur = taille * CHASSE_CHIFFRE;
     const ligne = taille * HAUTEUR_LIGNE;
-    const x0 = (L - largeur * cellules.length) / 2;
+    const x0 = (L - taille * totalEm) / 2;
+    const centres: number[] = [];
+    let curseur = x0;
+    for (const ch of chasses) {
+      centres.push(curseur + (taille * ch) / 2);
+      curseur += taille * ch;
+    }
     const base = 520;
     const couleur = couleurDuTon(ton, fond);
     const debutNombre = prefixe.length;
@@ -91,7 +113,7 @@ export const OBJET_COMPTEUR_ROULEAU: DefinitionObjet<ParametresRouleau> = {
     let rang = 0;
     const colonnes: JSX.Element[] = [];
     cellules.forEach((c, i) => {
-      const cx = x0 + largeur * (i + 0.5);
+      const cx = centres[i]!;
       const dansNombre = i >= debutNombre && i < finNombre;
       if (!dansNombre || !/\d/.test(c)) {
         colonnes.push(

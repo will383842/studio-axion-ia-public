@@ -6,17 +6,15 @@ export const DOMAINE: Domaine = {
   nom: "divers",
   litterales: {},
   constantes: [
-    // ALLUMER-PAYANTS-b-v1 : tâche « épingles d'articles » allumée par défaut (`{ actif: true }`, `actif: false` écrit éteint).
     { cle: "epingles.articlesAuto", etat: "allume", appel: "src/services/epingles/epingles-articles-auto.ts", motif: /lireParametre<ReglagesEpinglesArticles>\(PARAM_REGLAGES, \{ actif: true \}\)/ },
   ],
   gabarits: [],
   planScenes: {},
   retouche: {},
   exclusCles: {
-    // Mémoires de la tâche épingles : date du dernier tour, slugs déjà traités, compteur — des données, pas des interrupteurs.
-    "epingles.articlesAuto.derniere": "memoire",
-    "epingles.articlesAuto.faits": "memoire",
-    "epingles.articlesAuto.compteur": "memoire",
+    "epingles.articlesAuto.derniere": "memoire", // date du dernier tour (donnée, pas un interrupteur)
+    "epingles.articlesAuto.faits": "memoire", // slugs déjà traités (donnée, pas un interrupteur)
+    "epingles.articlesAuto.compteur": "valeur", // nombre entier d'épingles préparées (valeur, pas un interrupteur)
   },
   parExpression: {
     "services/_commun.ts:id: string": { exclu: "relais" },

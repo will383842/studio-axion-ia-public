@@ -2,8 +2,10 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { Icone, type NomIcone } from "@/components/ui/Icone";
 import { Pastille } from "@/components/ui/Pastille";
+import { FENETRE_CREATION_MS } from "@/domaine/fenetre-creation-envoi";
 import type { EntreeCalendrier } from "@/domaine/calendrier";
 import type { IdReseau } from "@/domaine/types";
+import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
 import { cn } from "@/lib/cn";
 import { chercherDefinitionAffichage } from "@/reseaux/hors-video";
 import { PictoReseau } from "./PictoReseau";
@@ -51,10 +53,20 @@ export interface EntreeCarte {
   compte?: string;
   /** RAP-3 · publication reprise du diffuseur : la carte le dit et montre le début du texte. */
   chezDiffuseur?: boolean;
+  /** Envoi réellement parti chez Zernio (via zernio, envoyé, avec identifiant) : jamais « Pas chez Zernio ». Ne rend pas la carte non déplaçable. */
+  envoyeChezZernio?: boolean;
   /** RAP-3 · repris du diffuseur en brouillon (l'état affiché peut alors être « à vérifier »). */
   brouillonRepris?: boolean;
   /** RAP-3 · adresse DU STUDIO de la miniature (jamais celle du diffuseur) ; absente : carte texte, sans image. */
   vignette?: string;
+  /** Vidéo verticale 9:16 sur Instagram ou Facebook (voir `estReel`) : la carte porte le repère « Reel ». */
+  reel?: boolean;
+  /** Marques de format éditorial (voir `formatDe`) ; absentes : le format se lit sur le type et le réseau. */
+  story?: boolean;
+  /** Infographie animée (marque de la publication, lue seulement) : format « Infographie animée » du bilan. */
+  animee?: boolean;
+  /** Point d'extension : aucune source ne pose encore cette marque (rangée « Articles »). */
+  article?: boolean;
 }
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -136,6 +148,25 @@ export function estVerrouillee(entree: Pick<EntreeCarte, "etat" | "jour">, aujou
   return jourLisible(entree.jour) && jourLisible(aujourdhui) && entree.jour < aujourdhui;
 }
 
+/** Fenêtre (en jours) dans laquelle une publication du calendrier doit déjà être chez Zernio. */
+const FENETRE_ZERNIO_JOURS = Math.round(FENETRE_CREATION_MS / 86_400_000);
+const ETATS_A_ENVOYER = ["brouillon", "a_valider", "programme", "a_corriger"];
+
+/**
+ * Une publication du calendrier qui n'est PAS chez Zernio alors qu'elle devrait y être (jour passé ou dans les 6 prochains jours) :
+ * renvoie la raison, en français simple ; sinon undefined. Les publications reprises de Zernio, publiées ou en idée n'en ont jamais.
+ */
+export function raisonPasChezZernio(entree: Pick<EntreeCarte, "etat" | "jour"> & { chezDiffuseur?: boolean; envoyeChezZernio?: boolean }, aujourdhui: string): string | undefined {
+  if (entree.chezDiffuseur || entree.envoyeChezZernio || !ETATS_A_ENVOYER.includes(entree.etat) || !jourLisible(entree.jour) || !jourLisible(aujourdhui)) return undefined;
+  const limite = new Date(`${aujourdhui}T00:00:00Z`);
+  limite.setUTCDate(limite.getUTCDate() + FENETRE_ZERNIO_JOURS);
+  if (entree.jour > limite.toISOString().slice(0, 10)) return undefined;
+  if (entree.etat === "a_corriger") return "L'envoi vers Zernio a échoué ou a été refusé : rien n'est parti.";
+  if (entree.jour < aujourdhui) return "Date passée : cette publication n'est jamais partie chez Zernio.";
+  if (entree.etat === "brouillon") return "Brouillon : pas encore envoyé à Zernio (légende ou validation manquante).";
+  return "Pas chez Zernio : l'envoi est éteint, ou la légende manque.";
+}
+
 /** Ordre d'affichage : jour, puis heure (sans heure en dernier), puis clé. Ne modifie pas la liste reçue. */
 export function trierEntrees<T extends Pick<EntreeCarte, "cle" | "jour" | "heure">>(entrees: readonly T[]): T[] {
   const h = (e: T) => heureLisible(e.heure) ?? "99:99";
@@ -165,10 +196,12 @@ export function cartesDepuisEntrees(entrees: readonly EntreeCalendrier[], option
 
 /** Ce qu'un lecteur d'écran dit de la carte : réseau, compte, type, heure, état. */
 export function libelleCarte(entree: EntreeCarte, libellesEtat?: TableLibelles): string {
-  return [nomReseau(entree.reseau), entree.compte, TYPES_CONTENU[entree.type] ? typeAffiche(entree.reseau, entree.type).libelle : undefined, heureLisible(entree.heure), libelleEtat(entree.etat, libellesEtat).libelle].filter(Boolean).join(", ");
+  return [nomReseau(entree.reseau), entree.compte, TYPES_CONTENU[entree.type] ? typeAffiche(entree.reseau, entree.type).libelle : undefined, entree.reel ? "Reel" : undefined, heureLisible(entree.heure), libelleEtat(entree.etat, libellesEtat).libelle].filter(Boolean).join(", ");
 }
 
 export interface ProprietesCarteEntreeCalendrier {
+  /** Raison pour laquelle la publication n'est pas chez Zernio (carte surlignée en orange) ; absente : rien à signaler. */
+  pasChezZernio?: string;
   entree: EntreeCarte;
   /** Table de libellés d'état fournie de l'extérieur (CAL-10) ; complète la table par défaut. */
   libellesEtat?: TableLibelles;
@@ -184,6 +217,8 @@ export interface ProprietesCarteEntreeCalendrier {
   href?: string | null;
   /** Rendu client : la carte est un bouton. */
   onOuvrir?: (entree: EntreeCarte) => void;
+  /** Pastilles « 1er commentaire » et « mot à commenter » (voir `pastillesCommentaire`) ; absente : aucun changement de rendu. */
+  pastilles?: PastillesCommentaire;
   className?: string;
 }
 
@@ -205,14 +240,15 @@ export function PlusCase({ jour, aujourdhui, reseau, onOuvrir, className }: { jo
  * Carte courte d'une publication, en trois lignes : (1) picto du réseau, heure et compte, (2) type, (3) état.
  * Le liseré de gauche prend la couleur du réseau (`--c`) ; l'état d'idée est en pointillé.
  */
-export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
+export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, pastilles, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
   const type = typeAffiche(entree.reseau, entree.type);
   const heure = heureLisible(entree.heure);
   // Le libellé remplace le contenu pour un lecteur d'écran : le verrou et l'alerte y sont donc redits.
-  const libelle = [libelleCarte(entree, libellesEtat), verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", alerte && `à compléter : ${alerte}`].filter(Boolean).join(", ");
+  const libelle = [libelleCarte(entree, libellesEtat), verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, pastilles?.commentaire.etiquette, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
   const classes = cn(
     "block w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors",
     entree.etat === "idee" && "border-dashed",
+    pasChezZernio && "bg-[#fff1e6] ring-2 ring-[#ea580c]",
     (href || onOuvrir) && "hover:border-trait-fort hover:border-l-[color:var(--c)]",
     className,
   );
@@ -241,6 +277,11 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
       <span data-ligne="2" className="mb-1 mt-0.5 flex items-center gap-1 text-xs font-semibold text-texte-doux">
         <Icone nom={type.icone} size={12} />
         {type.libelle}
+        {entree.reel && (
+          <span data-reel className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+            Reel
+          </span>
+        )}
       </span>
       <span data-ligne="3" className="flex flex-wrap gap-1">
         <PastilleStatutPlan etat={entree.etat} libelles={libellesEtat} />
@@ -249,7 +290,24 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
             Trop proches
           </Pastille>
         )}
+        {pasChezZernio && (
+          <span data-pas-chez-zernio title={pasChezZernio} className="rounded-full border border-[#c2410c] bg-[#fff1e6] px-1.5 text-[11px] font-bold text-[#7c2d12]">
+            Pas chez Zernio
+          </span>
+        )}
       </span>
+      {pastilles && (
+        <span data-ligne="pastilles" className="mt-1 flex flex-wrap gap-1">
+          <span data-pastille-commentaire={pastilles.commentaire.etat} className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+            {pastilles.commentaire.etiquette}
+          </span>
+          {pastilles.mot && (
+            <span data-pastille-mot={pastilles.mot.etat} className={cn("rounded-full border px-1.5 text-[11px] font-bold", pastilles.mot.alerte ? "border-[#c2410c] bg-[#fff1e6] text-[#c2410c]" : "border-trait-fort bg-surface-2 text-texte")}>
+              {pastilles.mot.etiquette}
+            </span>
+          )}
+        </span>
+      )}
       {entree.chezDiffuseur ? (
         <span data-chez-diffuseur className="mt-1 flex items-start gap-1.5">
           {entree.vignette && <VignetteDiffuseur src={entree.vignette} alt={`Image du post ${nomReseau(entree.reseau)} ${estBrouillonDiffuseur(entree.etat) ? "brouillon chez le diffuseur" : "programmé chez le diffuseur"}`} taille={40} />}
