@@ -3,14 +3,14 @@
  * Règle : le mot à commenter est écrit dans l'image et la légende, JAMAIS « commentez » dans le premier commentaire.
  */
 
-export type EtatPastilleCommentaire = "oui" | "non" | "sans-objet";
+export type EtatPastilleCommentaire = "oui" | "non" | "non-evalue" | "sans-objet";
 
 export interface EntreePastilleCommentaire {
   /** Identifiant du réseau (« facebook », « instagram », « tiktok »…). */
   reseau: string;
   /** Vrai pour une story : jamais de premier commentaire. */
   story?: boolean;
-  /** Le texte du premier commentaire est-il présent (non vide) ? */
+  /** Le texte du premier commentaire est-il présent (non vide) ? Absent (undefined) : non évalué, jamais « non ». */
   texteCommentaire?: boolean;
   /** Mot à commenter prévu, le cas échéant. */
   mot?: string | null;
@@ -39,9 +39,13 @@ export function pastillesCommentaire(e: EntreePastilleCommentaire): PastillesCom
   if (e.story || SANS_OBJET.has(reseau)) {
     return { commentaire: { etat: "sans-objet", etiquette: "1er commentaire : sans objet" } };
   }
-  const present = e.texteCommentaire === true;
   const resultat: PastillesCommentaire = {
-    commentaire: { etat: present ? "oui" : "non", etiquette: `1er commentaire : ${present ? "oui" : "non"}` },
+    commentaire:
+      e.texteCommentaire === undefined
+        ? { etat: "non-evalue", etiquette: "1er commentaire : à vérifier" }
+        : e.texteCommentaire
+          ? { etat: "oui", etiquette: "1er commentaire : oui" }
+          : { etat: "non", etiquette: "1er commentaire : non" },
   };
   const mot = (e.mot ?? "").trim();
   if (mot && AVEC_MOT.has(reseau)) {
@@ -57,7 +61,7 @@ export function pastillesCommentaire(e: EntreePastilleCommentaire): PastillesCom
  */
 function pastilleMot(mot: string, e: EntreePastilleCommentaire): NonNullable<PastillesCommentaire["mot"]> {
   const ok = (etat: EtatPastilleMot, etiquette: string, alerte: boolean) => ({ mot, etiquette, etat, alerte });
-  if (e.guide === undefined) return ok("non-evalue", `mot à commenter : ${mot} → guide`, false);
+  if (e.guide === undefined) return ok("non-evalue", `mot à commenter : ${mot} → guide non vérifié`, false);
   if (e.guide === "manquant") return ok("manquant", `mot ${mot} → guide MANQUANT`, true);
   if (e.guide === "inconnu") return ok("non-verifie", `mot ${mot} → guide non vérifié`, true);
   if (e.systeme === "eteint") return ok("eteint", `mot ${mot} → guide trouvé · système éteint`, true);

@@ -238,7 +238,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
   const type = typeAffiche(entree.reseau, entree.type);
   const heure = heureLisible(entree.heure);
   // Le libellé remplace le contenu pour un lecteur d'écran : le verrou et l'alerte y sont donc redits.
-  const libelle = [libelleCarte(entree, libellesEtat), verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`].filter(Boolean).join(", ");
+  const libelle = [libelleCarte(entree, libellesEtat), verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, pastilles?.commentaire.etiquette, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
   const classes = cn(
     "block w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors",
     entree.etat === "idee" && "border-dashed",

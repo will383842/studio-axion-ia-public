@@ -4,7 +4,8 @@ import { pastillesCommentaire } from "@/domaine/calendrier/pastilles";
 describe("pastillesCommentaire", () => {
   it("oui / non selon la présence du texte", () => {
     expect(pastillesCommentaire({ reseau: "facebook", texteCommentaire: true }).commentaire).toEqual({ etat: "oui", etiquette: "1er commentaire : oui" });
-    expect(pastillesCommentaire({ reseau: "linkedin" }).commentaire).toEqual({ etat: "non", etiquette: "1er commentaire : non" });
+    expect(pastillesCommentaire({ reseau: "linkedin", texteCommentaire: false }).commentaire).toEqual({ etat: "non", etiquette: "1er commentaire : non" });
+    expect(pastillesCommentaire({ reseau: "linkedin" }).commentaire).toEqual({ etat: "non-evalue", etiquette: "1er commentaire : à vérifier" });
   });
   it("sans objet pour TikTok, Pinterest, YouTube et stories", () => {
     for (const reseau of ["tiktok", "pinterest", "youtube"]) {
@@ -15,7 +16,7 @@ describe("pastillesCommentaire", () => {
     expect(s.mot).toBeUndefined();
   });
   it("mot à commenter seulement Facebook et Instagram", () => {
-    expect(pastillesCommentaire({ reseau: "instagram", mot: " GUIDE " }).mot).toMatchObject({ mot: "GUIDE", etiquette: "mot à commenter : GUIDE → guide" });
+    expect(pastillesCommentaire({ reseau: "instagram", mot: " GUIDE " }).mot).toMatchObject({ mot: "GUIDE", etiquette: "mot à commenter : GUIDE → guide non vérifié" });
     expect(pastillesCommentaire({ reseau: "facebook", mot: "" }).mot).toBeUndefined();
     expect(pastillesCommentaire({ reseau: "linkedin", mot: "GUIDE" }).mot).toBeUndefined();
   });
