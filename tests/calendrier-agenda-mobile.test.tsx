@@ -21,6 +21,8 @@ const entrees: EntreeLue[] = [
 ];
 const rendre = () => renderToStaticMarkup(<VueAgenda entrees={entrees as unknown as EntreeApercu[]} semaineDu={AUJOURDHUI} aujourdhui={AUJOURDHUI} {...annotationsAgenda(entrees)} />);
 
+const carteRendue = (cle: string) => rendre().split("data-carte=").find((b) => b.startsWith(`"${cle}"`)) ?? "";
+
 describe("Agenda mobile : format et pastille", () => {
   it("affiche le libellé du format sur chaque carte", () => {
     const h = rendre();
@@ -32,7 +34,7 @@ describe("Agenda mobile : format et pastille", () => {
     expect(h).not.toContain("format Reel");
   });
   it("Épingle n'apparaît qu'une fois sur la carte de l'épingle", () => {
-    const c = rendre().split("<button").filter((b) => b.includes(">Épingle<") || b.includes("Épingle"))[0] ?? "";
+    const c = carteRendue("epingle");
     expect(c.match(/>Épingle</g)).toHaveLength(1);
   });
   it("Carrousel n'apparaît qu'une fois sur la carte du carrousel", () => {
@@ -40,9 +42,18 @@ describe("Agenda mobile : format et pastille", () => {
     expect(c.match(/>Carrousel</g)).toHaveLength(1);
   });
   it("Reel : une seule pastille, pas de data-reel en double", () => {
-    const c = rendre().split("<button").filter((b) => b.includes("Reel"))[0] ?? "";
-    expect(c.match(/data-format-libelle/g)?.length ?? 0).toBeLessThanOrEqual(1);
-    expect(c).not.toMatch(/data-format-libelle[\s\S]*data-reel|data-reel[\s\S]*data-format-libelle/);
+    const c = carteRendue("reel");
+    expect(c.match(/data-format-libelle/g)).toHaveLength(1);
+    expect(c).not.toContain("data-reel");
+  });
+  it("reel sur story, TikTok ou carrousel : la pastille Reel reste visible, sans contradiction dans le libellé", () => {
+    const es = [carte({ cle: "rs", reel: true, story: true, type: "image" }), carte({ cle: "rt", reel: true, reseau: "tiktok" }), carte({ cle: "rc", reel: true, reseau: "facebook", type: "carrousel" })];
+    const h = renderToStaticMarkup(<VueAgenda entrees={es as unknown as EntreeApercu[]} semaineDu={AUJOURDHUI} aujourdhui={AUJOURDHUI} {...annotationsAgenda(es)} />);
+    for (const k of ["rs", "rt", "rc"]) {
+      const c = h.split("data-carte=").find((b) => b.startsWith(`"${k}"`)) ?? "";
+      expect(c, k).toContain("data-reel");
+      expect(c, k).not.toMatch(/aria-label="[^"]*format /);
+    }
   });
   it("montre la pastille 1er commentaire seulement si connue et utile", () => {
     const h = rendre();
