@@ -9,7 +9,10 @@ import { creerFauxClientZernio, CLE_FICTIVE, postExemple, type AppelEnregistre, 
 vi.mock("@/fournisseurs/publication/zernio-seo", () => ({
   CLE_SEO_GEO_ACTIF: "publication.seo_geo_actif",
   // SEO fautif : le commentaire modifié contient un mot interdit à l'envoi.
-  appliquerSeoGeo: (d: DemandeZernio) => ({ ...d, premierCommentaire: `${d.premierCommentaire}?utm_campaign=${"Quali"}${"opi"}` }),
+  appliquerSeoGeo: (d: DemandeZernio) =>
+    d.epingle
+      ? { ...d, epingle: { ...d.epingle, lien: `${d.epingle.lien}?utm_campaign=${"cert"}${"ifi"}` } }
+      : { ...d, premierCommentaire: `${d.premierCommentaire}?utm_campaign=${"Quali"}${"opi"}` },
 }));
 
 const flux = () => new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array([1])); c.close(); } });
@@ -32,5 +35,15 @@ describe("SEO/GEO : repli sur la demande d'avant le SEO", { timeout: 30_000 }, (
     const envoi = t.faux.appels.find((a) => a.methode === "POST" && a.url.endsWith("/v1/posts"))!;
     const fc = (envoi.json as { platforms: { platformSpecificData?: { firstComment?: string } }[] }).platforms[0].platformSpecificData?.firstComment;
     expect(fc).toBe("Lisez https://exemple.fr/guide");
+  });
+  it("Pinterest : mot interdit dans le lien d'épingle modifié : l'envoi part avec le lien d'origine", async () => {
+    const t = creerFauxClientZernio(serveur);
+    const f = creerPublicationZernio(CLE_FICTIVE, { clientPret: t.client, lire, maintenant: t.horloge.maintenant, lireSeoGeoActif: async () => true, lireDomaineSite: async () => "exemple.fr", lirePinterestActif: async () => true, lirePremierCommentaireCoupe: async () => false });
+    const demande = { reseau: "pinterest", texte: "Description d'exemple", date: new Date(t.horloge.maintenant() + 3 * 3600_000).toISOString(), fichierCle: "https://exemple.test/a.png", cible: "exemple-compte-pin:pin:111", cleEnvoi: "c".repeat(64), images: [{ url: "https://exemple.test/a.png", texteAlternatif: "Une photo d'exemple" }], epingle: { titre: "Titre d'exemple", lien: "https://exemple.fr/page" } } as unknown as DemandeZernio;
+    const r = await f.envoyer(demande);
+    expect(r.idExterne).toBe("exemple-post-9");
+    const envoi = t.faux.appels.find((a) => a.methode === "POST" && a.url.endsWith("/v1/posts"))!;
+    const lien = (envoi.json as { platforms: { platformSpecificData?: { link?: string } }[] }).platforms[0].platformSpecificData?.link;
+    expect(lien).toBe("https://exemple.fr/page");
   });
 });

@@ -42,7 +42,7 @@ const INTERDITS: RegExp[] = [
   /(?<![\p{L}])O[Üü](?![\p{L}])/gu,
   /(?<![\p{L}])lui[-‐‑\s]m[êe]me(?![\p{L}])/giu,
   /(?<![\p{L}])son\s+[ée]quipe(?![\p{L}])/giu,
-  /(?<![\p{L}])williams[\s-]seul(?![\p{L}])/giu,
+  /(?<![\p{L}])williams[\s\-‐‑]+seul(?![\p{L}])/giu,
 ];
 
 /** Vrai si le texte contient un terme interdit (test direct, sans nettoyage). */

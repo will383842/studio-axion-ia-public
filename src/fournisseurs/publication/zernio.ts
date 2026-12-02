@@ -15,6 +15,7 @@ import type { CanalPublication, DemandePublication, EtatPublicationExterne, Four
 import { creerClientZernio, enteteIdempotenceStudio, type ClientZernio, type OptionsClientZernio, type PostZernio } from "./zernio-client";
 import { analyserCible, compteLinkedinEstProfil, corpsPostZernio, lireCreateurTiktok, mediasDemandes, plateformeZernio, premierCommentaireTransmissibleZernio, type CreateurTiktok, type DemandeZernio } from "./zernio-corps";
 import { ErreurZernio } from "./zernio-erreurs";
+import { exigerCorpsSansMotInterdit } from "./zernio-filtre";
 import { appliquerSeoGeo, CLE_SEO_GEO_ACTIF } from "./zernio-seo";
 import { pageInterdite, type PagesInterdites } from "./zernio-pages-interdites";
 import { choisirCompteOrganisationLinkedin, type CandidatOrganisationLinkedin } from "./zernio-linkedin";
@@ -199,13 +200,15 @@ export function creerPublicationZernio(cle: string, options: OptionsPublicationZ
       // Domaine : Pinterest seulement, lu à chaque envoi, attente d'origine non bornée (interrupteur éteint = comportement d'avant #1991).
       // Les autres réseaux ne le lisent que si l'interrupteur SEO/GEO est allumé (lecture bornée à 500 ms, au moment d'appliquer).
       const pinterest = plateformeZernio(d.reseau) === "pinterest";
-      const domainePinterestP = pinterest ? domaineDuSite(lireDomaine, false) : undefined;
+      let domainePinterestP: Promise<string> | undefined;
       const instant = maintenant();
       const cible = analyserCible(d.cible ?? d.canalId);
       // YouTube Shorts : porte du fournisseur, AVANT le premier corps et tout appel client (les autres réseaux ne lisent rien ici).
       const youtube = plateformeZernio(d.reseau) === "youtube" ? await reglagesYoutubeSiPermis(options.lireYoutube ?? lireYoutubeEnBase) : undefined;
       // Pinterest : porte du fournisseur (interrupteur fermé par défaut), AVANT tout corps et tout appel client.
       if (plateformeZernio(d.reseau) === "pinterest") await verifierPinterestPermis(options.lirePinterestActif ?? lirePinterestActifEnBase);
+      // Lancée juste après la porte Pinterest (même ordre qu'avant #1991).
+      if (pinterest) domainePinterestP = domaineDuSite(lireDomaine, false);
       // Pinterest : domaine du site lu à chaque envoi.
       const domaineSite = domainePinterestP ? await domainePinterestP : undefined;
       // 1. Tout refus pur, avant le réseau (TikTok : réglages fictifs prudents, remplacés par les vrais ensuite).
@@ -228,6 +231,8 @@ export function creerPublicationZernio(cle: string, options: OptionsPublicationZ
       let corps;
       try {
         corps = corpsPostZernio(d, optionsCorps);
+        // Le filtre du client (lien d'épingle, etc.) ne doit pas refuser à cause du SEO : même repli.
+        if (d !== avantSeo) exigerCorpsSansMotInterdit(corps, "SEO/GEO");
       } catch (e) {
         // L'envoi ne doit jamais échouer à cause du SEO (ex. mot interdit dans le slug d'un lien) : retour à la demande d'avant le SEO.
         if (d === avantSeo || !(e instanceof ErreurZernio)) throw e;
