@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import { motsInterditsEnvoiZernio } from "../../fournisseurs/publication/mots-interdits-envoi";
-import { lienDuSite } from "../../fournisseurs/publication/liens-du-site";
+import { lienDuSite, lienPageVide, MESSAGE_PAGE_VIDE } from "../../fournisseurs/publication/liens-du-site";
 import { ALT_MAX_PINTEREST, DESCRIPTION_EPINGLE_MAX, TITRE_EPINGLE_MAX } from "../../fournisseurs/publication/epingle-limites";
 import { contientPrix } from "./prix";
 import { raisonsQualiteEpingle } from "./qualite-texte";
@@ -79,7 +79,7 @@ export function schemaEpingle(domaineSite: string) {
       description: z.string().trim().min(1, "description vide").max(DESCRIPTION_EPINGLE_MAX, `description : ${DESCRIPTION_EPINGLE_MAX} signes au plus`).refine(sansMotInterdit, "description : mot interdit").refine((s) => !contientPrix(s), "description : prix interdit"),
       premierCommentaire: z.string().transform(normaliser).pipe(z.string().max(2000, "premier commentaire : 2000 signes au plus").refine(sansMotInterdit, "premier commentaire : mot interdit").refine((s) => !contientPrix(s), "premier commentaire : prix interdit")).optional(),
       motCle: z.string().transform(normaliser).pipe(z.string().min(2, "mot-clé trop court").max(80, "mot-clé : 80 signes au plus").refine(sansMotInterdit, "mot-clé : mot interdit").refine((s) => !contientPrix(s), "mot-clé : prix interdit")).optional(),
-      url: z.string().trim().max(2000, "lien trop long").refine((u) => lienDuSite(u, domaineSite), "lien : https vers le site, domaine exact, sans identifiants ni port").refine((u) => !contientPrix(lienDecode(u)), "lien : prix interdit").refine(sansMotInterdit, "lien : mot interdit"),
+      url: z.string().trim().max(2000, "lien trop long").refine((u) => lienDuSite(u, domaineSite), "lien : https vers le site, domaine exact, sans identifiants ni port").refine((u) => !lienPageVide(u), MESSAGE_PAGE_VIDE).refine((u) => !contientPrix(lienDecode(u)), "lien : prix interdit").refine(sansMotInterdit, "lien : mot interdit"),
       tableau: z.string().trim().min(1, "tableau manquant"),
       texteAlternatif: z.string().transform(normaliser).pipe(z.string().min(1, "texte alternatif vide").max(ALT_MAX_PINTEREST, `texte alternatif : ${ALT_MAX_PINTEREST} signes au plus`).refine(sansMotInterdit, "texte alternatif : mot interdit").refine((s) => !contientPrix(s), "texte alternatif : prix interdit")),
       contenuIA: z.boolean({ message: "contenuIA : vrai ou faux, obligatoire" }),
