@@ -147,7 +147,7 @@ export async function retirerCarte(
         enregistrer.push({ collection: "publications", entite });
       }
     }
-    if (!partiel) for (const p of manuelles) enregistrer.push({ collection: "publications", entite: { ...p, retireeLe: le, modifieLe: le } });
+    if (!partiel) for (const p of manuelles) { const entite: Publication = { ...p, retireeLe: le, modifieLe: le }; enregistrer.push({ collection: "publications", entite }); }
     if (enregistrer.length > 0) await d.appliquer({ supprimer: [], enregistrer });
   });
   return avertissement ? { ...r, avertissement } : r;
