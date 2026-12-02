@@ -83,7 +83,7 @@ describe("CAL-14P0 — pont du calendrier", () => {
     const page = lire(`${DOSSIER}/page.tsx`);
     expect(page).toMatch(/\{jour >= aujourdhui && <AjouterDuJour [^>]*\/>\}/);
     expect(page).toContain("<PlanDuJour creneaux={plan}");
-    expect(page).toContain("await entreesAvecMedias(semaine)");
+    expect(page).toContain("await entreesAvecMedias(semaine, new Date(maintenant))");
     expect(page).toMatch(/Promise\.all\(\[listerCalendrier\([^\]]*chargerPlanDuJour\(jour, [^\]]*comptesCibles\(reseauxActifs\)\]\)/);
   });
 
