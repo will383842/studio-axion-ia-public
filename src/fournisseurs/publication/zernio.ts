@@ -15,6 +15,7 @@ import type { CanalPublication, DemandePublication, EtatPublicationExterne, Four
 import { creerClientZernio, enteteIdempotenceStudio, type ClientZernio, type OptionsClientZernio, type PostZernio } from "./zernio-client";
 import { analyserCible, compteLinkedinEstProfil, corpsPostZernio, lireCreateurTiktok, mediasDemandes, plateformeZernio, premierCommentaireTransmissibleZernio, type CreateurTiktok, type DemandeZernio } from "./zernio-corps";
 import { ErreurZernio } from "./zernio-erreurs";
+import { appliquerSeoGeo, CLE_SEO_GEO_ACTIF } from "./zernio-seo";
 import { pageInterdite, type PagesInterdites } from "./zernio-pages-interdites";
 import { choisirCompteOrganisationLinkedin, type CandidatOrganisationLinkedin } from "./zernio-linkedin";
 import { lecteurMediaParDefaut, televerserMedias, type LecteurMedia } from "./zernio-medias";
@@ -38,6 +39,8 @@ export interface OptionsPublicationZernio {
   lireDomaineSite?: () => Promise<unknown>;
   /** Interrupteur Pinterest (tests) ; sinon le réglage `zernio.pinterest_actif` (défaut : fermé). */
   lirePinterestActif?: () => Promise<unknown>;
+  /** Interrupteur SEO/GEO (tests) ; sinon le réglage `publication.seo_geo_actif` (défaut : éteint). */
+  lireSeoGeoActif?: () => Promise<unknown>;
 }
 
 const DELAI_LECTURE_COUPE_MS = 500;
@@ -64,6 +67,13 @@ const lireYoutubeEnBase = async (): Promise<{ actif: unknown; reglages: unknown 
 
 export const CLE_PINTEREST_ACTIF = "zernio.pinterest_actif";
 const lirePinterestActifEnBase = async (): Promise<unknown> => (await import("@/services/_commun")).lireParametre<unknown>(CLE_PINTEREST_ACTIF, false);
+
+const lireSeoGeoActifEnBase = async (): Promise<unknown> => (await import("@/services/_commun")).lireParametre<unknown>(CLE_SEO_GEO_ACTIF, false);
+
+/** SEO/GEO : seul `true` allume. Lecture bornée à 500 ms ; exception ou délai = éteint. */
+async function seoGeoActif(lecture: () => Promise<unknown>): Promise<boolean> {
+  return premierCommentaireCoupe(lecture);
+}
 
 /** Pinterest : porte du fournisseur. Lecture bornée à 500 ms ; exception, délai ou valeur autre que `true` = fermé, rien n'est envoyé. */
 async function verifierPinterestPermis(lecture: () => Promise<unknown>): Promise<void> {
@@ -182,7 +192,12 @@ export function creerPublicationZernio(cle: string, options: OptionsPublicationZ
       // Lecture lancée tout de suite, jamais attendue ici (ne rejette jamais) : elle se fait pendant les appels réseau ci-dessous.
       const coupeP = premierCommentaireCoupe(options.lirePremierCommentaireCoupe ?? lireReglagePremierCommentaireCoupe);
       const hex = cleHex(demande);
-      const d: DemandeZernio = { ...demande, cleEnvoi: hex };
+      let d: DemandeZernio = { ...demande, cleEnvoi: hex };
+      // SEO/GEO (éteint par défaut) : UTM sur les liens du site et premier commentaire du service ; jamais le texte, le titre ni l'alt.
+      if (await seoGeoActif(options.lireSeoGeoActif ?? lireSeoGeoActifEnBase)) {
+        const domaine = await domaineDuSite(options.lireDomaineSite ?? lireDomaineSiteEnBase);
+        d = appliquerSeoGeo(d, { domaineSite: domaine, lienCible: (demande as { lienSite?: string }).lienSite });
+      }
       const instant = maintenant();
       const cible = analyserCible(d.cible ?? d.canalId);
       // YouTube Shorts : porte du fournisseur, AVANT le premier corps et tout appel client (les autres réseaux ne lisent rien).
