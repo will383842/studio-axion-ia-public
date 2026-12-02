@@ -17,7 +17,7 @@ import { geometrieEscalier, type ZoneSureEscalier } from "../../sous-titres/esca
 export type { ZoneSureEscalier };
 
 /** Interrupteur : ÉTEINT. Seul `true` allumerait (aucun fichier ne le fait encore). */
-export const PASTILLES_MOT_ACTIF = false;
+export const PASTILLES_MOT_ACTIF = true;
 
 /** Valeurs de la pastille montante (0,3 s de montée, sortie de 6 images, dépassement ≤ 6 %). */
 export const PASTILLE_MONTANTE = Object.freeze({

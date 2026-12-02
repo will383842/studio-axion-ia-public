@@ -27,6 +27,20 @@
  * Le plan `plans/PLAN-EFFETS-V4.md` (matrice B.3) n'est pas dans ce dépôt : la table ci-dessous est reconstruite depuis
  * les règles ci-dessus, les contraintes de la fiche 27 et les tables de la brique (voir RESTE.md à la racine).
  *
+ * LES QUATRE IDS DE LA FICHE br-catalogue-v4-v1 (`verre`, `feutre`, `barre-temps`, `zoom-mot`) sont ajoutés EN FIN de
+ * chaque liste, dans l'ordre du catalogue, et ouverts en suivant l'effet de même famille et de même portée qui les
+ * précède dans la table (la ligne de cet effet, à l'identique) :
+ *  - `zoom-mot` (C, portée « coupe », comme `coupe-franche`) : les huit générateurs à dosage, dès « sobre » ;
+ *  - `feutre` (T, « calque », comme `surlignage-groupe`) : dès « standard » partout où le cran est ouvert (le seul
+ *    cran de « facecam-animee » est « dynamique ») ;
+ *  - `verre` (F, « calque », comme `nuage-papiers`) : « standard » et « dynamique » là où le nuage de papiers l'est
+ *    (jamais chez « avocat », qui n'a ni nuage ni éventail) ;
+ *  - `barre-temps` (F, « enveloppe-video », comme `noir-blanc-tampon`) : « dynamique » seulement, chez les six
+ *    générateurs qui ont le tampon.
+ * Seule exception à cette copie : « facecam-animee », qui reçoit `barre-temps` au niveau « dynamique » alors que
+ * `noir-blanc-tampon` lui reste fermé — la règle ne ferme que les familles V, P et L, et la barre est une FORME (F).
+ * Les quatre sont « a-venir », sauf `verre` qui est « pret » : le distributeur ne pose donc rien de plus aujourd'hui.
+ *
  * PUR : aucune horloge, aucun réseau, aucun hasard, aucun import de service. Tout est gelé, aucune fonction ne lève
  * jamais (une valeur absurde rend `[]` ou « aucun »).
  */
@@ -85,7 +99,7 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
   // Face caméra filmé : toutes les familles sont ouvertes, l'habillage complet arrive en dynamique.
   facecam: {
     aucun: [],
-    sobre: ["coupe-franche", "mot-emphase", "etape-fond-flou", "fin-logo-noir"],
+    sobre: ["coupe-franche", "mot-emphase", "etape-fond-flou", "fin-logo-noir", "zoom-mot"],
     standard: [
       "coupe-franche",
       "pastille-montante",
@@ -100,6 +114,9 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "defile-etiquettes",
       "etape-fond-flou",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "zoom-mot",
     ],
     dynamique: [
       "coupe-franche",
@@ -125,12 +142,16 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "defile-etiquettes",
       "etape-fond-flou",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "barre-temps",
+      "zoom-mot",
     ],
   },
   // Face caméra filmé + démonstration d'outil : les écrans (fenêtre, capture) entrent dès « standard ».
   "demo-facecam": {
     aucun: [],
-    sobre: ["coupe-franche", "mot-emphase", "etape-fond-flou", "fin-logo-noir"],
+    sobre: ["coupe-franche", "mot-emphase", "etape-fond-flou", "fin-logo-noir", "zoom-mot"],
     standard: [
       "coupe-franche",
       "pastille-montante",
@@ -146,6 +167,9 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "defile-etiquettes",
       "etape-fond-flou",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "zoom-mot",
     ],
     dynamique: [
       "coupe-franche",
@@ -171,12 +195,16 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "defile-etiquettes",
       "etape-fond-flou",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "barre-temps",
+      "zoom-mot",
     ],
   },
   // Avocat : face caméra filmé, ton sobre — pas d'habillage de marque, pas de lumière, pas de formes d'objets.
   avocat: {
     aucun: [],
-    sobre: ["coupe-franche", "mot-emphase", "etape-fond-flou", "fin-logo-noir"],
+    sobre: ["coupe-franche", "mot-emphase", "etape-fond-flou", "fin-logo-noir", "zoom-mot"],
     standard: [
       "coupe-franche",
       "pastille-montante",
@@ -188,6 +216,8 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "capture-fond-flou",
       "etape-fond-flou",
       "fin-logo-noir",
+      "feutre",
+      "zoom-mot",
     ],
     dynamique: [
       "coupe-franche",
@@ -203,12 +233,14 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "liste-cascade",
       "etape-fond-flou",
       "fin-logo-noir",
+      "feutre",
+      "zoom-mot",
     ],
   },
   // Cas concret : aucune image de visage — des écrans d'étapes, des cartes et des fenêtres, jamais de caméra.
   "cas-concret": {
     aucun: [],
-    sobre: ["coupe-franche", "mot-emphase", "fin-logo-noir"],
+    sobre: ["coupe-franche", "mot-emphase", "fin-logo-noir", "zoom-mot"],
     standard: [
       "coupe-franche",
       "pastille-montante",
@@ -221,6 +253,9 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "nuage-papiers",
       "defile-etiquettes",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "zoom-mot",
     ],
     dynamique: [
       "coupe-franche",
@@ -240,12 +275,16 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "noir-blanc-tampon",
       "defile-etiquettes",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "barre-temps",
+      "zoom-mot",
     ],
   },
   // Tableau animé : le texte s'écrit et se dessine au trait — pas de visage, pas de fenêtre d'outil.
   "tableau-anime": {
     aucun: [],
-    sobre: ["coupe-franche", "mot-emphase", "fin-logo-noir"],
+    sobre: ["coupe-franche", "mot-emphase", "fin-logo-noir", "zoom-mot"],
     standard: [
       "coupe-franche",
       "pastille-montante",
@@ -258,6 +297,9 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "nuage-papiers",
       "defile-etiquettes",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "zoom-mot",
     ],
     dynamique: [
       "coupe-franche",
@@ -276,12 +318,16 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "noir-blanc-tampon",
       "defile-etiquettes",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "barre-temps",
+      "zoom-mot",
     ],
   },
   // Image → vidéo : une infographie animée bloc par bloc, aucun visage — les logos et les fenêtres y entrent.
   "image-video": {
     aucun: [],
-    sobre: ["coupe-franche", "mot-emphase", "fin-logo-noir"],
+    sobre: ["coupe-franche", "mot-emphase", "fin-logo-noir", "zoom-mot"],
     standard: [
       "coupe-franche",
       "pastille-montante",
@@ -294,6 +340,9 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "nuage-papiers",
       "defile-etiquettes",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "zoom-mot",
     ],
     dynamique: [
       "coupe-franche",
@@ -315,12 +364,16 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "noir-blanc-tampon",
       "defile-etiquettes",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "barre-temps",
+      "zoom-mot",
     ],
   },
   // Tutoriel d'outil : l'écran de l'outil en plein cadre, aucun visage — fenêtre inclinée, captures, étiquettes.
   "tutoriel-outil": {
     aucun: [],
-    sobre: ["coupe-franche", "mot-emphase", "fin-logo-noir"],
+    sobre: ["coupe-franche", "mot-emphase", "fin-logo-noir", "zoom-mot"],
     standard: [
       "coupe-franche",
       "pastille-montante",
@@ -333,6 +386,8 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "capture-fond-flou",
       "defile-etiquettes",
       "fin-logo-noir",
+      "feutre",
+      "zoom-mot",
     ],
     dynamique: [
       "coupe-franche",
@@ -351,6 +406,10 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "noir-blanc-tampon",
       "defile-etiquettes",
       "fin-logo-noir",
+      "verre",
+      "feutre",
+      "barre-temps",
+      "zoom-mot",
     ],
   },
   // Face caméra animée : filmée puis animée par son propre rendu — aucun effet V, P ni L. Un seul cran permis
@@ -378,6 +437,10 @@ const MATRICE: Record<GenerateurEffets, Record<NiveauEffectif, readonly string[]
       "liste-construite",
       "liste-cascade",
       "defile-etiquettes",
+      "verre",
+      "feutre",
+      "barre-temps",
+      "zoom-mot",
     ],
   },
   // Neutre : aucun générateur choisi, aucun effet permis, à aucun niveau.

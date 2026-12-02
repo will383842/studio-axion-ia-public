@@ -12,7 +12,7 @@ import { largeurMot } from "./mesure";
 import { motsAPlaque } from "./pave";
 
 /** Interrupteur : seul `true` allumerait. Éteint ici, rien ne l'allume. */
-export const APPARITION_ACTIVE = false;
+export const APPARITION_ACTIVE = true;
 
 export const APPARITION = Object.freeze({
   /** Durée de l'entrée flou → net, en secondes. */

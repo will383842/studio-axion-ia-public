@@ -1,10 +1,17 @@
 /**
- * CATALOGUE DES EFFETS DU RYTHME — fiche 02 du plan des effets V4 (Studio Axion IA).
+ * CATALOGUE DES EFFETS DU RYTHME — fiche 02 du plan des effets V4, complétée par la fiche br-catalogue-v4-v1
+ * (Studio Axion IA).
  *
- * 21 effets neufs + 2 effets existants, décrits par le contrat de la fiche 01 (`DescripteurEffet`).
+ * 25 effets neufs + 2 effets existants, décrits par le contrat de la fiche 01 (`DescripteurEffet`).
  * `source` est le chemin du fichier PUR de l'effet (traçabilité ; il n'est jamais importé ici).
  *
- * Seuls `coupe-franche` et `etape-fond-flou` sont prêts : les autres attendent leur fiche d'implémentation.
+ * La fiche br-catalogue-v4-v1 ajoute QUATRE descripteurs (`verre`, `feutre`, `barre-temps`, `zoom-mot`) : ils sont
+ * posés EN FIN de catalogue, dans l'ordre de la fiche. L'ordre d'origine ne bouge pas d'un rang, et `zoom-mot` est
+ * ajouté ici et nulle part ailleurs.
+ *
+ * Sont « pret » les quatre effets dont le rendu existe déjà : `coupe-franche`, `etape-fond-flou`, `nuage-papiers` et
+ * `verre`. Les autres attendent leur fiche d'implémentation. Aucun interrupteur n'est allumé : le catalogue ne fait
+ * que DÉCRIRE, il ne pose rien (voir `distributeur.ts`).
  *
  * PUR : aucune horloge, aucun réseau, aucun hasard, aucun import de service. Tout est gelé : le catalogue ne se
  * modifie pas à l'exécution (tableau, descripteurs, durées et ratios compris).
@@ -242,7 +249,7 @@ const EFFETS: readonly DescripteurEffet[] = [
     exigeVideoFacecam: false,
     exigeMotFort: false,
     motsMax: 0,
-    etat: "a-venir",
+    etat: "pret",
     source: "src/briques/motion/petits-objets/papier-decoupe.ts",
   },
   {
@@ -323,9 +330,71 @@ const EFFETS: readonly DescripteurEffet[] = [
     etat: "a-venir",
     source: "studio-rendu/compositions/commune/fin/logo-construit.ts",
   },
+  // --- Descripteurs ajoutés par la fiche br-catalogue-v4-v1 (ordre de la fiche) ---------------------------------
+  {
+    // Carte en verre dépoli (X1-04) : une FORME posée en calque. Rendu existant (`CarteVerre`) → « pret ». Le flou
+    // est plafonné à 16 px et la mesure ne retient qu'une carte brève : d'où des bornes de quelques secondes.
+    id: "verre",
+    famille: "F",
+    portee: "calque",
+    dureeMs: { min: 500, max: 6000 },
+    ratios: [...RATIOS_VALIDES],
+    exigeVisage: false,
+    exigeVideoFacecam: false,
+    exigeMotFort: false,
+    motsMax: 0,
+    etat: "pret",
+    source: "src/briques/motion/habillage-commun/verre.tsx",
+  },
+  {
+    // Trait au feutre (X1-09), entourage ou soulignement : il DÉCORE le texte, donc famille T, posé en calque. Il
+    // se trace sur un mot dit (`exigeMotFort`), un seul : c'est le mot qu'il entoure ou souligne.
+    id: "feutre",
+    famille: "T",
+    portee: "calque",
+    dureeMs: { min: 400, max: 4000 },
+    ratios: [...RATIOS_VALIDES],
+    exigeVisage: false,
+    exigeVideoFacecam: false,
+    exigeMotFort: true,
+    motsMax: 1,
+    etat: "a-venir",
+    source: "src/briques/motion/petits-objets/trait-feutre.ts",
+  },
+  {
+    // Barre de temps fine (X1-16) : une FORME qui court sur toute la vidéo, au bord bas de la zone sûre → portée
+    // « enveloppe-video », comme l'autre effet qui habille la vidéo entière (`noir-blanc-tampon`).
+    id: "barre-temps",
+    famille: "F",
+    portee: "enveloppe-video",
+    dureeMs: { min: 1000, max: 8000 },
+    ratios: [...RATIOS_VALIDES],
+    exigeVisage: false,
+    exigeVideoFacecam: false,
+    exigeMotFort: false,
+    motsMax: 0,
+    etat: "a-venir",
+    source: "src/briques/motion/petits-objets/barre-temps.ts",
+  },
+  {
+    // Zoom à travers un mot (X1-05) : un effet de CADRE qui vit à la COUPE (le mot grossit jusqu'au plein cadre,
+    // puis la scène suivante s'ouvre). Il se pose sur un mot dit, un seul. Il REFUSE les scènes à visage : il
+    // n'EXIGE donc pas de visage (`exigeVisage` dit ce que l'effet réclame, pas ce qu'il écarte).
+    id: "zoom-mot",
+    famille: "C",
+    portee: "coupe",
+    dureeMs: { min: 400, max: 3000 },
+    ratios: [...RATIOS_VALIDES],
+    exigeVisage: false,
+    exigeVideoFacecam: false,
+    exigeMotFort: true,
+    motsMax: 1,
+    etat: "a-venir",
+    source: "src/briques/motion/habillage-commun/transition-zoom-mot.ts",
+  },
 ];
 
-/** Les 23 effets du rythme, dans l'ordre du catalogue (21 neufs + 2 existants). Gelé. */
+/** Les 27 effets du rythme, dans l'ordre du catalogue (25 neufs + 2 existants). Gelé. */
 export const CATALOGUE_EFFETS_RYTHME: readonly DescripteurEffet[] = Object.freeze(EFFETS.map(gele));
 
 /** Le descripteur d'un effet, ou `undefined` si l'id est inconnu. */

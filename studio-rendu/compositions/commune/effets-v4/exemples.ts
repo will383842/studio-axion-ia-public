@@ -8,10 +8,22 @@
  *
  * Les géométries propres à un format viennent de `LARGEURS_V4` / `HAUTEURS_V4`. Les durées internes des effets qui
  * les exposent sont courtes en 9:16 (≤ 2 s) et longues en 16:9, comme le demande la règle commune des effets V4.
+ *
+ * BR-RACINE-V4-V1 : quatre exemples de plus, pour les pièces éteintes qui ont reçu leurs planches — le trait au
+ * feutre (deux genres), la barre de temps, le zoom à travers un mot et « Étape N » sur décor flouté. Les zones du
+ * feutre et la fenêtre de l'étape viennent des pièces pures : elles sont ici bornées pour être acceptées (jamais le
+ * visage, jamais la bande des sous-titres).
  */
 import { PALETTE } from "../../../../src/briques/charte/axion-2026";
+import type { FondAxion } from "../../../../src/briques/jetons-motion";
+import type { OptionsFondFlouCarte } from "../../../../src/briques/motion/habillage-commun/fond-flou-carte";
+import type { ScenesZoomMot } from "../../../../src/briques/motion/habillage-commun/transition-zoom-mot";
+import type { MargesBoutons } from "../../../../src/briques/motion/petits-objets/barre-temps";
+import type { TonObjet, ZoneObjet } from "../../../../src/briques/motion/petits-objets/contrat";
+import type { GenreTraitFeutre } from "../../../../src/briques/motion/petits-objets/trait-feutre";
 import type { OptionsIntonation } from "../../../../src/briques/motion/texte-effets/effets";
 import type { ZoneSureEscalier } from "../../../../src/briques/motion/texte-effets/pastille-montante";
+import type { RatioCouverture } from "../../../../src/briques/motion/titres-couverture/etapes";
 import type { ProprietesCaptureSurFlou } from "../ecrans-couverture/CaptureSurFlou";
 import type { ProprietesCadreVerticalSombre } from "../ecrans-couverture/CadreVerticalSombre";
 import type { ProprietesDefileEtiquettes } from "../ecrans-couverture/DefileEtiquettes";
@@ -278,5 +290,116 @@ export function exempleFinLogoNoir(format: FormatV4): ProprietesFinLogoNoir {
     // Court en 9:16 (2 s, la fin noire occupe la fin de la composition), long en 16:9 (4 s).
     dureeMs: portrait ? 2000 : 4000,
     fps: 25,
+  };
+}
+
+/* ---------------------------------------------------------------------------------------------------------- */
+/* TraitFeutre (trait au feutre, X1-09 : l'entourage fermé et le soulignement ouvert)                          */
+/* ---------------------------------------------------------------------------------------------------------- */
+
+export type ExempleTraitFeutre = {
+  /** Graine de la vidéo : le tremblé du tracé en vient, jamais d'un hasard libre. */
+  graine: number;
+  fond: FondAxion;
+  /** Le mot témoin que le trait marque (un seul mot, comme dans la vidéo). */
+  mot: string;
+  /** Taille du mot témoin, en px. */
+  tailleMotPx: number;
+  /** Les deux genres de la pièce, chacun avec sa zone : ni sur le visage, ni sur la bande des sous-titres. */
+  traits: readonly { genre: GenreTraitFeutre; zone: ZoneObjet; ton: TonObjet }[];
+};
+
+export function exempleTraitFeutre(format: FormatV4): ExempleTraitFeutre {
+  const portrait = format === "9x16";
+  return {
+    graine: 7,
+    fond: "noir",
+    mot: "devis",
+    tailleMotPx: portrait ? 96 : 84,
+    traits: [
+      // Entourage : l'ellipse fermée autour du mot, sous la bande des sous-titres (72 → 90 % en 9:16, 72 → 92 % en 16:9).
+      { genre: "entourage", zone: { x: 10, y: 72, largeur: 80, hauteur: portrait ? 18 : 20 }, ton: "accent" },
+      // Soulignement : le trait ouvert juste au-dessus de la bande des sous-titres (il est tracé au bas de sa zone).
+      { genre: "soulignement", zone: { x: 12, y: 59.5, largeur: 76, hauteur: 2 }, ton: "neutre" },
+    ],
+  };
+}
+
+/* ---------------------------------------------------------------------------------------------------------- */
+/* BarreTemps (barre de temps fine, X1-16)                                                                    */
+/* ---------------------------------------------------------------------------------------------------------- */
+
+export type ExempleBarreTemps = {
+  /** Marges protégées du réseau visé, en % du cadre : la barre se pose sur le bord bas de la zone sûre. */
+  zone: MargesBoutons;
+  fond: FondAxion;
+};
+
+export function exempleBarreTemps(format: FormatV4): ExempleBarreTemps {
+  return {
+    // La barre est un calque de la vidéo : elle se pose dans la zone sûre, hors des boutons du réseau.
+    zone: format === "9x16" ? { haut: 8, droite: 10, bas: 15, gauche: 5 } : { haut: 10, droite: 8, bas: 12, gauche: 6 },
+    fond: "noir",
+  };
+}
+
+/* ---------------------------------------------------------------------------------------------------------- */
+/* ZoomMot (zoom à travers un mot, X1-05)                                                                     */
+/* ---------------------------------------------------------------------------------------------------------- */
+
+export type ExempleZoomMot = {
+  /** Le mot dit de la scène sortante : il vient de l'appelant, l'effet n'invente jamais un mot. */
+  mot: string;
+  tailleMotPx: number;
+  /** Marge de chaque côté du cadre, en px : le mot grossi reste entier dans le cadre. */
+  margePx: number;
+  fondAvant: FondAxion;
+  fondApres: FondAxion;
+  titreApres: string;
+  visages: ScenesZoomMot;
+};
+
+export function exempleZoomMot(format: FormatV4): ExempleZoomMot {
+  const portrait = format === "9x16";
+  return {
+    mot: "devis",
+    tailleMotPx: portrait ? 110 : 96,
+    margePx: portrait ? 48 : 64,
+    fondAvant: "noir",
+    fondApres: "ivoire",
+    titreApres: "la suite",
+    // La pièce refuse le zoom dès qu'une des deux scènes porte un visage : la planche montre le cas permis.
+    visages: { visageAvant: false, visageApres: false },
+  };
+}
+
+/* ---------------------------------------------------------------------------------------------------------- */
+/* EtapeFondFlou (« Étape N » sur décor flouté et assombri, C11-T6b-c / etape-fond-flou)                      */
+/* ---------------------------------------------------------------------------------------------------------- */
+
+export type ExempleEtapeFondFlou = {
+  /** Numéro d'étape (1 à 9) : la pièce refuse hors de ces bornes. */
+  numero: number;
+  /** Libellé de l'étape (1 à 5 mots) : il vient de l'appelant, jamais de l'effet. */
+  libelle: string;
+  /** Image où l'étape commence : le décor est net avant, flouté et assombri pendant, net après. */
+  debutImage: number;
+  /** Texte de la pastille de contexte (1 à 28 caractères), tenue toute la composition. */
+  pastille: string;
+  ratio: RatioCouverture;
+  /** Options du fond flou des cartes : vides = les valeurs par défaut de la pièce (12 px, 0,35, 0,3 s). */
+  options: OptionsFondFlouCarte;
+};
+
+export function exempleEtapeFondFlou(format: FormatV4): ExempleEtapeFondFlou {
+  const portrait = format === "9x16";
+  return {
+    numero: 1,
+    libelle: "le décor recule",
+    // L'étape dure 2,5 s par la pièce : posée tôt en 9:16, plus tard en 16:9 (la fin montre le décor redevenu net).
+    debutImage: portrait ? 4 : 12,
+    pastille: "Réglages",
+    ratio: portrait ? "9:16" : "16:9",
+    options: {},
   };
 }
