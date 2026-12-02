@@ -14,8 +14,11 @@ export const SEUIL_PAGE_BLOQUANT = 0.8;
 export const SEUIL_PAGE_AVERTISSEMENT = 0.6;
 /** Règle 17 : nombre de premiers mots comparés pour repérer un gabarit recopié. */
 export const MOTS_GABARIT = 12;
-/** Règle 16 : fenêtre comparée dans le texte de la page = autant de mots que la description (au moins ce minimum). */
-export const MOTS_DEBUT_PAGE_MIN = 40;
+/**
+ * Règle 16 : fenêtre comparée dans le texte de la page = autant de mots que la description, avec ce plancher.
+ * (Un plancher plus haut que la description diluait le Jaccard : une description courte recopiée n'était pas détectée.)
+ */
+export const MOTS_DEBUT_PAGE_MIN = 12;
 /** Règle 16 : le « début » du texte de la page = ses premiers mots (titres compris), on y fait glisser la fenêtre. */
 export const ZONE_DEBUT_PAGE_MOTS = 300;
 
@@ -27,6 +30,8 @@ export const REGLE_FORMULE_GENERIQUE = 19;
 
 /** Mots techniques qui doivent être accompagnés d'un bénéfice dans la même phrase (racines, sans accents). */
 export const MOTS_JARGON: readonly string[] = ["automatisation", "integration", "workflow", "agent"];
+/** Noms de métier courants où « agent » / « intégration » n'est pas du jargon (sans accents, minuscules). Le pluriel est accepté. */
+export const METIERS_COURANTS: readonly string[] = ["agent immobilier", "agent commercial", "agent d assurance", "agent general", "agent de maitrise", "integration fiscale"];
 /** Mot à bannir tel quel. */
 export const MOT_JARGON_SEUL = "chamboulement";
 /** Un bénéfice nommé : l'une de ces racines (sans accents) dans la même phrase suffit. */
@@ -119,6 +124,8 @@ export function regleGabarit(description: string, autres: readonly AutreTexte[])
 
 const phrases = (t: string): string[] => t.split(/[.!?…\n]+/u).map((p) => p.trim()).filter(Boolean);
 const contientMot = (texte: string, racine: string): boolean => new RegExp(`(?<![a-z0-9])${racine}[a-z]*`).test(texte);
+/** Retire les noms de métier courants (au singulier ou au pluriel) d'un texte normalisé. */
+const sansMetiersCourants = (n: string): string => METIERS_COURANTS.reduce((t, m) => t.replace(new RegExp(`(?<![a-z0-9])${m.split(" ").map((w) => `${w}s?`).join(" ")}(?![a-z0-9])`, "g"), " "), n);
 
 /** Règle 18 : jargon sans bénéfice dans la même phrase, et « chamboulement ». */
 export function regleJargon(description: string): ConstatUnicite[] {
@@ -126,7 +133,8 @@ export function regleJargon(description: string): ConstatUnicite[] {
   const trouves = new Set<string>();
   for (const p of phrases(description)) {
     const n = normaliserTexte(p);
-    const jargons = MOTS_JARGON.filter((j) => contientMot(n, j));
+    const nSansMetiers = sansMetiersCourants(n);
+    const jargons = MOTS_JARGON.filter((j) => contientMot(nSansMetiers, j));
     if (jargons.length === 0) continue;
     if (RACINES_BENEFICE.some((r) => contientMot(n, r))) continue;
     for (const j of jargons) trouves.add(j);

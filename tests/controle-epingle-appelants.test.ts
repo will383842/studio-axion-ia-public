@@ -94,6 +94,18 @@ describe("règle 9 : « autres » fourni par les dépôts", () => {
     await creneau("cre_o", "vis_o", "publie", SEMAINE[0]);
     expect((await controlerCreneauEpingle("cre_cible"))?.bloquants.map((c) => c.regle)).toContain(9);
   });
+  it("un visuel publié une autre semaine ET validé/programmé la même semaine reste soumis à la règle 9, quel que soit l'ordre des créneaux", async () => {
+    for (const [ordre, premier, second] of [["publié puis validé", "publie", "valide"], ["validé puis publié", "valide", "publie"]] as const) {
+      reinitialiserDepots();
+      await visuel("vis_o", TITRE);
+      const hPublie = "2026-09-02T09:00:00Z";
+      await creneau("cre_o1", "vis_o", premier, premier === "publie" ? hPublie : SEMAINE[0]);
+      await creneau("cre_o2", "vis_o", second, second === "publie" ? hPublie : SEMAINE[0]);
+      await visuel("vis_cible", TITRE);
+      await creneau("cre_cible", "vis_cible", "a_valider", SEMAINE[3]);
+      expect((await controlerCreneauEpingle("cre_cible"))?.bloquants.map((c) => c.regle), ordre).toContain(9);
+    }
+  });
   it("un titre déjà pris par un créneau validé bloque, par un créneau proposé non", async () => {
     await visuel("vis_o", TITRE);
     await creneau("cre_o", "vis_o", "valide", SEMAINE[0]);
