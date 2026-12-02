@@ -52,7 +52,7 @@ describe("CAL-14P0 — pont du calendrier", () => {
   it("vue semaine : même HTML qu'avant (chargeur de médias vide)", async () => {
     const reel = await rendre({});
     vi.resetModules();
-    vi.doMock("@/app/(studio)/calendrier/charger-medias", () => ({ entreesAvecMedias: async (s: Parameters<typeof entreeDepuisPublication>[0][]) => s.map(entreeDepuisPublication) }));
+    vi.doMock("@/app/(studio)/calendrier/charger-medias", () => ({ entreesAvecMedias: async (s: Parameters<typeof entreeDepuisPublication>[0][]) => s.map((p) => entreeDepuisPublication(p)) }));
     const avant = await rendre({});
     vi.doUnmock("@/app/(studio)/calendrier/charger-medias");
     expect(reel).toBe(avant);
@@ -83,7 +83,7 @@ describe("CAL-14P0 — pont du calendrier", () => {
     const page = lire(`${DOSSIER}/page.tsx`);
     expect(page).toMatch(/\{jour >= aujourdhui && <AjouterDuJour [^>]*\/>\}/);
     expect(page).toContain("<PlanDuJour creneaux={plan}");
-    expect(page).toContain("await entreesAvecMedias(semaine)");
+    expect(page).toContain("await entreesAvecMedias(semaine, new Date(maintenant))");
     expect(page).toMatch(/Promise\.all\(\[listerCalendrier\([^\]]*chargerPlanDuJour\(jour, [^\]]*comptesCibles\(reseauxActifs\)\]\)/);
   });
 

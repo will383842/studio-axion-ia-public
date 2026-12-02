@@ -130,4 +130,20 @@ describe("badge « Pas chez Zernio »", () => {
     expect(e.chezDiffuseur).toBeUndefined();
     expect(entreeDepuisPublication(A() as never).envoyeChezZernio).toBeUndefined();
   });
+
+  it("envoi Zernio hors plage : la ligne locale porte envoiConnu (jamais Manquée) ; sans envoi, non", async () => {
+    await poser(A({ date: "2026-12-02T07:30:00.000Z" }), B({ date: "2026-12-25T07:30:00.000Z" }));
+    const j = (await listerCalendrier("2026-12-01T00:00:00.000Z", "2026-12-10T23:59:59.000Z")).flatMap((x) => x.publications);
+    expect(j.map((p) => p.id)).toEqual(["pub_envoi:vis_ep1:pinterest:v0"]);
+    expect(j[0].envoiConnu).toBe(true);
+  });
+  it("ligne locale seule : pas d'envoiConnu", async () => {
+    await poser(A());
+    const j = (await listerCalendrier("2026-12-01T00:00:00.000Z", "2026-12-10T23:59:59.000Z")).flatMap((x) => x.publications);
+    expect(j[0].envoiConnu).toBeUndefined();
+  });
+  it("envoi visible : la ligne locale est écartée", async () => {
+    await poser(A(), B());
+    expect((await ids()).cal).toEqual(["pub-b1"]);
+  });
 });
