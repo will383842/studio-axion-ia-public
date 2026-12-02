@@ -7,7 +7,7 @@
  *  - `publication.controle_epingle_jsonld_bloquant` : ÉTEINT par défaut (règle 5 en avertissement). Seule la valeur `true` l'allume.
  * Appelé à deux moments : à la validation de l'épingle au calendrier, et juste avant l'envoi Zernio.
  */
-import { controlerEpingleAvantDepart, HOTE_SITE, lienDePageFr, lundiDeLaSemaine, type AutreEpingle, type EpingleAControler, type PageLue, type ResultatControleDepart, type SitemapsLus } from "@/domaine/epingles/controle-avant-depart";
+import { controlerEpingleAvantDepart, HOTE_SITE, lienDePageFr, lundiDeLaSemaine, moisDe, type AutreEpingle, type EpingleAControler, type PageLue, type ResultatControleDepart, type SitemapsLus } from "@/domaine/epingles/controle-avant-depart";
 import { CLE_CONTROLE_EPINGLE_ACTIF } from "@/domaine/interrupteurs/registre";
 import { lirePageCible, lireSitemaps } from "./lecture-page-cible";
 
@@ -82,15 +82,32 @@ export async function controlerCreneauEpingle(creneauId: string, deps: DepsContr
       const s = h ? lundiDeLaSemaine(h) : undefined;
       return !!semaineCreneau && !!s && s === semaineCreneau;
     };
-    const creneaux = await d.creneauxEditoriaux.lister((c) => !!c.visuelId && c.id !== creneau.id && (c.statut === "valide" || c.statut === "programme" || (c.statut === "publie" && memeSemaine(c))) && !c.refuseLe && !c.retireLe);
+    // Règles d'unicité des textes (15 à 19) : les publiés du même MOIS comptent aussi, pour comparer les descriptions seulement.
+    const moisCreneau = dateCreneau ? moisDe(dateCreneau) : undefined;
+    const memeMois = (c: { heuresParReseau: { pinterest?: string } }): boolean => {
+      const h = c.heuresParReseau.pinterest;
+      return !!moisCreneau && !!h && moisDe(h) === moisCreneau;
+    };
+    const creneaux = await d.creneauxEditoriaux.lister((c) => !!c.visuelId && c.id !== creneau.id && (c.statut === "valide" || c.statut === "programme" || (c.statut === "publie" && (memeSemaine(c) || memeMois(c)))) && !c.refuseLe && !c.retireLe);
     const dateDe = new Map<string, string>();
-    for (const c of creneaux) if (c.visuelId && c.heuresParReseau.pinterest) dateDe.set(c.visuelId, c.heuresParReseau.pinterest);
-    const autres: AutreEpingle[] = vus.flatMap((v) => (v.epingle && dateDe.has(v.id) ? [{ id: v.id, titre: v.epingle.titre, lien: v.epingle.lien, dateEnvoi: dateDe.get(v.id) }] : []));
+    const descriptionDe = new Map<string, string>();
+    const textesSeulement = new Set<string>();
+    for (const c of creneaux) {
+      if (!c.visuelId || !c.heuresParReseau.pinterest) continue;
+      dateDe.set(c.visuelId, c.heuresParReseau.pinterest);
+      const t = c.textes?.pinterest?.texte;
+      if (typeof t === "string" && t.trim()) descriptionDe.set(c.visuelId, t);
+      if (c.statut === "publie" && !memeSemaine(c)) textesSeulement.add(c.visuelId);
+    }
+    const autres: AutreEpingle[] = vus.flatMap((v) => (v.epingle && dateDe.has(v.id)
+      ? [{ id: v.id, titre: v.epingle.titre, lien: v.epingle.lien, dateEnvoi: dateDe.get(v.id), ...(descriptionDe.has(v.id) ? { description: descriptionDe.get(v.id) } : {}), ...(textesSeulement.has(v.id) ? { textesSeulement: true } : {}) }]
+      : []));
+    const descriptionCreneau = creneau.textes?.pinterest?.texte;
     const titreVisuel = (visuel.epingle as { titreVisuel?: unknown }).titreVisuel;
     return await controlerEpingleEdge(
       {
         reseau: "pinterest",
-        epingle: { id: visuel.id, titre: visuel.epingle.titre, texteAlternatif: visuel.epingle.texteAlternatif, lien: visuel.epingle.lien, dateEnvoi: creneau.heuresParReseau.pinterest, ...(typeof titreVisuel === "string" && titreVisuel.trim() ? { titreVisuel } : {}) },
+        epingle: { id: visuel.id, titre: visuel.epingle.titre, texteAlternatif: visuel.epingle.texteAlternatif, lien: visuel.epingle.lien, dateEnvoi: creneau.heuresParReseau.pinterest, ...(typeof descriptionCreneau === "string" && descriptionCreneau.trim() ? { description: descriptionCreneau } : {}), ...(typeof titreVisuel === "string" && titreVisuel.trim() ? { titreVisuel } : {}) },
         autres,
       },
       deps,
@@ -128,7 +145,7 @@ export async function controlerDemandeAvantEnvoi(d: DemandeAControler, deps: Dep
   if (d.story === true) return undefined;
   if (d.reseau === "pinterest") {
     if (!d.epingle) return undefined;
-    return controlerEpingleEdge({ reseau: "pinterest", epingle: { titre: d.epingle.titre, texteAlternatif: d.images?.[0]?.texteAlternatif ?? "", lien: d.epingle.lien, dateEnvoi: d.date }, moment: "envoi" }, deps);
+    return controlerEpingleEdge({ reseau: "pinterest", epingle: { titre: d.epingle.titre, texteAlternatif: d.images?.[0]?.texteAlternatif ?? "", lien: d.epingle.lien, dateEnvoi: d.date, description: d.texte }, moment: "envoi" }, deps);
   }
   const lien = premierLienDuSite(`${d.premierCommentaire ?? ""}\n${d.texte}`, HOTE_SITE);
   if (!lien) return undefined;

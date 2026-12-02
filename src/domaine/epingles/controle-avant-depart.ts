@@ -3,11 +3,15 @@
  * PUR : des fonctions sur des données DÉJÀ LUES. La lecture de la page cible (HTTP, sitemaps) se fait à la périphérie
  * (`src/services/epingles/`) et arrive ici sous forme de `PageLue`. Aucun réseau, aucune horloge (la date est passée).
  *
- * BLOQUANT (l'épingle ne part pas) : règles 1 à 9. AVERTISSEMENT (elle part, l'écart est signalé) : règles 10 à 14.
+ * BLOQUANT (l'épingle ne part pas) : règles 1 à 9, plus 15 et 16 (unicité du texte). AVERTISSEMENT (elle part, l'écart est signalé) : règles 10 à 14, 17 à 19,
+ * et 15 et 16 sous leur seuil d'avertissement. Les règles 15 à 19 (unicité) vivent dans `unicite-textes.ts`.
  * Réglage : `bloquantes` éteint = tout devient avertissement ; `jsonLdBloquant` (éteint par défaut) = la règle 5 est
  * bloquante, sinon avertissement. Doute de lecture (réseau lent, page illisible) : jamais de blocage, un avertissement.
  */
 import { lienDuSite } from "../../fournisseurs/publication/liens-du-site";
+import { controlerUnicite } from "./unicite-textes";
+
+export * from "./unicite-textes";
 
 export const HOTE_SITE = "axion-ia.com";
 export const TEXTE_MAIN_MIN = 3000;
@@ -26,7 +30,7 @@ export const MOIS_FRAICHEUR = 12;
 export const OG_LARGEUR_MIN = 1200;
 
 export type Gravite = "bloquant" | "avertissement";
-export interface Constat { regle: number; gravite: Gravite; message: string }
+export interface Constat { regle: number; gravite: Gravite; message: string; /** Identifiant lisible de la règle d'unicité (règles 15 à 19). */ code?: string }
 export interface ResultatControleDepart {
   /** Vrai s'il n'y a aucun constat bloquant : l'épingle peut partir. */
   ok: boolean;
@@ -55,10 +59,18 @@ export interface EpingleAControler {
   infographie?: boolean;
   /** Date d'envoi prévue (ISO). Sans date : la règle des 3 par semaine ne s'applique pas. */
   dateEnvoi?: string;
+  /** Description (légende) de l'épingle : sert aux règles d'unicité 15 à 19. Absente = ces règles sont sautées. */
+  description?: string;
 }
 
 /** Autre épingle à comparer : l'appelant ne passe que les créneaux validés ou programmés, et les envoyés de la même semaine ISO. */
-export interface AutreEpingle { id?: string; titre: string; lien: string; dateEnvoi?: string }
+export interface AutreEpingle {
+  id?: string; titre: string; lien: string; dateEnvoi?: string;
+  /** Description de l'autre épingle (règles d'unicité 15 et 17). */
+  description?: string;
+  /** Vrai : épingle chargée pour comparer les textes seulement (publiée le même mois) ; la règle 9 l'ignore. */
+  textesSeulement?: boolean;
+}
 
 export interface ReglagesControle {
   /** Interrupteur global : allumé par défaut. Éteint : rien ne bloque, tout est signalé. */
@@ -328,7 +340,7 @@ function reglesAlt(e: EntreeControleDepart, sortie: Constat[]): void {
 
 function reglesAutres(e: EntreeControleDepart, sortie: Constat[]): void {
   const b = (message: string) => sortie.push({ regle: 9, gravite: "bloquant", message });
-  const autres = (e.autres ?? []).filter((a) => !(e.epingle.id && a.id === e.epingle.id));
+  const autres = (e.autres ?? []).filter((a) => !(e.epingle.id && a.id === e.epingle.id) && !a.textesSeulement);
   const titre = normaliser(e.epingle.titre);
   if (titre && autres.some((a) => normaliser(a.titre) === titre)) b("Une autre épingle porte déjà exactement ce titre.");
   const cible = adresseNormalisee(e.epingle.lien);
@@ -336,6 +348,38 @@ function reglesAutres(e: EntreeControleDepart, sortie: Constat[]): void {
   if (cible && semaine) {
     const memeSemaine = autres.filter((a) => a.dateEnvoi && adresseNormalisee(a.lien) === cible && lundiDeLaSemaine(a.dateEnvoi) === semaine);
     if (memeSemaine.length + 1 > MAX_PAR_PAGE_PAR_SEMAINE) b(`Cette page cible aurait déjà ${memeSemaine.length + 1} épingles programmées ou envoyées la même semaine : ${MAX_PAR_PAGE_PAR_SEMAINE} au plus.`);
+  }
+}
+
+/** Mois (AAAA-MM, jour de Paris) d'un instant ISO. */
+export function moisDe(iso: string): string | undefined {
+  const l = lundiDeLaSemaine(iso);
+  if (!l || !Number.isFinite(Date.parse(iso))) return undefined;
+  return new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit" }).format(new Date(Date.parse(iso)));
+}
+
+/**
+ * Règles 15 à 19 : unicité de la description. Compare aux autres épingles de la même semaine ET du même mois
+ * (sans date d'un côté ou de l'autre : comparée quand même). Page non lue ou description absente : règle sautée.
+ */
+function reglesUnicite(e: EntreeControleDepart, page: PageLue, sortie: Constat[]): void {
+  const date = e.epingle.dateEnvoi;
+  const semaine = date ? lundiDeLaSemaine(date) : undefined;
+  const mois = date ? moisDe(date) : undefined;
+  const autres = (e.autres ?? [])
+    .filter((a) => !(e.epingle.id && a.id === e.epingle.id))
+    .filter((a) => !a.dateEnvoi || !date || (!!semaine && lundiDeLaSemaine(a.dateEnvoi) === semaine) || (!!mois && moisDe(a.dateEnvoi) === mois) || (!semaine && !mois));
+  const lue = page.etat === "lue" ? page.html : undefined;
+  const constats = controlerUnicite({
+    description: e.epingle.description,
+    autres,
+    metaPage: lue ? metaContenu(lue, "name", "description")[0]?.trim() : undefined,
+    textePage: lue ? texteDuMain(lue) : undefined,
+  });
+  for (const c of constats) {
+    // Juste avant l'envoi, un texte déjà validé n'est jamais refusé : avertissement (comme la formule générique de la règle 7).
+    const gravite = e.moment === "envoi" ? "avertissement" : c.gravite;
+    sortie.push({ regle: c.regle, gravite, message: c.message, code: c.code });
   }
 }
 
@@ -412,6 +456,7 @@ export function controlerEpingleAvantDepart(e: EntreeControleDepart): ResultatCo
       reglesPage(e, hote, e.page, constats);
       if (toutReseau) {
         reglesAutres(e, constats);
+        reglesUnicite(e, e.page, constats);
         avertissementsPage(e, e.page, constats);
         if (e.moment !== "envoi") avertissementsSitemaps(e, constats);
       }
@@ -423,6 +468,7 @@ export function controlerEpingleAvantDepart(e: EntreeControleDepart): ResultatCo
         reglesTitre(e, e.epingle.titre.trim(), undefined, constats);
         reglesAlt(e, constats);
         reglesAutres(e, constats);
+        reglesUnicite(e, e.page, constats);
       }
     }
   } catch {
