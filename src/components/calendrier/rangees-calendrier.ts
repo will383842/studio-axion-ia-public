@@ -3,9 +3,8 @@
  * pastilles de premier commentaire. Fonctions PURES : aucun accès base ni réseau, aucune horloge (les jours sont fournis).
  *
  * POINTS D'EXTENSION (rien n'est inventé ici) :
- *  - infographie animée : en attente de #2005. Sa cible (`infographiesAnimees`) est lue et réglable mais n'entre ni dans le
- *    bilan ni dans les rangées (`CIBLES_EN_ATTENTE`). Quand #2005 posera `animee` sur les entrées, ajouter la cible à
- *    `ciblesDepuisReglages` et une rangée dans `modeleRangees`.
+ *  - infographie animée : comptée (T8). La marque `animee` de la publication remonte sur l'entrée ; sa cible (`infographiesAnimees`)
+ *    est une ligne du bilan, tous réseaux, comme les carrousels et les infographies (pas de rangée propre : comme eux).
  *  - mot à commenter : `pastillesDesEntrees` ne reçoit pas encore le mot ni son guide (voir la fin de `domaine/calendrier/pastilles.ts`
  *    pour l'origine des données) ; tant que `mot` est absent, aucune pastille de mot n'est montrée.
  *  - article : aucune source ne marque encore une publication « article » ; la rangée existe et reste vide.
@@ -17,8 +16,8 @@ import type { IdReseau } from "@/domaine/types";
 import type { EntreeCarte } from "./CarteEntreeCalendrier";
 import type { RangeeGrille } from "./GrilleSemaine";
 
-/** Cibles réglables qui attendent une autre brique : lues, jamais comptées. */
-export const CIBLES_EN_ATTENTE: readonly (keyof CiblesFormat)[] = ["infographiesAnimees"];
+/** Cibles réglables qui attendent une autre brique : lues, jamais comptées. Aucune pour l'instant (l'animée est comptée depuis T8). */
+export const CIBLES_EN_ATTENTE: readonly (keyof CiblesFormat)[] = [];
 /** Cibles suivies ailleurs (section « Stories », réglages de cadence) : réglables ici mais jamais comptées ici. */
 export const CIBLES_SUIVIES_AILLEURS: readonly (keyof CiblesFormat)[] = ["storiesInstagram", "storiesFacebook"];
 
@@ -78,7 +77,7 @@ export function entreeFormat(e: EntreeLue): EntreeFormat {
 export const formatDeEntree = (e: EntreeLue): FormatEditorial => formatDe(entreeFormat(e));
 
 /**
- * Cibles de la semaine comptées au bilan : une par réglage, sauf les cibles à 0, celles en attente (`CIBLES_EN_ATTENTE`) et les stories.
+ * Cibles de la semaine comptées au bilan : une par réglage, sauf les cibles à 0, celles en attente (`CIBLES_EN_ATTENTE`, vide) et les stories.
  * Stories : un seul objectif, celui de la section « Stories » (réglages de cadence) ; ni bilan ni rangée ici, pour ne pas avoir deux chiffres.
  * Carrousels, infographies et vidéos courtes valent pour tous les réseaux où le format est permis (`TOUS_RESEAUX`).
  */
@@ -90,6 +89,7 @@ export function ciblesDepuisReglages(c: CiblesFormat): CibleFormat[] {
     { format: "video-longue", reseau: "youtube", parSemaine: c.videosLonguesYoutube },
     { format: "carrousel", reseau: TOUS_RESEAUX, parSemaine: c.carrousels },
     { format: "infographie", reseau: TOUS_RESEAUX, parSemaine: c.infographies },
+    { format: "infographie-animee", reseau: TOUS_RESEAUX, parSemaine: c.infographiesAnimees },
     { format: "video-courte", reseau: TOUS_RESEAUX, parSemaine: c.videosCourtes },
   ];
   return toutes.filter((x) => x.parSemaine > 0);

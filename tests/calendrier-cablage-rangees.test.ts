@@ -42,14 +42,14 @@ describe("formats : ajouts du câblage", () => {
 });
 
 describe("ciblesDepuisReglages", () => {
-  it("une cible par réglage suivi ; l'animée attend #2005 ; une cible à 0 est écartée", () => {
+  it("une cible par réglage suivi ; l'animée est suivie (T8) ; une cible à 0 est écartée", () => {
     const c = ciblesDepuisReglages(cibles());
     expect(c.find((x) => x.format === "epingle")).toMatchObject({ reseau: "pinterest", parSemaine: 28 });
     expect(c.find((x) => x.format === "carrousel")).toMatchObject({ reseau: TOUS_RESEAUX, parSemaine: 3 });
-    expect(c.some((x) => x.format === "infographie-animee")).toBe(false);
+    expect(c.find((x) => x.format === "infographie-animee")).toMatchObject({ reseau: TOUS_RESEAUX, parSemaine: CIBLES_FORMAT_DEFAUT.infographiesAnimees });
     expect(c.some((x) => x.format === "story")).toBe(false);
     expect(CIBLES_SUIVIES_AILLEURS).toEqual(["storiesInstagram", "storiesFacebook"]);
-    expect(CIBLES_EN_ATTENTE).toContain("infographiesAnimees");
+    expect(CIBLES_EN_ATTENTE).toEqual([]);
     expect(c.some((x) => x.format === "video-courte")).toBe(false);
     expect(ciblesDepuisReglages(cibles({ videosCourtes: 2 })).some((x) => x.format === "video-courte" && x.parSemaine === 2)).toBe(true);
   });
