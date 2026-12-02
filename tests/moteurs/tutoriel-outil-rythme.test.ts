@@ -13,9 +13,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { DefinitionRole, EntreeRole } from "@/generateur/roles/types";
+import { FOND_FLOU_DEFAUT } from "@/briques/motion/habillage-commun/fond-flou-carte";
 import type { DessinLogo } from "@/briques/motion/logos-outils/types";
+import { ENTREE_S, SORTIE_S, TENUE_S } from "@/briques/motion/titres-couverture/etapes";
 import { CATALOGUE_EFFETS_RYTHME } from "@/briques/rythme-video/effets/catalogue";
-import type { RatioEffet } from "@/briques/rythme-video/effets/contrat";
+import type { PoseEffet, RatioEffet } from "@/briques/rythme-video/effets/contrat";
 import { effetsPermis } from "@/briques/rythme-video/effets/par-generateur";
 import { NIVEAUX_RYTHME } from "@/briques/rythme-video/constantes";
 import type { MotHorodate } from "@/domaine/types";
@@ -27,6 +29,7 @@ import type { IdRole } from "@/moteurs/montage-tutoriel-outil/journal-roles";
 import {
   DUREE_LOGO_MS,
   EFFET_LOGOS_OUTILS,
+  EFFET_ETAPE_TUTORIEL_OUTIL,
   EFFETS_FERMES_PAR_MATRICE_TUTORIEL_OUTIL,
   EFFETS_POSES_TUTORIEL_OUTIL,
   EFFETS_SANS_MOT_TUTORIEL_OUTIL,
@@ -38,6 +41,7 @@ import {
   ZONE_ECRAN_TUTORIEL,
   effetsPosablesTutorielOutil,
   effetsPosesTutorielOutil,
+  fenetresEtapesTutorielOutil,
   logosOutilsTutorielOutil,
   niveauRythmeTutorielOutil,
   posesRythmeTutorielOutil,
@@ -76,8 +80,8 @@ const descripteur = (id: string) => CATALOGUE_EFFETS_RYTHME.find((d) => d.id ===
 
 describe("table des poses du tutoriel-outil — la fiche et la matrice B.3", () => {
   it("la table est celle de la fiche, dans son ordre, et ne contient que des effets du catalogue", () => {
-    expect([...EFFETS_POSES_TUTORIEL_OUTIL]).toEqual(["etape-fond-flou", "surlignage-groupe", "capture-fond-flou", "liste-construite", "liste-cascade"]);
-    expect([...FAMILLES_POSES_TUTORIEL_OUTIL]).toEqual(["P", "T", "V"]);
+    expect([...EFFETS_POSES_TUTORIEL_OUTIL]).toEqual(["etape-fond-flou", "surlignage-groupe", "capture-fond-flou", "liste-construite", "liste-cascade", "verre"]);
+    expect([...FAMILLES_POSES_TUTORIEL_OUTIL]).toEqual(["P", "T", "V", "F"]);
     expect(GENERATEUR_RYTHME_TUTORIEL_OUTIL).toBe("tutoriel-outil");
     expect(NIVEAU_RYTHME_TUTORIEL_OUTIL).toBe("sobre");
     expect(GRAINE_RYTHME_TUTORIEL_OUTIL).toBe(2027);
@@ -94,10 +98,11 @@ describe("table des poses du tutoriel-outil — la fiche et la matrice B.3", () 
     // « sobre » n'ouvre aucun effet de la table (la matrice n'y ouvre que coupe-franche, mot-emphase, fin-logo-noir).
     expect(effetsPosesTutorielOutil("sobre")).toEqual([]);
     expect(effetsPosesTutorielOutil("standard")).toEqual(["surlignage-groupe", "capture-fond-flou"]);
-    expect(effetsPosesTutorielOutil("dynamique")).toEqual(["surlignage-groupe", "capture-fond-flou", "liste-construite", "liste-cascade"]);
+    expect(effetsPosesTutorielOutil("dynamique")).toEqual(["surlignage-groupe", "capture-fond-flou", "liste-construite", "liste-cascade", "verre"]);
   });
 
-  it("les poses POSABLES écartent l'effet sans mot (capture-fond-flou), jamais inventées", () => {
+  it("les poses POSABLES écartent les effets sans mot (capture-fond-flou et le verre), jamais inventées", () => {
+    expect([...EFFETS_SANS_MOT_TUTORIEL_OUTIL]).toEqual(["capture-fond-flou", "verre"]);
     expect(effetsPosablesTutorielOutil("standard")).toEqual(["surlignage-groupe"]);
     expect(effetsPosablesTutorielOutil("dynamique")).toEqual(["surlignage-groupe", "liste-construite", "liste-cascade"]);
     for (const id of EFFETS_SANS_MOT_TUTORIEL_OUTIL) {
@@ -105,6 +110,7 @@ describe("table des poses du tutoriel-outil — la fiche et la matrice B.3", () 
       expect(effetsPosablesTutorielOutil("dynamique"), id).not.toContain(id);
     }
     // etape-fond-flou exige un visage filmé : la matrice ne l'ouvre jamais au tutoriel d'outil, qui n'en a pas.
+    expect([...EFFETS_FERMES_PAR_MATRICE_TUTORIEL_OUTIL]).toEqual([EFFET_ETAPE_TUTORIEL_OUTIL]);
     for (const id of EFFETS_FERMES_PAR_MATRICE_TUTORIEL_OUTIL) {
       expect(descripteur(id)).toMatchObject({ exigeVisage: true, exigeVideoFacecam: true });
       expect(effetsPosesTutorielOutil("dynamique"), id).not.toContain(id);
@@ -127,6 +133,67 @@ describe("table des poses du tutoriel-outil — la fiche et la matrice B.3", () 
   });
 });
 
+describe("br-verre-etape-v1 — le verre et la prise floutée de l'étape (C11-C2)", () => {
+  /** Une pose du distributeur, réduite à ce que la prise floutée lit. */
+  const pose = (effetId: string, debutMs: number, finMs = debutMs + 2000): PoseEffet => ({ effetId, debutMs, finMs, motIndex: 0, zone: "plein" });
+
+  it("la table ouvre le verre en FIN de liste, sans bouger l'ordre de la fiche", () => {
+    expect(EFFETS_POSES_TUTORIEL_OUTIL[EFFETS_POSES_TUTORIEL_OUTIL.length - 1]).toBe("verre");
+    expect([...EFFETS_POSES_TUTORIEL_OUTIL].slice(0, 5)).toEqual(["etape-fond-flou", "surlignage-groupe", "capture-fond-flou", "liste-construite", "liste-cascade"]);
+    expect(descripteur("verre")).toMatchObject({ famille: "F", portee: "calque", etat: "pret", motsMax: 0 });
+  });
+
+  it("la matrice B.3 ouvre le verre au tutoriel d'outil au seul niveau « dynamique »", () => {
+    for (const niveau of ["aucun", "sobre", "standard"]) expect(effetsPosesTutorielOutil(niveau), niveau).not.toContain("verre");
+    expect(effetsPosesTutorielOutil("dynamique")).toContain("verre");
+    // Mais le distributeur ne l'ose pas (`motsMax: 0`) : il ne sort donc jamais d'une pose.
+    expect(EFFETS_SANS_MOT_TUTORIEL_OUTIL).toContain("verre");
+    for (const { ratio, format } of RATIOS) for (const duree of DUREES) for (const p of posesRythmeTutorielOutil(demande(format, duree, "dynamique"))) expect(p.effetId, ratio).not.toBe("verre");
+  });
+
+  it("une fenêtre par pose d'étape, celle de la pièce : 2,5 s, décor seulement, valeurs par défaut", () => {
+    expect(ENTREE_S + TENUE_S + SORTIE_S).toBeCloseTo(2.5, 10);
+    const fenetres = fenetresEtapesTutorielOutil([pose(EFFET_ETAPE_TUTORIEL_OUTIL, 4000), pose(EFFET_ETAPE_TUTORIEL_OUTIL, 1000)]);
+    expect(fenetres.map((f) => f.debutSec)).toEqual([1, 4]);
+    for (const f of fenetres) {
+      expect(f.finSec - f.debutSec).toBeCloseTo(ENTREE_S + TENUE_S + SORTIE_S, 10);
+      expect([f.flouPx, f.assombrir, f.fonduSec]).toEqual([FOND_FLOU_DEFAUT.flouPx, FOND_FLOU_DEFAUT.assombrir, FOND_FLOU_DEFAUT.fonduSec]);
+      // Le flou vise le DÉCOR : jamais la personne.
+      expect(f.cible).toBe("decor");
+    }
+  });
+
+  it("aucune autre pose ne donne de fenêtre ; une entrée illisible est ignorée, jamais une exception", () => {
+    expect(fenetresEtapesTutorielOutil([])).toEqual([]);
+    expect(fenetresEtapesTutorielOutil([pose("surlignage-groupe", 0)])).toEqual([]);
+    expect(fenetresEtapesTutorielOutil(null as unknown as PoseEffet[])).toEqual([]);
+    expect(fenetresEtapesTutorielOutil(undefined as unknown as PoseEffet[])).toEqual([]);
+    const absurdes = [null, { effetId: EFFET_ETAPE_TUTORIEL_OUTIL, debutMs: Number.NaN }, { effetId: EFFET_ETAPE_TUTORIEL_OUTIL, debutMs: -1 }] as unknown as PoseEffet[];
+    expect(fenetresEtapesTutorielOutil(absurdes)).toEqual([]);
+    expect(fenetresEtapesTutorielOutil([pose(EFFET_ETAPE_TUTORIEL_OUTIL, 0)], { decorSepare: false })).toEqual([]);
+    expect(fenetresEtapesTutorielOutil([pose(EFFET_ETAPE_TUTORIEL_OUTIL, 0)], null as never)[0].flouPx).toBe(FOND_FLOU_DEFAUT.flouPx);
+  });
+
+  it("la matrice ferme l'étape au tutoriel d'outil : la liste est vide, même allumé et au dynamique", () => {
+    for (const { ratio, format } of RATIOS) {
+      for (const duree of DUREES) {
+        const r = rythmeTutorielOutil(demande(format, duree, "dynamique"));
+        expect(r.fenetresEtapes, ratio).toEqual([]);
+        // La mécanique est branchée : elle rendrait la prise floutée de chaque pose d'étape, s'il y en avait.
+        expect(r.fenetresEtapes).toEqual(fenetresEtapesTutorielOutil(r.poses));
+        expect(r.poses.some((p) => p.effetId === EFFET_ETAPE_TUTORIEL_OUTIL)).toBe(false);
+      }
+    }
+  });
+
+  it("le module importe la pièce (jamais une copie) et n'écrit aucun flou à la main", () => {
+    const src = readFileSync(new URL("../../src/moteurs/montage-tutoriel-outil/rythme.ts", import.meta.url), "utf8");
+    expect(src).toContain('from "@/briques/motion/titres-couverture/fond-etape"');
+    expect(src).toContain("fondFlouSousEtape(");
+    expect(src).not.toMatch(/flouPx:\s*\d/); // aucune valeur de flou recopiée : elles viennent de la pièce
+  });
+});
+
 describe("rythme du tutoriel-outil — la porte est ÉTEINTE par défaut", () => {
   it("éteint : aucune pose, aucun logo, dans les deux formats et les deux durées", () => {
     for (const { format } of RATIOS) {
@@ -134,7 +201,7 @@ describe("rythme du tutoriel-outil — la porte est ÉTEINTE par défaut", () =>
         const d = { actif: false, mots: motsDe(duree), dureeSec: duree, format, niveau: "dynamique" } as DemandePosesTutorielOutil;
         expect(posesRythmeTutorielOutil(d)).toEqual([]);
         expect(logosOutilsTutorielOutil(d)).toEqual([]);
-        expect(rythmeTutorielOutil(d)).toEqual({ poses: [], logos: [] });
+        expect(rythmeTutorielOutil(d)).toEqual({ poses: [], logos: [], fenetresEtapes: [] });
       }
     }
   });
@@ -160,7 +227,7 @@ describe("rythme du tutoriel-outil — mode sans voix : aucun effet calé sur de
           const d: DemandePosesTutorielOutil = { actif: true, mots: motsDe(duree, ["Excel", "facture", "Notion", "devis"]), dureeSec: duree, format, niveau, modeVoix: "sans-voix" };
           expect(posesRythmeTutorielOutil(d)).toEqual([]);
           expect(logosOutilsTutorielOutil(d)).toEqual([]);
-          expect(rythmeTutorielOutil(d)).toEqual({ poses: [], logos: [] });
+          expect(rythmeTutorielOutil(d)).toEqual({ poses: [], logos: [], fenetresEtapes: [] });
         });
       }
     }
@@ -318,7 +385,7 @@ describe("rythme du tutoriel-outil — pureté et totalité", () => {
       expect(() => rythmeTutorielOutil(d as DemandePosesTutorielOutil), JSON.stringify(d) ?? "undefined").not.toThrow();
     }
     expect(posesRythmeTutorielOutil(null as unknown as DemandePosesTutorielOutil)).toEqual([]);
-    expect(rythmeTutorielOutil(undefined as unknown as DemandePosesTutorielOutil)).toEqual({ poses: [], logos: [] });
+    expect(rythmeTutorielOutil(undefined as unknown as DemandePosesTutorielOutil)).toEqual({ poses: [], logos: [], fenetresEtapes: [] });
   });
 
   it("niveau : un niveau explicite valide prime, sinon le cran du dosage, sinon le profil (« sobre »)", () => {
