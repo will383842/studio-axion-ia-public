@@ -64,11 +64,13 @@ describe("défaut 1 · X1-08 croquis : les deux flèches reliées aux formes, ex
     }
   });
 
-  it("les pointes sont SUR le bord bas de la toile, et aucun point ne sort de la toile", () => {
+  it("les pointes sont SUR le bord de l'ellipse, et aucun point ne sort de la toile", () => {
     for (const graine of [1, 7, 12]) {
       const g = groupes(graine);
-      expect(dernier(g[2]![0]!).split(",")[1]).toBe("1000");
-      expect(dernier(g[3]![0]!)).toBe("1000,1000");
+      // FINITIONS-PLANCHES-V4 (défaut 1) : les deux flèches ARRIVENT sur l'ellipse, pas sur le bord de la toile.
+      const ellipse = points(g[1]![0]!);
+      expect(ellipse, `graine ${graine} hampe`).toContain(dernier(g[2]![0]!));
+      expect(ellipse, `graine ${graine} ligne`).toContain(dernier(g[3]![0]!));
       for (const p of pointsDuGroupe(g.flat())) {
         const [x, y] = p.split(",").map(Number) as [number, number];
         expect(Number.isFinite(x) && Number.isFinite(y), `${graine} ${p}`).toBe(true);
@@ -161,7 +163,8 @@ describe("défaut 3 · X1-02 boîte arrondie : les trois lignes de texte à la m
     const xs = [...new Set([...d.matchAll(/[ML]([\d.-]+) /g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
     const ys = [...new Set([...d.matchAll(/[ML][\d.-]+ ([\d.-]+)/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
     // Deux bords (0 et 350 en x, 0 et 356 en y) et l'entrée des arrondis (24) : aucune largeur intermédiaire.
-    expect(xs).toEqual([0, 24, 326, 350]);
+    // La largeur vient de la mesure RÉELLE de Manrope gras (`largeurMotX102`) : 292 px, pas l'ancienne estimation.
+    expect(xs).toEqual([0, 24, 268, 292]);
     expect(ys).toEqual([0, 24, 332, 356]);
   });
 
@@ -169,6 +172,6 @@ describe("défaut 3 · X1-02 boîte arrondie : les trois lignes de texte à la m
     const c = caseDe(PLAN("9x16"), "x1-02-boite");
     const textes = [...c.matchAll(/<text x="([\d.]+)"[^>]*text-anchor="middle"[^>]*>([^<]+)</g)];
     expect(textes.map((m) => m[2])).toEqual(["Vous", "pouvez", "relancer"]);
-    for (const m of textes) expect(Number(m[1])).toBeCloseTo(350 / 2, 6);
+    for (const m of textes) expect(Number(m[1])).toBeCloseTo(292 / 2, 6);
   });
 });

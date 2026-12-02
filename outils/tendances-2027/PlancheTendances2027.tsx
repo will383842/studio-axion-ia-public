@@ -92,8 +92,12 @@ export function casesDeLaPlanche(format: FormatPlanche = "9x16"): CasePlanche[] 
 }
 
 const FPS = 25;
-/** X1-03 : image montrée = juste après l'arrivée du contenu, fenêtre encore inclinée (DELAI_INCLINAISON) ET remplie. */
-const IMAGE_X103 = Math.round((DELAI_INCLINAISON + 0.1) * FPS);
+/**
+ * FINITIONS-PLANCHES-V4 (défaut 4) : image montrée = quand le FONDU DU PANNEAU est terminé (6 images après la fin du
+ * tracé, soit l'image 16), fenêtre encore inclinée (DELAI_INCLINAISON) ET remplie. À l'image 13 le panneau n'était
+ * qu'à moitié opaque : sur la plaque noire, son contenu paraissait délavé.
+ */
+const IMAGE_X103 = Math.round((DELAI_INCLINAISON + 0.22) * FPS);
 const fonds: Record<FondAxion, { fond: string; encre: string }> = {
   ivoire: { fond: CHARTE_AXION.ivoire, encre: CHARTE_AXION.noir },
   noir: { fond: CHARTE_AXION.noir, encre: CHARTE_AXION.ivoire },
@@ -129,7 +133,6 @@ export const largeurMotX102 = (mot: string): number => Math.ceil(largeurMot(mot,
 export const TAILLE_GRADUATION_X116 = 16;
 /** Écart minimal entre deux libellés voisins et entre un libellé et son trait, en px. */
 const ECART_GRADUATION_X116 = 4;
-const HAUTEUR_LIGNE_GRADUATION = 1.2;
 
 /** Largeur estimée d'un libellé de graduation (« 75 % »), en px (0,62 em par caractère en Manrope gras). */
 export const largeurGraduationX116 = (part: number, taillePx: number): number => `${part} %`.length * taillePx * 0.62;
@@ -230,6 +233,8 @@ const ZONE_BASSE = { x: 10, y: 72, largeur: 80, hauteur: 20 };
 
 /** Amplitude du tremblé du croquis, en unités de la toile (le tracé à la main est fait au rendu). */
 const AMPLITUDE_CROQUIS = 16;
+/** Longueur des barbes de la flèche, en unités de la toile (même valeur que `POINTE_FLECHE` de `croquis.ts`). */
+const POINTE_FLECHE_PLANCHE = 46;
 
 /**
  * Quadrant de chaque forme dans la toile du croquis (deux colonnes, deux rangées), en % de la toile : les quatre
@@ -253,29 +258,65 @@ const QUADRANT_CROQUIS: Record<FormeCroquis, { x: number; y: number; largeur: nu
  * Défaut 1 : chaque forme remplit son quadrant (`QUADRANT_CROQUIS`) au lieu de flotter à 10 % des bords, et les
  * quatre formes vivent dans le MÊME repère et reçoivent la MÊME graine. Le coin bas gauche du rectangle et le départ
  * de la hampe de la flèche sont alors le même point, comme le coin bas droit et le départ de la ligne : même
- * déplacement, donc les deux flèches sont reliées aux formes, extrémités SUR les bords (le coin du rectangle, et le
- * bord bas de la toile pour les pointes). Le tremblé est enfin ramené dans la toile : aucun trait n'est coupé au bord.
+ * déplacement. Les deux flèches PARENT du rectangle et ARRIVENT sur l'ellipse (bord bas et bord bas gauche) :
+ * chaque extrémité est donc sur le bord d'une forme. Le tremblé est enfin ramené dans la toile : aucun trait n'est
+ * coupé au bord.
  */
 function pointsCroquis(forme: FormeCroquis, graine: number): string[] {
-  const plan = planCroquis(forme, QUADRANT_CROQUIS[forme], "neutre", "ivoire", graine);
-  if (!plan) return [];
+  // Même refus que `planCroquis` : une graine absente ou non entière ne dessine rien.
+  if (!Number.isInteger(graine) || graine < 0 || graine > 0xffffffff) return [];
   /**
    * Clé d'un point : sa valeur, arrondie au huitième d'unité, et son axe (0 = x, 1 = y). Un point posé sur le bord
-   * de la toile y RESTE (aucun déplacement) : les extrémités de la hampe de la flèche et de la ligne sont donc
-   * exactement sur les bords, et le tremblé ne fait jamais sortir un trait de la toile.
+   * de la toile y RESTE (aucun déplacement) : le tremblé ne fait jamais sortir un trait de la toile.
    */
   const bouge = (v: number, axe: number): number => {
     if (v <= 0 || v >= TOILE_CROQUIS) return v;
     const deplace = v + (aleaGraine(graine, Math.round(v * 8) * 2 + axe) - 0.5) * AMPLITUDE_CROQUIS;
     return Math.min(TOILE_CROQUIS, Math.max(0, deplace));
   };
+  const jitter = (base: ReadonlyArray<readonly [number, number]>): string => pts(base.map(([x, y]) => [bouge(x, 0), bouge(y, 1)] as [number, number]));
+
+  /**
+   * FINITIONS-PLANCHES-V4 (défaut 1) : les deux flèches PARTENT du rectangle et ARRIVENT sur l'ellipse. Leurs
+   * extrémités sont donc sur le bord d'une forme, et non sur le bord de la toile : le coin bas gauche du rectangle
+   * pour la hampe, le coin bas droit pour la ligne, et deux points de l'ellipse (son bord bas et son bord bas
+   * gauche). Les points d'arrivée sont calculés avec la MÊME expression que les points de l'ellipse : le même
+   * déplacement de graine les laisse exactement confondus avec son contour.
+   */
+  const rectangle = QUADRANT_CROQUIS.rectangle;
+  const xGauche = (rectangle.x / 100) * TOILE_CROQUIS;
+  const xDroite = ((rectangle.x + rectangle.largeur) / 100) * TOILE_CROQUIS;
+  const yBas = ((rectangle.y + rectangle.hauteur) / 100) * TOILE_CROQUIS;
+  const ellipse = QUADRANT_CROQUIS.ellipse;
+  const cx = ((ellipse.x + ellipse.largeur / 2) / 100) * TOILE_CROQUIS;
+  const cy = ((ellipse.y + ellipse.hauteur / 2) / 100) * TOILE_CROQUIS;
+  const rx = ((ellipse.largeur / 2) / 100) * TOILE_CROQUIS;
+  const ry = ((ellipse.hauteur / 2) / 100) * TOILE_CROQUIS;
+  const surEllipse = (k: number): [number, number] => {
+    const angle = (k / 32) * 2 * Math.PI;
+    return [cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry];
+  };
+
+  if (forme === "ligne") return [jitter([[xDroite, yBas], surEllipse(8)])];
+  if (forme === "fleche") {
+    const debut: [number, number] = [xGauche, yBas];
+    const fin = surEllipse(12);
+    const angle = Math.atan2(fin[1] - debut[1], fin[0] - debut[0]);
+    const aile = (ouverture: number): [number, number] => [
+      fin[0] + POINTE_FLECHE_PLANCHE * Math.cos(angle + Math.PI + ouverture),
+      fin[1] + POINTE_FLECHE_PLANCHE * Math.sin(angle + Math.PI + ouverture),
+    ];
+    return [jitter([debut, fin]), jitter([fin, aile(0.5)]), jitter([fin, aile(-0.5)])];
+  }
+
+  const plan = planCroquis(forme, QUADRANT_CROQUIS[forme], "neutre", "ivoire", graine);
+  if (!plan) return [];
   return plan.traits.map((t) => {
     const [a, b, c, d] = t.nombres;
     let base: [number, number][];
     if (t.genre === "rectangle") base = [[a, b], [a + c, b], [a + c, b + d], [a, b + d], [a, b]];
-    else if (t.genre === "ellipse") base = Array.from({ length: 33 }, (_, k) => [a + (Math.cos((k / 32) * 2 * Math.PI) * c) / 2, b + (Math.sin((k / 32) * 2 * Math.PI) * d) / 2] as [number, number]);
-    else base = [[a, b], [c, d]];
-    return pts(base.map(([x, y]) => [bouge(x, 0), bouge(y, 1)] as [number, number]));
+    else base = Array.from({ length: 33 }, (_, k) => [a + (Math.cos((k / 32) * 2 * Math.PI) * c) / 2, b + (Math.sin((k / 32) * 2 * Math.PI) * d) / 2] as [number, number]);
+    return jitter(base);
   });
 }
 
@@ -413,8 +454,9 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
         <div style={{ position: "absolute", inset: 0 }}>
           <svg viewBox={`0 0 ${TOILE_CROQUIS} ${TOILE_CROQUIS}`} style={{ position: "absolute", inset: 0, width: "100%", height: "90%" }}>
             {/* Les quatre formes partagent le même repère (translation nulle) ET la même graine : les points communs —
-                les coins bas du rectangle, d'où partent la hampe de la flèche et la ligne — sont donc les mêmes
-                points, et le même déplacement les laisse confondus (voir `pointsCroquis`). */}
+                les coins bas du rectangle, d'où partent la hampe de la flèche et la ligne, et les points de l'ellipse
+                où elles arrivent — sont donc les mêmes points, et le même déplacement les laisse confondus (voir
+                `pointsCroquis`). */}
             {FORMES_CROQUIS.map((forme) => (
               <g key={forme} transform="translate(0 0)">
                 {pointsCroquis(forme, graine).map((p, k) => (
