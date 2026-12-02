@@ -66,6 +66,7 @@ import { textesAffichesDesCartes } from "@/briques/habillage-facecam/sous-titres
 import { avancerCartesMotion, cartesMotionEcartees, cartesMotionFinies, cartesPleinEcranDuRatio, etatInitialCartesMotion, type EtatCartesMotion } from "@/briques/motion/rendu-cartes";
 import { multicameraPourComposition, type PisteMulticamera } from "@/briques/multicamera";
 import { multicameraDemandeeAvocat, servicesAvocat, type PasseMulticameraAvocat } from "./branchements";
+import { stylesAvecPoidsVariable } from "@/services/poids-variable-reglage";
 import { appliquerZoomsAvocat, deciderMonteurAvocat, optionMonteurAvocat, type DecisionsMonteurAvocat } from "./monteur";
 import { optionMotionAvocat, poserMotionAvocat, resumeMotionAvocat } from "./motion";
 import { cartesPourFormat, ratiosMotion } from "@/briques/motion";
@@ -1265,6 +1266,8 @@ export function creerMoteurMontageAvocat(deps: DependancesMoteurAvocat = {}): Mo
 
     async avancer(travail: Travail, c: CommandeFabrication, maintenant = Date.now()) {
       if (travail.statut === "termine" || travail.statut === "annule") return { travail };
+      // X1-01 : réglage `sousTitres.poidsVariable.avocat`, éteint par défaut. Sans pose, `c` n'est pas cloné.
+      if ((await servicesAvocat().poidsVariable?.()) === true) c = { ...c, styles: stylesAvecPoidsVariable(c.styles, true) };
       // Format ajouté et recalque des sous-titres (lot M4) : composition seule, rien n'est repayé.
       if (travail.parametres?.composition) return avancerComposition(travail, c, maintenant);
       if (travail.type !== "fabrication") return moteurSimulation.avancer(travail, c, maintenant);

@@ -66,6 +66,7 @@ import { BANDE_SOUS_TITRES_CAS_CONCRET, FIN_APRES_DERNIER_MOT_SEC, TEMPO_VOIX, t
 import type { CasConcret } from "@/formats/cas-concret/cas";
 import { surTitreDuCas } from "@/formats/cas-concret/recette";
 import { centimes, formaterMontant } from "@/lib/montants";
+import { valeurAvecPoidsVariable } from "@/services/poids-variable-reglage";
 import { ecritureDetachee, type AppelSuivi } from "./appels";
 import { figerMemoireCommune } from "./memoire-commune";
 import { poserBruitages } from "./bruitages";
@@ -215,6 +216,8 @@ export interface OptionsFabricationCasConcret {
   styleSousTitres?: StyleResolu<ValeurStyleSousTitres> | null;
   /** GV-ST-02 : base des sous-titres de la commande (`commande.sousTitres?.base`), lue seulement si un style est choisi. */
   baseSousTitres?: BaseSousTitres;
+  /** X1-01 : mot qui grossit (`sousTitres.poidsVariable.cas-concret`, éteint par défaut). Absent : style d'avant. */
+  poidsVariable?: true;
   /** C2-U5bis : capacité `texte.style-varie` permise par la bibliothèque de la commande ; absente : comportement actuel. Seul `true` allume. */
   styleVarie?: boolean;
   /** BR-CC-BRANCHER · pièces d'objets permises par l'entrée bibliothèque (lues par index.ts) ; absent ou vide : aucun objet. */
@@ -1250,9 +1253,11 @@ export async function fabriquerCasConcret(o: OptionsFabricationCasConcret): Prom
     return v.position === "haut" ? zones.hautPct : zones.basPct;
   };
   const centre = choisi ? positionDuStyle(choisi.valeur) : centreSousTitresCasConcret(mise?.tirage.sousTitres, variante);
+  // X1-01 : mot qui grossit (`sousTitres.poidsVariable.cas-concret`, éteint par défaut) ; éteint, la valeur est celle d'avant.
+  const avecPoids = (valeur: ValeurStyleSousTitres): ValeurStyleSousTitres => valeurAvecPoidsVariable(valeur, o.poidsVariable === true) ?? valeur;
   const style = choisi
-    ? { id: choisi.id, nom: choisi.nom, valeur: { ...choisi.valeur, positionPct: centre, largeurMaxPct: choisi.valeur.largeurMaxPct ?? LARGEUR_SOUS_TITRES_PCT } }
-    : { id: "sous-titres-duo", nom: "Charte duo", valeur: { ...STYLE_SOUS_TITRES_DUO, positionPct: centre, largeurMaxPct: LARGEUR_SOUS_TITRES_PCT, ...surlignageCasConcret(mise?.tirage.sousTitres, variante, marqueurNeuf) } };
+    ? { id: choisi.id, nom: choisi.nom, valeur: avecPoids({ ...choisi.valeur, positionPct: centre, largeurMaxPct: choisi.valeur.largeurMaxPct ?? LARGEUR_SOUS_TITRES_PCT }) }
+    : { id: "sous-titres-duo", nom: "Charte duo", valeur: avecPoids({ ...STYLE_SOUS_TITRES_DUO, positionPct: centre, largeurMaxPct: LARGEUR_SOUS_TITRES_PCT, ...surlignageCasConcret(mise?.tirage.sousTitres, variante, marqueurNeuf) }) };
   const baseSousTitres = choisi ? baseRetenue(o.baseSousTitres, choisi.valeur) : "minimal";
   // Le style choisi (identifiant, valeur, base) entre dans l'empreinte du montage ; sans choix rien n'est ajouté (empreinte v4 inchangée).
   const variationDuMontage = choisi

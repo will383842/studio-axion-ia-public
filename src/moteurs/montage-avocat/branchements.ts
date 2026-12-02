@@ -39,6 +39,8 @@ export type PasseMulticameraAvocat = (d: DemandeMulticameraMoteur) => Promise<Pi
 
 export interface ServicesAvocat {
   multicamera?: PasseMulticameraAvocat;
+  /** X1-01 : mot qui grossit (`sousTitres.poidsVariable.avocat`, éteint par défaut). Absent : comme avant. */
+  poidsVariable?: () => Promise<boolean>;
 }
 
 const cle = Symbol.for("studio-axion-ia.avocat-services");
