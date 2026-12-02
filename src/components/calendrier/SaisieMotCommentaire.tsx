@@ -37,7 +37,7 @@ export function SaisieMotCommentaire({ cle, mot, guideId }: { cle: string; mot?:
         Guide (facultatif, vide : inchangé)
       </label>
       <input id={`guide-${cle}`} value={guide} onChange={(e) => setGuide(e.target.value)} maxLength={80} className="w-full rounded-champ border border-trait bg-surface-1 px-3 py-2" />
-      <p className="mt-1.5 text-xs text-texte-faible">Le mot doit figurer dans la légende. Enregistré dans le calendrier : rien n'est envoyé, la réponse automatique reste éteinte.</p>
+      <p className="mt-1.5 text-xs text-texte-faible">Le mot doit figurer dans la légende. Enregistré dans le calendrier : rien n&apos;est envoyé, la réponse automatique reste éteinte.</p>
       <button type="button" onClick={enregistrer} disabled={enCours} className="mt-2 min-h-[38px] rounded-[10px] border border-trait-fort bg-surface-2 px-3 py-1.5 font-bold text-texte hover:bg-surface-3">
         Enregistrer le mot
       </button>
