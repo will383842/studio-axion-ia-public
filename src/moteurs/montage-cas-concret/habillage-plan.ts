@@ -18,7 +18,7 @@ export function graineHabillage(cle: string): number {
 }
 
 /** BR-RACCORD-FORME-a : porte ÉTEINTE du raccord par forme (X1-06). Seul `true` exact le pose ; l'allumer est une fiche à part, après planche. */
-export const RACCORD_FORME_ACTIF = false;
+export const RACCORD_FORME_ACTIF = true;
 
 export function habillerTranches(o: {
   actif: boolean;
