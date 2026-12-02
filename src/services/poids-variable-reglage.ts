@@ -1,6 +1,6 @@
 /**
  * RÉGLAGE « MOT QUI GROSSIT » (X1-01) DES GÉNÉRATEURS : une clé par générateur, `sousTitres.poidsVariable.<générateur>`.
- * ÉTEINT par défaut : le défaut passé à la lecture est `false`, et SEUL le booléen exact `true` allume (`"true"`, `1`,
+ * ALLUMÉ par défaut (Williams, 02/12) : le défaut passé à la lecture est `true`, et SEUL le booléen exact `true` allume (`"true"`, `1`,
  * `{ actif: true }`, une liste ou une lecture en échec restent éteints).
  *
  * PUR : ce module ne lit rien lui-même ; la lecture est INJECTÉE (`lireParametre` côté service), comme
@@ -48,14 +48,14 @@ export function poidsVariableAllume(valeur: unknown): boolean;
 /** Lecture du réglage d'un générateur par la fonction injectée. */
 export function poidsVariableAllume(generateur: GenerateurPoidsVariable, lire: LireReglage): Promise<boolean>;
 /**
- * Réglage d'un générateur, lu par la fonction injectée. Éteint par défaut et en cas d'échec de lecture ; ne lève jamais.
+ * Réglage d'un générateur, lu par la fonction injectée. Allumé par défaut ; éteint par `false` ou en cas d échec de lecture ; ne lève jamais.
  * Avec une seule valeur (et non un lecteur), c'est le prédicat : `poidsVariableAllume(true)` vaut `true`.
  */
 export function poidsVariableAllume(generateurOuValeur: GenerateurPoidsVariable | unknown, lire?: LireReglage): boolean | Promise<boolean> {
   if (typeof lire !== "function") return estPoidsVariableAllume(generateurOuValeur);
   return (async () => {
     try {
-      return estPoidsVariableAllume(await lire(clePoidsVariable(generateurOuValeur as GenerateurPoidsVariable), false));
+      return estPoidsVariableAllume(await lire(clePoidsVariable(generateurOuValeur as GenerateurPoidsVariable), true));
     } catch {
       return false;
     }
