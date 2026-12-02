@@ -42,7 +42,14 @@ const INTERDITS: RegExp[] = [
   /(?<![\p{L}])O[Üü](?![\p{L}])/gu,
   /(?<![\p{L}])lui[-‐‑\s]m[êe]me(?![\p{L}])/giu,
   /(?<![\p{L}])son\s+[ée]quipe(?![\p{L}])/giu,
+  /(?<![\p{L}])williams[\s\-‐‑]+seul(?![\p{L}])/giu,
 ];
+
+/** Vrai si le texte contient un terme interdit (test direct, sans nettoyage). */
+export function contientInterdit(s: string): boolean {
+  const t = s.normalize("NFC");
+  return INTERDITS.some((re) => new RegExp(re.source, re.flags.replace("g", "")).test(t));
+}
 
 /** Retire tout terme interdit (jamais écrit dans une sortie). Garde les sauts de ligne. */
 export function nettoyerInterdits(s: string): string {
@@ -179,7 +186,10 @@ export function construireSeoGeo(e: EntreeSeoGeo): SortieSeoGeo {
   const racine = coupeSlug([...new Set(mots)].join("-"), 60 - (ext.length + 1)) || "publication";
   const nomFichier = `${racine}.${ext}`;
 
-  const campagne = coupeSlug(`${e.jour}-${slugifier(titre)}`, 80);
+  // Le titre nettoyé peut encore former un terme interdit une fois la ponctuation devenue tiret (« Williams, seul ») :
+  // on teste le slug brut, tirets lus comme espaces ; si interdit, la campagne se réduit à la date.
+  const slugTitre = slugifier(titre);
+  const campagne = contientInterdit(slugTitre.replace(/-/g, " ")) ? e.jour : coupeSlug(`${e.jour}-${slugTitre}`, 80);
   const utm = { utm_source: e.reseau, utm_medium: "social" as const, utm_campaign: campagne };
   const lienAvecUtm = ajouterUtm(e.lienCible, utm);
 
