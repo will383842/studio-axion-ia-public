@@ -13,7 +13,6 @@ export function ControleEpingleFiche({ creneauId }: { creneauId: string }): Reac
   const [r, setR] = useState<ResultatControleDepart | null>(null);
   useEffect(() => {
     let vivant = true;
-    setR(null);
     controlerEpingleFicheAction(creneauId).then((x) => { if (vivant && x.ok) setR(x.donnees); }).catch(() => undefined);
     return () => { vivant = false; };
   }, [creneauId]);

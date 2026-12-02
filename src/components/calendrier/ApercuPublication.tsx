@@ -126,7 +126,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
   const visuel = ep ? (
     <div className="my-2">
       <ApercuEpingle imageUrl={ep.imageUrl} titre={ep.titre} description={entree.texte ?? ""} texteAlternatif={ep.texteAlternatif} lien={ep.lien} tableau={tableau} contenuIA={ep.contenuIA} domaine={ep.domaine} />
-      {lireCleFiche(entree.cle)?.origine === "creneau" && <ControleEpingleFiche creneauId={lireCleFiche(entree.cle)!.id} />}
+      {lireCleFiche(entree.cle)?.origine === "creneau" && <ControleEpingleFiche key={lireCleFiche(entree.cle)!.id} creneauId={lireCleFiche(entree.cle)!.id} />}
     </div>
   ) : (
     <div className="relative my-2 grid min-h-[160px] place-items-center overflow-hidden rounded-[10px] border border-trait bg-surface-3 text-center text-sm font-bold text-texte-doux">
