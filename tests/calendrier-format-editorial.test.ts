@@ -13,6 +13,14 @@ describe("formatDe", () => {
     expect(formatDe(e({ type: "infographie" }))).toBe("infographie");
     expect(formatDe(e({ type: "infographie", animee: true }))).toBe("infographie-animee");
   });
+  it("animée : vidéo 9:16 de 30 s = infographie animée (avant le reel)", () => expect(formatDe(e({ animee: true, ratio: "9:16", dureeSec: 30 }))).toBe("infographie-animee"));
+  it("animée + infographie = infographie animée", () => expect(formatDe(e({ type: "infographie", animee: true }))).toBe("infographie-animee"));
+  it("champ animee absent ou faux : résultat inchangé", () => {
+    expect(formatDe(e({ ratio: "9:16", dureeSec: 30 }))).toBe("reel");
+    expect(formatDe(e({ ratio: "9:16", dureeSec: 30, animee: false }))).toBe("reel");
+    expect(formatDe(e({ type: "infographie" }))).toBe("infographie");
+  });
+  it("story + animée = story", () => expect(formatDe(e({ story: true, animee: true, type: "infographie" }))).toBe("story"));
   it("carrousel", () => expect(formatDe(e({ type: "carrousel", reseau: "linkedin" }))).toBe("carrousel"));
   it("reel : 9:16 avec durée", () => expect(formatDe(e({ ratio: "9:16", dureeSec: 30 }))).toBe("reel"));
   it("9:16 sans durée ou autre ratio : vidéo longue", () => {

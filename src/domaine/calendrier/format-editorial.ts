@@ -65,13 +65,14 @@ export interface EntreeFormat {
 const dureeConnue = (d?: number | null): d is number => typeof d === "number" && Number.isFinite(d) && d > 0;
 
 /**
- * Format éditorial d'une entrée. Ordre : story ; image sur Pinterest = épingle ; infographie ou carrousel ;
+ * Format éditorial d'une entrée. Ordre : story ; animée (infographie ou vidéo) = infographie animée, avant le reel ; image sur Pinterest = épingle ; infographie ou carrousel ;
  * vidéo 9:16 avec durée connue = reel ; autre vidéo = vidéo longue ; sinon « inconnu ».
  */
 export function formatDe(e: EntreeFormat): FormatEditorial {
   if (e.story === true) return "story";
+  if (e.animee === true && (e.type === "infographie" || e.type === "video")) return "infographie-animee";
   if (e.reseau === "pinterest" && e.type === "image") return "epingle";
-  if (e.type === "infographie") return e.animee === true ? "infographie-animee" : "infographie";
+  if (e.type === "infographie") return "infographie";
   if (e.type === "carrousel") return "carrousel";
   if (e.type === "video") return e.ratio === "9:16" && dureeConnue(e.dureeSec) ? "reel" : "video-longue";
   return "inconnu";
