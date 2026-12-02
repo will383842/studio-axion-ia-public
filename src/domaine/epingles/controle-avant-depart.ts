@@ -57,6 +57,7 @@ export interface EpingleAControler {
   dateEnvoi?: string;
 }
 
+/** Autre épingle à comparer : l'appelant ne passe que les créneaux validés ou programmés, et les envoyés de la même semaine ISO. */
 export interface AutreEpingle { id?: string; titre: string; lien: string; dateEnvoi?: string }
 
 export interface ReglagesControle {
@@ -74,6 +75,11 @@ export interface EntreeControleDepart {
   page: PageLue;
   sitemaps?: SitemapsLus;
   autres?: readonly AutreEpingle[];
+  /**
+   * Moment du contrôle. « envoi » (juste avant Zernio) : sans texte alternatif fourni la règle 7 est sautée (avertissement), et la formule
+   * générique n'est qu'un avertissement (les épingles déjà programmées ne sont pas refusées). Défaut : validation au calendrier.
+   */
+  moment?: "validation" | "envoi";
   /** Maintenant (ISO), passé par l'appelant. */
   maintenant: string;
   reglages?: Partial<ReglagesControle>;
@@ -180,7 +186,17 @@ export function genreDePage(lien: string): GenrePage {
 
 // ───────────────────────── Règles ─────────────────────────
 
-const MOTS_CLES_TITRE: readonly RegExp[] = [/(?<![\p{L}\p{N}])ia(?![\p{L}\p{N}])/u, /chatbot/, /automatis/];
+const MOTS_CLES_TITRE: readonly RegExp[] = [
+  /(?<![\p{L}\p{N}])ia(?![\p{L}\p{N}])/u,
+  /chatbot/,
+  /automatis/,
+  /intelligence artificielle/,
+  /(?<![\p{L}\p{N}])agents?(?![\p{L}\p{N}])/u,
+  /(?<![\p{L}\p{N}])(?:chat)?gpt/u,
+  /(?<![\p{L}\p{N}])llms?(?![\p{L}\p{N}])/u,
+  /(?<![\p{L}\p{N}])copilot/u,
+  /(?<![\p{L}\p{N}])rag(?![\p{L}\p{N}])/u,
+];
 const MODELE_ALT_GENERIQUE = /^image verticale avec le titre .{0,300}? et l['’]adresse axion-ia\.com\.?$/i;
 const PETITS = new Set(["de", "des", "du", "la", "le", "les", "un", "une", "et", "ou", "en", "au", "aux", "pour", "par", "sur", "avec", "dans", "que", "qui", "quoi", "est", "sont", "ce", "cette", "ces", "son", "sa", "ses", "vos", "votre", "notre", "nos", "comment", "pourquoi", "guide", "complet", "tout", "tous", "plus", "sans", "chez", "vers", "entre", "mais", "donc", "axion"]);
 
@@ -193,10 +209,17 @@ export function motsDistinctifs(texte: string): string[] {
 
 const anneesDe = (t: string): number[] => [...t.matchAll(/(?<!\d)(20\d{2})(?!\d)/g)].map((m) => Number(m[1]));
 
-/** Mot collé : minuscule suivie de majuscule dans un mot, ou mot de plus de 25 lettres. */
+/** Marques écrites avec des majuscules internes : jamais prises pour un mot collé. */
+export const MARQUES_AUTORISEES: ReadonlySet<string> = new Set(["chatgpt", "openai", "linkedin", "whatsapp", "deepseek", "youtube", "tiktok", "github", "instagram", "facebook", "pinterest", "midjourney", "perplexity", "notebooklm", "hubspot", "wordpress", "zapier", "airtable", "gemini", "mistral", "copilot", "claude", "n8n"]);
+
+/**
+ * Mot collé : une minuscule, un sigle de 2 majuscules ou plus, puis une minuscule (ou la fin du mot) — « FormationIA » collé
+ * à un mot —, ou un mot de plus de 25 lettres. Une marque connue (ChatGPT, OpenAI, LinkedIn, WhatsApp, DeepSeek…) ne l'est jamais.
+ */
 export function motColle(titre: string): string | undefined {
   for (const mot of titre.split(/[\s\-–—/:;,.!?()«»"“”]+/u)) {
-    if (/\p{Ll}\p{Lu}/u.test(mot)) return mot;
+    if (MARQUES_AUTORISEES.has(sansAccents(mot).toLowerCase())) continue;
+    if (/\p{Ll}\p{Lu}{2,}(?:\p{Ll}|$)/u.test(mot)) return mot;
     if ([...mot.matchAll(/\p{L}/gu)].length > 25) return mot;
   }
   return undefined;
@@ -231,7 +254,8 @@ function reglesPage(e: EntreeControleDepart, hote: string, page: Extract<PageLue
   const html = page.html;
   const lienNorm = adresseNormalisee(e.epingle.lien) ?? e.epingle.lien;
   // Règle 1 : réponse 200 sans redirection.
-  if (page.statut !== 200) b(1, `La page répond ${page.statut} au lieu de 200.`);
+  if (page.statut === 404 || page.statut === 410) b(1, `La page répond ${page.statut} au lieu de 200.`);
+  else if (page.statut !== 200 && !page.redirigee) sortie.push({ regle: 1, gravite: "avertissement", message: `La page répond ${page.statut} : lecture incertaine, l'épingle n'est pas bloquée.` });
   else if (page.redirigee) b(1, "La page redirige vers une autre adresse : le lien doit mener directement à la page.");
   // Règle 2 : indexable, canonical unique égale à l'adresse.
   const robots = [...metaContenu(html, "name", "robots"), ...metaContenu(html, "name", "googlebot")].join(",");
@@ -268,14 +292,15 @@ function reglesPage(e: EntreeControleDepart, hote: string, page: Extract<PageLue
   const mots = motsDistinctifs([e.epingle.titre, e.epingle.titreVisuel ?? ""].join(" "));
   const motsPage = normaliser(texte).split(" ");
   const presents = mots.filter((m) => motsPage.some((p) => p === m || (m.length >= 5 && p.startsWith(m.slice(0, 5)))));
-  if (presents.length < 2) b(8, `Le sujet de l'épingle ne se retrouve pas dans la page : ${presents.length} mot(s)-clé(s) distinctif(s) présent(s) sur 2 attendus.`);
+  const requis = Math.min(2, mots.length);
+  if (requis > 0 && presents.length < requis) b(8, `Le sujet de l'épingle ne se retrouve pas dans la page : ${presents.length} mot(s)-clé(s) distinctif(s) présent(s) sur ${requis} attendus.`);
 }
 
 function reglesTitre(e: EntreeControleDepart, titre: string, h1: string | undefined, sortie: Constat[]): void {
   const b = (message: string) => sortie.push({ regle: 6, gravite: "bloquant", message });
   if (titre.length < TITRE_EPINGLE_MIN_CONTROLE || titre.length > TITRE_EPINGLE_MAX_CONTROLE) b(`Le titre de l'épingle fait ${titre.length} caractères : de ${TITRE_EPINGLE_MIN_CONTROLE} à ${TITRE_EPINGLE_MAX_CONTROLE} attendus.`);
   const debut = sansAccents(titre.slice(0, ZONE_MOT_CLE)).toLowerCase();
-  if (!MOTS_CLES_TITRE.some((r) => r.test(debut))) b(`Aucun mot-clé (IA, formation IA, audit IA, chatbot, automatisation, agent IA) dans les ${ZONE_MOT_CLE} premiers caractères du titre.`);
+  if (!MOTS_CLES_TITRE.some((r) => r.test(debut))) b(`Aucun mot-clé (IA, intelligence artificielle, agent, GPT, LLM, Copilot, RAG, chatbot, automatisation) dans les ${ZONE_MOT_CLE} premiers caractères du titre.`);
   const anneesH1 = h1 ? anneesDe(h1) : [];
   const anneesTitre = anneesDe(titre);
   if (anneesH1.length > 0 && anneesTitre.length > 0 && Math.max(...anneesTitre) < Math.max(...anneesH1)) b(`L'année du titre (${Math.max(...anneesTitre)}) est plus ancienne que celle du H1 de la page (${Math.max(...anneesH1)}).`);
@@ -284,12 +309,21 @@ function reglesTitre(e: EntreeControleDepart, titre: string, h1: string | undefi
 function reglesAlt(e: EntreeControleDepart, sortie: Constat[]): void {
   const b = (message: string) => sortie.push({ regle: 7, gravite: "bloquant", message });
   const alt = e.epingle.texteAlternatif.replace(/\s+/g, " ").trim();
+  const envoi = e.moment === "envoi";
+  if (envoi && alt === "") {
+    sortie.push({ regle: 7, gravite: "avertissement", message: "Aucun texte alternatif fourni pour l'envoi : la règle du texte alternatif n'a pas été contrôlée." });
+    return;
+  }
   if (alt.length < ALT_MIN || alt.length > ALT_MAX) b(`Le texte alternatif fait ${alt.length} caractères : de ${ALT_MIN} à ${ALT_MAX} attendus.`);
   const inscrit = normaliser(e.epingle.titreVisuel ?? e.epingle.titre);
   const altNorm = normaliser(alt);
   if (inscrit && !altNorm.includes(inscrit)) b("Le texte alternatif ne cite pas le titre inscrit sur le visuel.");
   const reste = altNorm.replace(inscrit, " ").replace(/\b(image|verticale|avec|le|titre|et|l|adresse|axion|ia|com)\b/g, " ").replace(/\s+/g, " ").trim();
-  if (MODELE_ALT_GENERIQUE.test(alt) || reste.length < 25) b("Le texte alternatif ne décrit pas le visuel : il se limite à la formule « image verticale avec le titre… et l'adresse axion-ia.com ».");
+  if (MODELE_ALT_GENERIQUE.test(alt) || reste.length < 25) {
+    const message = "Le texte alternatif ne décrit pas le visuel : il se limite à la formule « image verticale avec le titre… et l'adresse axion-ia.com ».";
+    if (envoi) sortie.push({ regle: 7, gravite: "avertissement", message });
+    else b(message);
+  }
 }
 
 function reglesAutres(e: EntreeControleDepart, sortie: Constat[]): void {
@@ -299,10 +333,9 @@ function reglesAutres(e: EntreeControleDepart, sortie: Constat[]): void {
   if (titre && autres.some((a) => normaliser(a.titre) === titre)) b("Une autre épingle porte déjà exactement ce titre.");
   const cible = adresseNormalisee(e.epingle.lien);
   const semaine = e.epingle.dateEnvoi ? lundiDeLaSemaine(e.epingle.dateEnvoi) : undefined;
-  const maintenant = Date.parse(e.maintenant);
   if (cible && semaine) {
-    const memeSemaine = autres.filter((a) => a.dateEnvoi && adresseNormalisee(a.lien) === cible && lundiDeLaSemaine(a.dateEnvoi) === semaine && (!Number.isFinite(maintenant) || Date.parse(a.dateEnvoi) >= maintenant));
-    if (memeSemaine.length + 1 > MAX_PAR_PAGE_PAR_SEMAINE) b(`Cette page cible aurait déjà ${memeSemaine.length + 1} épingles à venir la même semaine : ${MAX_PAR_PAGE_PAR_SEMAINE} au plus.`);
+    const memeSemaine = autres.filter((a) => a.dateEnvoi && adresseNormalisee(a.lien) === cible && lundiDeLaSemaine(a.dateEnvoi) === semaine && true);
+    if (memeSemaine.length + 1 > MAX_PAR_PAGE_PAR_SEMAINE) b(`Cette page cible aurait déjà ${memeSemaine.length + 1} épingles programmées ou envoyées la même semaine : ${MAX_PAR_PAGE_PAR_SEMAINE} au plus.`);
   }
 }
 
@@ -354,12 +387,24 @@ function avertissementsSitemaps(e: EntreeControleDepart, sortie: Constat[]): voi
   else if (!dans(e.sitemaps.pagesAvecImage)) a("La page est dans le sitemap mais pas dans le sitemap des images.");
 }
 
+/** Lien de page du site à contrôler hors Pinterest : https://<hôte>/fr/… avec un chemin. La racine, « /fr » seul ou avec paramètre ne sont pas contrôlés. */
+export function lienDePageFr(lien: string, hote: string = HOTE_SITE): boolean {
+  try {
+    const u = new URL(lien.trim());
+    return u.protocol === "https:" && u.hostname.toLowerCase() === hote && /^\/fr\/./.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 /** Contrôle complet. Ne lève jamais : toute erreur interne devient un avertissement « contrôle non fait ». */
 export function controlerEpingleAvantDepart(e: EntreeControleDepart): ResultatControleDepart {
   const reglages = { ...REGLAGES_PAR_DEFAUT, ...e.reglages };
   const hote = e.hote ?? HOTE_SITE;
   const constats: Constat[] = [];
   let incertain = false;
+  // Hors Pinterest : seuls les liens https://axion-ia.com/fr/… sont contrôlés ; tout autre lien est accepté comme avant.
+  if (e.reseau !== undefined && e.reseau !== "pinterest" && !lienDePageFr(e.epingle.lien, hote)) return { ok: true, bloquants: [], avertissements: [], incertain: false };
   try {
     reglesPageSeule(e, hote, constats);
     const toutReseau = e.reseau === undefined || e.reseau === "pinterest";
@@ -368,7 +413,7 @@ export function controlerEpingleAvantDepart(e: EntreeControleDepart): ResultatCo
       if (toutReseau) {
         reglesAutres(e, constats);
         avertissementsPage(e, e.page, constats);
-        avertissementsSitemaps(e, constats);
+        if (e.moment !== "envoi") avertissementsSitemaps(e, constats);
       }
     } else {
       incertain = true;

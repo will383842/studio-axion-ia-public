@@ -32,6 +32,9 @@ async function seedCreneau(id: string, p: Record<string, unknown> = {}): Promise
   } as never);
 }
 
+/** Ce fichier juge la validation automatique, pas le contrôle SEO (tests/controle-epingle-appelants.test.ts) : aucune lecture de page. */
+const SANS_CONTROLE = async () => undefined;
+
 const lire = (id: string): Promise<CreneauEditorial | null> => depots().creneauxEditoriaux.obtenir(id);
 
 beforeEach(() => reinitialiserDepots());
@@ -62,7 +65,7 @@ describe("validerAutomatiquementCreneaux", () => {
     await seedCreneau("deja-valide", { statut: "valide", valideeLe: "2026-11-01T10:00:00.000Z", valideePar: "fondateur" });
     await seedCreneau("sans-texte", { textes: {} });
 
-    const r = await validerAutomatiquementCreneaux({ maintenant: () => MAINTENANT });
+    const r = await validerAutomatiquementCreneaux({ maintenant: () => MAINTENANT, controlerEpingle: SANS_CONTROLE });
 
     expect(r.actif).toBe(true);
     expect(r.valides).toEqual(["conforme"]);
@@ -82,7 +85,7 @@ describe("validerAutomatiquementCreneaux", () => {
       heuresParReseau: { pinterest: "2026-11-20T08:00:00.000Z" },
     });
 
-    const r = await validerAutomatiquementCreneaux({ maintenant: () => MAINTENANT });
+    const r = await validerAutomatiquementCreneaux({ maintenant: () => MAINTENANT, controlerEpingle: SANS_CONTROLE });
 
     expect(r.valides).toEqual([]);
     expect(r.refuses).toEqual([{ creneauId: "passee", raisons: ["Heure passée : elle ne se valide pas seule."] }]);
@@ -94,8 +97,8 @@ describe("validerAutomatiquementCreneaux", () => {
     await seedVisuel();
     await seedCreneau("c1");
 
-    expect((await validerAutomatiquementCreneaux({ maintenant: () => MAINTENANT })).valides).toEqual(["c1"]);
-    const second = await validerAutomatiquementCreneaux({ maintenant: () => MAINTENANT });
+    expect((await validerAutomatiquementCreneaux({ maintenant: () => MAINTENANT, controlerEpingle: SANS_CONTROLE })).valides).toEqual(["c1"]);
+    const second = await validerAutomatiquementCreneaux({ maintenant: () => MAINTENANT, controlerEpingle: SANS_CONTROLE });
 
     expect(second.valides).toEqual([]);
     expect(second.examines).toBe(0);

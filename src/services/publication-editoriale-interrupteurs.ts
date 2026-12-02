@@ -24,10 +24,19 @@ async function lireBrut(cle: string): Promise<unknown> {
   }
 }
 
+/** Interrupteur allumé par défaut : absent = allumé (seule la valeur `false` l'éteint). */
+async function lireBrutAllumeParDefaut(cle: string): Promise<unknown> {
+  try {
+    return await lireParametre<unknown>(cle, true);
+  } catch {
+    return true;
+  }
+}
+
 export async function lireInterrupteursPublication(): Promise<EtatInterrupteurPublication[]> {
   const etats: EtatInterrupteurPublication[] = [];
   for (const def of INTERRUPTEURS_PUBLICATION) {
-    const allume = interrupteurAllume(def, await lireBrut(def.cle));
+    const allume = interrupteurAllume(def, def.sens === "defaut-allume" ? await lireBrutAllumeParDefaut(def.cle) : await lireBrut(def.cle));
     let modifieLe: string | undefined;
     try {
       modifieLe = (await depots().parametres.obtenir(def.cle))?.modifieLe;

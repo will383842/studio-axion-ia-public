@@ -132,6 +132,7 @@ export async function validerEntreeServeur(id: string, par: string): Promise<{ o
         enregistrer: (c) => dp.creneaux.enregistrer(c),
         versAValider: async (x) => { await changerStatut(dp, x, "a_valider", "studio", maintenant()); },
         reglagesOuverts: () => publicationEditorialeAutorisee(),
+        controlerEpingle: async (x) => (await import("@/services/epingles/controle-epingle-depart")).controlerCreneauEpingle(x),
       },
       id,
       par,

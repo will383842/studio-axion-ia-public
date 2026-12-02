@@ -7,10 +7,11 @@
  *  - `publication.controle_epingle_jsonld_bloquant` : ÉTEINT par défaut (règle 5 en avertissement). Seule la valeur `true` l'allume.
  * Appelé à deux moments : à la validation de l'épingle au calendrier, et juste avant l'envoi Zernio.
  */
-import { controlerEpingleAvantDepart, HOTE_SITE, type AutreEpingle, type EpingleAControler, type PageLue, type ResultatControleDepart, type SitemapsLus } from "@/domaine/epingles/controle-avant-depart";
+import { controlerEpingleAvantDepart, HOTE_SITE, lienDePageFr, type AutreEpingle, type EpingleAControler, type PageLue, type ResultatControleDepart, type SitemapsLus } from "@/domaine/epingles/controle-avant-depart";
+import { CLE_CONTROLE_EPINGLE_ACTIF } from "@/domaine/interrupteurs/registre";
 import { lirePageCible, lireSitemaps } from "./lecture-page-cible";
 
-export const CLE_CONTROLE_EPINGLE_ACTIF = "publication.controle_epingle_actif";
+export { CLE_CONTROLE_EPINGLE_ACTIF };
 export const CLE_CONTROLE_JSONLD_BLOQUANT = "publication.controle_epingle_jsonld_bloquant";
 
 export interface DepsControleEpingle {
@@ -24,6 +25,8 @@ export interface DemandeControleEpingle {
   reseau?: string;
   epingle: EpingleAControler;
   autres?: readonly AutreEpingle[];
+  /** « envoi » : juste avant Zernio (sitemaps non lus, règle 7 assouplie). Défaut : validation au calendrier. */
+  moment?: "validation" | "envoi";
 }
 
 const lireReglageEnBase = async (cle: string): Promise<unknown> => (await import("@/services/_commun")).lireParametre<unknown>(cle, undefined);
@@ -50,7 +53,7 @@ export async function controlerEpingleEdge(demande: DemandeControleEpingle, deps
       ? await (deps.lirePage ?? ((u: string) => lirePageCible(u)))(demande.epingle.lien.trim())
       : { etat: "incertaine", raison: "lien illisible" };
     const complet = demande.reseau === undefined || demande.reseau === "pinterest";
-    const sitemaps = complet && lienLisible ? await (deps.lireSitemaps ?? ((h: string) => lireSitemaps(h)))(hote) : undefined;
+    const sitemaps = complet && lienLisible && demande.moment !== "envoi" ? await (deps.lireSitemaps ?? ((h: string) => lireSitemaps(h)))(hote) : undefined;
     return controlerEpingleAvantDepart({ ...demande, page, sitemaps, maintenant, reglages, hote });
   } catch {
     return { ok: true, bloquants: [], avertissements: [{ regle: 0, gravite: "avertissement", message: "Le contrôle avant départ n'a pas pu être mené : l'épingle n'est pas bloquée." }], incertain: true };
@@ -69,14 +72,16 @@ export async function controlerCreneauEpingle(creneauId: string, deps: DepsContr
     const visuel = creneau?.visuelId ? await d.visuels.obtenir(creneau.visuelId) : null;
     if (!creneau || !visuel || visuel.famille !== "epingle" || !visuel.epingle) return undefined;
     const vus = await d.visuels.lister((v) => v.famille === "epingle" && !v.corbeilleLe && v.id !== visuel.id);
-    const creneaux = await d.creneauxEditoriaux.lister((c) => !!c.visuelId && c.id !== creneau.id && c.statut !== "archive" && !c.refuseLe && !c.retireLe);
+    // Règle 9 : seuls les créneaux validés ou programmés comptent (pas les propositions), plus les envoyés (la même semaine ISO se juge dans le domaine).
+    const creneaux = await d.creneauxEditoriaux.lister((c) => !!c.visuelId && c.id !== creneau.id && (c.statut === "valide" || c.statut === "programme" || c.statut === "publie") && !c.refuseLe && !c.retireLe);
     const dateDe = new Map<string, string>();
     for (const c of creneaux) if (c.visuelId && c.heuresParReseau.pinterest) dateDe.set(c.visuelId, c.heuresParReseau.pinterest);
-    const autres: AutreEpingle[] = vus.flatMap((v) => (v.epingle ? [{ id: v.id, titre: v.epingle.titre, lien: v.epingle.lien, dateEnvoi: dateDe.get(v.id) }] : []));
+    const autres: AutreEpingle[] = vus.flatMap((v) => (v.epingle && dateDe.has(v.id) ? [{ id: v.id, titre: v.epingle.titre, lien: v.epingle.lien, dateEnvoi: dateDe.get(v.id) }] : []));
+    const titreVisuel = (visuel.epingle as { titreVisuel?: unknown }).titreVisuel;
     return await controlerEpingleEdge(
       {
         reseau: "pinterest",
-        epingle: { id: visuel.id, titre: visuel.epingle.titre, texteAlternatif: visuel.epingle.texteAlternatif, lien: visuel.epingle.lien, dateEnvoi: creneau.heuresParReseau.pinterest },
+        epingle: { id: visuel.id, titre: visuel.epingle.titre, texteAlternatif: visuel.epingle.texteAlternatif, lien: visuel.epingle.lien, dateEnvoi: creneau.heuresParReseau.pinterest, ...(typeof titreVisuel === "string" && titreVisuel.trim() ? { titreVisuel } : {}) },
         autres,
       },
       deps,
@@ -86,11 +91,11 @@ export async function controlerCreneauEpingle(creneauId: string, deps: DepsContr
   }
 }
 
-/** Premier lien du site (domaine exact) trouvé dans un texte, sans ponctuation finale. */
+/** Premier lien de page du site (https://hôte/fr/…) trouvé dans un texte, sans ponctuation finale. */
 function premierLienDuSite(texte: string, hote: string): string | undefined {
   for (const brut of texte.match(/https?:\/\/[^\s<>"»’”…]+/g) ?? []) {
     const url = brut.replace(/[.,;:!?)\]»’”…]+$/, "");
-    try { if (new URL(url).hostname.toLowerCase() === hote) return url; } catch { /* illisible */ }
+    if (lienDePageFr(url, hote)) return url;
   }
   return undefined;
 }
@@ -114,9 +119,9 @@ export async function controlerDemandeAvantEnvoi(d: DemandeAControler, deps: Dep
   if (d.story === true) return undefined;
   if (d.reseau === "pinterest") {
     if (!d.epingle) return undefined;
-    return controlerEpingleEdge({ reseau: "pinterest", epingle: { titre: d.epingle.titre, texteAlternatif: d.images?.[0]?.texteAlternatif ?? "", lien: d.epingle.lien, dateEnvoi: d.date } }, deps);
+    return controlerEpingleEdge({ reseau: "pinterest", epingle: { titre: d.epingle.titre, texteAlternatif: d.images?.[0]?.texteAlternatif ?? "", lien: d.epingle.lien, dateEnvoi: d.date }, moment: "envoi" }, deps);
   }
   const lien = premierLienDuSite(`${d.premierCommentaire ?? ""}\n${d.texte}`, HOTE_SITE);
   if (!lien) return undefined;
-  return controlerEpingleEdge({ reseau: d.reseau, epingle: { titre: "", texteAlternatif: "", lien } }, deps);
+  return controlerEpingleEdge({ reseau: d.reseau, epingle: { titre: "", texteAlternatif: "", lien }, moment: "envoi" }, deps);
 }

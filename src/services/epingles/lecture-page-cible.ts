@@ -18,6 +18,7 @@ export interface OptionsLecture {
 export const DELAI_LECTURE_PAGE_MS = 5000;
 const CACHE_MS = 60_000;
 const TAILLE_MAX = 3_000_000;
+const DOUTEUX = new Set([401, 403, 408, 425]);
 
 const cache = new Map<string, { jusque: number; valeur: unknown }>();
 export const viderCacheLecturePage = (): void => cache.clear();
@@ -54,6 +55,10 @@ export function lirePageCible(url: string, o: OptionsLecture = {}): Promise<Page
       if (html.length > TAILLE_MAX) return { etat: "incertaine", raison: "page trop volumineuse pour être lue" };
       // Une panne du serveur (5xx) est un doute réseau, pas un verdict sur la page.
       if (r.status >= 500 || r.status === 429) return { etat: "incertaine", raison: `le site a répondu ${r.status}` };
+      // Accès refusé, délai, pare-feu (cf-mitigated) : un doute sur la lecture, jamais un verdict sur la page.
+      if (DOUTEUX.has(r.status) || r.headers.get("cf-mitigated")) return { etat: "incertaine", raison: `le site a refusé ou différé la lecture (${r.status})` };
+      // Seuls 404, 410 et une redirection condamnent la page ; tout autre statut inattendu est un doute.
+      if (!redirigee && r.status !== 200 && r.status !== 404 && r.status !== 410) return { etat: "incertaine", raison: `le site a répondu ${r.status}` };
       return { etat: "lue", statut: r.status, redirigee, html, xRobotsTag: r.headers.get("x-robots-tag") ?? undefined };
     },
     { etat: "incertaine", raison: "lecture impossible ou trop lente" },

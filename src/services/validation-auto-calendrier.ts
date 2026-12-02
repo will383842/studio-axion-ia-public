@@ -57,6 +57,8 @@ export interface InjectionsValidationAuto {
   enregistrer?: DepsValidationAuto["enregistrer"];
   visuel?: DepsValidationAuto["visuel"];
   maintenant?: DepsValidationAuto["maintenant"];
+  /** Contrôle avant départ d'une épingle (défaut : `controlerCreneauEpingle`, lecture de la page cible à la périphérie). */
+  controlerEpingle?: DepsValiderEntree["controlerEpingle"];
 }
 
 /** Le réglage de validation automatique est-il allumé ? Absent, illisible ou en erreur = éteint. */
@@ -108,6 +110,7 @@ export async function validerAutomatiquementCreneaux(injections: InjectionsValid
     enregistrer: (creneau) => deps.enregistrer(creneau),
     // Aucun envoi demandé par la validation automatique : le tour du calendrier s'en charge (autre fiche).
     reglagesOuverts: async () => false,
+    controlerEpingle: injections.controlerEpingle ?? (async (x) => (await import("@/services/epingles/controle-epingle-depart")).controlerCreneauEpingle(x)),
   };
 
   for (const candidat of candidats) {
