@@ -282,7 +282,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
           </Pastille>
         )}
         {pasChezZernio && (
-          <span data-pas-chez-zernio title={pasChezZernio} className="rounded-full bg-[#ea580c] px-1.5 text-[11px] font-bold text-white">
+          <span data-pas-chez-zernio title={pasChezZernio} className="rounded-full border border-[#c2410c] bg-[#fff1e6] px-1.5 text-[11px] font-bold text-[#7c2d12]">
             Pas chez Zernio
           </span>
         )}
