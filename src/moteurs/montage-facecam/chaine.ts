@@ -33,6 +33,7 @@ import { horodaterMotsPrononces } from "@/briques/calage/report";
 import type { SourceMotsImportants } from "@/briques/sous-titres/mots-importants";
 import { avancerDeclinaisons, avancerHabillagesFormats, bandeAvecDeclinaisons, declinaisonsFinies, habillagesFormatsRegles, preparerDeclinaisons, preparerHabillagesFormats, type EtatDeclinaisons } from "./declinaisons";
 import { avancerCompositions, type BaseComposition, type EtatMontage, type OutilsMontage } from "@/briques/composition/montage";
+import { stylesAvecPoidsVariable } from "@/services/poids-variable-reglage";
 import { ErreurRendu } from "@/fournisseurs/rendu/client";
 import type { VeilleRendu } from "@/fournisseurs/rendu/garde";
 import type { DemandeRendu } from "@/fournisseurs/types";
@@ -256,6 +257,11 @@ export interface ResultatDecorChaine {
 
 export interface DependancesChaine {
   facecam: FournisseurFacecam;
+  /**
+   * X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, ÉTEINT par défaut). Absent, faux ou en échec : la
+   * commande de la composition est exactement celle d'avant.
+   */
+  poidsVariable?: () => Promise<boolean>;
   /** GV-MD-05b : historique des cartes des dernières vidéos, lu une fois au premier habillage puis figé dans l'état ; absent : choix d'avant. */
   memoireCartes?: () => Promise<MemoireCartesAuto>;
   /** Adresse signée de lecture d'une clé R2 (réel) ; ignorée en simulation. */
@@ -477,7 +483,9 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   // Lot G : entrées EFFECTIVES — celles de la commande, puis ce que le monteur a posé à la fabrication, puis la
   // correction de la relecture (coupes demandées, image, son, passages).
   const entreesEffectives = () => ({ ...(commande.entrees ?? {}), ...(etat.monteur?.entrees ?? {}), ...(etat.relecture?.entrees ?? {}) });
-  const c: CommandeFabrication = { ...commande, entrees: entreesEffectives() };
+  // X1-01 : réglage `sousTitres.poidsVariable.facecam`, éteint par défaut ; sans pose, la commande n'est pas clonée.
+  const poidsVariable = (await deps.poidsVariable?.()) === true;
+  const c: CommandeFabrication = { ...commande, entrees: entreesEffectives(), ...(poidsVariable ? { styles: stylesAvecPoidsVariable(commande.styles, true) } : {}) };
   const prise = priseDe(c);
   if (!prise) {
     etat.echec = { brique: "transcrire", message: "Aucune vidéo reçue pour ce montage.", reessayable: false };

@@ -124,6 +124,8 @@ export interface ServicesCasConcret {
   outils?: FabriqueOutilsCasConcret;
   /** Dernière valeur connue du réglage `casConcret.retouches` (les services la relisent avant chaque chemin de retouche). */
   retouchesAllumees?: () => boolean;
+  /** X1-01 : mot qui grossit (`sousTitres.poidsVariable.cas-concret`, éteint par défaut). Absent : comme avant. */
+  poidsVariable?: () => Promise<boolean>;
 }
 
 const cleServices = Symbol.for("studio-axion-ia.cas-concret-services");
@@ -633,6 +635,8 @@ function voixDeRetouche(commande: CommandeFabrication, outils: OutilsCasConcret,
 
 async function tourDeChaine(commande: CommandeFabrication, outils: OutilsCasConcret, depart: EtatCasConcret, versionId: string, maintenant: number): Promise<{ etat: EtatCasConcret; issue: Issue }> {
   const retouche = depart.retouche;
+  // X1-01 : réglage `sousTitres.poidsVariable.cas-concret`, éteint par défaut (lecture injectée par les services).
+  const poidsVariable = (await servicesCasConcret().poidsVariable?.()) === true;
   // Retouche : la fiche retouchée est « fournie » (l'écriture est sautée).
   const entrees: EntreesCasConcret = retouche ? { ...entreesDe(commande, depart), ficheCle: `retouche:${versionId}` } : lireEntreesCasConcret(commande.entrees);
   let journal = depart.journal ? structuredClone(depart.journal) : null;
@@ -712,6 +716,7 @@ async function tourDeChaine(commande: CommandeFabrication, outils: OutilsCasConc
       env,
       cas,
       entrees,
+      ...(poidsVariable ? { poidsVariable: true as const } : {}),
       outils: o,
       ...(retouche ? { lireFiche: async () => structuredClone(retouche.fiche) } : entrees.ficheCle && lireFiche ? { lireFiche: () => lireFiche(entrees.ficheCle!) } : {}),
       ...(scriptValide ? { scriptValide } : {}),

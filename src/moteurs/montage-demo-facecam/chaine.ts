@@ -44,6 +44,11 @@ export interface DependancesDemo {
   appelerPlan?: AppelClaude;
   /** G3-10-v20e : vrai = l'IA compose le plan ; faux = plan simple. Absent : comme avant. */
   planClaudeActif?: () => Promise<boolean>;
+  /**
+   * X1-01 : mot qui grossit (`sousTitres.poidsVariable.demo-facecam`, ÉTEINT par défaut). Absent, faux ou en échec :
+   * le style des sous-titres est exactement celui d'avant.
+   */
+  poidsVariable?: () => Promise<boolean>;
   urlLecture: (cle: string) => Promise<string>;
   urlDepot: (cle: string, mime: string) => Promise<string>;
   maintenant?: () => number;
@@ -146,10 +151,11 @@ export type StyleSousTitresDemo = Pick<CommandeFabrication, "prononciations"> & 
 };
 
 /** Style de la commande (Bibliothèque) ; sans style ni réglage : `null`, l'ancienne pastille reste. */
-export function styleSousTitresDemo(commande: CommandeFabrication): StyleSousTitresDemo | null {
+export function styleSousTitresDemo(commande: CommandeFabrication, poidsVariable = false): StyleSousTitresDemo | null {
   const style = commande.styles?.sousTitres?.valeur;
   if (!style && !commande.sousTitres) return null;
-  return { prononciations: commande.prononciations ?? [], ...(style ? { style } : {}), ...(commande.sousTitres?.base ? { base: commande.sousTitres.base } : {}), ...(commande.sousTitres?.intensite ? { intensite: commande.sousTitres.intensite } : {}) };
+  const valeur = style && poidsVariable ? { ...style, poidsVariable: true as const } : style;
+  return { prononciations: commande.prononciations ?? [], ...(valeur ? { style: valeur } : {}), ...(commande.sousTitres?.base ? { base: commande.sousTitres.base } : {}), ...(commande.sousTitres?.intensite ? { intensite: commande.sousTitres.intensite } : {}) };
 }
 
 /**
@@ -230,6 +236,8 @@ export interface ContexteChaineDemo {
 export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeFabrication, ctx: ContexteChaineDemo, deps: DependancesDemo): Promise<EtatDemo> {
   const etat: EtatDemo = structuredClone(precedent);
   if (etat.fini || etat.echec) return etat;
+  // X1-01 : réglage `sousTitres.poidsVariable.demo-facecam`, éteint par défaut ; la lecture est injectée par les services.
+  const poidsVariable = (await deps.poidsVariable?.()) === true;
   const entrees = lireEntreesDemo(commande);
   for (const r of entrees.remarques) ajouterRemarque(etat, "ENTREES", r);
   if (!entrees.facecam) {
@@ -394,7 +402,7 @@ export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeF
     // Option éteinte : clé brute, exactement comme aujourd'hui. Sinon : clé retouchée quand elle existe, brute sinon.
     const cleFacecam = ameliorerPrise ? (etat.amelioration?.priseCle ?? entrees.facecam.cle) : entrees.facecam.cle;
     const ratios = ratiosDemo(commande);
-    const styleDemo = styleSousTitresDemo(commande);
+    const styleDemo = styleSousTitresDemo(commande, poidsVariable);
     for (const ratio of ratios) {
       const nom = `rendu-${ratio}`;
       if (ratio !== RATIO_MAITRE_DEMO && !termine(`rendu-${RATIO_MAITRE_DEMO}`)) break;
