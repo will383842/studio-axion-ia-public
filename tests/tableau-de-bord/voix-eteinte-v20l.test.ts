@@ -1,15 +1,15 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { PLAFOND_VOIX_TDB_CENTIMES_PROPOSE, prixVoixCentimes, voixTableauDeBord } from "@/services/tableau-de-bord-voix";
+import { INDICATION_VOIX_TDB_CENTIMES, prixVoixCentimes, voixTableauDeBord } from "@/services/tableau-de-bord-voix";
 
 const rendue = { audio: "a.mp3", dureeSec: 10, mots: [] };
 const tarif = 0.03; // TARIF_VOIX_CENTIMES_PAR_CARACTERE (heygen 0,03 ¢/car, taux 1)
 const texte = (n: number) => "a".repeat(n);
-const faire = (o: { lecturesMax?: number; plafond?: number } = {}) => {
+const faire = (o: { lecturesMax?: number } = {}) => {
   const lire = vi.fn(async () => rendue);
   const reserver = vi.fn(async () => {});
-  const voix = voixTableauDeBord({ lire, reserver, lecturesMax: o.lecturesMax ?? 3, plafondCentimes: o.plafond ?? 100, tarifCentimesParCaractere: tarif });
+  const voix = voixTableauDeBord({ lire, reserver, lecturesMax: o.lecturesMax ?? 3, tarifCentimesParCaractere: tarif });
   return { lire, reserver, voix };
 };
 
@@ -25,16 +25,13 @@ describe("voix du tableau de bord (G4-09c-a, éteinte)", () => {
     expect(lire).toHaveBeenCalledTimes(3);
   });
 
-  it("b) 101 centimes (ou plus) : refusé AVANT toute lecture et toute réservation", async () => {
+  it("b) AUCUN plafond codé (décision du 02/12) : 105 centimes passent, réservés puis lus, jamais refusés", async () => {
     const { lire, reserver, voix } = faire();
-    const t = texte(1134 + 1); // ⌈1135 × 0,03⌉ = 35 → 105
-    expect(prixVoixCentimes(t.length, 3, tarif)).toBeGreaterThan(100);
-    await expect(voix.lire(t)).rejects.toThrow(/plafond/);
-    expect(lire).not.toHaveBeenCalled();
-    expect(reserver).not.toHaveBeenCalled();
-    const { lire: l2, reserver: r2, voix: v2 } = faire({ plafond: 98 });
-    await expect(v2.lire(texte(156 * 7))).rejects.toThrow(/plafond/);
-    expect(l2).not.toHaveBeenCalled(); expect(r2).not.toHaveBeenCalled();
+    const t = texte(1135); // ⌈1135 × 0,03⌉ = 35 → 105
+    expect(prixVoixCentimes(t.length, 3, tarif)).toBe(105);
+    await voix.lire(t);
+    expect(reserver).toHaveBeenCalledWith({ caracteres: t.length * 3, lectures: 3, centimes: 105 });
+    expect(lire).toHaveBeenCalledTimes(1);
   });
 
   it("c) une lecture de plus que lecturesMax, ou un texte plus long que le réservé : refusé sans lecture", async () => {
@@ -50,20 +47,20 @@ describe("voix du tableau de bord (G4-09c-a, éteinte)", () => {
 
   it("d) réservation refusée : aucune lecture", async () => {
     const lire = vi.fn(async () => rendue);
-    const voix = voixTableauDeBord({ lire, reserver: async () => { throw new Error("non"); }, lecturesMax: 1, plafondCentimes: 100, tarifCentimesParCaractere: tarif });
+    const voix = voixTableauDeBord({ lire, reserver: async () => { throw new Error("non"); }, lecturesMax: 1, tarifCentimesParCaractere: tarif });
     await expect(voix.lire("abc")).rejects.toThrow("non");
     expect(lire).not.toHaveBeenCalled();
   });
 
   it("g) tarif 0, -0, négatif, NaN, Infinity ; plafond NaN ou négatif ; lecturesMax NaN : refusé, ni lecture ni réservation, message sans montant", async () => {
-    const cas: Array<Partial<{ tarif: number; plafond: number; lecturesMax: number }>> = [
+    const cas: Array<Partial<{ tarif: number; lecturesMax: number }>> = [
       { tarif: 0 }, { tarif: -0 }, { tarif: -0.03 }, { tarif: Number.NaN }, { tarif: Number.POSITIVE_INFINITY },
-      { plafond: Number.NaN }, { plafond: -1 }, { lecturesMax: Number.NaN }, { lecturesMax: Number.POSITIVE_INFINITY },
+      { lecturesMax: Number.NaN }, { lecturesMax: Number.POSITIVE_INFINITY },
     ];
     for (const c of cas) {
       const lire = vi.fn(async () => rendue);
       const reserver = vi.fn(async () => {});
-      const voix = voixTableauDeBord({ lire, reserver, lecturesMax: c.lecturesMax ?? 3, plafondCentimes: c.plafond ?? 100, tarifCentimesParCaractere: c.tarif ?? tarif });
+      const voix = voixTableauDeBord({ lire, reserver, lecturesMax: c.lecturesMax ?? 3, tarifCentimesParCaractere: c.tarif ?? tarif });
       const erreur = await voix.lire(texte(5000)).then(() => null, (e: Error) => e);
       expect(erreur, JSON.stringify(c)).not.toBeNull();
       expect(erreur!.message).not.toMatch(/\d|centime/);
@@ -72,12 +69,11 @@ describe("voix du tableau de bord (G4-09c-a, éteinte)", () => {
     }
   });
 
-  it("h) l'arrondi est au-dessus (⌈ ⌉) : 1 115 car. × 3 lectures = 102 (et non 99), refusé sous un plafond de 100, ni lecture ni réservation", async () => {
+  it("h) l'arrondi est au-dessus (⌈ ⌉) : 1 115 car. × 3 lectures = 102 (et non 99), calculé puis réservé tel quel", async () => {
     expect(prixVoixCentimes(1115, 3, tarif)).toBe(102); // 33,45 → 34 ; un arrondi au plus proche donnerait 33 → 99
-    const { lire, reserver, voix } = faire({ plafond: 100 });
-    await expect(voix.lire(texte(1115))).rejects.toThrow(/plafond/);
-    expect(lire).not.toHaveBeenCalled();
-    expect(reserver).not.toHaveBeenCalled();
+    const { reserver, voix } = faire();
+    await voix.lire(texte(1115));
+    expect(reserver).toHaveBeenCalledWith({ caracteres: 1115 * 3, lectures: 3, centimes: 102 });
   });
 
   it("i) deux lire() simultanés : réservé une seule fois, lu deux fois", async () => {
@@ -87,10 +83,11 @@ describe("voix du tableau de bord (G4-09c-a, éteinte)", () => {
     expect(lire).toHaveBeenCalledTimes(2);
   });
 
-  it("e) plafond proposé : 100 centimes, marqué non accepté", () => {
-    expect(PLAFOND_VOIX_TDB_CENTIMES_PROPOSE).toBe(100);
+  it("e) aucun plafond en euros codé : 100 centimes = simple indication d'orientation, rien ne la compare au prix", () => {
+    expect(INDICATION_VOIX_TDB_CENTIMES).toBe(100);
     const source = readFileSync(join(__dirname, "..", "..", "src", "services", "tableau-de-bord-voix.ts"), "utf8");
-    expect(source).toMatch(/accepté le 21\/11 07:20/);
+    expect(source).toMatch(/AUCUN plafond en euros codé/);
+    expect(source).not.toMatch(/plafondCentimes/);
   });
 
   it("f) éteint : aucun importeur ; le module ne lit aucun réglage, ne cite ni crédits, ni porte d'argent, ni montage-donnees", () => {
