@@ -7,7 +7,7 @@ import type { LotEcritures } from "@/domaine/depots";
 import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
 import type { Publication } from "@/domaine/types";
 import type { CreneauPlan } from "@/services/plan-editorial";
-import { creneauDeLaCarte, deplacerCarte, retirerCarte, type DepsCarteCreneau } from "@/services/carte-calendrier-creneau";
+import { annulerCarte, creneauDeLaCarte, deplacerCarte, retirerCarte, type DepsCarteCreneau } from "@/services/carte-calendrier-creneau";
 import type { ResultatDeplacement } from "@/services/deplacer-programmation";
 import type { ResultatRetrait } from "@/services/retirer-programmation";
 
@@ -118,6 +118,7 @@ describe("déplacer : Zernio suit, la carte change de jour, aucun fantôme", () 
       return { ok: true, etat: "deplace", message: "Déplacée.", creneauId: "cre_1" };
     });
     expect(r.ok).toBe(true);
+    expect(r.avertissement).toMatch(/pas pu être remis en ordre/);
     expect(erreur).toHaveBeenCalled();
     erreur.mockRestore();
   });
@@ -125,12 +126,12 @@ describe("déplacer : Zernio suit, la carte change de jour, aucun fantôme", () 
 
 describe("retirer : retrait chez Zernio, puis plus aucune carte", () => {
   const retire: ResultatRetrait = { ok: true, etat: "retire", message: "Retirée.", creneauId: "cre_1", annulableJusquA: "2026-12-10T10:00:10.000Z" };
-  it("succès : la ligne pub_ jamais envoyée est effacée, la Publication Zernio est gardée mais retirée", async () => {
+  it("succès : la ligne pub_ jamais envoyée est rangée (retireeLe, pas effacée), la Publication Zernio est gardée mais retirée", async () => {
     const m = monde([ligne(), chezZernio()], [creneau()]);
     const retirer = vi.fn(async () => retire);
     expect(await retirerCarte(m.d, "cre_1", retirer)).toEqual(retire);
     expect(retirer).toHaveBeenCalledWith("cre_1");
-    expect(m.pubs.has("pub_envoi:vis_1:pinterest:v0:cre_1")).toBe(false);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_1")).toMatchObject({ retireeLe: LE });
     expect(m.pubs.get("pub-z1")).toMatchObject({ etatEnvoi: "absent", retireeLe: LE, idExterne: "z_1" });
   });
   it("une publication déjà publiée n'est jamais touchée", async () => {
@@ -143,5 +144,67 @@ describe("retirer : retrait chez Zernio, puis plus aucune carte", () => {
     await retirerCarte(m.d, "cre_1", async () => ({ ok: false, etat: "refuse", message: "Non." }));
     expect(m.lots).toEqual([]);
     expect(m.pubs.size).toBe(2);
+  });
+});
+
+describe("deux créneaux pour le même visuel", () => {
+  const cre2 = () => creneau({ id: "cre_2", jourVise: "2026-12-14", heuresParReseau: { pinterest: AVANT } });
+  const ligne2 = () => ligne({ id: "pub_envoi:vis_1:pinterest:v0:cre_2" });
+  const retire: ResultatRetrait = { ok: true, etat: "retire", message: "Retirée.", creneauId: "cre_1", annulableJusquA: "2026-12-10T10:00:10.000Z" };
+  it("retirer l'un ne touche pas la ligne de l'autre", async () => {
+    const m = monde([ligne(), ligne2()], [creneau(), cre2()]);
+    await retirerCarte(m.d, "cre_1", async () => retire);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_1")!.retireeLe).toBe(LE);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_2")!.retireeLe).toBeUndefined();
+  });
+  it("déplacer l'un ne change pas la date de l'autre", async () => {
+    const m = monde([ligne(), ligne2()], [creneau(), cre2()]);
+    await deplacerCarte(m.d, { creneauId: "cre_1", nouveauJour: "2026-12-16", cle: "f1" }, async () => {
+      m.cres.set("cre_1", creneau({ heuresParReseau: { pinterest: APRES } }));
+      return { ok: true, etat: "deplace", message: "Déplacée.", creneauId: "cre_1" };
+    });
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_1")!.date).toBe(APRES);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_2")!.date).toBe(AVANT);
+  });
+  it("la recherche de secours n'attrape pas la Publication Zernio de l'autre créneau", async () => {
+    const m = monde([chezZernio({ cleEnvoi: undefined })], [creneau(), cre2()], []);
+    await retirerCarte(m.d, "cre_1", async () => retire);
+    expect(m.pubs.get("pub-z1")!.retireeLe).toBeUndefined();
+  });
+});
+
+describe("annuler le retrait, retrait partiel, rangement en échec", () => {
+  const retire: ResultatRetrait = { ok: true, etat: "retire", message: "Retirée.", creneauId: "cre_1", annulableJusquA: "2026-12-10T10:00:10.000Z" };
+  it("annulation : la ligne rangée au retrait revient au calendrier", async () => {
+    const m = monde([ligne()], [creneau()]);
+    await retirerCarte(m.d, "cre_1", async () => retire);
+    m.cres.set("cre_1", creneau({ statut: "archive", retireLe: LE }));
+    const r = await annulerCarte(m.d, "cre_1", async () => ({ ok: true, creneauId: "cre_1-reprise", message: "Remise." }));
+    expect(r.ok).toBe(true);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_1")!.retireeLe).toBeUndefined();
+  });
+  it("annulation refusée : rien n'est touché", async () => {
+    const m = monde([ligne({ retireeLe: LE })], [creneau({ statut: "archive", retireLe: LE })]);
+    await annulerCarte(m.d, "cre_1", async () => ({ ok: false, message: "Hors délai." }));
+    expect(m.lots).toEqual([]);
+  });
+  it("retrait partiel : seules les Publications Zernio dont l'envoi est annulé sont rangées, les lignes manuel restent", async () => {
+    const m = monde([ligne(), chezZernio(), chezZernio({ id: "pub-z2", cleEnvoi: "b".repeat(64) })], [creneau()], [
+      { creneauId: "cre_1", cleDiffuseur: CLE_DIFF, statut: "annule" }, { creneauId: "cre_1", cleDiffuseur: "b".repeat(64), statut: "programme" },
+    ] as Partial<EnvoiPlanifie>[]);
+    const r = await retirerCarte(m.d, "cre_1", async () => ({ ok: false, etat: "a-verifier", message: "À vérifier.", ecritures: true }));
+    expect(r.ok).toBe(false);
+    expect(m.pubs.get("pub-z1")!.retireeLe).toBe(LE);
+    expect(m.pubs.get("pub-z2")!.retireeLe).toBeUndefined();
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_1")!.retireeLe).toBeUndefined();
+  });
+  it("échec du rangement au retrait : succès gardé, avertissement remonté", async () => {
+    const m = monde([ligne()], [creneau()]);
+    m.d.appliquer = async () => { throw new Error("disque plein"); };
+    const erreur = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = await retirerCarte(m.d, "cre_1", async () => retire);
+    expect(r.ok).toBe(true);
+    expect(r.avertissement).toBeTruthy();
+    erreur.mockRestore();
   });
 });

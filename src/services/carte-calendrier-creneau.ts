@@ -8,7 +8,7 @@
  *  2. enveloppe le déplacement et le retrait du créneau pour que les cartes suivent, sans carte fantôme :
  *     - déplacement réussi : la ligne « manuel » prend la nouvelle heure du réseau ; la Publication « zernio » libérée par le
  *       retrait (état d'envoi « absent ») reçoit `retireeLe` et sort du calendrier (le tour d'envoi la recrée au nouveau jour) ;
- *     - retrait réussi : les lignes « manuel » jamais envoyées sont effacées (comme `retirerVisuel`) ; la Publication « zernio »
+ *     - retrait réussi : les lignes « manuel » du créneau sont rangées (`retireeLe`, jamais effacées : le retrait reste annulable) ; la Publication « zernio »
  *       retirée chez le diffuseur passe « absent » avec `retireeLe` (gardée, jamais effacée).
  * Aucun appel réseau ici : le retrait chez Zernio reste celui des services existants, passés en paramètre.
  */
@@ -19,7 +19,11 @@ import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
 import type { Publication } from "@/domaine/types";
 import type { CreneauPlan } from "@/services/plan-editorial";
 import type { DemandeDeplacement, ResultatDeplacement } from "@/services/deplacer-programmation";
-import type { ResultatRetrait } from "@/services/retirer-programmation";
+import type { ResultatAnnulation, ResultatRetrait } from "@/services/retirer-programmation";
+
+/** Avertissement affichable : le diffuseur a bien répondu, mais la remise en ordre des cartes du calendrier a échoué. */
+export type AvecAvertissement<T> = T & { avertissement?: string };
+const AVERTISSEMENT_RANGEMENT = "Fait chez le diffuseur, mais le calendrier n'a pas pu être remis en ordre : actualisez la page ou vérifiez la carte.";
 
 export interface DepsCarteCreneau {
   publications: Pick<Depot<Publication>, "obtenir" | "lister">;
@@ -51,23 +55,30 @@ export async function creneauDeLaCarte(d: Pick<DepsCarteCreneau, "publications" 
 /** Les Publications « zernio » encore vivantes du créneau : par clé envoyée au diffuseur, ou même visuel, même réseau, même heure. */
 async function zernioVivantes(d: DepsCarteCreneau, c: CreneauPlan): Promise<Publication[]> {
   const cles = new Set((await d.envois(c.id)).map((e) => e.cleDiffuseur).filter((k): k is string => typeof k === "string"));
+  // Recherche de secours (même visuel, même heure) seulement si ce créneau est le SEUL à porter ce visuel à cette heure.
+  const homonymes = c.visuelId ? await d.creneaux((o) => o.id !== c.id && o.visuelId === c.visuelId && !o.retireLe && o.statut !== "archive") : [];
+  const secoursPermis = (p: Publication): boolean => !!c.visuelId && p.visuelId === c.visuelId && p.date === heureDu(c, p.reseau)
+    && !homonymes.some((o) => heureDu(o, p.reseau) === p.date);
   return d.publications.lister((p) =>
     p.via === "zernio" && p.statut !== "publiee" && !p.retireeLe && !p.rapatrieeLe && occupeBuffer(p)
-    && ((typeof p.cleEnvoi === "string" && cles.has(p.cleEnvoi)) || (!!c.visuelId && p.visuelId === c.visuelId && p.date === heureDu(c, p.reseau))));
+    && ((typeof p.cleEnvoi === "string" && cles.has(p.cleEnvoi)) || secoursPermis(p)));
 }
 
-/** Les lignes « manuel » du visuel du créneau (jamais confiées à un outil). */
-async function lignesManuelles(d: DepsCarteCreneau, c: CreneauPlan): Promise<Publication[]> {
+/** Les lignes « manuel » du créneau : même visuel ET id finissant par `:<idCréneau>` (un même visuel dans deux créneaux reste séparé). */
+async function lignesManuelles(d: DepsCarteCreneau, c: CreneauPlan, retireesLe?: string): Promise<Publication[]> {
   if (!c.visuelId || c.videoId) return [];
-  return d.publications.lister((p) => p.visuelId === c.visuelId && !p.retireeLe && estLigneDeProgrammation(p) && Boolean(heureDu(c, p.reseau)));
+  return d.publications.lister((p) => p.visuelId === c.visuelId && (retireesLe ? p.retireeLe === retireesLe : !p.retireeLe)
+    && estLigneDeProgrammation(p) && p.id.endsWith(`:${c.id}`) && Boolean(heureDu(c, p.reseau)));
 }
 
 /** Remise en ordre après coup : une erreur ici ne défait pas ce qui a réussi chez le diffuseur (trace seulement). */
-async function rangerSansEchouer(travail: () => Promise<void>): Promise<void> {
+async function rangerSansEchouer(travail: () => Promise<void>): Promise<string | undefined> {
   try {
     await travail();
+    return undefined;
   } catch (e) {
     console.error("[carte-calendrier-creneau] remise en ordre des cartes impossible :", e);
+    return AVERTISSEMENT_RANGEMENT;
   }
 }
 
@@ -76,12 +87,12 @@ export async function deplacerCarte(
   d: DepsCarteCreneau,
   demande: DemandeDeplacement,
   deplacer: (demande: DemandeDeplacement) => Promise<ResultatDeplacement>,
-): Promise<ResultatDeplacement> {
+): Promise<AvecAvertissement<ResultatDeplacement>> {
   const avant = await d.creneau(demande.creneauId);
   const vivantes = avant ? await zernioVivantes(d, avant) : [];
   const r = await deplacer(demande);
   if (!r.ok || !avant) return r;
-  await rangerSansEchouer(async () => {
+  const avertissement = await rangerSansEchouer(async () => {
     const apres = await d.creneau(avant.id);
     if (!apres) return;
     const le = d.maintenant();
@@ -99,34 +110,65 @@ export async function deplacerCarte(
     }
     if (enregistrer.length > 0) await d.appliquer({ supprimer: [], enregistrer });
   });
-  return r;
+  return avertissement ? { ...r, avertissement } : r;
 }
 
-/** Retire le créneau chez Zernio puis du calendrier, et fait disparaître ses cartes (aucune carte fantôme). */
+/**
+ * Retire le créneau chez Zernio puis du calendrier, et fait disparaître ses cartes (aucune carte fantôme).
+ * Cohérence avec « rien n'est supprimé / annulable » : les lignes « manuel » sont RANGÉES (`retireeLe`), jamais effacées ;
+ * `annulerCarte` leur rend la vie si le retrait est annulé. Retrait partiel (`!ok` avec `ecritures`) : on range seulement les
+ * Publications Zernio dont l'envoi est déjà « annule » (retrait confirmé chez le diffuseur) ; les lignes « manuel » restent.
+ */
 export async function retirerCarte(
   d: DepsCarteCreneau,
   creneauId: string,
   retirer: (creneauId: string) => Promise<ResultatRetrait>,
-): Promise<ResultatRetrait> {
+): Promise<AvecAvertissement<ResultatRetrait>> {
   const avant = await d.creneau(creneauId);
   const vivantes = avant ? await zernioVivantes(d, avant) : [];
   const manuelles = avant ? await lignesManuelles(d, avant) : [];
   const r = await retirer(creneauId);
-  if (!r.ok || !avant) return r;
-  await rangerSansEchouer(async () => {
+  const partiel = !r.ok && r.ecritures === true;
+  if ((!r.ok && !partiel) || !avant) return r;
+  const avertissement = await rangerSansEchouer(async () => {
     const le = d.maintenant();
     const enregistrer: LotEcritures["enregistrer"] = [];
+    const annulees = partiel
+      ? new Set((await d.envois(avant.id)).filter((e) => e.statut === "annule").map((e) => e.cleDiffuseur).filter((k): k is string => typeof k === "string"))
+      : null;
     for (const v of vivantes) {
+      if (annulees && !(typeof v.cleEnvoi === "string" && annulees.has(v.cleEnvoi))) continue;
       const maintenantLa = await d.publications.obtenir(v.id);
       if (maintenantLa && !maintenantLa.retireeLe && maintenantLa.statut !== "publiee") {
         const entite: Publication = { ...maintenantLa, etatEnvoi: "absent", retireeLe: le, modifieLe: le };
         enregistrer.push({ collection: "publications", entite });
       }
     }
-    const supprimer = manuelles.map((p) => ({ collection: "publications" as const, id: p.id }));
-    if (enregistrer.length > 0 || supprimer.length > 0) await d.appliquer({ supprimer, enregistrer });
+    if (!partiel) for (const p of manuelles) enregistrer.push({ collection: "publications", entite: { ...p, retireeLe: le, modifieLe: le } });
+    if (enregistrer.length > 0) await d.appliquer({ supprimer: [], enregistrer });
   });
-  return r;
+  return avertissement ? { ...r, avertissement } : r;
+}
+
+/** Annulation du retrait : les lignes « manuel » rangées au retrait (même `retireeLe` que le créneau) reviennent au calendrier. */
+export async function annulerCarte(
+  d: DepsCarteCreneau,
+  creneauId: string,
+  annuler: (creneauId: string) => Promise<ResultatAnnulation>,
+): Promise<AvecAvertissement<ResultatAnnulation>> {
+  const avant = await d.creneau(creneauId);
+  const r = await annuler(creneauId);
+  if (!r.ok || !avant?.retireLe) return r;
+  const avertissement = await rangerSansEchouer(async () => {
+    const le = d.maintenant();
+    const enregistrer: LotEcritures["enregistrer"] = [];
+    for (const p of await lignesManuelles(d, avant, avant.retireLe)) {
+      const { retireeLe: _r, ...reste } = p;
+      enregistrer.push({ collection: "publications", entite: { ...reste, modifieLe: le } as Publication });
+    }
+    if (enregistrer.length > 0) await d.appliquer({ supprimer: [], enregistrer });
+  });
+  return avertissement ? { ...r, avertissement } : r;
 }
 
 /* --- Câblage serveur ------------------------------------------------------------------------------------------------------------------ */
@@ -148,12 +190,17 @@ export async function depsCarteCreneauServeur(): Promise<DepsCarteCreneau> {
 export const creneauDeLaCarteServeur = async (publicationId: string, reseau: string): Promise<string | null> =>
   creneauDeLaCarte(await depsCarteCreneauServeur(), publicationId, reseau);
 
-export const deplacerCarteServeur = async (demande: DemandeDeplacement): Promise<ResultatDeplacement> => {
+export const deplacerCarteServeur = async (demande: DemandeDeplacement): Promise<AvecAvertissement<ResultatDeplacement>> => {
   const { deplacerProgrammationServeur } = await import("@/services/deplacer-programmation");
   return deplacerCarte(await depsCarteCreneauServeur(), demande, deplacerProgrammationServeur);
 };
 
-export const retirerCarteServeur = async (creneauId: string): Promise<ResultatRetrait> => {
+export const annulerCarteServeur = async (creneauId: string): Promise<AvecAvertissement<ResultatAnnulation>> => {
+  const { annulerRetraitServeur } = await import("@/services/retirer-programmation");
+  return annulerCarte(await depsCarteCreneauServeur(), creneauId, annulerRetraitServeur);
+};
+
+export const retirerCarteServeur = async (creneauId: string): Promise<AvecAvertissement<ResultatRetrait>> => {
   const { retirerProgrammationServeur } = await import("@/services/retirer-programmation");
   return retirerCarte(await depsCarteCreneauServeur(), creneauId, retirerProgrammationServeur);
 };
