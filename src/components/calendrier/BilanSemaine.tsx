@@ -14,12 +14,12 @@ const NOMS_RESEAUX: Readonly<Record<string, string>> = {
   "youtube-shorts": "YouTube Shorts",
   tous: "Tous les réseaux",
 };
-const nomReseau = (r: string): string => NOMS_RESEAUX[r] ?? r;
+export const nomReseau = (r: string): string => NOMS_RESEAUX[r] ?? r;
 
 const JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 
 /** « 2026-11-11 » devient « mer. 11/11 » (jour de la semaine calculé en UTC, sans fuseau). */
-function jourLisible(j: string): string {
+export function jourLisible(j: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(j)) return j;
   const [a, m, d] = j.split("-").map(Number);
   const rang = (new Date(Date.UTC(a, m - 1, d, 12)).getUTCDay() + 6) % 7;

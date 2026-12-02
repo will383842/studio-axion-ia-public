@@ -190,3 +190,16 @@ export function compteursParCase(rangees: readonly RangeeGrille[], entrees: read
   }
   return sortie;
 }
+
+/**
+ * Pour l'Agenda du téléphone : libellé du format et pastilles par clé de carte, en objets simples (sérialisables), calculés côté
+ * serveur pour que le navigateur n'embarque pas les règles de format. Le format « inconnu » n'a pas de libellé (rien d'inventé).
+ */
+export function annotationsAgenda(entrees: readonly EntreeLue[]): { formats: Record<string, string>; pastilles: Record<string, PastillesCommentaire> } {
+  const formats: Record<string, string> = {};
+  for (const e of entrees) {
+    const f = formatDeEntree(e);
+    if (f !== "inconnu") formats[e.cle] = LIBELLES_FORMAT[f];
+  }
+  return { formats, pastilles: Object.fromEntries(pastillesDesEntrees(entrees)) };
+}

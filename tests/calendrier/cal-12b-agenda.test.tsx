@@ -81,13 +81,13 @@ describe("VueAgenda : une liste jour par jour, sans défilement horizontal", () 
     expect(h).not.toMatch(/\b(bg|text|border)-(black|white)\b|#[0-9a-fA-F]{3,8}\b|rgb\(/);
   });
 
-  it("donne aux boutons au moins 38 px de haut", () => {
+  it("donne aux boutons au moins 44 px de haut", () => {
     const cartes = trouver(monter(VueAgenda, props()).rendre(), (e) => e.type === CarteEntreeCalendrier);
     expect(cartes).toHaveLength(3);
-    for (const c of cartes) expect(String(c.props.className)).toContain("min-h-[38px]");
+    for (const c of cartes) expect(String(c.props.className)).toContain("min-h-11");
     // Une carte à gestes est rendue en <button> : la classe passée arrive jusqu'au bouton.
     const h = rendre(<VueAgenda {...props()} />);
-    expect(h.match(/<button[^>]*min-h-\[38px\]/g)).toHaveLength(3);
+    expect(h.match(/<button[^>]*min-h-11/g)).toHaveLength(3);
   });
 });
 
