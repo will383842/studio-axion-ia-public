@@ -48,6 +48,11 @@ export const ETIQUETTES_CIBLES_FORMAT: Readonly<Record<CleCibleFormat, string>> 
   videosCourtes: "Vidéos courtes (TikTok et Shorts)",
 });
 
+/** Ramène un nombre quelconque à un entier de 0 à 99 (illisible : 0). */
+export function borneCible(n: number): number {
+  return Number.isFinite(n) ? Math.min(CIBLE_MAX, Math.max(0, Math.trunc(n))) : 0;
+}
+
 /** Entier de 0 à 99, ou `null` si illisible. Accepte un nombre ou une chaîne d'entier (« 5 »). */
 function entierValide(v: unknown): number | null {
   let n: number;

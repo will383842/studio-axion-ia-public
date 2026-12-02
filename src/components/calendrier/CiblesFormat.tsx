@@ -3,6 +3,7 @@
 import { useId } from "react";
 import {
   CIBLE_MAX,
+  borneCible,
   CLES_CIBLES_FORMAT,
   ETIQUETTES_CIBLES_FORMAT,
   type CiblesFormat as CiblesFormatType,
@@ -33,8 +34,7 @@ export function CiblesFormat({ valeurs, onChange }: { valeurs: CiblesFormatType;
             value={valeurs[cle]}
             aria-describedby={idAide}
             onChange={(e) => {
-              const n = Math.trunc(Number(e.target.value));
-              onChange(cle, Number.isFinite(n) ? Math.min(CIBLE_MAX, Math.max(0, n)) : 0);
+              onChange(cle, borneCible(Number(e.target.value)));
             }}
             className="w-20 rounded border border-current bg-transparent px-2 py-1 text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
           />
