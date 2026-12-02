@@ -240,7 +240,7 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
     const t = c.heuresParReseau.pinterest;
     const v = c.visuelId ? visuelParId.get(c.visuelId) : undefined;
     const lien = v?.epingle?.lien;
-    occupes.push({ jour: c.jourVise, heure: heureParis(t), tableau: c.compteCible, genre: genreDeLEpingle({ titre: v?.epingle?.titre, texteAlternatif: v?.epingle?.texteAlternatif }), ...(lien ? { lien: normaliserLienEpingle(lien) } : {}) });
+    occupes.push({ jour: c.jourVise, heure: heureParis(t), tableau: c.compteCible, genre: genreDeLEpingle({ titre: v?.epingle?.titre ?? c.textes?.pinterest?.texte, texteAlternatif: v?.epingle?.texteAlternatif }), ...(lien ? { lien: normaliserLienEpingle(lien) } : {}) });
   }
   const plan = planifierEpingles({
     epingles: pretes.map(({ ligne, e }) => ({ cle: ligne.cle!, tableau: ligne.tableauId!, lien: normaliserLienEpingle(e.url), genre: genreDeLEpingle(e) })),
