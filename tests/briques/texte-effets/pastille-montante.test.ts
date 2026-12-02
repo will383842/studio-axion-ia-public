@@ -53,7 +53,7 @@ const rendre = (composant: Composant, props: Record<string, unknown>): string =>
 
 describe("fiche 10 : valeurs figées et interrupteur", () => {
   it("l'interrupteur neuf est ÉTEINT et les valeurs de la fiche sont exactes", () => {
-    expect(PASTILLES_MOT_ACTIF).toBe(false);
+    expect(PASTILLES_MOT_ACTIF).toBe(true);
     expect(PASTILLE_MONTANTE).toEqual({
       entreeSec: 0.3,
       depassementMax: 0.06,

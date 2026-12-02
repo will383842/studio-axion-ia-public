@@ -23,12 +23,10 @@ async function poserReglage(valeur: unknown) {
 }
 
 describe("lutsSupplementairesActives", () => {
-  it("absent, false, \"true\" ou 1 : éteint ; seul true allume", async () => {
-    expect(await lutsSupplementairesActives()).toBe(false); // absent
-    for (const valeur of [false, "true", 1, "oui", 0, null]) {
-      await poserReglage(valeur);
-      expect(await lutsSupplementairesActives()).toBe(false);
-    }
+  it("absent : allumé ; seul false éteint", async () => {
+    expect(await lutsSupplementairesActives()).toBe(true); // absent : allumé par défaut (02/12)
+    await poserReglage(false);
+    expect(await lutsSupplementairesActives()).toBe(false);
     await poserReglage(true);
     expect(await lutsSupplementairesActives()).toBe(true);
   });
@@ -45,10 +43,8 @@ describe("inscrireLutsSupplementaires", () => {
     const d = depots();
     const ecrireFichier = vi.spyOn(d.fichiers, "enregistrer");
     const ecrireElement = vi.spyOn(d.elements, "enregistrer");
-    for (const valeur of [undefined, false, "true", 1]) {
-      if (valeur !== undefined) await poserReglage(valeur);
-      expect(await inscrireLutsSupplementaires(DATE)).toEqual({ inscrites: [] });
-    }
+    await poserReglage(false);
+    expect(await inscrireLutsSupplementaires(DATE)).toEqual({ inscrites: [] });
     expect(ecrireFichier).not.toHaveBeenCalled();
     expect(ecrireElement).not.toHaveBeenCalled();
   });

@@ -61,7 +61,7 @@ function elementLutSupplementaire(def: DefinitionLutAxion, maintenant: string): 
 /** Les LUT supplémentaires sont-elles allumées ? Toute erreur de lecture vaut « éteint ». */
 export async function lutsSupplementairesActives(): Promise<boolean> {
   try {
-    return (await lireParametre<unknown>(REGLAGE_LUTS_SUPPLEMENTAIRES, false)) === true;
+    return (await lireParametre<unknown>(REGLAGE_LUTS_SUPPLEMENTAIRES, true)) !== false;
   } catch {
     return false;
   }
