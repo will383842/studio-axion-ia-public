@@ -66,7 +66,6 @@ import { BANDE_SOUS_TITRES_CAS_CONCRET, FIN_APRES_DERNIER_MOT_SEC, TEMPO_VOIX, t
 import type { CasConcret } from "@/formats/cas-concret/cas";
 import { surTitreDuCas } from "@/formats/cas-concret/recette";
 import { centimes, formaterMontant } from "@/lib/montants";
-import { valeurAvecPoidsVariable } from "@/services/poids-variable-reglage";
 import { ecritureDetachee, type AppelSuivi } from "./appels";
 import { figerMemoireCommune } from "./memoire-commune";
 import { poserBruitages } from "./bruitages";
@@ -1254,7 +1253,7 @@ export async function fabriquerCasConcret(o: OptionsFabricationCasConcret): Prom
   };
   const centre = choisi ? positionDuStyle(choisi.valeur) : centreSousTitresCasConcret(mise?.tirage.sousTitres, variante);
   // X1-01 : mot qui grossit (`sousTitres.poidsVariable.cas-concret`, éteint par défaut) ; éteint, la valeur est celle d'avant.
-  const avecPoids = (valeur: ValeurStyleSousTitres): ValeurStyleSousTitres => valeurAvecPoidsVariable(valeur, o.poidsVariable === true) ?? valeur;
+  const avecPoids = (valeur: ValeurStyleSousTitres): ValeurStyleSousTitres => o.poidsVariable === true ? { ...valeur, poidsVariable: true as const } : valeur;
   const style = choisi
     ? { id: choisi.id, nom: choisi.nom, valeur: avecPoids({ ...choisi.valeur, positionPct: centre, largeurMaxPct: choisi.valeur.largeurMaxPct ?? LARGEUR_SOUS_TITRES_PCT }) }
     : { id: "sous-titres-duo", nom: "Charte duo", valeur: avecPoids({ ...STYLE_SOUS_TITRES_DUO, positionPct: centre, largeurMaxPct: LARGEUR_SOUS_TITRES_PCT, ...surlignageCasConcret(mise?.tirage.sousTitres, variante, marqueurNeuf) }) };
