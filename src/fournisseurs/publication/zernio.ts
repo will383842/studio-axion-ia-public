@@ -17,6 +17,7 @@ import { analyserCible, compteLinkedinEstProfil, corpsPostZernio, lireCreateurTi
 import { ErreurZernio } from "./zernio-erreurs";
 import { exigerCorpsSansMotInterdit } from "./zernio-filtre";
 import { appliquerSeoGeo, CLE_SEO_GEO_ACTIF } from "./zernio-seo";
+import { phraseRefusControle, type ResultatControleDepart } from "@/domaine/epingles/controle-avant-depart";
 import { pageInterdite, type PagesInterdites } from "./zernio-pages-interdites";
 import { choisirCompteOrganisationLinkedin, type CandidatOrganisationLinkedin } from "./zernio-linkedin";
 import { lecteurMediaParDefaut, televerserMedias, type LecteurMedia } from "./zernio-medias";
@@ -42,6 +43,11 @@ export interface OptionsPublicationZernio {
   lirePinterestActif?: () => Promise<unknown>;
   /** Interrupteur SEO/GEO (tests) ; sinon le réglage `publication.seo_geo_actif` (défaut : éteint). */
   lireSeoGeoActif?: () => Promise<unknown>;
+  /**
+   * Contrôle avant départ (lecture de la page cible, à la périphérie), appelé juste avant les appels réseau Zernio.
+   * Absent = aucun contrôle. Résultat avec un constat bloquant = refus clair, rien n'est envoyé. Exception ou `undefined` = on envoie.
+   */
+  controleAvantDepart?: (d: DemandeZernio) => Promise<ResultatControleDepart | undefined>;
 }
 
 const DELAI_LECTURE_COUPE_MS = 500;
@@ -211,6 +217,16 @@ export function creerPublicationZernio(cle: string, options: OptionsPublicationZ
       if (pinterest) domainePinterestP = domaineDuSite(lireDomaine, false);
       // Pinterest : domaine du site lu à chaque envoi.
       const domaineSite = domainePinterestP ? await domainePinterestP : undefined;
+      // Contrôle avant départ : page cible lue par la périphérie (jamais ici). Bloquant = refus ; doute ou panne = on envoie.
+      if (options.controleAvantDepart) {
+        let controle: ResultatControleDepart | undefined;
+        try {
+          controle = await options.controleAvantDepart(d);
+        } catch {
+          controle = undefined;
+        }
+        if (controle && !controle.ok) throw new ErreurZernio("refuse", `${phraseRefusControle(controle)} Rien n'a été envoyé.`);
+      }
       // 1. Tout refus pur, avant le réseau (TikTok : réglages fictifs prudents, remplacés par les vrais ensuite).
       const niveau = d.niveauConfidentialiteTiktok ?? "";
       const prudent: CreateurTiktok = { privacyLevels: [niveau], allowComment: false, allowDuet: false, allowStitch: false };
