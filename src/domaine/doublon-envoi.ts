@@ -82,3 +82,11 @@ export function ecarterDoublonsEnvoi<T extends Champs>(publications: readonly T[
     return true;
   });
 }
+
+/**
+ * Vrai si un envoi Zernio utile (non retiré, ni refusé ni absent) du même visuel et réseau tombe à 7 jours au plus (jours de Paris)
+ * de la ligne : même fenêtre que `ecarterDoublonsEnvoi`. Sert à l'affichage « Manquée » seulement.
+ */
+export function envoiProcheConnu(ligne: Champs, envois: readonly Champs[]): boolean {
+  return envois.some((e) => e.via === "zernio" && !!e.visuelId && !e.retireeLe && e.etatEnvoi !== "refuse" && e.etatEnvoi !== "absent" && cleVisuel(e) === cleVisuel(ligne) && ecartJours(e, ligne) <= 7);
+}

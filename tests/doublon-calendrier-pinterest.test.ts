@@ -132,7 +132,8 @@ describe("badge « Pas chez Zernio »", () => {
   });
 
   it("envoi Zernio hors plage : la ligne locale porte envoiConnu (jamais Manquée) ; sans envoi, non", async () => {
-    await poser(A({ date: "2026-12-02T07:30:00.000Z" }), B({ date: "2026-12-25T07:30:00.000Z" }));
+    // Envoi à 6 jours (11 déc.), hors de la plage : connu. Au-delà de 7 jours il ne compte plus (voir plus bas).
+    await poser(A({ date: "2026-12-05T07:30:00.000Z" }), B({ date: "2026-12-11T07:30:00.000Z" }));
     const j = (await listerCalendrier("2026-12-01T00:00:00.000Z", "2026-12-10T23:59:59.000Z")).flatMap((x) => x.publications);
     expect(j.map((p) => p.id)).toEqual(["pub_envoi:vis_ep1:pinterest:v0"]);
     expect(j[0].envoiConnu).toBe(true);
@@ -147,3 +148,26 @@ describe("badge « Pas chez Zernio »", () => {
     expect((await ids()).cal).toEqual(["pub-b1"]);
   });
 });
+
+describe("envoiConnu : envois utiles à 7 jours au plus", () => {
+  const ligne = () => A({ date: "2026-12-05T07:30:00.000Z" });
+  // Envoi hors de la plage affichée (après le 10) : il ne couvre pas la ligne, mais peut la rendre « connue ».
+  const envoiHors = (o = {}) => B({ id: "pub-h1", date: "2026-12-11T07:30:00.000Z", ...o });
+  async function connue(): Promise<boolean | undefined> {
+    const cal = await listerCalendrier("2026-12-01T00:00:00.000Z", "2026-12-10T23:59:59.000Z");
+    return cal.flatMap((j) => j.publications).find((p) => p.id === "pub_envoi:vis_ep1:pinterest:v0")?.envoiConnu;
+  }
+  it("envoi envoyé à 6 jours : connue", async () => {
+    await poser(ligne(), envoiHors());
+    expect(await connue()).toBe(true);
+  });
+  it("envoi refusé : pas connue", async () => {
+    await poser(ligne(), envoiHors({ etatEnvoi: "refuse", idExterne: undefined }));
+    expect(await connue()).toBeUndefined();
+  });
+  it("envoi à 8 jours : pas connue", async () => {
+    await poser(ligne(), envoiHors({ date: "2026-12-13T07:30:00.000Z" }));
+    expect(await connue()).toBeUndefined();
+  });
+});
+

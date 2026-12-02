@@ -20,7 +20,7 @@ import { nouvelId } from "@/lib/ids";
 import { commandeEnEssai } from "@/moteurs";
 import { estCleDemo } from "@/domaine/miniatures";
 import { cleJour } from "@/lib/dates";
-import { ecarterDoublonsEnvoi, estLigneDeProgrammation } from "@/domaine/doublon-envoi";
+import { ecarterDoublonsEnvoi, envoiProcheConnu, estLigneDeProgrammation } from "@/domaine/doublon-envoi";
 import { dureeDeLaVideo } from "@/domaine/duree-video";
 import { avertissementReelFacebook } from "@/domaine/reel-facebook";
 import { lienDeVersion, PAGE_SUIVIE_PAR_DEFAUT } from "@/domaine/mesures";
@@ -1516,8 +1516,7 @@ export async function listerCalendrier(debutIso: string, finIso: string): Promis
   const visuelsDesLignes = new Set(dansLaPlage.filter(estLigneDeProgrammation).map((p) => p.visuelId));
   const envois = visuelsDesLignes.size ? await depots().publications.lister((p) => p.via === "zernio" && !!p.visuelId && visuelsDesLignes.has(p.visuelId)) : [];
   const pubs = ecarterDoublonsEnvoi(dansLaPlage, envois);
-  // Un envoi Zernio non retiré, même hors de la plage : la ligne locale est partie, elle ne sera jamais « Manquée ». Affichage seulement.
-  const envoisConnus = new Set(envois.filter((e) => !e.retireeLe).map((e) => `${e.visuelId}|${e.reseau}`));
+  // Un envoi Zernio non retiré, ni refusé, à 7 jours au plus de la ligne, même hors de la plage : la ligne locale est partie, elle ne sera jamais « Manquée ». Affichage seulement.
   pubs.sort((a, b) => a.date.localeCompare(b.date));
   const parJour = new Map<string, JourCalendrier["publications"]>();
   const cartes = new Map<string, VueVideoCarte | null>();
@@ -1528,7 +1527,7 @@ export async function listerCalendrier(debutIso: string, finIso: string): Promis
       cartes.set(videoId, v ? await versCarte(v) : null);
     }
     const jour = cleJour(p.date);
-    parJour.set(jour, [...(parJour.get(jour) ?? []), { ...p, video: (videoId ? cartes.get(videoId) : null) ?? null, reseauNom: nomDuReseau(p.reseau), story: p.story === true, ...(estLigneDeProgrammation(p) && envoisConnus.has(`${p.visuelId}|${p.reseau}`) ? { envoiConnu: true } : {}) }]);
+    parJour.set(jour, [...(parJour.get(jour) ?? []), { ...p, video: (videoId ? cartes.get(videoId) : null) ?? null, reseauNom: nomDuReseau(p.reseau), story: p.story === true, ...(estLigneDeProgrammation(p) && envoiProcheConnu(p, envois) ? { envoiConnu: true } : {}) }]);
   }
   return Array.from(parJour, ([jour, publications]) => ({ jour, publications }));
 }
