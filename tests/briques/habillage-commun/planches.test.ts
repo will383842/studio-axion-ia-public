@@ -181,6 +181,16 @@ const EXISTANTS = [
   "id=\"RevelationLogo-16x9\"",
   "id=\"TelephoneTroisD-9x16\"",
   "id=\"TelephoneTroisD-16x9\"",
+  // BR-RACINE-V4-V1 : planches 9:16 / 16:9 des quatre pièces éteintes (feutre, barre de temps, zoom sur le mot, étape
+  // sur décor flouté), toujours dans `commune/effets-v4/Compositions.tsx`, hors `commune/habillage/`.
+  "id=\"BarreTemps-9x16\"",
+  "id=\"BarreTemps-16x9\"",
+  "id=\"EtapeFondFlou-9x16\"",
+  "id=\"EtapeFondFlou-16x9\"",
+  "id=\"TraitFeutre-9x16\"",
+  "id=\"TraitFeutre-16x9\"",
+  "id=\"ZoomMot-9x16\"",
+  "id=\"ZoomMot-16x9\"",
 ];
 
 describe("planches de l'habillage (C6-H7a)", () => {
