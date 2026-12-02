@@ -85,14 +85,47 @@ describe("règle 9 : « autres » fourni par les dépôts", () => {
     await semaineChargee(["publie", "publie", "valide"]);
     expect((await controlerCreneauEpingle("cre_cible", { maintenant: () => "2026-12-06T10:00:00Z" }))?.bloquants.map((c) => c.regle)).toContain(9);
   });
-  it("une épingle publiée d'une autre semaine au même titre ne bloque pas (remise en avant)", async () => {
+  it("une épingle publiée une AUTRE semaine du MÊME mois (donc retenue pour les textes) ne bloque pas la règle 9 ; la même semaine, si", async () => {
+    // 20 décembre : même mois que la cible (SEMAINE[3] = 4 décembre), autre semaine ISO. Le créneau passe le filtre et entre dans la boucle.
     await visuel("vis_o", TITRE);
-    await creneau("cre_o", "vis_o", "publie", "2026-09-02T09:00:00Z");
+    await creneau("cre_o", "vis_o", "publie", "2026-12-20T09:00:00Z");
     await visuel("vis_cible", TITRE);
     await creneau("cre_cible", "vis_cible", "a_valider", SEMAINE[3]);
     expect((await controlerCreneauEpingle("cre_cible"))?.bloquants.map((c) => c.regle)).not.toContain(9);
     await creneau("cre_o", "vis_o", "publie", SEMAINE[0]);
     expect((await controlerCreneauEpingle("cre_cible"))?.bloquants.map((c) => c.regle)).toContain(9);
+  });
+  it("un créneau validé SANS heure Pinterest compte comme plein : le visuel publié le 20 décembre n'est plus « textes seulement » (règle 9)", async () => {
+    await visuel("vis_o", TITRE);
+    await creneau("cre_o1", "vis_o", "publie", "2026-12-20T09:00:00Z");
+    await depots().creneauxEditoriaux.enregistrer({ id: "cre_o2", jourVise: SEMAINE[0].slice(0, 10), heuresParReseau: {}, compteCible: "compte-pin-1", visuelId: "vis_o", textes: {}, statut: "valide", decalages: 0 } as never);
+    await visuel("vis_cible", TITRE);
+    await creneau("cre_cible", "vis_cible", "a_valider", SEMAINE[3]);
+    expect((await controlerCreneauEpingle("cre_cible"))?.bloquants.map((c) => c.regle)).toContain(9);
+  });
+  it("un visuel publié une autre semaine ET validé/programmé la même semaine reste soumis à la règle 9, quel que soit l'ordre des créneaux", async () => {
+    for (const [ordre, premier, second] of [["publié puis validé", "publie", "valide"], ["validé puis publié", "valide", "publie"]] as const) {
+      reinitialiserDepots();
+      await visuel("vis_o", TITRE);
+      const hPublie = "2026-12-20T09:00:00Z"; // même mois, autre semaine ISO : le créneau entre bien dans la boucle du service
+      await creneau("cre_o1", "vis_o", premier, premier === "publie" ? hPublie : SEMAINE[0]);
+      await creneau("cre_o2", "vis_o", second, second === "publie" ? hPublie : SEMAINE[0]);
+      await visuel("vis_cible", TITRE);
+      await creneau("cre_cible", "vis_cible", "a_valider", SEMAINE[3]);
+      expect((await controlerCreneauEpingle("cre_cible"))?.bloquants.map((c) => c.regle), ordre).toContain(9);
+    }
+  });
+  it("créneau validé SANS heure Pinterest et créneau publié le 20 décembre : la règle 9 se déclenche dans les DEUX ordres d'insertion", async () => {
+    for (const ordre of ["publié puis validé sans heure", "validé sans heure puis publié"]) {
+      reinitialiserDepots();
+      await visuel("vis_o", TITRE);
+      const publie = () => creneau("cre_o1", "vis_o", "publie", "2026-12-20T09:00:00Z");
+      const sansHeure = () => depots().creneauxEditoriaux.enregistrer({ id: "cre_o2", jourVise: SEMAINE[0].slice(0, 10), heuresParReseau: {}, compteCible: "compte-pin-1", visuelId: "vis_o", textes: {}, statut: "valide", decalages: 0 } as never);
+      if (ordre.startsWith("publié")) { await publie(); await sansHeure(); } else { await sansHeure(); await publie(); }
+      await visuel("vis_cible", TITRE);
+      await creneau("cre_cible", "vis_cible", "a_valider", SEMAINE[3]);
+      expect((await controlerCreneauEpingle("cre_cible"))?.bloquants.map((c) => c.regle), ordre).toContain(9);
+    }
   });
   it("un titre déjà pris par un créneau validé bloque, par un créneau proposé non", async () => {
     await visuel("vis_o", TITRE);

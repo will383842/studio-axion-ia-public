@@ -91,13 +91,25 @@ export async function controlerCreneauEpingle(creneauId: string, deps: DepsContr
     const creneaux = await d.creneauxEditoriaux.lister((c) => !!c.visuelId && c.id !== creneau.id && (c.statut === "valide" || c.statut === "programme" || (c.statut === "publie" && (memeSemaine(c) || memeMois(c)))) && !c.refuseLe && !c.retireLe);
     const dateDe = new Map<string, string>();
     const descriptionDe = new Map<string, string>();
+    // Un visuel n'est « textes seulement » (publié une autre semaine) que si AUCUN de ses créneaux n'est validé, programmé
+    // ou publié la même semaine ISO : un créneau « plein » le retire de l'ensemble, quel que soit l'ordre de lecture.
+    const pleins = new Set<string>();
     const textesSeulement = new Set<string>();
     for (const c of creneaux) {
-      if (!c.visuelId || !c.heuresParReseau.pinterest) continue;
-      dateDe.set(c.visuelId, c.heuresParReseau.pinterest);
+      const h = c.heuresParReseau.pinterest;
+      if (!c.visuelId) continue;
+      const plein = c.statut === "valide" || c.statut === "programme" || memeSemaine(c);
+      // Un créneau validé/programmé sans heure Pinterest compte quand même comme plein (il retire « textes seulement »).
+      if (!h) { if (plein) { pleins.add(c.visuelId); textesSeulement.delete(c.visuelId); } continue; }
       const t = c.textes?.pinterest?.texte;
-      if (typeof t === "string" && t.trim()) descriptionDe.set(c.visuelId, t);
-      if (c.statut === "publie" && !memeSemaine(c)) textesSeulement.add(c.visuelId);
+      const description = typeof t === "string" && t.trim() ? t : undefined;
+      // Le créneau plein l'emporte sur un créneau « textes seulement » du même visuel pour la date et la description.
+      if (plein || !pleins.has(c.visuelId) || !dateDe.has(c.visuelId)) {
+        dateDe.set(c.visuelId, h);
+        if (description) descriptionDe.set(c.visuelId, description);
+      } else if (description && !descriptionDe.has(c.visuelId)) descriptionDe.set(c.visuelId, description);
+      if (plein) { pleins.add(c.visuelId); textesSeulement.delete(c.visuelId); }
+      else if (!pleins.has(c.visuelId)) textesSeulement.add(c.visuelId);
     }
     const autres: AutreEpingle[] = vus.flatMap((v) => (v.epingle && dateDe.has(v.id)
       ? [{ id: v.id, titre: v.epingle.titre, lien: v.epingle.lien, dateEnvoi: dateDe.get(v.id), ...(descriptionDe.has(v.id) ? { description: descriptionDe.get(v.id) } : {}), ...(textesSeulement.has(v.id) ? { textesSeulement: true } : {}) }]
