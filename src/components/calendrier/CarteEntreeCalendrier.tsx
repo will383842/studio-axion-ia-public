@@ -67,6 +67,12 @@ export interface EntreeCarte {
   animee?: boolean;
   /** Point d'extension : aucune source ne pose encore cette marque (rangée « Articles »). */
   article?: boolean;
+  /** T13 · mot à commenter lié à la publication (normalisé, lecture seule) ; absent : aucun mot. Ne dit rien de l'état du guide. */
+  mot?: string;
+  /** T13 · mot tel que saisi (avant normalisation), pour pré-remplir le champ de la fiche ; jamais affiché sur la carte. */
+  motSaisi?: string;
+  /** T13 · guide lié au mot (registre), pour pré-remplir le champ de la fiche. */
+  guideId?: string;
 }
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -246,7 +252,9 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
   const type = typeAffiche(entree.reseau, entree.type);
   const heure = heureLisible(entree.heure);
   // Le libellé remplace le contenu pour un lecteur d'écran : le verrou et l'alerte y sont donc redits.
-  const libelle = [libelleCarte(entree, libellesEtat), formatLibelle && formatLibelle !== type.libelle && !entree.reel && `format ${formatLibelle}`, verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, pastilles?.commentaire.etiquette, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
+  // La pastille « 1er commentaire » n'existe que si la donnée est connue (oui/non) ; un mot seul ne la justifie pas.
+  const commentaireEvalue = pastilles?.commentaire.etat === "oui" || pastilles?.commentaire.etat === "non";
+  const libelle = [libelleCarte(entree, libellesEtat), formatLibelle && formatLibelle !== type.libelle && !entree.reel && `format ${formatLibelle}`, verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, commentaireEvalue ? pastilles?.commentaire.etiquette : undefined, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
   const classes = cn(
     "block w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors",
     entree.etat === "idee" && "border-dashed",
@@ -305,9 +313,11 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
       </span>
       {pastilles && (
         <span data-ligne="pastilles" className="mt-1 flex flex-wrap gap-1">
-          <span data-pastille-commentaire={pastilles.commentaire.etat} className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
-            {pastilles.commentaire.etiquette}
-          </span>
+          {commentaireEvalue && (
+            <span data-pastille-commentaire={pastilles.commentaire.etat} className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+              {pastilles.commentaire.etiquette}
+            </span>
+          )}
           {pastilles.mot && (
             <span data-pastille-mot={pastilles.mot.etat} className={cn("rounded-full border px-1.5 text-[11px] font-bold", pastilles.mot.alerte ? "border-[#c2410c] bg-[#fff1e6] text-[#c2410c]" : "border-trait-fort bg-surface-2 text-texte")}>
               {pastilles.mot.etiquette}
