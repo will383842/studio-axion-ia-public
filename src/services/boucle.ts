@@ -50,6 +50,7 @@ import "./cas-concret-branchements";
 import "./tutoriel-branchements";
 import "./demo-facecam-branchements";
 import "./video-longue-branchements";
+import "./tableau-de-bord-branchements";
 import "./image-video";
 import "./facecam-animee";
 import { abandonnerAppelsFiges, avecDelai, ecrireAvancement, ecrirePanne, executerSuites, lireTravauxAAvancer, rattraperFinitions, rejouerFinsInterrompues, signalerTravailEnErreur, suivreRetourTardif, type ChoixMoteur, type SuiteFabrication } from "./travaux";
@@ -122,6 +123,16 @@ export function annexesEnVol(): Map<string, Promise<void>> {
   return g[cleAnnexes];
 }
 
+/** Détail journalisable d'une erreur d'annexe : message coupé à 300, secrets masqués, 3 lignes de pile. */
+export function detailErreurAnnexe(e: unknown): string {
+  if (!(e instanceof Error)) return "erreur";
+  const masquer = (t: string) =>
+    t.replace(/Bearer\s+\S+/gi, "Bearer ***").replace(/(key|token|secret|authorization)[=: ]+\S+/gi, "$1=***");
+  const message = masquer(e.message ?? "").slice(0, 300);
+  const pile = masquer((e.stack ?? "").split("\n").slice(1, 4).map((l) => l.trim()).join(" | "));
+  return `${e.name} : ${message}${pile ? ` | pile : ${pile}` : ""}`;
+}
+
 /**
  * Lance la tâche `nom`, sauf si la précédente n'est pas finie (aucun empilement). Attend au plus `attenteMs`
  * (0 : n'attend pas, la tâche tourne HORS du tour) ; au-delà, elle continue seule. Une erreur est journalisée.
@@ -133,7 +144,7 @@ export async function lancerAnnexe(nom: string, f: () => Promise<unknown>, atten
     .then(() => lancerSousLimite(nom, f))
     .then(
       () => undefined,
-      (e: unknown) => console.error(`[studio] ${nom} en échec`, e instanceof Error ? e.name : "erreur"),
+      (e: unknown) => console.error(`[studio] ${nom} en échec : ${detailErreurAnnexe(e)}`),
     )
     .finally(() => enVol.delete(nom));
   enVol.set(nom, p);

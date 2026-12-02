@@ -9,6 +9,7 @@ import type { Depot, LotEcritures } from "@/domaine/depots";
 import { lireLotEpingles, type EpingleDuLot } from "@/domaine/epingles/format-lot";
 import { cleEpingle, clesConnuesDuVisuel, normaliserLienEpingle } from "./cle-epingle";
 import { EXTENSION_DE_MIME, lireEnteteImage, raisonsImageEpingle, type EnteteImage } from "@/domaine/epingles/image";
+import { genreDeLEpingle } from "@/domaine/epingles/genre-epingle";
 import { planifierEpingles, type CreneauOccupe, type Placement } from "@/domaine/epingles/planification";
 import type { CreneauEditorial } from "@/domaine/plan-editorial/types";
 import type { Publication } from "@/domaine/types";
@@ -239,10 +240,10 @@ export async function analyserLot(deps: DepsLot, s: SaisieLot, liensVerifies?: M
     const t = c.heuresParReseau.pinterest;
     const v = c.visuelId ? visuelParId.get(c.visuelId) : undefined;
     const lien = v?.epingle?.lien;
-    occupes.push({ jour: c.jourVise, heure: heureParis(t), tableau: c.compteCible, ...(lien ? { lien: normaliserLienEpingle(lien) } : {}) });
+    occupes.push({ jour: c.jourVise, heure: heureParis(t), tableau: c.compteCible, genre: genreDeLEpingle({ titre: v?.epingle?.titre ?? c.textes?.pinterest?.texte, texteAlternatif: v?.epingle?.texteAlternatif }), ...(lien ? { lien: normaliserLienEpingle(lien) } : {}) });
   }
   const plan = planifierEpingles({
-    epingles: pretes.map(({ ligne, e }) => ({ cle: ligne.cle!, tableau: ligne.tableauId!, lien: normaliserLienEpingle(e.url) })),
+    epingles: pretes.map(({ ligne, e }) => ({ cle: ligne.cle!, tableau: ligne.tableauId!, lien: normaliserLienEpingle(e.url), genre: genreDeLEpingle(e) })),
     jourDepart: s.jourDepart,
     heures: s.heures?.length ? s.heures : cadence.heures,
     joursExclus: s.joursExclus,
@@ -290,11 +291,24 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
     // Anti-répétition « même lien + même tableau » pour les mises à jour : on recompose les couples déjà programmés par
     // les autres visuels (même règle que `analyserLot`), puis ceux revendiqués par chaque ligne du lot. La même épingle
     // réimportée avec son propre lien inchangé reste acceptée : son propre couple ne compte pas comme « autre ».
+    // `visuelsEnBase` / `creneauxEnBase` (corbeille et archive exclus) ne servent QU'AUX couples déjà programmés.
     const visuelsEnBase = await deps.depots.visuels.lister((v) => v.famille === "epingle" && !v.corbeilleLe);
     const creneauxEnBase = await deps.depots.creneaux.lister((c) => !(c.statut === "archive"));
+    // Index par identifiant construits sur des listes NON filtrées : l'ancien code appelait `obtenir`, qui retrouvait
+    // aussi un visuel à la corbeille et un créneau archivé. On garde exactement ce comportement.
+    const tousVisuels = await deps.depots.visuels.lister();
+    const tousCreneaux = await deps.depots.creneaux.lister();
+    const visuelParId = new Map(tousVisuels.map((v) => [v.id, v]));
+    const creneauParId = new Map(tousCreneaux.map((c) => [c.id, c]));
+    // Un visuel peut avoir plusieurs créneaux : on garde le premier de la liste, comme l'ancien `find`.
+    const creneauParVisuelId = new Map<string, CreneauEditorial>();
+    for (const c of creneauxEnBase) {
+      const visuelId = c.visuelId;
+      if (visuelId && !creneauParVisuelId.has(visuelId)) creneauParVisuelId.set(visuelId, c);
+    }
     const paireParVisuel = new Map<string, string>();
     for (const v of visuelsEnBase) {
-      const c = creneauxEnBase.find((x) => x.visuelId === v.id);
+      const c = creneauParVisuelId.get(v.id);
       if (v.epingle && v.epingle.lien && c) paireParVisuel.set(v.id, `${normaliserLienEpingle(v.epingle.lien)}|${c.compteCible}`);
     }
     // Couples revendiqués par les lignes du lot, comptés par visuel DISTINCT (et non par ligne) : la même épingle présente
@@ -307,7 +321,7 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
       let paire: string | undefined;
       if (l.statut === "pret" && l.tableauId) paire = `${normaliserLienEpingle(e.url)}|${l.tableauId}`;
       else if (l.statut === "deja-la") {
-        const c = await deps.depots.creneaux.obtenir(idCreneauEpingle(l.cle));
+        const c = creneauParId.get(idCreneauEpingle(l.cle));
         if (c) paire = `${normaliserLienEpingle(e.url)}|${c.compteCible}`;
       }
       if (paire) {
@@ -322,8 +336,8 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
       // Ligne « déjà là » : si le visuel ET son créneau existent, tous deux « à valider » et hors corbeille, on la met à
       // jour (le lot reste corrigeable et validable après un rechargement). Image, clé, date, heure et tableau ne bougent pas.
       if (l.statut === "deja-la" && l.cle) {
-        const v = await deps.depots.visuels.obtenir(idVisuelEpingle(l.cle));
-        const c = await deps.depots.creneaux.obtenir(idCreneauEpingle(l.cle));
+        const v = visuelParId.get(idVisuelEpingle(l.cle));
+        const c = creneauParId.get(idCreneauEpingle(l.cle));
         const e = lu.lignes[l.numero - 1]?.epingle;
         if (v && c && e && v.epingle && !v.corbeilleLe && v.statut === "a_valider" && c.statut === "a_valider" && c.visuelId === v.id) {
           // Le nouveau lien ne doit pas être déjà programmé par une AUTRE épingle (autre visuel ou autre ligne du lot).
@@ -353,7 +367,7 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
       const visuelId = idVisuelEpingle(l.cle);
       const creneauId = idCreneauEpingle(l.cle);
       // Déjà en base (même à la corbeille) : on ne réécrit ni n'efface rien, la ligne est « déjà là ».
-      if ((await deps.depots.visuels.obtenir(visuelId)) || (await deps.depots.creneaux.obtenir(creneauId))) {
+      if (visuelParId.has(visuelId) || creneauParId.has(creneauId)) {
         l.statut = "deja-la";
         l.raisons = ["déjà importée"];
         continue;

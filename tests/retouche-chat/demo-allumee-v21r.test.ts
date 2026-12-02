@@ -67,11 +67,11 @@ const poster = async (POST: (r: never) => Promise<Response>, c: unknown) => {
 };
 
 describe("ALLUMER-RETOUCHE-DEMO-v21r · a) allumée par défaut", () => {
-  it("a) absent ou null (= absent pour lireParametre) → allumé ; false, \"true\", 1, {} écrits → éteint ; lecture qui lève → éteint ; 2e appel identique ; les 5 autres : absent → éteint", async () => {
+  it("a) absent ou null (= absent pour lireParametre) → allumé ; false, \"true\", 1, {} écrits → éteint ; lecture qui lève → éteint ; 2e appel identique ; les 4 autres : absent → éteint", async () => {
     const m = await monter();
     expect(await retoucheChatActif("demo-facecam", m.lire)).toBe(true);
     expect(await retoucheChatActif("demo-facecam", m.lire)).toBe(true);
-    for (const g of GENERATEURS_RETOUCHE.filter((x) => x !== "demo-facecam")) expect(await retoucheChatActif(g as IdGenerateurRetouche, m.lire), g).toBe(false);
+    for (const g of GENERATEURS_RETOUCHE.filter((x) => x !== "demo-facecam" && x !== "facecam-animee")) expect(await retoucheChatActif(g as IdGenerateurRetouche, m.lire), g).toBe(false);
     const nul = await monter({ valeur: null });
     expect(await retoucheChatActif("demo-facecam", nul.lire), "null").toBe(true);
     for (const v of [false, "true", 1, {}]) {

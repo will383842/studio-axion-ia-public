@@ -1,7 +1,7 @@
 /** Aperçu d'une épingle (PR 7) : fonctions pures, importables côté client. Limites : ADR-0015 (Pinterest via Zernio). */
 
 import { ALT_MAX_PINTEREST, DESCRIPTION_EPINGLE_MAX, TITRE_EPINGLE_MAX } from "../../fournisseurs/publication/epingle-limites";
-import { lienDuSite } from "../../fournisseurs/publication/liens-du-site";
+import { lienDuSite, lienPageVide, MESSAGE_PAGE_VIDE } from "../../fournisseurs/publication/liens-du-site";
 
 /** Mêmes plafonds que l'envoi (une seule source : epingle-limites.ts). */
 export const TITRE_MAX = TITRE_EPINGLE_MAX;
@@ -17,7 +17,7 @@ export interface ChampsEpingle {
   domaine?: string | null;
 }
 
-export type CodeProbleme = "titre-absent" | "titre-trop-long" | "description-trop-longue" | "alt-absent" | "alt-trop-long" | "lien-hors-site";
+export type CodeProbleme = "titre-absent" | "titre-trop-long" | "description-trop-longue" | "alt-absent" | "alt-trop-long" | "lien-hors-site" | "lien-page-vide";
 export interface ProblemeEpingle {
   code: CodeProbleme;
   phrase: string;
@@ -49,5 +49,6 @@ export function limitesEpingle(c: ChampsEpingle): ProblemeEpingle[] {
   else if (alt.length > ALT_MAX) p.push({ code: "alt-trop-long", phrase: `Texte alternatif trop long : ${alt.length} signes sur ${ALT_MAX}.` });
   // Même fonction que l'envoi : https, domaine exact du site, sans identifiants ni port.
   if (!lienDuSite(c.lien, c.domaine)) p.push({ code: "lien-hors-site", phrase: "Le lien doit mener au site (https, domaine exact) : sinon l'épingle ne part pas." });
+  else if (lienPageVide(c.lien)) p.push({ code: "lien-page-vide", phrase: MESSAGE_PAGE_VIDE });
   return p;
 }

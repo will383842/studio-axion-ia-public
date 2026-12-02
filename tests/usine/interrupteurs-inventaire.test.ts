@@ -127,7 +127,7 @@ export const TABLE_A_PREFIXES: Record<Exclude<NomDomaine, "divers">, readonly st
   "tableau-de-bord": ["tableauDeBord"],
   "retouche-chat": ["retoucheChat", "retoucheSegments"],
   "cas-concret": ["casConcret", "cas-concret"],
-  "habillage-et-briques": ["habillage", "planScenes", "bibliothequeVideo", "varieteCommune", "motion", "decors", "pioche", "illustrations", "couverture", "miniature", "style", "dosageMotion"],
+  "habillage-et-briques": ["habillage", "planScenes", "bibliothequeVideo", "varieteCommune", "motion", "decors", "pioche", "illustrations", "couverture", "miniature", "style", "dosageMotion", "rythmeVideo"], // rythmeVideo : fiche 07 du plan des effets V4 (gabarit `rythmeVideo.*`, src/services/rythme-video.ts)
   formats: ["avocat", "imageVideo", "videoLongue", "tutoriel", "demoFacecam", "facecam", "double", "voix", "moteur", "formats", "afficherExemples", "alignement"],
   "publication-et-mesures": ["zernio", "publication", "buffer", "reseaux", "adaptations_reseaux", "hashtags", "republication", "aPublier", "calendrier", "sonde-publication", "push", "notifications", "cadence", "a_traiter", "mesures", "veille", "accueil", "surveillance"],
   "site-et-visuels": ["site", "siteGenerateurs", "siteAuto", "kb_site", "carrousels", "infographies", "visuels", "corbeille-visuels", "corbeille", "partages", "suivi", "cibles"],
@@ -440,9 +440,12 @@ describe("Inventaire des interrupteurs (G7-06)", () => {
     expect(Object.keys(PLAN_SCENES).sort()).toEqual(Object.values(CLES_REGLAGE_PLAN_SCENES).sort());
   });
 
-  it("retouche du chat : les clés de CLES_REGLAGE_RETOUCHE, toutes éteintes sauf la démo (AM-24 / C-7 ; ALLUMER-RETOUCHE-DEMO)", () => {
+  it("retouche du chat : les clés de CLES_REGLAGE_RETOUCHE, toutes éteintes sauf la démo et la face caméra animée (AM-24 / C-7 ; ALLUMER-RETOUCHE-DEMO, ALLUMER-PAYANTS-b-v1)", () => {
     expect(Object.values(CLES_REGLAGE_RETOUCHE).sort()).toEqual(Object.keys(RETOUCHE).sort());
-    expect(Object.entries(RETOUCHE).filter(([, e]) => e !== "eteint")).toEqual([["retoucheChat.demoFacecam", "allume"]]);
+    expect(Object.entries(RETOUCHE).filter(([, e]) => e !== "eteint").sort()).toEqual([
+      ["retoucheChat.demoFacecam", "allume"],
+      ["retoucheChat.facecamAnimee", "allume"],
+    ]);
     const texte = lire("src/services/retouche-chat/generateurs.ts");
     expect(texte).toMatch(/seulement par la valeur `true`/);
   });

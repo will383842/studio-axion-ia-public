@@ -96,7 +96,7 @@ describe("dépendances : pause et refus", () => {
   });
 });
 
-describe("voix : réservation, plafond par appel et CUMULÉ par vidéo", () => {
+describe("voix : réservation ; coût calculé et affiché, jamais bloquant", () => {
   it("réservée UNE fois, AVANT la lecture, plafond cumulé lu avant", async () => {
     const d = double();
     const ordre: string[] = [];
@@ -114,48 +114,38 @@ describe("voix : réservation, plafond par appel et CUMULÉ par vidéo", () => {
     expect(demande.travailId.startsWith("tbvoix-")).toBe(true);
   });
 
-  it("au-dessus de 100 ¢ : refus avant toute réservation et toute lecture", async () => {
+  it("au-dessus de 100 ¢ : AUCUN refus, le coût est affiché, réservé puis lu (décision du 02/12)", async () => {
     const d = double();
-    const deps = dependancesDonnees(commande(), { voixActive: true }, d.ports)!;
-    await expect(deps.voix!.lire("a".repeat(2000))).rejects.toThrow(/plafond/);
-    expect(d.reserverCredits).not.toHaveBeenCalled();
-    expect(d.lire).not.toHaveBeenCalled();
+    const afficherCout = vi.fn();
+    const deps = dependancesDonnees(commande(), { voixActive: true }, { ...d.ports, afficherCout })!;
+    await deps.voix!.lire("a".repeat(2000)); // ⌈2000 × 0,03⌉ = 60 × 2 lectures = 120 ¢
+    expect(afficherCout).toHaveBeenCalledWith({ videoId: "v-test", demandeCentimes: 120, engageCentimes: 0, totalCentimes: 120, indicationCentimes: 100 });
+    expect(d.reserverCredits).toHaveBeenCalledTimes(1);
+    expect(d.lire).toHaveBeenCalledTimes(1);
   });
 
-  it("2e fabrication au-delà de 100 ¢ cumulés (50 ¢ engagés : passe ; 80 ¢ engagés : refus avant lecture)", async () => {
+  it("2e fabrication : 50 ou 80 ¢ déjà engagés, la voix passe dans les deux cas et le total cumulé est affiché", async () => {
     for (const engage of [50, 80]) {
       const d = double();
       d.engage.mockImplementation(async () => engage);
-      const deps = dependancesDonnees(commande(), { voixActive: true }, d.ports)!;
-      // 800 caractères × 0,03 = 24 ¢ × 2 lectures = 48 ¢ : 50 + 48 = 98 passe ; 80 + 48 = 128 > 100 est refusé.
-      const texte = "a".repeat(800);
-      if (engage === 50) {
-        await deps.voix!.lire(texte);
-        expect(d.lire).toHaveBeenCalledTimes(1);
-      } else {
-        await expect(deps.voix!.lire(texte)).rejects.toThrow(/plafond/);
-        expect(d.reserverCredits).not.toHaveBeenCalled();
-        expect(d.lire).not.toHaveBeenCalled();
-      }
+      const afficherCout = vi.fn();
+      const deps = dependancesDonnees(commande(), { voixActive: true }, { ...d.ports, afficherCout })!;
+      await deps.voix!.lire("a".repeat(800)); // 24 ¢ × 2 = 48 ¢
+      expect(afficherCout).toHaveBeenCalledWith(expect.objectContaining({ demandeCentimes: 48, engageCentimes: engage, totalCentimes: engage + 48 }));
+      expect(d.reserverCredits).toHaveBeenCalledTimes(1);
+      expect(d.lire).toHaveBeenCalledTimes(1);
     }
   });
 
-  it("déjà engagé négatif : refus sans rien payer", async () => {
-    const d = double();
-    d.engage.mockImplementation(async () => -10);
-    const deps = dependancesDonnees(commande(), { voixActive: true }, d.ports)!;
-    await expect(deps.voix!.lire("Bonjour")).rejects.toThrow(/engagé/);
-    expect(d.reserverCredits).not.toHaveBeenCalled();
-    expect(d.lire).not.toHaveBeenCalled();
-  });
-
-  it("déjà engagé illisible : refus sans rien payer", async () => {
-    const d = double();
-    d.engage.mockImplementation(async () => Number.NaN);
-    const deps = dependancesDonnees(commande(), { voixActive: true }, d.ports)!;
-    await expect(deps.voix!.lire("Bonjour")).rejects.toThrow(/engagé/);
-    expect(d.reserverCredits).not.toHaveBeenCalled();
-    expect(d.lire).not.toHaveBeenCalled();
+  it("déjà engagé négatif, illisible ou en échec : compté pour 0, la voix passe", async () => {
+    for (const faux of [async () => -10, async () => Number.NaN, async () => { throw new Error("dépôt illisible"); }]) {
+      const d = double();
+      d.engage.mockImplementation(faux);
+      const afficherCout = vi.fn();
+      await dependancesDonnees(commande(), { voixActive: true }, { ...d.ports, afficherCout })!.voix!.lire("Bonjour");
+      expect(afficherCout).toHaveBeenCalledWith(expect.objectContaining({ engageCentimes: 0 }));
+      expect(d.lire).toHaveBeenCalledTimes(1);
+    }
   });
 });
 
@@ -184,12 +174,13 @@ describe("voix : le cumul RÉEL est lu dans les dépôts (sans port `engage`)", 
     return dependancesDonnees(commande(), { voixActive: true }, reste)!;
   };
 
-  it("(a) 50 ¢ réels (ligne « Voix tableau de bord · lecture ») + 30 ¢ réservés tbvoix- = 80 engagés : 48 ¢ demandés sont refusés avant réservation et lecture", async () => {
+  it("(a) 50 ¢ réels (ligne « Voix tableau de bord · lecture ») + 30 ¢ réservés tbvoix- = 80 engagés : la voix passe, 128 ¢ au total sont affichés", async () => {
     const d = double();
     fauxDepots([depense("v-test", [ligne("Voix tableau de bord · lecture", "reel", 50)])], [reservation("v-test", "tbvoix-v-test-abc", "active", 30)]);
-    await expect(sansEngage(d).voix!.lire(TEXTE)).rejects.toThrow(/plafond/);
-    expect(d.reserverCredits).not.toHaveBeenCalled();
-    expect(d.lire).not.toHaveBeenCalled();
+    const afficherCout = vi.fn();
+    await dependancesDonnees(commande(), { voixActive: true }, (({ engage: _e, ...r }) => ({ ...r, afficherCout }))(d.ports))!.voix!.lire(TEXTE);
+    expect(afficherCout).toHaveBeenCalledWith(expect.objectContaining({ engageCentimes: 80, totalCentimes: 128 }));
+    expect(d.reserverCredits).toHaveBeenCalledTimes(1);
   });
 
   it("(a bis) 50 ¢ réels seuls : 98 ¢ au total, la voix passe (le cumul n'est pas exagéré)", async () => {
@@ -218,23 +209,6 @@ describe("voix : le cumul RÉEL est lu dans les dépôts (sans port `engage`)", 
     await sansEngage(d).voix!.lire(TEXTE);
     expect(d.reserverCredits).toHaveBeenCalledTimes(1);
     expect(d.lire).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("voix : borne exacte du plafond cumulé (100 ¢)", () => {
-  // 800 caractères × 0,03 = 24 ¢ × 2 lectures = 48 ¢ demandés.
-  it("engagé 52 + demande 48 = 100 : 1 réservation et la lecture faite ; engagé 53 (101) : refus, 0 réservation, 0 lecture", async () => {
-    const texte = "a".repeat(800);
-    const d1 = double();
-    d1.engage.mockImplementation(async () => 52);
-    await dependancesDonnees(commande(), { voixActive: true }, d1.ports)!.voix!.lire(texte);
-    expect(d1.reserverCredits).toHaveBeenCalledTimes(1);
-    expect(d1.lire).toHaveBeenCalledTimes(1);
-    const d2 = double();
-    d2.engage.mockImplementation(async () => 53);
-    await expect(dependancesDonnees(commande(), { voixActive: true }, d2.ports)!.voix!.lire(texte)).rejects.toThrow(/plafond/);
-    expect(d2.reserverCredits).not.toHaveBeenCalled();
-    expect(d2.lire).not.toHaveBeenCalled();
   });
 });
 
@@ -334,8 +308,8 @@ describe("rendu", () => {
   });
 });
 
-describe("éteint : personne ne charge le service", () => {
-  it("aucun importeur de tableau-de-bord-branchements dans src/ ; brancherTableauDeBord n'est appelée nulle part", () => {
+describe("chargement : seul boucle.ts charge le service ; voix éteinte par défaut (seul true exact allume)", () => {
+  it("boucle.ts est le seul importeur ; brancherTableauDeBord n'est appelée que par son propre fichier", () => {
     const racine = join(process.cwd(), "src");
     const fichiers: string[] = [];
     const parcourir = (d: string) => {
@@ -347,8 +321,15 @@ describe("éteint : personne ne charge le service", () => {
     };
     parcourir(racine);
     const propre = (f: string) => f.endsWith("tableau-de-bord-branchements.ts");
-    expect(fichiers.filter((f) => !propre(f) && /tableau-de-bord-branchements/.test(readFileSync(f, "utf8")))).toEqual([]);
+    expect(fichiers.filter((f) => !propre(f) && /tableau-de-bord-branchements/.test(readFileSync(f, "utf8"))).map((f) => f.slice(racine.length - 3).replaceAll("\\", "/"))).toEqual(["src/services/boucle.ts"]);
     expect(fichiers.filter((f) => !propre(f) && /brancherTableauDeBord\s*\(/.test(readFileSync(f, "utf8")))).toEqual([]);
     expect(typeof brancherTableauDeBord).toBe("function");
+  });
+
+  it("réglage tableauDeBord.voix : défaut false, comparé à true exact", () => {
+    const source = readFileSync(join(process.cwd(), "src", "services", "tableau-de-bord-branchements.ts"), "utf8");
+    expect(source).toMatch(/lireParametre<unknown>\("tableauDeBord\.voix", false\)/);
+    expect(source).toMatch(/etatVoix\.vu = v === true/);
+    expect(source).not.toMatch(/PLAFOND_VOIX|plafondCentimes/);
   });
 });

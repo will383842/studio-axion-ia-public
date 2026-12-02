@@ -9,13 +9,14 @@ import { createElement, type CSSProperties, type JSX, type ReactNode } from "rea
 import { CHARTE_AXION, FAMILLE_CSS_AXION, type FondAxion } from "../../src/briques/jetons-motion";
 import { GRAISSE_MAX, GRAISSE_MIN, graisseAuTemps } from "../../src/briques/sous-titres/poids-variable";
 import { couleursMinimalDynamique, decouperMinimalDynamique, tailleTexteMinimale } from "../../src/briques/sous-titres/minimal-dynamique";
-import { cheminBoiteArrondie } from "../../src/briques/sous-titres/boite-arrondie";
+import { cheminBoiteArrondie, type LigneBoite } from "../../src/briques/sous-titres/boite-arrondie";
+import { largeurMot } from "../../src/briques/sous-titres/mesure";
 import type { SegmentRendu } from "../../src/briques/sous-titres/types-rendu";
 import { DELAI_INCLINAISON, FenetreInclineeVue } from "../../src/briques/motion/petits-objets/fenetre-inclinee";
 import { CarteVerre } from "../../src/briques/motion/habillage-commun/verre";
 import { ECHELLE_PLEIN_CADRE, echelleMotDansCadre, zoomMotDansCadre } from "../../src/briques/motion/habillage-commun/transition-zoom-mot";
 import { choisirRaccordForme } from "../../src/briques/motion/habillage-commun/raccord-forme";
-import { barreTemps } from "../../src/briques/motion/petits-objets/barre-temps";
+import { barreTemps, graduationsEnPx, reperesEnPx, TAILLE_GRADUATION, type BoitePx } from "../../src/briques/motion/petits-objets/barre-temps";
 import { deciderBoucle, type SceneBoucle } from "../../src/briques/fins/boucle";
 import { apercuDeLaFin } from "../../src/briques/composition/ouverture-apercu";
 import { motCleDeRecherche } from "../../src/briques/composition/mot-cle-recherche";
@@ -91,8 +92,12 @@ export function casesDeLaPlanche(format: FormatPlanche = "9x16"): CasePlanche[] 
 }
 
 const FPS = 25;
-/** X1-03 : image montrée = juste après l'arrivée du contenu, fenêtre encore inclinée (DELAI_INCLINAISON) ET remplie. */
-const IMAGE_X103 = Math.round((DELAI_INCLINAISON + 0.1) * FPS);
+/**
+ * FINITIONS-PLANCHES-V4 (défaut 4) : image montrée = quand le FONDU DU PANNEAU est terminé (6 images après la fin du
+ * tracé, soit l'image 16), fenêtre encore inclinée (DELAI_INCLINAISON) ET remplie. À l'image 13 le panneau n'était
+ * qu'à moitié opaque : sur la plaque noire, son contenu paraissait délavé.
+ */
+const IMAGE_X103 = Math.round((DELAI_INCLINAISON + 0.22) * FPS);
 const fonds: Record<FondAxion, { fond: string; encre: string }> = {
   ivoire: { fond: CHARTE_AXION.ivoire, encre: CHARTE_AXION.noir },
   noir: { fond: CHARTE_AXION.noir, encre: CHARTE_AXION.ivoire },
@@ -108,6 +113,79 @@ const REMPLISSAGE_CASE = 16;
 export function geometrieMotX105(format: FormatPlanche = "9x16"): { largeurMot: number; largeurCadre: number; marge: number } {
   const c = casesDeLaPlanche(format)[0];
   return { largeurMot: MOT_X105.length * TAILLE_MOT_X105 * 0.62, largeurCadre: (FORMATS_PLANCHE[format].largeur * c.l) / 100 - REMPLISSAGE_CASE, marge: MARGE_X105 };
+}
+
+/** X1-02 : taille du mot de démonstration et marge intérieure de la boîte, en unités de la vue SVG. */
+export const TAILLE_MOT_X102 = 64;
+export const MARGE_BOITE_X102 = 16;
+/**
+ * CORRECTIONS-PLANCHES-V4-V2 (défaut 5) : largeur RÉELLE d'un mot en Manrope gras (métriques de la police), et non
+ * une estimation de 0,62 em par lettre. L'estimation donnait des lignes plus larges que leur texte : les trois lignes
+ * de la boîte arrondie n'avaient donc pas la largeur de leur texte, et la boîte ne les épousait pas.
+ */
+export const largeurMotX102 = (mot: string): number => Math.ceil(largeurMot(mot, "Manrope Bold", TAILLE_MOT_X102));
+
+/* ------------------------------------------------------------------ */
+/* X1-16 : les graduations chiffrées de la barre de temps              */
+/* ------------------------------------------------------------------ */
+
+/** Taille des libellés de graduation, en px de la planche (plancher de lisibilité de la fiche : 16 px). */
+export const TAILLE_GRADUATION_X116 = 16;
+/** Écart minimal entre deux libellés voisins et entre un libellé et son trait, en px. */
+const ECART_GRADUATION_X116 = 4;
+
+/** Largeur estimée d'un libellé de graduation (« 75 % »), en px (0,62 em par caractère en Manrope gras). */
+export const largeurGraduationX116 = (part: number, taillePx: number): number => `${part} %`.length * taillePx * 0.62;
+
+/**
+ * CORRECTIONS-PLANCHES-V4-V2 (défaut 4) : bord GAUCHE de chaque libellé de graduation, en % de la largeur de la case.
+ * On part du centrage sur le repère, on pousse vers la droite tout libellé qui empiète sur le précédent, puis on
+ * ramène l'ensemble dans la case. Dans la case étroite du 16:9 (283 px), « 75 % » et « 100 % » centrés se
+ * recouvraient : ici l'écart minimal de 4 px est garanti par construction. Fonction PURE.
+ */
+export function positionsGraduationsX116(parts: readonly number[], positions: readonly number[], largeurCasePx: number, taillePx: number): number[] {
+  const largeurs = parts.map((p) => largeurGraduationX116(p, taillePx));
+  const gauches = positions.map((x, i) => (x / 100) * largeurCasePx - largeurs[i]! / 2);
+  for (let i = 1; i < gauches.length; i++) gauches[i] = Math.max(gauches[i]!, gauches[i - 1]! + largeurs[i - 1]! + ECART_GRADUATION_X116);
+  const dernier = gauches.length - 1;
+  const trop = dernier < 0 ? 0 : gauches[dernier]! + largeurs[dernier]! - largeurCasePx;
+  const recul = trop > 0 ? trop : 0;
+  return gauches.map((g) => Math.max(0, ((g - recul) / largeurCasePx) * 100));
+}
+
+/** Hauteur de la bande du titre, en px, en haut de chaque case (voir `PlancheTendances2027`). */
+export const HAUTEUR_TITRE_CASE = 28;
+/** Contenu utile d'une case, en px : la boîte où la pièce est posée (la case moins le titre et le remplissage). */
+export function contenuCase(c: CasePlanche, format: FormatPlanche = "9x16"): { largeur: number; hauteur: number } {
+  return {
+    largeur: (FORMATS_PLANCHE[format].largeur * c.l) / 100 - REMPLISSAGE_CASE,
+    hauteur: (FORMATS_PLANCHE[format].hauteur * c.h) / 100 - HAUTEUR_TITRE_CASE - REMPLISSAGE_CASE,
+  };
+}
+
+/** Boîte écrite dans le balisage (`data-boite`), en px du contenu d'une case (défaut 2 : X1-16). */
+export const boiteX116 = (b: BoitePx): string => `${b.x} ${b.y} ${b.largeur} ${b.hauteur}`;
+
+/**
+ * X1-02 : lignes de la boîte arrondie de démonstration, dans le repère de la vue (marge comprise).
+ * Défaut 6 : la largeur de chaque ligne suit SON mot, et toutes les lignes sont centrées sur le même axe.
+ * Défaut 3 : les trois lignes partagent la même largeur d'alignement — celle du mot le plus long (`largeurAlignement`,
+ * la largeur de la vue moins ses marges). La boîte posée derrière elles est donc un rectangle aux coins arrondis,
+ * pas un escalier : chaque mot est centré dans cette largeur commune.
+ */
+export function lignesBoiteX102(mots: readonly string[]): { lignes: LigneBoite[]; largeurAlignement: number; largeurVue: number; hauteurVue: number } {
+  const hauteurLigne = Math.round(TAILLE_MOT_X102 * 1.4);
+  const pas = Math.round(hauteurLigne * 1.3);
+  const largeurs = mots.map(largeurMotX102);
+  const largeurMax = Math.max(...largeurs);
+  const lignes = largeurs.map((largeur, i) => ({ x: MARGE_BOITE_X102 + (largeurMax - largeur) / 2, y: MARGE_BOITE_X102 + i * pas, largeur, hauteur: hauteurLigne }));
+  return { lignes, largeurAlignement: largeurMax, largeurVue: largeurMax + 2 * MARGE_BOITE_X102, hauteurVue: 2 * MARGE_BOITE_X102 + (mots.length - 1) * pas + hauteurLigne };
+}
+
+/** X1-02 : lignes de la BOÎTE (défaut 3) — toutes de la même largeur d'alignement, à la marge de la vue. */
+export function lignesBoiteAligneeX102(mots: readonly string[]): LigneBoite[] {
+  const { lignes, largeurAlignement } = lignesBoiteX102(mots);
+  return lignes.map((l) => ({ x: MARGE_BOITE_X102, y: l.y, largeur: largeurAlignement, hauteur: l.hauteur }));
 }
 
 const PLAN_FLASH = {
@@ -153,18 +231,92 @@ function Lignes({ lignes }: { lignes: string[] }): JSX.Element {
 const pts = (points: ReadonlyArray<readonly [number, number]>): string => points.map(([x, y]) => `${Math.round(x * 100) / 100},${Math.round(y * 100) / 100}`).join(" ");
 const ZONE_BASSE = { x: 10, y: 72, largeur: 80, hauteur: 20 };
 
-/** Forme géométrique de base du croquis (le tracé à la main est fait au rendu) : points légèrement déplacés, uniquement par la graine. */
+/** Amplitude du tremblé du croquis, en unités de la toile (le tracé à la main est fait au rendu). */
+const AMPLITUDE_CROQUIS = 16;
+/** Longueur des barbes de la flèche, en unités de la toile (même valeur que `POINTE_FLECHE` de `croquis.ts`). */
+const POINTE_FLECHE_PLANCHE = 46;
+
+/**
+ * Quadrant de chaque forme dans la toile du croquis (deux colonnes, deux rangées), en % de la toile : les quatre
+ * formes se touchent et touchent les bords. Le rectangle et l'ellipse en haut, la flèche sous le rectangle, la ligne
+ * sous l'ellipse.
+ */
+const QUADRANT_CROQUIS: Record<FormeCroquis, { x: number; y: number; largeur: number; hauteur: number }> = {
+  rectangle: { x: 0, y: 0, largeur: 50, hauteur: 50 },
+  ellipse: { x: 50, y: 0, largeur: 50, hauteur: 50 },
+  fleche: { x: 0, y: 50, largeur: 50, hauteur: 50 },
+  ligne: { x: 50, y: 50, largeur: 50, hauteur: 50 },
+};
+
+/**
+ * Forme géométrique de base du croquis : points légèrement déplacés, uniquement par la graine.
+ * Défaut 10 : le déplacement d'un point ne dépend QUE de ce point (et de la graine), jamais de son rang dans le
+ * trait. Deux traits qui partagent un point — les deux ailes de la flèche sur la pointe de la hampe, le dernier
+ * point d'un rectangle sur le premier, celui d'une ellipse sur le sien — reçoivent donc EXACTEMENT le même
+ * déplacement : les formes se referment et les flèches restent reliées à leur hampe. Avant, chaque point était
+ * déplacé selon son rang, et les ailes partaient à côté de la pointe (rectangle et ellipse ouverts).
+ * Défaut 1 : chaque forme remplit son quadrant (`QUADRANT_CROQUIS`) au lieu de flotter à 10 % des bords, et les
+ * quatre formes vivent dans le MÊME repère et reçoivent la MÊME graine. Le coin bas gauche du rectangle et le départ
+ * de la hampe de la flèche sont alors le même point, comme le coin bas droit et le départ de la ligne : même
+ * déplacement. Les deux flèches PARENT du rectangle et ARRIVENT sur l'ellipse (bord bas et bord bas gauche) :
+ * chaque extrémité est donc sur le bord d'une forme. Le tremblé est enfin ramené dans la toile : aucun trait n'est
+ * coupé au bord.
+ */
 function pointsCroquis(forme: FormeCroquis, graine: number): string[] {
-  const plan = planCroquis(forme, { x: 10, y: 10, largeur: 80, hauteur: 80 }, "neutre", "ivoire", graine);
+  // Même refus que `planCroquis` : une graine absente ou non entière ne dessine rien.
+  if (!Number.isInteger(graine) || graine < 0 || graine > 0xffffffff) return [];
+  /**
+   * Clé d'un point : sa valeur, arrondie au huitième d'unité, et son axe (0 = x, 1 = y). Un point posé sur le bord
+   * de la toile y RESTE (aucun déplacement) : le tremblé ne fait jamais sortir un trait de la toile.
+   */
+  const bouge = (v: number, axe: number): number => {
+    if (v <= 0 || v >= TOILE_CROQUIS) return v;
+    const deplace = v + (aleaGraine(graine, Math.round(v * 8) * 2 + axe) - 0.5) * AMPLITUDE_CROQUIS;
+    return Math.min(TOILE_CROQUIS, Math.max(0, deplace));
+  };
+  const jitter = (base: ReadonlyArray<readonly [number, number]>): string => pts(base.map(([x, y]) => [bouge(x, 0), bouge(y, 1)] as [number, number]));
+
+  /**
+   * FINITIONS-PLANCHES-V4 (défaut 1) : les deux flèches PARTENT du rectangle et ARRIVENT sur l'ellipse. Leurs
+   * extrémités sont donc sur le bord d'une forme, et non sur le bord de la toile : le coin bas gauche du rectangle
+   * pour la hampe, le coin bas droit pour la ligne, et deux points de l'ellipse (son bord bas et son bord bas
+   * gauche). Les points d'arrivée sont calculés avec la MÊME expression que les points de l'ellipse : le même
+   * déplacement de graine les laisse exactement confondus avec son contour.
+   */
+  const rectangle = QUADRANT_CROQUIS.rectangle;
+  const xGauche = (rectangle.x / 100) * TOILE_CROQUIS;
+  const xDroite = ((rectangle.x + rectangle.largeur) / 100) * TOILE_CROQUIS;
+  const yBas = ((rectangle.y + rectangle.hauteur) / 100) * TOILE_CROQUIS;
+  const ellipse = QUADRANT_CROQUIS.ellipse;
+  const cx = ((ellipse.x + ellipse.largeur / 2) / 100) * TOILE_CROQUIS;
+  const cy = ((ellipse.y + ellipse.hauteur / 2) / 100) * TOILE_CROQUIS;
+  const rx = ((ellipse.largeur / 2) / 100) * TOILE_CROQUIS;
+  const ry = ((ellipse.hauteur / 2) / 100) * TOILE_CROQUIS;
+  const surEllipse = (k: number): [number, number] => {
+    const angle = (k / 32) * 2 * Math.PI;
+    return [cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry];
+  };
+
+  if (forme === "ligne") return [jitter([[xDroite, yBas], surEllipse(8)])];
+  if (forme === "fleche") {
+    const debut: [number, number] = [xGauche, yBas];
+    const fin = surEllipse(12);
+    const angle = Math.atan2(fin[1] - debut[1], fin[0] - debut[0]);
+    const aile = (ouverture: number): [number, number] => [
+      fin[0] + POINTE_FLECHE_PLANCHE * Math.cos(angle + Math.PI + ouverture),
+      fin[1] + POINTE_FLECHE_PLANCHE * Math.sin(angle + Math.PI + ouverture),
+    ];
+    return [jitter([debut, fin]), jitter([fin, aile(0.5)]), jitter([fin, aile(-0.5)])];
+  }
+
+  const plan = planCroquis(forme, QUADRANT_CROQUIS[forme], "neutre", "ivoire", graine);
   if (!plan) return [];
-  return plan.traits.map((t, i) => {
+  return plan.traits.map((t) => {
     const [a, b, c, d] = t.nombres;
-    const bouge = (v: number, k: number): number => v + (aleaGraine(t.seed, k) - 0.5) * 16;
     let base: [number, number][];
     if (t.genre === "rectangle") base = [[a, b], [a + c, b], [a + c, b + d], [a, b + d], [a, b]];
-    else if (t.genre === "ellipse") base = Array.from({ length: 33 }, (_, k) => [a + (Math.cos((k / 32) * 2 * Math.PI) * c) / 2, b + (Math.sin((k / 32) * 2 * Math.PI) * d) / 2] as [number, number]);
-    else base = [[a, b], [c, d]];
-    return pts(base.map(([x, y], k) => [bouge(x, i * 100 + k * 2), bouge(y, i * 100 + k * 2 + 1)] as [number, number]));
+    else base = Array.from({ length: 33 }, (_, k) => [a + (Math.cos((k / 32) * 2 * Math.PI) * c) / 2, b + (Math.sin((k / 32) * 2 * Math.PI) * d) / 2] as [number, number]);
+    return jitter(base);
   });
 }
 
@@ -192,20 +344,32 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
       );
     }
     case "x1-02-boite": {
+      // Défaut 6 : la boîte épouse CHAQUE ligne (sa largeur suit le mot écrit) et les lignes sont centrées les unes
+      // sous les autres. Avant, trois largeurs arbitraires (300, 500, 200) ne correspondaient à aucun texte : le mot
+      // le plus long était dans la boîte la plus étroite.
+      // Défaut 3 : les trois lignes de texte ont la même largeur d'alignement — la boîte est un rectangle aux coins
+      // arrondis (plus d'escalier) et chaque mot est centré dans cette largeur commune.
       const mots = decouperMinimalDynamique([SEGMENT_MINIMAL])[0].mots.map((m) => m.mot);
-      const largeurs = [300, 500, 200];
-      const lignes = largeurs.map((largeur, i) => ({ x: (500 - largeur) / 2, y: i * 60, largeur, hauteur: 44 }));
+      const { lignes, largeurVue, hauteurVue } = lignesBoiteX102(mots);
+      const hauteurLigne = lignes[0].hauteur;
       return (
-        <svg viewBox="-30 -30 560 240" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
-          <path d={cheminBoiteArrondie(lignes, { rayon: 18, marge: 10 })} fill={CHARTE_AXION.noir} />
-          {mots.slice(0, 3).map((mot, i) => (
-            <text key={mot} x={250} y={i * 60 + 32} textAnchor="middle" fontSize={30} fontWeight={700} fontFamily={FAMILLE_CSS_AXION} fill={CHARTE_AXION.ivoire}>{mot}</text>
+        <svg viewBox={`0 0 ${largeurVue} ${hauteurVue}`} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+          <path d={cheminBoiteArrondie(lignesBoiteAligneeX102(mots), { rayon: 24, marge: MARGE_BOITE_X102 })} fill={CHARTE_AXION.noir} />
+          {mots.map((mot, i) => (
+            <text key={mot} x={largeurVue / 2} y={lignes[i].y + hauteurLigne / 2 + TAILLE_MOT_X102 * 0.35} textAnchor="middle" fontSize={TAILLE_MOT_X102} fontWeight={700} fontFamily={FAMILLE_CSS_AXION} fill={CHARTE_AXION.ivoire}>{mot}</text>
           ))}
         </svg>
       );
     }
     case "x1-03":
-      return createElement(FenetreInclineeVue, { image: IMAGE_X103, fps: FPS, dureeImages: 100, fond: "ivoire", graine, parametres: { largeur: 70, hauteur: 60, titre: "Mon espace" } });
+      // Défaut 5 : la fenêtre est ivoire sur ivoire — sur la case ivoire de la planche, on ne voyait que son contour,
+      // d'où le « rectangle vide ». Une plaque NOIRE de la charte derrière elle rend la fenêtre et son contenu lisibles
+      // (le panneau, les blocs gris, les trois points et le titre), sans toucher à l'effet lui-même.
+      return (
+        <div style={{ position: "absolute", inset: 0, background: CHARTE_AXION.noir }}>
+          {createElement(FenetreInclineeVue, { image: IMAGE_X103, fps: FPS, dureeImages: 100, fond: "ivoire", graine, parametres: { largeur: 90, hauteur: 66, titre: "Mon espace" } })}
+        </div>
+      );
     case "x1-04-ivoire":
     case "x1-04-noir": {
       const fond: FondAxion = c.id.endsWith("noir") ? "noir" : "ivoire";
@@ -224,9 +388,14 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
       // La planche n'ouvre pas la scène suivante (qui recouvre le mot en fin de zoom) : le mot reste donc entier dans sa case à tout instant.
       const e = brut && { ...brut, echelleMot: Math.min(brut.echelleMot, echelleMotDansCadre(g.largeurMot, g.largeurCadre, g.marge)) };
       return (
-        <div style={{ position: "absolute", inset: 0, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", background: CHARTE_AXION.ivoire }}>
-          <div data-echelle-mot={e?.echelleMot ?? 1} data-opacite-mot={e?.opaciteMot ?? 1} style={texte(TAILLE_MOT_X105, { fontWeight: 800, transform: `scale(${e?.echelleMot ?? 1})`, opacity: e?.opaciteMot ?? 1 })}>{MOT_X105}</div>
-          <div style={{ position: "absolute", left: 8, bottom: 6, ...texte(14) }}>échelle {Math.round((e?.echelleMot ?? 1) * 100) / 100} / {ECHELLE_PLEIN_CADRE}</div>
+        // Défaut 8 : le libellé « échelle … » a SA propre bande, sous le mot. Avant, il flottait au bas de la zone du
+        // mot : au dernier instant, le mot grossi (×3,1) passait par-dessus et le libellé devenait illisible. Ici le
+        // mot est rogné dans sa bande (overflow hidden) et le libellé ne peut plus être recouvert ni coupé.
+        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", background: CHARTE_AXION.ivoire }}>
+          <div style={{ position: "relative", flex: 1, minHeight: 0, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div data-echelle-mot={e?.echelleMot ?? 1} data-opacite-mot={e?.opaciteMot ?? 1} style={texte(TAILLE_MOT_X105, { fontWeight: 800, transform: `scale(${e?.echelleMot ?? 1})`, opacity: e?.opaciteMot ?? 1 })}>{MOT_X105}</div>
+          </div>
+          <div data-legende-echelle="" style={texte(18, { flex: "none", padding: "2px 8px 6px", whiteSpace: "nowrap" })}>échelle {Math.round((e?.echelleMot ?? 1) * 100) / 100} / {ECHELLE_PLEIN_CADRE}</div>
         </div>
       );
     }
@@ -243,11 +412,25 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
     }
     case "x1-16": {
       const b = barreTemps({ image: 60, dureeImages: 100, zone: { haut: 8, droite: 10, bas: 15, gauche: 5 }, fond: "ivoire" });
+      const contenu = contenuCase(c, format);
       return (
-        <div style={{ position: "absolute", inset: 0 }}>
+        // Défaut 9 : des repères fixes (0, 25, 50, 75, 100 %) sont posés sur le rail, avec cinq graduations
+        // chiffrées lisibles — l'avancement ne se lit plus seulement par le pourcentage écrit en petit.
+        // Défaut 2 : les graduations sont posées en px du contenu, au-dessus des traits et séparées les unes des
+        // autres : « 75 % » et « 100 % » ne se chevauchent plus dans la case étroite du 16:9, et « 0 % » ne touche
+        // plus son trait en 9:16 (géométrie pure dans `barre-temps.ts`, `reperesEnPx` et `graduationsEnPx`).
+        <div style={{ position: "absolute", inset: 0 }} data-contenu={`${contenu.largeur} ${contenu.hauteur}`}>
           <div data-rail={`${b.rail.boite.x} ${b.rail.boite.y} ${b.rail.boite.largeur} ${b.rail.boite.hauteur}`} style={{ position: "absolute", left: `${b.rail.boite.x}%`, top: `${b.rail.boite.y}%`, width: `${b.rail.boite.largeur}%`, height: `${Math.max(b.rail.boite.hauteur, 1.5)}%`, background: b.rail.couleur }} />
           <div data-barre={`${b.boite.x} ${b.boite.y} ${b.boite.largeur} ${b.boite.hauteur}`} style={{ position: "absolute", left: `${b.boite.x}%`, top: `${b.boite.y}%`, width: `${b.boite.largeur}%`, height: `${Math.max(b.boite.hauteur, 1.5)}%`, background: b.couleur }} />
-          <div style={{ position: "absolute", left: 8, top: 6, ...texte(14) }}>progression {Math.round(b.progression * 100)} %</div>
+          {reperesEnPx(b, contenu).map((t) => (
+            <div key={`trait-${t.position}`} data-repere={t.position} data-boite={boiteX116(t)} style={{ position: "absolute", left: t.x, top: t.y, width: t.largeur, height: t.hauteur, background: CHARTE_AXION.noir }} />
+          ))}
+          {graduationsEnPx(b, contenu).map((g) => (
+            <span key={`mot-${g.part}`} data-graduation={g.part} data-boite={boiteX116(g)} style={{ position: "absolute", left: g.x, top: g.y, width: g.largeur, height: g.hauteur, lineHeight: `${g.hauteur}px`, textAlign: "center", ...texte(TAILLE_GRADUATION, { fontWeight: 700, whiteSpace: "nowrap" }) }}>
+              {g.texte}
+            </span>
+          ))}
+          <div style={{ position: "absolute", left: 8, top: 6, ...texte(16) }}>progression {Math.round(b.progression * 100)} %</div>
         </div>
       );
     }
@@ -263,13 +446,20 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
       const m = motCleDeRecherche(MOTS_DEMO, "relancer un devis");
       return <Lignes lignes={["Entrée : « Voici comment relancer devis », sujet « relancer un devis ».", m.type === "mot" ? `Décision : mot-clé « ${m.texte} » à ${m.debutMs} ms` : "Décision : aucun mot-clé"]} />;
     }
-    case "x1-08":
+    case "x1-08": {
+      // Défaut 3 : la flèche et la ligne RELIENT le rectangle et l'ellipse — leurs extrémités sont posées sur les
+      // bords des deux formes. Les quatre formes de base restent montrées (deux formes + les deux traits qui les
+      // relient), et le tracé garde son tremblement de graine.
       return (
         <div style={{ position: "absolute", inset: 0 }}>
-          <svg viewBox={`0 0 ${TOILE_CROQUIS * 2} ${TOILE_CROQUIS * 2}`} style={{ position: "absolute", inset: 0, width: "100%", height: "90%" }}>
-            {FORMES_CROQUIS.map((forme, i) => (
-              <g key={forme} transform={`translate(${(i % 2) * TOILE_CROQUIS} ${Math.floor(i / 2) * TOILE_CROQUIS})`}>
-                {pointsCroquis(forme, graine + i).map((p, k) => (
+          <svg viewBox={`0 0 ${TOILE_CROQUIS} ${TOILE_CROQUIS}`} style={{ position: "absolute", inset: 0, width: "100%", height: "90%" }}>
+            {/* Les quatre formes partagent le même repère (translation nulle) ET la même graine : les points communs —
+                les coins bas du rectangle, d'où partent la hampe de la flèche et la ligne, et les points de l'ellipse
+                où elles arrivent — sont donc les mêmes points, et le même déplacement les laisse confondus (voir
+                `pointsCroquis`). */}
+            {FORMES_CROQUIS.map((forme) => (
+              <g key={forme} transform="translate(0 0)">
+                {pointsCroquis(forme, graine).map((p, k) => (
                   <polyline key={k} points={p} fill="none" stroke={CHARTE_AXION.noir} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
                 ))}
               </g>
@@ -278,6 +468,7 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
           <div style={{ position: "absolute", left: 8, bottom: 4, ...texte(14) }}>tracé à la main au rendu</div>
         </div>
       );
+    }
     case "x1-09-entourage":
     case "x1-09-soulignement": {
       const genre: GenreTraitFeutre = c.id.endsWith("entourage") ? "entourage" : "soulignement";
@@ -319,7 +510,7 @@ export function PlancheTendances2027({ format = "9x16", graine = 1 }: { format?:
       {casesDeLaPlanche(format).map((c) => (
         <div key={c.id} data-case={c.id} style={{ position: "absolute", left: `${c.x}%`, top: `${c.y}%`, width: `${c.l}%`, height: `${c.h}%`, background: CHARTE_AXION.ivoire, overflow: "hidden", boxSizing: "border-box" }}>
           <div style={{ position: "absolute", left: 8, top: 4, ...texte(14, { fontWeight: 700, zIndex: 1 }) }}>{c.titre}</div>
-          <div style={{ position: "absolute", left: 0, right: 0, top: 28, bottom: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 8 }}>
+          <div style={{ position: "absolute", left: 0, right: 0, top: HAUTEUR_TITRE_CASE, bottom: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 8 }}>
             <div style={{ position: "relative", width: "100%", height: "100%" }}>{ContenuCase(c, graine, format)}</div>
           </div>
         </div>

@@ -27,6 +27,7 @@ import { relevePourStratege } from "@/moteurs/montage-tutoriel-outil/performance
 import { porteCapacite } from "@/briques/bibliotheque-video/moteur";
 import { extraireCapturesVolet, type PortExtraction } from "./captures-volet-source";
 import { copieDeRenduAvecVolet } from "./captures-volet-tutoriel";
+import { lirePoidsVariable, valeurAvecPoidsVariable } from "./poids-variable-reglage";
 
 /**
  * N-05-VOLET-g2 : le port du volet « avant / après » (réglage `tutoriel.voletAvantApres`, ÉTEINT par défaut). Posé SEULEMENT si la
@@ -116,6 +117,8 @@ brancherServicesTutoriel({
     const style = c.styles.sousTitres?.valeur;
     // T-EXT-31 : mixage, mesure du son et vignette. Réglage absent ou autre que `true` = éteint.
     const { lireParametre } = await import("./_commun");
+    // X1-01 (BR-POIDS-VARIABLE-GEN-a) : mot qui grossit, réglage `sousTitres.poidsVariable.tutoriel-outil` (éteint).
+    const poidsVariable = await lirePoidsVariable("tutoriel-outil", lireParametre);
     const finitions = (await lireParametre<boolean>("tutoriel.finitions", false)) === true;
     // T-EXT-26a : fin commune (« Aucune » par défaut, « Prendre rendez-vous » si choisie). Seul `true` exact allume ; éteint, `fin` est absent.
     const finCommune = (await lireParametre<boolean>("tutoriel.finCommune", false)) === true;
@@ -169,7 +172,7 @@ brancherServicesTutoriel({
       ...(finitions ? { finitions: { actif: true as const } } : {}),
       ...((await retouchePartielleActive()) ? { retouchePartielle: true } : {}),
       ...(finCommune ? { fin: { actif: true } } : {}),
-      sousTitres: { ...(style ? { style } : {}), ...(c.sousTitres?.base ? { base: c.sousTitres.base } : {}), ...(c.sousTitres?.intensite ? { intensite: c.sousTitres.intensite } : {}) },
+      sousTitres: { ...(style ? { style: valeurAvecPoidsVariable(style, poidsVariable) } : {}), ...(c.sousTitres?.base ? { base: c.sousTitres.base } : {}), ...(c.sousTitres?.intensite ? { intensite: c.sousTitres.intensite } : {}) },
       ...(voixReelle ? { voix: {
         ...voixReelle,
         avantLecture: async (l: { caracteres: number; lecturesMax: number }) => {

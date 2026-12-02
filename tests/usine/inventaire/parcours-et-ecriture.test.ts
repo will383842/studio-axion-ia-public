@@ -26,6 +26,7 @@ export const DOMAINE: Domaine = {
   retouche: {},
   exclusCles: {
     "parcours.alertes_refus": "dedoublonnage", // marques « alerte déjà envoyée » des refus de messages privés
+    "parcours.reponse-mot-publication": "dedoublonnage", // registre « déjà répondu » (empreintes HMAC → empreinte du commentaire) de la réponse automatique au mot ; pas un interrupteur
     "auth.empreinteB64": "memoire",
     "bases.empreinte": "memoire",
     "commentaires.depot": "memoire",
@@ -73,6 +74,6 @@ export const DOMAINE: Domaine = {
   listes: {
     CLES_INTERRUPTEURS_ECRITURE: 4,
   },
-  nombre: { litterales: 2, constantes: 11, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 34, parExpression: 7, env: 0 },
+  nombre: { litterales: 2, constantes: 11, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 35, parExpression: 7, env: 0 },
   retirees: [],
 };

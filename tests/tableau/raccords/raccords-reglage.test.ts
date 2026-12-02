@@ -1,5 +1,5 @@
 /**
- * BR-TABLEAU-RACCORDS-c-v20j · le réglage `tableau.raccords` (éteint par défaut, seul `true` exact allume) est lu par le service
+ * BR-TABLEAU-RACCORDS-c-v20j · le réglage `tableau.raccords` (allumé par défaut, seul `false` écrit éteint) est lu par le service
  * et passe l'option `raccords: true` aux outils du moteur tableau. Chemin réel : `servicesTableau().outils`, dépôts en mémoire.
  */
 import { readFileSync } from "node:fs";
@@ -46,9 +46,12 @@ describe("BR-TABLEAU-RACCORDS-c-v20j · le réglage atteint la fabrication", () 
     return b.d.compositionsSoumises()[0].parametres as unknown as Extract<ParametresDemandeComposition, { mode: "complet" }>;
   }
 
-  it("(a') réglage absent : la composition soumise n'a aucun raccord (comme master)", async () => {
-    expect((await fabriquerAvecReglage()).image.raccords).toBeUndefined();
+  it("(a') réglage absent : la composition soumise porte des raccords (allumé par défaut) ; seul false écrit éteint", async () => {
+    expect((await fabriquerAvecReglage()).image.raccords?.length).toBeGreaterThan(0);
+    // Une valeur autre que false (ici la chaîne « true ») ne change rien : seul `false` exact éteint.
     await ecrireParametre(PARAM_RACCORDS_TABLEAU, "true");
+    expect((await fabriquerAvecReglage()).image.raccords?.length).toBeGreaterThan(0);
+    await ecrireParametre(PARAM_RACCORDS_TABLEAU, false);
     expect((await fabriquerAvecReglage()).image.raccords).toBeUndefined();
   });
 
@@ -63,12 +66,14 @@ describe("BR-TABLEAU-RACCORDS-c-v20j · le réglage atteint la fabrication", () 
 describe("BR-TABLEAU-RACCORDS-c-v20j · réglage tableau.raccords", () => {
   beforeEach(() => reinitialiserDepots());
 
-  it("(a) réglage absent, false, « true », 1, null : pas de clé raccords dans les outils (éteint = comme avant)", async () => {
-    expect("raccords" in (await outils())).toBe(false);
-    for (const v of [false, "true", 1, null, "oui", {}]) {
+  it("(a) réglage absent : les outils portent raccords: true (allumé par défaut) ; seul false écrit éteint", async () => {
+    expect((await outils()).raccords).toBe(true);
+    for (const v of ["true", 1, null, "oui", {}]) {
       await ecrireParametre(PARAM_RACCORDS_TABLEAU, v);
-      expect("raccords" in (await outils()), String(JSON.stringify(v))).toBe(false);
+      expect((await outils()).raccords, String(JSON.stringify(v))).toBe(true);
     }
+    await ecrireParametre(PARAM_RACCORDS_TABLEAU, false);
+    expect("raccords" in (await outils())).toBe(false);
   });
 
   it("(b) tableau.raccords = true : les outils portent raccords: true", async () => {
@@ -80,20 +85,20 @@ describe("BR-TABLEAU-RACCORDS-c-v20j · réglage tableau.raccords", () => {
     expect("raccords" in (await outils())).toBe(false);
   });
 
-  it("(c) la clé est « tableau.raccords » ; le service la lit avec le défaut false ; seul import modifié : _commun", () => {
+  it("(c) la clé est « tableau.raccords » ; le service la lit avec le défaut true et n'éteint que sur false ; seul import modifié : _commun", () => {
     expect(PARAM_RACCORDS_TABLEAU).toBe("tableau.raccords");
     const src = readFileSync("src/services/tableau-branchements.ts", "utf8");
-    expect(src).toMatch(/lireParametre<unknown>\(PARAM_RACCORDS_TABLEAU, false\)\.catch\(\(\) => false\)\) === true/);
+    expect(src).toMatch(/lireParametre<unknown>\(PARAM_RACCORDS_TABLEAU, true\)\.catch\(\(\) => true\)\) !== false/);
     expect(src).toContain('import { depots, lireParametre } from "./_commun";');
   });
 
-  it("(a bis) lecture du réglage qui lève : pas de raccords, la fabrication n'est pas arrêtée", async () => {
+  it("(a bis) lecture du réglage qui lève : le défaut sûr (allumé) s'applique, la fabrication n'est pas arrêtée", async () => {
     vi.resetModules();
     vi.doMock("@/services/_commun", async (original) => ({ ...(await original<typeof import("@/services/_commun")>()), lireParametre: async () => { throw new Error("lecture impossible"); } }));
     const { servicesTableau: services } = await import("@/moteurs/montage-tableau");
     await import("@/services/tableau-branchements");
     const o = await services().outils!(COMMANDE, "trav-raccords");
     vi.doUnmock("@/services/_commun");
-    expect(o && "raccords" in o).toBe(false);
+    expect(o?.raccords).toBe(true);
   });
 });

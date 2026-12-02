@@ -137,6 +137,16 @@ describe("Pinterest PR 5 · envoyerVisuel d'une épingle", () => {
     expect(appels).toHaveLength(1);
     expect(await depots().publications.lister((p) => p.visuelId === "vis_pin")).toHaveLength(1);
   });
+  it("idempotence visuel + réseau + créneau : avec la ligne de programmation déjà là, deux envois en parallèle → un seul appel, une seule carte au calendrier", async () => {
+    await visuelEpingle();
+    const id = await creneau("cr-1", "vis_pin", "pinterest");
+    await depots().publications.enregistrer({ id: "pub_envoi:vis_pin:pinterest:v0", visuelId: "vis_pin", reseau: "pinterest", statut: "programmee", via: "manuel", date: DEMAIN, texte: "Description d'exemple", creeLe: VALIDEE, modifieLe: VALIDEE } as never);
+    const [a, b] = await Promise.allSettled([pub.envoyerVisuel(faux(), id, "pinterest", { lireUrl }), pub.envoyerVisuel(faux(), id, "pinterest", { lireUrl })]);
+    expect([a, b].filter((x) => x.status === "fulfilled").length).toBeGreaterThanOrEqual(1);
+    expect(appels).toHaveLength(1);
+    const jours = await pub.listerCalendrier(new Date(Date.parse(DEMAIN) - 86400_000).toISOString(), new Date(Date.parse(DEMAIN) + 86400_000).toISOString());
+    expect(jours.flatMap((j) => j.publications).filter((p) => p.visuelId === "vis_pin")).toHaveLength(1);
+  });
   it("porte fermée : refus avant toute lecture, zéro appel", async () => {
     await ecrireParametre(PARAM_EDITORIALE_ACTIVE, false);
     await visuelEpingle();

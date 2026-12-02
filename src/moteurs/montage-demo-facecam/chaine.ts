@@ -31,6 +31,7 @@ import { decalageParLesMots, DUREE_CARTE_FIN_MS, FPS_DEMO, miseEnPageDemo, RATIO
 import { pistesEcran, planPourCalque, type PistesEcran } from "./pistes";
 import { ID_COMPOSITION_DEMO_FACECAM, type GroupeSousTitre, type ProprietesDemoFacecam } from "./proprietes";
 import { EnCoursChaineV4 } from "@/moteurs/montage-facecam-animee/chaine-v4";
+import { rythmeDemoFacecam, type PoseDemo } from "@/moteurs/montage-demo-facecam/rythme";
 
 export const ESSAIS_MAX_DEMO = 3;
 
@@ -43,6 +44,11 @@ export interface DependancesDemo {
   appelerPlan?: AppelClaude;
   /** G3-10-v20e : vrai = l'IA compose le plan ; faux = plan simple. Absent : comme avant. */
   planClaudeActif?: () => Promise<boolean>;
+  /**
+   * X1-01 : mot qui grossit (`sousTitres.poidsVariable.demo-facecam`, ÉTEINT par défaut). Absent, faux ou en échec :
+   * le style des sous-titres est exactement celui d'avant.
+   */
+  poidsVariable?: () => Promise<boolean>;
   urlLecture: (cle: string) => Promise<string>;
   urlDepot: (cle: string, mime: string) => Promise<string>;
   maintenant?: () => number;
@@ -90,6 +96,8 @@ export interface EtatDemo {
    * pour cela). Absent : option éteinte, ou retouche pas encore faite.
    */
   amelioration?: { priseCle: string } | null;
+  /** EFFETS-V4 fiche 31 : poses du rythme de la démo (`rythmeVideo.demo-facecam`) ; absent : rien n'est posé. */
+  posesEffets?: PoseDemo[];
   fini?: boolean;
   echec?: { message: string; reessayable: boolean };
 }
@@ -143,10 +151,11 @@ export type StyleSousTitresDemo = Pick<CommandeFabrication, "prononciations"> & 
 };
 
 /** Style de la commande (Bibliothèque) ; sans style ni réglage : `null`, l'ancienne pastille reste. */
-export function styleSousTitresDemo(commande: CommandeFabrication): StyleSousTitresDemo | null {
+export function styleSousTitresDemo(commande: CommandeFabrication, poidsVariable = false): StyleSousTitresDemo | null {
   const style = commande.styles?.sousTitres?.valeur;
   if (!style && !commande.sousTitres) return null;
-  return { prononciations: commande.prononciations ?? [], ...(style ? { style } : {}), ...(commande.sousTitres?.base ? { base: commande.sousTitres.base } : {}), ...(commande.sousTitres?.intensite ? { intensite: commande.sousTitres.intensite } : {}) };
+  const valeur = style && poidsVariable ? { ...style, poidsVariable: true as const } : style;
+  return { prononciations: commande.prononciations ?? [], ...(valeur ? { style: valeur } : {}), ...(commande.sousTitres?.base ? { base: commande.sousTitres.base } : {}), ...(commande.sousTitres?.intensite ? { intensite: commande.sousTitres.intensite } : {}) };
 }
 
 /**
@@ -227,6 +236,8 @@ export interface ContexteChaineDemo {
 export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeFabrication, ctx: ContexteChaineDemo, deps: DependancesDemo): Promise<EtatDemo> {
   const etat: EtatDemo = structuredClone(precedent);
   if (etat.fini || etat.echec) return etat;
+  // X1-01 : réglage `sousTitres.poidsVariable.demo-facecam`, éteint par défaut ; la lecture est injectée par les services.
+  const poidsVariable = (await deps.poidsVariable?.()) === true;
   const entrees = lireEntreesDemo(commande);
   for (const r of entrees.remarques) ajouterRemarque(etat, "ENTREES", r);
   if (!entrees.facecam) {
@@ -368,6 +379,12 @@ export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeF
     }
   }
 
+  // EFFETS-V4 fiche 31 : poses d'effets lues sur `rythmeVideo.demo-facecam` (éteint : rien n'est posé, rien ne change).
+  if (etat.plan && !etat.posesEffets) {
+    const rythmeDemo = await rythmeDemoFacecam(commande, etat.mots ?? [], etat.dureeSec ?? 0, RATIO_MAITRE_DEMO);
+    if (rythmeDemo.poses.length) etat.posesEffets = rythmeDemo.poses;
+  }
+
   // --- 5. Rendu : 4:5 d'abord, puis les exports réseaux ------------------------------------------------------------
   if (etat.plan) {
     // P-05a : prise retouchée (option ÉTEINTE par défaut) : UNE fois, résultat gardé dans l'état ; une reprise ne la redemande pas.
@@ -385,7 +402,7 @@ export async function avancerChaineDemo(precedent: EtatDemo, commande: CommandeF
     // Option éteinte : clé brute, exactement comme aujourd'hui. Sinon : clé retouchée quand elle existe, brute sinon.
     const cleFacecam = ameliorerPrise ? (etat.amelioration?.priseCle ?? entrees.facecam.cle) : entrees.facecam.cle;
     const ratios = ratiosDemo(commande);
-    const styleDemo = styleSousTitresDemo(commande);
+    const styleDemo = styleSousTitresDemo(commande, poidsVariable);
     for (const ratio of ratios) {
       const nom = `rendu-${ratio}`;
       if (ratio !== RATIO_MAITRE_DEMO && !termine(`rendu-${RATIO_MAITRE_DEMO}`)) break;
