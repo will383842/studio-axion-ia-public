@@ -63,7 +63,7 @@ export interface EntreeCarte {
   reel?: boolean;
   /** Marques de format éditorial (voir `formatDe`) ; absentes : le format se lit sur le type et le réseau. */
   story?: boolean;
-  /** Point d'extension : l'infographie animée (#2005) posera cette marque ; rien ne la pose encore. */
+  /** Infographie animée (marque de la publication, lue seulement) : format « Infographie animée » du bilan. */
   animee?: boolean;
   /** Point d'extension : aucune source ne pose encore cette marque (rangée « Articles »). */
   article?: boolean;

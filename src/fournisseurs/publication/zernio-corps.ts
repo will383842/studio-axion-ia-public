@@ -8,6 +8,7 @@
 import { raisonsVideoEpingle, type DemandePublication } from "../types";
 import { motsInterditsEnvoiZernio } from "./mots-interdits-envoi";
 import { pageInterdite } from "./zernio-pages-interdites";
+import { lienPageVide, MESSAGE_PAGE_VIDE } from "./liens-du-site";
 import { ErreurZernio } from "./zernio-erreurs";
 import { lienDuSite } from "./liens-du-site";
 import { ALT_MAX_PINTEREST, DESCRIPTION_EPINGLE_MAX, LIEN_EPINGLE_MAX, TITRE_EPINGLE_MAX } from "./epingle-limites";
@@ -313,6 +314,7 @@ export function corpsPostZernio(d: DemandeZernio, options: OptionsCorps): CorpsP
       if (!lien || lien.length > LIEN_EPINGLE_MAX || !lienDuSite(lien, options.domaineSite)) {
         throw new ErreurZernio("lien-hors-domaine", "Pinterest : le lien doit mener au site (https, sans identifiants, domaine exact). Rien n'a été envoyé.", { champs: ["lien"] });
       }
+      if (lienPageVide(lien)) throw new ErreurZernio("lien-hors-domaine", `Pinterest : ${MESSAGE_PAGE_VIDE} Rien n'a été envoyé.`, { champs: ["lien"] });
       Object.assign(specifique, { boardId: cible.tableauId, title: titre, link: lien, ...(d.contenuIA === true ? { isAiGenerated: true } : {}) });
       break;
     }

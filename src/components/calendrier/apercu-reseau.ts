@@ -291,6 +291,8 @@ export interface PublicationApercu {
   envoiConnu?: boolean;
   /** Story Instagram ou Facebook (marque de la publication) : format « Story » du bilan. */
   story?: boolean;
+  /** T8 · infographie animée (marque de la publication, lecture seule) : format « Infographie animée » du bilan. */
+  animee?: boolean;
 }
 
 /**
@@ -351,6 +353,7 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
     lienSource: estVideo ? `/videos/${p.videoId}` : undefined,
     canalNom: p.canalNom || undefined,
     story: p.story === true ? true : undefined,
+    animee: p.animee === true ? true : undefined,
   };
 }
 

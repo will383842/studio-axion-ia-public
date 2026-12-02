@@ -50,7 +50,7 @@ import { exigerSession } from "./auth";
 import { exigerYoutubeZernioPret } from "./youtube-zernio";
 import { PROFILS_RESEAUX } from "@/briques/visuels/reseaux";
 import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
-import { lienDuSite } from "@/fournisseurs/publication/liens-du-site";
+import { lienDuSite, lienPageVide, MESSAGE_PAGE_VIDE } from "@/fournisseurs/publication/liens-du-site";
 import { construireDemandeVisuel, type FichierVisuel } from "./demande-publication-visuel";
 import { essaiCouvre, porteCalendrierPour } from "./essai-zernio";
 import { reseauxParDefautNeufs } from "@/domaine/reseaux-par-defaut";
@@ -1372,6 +1372,7 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   if (epingle) {
     const domaine = await lireParametre<unknown>("site.domaine", new URL(BASE_PUBLIQUE).host).catch(() => "");
     if (!lienDuSite(epingle.lien, typeof domaine === "string" ? domaine : "")) throw new ErreurStudio("LIEN_HORS_DOMAINE", "Le lien de l'épingle ne mène pas au site (https, domaine exact) : rien n'est parti.");
+    if (lienPageVide(epingle.lien)) throw new ErreurStudio("LIEN_PAGE_VIDE", `${MESSAGE_PAGE_VIDE} Rien n'est parti.`);
   }
   const rendu = v.rendu;
   if (!epingle && !rendu) throw new ErreurStudio("VISUEL_SANS_RENDU", "Ce visuel n'a pas de rendu prêt : il ne part pas.");
