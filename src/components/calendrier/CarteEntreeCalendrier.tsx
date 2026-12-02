@@ -69,6 +69,10 @@ export interface EntreeCarte {
   article?: boolean;
   /** T13 · mot à commenter lié à la publication (normalisé, lecture seule) ; absent : aucun mot. Ne dit rien de l'état du guide. */
   mot?: string;
+  /** T13 · mot tel que saisi (avant normalisation), pour pré-remplir le champ de la fiche ; jamais affiché sur la carte. */
+  motSaisi?: string;
+  /** T13 · guide lié au mot (registre), pour pré-remplir le champ de la fiche. */
+  guideId?: string;
 }
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;

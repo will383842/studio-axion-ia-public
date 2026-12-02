@@ -16,7 +16,7 @@ describe("pastillesCommentaire", () => {
     expect(s.mot).toBeUndefined();
   });
   it("mot à commenter seulement Facebook et Instagram", () => {
-    expect(pastillesCommentaire({ reseau: "instagram", mot: " GUIDE " }).mot).toMatchObject({ mot: "GUIDE", etiquette: "mot à commenter : GUIDE → guide non vérifié" });
+    expect(pastillesCommentaire({ reseau: "instagram", mot: " GUIDE " }).mot).toMatchObject({ mot: "GUIDE", etiquette: "mot : GUIDE" });
     expect(pastillesCommentaire({ reseau: "facebook", mot: "" }).mot).toBeUndefined();
     expect(pastillesCommentaire({ reseau: "linkedin", mot: "GUIDE" }).mot).toBeUndefined();
   });

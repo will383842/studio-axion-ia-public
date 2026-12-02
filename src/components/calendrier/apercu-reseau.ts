@@ -361,6 +361,8 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
     story: p.story === true ? true : undefined,
     animee: p.animee === true ? true : undefined,
     mot: motDePublication(p),
+    motSaisi: motDePublication(p) !== undefined ? p.motCommentaire : undefined,
+    guideId: motDePublication(p) !== undefined && p.guideId ? p.guideId : undefined,
   };
 }
 

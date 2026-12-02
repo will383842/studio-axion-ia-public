@@ -27,7 +27,7 @@ describe("T13 pastille « mot : X »", () => {
     expect(pastilleDe({ motCommentaire: undefined }).p?.mot).toBeUndefined();
     for (const reseau of ["tiktok", "pinterest", "youtube"]) expect(pastilleDe({ reseau, motCommentaire: "GUIDE" }).p?.mot).toBeUndefined();
     expect(pastilleDe({ motCommentaire: "GUIDE", story: true }).p?.mot).toBeUndefined();
-    for (const o of [{ statut: "echec" }, { via: "simulation" }, { reseau: "facebook", story: true }] as Partial<PublicationApercu>[]) {
+    for (const o of [{ statut: "echec" }, { via: "simulation" }] as Partial<PublicationApercu>[]) {
       const { e, p } = pastilleDe({ motCommentaire: "GUIDE", ...o });
       expect(e.mot).toBeUndefined();
       expect(p?.mot).toBeUndefined();
@@ -42,5 +42,18 @@ describe("T13 pastille « mot : X »", () => {
     expect(aperçu({ motCommentaire: "guide" })).toContain("Guide : non vérifié");
     expect(aperçu({})).toContain("Aucun mot-clé");
     for (const reseau of ["tiktok", "pinterest", "youtube"]) expect(aperçu({ reseau })).not.toContain("Mot-clé :");
+  });
+  it("Instagram + story : ni mot-clé ni champ dans l'aperçu", () => {
+    const html = renderToStaticMarkup(<ApercuPublication entree={entreeDepuisPublication(pub({ motCommentaire: "guide", story: true }))} aujourdhui="2026-12-02" onPrecedente={() => {}} onSuivante={() => {}} onFermer={() => {}} onChangerDate={() => {}} />);
+    expect(html).not.toContain("Mot-clé : GUIDE");
+    expect(html).not.toContain("data-saisie-mot");
+  });
+  it("le champ #mot-<cle> est pré-rempli avec le mot de la publication (jamais vide)", () => {
+    const e = entreeDepuisPublication(pub({ motCommentaire: "guide", guideId: "g1" }));
+    expect(e.motSaisi).toBe("guide");
+    expect(e.guideId).toBe("g1");
+    const html = renderToStaticMarkup(<ApercuPublication entree={e} aujourdhui="2026-12-02" onPrecedente={() => {}} onSuivante={() => {}} onFermer={() => {}} onChangerDate={() => {}} />);
+    expect(html).toMatch(/id="mot-publication:p1\|instagram"[^>]*value="guide"|value="guide"[^>]*id="mot-publication:p1\|instagram"/);
+    expect(html).toMatch(/id="guide-publication:p1\|instagram"[^>]*value="g1"|value="g1"[^>]*id="guide-publication:p1\|instagram"/);
   });
 });

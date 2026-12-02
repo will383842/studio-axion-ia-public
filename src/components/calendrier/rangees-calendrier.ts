@@ -171,8 +171,6 @@ export function pastillesDesEntrees(entrees: readonly EntreeLue[]): Map<string, 
       texteCommentaire: typeof e.premierCommentaire === "string" ? e.premierCommentaire.trim() !== "" : undefined,
       mot: e.mot,
     });
-    // T13 : la pastille du mot dit seulement le mot ; aucun état du guide (envoyé, prêt, allumé) n'existe dans ces données.
-    if (p.mot) p.mot = { mot: p.mot.mot, etiquette: `mot : ${p.mot.mot}`, etat: "non-evalue", alerte: false };
     // Pastille seulement si la donnée est évaluée : « à vérifier » partout serait du bruit sans information.
     if (p.commentaire.etat !== "sans-objet" && p.commentaire.etat !== "non-evalue") sortie.set(e.cle, p);
     else if (p.mot) sortie.set(e.cle, p);
