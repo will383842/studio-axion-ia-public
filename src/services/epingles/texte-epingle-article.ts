@@ -100,8 +100,8 @@ export function texteEpingleArticle(a: ArticlePourEpingle, o: OptionsTexteEpingl
   const image: EntreeImageArticle = motCleImage === undefined ? { titre: titreImage, pied } : { titre: titreImage, pied, motCle: motCleImage };
   raisons.push(...controlerImageArticle(image));
 
-  // 5. Texte alternatif : il décrit l'image, sans recopier le titre.
-  const texteAlternatif = `Image verticale avec le titre « ${titreImage} » et l'adresse ${o.domaineSite}.`;
+  // 5. Texte alternatif : il décrit l'image (80 signes au moins, seuil de l'affichage sur le site, plan 2.4), titre cité.
+  const texteAlternatif = `Image verticale avec le titre « ${titreImage} » en grand, l'adresse ${o.domaineSite} en pied de page et un texte court, lisible sur mobile.`;
 
   // 6. Contrôles de l'import et de la qualité, sans recopier aucune règle.
   const parse = schemaEpingle(o.domaineSite).safeParse({

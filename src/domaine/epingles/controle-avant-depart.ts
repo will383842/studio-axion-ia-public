@@ -59,8 +59,6 @@ export interface EpingleAControler {
   infographie?: boolean;
   /** Date d'envoi prévue (ISO). Sans date : la règle des 3 par semaine ne s'applique pas. */
   dateEnvoi?: string;
-  /** Vrai : l'épingle vise aussi sa page du site (St-1). Le texte alternatif sous 80 caractères y est alors signalé (avertissement seul). */
-  surSite?: boolean;
   /** Description (légende) de l'épingle : sert aux règles d'unicité 15 à 19. Absente = ces règles sont sautées. */
   description?: string;
 }
@@ -476,10 +474,6 @@ export function controlerEpingleAvantDepart(e: EntreeControleDepart): ResultatCo
   } catch {
     incertain = true;
     constats.push({ regle: 0, gravite: "avertissement", message: "Le contrôle n'a pas pu être mené jusqu'au bout : l'épingle n'est pas bloquée." });
-  }
-  if (e.epingle.surSite === true) {
-    const n = e.epingle.texteAlternatif.replace(/\s+/g, " ").trim().length;
-    if (n < ALT_MIN) constats.push({ regle: 20, gravite: "avertissement", code: "alt-site", message: `Texte alternatif de ${n} caractères : ${ALT_MIN} au moins pour l'afficher sur la page du site (l'épingle n'est pas bloquée).` });
   }
   // Gravité finale : l'interrupteur global éteint = tout en avertissement ; la règle 5 n'est bloquante que si on le demande.
   const finaux = constats.map((c): Constat => (c.gravite === "bloquant" && (!reglages.bloquantes || (c.regle === 5 && !reglages.jsonLdBloquant)) ? { ...c, gravite: "avertissement" } : c));

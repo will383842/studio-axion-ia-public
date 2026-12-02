@@ -49,9 +49,17 @@ export interface LigneLue {
  * Déclarations FACULTATIVES du lot pour le site (St-1) : `surSite`, `sourceImage`, `personne`. Absentes = lot inchangé.
  * Rien n'est envoyé au site ici : elles sont seulement lues (et lues de travers = erreur du fichier).
  */
+/** Source Unsplash, selon le contrat du plan (§ 2.2) : tiers, photographe, adresse https de la photo et licence, tous obligatoires. */
+export const schemaSourceTiers = z.object({
+  genre: z.literal("tiers"),
+  photographe: z.string().trim().min(1, "photographe : nom obligatoire"),
+  urlPhoto: z.string().trim().url("urlPhoto : adresse https attendue").refine((u) => u.startsWith("https://"), "urlPhoto : adresse https attendue"),
+  licence: z.literal("unsplash", { message: "licence : « unsplash » attendue" }),
+}).strict();
+
 export const schemaDeclarationsLot = z.object({
   surSite: z.union([z.literal(true), z.literal("infographie-sans-personne")]).optional(),
-  sourceImage: z.union([z.enum(["maison", "photo-williams"]), z.object({ genre: z.literal("unsplash"), photographe: z.string().trim().min(1, "photographe : nom obligatoire"), urlPhoto: z.string().trim().url("urlPhoto : adresse https attendue").optional() }).strict()]).optional(),
+  sourceImage: z.union([z.enum(["maison", "photo-williams"]), schemaSourceTiers]).optional(),
   personne: z.enum(["williams", "aucune"]).optional(),
 }).strict();
 export type DeclarationsLot = z.infer<typeof schemaDeclarationsLot>;
@@ -115,8 +123,11 @@ export function lireLotEpingles(brut: string, domaineSite: string): LotLu {
   if (o.epingles.length === 0) return { ok: false, erreur: "Le lot est vide." };
   if (o.epingles.length > LOT_EPINGLES_LIGNES_MAX) return { ok: false, erreur: `Au plus ${LOT_EPINGLES_LIGNES_MAX} épingles par lot.` };
   let declarations: DeclarationsLot | undefined;
-  if (o.surSite !== undefined || o.sourceImage !== undefined || o.personne !== undefined) {
-    const d = schemaDeclarationsLot.safeParse({ surSite: o.surSite, sourceImage: o.sourceImage, personne: o.personne });
+  // Un lot déjà enregistré peut porter « surSite: false » ou « personne: null » : traité comme absent (jamais refusé).
+  const lu = (v: unknown) => (v === false || v === null ? undefined : v);
+  const brutes = { surSite: lu(o.surSite), sourceImage: lu(o.sourceImage), personne: lu(o.personne) };
+  if (brutes.surSite !== undefined || brutes.sourceImage !== undefined || brutes.personne !== undefined) {
+    const d = schemaDeclarationsLot.safeParse(brutes);
     if (!d.success) return { ok: false, erreur: `Déclarations du lot pour le site : ${d.error.issues.map((x) => `${x.path.join(".") || "valeur"} — ${x.message}`).join(" ; ")}` };
     declarations = d.data;
   }

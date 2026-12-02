@@ -36,6 +36,16 @@ function refus(a: ArticlePourEpingle): string[] {
 }
 
 describe("Q1b · article complet", () => {
+  it("texte alternatif de 80 signes au moins (seuil du site), titre cité, même pour un titre très court", () => {
+    for (const titreImage of ["Devis automatique", "Devis automatique : gagner du temps chaque semaine"]) {
+      const r = texteEpingleArticle(article({ titreImage }), OPTIONS);
+      expect(r.ok).toBe(true);
+      if (r.ok) {
+        expect(r.texte.texteAlternatif.length).toBeGreaterThanOrEqual(80);
+        expect(r.texte.texteAlternatif).toContain(titreImage);
+      }
+    }
+  });
   it("fabrique un texte conforme et une image dont le mot-clé vient du titre", () => {
     const r = texteEpingleArticle(article(), OPTIONS);
     expect(r.ok).toBe(true);

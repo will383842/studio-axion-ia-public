@@ -7,8 +7,8 @@
  * interdit ; lot déclaré pour le site (`surSite`), source de l'image connue, personne déclarée (jamais devinée).
  * L'identifiant du visuel est `vis_${cle}` ; la clé de l'image du site est cet identifiant.
  */
-import { motsInterditsEnvoiZernio } from "../../fournisseurs/publication/mots-interdits-envoi";
 import { lienDuSite } from "../../fournisseurs/publication/liens-du-site";
+import { motsInterditsSite } from "@/domaine/mots-interdits-envoi";
 import { contientPrix } from "./prix";
 
 /** Longueur minimale du texte alternatif d'une image affichée sur le site. */
@@ -47,7 +47,7 @@ export const ROUTES_AVEC_INFOGRAPHIES: readonly string[] = [
   "/fr/journee-ia",
 ];
 
-export type SourceImage = "maison" | "photo-williams" | { genre: "unsplash"; photographe: string; urlPhoto?: string };
+export type SourceImage = "maison" | "photo-williams" | { genre: "tiers"; photographe: string; urlPhoto: string; licence: "unsplash" };
 export type Personne = "williams" | "aucune";
 export interface DeclarationSite {
   /** Lot déclaré pour le site. Sans déclaration, l'épingle reste sur Pinterest. */
@@ -84,11 +84,15 @@ const PATRONS = ROUTES_AVEC_INFOGRAPHIES.map(patron);
 export const cheminDansLaListe = (chemin: string): boolean => PATRONS.some((p) => p.test(chemin));
 export const idVisuelDeLaCle = (cle: string): string => `vis_${cle}`;
 
-/** Chemin d'un lien du site, ou `undefined` si le lien porte des paramètres ou une ancre (jamais corrigé). */
+/**
+ * Chemin d'un lien du site (le pathname seul). Les paramètres `utm_*` sont admis (suivi de campagne : le chemin compte) ;
+ * tout autre paramètre et toute ancre rendent `undefined` (le lien n'est jamais corrigé).
+ */
 export function cheminDuLien(lien: string): string | undefined {
   try {
     const u = new URL(lien.trim());
-    if (u.search || u.hash) return undefined;
+    if (u.hash) return undefined;
+    for (const cle of u.searchParams.keys()) if (!/^utm_[a-z0-9_]+$/i.test(cle)) return undefined;
     const chemin = u.pathname.length > 1 ? u.pathname.replace(/\/$/, "") : u.pathname;
     return chemin;
   } catch {
@@ -98,9 +102,9 @@ export function cheminDuLien(lien: string): string | undefined {
 
 export const altSuffisantPourLeSite = (alt: string): boolean => alt.replace(/\s+/g, " ").trim().length >= ALT_SITE_MIN;
 
-/** Crédit affiché : « Axion IA SAS » seul, sauf portrait de Williams ou fond Unsplash (crédit du photographe). */
+/** Crédit affiché : « Axion IA SAS » seul, sauf portrait de Williams ou fond Unsplash (« Photo : … / Unsplash · mise en page Axion IA SAS »). */
 export function creditSite(source: SourceImage | undefined, personne: Personne | undefined): string | undefined {
-  if (source !== undefined && typeof source === "object") return source.photographe.trim() ? source.photographe.trim() : undefined;
+  if (source !== undefined && typeof source === "object") return source.photographe.trim() ? `Photo : ${source.photographe.trim()} / Unsplash · mise en page ${CREDIT_MAISON}` : undefined;
   if (personne === "williams" || source === "photo-williams") return CREDIT_WILLIAMS;
   return CREDIT_MAISON;
 }
@@ -117,7 +121,6 @@ export function eligibleSurSite(visuel: VisuelPourSite, declaration: Declaration
   if (alt.length < ALT_SITE_MIN) motifs.push(`texte alternatif trop court (${alt.length} caractères, ${ALT_SITE_MIN} au moins)`);
   const texte = [alt, e.titre].join(" ");
   if (contientPrix(texte)) motifs.push("prix interdit dans les textes");
-  if (motsInterditsEnvoiZernio(texte).length > 0) motifs.push("mot interdit dans les textes");
   let chemin: string | undefined;
   if (!lienDuSite(e.lien, domaineSite)) motifs.push("lien hors du site");
   else {
@@ -125,16 +128,23 @@ export function eligibleSurSite(visuel: VisuelPourSite, declaration: Declaration
     if (chemin === undefined) motifs.push("lien avec paramètres : à corriger d'abord");
     else if (!cheminDansLaListe(chemin)) motifs.push("page sans emplacement pour une infographie");
   }
+  // Liste partagée du plan 2.7 (propre au site : l'envoi Zernio garde sa liste, aucune épingle saine n'y est touchée).
+  const interdits = motsInterditsSite(texte, chemin);
+  if (interdits.length > 0) motifs.push(`texte interdit sur le site : ${interdits.join(", ")}`);
   const source = declaration?.sourceImage;
   const personne = declaration?.personne ?? (declaration?.surSite === "infographie-sans-personne" ? "aucune" : undefined);
   if (!declaration) motifs.push("lot non déclaré pour le site");
   else {
     if (!source) motifs.push("source de l'image inconnue");
-    else if (typeof source === "object" && !source.photographe.trim()) motifs.push("source Unsplash sans crédit du photographe");
+    else if (typeof source === "object") {
+      if (!source.photographe?.trim()) motifs.push("source Unsplash sans crédit du photographe");
+      if (!/^https:\/\/\S+$/i.test(source.urlPhoto?.trim() ?? "")) motifs.push("source Unsplash sans URL de la photo");
+    }
     if (!personne) motifs.push("personne non déclarée");
     if (source === "photo-williams" && personne !== "williams") motifs.push("photo de Williams sans personne déclarée « williams »");
     if (personne === "williams" && source !== "photo-williams") motifs.push("personne « williams » : source « photo-williams » attendue");
     if (typeof source === "object" && personne === "williams") motifs.push("fond Unsplash et personne « williams » incompatibles");
+    if (declaration.surSite === "infographie-sans-personne" && declaration.personne === "williams") motifs.push("déclaration contradictoire : « infographie-sans-personne » et personne « williams »");
   }
   const visuelId = e.cle ? idVisuelDeLaCle(e.cle) : undefined;
   if (motifs.length > 0) return { eligible: false, motifs, ...(visuelId ? { visuelId } : {}) };
