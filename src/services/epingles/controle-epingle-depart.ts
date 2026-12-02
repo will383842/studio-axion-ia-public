@@ -7,7 +7,7 @@
  *  - `publication.controle_epingle_jsonld_bloquant` : ÉTEINT par défaut (règle 5 en avertissement). Seule la valeur `true` l'allume.
  * Appelé à deux moments : à la validation de l'épingle au calendrier, et juste avant l'envoi Zernio.
  */
-import { controlerEpingleAvantDepart, HOTE_SITE, lienDePageFr, type AutreEpingle, type EpingleAControler, type PageLue, type ResultatControleDepart, type SitemapsLus } from "@/domaine/epingles/controle-avant-depart";
+import { controlerEpingleAvantDepart, HOTE_SITE, lienDePageFr, lundiDeLaSemaine, type AutreEpingle, type EpingleAControler, type PageLue, type ResultatControleDepart, type SitemapsLus } from "@/domaine/epingles/controle-avant-depart";
 import { CLE_CONTROLE_EPINGLE_ACTIF } from "@/domaine/interrupteurs/registre";
 import { lirePageCible, lireSitemaps } from "./lecture-page-cible";
 
@@ -73,7 +73,16 @@ export async function controlerCreneauEpingle(creneauId: string, deps: DepsContr
     if (!creneau || !visuel || visuel.famille !== "epingle" || !visuel.epingle) return undefined;
     const vus = await d.visuels.lister((v) => v.famille === "epingle" && !v.corbeilleLe && v.id !== visuel.id);
     // Règle 9 : seuls les créneaux validés ou programmés comptent (pas les propositions), plus les envoyés (la même semaine ISO se juge dans le domaine).
-    const creneaux = await d.creneauxEditoriaux.lister((c) => !!c.visuelId && c.id !== creneau.id && (c.statut === "valide" || c.statut === "programme" || c.statut === "publie") && !c.refuseLe && !c.retireLe);
+    // Validés et programmés : sans condition de date. Publiés : seulement ceux de la même semaine ISO que le créneau contrôlé
+    // (un titre déjà publié il y a des mois ne doit pas bloquer une remise en avant).
+    const dateCreneau = creneau.heuresParReseau.pinterest;
+    const semaineCreneau = dateCreneau ? lundiDeLaSemaine(dateCreneau) : undefined;
+    const memeSemaine = (c: { heuresParReseau: { pinterest?: string } }): boolean => {
+      const h = c.heuresParReseau.pinterest;
+      const s = h ? lundiDeLaSemaine(h) : undefined;
+      return !!semaineCreneau && !!s && s === semaineCreneau;
+    };
+    const creneaux = await d.creneauxEditoriaux.lister((c) => !!c.visuelId && c.id !== creneau.id && (c.statut === "valide" || c.statut === "programme" || (c.statut === "publie" && memeSemaine(c))) && !c.refuseLe && !c.retireLe);
     const dateDe = new Map<string, string>();
     for (const c of creneaux) if (c.visuelId && c.heuresParReseau.pinterest) dateDe.set(c.visuelId, c.heuresParReseau.pinterest);
     const autres: AutreEpingle[] = vus.flatMap((v) => (v.epingle && dateDe.has(v.id) ? [{ id: v.id, titre: v.epingle.titre, lien: v.epingle.lien, dateEnvoi: dateDe.get(v.id) }] : []));

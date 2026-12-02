@@ -85,6 +85,15 @@ describe("règle 9 : « autres » fourni par les dépôts", () => {
     await semaineChargee(["publie", "publie", "valide"]);
     expect((await controlerCreneauEpingle("cre_cible", { maintenant: () => "2026-12-06T10:00:00Z" }))?.bloquants.map((c) => c.regle)).toContain(9);
   });
+  it("une épingle publiée d'une autre semaine au même titre ne bloque pas (remise en avant)", async () => {
+    await visuel("vis_o", TITRE);
+    await creneau("cre_o", "vis_o", "publie", "2026-09-02T09:00:00Z");
+    await visuel("vis_cible", TITRE);
+    await creneau("cre_cible", "vis_cible", "a_valider", SEMAINE[3]);
+    expect((await controlerCreneauEpingle("cre_cible"))?.bloquants.map((c) => c.regle)).not.toContain(9);
+    await creneau("cre_o", "vis_o", "publie", SEMAINE[0]);
+    expect((await controlerCreneauEpingle("cre_cible"))?.bloquants.map((c) => c.regle)).toContain(9);
+  });
   it("un titre déjà pris par un créneau validé bloque, par un créneau proposé non", async () => {
     await visuel("vis_o", TITRE);
     await creneau("cre_o", "vis_o", "valide", SEMAINE[0]);

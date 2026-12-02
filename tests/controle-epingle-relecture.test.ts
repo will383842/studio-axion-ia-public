@@ -25,7 +25,7 @@ const bloquants = (e: EntreeControleDepart) => controlerEpingleAvantDepart(e).bl
 
 describe("1 · mot collé : les marques ne sont plus bloquées", () => {
   it("ChatGPT, OpenAI, LinkedIn, WhatsApp, DeepSeek passent", () => {
-    for (const m of ["ChatGPT", "OpenAI", "LinkedIn", "WhatsApp", "DeepSeek"]) expect(motColle(`Formation ${m} pour dirigeants`), m).toBeUndefined();
+    for (const m of ["ChatGPT", "OpenAI", "LinkedIn", "WhatsApp", "DeepSeek", "iOS", "macOS"]) expect(motColle(`Formation ${m} pour dirigeants`), m).toBeUndefined();
   });
   it("FormationIA (minuscule + sigle + fin ou minuscule) et un mot de plus de 25 lettres restent bloqués", () => {
     expect(motColle("FormationIA pour dirigeants")).toBe("FormationIA");

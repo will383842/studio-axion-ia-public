@@ -210,7 +210,7 @@ export function motsDistinctifs(texte: string): string[] {
 const anneesDe = (t: string): number[] => [...t.matchAll(/(?<!\d)(20\d{2})(?!\d)/g)].map((m) => Number(m[1]));
 
 /** Marques écrites avec des majuscules internes : jamais prises pour un mot collé. */
-export const MARQUES_AUTORISEES: ReadonlySet<string> = new Set(["chatgpt", "openai", "linkedin", "whatsapp", "deepseek", "youtube", "tiktok", "github", "instagram", "facebook", "pinterest", "midjourney", "perplexity", "notebooklm", "hubspot", "wordpress", "zapier", "airtable", "gemini", "mistral", "copilot", "claude", "n8n"]);
+export const MARQUES_AUTORISEES: ReadonlySet<string> = new Set(["chatgpt", "openai", "linkedin", "whatsapp", "deepseek", "youtube", "tiktok", "github", "instagram", "facebook", "pinterest", "midjourney", "perplexity", "notebooklm", "hubspot", "wordpress", "zapier", "airtable", "gemini", "mistral", "copilot", "claude", "n8n", "ios", "macos"]);
 
 /**
  * Mot collé : une minuscule, un sigle de 2 majuscules ou plus, puis une minuscule (ou la fin du mot) — « FormationIA » collé
@@ -334,7 +334,7 @@ function reglesAutres(e: EntreeControleDepart, sortie: Constat[]): void {
   const cible = adresseNormalisee(e.epingle.lien);
   const semaine = e.epingle.dateEnvoi ? lundiDeLaSemaine(e.epingle.dateEnvoi) : undefined;
   if (cible && semaine) {
-    const memeSemaine = autres.filter((a) => a.dateEnvoi && adresseNormalisee(a.lien) === cible && lundiDeLaSemaine(a.dateEnvoi) === semaine && true);
+    const memeSemaine = autres.filter((a) => a.dateEnvoi && adresseNormalisee(a.lien) === cible && lundiDeLaSemaine(a.dateEnvoi) === semaine);
     if (memeSemaine.length + 1 > MAX_PAR_PAGE_PAR_SEMAINE) b(`Cette page cible aurait déjà ${memeSemaine.length + 1} épingles programmées ou envoyées la même semaine : ${MAX_PAR_PAGE_PAR_SEMAINE} au plus.`);
   }
 }
