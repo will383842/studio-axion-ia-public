@@ -39,6 +39,7 @@ describe("T13 pastille « mot : X »", () => {
       renderToStaticMarkup(<ApercuPublication entree={entreeDepuisPublication(pub(o))} aujourdhui="2026-12-02" onPrecedente={() => {}} onSuivante={() => {}} onFermer={() => {}} onChangerDate={() => {}} />);
     expect(aperçu({ motCommentaire: "guide" })).toContain("Mot-clé : GUIDE");
     expect(aperçu({ motCommentaire: "guide" })).not.toContain("Aucun guide associé");
+    expect(aperçu({ motCommentaire: "guide" })).toContain("Guide : non vérifié");
     expect(aperçu({})).toContain("Aucun mot-clé");
     for (const reseau of ["tiktok", "pinterest", "youtube"]) expect(aperçu({ reseau })).not.toContain("Mot-clé :");
   });

@@ -222,7 +222,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
         <>
           <BlocMotsCommentaires reseau={entree.reseau} mots={motsAffiches} />
           {lireCleFiche(entree.cle)?.origine === "publication" && motAdmissible({ reseau: entree.reseau, story: false }) /* une Story est refusée par le serveur */ && (
-            <SaisieMotCommentaire key={entree.cle} cle={entree.cle} mot={motsAffiches?.mot ?? undefined} />
+            <SaisieMotCommentaire key={entree.cle} cle={entree.cle} mot={mots?.mot ?? undefined} />
           )}
         </>
       ) : (
