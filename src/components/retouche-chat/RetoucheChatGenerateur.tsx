@@ -6,13 +6,13 @@ import { lireParametre } from "@/services/_commun";
 
 /**
  * CHAT DE RETOUCHE D'UN GÉNÉRATEUR (lot R3) — posé sur l'écran résultat d'Avocat, d'Image → vidéo et de Facecam animée.
- * Réglage `retoucheChat.*` ÉTEINT par défaut : éteint (ou format inconnu), rien n'est rendu et la page ne change pas.
+ * Réglage `retoucheChat.*` : la face caméra animée et la démo sont allumées par défaut, les autres restent éteints.
  */
 export async function RetoucheChatGenerateur({ videoId, formatId, versionId }: { videoId: string; formatId: string; versionId?: string }) {
   if (!estGenerateurRetouche(formatId) || !(await retoucheChatActifServeur(formatId))) return null;
-  // R1-09 : « coller des opérations », éteint par défaut (seul `true` exact allume ; lecture en échec = éteint).
+  // ALLUMER-PAYANTS-b-v1 (R1-09) : « coller des opérations » ALLUMÉ par défaut ; `false` écrit l'éteint, une lecture en échec = éteint.
   let coller: { plan: PlanValide } | undefined;
-  if ((await lireParametre<unknown>("retoucheChat.coller", false).catch(() => false)) === true) {
+  if ((await lireParametre<unknown>("retoucheChat.coller", true).catch(() => false)) === true) {
     const version = await portsGenerateurStudio(formatId).lireVersionChoisie(videoId).catch(() => null);
     if (version?.plan) coller = { plan: version.plan };
   }

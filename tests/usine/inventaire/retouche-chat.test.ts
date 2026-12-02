@@ -5,7 +5,8 @@ import type { Domaine } from "../interrupteurs-inventaire.test";
 export const DOMAINE: Domaine = {
   nom: "retouche-chat",
   litterales: {
-    "retoucheChat.coller": "eteint",
+    // ALLUMER-PAYANTS-b-v1 : « coller des opérations » allumé par défaut (défaut `true`, `false` écrit éteint).
+    "retoucheChat.coller": "allume",
   },
   constantes: [
     { cle: "retoucheSegments.liberer", etat: "eteint", appel: "src/components/videos/fiche/LibererPlace.tsx", motif: /lireParametre<unknown>\("retoucheSegments\.liberer", false\)\.catch\(\(\) => false\)\) !== true/, aussi: [["src/components/videos/fiche/actions-liberer.ts", /lireParametre<unknown>\("retoucheSegments\.liberer", false\)\.catch\(\(\) => false\)\) === true/]] },
@@ -21,7 +22,8 @@ export const DOMAINE: Domaine = {
   retouche: {
     "retoucheChat.avocat": "eteint",
     "retoucheChat.imageVideo": "eteint",
-    "retoucheChat.facecamAnimee": "eteint",
+    // ALLUMER-PAYANTS-b-v1 : face caméra animée allumée par défaut (« appliquer » = retouche gratuite).
+    "retoucheChat.facecamAnimee": "allume",
     "retoucheChat.tutorielOutil": "eteint",
     "retoucheChat.videoLongue": "eteint",
     "retoucheChat.demoFacecam": "allume",
