@@ -364,7 +364,7 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
   };
 }
 
-/** T13 · mot actif de la publication (registre des mots) : seulement Facebook/Instagram, hors story, ni retirée, ni en échec, ni simulation. */
+/** T13 · mot actif de la publication (registre des mots), même règle que `pastillesDesEntrees` (le format « story » ne vient que de `story`, voir formatDe) : seulement Facebook/Instagram, hors story, ni retirée, ni en échec, ni simulation. */
 function motDePublication(p: PublicationApercu): string | undefined {
   if (typeof p.motCommentaire !== "string") return undefined;
   const pub = { id: p.id, reseau: p.reseau as IdReseau, statut: p.statut as PublicationMot["statut"], via: p.via as PublicationMot["via"], story: p.story, motCommentaire: p.motCommentaire, guideId: p.guideId, retireeLe: p.retireeLe } as PublicationMot;

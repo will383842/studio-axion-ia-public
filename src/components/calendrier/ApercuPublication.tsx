@@ -94,7 +94,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
   if (!entree) return null;
   const a = apercuReseau(entree, aujourdhui);
   // T13 : le mot lié à la publication (registre des mots) arrive jusqu'au bloc ; sans mot fourni par l'appelant, on ne montre que lui.
-  const motsAffiches: MotsPublication | null | undefined = mots ?? (entree.mot ? { mot: entree.mot, guide: null, commentaires: null } : null);
+  const motsAffiches: MotsPublication | null | undefined = mots ?? (entree.mot ? { mot: entree.mot, commentaires: null } : null);
   const type = typeAffiche(entree.reseau, entree.type);
   const nom = a.nomReseau;
   // Retrait : seulement une publication de carrousel « programmée », à venir (le serveur refuse le reste).
