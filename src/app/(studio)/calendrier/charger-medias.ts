@@ -120,7 +120,7 @@ async function porteBornee(lire: () => Promise<unknown>, ms = 500): Promise<bool
  * signées (infographie : la page 1 est l'image). Ne lève jamais : une entrée dont le média échoue est rendue sans média,
  * calculée seule, et les autres gardent le leur. Aucun lien signé n'est journalisé.
  */
-export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<EntreeApercu[]> {
+export async function entreesAvecMedias(semaine: PublicationApercu[], maintenantServeur: Date = new Date()): Promise<EntreeApercu[]> {
   const memo = new Map<string, Promise<MediaVisuel>>();
   let planLu: Promise<CreneauEditorial[]> | undefined;
   const lirePlan = () => (planLu ??= depots().creneauxEditoriaux.lister());
@@ -169,7 +169,7 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
   const avecEnvoiAllume = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => (p.reseau === "pinterest" ? { ...e, envoiAllume } : e);
   const avecApercuPinterest = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => avecEnvoiAllume(avecTableau(e, p), p);
   const entree = async (p: PublicationApercu): Promise<EntreeApercu> => {
-    const sansPastille = entreeDepuisPublication(p);
+    const sansPastille = entreeDepuisPublication(p, maintenantServeur);
     const cleFiche = essaiId ? lireCleFiche(sansPastille.cle) : null;
     const base: EntreeApercu = avecApercuPinterest(cleFiche?.origine === "creneau" && cleFiche.id === essaiId ? { ...sansPastille, essai: true, ...(essaiLu?.expire ? { essaiExpire: true } : {}) } : sansPastille, p);
     if (p.videoId) return avecDuree(base, p.videoId);
@@ -213,7 +213,7 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
       try {
         return await entree(p);
       } catch {
-        return avecApercuPinterest(entreeDepuisPublication(p), p);
+        return avecApercuPinterest(entreeDepuisPublication(p, maintenantServeur), p);
       }
     }),
   );

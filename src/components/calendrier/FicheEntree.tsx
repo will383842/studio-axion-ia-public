@@ -161,6 +161,8 @@ export function phraseEtat(entree: Pick<EntreeFiche, "etat" | "jour" | "heure" |
       return "Retirée du calendrier du Studio. Elle reste programmée chez le diffuseur.";
     case "brouillon_buffer":
       return "Brouillon déposé chez le diffuseur. Rien ne part tant que vous ne l'avez pas validé là-bas.";
+    case "manquee":
+      return "Jour passé : elle n'est jamais partie. Rien n'a été envoyé.";
     case "idee":
       return "Idée de l'IA. Elle ne partira jamais sans vous.";
     case "brouillon":
