@@ -44,6 +44,19 @@ describe("page du calendrier : filtre réseau et compteurs", () => {
     expect(h).toMatch(/Épingle<\/th><td>Pinterest<\/td><td>28<\/td><td>1<\/td>/);
   });
 
+  it("un envoi en échec s'affiche « à corriger » et compte au bilan", async () => {
+    const h = await pageAvec([{ reseau: "pinterest", statut: "echec" }]);
+    expect(h).toMatch(/Épingle<\/th><td>Pinterest<\/td><td>28<\/td><td>1<\/td>/);
+  });
+
+  it("le formulaire des cibles n'a plus de champ Stories et renvoie vers Réglages > Cadence", async () => {
+    const h = await pageAvec([]);
+    expect(h).toContain("Les stories se règlent dans Réglages &gt; Cadence.");
+    expect(h).not.toContain("Stories Instagram");
+    expect(h).not.toContain("Stories Facebook");
+    expect(h).toContain("Épingles Pinterest");
+  });
+
   it("le bilan ne contient pas de ligne Story (un seul objectif : la section Stories)", async () => {
     const h = await pageAvec(pubs);
     expect(h).not.toMatch(/<th scope="row">Story<\/th>/);

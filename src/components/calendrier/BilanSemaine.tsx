@@ -68,7 +68,7 @@ export function BilanSemaine({ bilan }: { bilan: Bilan }) {
       )}
       {bilan.inconnus > 0 && (
         <p>
-          {bilan.inconnus} {bilan.inconnus > 1 ? "publications hors formats suivis ne sont pas comptées" : "publication hors formats suivis n'est pas comptée"} dans le tableau.
+          {bilan.inconnus} {bilan.inconnus > 1 ? "publications de format non reconnu ne sont pas comptées" : "publication de format non reconnu n'est pas comptée"} dans le tableau.
         </p>
       )}
     </section>

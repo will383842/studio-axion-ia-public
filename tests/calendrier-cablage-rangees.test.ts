@@ -172,10 +172,10 @@ describe("compte : liste blanche d'états", () => {
     for (const etat of ["programme", "publie", "a_valider", "brouillon", "a_corriger"]) expect(compte({ etat }), etat).toBe(true);
   });
   it("refusée, archivée, échec, proposée, idée, essai, manquée, inconnu ne comptent pas", () => {
-    for (const etat of ["refusee", "archive", "echec", "propose", "idee", "essai", "manquee", "n-importe-quoi"]) expect(compte({ etat }), etat).toBe(false);
+    for (const etat of ["refusee", "archive", "propose", "idee", "essai", "manquee", "n-importe-quoi"]) expect(compte({ etat }), etat).toBe(false);
   });
   it("le bilan et les rangées appliquent la même liste", () => {
-    const entrees = [e("ok", { reseau: "pinterest" }), e("r", { reseau: "pinterest", etat: "refusee" }), e("a", { reseau: "pinterest", etat: "archive" }), e("f", { reseau: "pinterest", etat: "echec" })];
+    const entrees = [e("ok", { reseau: "pinterest" }), e("r", { reseau: "pinterest", etat: "refusee" }), e("a", { reseau: "pinterest", etat: "archive" })];
     expect(bilanDesEntrees(entrees, cibles(), AUJ).lignes.find((l) => l.format === "epingle")!.programme).toBe(1);
     expect(rangeesDeCadence(cibles(), entrees, SEMAINE).find((r) => r.id === "pinterest-epingles")!.programme).toBe(1);
   });

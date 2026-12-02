@@ -51,8 +51,9 @@ export function entreeCompteur(e: EntreeLue): EntreeCompteur {
 
 /**
  * États qui comptent comme une publication de la semaine (liste blanche) : programmée, publiée, à valider, brouillon, à corriger,
- * et leurs variantes chez le diffuseur ou en cours d'envoi. Ni idée, ni essai, ni carte « manquée », ni refusée, archivée, en échec ou proposée.
- * Un état inconnu ne compte pas : rien n'est compté sans preuve.
+ * et leurs variantes chez le diffuseur ou en cours d'envoi. Ni idée, ni essai, ni carte « manquée », ni refusée, archivée ou proposée.
+ * Un échec d'envoi s'affiche « à corriger » (`etatAffiche`) et COMPTE : la publication existe, elle est à reprendre. Le mot « echec » seul n'est jamais
+ * un état affiché. Un état inconnu ne compte pas : rien n'est compté sans preuve.
  */
 const ETATS_COMPTES: ReadonlySet<string> = new Set(["programme", "publie", "a_valider", "brouillon", "a_corriger", "programme_diffuseur", "brouillon_buffer", "en_cours", "a_verifier"]);
 export const compte = (e: Pick<EntreeCarte, "etat">): boolean => ETATS_COMPTES.has(e.etat);

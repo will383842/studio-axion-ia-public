@@ -1,15 +1,16 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { CiblesFormat as CiblesFormatType } from "@/domaine/cadence/cibles-format";
+import { CLES_CIBLES_FORMAT, type CiblesFormat as CiblesFormatType } from "@/domaine/cadence/cibles-format";
 import type { Resultat } from "@/services/_commun";
 import { CiblesFormat } from "./CiblesFormat";
 import { CIBLES_EN_ATTENTE, CIBLES_SUIVIES_AILLEURS } from "./rangees-calendrier";
 
 const NOTES: Partial<Record<keyof CiblesFormatType, string>> = {
   ...Object.fromEntries(CIBLES_EN_ATTENTE.map((c) => [c, "(pas encore comptée)"])),
-  ...Object.fromEntries(CIBLES_SUIVIES_AILLEURS.map((c) => [c, "(suivie dans la section Stories)"])),
 };
+/** Les cibles de stories se règlent dans Réglages > Cadence : pas de champ orphelin ici. */
+const CLES_MONTREES = CLES_CIBLES_FORMAT.filter((c) => !CIBLES_SUIVIES_AILLEURS.includes(c));
 
 export type EnregistrerCibles = (valeurs: CiblesFormatType) => Promise<Resultat<CiblesFormatType>>;
 
@@ -36,7 +37,8 @@ export function ReglerCiblesFormat({ valeursInitiales, enregistrer }: { valeursI
           });
         }}
       >
-        <CiblesFormat notes={NOTES} valeurs={valeurs} onChange={(cle, valeur) => setValeurs((v) => ({ ...v, [cle]: valeur }))} />
+        <p className="text-sm text-texte-doux">Les stories se règlent dans Réglages &gt; Cadence.</p>
+        <CiblesFormat cles={CLES_MONTREES} notes={NOTES} valeurs={valeurs} onChange={(cle, valeur) => setValeurs((v) => ({ ...v, [cle]: valeur }))} />
         <div className="flex items-center gap-3">
           <button type="submit" disabled={enCours} className="inline-flex min-h-[38px] items-center rounded-[10px] bg-accent px-3 text-sm font-bold text-sur-accent disabled:opacity-60">
             {enCours ? "Enregistrement…" : "Enregistrer les cibles"}

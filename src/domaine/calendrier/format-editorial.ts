@@ -135,7 +135,7 @@ export interface LigneBilanFormat {
 
 export interface BilanSemaine {
   lignes: LigneBilanFormat[];
-  /** Entrées de la semaine dont le format n'a pas pu être déterminé : comptées ici, jamais ailleurs. */
+  /** Entrées de la semaine dont le format n'est pas reconnu (ni suivi ni « post ») : comptées ici seulement, absentes de toutes les lignes. */
   inconnus: number;
 }
 
