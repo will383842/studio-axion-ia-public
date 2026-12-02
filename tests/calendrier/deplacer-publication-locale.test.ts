@@ -39,7 +39,7 @@ const pub = (sur: Partial<Publication> = {}): Publication => ({
   ...sur,
 });
 
-function monde(opts: { pubs?: Publication[]; maintenant?: Date; ecritureEchoue?: boolean } = {}) {
+function monde(opts: { pubs?: Publication[]; maintenant?: Date; ecritureEchoue?: boolean; creneaux?: Record<string, unknown>[] } = {}) {
   const pubs = new Map<string, Publication>((opts.pubs ?? [pub()]).map((p) => [p.id, p] as const));
   const marques = new Map<string, string>();
   let appliques = 0;
@@ -53,6 +53,7 @@ function monde(opts: { pubs?: Publication[]; maintenant?: Date; ecritureEchoue?:
     },
     etats: { lire: async (c) => marques.get(c), noter: async (c, v) => void marques.set(c, v) },
     maintenant: () => opts.maintenant ?? MAINTENANT,
+    ...(opts.creneaux ? { creneauxDuVisuel: async (v: string) => opts.creneaux!.filter((c) => c.visuelId === v) as never } : {}),
   };
   return { deps, pubs, marques, appliques: () => appliques };
 }
@@ -198,5 +199,36 @@ describe("publication locale · l'action serveur exige une clé de fiche et une 
     expect((await deplacerPublicationLocaleAction(CLE_FICHE, "2026-11-14", "")).ok).toBe(false);
     expect((await deplacerPublicationLocaleAction(CLE_FICHE, "2026-11-14", "a b")).ok).toBe(false);
     expect(serveur).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("publication locale · un créneau d'envoi vivant : la carte seule ne se déplace pas (le tour d'envoi lit le créneau)", () => {
+  const cre = (sur: Record<string, unknown> = {}) => ({ id: "cre_vis_1", visuelId: "vis_1", statut: "valide", decalages: 0, heuresParReseau: { linkedin: "2026-11-12T08:00:00.000Z" }, ...sur });
+
+  it("créneau programmé ou validé pour ce réseau : refus vers « Décaler », rien n'est écrit", async () => {
+    for (const statut of ["valide", "programme"]) {
+      const m = monde({ creneaux: [cre({ statut })] });
+      const r = await deplacerPublicationLocale(m.deps, demande());
+      expect(r, statut).toEqual({ ok: false, etat: "refuse", message: PHRASES_DEPLACEMENT_LOCAL.creneauLie });
+      expect(PHRASES_DEPLACEMENT_LOCAL.creneauLie).toContain("Décaler");
+      expect(m.pubs.get(ID)!.date).toBe("2026-11-12T08:00:00.000Z");
+      expect(m.appliques()).toBe(0);
+    }
+  });
+
+  it("plusieurs créneaux candidats : refus aussi, jamais un choix au hasard", async () => {
+    const m = monde({ creneaux: [cre({ id: "cre_a" }), cre({ id: "cre_b" })] });
+    expect((await deplacerPublicationLocale(m.deps, demande())).ok).toBe(false);
+    expect(m.appliques()).toBe(0);
+  });
+
+  it("créneau archivé, retiré, publié, en échec, vidéo, ou sans heure pour ce réseau : la carte seule se déplace comme avant", async () => {
+    const autres = [cre({ statut: "archive" }), cre({ retireLe: "2026-11-01T00:00:00Z" }), cre({ statut: "publie" }), cre({ statut: "echec" }), cre({ videoId: "vid_1" }), cre({ heuresParReseau: { pinterest: "2026-11-12T08:00:00.000Z" } })];
+    for (const c of autres) {
+      const m = monde({ creneaux: [c] });
+      expect((await deplacerPublicationLocale(m.deps, demande())).ok, JSON.stringify(c)).toBe(true);
+      expect(m.pubs.get(ID)!.date).toBe("2026-11-14T08:00:00.000Z");
+    }
   });
 });

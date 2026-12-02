@@ -223,3 +223,57 @@ describe("annuler le retrait, retrait partiel, rangement en échec", () => {
     erreur.mockRestore();
   });
 });
+
+
+describe("carte à l'ancien format d'id (sans suffixe de créneau) : elle suit le créneau déplacé", () => {
+  const ancienne = (sur: Partial<Publication> = {}): Publication => ligne({ id: "pub_envoi:vis_1:pinterest:v0", ...sur });
+  const ok = async (): Promise<ResultatDeplacement> => ({ ok: true, etat: "deplace", message: "Déplacée.", creneauId: "cre_1" });
+  const deplaceLeCreneau = (m: ReturnType<typeof monde>) => async (): Promise<ResultatDeplacement> => {
+    m.cres.set("cre_1", { ...m.cres.get("cre_1")!, heuresParReseau: { pinterest: APRES }, decalages: 1 } as CreneauPlan);
+    return ok();
+  };
+
+  it("sans cette correction la carte gardait l'ancienne date : maintenant elle prend celle du créneau", async () => {
+    const m = monde([ancienne()], [creneau()]);
+    await deplacerCarte(m.d, { creneauId: "cre_1", nouveauJour: "2026-12-16", cle: "f" }, deplaceLeCreneau(m));
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0")!.date).toBe(APRES);
+    // invariant : toute carte pub_envoi « programmee » qui a un créneau porte la date de ce créneau
+    for (const p of m.pubs.values()) if (p.id.startsWith("pub_envoi:") && p.statut === "programmee") expect(p.date).toBe(m.cres.get("cre_1")!.heuresParReseau.pinterest);
+  });
+
+  it("deux créneaux vivants à des heures différentes : la carte à l'heure du créneau déplacé le suit", async () => {
+    const m = monde([ancienne()], [creneau(), creneau({ id: "cre_2", heuresParReseau: { pinterest: "2026-12-20T08:30:00.000Z" } })]);
+    await deplacerCarte(m.d, { creneauId: "cre_1", nouveauJour: "2026-12-16", cle: "f" }, deplaceLeCreneau(m));
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0")!.date).toBe(APRES);
+  });
+
+  it("deux créneaux vivants à la MÊME heure : rien n'est deviné, la carte ancienne ne bouge pas", async () => {
+    const m = monde([ancienne()], [creneau(), creneau({ id: "cre_2" })]);
+    await deplacerCarte(m.d, { creneauId: "cre_1", nouveauJour: "2026-12-16", cle: "f" }, deplaceLeCreneau(m));
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0")!.date).toBe(AVANT);
+  });
+
+  it("une ligne publiée et une ligne suffixée d'un autre créneau (créneau archivé) ne bougent pas", async () => {
+    const publiee = ligne({ id: "pub_envoi:vis_1:pinterest:v1", statut: "publiee" });
+    const autre = ligne({ id: "pub_envoi:vis_1:pinterest:v0:cre_0" });
+    const m = monde([ancienne(), publiee, autre], [creneau(), creneau({ id: "cre_0", statut: "archive" })]);
+    await deplacerCarte(m.d, { creneauId: "cre_1", nouveauJour: "2026-12-16", cle: "f" }, deplaceLeCreneau(m));
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0")!.date).toBe(APRES);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v1")!.date).toBe(AVANT);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_0")!.date).toBe(AVANT);
+  });
+
+  it("un autre créneau archivé ou retiré ne bloque pas le rattachement", async () => {
+    const m = monde([ancienne()], [creneau(), creneau({ id: "cre_0", statut: "archive" }), creneau({ id: "cre_9", retireLe: LE })]);
+    await deplacerCarte(m.d, { creneauId: "cre_1", nouveauJour: "2026-12-16", cle: "f" }, deplaceLeCreneau(m));
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0")!.date).toBe(APRES);
+  });
+
+  it("déplacement refusé par le créneau : la carte ancienne ne change pas", async () => {
+    const m = monde([ancienne()], [creneau()]);
+    const r = await deplacerCarte(m.d, { creneauId: "cre_1", nouveauJour: "2026-12-16", cle: "f" }, async () => ({ ok: false, etat: "refuse", message: "non" }));
+    expect(r.ok).toBe(false);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0")!.date).toBe(AVANT);
+    expect(m.lots).toHaveLength(0);
+  });
+});

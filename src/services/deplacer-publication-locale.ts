@@ -8,7 +8,10 @@
  *    rapatriée, jamais une ligne qui porte un indice d'envoi (en cours, à vérifier, partie, identifiant chez le diffuseur) ;
  *  - le jour d'origine ne doit pas être passé, le nouveau jour doit être lisible et à venir (jour de Paris) ;
  *  - l'heure de Paris est conservée et la date ISO (UTC) est recalculée, heure d'été comme heure d'hiver ;
- *  - un rejeu de la même clé de formulaire ne déplace rien de plus.
+ *  - un rejeu de la même clé de formulaire ne déplace rien de plus ;
+ *  - le tour d'envoi lit le CRÉNEAU (`heuresParReseau`), jamais la date de la carte : si le visuel a un créneau vivant pour ce réseau,
+ *    changer la date de la carte seule la ferait diverger du créneau (épingle qui ne part pas, carte « Manquée »). Le geste d'une carte
+ *    reliée à son créneau est `deplacerCarte` (action) ; ici, AUCUNE écriture et un renvoi vers « Décaler ».
  * Tout est injecté : aucun dépôt réel, aucun fournisseur importé, aucun appel réseau.
  */
 import { occupeBuffer } from "@/domaine/buffer";
@@ -16,6 +19,7 @@ import type { LotEcritures } from "@/domaine/depots";
 import type { IdReseau, Publication } from "@/domaine/types";
 import { cleJour, heure as heureDeParis } from "@/lib/dates";
 import { instantParis } from "@/lib/horloge-paris";
+import type { CreneauPlan } from "@/services/plan-editorial";
 
 export interface DepsDeplacerPublicationLocale {
   publication(id: string): Promise<Publication | null>;
@@ -25,6 +29,8 @@ export interface DepsDeplacerPublicationLocale {
   /** Marques d'idempotence (même dépôt que les autres états du calendrier, préfixe propre). */
   etats: { lire(cle: string): Promise<string | undefined>; noter(cle: string, valeur: string): Promise<void> };
   maintenant(): Date;
+  /** Les créneaux éditoriaux de ce visuel (absent = aucun créneau : la carte seule porte la date). */
+  creneauxDuVisuel?(visuelId: string): Promise<CreneauPlan[]>;
 }
 
 export interface DemandeDeplacementLocale {
@@ -56,9 +62,10 @@ export const PHRASES_DEPLACEMENT_LOCAL = {
   jourIllisible: "Ce jour est illisible : choisissez une date à venir.",
   jourPasse: "Ce jour est passé : choisissez une date à venir.",
   echecEcriture: "Le Studio n'a pas pu enregistrer le changement. Rien n'a été changé : réessayez dans un instant.",
+  creneauLie: "Cette publication a un créneau d'envoi : sa date ne se change pas seule d'ici, l'envoi ne suivrait pas. Rien n'a été changé : déplacez le créneau depuis sa carte de créneau (« Décaler »).",
   dateInchangee: "La publication est déjà à cette date : rien n'a été changé.",
   dejaFait: "Cette demande est déjà faite : rien n'a été changé de plus.",
-  deplace: (jour: string): string => `Déplacée au ${jour}. Rien n'est encore parti : seul le calendrier du Studio change.`,
+  deplace: (jour: string): string => `Déplacée au ${jour}. Rien n'est encore parti : seul le calendrier du Studio change (cette publication n'a aucun créneau d'envoi).`,
 } as const;
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -147,6 +154,11 @@ export async function deplacerPublicationLocale(d: DepsDeplacerPublicationLocale
   if (!Number.isFinite(Date.parse(nouvelleDate))) return refus(PHRASES_DEPLACEMENT_LOCAL.heureIllisible);
   if (nouvelleDate === p.date) return { ok: true, etat: "inchange", message: PHRASES_DEPLACEMENT_LOCAL.dateInchangee, publicationId: p.id };
 
+  // Même filtre que `creneauDeLaCarte` : créneau « programme » ou « valide », non retiré, visuel unique, avec une heure pour ce réseau.
+  const creneaux = d.creneauxDuVisuel ? await d.creneauxDuVisuel(p.visuelId) : [];
+  const lie = creneaux.some((c) => !c.videoId && (c.statut === "programme" || c.statut === "valide") && !c.retireLe && typeof (c.heuresParReseau as Record<string, string | undefined>)?.[p.reseau] === "string");
+  if (lie) return refus(PHRASES_DEPLACEMENT_LOCAL.creneauLie);
+
   const le = maintenant.toISOString();
   try {
     const deplacee: Publication = { ...p, date: nouvelleDate, modifieLe: le };
@@ -183,6 +195,7 @@ export async function depsDeplacerPublicationLocaleServeur(): Promise<DepsDeplac
       },
     },
     maintenant: () => new Date(maintenant()),
+    creneauxDuVisuel: async (visuelId) => (await d.creneauxEditoriaux.lister((c) => c.visuelId === visuelId)) as CreneauPlan[],
   };
 }
 

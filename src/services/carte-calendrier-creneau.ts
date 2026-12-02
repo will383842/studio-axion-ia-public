@@ -74,6 +74,21 @@ async function lignesManuelles(d: DepsCarteCreneau, c: CreneauPlan, retireesLe?:
     && estLigneDeProgrammation(p) && p.id.endsWith(`:${c.id}`) && Boolean(heureDu(c, p.reseau)));
 }
 
+/**
+ * Les lignes « manuel » à l'ANCIEN format EXACT `pub_envoi:<visuel>:<réseau>:v<n>` (sans l'id du créneau, encore « programmee » et non rangées) :
+ * `lignesManuelles` ne les voit jamais, donc elles gardaient l'ancienne date après un déplacement du créneau. Une ligne est rattachée si sa
+ * date est l'heure d'AVANT du créneau pour ce réseau (même règle que `creneauDeLaCarte`) et qu'aucun autre créneau vivant n'a cette heure :
+ * rien n'est deviné. Une ligne publiée, rangée, ou suffixée d'un autre créneau (`…:v0:cre_X`) ne bouge jamais.
+ */
+async function lignesManuellesAnciennes(d: DepsCarteCreneau, avant: CreneauPlan): Promise<Publication[]> {
+  if (!avant.visuelId || avant.videoId) return [];
+  const autres = await d.creneaux((o) => o.id !== avant.id && o.visuelId === avant.visuelId && !o.videoId && (o.statut === "programme" || o.statut === "valide") && !o.retireLe);
+  const prefixe = `pub_envoi:${avant.visuelId}:`;
+  const exact = (p: Publication): boolean => p.id.startsWith(prefixe) && new RegExp(`^${p.reseau}:v\\d+$`).test(p.id.slice(prefixe.length));
+  return d.publications.lister((p) => p.visuelId === avant.visuelId && p.statut === "programmee" && !p.retireeLe && estLigneDeProgrammation(p) && exact(p)
+    && Boolean(heureDu(avant, p.reseau)) && p.date === heureDu(avant, p.reseau) && !autres.some((o) => heureDu(o, p.reseau) === p.date));
+}
+
 /** Remise en ordre après coup : une erreur ici ne défait pas ce qui a réussi chez le diffuseur (trace seulement). */
 async function rangerSansEchouer(travail: () => Promise<void>): Promise<string | undefined> {
   try {
@@ -100,7 +115,9 @@ export async function deplacerCarte(
     if (!apres) return;
     const le = d.maintenant();
     const enregistrer: LotEcritures["enregistrer"] = [];
-    for (const p of await lignesManuelles(d, apres)) {
+    const manuelles = new Map<string, Publication>();
+    for (const p of [...(await lignesManuelles(d, apres)), ...(await lignesManuellesAnciennes(d, avant))]) manuelles.set(p.id, p);
+    for (const p of manuelles.values()) {
       const h = heureDu(apres, p.reseau);
       if (h && h !== p.date) { const entite: Publication = { ...p, date: h, modifieLe: le }; enregistrer.push({ collection: "publications", entite }); }
     }
