@@ -1,7 +1,7 @@
 // Réponse privée au mot d'une publication (T10 PR3) : DÉCISION PURE. Aucun réseau, aucune base, aucune lecture d'environnement.
 // Le mot comparé est celui de CETTE publication (retrouvée par l'identifiant du post chez la plateforme), jamais celui d'une autre.
 // Rien ne part si : interrupteur global éteint, réseau ni Facebook ni Instagram, Story, publication inactive, `reponseAutoMot` pas
-// exactement `true`, commentaire qui n'est pas EXACTEMENT le mot (comparaison normalisée), guide absent, personne déjà servie.
+// exactement `true` (alors hors périmètre : parcours historique inchangé), commentaire qui n'est pas EXACTEMENT le mot (comparaison normalisée), guide absent, personne déjà servie.
 // Aucune donnée de personne n'entre ici : seulement des booléens et des codes.
 import type { Publication } from "../types";
 import { motAdmissible } from "./mot-publication";
@@ -19,10 +19,10 @@ export type MotifSilenceMot =
   | "reseau_non_admis"
   | "publication_inactive"
   | "publication_ambigue"
-  | "auto_eteinte"
   | "mot_different"
   | "guide_absent"
   | "deja_servi"
+  | "commentaire_sans_id"
   | "indisponible";
 
 export type DecisionReponseMot =
@@ -51,8 +51,9 @@ const idPost = (v: unknown): string | null => (typeof v === "string" && v.trim()
 export function decisionReponseMot(e: EntreeDecisionReponseMot): DecisionReponseMot {
   const post = idPost(e.idPostPlateforme);
   if (post === null) return { action: "hors_perimetre" };
-  // Publications portant CE post chez la plateforme et un mot (même celles que le registre écarte : Story, retirée, échec…).
-  const liees = e.publications.filter((p) => idPost(p.idPostPlateforme) === post && p.motCommentaire !== undefined && p.motCommentaire !== null && String(p.motCommentaire).trim() !== "");
+  // Publications portant CE post chez la plateforme, un mot ET `reponseAutoMot === true` (même celles que le registre écarte : Story, retirée, échec…).
+  // Éteint par défaut = RIEN ne change : sans `reponseAutoMot` à vrai, la publication est hors périmètre et le commentaire suit le parcours historique.
+  const liees = e.publications.filter((p) => idPost(p.idPostPlateforme) === post && p.reponseAutoMot === true && p.motCommentaire !== undefined && p.motCommentaire !== null && String(p.motCommentaire).trim() !== "");
   if (liees.length === 0) return { action: "hors_perimetre" };
   if (!e.interrupteurGlobal) return { action: "silence", motif: "interrupteur_eteint" };
   if (e.reseau !== "facebook" && e.reseau !== "instagram") return { action: "silence", motif: "reseau_non_admis" };
@@ -61,8 +62,6 @@ export function decisionReponseMot(e: EntreeDecisionReponseMot): DecisionReponse
   if (actives.length === 0) return { action: "silence", motif: "publication_inactive" };
   if (actives.length > 1) return { action: "silence", motif: "publication_ambigue" };
   const entree = actives[0];
-  const pub = liees.find((p) => p.id === entree.publicationId);
-  if (pub?.reponseAutoMot !== true) return { action: "silence", motif: "auto_eteinte" };
   // Le commentaire doit être EXACTEMENT le mot (normalisé) : « guide ! » oui, « GUIDE merci » ou « guides » non.
   if (normaliserMot(e.texteCommentaire) !== entree.mot) return { action: "silence", motif: "mot_different" };
   if (entree.guideId === null) return { action: "silence", motif: "guide_absent" };
