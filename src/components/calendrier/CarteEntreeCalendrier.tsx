@@ -246,7 +246,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
   const type = typeAffiche(entree.reseau, entree.type);
   const heure = heureLisible(entree.heure);
   // Le libellé remplace le contenu pour un lecteur d'écran : le verrou et l'alerte y sont donc redits.
-  const libelle = [libelleCarte(entree, libellesEtat), formatLibelle && `format ${formatLibelle}`, verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, pastilles?.commentaire.etiquette, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
+  const libelle = [libelleCarte(entree, libellesEtat), formatLibelle && formatLibelle !== type.libelle && !(entree.reel && formatLibelle === "Reel") && `format ${formatLibelle}`, verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, pastilles?.commentaire.etiquette, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
   const classes = cn(
     "block w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors",
     entree.etat === "idee" && "border-dashed",
@@ -276,10 +276,10 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
           </span>
         )}
       </span>
-      <span data-ligne="2" className="mb-1 mt-0.5 flex items-center gap-1 text-xs font-semibold text-texte-doux">
+      <span data-ligne="2" className="mb-1 mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-xs font-semibold text-texte-doux">
         <Icone nom={type.icone} size={12} />
         {type.libelle}
-        {formatLibelle && (
+        {formatLibelle && formatLibelle !== type.libelle && (
           <span data-format-libelle className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
             {formatLibelle}
           </span>

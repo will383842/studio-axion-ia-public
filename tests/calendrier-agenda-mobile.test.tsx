@@ -25,10 +25,24 @@ describe("Agenda mobile : format et pastille", () => {
   it("affiche le libellé du format sur chaque carte", () => {
     const h = rendre();
     expect(h).toContain(">Reel<");
-    expect(h).toContain(">Épingle<");
+    expect(h).not.toMatch(/data-format-libelle[^>]*>Épingle</); // déjà dans le libellé de type : pas de pastille en double
     expect(h).toContain(">Story<");
-    expect(h).toContain(">Carrousel<");
-    expect(h).toContain("format Reel");
+    expect(h).not.toMatch(/data-format-libelle[^>]*>Carrousel</);
+    expect(h).toContain("Instagram, Vidéo, Reel, 09:00");
+    expect(h).not.toContain("format Reel");
+  });
+  it("Épingle n'apparaît qu'une fois sur la carte de l'épingle", () => {
+    const c = rendre().split("<button").filter((b) => b.includes(">Épingle<") || b.includes("Épingle"))[0] ?? "";
+    expect(c.match(/>Épingle</g)).toHaveLength(1);
+  });
+  it("Carrousel n'apparaît qu'une fois sur la carte du carrousel", () => {
+    const c = rendre().split("<button").filter((b) => b.includes("Carrousel"))[0] ?? "";
+    expect(c.match(/>Carrousel</g)).toHaveLength(1);
+  });
+  it("Reel : une seule pastille, pas de data-reel en double", () => {
+    const c = rendre().split("<button").filter((b) => b.includes("Reel"))[0] ?? "";
+    expect(c.match(/data-format-libelle/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(c).not.toMatch(/data-format-libelle[\s\S]*data-reel|data-reel[\s\S]*data-format-libelle/);
   });
   it("montre la pastille 1er commentaire seulement si connue et utile", () => {
     const h = rendre();
@@ -61,6 +75,13 @@ describe("Bilan compact (téléphone)", () => {
     expect(h).not.toContain("<table");
     expect(h).not.toContain("overflow-x-auto");
     expect(h).toContain("min-h-11");
+  });
+  it("reprend les jours manqués du bilan ordinateur", () => {
+    const b = bilanSemaine([], [{ format: "reel", reseau: "instagram", parSemaine: 3 }], "2026-11-15", "2026-11-09");
+    expect(b.lignes[0].joursManques.length).toBeGreaterThan(0);
+    const h = renderToStaticMarkup(<BilanCompact bilan={b} />);
+    expect(h).toContain("Jours manqués :");
+    expect(h).toMatch(/aria-label="[^"]*jours manqués [^"]+"/);
   });
   it("sans cible : une phrase", () => {
     expect(renderToStaticMarkup(<BilanCompact bilan={{ lignes: [], inconnus: 0 }} />)).toContain("Aucune cible définie");
