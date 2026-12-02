@@ -2,12 +2,15 @@
  * PLANCHE D'ATTENTE (C9-40b-a). Lancé à la main, jamais en CI ; aucun générateur n'importe ce fichier ; rien n'est allumé.
  * Usage (racine) : `pnpm exec tsx outils/planche-objets/planche.mts [dossier]` (défaut : dossier temporaire du système).
  * Une entrée Remotion temporaire est créée dans `studio-rendu/.planche-objets-attente-tmp/` puis supprimée, même en cas d'erreur.
+ * CORRECTIONS-PLANCHES-V4-V2 (défauts 2 et 7) : les dimensions viennent de la planche elle-même (cases jamais plus
+ * petites que le côté lisible), et le 16:9 est rendu comme les deux autres formats.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { dimensionsPlancheObjets, FORMATS_ATTENTE } from "./PlancheObjetsAttente";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const RACINE = resolve(ICI, "..", "..");
@@ -22,9 +25,8 @@ const { renderStill, selectComposition } = exiger("@remotion/renderer") as {
   renderStill: (o: { composition: Composition; serveUrl: string; output: string; frame: number; inputProps: Record<string, unknown>; chromiumOptions?: { gl?: string } }) => Promise<unknown>;
 };
 
-const FORMATS = { "9x16": [1080, 1920], "4x5": [1080, 1350] } as const;
 const FONDS = ["ivoire", "noir"] as const;
-const COMPOSITIONS = Object.keys(FORMATS).flatMap((format) => FONDS.map((fond) => ({ id: `attente-${format}-${fond}`, format, fond })));
+const COMPOSITIONS = FORMATS_ATTENTE.flatMap((format) => FONDS.map((fond) => ({ id: `attente-${format}-${fond}`, format, fond })));
 
 const dossierTmp = join(RACINE, "studio-rendu", ".planche-objets-attente-tmp");
 mkdirSync(dossierTmp, { recursive: true });
@@ -41,8 +43,8 @@ const Planche: React.FC<any> = ({ format, fond }) => {
   return <PlancheObjetsAttente format={format} fond={fond} />;
 };
 registerRoot(() => (<>${COMPOSITIONS.map((c) => {
-    const [w, h] = FORMATS[c.format as keyof typeof FORMATS];
-    return `<Composition id="${c.id}" component={Planche} width={${w}} height={${h}} fps={25} durationInFrames={100} defaultProps={{ format: "${c.format}", fond: "${c.fond}" }} />`;
+    const { largeur, hauteur } = dimensionsPlancheObjets(c.format);
+    return `<Composition id="${c.id}" component={Planche} width={${largeur}} height={${hauteur}} fps={25} durationInFrames={100} defaultProps={{ format: "${c.format}", fond: "${c.fond}" }} />`;
   }).join("")}</>));
 `,
 );

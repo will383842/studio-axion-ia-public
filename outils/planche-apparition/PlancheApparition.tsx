@@ -4,6 +4,8 @@
  * PLANCHE D'ATTENTE (C11-T4-v19b) : l'apparition au mot (mot à venir invisible, entrée flou → net) et le gabarit
  * « ligne de contexte + mot-clé seul », à quatre instants. Pur (aucun hook, aucune horloge, aucun hasard). Imports
  * relatifs seulement. Rien n'est branché (C11-T4-b) : aucun fichier de la vidéo n'importe celui-ci.
+ * CORRECTIONS-PLANCHES-V4-V2 (défaut 6) : le gabarit B garde l'ORDRE des mots de la phrase — le contexte d'avant le
+ * mot-clé au-dessus, le mot-clé seul, puis le contexte d'après — et les étiquettes passent de 18 à 32 px.
  */
 import type { JSX } from "react";
 import { couleursSur, FAMILLE_CSS_AXION, type FondAxion } from "../../src/briques/jetons-motion";
@@ -36,7 +38,15 @@ const NOMS_INSTANTS = ["avant le 1er mot", "1er mot + 0,1 s", "milieu", "après 
 
 export const LARGEUR_PLANCHE = 1080;
 export const HAUTEUR_PLANCHE = 1920;
-const TAILLE = 56;
+/** Défaut 6 : plancher de lisibilité des étiquettes de la planche (32 px sur 1080 de large). */
+export const TAILLE_ETIQUETTE_PLANCHE = 32;
+const TAILLE = 48;
+
+/** Une ligne de contexte du gabarit B : les mots donnés, dans l'ordre de la phrase. `null` si la liste est vide. */
+function LigneContexte({ indices, mots, taille, couleur }: { indices: readonly number[]; mots: readonly MotPlanche[]; taille: number; couleur: string }): JSX.Element | null {
+  if (indices.length === 0) return null;
+  return <div style={{ fontSize: taille, color: couleur }}>{indices.map((k) => mots[k].mot).join(" ")}</div>;
+}
 
 export function PlancheApparition({ fond }: { fond: FondAxion }): JSX.Element {
   const pal = couleursSur(fond);
@@ -50,26 +60,28 @@ export function PlancheApparition({ fond }: { fond: FondAxion }): JSX.Element {
         INSTANTS_PLANCHE.map((instantDe, i) => {
           const t = instantDe(p.mots[0].debut, p.mots[p.mots.length - 1].debut);
           return (
-            <div key={`${g}-${i}`} data-ligne={`${g}-${i}`} style={{ display: "flex", alignItems: "baseline", gap: 14, padding: "4px 24px", borderBottom: `1px solid ${pal.filet}` }}>
-              <span style={{ width: 230, fontSize: 18, color: pal.texteDoux }}>{NOMS_INSTANTS[i]}</span>
-              {p.mots.map((m, j) => {
-                const e = etatMotApparition(t, m.debut);
-                return (
-                  <span
-                    key={j}
-                    data-mot={`${g}-${i}-${j}`}
-                    style={{
-                      fontSize: TAILLE,
-                      fontWeight: 700,
-                      opacity: e.opacite,
-                      ...(e.flouPx > 0 ? { filter: `blur(${e.flouPx}px)` } : {}),
-                      ...(e.visible ? {} : { visibility: "hidden" as const }),
-                    }}
-                  >
-                    {m.mot}
-                  </span>
-                );
-              })}
+            <div key={`${g}-${i}`} data-ligne={`${g}-${i}`} style={{ padding: "4px 24px", borderBottom: `1px solid ${pal.filet}` }}>
+              <div style={{ fontSize: TAILLE_ETIQUETTE_PLANCHE, color: pal.texteDoux }}>{NOMS_INSTANTS[i]}</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
+                {p.mots.map((m, j) => {
+                  const e = etatMotApparition(t, m.debut);
+                  return (
+                    <span
+                      key={j}
+                      data-mot={`${g}-${i}-${j}`}
+                      style={{
+                        fontSize: TAILLE,
+                        fontWeight: 700,
+                        opacity: e.opacite,
+                        ...(e.flouPx > 0 ? { filter: `blur(${e.flouPx}px)` } : {}),
+                        ...(e.visible ? {} : { visibility: "hidden" as const }),
+                      }}
+                    >
+                      {m.mot}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           );
         }),
@@ -77,16 +89,25 @@ export function PlancheApparition({ fond }: { fond: FondAxion }): JSX.Element {
       <div style={{ padding: "16px 24px", fontSize: 26, color: pal.texteDoux }}>{"B · Gabarit « ligne de contexte + mot-clé seul »"}</div>
       {PHRASES_PLANCHE.map((p, g) => {
         const gab = gabaritContexteMotCle(p);
-        return gab ? (
+        if (!gab) {
+          return (
+            <div key={g} data-gabarit-absent={g} style={{ padding: "6px 24px", fontSize: TAILLE_ETIQUETTE_PLANCHE, color: pal.texteDoux }}>
+              {"pas de gabarit (moins de 3 mots ou aucun mot fort)"}
+            </div>
+          );
+        }
+        // Défaut 6 : `contexte` est déjà dans l'ordre de la phrase ; on le coupe AUTOUR du mot-clé pour que la
+        // lecture reste celle de la phrase — « Ce contrat est » / « vraiment » / « illégal » — au lieu de rejeter
+        // le mot-clé en fin de groupe.
+        const avant = gab.contexte.filter((k) => k < gab.cle);
+        const apres = gab.contexte.filter((k) => k > gab.cle);
+        return (
           <div key={g} data-gabarit={g} style={{ padding: "6px 24px", textAlign: "center" }}>
-            <div style={{ fontSize: tailleContexte(TAILLE), color: pal.texteDoux }}>{gab.contexte.map((k) => p.mots[k].mot).join(" ")}</div>
+            <LigneContexte indices={avant} mots={p.mots} taille={tailleContexte(TAILLE)} couleur={pal.texteDoux} />
             <div data-cle={g} style={{ fontSize: tailleMotCle(TAILLE, p.mots[gab.cle].mot, 960), fontWeight: 800 }}>
               {p.mots[gab.cle].mot}
             </div>
-          </div>
-        ) : (
-          <div key={g} data-gabarit-absent={g} style={{ padding: "6px 24px", fontSize: 22, color: pal.texteDoux }}>
-            {"pas de gabarit (moins de 3 mots ou aucun mot fort)"}
+            <LigneContexte indices={apres} mots={p.mots} taille={tailleContexte(TAILLE)} couleur={pal.texteDoux} />
           </div>
         );
       })}

@@ -43,7 +43,8 @@ describe("C9-40b-a planche d'attente", () => {
       "objet-compteur-rouleau#1", "objet-compteur-rouleau#2", "objet-compteur-rouleau#3", "objet-compteur-rouleau#4",
       "objet-appel-rdv#1", "objet-appel-rdv#2", "objet-appel-rdv#3",
     ]);
-    expect([...FORMATS_ATTENTE]).toEqual(["9x16", "4x5"]);
+    // CORRECTIONS-PLANCHES-V4-V2 (défaut 7) : le 16:9 s'ajoute aux deux formats d'origine.
+    expect([...FORMATS_ATTENTE]).toEqual(["9x16", "4x5", "16x9"]);
   });
   for (const fond of FONDS) {
     for (const format of FORMATS_ATTENTE) {
