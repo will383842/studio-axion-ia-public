@@ -13,7 +13,8 @@ import { brancherServicesFacecam } from "@/moteurs/montage-facecam/dependances";
 import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import type { PassageMonteur } from "@/moteurs/montage-facecam/monteur";
 import type { ImageRvb } from "@/moteurs/montage-facecam/effets-chaine";
-import { depots, fournisseur, maintenant } from "./_commun";
+import { depots, fournisseur, lireParametre, maintenant } from "./_commun";
+import { lirePoidsVariable } from "./poids-variable-reglage";
 import { lireVarieteCommune } from "./variete-commune/lire-reglage";
 import { memoireCartesCommune } from "./variete-commune/memoire-cartes-commune";
 
@@ -57,6 +58,11 @@ async function imageRvb(cle: string): Promise<ImageRvb | null> {
 
 // Lot R2 : plan de scènes du face caméra (réglage `planScenes.facecam`, ÉTEINT par défaut ; allumé : pièces du stock, le
 // fournisseur du niveau 2 se branche par `executerRole`, comme le lot C).
+// X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, ÉTEINT par défaut ; seul `true` exact allume).
+brancherServicesFacecam({
+  poidsVariable: () => lirePoidsVariable("facecam", lireParametre),
+});
+
 brancherServicesFacecam({
   planScenes: async () => {
     const [{ planScenesActif }, { dessinFacecamReglage }, { lireParametre }] = await Promise.all([import("@/briques/plan-scenes-generateurs/reglage"), import("@/briques/plan-scenes-generateurs/dessin-facecam-porte"), import("./_commun")]);

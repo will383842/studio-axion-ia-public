@@ -23,6 +23,8 @@ export interface ServicesDemoFacecam {
   appelerPlan?: (c: CommandeFabrication, travailId: string) => AppelClaude | undefined;
   /** G3-10-v20e : le plan par Claude n'est appelé que si ceci rend `true` (réglage éteint par défaut) ; absent : comme avant. */
   planClaudeActif?: () => Promise<boolean>;
+  /** X1-01 : mot qui grossit (`sousTitres.poidsVariable.demo-facecam`, éteint par défaut). Absent : comme avant. */
+  poidsVariable?: () => Promise<boolean>;
 }
 
 const cleServices = Symbol.for("studio-axion-ia.demo-facecam-services");
@@ -53,6 +55,7 @@ export function dependancesDemoParDefaut(c: CommandeFabrication, env: Record<str
     rendu: obtenirServiceRendu(env),
     ...(appelerPlan ? { appelerPlan } : {}),
     ...(appelerPlan && servicesDemoFacecam().planClaudeActif ? { planClaudeActif: servicesDemoFacecam().planClaudeActif } : {}),
+    ...(servicesDemoFacecam().poidsVariable ? { poidsVariable: servicesDemoFacecam().poidsVariable } : {}),
     urlLecture,
     urlDepot,
     // P-05b : retouche d'image de la prise (route `image` du conteneur), même chemin que la face caméra animée.

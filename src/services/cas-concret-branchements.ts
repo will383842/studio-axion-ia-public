@@ -67,6 +67,7 @@ import { planScenesActif } from "@/briques/plan-scenes-generateurs/reglage";
 import { lireParametre as lireReglagePlanScenes } from "./_commun";
 import { CONSIGNE_VOIX_CAS_CONCRET } from "@/moteurs/montage-cas-concret/avant-prix";
 import { RECETTE_VOIX_CAS_CONCRET } from "@/moteurs/montage-cas-concret/recette-voix";
+import { lirePoidsVariable } from "./poids-variable-reglage";
 
 /* ------------------------------------------------------------------ */
 /* Phrases montrées à Will                                               */
@@ -705,4 +706,12 @@ export async function outilsCasConcret(c: CommandeFabrication, travailId: Id, de
   };
 }
 
-brancherServicesCasConcret({ outils: (c, travailId, o) => outilsCasConcret(c, travailId, { relance: o?.relance ?? 0 }), retouchesAllumees: retouchesAllumeesConnues });
+brancherServicesCasConcret({
+  outils: (c, travailId, o) => outilsCasConcret(c, travailId, { relance: o?.relance ?? 0 }),
+  retouchesAllumees: retouchesAllumeesConnues,
+  // X1-01 : mot qui grossit (`sousTitres.poidsVariable.cas-concret`, ÉTEINT par défaut ; seul `true` exact allume).
+  poidsVariable: async () => {
+    const { lireParametre } = await import("./_commun");
+    return lirePoidsVariable("cas-concret", lireParametre);
+  },
+});

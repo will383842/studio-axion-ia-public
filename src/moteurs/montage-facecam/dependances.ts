@@ -27,6 +27,8 @@ const DUREE_DEPOT_SEC = 6 * 3600;
  * Posés une fois au chargement de `services/facecam-branchements.ts` ; absents (tests, simulation) : rien ne change.
  */
 export interface ServicesFacecam {
+  /** X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, éteint par défaut). Absent : comme avant. */
+  poidsVariable?: () => Promise<boolean>;
   /** Agent monteur (lot D, `monteurPourFabrication`). `travailId` (lot G) : le plafond du monteur court depuis son début. */
   monteur?: (c: CommandeFabrication, travailId?: string) => DependancesChaine["monteur"];
   /** Décor IA (lot E1, `passeDecorFacecam`) ; appelé seulement si la commande l'a demandé. */
@@ -113,6 +115,7 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   const urlLecture = async (cle: string) => (stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_LECTURE_SEC) : stockage.urlLecture(cle));
   return {
     facecam,
+    ...(services.poidsVariable ? { poidsVariable: services.poidsVariable } : {}),
     urlLecture,
     urlDepot: async (cle, mime) => {
       if (!stockage.urlDepotDuree) throw new Error("Stockage sans dépôt signé : le face caméra réel exige R2.");
