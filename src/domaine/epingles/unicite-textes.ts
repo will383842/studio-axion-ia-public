@@ -15,6 +15,13 @@ export const SEUIL_PAGE_AVERTISSEMENT = 0.6;
 /** Règle 17 : nombre de premiers mots comparés pour repérer un gabarit recopié. */
 export const MOTS_GABARIT = 12;
 /**
+ * Règle 16 (test d'inclusion) : pour une description courte (5 à 12 mots), plus de cette part de ses trigrammes présents
+ * dans la meta description ou dans le début de la page = recopie (le Jaccard seul la dilue). Bloquant.
+ */
+export const SEUIL_INCLUSION_PAGE_BLOQUANT = 0.8;
+export const MOTS_INCLUSION_MIN = 5;
+export const MOTS_INCLUSION_MAX = 12;
+/**
  * Règle 16 : fenêtre comparée dans le texte de la page = autant de mots que la description, avec ce plancher.
  * (Un plancher plus haut que la description diluait le Jaccard : une description courte recopiée n'était pas détectée.)
  */
@@ -98,6 +105,19 @@ export function regleSimilariteAutres(description: string, autres: readonly Autr
   return [];
 }
 
+/** Part des trigrammes de la description (5 à 12 mots) présents dans la meta ou dans le début de la page ; `undefined` hors fenêtre. */
+function inclusionDansPage(description: string, metaPage: string | undefined, zone: readonly string[]): number | undefined {
+  const n = mots(description).length;
+  if (n < MOTS_INCLUSION_MIN || n > MOTS_INCLUSION_MAX) return undefined;
+  const d = trigrammes(description);
+  if (d.size === 0) return undefined;
+  const page = new Set<string>([...(metaPage ? trigrammes(metaPage) : []), ...trigrammes(zone.join(" "))]);
+  if (page.size === 0) return undefined;
+  let present = 0;
+  for (const t of d) if (page.has(t)) present++;
+  return present / d.size;
+}
+
 /** Règle 16 : ressemblance avec la meta description et le début du texte de la page cible. */
 export function regleSimilaritePage(description: string, metaPage: string | undefined, textePage: string | undefined): ConstatUnicite[] {
   const nbMots = Math.max(MOTS_DEBUT_PAGE_MIN, mots(description).length);
@@ -106,8 +126,10 @@ export function regleSimilaritePage(description: string, metaPage: string | unde
   const fenetres: string[] = [];
   for (let i = 0; i === 0 || i + nbMots <= zone.length; i++) fenetres.push(zone.slice(i, i + nbMots).join(" "));
   const mesures = [metaPage, ...(zone.length > 0 ? fenetres : [])].flatMap((t) => (t ? [similarite(description, t)] : [])).filter((v): v is number => v !== undefined);
-  if (mesures.length === 0) return [];
-  const max = Math.max(...mesures);
+  const inclusion = inclusionDansPage(description, metaPage, zone);
+  if (mesures.length === 0 && inclusion === undefined) return [];
+  const max = mesures.length > 0 ? Math.max(...mesures) : 0;
+  if (inclusion !== undefined && inclusion > SEUIL_INCLUSION_PAGE_BLOQUANT) return [{ regle: REGLE_SIMILARITE_PAGE, code: "unicite-page-cible", gravite: "bloquant", message: `La description courte est recopiée à ${pct(inclusion)} de la meta description ou du début de la page du site : écrivez un texte propre à l'épingle (seuil ${pct(SEUIL_INCLUSION_PAGE_BLOQUANT)}).` }];
   if (max >= SEUIL_PAGE_BLOQUANT) return [{ regle: REGLE_SIMILARITE_PAGE, code: "unicite-page-cible", gravite: "bloquant", message: `La description reprend à ${pct(max)} la meta description ou le début de la page du site : écrivez un texte propre à l'épingle (seuil ${pct(SEUIL_PAGE_BLOQUANT)}).` }];
   if (max >= SEUIL_PAGE_AVERTISSEMENT) return [{ regle: REGLE_SIMILARITE_PAGE, code: "unicite-page-cible", gravite: "avertissement", message: `La description ressemble à ${pct(max)} à la meta description ou au début de la page du site : reformulez avec un autre angle.` }];
   return [];
@@ -125,7 +147,7 @@ export function regleGabarit(description: string, autres: readonly AutreTexte[])
 const phrases = (t: string): string[] => t.split(/[.!?…\n]+/u).map((p) => p.trim()).filter(Boolean);
 const contientMot = (texte: string, racine: string): boolean => new RegExp(`(?<![a-z0-9])${racine}[a-z]*`).test(texte);
 /** Retire les noms de métier courants (au singulier ou au pluriel) d'un texte normalisé. */
-const sansMetiersCourants = (n: string): string => METIERS_COURANTS.reduce((t, m) => t.replace(new RegExp(`(?<![a-z0-9])${m.split(" ").map((w) => `${w}s?`).join(" ")}(?![a-z0-9])`, "g"), " "), n);
+const sansMetiersCourants = (n: string): string => METIERS_COURANTS.reduce((t, m) => t.replace(new RegExp(`(?<![a-z0-9])${m.split(" ").map((w) => (w === "general" ? "(?:general|generaux)" : `${w}s?`)).join(" ")}(?![a-z0-9])`, "g"), " "), n);
 
 /** Règle 18 : jargon sans bénéfice dans la même phrase, et « chamboulement ». */
 export function regleJargon(description: string): ConstatUnicite[] {

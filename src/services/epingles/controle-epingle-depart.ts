@@ -97,8 +97,10 @@ export async function controlerCreneauEpingle(creneauId: string, deps: DepsContr
     const textesSeulement = new Set<string>();
     for (const c of creneaux) {
       const h = c.heuresParReseau.pinterest;
-      if (!c.visuelId || !h) continue;
+      if (!c.visuelId) continue;
       const plein = c.statut === "valide" || c.statut === "programme" || memeSemaine(c);
+      // Un créneau validé/programmé sans heure Pinterest compte quand même comme plein (il retire « textes seulement »).
+      if (!h) { if (plein) { pleins.add(c.visuelId); textesSeulement.delete(c.visuelId); } continue; }
       const t = c.textes?.pinterest?.texte;
       const description = typeof t === "string" && t.trim() ? t : undefined;
       // Le créneau plein l'emporte sur un créneau « textes seulement » du même visuel pour la date et la description.

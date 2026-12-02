@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   controlerEpingleAvantDepart, similarite, trigrammes, GABARITS_GENERIQUES, MOTS_JARGON, METIERS_COURANTS, MOTS_GABARIT,
-  SEUIL_AUTRES_AVERTISSEMENT, SEUIL_AUTRES_BLOQUANT, SEUIL_PAGE_AVERTISSEMENT, SEUIL_PAGE_BLOQUANT,
+  SEUIL_AUTRES_AVERTISSEMENT, SEUIL_AUTRES_BLOQUANT, SEUIL_PAGE_AVERTISSEMENT, SEUIL_PAGE_BLOQUANT, SEUIL_INCLUSION_PAGE_BLOQUANT,
   type EntreeControleDepart, type PageLue,
 } from "@/domaine/epingles/controle-avant-depart";
 import { controlerEpingleEdge } from "@/services/epingles/controle-epingle-depart";
@@ -126,6 +126,18 @@ describe("règle 16 — ressemblance avec la page cible", () => {
     const courte = MOTS(20, "cp");
     expect(regles(entree(courte, { page: page(`${MOTS(10, "avant")} ${courte} ${MOTS(30, "apres")}`) }), "bloquants")).toContain(16);
   });
+  it("description de 5 à 12 mots incluse dans une page où le Jaccard la dilue : bloquant par inclusion (> seuil)", () => {
+    expect(SEUIL_INCLUSION_PAGE_BLOQUANT).toBe(0.8);
+    const courte = MOTS(8, "ic");
+    const e = entree(courte, { page: page(`${MOTS(10, "avant")} ${courte} ${MOTS(30, "apres")}`) });
+    expect(regles(e, "bloquants")).toContain(16);
+    expect(controlerEpingleAvantDepart(e).bloquants.find((c) => c.regle === 16)?.message).toContain("recopiée");
+  });
+  it("description de 5 à 12 mots à moitié reprise : pas de blocage par inclusion", () => {
+    const courte = `${MOTS(5, "ic")} ${texteUnique("neuf", 3)}`;
+    const e = entree(courte, { page: page(`${MOTS(10, "avant")} ${MOTS(5, "ic")} ${texteUnique("autre", 3)} ${MOTS(30, "apres")}`) });
+    expect(regles(e, "bloquants")).not.toContain(16);
+  });
   it("description courte sans rapport avec la page : rien", () => {
     const e = entree(MOTS(20, "cp"), { page: page(MOTS(80, "autre")) });
     expect([...regles(e, "avertissements"), ...regles(e, "bloquants")]).not.toContain(16);
@@ -184,6 +196,10 @@ describe("règle 18 — jargon sans bénéfice", () => {
     expect(regles(e("Les agents immobiliers de votre région vous reçoivent."), "avertissements")).not.toContain(18);
     expect(regles(e("Un agent immobilier et un agent IA pour votre PME."), "avertissements")).toContain(18);
     expect(regles(e("L'intégration de vos outils, c'est pour bientôt."), "avertissements")).toContain(18);
+  });
+  it("« agents généraux » (pluriel de général) : nom de métier, rien", () => {
+    expect(regles(e("Les agents généraux de votre région vous reçoivent."), "avertissements")).not.toContain(18);
+    expect(regles(e("Un agent général et un agent IA pour votre PME."), "avertissements")).toContain(18);
   });
   it("aucun mot de jargon : rien", () => {
     expect(regles(e("Trois exemples concrets pour répondre plus vite à vos clients."), "avertissements")).not.toContain(18);
