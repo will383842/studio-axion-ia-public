@@ -101,4 +101,28 @@ describe("appliquerSeoGeo", () => {
     ];
     for (const s of sorties) expect(s).not.toMatch(/grenoble|aucun gain garanti|lui-même|son équipe|estonie|OÜ/i);
   });
+  it("13. URL suivie de » ou ’ : adresse coupée avant, signe conservé", () => {
+    const d = reseau("facebook", { premierCommentaire: "« Voir https://exemple.fr/a» puis https://exemple.fr/b’ et https://exemple.fr/c…" });
+    const c = appliquerSeoGeo(d, { domaineSite: DOM }).premierCommentaire!;
+    expect(c).toMatch(/https:\/\/exemple\.fr\/a\?utm_source=facebook[^\s»]*»/);
+    expect(c).toMatch(/\/b\?utm_source=facebook[^\s’]*’/);
+    expect(c).toMatch(/\/c\?utm_source=facebook[^\s…]*…$/);
+  });
+  it("14. UTM déjà présents : jamais écrasés ; chemin avec terme interdit : rien", () => {
+    const deja = reseau("instagram", { premierCommentaire: "https://exemple.fr/a?utm_source=newsletter" });
+    expect(appliquerSeoGeo(deja, { domaineSite: DOM })).toBe(deja);
+    const pin = base({ epingle: { titre: "T", lien: "https://exemple.fr/a?utm_campaign=x" } });
+    expect(appliquerSeoGeo(pin, { domaineSite: DOM })).toBe(pin);
+    const gre = reseau("linkedin");
+    expect(appliquerSeoGeo(gre, { domaineSite: DOM, lienCible: "https://exemple.fr/pme-grenoble" })).toBe(gre);
+    const pg = base({ epingle: { titre: "T", lien: "https://exemple.fr/guide-grenoble" } });
+    expect(appliquerSeoGeo(pg, { domaineSite: DOM })).toBe(pg);
+  });
+  it("15. termes interdits (dont « Williams seul ») : aucune sortie Facebook ni LinkedIn", () => {
+    const sale = "Grenoble, aucun gain garanti, lui-même, son équipe, Estonie, OÜ, Williams seul";
+    for (const rs of ["facebook", "linkedin"]) {
+      const r = appliquerSeoGeo(reseau(rs, { texte: sale }), { domaineSite: DOM, lienCible: "https://exemple.fr/g" });
+      expect(r.premierCommentaire).not.toMatch(/grenoble|aucun gain garanti|lui-même|son équipe|estonie|OÜ|williams seul/i);
+    }
+  });
 });

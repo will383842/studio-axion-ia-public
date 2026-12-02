@@ -22,11 +22,11 @@ const CLE_PIN = "c".repeat(64);
 const pinterest = (): DemandeZernio => ({ reseau: "pinterest", texte: "Description d'exemple", date: "", fichierCle: "https://exemple.test/a.png", cible: "exemple-compte-pin:pin:111", cleEnvoi: CLE_PIN, images: [{ url: "https://exemple.test/a.png", texteAlternatif: "Une photo d'exemple" }], epingle: { titre: "Titre d'exemple", lien: "https://exemple.fr/page" } }) as unknown as DemandeZernio;
 const instagram = (r: Partial<DemandeZernio> = {}): DemandeZernio => ({ reseau: "instagram", texte: "Première ligne d'exemple", date: "", fichierCle: "https://exemple-r2.test/v.mp4", cible: "exemple-compte-1", cleEnvoi: CLE_IG, premierCommentaire: "Lisez https://exemple.fr/guide", ...r }) as DemandeZernio;
 
-async function lancer(demande: DemandeZernio, o: { seo?: () => Promise<unknown>; coupe?: boolean } = {}) {
+async function lancer(demande: DemandeZernio, o: { seo?: () => Promise<unknown>; coupe?: boolean; domaine?: () => Promise<unknown> } = {}) {
   const t = creerFauxClientZernio(serveur);
   const f = creerPublicationZernio(CLE_FICTIVE, {
     clientPret: t.client, lire, maintenant: t.horloge.maintenant,
-    lirePinterestActif: async () => true, lireDomaineSite: async () => "exemple.fr",
+    lirePinterestActif: async () => true, lireDomaineSite: o.domaine ?? (async () => "exemple.fr"),
     lirePremierCommentaireCoupe: async () => o.coupe === true,
     ...(o.seo ? { lireSeoGeoActif: o.seo } : {}),
   });
@@ -72,5 +72,26 @@ describe("SEO/GEO dans le fournisseur", { timeout: 30_000 }, () => {
     const ref = await lancer(pinterest());
     const e = await lancer(pinterest(), { seo: async () => { throw new Error("base illisible"); } });
     expect(e.json).toEqual(ref.json);
+  });
+  it("interrupteur qui ne répond jamais : envoi en moins de 1,5 s, même corps", async () => {
+    const ref = await lancer(pinterest());
+    const debut = Date.now();
+    const e = await lancer(pinterest(), { seo: () => new Promise(() => undefined) });
+    expect(Date.now() - debut).toBeLessThan(1500);
+    expect(e.json).toEqual(ref.json);
+  });
+  it("allumé mais domaine lent ou illisible : l'envoi part sans SEO (Instagram ne lit pas le domaine pour lui-même)", async () => {
+    const ref = await lancer(instagram());
+    for (const domaine of [() => new Promise<unknown>(() => undefined), async () => { throw new Error("illisible"); }]) {
+      const e = await lancer(instagram(), { seo: async () => true, domaine });
+      expect(spec(e.json).firstComment).toBe("Lisez https://exemple.fr/guide");
+      expect(e.json).toEqual(ref.json);
+    }
+  });
+  it("story : corps identique allumé et éteint", async () => {
+    const s = () => instagram({ story: true, format: "9:16", dureeSec: 15 });
+    const eteint = await lancer(s(), { seo: async () => false });
+    const allume = await lancer(s(), { seo: async () => true });
+    expect(allume.json).toEqual(eteint.json);
   });
 });

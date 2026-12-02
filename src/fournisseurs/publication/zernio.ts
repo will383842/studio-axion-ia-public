@@ -70,11 +70,6 @@ const lirePinterestActifEnBase = async (): Promise<unknown> => (await import("@/
 
 const lireSeoGeoActifEnBase = async (): Promise<unknown> => (await import("@/services/_commun")).lireParametre<unknown>(CLE_SEO_GEO_ACTIF, false);
 
-/** SEO/GEO : seul `true` allume. Lecture bornée à 500 ms ; exception ou délai = éteint. */
-async function seoGeoActif(lecture: () => Promise<unknown>): Promise<boolean> {
-  return premierCommentaireCoupe(lecture);
-}
-
 /** Pinterest : porte du fournisseur. Lecture bornée à 500 ms ; exception, délai ou valeur autre que `true` = fermé, rien n'est envoyé. */
 async function verifierPinterestPermis(lecture: () => Promise<unknown>): Promise<void> {
   let minuteur: ReturnType<typeof setTimeout> | undefined;
@@ -92,11 +87,15 @@ async function verifierPinterestPermis(lecture: () => Promise<unknown>): Promise
 
 /** Domaine du site pour le lien d'une épingle : réglage `site.domaine`, sinon l'hôte public du site. Illisible ou vide = tout lien refusé. */
 async function domaineDuSite(lecture: () => Promise<unknown>): Promise<string> {
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
   try {
-    const v = await lecture();
+    const attente = new Promise<undefined>((r) => { minuteur = setTimeout(() => r(undefined), DELAI_LECTURE_COUPE_MS); });
+    const v = await Promise.race([lecture(), attente]);
     return typeof v === "string" ? v.trim() : "";
   } catch {
     return "";
+  } finally {
+    clearTimeout(minuteur);
   }
 }
 const lireDomaineSiteEnBase = async (): Promise<unknown> => {
@@ -193,11 +192,9 @@ export function creerPublicationZernio(cle: string, options: OptionsPublicationZ
       const coupeP = premierCommentaireCoupe(options.lirePremierCommentaireCoupe ?? lireReglagePremierCommentaireCoupe);
       const hex = cleHex(demande);
       let d: DemandeZernio = { ...demande, cleEnvoi: hex };
-      // SEO/GEO (éteint par défaut) : UTM sur les liens du site et premier commentaire du service ; jamais le texte, le titre ni l'alt.
-      if (await seoGeoActif(options.lireSeoGeoActif ?? lireSeoGeoActifEnBase)) {
-        const domaine = await domaineDuSite(options.lireDomaineSite ?? lireDomaineSiteEnBase);
-        d = appliquerSeoGeo(d, { domaineSite: domaine, lienCible: (demande as { lienSite?: string }).lienSite });
-      }
+      // SEO/GEO (éteint par défaut) : lectures lancées tout de suite et bornées à 500 ms (ne rejettent jamais), attendues seulement au moment d'appliquer.
+      const seoP = premierCommentaireCoupe(options.lireSeoGeoActif ?? lireSeoGeoActifEnBase);
+      const domaineP = domaineDuSite(options.lireDomaineSite ?? lireDomaineSiteEnBase);
       const instant = maintenant();
       const cible = analyserCible(d.cible ?? d.canalId);
       // YouTube Shorts : porte du fournisseur, AVANT le premier corps et tout appel client (les autres réseaux ne lisent rien).
@@ -205,7 +202,7 @@ export function creerPublicationZernio(cle: string, options: OptionsPublicationZ
       // Pinterest : porte du fournisseur (interrupteur fermé par défaut), AVANT tout corps et tout appel client.
       if (plateformeZernio(d.reseau) === "pinterest") await verifierPinterestPermis(options.lirePinterestActif ?? lirePinterestActifEnBase);
       // Pinterest : domaine du site lu à chaque envoi (les autres réseaux ne lisent rien).
-      const domaineSite = plateformeZernio(d.reseau) === "pinterest" ? await domaineDuSite(options.lireDomaineSite ?? lireDomaineSiteEnBase) : undefined;
+      const domaineSite = plateformeZernio(d.reseau) === "pinterest" ? await domaineP : undefined;
       // 1. Tout refus pur, avant le réseau (TikTok : réglages fictifs prudents, remplacés par les vrais ensuite).
       const niveau = d.niveauConfidentialiteTiktok ?? "";
       const prudent: CreateurTiktok = { privacyLevels: [niveau], allowComment: false, allowDuet: false, allowStitch: false };
@@ -219,6 +216,8 @@ export function creerPublicationZernio(cle: string, options: OptionsPublicationZ
       const medias = await televerserMedias(client, lire, demandes, hotesPublics);
       // Seule attente de la lecture : juste avant la création (au plus 500 ms, en pratique déjà terminée).
       const coupe = await coupeP;
+      // SEO/GEO : seul `true` allume ; UTM sur les liens du site et premier commentaire du service, jamais le texte, le titre ni l'alt.
+      if (await seoP) d = appliquerSeoGeo(d, { domaineSite: await domaineP });
       const corps = corpsPostZernio(d, { maintenant: instant, createurTiktok, medias, hotesPublics, profilLinkedinProuve, premierCommentaireCoupe: coupe, youtube, domaineSite });
       // 3. Création, clé d'idempotence neutre. Sous essai borné : brouillon seul, compte de l'essai seul, refus AVANT l'appel.
       await (await import("@/services/essai-zernio")).verifierCorpsSousEssai(corps);
