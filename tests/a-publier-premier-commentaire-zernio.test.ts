@@ -6,14 +6,19 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { etatPremierCommentaire, blocPremierCommentaire } from "@/components/publication/finitions-envoi";
 import { premierCommentaireTransmissibleZernio } from "@/fournisseurs/publication/zernio-corps";
+import { modePremierCommentaire } from "@/domaine/ecriture-post/commentaire";
 import { LIBELLES_ENVOI } from "@/domaine/libelles";
 
 describe("état du premier commentaire selon l'outil", () => {
   it("Zernio : TikTok, YouTube à la main", () => {
     for (const r of ["tiktok", "youtube"]) expect(etatPremierCommentaire("zernio", r)).toBe("a-la-main");
   });
-  it("Zernio : Instagram, Facebook et LinkedIn à confirmer", () => {
-    for (const r of ["instagram", "facebook", "linkedin"]) expect(etatPremierCommentaire("zernio", r)).toBe("a-confirmer");
+  it("Zernio : Instagram automatique, Facebook et LinkedIn à confirmer", () => {
+    expect(etatPremierCommentaire("zernio", "instagram")).toBe("auto");
+    for (const r of ["facebook", "linkedin"]) expect(etatPremierCommentaire("zernio", r)).toBe("a-confirmer");
+  });
+  it("même état que le calendrier (modePremierCommentaire) pour tout réseau transmis par Zernio", () => {
+    for (const r of ["instagram", "facebook", "linkedin"]) expect(etatPremierCommentaire("zernio", r)).toBe(modePremierCommentaire(r).mode);
   });
   it("Buffer : comportement inchangé (Instagram, Facebook, LinkedIn automatiques)", () => {
     for (const r of ["instagram", "facebook", "linkedin"]) expect(etatPremierCommentaire("buffer", r)).toBe("auto");

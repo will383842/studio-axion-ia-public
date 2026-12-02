@@ -4,6 +4,7 @@
  */
 import { LIBELLES_ENVOI, NOMS_OUTILS_PUBLICATION } from "@/domaine/libelles";
 import type { IdReseau } from "@/domaine/types";
+import { modePremierCommentaire } from "@/domaine/ecriture-post/commentaire";
 import { premierCommentaireTransmissibleZernio } from "@/fournisseurs/publication/zernio-corps";
 import type { LigneAPublier } from "@/services/a-publier";
 import { FILTRE_PAR_DEFAUT, TRANCHE, type FiltreListe } from "./liste-a-publier";
@@ -80,11 +81,12 @@ export function formatApercu(reseau: IdReseau | string, dimensions?: { largeur: 
 export type EtatPremierCommentaire = "auto" | "a-confirmer" | "a-la-main";
 
 /**
- * Buffer : Instagram, Facebook et LinkedIn le reçoivent. Zernio : seuls Facebook et LinkedIn le reçoivent (règle lue dans
- * zernio-corps.ts), et ils restent « à confirmer » tant que l'essai réel n'a rien prouvé ; Instagram, TikTok et YouTube : à la main.
+ * Buffer : Instagram, Facebook et LinkedIn le reçoivent. Zernio : Instagram (auto, prouvé par l'essai du 20/11/2026), Facebook et LinkedIn (à confirmer) le reçoivent (règle lue dans
+ * zernio-corps.ts, état aligné sur le calendrier) ; TikTok et YouTube : à la main.
  */
 export function etatPremierCommentaire(outil: "buffer" | "zernio" | string | undefined, reseau: IdReseau | string): EtatPremierCommentaire {
-  if (outil === "zernio") return premierCommentaireTransmissibleZernio(reseau) ? "a-confirmer" : "a-la-main";
+  // Zernio : transmis ⇒ l'état est celui du calendrier (modePremierCommentaire) : Instagram « auto » (essai réel du 20/11/2026), Facebook et LinkedIn « à confirmer ».
+  if (outil === "zernio") return premierCommentaireTransmissibleZernio(reseau) ? modePremierCommentaire(reseau).mode : "a-la-main";
   return reseau === "instagram" || reseau === "facebook" || reseau === "linkedin" ? "auto" : "a-la-main";
 }
 
