@@ -7,6 +7,10 @@
  *  - au moins ECART_MIN_EPINGLES_MINUTES minutes d'écart entre deux épingles du compte (occupées ou placées, tous jours) ;
  *  - même lien : au moins ESPACEMENT_MEME_LIEN_JOURS jours d'écart (réglable de 3 à 7) ; exception : au plus
  *    MEME_LIEN_PAR_JOUR_MAX épingles du même lien le même jour, alors sur des tableaux différents.
+ *  - variété par jour et par compte (décision de Will) : au plus PHOTOS_WILL_PAR_JOUR_MAX épingle « photo-will » (photo de
+ *    Will, référencée par identifiant : aucun média dans le dépôt) et au plus FORMATIONS_VILLE_PAR_JOUR_MAX « formation-ville » ;
+ *    le reste (« autre ») n'a pas de plafond propre. Quand un jour n'a pas encore de photo de Will, une épingle photo-will
+ *    restante passe en premier (une photo par jour dès que le lot en contient assez).
  * L'écart de cadence (`ecartMinH`) reste un simple avertissement via `verifierEspacement`.
  */
 import { REGLES_PAR_DEFAUT, verifierEspacement, type PostPlanifie } from "../cadence/verifier";
@@ -18,18 +22,27 @@ export const ECART_MIN_EPINGLES_MINUTES = 120;
 export const ESPACEMENT_MEME_LIEN_JOURS = 3;
 export const ESPACEMENT_MEME_LIEN_JOURS_MAX = 7;
 export const MEME_LIEN_PAR_JOUR_MAX = 2;
+export const PHOTOS_WILL_PAR_JOUR_MAX = 1;
+export const FORMATIONS_VILLE_PAR_JOUR_MAX = 1;
 const JOURS_MAX = 400;
 const MS_MINUTE = 60_000;
 const MS_JOUR = 86_400_000;
 
+/** Sujet de l'épingle pour la variété du jour ; absent = « autre ». */
+export type GenreEpingle = "photo-will" | "formation-ville" | "autre";
+
 export interface EpinglePlanifiable {
   cle: string;
+  /** Genre pour les plafonds de variété par jour ; absent = « autre » (aucun plafond). */
+  genre?: GenreEpingle;
   tableau: string;
   /** Lien de l'épingle (règle de répétition Pinterest) ; absent = aucune contrainte de lien. */
   lien?: string;
 }
 export interface CreneauOccupe {
   jour: string;
+  /** Genre du créneau déjà pris ; absent = « autre ». */
+  genre?: GenreEpingle;
   heure: string;
   /** Tableau du créneau déjà pris (règle « même lien, même tableau ») ; absent = traité comme identique (prudence). */
   tableau?: string;
@@ -128,6 +141,15 @@ export function planifierEpingles(e: EntreePlanification): ResultatPlanification
     return memes.every((m) => m.jour === jour || ecartEnJours(m.jour, jour) >= espacement);
   };
 
+  const genreParCle = new Map(ordre.map((p) => [p.cle, p.genre ?? "autre"] as const));
+  /** Nombre d'épingles d'un genre déjà posées ce jour (occupés + placées). */
+  const nbGenreJour = (jour: string, genre: GenreEpingle): number =>
+    occupes.filter((o) => o.jour === jour && o.genre === genre).length + planning.filter((p) => p.jour === jour && genreParCle.get(p.cle) === genre).length;
+  /** Le plafond de variété du jour permet-il cette épingle ? */
+  const respecteVariete = (p: EpinglePlanifiable, jour: string): boolean =>
+    (p.genre !== "photo-will" || nbGenreJour(jour, "photo-will") < PHOTOS_WILL_PAR_JOUR_MAX) &&
+    (p.genre !== "formation-ville" || nbGenreJour(jour, "formation-ville") < FORMATIONS_VILLE_PAR_JOUR_MAX);
+
   let jour = e.jourDepart;
   for (let n = 0; n < JOURS_MAX && restantes.length > 0; n++, jour = ajouterJoursParis(jour, 1)) {
     if (exclus.has(jour)) continue;
@@ -143,7 +165,9 @@ export function planifierEpingles(e: EntreePlanification): ResultatPlanification
         instantsOccupes.some((b) => Math.abs(t - b) < ECART_MIN_EPINGLES_MINUTES * MS_MINUTE) ||
         planning.some((p) => Math.abs(t - Date.parse(p.instant)) < ECART_MIN_EPINGLES_MINUTES * MS_MINUTE);
       if (tropProche) continue;
-      const i = restantes.findIndex((p) => respecteLien(p, jour));
+      const permis = (p: EpinglePlanifiable) => respecteLien(p, jour) && respecteVariete(p, jour);
+      const iPhoto = nbGenreJour(jour, "photo-will") === 0 ? restantes.findIndex((p) => p.genre === "photo-will" && permis(p)) : -1;
+      const i = iPhoto !== -1 ? iPhoto : restantes.findIndex(permis);
       if (i === -1) continue;
       const [p] = restantes.splice(i, 1);
       if (r.avertissement) avertissements.push(r.avertissement);
