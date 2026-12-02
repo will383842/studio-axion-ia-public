@@ -54,7 +54,7 @@ export function BilanSemaine({ bilan }: { bilan: Bilan }) {
                   <td>{l.cible}</td>
                   <td>{l.programme}</td>
                   <td data-manque={manque ? "oui" : "non"} style={manque ? { backgroundColor: "#fff1e6", color: "#c2410c", fontWeight: 600 } : undefined}>
-                    {manque ? `Manque ${l.manque}` : "Complet"}
+                    {!l.autorise ? "Sans objet" : manque ? `Manque ${l.manque}` : "Complet"}
                   </td>
                   <td>
                     {!l.autorise ? "Format non permis sur ce réseau" : l.joursManques.length === 0 ? "Aucun" : l.joursManques.map(jourLisible).join(", ")}

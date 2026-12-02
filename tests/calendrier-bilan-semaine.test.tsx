@@ -44,6 +44,8 @@ describe("BilanSemaine", () => {
     const html = rendre([ligne({ format: "epingle", reseau: "instagram", cible: 1, manque: 0, autorise: false })]);
     expect(html).toContain("Format non permis sur ce réseau");
     expect(html).not.toContain("#c2410c");
+    expect(html).toContain("Sans objet");
+    expect(html).not.toContain("Complet");
   });
 
   it("réseau inconnu : nom brut", () => {
