@@ -104,7 +104,7 @@ export async function controlerCreneauEpingle(creneauId: string, deps: DepsContr
       const t = c.textes?.pinterest?.texte;
       const description = typeof t === "string" && t.trim() ? t : undefined;
       // Le créneau plein l'emporte sur un créneau « textes seulement » du même visuel pour la date et la description.
-      if (plein || !pleins.has(c.visuelId)) {
+      if (plein || !pleins.has(c.visuelId) || !dateDe.has(c.visuelId)) {
         dateDe.set(c.visuelId, h);
         if (description) descriptionDe.set(c.visuelId, description);
       } else if (description && !descriptionDe.has(c.visuelId)) descriptionDe.set(c.visuelId, description);
