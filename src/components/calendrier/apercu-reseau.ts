@@ -11,6 +11,8 @@ import { PHRASES_VERROU, lireCleFiche, phraseEtat, sansPremierCommentaire, verro
 import { cleJour, heure as heureDeParis } from "@/lib/dates";
 import { estManuelleManquee } from "@/domaine/carte-manuelle-manquee";
 import { RESEAUX } from "@/reseaux";
+import { motsPourApercu, type PublicationMot } from "@/domaine/guide-reseau/registre-mots-publication";
+import type { IdReseau } from "@/domaine/types";
 
 export type GenreVisuel = "video" | "image";
 
@@ -293,6 +295,10 @@ export interface PublicationApercu {
   story?: boolean;
   /** T8 · infographie animée (marque de la publication, lecture seule) : format « Infographie animée » du bilan. */
   animee?: boolean;
+  /** T13 · mot à commenter lié à la publication (lecture seule). */
+  motCommentaire?: string;
+  /** Guide visé (lu par le registre des mots, jamais montré ici). */
+  guideId?: string;
 }
 
 /**
@@ -354,7 +360,15 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
     canalNom: p.canalNom || undefined,
     story: p.story === true ? true : undefined,
     animee: p.animee === true ? true : undefined,
+    mot: motDePublication(p),
   };
+}
+
+/** T13 · mot actif de la publication (registre des mots) : seulement Facebook/Instagram, hors story, ni retirée, ni en échec, ni simulation. */
+function motDePublication(p: PublicationApercu): string | undefined {
+  if (typeof p.motCommentaire !== "string") return undefined;
+  const pub = { id: p.id, reseau: p.reseau as IdReseau, statut: p.statut as PublicationMot["statut"], via: p.via as PublicationMot["via"], story: p.story, motCommentaire: p.motCommentaire, guideId: p.guideId, retireeLe: p.retireeLe } as PublicationMot;
+  return motsPourApercu([pub], pub.reseau)[0];
 }
 
 /** RAP-3 · carte d'une rapatriée : heure de Paris, début du texte, vignette lue par le serveur (jamais l'adresse du diffuseur). */

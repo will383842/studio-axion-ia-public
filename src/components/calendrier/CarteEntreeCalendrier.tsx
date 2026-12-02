@@ -67,6 +67,8 @@ export interface EntreeCarte {
   animee?: boolean;
   /** Point d'extension : aucune source ne pose encore cette marque (rangée « Articles »). */
   article?: boolean;
+  /** T13 · mot à commenter lié à la publication (normalisé, lecture seule) ; absent : aucun mot. Ne dit rien de l'état du guide. */
+  mot?: string;
 }
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
