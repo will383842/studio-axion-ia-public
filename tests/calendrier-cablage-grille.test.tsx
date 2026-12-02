@@ -99,7 +99,7 @@ describe("pastilles de premier commentaire sur les cartes de la grille", () => {
     const p = pastillesCommentaire({ reseau: "instagram", texteCommentaire: true, mot: "AUDIT", guide: "manquant" });
     const h = rendre({ entrees: [e], pastilles: new Map([[e.cle, p]]) });
     expect(h).toContain('data-pastille-mot="manquant"');
-    expect(h).toContain("#c2410c");
+    expect(h).toContain("border-orange");
     expect(h).toContain("guide MANQUANT");
   });
 

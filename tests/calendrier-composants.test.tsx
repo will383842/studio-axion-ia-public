@@ -361,7 +361,7 @@ describe("GrilleSemaine", () => {
   });
 
   it("un jour s'ouvre par son en-tête, une carte par lien ou par clic", () => {
-    const e = carte({ cle: "z" });
+    const e = carte({ cle: "z", envoyeChezZernio: true }); // déjà chez Zernio : la carte garde son étiquette simple, quelle que soit la date
     const html = rendre(semaine({ entrees: [e], lienJour: (j) => `/calendrier?vue=jour&date=${j}`, lienEntree: (x) => `/calendrier?entree=${x.cle}` }));
     expect(html).toContain('href="/calendrier?vue=jour&amp;date=2026-11-14"');
     expect(html).toContain('href="/calendrier?entree=z"');
