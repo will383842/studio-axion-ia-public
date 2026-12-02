@@ -28,10 +28,9 @@ describe("ecarterDoublonsEnvoi (pur)", () => {
   it("écarte la ligne quand l'envoi du même visuel et réseau existe", () => {
     expect(ecarterDoublonsEnvoi([ligne, envoi] as never, [envoi] as never).map((p) => p.id)).toEqual(["pub-abc123"]);
   });
-  it("garde la ligne sans envoi, ou si l'envoi a échoué / refusé, ou autre réseau / autre visuel", () => {
+  it("garde la ligne sans envoi, ou si l'envoi est retiré, ou autre réseau / autre visuel", () => {
     expect(ecarterDoublonsEnvoi([ligne] as never, []).length).toBe(1);
-    expect(ecarterDoublonsEnvoi([ligne] as never, [{ ...envoi, etatEnvoi: "refuse" }] as never).length).toBe(1);
-    expect(ecarterDoublonsEnvoi([ligne] as never, [{ ...envoi, statut: "echec" }] as never).length).toBe(1);
+    expect(ecarterDoublonsEnvoi([ligne] as never, [{ ...envoi, retireeLe: "2026-11-25T10:00:00.000Z" }] as never).length).toBe(1);
     expect(ecarterDoublonsEnvoi([ligne] as never, [{ ...envoi, reseau: "linkedin" }] as never).length).toBe(1);
     expect(ecarterDoublonsEnvoi([ligne] as never, [{ ...envoi, visuelId: "autre" }] as never).length).toBe(1);
   });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { Icone, type NomIcone } from "@/components/ui/Icone";
 import { Pastille } from "@/components/ui/Pastille";
+import { FENETRE_CREATION_MS } from "@/domaine/fenetre-creation-envoi";
 import type { EntreeCalendrier } from "@/domaine/calendrier";
 import type { IdReseau } from "@/domaine/types";
 import { cn } from "@/lib/cn";
@@ -139,11 +140,11 @@ export function estVerrouillee(entree: Pick<EntreeCarte, "etat" | "jour">, aujou
 }
 
 /** Fenêtre (en jours) dans laquelle une publication du calendrier doit déjà être chez Zernio. */
-const FENETRE_ZERNIO_JOURS = 7;
+const FENETRE_ZERNIO_JOURS = Math.round(FENETRE_CREATION_MS / 86_400_000);
 const ETATS_A_ENVOYER = ["brouillon", "a_valider", "programme", "a_corriger"];
 
 /**
- * Une publication du calendrier qui n'est PAS chez Zernio alors qu'elle devrait y être (jour passé ou dans les 7 prochains jours) :
+ * Une publication du calendrier qui n'est PAS chez Zernio alors qu'elle devrait y être (jour passé ou dans les 6 prochains jours) :
  * renvoie la raison, en français simple ; sinon undefined. Les publications reprises de Zernio, publiées ou en idée n'en ont jamais.
  */
 export function raisonPasChezZernio(entree: Pick<EntreeCarte, "etat" | "jour"> & { chezDiffuseur?: boolean }, aujourdhui: string): string | undefined {
