@@ -46,6 +46,11 @@ export interface EntreeSemaine {
   origineDiffuseur?: "import-buffer" | "studio" | "externe";
 }
 
+/** Entrée de la semaine tirée d'une publication du calendrier : la marque `story` y passe, sinon la section Stories reste à 0. */
+export function entreeSemaineDepuisPublication(p: { id: string; canalId?: string; reseau: IdReseau; date: string; statut: string; story?: boolean }, cleJour: (date: string) => string): EntreeSemaine {
+  return { id: p.id, cible: p.canalId ?? p.reseau, reseau: p.reseau, jour: cleJour(p.date), statut: p.statut, ...(p.story === true ? { genre: "story" as const } : {}) };
+}
+
 /** Fenêtre comptée : premier et dernier jour INCLUS, « AAAA-MM-JJ » (jour de Paris). */
 export interface OptionsSemaine {
   du: string;

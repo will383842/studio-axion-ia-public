@@ -5,6 +5,7 @@ import { EtatVide } from "@/components/ui/EtatVide";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import { AlerteCadence } from "@/components/calendrier/AlerteCadence";
 import { SectionStories } from "@/components/calendrier/SectionStories";
+import { entreeSemaineDepuisPublication } from "@/domaine/cadence/semaine";
 import { AlerteProximite } from "@/components/calendrier/AlerteProximite";
 import { BandeauAujourdhui } from "@/components/calendrier/BandeauAujourdhui";
 import { BandeauEcartDiffuseur } from "@/components/calendrier/BandeauEcartDiffuseur";
@@ -231,7 +232,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
       </div>
 
       {/* Stories Instagram et Facebook : section à part des posts, lecture seule (compteur de la cadence). */}
-      <SectionStories entrees={semaine.filter((p) => p.via !== "simulation").map((p) => ({ id: p.id, cible: p.canalId ?? p.reseau, reseau: p.reseau, jour: cleJour(p.date), statut: p.statut }))} jours={plage.jours} reglages={reglagesCadence} />
+      <SectionStories entrees={semaine.filter((p) => p.via !== "simulation").map((p) => entreeSemaineDepuisPublication(p, cleJour))} jours={plage.jours} reglages={reglagesCadence} />
 
       <ReserveAPlacer contenus={aProgrammer.map((v) => ({ id: v.id, titre: v.titre, vignette: v.vignette }))} />
     </div>
