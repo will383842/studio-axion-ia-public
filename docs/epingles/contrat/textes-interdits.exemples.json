@@ -1,0 +1,24 @@
+{
+  "_note": "Exemples fictifs de la liste partagée des textes interdits (plan 2.7). Aucune donnée réelle. Le site lit le même fichier. « interdits » = libellés attendus, dans l'ordre alphabétique ; vide = texte sain.",
+  "exemples": [
+    { "texte": "Williams seul répond à chaque dossier", "interdits": ["Williams seul"] },
+    { "texte": "Son équipe vous rappelle sous 24 heures", "interdits": ["son équipe"] },
+    { "texte": "Il le fait lui-même chaque semaine", "interdits": ["lui-même"] },
+    { "texte": "Une société basée en Estonie", "interdits": ["Estonie"] },
+    { "texte": "Axion IA OÜ, société de conseil", "interdits": ["OÜ"] },
+    { "texte": "Image générée par IA pour illustrer", "interdits": ["générée par IA"] },
+    { "texte": "Visuel généré avec une intelligence artificielle", "interdits": ["générée par IA"] },
+    { "texte": "Aucun gain garanti pour vous", "interdits": ["Aucun gain garanti"] },
+    { "texte": "Frais de déplacement en plus", "interdits": ["frais de déplacement"] },
+    { "texte": "Équipe locale à Grenoble", "interdits": ["Grenoble"] },
+    { "texte": "Cabinet certifié Qualiopi", "interdits": ["certifié", "Qualiopi"] },
+    { "texte": "Un agent conversationnel ou société de services : lequel choisir ?", "interdits": [] },
+    { "texte": "Vous ou votre équipe, qui répond aux clients ?", "interdits": [] },
+    { "texte": "Les frais de transport et de dossier sont détaillés", "interdits": [] },
+    { "texte": "Le texte est généré à la demande par un formulaire", "interdits": [] },
+    { "texte": "Williams Jullin accompagne seul le chef d'entreprise", "interdits": [] },
+    { "texte": "Un certificat de conformité et la voie de l'Estonienne", "interdits": [] },
+    { "texte": "Grenoble en quatre étapes", "chemin": "/fr/exemple-page", "interdits": ["Grenoble"] },
+    { "texte": "Un grenoblois, une grenouille et le Grenoblois", "interdits": [] }
+  ]
+}

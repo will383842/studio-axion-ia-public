@@ -28,6 +28,7 @@ export const DOMAINE: Domaine = {
     { cle: "zernio.youtube_actif", etat: "eteint", appel: "src/services/youtube-zernio.ts", declare: "src/fournisseurs/publication/zernio-youtube.ts", motif: /lireParametre<unknown>\(CLE_YOUTUBE_ACTIF, false\)/ },
     { cle: "publication.seo_geo_actif", etat: "eteint", appel: "src/fournisseurs/publication/zernio.ts", declare: "src/fournisseurs/publication/zernio-seo.ts", motif: /lireParametre<unknown>\(CLE_SEO_GEO_ACTIF, false\)/ },
     { cle: "publication.validation_auto_active", etat: "eteint", appel: "src/services/publication-editoriale-interrupteurs.ts", declare: "src/domaine/interrupteurs/registre.ts", motif: /lireParametre<unknown>\(cle, false\)/ },
+    { cle: "publication.infographies_site_actif", etat: "eteint", appel: "src/services/publication-editoriale-interrupteurs.ts", declare: "src/domaine/interrupteurs/registre.ts", motif: /lireParametre<unknown>\(cle, false\)/ },
     { cle: "publication.controle_epingle_actif", etat: "allume", appel: "src/services/epingles/controle-epingle-depart.ts", declare: "src/domaine/interrupteurs/registre.ts", motif: /bloquantes: actif !== false/ },
     { cle: "publication.controle_epingle_jsonld_bloquant", etat: "eteint", appel: "src/services/epingles/controle-epingle-depart.ts", motif: /jsonLdBloquant: jsonLd === true/ },
     { cle: "zernio.pinterest_actif", etat: "eteint", appel: "src/services/pinterest-zernio.ts", declare: "src/fournisseurs/publication/zernio.ts", motif: /lireParametre<unknown>\(CLE_PINTEREST_ACTIF, false\)/ },
@@ -101,8 +102,8 @@ export const DOMAINE: Domaine = {
   env: [],
   listes: {
     INTERRUPTEURS_PRODUCTION: 4,
-    INTERRUPTEURS_PUBLICATION: ["publication.controle_epingle_actif", "publication.editoriale_active", "publication.premier_commentaire_coupe", "publication.validation_auto_active"],
+    INTERRUPTEURS_PUBLICATION: ["publication.controle_epingle_actif", "publication.editoriale_active", "publication.infographies_site_actif", "publication.premier_commentaire_coupe", "publication.validation_auto_active"],
   },
-  nombre: { litterales: 15, constantes: 16, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 23, parExpression: 13, env: 0 },
+  nombre: { litterales: 15, constantes: 17, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 23, parExpression: 13, env: 0 },
   retirees: [],
 };
