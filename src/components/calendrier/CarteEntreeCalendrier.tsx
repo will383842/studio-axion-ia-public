@@ -32,6 +32,19 @@ export function typeAffiche(reseau: string, type: TypeContenu): { libelle: strin
   return reseau === "pinterest" && type === "image" ? { ...t, libelle: "Épingle" } : t;
 }
 
+/** Libellé court d'une vidéo : « Reel » (marque reel), « Short » (YouTube Shorts), sinon « Vidéo ». Absent pour une image, un carrousel, une infographie. */
+export function libelleVideo(entree: Pick<EntreeCarte, "reseau" | "type" | "reel">): "Reel" | "Short" | "Vidéo" | null {
+  if (entree.type !== "video") return null;
+  return entree.reel ? "Reel" : entree.reseau === "youtube-shorts" ? "Short" : "Vidéo";
+}
+
+/** Durée dite « 45 s » ou « 1 min 05 » ; absente ou illisible : null (rien d'inventé). */
+export function dureeLisible(dureeSec: number | null | undefined): string | null {
+  if (typeof dureeSec !== "number" || !Number.isFinite(dureeSec) || dureeSec <= 0) return null;
+  const t = Math.round(dureeSec);
+  return t < 60 ? `${t} s` : `${Math.floor(t / 60)} min ${String(t % 60).padStart(2, "0")}`;
+}
+
 /** Une carte du calendrier : une publication, sur UN réseau, un jour de Paris. */
 export interface EntreeCarte {
   /** Unique dans la vue. */
@@ -251,10 +264,12 @@ export function PlusCase({ jour, aujourdhui, reseau, onOuvrir, className }: { jo
 export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, pastilles, formatLibelle, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
   const type = typeAffiche(entree.reseau, entree.type);
   const heure = heureLisible(entree.heure);
+  const video = libelleVideo(entree);
+  const duree = video ? dureeLisible((entree as { media?: { dureeSec?: number } }).media?.dureeSec) : null;
   // Le libellé remplace le contenu pour un lecteur d'écran : le verrou et l'alerte y sont donc redits.
   // La pastille « 1er commentaire » n'existe que si la donnée est connue (oui/non) ; un mot seul ne la justifie pas.
   const commentaireEvalue = pastilles?.commentaire.etat === "oui" || pastilles?.commentaire.etat === "non";
-  const libelle = [libelleCarte(entree, libellesEtat), formatLibelle && formatLibelle !== type.libelle && !entree.reel && `format ${formatLibelle}`, verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, commentaireEvalue ? pastilles?.commentaire.etiquette : undefined, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
+  const libelle = [libelleCarte(entree, libellesEtat), formatLibelle && formatLibelle !== type.libelle && formatLibelle !== video && !entree.reel && `format ${formatLibelle}`, duree && `durée ${duree}`, verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, commentaireEvalue ? pastilles?.commentaire.etiquette : undefined, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
   const classes = cn(
     "block w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors",
     entree.etat === "idee" && "border-dashed",
@@ -285,14 +300,24 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
         )}
       </span>
       <span data-ligne="2" className="mb-1 mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-xs font-semibold text-texte-doux">
-        <Icone nom={type.icone} size={12} />
-        {type.libelle}
-        {formatLibelle && formatLibelle !== type.libelle && (
+        {video ? (
+          <span data-video={video} {...(entree.reel && formatLibelle !== "Reel" ? { "data-reel": "" } : {})} className="inline-flex items-center gap-1 rounded-full border border-accent bg-texte px-1.5 py-px text-[11px] font-extrabold text-surface-1">
+            <Icone nom="lecture" size={11} />
+            {video}
+            {duree && <span data-duree className="font-semibold tabular-nums">· {duree}</span>}
+          </span>
+        ) : (
+          <>
+            <Icone nom={type.icone} size={12} />
+            {type.libelle}
+          </>
+        )}
+        {formatLibelle && formatLibelle !== type.libelle && formatLibelle !== video && (
           <span data-format-libelle className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
             {formatLibelle}
           </span>
         )}
-        {entree.reel && formatLibelle !== "Reel" && (
+        {!video && entree.reel && formatLibelle !== "Reel" && (
           <span data-reel className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
             Reel
           </span>

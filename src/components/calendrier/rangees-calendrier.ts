@@ -77,7 +77,7 @@ export const formatDeEntree = (e: EntreeLue): FormatEditorial => formatDe(entree
 /**
  * Cibles de la semaine comptées au bilan : une par réglage, sauf les cibles à 0, et les stories.
  * Stories : un seul objectif, celui de la section « Stories » (réglages de cadence) ; ni bilan ni rangée ici, pour ne pas avoir deux chiffres.
- * Carrousels, infographies et vidéos courtes valent pour tous les réseaux où le format est permis (`TOUS_RESEAUX`).
+ * Vidéos : une ligne par réseau (Reel Instagram, Reel Facebook, Vidéo LinkedIn, Vidéo TikTok, Vidéo longue YouTube, Short YouTube) ; l'ancienne cible « vidéos courtes tous réseaux » n'est plus comptée (double compte). Carrousels et infographies valent pour tous les réseaux où le format est permis (`TOUS_RESEAUX`).
  */
 export function ciblesDepuisReglages(c: CiblesFormat): CibleFormat[] {
   const toutes: CibleFormat[] = [
@@ -88,7 +88,9 @@ export function ciblesDepuisReglages(c: CiblesFormat): CibleFormat[] {
     { format: "carrousel", reseau: TOUS_RESEAUX, parSemaine: c.carrousels },
     { format: "infographie", reseau: TOUS_RESEAUX, parSemaine: c.infographies },
     { format: "infographie-animee", reseau: TOUS_RESEAUX, parSemaine: c.infographiesAnimees },
-    { format: "video-courte", reseau: TOUS_RESEAUX, parSemaine: c.videosCourtes },
+    { format: "video-longue", reseau: "linkedin", parSemaine: c.videosLinkedin },
+    { format: "video-courte", reseau: "tiktok", parSemaine: c.videosTiktok },
+    { format: "video-courte", reseau: "youtube-shorts", parSemaine: c.shortsYoutube },
   ];
   return toutes.filter((x) => x.parSemaine > 0);
 }
@@ -112,7 +114,7 @@ interface ModeleRangee {
 
 /**
  * Rangées d'un réseau, dans l'ordre : « Publications » d'abord (celle qui porte le « + » du réseau), puis ses formats.
- * Pinterest et YouTube n'ont pas de rangée « Publications » : leur format propre porte le « + » et le reste va en « Autres publications ».
+ * Pinterest, YouTube et TikTok n'ont pas de rangée « Publications » : leur format propre porte le « + » et le reste va en « Autres publications ».
  */
 function modeleRangees(reseau: IdReseau, c: CiblesFormat): ModeleRangee[] {
   const formats: ModeleRangee[] = [];
@@ -123,9 +125,13 @@ function modeleRangees(reseau: IdReseau, c: CiblesFormat): ModeleRangee[] {
   if (reseau === "facebook") {
     formats.push({ id: "facebook-reels", reseau, libelle: "Reels", format: "reel", cible: c.reelsFacebook });
   }
+  if (reseau === "linkedin") formats.push({ id: "linkedin-videos", reseau, libelle: "Vidéos", format: "video-longue", cible: c.videosLinkedin });
+  // TikTok : tout est vidéo, la rangée principale est « Vidéos » (avec sa cible), sans rangée « Publications ».
+  if (reseau === "tiktok") formats.push({ id: "tiktok-videos", reseau, libelle: "Vidéos", format: "video-courte", cible: c.videosTiktok });
+  if (reseau === "youtube-shorts" && c.shortsYoutube > 0) formats.push({ id: "youtube-shorts-shorts", reseau, libelle: "Shorts", format: "video-courte", cible: c.shortsYoutube });
   if (reseau === "youtube") formats.push({ id: "youtube-videos-longues", reseau, libelle: "Vidéos longues", format: "video-longue", cible: c.videosLonguesYoutube });
   if (reseau === "linkedin" || reseau === "facebook") formats.push({ id: `${reseau}-articles`, reseau, libelle: "Articles", format: "article" });
-  const sansPublications = reseau === "pinterest" || reseau === "youtube";
+  const sansPublications = reseau === "pinterest" || reseau === "youtube" || reseau === "tiktok";
   return sansPublications ? formats : [{ id: `${reseau}-publications`, reseau, libelle: "Publications" }, ...formats];
 }
 

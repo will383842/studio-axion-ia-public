@@ -43,7 +43,8 @@ describe("Agenda mobile : format et pastille", () => {
   });
   it("Reel : une seule pastille, pas de data-reel en double", () => {
     const c = carteRendue("reel");
-    expect(c.match(/data-format-libelle/g)).toHaveLength(1);
+    // T14 : la pastille ▶ « Reel » (data-video) remplace la pastille de format ; une seule des deux, jamais les deux.
+    expect(c.match(/data-format-libelle|data-video/g)).toHaveLength(1);
     expect(c).not.toContain("data-reel");
   });
   it("reel sur story, TikTok ou carrousel : la pastille Reel reste visible, sans contradiction dans le libellé", () => {

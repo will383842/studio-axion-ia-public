@@ -49,8 +49,12 @@ describe("ciblesDepuisReglages", () => {
     expect(c.find((x) => x.format === "infographie-animee")).toMatchObject({ reseau: TOUS_RESEAUX, parSemaine: CIBLES_FORMAT_DEFAUT.infographiesAnimees });
     expect(c.some((x) => x.format === "story")).toBe(false);
     expect(CIBLES_SUIVIES_AILLEURS).toEqual(["storiesInstagram", "storiesFacebook"]);
-    expect(c.some((x) => x.format === "video-courte")).toBe(false);
-    expect(ciblesDepuisReglages(cibles({ videosCourtes: 2 })).some((x) => x.format === "video-courte" && x.parSemaine === 2)).toBe(true);
+    // Vidéos : une ligne par réseau ; l'ancienne cible « tous réseaux » n'est plus comptée (pas de double compte).
+    expect(c.find((x) => x.format === "video-longue" && x.reseau === "linkedin")).toMatchObject({ parSemaine: 2 });
+    expect(c.find((x) => x.format === "video-courte" && x.reseau === "tiktok")).toMatchObject({ parSemaine: 5 });
+    expect(c.some((x) => x.reseau === "youtube-shorts")).toBe(false);
+    expect(ciblesDepuisReglages(cibles({ videosCourtes: 2 })).some((x) => x.reseau === TOUS_RESEAUX && x.format === "video-courte")).toBe(false);
+    expect(ciblesDepuisReglages(cibles({ shortsYoutube: 2 })).some((x) => x.format === "video-courte" && x.reseau === "youtube-shorts" && x.parSemaine === 2)).toBe(true);
   });
 
   it("les cibles réglées changent le bilan", () => {
@@ -185,5 +189,45 @@ describe("compteursParCase : toute la semaine, même liste que l'en-tête", () =
     const entrees = [e("p1", { reseau: "pinterest" }), e("p2", { reseau: "pinterest" }), e("p3", { reseau: "pinterest", etat: "idee" }), e("p4", { reseau: "pinterest", etat: "refusee" })];
     const m = compteursParCase(rangeesDeCadence(cibles(), entrees, SEMAINE), entrees);
     expect(m.get(`pinterest-epingles|${AUJ}`)).toBe(2);
+  });
+});
+
+describe("T14 · vidéos par réseau", () => {
+  const v = (cle: string, reseau: EntreeCarte["reseau"], o: Partial<Entree> = {}) => e(cle, { reseau, type: "video", ...o });
+  const rangee = (id: string, c = cibles(), entrees: Entree[] = []) => rangeesDeCadence(c, entrees, [...SEMAINE, "youtube-shorts"]).find((r) => r.id === id);
+
+  it("LinkedIn : rangée « Vidéos » avec cible, toute vidéo y tombe (reel inclus), une seule fois", () => {
+    const entrees = [v("l1", "linkedin"), v("l2", "linkedin", { reel: true }), e("l3", { reseau: "linkedin" })];
+    const r = rangee("linkedin-videos", cibles(), entrees)!;
+    expect(r).toMatchObject({ libelle: "Vidéos", cible: 2, programme: 2, manque: 0 });
+    expect(rangee("linkedin-publications", cibles(), entrees)!.accepte(entrees[2])).toBe(true);
+    expect(rangee("linkedin-publications", cibles(), entrees)!.accepte(entrees[0])).toBe(false);
+  });
+  it("TikTok : « Vidéos » est la rangée principale avec « Manque »", () => {
+    const r = rangee("tiktok-videos", cibles(), [v("t1", "tiktok")])!;
+    expect(r).toMatchObject({ libelle: "Vidéos", cible: 5, programme: 1, manque: 4 });
+    expect(r.joursAttendus).toHaveLength(5);
+    expect(rangee("tiktok-publications")).toBeUndefined();
+  });
+  it("Shorts YouTube : rangée seulement si la cible est > 0", () => {
+    expect(rangee("youtube-shorts-shorts")).toBeUndefined();
+    const r = rangee("youtube-shorts-shorts", cibles({ shortsYoutube: 2 }), [v("s1", "youtube-shorts")])!;
+    expect(r).toMatchObject({ libelle: "Shorts", cible: 2, programme: 1, manque: 1 });
+  });
+  it("chaque vidéo compte dans une seule rangée", () => {
+    const entrees = [v("a", "linkedin"), v("b", "tiktok"), v("c", "instagram", { reel: true }), v("d", "facebook", { reel: true }), v("f", "youtube-shorts")];
+    const rangees = rangeesDeCadence(cibles({ shortsYoutube: 1 }), entrees, [...SEMAINE, "youtube-shorts"]);
+    for (const x of entrees) expect(rangees.filter((r) => r.reseau === x.reseau && r.accepte(x))).toHaveLength(1);
+  });
+  it("le bilan a une ligne par réseau vidéo, sans double compte", () => {
+    const entrees = [v("a", "linkedin"), v("b", "tiktok"), v("b2", "tiktok"), v("c", "instagram", { reel: true }), v("f", "youtube-shorts")];
+    const lignes = bilanDesEntrees(entrees, cibles({ shortsYoutube: 1, videosLonguesYoutube: 1 }), AUJ).lignes;
+    const ligne = (format: string, reseau: string) => lignes.find((l) => l.format === format && l.reseau === reseau);
+    expect(ligne("reel", "instagram")).toMatchObject({ programme: 1 });
+    expect(ligne("video-longue", "linkedin")).toMatchObject({ cible: 2, programme: 1, manque: 1 });
+    expect(ligne("video-courte", "tiktok")).toMatchObject({ cible: 5, programme: 2, manque: 3 });
+    expect(ligne("video-courte", "youtube-shorts")).toMatchObject({ cible: 1, programme: 1, manque: 0 });
+    expect(ligne("reel", "facebook")).toBeDefined();
+    expect(ligne("video-longue", "youtube")).toBeDefined();
   });
 });
