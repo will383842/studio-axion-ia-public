@@ -18,7 +18,7 @@ import { trouverFormat } from "@/formats";
 import { BORDURES_BLOC, TEXTES_BLOC } from "@/formats/presentation";
 import { cn } from "@/lib/cn";
 import { dateCourte, heure } from "@/lib/dates";
-import { obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 import type { VueDistribution } from "@/services/vues";
 import { NOMS_NIVEAUX } from "@/components/intensite/CourbeIntensite";
 import { obtenirVideoBrute, sonsDeLaVersion } from "@/services/bruitages";
@@ -251,7 +251,7 @@ export function OngletHistorique({ versions, publications, versionCouranteId }: 
         <>
           <LogoReseau reseau={p.reseau} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-texte">{libelleReseauCompte(obtenirReseau(p.reseau).nom, p.canalNom)}</span>
+            <span className="block truncate text-sm font-semibold text-texte">{libelleReseauCompte(nomDuReseau(p.reseau), p.canalNom)}</span>
             <span className="text-xs text-texte-faible">
               {dateCourte(p.date)} · {heure(p.date)}
             </span>

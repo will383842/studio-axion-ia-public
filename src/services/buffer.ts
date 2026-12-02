@@ -26,6 +26,7 @@ import { ErreurBuffer } from "@/fournisseurs/publication/buffer";
 import { VARIABLE_CLE_BUFFER } from "@/fournisseurs/mesures/buffer";
 import { cleDans } from "@/fournisseurs/mesures/commun";
 import { listerReseaux, obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant, sousVerrou } from "./_commun";
 import { exigerSession } from "./auth";
 import { bufferGele, erreurGel } from "./buffer-gel";
@@ -342,7 +343,7 @@ export async function reconcilierEnvoi(publicationId: Id, instant: number = Date
     const memeCompte = await d.publications.lister((x) => x.id !== p.id && memeSource(x, p) && x.reseau === p.reseau && outilDe(x) === outil && !!x.canalId && x.canalId !== p.canalId && x.canalId.split(":")[0] === canalLu);
     if (memeCompte.length) {
       // Annoncé dans le journal (message neutre, sans secret) : une vérification à la main est nécessaire.
-      await journaliser("publication", `Envoi à vérifier à la main (${obtenirReseau(p.reseau).nom}) : plusieurs pages du même compte, l'outil de publication ne permet pas de savoir laquelle est partie.`, entite);
+      await journaliser("publication", `Envoi à vérifier à la main (${nomDuReseau(p.reseau)}) : plusieurs pages du même compte, l'outil de publication ne permet pas de savoir laquelle est partie.`, entite);
       return p;
     }
   }
@@ -352,12 +353,12 @@ export async function reconcilierEnvoi(publicationId: Id, instant: number = Date
     const actuelle = await d.publications.obtenir(publicationId);
     if (!actuelle || actuelle.modifieLe !== p.modifieLe) return actuelle;
     if (trouvee) {
-      await journaliser("publication", `Envoi vers ${outil === "buffer" ? "l'ancien outil" : "l'outil de publication"} retrouvé (${obtenirReseau(p.reseau).nom})`, entite);
+      await journaliser("publication", `Envoi vers ${outil === "buffer" ? "l'ancien outil" : "l'outil de publication"} retrouvé (${nomDuReseau(p.reseau)})`, entite);
       return d.publications.modifier(p.id, { etatEnvoi: "envoye", idExterne: trouvee.idExterne, statut: trouvee.statut, etatLuLe: new Date(instant).toISOString(), ...(trouvee.lien ? { urlPubliee: trouvee.lien } : {}) });
     }
     const modif = await d.publications.modifier(p.id, { etatEnvoi: "absent", statut: "echec", erreur: outil === "buffer" ? "L'ancien outil n'a rien reçu : vérifiez chez lui avant de renvoyer." : "L'outil de publication n'a rien reçu : vérifiez chez lui avant de renvoyer.", etatLuLe: new Date(instant).toISOString() });
     const eux = outil === "buffer" ? "l'ancien outil" : "l'outil de publication";
-    await creerNotification({ type: "echec", titre: `Envoi vers ${eux} non arrivé`, message: `${obtenirReseau(p.reseau).nom} : ${eux} n'a rien reçu. Vérifiez ${outil === "buffer" ? "chez lui" : "chez lui"} avant de renvoyer.`, lien: lienSource, estDemo: p.estDemo });
+    await creerNotification({ type: "echec", titre: `Envoi vers ${eux} non arrivé`, message: `${nomDuReseau(p.reseau)} : ${eux} n'a rien reçu. Vérifiez ${outil === "buffer" ? "chez lui" : "chez lui"} avant de renvoyer.`, lien: lienSource, estDemo: p.estDemo });
     return modif;
   });
 }
