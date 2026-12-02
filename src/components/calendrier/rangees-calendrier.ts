@@ -169,6 +169,7 @@ export function pastillesDesEntrees(entrees: readonly EntreeLue[]): Map<string, 
       reseau: e.reseau,
       story: e.story === true || formatDeEntree(e) === "story",
       texteCommentaire: typeof e.premierCommentaire === "string" ? e.premierCommentaire.trim() !== "" : undefined,
+      mot: e.mot,
     });
     // Pastille seulement si la donnée est évaluée : « à vérifier » partout serait du bruit sans information.
     if (p.commentaire.etat !== "sans-objet" && p.commentaire.etat !== "non-evalue") sortie.set(e.cle, p);

@@ -94,6 +94,8 @@ const BOUTON = "min-h-[38px] rounded-[10px] border border-trait-fort bg-surface-
 export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante, onFermer, onChangerDate, message, tonMessage = "alerte", mots }: ProprietesApercuPublication): ReactNode {
   if (!entree) return null;
   const a = apercuReseau(entree, aujourdhui);
+  // T13 : le mot lié à la publication (registre des mots) arrive jusqu'au bloc ; sans mot fourni par l'appelant, on ne montre que lui.
+  const motsAffiches: MotsPublication | null | undefined = mots ?? (entree.mot ? { mot: entree.mot, commentaires: null } : null);
   const type = typeAffiche(entree.reseau, entree.type);
   const nom = a.nomReseau;
   // Retrait : seulement une publication de carrousel « programmée », à venir (le serveur refuse le reste).
@@ -220,9 +222,9 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 
       {accepteReponseAutomatique(entree.reseau) ? (
         <>
-          <BlocMotsCommentaires reseau={entree.reseau} mots={mots} />
-          {lireCleFiche(entree.cle)?.origine === "publication" && motAdmissible({ reseau: entree.reseau, story: false }) /* une Story est refusée par le serveur */ && (
-            <SaisieMotCommentaire key={entree.cle} cle={entree.cle} mot={mots?.mot ?? undefined} />
+          <BlocMotsCommentaires reseau={entree.reseau} mots={motsAffiches} />
+          {lireCleFiche(entree.cle)?.origine === "publication" && !entree.chezDiffuseur && motAdmissible({ reseau: entree.reseau, story: entree.story === true }) /* une Story est refusée par le serveur */ && (
+            <SaisieMotCommentaire key={entree.cle} cle={entree.cle} mot={entree.motSaisi || motsAffiches?.mot ?? undefined} guideId={entree.guideId} />
           )}
         </>
       ) : (

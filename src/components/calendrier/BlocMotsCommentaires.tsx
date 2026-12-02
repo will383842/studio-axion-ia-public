@@ -8,8 +8,8 @@ import type { ReactNode } from "react";
 export interface MotsPublication {
   /** Le mot-clé déclencheur, ou null / vide : aucun. */
   mot: string | null;
-  /** Le titre du guide associé, ou null / vide : aucun. */
-  guide: string | null;
+  /** Le titre du guide associé ; null / vide : aucun guide ; absent (undefined) : non vérifié. */
+  guide?: string | null;
   /** Nombre de commentaires ; null ou valeur invalide : inconnu. */
   commentaires: number | null;
 }
@@ -49,7 +49,7 @@ export function BlocMotsCommentaires({ reseau, mots }: ProprietesBlocMotsComment
       {mot ? (
         <>
           <p>Mot-clé : {mot}</p>
-          <p>{guide ? `Guide associé : ${guide}` : "Aucun guide associé"}</p>
+          {mots?.guide === undefined ? <p>Guide : non vérifié</p> : <p>{guide ? `Guide associé : ${guide}` : "Aucun guide associé"}</p>}
           <p>{phraseCommentaires(mots?.commentaires)}</p>
         </>
       ) : (

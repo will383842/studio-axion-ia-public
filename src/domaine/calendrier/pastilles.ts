@@ -61,7 +61,7 @@ export function pastillesCommentaire(e: EntreePastilleCommentaire): PastillesCom
  */
 function pastilleMot(mot: string, e: EntreePastilleCommentaire): NonNullable<PastillesCommentaire["mot"]> {
   const ok = (etat: EtatPastilleMot, etiquette: string, alerte: boolean) => ({ mot, etiquette, etat, alerte });
-  if (e.guide === undefined) return ok("non-evalue", `mot à commenter : ${mot} → guide non vérifié`, false);
+  if (e.guide === undefined) return ok("non-evalue", `mot : ${mot}`, false);
   if (e.guide === "manquant") return ok("manquant", `mot ${mot} → guide MANQUANT`, true);
   if (e.guide === "inconnu") return ok("non-verifie", `mot ${mot} → guide non vérifié`, true);
   if (e.systeme === "eteint") return ok("eteint", `mot ${mot} → guide trouvé · système éteint`, true);
