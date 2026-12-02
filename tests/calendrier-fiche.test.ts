@@ -587,7 +587,7 @@ describe("composant FicheEntree", () => {
     const ig = lisible(rendre({ entree: { ...base, reseau: "instagram" } }));
     expect(ig).toContain("Enregistré dans le calendrier.");
     expect(ig).not.toContain("À poser à la main sur Instagram");
-    expect(lisible(rendre({ entree: { ...base, reseau: "tiktok" } }))).toContain("À poser à la main sur TikTok, juste après la publication.");
+    expect(lisible(rendre({ entree: { ...base, reseau: "tiktok" } }))).toContain("Premier commentaire : aucun sur TikTok.");
   });
 
   it("texte vide : la fiche dit ce qui manque ; un message fourni et une erreur s'affichent", () => {
