@@ -1,12 +1,15 @@
 /**
- * FICHE 27 — effets et niveaux permis par générateur (matrice B.3 du plan des effets V4).
+ * FICHE 27 — effets et niveaux permis par générateur (matrice B.3 du plan des effets V4), complétée par la fiche
+ * br-catalogue-v4-v1 (les quatre descripteurs `verre`, `feutre`, `barre-temps`, `zoom-mot`).
  *
  * Tests directs, à attente exacte : les neuf générateurs de B.3 × les quatre niveaux (aucun, sobre, standard,
- * dynamique) ; tous les ids de la matrice existent dans le catalogue du rythme ; l'escalier ne redescend jamais
- * (aucun ⊆ sobre ⊆ standard ⊆ dynamique) ; cohérence avec `briques/dosage-motion/crans.ts` (`CRANS_PERMIS`,
- * `DOSAGE_DEFAUT_CODE`) via `niveauDepuisDosage` ; « tableau-anime » ↔ « tableau » ; facecam-animee sans aucun effet
- * de famille V, P ou L ; `etape-fond-flou` et `rangee-logos` là où B.3 les met ; générateur inconnu ou « neutre » →
- * `[]` et « aucun » ; chaque id posé tient en 1080×1920 (9:16) ET 1920×1080 (16:9), durée courte (≤ 2 s) et longue.
+ * dynamique) ; tous les ids de la matrice existent dans le catalogue du rythme, et les 27 ids du catalogue sont tous
+ * posés au moins une fois ; l'escalier ne redescend jamais (aucun ⊆ sobre ⊆ standard ⊆ dynamique) ; cohérence avec
+ * `briques/dosage-motion/crans.ts` (`CRANS_PERMIS`, `DOSAGE_DEFAUT_CODE`) via `niveauDepuisDosage` ; « tableau-anime »
+ * ↔ « tableau » ; facecam-animee sans aucun effet de famille V, P ou L ; `etape-fond-flou` et `rangee-logos` là où
+ * B.3 les met ; les quatre ids de br-catalogue-v4-v1 ouverts comme l'effet de même famille et de même portée qui les
+ * précède ; générateur inconnu ou « neutre » → `[]` et « aucun » ; chaque id posé tient en 1080×1920 (9:16) ET
+ * 1920×1080 (16:9), durée courte (≤ 2 s) et longue.
  */
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { CRANS_PERMIS, DOSAGE_DEFAUT_CODE } from "@/briques/dosage-motion/crans";
@@ -48,8 +51,11 @@ const GENERATEURS_FILMES: readonly GenerateurEffets[] = ["facecam", "facecam-ani
 /** Les générateurs qui ont un dosage (tous sauf « neutre »). */
 const GENERATEURS_DOSAGE = GENERATEURS_EFFETS.filter((g): g is GenerateurDosageEffets => g !== "neutre");
 
-/** Les 23 ids du catalogue, dans l'ordre du catalogue. */
+/** Les 27 ids du catalogue, dans l'ordre du catalogue. */
 const IDS_CATALOGUE = CATALOGUE_EFFETS_RYTHME.map((effet) => effet.id);
+
+/** Les quatre ids ajoutés par la fiche br-catalogue-v4-v1, dans l'ordre du catalogue. */
+const IDS_BR_CATALOGUE_V4_V1 = ["verre", "feutre", "barre-temps", "zoom-mot"] as const;
 
 /** Tous les ids posés dans la matrice, dédoublonnés. */
 const IDS_POSES = [
@@ -149,9 +155,9 @@ describe("chaque générateur × niveau", () => {
     }
   });
 
-  it("les 23 effets du catalogue sont tous posés au moins une fois (aucun oubli)", () => {
+  it("les 27 effets du catalogue sont tous posés au moins une fois (aucun oubli)", () => {
     expect([...IDS_POSES].sort()).toEqual([...IDS_CATALOGUE].sort());
-    expect(IDS_POSES).toHaveLength(23);
+    expect(IDS_POSES).toHaveLength(27);
   });
 });
 
@@ -349,6 +355,63 @@ describe("etape-fond-flou et rangee-logos, là où B.3 les met", () => {
   it("les deux ids sont posés au moins une fois dans la matrice", () => {
     expect(IDS_POSES).toContain("etape-fond-flou");
     expect(IDS_POSES).toContain("rangee-logos");
+  });
+});
+
+describe("les quatre ids de la fiche br-catalogue-v4-v1", () => {
+  /**
+   * Famille, portée et état de chaque id ajouté, recopiés de la fiche : ce sont eux qui décident de ses lignes.
+   * `modele` est l'effet de même famille et de même portée qui le précède dans le catalogue : sa ligne est la règle.
+   */
+  const ATTENDUS = [
+    { id: "verre", famille: "F", portee: "calque", modele: "nuage-papiers", etat: "pret" },
+    { id: "feutre", famille: "T", portee: "calque", modele: "surlignage-groupe", etat: "a-venir" },
+    { id: "barre-temps", famille: "F", portee: "enveloppe-video", modele: "noir-blanc-tampon", etat: "a-venir" },
+    { id: "zoom-mot", famille: "C", portee: "coupe", modele: "coupe-franche", etat: "a-venir" },
+  ] as const;
+
+  it("ils ferment le catalogue, dans l'ordre de la fiche, avec la famille, la portée et l'état de la fiche", () => {
+    expect(IDS_CATALOGUE.slice(-4)).toEqual([...IDS_BR_CATALOGUE_V4_V1]);
+    for (const attendu of ATTENDUS) {
+      expect(descripteur(attendu.id), attendu.id).toMatchObject({
+        famille: attendu.famille,
+        portee: attendu.portee,
+        etat: attendu.etat,
+      });
+    }
+  });
+
+  it("chacun est ouvert exactement là où son effet modèle l'est, sauf facecam-animee pour la barre de temps", () => {
+    for (const { id, modele } of ATTENDUS) {
+      for (const generateur of GENERATEURS_EFFETS) {
+        for (const niveau of NIVEAUX_ATTENDUS) {
+          const pose = EFFETS_PAR_GENERATEUR[generateur][niveau].includes(id);
+          const ligneModele = EFFETS_PAR_GENERATEUR[generateur][niveau].includes(modele);
+          const lieu = `${generateur} · ${niveau} · ${id} (modèle ${modele})`;
+          if (id === "barre-temps" && generateur === "facecam-animee") {
+            // Seule exception : la barre est une FORME (F), la règle de facecam-animee ne ferme que V, P et L.
+            expect(pose, lieu).toBe(niveau === "dynamique");
+            continue;
+          }
+          expect(pose, lieu).toBe(ligneModele);
+        }
+      }
+    }
+  });
+
+  it("aucun des quatre n'exige un visage filmé, et « verre » est le seul déjà rendu", () => {
+    for (const attendu of ATTENDUS) {
+      const effet = descripteur(attendu.id);
+      expect(effet.exigeVisage && effet.exigeVideoFacecam, attendu.id).toBe(false);
+    }
+    const prets = IDS_BR_CATALOGUE_V4_V1.filter((id) => descripteur(id).etat === "pret");
+    expect(prets).toEqual(["verre"]);
+  });
+
+  it("« zoom-mot » est le second effet de portée « coupe », et le seul ajouté ici", () => {
+    const coupes = IDS_CATALOGUE.filter((id) => descripteur(id).portee === "coupe");
+    expect(coupes).toEqual(["coupe-franche", "zoom-mot"]);
+    expect(IDS_BR_CATALOGUE_V4_V1).toContain("zoom-mot");
   });
 });
 

@@ -1,10 +1,14 @@
 /**
- * FICHE 02 — catalogue des effets du rythme (plan des effets V4).
+ * FICHE 02 — catalogue des effets du rythme (plan des effets V4), complétée par la fiche br-catalogue-v4-v1.
  *
- * Tests directs, à attente exacte : 21 effets neufs + 2 existants (23 entrées), ids uniques et dans l'ordre du
+ * Tests directs, à attente exacte : 25 effets neufs + 2 existants (27 entrées), ids uniques et dans l'ordre du
  * catalogue ; chaque descripteur accepte 1080×1920 (9:16) ET 1920×1080 (16:9), en durée courte (≤ 2 s) et longue ;
- * `dureeMs.min ≤ dureeMs.max` ; seuls `coupe-franche` et `etape-fond-flou` sont « pret ». Le catalogue et ses objets
- * imbriqués sont gelés, et `effetParId` reste total (id inconnu → `undefined`, jamais d'exception).
+ * `dureeMs.min ≤ dureeMs.max` ; les quatre effets dont le rendu existe — `coupe-franche`, `etape-fond-flou`,
+ * `nuage-papiers` et `verre` — sont « pret », les 23 autres « a-venir ». Le catalogue et ses objets imbriqués sont
+ * gelés, et `effetParId` reste total (id inconnu → `undefined`, jamais d'exception).
+ *
+ * La fiche br-catalogue-v4-v1 ajoute quatre descripteurs EN FIN de catalogue (`verre`, `feutre`, `barre-temps`,
+ * `zoom-mot`) : l'ordre d'origine ne bouge pas d'un rang, et `zoom-mot` n'est ajouté nulle part ailleurs.
  */
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { CATALOGUE_EFFETS_RYTHME, effetParId } from "@/briques/rythme-video/effets/catalogue";
@@ -16,7 +20,10 @@ import type {
   RatioEffet,
 } from "@/briques/rythme-video/effets/contrat";
 
-/** Ordre exact du catalogue de la fiche 02 (identique à la liste du plan des effets V4). */
+/**
+ * Ordre exact du catalogue : les 23 ids de la fiche 02, puis les quatre descripteurs ajoutés EN FIN par la fiche
+ * br-catalogue-v4-v1, dans l'ordre de cette fiche.
+ */
 const IDS_ATTENDUS = [
   "coupe-franche",
   "pastille-montante",
@@ -41,6 +48,10 @@ const IDS_ATTENDUS = [
   "defile-etiquettes",
   "etape-fond-flou",
   "fin-logo-noir",
+  "verre",
+  "feutre",
+  "barre-temps",
+  "zoom-mot",
 ] as const;
 
 const FAMILLES: readonly FamilleEffet[] = ["T", "C", "P", "V", "L", "F"];
@@ -48,21 +59,21 @@ const PORTEES: readonly PorteeEffet[] = ["coupe", "camera", "calque", "plein-cad
 const RATIOS: readonly RatioEffet[] = ["9:16", "4:5", "1:1", "16:9"];
 const ETATS: readonly EtatEffet[] = ["pret", "a-venir"];
 
-/** Les deux seuls effets déjà implémentés (état « pret »). */
-const PRETS_ATTENDUS = ["coupe-franche", "etape-fond-flou"] as const;
+/** Les quatre effets dont le rendu existe déjà (état « pret ») : deux de la fiche 02, deux de br-catalogue-v4-v1. */
+const PRETS_ATTENDUS = ["coupe-franche", "etape-fond-flou", "nuage-papiers", "verre"] as const;
 
-describe("catalogue des effets : 23 entrées, ids exacts et uniques", () => {
-  it("23 entrées exactement", () => {
-    expect(CATALOGUE_EFFETS_RYTHME).toHaveLength(23);
+describe("catalogue des effets : 27 entrées, ids exacts et uniques", () => {
+  it("27 entrées exactement", () => {
+    expect(CATALOGUE_EFFETS_RYTHME).toHaveLength(27);
   });
 
-  it("les 23 ids sont ceux de la fiche, dans l'ordre du catalogue", () => {
+  it("les 27 ids sont ceux des deux fiches, dans l'ordre du catalogue", () => {
     expect(CATALOGUE_EFFETS_RYTHME.map((effet) => effet.id)).toEqual([...IDS_ATTENDUS]);
   });
 
-  it("aucun id en double (21 effets neufs + 2 existants)", () => {
+  it("aucun id en double (25 effets neufs + 2 existants)", () => {
     const ids = CATALOGUE_EFFETS_RYTHME.map((effet) => effet.id);
-    expect(new Set(ids).size).toBe(23);
+    expect(new Set(ids).size).toBe(27);
     expect(ids.filter((id) => id.length === 0)).toEqual([]);
   });
 });
@@ -106,19 +117,19 @@ describe("chaque descripteur respecte le contrat", () => {
   });
 });
 
-describe("états : seuls deux effets sont prêts", () => {
-  it("exactement 2 « pret » : coupe-franche et etape-fond-flou", () => {
+describe("états : quatre effets sont prêts", () => {
+  it("exactement 4 « pret » : coupe-franche, etape-fond-flou, nuage-papiers et verre", () => {
     const prets = CATALOGUE_EFFETS_RYTHME.filter((effet) => effet.etat === "pret").map((effet) => effet.id);
     expect([...prets].sort()).toEqual([...PRETS_ATTENDUS].sort());
-    expect(prets).toHaveLength(2);
+    expect(prets).toHaveLength(4);
   });
 
-  it("les 21 autres sont « a-venir »", () => {
+  it("les 23 autres sont « a-venir »", () => {
     for (const effet of CATALOGUE_EFFETS_RYTHME) {
       const attendu: EtatEffet = (PRETS_ATTENDUS as readonly string[]).includes(effet.id) ? "pret" : "a-venir";
       expect(effet.etat, effet.id).toBe(attendu);
     }
-    expect(CATALOGUE_EFFETS_RYTHME.filter((effet) => effet.etat === "a-venir")).toHaveLength(21);
+    expect(CATALOGUE_EFFETS_RYTHME.filter((effet) => effet.etat === "a-venir")).toHaveLength(23);
   });
 });
 
