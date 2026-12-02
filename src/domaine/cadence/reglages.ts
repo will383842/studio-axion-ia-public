@@ -562,7 +562,9 @@ export function controlerTexteSelonRegles(reglages: ReglagesCadence, reseau: IdR
   if (r.pdfCarrousel && e.nbPdf !== undefined && e.nbPdf > r.pdfCarrousel.valeur) {
     out.push(`${nom} : ${e.nbPdf} PDF joints, ${r.pdfCarrousel.valeur} au plus pour un carrousel.`);
   }
-  if (r.premierCommentaire.valeur === "a-la-main" && e.premierCommentaire?.trim()) {
+  // Instagram part tout seul (essai réel du 20/11/2026) : un ancien « à la main » enregistré ne déclenche plus ce message (la donnée reste intacte).
+  const partSeul = reseau === "instagram" && modePremierCommentaire(reseau).transmettre;
+  if (r.premierCommentaire.valeur === "a-la-main" && !partSeul && e.premierCommentaire?.trim()) {
     out.push(`${nom} : le premier commentaire ne part pas tout seul, pensez à le copier et le coller à la main.`);
   }
   return out;
