@@ -186,7 +186,10 @@ export function construireSeoGeo(e: EntreeSeoGeo): SortieSeoGeo {
   const racine = coupeSlug([...new Set(mots)].join("-"), 60 - (ext.length + 1)) || "publication";
   const nomFichier = `${racine}.${ext}`;
 
-  const campagne = coupeSlug(`${e.jour}-${slugifier(titre)}`, 80);
+  // Le titre nettoyé peut encore former un terme interdit une fois la ponctuation devenue tiret (« Williams, seul ») :
+  // on teste le slug brut, tirets lus comme espaces ; si interdit, la campagne se réduit à la date.
+  const slugTitre = slugifier(titre);
+  const campagne = contientInterdit(slugTitre.replace(/-/g, " ")) ? e.jour : coupeSlug(`${e.jour}-${slugTitre}`, 80);
   const utm = { utm_source: e.reseau, utm_medium: "social" as const, utm_campaign: campagne };
   const lienAvecUtm = ajouterUtm(e.lienCible, utm);
 
