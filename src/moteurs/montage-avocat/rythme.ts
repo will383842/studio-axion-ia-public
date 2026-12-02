@@ -30,9 +30,25 @@
  * JAMAIS `noir-blanc-tampon` (famille L, enveloppe-video) NI `nuage-papiers` (famille F, calque) : ni la table des
  * poses ni la matrice B.3 de l'avocat ne les ouvrent.
  *
+ * FICHE br-verre-etape-v1 : LE VERRE ET LA PRISE FLOUTÉE DE L'ÉTAPE. Deux ajouts, tous deux dans la TABLE (la borne
+ * haute), jamais dans le catalogue partagé :
+ *  - `verre` (carte en verre dépoli, famille F, « pret » au catalogue) entre dans `EFFETS_POSES_AVOCAT`. La table ne
+ *    décide rien : la matrice B.3 décide, et elle FERME le verre à l'avocat (comme le nuage de papiers : l'avocat n'a
+ *    ni nuage ni éventail) — d'où `EFFETS_FERMES_PAR_MATRICE_AVOCAT`. Le distributeur ne l'oserait pas non plus
+ *    (`motsMax: 0` : il ne couvre aucun mot), d'où `EFFETS_SANS_MOT_AVOCAT`. Rien de neuf ne sort donc aujourd'hui ;
+ *    le jour où la matrice l'ouvrira, il se posera sans toucher à ce module ;
+ *  - `etape-fond-flou` (l'étape numérotée) était déjà dans la table : ce que cette fiche ajoute, c'est SA PRISE
+ *    FLOUTÉE (C11-C2). `fenetresEtapesAvocat` convertit chaque pose de l'étape en fenêtre de flou du DÉCOR par la
+ *    pièce PURE `fondFlouSousEtape` (`briques/motion/titres-couverture/fond-etape.ts`), et `rythmeAvocat` la rend avec
+ *    ses poses. La durée de la fenêtre (2,5 s) et ses valeurs viennent de la pièce : la pose ne dit que l'INSTANT de
+ *    départ, exactement comme la planche C11-T6b-c. Le flou vise le décor (`cible: "decor"`), jamais la personne.
+ * ÉTEINT, rien de tout cela ne change la sortie : `rythmeAvocat` rend toujours `null`.
+ *
  * PUR : aucun réseau, aucune horloge, aucun `Math.random`, aucun import de service. Le seul hasard vient de la graine
  * fixe du distributeur. Ne lève jamais : une entrée absurde rend `null` (éteint) ou une liste vide.
  */
+import type { FenetreFondFlou, OptionsFondFlouCarte } from "@/briques/motion/habillage-commun/fond-flou-carte";
+import { fondFlouSousEtape } from "@/briques/motion/titres-couverture/fond-etape";
 import type { NiveauIntensite } from "@/briques/intensite/types";
 import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
 import { niveauDepuisDosage, versNiveauIntensite } from "@/briques/rythme-video/correspondances";
@@ -59,15 +75,31 @@ export const NIVEAU_MIN_AVOCAT: NiveauRythme = "sobre";
 export const NIVEAU_MAX_AVOCAT: NiveauRythme = "standard";
 
 /**
- * Les poses ouvertes à l'avocat, borne haute de ce que cette fiche pose : du texte qui se construit sur la parole et le
- * plein-cadre des étapes. Aucun cadre, aucune caméra, aucun logo, aucune lumière, aucun nuage de formes.
+ * Les poses ouvertes à l'avocat, borne haute de ce que cette fiche pose : du texte qui se construit sur la parole, le
+ * plein-cadre des étapes et la carte en verre. Aucun cadre, aucune caméra, aucun logo, aucune lumière.
+ *
+ * `verre` est ajouté EN FIN de table par la fiche br-verre-etape-v1, comme le catalogue ajoute ses quatre descripteurs
+ * en fin de liste : l'ordre d'origine ne bouge pas d'un rang.
  */
 export const EFFETS_POSES_AVOCAT: readonly string[] = Object.freeze([
   "surlignage-groupe",
   "etape-fond-flou",
   "liste-construite",
   "liste-cascade",
+  "verre",
 ]);
+
+/** L'effet de l'étape numérotée : « Étape N » sur décor flouté, dont la prise floutée vient de `fond-etape.ts` (C11-C2). */
+export const EFFET_ETAPE_AVOCAT = "etape-fond-flou";
+
+/**
+ * Effets de la table que la matrice B.3 FERME à l'avocat, à tous les niveaux : le verre y est traité comme le nuage de
+ * papiers (l'avocat n'a ni nuage ni éventail). Ils restent dans la table, jamais dans les poses.
+ */
+export const EFFETS_FERMES_PAR_MATRICE_AVOCAT: readonly string[] = Object.freeze(["verre"]);
+
+/** Effets de la table que le distributeur ne pose JAMAIS : `motsMax: 0`, ils ne couvrent aucun mot dit. */
+export const EFFETS_SANS_MOT_AVOCAT: readonly string[] = Object.freeze(["verre"]);
 
 /** Effets que l'avocat ne pose JAMAIS : la lumière plein-écran et le nuage de formes (ni table, ni matrice ne les ouvrent). */
 export const EFFETS_JAMAIS_POSES_AVOCAT: readonly string[] = Object.freeze(["noir-blanc-tampon", "nuage-papiers"]);
@@ -179,7 +211,34 @@ export function posesRythmeAvocat(d: DemandePosesAvocat): PoseEffet[] {
   });
 }
 
-/** Ce que la fiche décide quand l'interrupteur est allumé : le niveau, l'intensité qui en découle et les poses. */
+/** Les options de la prise floutée, réduites à un objet lisible : une valeur absurde rend les défauts de la pièce. */
+function optionsFondFlou(options: OptionsFondFlouCarte | undefined): OptionsFondFlouCarte {
+  return options && typeof options === "object" && !Array.isArray(options) ? options : {};
+}
+
+/**
+ * Fenêtres de flou du DÉCOR sous les poses de l'étape numérotée (C11-C2) : une fenêtre par pose de `EFFET_ETAPE_AVOCAT`,
+ * dans l'ordre du temps, calculée par la pièce PURE `fondFlouSousEtape`.
+ *
+ * La durée (2,5 s : entrée 0,3 + tenue 2 + sortie 0,2) et les valeurs viennent de la pièce : la POSE ne dit que
+ * l'INSTANT de départ de l'étape, exactement comme la planche C11-T6b-c. Chaque fenêtre porte `cible: "decor"` : le
+ * flou ne peut atteindre que le décor, jamais la personne. Une pose d'un autre effet ne donne aucune fenêtre.
+ *
+ * `[]` quand aucune pose n'est une étape. PUR et TOTAL : ne lève jamais, une entrée illisible est ignorée.
+ */
+export function fenetresEtapesAvocat(poses: readonly PoseEffet[], options: OptionsFondFlouCarte = {}): FenetreFondFlou[] {
+  const liste: readonly PoseEffet[] = Array.isArray(poses) ? (poses as readonly PoseEffet[]) : [];
+  const debutsMs = liste
+    .filter((p) => !!p && p.effetId === EFFET_ETAPE_AVOCAT && fini(p.debutMs) && p.debutMs >= 0)
+    .map((p) => p.debutMs)
+    .sort((a, b) => a - b);
+  const reglages = optionsFondFlou(options);
+  const fenetres: FenetreFondFlou[] = [];
+  for (const debutMs of debutsMs) fenetres.push(...fondFlouSousEtape(debutMs / 1000, reglages));
+  return fenetres;
+}
+
+/** Ce que la fiche décide quand l'interrupteur est allumé : le niveau, l'intensité qui en découle, les poses et les étapes. */
 export interface ResultatRythmeAvocat {
   /** Niveau borné à sobre|standard. */
   niveau: NiveauRythme;
@@ -187,11 +246,13 @@ export interface ResultatRythmeAvocat {
   niveauIntensite: NiveauIntensite;
   /** Poses du distributeur, bornées par la table des poses de l'avocat. */
   poses: PoseEffet[];
+  /** Prise floutée de chaque pose de l'étape numérotée (C11-C2), dans l'ordre du temps. */
+  fenetresEtapes: FenetreFondFlou[];
 }
 
 /**
  * Rythme de l'avocat : `null` quand l'interrupteur est ÉTEINT (la sortie d'avant la fiche, à l'identique) ; allumé, le
- * niveau borné du dosage, l'intensité qui en découle et les poses. Ne lève jamais.
+ * niveau borné du dosage, l'intensité qui en découle, les poses et la prise floutée de l'étape. Ne lève jamais.
  */
 export function rythmeAvocat(
   c: Pick<CommandeFabrication, "entrees" | "dosageMotion">,
@@ -201,5 +262,6 @@ export function rythmeAvocat(
 ): ResultatRythmeAvocat | null {
   if (!rythmeAvocatAllume(c)) return null;
   const niveau = niveauRythmeAvocat(c?.dosageMotion?.cran);
-  return { niveau, niveauIntensite: versNiveauIntensite(niveau), poses: posesRythmeAvocat({ mots, dureeSec, ratio, niveau }) };
+  const poses = posesRythmeAvocat({ mots, dureeSec, ratio, niveau });
+  return { niveau, niveauIntensite: versNiveauIntensite(niveau), poses, fenetresEtapes: fenetresEtapesAvocat(poses) };
 }
