@@ -5,6 +5,7 @@ import { Pastille } from "@/components/ui/Pastille";
 import { FENETRE_CREATION_MS } from "@/domaine/fenetre-creation-envoi";
 import type { EntreeCalendrier } from "@/domaine/calendrier";
 import type { IdReseau } from "@/domaine/types";
+import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
 import { cn } from "@/lib/cn";
 import { chercherDefinitionAffichage } from "@/reseaux/hors-video";
 import { PictoReseau } from "./PictoReseau";
@@ -210,6 +211,8 @@ export interface ProprietesCarteEntreeCalendrier {
   href?: string | null;
   /** Rendu client : la carte est un bouton. */
   onOuvrir?: (entree: EntreeCarte) => void;
+  /** Pastilles « 1er commentaire » et « mot à commenter » (voir `pastillesCommentaire`) ; absente : aucun changement de rendu. */
+  pastilles?: PastillesCommentaire;
   className?: string;
 }
 
@@ -231,7 +234,7 @@ export function PlusCase({ jour, aujourdhui, reseau, onOuvrir, className }: { jo
  * Carte courte d'une publication, en trois lignes : (1) picto du réseau, heure et compte, (2) type, (3) état.
  * Le liseré de gauche prend la couleur du réseau (`--c`) ; l'état d'idée est en pointillé.
  */
-export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
+export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, pastilles, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
   const type = typeAffiche(entree.reseau, entree.type);
   const heure = heureLisible(entree.heure);
   // Le libellé remplace le contenu pour un lecteur d'écran : le verrou et l'alerte y sont donc redits.
@@ -287,6 +290,18 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
           </span>
         )}
       </span>
+      {pastilles && (
+        <span data-ligne="pastilles" className="mt-1 flex flex-wrap gap-1">
+          <span data-pastille-commentaire={pastilles.commentaire.etat} className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+            {pastilles.commentaire.etiquette}
+          </span>
+          {pastilles.mot && (
+            <span data-pastille-mot className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+              {pastilles.mot.etiquette}
+            </span>
+          )}
+        </span>
+      )}
       {entree.chezDiffuseur ? (
         <span data-chez-diffuseur className="mt-1 flex items-start gap-1.5">
           {entree.vignette && <VignetteDiffuseur src={entree.vignette} alt={`Image du post ${nomReseau(entree.reseau)} ${estBrouillonDiffuseur(entree.etat) ? "brouillon chez le diffuseur" : "programmé chez le diffuseur"}`} taille={40} />}
