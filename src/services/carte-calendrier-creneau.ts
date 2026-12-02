@@ -74,6 +74,18 @@ async function lignesManuelles(d: DepsCarteCreneau, c: CreneauPlan, retireesLe?:
     && estLigneDeProgrammation(p) && p.id.endsWith(`:${c.id}`) && Boolean(heureDu(c, p.reseau)));
 }
 
+/**
+ * Les lignes « manuel » à l'ANCIEN format `pub_envoi:<visuel>:<réseau>:v<n>` (sans l'id du créneau) : elles ne portent aucun suffixe,
+ * `lignesManuelles` ne les voit jamais, donc elles gardaient l'ancienne date après un déplacement du créneau. Rattachées seulement si
+ * ce créneau est le SEUL créneau vivant à porter ce visuel pour ce réseau (rien n'est deviné).
+ */
+async function lignesManuellesAnciennes(d: DepsCarteCreneau, c: CreneauPlan): Promise<Publication[]> {
+  if (!c.visuelId || c.videoId) return [];
+  const autres = await d.creneaux((o) => o.id !== c.id && o.visuelId === c.visuelId && !o.videoId && (o.statut === "programme" || o.statut === "valide") && !o.retireLe);
+  return d.publications.lister((p) => p.visuelId === c.visuelId && !p.retireeLe && estLigneDeProgrammation(p) && Boolean(heureDu(c, p.reseau))
+    && p.id.startsWith(`pub_envoi:${c.visuelId}:${p.reseau}:v`) && !autres.some((o) => Boolean(heureDu(o, p.reseau))));
+}
+
 /** Remise en ordre après coup : une erreur ici ne défait pas ce qui a réussi chez le diffuseur (trace seulement). */
 async function rangerSansEchouer(travail: () => Promise<void>): Promise<string | undefined> {
   try {
@@ -100,7 +112,9 @@ export async function deplacerCarte(
     if (!apres) return;
     const le = d.maintenant();
     const enregistrer: LotEcritures["enregistrer"] = [];
-    for (const p of await lignesManuelles(d, apres)) {
+    const manuelles = new Map<string, Publication>();
+    for (const p of [...(await lignesManuelles(d, apres)), ...(await lignesManuellesAnciennes(d, apres))]) manuelles.set(p.id, p);
+    for (const p of manuelles.values()) {
       const h = heureDu(apres, p.reseau);
       if (h && h !== p.date) { const entite: Publication = { ...p, date: h, modifieLe: le }; enregistrer.push({ collection: "publications", entite }); }
     }
