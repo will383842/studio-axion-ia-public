@@ -380,7 +380,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
     return (
       <>
         {attendue && vide && jour <= limiteAPrevoir && (
-          <span data-manque={`${r.id}|${jour}`} className="flex items-center gap-1 rounded-lg border-2 border-[color:var(--alerte-zernio)] bg-[#fff1e6] px-1.5 py-1 text-xs font-bold text-[#7c2d12]">
+          <span data-manque={`${r.id}|${jour}`} className="flex items-center gap-1 rounded-lg border-2 border-[color:var(--alerte-zernio,#c2410c)] bg-[#fff1e6] px-1.5 py-1 text-xs font-bold text-[#7c2d12]">
             <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M8 2 15 14H1Z" />
               <path d="M8 6.5v3.5M8 12h.01" />
