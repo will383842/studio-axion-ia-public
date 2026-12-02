@@ -8,6 +8,7 @@
 import { raisonsVideoEpingle, type DemandePublication } from "../types";
 import { motsInterditsEnvoiZernio } from "./mots-interdits-envoi";
 import { pageInterdite } from "./zernio-pages-interdites";
+import { lienPageVide, MESSAGE_PAGE_VIDE } from "./liens-du-site";
 import { ErreurZernio } from "./zernio-erreurs";
 import { lienDuSite } from "./liens-du-site";
 import { ALT_MAX_PINTEREST, DESCRIPTION_EPINGLE_MAX, LIEN_EPINGLE_MAX, TITRE_EPINGLE_MAX } from "./epingle-limites";
@@ -29,6 +30,12 @@ export const IMAGES_MAX: Readonly<Record<string, number>> = { instagram: 20, fac
  * page Meta non consultée) donne 3 à 90 s ; le diffuseur (Zernio) ne contrôle pas la durée. Relevé L8-01 du 2026-11-12.
  */
 export const REEL_FACEBOOK_DUREE_SEC = { min: 3, max: 60 } as const;
+/**
+ * Story : `platformSpecificData.contentType = "story"` (docs.zernio.com/platforms/instagram/posts#story et
+ * /platforms/facebook/posts#story, lues le 2026-12-02). Un seul média par story (image JPEG/PNG, ou vidéo MP4/MOV 9:16).
+ * Durées : Instagram 3 à 60 s (…/instagram/media) ; Facebook 1 à 120 s (…/facebook/media). Légende non affichée.
+ */
+export const STORY_DUREE_SEC = { instagram: { min: 3, max: 60 }, facebook: { min: 1, max: 120 } } as const;
 
 const SEGMENT = /^[A-Za-z0-9_-]{1,128}$/;
 const refus = (message: string, champs?: string[]) => new ErreurZernio("refuse", `${message} Rien n'a été envoyé.`, { champs });
@@ -196,6 +203,17 @@ export function mediasDemandes(d: DemandePublication): MediaItemZernio[] {
   return [{ type: "video", url: d.fichierCle }];
 }
 
+/** Refus avant le réseau d'une story mal formée (Instagram et Facebook seulement ; un média ; vidéo verticale et durée connue). */
+function verifierStory(d: DemandeZernio, plateforme: string, demandes: MediaItemZernio[]): void {
+  if (plateforme !== "instagram" && plateforme !== "facebook") throw refus("Une story n'existe que sur Instagram et Facebook.");
+  if (demandes.length !== 1 || (demandes[0].type !== "image" && demandes[0].type !== "video")) throw refus("Une story porte exactement un média (une image ou une vidéo).");
+  if (demandes[0].type === "video") {
+    const { min, max } = STORY_DUREE_SEC[plateforme];
+    if (d.format !== "9:16") throw refus("Une story vidéo doit être verticale (9:16).");
+    if (d.dureeSec === undefined || !Number.isFinite(d.dureeSec) || d.dureeSec < min || d.dureeSec > max) throw refus(`Une story vidéo ${plateforme === "instagram" ? "Instagram" : "Facebook"} dure de ${min} à ${max} secondes.`);
+  }
+}
+
 export function corpsPostZernio(d: DemandeZernio, options: OptionsCorps): CorpsPostZernio {
   const plateforme = plateformeZernio(d.reseau);
   const cible = analyserCible(d.cible ?? d.canalId);
@@ -225,9 +243,17 @@ export function corpsPostZernio(d: DemandeZernio, options: OptionsCorps): CorpsP
   if (!Number.isFinite(echeance) || echeance <= options.maintenant) throw refus("La date de publication n'est pas dans le futur.");
   if (!brouillon && echeance < options.maintenant + PROMOTION_MARGE_MIN_MS) throw refus("La date de publication est à moins de 30 minutes.");
 
+  if (d.story === true) verifierStory(d, plateforme, demandes);
+
   const specifique: Record<string, unknown> = {};
   switch (plateforme) {
     case "instagram":
+      if (d.story === true) {
+        // Story : un envoi à part, sans Reel (shareToFeed), sans premier commentaire (la légende n'est pas affichée).
+        specifique.contentType = "story";
+        if (d.contenuIA) specifique.isAiGenerated = true;
+        break;
+      }
       if (type === "video") specifique.shareToFeed = true; // vidéo seule = Reel
       if (d.contenuIA) specifique.isAiGenerated = true;
       if (commentaire) specifique.firstComment = commentaire;
@@ -236,6 +262,10 @@ export function corpsPostZernio(d: DemandeZernio, options: OptionsCorps): CorpsP
       if (!cible.pageId) throw refus("Facebook : aucune page choisie (la page par défaut n'est jamais utilisée).");
       if (pageInterdite(cible.pageId, undefined)) throw refus("Facebook : cette page ne peut jamais être une destination.");
       specifique.pageId = cible.pageId; // compte (accountId) ET page explicites : jamais la page par défaut d'un autre compte
+      if (d.story === true) {
+        specifique.contentType = "story"; // jamais « reel » en même temps ; pas de premier commentaire sur une story
+        break;
+      }
       if (type === "video" && d.format === "9:16" && d.dureeSec !== undefined && d.dureeSec >= REEL_FACEBOOK_DUREE_SEC.min && d.dureeSec <= REEL_FACEBOOK_DUREE_SEC.max) specifique.contentType = "reel";
       if (commentaire) specifique.firstComment = commentaire;
       break;
@@ -284,6 +314,7 @@ export function corpsPostZernio(d: DemandeZernio, options: OptionsCorps): CorpsP
       if (!lien || lien.length > LIEN_EPINGLE_MAX || !lienDuSite(lien, options.domaineSite)) {
         throw new ErreurZernio("lien-hors-domaine", "Pinterest : le lien doit mener au site (https, sans identifiants, domaine exact). Rien n'a été envoyé.", { champs: ["lien"] });
       }
+      if (lienPageVide(lien)) throw new ErreurZernio("lien-hors-domaine", `Pinterest : ${MESSAGE_PAGE_VIDE} Rien n'a été envoyé.`, { champs: ["lien"] });
       Object.assign(specifique, { boardId: cible.tableauId, title: titre, link: lien, ...(d.contenuIA === true ? { isAiGenerated: true } : {}) });
       break;
     }

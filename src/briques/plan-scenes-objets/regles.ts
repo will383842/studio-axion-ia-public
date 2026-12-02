@@ -23,8 +23,12 @@ export interface PropositionObjet {
   regle: string;
 }
 
-/** Zones en % du cadre (surface ≤ SURFACE_MAX). */
-const BOITE_CARTES = { x: 20, y: 20, largeur: 60, hauteur: 60 };
+/**
+ * Zones en % du cadre (surface ≤ SURFACE_MAX).
+ * CORRECTIONS-PLANCHES-V4 (défaut 2) : les cartes à cocher se posent SOUS le visage, jamais dessus — la boîte
+ * commence sous la bande des sous-titres (70 %) ; la zone du visage va de 14 à 56 % et la bande de 63,2 à 70 %.
+ */
+const BOITE_CARTES = { x: 6, y: 70, largeur: 88, hauteur: 26 };
 const BOITE_COCHE = { x: 35, y: 30, largeur: 30, hauteur: 30 };
 const ETAPES_MAX = 9;
 

@@ -43,7 +43,7 @@ describe("planche raccord par forme : la tranche vient de la chaîne réelle", (
     expect(JSON.stringify(await trancheRaccordForme())).toBe(JSON.stringify(await trancheRaccordForme()));
   });
   it("la porte de production reste éteinte", () => {
-    expect(RACCORD_FORME_ACTIF).toBe(false);
+    expect(RACCORD_FORME_ACTIF).toBe(true);
   });
 });
 

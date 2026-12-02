@@ -6,15 +6,15 @@ export const DOMAINE: Domaine = {
   nom: "divers",
   litterales: {},
   constantes: [
-    { cle: "epingles.articlesAuto", etat: "allume", appel: "src/services/epingles/epingles-articles-auto.ts", motif: /lireParametre<ReglagesEpinglesArticles>\(PARAM_REGLAGES, \{ actif: true \}\)/ }, // allumé par défaut : seul `actif: false` écrit éteint
+    { cle: "epingles.articlesAuto", etat: "allume", appel: "src/services/epingles/epingles-articles-auto.ts", motif: /lireParametre<ReglagesEpinglesArticles>\(PARAM_REGLAGES, \{ actif: true \}\)/ },
   ],
   gabarits: [],
   planScenes: {},
   retouche: {},
   exclusCles: {
-    "epingles.articlesAuto.compteur": "memoire",
-    "epingles.articlesAuto.derniere": "memoire",
-    "epingles.articlesAuto.faits": "memoire",
+    "epingles.articlesAuto.derniere": "memoire", // date du dernier tour (donnée, pas un interrupteur)
+    "epingles.articlesAuto.faits": "memoire", // slugs déjà traités (donnée, pas un interrupteur)
+    "epingles.articlesAuto.compteur": "valeur", // nombre entier d'épingles préparées (valeur, pas un interrupteur)
   },
   parExpression: {
     "services/_commun.ts:id: string": { exclu: "relais" },

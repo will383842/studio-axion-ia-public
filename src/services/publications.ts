@@ -20,6 +20,7 @@ import { nouvelId } from "@/lib/ids";
 import { commandeEnEssai } from "@/moteurs";
 import { estCleDemo } from "@/domaine/miniatures";
 import { cleJour } from "@/lib/dates";
+import { ecarterDoublonsEnvoi, envoiProcheConnu, estLigneDeProgrammation } from "@/domaine/doublon-envoi";
 import { dureeDeLaVideo } from "@/domaine/duree-video";
 import { avertissementReelFacebook } from "@/domaine/reel-facebook";
 import { lienDeVersion, PAGE_SUIVIE_PAR_DEFAUT } from "@/domaine/mesures";
@@ -49,7 +50,7 @@ import { exigerSession } from "./auth";
 import { exigerYoutubeZernioPret } from "./youtube-zernio";
 import { PROFILS_RESEAUX } from "@/briques/visuels/reseaux";
 import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
-import { lienDuSite } from "@/fournisseurs/publication/liens-du-site";
+import { lienDuSite, lienPageVide, MESSAGE_PAGE_VIDE } from "@/fournisseurs/publication/liens-du-site";
 import { construireDemandeVisuel, type FichierVisuel } from "./demande-publication-visuel";
 import { essaiCouvre, porteCalendrierPour } from "./essai-zernio";
 import { reseauxParDefautNeufs } from "@/domaine/reseaux-par-defaut";
@@ -1371,6 +1372,7 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   if (epingle) {
     const domaine = await lireParametre<unknown>("site.domaine", new URL(BASE_PUBLIQUE).host).catch(() => "");
     if (!lienDuSite(epingle.lien, typeof domaine === "string" ? domaine : "")) throw new ErreurStudio("LIEN_HORS_DOMAINE", "Le lien de l'épingle ne mène pas au site (https, domaine exact) : rien n'est parti.");
+    if (lienPageVide(epingle.lien)) throw new ErreurStudio("LIEN_PAGE_VIDE", `${MESSAGE_PAGE_VIDE} Rien n'est parti.`);
   }
   const rendu = v.rendu;
   if (!epingle && !rendu) throw new ErreurStudio("VISUEL_SANS_RENDU", "Ce visuel n'a pas de rendu prêt : il ne part pas.");
@@ -1500,7 +1502,7 @@ export async function noterPublicationManuelle(videoId: string, reseau: IdReseau
 
 export interface JourCalendrier {
   jour: string; // AAAA-MM-JJ
-  publications: (Publication & { video: VueVideoCarte | null; reseauNom: string })[];
+  publications: (Publication & { video: VueVideoCarte | null; reseauNom: string; story: boolean; envoiConnu?: boolean })[];
 }
 
 /** Calendrier (AV2.4-2) : publications par jour entre deux dates. */
@@ -1510,7 +1512,12 @@ export async function listerCalendrier(debutIso: string, finIso: string): Promis
   // Une publication (même un essai) d'une vidéo d'exemple suit l'interrupteur « Afficher les exemples ».
   // Une vidéo archivée sort du calendrier ; ses publications reviennent si elle est restaurée.
   const videosMasquees = new Set((await depots().videos.lister((v) => !exemplesVideo(v) || v.statut === "archivee")).map((v) => v.id));
-  const pubs = await depots().publications.lister((p) => exemples(p) && (!!sourceSure(p) || (estRapatriee(p) && !p.retireeLe)) && !videosMasquees.has(videoIdSure(p) ?? "") && p.date >= debutIso && p.date <= finIso);
+  const dansLaPlage = await depots().publications.lister((p) => exemples(p) && (!!sourceSure(p) || estRapatriee(p)) && !p.retireeLe && !videosMasquees.has(videoIdSure(p) ?? "") && p.date >= debutIso && p.date <= finIso);
+  // Une épingle = une carte : la ligne de programmation s'efface devant l'envoi (Publication zernio) du même visuel et réseau. Affichage seulement.
+  const visuelsDesLignes = new Set(dansLaPlage.filter(estLigneDeProgrammation).map((p) => p.visuelId));
+  const envois = visuelsDesLignes.size ? await depots().publications.lister((p) => p.via === "zernio" && !!p.visuelId && visuelsDesLignes.has(p.visuelId)) : [];
+  const pubs = ecarterDoublonsEnvoi(dansLaPlage, envois);
+  // Un envoi Zernio non retiré, ni refusé, à 7 jours au plus de la ligne, même hors de la plage : la ligne locale est partie, elle ne sera jamais « Manquée ». Affichage seulement.
   pubs.sort((a, b) => a.date.localeCompare(b.date));
   const parJour = new Map<string, JourCalendrier["publications"]>();
   const cartes = new Map<string, VueVideoCarte | null>();
@@ -1521,7 +1528,7 @@ export async function listerCalendrier(debutIso: string, finIso: string): Promis
       cartes.set(videoId, v ? await versCarte(v) : null);
     }
     const jour = cleJour(p.date);
-    parJour.set(jour, [...(parJour.get(jour) ?? []), { ...p, video: (videoId ? cartes.get(videoId) : null) ?? null, reseauNom: nomDuReseau(p.reseau) }]);
+    parJour.set(jour, [...(parJour.get(jour) ?? []), { ...p, video: (videoId ? cartes.get(videoId) : null) ?? null, reseauNom: nomDuReseau(p.reseau), story: p.story === true, ...(estLigneDeProgrammation(p) && envoiProcheConnu(p, envois) ? { envoiConnu: true } : {}) }]);
   }
   return Array.from(parJour, ([jour, publications]) => ({ jour, publications }));
 }

@@ -6,7 +6,7 @@ import { regrouper, replier, type RegroupementPar } from "@/domaine/calendrier/r
 import type { IdReseau } from "@/domaine/types";
 import { cn } from "@/lib/cn";
 import { libelleJour } from "./BarreVue";
-import { CarteEntreeCalendrier, MonogrammeReseau, TYPES_CONTENU, estVerrouillee, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { CarteEntreeCalendrier, MonogrammeReseau, TYPES_CONTENU, estVerrouillee, raisonPasChezZernio, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { DENSITES_SEMAINE, type DensiteSemaine } from "./GrilleSemaine";
 
@@ -48,7 +48,7 @@ export function VueListe({ entrees, aujourdhui, par, maxParGroupe, filtresActifs
     return <div className={cn("mt-2 rounded-xl border border-dashed border-trait-fort bg-surface-1 p-5 text-center text-sm text-texte-doux", className)}>{filtresActifs ? "Aucune publication avec ces filtres." : "Rien de prévu sur cette période."}</div>;
   }
   const carte = (e: EntreeCarte) => (
-    <CarteEntreeCalendrier key={e.cle} entree={e} avecTitre libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
+    <CarteEntreeCalendrier key={e.cle} entree={e} avecTitre libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} pasChezZernio={raisonPasChezZernio(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
   );
   return (
     <div className={cn("grid gap-4", className)}>

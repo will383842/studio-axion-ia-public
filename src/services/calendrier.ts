@@ -8,6 +8,7 @@ import type { CreneauEditorial } from "@/domaine/plan-editorial/types";
 import { estRapatriee, sourceSure, type Publication, type Video } from "@/domaine/types";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import { cleJour } from "@/lib/dates";
+import { ecarterDoublonsEnvoi, estLigneDeProgrammation } from "@/domaine/doublon-envoi";
 
 export interface DepotsCalendrier {
   creneaux: Depot<CreneauEditorial>;
@@ -44,11 +45,16 @@ async function chercherMedia(d: DepotsCalendrier, source: { videoId?: string; vi
 
 /** Entrées du calendrier entre deux jours de Paris (AAAA-MM-JJ, bornes incluses). */
 export async function listerEntrees(d: DepotsCalendrier, du: string, au: string): Promise<EntreeCalendrier[]> {
-  const pubs = await d.publications.lister((p) => {
-    if (!sourceSure(p) && !(estRapatriee(p) && !p.retireeLe)) return false;
+  const dansLaPlage = await d.publications.lister((p) => {
+    // Une publication retirée du calendrier (`retireeLe` : reprise du diffuseur, ou envoi retiré chez Zernio par un déplacement) n'y paraît plus.
+    if (p.retireeLe || (!sourceSure(p) && !estRapatriee(p))) return false;
     const j = cleJour(p.date);
     return j >= du && j <= au;
   });
+  // Une épingle = une carte : la ligne de programmation s'efface devant l'envoi (Publication zernio) du même visuel et réseau.
+  const visuelsDesLignes = new Set(dansLaPlage.filter(estLigneDeProgrammation).map((p) => p.visuelId));
+  const envois = visuelsDesLignes.size ? await d.publications.lister((p) => p.via === "zernio" && !!p.visuelId && visuelsDesLignes.has(p.visuelId)) : [];
+  const pubs = ecarterDoublonsEnvoi(dansLaPlage, envois);
   const creneaux = await d.creneaux.lister((c) => c.jourVise >= du && c.jourVise <= au && c.statut !== "archive");
   const dePublication = await Promise.all(pubs.map(async (p): Promise<EntreeCalendrier> => {
     const m = estRapatriee(p) ? (p.reseau === "pinterest" ? MEDIA_DIFFUSEUR_EPINGLE : MEDIA_DIFFUSEUR) : await chercherMedia(d, p);

@@ -23,7 +23,7 @@ vi.mock("next/navigation", () => mockNavigation);
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
 
 // Espions (le vrai code est appelé) : prouvent les appels sans option de production pour les remplacer.
-const espion = vi.hoisted(() => ({ visuel: vi.fn(), reel: vi.fn(), tour: vi.fn() }));
+const espion = vi.hoisted(() => ({ visuel: vi.fn(), reel: vi.fn(), tour: vi.fn(), validation: vi.fn() }));
 vi.mock("@/services/envoi-visuel-creneau", async (orig) => {
   const m = await orig<typeof import("@/services/envoi-visuel-creneau")>();
   return { ...m, envoyerVisuelDuCreneau: (...a: Parameters<typeof m.envoyerVisuelDuCreneau>) => espion.visuel(...a) };
@@ -31,6 +31,10 @@ vi.mock("@/services/envoi-visuel-creneau", async (orig) => {
 vi.mock("@/services/publications", async (orig) => {
   const m = await orig<typeof import("@/services/publications")>();
   return { ...m, envoyerReel: (...a: unknown[]) => espion.reel(...a) };
+});
+vi.mock("@/services/validation-auto-calendrier", async (orig) => {
+  const m = await orig<typeof import("@/services/validation-auto-calendrier")>();
+  return { ...m, validerAutomatiquementCreneaux: (...a: Parameters<typeof m.validerAutomatiquementCreneaux>) => espion.validation(...a) };
 });
 vi.mock("@/services/branchement-envoi-calendrier", async (orig) => {
   const m = await orig<typeof import("@/services/branchement-envoi-calendrier")>();
@@ -155,6 +159,7 @@ beforeEach(async () => {
   espion.visuel.mockReset().mockImplementation(async (...a: unknown[]) => (await vi.importActual<typeof import("@/services/envoi-visuel-creneau")>("@/services/envoi-visuel-creneau")).envoyerVisuelDuCreneau(...(a as Parameters<typeof import("@/services/envoi-visuel-creneau").envoyerVisuelDuCreneau>)));
   espion.reel.mockReset().mockImplementation(() => { throw new Error("envoyerReel ne doit pas être appelé en V1"); });
   espion.tour.mockReset().mockImplementation(async (...a: unknown[]) => (await vi.importActual<typeof import("@/services/branchement-envoi-calendrier")>("@/services/branchement-envoi-calendrier")).tourEnvoisCalendrierServeur(...(a as never[])));
+  espion.validation.mockReset().mockImplementation(async (...a: unknown[]) => (await vi.importActual<typeof import("@/services/validation-auto-calendrier")>("@/services/validation-auto-calendrier")).validerAutomatiquementCreneaux(...(a as never[])));
   appelsFournisseur = [];
   notifications = [];
   echec = null;
@@ -785,5 +790,35 @@ describe("Créneau programmé en un clic (statut « programme ») : le chemin r�
     expect(appelsFournisseur).toHaveLength(0);
     expect(await depots().envoisPlanifies.compter()).toBe(0);
     expect(notifications).toHaveLength(0);
+  });
+});
+
+describe("Validation automatique dans le tour d'envoi", () => {
+  it("porte fermée : la validation automatique n'est jamais appelée", async () => {
+    await creerVisuel();
+    await creerCreneau("c1", "linkedin");
+    expect(await tour()).toEqual({ saute: "porte-fermee" });
+    expect(espion.validation).not.toHaveBeenCalled();
+  });
+
+  it("porte ouverte : la validation automatique est appelée une fois, avant l'envoi", async () => {
+    await creerVisuel();
+    await creerCreneau("c1", "linkedin");
+    await ouvrirTout();
+    const r = await tour();
+    expect(r).not.toHaveProperty("saute");
+    expect(espion.validation).toHaveBeenCalledTimes(1);
+  });
+
+  it("la validation automatique qui lève ne bloque pas le tour d'envoi", async () => {
+    await creerVisuel();
+    await creerCreneau("c1", "linkedin");
+    await ouvrirTout();
+    espion.validation.mockReset().mockRejectedValue(new Error("panne de validation"));
+    const r = await tour();
+    expect(espion.validation).toHaveBeenCalledTimes(1);
+    expect(r).not.toHaveProperty("saute");
+    expect(r).toHaveProperty("resultat");
+    expect(await duVisuel()).not.toHaveLength(0);
   });
 });

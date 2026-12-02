@@ -72,11 +72,13 @@ describe("FIX-X1-16-b-v21p (a) deux rectangles, le rail en premier", () => {
     expect(rendre()).not.toContain("<div style=\"position:absolute");
     expect(rects(rendre({ zone: { haut: 0, droite: 60, bas: 0, gauche: 60 } }))).toHaveLength(0);
   });
-  it("(c) le rail est écrit AVANT la barre dans le fichier (derrière) et le fichier reste éteint : aucun importeur", () => {
+  it("(c) le rail est écrit AVANT la barre dans le fichier (derrière) et le fichier reste éteint en production : un seul importeur, la planche", () => {
     const src = readFileSync("studio-rendu/compositions/petits-objets/BarreTemps.tsx", "utf8");
     expect(src.indexOf("b.rail.boite.x")).toBeGreaterThan(-1);
     expect(src.indexOf("b.rail.boite.x")).toBeLessThan(src.indexOf("b.boite.x"));
     const importeurs = execSync("git grep -l \"petits-objets/BarreTemps\" -- src studio-rendu || true", { encoding: "utf8" }).trim();
-    expect(importeurs).toBe("");
+    // BR-RACINE-V4-V1 : la planche 9:16 / 16:9 de la barre de temps lit le composant. Rien d'autre : aucun générateur,
+    // aucun service, aucun réglage — la barre reste ÉTEINTE en production.
+    expect(importeurs).toBe("studio-rendu/compositions/commune/effets-v4/Compositions.tsx");
   });
 });

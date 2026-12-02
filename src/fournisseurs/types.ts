@@ -543,6 +543,8 @@ export interface DemandePublication {
   epingle?: { titre: string; lien: string };
   /** Pinterest : mesures de la vidéo d'une épingle vidéo (V1c). Absentes = la vidéo est refusée. */
   videoEpingle?: VideoEpingle;
+  /** Instagram et Facebook : envoi d'une STORY (contentType « story » chez Zernio). Un envoi à part, jamais mêlé au post du même média. */
+  story?: boolean;
 }
 
 /** Mesures d'une vidéo d'épingle Pinterest (format validé le 29/11 : MP4, 9:16, 4 s à 5 min, 1 Go au plus, 1 080 px de large au moins). */

@@ -147,6 +147,22 @@ describe("proximité et quota : avertir, puis confirmer d'un clic, jamais bloque
   });
 });
 
+describe("cadence par COMPTE : les règles viennent du compte cible, plus du réseau seul", () => {
+  const creneau = (id: string, compte: string, heureUtc: string) => ({
+    id, jourVise: "2026-12-03", heuresParReseau: { linkedin: `2026-12-03T${heureUtc}:00.000Z` }, compteCible: compte, videoId: "v0", statut: "valide" as const, decalages: 0,
+  });
+  it("l'écart minimal du compte vient du registre : 3 h ne suffisent plus pour un profil LinkedIn (4 h)", async () => {
+    await d.creneauxEditoriaux.enregistrer(creneau("existant", "linkedin:profil", "09:00"));
+    // 3 h d'écart : le réseau LinkedIn conseille 3 h, l'objectif du compte en demande 4.
+    expect(await ajouterEntree({ ...base, compteCible: "linkedin:profil", heure: "12:00", cle: "pc1" })).toMatchObject({ ok: false, aConfirmer: "proximite" });
+  });
+  it("deux comptes du même réseau ne se gênent plus : le créneau d'un autre compte ne compte pas", async () => {
+    await d.creneauxEditoriaux.enregistrer(creneau("autre-compte", "compte-fictif-2", "09:00"));
+    // Même réseau, 2 h d'écart, mais un autre compte : aucun avertissement.
+    expect((await ajouterEntree({ ...base, compteCible: "compte-fictif-1", heure: "09:00", cle: "pc2" })).ok).toBe(true);
+  });
+});
+
 describe("bouton AjouterEntree", () => {
   it("affiche le jour, propose « Ajouter » et ne parle jamais de publier directement", () => {
     const html = renderToStaticMarkup(createElement(AjouterEntree, { jour: "2026-12-03", compteCible: "compte-fictif-1" }));

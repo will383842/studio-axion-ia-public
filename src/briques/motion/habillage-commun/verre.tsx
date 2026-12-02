@@ -22,9 +22,14 @@ export interface DescriptionVerre {
   attendMesure: true;
 }
 
+/**
+ * CORRECTIONS-PLANCHES-V4 (défaut 7) : voile plus opaque (0,92 au lieu de 0,82) — sur ivoire, la carte se lit
+ * franchement sur son fond au lieu de se confondre avec lui. Le contraste texte/voile ne fait que monter (le
+ * pire cas mesuré reste le voile sur le fond opposé, testé) et le flou ne bouge pas.
+ */
 export const DESCRIPTION_VERRE: Record<FondAxion, DescriptionVerre> = {
-  ivoire: { flouPx: 6, voileHex: CHARTE_AXION.ivoire, opacite: 0.82, attendMesure: true },
-  noir: { flouPx: 6, voileHex: CHARTE_AXION.noir, opacite: 0.82, attendMesure: true },
+  ivoire: { flouPx: 6, voileHex: CHARTE_AXION.ivoire, opacite: 0.92, attendMesure: true },
+  noir: { flouPx: 6, voileHex: CHARTE_AXION.noir, opacite: 0.92, attendMesure: true },
 };
 
 /** Mesuré (CHIFFRAGE-VERRE-MESURE-2) : seul ce cadre passe sous 15 % ; au-delà, seuil non démontré. */
