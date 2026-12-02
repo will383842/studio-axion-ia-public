@@ -5,8 +5,8 @@
  * Les transitions (visuel et créneau) sont portées par L1-04 et L1-08 ; ce module ne fait que les appeler.
  */
 import { nomDuReseau } from "@/reseaux/hors-video";
-import { reseauAutoriseAuContenu } from "@/domaine/garde-articles-reseaux";
 import "server-only";
+import { reseauAutoriseAuContenu } from "@/domaine/garde-articles-reseaux";
 import type { Depot, LotEcritures } from "@/domaine/depots";
 import { heureAffichageParis, transitionner } from "@/domaine/plan-editorial/statuts";
 import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
@@ -58,6 +58,10 @@ export async function programmerVisuel(d: DepotsPasserelle, creneauId: string, m
   // au lieu de passer « programme » avec 0 Publication.
   if (lignes.length === 0 && Boolean((c.heuresParReseau as Record<string, string | undefined>).pinterest)) {
     throw new Error("Pinterest ne peut pas encore être programmé depuis ce chemin : refus, rien d'écrit.");
+  }
+  // La garde « pas d'article du générateur sur Instagram ni LinkedIn » a vidé la liste : refus explicite plutôt qu'un créneau « programme » sans Publication.
+  if (lignes.length === 0) {
+    throw new Error("Ce contenu vient du générateur d'articles : il ne peut pas être programmé sur Instagram ni LinkedIn. Aucun autre réseau n'est visé par ce créneau : refus, rien d'écrit.");
   }
   // Une Publication existe déjà pour ce visuel et ce réseau si elle porte l'id courant ou celui d'une version
   // antérieure (le créneau a été décalé depuis) : on la réutilise, on ne recrée jamais.
