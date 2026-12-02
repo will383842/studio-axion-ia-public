@@ -17,6 +17,7 @@
  * de la journée, y compris celles validées par un tour précédent.
  */
 import type { Depot } from "@/domaine/depots";
+import { MOTIF_FORMATION_IA, MOTIF_PHOTO_FONDATEUR } from "@/domaine/epingles/genre-epingle";
 import type { Publication } from "@/domaine/types";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import { cleJour } from "@/lib/dates";
@@ -50,10 +51,6 @@ export interface ResultatValidationBrouillon {
 /** Les deux familles limitées à une épingle par jour. */
 type FamilleLimitee = "formation-ia-ville" | "photo-fondateur";
 
-/** « Formation IA », dont la série « Formation IA à <ville> » : une seule par jour, quelle que soit la ville. */
-const MOTIF_FORMATION = /\bformation\s+ia\b/;
-/** Photo du fondateur (ou portrait, ou photo de Will) : la série à ne pas répéter dans la journée. */
-const MOTIF_PHOTO_FONDATEUR = /\b(?:photo|portrait)\s+(?:du\s+fondateur|de\s+la\s+fondatrice|de\s+will)\b/;
 
 /** Minuscules, sans accents : « Formation IA à Lyon » et « formation ia a lyon » se comparent pareil. */
 function sansAccents(texte: string): string {
@@ -70,7 +67,7 @@ function texteDeContenu(p: Publication, v: Visuel | null): string {
 /** Famille limitée de la publication, ou null : les autres épingles ne sont pas plafonnées. */
 function familleLimitee(p: Publication, v: Visuel | null): FamilleLimitee | null {
   const texte = sansAccents(texteDeContenu(p, v));
-  if (MOTIF_FORMATION.test(texte)) return "formation-ia-ville";
+  if (MOTIF_FORMATION_IA.test(texte)) return "formation-ia-ville";
   if (MOTIF_PHOTO_FONDATEUR.test(texte)) return "photo-fondateur";
   return null;
 }
