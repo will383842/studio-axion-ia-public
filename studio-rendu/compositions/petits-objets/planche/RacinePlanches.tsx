@@ -7,7 +7,7 @@ import { PlancheEtiquettes } from "./PlancheEtiquettes";
 import { PlancheEcrans } from "./PlancheEcrans";
 import { PlancheManuscrit } from "./PlancheManuscrit";
 
-const FORMATS: FormatPlanche[] = ["9x16", "4x5"];
+const FORMATS: FormatPlanche[] = ["9x16", "4x5", "16x9"];
 const FONDS: FondAxion[] = ["ivoire", "noir"];
 
 export const IDS_PLANCHES_TRAITS = FORMATS.flatMap((f) => FONDS.map((fond) => ({ id: `planche-traits-${f}${fond === "noir" ? "-noir" : "-ivoire"}`, format: f, fond })));

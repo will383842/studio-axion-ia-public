@@ -10,6 +10,7 @@ import { CHARTE_AXION, FAMILLE_CSS_AXION, type FondAxion } from "../../src/briqu
 import { GRAISSE_MAX, GRAISSE_MIN, graisseAuTemps } from "../../src/briques/sous-titres/poids-variable";
 import { couleursMinimalDynamique, decouperMinimalDynamique, tailleTexteMinimale } from "../../src/briques/sous-titres/minimal-dynamique";
 import { cheminBoiteArrondie, type LigneBoite } from "../../src/briques/sous-titres/boite-arrondie";
+import { largeurMot } from "../../src/briques/sous-titres/mesure";
 import type { SegmentRendu } from "../../src/briques/sous-titres/types-rendu";
 import { DELAI_INCLINAISON, FenetreInclineeVue } from "../../src/briques/motion/petits-objets/fenetre-inclinee";
 import { CarteVerre } from "../../src/briques/motion/habillage-commun/verre";
@@ -113,8 +114,41 @@ export function geometrieMotX105(format: FormatPlanche = "9x16"): { largeurMot: 
 /** X1-02 : taille du mot de démonstration et marge intérieure de la boîte, en unités de la vue SVG. */
 export const TAILLE_MOT_X102 = 64;
 export const MARGE_BOITE_X102 = 16;
-/** Largeur estimée d'un mot (0,62 em par lettre en Manrope gras), comme `geometrieMotX105`. */
-export const largeurMotX102 = (mot: string): number => Math.ceil(mot.length * TAILLE_MOT_X102 * 0.62);
+/**
+ * CORRECTIONS-PLANCHES-V4-V2 (défaut 5) : largeur RÉELLE d'un mot en Manrope gras (métriques de la police), et non
+ * une estimation de 0,62 em par lettre. L'estimation donnait des lignes plus larges que leur texte : les trois lignes
+ * de la boîte arrondie n'avaient donc pas la largeur de leur texte, et la boîte ne les épousait pas.
+ */
+export const largeurMotX102 = (mot: string): number => Math.ceil(largeurMot(mot, "Manrope Bold", TAILLE_MOT_X102));
+
+/* ------------------------------------------------------------------ */
+/* X1-16 : les graduations chiffrées de la barre de temps              */
+/* ------------------------------------------------------------------ */
+
+/** Taille des libellés de graduation, en px de la planche (plancher de lisibilité de la fiche : 16 px). */
+export const TAILLE_GRADUATION_X116 = 16;
+/** Écart minimal entre deux libellés voisins et entre un libellé et son trait, en px. */
+const ECART_GRADUATION_X116 = 4;
+const HAUTEUR_LIGNE_GRADUATION = 1.2;
+
+/** Largeur estimée d'un libellé de graduation (« 75 % »), en px (0,62 em par caractère en Manrope gras). */
+export const largeurGraduationX116 = (part: number, taillePx: number): number => `${part} %`.length * taillePx * 0.62;
+
+/**
+ * CORRECTIONS-PLANCHES-V4-V2 (défaut 4) : bord GAUCHE de chaque libellé de graduation, en % de la largeur de la case.
+ * On part du centrage sur le repère, on pousse vers la droite tout libellé qui empiète sur le précédent, puis on
+ * ramène l'ensemble dans la case. Dans la case étroite du 16:9 (283 px), « 75 % » et « 100 % » centrés se
+ * recouvraient : ici l'écart minimal de 4 px est garanti par construction. Fonction PURE.
+ */
+export function positionsGraduationsX116(parts: readonly number[], positions: readonly number[], largeurCasePx: number, taillePx: number): number[] {
+  const largeurs = parts.map((p) => largeurGraduationX116(p, taillePx));
+  const gauches = positions.map((x, i) => (x / 100) * largeurCasePx - largeurs[i]! / 2);
+  for (let i = 1; i < gauches.length; i++) gauches[i] = Math.max(gauches[i]!, gauches[i - 1]! + largeurs[i - 1]! + ECART_GRADUATION_X116);
+  const dernier = gauches.length - 1;
+  const trop = dernier < 0 ? 0 : gauches[dernier]! + largeurs[dernier]! - largeurCasePx;
+  const recul = trop > 0 ? trop : 0;
+  return gauches.map((g) => Math.max(0, ((g - recul) / largeurCasePx) * 100));
+}
 
 /** Hauteur de la bande du titre, en px, en haut de chaque case (voir `PlancheTendances2027`). */
 export const HAUTEUR_TITRE_CASE = 28;
@@ -339,7 +373,7 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
       const b = barreTemps({ image: 60, dureeImages: 100, zone: { haut: 8, droite: 10, bas: 15, gauche: 5 }, fond: "ivoire" });
       const contenu = contenuCase(c, format);
       return (
-        // Défaut 9 : des repères fixes (0, 25, 50, 75, 100 %) sont posés sur le rail, avec trois graduations
+        // Défaut 9 : des repères fixes (0, 25, 50, 75, 100 %) sont posés sur le rail, avec cinq graduations
         // chiffrées lisibles — l'avancement ne se lit plus seulement par le pourcentage écrit en petit.
         // Défaut 2 : les graduations sont posées en px du contenu, au-dessus des traits et séparées les unes des
         // autres : « 75 % » et « 100 % » ne se chevauchent plus dans la case étroite du 16:9, et « 0 % » ne touche
@@ -371,7 +405,10 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
       const m = motCleDeRecherche(MOTS_DEMO, "relancer un devis");
       return <Lignes lignes={["Entrée : « Voici comment relancer devis », sujet « relancer un devis ».", m.type === "mot" ? `Décision : mot-clé « ${m.texte} » à ${m.debutMs} ms` : "Décision : aucun mot-clé"]} />;
     }
-    case "x1-08":
+    case "x1-08": {
+      // Défaut 3 : la flèche et la ligne RELIENT le rectangle et l'ellipse — leurs extrémités sont posées sur les
+      // bords des deux formes. Les quatre formes de base restent montrées (deux formes + les deux traits qui les
+      // relient), et le tracé garde son tremblement de graine.
       return (
         <div style={{ position: "absolute", inset: 0 }}>
           <svg viewBox={`0 0 ${TOILE_CROQUIS} ${TOILE_CROQUIS}`} style={{ position: "absolute", inset: 0, width: "100%", height: "90%" }}>
@@ -389,6 +426,7 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
           <div style={{ position: "absolute", left: 8, bottom: 4, ...texte(14) }}>tracé à la main au rendu</div>
         </div>
       );
+    }
     case "x1-09-entourage":
     case "x1-09-soulignement": {
       const genre: GenreTraitFeutre = c.id.endsWith("entourage") ? "entourage" : "soulignement";
