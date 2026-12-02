@@ -1,4 +1,4 @@
-import { CarteEntreeCalendrier, estVerrouillee, heureLisible, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { CarteEntreeCalendrier, estVerrouillee, raisonPasChezZernio, heureLisible, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { RESEAUX_CALENDRIER } from "./BarreFiltres";
 import { LIBELLES_ENVOI } from "./apercu-reseau";
 import type { IdReseau } from "@/domaine/types";
@@ -56,7 +56,7 @@ export function VueJour({ jour, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIE
   const sansHeure = duJour.filter((e) => heureLisible(e.heure) === null);
   const carte = (e: EntreeCarte) => (
     <li key={e.cle}>
-      <CarteEntreeCalendrier entree={e} libellesEtat={LIBELLES_ENVOI} avecTitre verrouillee={estVerrouillee(e, aujourdhui)} href={lienEntree?.(e)} onOuvrir={e.chezDiffuseur ? onOuvrirRapatriee : undefined} />
+      <CarteEntreeCalendrier entree={e} libellesEtat={LIBELLES_ENVOI} avecTitre verrouillee={estVerrouillee(e, aujourdhui)} pasChezZernio={raisonPasChezZernio(e, aujourdhui)} href={lienEntree?.(e)} onOuvrir={e.chezDiffuseur ? onOuvrirRapatriee : undefined} />
     </li>
   );
   const vide = duJour.length === 0;

@@ -12,7 +12,8 @@ import { revalidatePath } from "next/cache";
 import { lireCleFiche, type EntreeFiche } from "@/components/calendrier/FicheEntree";
 import { PHRASES_DUPLICATION, cleAAdapter, cleLienCopie, idCopie } from "@/domaine/calendrier/lien-reseau";
 import type { IdReseau } from "@/domaine/types";
-import { reglesDuReseau, verifierEspacement, type PostPlanifie } from "@/domaine/cadence/verifier";
+import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "@/domaine/cadence/verifier";
+import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
 import { RESEAUX } from "@/reseaux";
 import { ajouterJoursParis, resoudreHeureParis } from "@/lib/horloge-paris";
 import { exigerSession } from "@/services/auth";
@@ -75,17 +76,19 @@ function accepteLesVisuels(reseau: IdReseau): boolean {
   return !d || d.emplacements.some((e) => e.id !== "video");
 }
 
-/** Écart et quota de la copie (veille, jour et lendemain, sur son réseau), comme l'ajout manuel. Ne bloque jamais : se confirme d'un clic. */
-async function verifierVoisinage(reseau: IdReseau, jour: string, instant: string): Promise<{ type: "proximite" | "quota"; message: string } | null> {
+/** Écart et quota de la copie (veille, jour et lendemain, sur son compte), comme l'ajout manuel. Ne bloque jamais : se confirme d'un clic. */
+async function verifierVoisinage(reseau: IdReseau, compte: string, jour: string, instant: string): Promise<{ type: "proximite" | "quota"; message: string } | null> {
   const fenetre = new Set([ajouterJoursParis(jour, -1), jour, ajouterJoursParis(jour, 1)]);
-  const posts: PostPlanifie[] = [{ id: "nouveau", reseau, ...enParis(instant), pilier: "nouveau", cible: "nouveau" }];
+  // La cible porte le COMPTE de la copie : les règles d'écart et de quota sont celles du compte, pas celles du réseau.
+  const posts: PostPlanifie[] = [{ id: "nouveau", reseau, ...enParis(instant), pilier: "nouveau", cible: compte }];
   for (const c of await depotsPlan().creneaux.lister()) {
     const inst = c.heuresParReseau[reseau];
     if (!inst || c.statut === "archive" || c.statut === "echec") continue;
     const p = enParis(inst);
-    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau, ...p, pilier: c.id, cible: c.id });
+    // Pilier distinct du nouveau : seules l'écart et le quota nous intéressent ici (pas la répétition pilier+cible).
+    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau, ...p, pilier: c.id, cible: c.compteCible });
   }
-  const constats = verifierEspacement(posts, reglesDuReseau(reseau)).filter((x) => x.posts.includes("nouveau"));
+  const constats = verifierEspacementParCompte(posts, REGLAGES_CADENCE_DEFAUT, reglesDuReseau(reseau)).filter((x) => x.posts.includes("nouveau"));
   const ecart = constats.find((x) => x.code === "ecart");
   if (ecart) return { type: "proximite", message: `${ecart.message} Confirmez pour créer la copie quand même.` };
   const quota = constats.find((x) => x.code === "quota");
@@ -164,8 +167,10 @@ export async function dupliquerEntree(saisie: SaisieDuplication): Promise<Result
         return { ok: false as const, message: "Date dans le passé : à confirmer.", aConfirmer: "passe" as const, avertissement: PHRASES_DUPLICATION.passe };
       }
       if (visuelId && !videoId && !accepteLesVisuels(saisie.reseau)) return refus(PHRASES_DUPLICATION.visuelVideoSeule);
+      // Compte de la copie : il porte les règles de cadence, donc il est connu avant de vérifier le voisinage.
+      const compte = await compteDeLaCopie(saisie.reseau, original, fiche.entree.reseau);
       if (!saisie.confirmerProximite) {
-        const v = await verifierVoisinage(saisie.reseau, saisie.jour, instant);
+        const v = await verifierVoisinage(saisie.reseau, compte, saisie.jour, instant);
         if (v) return { ok: false as const, message: "Proximité ou quota : à confirmer.", aConfirmer: v.type, avertissement: v.message };
       }
       const textes = texteOriginal(fiche.entree, original, fiche.entree.reseau);
@@ -180,7 +185,7 @@ export async function dupliquerEntree(saisie: SaisieDuplication): Promise<Result
           id,
           jourVise: saisie.jour,
           heuresParReseau: { [saisie.reseau]: instant },
-          compteCible: await compteDeLaCopie(saisie.reseau, original, fiche.entree.reseau),
+          compteCible: compte,
           ...(videoId ? { videoId } : {}),
           ...(visuelId && !videoId ? { visuelId } : {}),
           origine: "vous" as const,

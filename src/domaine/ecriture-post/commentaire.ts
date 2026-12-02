@@ -3,7 +3,7 @@
  *
  * Deux questions : COMMENT il part (selon le réseau) et QUEL texte. Règles :
  * - LinkedIn, Facebook : transmis, « à confirmer » jusqu'à la preuve RC-08, avec le repli Copier.
- * - Instagram : à la main (bouton Copier, aucun firstComment) ; automatique seulement après la preuve RC-08.
+ * - Instagram : automatique (firstComment transmis), prouvé par l'essai réel du 20/11/2026 (docs/reseaux/ESSAIS-COMMENTAIRES.md), avec le repli Copier.
  * - TikTok (et YouTube) : à la main, toujours.
  * Le texte ne répète pas le post, n'appelle pas à « commenter » et n'est jamais le même sur deux réseaux.
  */
@@ -24,9 +24,10 @@ export interface FacePremierCommentaire {
   copier: boolean;
 }
 
-export function modePremierCommentaire(reseau: IdReseau | string, options: { preuveRC08?: boolean } = {}): FacePremierCommentaire {
+/** `options.preuveRC08` est conservé pour les appelants existants : la preuve est acquise (essai du 20/11/2026), il n'a plus d'effet. */
+export function modePremierCommentaire(reseau: IdReseau | string, _options: { preuveRC08?: boolean } = {}): FacePremierCommentaire {
   if (reseau === "linkedin" || reseau === "facebook") return { mode: "a-confirmer", transmettre: true, copier: true };
-  if (reseau === "instagram" && options.preuveRC08 === true) return { mode: "auto", transmettre: true, copier: true };
+  if (reseau === "instagram") return { mode: "auto", transmettre: true, copier: true };
   return { mode: "a-la-main", transmettre: false, copier: true };
 }
 

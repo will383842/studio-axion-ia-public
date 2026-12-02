@@ -5,9 +5,11 @@
  */
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { etatDepuisStatut } from "./PastilleStatutPlan";
+import { LIBELLES_ETAT as TOUS_LES_LIBELLES_ETAT } from "@/domaine/plan-editorial/statuts";
 import { TYPES_CONTENU, typeAffiche, heureLisible, jourLisible, nomReseau, reseauConnu, trierEntrees, type TypeContenu } from "./CarteEntreeCalendrier";
 import { PHRASES_VERROU, lireCleFiche, phraseEtat, sansPremierCommentaire, verrouFiche, type EntreeFiche, type RaisonVerrou } from "./FicheEntree";
 import { cleJour, heure as heureDeParis } from "@/lib/dates";
+import { estManuelleManquee } from "@/domaine/carte-manuelle-manquee";
 import { RESEAUX } from "@/reseaux";
 
 export type GenreVisuel = "video" | "image";
@@ -72,6 +74,8 @@ export const LIBELLES_ENVOI: TableLibelles = {
   // RAP-3 : publications reprises du diffuseur. « Retirée » est un geste local : le post reste chez le diffuseur.
   programme_diffuseur: { libelle: "Programmée sur Zernio", ton: "ambre" },
   retire_diffuseur: { libelle: "Retirée du calendrier", ton: "neutre" },
+  // Ligne locale jamais partie, jour de Paris passé (affichage seulement).
+  manquee: TOUS_LES_LIBELLES_ETAT.manquee,
 };
 
 /** Où se place le texte par rapport au visuel, sur chaque réseau. */
@@ -104,11 +108,61 @@ export interface ApercuReseau {
   verrou: RaisonVerrou | null;
   /** Faux : la date ne se change pas d'ici (publication reçue de sa vidéo) ; le champ est éteint d'emblée. */
   deplacable: boolean;
+  /**
+   * Vrai : publication DÉJÀ programmée (entrée de créneau, à venir, pas reprise du diffuseur). Sa date se change quand même
+   * d'ici — le Studio la retire chez Zernio puis la recrée —, alors que son texte, lui, reste verrouillé (`verrouFiche`).
+   */
+  programmeeDeplacable: boolean;
+  /**
+   * Vrai : publication LOCALE programmée (ligne « manuel » du Studio, pas encore confiée au diffuseur). Sa date se change
+   * d'ici, en local, sans aucun appel réseau ; son texte reste verrouillé comme pour toute entrée programmée.
+   */
+  publicationLocaleDeplacable: boolean;
   phraseVerrou: string | null;
 }
 
 /** Phrase montrée d'emblée quand la date ne se change pas depuis l'aperçu. */
 export const PHRASE_DEPUIS_LA_VIDEO = "Cette publication se déplace depuis sa vidéo : ouvrez-la pour changer sa date.";
+
+/** Sous le champ de date d'une publication déjà programmée : ce qui bouge (la date), et où le déplacement est refait. */
+export const PHRASE_DEPLACER_CHEZ_ZERNIO = "L'heure ne change pas. Le déplacement est aussi fait chez Zernio.";
+
+/**
+ * Sous le champ de date d'une publication locale programmée : rien n'est parti, le changement ne quitte pas le Studio.
+ */
+export const PHRASE_DEPLACER_LOCAL = "L'heure ne change pas. Cette publication n'est pas encore partie : seul le calendrier du Studio change.";
+
+/**
+ * Vrai pour une publication DÉJÀ programmée qui se déplace depuis le calendrier : entrée de créneau, jour à venir (ou aujourd'hui),
+ * jamais une reprise du diffuseur. Le texte ne s'ouvre pas pour autant : seule la date bouge (voir `verrouFiche`).
+ */
+export function estProgrammeeDeplacable(entree: Pick<EntreeFiche, "cle" | "jour" | "etat" | "chezDiffuseur">, aujourdhui: string): boolean {
+  return (
+    entree.etat === "programme" &&
+    entree.chezDiffuseur !== true &&
+    lireCleFiche(entree.cle)?.origine === "creneau" &&
+    jourLisible(entree.jour) &&
+    jourLisible(aujourdhui) &&
+    entree.jour >= aujourdhui
+  );
+}
+
+/**
+ * Vrai pour une publication LOCALE programmée qui se déplace depuis le calendrier : ligne « manuel » du Studio, jour à venir,
+ * jamais une reprise du diffuseur, jamais une vidéo (elle garde son propre chemin). Le service serveur relit l'envoi avant
+ * d'écrire : cette règle n'ouvre le champ que pour les cas visibles ici.
+ */
+export function estPublicationLocaleDeplacable(entree: Pick<EntreeFiche, "cle" | "jour" | "etat" | "chezDiffuseur" | "type">, aujourdhui: string): boolean {
+  return (
+    entree.etat === "programme" &&
+    entree.chezDiffuseur !== true &&
+    entree.type !== "video" &&
+    lireCleFiche(entree.cle)?.origine === "publication" &&
+    jourLisible(entree.jour) &&
+    jourLisible(aujourdhui) &&
+    entree.jour >= aujourdhui
+  );
+}
 
 const MOT_DIESE = /(?<![\p{L}\p{N}_&#])#([\p{L}\p{N}_]{2,40})/gu;
 
@@ -143,7 +197,12 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
   const jourDit = jourOk ? JOUR_DIT.format(new Date(`${entree.jour}T12:00:00Z`)) : "";
   const dateDite = !jourOk ? "Date illisible" : heure ? `${jourDit} à ${heure}, heure de Paris` : jourDit;
   const verrou = verrouFiche(entree, aujourdhui);
-  const deplacable = lireCleFiche(entree.cle)?.origine === "creneau" && !entree.chezDiffuseur;
+  const origine = lireCleFiche(entree.cle)?.origine;
+  const deplacable = origine === "creneau" && !entree.chezDiffuseur;
+  const programmeeDeplacable = estProgrammeeDeplacable(entree, aujourdhui);
+  const publicationLocaleDeplacable = estPublicationLocaleDeplacable(entree, aujourdhui);
+  // Une vidéo garde son propre chemin : même programmée, elle ne se déplace pas d'ici, elle se déplace depuis sa vidéo.
+  const depuisLaVideo = origine === "publication" && entree.type === "video" && entree.chezDiffuseur !== true;
   const texte = typeof entree.texte === "string" ? entree.texte : "";
   const commentaire = typeof entree.premierCommentaire === "string" ? entree.premierCommentaire.trim() : "";
   const sans = sansPremierCommentaire(entree.reseau);
@@ -163,10 +222,26 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
     dateDite,
     heure,
     campagne: entree.campagne?.trim() ? entree.campagne.trim() : null,
-    phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree, { envoiAllume: entree.envoiAllume === true }),
+    phraseEtat: entree.etat === "essai" ? "Essai : rien n'est parti vers le réseau." : phraseEtat(entree, { envoiAllume: entree.envoiAllume === true, maintenant: Date.now() }),
     verrou,
     deplacable,
-    phraseVerrou: verrou ? PHRASES_VERROU[verrou] : deplacable ? null : entree.chezDiffuseur ? PHRASE_DEPLACER_CHEZ_DIFFUSEUR : PHRASE_DEPUIS_LA_VIDEO,
+    programmeeDeplacable,
+    publicationLocaleDeplacable,
+    // Déjà programmée et déplaçable : on dit ce qui bouge (la date) au lieu du verrou de texte, qui ne concerne pas ce champ.
+    phraseVerrou: publicationLocaleDeplacable
+      ? PHRASE_DEPLACER_LOCAL
+      : programmeeDeplacable
+        ? PHRASE_DEPLACER_CHEZ_ZERNIO
+        : // Une vidéo programmée garde son chemin ; un vrai verrou (publiée, passée, illisible) reste dit tel quel.
+          depuisLaVideo && (verrou === null || verrou === "confiee")
+          ? PHRASE_DEPUIS_LA_VIDEO
+          : verrou
+            ? PHRASES_VERROU[verrou]
+            : deplacable
+              ? null
+              : entree.chezDiffuseur
+                ? PHRASE_DEPLACER_CHEZ_DIFFUSEUR
+                : PHRASE_DEPUIS_LA_VIDEO,
   };
 }
 
@@ -204,12 +279,20 @@ export interface PublicationApercu {
   canalId?: string;
   /** État de l'envoi par Buffer (« refuse », « absent », « a-verifier », « en-cours »…), s'il y en a un. */
   etatEnvoi?: string;
+  /** Identifiant du post chez Zernio, une fois l'envoi accepté. */
+  idExterne?: string;
   /** RAP-3 · publication reprise du diffuseur (née chez lui, pas au Studio). */
   rapatrieeLe?: string;
   /** RAP-3 · retirée du calendrier par un geste local (le post reste chez le diffuseur). */
   retireeLe?: string;
   /** RAP-3 · média vu chez le diffuseur ; l'adresse n'en sort jamais (le navigateur passe par le serveur). */
   mediaDiffuseur?: { type: string; nombre: number; miniature?: string };
+  /** Un envoi Zernio non retiré existe pour ce visuel et ce réseau (posé par le calendrier) : jamais « Manquée ». */
+  envoiConnu?: boolean;
+  /** Story Instagram ou Facebook (marque de la publication) : format « Story » du bilan. */
+  story?: boolean;
+  /** T8 · infographie animée (marque de la publication, lecture seule) : format « Infographie animée » du bilan. */
+  animee?: boolean;
 }
 
 /**
@@ -252,27 +335,30 @@ export function adresseDiffuseurSure(url: string | null | undefined): string | n
 }
 
 /** Une publication du calendrier → l'entrée de l'aperçu. Jour et heure sont ceux de Paris. */
-export function entreeDepuisPublication(p: PublicationApercu): EntreeApercu {
-  if (reprise(p)) return entreeRapatriee(p);
+export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date | string): EntreeApercu {
+  if (reprise(p)) return entreeRapatriee(p, maintenant);
   const estVideo = Boolean(p.videoId);
   return {
     cle: `publication:${p.id}|${p.reseau}`,
     jour: cleJour(p.date),
     reseau: p.reseau as EntreeApercu["reseau"],
     type: estVideo ? "video" : "image",
-    etat: etatAffiche(p),
+    etat: etatAffiche(p, maintenant),
     envoiAbsent: p.via !== "simulation" && p.etatEnvoi === "absent" ? true : undefined,
+    envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined,
     heure: heureDeParis(p.date),
     titre: p.video?.titre,
     texte: p.texte,
     media: estVideo ? { genre: "video", url: p.video?.video ?? null, poster: p.video?.vignette ?? null } : { genre: "image", url: p.video?.vignette ?? null },
     lienSource: estVideo ? `/videos/${p.videoId}` : undefined,
     canalNom: p.canalNom || undefined,
+    story: p.story === true ? true : undefined,
+    animee: p.animee === true ? true : undefined,
   };
 }
 
 /** RAP-3 · carte d'une rapatriée : heure de Paris, début du texte, vignette lue par le serveur (jamais l'adresse du diffuseur). */
-function entreeRapatriee(p: PublicationApercu): EntreeApercu {
+function entreeRapatriee(p: PublicationApercu, maintenant?: Date | string): EntreeApercu {
   const type = p.mediaDiffuseur?.type === "video" ? "video" : "image";
   const vignette = p.mediaDiffuseur?.miniature ? adresseMiniature(p.id) : undefined;
   return {
@@ -280,7 +366,7 @@ function entreeRapatriee(p: PublicationApercu): EntreeApercu {
     jour: cleJour(p.date),
     reseau: p.reseau as EntreeApercu["reseau"],
     type,
-    etat: etatAffiche(p),
+    etat: etatAffiche(p, maintenant),
     heure: heureDeParis(p.date),
     titre: p.texte.trim().slice(0, 70) || undefined,
     texte: p.texte,
@@ -296,8 +382,10 @@ function entreeRapatriee(p: PublicationApercu): EntreeApercu {
  * L'état affiché d'une publication, le même sur téléphone, en semaine et en mois : l'envoi par Buffer d'abord (refusé, absent ou
  * échec = « à corriger » ; à vérifier ; en cours ; brouillon dans Buffer), puis le statut. Un essai garde son état « essai ».
  */
-export function etatAffiche(p: Pick<PublicationApercu, "statut" | "via" | "etatEnvoi"> & Partial<Pick<PublicationApercu, "rapatrieeLe" | "retireeLe" | "videoId" | "visuelId">>): string {
+export function etatAffiche(p: Pick<PublicationApercu, "statut" | "via" | "etatEnvoi"> & Partial<Pick<PublicationApercu, "rapatrieeLe" | "retireeLe" | "videoId" | "visuelId" | "id" | "date" | "idExterne" | "canalId" | "envoiConnu">>, maintenant?: Date | string): string {
   if (p.via === "simulation") return "essai";
+  // Ligne locale manuelle jamais partie, jour de Paris passé : « Manquée » (affichage seulement, `maintenant` fourni par le serveur).
+  if (maintenant !== undefined && estManuelleManquee(p as Parameters<typeof estManuelleManquee>[0], maintenant)) return "manquee";
   const rapatriee = reprise(p);
   if (rapatriee && p.retireeLe) return "retire_diffuseur";
   const base = rapatriee && p.statut === "programmee" ? "programme_diffuseur" : (etatDepuisStatut(p.statut) ?? "inconnu");

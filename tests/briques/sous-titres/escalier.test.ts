@@ -74,13 +74,14 @@ describe("C2-U20a : géométrie", () => {
 
 describe("C2-U20a : éteint = identique", () => {
   // BR-ESCALIER-a 17/11 : liste fermée à égalité exacte (le calque des sous-titres monte désormais le dessin).
-  it("importeurs de /escalier = exactement LigneEscalier.tsx, scene.ts (import type) et CalqueSousTitres.tsx ; importeurs de LigneEscalier = exactement CalqueSousTitres.tsx", () => {
+  it("importeurs de /escalier = exactement LigneEscalier.tsx, scene.ts (import type), CalqueSousTitres.tsx et pastille-montante.ts (fiche 10) ; importeurs de LigneEscalier = exactement CalqueSousTitres.tsx", () => {
     const tous = [...sources("src"), ...sources("studio-rendu/src"), ...sources("studio-rendu/compositions")];
     const norm = (l: string[]) => l.map((f) => f.replace(/\\/g, "/")).sort();
     const hors = tous.filter(
       (f) => !f.endsWith("sous-titres/escalier.ts") && /(from|import)\s*\(?\s*["'][^"']*\/escalier["']/.test(readFileSync(f, "utf8")),
     );
     expect(norm(hors)).toEqual([
+      "src/briques/motion/texte-effets/pastille-montante.ts",
       "src/briques/sous-titres/scene.ts",
       "studio-rendu/compositions/sous-titres/CalqueSousTitres.tsx",
       "studio-rendu/compositions/sous-titres/LigneEscalier.tsx",

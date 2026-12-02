@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { verifierEspacement, prochainJourLibre, REGLES_PAR_DEFAUT, type PostPlanifie } from "@/domaine/cadence/verifier";
+import {
+  verifierEspacement,
+  prochainJourLibre,
+  REGLES_PAR_DEFAUT,
+  reglesEspacementCompte,
+  verifierEspacementParCompte,
+  prochainJourLibreParCompte,
+  type PostPlanifie,
+  type RegistreCadence,
+} from "@/domaine/cadence/verifier";
+import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
 import { cleCadence } from "@/domaine/cadence/empreinte";
 
 const p = (id: string, jour: string, heure: string, extra: Partial<PostPlanifie> = {}): PostPlanifie => ({
@@ -38,7 +48,7 @@ describe("vérification d'espacement", () => {
     const r = verifierEspacement([p("a", "2026-12-01", "08:00"), p("b", "2026-12-01", "20:00", { cible: "artisan" })], { ...REGLES_PAR_DEFAUT, ecartMinH: 3 });
     expect(r.some((v) => v.code === "repetition")).toBe(false);
   });
-  it("un samedi LinkedIn → lundi libre", () => {
+  it("repli sans registre : un samedi LinkedIn → lundi libre", () => {
     expect(prochainJourLibre("linkedin", "2026-12-05", [], REGLES_PAR_DEFAUT)).toBe("2026-12-07");
     expect(prochainJourLibre("linkedin", "2026-12-03", [], REGLES_PAR_DEFAUT)).toBe("2026-12-03");
     expect(prochainJourLibre("linkedin", "2026-12-03", [p("a", "2026-12-03", "08:00")], REGLES_PAR_DEFAUT)).toBe("2026-12-04");
@@ -54,5 +64,45 @@ describe("vérification d'espacement", () => {
     expect(ok.some((v) => v.code === "ecart")).toBe(false);
     const ko = verifierEspacement([p("a", "2026-10-24", "08:00", { pilier: "x" }), p("b", "2026-10-25", "06:30", { pilier: "y" })], regles);
     expect(ko.some((v) => v.code === "ecart")).toBe(true);
+  });
+});
+
+describe("registre de cadence par compte", () => {
+  it("l'écart minimal d'un compte vient du registre, plus d'une constante de 3 h", () => {
+    const compte = (id: string, heure: string, pilier: string): PostPlanifie => p(id, "2026-12-01", heure, { cible: "acc_1:li:profil", pilier });
+    expect(reglesEspacementCompte(REGLAGES_CADENCE_DEFAUT, "acc_1:li:profil", "linkedin").ecartMinH).toBe(4);
+    const r = verifierEspacementParCompte([compte("a", "08:00", "x"), compte("b", "11:00", "y")]);
+    expect(r.filter((v) => v.code === "ecart")).toHaveLength(1);
+  });
+  it("le quota du jour vient de l'objectif hebdomadaire du compte (Pinterest : 28 par semaine)", () => {
+    const pin = (n: number, heure: string): PostPlanifie => p(`p${n}`, "2026-12-01", heure, { reseau: "pinterest", cible: "acc_1:pin:tableau", pilier: `pilier-${n}` });
+    expect(reglesEspacementCompte(REGLAGES_CADENCE_DEFAUT, "acc_1:pin:tableau", "pinterest")).toMatchObject({ ecartMinH: 3.5, quotaParJour: 4 });
+    const quatre = [pin(1, "08:30"), pin(2, "12:30"), pin(3, "17:30"), pin(4, "21:00")];
+    expect(verifierEspacementParCompte(quatre).filter((v) => v.code === "quota")).toEqual([]);
+    expect(verifierEspacementParCompte([...quatre, pin(5, "23:00")]).filter((v) => v.code === "quota")).toHaveLength(1);
+  });
+  it("LinkedIn n'est plus exclu du week-end : le registre autorise les 7 jours", () => {
+    expect(reglesEspacementCompte(REGLAGES_CADENCE_DEFAUT, "acc_1:li:profil", "linkedin").reseauxSansWeekend).toEqual([]);
+    expect(prochainJourLibreParCompte("linkedin", "acc_1:li:profil", "2026-12-05", [])).toBe("2026-12-05");
+    const dimanche = p("a", "2026-12-06", "18:00", { cible: "acc_1:li:profil" });
+    expect(verifierEspacementParCompte([dimanche]).filter((v) => v.code === "weekend")).toEqual([]);
+  });
+  it("un compte dont le registre exclut le week-end est encore signalé", () => {
+    const reglages: RegistreCadence = {
+      ...REGLAGES_CADENCE_DEFAUT,
+      objectifsSemaine: {
+        ...REGLAGES_CADENCE_DEFAUT.objectifsSemaine,
+        "acc_9:li:42": { minParSemaine: 5, maxParSemaine: 5, joursAutorises: [1, 2, 3, 4, 5], ecartMinHeures: 4, storiesParJour: 0 },
+      },
+    };
+    expect(prochainJourLibreParCompte("linkedin", "acc_9:li:42", "2026-12-05", [], reglages)).toBe("2026-12-07");
+    const samedi = p("a", "2026-12-05", "08:00", { cible: "acc_9:li:42" });
+    expect(verifierEspacementParCompte([samedi], reglages).filter((v) => v.code === "weekend")).toHaveLength(1);
+  });
+  it("registre sans la clé du compte : les valeurs de départ ne changent pas (3 h, 1 par jour, week-end)", () => {
+    expect(reglesEspacementCompte(REGLAGES_CADENCE_DEFAUT, "dirigeant", "linkedin")).toEqual(REGLES_PAR_DEFAUT);
+    const deux = [p("a", "2026-12-01", "08:00"), p("b", "2026-12-01", "11:00", { pilier: "y" })];
+    expect(verifierEspacementParCompte(deux).map((c) => c.code)).toEqual(verifierEspacement(deux).map((c) => c.code));
+    expect(prochainJourLibreParCompte("linkedin", "dirigeant", "2026-12-05", [])).toBe("2026-12-07");
   });
 });

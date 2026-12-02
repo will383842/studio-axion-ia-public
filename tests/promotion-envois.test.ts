@@ -111,6 +111,14 @@ const parisHiver = (ms: number): { jour: string; heure: string } => {
 };
 const entreeA = (ms: number, extra: { valider?: boolean } = {}) => ({ ...parisHiver(ms), ...extra });
 
+/** Entrée Pinterest alignée sur son brouillon Zernio (tableau « 111 ») : `lancer` promeut avec le tableau attendu. */
+async function monterPinterest(ms: number) {
+  const m = await monter({ entrees: [{ ...entreeA(ms), reseau: "pinterest" }] });
+  const p = m.serveur.posts.get("exemple-post-1")!;
+  m.serveur.posts.set("exemple-post-1", { ...p, platforms: [{ ...p.platforms![0], platform: "pinterest", platformSpecificData: { boardId: "111" } }] });
+  return { ...m, lancer: () => promouvoirEnvoisPlanifies({ ...m.options, tableauAttendu: async () => "111" }) };
+}
+
 describe("L0-08 · promotion automatique", () => {
   it("brouillon à H-3 h : un PUT, puis programme ; deux exécutions : un seul PUT", async () => {
     const m = await monter({ entrees: [entreeA(NOW0 + 3 * H)] });
@@ -147,6 +155,49 @@ describe("L0-08 · promotion automatique", () => {
     const m = await monter({ entrees: [entreeA(NOW0 + 31 * MIN)] });
     expect((await m.lancer()).lignes[0].etat).toBe("programme");
     expect(m.puts()).toHaveLength(1);
+  });
+
+  // PARTIE 3 · fenêtre Pinterest : 7 jours au lieu de 3 h (les épingles sont créées jusqu'à 6 jours avant).
+  it("une épingle Pinterest à 5 jours est promue (fenêtre de 7 jours)", async () => {
+    const m = await monterPinterest(NOW0 + 5 * 24 * H);
+    const r = await m.lancer();
+    expect(r.lignes[0].etat).toBe("programme");
+    expect(m.puts()).toHaveLength(1);
+    expect((await m.depot.obtenir(m.cles[0]))?.statut).toBe("programme");
+  });
+
+  it("une épingle Pinterest à J+7 exact est encore promue (borne incluse), un seul PUT", async () => {
+    const m = await monterPinterest(NOW0 + 7 * 24 * H);
+    const r = await m.lancer();
+    expect(r.lignes[0].etat).toBe("programme");
+    expect(m.puts()).toHaveLength(1);
+    expect((await m.depot.obtenir(m.cles[0]))?.statut).toBe("programme");
+  });
+
+  it.each([
+    ["1 minute après J+7", 7 * 24 * H + MIN],
+    ["J+8", 8 * 24 * H],
+  ] as const)("une épingle Pinterest à %s reste « pas-encore » : zéro PUT, statut valide", async (_n, delta) => {
+    const m = await monterPinterest(NOW0 + delta);
+    const r = await m.lancer();
+    expect(r.lignes[0].etat).toBe("pas-encore");
+    expect(m.puts()).toHaveLength(0);
+    expect((await m.depot.obtenir(m.cles[0]))?.statut).toBe("valide");
+  });
+
+  it.each(["tiktok", "instagram", "facebook"])("un post %s à 5 jours reste « pas-encore » (fenêtre de 3 h)", async (reseau) => {
+    const m = await monter({ entrees: [{ ...entreeA(NOW0 + 5 * 24 * H), reseau, consentementTiktok: true, niveauConfidentialiteTiktok: "public" }] });
+    const r = await m.lancer();
+    expect(r.lignes[0].etat).toBe("pas-encore");
+    expect(m.puts()).toHaveLength(0);
+  });
+
+  it("une épingle Pinterest à 30 min ou moins : « a-reprogrammer » comme avant, zéro PUT", async () => {
+    const m = await monter({ entrees: [{ ...entreeA(NOW0 + 30 * MIN), reseau: "pinterest" }] });
+    const r = await m.lancer();
+    expect(r.lignes[0].etat).toBe("a-reprogrammer");
+    expect(m.notifications).toHaveLength(1);
+    expect(m.puts()).toHaveLength(0);
   });
 
   it("après a-verifier : zéro nouvel appel au tour suivant, même avec un nouveau client", async () => {

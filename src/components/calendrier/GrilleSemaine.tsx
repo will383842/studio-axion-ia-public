@@ -9,9 +9,11 @@ import { plageSemaine } from "@/lib/calendrier-plages";
 import { RESEAUX_CALENDRIER } from "./BarreFiltres";
 import { CarteProposition } from "./CarteProposition";
 import type { IdeeUsine } from "@/domaine/usine";
+import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
+import { compte } from "./rangees-calendrier";
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { libelleJour } from "./BarreVue";
-import { CarteEntreeCalendrier, MonogrammeReseau, estVerrouillee, heureLisible, jourLisible, nomReseau, styleReseau, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { CarteEntreeCalendrier, MonogrammeReseau, estVerrouillee, raisonPasChezZernio, heureLisible, jourLisible, nomReseau, styleReseau, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
 
 export type DensiteSemaine = "compact" | "visuel";
 
@@ -21,7 +23,36 @@ export const DENSITES_SEMAINE: Readonly<Record<DensiteSemaine, { libelle: string
   visuel: { libelle: "Visuel", max: 2, avecTitre: true },
 };
 
+/**
+ * Une rangée de la grille (plan de cadence) : un réseau peut en avoir plusieurs. `accepte` dit quelles publications y vivent.
+ * `joursAttendus` : jours de la semaine attendus, 1 = lundi … 7 = dimanche. `cible` : publications visées dans la semaine ;
+ * la cible d'un jour est la cible répartie sur les jours attendus (arrondie au-dessus), « 3/4 » s'affiche si elle dépasse 1.
+ */
+export interface RangeeGrille {
+  id: string;
+  reseau: IdReseau;
+  libelle: string;
+  accepte(e: EntreeCarte): boolean;
+  cible?: number;
+  programme?: number;
+  manque?: number;
+  joursAttendus?: number[];
+}
+
 export interface ProprietesGrilleSemaine {
+  /**
+   * Rangées de cadence (facultatif). Absent : une ligne par réseau, rendu d'avant.
+   * Une publication qu'aucune rangée de son réseau n'accepte n'est jamais cachée : elle est rangée sous « Autres publications ».
+   * Le « + » d'un réseau n'apparaît que dans la première rangée de ce réseau.
+   */
+  rangees?: readonly RangeeGrille[];
+  /** Pastilles « 1er commentaire » et « mot à commenter » par clé de carte (voir `pastillesCommentaire`) ; absente : aucune pastille. */
+  pastilles?: ReadonlyMap<string, PastillesCommentaire>;
+  /**
+   * Publications comptées par case, clé « idRangée|jour », sur TOUTE la semaine (sans filtres) : le « Manque » d'une case ne dépend
+   * pas du filtre actif. Une rangée connue sans clé vaut 0. Absente, ou rangée de secours : on compte les entrées reçues.
+   */
+  compteParCase?: ReadonlyMap<string, number>;
   /** N'importe quel jour de Paris (AAAA-MM-JJ) de la semaine à montrer ; illisible : la semaine d'aujourd'hui. */
   semaineDu: string;
   /** Jour de Paris d'aujourd'hui (AAAA-MM-JJ), fourni par l'appelant. */
@@ -82,6 +113,19 @@ export interface ProprietesGrilleSemaine {
   className?: string;
 }
 
+export const LIBELLE_AUTRES_PUBLICATIONS = "Autres publications";
+
+/** Rangées de secours : une par réseau dont des publications de la semaine ne sont acceptées par aucune rangée donnée. */
+export function rangeesOrphelines(rangees: readonly RangeeGrille[], entrees: readonly EntreeCarte[], jours: readonly string[]): RangeeGrille[] {
+  const orphelines = entrees.filter((e) => jours.includes(e.jour) && !rangees.some((r) => r.reseau === e.reseau && r.accepte(e)));
+  return [...new Set(orphelines.map((e) => e.reseau))].map((reseau) => ({
+    id: `autres-${reseau}`,
+    reseau,
+    libelle: LIBELLE_AUTRES_PUBLICATIONS,
+    accepte: (e: EntreeCarte) => !rangees.some((r) => r.reseau === e.reseau && r.accepte(e)),
+  }));
+}
+
 export const MESSAGE_AUTRE_RESEAU = "Pour un autre réseau, ouvrez la publication et choisissez Dupliquer.";
 const MESSAGE_PASSE = "Ce jour est passé : choisissez un jour à venir.";
 const AIDE_GLISSER = "Pour déplacer une publication : Alt et flèche gauche ou droite, ou glissez-la sur un autre jour. Un appui long suffit sur téléphone.";
@@ -91,9 +135,13 @@ const SEUIL_SOURIS_PX = 6;
 export interface CibleDepot {
   reseau: IdReseau;
   jour: string;
+  /** Rangée visée (si la grille en a). */
+  rangee?: string;
 }
 
 export type DecisionDepot = { ok: true; jour: string } | { ok: false; message?: string };
+
+const rangeeDe = (e: EntreeCarte, rangees?: readonly RangeeGrille[]) => rangees?.find((r) => r.reseau === e.reseau && r.accepte(e));
 
 /** Une publication future et non publiée se déplace ; une passée ou publiée reste en place. */
 export function peutGlisser(entree: Pick<EntreeCarte, "etat" | "jour"> & { chezDiffuseur?: boolean }, aujourdhui: string): boolean {
@@ -102,20 +150,25 @@ export function peutGlisser(entree: Pick<EntreeCarte, "etat" | "jour"> & { chezD
 }
 
 /** Même réseau, jour non passé, jour différent. Un autre réseau est refusé avec le message « Dupliquer ». */
-export function decisionDepot(entree: EntreeCarte, cible: CibleDepot, aujourdhui: string): DecisionDepot {
+export function decisionDepot(entree: EntreeCarte, cible: CibleDepot, aujourdhui: string, rangees?: readonly RangeeGrille[]): DecisionDepot {
   if (!peutGlisser(entree, aujourdhui)) return { ok: false };
   if (cible.reseau !== entree.reseau) return { ok: false, message: MESSAGE_AUTRE_RESEAU };
+  // Une autre rangée du même réseau est un autre plan : même message « Dupliquer ».
+  if (rangees && cible.rangee !== undefined) {
+    const propre = rangeeDe(entree, rangees);
+    if (propre && propre.id !== cible.rangee) return { ok: false, message: MESSAGE_AUTRE_RESEAU };
+  }
   if (!jourLisible(cible.jour) || (jourLisible(aujourdhui) && cible.jour < aujourdhui)) return { ok: false, message: MESSAGE_PASSE };
   if (cible.jour === entree.jour) return { ok: false };
   return { ok: true, jour: cible.jour };
 }
 
 /** Jour voisin (sens -1 ou 1) dans la semaine montrée, jamais passé ; null si la carte ne peut pas bouger ou s'il n'y en a pas. */
-export function jourVoisin(entree: EntreeCarte, sens: -1 | 1, jours: readonly string[], aujourdhui: string): string | null {
+export function jourVoisin(entree: EntreeCarte, sens: -1 | 1, jours: readonly string[], aujourdhui: string, rangees?: readonly RangeeGrille[]): string | null {
   if (!peutGlisser(entree, aujourdhui)) return null;
   const i = jours.indexOf(entree.jour);
   const voisin = i < 0 ? undefined : jours[i + sens];
-  return voisin !== undefined && decisionDepot(entree, { reseau: entree.reseau, jour: voisin }, aujourdhui).ok ? voisin : null;
+  return voisin !== undefined && decisionDepot(entree, { reseau: entree.reseau, jour: voisin, rangee: rangeeDe(entree, rangees)?.id }, aujourdhui, rangees).ok ? voisin : null;
 }
 
 /**
@@ -127,6 +180,7 @@ export class GesteDeplacement {
   constructor(
     private readonly aujourdhui: string,
     private readonly onDeplacer: (entree: EntreeCarte, jour: string) => void,
+    private readonly rangees?: readonly RangeeGrille[],
   ) {}
   saisir(entree: EntreeCarte) {
     this.entree = entree;
@@ -141,16 +195,17 @@ export class GesteDeplacement {
     const entree = this.entree;
     this.entree = null;
     if (!entree || !cible) return { ok: false };
-    const d = decisionDepot(entree, cible, this.aujourdhui);
+    const d = decisionDepot(entree, cible, this.aujourdhui, this.rangees);
     if (d.ok) this.onDeplacer(entree, d.jour);
     return d;
   }
 }
 
 const cibleSous = (x: number, y: number): CibleDepot | null => {
-  const c = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-case]")?.dataset.case;
+  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-case]");
+  const c = el?.dataset.case;
   const [reseau, jour] = c ? c.split("|") : [];
-  return reseau && jour ? { reseau: reseau as IdReseau, jour } : null;
+  return reseau && jour ? { reseau: reseau as IdReseau, jour, ...(el?.dataset.rangeeCase ? { rangee: el.dataset.rangeeCase } : {}) } : null;
 };
 
 const JOUR_COURT = new Intl.DateTimeFormat("fr-FR", { weekday: "short", timeZone: "UTC" });
@@ -161,7 +216,7 @@ const AJOUT = "mt-auto grid min-h-[44px] place-items-center rounded-[9px] border
  * Semaine en couloirs : une ligne par réseau, une colonne par jour (lundi d'abord), sans lignes d'heures.
  * Aujourd'hui est marqué ; les jours passés sont hachurés et sans « + ».
  */
-function useGlisse(aujourdhui: string, onDeplacer: ProprietesGrilleSemaine["onDeplacer"], onAnnulerDeplacement: ProprietesGrilleSemaine["onAnnulerDeplacement"]) {
+function useGlisse(aujourdhui: string, onDeplacer: ProprietesGrilleSemaine["onDeplacer"], onAnnulerDeplacement: ProprietesGrilleSemaine["onAnnulerDeplacement"], rangees?: readonly RangeeGrille[]) {
   const [saisie, setSaisie] = useState<EntreeCarte | null>(null);
   const [annonce, setAnnonce] = useState("");
   const [dernier, setDernier] = useState<{ entree: EntreeCarte; avant: string; vers: string; n: number } | null>(null);
@@ -171,9 +226,11 @@ function useGlisse(aujourdhui: string, onDeplacer: ProprietesGrilleSemaine["onDe
   const compteur = useRef(0);
   const aujourdhuiRef = useRef(aujourdhui);
   const deplacerRef = useRef(onDeplacer);
+  const rangeesRef = useRef(rangees);
   useEffect(() => {
     aujourdhuiRef.current = aujourdhui;
     deplacerRef.current = onDeplacer;
+    rangeesRef.current = rangees;
   });
   const saisieRef = useRef<EntreeCarte | null>(null);
 
@@ -192,7 +249,7 @@ function useGlisse(aujourdhui: string, onDeplacer: ProprietesGrilleSemaine["onDe
     else if (!d.ok && cible) setAnnonce("Publication laissée à sa place.");
   };
   const prendre = (entree: EntreeCarte) => {
-    geste.current = new GesteDeplacement(aujourdhuiRef.current, (e, jour) => deplacerRef.current?.(e, jour));
+    geste.current = new GesteDeplacement(aujourdhuiRef.current, (e, jour) => deplacerRef.current?.(e, jour), rangeesRef.current);
     geste.current.saisir(entree);
     saisieRef.current = entree;
     setSaisie(entree);
@@ -261,13 +318,13 @@ function useGlisse(aujourdhui: string, onDeplacer: ProprietesGrilleSemaine["onDe
   const surClavier = (e: EntreeCarte, jours: readonly string[], ev: KeyboardEvent<HTMLDivElement>) => {
     if (!ev.altKey || (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") || ev.target !== ev.currentTarget.firstElementChild) return;
     ev.preventDefault();
-    const jour = jourVoisin(e, ev.key === "ArrowLeft" ? -1 : 1, jours, aujourdhui);
+    const jour = jourVoisin(e, ev.key === "ArrowLeft" ? -1 : 1, jours, aujourdhui, rangees);
     if (!jour) {
       setAnnonce("Impossible de déplacer plus loin : jour passé ou fin de la semaine.");
       return;
     }
     prendre(e);
-    terminer({ reseau: e.reseau, jour });
+    terminer({ reseau: e.reseau, jour, rangee: rangeeDe(e, rangees)?.id });
   };
 
   const envelopper = (e: EntreeCarte, jours: readonly string[], carte: ReactNode) => {
@@ -310,18 +367,28 @@ export function GrilleSemaine(p: ProprietesGrilleSemaine) {
 }
 
 function GrilleSemaineGlissable(p: ProprietesGrilleSemaine) {
-  const g = useGlisse(p.aujourdhui, p.onDeplacer, p.onAnnulerDeplacement);
+  // Le geste décide avec les mêmes rangées que l'affichage, rangées de secours comprises.
+  const repere = jourLisible(p.semaineDu) ? p.semaineDu : p.aujourdhui;
+  const donnees = p.rangees && p.rangees.length > 0 ? p.rangees : undefined;
+  const toutes = donnees ? [...donnees, ...rangeesOrphelines(donnees, p.entrees, jourLisible(repere) ? plageSemaine(repere).jours : [])] : undefined;
+  const g = useGlisse(p.aujourdhui, p.onDeplacer, p.onAnnulerDeplacement, toutes);
   return corpsGrille(p, g);
 }
 
-function corpsGrille( { semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienEntree, onOuvrirEntree, lienJour, onOuvrirJour, lienAjout, onAjouter, attendu, maxParCase, densite, lienPlus, onVoirPlus, libellesEtat, tropProches, alertes, manquesParJour, aCompleter, filtresActifs, propositions, className }: ProprietesGrilleSemaine, g: Glisse | undefined) {
+function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienEntree, onOuvrirEntree, lienJour, onOuvrirJour, lienAjout, onAjouter, attendu, maxParCase, densite, lienPlus, onVoirPlus, libellesEtat, tropProches, alertes, manquesParJour, aCompleter, filtresActifs, propositions, pastilles, compteParCase, className }: ProprietesGrilleSemaine, g: Glisse | undefined) {
+  const rangeesDonnees = rangeesProp && rangeesProp.length > 0 ? rangeesProp : undefined;
   const glissable = Boolean(g);
   const saisie = g?.saisie;
-  if (reseaux.length === 0) return <div className={cn(VIDE, className)}>Aucun réseau affiché. Rallumez un réseau ci-dessus.</div>;
+  if (!rangeesDonnees && reseaux.length === 0) return <div className={cn(VIDE, className)}>Aucun réseau affiché. Rallumez un réseau ci-dessus.</div>;
   const repere = jourLisible(semaineDu) ? semaineDu : aujourdhui;
   if (!jourLisible(repere)) return <div className={cn(VIDE, className)}>Semaine illisible. Revenez à aujourd&apos;hui.</div>;
   const { jours } = plageSemaine(repere);
-  const visibles = trierEntrees(entrees.filter((e) => reseaux.includes(e.reseau) && jours.includes(e.jour) && (!aCompleter || Boolean(alertes?.has(e.cle)))));
+  // Une publication de la semaine qu'aucune rangée de son réseau n'accepte reçoit une rangée « Autres publications » : jamais cachée.
+  const rangees: readonly RangeeGrille[] | undefined = rangeesDonnees ? [...rangeesDonnees, ...rangeesOrphelines(rangeesDonnees, entrees, jours)] : undefined;
+  const visibles = trierEntrees(entrees.filter((e) => (rangees ? rangees.some((r) => r.reseau === e.reseau && r.accepte(e)) : reseaux.includes(e.reseau)) && jours.includes(e.jour) && (!aCompleter || Boolean(alertes?.has(e.cle)))));
+  // Le « + » d'un réseau (jour, réseau) ne se montre qu'une fois : dans la première rangée de ce réseau.
+  const rangeeDuPlus = new Map<IdReseau, string>();
+  for (const r of rangees ?? []) if (!rangeeDuPlus.has(r.reseau)) rangeeDuPlus.set(r.reseau, r.id);
   const passe = (jour: string) => jourLisible(aujourdhui) && jour < aujourdhui;
   const peutAjouter = Boolean(lienAjout || onAjouter);
   const reglage = densite ? DENSITES_SEMAINE[densite] : undefined;
@@ -330,6 +397,46 @@ function corpsGrille( { semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALEND
   // Sans densité, comportement d'avant : on ne cache rien sans lien ni geste pour retrouver le reste.
   const limite = reglage ? (maxExplicite ?? reglage.max) : aUneSortie ? maxExplicite : null;
   const avecTitre = Boolean(reglage?.avecTitre);
+
+  const lignes: readonly (RangeeGrille | IdReseau)[] = rangees ?? reseaux;
+  const limiteAPrevoir = (() => {
+    const d = new Date(`${jourLisible(aujourdhui) ? aujourdhui : repere}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 6);
+    return d.toISOString().slice(0, 10);
+  })();
+
+  /** Rangée de cadence : l'état d'une case attendue (manque, à prévoir, compteur). Texte ET icône, jamais la couleur seule. */
+  const reperesRangee = (r: RangeeGrille, jour: string, nb: number) => {
+    const rang = jours.indexOf(jour) + 1;
+    const attendue = Boolean(r.joursAttendus?.includes(rang));
+    const nbAttendus = r.joursAttendus?.length ?? 0;
+    const cibleJour = r.cible !== undefined && nbAttendus > 0 && attendue ? Math.ceil(r.cible / nbAttendus) : 0;
+    const vide = nb === 0;
+    return (
+      <>
+        {attendue && vide && jour <= limiteAPrevoir && (
+          <span data-manque={`${r.id}|${jour}`} className="flex items-center gap-1 rounded-lg border-2 border-[color:var(--alerte-zernio,#c2410c)] bg-[#fff1e6] px-1.5 py-1 text-xs font-bold text-[#7c2d12]">
+            <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M8 2 15 14H1Z" />
+              <path d="M8 6.5v3.5M8 12h.01" />
+            </svg>
+            {passe(jour) ? "Manqué" : "Manque"}
+          </span>
+        )}
+        {attendue && vide && jour > limiteAPrevoir && (
+          <span data-a-prevoir={`${r.id}|${jour}`} className="rounded-lg border border-dashed border-trait-fort px-1.5 py-1 text-xs font-bold text-texte-doux">
+            À prévoir
+          </span>
+        )}
+        {cibleJour > 1 && (
+          <span data-compteur-case={`${r.id}|${jour}`} className="self-end text-xs font-bold tabular-nums text-texte-doux">
+            {nb}/{cibleJour}
+            <span className="sr-only"> publications programmées sur {cibleJour} attendues</span>
+          </span>
+        )}
+      </>
+    );
+  };
 
   const enTete = (jour: string) => {
     const estAujourdhui = jour === aujourdhui;
@@ -391,7 +498,7 @@ function corpsGrille( { semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALEND
   };
 
   const carteSeule = (e: EntreeCarte) => (
-    <CarteEntreeCalendrier key={e.cle} entree={e} avecTitre={avecTitre} libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} alerte={alertes?.get(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
+    <CarteEntreeCalendrier key={e.cle} entree={e} avecTitre={avecTitre} libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} pasChezZernio={raisonPasChezZernio(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} alerte={alertes?.get(e.cle)} pastilles={pastilles?.get(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
   );
 
   const carteDe = (e: EntreeCarte) => (g && peutGlisser(e, aujourdhui) ? g.envelopper(e, jours, carteSeule(e)) : carteSeule(e));
@@ -447,25 +554,46 @@ function corpsGrille( { semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALEND
             </div>
             {jours.map(enTete)}
           </div>
-          {reseaux.map((reseau) => (
-            <div key={reseau} role="row" data-couloir={reseau} style={styleReseau(reseau)} className="contents">
-              <div role="rowheader" className="sticky left-0 z-[1] flex items-center gap-1.5 bg-fond px-1 py-2 text-sm font-extrabold text-texte">
+          {lignes.map((ligne) => {
+            const r = typeof ligne === "string" ? undefined : ligne;
+            const reseau = typeof ligne === "string" ? ligne : ligne.reseau;
+            const etiquette = r
+              ? [r.libelle, r.cible !== undefined && `cible ${r.cible}`, r.programme !== undefined && `programmés ${r.programme}`, r.manque !== undefined && `manque ${r.manque}`].filter(Boolean).join(", ")
+              : undefined;
+            return (
+            <div key={r ? r.id : reseau} role="row" {...(r ? { "data-rangee": r.id } : { "data-couloir": reseau })} style={styleReseau(reseau)} className="contents">
+              <div role="rowheader" aria-label={etiquette} className="sticky left-0 z-[1] flex items-center gap-1.5 bg-fond px-1 py-2 text-sm font-extrabold text-texte">
                 <MonogrammeReseau reseau={reseau} />
-                {nomReseau(reseau)}
+                {r ? (
+                  <span aria-hidden className="min-w-0">
+                    {r.libelle}
+                    {(r.cible !== undefined || r.programme !== undefined || r.manque !== undefined) && (
+                      <span className="block text-xs font-bold text-texte-doux">
+                        {r.programme ?? 0}/{r.cible ?? "?"}
+                        {r.manque ? ` · manque ${r.manque}` : ""}
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  nomReseau(reseau)
+                )}
               </div>
               {jours.map((jour) => {
-                const cartes = visibles.filter((e) => e.reseau === reseau && e.jour === jour);
+                const cartes = visibles.filter((e) => e.reseau === reseau && e.jour === jour && (!r || r.accepte(e)));
                 const estPasse = passe(jour);
                 const estAujourdhui = jour === aujourdhui;
-                const verdict = saisie ? decisionDepot({ ...saisie, jour: "" }, { reseau, jour }, aujourdhui) : null;
+                const verdict = saisie ? decisionDepot({ ...saisie, jour: "" }, { reseau, jour, rangee: r?.id }, aujourdhui, rangees) : null;
                 const permise = Boolean(verdict?.ok);
+                const sansCompteur = !compteParCase || r?.id.startsWith("autres-");
+                const vraies = r ? (sansCompteur ? entrees.filter((e) => e.reseau === reseau && e.jour === jour && compte(e) && r.accepte(e)).length : (compteParCase.get(`${r.id}|${jour}`) ?? 0)) : 0;
                 // Créneau attendu et encore vide : aucune vraie publication ce jour-là sur ce réseau (une idée ne compte pas).
-                const creneauVide = !estPasse && cartes.length === 0 && Boolean(attendu?.(reseau, jour)) && !entrees.some((e) => e.reseau === reseau && e.jour === jour && e.etat !== "idee");
+                const creneauVide = !r && !estPasse && cartes.length === 0 && Boolean(attendu?.(reseau, jour)) && !entrees.some((e) => e.reseau === reseau && e.jour === jour && e.etat !== "idee");
                 return (
                   <div
                     key={jour}
                     role="cell"
                     data-case={`${reseau}|${jour}`}
+                    data-rangee-case={r?.id}
                     data-aujourdhui={estAujourdhui ? "true" : undefined}
                     data-passe={estPasse ? "true" : undefined}
                     data-permise={saisie ? (permise ? "true" : "false") : undefined}
@@ -476,17 +604,19 @@ function corpsGrille( { semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALEND
                       estPasse && "bg-[repeating-linear-gradient(135deg,var(--surface-3),var(--surface-3)_6px,var(--fond)_6px,var(--fond)_12px)]",
                     )}
                   >
+                    {r && reperesRangee(r, jour, vraies)}
                     {(limite !== null && cartes.length > limite ? cartes.slice(0, limite) : cartes).map(carteDe)}
                     {limite !== null && cartes.length > limite && voirPlus(reseau, jour, cartes.slice(limite))}
                     {propositions
-                      ?.filter((p) => p.entree.reseau === reseau && p.entree.jour === jour)
+                      ?.filter((p) => p.entree.reseau === reseau && p.entree.jour === jour && (!r || r.accepte(p.entree)))
                       .map((p) => <CarteProposition key={p.entree.cle} entree={p.entree} pourquoi={p.pourquoi} ressembleA={p.ressembleA} debut={semaineDu} {...(p.sujet ? { sujet: p.sujet } : {})} />)}
-                    {!estPasse && peutAjouter && ajout(jour, reseau, creneauVide)}
+                    {!estPasse && peutAjouter && (!r || rangeeDuPlus.get(reseau) === r.id) && ajout(jour, reseau, creneauVide)}
                   </div>
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
       {visibles.length === 0 && <div className={VIDE}>{messageVide}</div>}

@@ -21,6 +21,8 @@ export interface ProprietesEnTeteCalendrier {
   lienAjouter: string;
   /** Filtres de l'adresse (types, états, mot cherché) et adresse de la vue sans eux : « Filtrer » ouvre alors les vraies cases. Absent : l'ancien panneau (réseaux seulement). */
   filtres?: { criteres: CriteresFiltre; base: string };
+  /** Adresse (ancre) du bilan de la semaine par format ; absente : pas de lien (vues jour et mois). */
+  lienBilan?: string;
 }
 
 const BOUTON = "inline-flex min-h-[38px] items-center justify-center rounded-[10px] border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:bg-surface-2";
@@ -29,7 +31,7 @@ const BOUTON = "inline-flex min-h-[38px] items-center justify-center rounded-[10
  * Haut de l'écran au repos : six commandes seulement — la période avec ses flèches, Aujourd'hui, Semaine ou Mois,
  * Filtrer, + Ajouter, et les pastilles des réseaux. Un seul bouton principal : « + Ajouter ».
  */
-export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienReseau, lienTout, lienAjouter, filtres }: ProprietesEnTeteCalendrier) {
+export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienReseau, lienTout, lienAjouter, filtres, lienBilan }: ProprietesEnTeteCalendrier) {
   const tousAllumes = reseauxActifs.length === RESEAUX_CALENDRIER.length;
   const panneauLiens = (
     <div className="mt-2">
@@ -39,6 +41,11 @@ export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienResea
       <Link href="/calendrier/a-relancer" className="mb-2 flex min-h-11 items-center font-bold underline underline-offset-4">
         Contenus à relancer
       </Link>
+      {lienBilan && (
+        <a href={lienBilan} className="mb-2 flex min-h-11 items-center font-bold underline underline-offset-4">
+          Bilan de la semaine
+        </a>
+      )}
       {tousAllumes ? <span className="text-texte-faible">Tous les réseaux sont affichés.</span> : <Link href={lienTout} className="font-bold underline underline-offset-4">Afficher tous les réseaux</Link>}
     </div>
   );

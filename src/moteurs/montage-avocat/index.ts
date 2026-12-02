@@ -46,6 +46,8 @@ import { controlerRythme, decouperEnPlans, type SegmentDecoupage } from "./decou
 import { empreinteAudioMaitre } from "./empreinte";
 import { debitEtVitesseConseillee, REGLES_NETTOYAGE_PAR_DEFAUT } from "./nettoyage";
 import { preparerTexteVoix, preparerTexteVoixDit, reporterHorodatages, type MotReporte, type SegmentTexte, type TexteVoix } from "./report";
+// EFFETS-V4 fiche 33 : le rythme de l'avocat (interrupteur `rythmeVideo.avocat`, figé au lancement dans la commande).
+import { niveauIntensiteRythmeAvocat } from "./rythme";
 import {
   avancerIllustrations,
   avecIllustrationsFabriquees,
@@ -760,8 +762,11 @@ export function creerMoteurMontageAvocat(deps: DependancesMoteurAvocat = {}): Mo
     if (!c.intensite || !plans.length) return null;
     const segs = segmentsDe(c);
     const relancesSec = segs.filter((s, i) => i > 0 && s.bloc !== segs[i - 1].bloc).flatMap((s) => mots.find((m) => m.segmentId === s.id)?.debutSec ?? []);
+    // EFFETS-V4 fiche 33 : allumé, le rythme de l'avocat borne le niveau d'intensité (sobre|standard) ; ÉTEINT (le
+    // défaut), `niveauIntensiteRythmeAvocat` rend `null` et `orchestrerMontage` reçoit `c.intensite.niveau` comme avant.
+    const intensiteRythme = niveauIntensiteRythmeAvocat(c);
     return orchestrerMontage({
-      niveau: c.intensite.niveau,
+      niveau: intensiteRythme ?? c.intensite.niveau,
       dureeSec,
       // « Retirer / ajouter le son » choisi à l'Aperçu (par phrase) ou après fabrication (par plan).
       plans: avecChoixBruitages(plans, c.plans, choixApres(c)),
