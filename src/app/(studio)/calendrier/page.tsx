@@ -158,7 +158,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   const adresseSemaine = dateDemandee ? `/calendrier?vue=semaine&date=${dateDemandee}` : decalageDemande ? `/calendrier?semaine=${decalageDemande}` : "/calendrier";
   // « À faire » : à corriger, à valider, brouillons ; les essais n'y sont pas.
   const aFaire = semaine.filter((p) => p.via !== "simulation").map((p) => {
-    const e = entreeDepuisPublication(p);
+    const e = entreeDepuisPublication(p, new Date(maintenant));
     // Un brouillon Buffer reste un brouillon à compléter pour le panneau.
     return { cle: e.cle, etat: e.etat === "brouillon_buffer" ? "brouillon" : e.etat, titre: debutDeTexte(p.texte) || e.titre, href: e.lienSource ?? adresseVueJour(e.jour) };
   });
@@ -249,7 +249,7 @@ function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, eca
   const duJour = calendrier.flatMap((j) => j.publications).filter((p) => cleJour(p.date) === jour);
   const entrees = filtrerParTexte(
     duJour.map((p) => {
-      const e = entreeDepuisPublication(p);
+      const e = entreeDepuisPublication(p, new Date(maintenant));
       return { ...e, titre: debutDeTexte(p.texte) || e.titre };
     }),
     duJour.map(texteRecherche),
@@ -289,7 +289,7 @@ function VueMois({ plage, repere, calendrier, suite, reseauxActifs, filtres, eca
   // Une entrée par publication, rangée sous la clé du jour déjà calculée (jour de Paris), puis passée aux filtres (types, états, mot).
   // Les essais restent à part : ce ne sont pas des publications.
   const toutes: (EntreeCarte & { essai: boolean })[] = plage.jours.flatMap((j) =>
-    (parJour.get(j) ?? []).map((p, i) => ({ cle: `publication:${p.id ?? `${j}-${i}`}|${p.reseau}`, jour: j, reseau: p.reseau as IdReseau, type: p.videoId ? ("video" as const) : ("image" as const), etat: etatAffiche(p), titre: p.video?.titre, envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined, essai: p.via === "simulation" })),
+    (parJour.get(j) ?? []).map((p, i) => ({ cle: `publication:${p.id ?? `${j}-${i}`}|${p.reseau}`, jour: j, reseau: p.reseau as IdReseau, type: p.videoId ? ("video" as const) : ("image" as const), etat: etatAffiche(p, new Date(maintenant)), titre: p.video?.titre, envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined, essai: p.via === "simulation" })),
   );
   const textesMois = plage.jours.flatMap((j) => (parJour.get(j) ?? []).map(texteRecherche));
   const gardees = filtrerParTexte(toutes, textesMois, filtres);
@@ -297,7 +297,7 @@ function VueMois({ plage, repere, calendrier, suite, reseauxActifs, filtres, eca
   const total = entrees.filter((e) => e.jour.startsWith(plage.mois)).length;
   // Publications reprises du diffuseur : listées sous la grille, chacune ouvre sa fiche (lecture seule).
   const gardeesCles = new Set(entrees.map((e) => e.cle));
-  const reprises = plage.jours.flatMap((j) => (parJour.get(j) ?? []).filter((p) => p.via === "zernio" && !!p.rapatrieeLe && typeof p.date === "string").map(entreeDepuisPublication)).filter((e) => e.chezDiffuseur && e.jour.startsWith(plage.mois) && gardeesCles.has(e.cle));
+  const reprises = plage.jours.flatMap((j) => (parJour.get(j) ?? []).filter((p) => p.via === "zernio" && !!p.rapatrieeLe && typeof p.date === "string").map((p) => entreeDepuisPublication(p, new Date(maintenant)))).filter((e) => e.chezDiffuseur && e.jour.startsWith(plage.mois) && gardeesCles.has(e.cle));
   const essais = gardees.length - entrees.length;
   const lienMois = (delta: number) => `/calendrier?vue=mois&date=${moisVoisin(plage.mois, delta)}${suite}`;
   return (

@@ -8,6 +8,7 @@ import { etatDepuisStatut } from "./PastilleStatutPlan";
 import { TYPES_CONTENU, typeAffiche, heureLisible, jourLisible, nomReseau, reseauConnu, trierEntrees, type TypeContenu } from "./CarteEntreeCalendrier";
 import { PHRASES_VERROU, lireCleFiche, phraseEtat, sansPremierCommentaire, verrouFiche, type EntreeFiche, type RaisonVerrou } from "./FicheEntree";
 import { cleJour, heure as heureDeParis } from "@/lib/dates";
+import { estManuelleManquee } from "@/domaine/carte-manuelle-manquee";
 import { RESEAUX } from "@/reseaux";
 
 export type GenreVisuel = "video" | "image";
@@ -325,15 +326,15 @@ export function adresseDiffuseurSure(url: string | null | undefined): string | n
 }
 
 /** Une publication du calendrier → l'entrée de l'aperçu. Jour et heure sont ceux de Paris. */
-export function entreeDepuisPublication(p: PublicationApercu): EntreeApercu {
-  if (reprise(p)) return entreeRapatriee(p);
+export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date | string): EntreeApercu {
+  if (reprise(p)) return entreeRapatriee(p, maintenant);
   const estVideo = Boolean(p.videoId);
   return {
     cle: `publication:${p.id}|${p.reseau}`,
     jour: cleJour(p.date),
     reseau: p.reseau as EntreeApercu["reseau"],
     type: estVideo ? "video" : "image",
-    etat: etatAffiche(p),
+    etat: etatAffiche(p, maintenant),
     envoiAbsent: p.via !== "simulation" && p.etatEnvoi === "absent" ? true : undefined,
     envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined,
     heure: heureDeParis(p.date),
@@ -346,7 +347,7 @@ export function entreeDepuisPublication(p: PublicationApercu): EntreeApercu {
 }
 
 /** RAP-3 · carte d'une rapatriée : heure de Paris, début du texte, vignette lue par le serveur (jamais l'adresse du diffuseur). */
-function entreeRapatriee(p: PublicationApercu): EntreeApercu {
+function entreeRapatriee(p: PublicationApercu, maintenant?: Date | string): EntreeApercu {
   const type = p.mediaDiffuseur?.type === "video" ? "video" : "image";
   const vignette = p.mediaDiffuseur?.miniature ? adresseMiniature(p.id) : undefined;
   return {
@@ -354,7 +355,7 @@ function entreeRapatriee(p: PublicationApercu): EntreeApercu {
     jour: cleJour(p.date),
     reseau: p.reseau as EntreeApercu["reseau"],
     type,
-    etat: etatAffiche(p),
+    etat: etatAffiche(p, maintenant),
     heure: heureDeParis(p.date),
     titre: p.texte.trim().slice(0, 70) || undefined,
     texte: p.texte,
@@ -370,8 +371,10 @@ function entreeRapatriee(p: PublicationApercu): EntreeApercu {
  * L'état affiché d'une publication, le même sur téléphone, en semaine et en mois : l'envoi par Buffer d'abord (refusé, absent ou
  * échec = « à corriger » ; à vérifier ; en cours ; brouillon dans Buffer), puis le statut. Un essai garde son état « essai ».
  */
-export function etatAffiche(p: Pick<PublicationApercu, "statut" | "via" | "etatEnvoi"> & Partial<Pick<PublicationApercu, "rapatrieeLe" | "retireeLe" | "videoId" | "visuelId">>): string {
+export function etatAffiche(p: Pick<PublicationApercu, "statut" | "via" | "etatEnvoi"> & Partial<Pick<PublicationApercu, "rapatrieeLe" | "retireeLe" | "videoId" | "visuelId" | "id" | "date" | "idExterne" | "canalId">>, maintenant?: Date | string): string {
   if (p.via === "simulation") return "essai";
+  // Ligne locale manuelle jamais partie, jour de Paris passé : « Manquée » (affichage seulement, `maintenant` fourni par le serveur).
+  if (maintenant !== undefined && estManuelleManquee(p as Parameters<typeof estManuelleManquee>[0], maintenant)) return "manquee";
   const rapatriee = reprise(p);
   if (rapatriee && p.retireeLe) return "retire_diffuseur";
   const base = rapatriee && p.statut === "programmee" ? "programme_diffuseur" : (etatDepuisStatut(p.statut) ?? "inconnu");
