@@ -5,6 +5,7 @@
  * Les transitions (visuel et créneau) sont portées par L1-04 et L1-08 ; ce module ne fait que les appeler.
  */
 import { nomDuReseau } from "@/reseaux/hors-video";
+import { reseauAutoriseAuContenu } from "@/domaine/garde-articles-reseaux";
 import "server-only";
 import type { Depot, LotEcritures } from "@/domaine/depots";
 import { heureAffichageParis, transitionner } from "@/domaine/plan-editorial/statuts";
@@ -51,7 +52,8 @@ export async function programmerVisuel(d: DepotsPasserelle, creneauId: string, m
 
   // Pinterest ne reçoit QUE une épingle, et une épingle ne reçoit QUE Pinterest ; tout autre visuel (carrousel, image…) perd sa ligne Pinterest.
   const estEpingle = v.famille === "epingle";
-  const lignes = identifiantsProgrammation(c).filter((l) => (l.reseau === "pinterest") === estEpingle);
+  // Garde de Will : jamais d'article du générateur de contenu sur Instagram ni LinkedIn (sousType du visuel = origine).
+  const lignes = identifiantsProgrammation(c).filter((l) => (l.reseau === "pinterest") === estEpingle && reseauAutoriseAuContenu(l.reseau, v.sousType));
   // Un créneau qui ne vise QUE Pinterest avec un visuel non-épingle est refusé (rien d'écrit, aucun fournisseur appelé)
   // au lieu de passer « programme » avec 0 Publication.
   if (lignes.length === 0 && Boolean((c.heuresParReseau as Record<string, string | undefined>).pinterest)) {
