@@ -3,9 +3,10 @@
  * l'envoi réel (`envoyerVisuel`) crée à son tour une Publication « zernio » (`pub-…`, avec compte et tableau) pour le même visuel et le
  * même réseau. Les deux se retrouvaient dans la grille. Fonction PURE, affichage seulement : rien n'est écrit, rien n'est supprimé.
  */
+import { cleJour } from "@/lib/dates";
 import type { Publication } from "./types";
 
-type Champs = Pick<Publication, "id" | "visuelId" | "videoId" | "reseau" | "via" | "statut" | "etatEnvoi" | "idExterne" | "urlPubliee" | "retireeLe"> & { cleEnvoi?: string; rapatrieeLe?: string; date?: string };
+type Champs = Pick<Publication, "id" | "visuelId" | "videoId" | "reseau" | "via" | "statut" | "etatEnvoi" | "idExterne" | "urlPubliee" | "retireeLe"> & { canalId?: string; cleEnvoi?: string; rapatrieeLe?: string; date?: string };
 
 /** La ligne née de `programmerVisuel` : un visuel, « manuel », « programmee » (ou « publiee » : Zernio a confirmé, le suivi la passe en publiée), jamais confiée à un outil. */
 export function estLigneDeProgrammation(p: Champs): boolean {
@@ -19,8 +20,12 @@ function rangEnvoi(e: Champs): number {
   return 2;
 }
 
-/** Clé de rapprochement : visuel, réseau et jour (un même visuel à deux dates = deux cartes). */
-const cleCarte = (p: Champs): string => `${p.visuelId}|${p.reseau}|${(p.date ?? "").slice(0, 10)}`;
+/** Jour de Paris (comme le calendrier) ; vide si pas de date. */
+const jourDe = (p: Champs): string => (p.date ? cleJour(p.date) : "");
+/** Visuel et réseau (rapprochement d'une ligne de programmation avec un envoi). */
+const cleVisuel = (p: Champs): string => `${p.visuelId}|${p.reseau}`;
+/** Clé du tri entre envois Zernio : visuel, réseau, tableau et jour de Paris. */
+const cleCarte = (p: Champs): string => `${cleVisuel(p)}|${p.canalId ?? ""}|${jourDe(p)}`;
 
 const estEnvoiVisuel = (e: Champs): boolean => e.via === "zernio" && !!e.visuelId && !e.retireeLe && !e.rapatrieeLe;
 
@@ -33,7 +38,20 @@ const estEnvoiVisuel = (e: Champs): boolean => e.via === "zernio" && !!e.visuelI
  */
 export function ecarterDoublonsEnvoi<T extends Champs>(publications: readonly T[], envois: readonly Champs[]): T[] {
   const visibles = new Set(publications.map((p) => p.id));
-  const couverts = new Set(envois.filter((e) => e.via === "zernio" && !!e.visuelId && !e.retireeLe && visibles.has(e.id)).map(cleCarte));
+  const bs = envois.filter((e) => e.via === "zernio" && !!e.visuelId && !e.retireeLe && visibles.has(e.id));
+  // Chaque ligne A ne couvre qu'un seul B : d'abord le même jour (Paris), puis, à défaut, un B libre du même visuel et réseau.
+  const lignesA = publications.filter(estLigneDeProgrammation).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  const utilises = new Set<Champs>();
+  const couvertes = new Set<T>();
+  const apparier = (memeJour: boolean) => {
+    for (const a of lignesA) {
+      if (couvertes.has(a)) continue;
+      const b = bs.find((e) => !utilises.has(e) && cleVisuel(e) === cleVisuel(a) && (!memeJour || jourDe(e) === jourDe(a)));
+      if (b) { utilises.add(b); couvertes.add(a); }
+    }
+  };
+  apparier(true);
+  apparier(false);
   const meilleur = new Map<string, T>();
   for (const p of publications) {
     if (!estEnvoiVisuel(p)) continue;
@@ -49,8 +67,11 @@ export function ecarterDoublonsEnvoi<T extends Champs>(publications: readonly T[
     if (p.cleEnvoi) cles.add(p.cleEnvoi);
   }
   return publications.filter((p) => {
-    if (estLigneDeProgrammation(p) && couverts.has(cleCarte(p))) return false;
-    if (estEnvoiVisuel(p) && meilleur.get(cleCarte(p)) !== p) return false;
+    if (couvertes.has(p)) return false;
+    if (estEnvoiVisuel(p)) {
+      const m = meilleur.get(cleCarte(p));
+      if (m && m !== p && !(rangEnvoi(p) === 0 && p.idExterne !== m.idExterne)) return false;
+    }
     if (p.via === "zernio" && p.rapatrieeLe && !p.visuelId && !p.videoId && ((!!p.idExterne && ids.has(p.idExterne)) || (!!p.cleEnvoi && cles.has(p.cleEnvoi)))) return false;
     return true;
   });

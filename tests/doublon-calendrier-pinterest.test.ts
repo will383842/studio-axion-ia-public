@@ -64,6 +64,32 @@ describe("listerCalendrier et listerEntrees", () => {
   });
 });
 
+describe("rapprochement A/B : canal, jour de Paris, un seul B par A", () => {
+  it("deux B même visuel même jour, canaux différents : deux cartes", async () => {
+    await poser(B(), B({ id: "pub-b2", canalId: "c2:pin:b2", idExterne: "z2", cleEnvoi: "j".repeat(64) }));
+    expect((await ids()).cal.sort()).toEqual(["pub-b1", "pub-b2"]);
+  });
+  it("B refusée sur un tableau reste malgré un B envoyé sur un autre", async () => {
+    await poser(B(), B({ id: "pub-r", canalId: "c2:pin:b2", etatEnvoi: "refuse", idExterne: undefined, cleEnvoi: undefined }));
+    expect((await ids()).cal.sort()).toEqual(["pub-b1", "pub-r"]);
+  });
+  it("B d'une autre date que A : une carte (B)", async () => {
+    await poser(A(), B({ date: "2026-12-06T07:30:00.000Z" }));
+    expect((await ids()).cal).toEqual(["pub-b1"]);
+  });
+  it("frontière de jour à Paris : A 23:30 UTC et B 00:10 UTC le lendemain = même jour, une carte", () => {
+    const a = A({ date: "2026-12-02T23:30:00.000Z" });
+    const b = B({ date: "2026-12-03T07:00:00.000Z" });
+    expect(ecarterDoublonsEnvoi([a, b] as never, [b] as never).map((p) => p.id)).toEqual(["pub-b1"]);
+  });
+  it("A v0 + A v1 + un seul B : v1 reste", () => {
+    const a0 = A({ date: "2026-12-02T07:30:00.000Z" });
+    const a1 = A({ id: "pub_envoi:vis_ep1:pinterest:v1", date: "2026-12-02T15:30:00.000Z" });
+    const b = B();
+    expect(ecarterDoublonsEnvoi([a0, a1, b] as never, [b] as never).map((p) => p.id).sort()).toEqual(["pub-b1", "pub_envoi:vis_ep1:pinterest:v1"]);
+  });
+});
+
 describe("A + B + C rapatriée", () => {
   it("une seule carte, B", async () => {
     const zr = { ...base, id: "zr_3", via: "zernio", statut: "programmee", idExterne: "z1", rapatrieeLe: "2026-12-01T00:00:00.000Z" };
