@@ -81,11 +81,11 @@ export function formatApercu(reseau: IdReseau | string, dimensions?: { largeur: 
 export type EtatPremierCommentaire = "auto" | "a-confirmer" | "a-la-main";
 
 /**
- * Buffer : Instagram, Facebook et LinkedIn le reçoivent. Zernio : Instagram (auto, prouvé par l'essai du 20/11/2026), Facebook et LinkedIn (à confirmer) le reçoivent (règle lue dans
+ * Buffer : Instagram, Facebook et LinkedIn le reçoivent. Zernio : Instagram (auto, prouvé par l'essai réel), Facebook et LinkedIn (à confirmer) le reçoivent (règle lue dans
  * zernio-corps.ts, état aligné sur le calendrier) ; TikTok et YouTube : à la main.
  */
 export function etatPremierCommentaire(outil: "buffer" | "zernio" | string | undefined, reseau: IdReseau | string): EtatPremierCommentaire {
-  // Zernio : transmis ⇒ l'état est celui du calendrier (modePremierCommentaire) : Instagram « auto » (essai réel du 20/11/2026), Facebook et LinkedIn « à confirmer ».
+  // Zernio : transmis ⇒ l'état est celui du calendrier (modePremierCommentaire) : Instagram « auto » (essai réel), Facebook et LinkedIn « à confirmer ».
   if (outil === "zernio") return premierCommentaireTransmissibleZernio(reseau) ? modePremierCommentaire(reseau).mode : "a-la-main";
   return reseau === "instagram" || reseau === "facebook" || reseau === "linkedin" ? "auto" : "a-la-main";
 }
