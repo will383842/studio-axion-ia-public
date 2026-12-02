@@ -45,6 +45,7 @@ import { auteurEssaiPermis, auteursEssai, cibleEssaiPermise, essaiActif } from "
 import { estMotOpposition } from "@/domaine/guide-reseau/opposition";
 import { chercherRacine, douterDossier, formesDe, lireDossier, marquerDossierOppose, mettreEnFileDossier, opposerDossier, passerDossierOppose, racineDeLaPersonne, reserverParcours, textesValidesPourLeMot, validationPourEnvoi } from "./parcours-dossier";
 import { motsMultiplesActifs } from "./parcours-mots-multiples";
+import { porteReponseMotPublication } from "./parcours-reponse-mot";
 import { appliquerReglageParcours, type EtatReglagesParcours, type ReglageParcours, type ResultatReglage } from "./parcours-reglages";
 import { instagramPublicActif, instagramSuivreActif } from "./parcours-instagram";
 import { CHEMIN_DEMANDES_GUIDE, transportDuSite } from "./parcours-mot";
@@ -570,11 +571,14 @@ const ATTENTE_CATALOGUE_MS = 60_000;
 type CibleDuMot = { genre: "ok"; code: string; titre: string; essai?: true } | { genre: "inconnue"; essaiRefuse?: "compte" | "auteur" } | { genre: "illisible" };
 
 /** Cible d'un mot. GUIDE sans catalogue (ou sans liaison pour GUIDE) : `guide-ia` + titre du serveur. Autre mot, catalogue illisible : « illisible » (reporté). */
-async function cibleDuCommentaire(mot: string, reseau: string, idCompte: string, idAuteur: string | null | undefined, d: DepsConversation, env: Env, now: number): Promise<CibleDuMot> {
+async function cibleDuCommentaire(mot: string, reseau: string, idCompte: string, idAuteur: string | null | undefined, d: DepsConversation, env: Env, now: number, guideAttendu: string | null = null): Promise<CibleDuMot> {
   const site = await lireCiblesSite({ env, maintenantMs: now });
   const titreServeur = d.titreGuide ?? "";
+  if (site === null && guideAttendu !== null) return { genre: "illisible" }; // mot d'une publication sans catalogue lisible : reporté, rien ne part
   if (site === null) return mot === MOT ? { genre: "ok", code: "guide-ia", titre: titreServeur } : { genre: "illisible" };
-  const r = cibleDuMot(mot, reseauSite(reseau) ?? "tous", site.liaisons, site.catalogue);
+  const r = cibleDuMot(mot, reseauSite(reseau) ?? "tous", site.liaisons, site.catalogue, guideAttendu);
+  // Mot d'une publication : le guide lié à la publication doit être celui de la liaison du site (introuvable ou divergent : rien ne part).
+  if (guideAttendu !== null && (r.cibleIntrouvable || r.divergent || r.element === null)) return { genre: "inconnue" };
   if (mot === MOT && r.source === null) return { genre: "ok", code: "guide-ia", titre: titreServeur };
   const el = r.element;
   if (!el || !el.actif || el.type === "adresse") return { genre: "inconnue" };
@@ -622,9 +626,16 @@ async function traiterCommentaireDossier(ev: EvenementFournisseur, d: DepsConver
     await clore(ev, "ecarte", "ig_hors_essai");
     return "traite";
   }
+  // 2 ter bis. Mot d'une publication (T10 PR3) : seule la publication visée décide. Éteint par défaut ; le silence clôt l'événement sans rien envoyer.
+  // La porte réserve la place de la personne pour cette publication : à appeler après les contrôles d'opposition, avant toute cible.
+  const porte = await porteReponseMotPublication({ interrupteurGlobal: parcoursConversationActif(env), charge: c, empreinteAuteur: empreintePersonne(cles.courante, ESPACE_CONVERSATION, auteur), maintenantMs: now });
+  if (porte.action === "silence") {
+    await clore(ev, "ecarte", `mot_publication_${porte.motif}`);
+    return "traite";
+  }
   // 3. Cible du mot.
   const mot = String(c.motSeul).trim().toUpperCase();
-  const cible = await cibleDuCommentaire(mot, reseau, idCompte, auteur, d, env, now);
+  const cible = await cibleDuCommentaire(mot, reseau, idCompte, auteur, d, env, now, porte.action === "repondre" ? porte.guideId : null);
   if (cible.genre === "illisible") {
     await reporter(ev, now, ATTENTE_CATALOGUE_MS, "catalogue_illisible");
     return "bloque";
