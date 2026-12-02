@@ -8,7 +8,10 @@
  *    rapatriée, jamais une ligne qui porte un indice d'envoi (en cours, à vérifier, partie, identifiant chez le diffuseur) ;
  *  - le jour d'origine ne doit pas être passé, le nouveau jour doit être lisible et à venir (jour de Paris) ;
  *  - l'heure de Paris est conservée et la date ISO (UTC) est recalculée, heure d'été comme heure d'hiver ;
- *  - un rejeu de la même clé de formulaire ne déplace rien de plus.
+ *  - un rejeu de la même clé de formulaire ne déplace rien de plus ;
+ *  - si le visuel a un créneau éditorial (`cre_<visuel>`, `heuresParReseau[réseau]`), c'est LUI que le tour d'envoi lit : le
+ *    déplacement est délégué à `deplacerProgrammation` (même règles, `decalages` + 1) pour que créneau et carte portent la même date ;
+ *    impossible à déléguer proprement (créneau partagé avec un autre réseau, refus du créneau) = refus, rien n'est écrit.
  * Tout est injecté : aucun dépôt réel, aucun fournisseur importé, aucun appel réseau.
  */
 import { occupeBuffer } from "@/domaine/buffer";
@@ -16,6 +19,8 @@ import type { LotEcritures } from "@/domaine/depots";
 import type { IdReseau, Publication } from "@/domaine/types";
 import { cleJour, heure as heureDeParis } from "@/lib/dates";
 import { instantParis } from "@/lib/horloge-paris";
+import type { DemandeDeplacement, ResultatDeplacement } from "@/services/deplacer-programmation";
+import type { CreneauPlan } from "@/services/plan-editorial";
 
 export interface DepsDeplacerPublicationLocale {
   publication(id: string): Promise<Publication | null>;
@@ -25,6 +30,10 @@ export interface DepsDeplacerPublicationLocale {
   /** Marques d'idempotence (même dépôt que les autres états du calendrier, préfixe propre). */
   etats: { lire(cle: string): Promise<string | undefined>; noter(cle: string, valeur: string): Promise<void> };
   maintenant(): Date;
+  /** Les créneaux éditoriaux de ce visuel (absent = aucun créneau : la carte seule porte la date). */
+  creneauxDuVisuel?(visuelId: string): Promise<CreneauPlan[]>;
+  /** Le geste « Décaler » du créneau (`deplacerProgrammation`), appelé sans réécrire ses règles. */
+  deplacerCreneau?(demande: DemandeDeplacement): Promise<ResultatDeplacement>;
 }
 
 export interface DemandeDeplacementLocale {
@@ -56,9 +65,12 @@ export const PHRASES_DEPLACEMENT_LOCAL = {
   jourIllisible: "Ce jour est illisible : choisissez une date à venir.",
   jourPasse: "Ce jour est passé : choisissez une date à venir.",
   echecEcriture: "Le Studio n'a pas pu enregistrer le changement. Rien n'a été changé : réessayez dans un instant.",
+  creneauPartage: "Cette publication fait partie d'un créneau partagé avec d'autres réseaux : elle ne se déplace pas seule d'ici. Rien n'a été changé : utilisez « Décaler ».",
+  creneauNonDeplacable: "Le Studio ne peut pas déplacer le créneau de cette publication d'ici. Rien n'a été changé : utilisez « Décaler ».",
+  creneauEcartCarte: "Le créneau a été déplacé, mais la carte n'a pas pu être mise à jour. Rechargez la page, puis utilisez « Décaler » si besoin.",
   dateInchangee: "La publication est déjà à cette date : rien n'a été changé.",
   dejaFait: "Cette demande est déjà faite : rien n'a été changé de plus.",
-  deplace: (jour: string): string => `Déplacée au ${jour}. Rien n'est encore parti : seul le calendrier du Studio change.`,
+  deplace: (jour: string): string => `Déplacée au ${jour}. Rien n'est encore parti : seul le calendrier du Studio change (la publication n'a aucun créneau d'envoi).`,
 } as const;
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -147,15 +159,32 @@ export async function deplacerPublicationLocale(d: DepsDeplacerPublicationLocale
   if (!Number.isFinite(Date.parse(nouvelleDate))) return refus(PHRASES_DEPLACEMENT_LOCAL.heureIllisible);
   if (nouvelleDate === p.date) return { ok: true, etat: "inchange", message: PHRASES_DEPLACEMENT_LOCAL.dateInchangee, publicationId: p.id };
 
+  // Le tour d'envoi lit le CRÉNEAU, jamais la date de la carte : s'il existe, c'est lui qui se déplace (même règles que « Décaler »).
+  let message = PHRASES_DEPLACEMENT_LOCAL.deplace(jourCourt(nouveauJour));
+  let dateCarte = nouvelleDate;
+  const creneaux = d.creneauxDuVisuel ? await d.creneauxDuVisuel(p.visuelId) : [];
+  const creneau = creneaux.find((c) => typeof c.heuresParReseau?.[p.reseau as keyof typeof c.heuresParReseau] === "string");
+  if (creneau) {
+    const autresReseaux = Object.entries(creneau.heuresParReseau ?? {}).some(([r, h]) => r !== p.reseau && typeof h === "string");
+    if (autresReseaux) return refus(PHRASES_DEPLACEMENT_LOCAL.creneauPartage);
+    if (!d.deplacerCreneau) return refus(PHRASES_DEPLACEMENT_LOCAL.creneauNonDeplacable);
+    const r = await d.deplacerCreneau({ creneauId: creneau.id, nouveauJour, cle: demande.cle });
+    if (!r.ok) return refus(r.message);
+    message = r.message;
+    const apres = (await d.creneauxDuVisuel!(p.visuelId)).find((c) => c.id === creneau.id);
+    const heureCreneau = apres?.heuresParReseau?.[p.reseau as keyof typeof apres.heuresParReseau];
+    if (typeof heureCreneau === "string" && Number.isFinite(Date.parse(heureCreneau))) dateCarte = heureCreneau;
+  }
+
   const le = maintenant.toISOString();
   try {
-    const deplacee: Publication = { ...p, date: nouvelleDate, modifieLe: le };
+    const deplacee: Publication = { ...p, date: dateCarte, modifieLe: le };
     await d.appliquer({ supprimer: [], enregistrer: [{ collection: "publications", entite: deplacee }] });
   } catch {
-    return refus(PHRASES_DEPLACEMENT_LOCAL.echecEcriture);
+    return refus(creneau ? PHRASES_DEPLACEMENT_LOCAL.creneauEcartCarte : PHRASES_DEPLACEMENT_LOCAL.echecEcriture);
   }
-  await noterFait(d, cleFait, nouvelleDate);
-  return { ok: true, etat: "deplace", message: PHRASES_DEPLACEMENT_LOCAL.deplace(jourCourt(nouveauJour)), publicationId: p.id };
+  await noterFait(d, cleFait, dateCarte);
+  return { ok: true, etat: "deplace", message, publicationId: p.id };
 }
 
 /** Préfixe des marques d'idempotence, propre à ce geste (aucun état partagé avec le tour d'envoi). */
@@ -183,6 +212,8 @@ export async function depsDeplacerPublicationLocaleServeur(): Promise<DepsDeplac
       },
     },
     maintenant: () => new Date(maintenant()),
+    creneauxDuVisuel: async (visuelId) => ((await d.creneauxEditoriaux.lister((c) => c.visuelId === visuelId)) as CreneauPlan[]),
+    deplacerCreneau: async (demande) => (await import("@/services/deplacer-programmation")).deplacerProgrammationServeur(demande),
   };
 }
 
