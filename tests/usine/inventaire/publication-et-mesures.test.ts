@@ -74,6 +74,7 @@ export const DOMAINE: Domaine = {
     "calendrier.proposerSemaine.derniere": "memoire", // dernière semaine proposée { debut, propositions } (lireDerniereSemaine), pas un interrupteur
     "buffer.mode": "valeur",
     "cadence.reglages": "valeur",
+    "calendrier.ciblesFormat": "valeur", // cibles de publication par semaine et par format (objectifs réglables, nombres de 0 à 99), pas un interrupteur
     "hashtags.parReseau": "valeur",
     "hashtags.placement": "valeur",
     "zernio.youtube_reglages": "valeur",
@@ -97,6 +98,6 @@ export const DOMAINE: Domaine = {
     INTERRUPTEURS_PRODUCTION: 4,
     INTERRUPTEURS_PUBLICATION: ["publication.editoriale_active", "publication.premier_commentaire_coupe"],
   },
-  nombre: { litterales: 15, constantes: 12, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 22, parExpression: 12, env: 0 },
+  nombre: { litterales: 15, constantes: 12, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 23, parExpression: 12, env: 0 },
   retirees: [],
 };
