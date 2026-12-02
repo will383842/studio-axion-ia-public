@@ -80,7 +80,7 @@ export function formatApercu(reseau: IdReseau | string, dimensions?: { largeur: 
 export type EtatPremierCommentaire = "auto" | "a-confirmer" | "a-la-main";
 
 /**
- * Buffer : Instagram, Facebook et LinkedIn le reçoivent. Zernio : Instagram part tout seul (prouvé par l'essai réel du 20/11/2026,
+ * Buffer : Instagram, Facebook et LinkedIn le reçoivent. Zernio : Instagram part tout seul (prouvé par un essai réel,
  * comme la fiche du calendrier) ; Facebook et LinkedIn le reçoivent mais restent « à confirmer » ; TikTok et YouTube : à la main.
  */
 export function etatPremierCommentaire(outil: "buffer" | "zernio" | string | undefined, reseau: IdReseau | string): EtatPremierCommentaire {
