@@ -3,7 +3,7 @@
  * pastilles de premier commentaire. Fonctions PURES : aucun accès base ni réseau, aucune horloge (les jours sont fournis).
  *
  * POINTS D'EXTENSION (rien n'est inventé ici) :
- *  - infographie animée : comptée (T8). La marque `animee` de la publication remonte sur l'entrée ; sa cible (`infographiesAnimees`)
+ *  - infographie animée : comptée (T8). La marque `animee` de la publication remonte sur l'entrée ; elle ne classe en « infographie animée » que sur les réseaux où le format est permis (Pinterest, YouTube, YouTube Shorts : format habituel) ; sa cible (`infographiesAnimees`)
  *    est une ligne du bilan, tous réseaux, comme les carrousels et les infographies (pas de rangée propre : comme eux).
  *  - mot à commenter : `pastillesDesEntrees` ne reçoit pas encore le mot ni son guide (voir la fin de `domaine/calendrier/pastilles.ts`
  *    pour l'origine des données) ; tant que `mot` est absent, aucune pastille de mot n'est montrée.
@@ -16,8 +16,6 @@ import type { IdReseau } from "@/domaine/types";
 import type { EntreeCarte } from "./CarteEntreeCalendrier";
 import type { RangeeGrille } from "./GrilleSemaine";
 
-/** Cibles réglables qui attendent une autre brique : lues, jamais comptées. Aucune pour l'instant (l'animée est comptée depuis T8). */
-export const CIBLES_EN_ATTENTE: readonly (keyof CiblesFormat)[] = [];
 /** Cibles suivies ailleurs (section « Stories », réglages de cadence) : réglables ici mais jamais comptées ici. */
 export const CIBLES_SUIVIES_AILLEURS: readonly (keyof CiblesFormat)[] = ["storiesInstagram", "storiesFacebook"];
 
@@ -77,7 +75,7 @@ export function entreeFormat(e: EntreeLue): EntreeFormat {
 export const formatDeEntree = (e: EntreeLue): FormatEditorial => formatDe(entreeFormat(e));
 
 /**
- * Cibles de la semaine comptées au bilan : une par réglage, sauf les cibles à 0, celles en attente (`CIBLES_EN_ATTENTE`, vide) et les stories.
+ * Cibles de la semaine comptées au bilan : une par réglage, sauf les cibles à 0, et les stories.
  * Stories : un seul objectif, celui de la section « Stories » (réglages de cadence) ; ni bilan ni rangée ici, pour ne pas avoir deux chiffres.
  * Carrousels, infographies et vidéos courtes valent pour tous les réseaux où le format est permis (`TOUS_RESEAUX`).
  */

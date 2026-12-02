@@ -1,8 +1,10 @@
 /** T8 : les infographies animées sont comptées dans le calendrier (classement, bilan, cible, marque lue sur la publication). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
 import { CIBLES_FORMAT_DEFAUT, type CiblesFormat } from "@/domaine/cadence/cibles-format";
 import { formatDe, TOUS_RESEAUX } from "@/domaine/calendrier/format-editorial";
-import { bilanDesEntrees, ciblesDepuisReglages, CIBLES_EN_ATTENTE, rangeesDeCadence } from "@/components/calendrier/rangees-calendrier";
+import { bilanDesEntrees, ciblesDepuisReglages, compteursParCase, rangeesDeCadence } from "@/components/calendrier/rangees-calendrier";
 import { entreeDepuisPublication, type PublicationApercu } from "@/components/calendrier/apercu-reseau";
 import type { EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier";
 
@@ -28,9 +30,27 @@ describe("T8 · classement", () => {
   });
 });
 
+describe("T8 · réseaux où l'animée n'est pas permise", () => {
+  it("Pinterest, YouTube, YouTube Shorts : format habituel du réseau", () => {
+    expect(formatDe({ jour: AUJ, reseau: "pinterest", type: "image", animee: true })).toBe("epingle");
+    expect(formatDe({ jour: AUJ, reseau: "youtube", type: "video", animee: true })).toBe("video-longue");
+    expect(formatDe({ jour: AUJ, reseau: "youtube-shorts", type: "video", animee: true })).toBe("video-courte");
+  });
+  it("une épingle animée compte dans épingle/pinterest, pas dans l'animée", () => {
+    const entrees = [e("p", { reseau: "pinterest", type: "image", animee: true })];
+    const c = cibles({ epinglesPinterest: 7 });
+    const b = bilanDesEntrees(entrees, c, AUJ);
+    expect(b.lignes.find((l) => l.format === "epingle" && l.reseau === "pinterest")).toMatchObject({ programme: 1 });
+    expect(b.lignes.find((l) => l.format === "infographie-animee")).toMatchObject({ programme: 0 });
+  });
+  it("une épingle animée est acceptée par pinterest-epingles", () => {
+    const r = rangeesDeCadence(cibles(), [], ["pinterest"]);
+    expect(r.find((x) => x.id === "pinterest-epingles")!.accepte(e("p", { reseau: "pinterest", type: "image", animee: true }))).toBe(true);
+  });
+});
+
 describe("T8 · bilan et cible", () => {
-  it("rien n'est plus « en attente » ; la cible animée est une ligne du bilan", () => {
-    expect(CIBLES_EN_ATTENTE).toEqual([]);
+  it("la cible animée est une ligne du bilan", () => {
     expect(ciblesDepuisReglages(cibles()).find((x) => x.format === "infographie-animee")).toMatchObject({ reseau: TOUS_RESEAUX, parSemaine: 2 });
     expect(ciblesDepuisReglages(cibles({ infographiesAnimees: 0 })).some((x) => x.format === "infographie-animee")).toBe(false);
   });
@@ -53,7 +73,13 @@ describe("T8 · rangées", () => {
   it("une animée tombe dans « Publications » une seule fois (pas de rangée propre)", () => {
     const r = rangeesDeCadence(cibles(), [e("a", { type: "infographie", animee: true }), e("s", { type: "infographie" })], ["instagram"]);
     const pub = r.find((x) => x.id === "instagram-publications")!;
-    expect(pub.programme ?? 0).toBe(0); // « Publications » n'a pas de cible : pas de compteur
+    const anim = e("a", { type: "infographie", animee: true });
+    expect(pub.accepte(anim)).toBe(true);
+    expect(r.find((x) => x.id === "instagram-reels")!.accepte(anim)).toBe(false);
+    const entrees = [anim, e("s", { type: "infographie" })];
+    const parCase = compteursParCase(r, [anim]);
+    expect(parCase.get(`instagram-publications|${AUJ}`)).toBe(1);
+    expect([...parCase.values()].reduce((a, b) => a + b, 0)).toBe(ligne(entrees, "infographie-animee")!.programme);
     expect(r.filter((x) => x.accepte(e("a", { type: "infographie", animee: true }))).length).toBe(1);
   });
 });
@@ -64,5 +90,13 @@ describe("T8 · la marque remonte de la publication", () => {
     expect(entreeDepuisPublication(pub({ animee: true })).animee).toBe(true);
     expect(entreeDepuisPublication(pub({ animee: false })).animee).toBeUndefined();
     expect(entreeDepuisPublication(pub()).animee).toBeUndefined();
+  });
+});
+
+describe("T8 · entreesAvecMedias garde la marque", () => {
+  it("une publication animee:true donne une entrée animee === true", async () => {
+    const { entreesAvecMedias } = await import("@/app/(studio)/calendrier/charger-medias");
+    const [x] = await entreesAvecMedias([{ id: "p1", reseau: "instagram", statut: "programmee", date: "2026-11-11T09:00:00.000Z", texte: "t", animee: true } as unknown as PublicationApercu]);
+    expect(x.animee).toBe(true);
   });
 });

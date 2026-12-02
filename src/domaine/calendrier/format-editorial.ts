@@ -76,14 +76,14 @@ export interface EntreeFormat {
 const dureeConnue = (d?: number | null): d is number => typeof d === "number" && Number.isFinite(d) && d > 0;
 
 /**
- * Format éditorial d'une entrée. Ordre : story ; article ; animée (marque `animee`, quel que soit le type) = infographie animée, avant les tests image/vidéo et le reel ; image sur Pinterest = épingle ; infographie ou carrousel ;
+ * Format éditorial d'une entrée. Ordre : story ; article ; animée (marque `animee`, quel que soit le type) = infographie animée, avant les tests image/vidéo et le reel, mais seulement sur un réseau où ce format est permis (sinon, sur Pinterest, YouTube, YouTube Shorts, elle suit les tests habituels : épingle, vidéo longue, vidéo courte) ; image sur Pinterest = épingle ; infographie ou carrousel ;
  * vidéo sur TikTok ou YouTube Shorts = vidéo courte ; vidéo 9:16 avec durée connue = reel ; autre vidéo = vidéo longue ;
  * image sur LinkedIn, Instagram, Facebook = post ; sinon « inconnu ».
  */
 export function formatDe(e: EntreeFormat): FormatEditorial {
   if (e.story === true) return "story";
   if (e.article === true) return "article";
-  if (e.animee === true) return "infographie-animee";
+  if (e.animee === true && formatAutorise("infographie-animee", e.reseau)) return "infographie-animee";
   if (e.reseau === "pinterest" && e.type === "image") return "epingle";
   if (e.type === "infographie") return "infographie";
   if (e.type === "carrousel") return "carrousel";
