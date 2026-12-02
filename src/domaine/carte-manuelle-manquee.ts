@@ -13,6 +13,7 @@ export interface ChampsCarteManuelle {
   date?: string;
   visuelId?: string;
   videoId?: string;
+  urlPubliee?: string;
   etatEnvoi?: string;
   idExterne?: string;
   canalId?: string;
@@ -24,6 +25,7 @@ export interface ChampsCarteManuelle {
 
 /** Vrai si la carte est une ligne locale manuelle « programmée » dont le jour de Paris est strictement avant celui de `maintenant`. */
 export function estManuelleManquee(p: ChampsCarteManuelle, maintenant: Date | string): boolean {
+  if (!p.visuelId || p.videoId || p.urlPubliee) return false;
   if (!p.id?.startsWith("pub_envoi:") || p.via !== "manuel" || p.statut !== "programmee") return false;
   if (p.idExterne || p.etatEnvoi || p.canalId || p.retireeLe || p.rapatrieeLe || p.envoiConnu) return false;
   if (!p.date || Number.isNaN(Date.parse(p.date)) || Number.isNaN(new Date(maintenant).getTime())) return false;

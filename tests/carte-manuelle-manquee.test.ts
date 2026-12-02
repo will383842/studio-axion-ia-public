@@ -60,3 +60,16 @@ describe("libellé et phrase de fiche", () => {
     expect(estManuelleManquee(A({ envoiConnu: true }), MAINTENANT)).toBe(false);
   });
 });
+
+describe("carte manuelle manquée : garde-fous", () => {
+  it("urlPubliee renseignée : jamais manquée", () => {
+    expect(estManuelleManquee(A({ urlPubliee: "https://exemple.test/p" }), MAINTENANT)).toBe(false);
+  });
+  it("videoId renseigné : jamais manquée", () => {
+    expect(estManuelleManquee(A({ videoId: "vid_1" }), MAINTENANT)).toBe(false);
+  });
+  it("visuelId absent : jamais manquée", () => {
+    expect(estManuelleManquee(A({ visuelId: undefined }), MAINTENANT)).toBe(false);
+  });
+});
+

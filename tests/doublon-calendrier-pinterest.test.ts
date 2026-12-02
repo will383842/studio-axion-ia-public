@@ -147,3 +147,26 @@ describe("badge « Pas chez Zernio »", () => {
     expect((await ids()).cal).toEqual(["pub-b1"]);
   });
 });
+
+describe("envoiConnu : envois utiles à 7 jours au plus", () => {
+  const ligne = () => A({ date: "2026-12-05T07:30:00.000Z" });
+  // Envoi hors de la plage affichée (après le 10) : il ne couvre pas la ligne, mais peut la rendre « connue ».
+  const envoiHors = (o = {}) => B({ id: "pub-h1", date: "2026-12-11T07:30:00.000Z", ...o });
+  async function connue(): Promise<boolean | undefined> {
+    const cal = await listerCalendrier("2026-12-01T00:00:00.000Z", "2026-12-10T23:59:59.000Z");
+    return cal.flatMap((j) => j.publications).find((p) => p.id === "pub_envoi:vis_ep1:pinterest:v0")?.envoiConnu;
+  }
+  it("envoi envoyé à 6 jours : connue", async () => {
+    await poser(ligne(), envoiHors());
+    expect(await connue()).toBe(true);
+  });
+  it("envoi refusé : pas connue", async () => {
+    await poser(ligne(), envoiHors({ etatEnvoi: "refuse", idExterne: undefined }));
+    expect(await connue()).toBeUndefined();
+  });
+  it("envoi à 8 jours : pas connue", async () => {
+    await poser(ligne(), envoiHors({ date: "2026-12-13T07:30:00.000Z" }));
+    expect(await connue()).toBeUndefined();
+  });
+});
+
