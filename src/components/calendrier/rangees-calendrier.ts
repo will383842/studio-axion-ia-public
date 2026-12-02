@@ -19,6 +19,8 @@ import type { RangeeGrille } from "./GrilleSemaine";
 
 /** Cibles réglables qui attendent une autre brique : lues, jamais comptées. */
 export const CIBLES_EN_ATTENTE: readonly (keyof CiblesFormat)[] = ["infographiesAnimees"];
+/** Cibles suivies ailleurs (section « Stories », réglages de cadence) : réglables ici mais jamais comptées ici. */
+export const CIBLES_SUIVIES_AILLEURS: readonly (keyof CiblesFormat)[] = ["storiesInstagram", "storiesFacebook"];
 
 /** Ce que la fonction lit d'une entrée : une carte, avec sa durée et son rapport d'image si le média les donne. */
 export type EntreeLue = EntreeCarte & { texte?: string; premierCommentaire?: string; media?: { ratio?: string; dureeSec?: number } };
@@ -47,8 +49,13 @@ export function entreeCompteur(e: EntreeLue): EntreeCompteur {
   };
 }
 
-/** Les publications qui comptent : ni idée, ni essai, ni carte d'état « manquée ». */
-const compte = (e: Pick<EntreeCarte, "etat">): boolean => e.etat !== "idee" && e.etat !== "essai" && e.etat !== "manquee";
+/**
+ * États qui comptent comme une publication de la semaine (liste blanche) : programmée, publiée, à valider, brouillon, à corriger,
+ * et leurs variantes chez le diffuseur ou en cours d'envoi. Ni idée, ni essai, ni carte « manquée », ni refusée, archivée, en échec ou proposée.
+ * Un état inconnu ne compte pas : rien n'est compté sans preuve.
+ */
+const ETATS_COMPTES: ReadonlySet<string> = new Set(["programme", "publie", "a_valider", "brouillon", "a_corriger", "programme_diffuseur", "brouillon_buffer", "en_cours", "a_verifier"]);
+export const compte = (e: Pick<EntreeCarte, "etat">): boolean => ETATS_COMPTES.has(e.etat);
 
 /** Une carte vue comme une `EntreeFormat`. Un reel (marque de la carte) est une vidéo 9:16 de durée connue. */
 export function entreeFormat(e: EntreeLue): EntreeFormat {
@@ -59,8 +66,9 @@ export function entreeFormat(e: EntreeLue): EntreeFormat {
     story: e.story,
     animee: e.animee,
     article: e.article,
-    ratio: e.reel ? "9:16" : (e.media?.ratio ?? null),
-    dureeSec: e.reel ? (e.media?.dureeSec ?? 1) : (e.media?.dureeSec ?? null),
+    // Un reel ne se décide que par la marque de la carte (`reel`), jamais par le rapport d'image ou la durée du média.
+    ratio: e.reel ? "9:16" : null,
+    dureeSec: e.reel ? (e.media?.dureeSec ?? 1) : null,
     etat: e.etat,
   };
 }
@@ -69,14 +77,13 @@ export function entreeFormat(e: EntreeLue): EntreeFormat {
 export const formatDeEntree = (e: EntreeLue): FormatEditorial => formatDe(entreeFormat(e));
 
 /**
- * Cibles de la semaine comptées au bilan : une par réglage, sauf les cibles à 0 et celles en attente (`CIBLES_EN_ATTENTE`).
+ * Cibles de la semaine comptées au bilan : une par réglage, sauf les cibles à 0, celles en attente (`CIBLES_EN_ATTENTE`) et les stories.
+ * Stories : un seul objectif, celui de la section « Stories » (réglages de cadence) ; ni bilan ni rangée ici, pour ne pas avoir deux chiffres.
  * Carrousels, infographies et vidéos courtes valent pour tous les réseaux où le format est permis (`TOUS_RESEAUX`).
  */
 export function ciblesDepuisReglages(c: CiblesFormat): CibleFormat[] {
   const toutes: CibleFormat[] = [
     { format: "epingle", reseau: "pinterest", parSemaine: c.epinglesPinterest },
-    { format: "story", reseau: "instagram", parSemaine: c.storiesInstagram },
-    { format: "story", reseau: "facebook", parSemaine: c.storiesFacebook },
     { format: "reel", reseau: "instagram", parSemaine: c.reelsInstagram },
     { format: "reel", reseau: "facebook", parSemaine: c.reelsFacebook },
     { format: "video-longue", reseau: "youtube", parSemaine: c.videosLonguesYoutube },
@@ -112,11 +119,9 @@ function modeleRangees(reseau: IdReseau, c: CiblesFormat): ModeleRangee[] {
   const formats: ModeleRangee[] = [];
   if (reseau === "pinterest") formats.push({ id: "pinterest-epingles", reseau, libelle: LIBELLES_FORMAT.epingle + "s", format: "epingle", cible: c.epinglesPinterest });
   if (reseau === "instagram") {
-    formats.push({ id: "instagram-stories", reseau, libelle: "Stories", format: "story", cible: c.storiesInstagram });
     formats.push({ id: "instagram-reels", reseau, libelle: "Reels", format: "reel", cible: c.reelsInstagram });
   }
   if (reseau === "facebook") {
-    formats.push({ id: "facebook-stories", reseau, libelle: "Stories", format: "story", cible: c.storiesFacebook });
     formats.push({ id: "facebook-reels", reseau, libelle: "Reels", format: "reel", cible: c.reelsFacebook });
   }
   if (reseau === "youtube") formats.push({ id: "youtube-videos-longues", reseau, libelle: "Vidéos longues", format: "video-longue", cible: c.videosLonguesYoutube });
@@ -156,8 +161,7 @@ export function rangeesDeCadence(cibles: CiblesFormat, entrees: readonly EntreeL
 
 /**
  * Pastilles « 1er commentaire » et « mot à commenter » par clé de carte. Une carte « sans objet » (story, TikTok, Pinterest, YouTube)
- * n'en reçoit pas : pas de bruit. Le premier commentaire n'est pas connu de toutes les cartes : absent, la pastille dit « à vérifier »
- * (état non évalué), jamais « non ».
+ * n'en reçoit pas, ni une carte dont le premier commentaire n'est pas connu (état non évalué : jamais « non », jamais de bruit).
  */
 export function pastillesDesEntrees(entrees: readonly EntreeLue[]): Map<string, PastillesCommentaire> {
   const sortie = new Map<string, PastillesCommentaire>();
@@ -167,7 +171,23 @@ export function pastillesDesEntrees(entrees: readonly EntreeLue[]): Map<string, 
       story: e.story === true || formatDeEntree(e) === "story",
       texteCommentaire: typeof e.premierCommentaire === "string" ? e.premierCommentaire.trim() !== "" : undefined,
     });
-    if (p.commentaire.etat !== "sans-objet" || p.mot) sortie.set(e.cle, p);
+    // Pastille seulement si la donnée est évaluée : « à vérifier » partout serait du bruit sans information.
+    if (p.commentaire.etat !== "sans-objet" && p.commentaire.etat !== "non-evalue") sortie.set(e.cle, p);
+    else if (p.mot) sortie.set(e.cle, p);
+  }
+  return sortie;
+}
+
+/**
+ * Publications comptées par case de rangée : clé « idRangée|jour ». Calculé sur TOUTE la semaine (sans filtres), avec le même
+ * prédicat `compte` que l'en-tête de rangée, pour que le « Manque » d'une case ne dépende pas du filtre actif.
+ */
+export function compteursParCase(rangees: readonly RangeeGrille[], entrees: readonly EntreeLue[]): Map<string, number> {
+  const sortie = new Map<string, number>();
+  for (const e of entrees) {
+    if (!compte(e)) continue;
+    const r = rangees.find((x) => x.reseau === e.reseau && x.accepte(e));
+    if (r) sortie.set(`${r.id}|${e.jour}`, (sortie.get(`${r.id}|${e.jour}`) ?? 0) + 1);
   }
   return sortie;
 }

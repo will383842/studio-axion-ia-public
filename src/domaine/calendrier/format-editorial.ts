@@ -7,12 +7,13 @@
  */
 import type { IdReseau } from "@/domaine/types";
 
-export type FormatEditorial = "epingle" | "carrousel" | "infographie" | "infographie-animee" | "story" | "reel" | "video-courte" | "video-longue" | "article" | "inconnu";
+export type FormatEditorial = "post" | "epingle" | "carrousel" | "infographie" | "infographie-animee" | "story" | "reel" | "video-courte" | "video-longue" | "article" | "inconnu";
 
-export const FORMATS_EDITORIAUX: readonly FormatEditorial[] = ["epingle", "carrousel", "infographie", "infographie-animee", "story", "reel", "video-courte", "video-longue", "article", "inconnu"];
+export const FORMATS_EDITORIAUX: readonly FormatEditorial[] = ["post", "epingle", "carrousel", "infographie", "infographie-animee", "story", "reel", "video-courte", "video-longue", "article", "inconnu"];
 
 /** Libellés lisibles en français. */
 export const LIBELLES_FORMAT: Readonly<Record<FormatEditorial, string>> = {
+  post: "Publication image",
   epingle: "Épingle",
   carrousel: "Carrousel",
   infographie: "Infographie",
@@ -27,6 +28,7 @@ export const LIBELLES_FORMAT: Readonly<Record<FormatEditorial, string>> = {
 
 /** Matrice format × réseaux où le format est permis. « inconnu » n'est permis nulle part. */
 export const RESEAUX_PAR_FORMAT: Readonly<Record<FormatEditorial, readonly IdReseau[]>> = {
+  post: ["linkedin", "instagram", "facebook"],
   epingle: ["pinterest"],
   carrousel: ["instagram", "linkedin", "facebook", "tiktok"],
   infographie: ["linkedin", "instagram", "facebook", "pinterest"],
@@ -75,7 +77,8 @@ const dureeConnue = (d?: number | null): d is number => typeof d === "number" &&
 
 /**
  * Format éditorial d'une entrée. Ordre : story ; article ; animée (infographie ou vidéo) = infographie animée, avant le reel ; image sur Pinterest = épingle ; infographie ou carrousel ;
- * vidéo 9:16 avec durée connue = reel ; autre vidéo = vidéo longue ; sinon « inconnu ».
+ * vidéo sur TikTok ou YouTube Shorts = vidéo courte ; vidéo 9:16 avec durée connue = reel ; autre vidéo = vidéo longue ;
+ * image sur LinkedIn, Instagram, Facebook = post ; sinon « inconnu ».
  */
 export function formatDe(e: EntreeFormat): FormatEditorial {
   if (e.story === true) return "story";
@@ -85,10 +88,12 @@ export function formatDe(e: EntreeFormat): FormatEditorial {
   if (e.type === "infographie") return "infographie";
   if (e.type === "carrousel") return "carrousel";
   if (e.type === "video") {
-    if (e.ratio === "9:16" && dureeConnue(e.dureeSec)) return "reel";
-    // TikTok et YouTube Shorts : une vidéo qui n'est pas un reel y est une vidéo courte.
-    return e.reseau === "tiktok" || e.reseau === "youtube-shorts" ? "video-courte" : "video-longue";
+    // TikTok et YouTube Shorts : toute vidéo y est une vidéo courte (avant le test du reel).
+    if (e.reseau === "tiktok" || e.reseau === "youtube-shorts") return "video-courte";
+    return e.ratio === "9:16" && dureeConnue(e.dureeSec) ? "reel" : "video-longue";
   }
+  // Image seule sur LinkedIn, Instagram, Facebook : un « post », format sans cible.
+  if (e.type === "image" && (e.reseau === "linkedin" || e.reseau === "instagram" || e.reseau === "facebook")) return "post";
   return "inconnu";
 }
 

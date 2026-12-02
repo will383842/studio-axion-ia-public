@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { CIBLES_FORMAT_DEFAUT, type CiblesFormat } from "@/domaine/cadence/cibles-format";
 import { bilanSemaine, formatAutorise, formatDe, TOUS_RESEAUX } from "@/domaine/calendrier/format-editorial";
-import { CIBLES_EN_ATTENTE, bilanDesEntrees, ciblesDepuisReglages, entreeCompteur, formatDeEntree, pastillesDesEntrees, rangeesDeCadence } from "@/components/calendrier/rangees-calendrier";
+import { CIBLES_EN_ATTENTE, CIBLES_SUIVIES_AILLEURS, bilanDesEntrees, compte, compteursParCase, ciblesDepuisReglages, entreeCompteur, formatDeEntree, pastillesDesEntrees, rangeesDeCadence } from "@/components/calendrier/rangees-calendrier";
 import type { EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier";
 
 const AUJ = "2026-11-11"; // mercredi ; semaine du 9 au 15
@@ -16,7 +16,9 @@ describe("formats : ajouts du câblage", () => {
     const v = { jour: AUJ, type: "video" as const };
     expect(formatDe({ ...v, reseau: "tiktok" })).toBe("video-courte");
     expect(formatDe({ ...v, reseau: "youtube-shorts" })).toBe("video-courte");
-    expect(formatDe({ ...v, reseau: "tiktok", ratio: "9:16", dureeSec: 20 })).toBe("reel");
+    expect(formatDe({ ...v, reseau: "tiktok", ratio: "9:16", dureeSec: 20 })).toBe("video-courte");
+    expect(formatDe({ ...v, reseau: "youtube-shorts", ratio: "9:16", dureeSec: 20 })).toBe("video-courte");
+    expect(formatDe({ ...v, reseau: "instagram", ratio: "9:16", dureeSec: 20 })).toBe("reel");
     expect(formatDe({ ...v, reseau: "youtube" })).toBe("video-longue");
     expect(formatDe({ ...v, reseau: "instagram" })).toBe("video-longue");
   });
@@ -45,6 +47,8 @@ describe("ciblesDepuisReglages", () => {
     expect(c.find((x) => x.format === "epingle")).toMatchObject({ reseau: "pinterest", parSemaine: 28 });
     expect(c.find((x) => x.format === "carrousel")).toMatchObject({ reseau: TOUS_RESEAUX, parSemaine: 3 });
     expect(c.some((x) => x.format === "infographie-animee")).toBe(false);
+    expect(c.some((x) => x.format === "story")).toBe(false);
+    expect(CIBLES_SUIVIES_AILLEURS).toEqual(["storiesInstagram", "storiesFacebook"]);
     expect(CIBLES_EN_ATTENTE).toContain("infographiesAnimees");
     expect(c.some((x) => x.format === "video-courte")).toBe(false);
     expect(ciblesDepuisReglages(cibles({ videosCourtes: 2 })).some((x) => x.format === "video-courte" && x.parSemaine === 2)).toBe(true);
@@ -71,11 +75,11 @@ describe("bilanDesEntrees", () => {
     expect(l).toMatchObject({ reseau: TOUS_RESEAUX, cible: 3, programme: 2, manque: 1, autorise: true });
   });
 
-  it("stories, reels (marque de la carte) et vidéos longues YouTube", () => {
+  it("reels (marque de la carte) et vidéos longues YouTube ; les stories n'ont pas de ligne (section Stories)", () => {
     const entrees = [e("s1", { story: true }), e("r1", { type: "video", reel: true }), e("y1", { type: "video", reseau: "youtube" })];
     const b = bilanDesEntrees(entrees, cibles(), AUJ);
     const ligne = (f: string, r: string) => b.lignes.find((l) => l.format === f && l.reseau === r)!;
-    expect(ligne("story", "instagram").programme).toBe(1);
+    expect(b.lignes.some((l) => l.format === "story")).toBe(false);
     expect(ligne("reel", "instagram").programme).toBe(1);
     expect(ligne("video-longue", "youtube").programme).toBe(1);
   });
@@ -86,10 +90,11 @@ describe("rangeesDeCadence", () => {
     const entrees = [e("s1", { story: true }), e("s2", { story: true }), e("p1", { reseau: "pinterest" })];
     const rangees = rangeesDeCadence(cibles(), entrees, SEMAINE);
     const par = (id: string) => rangees.find((r) => r.id === id)!;
-    expect(par("instagram-stories")).toMatchObject({ cible: 7, programme: 2, manque: 5, joursAttendus: [1, 2, 3, 4, 5, 6, 7] });
+    expect(rangees.some((r) => r.id.endsWith("-stories"))).toBe(false);
+    expect(par("instagram-publications").programme).toBeUndefined();
     expect(par("pinterest-epingles")).toMatchObject({ cible: 28, programme: 1, manque: 27 });
     expect(par("instagram-publications").cible).toBeUndefined();
-    expect(rangees.map((r) => r.id).filter((id) => id.startsWith("instagram"))).toEqual(["instagram-publications", "instagram-stories", "instagram-reels"]);
+    expect(rangees.map((r) => r.id).filter((id) => id.startsWith("instagram"))).toEqual(["instagram-publications", "instagram-reels"]);
   });
 
   it("la rangée « Articles » existe sur LinkedIn et Facebook et n'accepte que les articles", () => {
@@ -133,15 +138,53 @@ describe("formatDeEntree et entreeCompteur", () => {
 });
 
 describe("pastillesDesEntrees", () => {
-  it("premier commentaire connu : oui ou non ; inconnu : à vérifier (non évalué)", () => {
+  it("premier commentaire connu : oui ou non ; inconnu : aucune pastille", () => {
     const m = pastillesDesEntrees([e("a", { premierCommentaire: "Voici le lien" }), e("b", { premierCommentaire: "  " }), e("c")]);
     expect(m.get("a")?.commentaire.etat).toBe("oui");
     expect(m.get("b")?.commentaire.etat).toBe("non");
-    expect(m.get("c")?.commentaire.etat).toBe("non-evalue");
-    expect(m.get("c")?.commentaire.etiquette).toBe("1er commentaire : à vérifier");
+    expect(m.has("c")).toBe(false); // non évalué : pas de pastille « à vérifier »
   });
 
   it("story, TikTok et Pinterest : sans objet, aucune pastille", () => {
-    expect(pastillesDesEntrees([e("s", { story: true }), e("t", { reseau: "tiktok" }), e("p", { reseau: "pinterest" })]).size).toBe(0);
+    expect(pastillesDesEntrees([e("s", { story: true }), e("t", { reseau: "tiktok" }), e("p", { reseau: "pinterest" }), e("y", { reseau: "youtube-shorts", premierCommentaire: "x" })]).size).toBe(0);
+  });
+});
+
+describe("un reel ne se décide que par la marque de la carte", () => {
+  const media = { ratio: "9:16", dureeSec: 30 };
+  it("média 9:16 de 30 s sans marque reel : TikTok = vidéo courte, YouTube = vidéo longue, Instagram = vidéo longue", () => {
+    const f = (reseau: string) => formatDeEntree({ ...e("v", { type: "video", reseau: reseau as never }), media });
+    expect(f("tiktok")).toBe("video-courte");
+    expect(f("youtube")).toBe("video-longue");
+    expect(f("instagram")).toBe("video-longue");
+  });
+  it("avec la marque reel sur Instagram : reel", () => {
+    expect(formatDeEntree({ ...e("v", { type: "video", reel: true }), media })).toBe("reel");
+  });
+  it("image seule LinkedIn, Instagram, Facebook : post, hors cibles", () => {
+    expect(formatDeEntree(e("i", { reseau: "linkedin" }))).toBe("post");
+    expect(ciblesDepuisReglages(cibles()).some((x) => x.format === ("post" as never))).toBe(false);
+  });
+});
+
+describe("compte : liste blanche d'états", () => {
+  it("programmée, publiée, à valider, brouillon, à corriger comptent", () => {
+    for (const etat of ["programme", "publie", "a_valider", "brouillon", "a_corriger"]) expect(compte({ etat }), etat).toBe(true);
+  });
+  it("refusée, archivée, échec, proposée, idée, essai, manquée, inconnu ne comptent pas", () => {
+    for (const etat of ["refusee", "archive", "echec", "propose", "idee", "essai", "manquee", "n-importe-quoi"]) expect(compte({ etat }), etat).toBe(false);
+  });
+  it("le bilan et les rangées appliquent la même liste", () => {
+    const entrees = [e("ok", { reseau: "pinterest" }), e("r", { reseau: "pinterest", etat: "refusee" }), e("a", { reseau: "pinterest", etat: "archive" }), e("f", { reseau: "pinterest", etat: "echec" })];
+    expect(bilanDesEntrees(entrees, cibles(), AUJ).lignes.find((l) => l.format === "epingle")!.programme).toBe(1);
+    expect(rangeesDeCadence(cibles(), entrees, SEMAINE).find((r) => r.id === "pinterest-epingles")!.programme).toBe(1);
+  });
+});
+
+describe("compteursParCase : toute la semaine, même liste que l'en-tête", () => {
+  it("compte par rangée et par jour, sans idées ni refusées", () => {
+    const entrees = [e("p1", { reseau: "pinterest" }), e("p2", { reseau: "pinterest" }), e("p3", { reseau: "pinterest", etat: "idee" }), e("p4", { reseau: "pinterest", etat: "refusee" })];
+    const m = compteursParCase(rangeesDeCadence(cibles(), entrees, SEMAINE), entrees);
+    expect(m.get(`pinterest-epingles|${AUJ}`)).toBe(2);
   });
 });

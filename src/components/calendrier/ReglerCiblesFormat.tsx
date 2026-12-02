@@ -4,6 +4,12 @@ import { useState, useTransition } from "react";
 import type { CiblesFormat as CiblesFormatType } from "@/domaine/cadence/cibles-format";
 import type { Resultat } from "@/services/_commun";
 import { CiblesFormat } from "./CiblesFormat";
+import { CIBLES_EN_ATTENTE, CIBLES_SUIVIES_AILLEURS } from "./rangees-calendrier";
+
+const NOTES: Partial<Record<keyof CiblesFormatType, string>> = {
+  ...Object.fromEntries(CIBLES_EN_ATTENTE.map((c) => [c, "(pas encore comptée)"])),
+  ...Object.fromEntries(CIBLES_SUIVIES_AILLEURS.map((c) => [c, "(suivie dans la section Stories)"])),
+};
 
 export type EnregistrerCibles = (valeurs: CiblesFormatType) => Promise<Resultat<CiblesFormatType>>;
 
@@ -30,7 +36,7 @@ export function ReglerCiblesFormat({ valeursInitiales, enregistrer }: { valeursI
           });
         }}
       >
-        <CiblesFormat valeurs={valeurs} onChange={(cle, valeur) => setValeurs((v) => ({ ...v, [cle]: valeur }))} />
+        <CiblesFormat notes={NOTES} valeurs={valeurs} onChange={(cle, valeur) => setValeurs((v) => ({ ...v, [cle]: valeur }))} />
         <div className="flex items-center gap-3">
           <button type="submit" disabled={enCours} className="inline-flex min-h-[38px] items-center rounded-[10px] bg-accent px-3 text-sm font-bold text-sur-accent disabled:opacity-60">
             {enCours ? "Enregistrement…" : "Enregistrer les cibles"}

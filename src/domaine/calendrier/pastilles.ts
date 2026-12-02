@@ -31,7 +31,7 @@ export interface PastillesCommentaire {
   mot?: { mot: string; etiquette: string; etat: EtatPastilleMot; alerte: boolean };
 }
 
-const SANS_OBJET = new Set(["tiktok", "pinterest", "youtube"]);
+const SANS_OBJET = new Set(["tiktok", "pinterest", "youtube", "youtube-shorts"]);
 const AVEC_MOT = new Set(["facebook", "instagram"]);
 
 export function pastillesCommentaire(e: EntreePastilleCommentaire): PastillesCommentaire {

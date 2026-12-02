@@ -10,6 +10,7 @@ import { RESEAUX_CALENDRIER } from "./BarreFiltres";
 import { CarteProposition } from "./CarteProposition";
 import type { IdeeUsine } from "@/domaine/usine";
 import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
+import { compte } from "./rangees-calendrier";
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { libelleJour } from "./BarreVue";
 import { CarteEntreeCalendrier, MonogrammeReseau, estVerrouillee, raisonPasChezZernio, heureLisible, jourLisible, nomReseau, styleReseau, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
@@ -47,6 +48,11 @@ export interface ProprietesGrilleSemaine {
   rangees?: readonly RangeeGrille[];
   /** Pastilles « 1er commentaire » et « mot à commenter » par clé de carte (voir `pastillesCommentaire`) ; absente : aucune pastille. */
   pastilles?: ReadonlyMap<string, PastillesCommentaire>;
+  /**
+   * Publications comptées par case, clé « idRangée|jour », sur TOUTE la semaine (sans filtres) : le « Manque » d'une case ne dépend
+   * pas du filtre actif. Une rangée connue sans clé vaut 0. Absente, ou rangée de secours : on compte les entrées reçues.
+   */
+  compteParCase?: ReadonlyMap<string, number>;
   /** N'importe quel jour de Paris (AAAA-MM-JJ) de la semaine à montrer ; illisible : la semaine d'aujourd'hui. */
   semaineDu: string;
   /** Jour de Paris d'aujourd'hui (AAAA-MM-JJ), fourni par l'appelant. */
@@ -361,11 +367,15 @@ export function GrilleSemaine(p: ProprietesGrilleSemaine) {
 }
 
 function GrilleSemaineGlissable(p: ProprietesGrilleSemaine) {
-  const g = useGlisse(p.aujourdhui, p.onDeplacer, p.onAnnulerDeplacement, p.rangees);
+  // Le geste décide avec les mêmes rangées que l'affichage, rangées de secours comprises.
+  const repere = jourLisible(p.semaineDu) ? p.semaineDu : p.aujourdhui;
+  const donnees = p.rangees && p.rangees.length > 0 ? p.rangees : undefined;
+  const toutes = donnees ? [...donnees, ...rangeesOrphelines(donnees, p.entrees, jourLisible(repere) ? plageSemaine(repere).jours : [])] : undefined;
+  const g = useGlisse(p.aujourdhui, p.onDeplacer, p.onAnnulerDeplacement, toutes);
   return corpsGrille(p, g);
 }
 
-function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienEntree, onOuvrirEntree, lienJour, onOuvrirJour, lienAjout, onAjouter, attendu, maxParCase, densite, lienPlus, onVoirPlus, libellesEtat, tropProches, alertes, manquesParJour, aCompleter, filtresActifs, propositions, pastilles, className }: ProprietesGrilleSemaine, g: Glisse | undefined) {
+function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienEntree, onOuvrirEntree, lienJour, onOuvrirJour, lienAjout, onAjouter, attendu, maxParCase, densite, lienPlus, onVoirPlus, libellesEtat, tropProches, alertes, manquesParJour, aCompleter, filtresActifs, propositions, pastilles, compteParCase, className }: ProprietesGrilleSemaine, g: Glisse | undefined) {
   const rangeesDonnees = rangeesProp && rangeesProp.length > 0 ? rangeesProp : undefined;
   const glissable = Boolean(g);
   const saisie = g?.saisie;
@@ -572,9 +582,10 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                 const cartes = visibles.filter((e) => e.reseau === reseau && e.jour === jour && (!r || r.accepte(e)));
                 const estPasse = passe(jour);
                 const estAujourdhui = jour === aujourdhui;
-                const verdict = saisie ? decisionDepot({ ...saisie, jour: "" }, { reseau, jour, rangee: r?.id }, aujourdhui, rangeesDonnees) : null;
+                const verdict = saisie ? decisionDepot({ ...saisie, jour: "" }, { reseau, jour, rangee: r?.id }, aujourdhui, rangees) : null;
                 const permise = Boolean(verdict?.ok);
-                const vraies = r ? entrees.filter((e) => e.reseau === reseau && e.jour === jour && e.etat !== "idee" && r.accepte(e)).length : 0;
+                const sansCompteur = !compteParCase || r?.id.startsWith("autres-");
+                const vraies = r ? (sansCompteur ? entrees.filter((e) => e.reseau === reseau && e.jour === jour && compte(e) && r.accepte(e)).length : (compteParCase.get(`${r.id}|${jour}`) ?? 0)) : 0;
                 // Créneau attendu et encore vide : aucune vraie publication ce jour-là sur ce réseau (une idée ne compte pas).
                 const creneauVide = !r && !estPasse && cartes.length === 0 && Boolean(attendu?.(reseau, jour)) && !entrees.some((e) => e.reseau === reseau && e.jour === jour && e.etat !== "idee");
                 return (

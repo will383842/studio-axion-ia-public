@@ -38,7 +38,7 @@ import { TiroirAccessible } from "./TiroirAccessible";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import type { IdReseau } from "@/domaine/types";
 import type { CiblesFormat } from "@/domaine/cadence/cibles-format";
-import { entreeCompteur, pastillesDesEntrees, rangeesDeCadence, type EntreeCompteur } from "./rangees-calendrier";
+import { compteursParCase, entreeCompteur, pastillesDesEntrees, rangeesDeCadence, type EntreeCompteur } from "./rangees-calendrier";
 
 export interface ProprietesApercuPublication {
   /** L'entrée à montrer ; absente (panneau fermé ou entrée disparue) : rien n'est rendu. */
@@ -358,6 +358,7 @@ export function SemaineAvecApercu({
     }
   };
   const rangees = useMemo(() => (cibles ? rangeesDeCadence(cibles, pourCompteurs, reseaux) : undefined), [cibles, pourCompteurs, reseaux]);
+  const compteParCase = useMemo(() => (rangees ? compteursParCase(rangees, pourCompteurs) : undefined), [rangees, pourCompteurs]);
   const pastilles = useMemo(() => pastillesDesEntrees(visibles), [visibles]);
   const refuser = (texte: string) => setRetour({ texte, ton: "alerte" });
 
@@ -431,7 +432,7 @@ export function SemaineAvecApercu({
 
   return (
     <>
-      <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} pastilles={pastilles} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} />
+      <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} />
       <SectionReels entrees={visibles.filter((e) => e.reel)} jours={plageSemaine(semaineDu).jours} />
       {courante && (
         <ApercuPublication
