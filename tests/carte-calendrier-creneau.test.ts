@@ -241,10 +241,26 @@ describe("carte à l'ancien format d'id (sans suffixe de créneau) : elle suit l
     for (const p of m.pubs.values()) if (p.id.startsWith("pub_envoi:") && p.statut === "programmee") expect(p.date).toBe(m.cres.get("cre_1")!.heuresParReseau.pinterest);
   });
 
-  it("deux créneaux vivants pour ce visuel et ce réseau : rien n'est deviné, la carte ancienne ne bouge pas", async () => {
+  it("deux créneaux vivants à des heures différentes : la carte à l'heure du créneau déplacé le suit", async () => {
     const m = monde([ancienne()], [creneau(), creneau({ id: "cre_2", heuresParReseau: { pinterest: "2026-12-20T08:30:00.000Z" } })]);
     await deplacerCarte(m.d, { creneauId: "cre_1", nouveauJour: "2026-12-16", cle: "f" }, deplaceLeCreneau(m));
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0")!.date).toBe(APRES);
+  });
+
+  it("deux créneaux vivants à la MÊME heure : rien n'est deviné, la carte ancienne ne bouge pas", async () => {
+    const m = monde([ancienne()], [creneau(), creneau({ id: "cre_2" })]);
+    await deplacerCarte(m.d, { creneauId: "cre_1", nouveauJour: "2026-12-16", cle: "f" }, deplaceLeCreneau(m));
     expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0")!.date).toBe(AVANT);
+  });
+
+  it("une ligne publiée et une ligne suffixée d'un autre créneau (créneau archivé) ne bougent pas", async () => {
+    const publiee = ligne({ id: "pub_envoi:vis_1:pinterest:v1", statut: "publiee" });
+    const autre = ligne({ id: "pub_envoi:vis_1:pinterest:v0:cre_0" });
+    const m = monde([ancienne(), publiee, autre], [creneau(), creneau({ id: "cre_0", statut: "archive" })]);
+    await deplacerCarte(m.d, { creneauId: "cre_1", nouveauJour: "2026-12-16", cle: "f" }, deplaceLeCreneau(m));
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0")!.date).toBe(APRES);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v1")!.date).toBe(AVANT);
+    expect(m.pubs.get("pub_envoi:vis_1:pinterest:v0:cre_0")!.date).toBe(AVANT);
   });
 
   it("un autre créneau archivé ou retiré ne bloque pas le rattachement", async () => {

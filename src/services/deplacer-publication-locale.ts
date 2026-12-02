@@ -62,7 +62,7 @@ export const PHRASES_DEPLACEMENT_LOCAL = {
   jourIllisible: "Ce jour est illisible : choisissez une date à venir.",
   jourPasse: "Ce jour est passé : choisissez une date à venir.",
   echecEcriture: "Le Studio n'a pas pu enregistrer le changement. Rien n'a été changé : réessayez dans un instant.",
-  creneauLie: "Cette publication a un créneau d'envoi : sa date ne se change pas seule d'ici, l'envoi ne suivrait pas. Rien n'a été changé : utilisez « Décaler ».",
+  creneauLie: "Cette publication a un créneau d'envoi : sa date ne se change pas seule d'ici, l'envoi ne suivrait pas. Rien n'a été changé : déplacez le créneau depuis sa carte de créneau (« Décaler »).",
   dateInchangee: "La publication est déjà à cette date : rien n'a été changé.",
   dejaFait: "Cette demande est déjà faite : rien n'a été changé de plus.",
   deplace: (jour: string): string => `Déplacée au ${jour}. Rien n'est encore parti : seul le calendrier du Studio change (cette publication n'a aucun créneau d'envoi).`,
