@@ -31,6 +31,8 @@ export interface EntreeSemaine {
   jour: string;
   /** « story » : comptée à part. Absent : le genre se lit sur `origineUsine` (voir `genreSemaine`). */
   genre?: GenreSemaine;
+  /** Marque « story » d'une `Publication` : vrai fait une story (même effet que `genre: "story"`). */
+  story?: boolean;
   /** Type de contenu déclaré par l'usine : « story » fait une story, tout le reste un post. */
   origineUsine?: { typeContenu?: TypeContenuUsine };
   /** « idee » et « archive » ne comptent pas (même définition que les manques du calendrier) ; tout le reste compte. */
@@ -74,8 +76,9 @@ const MS_JOUR = 86_400_000;
 const IGNOREES = new Set(["idee", "archive"]);
 
 /** Genre d'une entrée : « story » seulement si elle est déclarée telle (`genre`, sinon `origineUsine.typeContenu`). */
-export function genreSemaine(e: Pick<EntreeSemaine, "genre" | "origineUsine">): GenreSemaine {
+export function genreSemaine(e: Pick<EntreeSemaine, "genre" | "origineUsine" | "story">): GenreSemaine {
   if (e.genre) return e.genre;
+  if (e.story === true) return "story";
   return e.origineUsine?.typeContenu === "story" ? "story" : "post";
 }
 

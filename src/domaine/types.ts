@@ -1147,6 +1147,8 @@ export interface Publication extends EntiteBase {
   sortieId?: Id;
   reseau: IdReseau;
   statut: StatutPublication;
+  /** Story Instagram/Facebook : comptée à part des posts (décision E6). Absent ou faux : un post. */
+  story?: boolean;
   /** Une publication `simulation` n'est JAMAIS affichée comme programmée (AV2.4-4). */
   via: ViaPublication;
   date: DateIso;
