@@ -15,11 +15,11 @@ const A = (o = {}) => ({ ...base, id: "pub_envoi:vis_ep1:pinterest:v0", visuelId
 const B = (o = {}) => ({ ...base, id: "pub-b1", visuelId: "vis_ep1", statut: "programmee", via: "zernio", canalId: "c1:pin:b1", etatEnvoi: "envoye", idExterne: "z1", cleEnvoi: "k".repeat(64), ...o });
 
 async function ids(): Promise<{ cal: string[]; ent: string[] }> {
-  const cal = (await listerCalendrier("2026-12-01T00:00:00.000Z", "2026-12-10T00:00:00.000Z")).flatMap((j) => j.publications.map((p) => p.id));
-  const ent = (await listerEntrees(depots() as never, "2026-12-01", "2026-12-10")).map((e) => e.cle.replace("publication:", ""));
+  const cal = (await listerCalendrier("2026-12-01T00:00:00.000Z", "2026-12-10T23:59:59.000Z")).flatMap((j) => j.publications.map((p) => p.id));
+  const ent = (await listerEntrees({ publications: depots().publications, creneaux: depots().creneauxEditoriaux, videos: depots().videos, visuels: depots().visuels } as never, "2026-12-01", "2026-12-10")).map((e) => e.cle.replace("publication:", ""));
   return { cal, ent };
 }
-async function poser(...l: object[]) { for (const p of l) await depots().publications.creer(p as never); }
+async function poser(...l: object[]) { for (const p of l) await depots().publications.enregistrer(p as never); }
 
 beforeEach(async () => {
   reinitialiserDepots();
@@ -61,6 +61,14 @@ describe("listerCalendrier et listerEntrees", () => {
     expect((await ids()).cal).toEqual(["pub-b1"]);
     await depots().publications.supprimer("pub-b1");
     expect((await ids()).cal).toEqual(["zr_1"]);
+  });
+});
+
+describe("A + B + C rapatriée", () => {
+  it("une seule carte, B", async () => {
+    const zr = { ...base, id: "zr_3", via: "zernio", statut: "programmee", idExterne: "z1", rapatrieeLe: "2026-12-01T00:00:00.000Z" };
+    await poser(A(), B(), zr);
+    expect(await ids()).toEqual({ cal: ["pub-b1"], ent: ["pub-b1"] });
   });
 });
 
