@@ -275,6 +275,8 @@ export interface PublicationApercu {
   canalId?: string;
   /** État de l'envoi par Buffer (« refuse », « absent », « a-verifier », « en-cours »…), s'il y en a un. */
   etatEnvoi?: string;
+  /** Identifiant du post chez Zernio, une fois l'envoi accepté. */
+  idExterne?: string;
   /** RAP-3 · publication reprise du diffuseur (née chez lui, pas au Studio). */
   rapatrieeLe?: string;
   /** RAP-3 · retirée du calendrier par un geste local (le post reste chez le diffuseur). */
@@ -333,6 +335,7 @@ export function entreeDepuisPublication(p: PublicationApercu): EntreeApercu {
     type: estVideo ? "video" : "image",
     etat: etatAffiche(p),
     envoiAbsent: p.via !== "simulation" && p.etatEnvoi === "absent" ? true : undefined,
+    envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined,
     heure: heureDeParis(p.date),
     titre: p.video?.titre,
     texte: p.texte,
