@@ -14,6 +14,7 @@ import type { DefinitionObjet } from "./contrat";
 import { ecrireNombreFr } from "./gros-chiffre";
 import { phaseObjet } from "./progres";
 import { couleurDuTon } from "./tons";
+import { largeurMot } from "../../sous-titres/mesure";
 
 export interface ParametresAnneauDonnees {
   valeur: number;
@@ -40,9 +41,15 @@ const TAILLE_CHIFFRE_MAX = 150;
 const LARGEUR_CHIFFRE = 330;
 /** Défaut 3 : le libellé ne descend jamais sous le plancher lisible (50 unités × 0,653 = 32,6 px sur 1080 de large). */
 const TAILLE_LIBELLE = TAILLE_TEXTE_OBJET_MIN;
-/** Lignes de texte SOUS la figure (bord bas 556) : chiffre, puis « % », puis le libellé. Toutes sous 56 % de la toile. */
+/**
+ * FINITIONS-PLANCHES-V4 (défaut 3) : le « % » est écrit SUR LA MÊME LIGNE que le nombre, juste après lui (écart de
+ * 6 unités), au lieu d'être rejeté sur une ligne séparée. Sa taille reste celle du plancher (50 unités = 54 px sur
+ * une planche de 1080 de large), donc au moins 32 px.
+ */
+const TAILLE_UNITE = TAILLE_TEXTE_OBJET_MIN;
+const ECART_UNITE = 6;
+/** Lignes de texte SOUS la figure (bord bas 556) : chiffre (et « % » sur la même ligne), puis le libellé. */
 const Y_CHIFFRE = 700;
-const Y_UNITE = 756;
 const Y_LIBELLE_SANS_UNITE = 790;
 const Y_LIBELLE = 850;
 const OPACITE_RESTE = 0.25;
@@ -121,6 +128,11 @@ export const OBJET_ANNEAU_DONNEES: DefinitionObjet<ParametresAnneauDonnees> = {
     const anneau = forme === "anneau";
     const avecUnite = total === TOTAL_DEFAUT;
     const yLibelle = avecUnite ? Y_LIBELLE : Y_LIBELLE_SANS_UNITE;
+    // Défaut 3 : le nombre et son « % » forment UN groupe centré, séparés de `ECART_UNITE` seulement.
+    const largeurChiffre = largeurMot(texte, "Manrope ExtraBold", taille);
+    const largeurUnite = largeurMot("%", "Manrope SemiBold", TAILLE_UNITE);
+    const xChiffre = avecUnite ? (L - (largeurChiffre + ECART_UNITE + largeurUnite)) / 2 : 500;
+    const xUnite = xChiffre + largeurChiffre + ECART_UNITE;
     return (
       <svg viewBox={`0 0 ${L} ${H}`} width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible" }}>
         <g opacity={phase.opacite}>
@@ -151,11 +163,11 @@ export const OBJET_ANNEAU_DONNEES: DefinitionObjet<ParametresAnneauDonnees> = {
               )}
             </>
           )}
-          <text data-role="chiffre" x={500} y={Y_CHIFFRE} textAnchor="middle" fontFamily={PILE_CSS} fontWeight={800} fontSize={taille.toFixed(1)} fill={cReste}>
+          <text data-role="chiffre" x={xChiffre.toFixed(1)} y={Y_CHIFFRE} textAnchor={avecUnite ? "start" : "middle"} fontFamily={PILE_CSS} fontWeight={800} fontSize={taille.toFixed(1)} fill={cReste}>
             {texte}
           </text>
           {avecUnite ? (
-            <text data-role="unite" x={500} y={Y_UNITE} textAnchor="middle" fontFamily={PILE_CSS} fontWeight={600} fontSize={TAILLE_LIBELLE} fill={cReste}>
+            <text data-role="unite" x={xUnite.toFixed(1)} y={Y_CHIFFRE} textAnchor="start" fontFamily={PILE_CSS} fontWeight={600} fontSize={TAILLE_UNITE} fill={cReste}>
               %
             </text>
           ) : null}

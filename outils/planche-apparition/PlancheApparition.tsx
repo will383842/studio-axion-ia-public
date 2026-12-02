@@ -50,10 +50,12 @@ function LigneContexte({ indices, mots, taille, couleur }: { indices: readonly n
 
 export function PlancheApparition({ fond }: { fond: FondAxion }): JSX.Element {
   const pal = couleursSur(fond);
+  // FINITIONS-PLANCHES-V4 (défaut 5) : interligne resserré pour que les 3 groupes et les 4 instants tiennent dans
+  // la hauteur SANS que le pied de page (désormais dans le flux) recouvre « jamais » ou « ici ».
   return (
     <div
       data-planche={`apparition-${fond}`}
-      style={{ position: "relative", width: LARGEUR_PLANCHE, height: HAUTEUR_PLANCHE, background: pal.fond, overflow: "hidden", fontFamily: FAMILLE_CSS_AXION, color: pal.texte }}
+      style={{ position: "relative", width: LARGEUR_PLANCHE, height: HAUTEUR_PLANCHE, background: pal.fond, overflow: "hidden", fontFamily: FAMILLE_CSS_AXION, color: pal.texte, lineHeight: 1.1 }}
     >
       <div style={{ padding: "16px 24px", fontSize: 26, color: pal.texteDoux }}>{"A · Apparition au mot"}</div>
       {PHRASES_PLANCHE.map((p, g) =>
@@ -111,7 +113,8 @@ export function PlancheApparition({ fond }: { fond: FondAxion }): JSX.Element {
           </div>
         );
       })}
-      <div style={{ position: "absolute", left: 24, bottom: 24, fontSize: 24, color: pal.texteDoux }}>
+      {/* Défaut 5 : le pied de page est dans le FLUX, après le contenu : il ne peut plus recouvrir un mot. */}
+      <div data-pied-de-page="" style={{ padding: "16px 24px", fontSize: 24, color: pal.texteDoux }}>
         {"Planche d'attente C11-T4 : rien n'est branché (C11-T4-b)"}
       </div>
     </div>

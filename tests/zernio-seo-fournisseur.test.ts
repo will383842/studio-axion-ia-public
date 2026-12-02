@@ -94,4 +94,17 @@ describe("SEO/GEO dans le fournisseur", { timeout: 30_000 }, () => {
     const allume = await lancer(s(), { seo: async () => true });
     expect(allume.json).toEqual(eteint.json);
   });
+  it("éteint, Instagram : le domaine n'est jamais lu ; allumé : lu une fois", async () => {
+    let lectures = 0;
+    const domaine = async () => { lectures++; return "exemple.fr"; };
+    await lancer(instagram(), { seo: async () => false, domaine });
+    expect(lectures).toBe(0);
+    await lancer(instagram(), { seo: async () => true, domaine });
+    expect(lectures).toBe(1);
+  });
+  it("éteint, Pinterest : domaine lent (> 500 ms) attendu sans borne, le lien est gardé", async () => {
+    const lent = () => new Promise<unknown>((r) => setTimeout(() => r("exemple.fr"), 700));
+    const e = await lancer(pinterest(), { domaine: lent });
+    expect(spec(e.json).link).toBe("https://exemple.fr/page");
+  });
 });
