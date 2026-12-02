@@ -40,9 +40,10 @@ const CONSTATE = "15/11/2026";
 const EXCEPTIONS: { format: string; table: TableOubliee; constateLe: string }[] = [
   { format: "avocat", table: "navigation", constateLe: CONSTATE },
   { format: "facecam", table: "navigation", constateLe: CONSTATE },
+  { format: "facecam", table: "composition", constateLe: "02/12/2026" }, // TraitFeutre-* (br-feutre-pose-v1, #2016) pas encore lu par ce test
 ];
 /** Moteurs rendus (≠ simulation) sans constante `COMPOSITION_*` : composition non vérifiable par texte, constaté le 15/11/2026. */
-const MOTEURS_COMPOSITION_NON_VERIFIABLE: string[] = ["montage-facecam", "montage-facecam-animee", "montage-image-video"];
+const MOTEURS_COMPOSITION_NON_VERIFIABLE: string[] = ["montage-facecam-animee", "montage-image-video"];
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Lectures de texte (jamais d'import de `deploiement/`)
