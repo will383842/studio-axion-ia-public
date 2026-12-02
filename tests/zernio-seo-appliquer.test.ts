@@ -125,4 +125,13 @@ describe("appliquerSeoGeo", () => {
       expect(r.premierCommentaire).not.toMatch(/grenoble|aucun gain garanti|lui-même|son équipe|estonie|OÜ|williams seul/i);
     }
   });
+  it("16. slug utm_campaign « williams-seul » : aucune sortie ne le porte ; chemins finissant par -et / -ou restent utilisables", () => {
+    const r = appliquerSeoGeo(reseau("facebook", { texte: "Williams seul", premierCommentaire: "Voir https://exemple.fr/a" }), { domaineSite: DOM });
+    expect(r.premierCommentaire).not.toMatch(/williams[\s-]seul/i);
+    expect(r.premierCommentaire).toContain("utm_campaign=2026-11-05");
+    const et = reseau("linkedin");
+    expect(appliquerSeoGeo(et, { domaineSite: DOM, lienCible: "https://exemple.fr/pme-et" }).premierCommentaire).toContain("utm_source=linkedin");
+    const ou = base({ epingle: { titre: "T", lien: "https://exemple.fr/guide-ou" } });
+    expect(appliquerSeoGeo(ou, { domaineSite: DOM }).epingle?.lien).toContain("utm_source=pinterest");
+  });
 });

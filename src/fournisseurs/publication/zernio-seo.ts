@@ -3,7 +3,7 @@
  * et, sans commentaire écrit, pose le premier commentaire du service. Jamais le texte, le titre ni le texte alternatif validés.
  * Interrupteur éteint par défaut (voir `zernio.ts`). Tout doute ou toute exception = la demande d'origine, inchangée.
  */
-import { construireSeoGeo, nettoyerInterdits, type ReseauSeo } from "@/services/seo-geo-publication";
+import { construireSeoGeo, contientInterdit, type ReseauSeo } from "@/services/seo-geo-publication";
 import { LIEN_EPINGLE_MAX } from "./epingle-limites";
 import { lienDuSite } from "./liens-du-site";
 import type { DemandeZernio } from "./zernio-corps";
@@ -33,7 +33,7 @@ function lienAmeliorable(lien: string, domaine: string): boolean {
     /* chemin gardé tel quel */
   }
   const txt = chemin.replace(/[-_/+.]+/g, " ").replace(/\s+/g, " ").trim();
-  return nettoyerInterdits(txt) === txt;
+  return !contientInterdit(txt);
 }
 
 function titreDe(d: DemandeZernio): string {
