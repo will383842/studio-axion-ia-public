@@ -12,6 +12,7 @@ const NOMS_RESEAUX: Readonly<Record<string, string>> = {
   tiktok: "TikTok",
   youtube: "YouTube",
   "youtube-shorts": "YouTube Shorts",
+  tous: "Tous les réseaux",
 };
 const nomReseau = (r: string): string => NOMS_RESEAUX[r] ?? r;
 
@@ -67,7 +68,7 @@ export function BilanSemaine({ bilan }: { bilan: Bilan }) {
       )}
       {bilan.inconnus > 0 && (
         <p>
-          {bilan.inconnus} {bilan.inconnus > 1 ? "publications dont le format est inconnu ne sont pas comptées" : "publication dont le format est inconnu n'est pas comptée"} dans le tableau.
+          {bilan.inconnus} {bilan.inconnus > 1 ? "publications de format non reconnu ne sont pas comptées" : "publication de format non reconnu n'est pas comptée"} dans le tableau.
         </p>
       )}
     </section>

@@ -58,7 +58,7 @@ describe("BilanSemaine", () => {
 
   it("aucune cible ; inconnus au singulier et au pluriel", () => {
     expect(rendre([])).toContain("Aucune cible");
-    expect(rendre([], 1)).toContain("1 publication dont le format est inconnu n&#x27;est pas comptée");
-    expect(rendre([], 2)).toContain("2 publications dont le format est inconnu ne sont pas comptées");
+    expect(rendre([], 1)).toContain("1 publication de format non reconnu n&#x27;est pas comptée");
+    expect(rendre([], 2)).toContain("2 publications de format non reconnu ne sont pas comptées");
   });
 });

@@ -28,7 +28,10 @@ describe("formatDe", () => {
     expect(formatDe(e({ ratio: "16:9", dureeSec: 30 }))).toBe("video-longue");
     expect(formatDe(e({ ratio: "9:16", dureeSec: 0 }))).toBe("video-longue");
   });
-  it("image hors Pinterest : inconnu, jamais de repli", () => expect(formatDe(e({ type: "image" }))).toBe("inconnu"));
+  it("image hors Pinterest : post sur LinkedIn, Instagram, Facebook ; ailleurs inconnu, jamais de repli", () => {
+    expect(formatDe(e({ type: "image" }))).toBe("post");
+    expect(formatDe(e({ type: "image", reseau: "tiktok" }))).toBe("inconnu");
+  });
 });
 
 describe("matrice", () => {
@@ -94,7 +97,7 @@ describe("bilanSemaine", () => {
     expect(b.lignes[0]).toMatchObject({ autorise: false, manque: 0 });
   });
   it("entrée de format inconnu comptée à part", () => {
-    const b = bilanSemaine([e({ type: "image" })], cible, "2026-12-02");
+    const b = bilanSemaine([e({ type: "image", reseau: "tiktok" })], cible, "2026-12-02");
     expect(b.inconnus).toBe(1);
     expect(b.lignes[0].programme).toBe(0);
   });

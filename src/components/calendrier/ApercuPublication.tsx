@@ -37,6 +37,8 @@ import { accepteReponseAutomatique, nomReponseALaMain } from "@/domaine/calendri
 import { TiroirAccessible } from "./TiroirAccessible";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import type { IdReseau } from "@/domaine/types";
+import type { CiblesFormat } from "@/domaine/cadence/cibles-format";
+import { compteursParCase, entreeCompteur, pastillesDesEntrees, rangeesDeCadence, type EntreeCompteur } from "./rangees-calendrier";
 
 export interface ProprietesApercuPublication {
   /** L'entrée à montrer ; absente (panneau fermé ou entrée disparue) : rien n'est rendu. */
@@ -302,6 +304,13 @@ export interface ProprietesSemaineAvecApercu {
   deplacerLocale?: DeplacerLaPublicationLocale;
   /** Filtres du calendrier (CAL-12) : la grille et les flèches Précédente / Suivante ne parcourent que les entrées gardées. Absent : toutes. */
   criteres?: CriteresFiltre;
+  /**
+   * Cibles par semaine et par format : la grille passe alors par rangées de cadence (une par format suivi, avec cible, programmé,
+   * manque et cases « Manque »). Absentes : une ligne par réseau, rendu d'avant.
+   */
+  cibles?: CiblesFormat;
+  /** Les entrées de la semaine SANS les filtres, réduites par `entreeCompteur` : les compteurs des rangées ne bougent pas quand on filtre. Absentes : `entrees`. */
+  entreesSemaine?: readonly EntreeCompteur[];
 }
 
 const RAISON = "Déplacée depuis l'aperçu du calendrier";
@@ -316,6 +325,8 @@ export function SemaineAvecApercu({
   deplacerProgramme = deplacerProgrammationAction as DeplacerLaProgrammation,
   deplacerLocale = deplacerPublicationLocaleAction as DeplacerLaPublicationLocale,
   criteres,
+  cibles,
+  entreesSemaine,
 }: ProprietesSemaineAvecApercu): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [deplacements, setDeplacements] = useState<Readonly<Record<string, string>>>({});
@@ -326,9 +337,11 @@ export function SemaineAvecApercu({
   const liste = useMemo(() => entrees.reduce<readonly EntreeApercu[]>((acc, e) => (deplacements[e.cle] ? deplacerEntree(acc, e.cle, deplacements[e.cle]) : acc), entrees), [entrees, deplacements]);
   // La liste filtrée : c'est elle que montre la grille et que parcourent les flèches.
   const visibles = useMemo(() => (criteres ? filtrerEntrees(liste, criteres) : liste), [liste, criteres]);
+  // Compteurs des rangées : toute la semaine (sans filtres), avec les jours changés ici.
+  const pourCompteurs = useMemo(() => (entreesSemaine ?? liste.map(entreeCompteur)).map((e) => (deplacements[e.cle] ? { ...e, jour: deplacements[e.cle] } : e)), [entreesSemaine, liste, deplacements]);
   const courante = ouverte ? liste.find((e) => e.cle === ouverte) : undefined;
   // Un réseau hors des quatre du calendrier garde son couloir : rien n'est caché.
-  const reseaux: IdReseau[] = [...RESEAUX_CALENDRIER, ...Array.from(new Set(liste.map((e) => e.reseau))).filter((r) => !RESEAUX_CALENDRIER.includes(r))];
+  const reseaux: IdReseau[] = useMemo(() => [...RESEAUX_CALENDRIER, ...Array.from(new Set(liste.map((e) => e.reseau))).filter((r) => !RESEAUX_CALENDRIER.includes(r))], [liste]);
 
   const ouvrir = (carte: EntreeCarte) => {
     if (!liste.some((e) => e.cle === carte.cle)) return;
@@ -344,6 +357,9 @@ export function SemaineAvecApercu({
       setRetour(null);
     }
   };
+  const rangees = useMemo(() => (cibles ? rangeesDeCadence(cibles, pourCompteurs, reseaux) : undefined), [cibles, pourCompteurs, reseaux]);
+  const compteParCase = useMemo(() => (rangees ? compteursParCase(rangees, pourCompteurs) : undefined), [rangees, pourCompteurs]);
+  const pastilles = useMemo(() => pastillesDesEntrees(visibles), [visibles]);
   const refuser = (texte: string) => setRetour({ texte, ton: "alerte" });
 
   async function changerDate(jour: string) {
@@ -416,7 +432,7 @@ export function SemaineAvecApercu({
 
   return (
     <>
-      <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} />
+      <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} />
       <SectionReels entrees={visibles.filter((e) => e.reel)} jours={plageSemaine(semaineDu).jours} />
       {courante && (
         <ApercuPublication

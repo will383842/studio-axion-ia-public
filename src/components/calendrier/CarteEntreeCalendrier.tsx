@@ -61,6 +61,12 @@ export interface EntreeCarte {
   vignette?: string;
   /** Vidéo verticale 9:16 sur Instagram ou Facebook (voir `estReel`) : la carte porte le repère « Reel ». */
   reel?: boolean;
+  /** Marques de format éditorial (voir `formatDe`) ; absentes : le format se lit sur le type et le réseau. */
+  story?: boolean;
+  /** Point d'extension : l'infographie animée (#2005) posera cette marque ; rien ne la pose encore. */
+  animee?: boolean;
+  /** Point d'extension : aucune source ne pose encore cette marque (rangée « Articles »). */
+  article?: boolean;
 }
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
