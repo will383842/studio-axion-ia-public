@@ -11,6 +11,7 @@ describe("BilanSemaine", () => {
     expect(html).toContain('role="table"');
     expect(html).toContain('scope="col"');
     expect(html).toContain("Reel");
+    expect(html).toContain("Instagram");
     expect(html).toContain("#c2410c");
     expect(html).toContain("#fff1e6");
     expect(html).toContain("lun. 09/11");

@@ -4,6 +4,17 @@
  */
 import { LIBELLES_FORMAT, type BilanSemaine as Bilan } from "@/domaine/calendrier/format-editorial";
 
+const NOMS_RESEAUX: Readonly<Record<string, string>> = {
+  pinterest: "Pinterest",
+  instagram: "Instagram",
+  facebook: "Facebook",
+  linkedin: "LinkedIn",
+  tiktok: "TikTok",
+  youtube: "YouTube",
+  "youtube-shorts": "YouTube Shorts",
+};
+const nomReseau = (r: string): string => NOMS_RESEAUX[r] ?? r;
+
 const JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 
 /** « 2026-11-11 » devient « mer. 11/11 » (jour de la semaine calculé en UTC, sans fuseau). */
@@ -38,7 +49,7 @@ export function BilanSemaine({ bilan }: { bilan: Bilan }) {
               return (
                 <tr key={`${l.format}-${l.reseau}`}>
                   <th scope="row">{LIBELLES_FORMAT[l.format]}</th>
-                  <td>{l.reseau}</td>
+                  <td>{nomReseau(l.reseau)}</td>
                   <td>{l.cible}</td>
                   <td>{l.programme}</td>
                   <td data-manque={manque ? "oui" : "non"} style={manque ? { backgroundColor: "#fff1e6", color: "#c2410c", fontWeight: 600 } : undefined}>
