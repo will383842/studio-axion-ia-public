@@ -57,7 +57,11 @@ describe("controlerLegendeMot", () => {
     expect(controlerLegendeMot(pub("instagram", { story: true }), "GUIDE", "").ok).toBe(false);
   });
   it("cumule les raisons", () => {
-    expect(controlerLegendeMot(pub("pinterest"), "commentez", "commente").raisons.length).toBe(4);
+    const j = controlerLegendeMot(pub("pinterest"), "commentez", "commente").raisons.join(" ");
+    expect(j).toContain("Facebook ou Instagram");
+    expect(j).toContain("n'apparaît pas");
+    expect(j).toContain("La légende ne doit pas");
+    expect(j).toContain("1er commentaire");
   });
 
   describe("cohérence mot / guide (cibleDuMot)", () => {
@@ -73,6 +77,12 @@ describe("controlerLegendeMot", () => {
     it("refuse une cible divergente", () => {
       const r = controlerLegendeMot(p, "Écris GUIDE", "", { liaisons: [lia("gde-bbbbbb")], catalogue: [cat("gde-bbbbbb")] });
       expect(r.raisons.join(" ")).toContain("autre guide");
+    });
+    it("liaison présente mais cible absente du catalogue : message « introuvable ou inactif »", () => {
+      const r = controlerLegendeMot(p, "Écris GUIDE", "", { liaisons: [lia("gde-aaaaaa")], catalogue: [] });
+      expect(r.ok).toBe(false);
+      expect(r.raisons.join(" ")).toContain("introuvable ou inactif");
+      expect(r.raisons.join(" ")).not.toContain("Aucun guide n'est lié");
     });
     it("refuse une cible inactive", () => {
       expect(controlerLegendeMot(p, "Écris GUIDE", "", { liaisons: [lia("gde-aaaaaa")], catalogue: [cat("gde-aaaaaa", false)] }).ok).toBe(false);

@@ -51,8 +51,8 @@ export function controlerLegendeMot(
     if (contexte) {
       const reseau = reseauSite(pub.reseau);
       const r = cibleDuMot(mot, reseau ?? "tous", contexte.liaisons, contexte.catalogue, pub.guideId ?? null);
-      if (r.element === null) raisons.push("Aucun guide n'est lié à ce mot.");
-      else if (r.cibleIntrouvable) raisons.push("Le guide lié à ce mot est introuvable ou inactif.");
+      if (r.cibleIntrouvable) raisons.push("Le guide lié à ce mot est introuvable ou inactif.");
+      else if (r.element === null) raisons.push("Aucun guide n'est lié à ce mot.");
       else if (r.divergent) raisons.push("Le mot pointe un autre guide que celui attendu.");
     }
   }
