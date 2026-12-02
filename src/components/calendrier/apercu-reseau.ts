@@ -5,6 +5,7 @@
  */
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { etatDepuisStatut } from "./PastilleStatutPlan";
+import { LIBELLES_ETAT as TOUS_LES_LIBELLES_ETAT } from "@/domaine/plan-editorial/statuts";
 import { TYPES_CONTENU, typeAffiche, heureLisible, jourLisible, nomReseau, reseauConnu, trierEntrees, type TypeContenu } from "./CarteEntreeCalendrier";
 import { PHRASES_VERROU, lireCleFiche, phraseEtat, sansPremierCommentaire, verrouFiche, type EntreeFiche, type RaisonVerrou } from "./FicheEntree";
 import { cleJour, heure as heureDeParis } from "@/lib/dates";
@@ -73,6 +74,8 @@ export const LIBELLES_ENVOI: TableLibelles = {
   // RAP-3 : publications reprises du diffuseur. « Retirée » est un geste local : le post reste chez le diffuseur.
   programme_diffuseur: { libelle: "Programmée sur Zernio", ton: "ambre" },
   retire_diffuseur: { libelle: "Retirée du calendrier", ton: "neutre" },
+  // Ligne locale jamais partie, jour de Paris passé (affichage seulement).
+  manquee: TOUS_LES_LIBELLES_ETAT.manquee,
 };
 
 /** Où se place le texte par rapport au visuel, sur chaque réseau. */
@@ -284,6 +287,8 @@ export interface PublicationApercu {
   retireeLe?: string;
   /** RAP-3 · média vu chez le diffuseur ; l'adresse n'en sort jamais (le navigateur passe par le serveur). */
   mediaDiffuseur?: { type: string; nombre: number; miniature?: string };
+  /** Un envoi Zernio non retiré existe pour ce visuel et ce réseau (posé par le calendrier) : jamais « Manquée ». */
+  envoiConnu?: boolean;
 }
 
 /**
@@ -371,7 +376,7 @@ function entreeRapatriee(p: PublicationApercu, maintenant?: Date | string): Entr
  * L'état affiché d'une publication, le même sur téléphone, en semaine et en mois : l'envoi par Buffer d'abord (refusé, absent ou
  * échec = « à corriger » ; à vérifier ; en cours ; brouillon dans Buffer), puis le statut. Un essai garde son état « essai ».
  */
-export function etatAffiche(p: Pick<PublicationApercu, "statut" | "via" | "etatEnvoi"> & Partial<Pick<PublicationApercu, "rapatrieeLe" | "retireeLe" | "videoId" | "visuelId" | "id" | "date" | "idExterne" | "canalId">>, maintenant?: Date | string): string {
+export function etatAffiche(p: Pick<PublicationApercu, "statut" | "via" | "etatEnvoi"> & Partial<Pick<PublicationApercu, "rapatrieeLe" | "retireeLe" | "videoId" | "visuelId" | "id" | "date" | "idExterne" | "canalId" | "envoiConnu">>, maintenant?: Date | string): string {
   if (p.via === "simulation") return "essai";
   // Ligne locale manuelle jamais partie, jour de Paris passé : « Manquée » (affichage seulement, `maintenant` fourni par le serveur).
   if (maintenant !== undefined && estManuelleManquee(p as Parameters<typeof estManuelleManquee>[0], maintenant)) return "manquee";

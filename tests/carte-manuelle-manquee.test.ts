@@ -1,5 +1,8 @@
 /** Une ligne locale manuelle « programmée » au jour passé s'affiche « Manquée » ; affichage seulement. Données fictives. */
 import { describe, expect, it } from "vitest";
+import { LIBELLES_ENVOI } from "@/components/calendrier/apercu-reseau";
+import { phraseEtat } from "@/components/calendrier/FicheEntree";
+import { libelleEtat } from "@/domaine/plan-editorial/statuts";
 import { estManuelleManquee } from "@/domaine/carte-manuelle-manquee";
 import { entreeDepuisPublication, etatAffiche } from "@/components/calendrier/apercu-reseau";
 
@@ -44,5 +47,16 @@ describe("carte manuelle manquée", () => {
   });
   it("date illisible : inchangée", () => {
     expect(estManuelleManquee(A({ date: "n'importe quoi" }), MAINTENANT)).toBe(false);
+  });
+});
+
+describe("libellé et phrase de fiche", () => {
+  it("« Manquée » vient de la table d'envoi et la fiche explique", () => {
+    expect(LIBELLES_ENVOI.manquee?.libelle).toBe("Manquée");
+    expect(libelleEtat("manquee", LIBELLES_ENVOI).libelle).toBe("Manquée");
+    expect(phraseEtat({ etat: "manquee", jour: "2026-11-30" } as never)).toBe("Jour passé : elle n'est jamais partie. Rien n'a été envoyé.");
+  });
+  it("envoiConnu : jamais manquée", () => {
+    expect(estManuelleManquee(A({ envoiConnu: true }), MAINTENANT)).toBe(false);
   });
 });

@@ -120,8 +120,7 @@ async function porteBornee(lire: () => Promise<unknown>, ms = 500): Promise<bool
  * signées (infographie : la page 1 est l'image). Ne lève jamais : une entrée dont le média échoue est rendue sans média,
  * calculée seule, et les autres gardent le leur. Aucun lien signé n'est journalisé.
  */
-export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<EntreeApercu[]> {
-  const maintenantServeur = new Date();
+export async function entreesAvecMedias(semaine: PublicationApercu[], maintenantServeur: Date = new Date()): Promise<EntreeApercu[]> {
   const memo = new Map<string, Promise<MediaVisuel>>();
   let planLu: Promise<CreneauEditorial[]> | undefined;
   const lirePlan = () => (planLu ??= depots().creneauxEditoriaux.lister());
