@@ -11,8 +11,9 @@ import { lireCleFiche } from "@/components/calendrier/FicheEntree";
 import { contientPrix } from "@/domaine/epingles/prix";
 import { depots, essayer, ErreurStudio, sousVerrou, type Resultat } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
-import { CODES_RETRAIT, retirerProgrammationServeur } from "@/services/retirer-programmation";
-import { CODES_DEPLACEMENT, deplacerProgrammationServeur, modifierTexteProgrammeServeur, type ResultatDeplacement } from "@/services/deplacer-programmation";
+import { CODES_RETRAIT } from "@/services/retirer-programmation";
+import { CODES_DEPLACEMENT, modifierTexteProgrammeServeur, type ResultatDeplacement } from "@/services/deplacer-programmation";
+import { creneauDeLaCarteServeur, deplacerCarteServeur, retirerCarteServeur } from "@/services/carte-calendrier-creneau";
 
 const NON_DEPLACABLE = "Seule une publication programmée d'un créneau se déplace d'ici.";
 const CLE_FORMULAIRE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -27,6 +28,17 @@ async function prixInterditDansEpingle(creneauId: string, description: string): 
   const visuel = creneau?.visuelId ? await depots().visuels.obtenir(creneau.visuelId) : null;
   const epingle = visuel?.famille === "epingle" ? visuel.epingle : undefined;
   return [description, epingle?.titre, epingle?.texteAlternatif].some((t) => typeof t === "string" && contientPrix(t));
+}
+
+/**
+ * Le créneau d'une carte : celui de la clé « creneau: », ou celui relié à une carte « publication: » (épingle, carrousel programmé :
+ * ligne `pub_<clé>` ou Publication confiée à Zernio). Sans créneau relié : null.
+ */
+async function creneauDeLaCle(cle: string): Promise<string | null> {
+  const k = lireCleFiche(cle);
+  if (k?.origine === "creneau") return k.id;
+  if (k?.origine === "publication") return creneauDeLaCarteServeur(k.id, k.reseau);
+  return null;
 }
 
 /** Ce que l'écran reçoit : la phrase à afficher et si la page doit se rafraîchir. */
@@ -49,10 +61,11 @@ export async function deplacerProgrammationAction(cle: string, nouveauJour: stri
   await exigerSession();
   return essayer(() =>
     sousVerrou(async () => {
-      const k = lireCleFiche(cle);
-      if (k?.origine !== "creneau") throw new ErreurStudio("DEPLACEMENT_REFUSE", NON_DEPLACABLE);
       if (typeof cleFormulaire !== "string" || !CLE_FORMULAIRE.test(cleFormulaire)) throw new ErreurStudio("DEPLACEMENT_REFUSE", "Rechargez la page, puis réessayez.");
-      return conclure(await deplacerProgrammationServeur({ creneauId: k.id, nouveauJour, cle: cleFormulaire }));
+      const creneauId = await creneauDeLaCle(cle);
+      if (!creneauId) throw new ErreurStudio("DEPLACEMENT_REFUSE", NON_DEPLACABLE);
+      // Retrait chez Zernio puis nouvelle date ; les cartes du calendrier suivent (aucune carte fantôme à l'ancienne date).
+      return conclure(await deplacerCarteServeur({ creneauId, nouveauJour, cle: cleFormulaire }));
     }),
   );
 }
@@ -110,9 +123,10 @@ export async function retirerProgrammationDepuisApercuAction(cle: string, confir
   return essayer(() =>
     sousVerrou(async () => {
       if (confirmation !== "retirer") throw new ErreurStudio("RETRAIT_A_CONFIRMER", "Confirmez d'abord le retrait.");
-      const k = lireCleFiche(cle);
-      if (k?.origine !== "creneau") throw new ErreurStudio("RETRAIT_REFUSE", "Seule une publication programmée d'un créneau se retire d'ici.");
-      const r = await retirerProgrammationServeur(k.id);
+      const creneauId = await creneauDeLaCle(cle);
+      if (!creneauId) throw new ErreurStudio("RETRAIT_REFUSE", "Seule une publication programmée d'un créneau se retire d'ici.");
+      // Retrait chez Zernio puis du calendrier ; les cartes de ce créneau disparaissent avec lui.
+      const r = await retirerCarteServeur(creneauId);
       if (!r.ok) {
         if (r.ecritures) revalidatePath("/calendrier");
         throw new ErreurStudio(CODES_RETRAIT[r.etat], r.message);
