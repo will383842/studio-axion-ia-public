@@ -13,6 +13,9 @@ export const CLES_CIBLES_FORMAT = [
   "carrousels",
   "infographies",
   "infographiesAnimees",
+  "videosLinkedin",
+  "videosTiktok",
+  "shortsYoutube",
   "videosCourtes",
 ] as const;
 
@@ -21,7 +24,7 @@ export type CiblesFormat = Record<CleCibleFormat, number>;
 
 export const CIBLE_MAX = 99;
 
-/** Valeurs de départ (décidées par Will « selon tes recommandations »). « Vidéos courtes » = TikTok et Shorts ensemble. */
+/** Valeurs de départ (décidées par Will « selon tes recommandations »). « videosCourtes » (ancienne cible « tous réseaux ») reste lue pour les anciennes données mais n'est plus ni comptée ni affichée : LinkedIn, TikTok et Shorts ont chacun leur cible. */
 export const CIBLES_FORMAT_DEFAUT: Readonly<CiblesFormat> = Object.freeze({
   epinglesPinterest: 28,
   storiesInstagram: 7,
@@ -32,6 +35,9 @@ export const CIBLES_FORMAT_DEFAUT: Readonly<CiblesFormat> = Object.freeze({
   carrousels: 3,
   infographies: 2,
   infographiesAnimees: 1,
+  videosLinkedin: 2,
+  videosTiktok: 5,
+  shortsYoutube: 0,
   videosCourtes: 0,
 });
 
@@ -45,7 +51,10 @@ export const ETIQUETTES_CIBLES_FORMAT: Readonly<Record<CleCibleFormat, string>> 
   carrousels: "Carrousels",
   infographies: "Infographies",
   infographiesAnimees: "Infographies animées",
-  videosCourtes: "Vidéos courtes (TikTok et Shorts)",
+  videosLinkedin: "Vidéos LinkedIn",
+  videosTiktok: "Vidéos TikTok",
+  shortsYoutube: "Shorts YouTube",
+  videosCourtes: "Vidéos courtes (ancienne cible, plus comptée)",
 });
 
 /** Ramène un nombre quelconque à un entier de 0 à 99 (illisible : 0). */

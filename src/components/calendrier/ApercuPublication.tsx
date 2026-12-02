@@ -16,7 +16,7 @@ import { Icone } from "@/components/ui/Icone";
 import { cn } from "@/lib/cn";
 import { plageSemaine } from "@/lib/calendrier-plages";
 import { RESEAUX_CALENDRIER } from "./BarreFiltres";
-import { MonogrammeReseau, estBrouillonDiffuseur, typeAffiche, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { MonogrammeReseau, dureeLisible, estBrouillonDiffuseur, libelleVideo, typeAffiche, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { GrilleSemaine } from "./GrilleSemaine";
 import { PHRASES_VERROU, lireCleFiche, verrouFiche } from "./FicheEntree";
 import { LIBELLES_ENVOI, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, PHRASE_DEPUIS_LA_VIDEO, apercuReseau, deplacerEntree, entreeVoisine, estProgrammeeDeplacable, estPublicationLocaleDeplacable, extraireHashtags, type EntreeApercu } from "./apercu-reseau";
@@ -171,7 +171,15 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 
       <h2 className="mt-3 flex items-center gap-2 font-titre text-lg text-texte">
         {reseauConnu(entree.reseau) && <MonogrammeReseau reseau={entree.reseau} />}
-        {nom} · {type.libelle}
+        {nom} · {libelleVideo(entree) ? (
+          <span data-video={libelleVideo(entree)} aria-label={`${libelleVideo(entree)}${dureeLisible(entree.media?.dureeSec) ? `, durée ${dureeLisible(entree.media?.dureeSec)}` : ""}`} className="inline-flex items-center gap-1 rounded-full border border-accent bg-texte px-2 py-px text-sm font-extrabold text-surface-1">
+            <Icone nom="lecture" size={13} />
+            {libelleVideo(entree)}
+            {dureeLisible(entree.media?.dureeSec) && <span className="font-semibold tabular-nums">· {dureeLisible(entree.media?.dureeSec)}</span>}
+          </span>
+        ) : (
+          type.libelle
+        )}
       </h2>
       <p className="text-xs text-texte-faible">{a.dateDite}</p>
       {chez && entree.canalNom && <p data-compte-fiche className="text-xs text-texte-faible">Compte : {entree.canalNom}</p>}

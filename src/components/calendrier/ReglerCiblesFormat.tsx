@@ -6,8 +6,8 @@ import type { Resultat } from "@/services/_commun";
 import { CiblesFormat } from "./CiblesFormat";
 import { CIBLES_SUIVIES_AILLEURS } from "./rangees-calendrier";
 
-/** Les cibles de stories se règlent dans Réglages > Cadence : pas de champ orphelin ici. */
-const CLES_MONTREES = CLES_CIBLES_FORMAT.filter((c) => !CIBLES_SUIVIES_AILLEURS.includes(c));
+/** Les cibles de stories se règlent dans Réglages > Cadence : pas de champ orphelin ici. « videosCourtes » (ancienne cible tous réseaux) n'est plus montrée : elle ferait double emploi avec TikTok et Shorts. */
+const CLES_MONTREES = CLES_CIBLES_FORMAT.filter((c) => !CIBLES_SUIVIES_AILLEURS.includes(c) && c !== "videosCourtes");
 
 export type EnregistrerCibles = (valeurs: CiblesFormatType) => Promise<Resultat<CiblesFormatType>>;
 

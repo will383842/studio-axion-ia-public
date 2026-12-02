@@ -90,6 +90,8 @@ export function formatDe(e: EntreeFormat): FormatEditorial {
   if (e.type === "video") {
     // TikTok et YouTube Shorts : toute vidéo y est une vidéo courte (avant le test du reel).
     if (e.reseau === "tiktok" || e.reseau === "youtube-shorts") return "video-courte";
+    // LinkedIn : toute vidéo y est une « vidéo » (une seule rangée, comptée une seule fois) ; le reel n'y est pas permis.
+    if (e.reseau === "linkedin") return "video-longue";
     return e.ratio === "9:16" && dureeConnue(e.dureeSec) ? "reel" : "video-longue";
   }
   // Image seule sur LinkedIn, Instagram, Facebook : un « post », format sans cible.
