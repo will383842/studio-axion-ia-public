@@ -6,6 +6,7 @@
  */
 import { nomDuReseau } from "@/reseaux/hors-video";
 import "server-only";
+import { reseauAutoriseAuContenu } from "@/domaine/garde-articles-reseaux";
 import type { Depot, LotEcritures } from "@/domaine/depots";
 import { heureAffichageParis, transitionner } from "@/domaine/plan-editorial/statuts";
 import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
@@ -51,11 +52,16 @@ export async function programmerVisuel(d: DepotsPasserelle, creneauId: string, m
 
   // Pinterest ne reçoit QUE une épingle, et une épingle ne reçoit QUE Pinterest ; tout autre visuel (carrousel, image…) perd sa ligne Pinterest.
   const estEpingle = v.famille === "epingle";
-  const lignes = identifiantsProgrammation(c).filter((l) => (l.reseau === "pinterest") === estEpingle);
+  // Garde de Will : jamais d'article du générateur de contenu sur Instagram ni LinkedIn (sousType du visuel = origine).
+  const lignes = identifiantsProgrammation(c).filter((l) => (l.reseau === "pinterest") === estEpingle && reseauAutoriseAuContenu(l.reseau, v.sousType));
   // Un créneau qui ne vise QUE Pinterest avec un visuel non-épingle est refusé (rien d'écrit, aucun fournisseur appelé)
   // au lieu de passer « programme » avec 0 Publication.
   if (lignes.length === 0 && Boolean((c.heuresParReseau as Record<string, string | undefined>).pinterest)) {
     throw new Error("Pinterest ne peut pas encore être programmé depuis ce chemin : refus, rien d'écrit.");
+  }
+  // La garde « pas d'article du générateur sur Instagram ni LinkedIn » a vidé la liste : refus explicite plutôt qu'un créneau « programme » sans Publication.
+  if (lignes.length === 0) {
+    throw new Error("Ce contenu vient du générateur d'articles : il ne peut pas être programmé sur Instagram ni LinkedIn. Aucun autre réseau n'est visé par ce créneau : refus, rien d'écrit.");
   }
   // Une Publication existe déjà pour ce visuel et ce réseau si elle porte l'id courant ou celui d'une version
   // antérieure (le créneau a été décalé depuis) : on la réutilise, on ne recrée jamais.
