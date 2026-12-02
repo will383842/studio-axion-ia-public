@@ -1501,7 +1501,7 @@ export async function noterPublicationManuelle(videoId: string, reseau: IdReseau
 
 export interface JourCalendrier {
   jour: string; // AAAA-MM-JJ
-  publications: (Publication & { video: VueVideoCarte | null; reseauNom: string })[];
+  publications: (Publication & { video: VueVideoCarte | null; reseauNom: string; story: boolean })[];
 }
 
 /** Calendrier (AV2.4-2) : publications par jour entre deux dates. */
@@ -1526,7 +1526,7 @@ export async function listerCalendrier(debutIso: string, finIso: string): Promis
       cartes.set(videoId, v ? await versCarte(v) : null);
     }
     const jour = cleJour(p.date);
-    parJour.set(jour, [...(parJour.get(jour) ?? []), { ...p, video: (videoId ? cartes.get(videoId) : null) ?? null, reseauNom: nomDuReseau(p.reseau) }]);
+    parJour.set(jour, [...(parJour.get(jour) ?? []), { ...p, video: (videoId ? cartes.get(videoId) : null) ?? null, reseauNom: nomDuReseau(p.reseau), story: p.story === true }]);
   }
   return Array.from(parJour, ([jour, publications]) => ({ jour, publications }));
 }

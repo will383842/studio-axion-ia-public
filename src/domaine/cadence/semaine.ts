@@ -31,6 +31,8 @@ export interface EntreeSemaine {
   jour: string;
   /** « story » : comptée à part. Absent : le genre se lit sur `origineUsine` (voir `genreSemaine`). */
   genre?: GenreSemaine;
+  /** Marque « story » d'une `Publication` : vrai fait une story (même effet que `genre: "story"`). */
+  story?: boolean;
   /** Type de contenu déclaré par l'usine : « story » fait une story, tout le reste un post. */
   origineUsine?: { typeContenu?: TypeContenuUsine };
   /** « idee » et « archive » ne comptent pas (même définition que les manques du calendrier) ; tout le reste compte. */
@@ -42,6 +44,11 @@ export interface EntreeSemaine {
   visuelId?: string;
   /** RAP · `metadata.origine` lu chez le diffuseur : « import-buffer » = post venu de l'ancien outil. */
   origineDiffuseur?: "import-buffer" | "studio" | "externe";
+}
+
+/** Entrée de la semaine tirée d'une publication du calendrier : la marque `story` y passe, sinon la section Stories reste à 0. */
+export function entreeSemaineDepuisPublication(p: { id: string; canalId?: string; reseau: IdReseau; date: string; statut: string; story?: boolean }, cleJour: (date: string) => string): EntreeSemaine {
+  return { id: p.id, cible: p.canalId ?? p.reseau, reseau: p.reseau, jour: cleJour(p.date), statut: p.statut, ...(p.story === true ? { genre: "story" as const } : {}) };
 }
 
 /** Fenêtre comptée : premier et dernier jour INCLUS, « AAAA-MM-JJ » (jour de Paris). */
@@ -74,8 +81,9 @@ const MS_JOUR = 86_400_000;
 const IGNOREES = new Set(["idee", "archive"]);
 
 /** Genre d'une entrée : « story » seulement si elle est déclarée telle (`genre`, sinon `origineUsine.typeContenu`). */
-export function genreSemaine(e: Pick<EntreeSemaine, "genre" | "origineUsine">): GenreSemaine {
+export function genreSemaine(e: Pick<EntreeSemaine, "genre" | "origineUsine" | "story">): GenreSemaine {
   if (e.genre) return e.genre;
+  if (e.story === true) return "story";
   return e.origineUsine?.typeContenu === "story" ? "story" : "post";
 }
 
