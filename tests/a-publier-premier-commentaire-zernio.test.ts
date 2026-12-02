@@ -50,6 +50,9 @@ describe("bloc d'affichage", () => {
     expect(b).toMatchObject({ alaMain: false, copier: true });
     expect(b?.titre).toBe(LIBELLES_ENVOI.premierCommentaireAConfirmer);
   });
+  it("Instagram chez Zernio (auto) : le Copier de repli reste proposé", () => {
+    expect(blocPremierCommentaire("instagram", "x", etatPremierCommentaire("zernio", "instagram"))).toMatchObject({ alaMain: false, copier: true, texte: "x" });
+  });
   it("sans état donné : comportement d'avant (Buffer)", () => {
     expect(blocPremierCommentaire("instagram", "x")).toMatchObject({ titre: LIBELLES_ENVOI.premierCommentaire, alaMain: false });
     expect(blocPremierCommentaire("tiktok", undefined)).toMatchObject({ alaMain: true });

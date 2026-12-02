@@ -94,6 +94,7 @@ export function etatPremierCommentaire(outil: "buffer" | "zernio" | string | und
 export function blocPremierCommentaire(reseau: IdReseau | string, texte: string | undefined, etat?: EtatPremierCommentaire): { titre: string; texte?: string; alaMain: boolean; copier?: boolean } | null {
   const t = texte?.trim();
   if (etat === "a-la-main") return { titre: reseau === "tiktok" ? LIBELLES_ENVOI.premierCommentaireTiktok : LIBELLES_ENVOI.premierCommentaireALaMain, ...(t ? { texte: t, copier: true } : {}), alaMain: true };
+  if (etat === "auto") return t ? { titre: LIBELLES_ENVOI.premierCommentaire, texte: t, alaMain: false, copier: true } : null;
   if (etat === "a-confirmer") return t ? { titre: LIBELLES_ENVOI.premierCommentaireAConfirmer, texte: t, alaMain: false, copier: true } : null;
   if (reseau === "tiktok") return { titre: LIBELLES_ENVOI.premierCommentaireTiktok, alaMain: true };
   return t ? { titre: LIBELLES_ENVOI.premierCommentaire, texte: t, alaMain: false } : null;

@@ -1,7 +1,7 @@
 /**
  * L3-08 : rôle « premier commentaire ». Simulation seulement : aucun appel, aucune clé.
- * Critères : lien sans répéter le post (LinkedIn, Facebook : transmis, « à confirmer ») ; Instagram à la main
- * (automatique seulement après la preuve RC-08) ; TikTok jamais ; jamais le même texte sur deux réseaux ; aucun
+ * Critères : lien sans répéter le post (LinkedIn, Facebook : transmis, « à confirmer ») ; Instagram automatique
+ * (preuve acquise par l'essai réel, avec repli Copier) ; TikTok jamais ; jamais le même texte sur deux réseaux ; aucun
  * « commentez » ; fonctionne sans videoId (contenu importé à la main).
  */
 import { describe, expect, it } from "vitest";
