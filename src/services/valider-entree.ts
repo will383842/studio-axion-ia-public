@@ -11,6 +11,7 @@ import { estReseauVisuelEnvoi } from "@/domaine/reseaux-visuel-envoi";
 import { validerProposition } from "@/domaine/plan-editorial/statuts";
 import type { CreneauPlan } from "@/services/plan-editorial";
 import type { LigneCreneau } from "@/services/envoi-depuis-creneau";
+import { phraseRefusControle, type ResultatControleDepart } from "@/domaine/epingles/controle-avant-depart";
 
 /** Phrase existante (actions/statuts.ts) : recopiée ici pour que le service ne dépende pas d'une action serveur. */
 export const PHRASE_HEURE_PASSEE_VALIDATION = "L'heure est passée : déplacez la publication avant de la valider";
@@ -27,16 +28,27 @@ export interface DepsValiderEntree {
   reglagesOuverts(): Promise<boolean>;
   /** `envoyerDepuisCreneau(depsL502a, id)` de L5-02a. Absent = rien n'est envoyé (envoi éteint). */
   envoyer?(creneauId: string): Promise<LigneCreneau | undefined>;
+  /** Contrôle avant départ d'une épingle (lecture de la page cible, à la périphérie). Absent ou `undefined` = rien à contrôler. Une exception ne bloque pas. */
+  controlerEpingle?(creneauId: string): Promise<ResultatControleDepart | undefined>;
 }
 
 export type ResultatValidation =
-  | { ok: true; creneau: CreneauPlan; envoi?: LigneCreneau; libelle: string }
+  | { ok: true; creneau: CreneauPlan; envoi?: LigneCreneau; libelle: string; controle?: ResultatControleDepart }
   | { ok: false; message: string };
 
 const heureParis = (iso: string): string =>
   new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 
+/** Valide une entrée ; si un contrôle d'épingle a des avertissements, ils sont dits dans le libellé (l'épingle part quand même). */
 export async function validerEntree(deps: DepsValiderEntree, id: string, par: string, maintenant: Date): Promise<ResultatValidation> {
+  let controle: ResultatControleDepart | undefined;
+  const controler = deps.controlerEpingle;
+  const r = await validerEntreeSansAvertissements(controler ? { ...deps, controlerEpingle: async (x) => (controle = await controler(x)) } : deps, id, par, maintenant);
+  if (!r.ok || !controle || controle.avertissements.length === 0) return r;
+  return { ...r, controle, libelle: `${r.libelle} À noter : ${controle.avertissements.map((c) => c.message).join(" ")}` };
+}
+
+async function validerEntreeSansAvertissements(deps: DepsValiderEntree, id: string, par: string, maintenant: Date): Promise<ResultatValidation> {
   const c = typeof id === "string" && id ? await deps.obtenir(id) : null;
   if (!c) return { ok: false, message: "Cette entrée est introuvable." };
   const instants = Object.values(c.heuresParReseau ?? {}).filter((h): h is string => typeof h === "string").map((h) => Date.parse(h));
@@ -45,6 +57,13 @@ export async function validerEntree(deps: DepsValiderEntree, id: string, par: st
 
   if (!dejaValide && instants.length && (instants.some(Number.isNaN) || premier < maintenant.getTime())) {
     return { ok: false, message: PHRASE_HEURE_PASSEE_VALIDATION };
+  }
+
+  // Contrôle avant départ (épingle) : un constat bloquant refuse la validation, avec la raison en français. Doute ou erreur : on ne bloque pas.
+  let controle: ResultatControleDepart | undefined;
+  if (!dejaValide && deps.controlerEpingle) {
+    try { controle = await deps.controlerEpingle(id); } catch { controle = undefined; }
+    if (controle && !controle.ok) return { ok: false, message: phraseRefusControle(controle) };
   }
 
   let valide = c;
@@ -113,6 +132,7 @@ export async function validerEntreeServeur(id: string, par: string): Promise<{ o
         enregistrer: (c) => dp.creneaux.enregistrer(c),
         versAValider: async (x) => { await changerStatut(dp, x, "a_valider", "studio", maintenant()); },
         reglagesOuverts: () => publicationEditorialeAutorisee(),
+        controlerEpingle: async (x) => (await import("@/services/epingles/controle-epingle-depart")).controlerCreneauEpingle(x),
       },
       id,
       par,
@@ -120,6 +140,10 @@ export async function validerEntreeServeur(id: string, par: string): Promise<{ o
     );
     // Le refus de CAL-21 (vouvoiement) doit arriver tel quel à l'écran : ErreurStudio, pas une erreur inconnue.
     if (!r.ok) throw new ErreurStudio("validation_refusee", r.message);
+    // St-3 : une épingle validée au calendrier part au site (file seulement, éteint par défaut). Jamais bloquant.
+    if (r.creneau.visuelId && !r.creneau.videoId) {
+      try { await (await import("@/services/epingles/branchements-site")).brancherValidation(r.creneau.visuelId); } catch { /* le site ne bloque jamais la validation */ }
+    }
     return r.creneau;
   });
 }

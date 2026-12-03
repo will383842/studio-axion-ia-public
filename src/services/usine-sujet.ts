@@ -93,6 +93,9 @@ export async function ecrireSujetDeLUsine(
       formatId,
       matiereIdsImposees: matiereIds,
       origineUsine: origine,
+      // Mot-clé du cas d'usage (contrat de la porte) : une HYPOTHÈSE de l'usine, jamais une mesure. Absent : rien.
+      // L'accroche et la réponse citable ne sont pas reprises : elles ne deviennent jamais de la matière « validée ».
+      ...(idee.motCle ? { motCle: idee.motCle } : {}),
       ...(options.dateVisee ? { dateVisee: options.dateVisee } : {}),
     },
     { dejaControle: true },

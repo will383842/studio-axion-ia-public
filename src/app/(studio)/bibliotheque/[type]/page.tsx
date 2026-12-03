@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { EcranBruitages } from "@/components/bibliotheque/EcranBruitages";
 import { EcranDecors } from "@/components/bibliotheque/EcranDecors";
@@ -18,8 +19,17 @@ import { banqueBruitages } from "@/services/bruitages";
 import { ecranDecors } from "@/services/decors";
 import { listerMesImages } from "@/services/mes-images";
 import { exigerSession } from "@/services/auth";
+import { inscrireLutsSupplementaires, lutsSupplementairesActives } from "@/services/luts-habillage";
 
 export const dynamic = "force-dynamic";
+
+/** C6-H9 : inscrit les 3 LUT supplémentaires validées sur planche (bouton visible seulement si le réglage est vrai). */
+async function ajouterLutsSupplementaires(): Promise<void> {
+  "use server";
+  await exigerSession();
+  await inscrireLutsSupplementaires();
+  revalidatePath("/bibliotheque/lut");
+}
 
 const SOUS_TITRES: Partial<Record<string, string>> = {
   lut: "Le traitement des couleurs de vos vidéos.",
@@ -78,8 +88,21 @@ export default async function PageTypeBibliotheque({ params, searchParams }: { p
       ecran = <EcranRushs rushs={await listerRushs()} ajouterAuDepart={ajouterAuDepart} />;
       break;
     case "lut": {
-      const [luts, formats] = await Promise.all([listerLuts(), formatsCourts()]);
-      ecran = <EcranLut luts={luts} formats={formats} ajouterAuDepart={ajouterAuDepart} />;
+      const [luts, formats, lutsSupplementaires] = await Promise.all([listerLuts(), formatsCourts(), lutsSupplementairesActives()]);
+      const liste = <EcranLut luts={luts} formats={formats} ajouterAuDepart={ajouterAuDepart} />;
+      // Éteint (défaut) : aucun nœud ajouté, le balisage reste identique.
+      ecran = lutsSupplementaires ? (
+        <>
+          {liste}
+          <form action={ajouterLutsSupplementaires} className="mt-4">
+            <button type="submit" className="min-h-11 rounded-full px-4 font-semibold">
+              Ajouter les LUT Axion supplémentaires
+            </button>
+          </form>
+        </>
+      ) : (
+        liste
+      );
       break;
     }
     case "style-sous-titres": {

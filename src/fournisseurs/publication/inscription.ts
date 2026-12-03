@@ -17,9 +17,13 @@ export const VARIABLE_CLE_ZERNIO = "ZERNIO_API_KEY";
  */
 export const envoiAutoriseCalendrierClient = async (): Promise<boolean> => (await import("@/services/essai-zernio")).porteClientEssai();
 
+/** Contrôle avant départ branché en production seulement (les tests du fournisseur n'en reçoivent pas : aucune lecture réseau). */
+const controleAvantDepartProduction = async (d: Parameters<typeof import("@/services/epingles/controle-epingle-depart").controlerDemandeAvantEnvoi>[0]) =>
+  (await import("@/services/epingles/controle-epingle-depart")).controlerDemandeAvantEnvoi(d);
+
 export function publicationZernio(env: Env = process.env): Record<string, FournisseurPublication> {
   const cle = cleDans(env, VARIABLE_CLE_ZERNIO);
-  return cle ? { zernio: creerPublicationZernio(cle, { client: { envoiAutorise: envoiAutoriseCalendrierClient } }) } : {};
+  return cle ? { zernio: creerPublicationZernio(cle, { client: { envoiAutorise: envoiAutoriseCalendrierClient }, controleAvantDepart: controleAvantDepartProduction }) } : {};
 }
 
 /** L0-13a : nom conservé (importé par le registre), mais Buffer n'est plus inscrit : seul Zernio peut envoyer. */

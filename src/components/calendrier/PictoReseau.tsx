@@ -11,8 +11,8 @@ export interface ProprietesPictoReseau {
 }
 
 /**
- * Pictogramme monochrome d'un réseau (monogramme, sans logo de marque) suivi du nom du réseau.
- * Le picto prend la couleur du texte ; la couleur du réseau (`--c`) ne sert que de contour.
+ * Pictogramme d'un réseau (monogramme plein, sans logo de marque) suivi du nom du réseau.
+ * Le fond est la couleur du réseau (`--c`), la lettre prend `--sur-c` (contraste ≥ 4,5:1) ; le nom reste écrit à côté.
  */
 export function PictoReseau({ reseau, taille = "md", avecNom = true, className }: ProprietesPictoReseau) {
   const def = chercherDefinitionAffichage(reseau);
@@ -22,7 +22,7 @@ export function PictoReseau({ reseau, taille = "md", avecNom = true, className }
         aria-hidden="true"
         data-picto={reseau}
         className={cn(
-          "inline-grid shrink-0 place-items-center border-2 border-[color:var(--c)] bg-surface-1 font-bold leading-none text-texte",
+          "inline-grid shrink-0 place-items-center border-0 bg-[color:var(--c)] font-extrabold leading-none text-[color:var(--sur-c)]",
           taille === "sm" ? "size-[18px] rounded-[5px] text-[9px]" : "size-[22px] rounded-md text-[11px]",
         )}
       >

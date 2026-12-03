@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import type { Depot } from "@/domaine/depots";
 import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
 import { CLE_DIFFUSEUR } from "@/domaine/envoi-planifie";
+import { FENETRE_CREATION_MS } from "@/domaine/fenetre-creation-envoi";
 import { STATUTS_CRENEAU_ENVOYABLES } from "@/domaine/plan-editorial/envoyable";
 import type { ReseauEnvoiCreneau } from "@/domaine/reseaux-visuel-envoi";
 import { CODES_AVANT_RESEAU, estErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
@@ -71,7 +72,7 @@ export interface DemandeBrouillonCreneau {
 export type EtatLigneCreneau = "brouillon-cree" | "deja-cree" | "envoi-eteint" | "non-valide" | "a-verifier" | "a-reprogrammer" | "pas-encore" | "a-corriger" | "refuse" | "a-completer";
 
 /** Création du brouillon au plus tôt 6 jours avant la date : le diffuseur garde les médias 7 jours (zernio-client.ts). */
-export const FENETRE_CREATION_MS = 6 * 24 * 60 * 60 * 1000;
+export { FENETRE_CREATION_MS };
 
 /**
  * Refus du Studio levés AVANT tout appel au diffuseur (rien n'est parti) : « refuse », avec un seul nouvel essai automatique.

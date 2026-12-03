@@ -10,29 +10,41 @@
 import Link from "next/link";
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { decalerEntree } from "@/app/(studio)/calendrier/actions/decaler";
+import { deplacerProgrammationAction } from "@/app/(studio)/calendrier/actions/deplacer";
+import { deplacerPublicationLocaleAction } from "@/app/(studio)/calendrier/actions/deplacer-publication-locale";
 import { Icone } from "@/components/ui/Icone";
 import { cn } from "@/lib/cn";
 import { plageSemaine } from "@/lib/calendrier-plages";
-import { RESEAUX_CALENDRIER } from "./BarreFiltres";
-import { MonogrammeReseau, estBrouillonDiffuseur, typeAffiche, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { ORDRE_RESEAUX, RESEAUX_CALENDRIER } from "./BarreFiltres";
+import { PastilleFormat } from "./PastilleFormat";
+import { nombreVisuels } from "./formats-visuels";
+import { MonogrammeReseau, dureeLisible, estBrouillonDiffuseur, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { GrilleSemaine } from "./GrilleSemaine";
 import { PHRASES_VERROU, lireCleFiche, verrouFiche } from "./FicheEntree";
-import { LIBELLES_ENVOI, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, PHRASE_DEPUIS_LA_VIDEO, apercuReseau, deplacerEntree, entreeVoisine, extraireHashtags, type EntreeApercu } from "./apercu-reseau";
+import { LIBELLES_ENVOI, PHRASE_SUPPRESSION_NON_ABOUTIE, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, PHRASE_DEPUIS_LA_VIDEO, apercuReseau, deplacerEntree, entreeVoisine, estProgrammeeDeplacable, estPublicationLocaleDeplacable, extraireHashtags, type EntreeApercu } from "./apercu-reseau";
 import { AlerteDureeReseau } from "@/components/publication/AlerteDureeReseau";
 import { ApercuMedia } from "./ApercuMedia";
+import { AlerteReel } from "./AlerteReel";
+import { SectionReels } from "./SectionReels";
 import { ApercuEpingle } from "@/components/visuels/ApercuEpingle";
+import { ControleEpingleFiche } from "./ControleEpingleFiche";
 import { PastilleStatutPlan } from "./PastilleStatutPlan";
 import { PretAPartir } from "./PretAPartir";
 import { RetirerDuCalendrier } from "./RetirerDuCalendrier";
 import { RetirerProgrammation } from "./RetirerProgrammation";
 import { RetirerRapatriee } from "./RetirerRapatriee";
+import { SupprimerEntree } from "./SupprimerEntree";
 import { VignetteDiffuseur } from "./VignetteDiffuseur";
 import type { CodeControle } from "@/services/pret-a-partir";
+import { SaisieMotCommentaire } from "./SaisieMotCommentaire";
+import { motAdmissible } from "@/domaine/guide-reseau/mot-publication";
 import { BlocMotsCommentaires, type MotsPublication } from "./BlocMotsCommentaires";
 import { accepteReponseAutomatique, nomReponseALaMain } from "@/domaine/calendrier/reponses-auto";
 import { TiroirAccessible } from "./TiroirAccessible";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import type { IdReseau } from "@/domaine/types";
+import type { CiblesFormat } from "@/domaine/cadence/cibles-format";
+import { compteursParCase, entreeCompteur, formatAfficheDeEntree, formatsDesEntrees, pastillesDesEntrees, rangeesDeCadence, type EntreeCompteur } from "./rangees-calendrier";
 
 export interface ProprietesApercuPublication {
   /** L'entrée à montrer ; absente (panneau fermé ou entrée disparue) : rien n'est rendu. */
@@ -85,12 +97,15 @@ const BOUTON = "min-h-[38px] rounded-[10px] border border-trait-fort bg-surface-
 export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante, onFermer, onChangerDate, message, tonMessage = "alerte", mots }: ProprietesApercuPublication): ReactNode {
   if (!entree) return null;
   const a = apercuReseau(entree, aujourdhui);
-  const type = typeAffiche(entree.reseau, entree.type);
+  // T13 : le mot lié à la publication (registre des mots) arrive jusqu'au bloc ; sans mot fourni par l'appelant, on ne montre que lui.
+  const motsAffiches: MotsPublication | null | undefined = mots ?? (entree.mot ? { mot: entree.mot, commentaires: null } : null);
   const nom = a.nomReseau;
   // Retrait : seulement une publication de carrousel « programmée », à venir (le serveur refuse le reste).
   // CAL-23 : une entrée de créneau programmée (chez le diffuseur) se retire par l'action de CAL-22 ; l'ancien geste local reste pour les autres.
   const retirableChezDiffuseur = lireCleFiche(entree.cle)?.origine === "creneau" && entree.etat === "programme" && jourLisible(entree.jour) && entree.jour >= aujourdhui;
   const retirable = lireCleFiche(entree.cle)?.origine === "publication" && entree.etat === "programme" && entree.type === "carrousel" && jourLisible(entree.jour) && entree.jour >= aujourdhui;
+  // Carte « publication » d'un visuel programmé (épingle, image) : le serveur retrouve son créneau et la retire chez Zernio puis du calendrier.
+  const retirableCarteCreneau = !retirable && lireCleFiche(entree.cle)?.origine === "publication" && entree.etat === "programme" && entree.type !== "video" && entree.chezDiffuseur !== true && jourLisible(entree.jour) && entree.jour >= aujourdhui;
 
   // RAP-3 : post repris du diffuseur. Seul geste : le retirer du calendrier (local, il reste programmé chez le diffuseur).
   const chez = entree.chezDiffuseur === true;
@@ -117,6 +132,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
   const visuel = ep ? (
     <div className="my-2">
       <ApercuEpingle imageUrl={ep.imageUrl} titre={ep.titre} description={entree.texte ?? ""} texteAlternatif={ep.texteAlternatif} lien={ep.lien} tableau={tableau} contenuIA={ep.contenuIA} domaine={ep.domaine} />
+      {lireCleFiche(entree.cle)?.origine === "creneau" && <ControleEpingleFiche key={lireCleFiche(entree.cle)!.id} creneauId={lireCleFiche(entree.cle)!.id} />}
     </div>
   ) : (
     <div className="relative my-2 grid min-h-[160px] place-items-center overflow-hidden rounded-[10px] border border-trait bg-surface-3 text-center text-sm font-bold text-texte-doux">
@@ -157,14 +173,16 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 
       <h2 className="mt-3 flex items-center gap-2 font-titre text-lg text-texte">
         {reseauConnu(entree.reseau) && <MonogrammeReseau reseau={entree.reseau} />}
-        {nom} · {type.libelle}
+        {nom}
+        <PastilleFormat format={formatAfficheDeEntree(entree)} type={entree.type} duree={dureeLisible(entree.media?.dureeSec)} visuels={formatAfficheDeEntree(entree) === "carrousel" ? nombreVisuels(entree) : null} />
       </h2>
       <p className="text-xs text-texte-faible">{a.dateDite}</p>
       {chez && entree.canalNom && <p data-compte-fiche className="text-xs text-texte-faible">Compte : {entree.canalNom}</p>}
-      <p className="mt-1 text-xs text-texte-faible">Format : {a.formatLibelle}</p>
+      <p className="mt-1 text-xs text-texte-faible">Cadre : {a.media.ratio}</p>
       {entree.media?.genre === "video" && (
         <div className="mt-1">
           <AlerteDureeReseau reseaux={[entree.reseau]} dureeSec={entree.media.dureeSec} />
+          <AlerteReel description={{ reseau: entree.reseau, type: "video", ratio: entree.media.ratio, dureeSec: entree.media.dureeSec }} />
         </div>
       )}
 
@@ -206,7 +224,12 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
       )}
 
       {accepteReponseAutomatique(entree.reseau) ? (
-        <BlocMotsCommentaires reseau={entree.reseau} mots={mots} />
+        <>
+          <BlocMotsCommentaires reseau={entree.reseau} mots={motsAffiches} />
+          {lireCleFiche(entree.cle)?.origine === "publication" && !entree.chezDiffuseur && motAdmissible({ reseau: entree.reseau, story: entree.story === true }) /* une Story est refusée par le serveur */ && (
+            <SaisieMotCommentaire key={entree.cle} cle={entree.cle} mot={(entree.motSaisi || motsAffiches?.mot) ?? undefined} guideId={entree.guideId} />
+          )}
+        </>
       ) : (
         nomReponseALaMain(entree.reseau) && (
           <section aria-label="Réponses aux commentaires" className="mt-2 text-sm text-texte-doux">
@@ -245,7 +268,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
           type="date"
           value={entree.jour}
           min={aujourdhui}
-          disabled={a.verrou !== null || !a.deplacable}
+          disabled={!(a.deplacable || a.publicationLocaleDeplacable) || (a.verrou !== null && !a.programmeeDeplacable && !a.publicationLocaleDeplacable)}
           onChange={(e) => {
             if (e.target.value) onChangerDate(e.target.value);
           }}
@@ -265,7 +288,10 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
       )}
       {retirable && <RetirerDuCalendrier key={entree.cle} cle={entree.cle} />}
       {retirableRapatriee && <RetirerRapatriee key={entree.cle} publicationId={lireCleFiche(entree.cle)!.id} brouillon={estBrouillonDiffuseur(entree.etat) || !!entree.brouillonRepris} introuvable={entree.etat === "a_verifier"} />}
-      {retirableChezDiffuseur && <RetirerProgrammation key={entree.cle} cle={entree.cle} />}
+      {lireCleFiche(entree.cle)?.origine === "publication" && !["publie", "retire_diffuseur", "essai"].includes(entree.etat) && (
+        <SupprimerEntree key={entree.cle} publicationId={lireCleFiche(entree.cle)!.id} raisonDesaccord={entree.etat === "a_verifier" ? "le diffuseur ne retrouve plus ce post, ou n'a pas confirmé sa suppression. Vérifiez-le chez le diffuseur." : entree.erreurSuppression ? PHRASE_SUPPRESSION_NON_ABOUTIE : undefined} />
+      )}
+      {(retirableChezDiffuseur || retirableCarteCreneau) && <RetirerProgrammation key={entree.cle} cle={entree.cle} />}
     </aside>
     </TiroirAccessible>
   );
@@ -275,6 +301,12 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 
 export type DecalerLeJour = (saisie: { id: string; nouveauJour: string; raison: string; cle: string }) => Promise<{ ok: true; donnees: unknown; avertissement?: string } | { ok: false; message: string }>;
 
+/** Action de CAL-23 pour une publication DÉJÀ programmée : elle la retire chez Zernio puis la recrée au nouveau jour. */
+export type DeplacerLaProgrammation = (cle: string, nouveauJour: string, cleFormulaire: string) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>;
+
+/** Action d'une publication LOCALE programmée : elle change seulement la date du Studio, sans aucun appel au diffuseur. */
+export type DeplacerLaPublicationLocale = (cle: string, nouveauJour: string, cleFormulaire: string) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>;
+
 export interface ProprietesSemaineAvecApercu {
   entrees: readonly EntreeApercu[];
   /** N'importe quel jour de Paris de la semaine à montrer. */
@@ -283,15 +315,36 @@ export interface ProprietesSemaineAvecApercu {
   aujourdhui: string;
   /** Action de décalage de L4-06 (doublure en test). */
   decaler?: DecalerLeJour;
+  /** Action de déplacement d'une publication déjà programmée, CAL-23 (doublure en test). */
+  deplacerProgramme?: DeplacerLaProgrammation;
+  /** Action de déplacement d'une publication LOCALE programmée, pas encore partie (doublure en test). */
+  deplacerLocale?: DeplacerLaPublicationLocale;
   /** Filtres du calendrier (CAL-12) : la grille et les flèches Précédente / Suivante ne parcourent que les entrées gardées. Absent : toutes. */
   criteres?: CriteresFiltre;
+  /**
+   * Cibles par semaine et par format : la grille passe alors par rangées de cadence (une par format suivi, avec cible, programmé,
+   * manque et cases « Manque »). Absentes : une ligne par réseau, rendu d'avant.
+   */
+  cibles?: CiblesFormat;
+  /** Les entrées de la semaine SANS les filtres, réduites par `entreeCompteur` : les compteurs des rangées ne bougent pas quand on filtre. Absentes : `entrees`. */
+  entreesSemaine?: readonly EntreeCompteur[];
 }
 
 const RAISON = "Déplacée depuis l'aperçu du calendrier";
 const JOUR_COURT = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /** La semaine en couloirs et son panneau d'aperçu : un clic ouvre, les flèches passent, la date se voit aussitôt. */
-export function SemaineAvecApercu({ entrees, semaineDu, aujourdhui, decaler = decalerEntree as DecalerLeJour, criteres }: ProprietesSemaineAvecApercu): ReactNode {
+export function SemaineAvecApercu({
+  entrees,
+  semaineDu,
+  aujourdhui,
+  decaler = decalerEntree as DecalerLeJour,
+  deplacerProgramme = deplacerProgrammationAction as DeplacerLaProgrammation,
+  deplacerLocale = deplacerPublicationLocaleAction as DeplacerLaPublicationLocale,
+  criteres,
+  cibles,
+  entreesSemaine,
+}: ProprietesSemaineAvecApercu): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [deplacements, setDeplacements] = useState<Readonly<Record<string, string>>>({});
   const [retour, setRetour] = useState<{ texte: string; ton: "alerte" | "info" } | null>(null);
@@ -301,9 +354,12 @@ export function SemaineAvecApercu({ entrees, semaineDu, aujourdhui, decaler = de
   const liste = useMemo(() => entrees.reduce<readonly EntreeApercu[]>((acc, e) => (deplacements[e.cle] ? deplacerEntree(acc, e.cle, deplacements[e.cle]) : acc), entrees), [entrees, deplacements]);
   // La liste filtrée : c'est elle que montre la grille et que parcourent les flèches.
   const visibles = useMemo(() => (criteres ? filtrerEntrees(liste, criteres) : liste), [liste, criteres]);
+  // Compteurs des rangées : toute la semaine (sans filtres), avec les jours changés ici.
+  const pourCompteurs = useMemo(() => (entreesSemaine ?? liste.map(entreeCompteur)).map((e) => (deplacements[e.cle] ? { ...e, jour: deplacements[e.cle] } : e)), [entreesSemaine, liste, deplacements]);
   const courante = ouverte ? liste.find((e) => e.cle === ouverte) : undefined;
   // Un réseau hors des quatre du calendrier garde son couloir : rien n'est caché.
-  const reseaux: IdReseau[] = [...RESEAUX_CALENDRIER, ...Array.from(new Set(liste.map((e) => e.reseau))).filter((r) => !RESEAUX_CALENDRIER.includes(r))];
+  // Les réseaux filtrés disparaissent (aucune rangée vide) ; l'ordre est celui du calendrier.
+  const reseaux: IdReseau[] = useMemo(() => ORDRE_RESEAUX.filter((r) => (RESEAUX_CALENDRIER.includes(r) || liste.some((e) => e.reseau === r)) && (!criteres?.reseaux || criteres.reseaux.includes(r))), [liste, criteres]);
 
   const ouvrir = (carte: EntreeCarte) => {
     if (!liste.some((e) => e.cle === carte.cle)) return;
@@ -319,15 +375,25 @@ export function SemaineAvecApercu({ entrees, semaineDu, aujourdhui, decaler = de
       setRetour(null);
     }
   };
+  const rangees = useMemo(() => (cibles ? rangeesDeCadence(cibles, pourCompteurs, reseaux) : undefined), [cibles, pourCompteurs, reseaux]);
+  const compteParCase = useMemo(() => (rangees ? compteursParCase(rangees, pourCompteurs) : undefined), [rangees, pourCompteurs]);
+  const pastilles = useMemo(() => pastillesDesEntrees(visibles), [visibles]);
+  const formats = useMemo(() => formatsDesEntrees(visibles), [visibles]);
   const refuser = (texte: string) => setRetour({ texte, ton: "alerte" });
 
   async function changerDate(jour: string) {
     if (!courante || !jourLisible(jour) || jour === courante.jour) return;
-    const verrou = verrouFiche(courante, aujourdhui);
-    if (verrou) return refuser(PHRASES_VERROU[verrou]);
+    // Déjà programmée (entrée de créneau, à venir) : sa date se change quand même ; son texte reste verrouillé par ailleurs.
+    // Publication LOCALE programmée : même chose, mais le changement reste dans le Studio (aucun appel au diffuseur).
+    const locale = estPublicationLocaleDeplacable(courante, aujourdhui);
+    const programmee = estProgrammeeDeplacable(courante, aujourdhui);
+    if (!programmee && !locale) {
+      const verrou = verrouFiche(courante, aujourdhui);
+      if (verrou) return refuser(PHRASES_VERROU[verrou]);
+    }
     if (jour < aujourdhui) return refuser("Impossible : ce jour est passé.");
     const cle = lireCleFiche(courante.cle);
-    if (!cle || cle.origine !== "creneau") return refuser(PHRASE_DEPUIS_LA_VIDEO);
+    if (!locale && (!cle || cle.origine !== "creneau")) return refuser(PHRASE_DEPUIS_LA_VIDEO);
     if (enCours.current) return;
     enCours.current = true;
     const avant = deplacements[courante.cle];
@@ -335,18 +401,45 @@ export function SemaineAvecApercu({ entrees, semaineDu, aujourdhui, decaler = de
       setDeplacements((d) => Object.fromEntries([...Object.entries(d).filter(([k]) => k !== courante.cle), ...(avant ? [[courante.cle, avant]] : [])]));
     setDeplacements((d) => ({ ...d, [courante.cle]: jour }));
     setRetour(null);
+    // Phrase du jour hors de la grille montrée : la carte n'y sera plus, il faut le dire.
+    const autreSemaine = !plageSemaine(semaineDu).jours.includes(jour)
+      ? `Déplacée au ${JOUR_COURT.format(new Date(`${jour}T12:00:00Z`))}, dans une autre semaine : elle n'est plus dans cette grille.`
+      : null;
     try {
-      const r = await decaler({ id: cle.id, nouveauJour: jour, raison: RAISON, cle: crypto.randomUUID() });
-      if (!r.ok) {
-        revenir();
-        refuser(r.message);
+      if (locale) {
+        // Publication locale : le service change seulement la date du Studio. Aucun appel au diffuseur, aucun faux succès.
+        const r = await deplacerLocale(courante.cle, jour, crypto.randomUUID());
+        if (!r.ok) {
+          revenir();
+          refuser(r.message);
+        } else {
+          const texte = [autreSemaine, r.donnees.message].filter(Boolean).join(" ");
+          if (texte) setRetour({ texte, ton: "info" });
+        }
+      } else if (programmee) {
+        // CAL-23 : le Studio la retire chez Zernio puis la recrée au nouveau jour. Aucune écriture locale : le serveur seul décide.
+        const r = await deplacerProgramme(courante.cle, jour, crypto.randomUUID());
+        if (!r.ok) {
+          revenir();
+          refuser(r.message);
+        } else {
+          const texte = [autreSemaine, r.donnees.message].filter(Boolean).join(" ");
+          if (texte) setRetour({ texte, ton: "info" });
+        }
+      } else if (cle && cle.origine === "creneau") {
+        const r = await decaler({ id: cle.id, nouveauJour: jour, raison: RAISON, cle: crypto.randomUUID() });
+        if (!r.ok) {
+          revenir();
+          refuser(r.message);
+        } else {
+          // Décalage réussi : rien n'est remis en place. Avertissement du serveur repris tel quel, après la phrase « autre semaine » s'il y a lieu.
+          const texte = [autreSemaine, r.avertissement].filter(Boolean).join(" ");
+          if (texte) setRetour({ texte, ton: "info" });
+        }
       } else {
-        // Décalage réussi : rien n'est remis en place. Avertissement du serveur repris tel quel, après la phrase « autre semaine » s'il y a lieu.
-        const autreSemaine = !plageSemaine(semaineDu).jours.includes(jour)
-          ? `Déplacée au ${JOUR_COURT.format(new Date(`${jour}T12:00:00Z`))}, dans une autre semaine : elle n'est plus dans cette grille.`
-          : null;
-        const texte = [autreSemaine, r.avertissement].filter(Boolean).join(" ");
-        if (texte) setRetour({ texte, ton: "info" });
+        // Inatteignable après la garde ci-dessus ; on rend la carte à son jour plutôt que de laisser un faux déplacement.
+        revenir();
+        refuser(PHRASE_DEPUIS_LA_VIDEO);
       }
     } catch {
       revenir();
@@ -358,7 +451,8 @@ export function SemaineAvecApercu({ entrees, semaineDu, aujourdhui, decaler = de
 
   return (
     <>
-      <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} />
+      <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} />
+      <SectionReels entrees={visibles.filter((e) => e.reel)} jours={plageSemaine(semaineDu).jours} />
       {courante && (
         <ApercuPublication
           entree={courante}

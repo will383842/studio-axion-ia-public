@@ -20,6 +20,7 @@ import { nouvelId } from "@/lib/ids";
 import { commandeEnEssai } from "@/moteurs";
 import { estCleDemo } from "@/domaine/miniatures";
 import { cleJour } from "@/lib/dates";
+import { ecarterDoublonsEnvoi, envoiProcheConnu, estLigneDeProgrammation } from "@/domaine/doublon-envoi";
 import { dureeDeLaVideo } from "@/domaine/duree-video";
 import { avertissementReelFacebook } from "@/domaine/reel-facebook";
 import { lienDeVersion, PAGE_SUIVIE_PAR_DEFAUT } from "@/domaine/mesures";
@@ -32,7 +33,7 @@ import { libelleComptes, libelleReseaux } from "@/domaine/comptes-envoi";
 import { creneauEnvoyable, visuelEnvoyable } from "@/domaine/plan-editorial/envoyable";
 import { ErreurBuffer, PHRASES_BUFFER, premierCommentaireTransmissible, verifierPremierCommentaire } from "@/fournisseurs/publication/buffer";
 import { motsInterditsEnvoi } from "@/fournisseurs/publication/mots-interdits-envoi";
-import type { CanalPublication, FournisseurPublication } from "@/fournisseurs/types";
+import { raisonsVideoEpingle, type CanalPublication, type FournisseurPublication } from "@/fournisseurs/types";
 import { depots, ErreurStudio, filtreExemples, fournisseur, fournisseurSimule, horodatage, journaliser, lireParametre, maintenant, sousVerrou } from "./_commun";
 import { etatStockage } from "./etat-branchements";
 import { ErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
@@ -49,7 +50,7 @@ import { exigerSession } from "./auth";
 import { exigerYoutubeZernioPret } from "./youtube-zernio";
 import { PROFILS_RESEAUX } from "@/briques/visuels/reseaux";
 import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
-import { lienDuSite } from "@/fournisseurs/publication/liens-du-site";
+import { lienDuSite, lienPageVide, MESSAGE_PAGE_VIDE } from "@/fournisseurs/publication/liens-du-site";
 import { construireDemandeVisuel, type FichierVisuel } from "./demande-publication-visuel";
 import { essaiCouvre, porteCalendrierPour } from "./essai-zernio";
 import { reseauxParDefautNeufs } from "@/domaine/reseaux-par-defaut";
@@ -249,8 +250,8 @@ async function texteParClaude(s: SourceTextes, reseau: IdReseau, options: { parW
  * démonstration) ? Alors Claude n'écrit rien (rien n'est payé, l'écriture automatique reste pour la vraie vidéo) et la
  * vidéo ne part jamais chez Buffer.
  */
-export async function videoEnEssai(video: Pick<Video, "versionChoisieId">): Promise<boolean> {
-  if (!video.versionChoisieId) return false;
+export async function videoEnEssai(video: Pick<Video, "versionChoisieId"> & Partial<Pick<Video, "origineVideo">>): Promise<boolean> {
+  if (video.origineVideo === "importee" || !video.versionChoisieId) return false;
   return commandeEnEssai((await depots().versions.obtenir(video.versionChoisieId))?.commande);
 }
 
@@ -1313,6 +1314,16 @@ export async function envoyerVisuel(service: FournisseurPublication, creneauId: 
 
 const DUREE_URL_VISUEL_SEC = 900;
 
+/** V1e2 : la vidéo d'une épingle stockée (clé du fichier + mesures lues à l'import). */
+type VideoEpingleStockee = {
+  cle: string;
+  mime: "video/mp4";
+  largeur: number;
+  hauteur: number;
+  dureeSec: number;
+  taille: number;
+};
+
 async function urlVisuelParDefaut(cle: string): Promise<string> {
   const stockage = await fournisseur("stockage");
   return stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_URL_VISUEL_SEC) : stockage.urlLecture(cle);
@@ -1351,10 +1362,17 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   await exigerPinterestOuvert(reseau, options.creneauId);
   const epingle = reseau === "pinterest" ? v.epingle : undefined;
   if (reseau === "pinterest" && !epingle) throw new ErreurStudio("VISUEL_REFUSE", "Cette épingle est incomplète : rien n'est parti.");
+  // V1e2 : une épingle vidéo porte son fichier et ses mesures ; refus pur AVANT toute réservation.
+  const video = (epingle as unknown as { video?: VideoEpingleStockee } | undefined)?.video;
+  if (video) {
+    const raisons = raisonsVideoEpingle(video);
+    if (raisons.length) throw new ErreurStudio("VISUEL_REFUSE", `Cette vidéo ne peut pas partir sur Pinterest (${raisons.join(" ; ")}) : rien n'est parti.`);
+  }
   // Le lien de l'épingle doit mener au site (réglage `site.domaine`, défaut : l'hôte public) : refus avant tout appel.
   if (epingle) {
     const domaine = await lireParametre<unknown>("site.domaine", new URL(BASE_PUBLIQUE).host).catch(() => "");
     if (!lienDuSite(epingle.lien, typeof domaine === "string" ? domaine : "")) throw new ErreurStudio("LIEN_HORS_DOMAINE", "Le lien de l'épingle ne mène pas au site (https, domaine exact) : rien n'est parti.");
+    if (lienPageVide(epingle.lien)) throw new ErreurStudio("LIEN_PAGE_VIDE", `${MESSAGE_PAGE_VIDE} Rien n'est parti.`);
   }
   const rendu = v.rendu;
   if (!epingle && !rendu) throw new ErreurStudio("VISUEL_SANS_RENDU", "Ce visuel n'a pas de rendu prêt : il ne part pas.");
@@ -1363,7 +1381,11 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   const pages = [...(rendu?.pages ?? [])].sort((a, b) => a.index - b.index);
   const textesAlt = options.textesAlternatifs ?? [];
   const fichiers: FichierVisuel[] = epingle
-    ? [{ type: "image" as const, cle: epingle.image.cle, alt: epingle.texteAlternatif }] // texte alternatif tel quel, sans suffixe de page
+    ? [
+        video
+          ? { type: "video" as const, cle: video.cle, alt: epingle.texteAlternatif }
+          : { type: "image" as const, cle: epingle.image.cle, alt: epingle.texteAlternatif }, // texte alternatif tel quel, sans suffixe de page
+      ]
     : reseau === "linkedin"
       ? [{ type: "pdf", cle: rendu!.pdfCle, alt: v.titre }]
       : pages.map((p, i) => ({ type: "image" as const, cle: p.x1Cle, alt: textesAlt[i] ?? "" }));
@@ -1432,7 +1454,12 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
       cleEnvoi,
       ...(options.premierCommentaire?.trim() ? { premierCommentaire: options.premierCommentaire } : {}),
       ...(epingle ? { epingle: { titre: epingle.titre, lien: epingle.lien }, contenuIA: epingle.contenuIA } : {}),
-      ...(reseau === "linkedin" ? { document: { url: urls[0], titre: titreDocument } } : { images: demande.demande.medias.map((m, i) => ({ url: urls[i], texteAlternatif: m.alt })) }),
+      // V1e2 : une épingle vidéo n'envoie AUCUNE image ; ses mesures accompagnent le fichier en 9:16.
+      ...(video
+        ? { format: "9:16", videoEpingle: { mime: video.mime, largeur: video.largeur, hauteur: video.hauteur, dureeSec: video.dureeSec, taille: video.taille } }
+        : reseau === "linkedin"
+          ? { document: { url: urls[0], titre: titreDocument } }
+          : { images: demande.demande.medias.map((m, i) => ({ url: urls[i], texteAlternatif: m.alt })) }),
     });
     if (envoi.via !== "zernio") throw new ErreurZernio("creation-incomplete", "réponse sans confirmation", { statut: 200 });
     const ecrite = await sousVerrou(() => d.publications.modifier(pub.id, { etatEnvoi: "envoye", idExterne: envoi.idExterne, statut: envoi.statut ?? "brouillon", etatLuLe: maintenant() }));
@@ -1475,7 +1502,7 @@ export async function noterPublicationManuelle(videoId: string, reseau: IdReseau
 
 export interface JourCalendrier {
   jour: string; // AAAA-MM-JJ
-  publications: (Publication & { video: VueVideoCarte | null; reseauNom: string })[];
+  publications: (Publication & { video: VueVideoCarte | null; reseauNom: string; story: boolean; envoiConnu?: boolean })[];
 }
 
 /** Calendrier (AV2.4-2) : publications par jour entre deux dates. */
@@ -1485,7 +1512,12 @@ export async function listerCalendrier(debutIso: string, finIso: string): Promis
   // Une publication (même un essai) d'une vidéo d'exemple suit l'interrupteur « Afficher les exemples ».
   // Une vidéo archivée sort du calendrier ; ses publications reviennent si elle est restaurée.
   const videosMasquees = new Set((await depots().videos.lister((v) => !exemplesVideo(v) || v.statut === "archivee")).map((v) => v.id));
-  const pubs = await depots().publications.lister((p) => exemples(p) && (!!sourceSure(p) || (estRapatriee(p) && !p.retireeLe)) && !videosMasquees.has(videoIdSure(p) ?? "") && p.date >= debutIso && p.date <= finIso);
+  const dansLaPlage = await depots().publications.lister((p) => exemples(p) && (!!sourceSure(p) || estRapatriee(p)) && !p.retireeLe && !videosMasquees.has(videoIdSure(p) ?? "") && p.date >= debutIso && p.date <= finIso);
+  // Une épingle = une carte : la ligne de programmation s'efface devant l'envoi (Publication zernio) du même visuel et réseau. Affichage seulement.
+  const visuelsDesLignes = new Set(dansLaPlage.filter(estLigneDeProgrammation).map((p) => p.visuelId));
+  const envois = visuelsDesLignes.size ? await depots().publications.lister((p) => p.via === "zernio" && !!p.visuelId && visuelsDesLignes.has(p.visuelId)) : [];
+  const pubs = ecarterDoublonsEnvoi(dansLaPlage, envois);
+  // Un envoi Zernio non retiré, ni refusé, à 7 jours au plus de la ligne, même hors de la plage : la ligne locale est partie, elle ne sera jamais « Manquée ». Affichage seulement.
   pubs.sort((a, b) => a.date.localeCompare(b.date));
   const parJour = new Map<string, JourCalendrier["publications"]>();
   const cartes = new Map<string, VueVideoCarte | null>();
@@ -1496,7 +1528,7 @@ export async function listerCalendrier(debutIso: string, finIso: string): Promis
       cartes.set(videoId, v ? await versCarte(v) : null);
     }
     const jour = cleJour(p.date);
-    parJour.set(jour, [...(parJour.get(jour) ?? []), { ...p, video: (videoId ? cartes.get(videoId) : null) ?? null, reseauNom: nomDuReseau(p.reseau) }]);
+    parJour.set(jour, [...(parJour.get(jour) ?? []), { ...p, video: (videoId ? cartes.get(videoId) : null) ?? null, reseauNom: nomDuReseau(p.reseau), story: p.story === true, ...(estLigneDeProgrammation(p) && envoiProcheConnu(p, envois) ? { envoiConnu: true } : {}) }]);
   }
   return Array.from(parJour, ([jour, publications]) => ({ jour, publications }));
 }

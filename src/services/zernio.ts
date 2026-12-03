@@ -20,9 +20,10 @@ import { creerClientZernio, type ClientZernio, type CompteZernio, type Plateform
 import { alertesJetonsZernio, compteSurveilleDepuisZernio } from "@/fournisseurs/publication/zernio-alertes-jetons";
 import { estErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
 import { phraseLisible } from "@/lib/erreur-lisible";
-import { obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 import { CONSTATS_INTROUVABLE_REQUIS, MESSAGE_AUCUN_POST_RETROUVE, RELECTURE_INTROUVABLE_MIN_MS, RELECTURES_INTROUVABLES_PAR_PASSAGE } from "./constantes-introuvable";
 import { remiseANormale } from "./retirer-rapatriee";
+import { contenuARafraichir } from "@/domaine/rapatriement-zernio";
 import { depsRapatriementServeur, rapatrierPostsZernio, type ResultatRapatriement } from "./rapatriement-zernio";
 import { depots, ecrireParametre, ErreurStudio, journaliser, lireParametre, maintenant, sousVerrou, creerVerrou } from "./_commun";
 import { exigerSession } from "./auth";
@@ -682,9 +683,9 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
           await ecrireSiInchange(p, { etatLuLe: lu, ...constat });
         } else if (instant - depuis >= DELAI_ABSENCE_MS && (await ecrireSiInchange(p, { etatEnvoi: "a-verifier", ...(rapatriee ? { constatsIntrouvable: 1, introuvableDepuis: lu, dernierConstatIntrouvable: lu } : {}), erreur: "Introuvable chez Zernio : vérifiez dans Zernio avant de renvoyer.", etatLuLe: lu }))) {
           r.changees++;
-          await journaliser("publication", `Zernio : envoi à vérifier (${obtenirReseau(p.reseau).nom})`, entite);
+          await journaliser("publication", `Zernio : envoi à vérifier (${nomDuReseau(p.reseau)})`, entite);
           if (rapatriee && espaceSuspect) rapatrieesAVerifier++;
-          else await creerNotification({ type: "echec", titre: "Envoi vers Zernio à vérifier", message: `${obtenirReseau(p.reseau).nom} : Zernio ne retrouve pas la publication. Vérifiez dans Zernio avant de renvoyer.`, lien, estDemo: p.estDemo }, optionsNotif);
+          else await creerNotification({ type: "echec", titre: "Envoi vers Zernio à vérifier", message: `${nomDuReseau(p.reseau)} : Zernio ne retrouve pas la publication. Vérifiez dans Zernio avant de renvoyer.`, lien, estDemo: p.estDemo }, optionsNotif);
         }
       }
       continue; // muet, 5xx, débit : on relira plus tard, jamais de renvoi
@@ -700,6 +701,12 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
     // Une rapatriée « à vérifier » relue chez le diffuseur (liste ou lecture unitaire) redevient normale : plus introuvable, plus retirable.
     if (rapatriee && p.etatEnvoi === "a-verifier") {
       Object.assign(changement, remiseANormale());
+    }
+    if (rapatriee) {
+      // RAP-4 : le texte (et le média) modifiés chez le diffuseur sont recopiés sur la rapatriée, sans appel de plus (post déjà lu). Jamais pour une publication d'origine Studio.
+      const compte = p.canalId ? compteDeCible(p.canalId) : undefined;
+      const pf = compte ? post.platforms.find((x) => idCompte(x) === compte) : post.platforms.length === 1 ? post.platforms[0] : undefined;
+      Object.assign(changement, contenuARafraichir(p, post, pf));
     }
     if (etat.statut !== p.statut) changement.statut = etat.statut;
     if (etat.lien && etat.lien !== p.urlPubliee) changement.urlPubliee = etat.lien;
@@ -726,7 +733,7 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
       }
     }
     if (!(await ecrireSiInchange(p, changement))) continue;
-    const nom = obtenirReseau(p.reseau).nom;
+    const nom = nomDuReseau(p.reseau);
     if (deplaceeChezLeDiffuseur) await journaliser("publication", `Déplacée chez le diffuseur : ${heureParis(deplaceeChezLeDiffuseur.avant)} → ${heureParis(deplaceeChezLeDiffuseur.apres)} (heure de Paris)`);
     if (ecartDate) {
       // Cloche seulement (jamais de push ni d'e-mail) : une fois par date relue chez le diffuseur.

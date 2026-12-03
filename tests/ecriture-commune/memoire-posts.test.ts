@@ -62,6 +62,7 @@ describe("service", () => {
     expect(r.texte).toBe(REPRIS);
   });
   it("mémoire coupée : rien enregistré, aucune alerte, sortie inchangée", async () => {
+    await ecrireParametre(svc.REGLAGE_MEMOIRE_CENTRALE, false);
     await svc.enregistrerPost({ texte: ANCIEN, formatId: "post" });
     expect(await mem.postsMemorises()).toEqual([]);
     await ecrireParametre(mem.CLE_POSTS_MEMOIRE, [{ texte: ANCIEN, formatId: "post", date: "d" }]);

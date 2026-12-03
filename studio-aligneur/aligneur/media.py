@@ -255,12 +255,14 @@ def filtre_conversion_sdr(sonde: dict) -> list[str]:
     ]
 
 
-def filtre_preparation(sonde: dict, largeur_sortie: int | None = None) -> str:
-    """Chaîne FFmpeg de préparation : HDR → SDR BT.709 si besoin, 25 i/s, mise à l'échelle facultative."""
+def filtre_preparation(sonde: dict, largeur_sortie: int | None = None, images_par_sec: int | None = None) -> str:
+    """Chaîne FFmpeg de préparation : HDR → SDR BT.709 si besoin, 25 i/s (`images_par_sec` si donné), mise à l'échelle
+    facultative."""
     f: list[str] = filtre_conversion_sdr(sonde)
     # `start_time=0` : la première image rendue est celle de l'instant 0 du conteneur (ou de `-ss`), même si le flux
     # d'image démarre plus tard (complétée par la première image) — même origine que le son (`FILTRE_SON_ALIGNE`).
-    f.append(f"fps={IMAGES_PAR_SEC}:start_time=0")
+    cadence = IMAGES_PAR_SEC if images_par_sec is None else images_par_sec
+    f.append(f"fps={cadence}:start_time=0")
     if largeur_sortie:
         f.append(f"scale={largeur_sortie}:-2:flags=area")
     return ",".join(f)

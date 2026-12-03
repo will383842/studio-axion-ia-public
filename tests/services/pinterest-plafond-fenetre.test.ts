@@ -29,6 +29,7 @@ const { ecrireParametre } = await import("@/services/_commun");
 const pub = await import("@/services/publications");
 const { PARAM_EDITORIALE_ACTIVE, PARAM_ENVOI_CALENDRIER, PARAM_ARRET_ZERNIO } = await import("@/services/zernio");
 const { construireDepsEnvoiCalendrier, CREATIONS_PINTEREST_PAR_TOUR } = await import("@/services/branchement-envoi-calendrier");
+const { envoyerDepuisCreneau } = await import("@/services/envoi-depuis-creneau");
 
 const VALIDEE = "2026-11-12T10:00:00Z";
 const DEMAIN = new Date(Date.now() + 26 * 3600_000).toISOString();
@@ -97,7 +98,7 @@ afterEach(() => {
 
 
 describe("Pinterest · plafond de créations limité à la fenêtre de création", () => {
-  const deps = () => construireDepsEnvoiCalendrier({ service: () => faux(), lireUrl, porte: async () => true, client: creerFauxClientZernio().client });
+  const deps = () => construireDepsEnvoiCalendrier({ service: () => faux(), lireUrl, fichierExiste: async () => true, porte: async () => true, client: creerFauxClientZernio().client });
   const dans = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
   const ids = async () => (await deps().creneaux()).filter((l) => l.reseau === "pinterest" && !l.id.startsWith("loin-")).map((l) => l.id);
   beforeEach(async () => {
@@ -120,5 +121,19 @@ describe("Pinterest · plafond de créations limité à la fenêtre de création
     await ajouter("c-3", 30);
     await ajouter("c-2", 20);
     expect(await ids()).toEqual(["c-1", "c-2", "c-3"]);
+  });
+  it("un créneau Pinterest à 5 jours (plus de 3 h) crée son brouillon Zernio", async () => {
+    await ajouter("cinq-jours", 5 * 24);
+    const ligne = await envoyerDepuisCreneau(deps(), "cinq-jours");
+    expect(ligne?.etat).toBe("brouillon-cree");
+    expect(appels).toHaveLength(1);
+    expect(appels[0].reseau).toBe("pinterest");
+  });
+  it("le plafond de 3 créations par tour s'applique aussi aux créneaux à plus de 3 h (les plus proches d'abord)", async () => {
+    await ajouter("p-5j", 5 * 24);
+    await ajouter("p-4j", 4 * 24);
+    await ajouter("p-3j", 3 * 24);
+    await ajouter("p-2j", 2 * 24);
+    expect(await ids()).toEqual(["p-2j", "p-3j", "p-4j"]);
   });
 });

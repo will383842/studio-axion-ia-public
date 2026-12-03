@@ -12,7 +12,8 @@ import { fournisseurFacecam } from "@/fournisseurs/facecam";
 import { obtenirServiceRendu, renduSimule } from "@/fournisseurs/rendu/client";
 import type { AppelClaude } from "@/briques/plan-scenes/generateur";
 import { aligneurReelDemande } from "../montage-facecam/dependances";
-import type { DependancesDemo } from "./chaine";
+import { EnCoursChaineV4 } from "../montage-facecam-animee/chaine-v4";
+import { cleDemo, type DependancesDemo } from "./chaine";
 
 const DUREE_LECTURE_SEC = 24 * 3600;
 const DUREE_DEPOT_SEC = 6 * 3600;
@@ -22,6 +23,8 @@ export interface ServicesDemoFacecam {
   appelerPlan?: (c: CommandeFabrication, travailId: string) => AppelClaude | undefined;
   /** G3-10-v20e : le plan par Claude n'est appelé que si ceci rend `true` (réglage éteint par défaut) ; absent : comme avant. */
   planClaudeActif?: () => Promise<boolean>;
+  /** X1-01 : mot qui grossit (`sousTitres.poidsVariable.demo-facecam`, éteint par défaut). Absent : comme avant. */
+  poidsVariable?: () => Promise<boolean>;
 }
 
 const cleServices = Symbol.for("studio-axion-ia.demo-facecam-services");
@@ -41,16 +44,40 @@ export function dependancesDemoParDefaut(c: CommandeFabrication, env: Record<str
   if (facecam.mode !== "reel") return null;
   const stockage = resoudreFournisseur("stockage");
   const appelerPlan = servicesDemoFacecam().appelerPlan?.(c, travailId);
+  const urlLecture = async (cle: string) => (stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_LECTURE_SEC) : stockage.urlLecture(cle));
+  const urlDepot = async (cle: string, mime: string) => {
+    if (!stockage.urlDepotDuree) throw new Error("Stockage sans dépôt signé : la démo facecam exige R2.");
+    return stockage.urlDepotDuree(cle, DUREE_DEPOT_SEC, mime);
+  };
   return {
     facecam,
     alignement: resoudreFournisseur("alignement", "studio-aligneur"),
     rendu: obtenirServiceRendu(env),
     ...(appelerPlan ? { appelerPlan } : {}),
     ...(appelerPlan && servicesDemoFacecam().planClaudeActif ? { planClaudeActif: servicesDemoFacecam().planClaudeActif } : {}),
-    urlLecture: async (cle) => (stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_LECTURE_SEC) : stockage.urlLecture(cle)),
-    urlDepot: async (cle, mime) => {
-      if (!stockage.urlDepotDuree) throw new Error("Stockage sans dépôt signé : la démo facecam exige R2.");
-      return stockage.urlDepotDuree(cle, DUREE_DEPOT_SEC, mime);
+    ...(servicesDemoFacecam().poidsVariable ? { poidsVariable: servicesDemoFacecam().poidsVariable } : {}),
+    urlLecture,
+    urlDepot,
+    // P-05b : retouche d'image de la prise (route `image` du conteneur), même chemin que la face caméra animée.
+    // Appelée par la chaîne seulement quand l'option de la commande est vraie ; aucun interrupteur global.
+    async ameliorer({ priseCle, appelId }) {
+      const cleImage = cleDemo(c, appelId, "image.mp4");
+      let e = await facecam.suivre("image", appelId);
+      if (e.statut === "echec" && e.erreur.travailInconnu) {
+        e = await facecam.soumettre("image", {
+          idTravail: appelId,
+          source: await urlLecture(priseCle),
+          depots: { image: await urlDepot(cleImage, "video/mp4") },
+          imagesParSec: 30,
+          parametres: { cles: { image: cleImage } },
+        });
+      }
+      // GV2-04 : « injoignable » est compté par la chaîne ; la file normale ne l'est jamais.
+      if (e.statut === "echec" && e.erreur.injoignable) throw new EnCoursChaineV4("La retouche de la prise", undefined, "injoignable");
+      if (e.statut === "en_file" || e.statut === "en_cours") throw new EnCoursChaineV4("La retouche de la prise");
+      // Retouche impossible ou ratée : la chaîne rend la prise BRUTE (jamais un échec).
+      if (e.statut === "echec") return null;
+      return { priseCle: e.resultat.fichierCle };
     },
   };
 }

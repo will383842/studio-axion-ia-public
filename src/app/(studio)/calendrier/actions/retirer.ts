@@ -11,7 +11,8 @@ import { appliquerLot } from "@/donnees/memoire";
 import { depots, essayer, ErreurStudio, maintenant, sousVerrou, type Resultat } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
 import { PHRASES_RETRAIT, RefusRetrait, retirerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
-import { annulerRetraitServeur, CODES_RETRAIT, retirerProgrammationServeur } from "@/services/retirer-programmation";
+import { annulerCarteServeur, messageAvecAvertissement, retirerCarteServeur } from "@/services/carte-calendrier-creneau";
+import { CODES_RETRAIT } from "@/services/retirer-programmation";
 
 const SEULEMENT_CARROUSELS = "Seules les publications d'un carrousel se retirent d'ici pour le moment.";
 
@@ -63,14 +64,14 @@ export async function retirerProgrammationAction(cle: string, confirmation: stri
       if (confirmation !== "retirer") throw new ErreurStudio("RETRAIT_A_CONFIRMER", "Confirmez d'abord le retrait.");
       const k = lireCleFiche(cle);
       if (k?.origine !== "creneau") throw new ErreurStudio("RETRAIT_REFUSE", NON_RETIRABLE);
-      const r = await retirerProgrammationServeur(k.id);
+      const r = await retirerCarteServeur(k.id);
       if (!r.ok) {
         if (r.ecritures) revalidatePath("/calendrier"); // retrait partiel : l'écran doit refléter ce qui a bougé
         // Un code par cas, pour que l'écran distingue « à vérifier », « à retirer à la main », « reste programmé » et « refusé ».
         throw new ErreurStudio(CODES_RETRAIT[r.etat], r.message);
       }
       revalidatePath("/calendrier");
-      return { creneauId: r.creneauId, annulableJusquA: r.annulableJusquA, message: r.message };
+      return { creneauId: r.creneauId, annulableJusquA: r.annulableJusquA, message: messageAvecAvertissement(r) };
     }),
   );
 }
@@ -80,10 +81,10 @@ export async function annulerRetraitAction(creneauId: string): Promise<Resultat<
   await exigerSession();
   return essayer(() =>
     sousVerrou(async () => {
-      const r = await annulerRetraitServeur(creneauId);
+      const r = await annulerCarteServeur(creneauId);
       if (!r.ok) throw new ErreurStudio("RETRAIT_ANNULATION_REFUSEE", r.message);
       revalidatePath("/calendrier");
-      return { creneauId: r.creneauId, message: r.message };
+      return { creneauId: r.creneauId, message: messageAvecAvertissement(r) };
     }),
   );
 }

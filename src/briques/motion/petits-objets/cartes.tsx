@@ -6,6 +6,7 @@
 import type { JSX } from "react";
 import { PILE_CSS } from "../../charte/axion-2026";
 import { couleursSur } from "../../jetons-motion";
+import { TAILLE_TEXTE_OBJET_MIN } from "../jetons";
 import { MOTS_MAX, SURFACE_MAX, type DefinitionObjet, type TonObjet } from "./contrat";
 import { phaseObjet } from "./progres";
 import { couleurDuTon } from "./tons";
@@ -33,6 +34,14 @@ const DUREE = { min: 1.2, max: 4 } as const;
 const DECALAGE_CARTE = 4;
 const CARACTERES_MAX = 40;
 const EPAISSEUR = 6;
+/**
+ * CORRECTIONS-PLANCHES-V4 (défaut 3) : part de la hauteur d'une carte que peut prendre son texte (0,6 : le texte
+ * occupe la carte, au lieu d'un tiers). Le texte reste borné par ce qui tient dans la carte ET sous le plafond
+ * `TAILLE_TEXTE_OBJET_MIN` (32 px sur 1080 de large) ; l'empilement de 4 cartes dans une boîte sûre est le seul cas
+ * où la hauteur disponible l'emporte (voir la planche : la géométrie interdit mieux).
+ */
+const PART_TEXTE_CARTE = 0.6;
+const TAILLE_CARTE_MAX = TAILLE_TEXTE_OBJET_MIN;
 
 const nombre = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 const borne01 = (n: number): number => Math.min(1, Math.max(0, n));
@@ -102,7 +111,8 @@ export const OBJET_CARTES_COCHE: DefinitionObjet<ParametresCartes> = {
             const cy = y + (hc - cote) / 2;
             const tc = borne01((t - 0.3) / 0.7);
             const tx = cx + cote + 22;
-            const taille = Math.max(12, Math.min(hc * 0.36, 52, ((bl - (tx - bx) - 20) / Math.max(1, texte.length)) / 0.6));
+            const largeurTexte = (bl - (tx - bx) - 20) / Math.max(1, texte.length) / 0.6;
+            const taille = Math.max(1, Math.min(hc * PART_TEXTE_CARTE, TAILLE_CARTE_MAX, largeurTexte));
             const cadre = `M ${f(bx)} ${f(y)} L ${f(bx + bl)} ${f(y)} L ${f(bx + bl)} ${f(y + hc)} L ${f(bx)} ${f(y + hc)} Z`;
             const coche = `M ${f(cx + cote * 0.12)} ${f(cy + cote * 0.55)} L ${f(cx + cote * 0.4)} ${f(cy + cote * 0.82)} L ${f(cx + cote * 0.92)} ${f(cy + cote * 0.2)}`;
             return (
@@ -121,9 +131,14 @@ export const OBJET_CARTES_COCHE: DefinitionObjet<ParametresCartes> = {
   },
 };
 
-/** Données de planche (entrées valides), lues plus tard par C9-39 / C9-40. */
+/**
+ * Données de planche (entrées valides), lues plus tard par C9-39 / C9-40.
+ * CORRECTIONS-PLANCHES-V4 (défaut 2) : les trois boîtes sont SOUS la bande des sous-titres (y ≥ 70 %, donc sous la
+ * zone du visage 14–56 % et sous la bande 63,2–70 %) : aucune carte ne recouvre la tête. Surfaces : 10,6 %, 17,6 %
+ * et 26,4 % du cadre, toutes sous les 60 % du contrat.
+ */
 export const EXEMPLES_CARTES: readonly ParametresCartes[] = [
-  { boite: { x: 15, y: 40, largeur: 70, hauteur: 12 }, cartes: ["Premier point"] },
-  { boite: { x: 15, y: 30, largeur: 70, hauteur: 28 }, cartes: ["Premier point", "Deuxième point"], preuve: "les deux points sont dits" },
-  { boite: { x: 12, y: 20, largeur: 76, hauteur: 50 }, cartes: ["Un", "Deux mots", "Trois petits mots", "Quatre mots bien là"] },
+  { boite: { x: 6, y: 70, largeur: 88, hauteur: 12 }, cartes: ["Premier point"] },
+  { boite: { x: 6, y: 70, largeur: 88, hauteur: 20 }, cartes: ["Premier point", "Deuxième point"], preuve: "les deux points sont dits" },
+  { boite: { x: 6, y: 70, largeur: 88, hauteur: 30 }, cartes: ["Un", "Deux mots", "Trois petits mots", "Quatre mots bien là"] },
 ];

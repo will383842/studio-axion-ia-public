@@ -33,6 +33,7 @@ import { horodaterMotsPrononces } from "@/briques/calage/report";
 import type { SourceMotsImportants } from "@/briques/sous-titres/mots-importants";
 import { avancerDeclinaisons, avancerHabillagesFormats, bandeAvecDeclinaisons, declinaisonsFinies, habillagesFormatsRegles, preparerDeclinaisons, preparerHabillagesFormats, type EtatDeclinaisons } from "./declinaisons";
 import { avancerCompositions, type BaseComposition, type EtatMontage, type OutilsMontage } from "@/briques/composition/montage";
+import { stylesAvecPoidsVariable } from "@/services/poids-variable-reglage";
 import { ErreurRendu } from "@/fournisseurs/rendu/client";
 import type { VeilleRendu } from "@/fournisseurs/rendu/garde";
 import type { DemandeRendu } from "@/fournisseurs/types";
@@ -40,6 +41,7 @@ import { multicameraPourComposition, type PisteMulticamera } from "@/briques/mul
 import { corrigerMots, intensiteLutCommande, emphaseDuScript, habillageFacecam, type CartePosee, type HabillageFacecam } from "./habillage";
 import { ajustementsAuMontage, priseVersMonteeGardes, type AjustementCarteAutoMonte, type CarteAutoVue } from "./cartes-video";
 import { retireesAvecDosage } from "./dosage";
+import { rythmeFacecam } from "./rythme";
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
 // Lot I : effets spéciaux du lot F3 branchés dans l'habillage.
@@ -255,6 +257,11 @@ export interface ResultatDecorChaine {
 
 export interface DependancesChaine {
   facecam: FournisseurFacecam;
+  /**
+   * X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, ÉTEINT par défaut). Absent, faux ou en échec : la
+   * commande de la composition est exactement celle d'avant.
+   */
+  poidsVariable?: () => Promise<boolean>;
   /** GV-MD-05b : historique des cartes des dernières vidéos, lu une fois au premier habillage puis figé dans l'état ; absent : choix d'avant. */
   memoireCartes?: () => Promise<MemoireCartesAuto>;
   /** Adresse signée de lecture d'une clé R2 (réel) ; ignorée en simulation. */
@@ -476,7 +483,9 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   // Lot G : entrées EFFECTIVES — celles de la commande, puis ce que le monteur a posé à la fabrication, puis la
   // correction de la relecture (coupes demandées, image, son, passages).
   const entreesEffectives = () => ({ ...(commande.entrees ?? {}), ...(etat.monteur?.entrees ?? {}), ...(etat.relecture?.entrees ?? {}) });
-  const c: CommandeFabrication = { ...commande, entrees: entreesEffectives() };
+  // X1-01 : réglage `sousTitres.poidsVariable.facecam`, éteint par défaut ; sans pose, la commande n'est pas clonée.
+  const poidsVariable = (await deps.poidsVariable?.()) === true;
+  const c: CommandeFabrication = { ...commande, entrees: entreesEffectives(), ...(poidsVariable ? { styles: stylesAvecPoidsVariable(commande.styles, true) } : {}) };
   const prise = priseDe(c);
   if (!prise) {
     etat.echec = { brique: "transcrire", message: "Aucune vidéo reçue pour ce montage.", reessayable: false };
@@ -679,9 +688,14 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     if (rate("visages") || pisteIllisible) sauter("Le cadrage du visage", "Le visage n'a pas été suivi : cadre centré.");
     const sourceDim = piste?.largeurSource && piste.hauteurSource ? { largeur: piste.largeurSource, hauteur: piste.hauteurSource } : dimensionsSource(etat);
     const m = termine("transcrire") ? await motsDeLaTranscription() : [];
-    const r = realiser({ gardes: etat.coupes.gardes, mots: m, piste, source: sourceDim, rythme: "equilibre" });
+    // EFFETS-V4 fiche 29 : rythme, zooms d'impact et poses lus sur `rythmeVideo.facecam` (éteint : rien ne change).
+    const rythme = await rythmeFacecam(c, motsDuMontage(m, etat.coupes.gardes), etat.coupes.dureeSortieSec, "9:16");
+    const r = realiser({ gardes: etat.coupes.gardes, mots: m, piste, source: sourceDim, rythme: rythme.rythmeRealisation });
+    const zoomsMonteur = zoomsDesPassages(entrees.passages);
+    // EFFETS-V4 fiche 29 : les zooms d'impact viennent APRÈS ceux du monteur, qui gagne en cas de chevauchement.
+    const zoomsImpacts = rythme.zoomsImpact.filter((z) => !zoomsMonteur.some((x) => z.debutSec < x.finSec && x.debutSec < z.finSec));
     // V6 « interdit de mentir » : les zooms demandés au monteur deviennent des plans serrés (rendus au cadrage).
-    etat.plans = appliquerZooms(r.plans, zoomsDesPassages(entrees.passages), sourceDim);
+    etat.plans = appliquerZooms(r.plans, [...zoomsMonteur, ...zoomsImpacts], sourceDim);
     // Lot F1 : plans des autres formats demandés (aucun : rien n'est écrit).
     preparerDeclinaisons(etat, c, { piste, source: sourceDim });
   }

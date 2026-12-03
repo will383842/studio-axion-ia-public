@@ -15,6 +15,7 @@ import { FREQUENCE } from "../audio/pcm.js";
 import { ErreurRendu, type Operation } from "../contrat.js";
 import { deposer, dureeMedia, executerAvecErreurs, FFMPEG, FORMATS_AUDIO, formatFichier, lectureLocale, telecharger } from "../outils.js";
 import { mesurerFichier, PAN_VOIX_STEREO, preparerSon } from "../son/chaine.js";
+import { CIBLE_LUFS, CRETE_DBTP } from "./niveau-sonore.js";
 
 /**
  * Durée la plus longue acceptée : 10 MINUTES (relecture sécurité R45 n° 7). Plafond STRICT de mémoire, volontaire :
@@ -47,8 +48,8 @@ export function reglagesMixage(p: Record<string, unknown>): ReglagesMixage {
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : defaut;
   };
   return {
-    lufs: nombre(p.lufs, -14, -30, -9),
-    creteVraieMaxDbtp: nombre(p.creteVraieMaxDbtp, -1.5, -6, -1),
+    lufs: nombre(p.lufs, CIBLE_LUFS, -30, -9),
+    creteVraieMaxDbtp: nombre(p.creteVraieMaxDbtp, CRETE_DBTP, -6, -1),
     baisseSousVoixDb: nombre(p.baisseSousVoixDb, 12, 0, 30),
     musiqueDb: nombre(p.musiqueDb, -24, -40, -10),
   };

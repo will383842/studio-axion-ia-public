@@ -19,10 +19,10 @@ const STYLES: Record<TypeNotification, { icone: NomIcone; ton: string }> = {
   "visage-pret": { icone: "visage", ton: "bg-sauge-doux text-sauge" },
   "voix-prete": { icone: "micro", ton: "bg-sauge-doux text-sauge" },
   budget: { icone: "euro", ton: "bg-ambre-doux text-ambre" },
-  publication: { icone: "calendrier", ton: "bg-orange-doux text-orange-vif" },
+  publication: { icone: "calendrier", ton: "bg-accent-doux text-accent" },
   info: { icone: "info", ton: "bg-surface-2 text-texte-doux" },
   // Veille des outils (lot B) : une nouveauté d'un outil (HeyGen, Remotion…).
-  veille: { icone: "eclair", ton: "bg-orange-doux text-orange-vif" },
+  veille: { icone: "eclair", ton: "bg-accent-doux text-accent" },
   // Lot « crédits » (02/10) : crédit d'un fournisseur bas ou épuisé, clé refusée, dépense inexpliquée.
   credit: { icone: "euro", ton: "bg-brique-doux text-brique" },
 };
@@ -98,7 +98,7 @@ export function ClocheNotifications({ nonLuesInitial }: { nonLuesInitial: number
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
                 exit={{ scale: 0 }}
-                className="absolute right-1 top-1 grid min-w-[18px] place-items-center rounded-full bg-orange px-1 text-[10px] font-bold leading-[18px] text-sur-orange ring-2 ring-fond"
+                className="absolute right-1 top-1 grid min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[10px] font-bold leading-[18px] text-sur-accent ring-2 ring-fond"
               >
                 {nonLues > 9 ? "9+" : nonLues}
               </motion.span>
@@ -119,7 +119,7 @@ export function ClocheNotifications({ nonLuesInitial }: { nonLuesInitial: number
               Notifications
             </h2>
             {nouvelles.length > 0 && (
-              <button type="button" onClick={toutLire} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-orange-vif hover:bg-orange-doux">
+              <button type="button" onClick={toutLire} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-accent hover:bg-accent-doux">
                 <Icone nom="coche" size={14} />
                 Tout lire
               </button>
@@ -185,7 +185,7 @@ function Groupe({ titre, notifications, onLire }: { titre: string; notifications
               <span className={cn("relative grid size-10 shrink-0 place-items-center rounded-full", s.ton)}>
                 <Icone nom={s.icone} size={18} />
                 {!n.lue && (
-                  <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-orange ring-2 ring-surface-1">
+                  <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-accent ring-2 ring-surface-1">
                     <span className="sr-only">Nouvelle</span>
                   </span>
                 )}

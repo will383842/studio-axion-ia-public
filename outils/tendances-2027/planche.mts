@@ -41,7 +41,12 @@ writeFileSync(
   `import React from "react";
 import { Composition, registerRoot } from "remotion";
 import { PlancheTendances2027 } from "../../outils/tendances-2027/PlancheTendances2027";
-const Planche: React.FC<any> = ({ format, graine }) => <PlancheTendances2027 format={format} graine={graine} />;
+import { chargerPoliceMarque } from "../../studio-rendu/compositions/commune/police-marque";
+const Planche: React.FC<any> = ({ format, graine }) => {
+  // Manrope chargée DANS le rendu : sans elle, Chromium dessine le repli générique (Arial/DejaVu) au lieu de la police de marque.
+  chargerPoliceMarque();
+  return <PlancheTendances2027 format={format} graine={graine} />;
+};
 registerRoot(() => (<>${Object.entries(FORMATS)
     .map(([n, [w, h]]) => `<Composition id="Tendances-${n}" component={Planche} width={${w}} height={${h}} fps={25} durationInFrames={50} defaultProps={{}} />`)
     .join("")}</>));

@@ -13,7 +13,7 @@ import { ordinal, resultatsDepuisStats } from "@/domaine/mesures-rangs";
 import { evaluerRepublication } from "@/domaine/republication/regles";
 import { scorerCandidats, type CandidatRepublication } from "@/domaine/republication/score";
 import { sourceSure, type IdReseau, type Publication } from "@/domaine/types";
-import { obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 import { filtreExemples as filtreExemplesParDefaut } from "./_commun";
 
 /* ------------------------------------------------------------------ */
@@ -118,7 +118,7 @@ export async function listerContenusARelancer(deps: DepsContenusARelancer = deps
       reseau: p.reseau,
       date: p.date,
       debutTexte: debut(p.texte),
-      raison: `Parmi les mieux classés de vos publications ${obtenirReseau(p.reseau).nom} : ${ordinal(place.get(r.id) ?? 1)} sur ${effectif.get(r.reseau) ?? 1}.`,
+      raison: `Parmi les mieux classés de vos publications ${nomDuReseau(p.reseau)} : ${ordinal(place.get(r.id) ?? 1)} sur ${effectif.get(r.reseau) ?? 1}.`,
       rangDejaAtteint: rangAtteint(p.id, idsCreneaux),
       media: mediaDe(p)!,
     };

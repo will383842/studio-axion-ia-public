@@ -9,6 +9,7 @@
  * Les tailles viennent de `dimensionsMiniature`, les ratios du registre des réseaux : rien n'est écrit en dur ici.
  */
 import { obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 import { dimensionsMiniature } from "./miniatures";
 import { RATIOS, type IdReseau, type Miniature, type Ratio } from "./types";
 
@@ -57,7 +58,7 @@ export function jaquettesPretesDomaine(reseaux: readonly IdReseau[], ratiosSorti
   const manquantes: IdReseau[] = [];
   const phrases: string[] = [];
   for (const a of jaquettesAttendues(reseaux, ratiosSorties)) {
-    const nom = obtenirReseau(a.reseau).nom;
+    const nom = nomDuReseau(a.reseau);
     if (!a.ratio) {
       manquantes.push(a.reseau);
       phrases.push(`La jaquette ${nom} ne peut pas être faite : la vidéo n'existe dans aucun format accepté par ${nom}.`);

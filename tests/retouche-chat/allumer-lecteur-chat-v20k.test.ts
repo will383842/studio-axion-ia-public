@@ -64,8 +64,9 @@ describe("ALLUMER-LECTEUR-CHAT-v20k · allumé par défaut", () => {
     expect(await ls.avecLecteurStudio("facecam-animee", "v-1", ports)).toBe(ports);
   });
 
-  it("(e) le chat de chaque générateur n'est PAS touché : absent → éteint (sauf la démo, déjà allumée par ALLUMER-RETOUCHE-DEMO)", async () => {
-    for (const g of ["avocat", "image-video", "facecam-animee", "tutoriel-outil", "video-longue"] as const) expect(await retoucheChatActif(g, absent), g).toBe(false);
+  it("(e) le chat de chaque générateur n'est PAS touché : absent → éteint (sauf la face caméra animée et la démo, déjà allumées)", async () => {
+    for (const g of ["avocat", "image-video", "tutoriel-outil", "video-longue"] as const) expect(await retoucheChatActif(g, absent), g).toBe(false);
+    expect(await retoucheChatActif("facecam-animee", absent)).toBe(true);
     expect(await retoucheChatActif("demo-facecam", absent)).toBe(true);
   });
 });

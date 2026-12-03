@@ -13,7 +13,7 @@ import { ApercuEpingle } from "@/components/visuels/ApercuEpingle";
 /** Images acceptées pour une épingle (mêmes formats que le lot : nom « .jpg », « .png » ou « .webp »). */
 const IMAGE_EPINGLE = /\.(jpe?g|png|webp)$/i;
 
-const LIBELLES = { pret: "Prête", refusee: "Refusée", "deja-la": "Déjà là", "attente-image": "En attente d'image" } as const;
+const LIBELLES = { pret: "Prête", refusee: "Refusée", "deja-la": "Déjà là", "mise-a-jour": "Mise à jour", "attente-image": "En attente d'image" } as const;
 
 export function FeuilleImportEpingles({ comptes, jourParDefaut }: { comptes: { id: string; nom: string }[]; jourParDefaut: string }) {
   const [json, setJson] = useState("");
@@ -91,6 +91,7 @@ export function FeuilleImportEpingles({ comptes, jourParDefaut }: { comptes: { i
         <section aria-label="Rapport du lot" className="space-y-2">
           <p className="text-sm text-texte">
             {rapport.lus} lues : {rapport.lignes.filter((l) => l.statut === "pret").length} prêtes, {rapport.lignes.filter((l) => l.statut === "deja-la").length} déjà là,{" "}
+            {rapport.lignes.filter((l) => l.statut === "mise-a-jour").length} mises à jour,{" "}
             {rapport.lignes.filter((l) => l.statut === "refusee").length} refusées, {rapport.lignes.filter((l) => l.statut === "attente-image").length} en attente d&apos;image.
           </p>
           {rapport.imagesAttendues.length > 0 && <p className="text-sm text-texte-doux">Images à déposer avec le lot : {rapport.imagesAttendues.join(", ")}.</p>}

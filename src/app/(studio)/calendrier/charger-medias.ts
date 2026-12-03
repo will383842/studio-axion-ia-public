@@ -1,9 +1,10 @@
 import "server-only";
 import { lireCleFiche } from "@/components/calendrier/FicheEntree";
-import { entreeDepuisPublication, nomTableauPinterest, type DonneesEpingle, type EntreeApercu, type PublicationApercu } from "@/components/calendrier/apercu-reseau";
+import { controleAutoDePublication, entreeDepuisPublication, nomTableauPinterest, type DonneesEpingle, type EntreeApercu, type PublicationApercu } from "@/components/calendrier/apercu-reseau";
 import { LIMITE_PAGES } from "@/services/pdf-pages";
 import { DUREE_LECTURE_SEC } from "@/services/medias-deposes";
 import { depots, fournisseur, lireParametre } from "@/services/_commun";
+import { estReel, ratioDeVideo } from "@/domaine/calendrier/reels";
 import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
 import type { CreneauEditorial } from "@/domaine/plan-editorial/types";
 
@@ -61,6 +62,8 @@ const dateParis = (iso: string): string => {
 interface MessageEnvoi {
   message?: string;
   aCompleter?: boolean;
+  /** Premier commentaire retenu pour ce réseau dans le créneau (vide : « non » ; absent : non évalué). */
+  premierCommentaire?: string;
 }
 
 /** Message d'envoi du créneau vivant d'un visuel sur un réseau : « à compléter » d'abord, sinon le dernier refus. Ne lève jamais. */
@@ -69,14 +72,16 @@ async function messageDuCreneau(lirePlan: () => Promise<CreneauEditorial[]>, vis
     const plan = await lirePlan();
     const c = plan.find((x) => x.visuelId === visuelId && (x.statut === "valide" || x.statut === "programme") && !x.retireLe && !x.refuseLe && !!(x.heuresParReseau as Record<string, string | undefined>)[reseau]);
     if (!c) return {};
+    const retenu = (c.textes as Record<string, { premierCommentaire?: unknown } | undefined> | undefined)?.[reseau]?.premierCommentaire;
+    const commentaire: MessageEnvoi = typeof retenu === "string" ? { premierCommentaire: retenu } : {};
     const { etatEnvoiDuCreneau } = await import("@/services/branchement-envoi-calendrier");
     const e = await etatEnvoiDuCreneau(c, reseau as never);
-    if (e.aCompleter) return { message: e.aCompleter, aCompleter: true };
+    if (e.aCompleter) return { ...commentaire, message: e.aCompleter, aCompleter: true };
     if (e.dernierRefus) {
       const quand = dateParis(e.dernierRefus.le);
-      return { message: `Dernier envoi refusé${quand ? ` ${quand}` : ""} : ${e.dernierRefus.raison}` };
+      return { ...commentaire, message: `Dernier envoi refusé${quand ? ` ${quand}` : ""} : ${e.dernierRefus.raison}` };
     }
-    return {};
+    return commentaire;
   } catch {
     return {};
   }
@@ -88,11 +93,29 @@ async function messageDuCreneau(lirePlan: () => Promise<CreneauEditorial[]>, vis
  */
 async function avecDuree(base: EntreeApercu, videoId: string): Promise<EntreeApercu> {
   try {
-    const dureeSec = (await depots().videos.obtenir(videoId))?.dureeCibleSec;
-    if (!base.media || typeof dureeSec !== "number" || !(dureeSec > 0)) return base;
-    return { ...base, media: { ...base.media, dureeSec } };
+    const video = await depots().videos.obtenir(videoId);
+    if (!base.media) return base;
+    const duree = video?.dureeCibleSec;
+    const dureeSec = typeof duree === "number" && duree > 0 ? duree : undefined;
+    const ratio = ratioDeVideo(video?.ratios);
+    if (dureeSec === undefined && ratio === undefined) return base;
+    const reel = estReel({ reseau: base.reseau, type: "video", ratio, dureeSec });
+    return { ...base, media: { ...base.media, ...(dureeSec !== undefined ? { dureeSec } : {}), ...(ratio !== undefined ? { ratio } : {}) }, ...(reel ? { reel: true } : {}) };
   } catch {
     return base;
+  }
+}
+
+/** Lecture bornée à `ms` : seul `true` ouvre ; délai, échec (même synchrone) ou autre valeur ferment. Ne lève jamais. */
+async function porteBornee(lire: () => Promise<unknown>, ms = 500): Promise<boolean> {
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const attente = new Promise<undefined>((r) => { minuteur = setTimeout(() => r(undefined), ms); });
+    return (await Promise.race([lire(), attente])) === true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(minuteur);
   }
 }
 
@@ -101,7 +124,7 @@ async function avecDuree(base: EntreeApercu, videoId: string): Promise<EntreeApe
  * signées (infographie : la page 1 est l'image). Ne lève jamais : une entrée dont le média échoue est rendue sans média,
  * calculée seule, et les autres gardent le leur. Aucun lien signé n'est journalisé.
  */
-export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<EntreeApercu[]> {
+export async function entreesAvecMedias(semaine: PublicationApercu[], maintenantServeur: Date = new Date()): Promise<EntreeApercu[]> {
   const memo = new Map<string, Promise<MediaVisuel>>();
   let planLu: Promise<CreneauEditorial[]> | undefined;
   const lirePlan = () => (planLu ??= depots().creneauxEditoriaux.lister());
@@ -121,14 +144,22 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
       canauxZernio = [];
     }
   }
-  // Pinterest · « Partira seule » : les deux portes (envoi Pinterest, publication éditoriale) sont lues UNE fois par appel,
-  // et seulement s'il y a une épingle dans la semaine. Lecture protégée : toute erreur ferme l'envoi, jamais d'exception.
+  // Pinterest · « Partira seule » : clé Zernio présente, puis les deux portes (envoi Pinterest, publication éditoriale)
+  // lues en parallèle, chacune bornée à 500 ms, UNE fois par appel et seulement s'il y a une épingle dans la semaine.
+  // Lecture protégée : toute erreur ferme l'envoi, jamais d'exception.
   let envoiAllume = false;
   if (semaine.some((p) => p.reseau === "pinterest")) {
     try {
       const { pinterestZernioActif } = await import("@/services/pinterest-zernio");
-      const { publicationEditorialeAutorisee } = await import("@/services/zernio");
-      envoiAllume = (await pinterestZernioActif()) === true && (await publicationEditorialeAutorisee()) === true;
+      const { publicationEditorialeAutorisee, cleZernioPresente } = await import("@/services/zernio");
+      if (cleZernioPresente() !== true) envoiAllume = false;
+      else {
+        const [pinterest, editoriale] = await Promise.all([
+          porteBornee(() => pinterestZernioActif()),
+          porteBornee(() => publicationEditorialeAutorisee()),
+        ]);
+        envoiAllume = pinterest && editoriale;
+      }
     } catch {
       envoiAllume = false;
     }
@@ -142,7 +173,7 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
   const avecEnvoiAllume = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => (p.reseau === "pinterest" ? { ...e, envoiAllume } : e);
   const avecApercuPinterest = (e: EntreeApercu, p: PublicationApercu): EntreeApercu => avecEnvoiAllume(avecTableau(e, p), p);
   const entree = async (p: PublicationApercu): Promise<EntreeApercu> => {
-    const sansPastille = entreeDepuisPublication(p);
+    const sansPastille = entreeDepuisPublication(p, maintenantServeur);
     const cleFiche = essaiId ? lireCleFiche(sansPastille.cle) : null;
     const base: EntreeApercu = avecApercuPinterest(cleFiche?.origine === "creneau" && cleFiche.id === essaiId ? { ...sansPastille, essai: true, ...(essaiLu?.expire ? { essaiExpire: true } : {}) } : sansPastille, p);
     if (p.videoId) return avecDuree(base, p.videoId);
@@ -150,7 +181,12 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
     if (p.reseau === "pinterest") {
       try {
         const epingle = await epingleDuVisuel(p.visuelId, await domaineDuSite());
-        if (epingle) return { ...base, type: "image", epingle, vignette: epingle.imageUrl ?? undefined };
+        if (epingle) {
+          // Z2 : le lien de destination de l'épingle n'est connu qu'ici ; la raison orange est recalculée avec lui.
+          const { controleAuto: _ancien, ...reste } = base;
+          const controleAuto = controleAutoDePublication(p, base.etat, epingle.lien);
+          return { ...reste, ...(controleAuto ? { controleAuto } : {}), type: "image", epingle, vignette: epingle.imageUrl ?? undefined };
+        }
       } catch {
         return base;
       }
@@ -172,6 +208,7 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
       return {
         ...base,
         ...(envoi.message ? { message: envoi.message } : {}),
+        ...(envoi.premierCommentaire !== undefined ? { premierCommentaire: envoi.premierCommentaire } : {}),
         ...(envoi.aCompleter ? { texte: "" } : {}),
         type,
         media: type === "infographie" ? { genre: "image", url: premiere, pages } : { genre: "image", url: null, pages },
@@ -186,7 +223,7 @@ export async function entreesAvecMedias(semaine: PublicationApercu[]): Promise<E
       try {
         return await entree(p);
       } catch {
-        return avecApercuPinterest(entreeDepuisPublication(p), p);
+        return avecApercuPinterest(entreeDepuisPublication(p, maintenantServeur), p);
       }
     }),
   );

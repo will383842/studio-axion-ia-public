@@ -27,6 +27,7 @@ import { depots, ErreurStudio, fournisseur, horodatage, journaliser, lireParamet
 import { exigerSession } from "./auth";
 import { creerNotification, emailActif } from "./notifications";
 import { tourSite } from "./source-axion";
+import { tourEpinglesArticles } from "./epingles/epingles-articles-auto";
 
 export interface DependancesVeille {
   appeler?: typeof fetch;
@@ -242,6 +243,9 @@ export function demarrerVeille(): boolean {
   const tour = () => {
     void tourVeille();
     void tourSite();
+    void tourEpinglesArticles();
+    // St-3 : comparaison quotidienne avec les images du site (éteinte par défaut : réglage `epingles.surSite`) ; jamais bloquante.
+    void import("./epingles/ecart-site").then((m) => m.comparerAvecLeSite()).catch(() => console.error("[epingles-site] comparaison non faite"));
   };
   e.depart = setTimeout(tour, DEPART_VEILLE_MS);
   e.minuterie = setInterval(tour, INTERVALLE_VEILLE_MS);

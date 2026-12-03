@@ -14,6 +14,7 @@
  */
 import { fnv1a64, jsonCanonique } from "@/briques/plan-scenes/empreinte";
 import type { TableauDeBord } from "@/briques/donnees-video/types";
+import { horodaterTexte } from "@/domaine/derivations";
 import type { DefinitionRole, EntreeRole } from "@/generateur/roles/types";
 import { formatDuRatio } from "../proprietes";
 import type { RegistrePaye } from "../reprise";
@@ -28,6 +29,9 @@ import { appliquerPieceGardee, CODE_PIECE_A_REVOIR, CODE_PIECE_A_VALIDER, MESSAG
 import { lireFluxAutomatisation } from "../gabarit-flux";
 import { completerManque, entreeMaquettiste, MANQUES_MAQUETTISTE, roleMaquettiste, type ContexteMaquettiste, type ManqueMaquettiste, type PropositionMaquettiste } from "./maquettiste";
 import { realiser, type ParcoursTutoriel } from "./realisateur";
+import { MOTS_PAR_SECONDE } from "../script";
+// EFFETS-V4 fiche 37 : le rythme du tutoriel-outil (interrupteur `rythmeVideo.tutoriel-outil`, ÉTEINT par défaut).
+import { rythmeTutorielOutil, type ResultatRythmeTutorielOutil } from "../rythme";
 import { etablirRegistre, type RegistreTextes } from "./registre-textes";
 import { entreeScenariste, figerScriptChoisi, lirePropositionScripts, roleScenariste, type PropositionScripts, type ScriptChoisi } from "./scenariste";
 import { entreeStrategeValeur, lireFicheValeur, roleStrategeValeur, type FicheValeur } from "./strategie-valeur";
@@ -131,6 +135,8 @@ export interface EtatEquipe extends EtatPiece {
   repriseMaquettiste?: true;
   /** Contrôle après le calage de la voix (durées réelles) : rangé par la chaîne, jamais bloquant. */
   verdictCalage?: VerdictControleur;
+  /** EFFETS-V4 fiche 37 : poses et logos du rythme du tutoriel d'outil ; absents : rien (sortie d'avant la fiche). */
+  rythmeTutoriel?: ResultatRythmeTutorielOutil;
   /** Remarques du tronc commun des scripts (chantier SC) sur les versions : elles commentent, ne réécrivent jamais. */
   remarquesTronc?: string[];
   /** La correction de Williams a été notée au tronc (une seule fois). */
@@ -252,12 +258,14 @@ const dureeFin = (e: EtatEquipe): number => e.dureeFinSec ?? 0;
 /** V2-08 : option du pas « pièce créée ». Absente (ou différente de `true`) : toutes les sorties d'avant, inchangées. */
 export interface OptionsPas {
   phraseOuverte?: boolean;
+  /** EFFETS-V4 fiche 37 : interrupteur du rythme du tutoriel-outil (absent : éteint) et mode de voix. */
+  rythmeTutorielOutil?: { actif?: boolean; niveau?: unknown; modeVoix?: unknown };
 }
 
 /** Le prochain pas de l'équipe. Même état et mêmes entrées : même pas (déterministe). Ne lève jamais. */
 export function prochainPas(e: EtatEquipe, entrees: EntreesEquipe, options: OptionsPas = {}): PasEquipe {
   try {
-    return pas(e, entrees, (options.phraseOuverte ?? entrees.phraseOuverte) === true);
+    return pas(e, entrees, (options.phraseOuverte ?? entrees.phraseOuverte) === true, options);
   } catch {
     return bloquee();
   }
@@ -290,7 +298,7 @@ function sansDeductionDePiece(e: EtatEquipe): EtatEquipe {
   return reste;
 }
 
-function pas(e: EtatEquipe, entrees: EntreesEquipe, phraseOuverte: boolean): PasEquipe {
+function pas(e: EtatEquipe, entrees: EntreesEquipe, phraseOuverte: boolean, options: OptionsPas): PasEquipe {
   let dossier = entrees.dossier;
   const demande: DemandeTutoriel = dossier ? { ...e.demande, dossier: dossier.inventaire } : e.demande;
 
@@ -398,7 +406,13 @@ function pas(e: EtatEquipe, entrees: EntreesEquipe, phraseOuverte: boolean): Pas
     const r = realiser({ cahier, carte, fiche, script: provisoire, largeur: f.largeur, hauteur: f.hauteur });
     // Le réalisateur refuse (règles) : Williams le lit tel quel, rien n'a échoué.
     if (!r.ok) return { pause: { code: CODE_EQUIPE_BLOQUEE, message: `${MESSAGE_BLOQUEE} (${(r.erreurs[0] ?? "parcours impossible").replace(/\s+/g, " ").slice(0, 160)})` } };
-    return local("realisateur", { ...e, parcours: r.parcours }, "Le parcours de la vidéo est dessiné.");
+    // EFFETS-V4 fiche 37 : allumé, les poses du rythme et les logos d'outils se décident sur les mots du script provisoire ;
+    // sans voix, aucune (le module rend deux listes vides). Éteint (le défaut, ou aucune pose), l'état est celui d'avant.
+    const optionRythme = options.rythmeTutorielOutil;
+    const rythmeActif = optionRythme?.actif === true;
+    const motsRythme = rythmeActif ? horodaterTexte(provisoire.texte, MOTS_PAR_SECONDE) : [];
+    const rythme = rythmeActif && optionRythme ? rythmeTutorielOutil({ actif: true, mots: motsRythme, dureeSec: motsRythme.at(-1)?.finSec ?? 0, format: f, modeVoix: optionRythme.modeVoix, ...(optionRythme.niveau !== undefined ? { niveau: optionRythme.niveau } : {}) }) : undefined;
+    return local("realisateur", { ...e, parcours: r.parcours, ...(rythme && (rythme.poses.length || rythme.logos.length) ? { rythmeTutoriel: rythme } : {}) }, "Le parcours de la vidéo est dessiné.");
   }
   const parcours = e.parcours;
 

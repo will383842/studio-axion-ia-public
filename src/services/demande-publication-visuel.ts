@@ -7,7 +7,8 @@ import { DESCRIPTION_EPINGLE_MAX } from "@/fournisseurs/publication/epingle-limi
 import { verifierTexteAlternatif, type ErreurTexteAlternatif } from "./texte-alternatif-visuel";
 
 export interface FichierVisuel {
-  type: "image" | "pdf";
+  /** « video » n'est accepté que pour Pinterest (V1e1), une seule à la fois. */
+  type: "image" | "pdf" | "video";
   cle: string;
   alt: string;
 }
@@ -33,9 +34,12 @@ export function construireDemandeVisuel(entree: { reseau: Reseau | "pinterest"; 
   const erreurs = new Set<ErreurDemandeVisuel>();
   if (fichiers.length === 0) erreurs.add("aucun-fichier");
   const attendu = profil.livrable === "pdf" ? "pdf" : "image";
-  if (fichiers.some((f) => f.type !== attendu)) erreurs.add("format-refuse");
+  // V1e1 : la vidéo n'est permise que sur Pinterest, seule (jamais mêlée à une image ou un PDF).
+  const videoPinterest = reseau === "pinterest" && fichiers.some((f) => f.type === "video");
+  if (videoPinterest && fichiers.some((f) => f.type !== "video")) erreurs.add("format-refuse");
+  else if (fichiers.some((f) => f.type !== (videoPinterest ? "video" : attendu))) erreurs.add("format-refuse");
   else if (attendu === "pdf" && fichiers.length > 1) erreurs.add("trop-de-pages");
-  if (attendu === "image" && fichiers.length > profil.pagesMax) erreurs.add("trop-de-pages");
+  if ((attendu === "image" || videoPinterest) && fichiers.length > profil.pagesMax) erreurs.add("trop-de-pages");
   if (legende !== undefined && [...legende].length > profil.legendeMax) erreurs.add("legende-trop-longue");
   for (const f of fichiers) {
     const v = verifierTexteAlternatif(f.alt, reseau);

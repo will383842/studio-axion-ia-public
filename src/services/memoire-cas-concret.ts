@@ -1,7 +1,7 @@
 /**
- * MÉMOIRE COMMUNE BRANCHÉE SUR L'ÉCRITURE DU CAS CONCRET (lot C4), côté studio. Réglage `ecriture.memoireCasConcret`, COUPÉ par
- * défaut (seul `true` exact l'allume ; Will le règle lui-même, aucun code ne l'allume), distinct de `ecriture.memoireCentrale`.
- * Coupé : rien n'est lu, rien n'est enregistré, le cas concret écrit exactement comme avant. Ne dépense rien, n'appelle aucun
+ * MÉMOIRE COMMUNE BRANCHÉE SUR L'ÉCRITURE DU CAS CONCRET (lot C4), côté studio. Réglage `ecriture.memoireCasConcret`, ALLUMÉ par
+ * défaut (seule une valeur `false` ÉCRITE l'éteint ; Will peut l'éteindre lui-même), distinct de `ecriture.memoireCentrale`.
+ * Éteint : rien n'est lu, rien n'est enregistré, le cas concret écrit exactement comme avant. Ne dépense rien, n'appelle aucun
  * fournisseur. TOUT échec (base indisponible, source illisible) est silencieux : on rend « pas de mémoire » et l'écriture
  * continue. Même schéma que le lot C3 (`memoire-centrale.ts`) : fenêtre de 60 partagée entre générateurs.
  * L'avocat n'entre jamais ; un script de Will (origine « will ») n'est jamais contrôlé : il reste « à éviter » par le script
@@ -16,10 +16,10 @@ import * as memoire from "./memoire-ecriture";
 
 export const REGLAGE_MEMOIRE_CAS_CONCRET = "ecriture.memoireCasConcret";
 
-/** Allumé seulement si le réglage vaut exactement `true` ; toute autre valeur, ou une lecture qui échoue : éteint. */
+/** Allumé par défaut ; seule une valeur `false` ÉCRITE l'éteint. Une lecture qui échoue : éteint (défaut sûr). */
 export async function memoireCasConcretAllumee(): Promise<boolean> {
   try {
-    return (await lireParametre<unknown>(REGLAGE_MEMOIRE_CAS_CONCRET, false)) === true;
+    return (await lireParametre<unknown>(REGLAGE_MEMOIRE_CAS_CONCRET, true)) !== false;
   } catch {
     return false;
   }

@@ -4,7 +4,8 @@
  * L'empreinte et le contrôle des mots interdits viennent de `guide-contenu.ts` : rien n'est recopié ici.
  */
 import { createHash } from "node:crypto";
-import { controlerTexteGuide, empreinteGuide, schemaContenuGuide, type ContenuGuide } from "./guide-contenu";
+import { controlerTexteGuide, empreinteGuide, estGuideV2, lireContenuGuide, type ContenuGuide, type ContenuGuideTout } from "./guide-contenu";
+import type { ContenuGuideV2 } from "./guide-contenu-v2";
 
 export const VARIABLE_INTERRUPTEUR_GUIDES_FABRIQUE = "GUIDES_FABRIQUE_ECRAN";
 export const CHEMIN_GUIDES_CONTENU = "/api/interne/guides-reseau/contenu";
@@ -24,8 +25,8 @@ export function codeGuideDuMot(idMot: string): string {
   return `gde-${createHash("sha256").update(idMot, "utf8").digest("hex").slice(0, 12)}`;
 }
 
-/** Corps envoyé au site : le texte VALIDÉ, avec son empreinte recalculée ici (jamais celle d'un client). */
-export interface CorpsContenuGuide {
+/** Corps envoyé au site : le texte VALIDÉ, avec son empreinte recalculée ici (jamais celle d'un client). v1 : titre + sections ; v2 : `schema: 2` + `livre`. */
+export interface CorpsContenuGuideV1 {
   code: string;
   version: number;
   sha256Texte: string;
@@ -33,19 +34,44 @@ export interface CorpsContenuGuide {
   sections: ContenuGuide["sections"];
 }
 
-export function corpsContenuGuide(code: string, version: number, contenu: ContenuGuide): CorpsContenuGuide {
+export interface CorpsContenuGuideV2 {
+  code: string;
+  version: number;
+  sha256Texte: string;
+  schema: 2;
+  livre: ContenuGuideV2;
+}
+
+export type CorpsContenuGuide = CorpsContenuGuideV1 | CorpsContenuGuideV2;
+
+export function corpsContenuGuide(code: string, version: number, contenu: ContenuGuideV2): CorpsContenuGuideV2;
+export function corpsContenuGuide(code: string, version: number, contenu: ContenuGuide): CorpsContenuGuideV1;
+export function corpsContenuGuide(code: string, version: number, contenu: ContenuGuideTout): CorpsContenuGuide;
+export function corpsContenuGuide(code: string, version: number, contenu: ContenuGuideTout): CorpsContenuGuide {
+  if (estGuideV2(contenu)) return { code, version, sha256Texte: empreinteGuide(contenu), schema: 2, livre: contenu };
   return { code, version, sha256Texte: empreinteGuide(contenu), titre: contenu.titre, sections: contenu.sections };
 }
 
-export type ControleRelecture = { ok: true; contenu: ContenuGuide; empreinte: string } | { ok: false; raison: "texte_invalide" | "texte_refuse"; regle?: string };
+export type ControleRelectureTout = { ok: true; contenu: ContenuGuideTout; empreinte: string } | { ok: false; raison: "texte_invalide" | "texte_refuse"; regle?: string };
+export type ControleRelecture = { ok: true; contenu: ContenuGuide; empreinte: string } | Extract<ControleRelectureTout, { ok: false }>;
 
-/** Contrôle d'un texte relu : forme (schéma G1) puis mots interdits (v3). Un refus ne contient jamais d'extrait. */
-export function controlerRelecture(brut: unknown): ControleRelecture {
-  const analyse = schemaContenuGuide.safeParse(brut);
-  if (!analyse.success) return { ok: false, raison: "texte_invalide" };
-  const controle = controlerTexteGuide(analyse.data);
+/** Contrôle d'un texte relu, v1 OU v2 (selon `schema`) : forme, puis mots interdits. Un refus ne contient jamais d'extrait. */
+export function controlerRelectureTout(brut: unknown): ControleRelectureTout {
+  const lu = lireContenuGuide(brut);
+  if (!lu.ok) return { ok: false, raison: "texte_invalide" };
+  const controle = controlerTexteGuide(lu.contenu);
   if (!controle.ok) return { ok: false, raison: "texte_refuse", regle: controle.regle };
-  return { ok: true, contenu: analyse.data, empreinte: empreinteGuide(analyse.data) };
+  return { ok: true, contenu: lu.contenu, empreinte: empreinteGuide(lu.contenu) };
+}
+
+/**
+ * Contrôle d'un texte relu au format v1 (écran et fabrication actuels, inchangés tant que la rédaction v2 est éteinte) :
+ * un guide v2 y est refusé (`texte_invalide`). L'écran passera à `controlerRelectureTout` avec la PR d'écran.
+ */
+export function controlerRelecture(brut: unknown): ControleRelecture {
+  const r = controlerRelectureTout(brut);
+  if (r.ok && estGuideV2(r.contenu)) return { ok: false, raison: "texte_invalide" };
+  return r as ControleRelecture;
 }
 
 /** Chemin définitif du PDF dans le stockage du site, DÉRIVÉ ici (le site ne le renvoie jamais) : `guides-reseau/<code>/v<version>.pdf`. */
