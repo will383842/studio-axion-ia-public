@@ -11,7 +11,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import type { DemandeFacecam, EtatTravailFacecam, FournisseurFacecam, RouteFacecam } from "@/fournisseurs/facecam";
 import {
   DUREE_ADRESSE_ESSAI_SEC,
@@ -310,7 +310,13 @@ describe("reste éteint : aucun appelant, aucun réglage écrit", () => {
     // Le balayage voit bien le service : sans quoi cette garde ne prouverait rien.
     expect(tous.filter((f) => f.endsWith("services/essai-retouche-prise.ts"))).toHaveLength(1);
     expect(tous.length).toBeGreaterThan(200);
-    const fautifs = tous.filter((f) => !f.endsWith("services/essai-retouche-prise.ts")).filter((f) => readFileSync(f, "utf8").includes("essai-retouche-prise"));
+    // Exception P-12B pièce B : l'action de « Tester la retouche » est l'UNIQUE appelant prévu du service, déclenché par un clic.
+    const ACTION_ESSAI_RETOUCHE = "app/(studio)/retouche-prise/essai/actions.ts";
+    const cheminNormalise = (f: string) => f.split(sep).join("/");
+    const fautifs = tous
+      .filter((f) => !f.endsWith("services/essai-retouche-prise.ts"))
+      .filter((f) => !cheminNormalise(f).endsWith(ACTION_ESSAI_RETOUCHE))
+      .filter((f) => readFileSync(f, "utf8").includes("essai-retouche-prise"));
     expect(fautifs).toEqual([]);
   });
 
