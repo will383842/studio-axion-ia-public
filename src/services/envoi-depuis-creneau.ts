@@ -48,6 +48,8 @@ export interface CreneauCalendrier {
   premierCommentaire?: string;
   consentementTiktok?: boolean;
   niveauConfidentialiteTiktok?: string;
+  /** Story (Instagram/Facebook) : absent = un post. */
+  story?: boolean;
 }
 
 /** Ce que reçoit l'envoi injecté (en production : un adaptateur autour de `envoyerReel("zernio", …)` en mode brouillon). */
@@ -67,6 +69,8 @@ export interface DemandeBrouillonCreneau {
   idempotence: string;
   consentementTiktok?: boolean;
   niveauConfidentialiteTiktok?: string;
+  /** Story (Instagram/Facebook) : absent = un post. */
+  story?: boolean;
 }
 
 export type EtatLigneCreneau = "brouillon-cree" | "deja-cree" | "envoi-eteint" | "non-valide" | "a-verifier" | "a-reprogrammer" | "pas-encore" | "a-corriger" | "refuse" | "a-completer";
@@ -82,11 +86,11 @@ export const CODES_REFUS_STUDIO_AVANT_RESEAU: readonly string[] = [
   "ENVOI_CALENDRIER_FERME", "CRENEAU_NON_VALIDE", "CRENEAU_INCOMPLET", "RESEAU", "CIBLE_ZERNIO", "CIBLE_INCONNUE", "DATE_PASSEE",
   "STOCKAGE_SIMULE", "VISUEL_NON_VALIDE", "VISUEL_EXEMPLE", "VISUEL_ESSAI", "VISUEL_SANS_RENDU", "VISUEL_REFUSE", "FICHIER_ABSENT",
   "FICHIER_HORS_LIGNE", "TEXTE_ALTERNATIF_MANQUANT", "PREMIER_COMMENTAIRE_NON_TRANSMIS", "DEJA_DANS_OUTIL", "DEJA_CHEZ_UN_AUTRE_OUTIL",
-  "TIKTOK_CASE", "PAS_PRETE", "AVANT_DE_PUBLIER", "TEXTES_MANQUANTS",
+  "STORY_ETEINTE", "TIKTOK_CASE", "PAS_PRETE", "AVANT_DE_PUBLIER", "TEXTES_MANQUANTS",
 ];
 
 /** Refus qui ne comptent pas comme un essai : rien n'a été tenté (interrupteur fermé, arrêt d'urgence). */
-const CODES_SANS_ESSAI: readonly string[] = ["ENVOI_CALENDRIER_FERME", "envoi-coupe"];
+const CODES_SANS_ESSAI: readonly string[] = ["ENVOI_CALENDRIER_FERME", "envoi-coupe", "STORY_ETEINTE"];
 
 export interface LigneCreneau {
   cle: string;
@@ -110,6 +114,8 @@ export interface DepsEnvoiCreneau {
     envoiAutorise(): Promise<boolean>;
     envoiCalendrierAutorise(): Promise<boolean>;
     editorialeActive?(): Promise<boolean>;
+    /** Lecture de `zernio.stories` ; omise = une story en brouillon n'est jamais promue. */
+    storiesActives?(): Promise<boolean>;
   };
   maintenant: () => number;
   etats: EtatsPromotion;
@@ -346,6 +352,7 @@ async function traiter(deps: DepsEnvoiCreneau, c: CreneauCalendrier): Promise<Li
       idempotence: idempotenceDe(cle),
       consentementTiktok: c.consentementTiktok,
       niveauConfidentialiteTiktok: c.niveauConfidentialiteTiktok,
+      ...(c.story === true ? { story: true } : {}),
     });
     // Ordre : la clé du diffuseur d'abord, l'état ensuite.
     if (rendu && typeof rendu.cleDiffuseur === "string" && CLE_DIFFUSEUR.test(rendu.cleDiffuseur)) {
