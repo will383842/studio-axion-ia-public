@@ -15,7 +15,7 @@ export interface PropsBoutonValiderBrouillonsPinterest {
   valider: () => Promise<ResultatValidationBrouillonsPinterest>;
 }
 
-const BOUTON = "inline-flex min-h-[44px] items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-4 text-sm font-bold text-texte hover:bg-surface-2 disabled:opacity-60";
+const BOUTON = "inline-flex min-h-[44px] max-w-full items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-4 text-sm font-bold text-texte hover:bg-surface-2 disabled:opacity-60";
 export const PHRASE_PANNE_VALIDATION = "La validation n'a pas pu être faite. Réessayez dans un instant.";
 
 /** « N épingles validées, M laissées (raison). » — les raisons identiques ne sont écrites qu'une fois. */
@@ -49,7 +49,7 @@ export function BoutonValiderBrouillonsPinterest({ valider }: PropsBoutonValider
   }
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <button type="button" className={BOUTON} disabled={enCours} aria-busy={enCours} onClick={() => void demander()}>
         {enCours ? "Validation en cours…" : "Valider les brouillons Pinterest (7 prochains jours)"}
       </button>

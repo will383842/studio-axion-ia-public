@@ -12,9 +12,7 @@ import { BandeauEcartDiffuseur } from "@/components/calendrier/BandeauEcartDiffu
 import { lireEcartCalendrier } from "@/services/ecart-calendrier";
 import type { EcartCalendrier } from "@/services/zernio";
 import { VueAgenda } from "@/components/calendrier/VueAgenda";
-import { BoutonProposerSemaine } from "@/components/calendrier/BoutonProposerSemaine";
 import { BoutonValiderBrouillonsPinterest } from "@/components/calendrier/BoutonValiderBrouillonsPinterest";
-import { proposerSemaineAction } from "./actions/proposer-semaine";
 import { validerBrouillonsPinterestAction } from "./actions/valider-brouillons-pinterest";
 import { VueVide } from "@/components/calendrier/VueVide";
 import { SemaineAvecApercu } from "@/components/calendrier/ApercuPublication";
@@ -52,7 +50,6 @@ import { BilanCompact } from "@/components/calendrier/BilanCompact";
 import { LegendeCalendrier } from "@/components/calendrier/LegendeCalendrier";
 import { annotationsAgenda, bilanDesEntrees, entreeAvecFormat, entreeCompteur } from "@/components/calendrier/rangees-calendrier";
 import { enregistrerCiblesFormatAction } from "./actions/cibles-format";
-import { usineActive } from "@/services/usine-porte";
 
 export const metadata: Metadata = { title: "Calendrier" };
 export const dynamic = "force-dynamic";
@@ -214,17 +211,17 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         }}
       />
       <PanneauAFaire entrees={aFaire} />
-      {/* CAL-18 : l'usine propose, le Studio affiche ; la validation se fait dans l'écran « À valider » de l'usine. Rien n'est allumé : sans usine reliée, le bouton reste masqué ; l'adresse de « À valider » est facultative (sans elle, seul le lien manque). key : les cartes d'une semaine ne passent jamais sur une autre. */}
-      {usineActive() && <div key={lundiCle} className="mb-3"><BoutonProposerSemaine key={lundiCle} debutSemaine={lundiCle} proposer={proposerSemaineAction} /></div>}
-      {/* PARTIE 2 : un clic du fondateur valide les brouillons Pinterest des 7 prochains jours ; rien ne part d'ici vers Zernio. */}
-      <BoutonValiderBrouillonsPinterest valider={validerBrouillonsPinterestAction} />
-      {jours.some((j) => cleJour(j) === aujourdhui) && <BandeauAujourdhui entrees={visiblesReelles} aujourdhui={aujourdhui} />}
       <AlerteProximite entrees={visiblesReelles} className="mb-3" />
-      <AlerteCadence entrees={visiblesReelles} reglages={reglagesCadence} className="mb-3" />
-      <p className="mb-5 text-center text-xs tabular-nums text-texte-faible">
-        {moisAnnee.format(jours[0])} – {moisAnnee.format(jours[6])} · {total} publication{total > 1 ? "s" : ""}
-        {essais > 0 && ` · ${essais} essai${essais > 1 ? "s" : ""}`}
-      </p>
+      {/* Une seule rangée compacte : aujourd'hui, validation Pinterest, pastille Cadence, compteur de la semaine. */}
+      <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2">
+        {jours.some((j) => cleJour(j) === aujourdhui) && <BandeauAujourdhui entrees={visiblesReelles} aujourdhui={aujourdhui} />}
+        <BoutonValiderBrouillonsPinterest valider={validerBrouillonsPinterestAction} />
+        <AlerteCadence entrees={visiblesReelles} reglages={reglagesCadence} />
+        <p className="min-w-0 truncate text-xs tabular-nums text-texte-faible">
+          {moisAnnee.format(jours[0])} – {moisAnnee.format(jours[6])} · {total} publication{total > 1 ? "s" : ""} cette semaine
+          {essais > 0 && ` · ${essais} essai${essais > 1 ? "s" : ""}`}
+        </p>
+      </div>
 
       {/* Mobile (860 px et moins) : mode Agenda, la semaine en liste jour par jour (CAL-12b) ; un appui ouvre le tiroir. */}
       <div className="min-[861px]:hidden">

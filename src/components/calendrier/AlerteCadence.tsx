@@ -1,5 +1,5 @@
 import { Icone } from "@/components/ui/Icone";
-import { alertesObjectifs, avertissementsCreneau, type ReglagesCadence, type TypeContenuCadence } from "@/domaine/cadence/reglages";
+import { alertesObjectifs, avertissementsCreneau, nomReseauCadence, type ReglagesCadence, type TypeContenuCadence } from "@/domaine/cadence/reglages";
 import { cn } from "@/lib/cn";
 import { heureLisible, trierEntrees, type EntreeCarte, type TypeContenu } from "./CarteEntreeCalendrier";
 
@@ -63,33 +63,100 @@ export function avertissementsCadence(entrees: readonly EntreeCarte[], reglages:
   return [...avertissementsSemaine(entrees, reglages), ...alertesObjectifsSemaine(entrees, reglages)];
 }
 
+/** Écarts d'un réseau, regroupés : publications hors des heures conseillées (par heure), trop nombreuses ou trop proches. */
+export interface EcartsReseau {
+  reseau: EntreeCarte["reseau"];
+  nom: string;
+  /** Heures posées hors des heures conseillées, avec le nombre de publications à chacune. */
+  horsHeures: { heure: string; nombre: number }[];
+  /** Heures conseillées du réseau (vide : aucune imposée). */
+  heuresConseillees: string[];
+  /** Publications au-delà du quota du jour ou trop proches d'une autre. */
+  autres: number;
+  /** Nombre d'avertissements du réseau (la somme des lignes ci-dessus). */
+  total: number;
+}
+
+/**
+ * Mêmes écarts que `avertissementsSemaine`, mais regroupés PAR RÉSEAU pour l'affichage compact. Ne change pas le calcul :
+ * chaque avertissement vient de `avertissementsCreneau`, seul son classement (hors heures, quota, écart) est fait ici. PUR.
+ */
+export function ecartsParReseau(entrees: readonly EntreeCarte[], reglages: ReglagesCadence): EcartsReseau[] {
+  const groupes = new Map<string, EcartsReseau>();
+  const poses = new Map<string, string[]>();
+  for (const e of trierEntrees(entrees)) {
+    const creneau = creneauDe(e);
+    if (!creneau) continue;
+    const avant = poses.get(e.reseau) ?? [];
+    const messages = avertissementsCreneau(reglages, e.reseau, creneau, avant);
+    poses.set(e.reseau, [...avant, creneau]);
+    if (messages.length === 0) continue;
+    const g = groupes.get(e.reseau) ?? { reseau: e.reseau, nom: nomReseauCadence(e.reseau), horsHeures: [], heuresConseillees: [...reglages.reseaux[e.reseau].heures], autres: 0, total: 0 };
+    for (const m of messages) {
+      g.total += 1;
+      if (m.includes("n'est pas une des heures proposées")) {
+        const heure = creneau.slice(11, 16);
+        const ligne = g.horsHeures.find((h) => h.heure === heure);
+        if (ligne) ligne.nombre += 1;
+        else g.horsHeures.push({ heure, nombre: 1 });
+      } else g.autres += 1;
+    }
+    groupes.set(e.reseau, g);
+  }
+  return [...groupes.values()];
+}
+
+const pluriel = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieurs : un}`;
+const listeFrancaise = (l: readonly string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} et ${l[l.length - 1]}` : (l[0] ?? ""));
+
+/** « 3 publications à 12:30, heures conseillées 09:00 et 18:00 » (+ les écarts de quota ou de proximité, s'il y en a). */
+export function phraseEcartsReseau(g: EcartsReseau): string {
+  const parties: string[] = [];
+  if (g.horsHeures.length > 0) {
+    const nb = g.horsHeures.reduce((t, h) => t + h.nombre, 0);
+    const conseil = g.heuresConseillees.length > 0 ? `, heures conseillées ${listeFrancaise(g.heuresConseillees)}` : "";
+    parties.push(`${pluriel(nb, "publication", "publications")} à ${listeFrancaise(g.horsHeures.map((h) => h.heure))}${conseil}`);
+  }
+  if (g.autres > 0) parties.push(`${pluriel(g.autres, "publication", "publications")} trop nombreuses ou trop rapprochées`);
+  return parties.join(" ; ");
+}
+
 export interface ProprietesAlerteCadence {
   entrees: readonly EntreeCarte[];
   reglages: ReglagesCadence;
-  /** Nombre d'avertissements listés avant « et N autres » (défaut 4). */
-  maximum?: number;
   className?: string;
 }
 
-/** Avertissements de cadence, discrets. Rien n'est rendu s'il n'y a rien à signaler ; rien n'est jamais bloqué. */
-export function AlerteCadence({ entrees, reglages, maximum = 4, className }: ProprietesAlerteCadence) {
+/**
+ * Pastille discrète « N horaires hors cadence » ; un clic (details/summary natif, sans JavaScript client) déplie la liste
+ * groupée par réseau, puis les objectifs non atteints. Rien n'est rendu sans écart ; rien n'est jamais bloqué.
+ */
+export function AlerteCadence({ entrees, reglages, className }: ProprietesAlerteCadence) {
   const tous = avertissementsCadence(entrees, reglages);
   if (tous.length === 0) return null;
-  const montres = tous.slice(0, Math.max(1, maximum));
-  const reste = tous.length - montres.length;
+  const groupes = ecartsParReseau(entrees, reglages);
+  const objectifs = alertesObjectifsSemaine(entrees, reglages);
+  const seulementHoraires = objectifs.length === 0 && groupes.every((g) => g.autres === 0);
+  const libelle = seulementHoraires ? pluriel(tous.length, "horaire hors cadence", "horaires hors cadence") : pluriel(tous.length, "écart de cadence", "écarts de cadence");
   return (
-    <div role="status" data-alerte-cadence className={cn("rounded-xl border border-ambre/30 bg-ambre-doux px-3 py-2 text-sm text-texte", className)}>
-      <p className="flex items-center gap-1.5 font-bold text-ambre">
-        <Icone nom="attention" size={15} />
-        Cadence
-      </p>
-      <p className="text-xs text-texte-doux">Ces publications s&apos;écartent de la cadence conseillée. Rien n&apos;est bloqué : vous restez libre de publier ainsi.</p>
-      <ul className="mt-1 space-y-0.5 text-xs">
-        {montres.map((a) => (
-          <li key={a.cle}>{a.message}</li>
-        ))}
-        {reste > 0 && <li>{reste === 1 ? "et 1 autre avertissement" : `et ${reste} autres avertissements`}</li>}
-      </ul>
-    </div>
+    <details data-alerte-cadence className={cn("group min-w-0 max-w-full open:basis-full", className)}>
+      <summary className="inline-flex max-w-full cursor-pointer list-none items-center gap-1.5 rounded-full border border-ambre/20 bg-ambre-doux/50 px-2.5 py-1 text-xs font-semibold text-ambre hover:bg-ambre-doux [&::-webkit-details-marker]:hidden">
+        <Icone nom="horloge" size={13} />
+        <span className="min-w-0 truncate">{libelle}</span>
+      </summary>
+      <div role="status" className="mt-1.5 min-w-0 rounded-xl border border-trait bg-surface-1 px-3 py-2 text-xs text-texte">
+        <p className="text-texte-doux">Rien n&apos;est bloqué : vous restez libre de publier ainsi.</p>
+        <ul className="mt-1 space-y-0.5">
+          {groupes.map((g) => (
+            <li key={g.reseau} className="min-w-0 break-words">
+              <span className="font-bold">{g.nom}</span> · {phraseEcartsReseau(g)}
+            </li>
+          ))}
+          {objectifs.map((a) => (
+            <li key={a.cle} className="min-w-0 break-words">{a.message}</li>
+          ))}
+        </ul>
+      </div>
+    </details>
   );
 }

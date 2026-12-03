@@ -37,7 +37,7 @@ async function pageAvec(params: Record<string, string>, pubs: Record<string, unk
 const grille = (h: string) => h.slice(h.lastIndexOf("hidden min-[861px]:block"));
 /** Les cartes de la grille ordinateur, par publication (data-carte). */
 const cartes = (h: string) => [...grille(h).matchAll(/data-carte="publication:([^|"]+)\|/g)].map((m) => m[1]);
-const compte = (h: string) => /· (\d+) publication/.exec(h)?.[1];
+const compte = (h: string) => /· (\d+) publications? cette semaine/.exec(h)?.[1];
 
 describe("CAL-13d — Filtrer lit l'adresse", () => {
   beforeEach(() => listerCalendrier.mockReset());
