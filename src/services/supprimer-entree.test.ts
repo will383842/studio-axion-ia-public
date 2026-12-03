@@ -6,7 +6,8 @@ import { reconcilierEntree, signalDesaccord, supprimerEntree, type DepsSuppressi
 const base = (o: Partial<Publication> = {}): Publication =>
   ({ id: "p1", reseau: "instagram", statut: "programmee", via: "zernio", date: "2026-12-10T10:00:00.000Z", texte: "t", idExterne: "z1", cleEnvoi: "studio-aaa", creeLe: "x", modifieLe: "x", ...o }) as Publication;
 
-function deps(p: Publication | null, retirer = vi.fn(async () => ({ etat: "retire" as const, raison: "ok" })), lirePost = vi.fn(async () => ({}))) {
+type Retrait = { etat: "retire" | "refuse" | "a-verifier"; raison: string };
+function deps(p: Publication | null, retirer: ReturnType<typeof vi.fn<() => Promise<Retrait>>> = vi.fn(async (): Promise<Retrait> => ({ etat: "retire", raison: "ok" })), lirePost = vi.fn(async () => ({}))) {
   const ecrit: Partial<Publication>[] = [];
   const d: DepsSuppression = {
     publication: async () => p,
@@ -33,7 +34,7 @@ describe("supprimerEntree", () => {
     expect(ecrit[0].retireeLe).toBeTruthy();
   });
   it("échec chez Zernio : l'entrée reste, avec une raison lisible", async () => {
-    const { d, ecrit } = deps(base(), vi.fn(async () => ({ etat: "refuse" as const, raison: "déjà parti" })));
+    const { d, ecrit } = deps(base(), vi.fn(async (): Promise<Retrait> => ({ etat: "refuse", raison: "déjà parti" })));
     const r = await supprimerEntree(d, "p1");
     expect(r.ok).toBe(false);
     expect(ecrit.some((m) => m.retireeLe)).toBe(false);
@@ -41,7 +42,7 @@ describe("supprimerEntree", () => {
     expect(ecrit[0].erreur).toMatch(/Zernio|diffuseur/i);
   });
   it("erreur réseau : l'entrée reste", async () => {
-    const { d, ecrit } = deps(base(), vi.fn(async () => { throw new Error("réseau"); }));
+    const { d, ecrit } = deps(base(), vi.fn(async (): Promise<Retrait> => { throw new Error("réseau"); }));
     expect((await supprimerEntree(d, "p1")).ok).toBe(false);
     expect(ecrit.some((m) => m.retireeLe)).toBe(false);
   });
