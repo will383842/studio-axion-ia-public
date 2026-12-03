@@ -24,9 +24,13 @@ describe("LegendeCalendrier", () => {
     expect(h).toContain("data-duree");
     expect(h).toContain("45 s");
   });
-  it("la phrase du ▶ et les états", () => {
-    expect(h).toContain("Pastille foncée avec ▶ : le contenu bouge (vidéo, reel, short, infographie animée). Pastille claire : image fixe.");
-    expect(h).toContain("déjà partie ou passée");
-    expect(h).toContain("Case en pointillé coloré = créneau attendu, encore vide");
+  it("seuls les repères réellement affichés : Manque, À prévoir, 2/4, cadenas", () => {
+    for (const m of ["data-legende-manque", "data-legende-aprevoir", "data-legende-compte", "data-legende-cadenas", "data-legende-bouge"]) expect(h).toContain(m);
+    expect(h).toContain("Manque");
+    expect(h).toContain("À prévoir");
+    expect(h).toContain("2/4");
+    expect(h).toContain("partie : plus modifiable");
+    expect(h).not.toContain("Programmé");
+    expect(h).not.toContain("Case en pointillé");
   });
 });

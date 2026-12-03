@@ -55,12 +55,14 @@ export function PanneauAFaire({ entrees }: { entrees: readonly EntreeAFaire[] })
   const { aCorriger, aValider, brouillons } = repartirAFaire(entrees);
   const vide = aCorriger.length + aValider.length + brouillons.length === 0;
   return (
-    <aside aria-label={LIBELLES_CALENDRIER.aFaire} className="mb-4 rounded-carte border border-trait bg-surface-1 p-3">
-      <h2 className="mb-2 font-titre text-lg text-texte">{LIBELLES_CALENDRIER.aFaire}</h2>
+    <aside aria-label={LIBELLES_CALENDRIER.aFaire} data-vide={vide ? "oui" : undefined} className={vide ? "mb-2 flex items-center gap-2 text-sm text-texte-doux" : "mb-4 rounded-carte border border-trait bg-surface-1 p-3"}>
       {vide ? (
-        <p className="text-sm text-texte-doux">Rien à faire pour le moment.</p>
+        <p>
+          <b className="text-texte">{LIBELLES_CALENDRIER.aFaire}</b> · <span aria-hidden="true">✓</span> Rien à faire
+        </p>
       ) : (
         <>
+          <h2 className="mb-2 font-titre text-lg text-texte">{LIBELLES_CALENDRIER.aFaire}</h2>
           <Groupe titre={LIBELLES_CALENDRIER.aCorriger} etat="a_corriger" entrees={aCorriger} />
           <Groupe titre="À valider" etat="a_valider" entrees={aValider} />
           <Groupe titre="Brouillons à compléter" etat="brouillon" entrees={brouillons} />
@@ -114,7 +116,13 @@ export function BandeauDepart() {
           <ul className="space-y-0.5">
             <li>Le calendrier montre ce qui est prévu, réseau par réseau.</li>
             <li>« À faire » liste ce qui attend votre geste ; « À placer » garde les contenus prêts sans date.</li>
-            <li>Réponses aux commentaires : à la main</li>
+            <li>
+              Les réponses aux commentaires se font à la main, dans{" "}
+              <Link href="/a-traiter" className="font-bold text-texte underline">
+                À traiter
+              </Link>
+              .
+            </li>
           </ul>
           <button
             type="button"
