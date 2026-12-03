@@ -51,6 +51,10 @@ export interface DepsFabrique {
   relecture?: DepsRelectureGuide;
   /** Identifiants des mots qui ont une rédaction (pour l'étape de la boucle). */
   listerIdsRedaction?: () => Promise<string[]>;
+  /** Mots distincts de la vue des mots (rédaction automatique, S4) ; absent : aucun mot. */
+  listerMots?: () => Promise<string[]>;
+  /** Alerte « Guide du mot à revoir » (cloche, lien /mots) ; absent : aucune alerte. */
+  alerter?: (o: { mot: string }) => Promise<void>;
 }
 
 async function depsReelles(origine: OrigineLancement = "studio"): Promise<DepsFabrique> {
@@ -73,6 +77,14 @@ async function depsReelles(origine: OrigineLancement = "studio"): Promise<DepsFa
     // « delierMot » écrit la ligne avec actif=false : c'est exactement une liaison inactive.
     lierInactif: (o) => delierMot({ mot: o.mot, reseau: "tous", codeCible: o.codeCible }),
     relecture: depsRelectureReelles(origine),
+    listerMots: async () => {
+      const { lireVueMots } = await import("./mots-service");
+      return (await lireVueMots()).lignes.map((l) => l.mot);
+    },
+    alerter: async ({ mot }) => {
+      const { creerNotification } = await import("./notifications");
+      await creerNotification({ type: "echec", titre: "Guide du mot à revoir", message: `Le guide du mot « ${mot} » demande une révision.`, lien: "/mots" }, { cloche: true });
+    },
     listerIdsRedaction: async () => (await commun.depots().parametres.lister((x) => x.id.startsWith(PREFIXE_PARAM_REDACTION))).map((x) => x.id.slice(PREFIXE_PARAM_REDACTION.length)),
   };
 }
@@ -497,4 +509,114 @@ export async function lirePastillesGuides(mots: readonly string[], deps?: DepsFa
     }
   }
   return sortie;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// S4 · rédaction automatique d'un guide pour chaque nouveau mot (un guide par passage, plafond par jour, 3 essais par mot).
+// ---------------------------------------------------------------------------------------------------------------------
+
+export const VARIABLE_INTERRUPTEUR_REDACTION_AUTO = "GUIDES_REDACTION_AUTO_ENABLED";
+export const VARIABLE_PLAFOND_AUTO_JOUR = "GUIDES_AUTO_PLAFOND_JOUR";
+export const PREFIXE_PARAM_AUTO = "guides.auto.";
+export const PARAM_AUTO_COMPTEUR = "guides.auto.compteur";
+export const PARAM_AUTO_VERROU = "guides.auto.enCours";
+export const PLAFOND_AUTO_DEFAUT = 3;
+export const MAX_TENTATIVES_AUTO = 3;
+export const VERROU_AUTO_MS = 15 * 60 * 1000;
+export const ECART_TENTATIVES_AUTO_MS = 24 * 60 * 60 * 1000;
+const MOT_EXCLU = "GUIDE";
+const RAISONS_ARGENT_AUTO = new Set(["cle_absente", "plafond_atteint", "credit_insuffisant", "prix_a_confirmer", "claude_indisponible", "interrupteur_eteint"]);
+
+/** Seul le texte exact « true » allume. */
+export function guidesRedactionAutoActive(env: Env = process.env): boolean {
+  const v = env[VARIABLE_INTERRUPTEUR_REDACTION_AUTO];
+  return typeof v === "string" && v === "true";
+}
+
+/** Entier de 0 à 10 ; toute autre valeur (vide, texte, négatif, décimal, > 10) donne 3. */
+export function plafondAutoParJour(env: Env = process.env): number {
+  const v = env[VARIABLE_PLAFOND_AUTO_JOUR];
+  return typeof v === "string" && /^(0|[1-9]|10)$/.test(v) ? Number(v) : PLAFOND_AUTO_DEFAUT;
+}
+
+const jourDeParis = (iso: string): string => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+const objet = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+
+/**
+ * Étape de la boucle : rédige UN guide pour un mot qui n'en a pas encore. Éteint (interrupteur, rédaction ou écran) : aucun
+ * appel, rien d'écrit. Le suivi du mot est écrit AVANT l'appel ; un refus de la garde d'argent ne compte pas comme tentative
+ * et arrête le passage. L'appel passe par `redigerGuide` (relecture automatique comprise). Ne lève jamais.
+ */
+export async function redigerGuidesManquants(deps?: DepsFabrique): Promise<{ appels: number }> {
+  const rien = { appels: 0 };
+  let d: DepsFabrique | null = null;
+  let verrouPris = false;
+  try {
+    const env = deps?.env ?? process.env;
+    if (!guidesRedactionAutoActive(env) || !guidesRedactionActif(env) || !guidesFabriqueActif(env)) return rien;
+    const plafond = plafondAutoParJour(env);
+    if (plafond === 0) return rien;
+    d = deps ?? (await depsReelles("usine"));
+    const maintenant = d.maintenant();
+    const t = Date.parse(maintenant);
+    // Verrou : un passage plus récent que 15 min est peut-être encore en cours.
+    const verrou = objet(await d.lireParametre(PARAM_AUTO_VERROU));
+    if (typeof verrou.id === "string" && verrou.id !== "" && typeof verrou.depuis === "string" && t - Date.parse(verrou.depuis) < VERROU_AUTO_MS) return rien;
+    const jour = jourDeParis(maintenant);
+    const compteur = objet(await d.lireParametre(PARAM_AUTO_COMPTEUR));
+    const dejaAujourdhui = compteur.jour === jour && typeof compteur.n === "number" ? compteur.n : 0;
+    if (dejaAujourdhui >= plafond) return rien;
+
+    const mots = (await d.listerMots?.()) ?? [];
+    if (!mots.length) return rien;
+    const liaisons = await d.lireLiaisons();
+    if (liaisons === null) return rien; // site illisible : on ne devine pas
+    let choisi: { mot: string; id: string; tentatives: number; derniere?: string } | null = null;
+    const vus = new Set<string>();
+    for (const mot of mots) {
+      const id = identifiantMot(mot);
+      if (!id || vus.has(id)) continue;
+      vus.add(id);
+      if (id.replace(/-[0-9a-f]{8}$/, "").toUpperCase() === MOT_EXCLU) continue; // l'identifiant porte un suffixe d'empreinte
+      if (lireVersions(await d.lireParametre(PREFIXE_PARAM_REDACTION + id)).length > 0) continue;
+      const motSite = motVersSite(mot);
+      if (motSite !== null && liaisons.some((l) => l.mot === motSite && l.actif)) continue;
+      const suivi = objet(await d.lireParametre(PREFIXE_PARAM_AUTO + id));
+      const tentatives = typeof suivi.tentatives === "number" ? suivi.tentatives : 0;
+      const derniere = typeof suivi.derniere === "string" ? suivi.derniere : undefined;
+      if (tentatives >= MAX_TENTATIVES_AUTO) continue;
+      if (derniere && t - Date.parse(derniere) < ECART_TENTATIVES_AUTO_MS) continue;
+      choisi = { mot, id, tentatives, derniere };
+      break;
+    }
+    if (!choisi) return rien;
+
+    await d.ecrireParametre(PARAM_AUTO_VERROU, { id: choisi.id, depuis: maintenant });
+    verrouPris = true;
+    // Écrits AVANT l'appel : un arrêt en route ne permet jamais un second appel payé pour la même tentative.
+    await d.ecrireParametre(PREFIXE_PARAM_AUTO + choisi.id, { tentatives: choisi.tentatives + 1, derniere: maintenant });
+    await d.ecrireParametre(PARAM_AUTO_COMPTEUR, { jour, n: dejaAujourdhui + 1 });
+    let brut: Awaited<ReturnType<DepsFabrique["rediger"]>> | null = null;
+    const r = await redigerGuide(choisi.mot, { ...d, rediger: async (m) => (brut = await d!.rediger(m)) });
+    if (brut !== null && (brut as ResultatRedaction).ok === false && RAISONS_ARGENT_AUTO.has((brut as { raison: string }).raison)) {
+      // Refus de la garde d'argent (ou clé absente) : rien n'a été payé, ce n'est pas une tentative ; on arrête le passage.
+      await d.ecrireParametre(PREFIXE_PARAM_AUTO + choisi.id, { tentatives: choisi.tentatives, ...(choisi.derniere ? { derniere: choisi.derniere } : {}) });
+      await d.ecrireParametre(PARAM_AUTO_COMPTEUR, { jour, n: dejaAujourdhui });
+      return rien;
+    }
+    await journaliser(d, "guide_redaction_auto", `mot=${choisi.id} ok=${r.ok}`);
+    const relecture = lireEtatRelecture(await d.lireParametre(PREFIXE_PARAM_RELECTURE + choisi.id));
+    if (relecture?.etat === "alerte" || (!r.ok && choisi.tentatives + 1 >= MAX_TENTATIVES_AUTO)) {
+      try {
+        await d.alerter?.({ mot: choisi.mot });
+      } catch {
+        /* l'alerte ne fait jamais échouer le passage */
+      }
+    }
+    return { appels: 1 };
+  } catch {
+    return rien;
+  } finally {
+    if (verrouPris && d) await d.ecrireParametre(PARAM_AUTO_VERROU, { id: "", depuis: "" }).catch(() => undefined);
+  }
 }
