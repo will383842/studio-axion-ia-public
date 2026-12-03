@@ -87,7 +87,7 @@ export async function relancerRenduAction(donnees: FormData): Promise<void> {
 
 export async function corbeilleAction(donnees: FormData): Promise<void> {
   await exigerSession();
-  await agir(donnees, (id, deps) => mettreALaCorbeille([id], deps));
+  await agir(donnees, (id, deps) => mettreALaCorbeille([id], deps, { apresEpingle: async (visuelId) => (await import("@/services/epingles/branchements-site")).brancherRetrait(visuelId) }));
 }
 
 export async function restaurerAction(donnees: FormData): Promise<void> {

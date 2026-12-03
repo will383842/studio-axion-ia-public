@@ -24,7 +24,16 @@ const PAQUET = 10;
 const echu = (v: Visuel, maintenantMs: number) =>
   !!v.corbeilleLe && joursRestants(v.corbeilleLe, maintenantMs) === 0 && corbeillePermise(v.statut) && corbeillePermise(v.statutAvantCorbeille ?? v.statut);
 
-export async function mettreALaCorbeille(ids: string[], deps: DependancesCorbeilleVisuels): Promise<{ mises: number }> {
+/** `apresEpingle` (St-3) : appelé pour chaque ÉPINGLE mise de côté, hors verrou ; une panne n'annule rien (la comparaison quotidienne rattrape). */
+export async function mettreALaCorbeille(ids: string[], deps: DependancesCorbeilleVisuels, options: { apresEpingle?: (visuelId: string) => Promise<unknown> } = {}): Promise<{ mises: number }> {
+  const faites = await mettreDeCote(ids, deps);
+  for (const v of faites.filter((x) => x.famille === "epingle")) {
+    try { await options.apresEpingle?.(v.id); } catch { console.error("[epingles-site] retrait non mis en file"); }
+  }
+  return { mises: faites.length };
+}
+
+async function mettreDeCote(ids: string[], deps: DependancesCorbeilleVisuels): Promise<Visuel[]> {
   return deps.verrou(async () => {
     const lus = (await Promise.all([...new Set(ids)].map((id) => deps.depot.obtenir(id)))).filter((v): v is Visuel => !!v && !v.corbeilleLe);
     const maintenantMs = Date.parse(deps.maintenant());
@@ -35,7 +44,7 @@ export async function mettreALaCorbeille(ids: string[], deps: DependancesCorbeil
     }
     const instant = deps.maintenant();
     for (const v of lus) await deps.depot.modifier(v.id, { corbeilleLe: instant, statutAvantCorbeille: v.statut });
-    return { mises: lus.length };
+    return lus;
   });
 }
 
