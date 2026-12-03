@@ -34,12 +34,13 @@ function mesurerParBalise(
   return new Promise<Dimensions>((resolve) => {
     let termine = false;
     let element: (HTMLImageElement | HTMLVideoElement) | null = null;
-    let minuteur: ReturnType<typeof setTimeout> | undefined;
+    // Le minuteur ne se déclenche qu'après le retour de cette fonction : `finir` existe alors.
+    const minuteur = setTimeout(() => finir({}), delaiMs);
 
     const finir = (mesure: Dimensions) => {
       if (termine) return;
       termine = true;
-      if (minuteur !== undefined) clearTimeout(minuteur);
+      clearTimeout(minuteur);
       try {
         if (element) {
           element.onload = null;
@@ -56,8 +57,6 @@ function mesurerParBalise(
       }
       resolve(mesure);
     };
-
-    minuteur = setTimeout(() => finir({}), delaiMs);
 
     try {
       if (type === "image") {
