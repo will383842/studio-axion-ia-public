@@ -364,7 +364,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
               <VignetteDiffuseur src={entree.vignette} alt={`Image de l'épingle${entree.titre ? ` : ${entree.titre}` : ""}`} taille={40} />
             </span>
           )}
-          {avecTitre && entree.titre && <span title={entree.titre} className="mt-1 line-clamp-3 block min-w-0 break-words text-xs text-texte-doux">{entree.titre}</span>}
+          {avecTitre && entree.titre && <span title={entree.titre} className="mt-1 line-clamp-3 min-w-0 break-words text-xs text-texte-doux">{entree.titre}</span>}
         </>
       )}
     </>
