@@ -64,6 +64,7 @@ import {
   aDesEliminatoires,
   appliquerCorrections,
   controlerEcriture,
+  ecarterVariantesFautives,
   dureeEstimee,
   ecritureLue,
   texteDitDe,
@@ -598,14 +599,20 @@ export async function deroulerScriptTableau(saisie: DemandeScriptTableauSaisie, 
     // Mémoire commune (lot C2) : réglage coupé = rien ; script de Will = rien ; base muette = rien (l'écriture continue).
     if (options.origine === "will") await completerTrace(traceId, { origine: "will" }, contexte);
     else if (options.memoireCommune ?? (await memoireTableauAllumee())) memoire = await memoireDuTableau(contexte?.videoId);
-    let ecriture = lire(schemaEcriture, await appeler("ecriture", requeteEcriture(demande, angle, undefined, optionsControles, methode, memoire?.bloc)), "écriture");
+    // Une variante fautive (tutoiement…) est écartée seule, avec sa phrase : elle ne fait jamais refuser le script principal.
+    const sansVarianteFautive = (e: EcritureScript): EcritureScript => {
+      const r = ecarterVariantesFautives(e);
+      alertes.push(...r.ecartees);
+      return r.ecriture;
+    };
+    let ecriture = sansVarianteFautive(lire(schemaEcriture, await appeler("ecriture", requeteEcriture(demande, angle, undefined, optionsControles, methode, memoire?.bloc)), "écriture"));
     ecriture.metierExemple = ecriture.metierExemple.slice(0, METIER_EXEMPLE_MAX);
     let defauts = controlerEcriture(ecriture, demande, optionsControles);
     versions.push({ passe: "ecriture", ecriture, defauts });
     await etapeFaite("ecriture");
     if (echoue(defauts)) {
       const relance = lire(schemaEcriture, await appeler("relance", requeteEcriture(demande, angle, { defauts: defauts.filter((x) => x.eliminatoire), precedente: ecriture }, optionsControles, methode, memoire?.bloc)), "relance de l'écriture");
-      ecriture = relance;
+      ecriture = sansVarianteFautive(relance);
       ecriture.metierExemple = ecriture.metierExemple.slice(0, METIER_EXEMPLE_MAX);
       defauts = controlerEcriture(ecriture, demande, optionsControles);
       versions.push({ passe: "relance", ecriture, defauts });

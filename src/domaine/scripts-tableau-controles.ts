@@ -422,6 +422,9 @@ export function controlerMotsDouleur(e: Pick<EcritureScript, "script"> & { motsD
 /* ------------------------------------------------------------------ */
 
 /** Mots interdits dans le texte dit, partout, fin comprise (REGLES § 2 bis, § 4, § 7). */
+/** Mots qui précèdent « ton » quand c'est un NOM (« le ton », « un ton », « votre ton »…). */
+const DETERMINANTS_DE_TON = "(?:le|un|du|au|ce|votre|notre|leur|mon|son|quel|même|bon|bas|haut)\\s+";
+
 export const MOTS_INTERDITS: { motif: RegExp; libelle: string }[] = [
   // La voix ne prononce jamais l'adresse du site (signature à l'image seulement), même dans la phrase de fin.
   { motif: /axion-?ia\.com|\bpoint com\b|\.com\b/, libelle: "l'adresse du site (elle est à l'image, la voix ne la dit pas)" },
@@ -437,7 +440,9 @@ export const MOTS_INTERDITS: { motif: RegExp; libelle: string }[] = [
   { motif: /\boptimis\p{L}*/u, libelle: "le mot vague « optimiser »" },
   { motif: /\bboost\p{L}*/u, libelle: "le mot vague « booster »" },
   { motif: /\br[ée]volution\p{L}*/u, libelle: "le mot vague « révolutionner »" },
-  { motif: /(^|[^\p{L}])(tu|toi|ton|ta|tes|te)(?![\p{L}'])|(^|[^\p{L}])t'/u, libelle: "le tutoiement" },
+  // « ton » NOM (« le ton », « un ton posé », « votre ton ») ne tutoie personne (même faux ami que `adresse.ts`) : seul le
+  // « ton » adjectif possessif (« ton site ») est refusé. Le vouvoiement reste obligatoire partout.
+  { motif: new RegExp(`(^|[^\\p{L}])(?:(?:tu|toi|ta|tes|te)|(?<!(?:^|[^\\p{L}])(?:${DETERMINANTS_DE_TON}))ton)(?![\\p{L}'])|(^|[^\\p{L}])t'`, "u"), libelle: "le tutoiement" },
 ];
 
 /** Mots interdits trouvés dans un texte dit (libellés, sans doublon). */
@@ -446,8 +451,18 @@ export function motsInterditsDans(texteDit: string): string[] {
   return [...new Set(MOTS_INTERDITS.filter((m) => m.motif.test(t)).map((m) => m.libelle))];
 }
 
+/** La première phrase du texte qui porte ce mot interdit (telle qu'elle est écrite), pour dire OÙ est le défaut. */
+export function phraseDuMotInterdit(texteDit: string, libelle: string): string | null {
+  const m = MOTS_INTERDITS.find((x) => x.libelle === libelle);
+  if (!m) return null;
+  return phrasesDe(texteDit).find((p) => m.motif.test(normaliser(p))) ?? null;
+}
+
 export function controlerMotsInterdits(texteDit: string, quoi = "Le texte dit"): DefautScript[] {
-  return motsInterditsDans(texteDit).map((l) => ({ code: "mot-interdit" as const, message: `${quoi} contient ${l}.`, eliminatoire: true }));
+  return motsInterditsDans(texteDit).map((l) => {
+    const phrase = phraseDuMotInterdit(texteDit, l);
+    return { code: "mot-interdit" as const, message: `${quoi} contient ${l}${phrase ? ` : « ${phrase} »` : ""}.`, eliminatoire: true };
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1192,19 +1207,41 @@ export function controlerEcriture(e: EcritureScript, demande: DemandeScriptTable
     ...controlerDensiteScene(e.script),
     ...controlerEcranRedit(e.script),
   ];
-  for (const v of e.variantes) {
-    const quoi = `La variante ${RESEAUX_SCRIPT_INFOS[v.reseau].libelle}`;
-    // Durée d'une variante (non affichée) : une remarque, jamais une raison de perdre le script principal.
-    defauts.push(
-      ...controlerMotsInterdits(v.texteDit, quoi),
-      ...controlerEntrepriseTexte(v.texteDit, quoi),
-      ...controlerChiffres(v.texteDit, e.sources),
-      ...controlerVerite(v.texteDit, e.affirmations, quoi),
-      ...controlerFormules(v.texteDit, quoi).filter((x) => x.eliminatoire),
-      ...controlerDuree(v.texteDit, v.reseau, quoi, false),
-    );
-  }
+  for (const v of e.variantes) defauts.push(...controlerVariante(v.texteDit, v.reseau, e.sources, e.affirmations));
   return defauts;
+}
+
+/**
+ * Les contrôles d'UNE variante (PUR) : les mêmes à l'écriture et à l'enregistrement d'une variante corrigée à la main.
+ * Chaque message dit QUELLE variante et, quand il y en a une, QUELLE phrase pose problème. La durée d'une variante
+ * (non affichée) est une remarque, jamais une raison de perdre le script principal.
+ */
+export function controlerVariante(texteDit: string, reseau: DemandeScriptTableau["reseau"], sources: readonly SourceChiffre[], affirmations?: readonly AffirmationScript[]): DefautScript[] {
+  const quoi = `La variante ${RESEAUX_SCRIPT_INFOS[reseau].libelle}`;
+  return [
+    ...controlerMotsInterdits(texteDit, quoi),
+    ...controlerEntrepriseTexte(texteDit, quoi),
+    ...controlerChiffres(texteDit, sources),
+    ...controlerVerite(texteDit, affirmations, quoi),
+    ...controlerFormules(texteDit, quoi).filter((x) => x.eliminatoire),
+    ...controlerDuree(texteDit, reseau, quoi, false),
+  ];
+}
+
+/**
+ * Une variante qui ne passe pas les contrôles (au tutoiement, par exemple) ne fait JAMAIS refuser le script principal :
+ * elle est écartée seule, et chaque motif dit quelle variante et quelle phrase (PUR). Les variantes saines restent.
+ * Le vouvoiement n'est pas assoupli : une variante fautive n'est jamais livrée.
+ */
+export function ecarterVariantesFautives(e: EcritureScript): { ecriture: EcritureScript; ecartees: string[] } {
+  const ecartees: string[] = [];
+  const gardees = e.variantes.filter((v) => {
+    const eliminatoires = controlerVariante(v.texteDit, v.reseau, e.sources, e.affirmations).filter((d) => d.eliminatoire);
+    if (!eliminatoires.length) return true;
+    ecartees.push(`${eliminatoires.map((d) => d.message.replace(/\.$/, "")).join(" ; ")} : variante écartée, le script principal est gardé.`);
+    return false;
+  });
+  return ecartees.length ? { ecriture: { ...e, variantes: gardees }, ecartees } : { ecriture: e, ecartees };
 }
 
 export const aDesEliminatoires = (d: readonly DefautScript[]): boolean => d.some((x) => x.eliminatoire);

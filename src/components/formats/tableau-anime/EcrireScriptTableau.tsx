@@ -28,6 +28,7 @@ import type { ChoixConfirmation } from "@/domaine/sujets-traites";
 import type { DonneesScriptTableau, EcranCreationTableau, RefusSujetTraite } from "@/services/tableau-creation";
 import { ChoixCible } from "@/components/ciblage/ChoixCible";
 import type { Ciblage } from "@/domaine/ciblage/types";
+import { VariantesACorriger } from "./VariantesACorriger";
 import { publicDepuisCible } from "./ciblage-saisie";
 import { DUREE_ECRITURE_TEXTE } from "./durees";
 import { accordApresRefus, controleServeurAvantPrix, PHRASE_PRIX_CHANGE, prixRedemandable } from "./sujet-deja-traite";
@@ -304,6 +305,7 @@ export function EcrireScriptTableau({ ecran, onUtiliser, onCorriger, occupe = fa
             )}
           </div>
           {meilleure && <ScriptParMoments script={meilleure.ecriture.script} />}
+          {meilleure && <VariantesACorriger variantes={meilleure.ecriture.variantes} sources={meilleure.ecriture.sources} affirmations={meilleure.ecriture.affirmations} />}
           <div className="flex flex-wrap gap-2">
             {meilleure?.valide && proposition && (
               <Bouton icone="ciseaux" chargement={enCours} disabled={occupe} onClick={() => onUtiliser(proposition)}>
