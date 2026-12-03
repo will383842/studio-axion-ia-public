@@ -104,7 +104,7 @@ export function ZoneDepot({
       className={cn(
         "relative isolate flex flex-col items-center justify-center gap-2 overflow-hidden rounded-carte border-2 border-dashed text-center transition-colors duration-200",
         compacte ? "min-h-28 p-4" : "min-h-44 p-6",
-        survol ? "border-accent bg-accent-doux" : "border-trait-fort bg-surface-1 hover:border-accent/60",
+        survol ? "border-orange bg-orange-doux" : "border-trait-fort bg-surface-1 hover:border-orange/60",
         className,
       )}
     >
@@ -121,7 +121,7 @@ export function ZoneDepot({
           e.target.value = "";
         }}
       />
-      <span className={cn("grid place-items-center rounded-2xl bg-accent-doux text-accent", compacte ? "size-10" : "size-14")}>
+      <span className={cn("grid place-items-center rounded-2xl bg-orange-doux text-orange-vif", compacte ? "size-10" : "size-14")}>
         <Icone nom={icone} size={compacte ? 20 : 26} />
       </span>
       <label htmlFor={id} className="cursor-pointer text-[15px] font-semibold text-texte after:absolute after:inset-0 after:content-['']">

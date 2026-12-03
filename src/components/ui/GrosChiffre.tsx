@@ -27,7 +27,7 @@ export function GrosChiffre({
           <Icone nom={icone} size={18} />
         </span>
       )}
-      <span className={cn("font-titre text-3xl tabular-nums leading-none sm:text-4xl", accent ? "text-accent" : "text-texte")}>{valeur}</span>
+      <span className={cn("font-titre text-3xl tabular-nums leading-none sm:text-4xl", accent ? "text-orange-vif" : "text-texte")}>{valeur}</span>
       <span className="flex items-center gap-2 text-sm text-texte-doux">
         {libelle}
         {tendance && <span className={cn("text-xs font-bold", tendance.positive ? "text-sauge" : "text-brique")}>{tendance.valeur}</span>}

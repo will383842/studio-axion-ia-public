@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { Icone, type NomIcone } from "./Icone";
 
 const TONS: Record<Tonalite, string> = {
-  orange: "bg-accent-doux text-accent border-accent/30",
+  orange: "bg-orange-doux text-orange-vif border-orange/30",
   sauge: "bg-sauge-doux text-sauge border-sauge/30",
   ambre: "bg-ambre-doux text-ambre border-ambre/30",
   brique: "bg-brique-doux text-brique border-brique/30",

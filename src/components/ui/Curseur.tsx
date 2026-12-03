@@ -48,7 +48,7 @@ export function Curseur({
         <Slider.Track className="relative h-1.5 grow overflow-hidden rounded-full bg-surface-3">
           <Slider.Range className="absolute h-full rounded-full bg-orange" />
         </Slider.Track>
-        <Slider.Thumb aria-label={libelle} className="block size-6 rounded-full border-2 border-accent bg-texte shadow-orange transition-transform hover:scale-110" />
+        <Slider.Thumb aria-label={libelle} className="block size-6 rounded-full border-2 border-orange bg-texte shadow-orange transition-transform hover:scale-110" />
       </Slider.Root>
     </div>
   );

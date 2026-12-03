@@ -13,7 +13,7 @@ export function Portrait({ nom, photo, taille = "md", anneau, className }: { nom
     .slice(0, 2)
     .toUpperCase();
   return (
-    <span className={cn("relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-accent-doux font-titre text-accent", TAILLES[taille], anneau && "ring-2 ring-accent ring-offset-2 ring-offset-fond", className)}>
+    <span className={cn("relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-orange-doux font-titre text-orange-vif", TAILLES[taille], anneau && "ring-2 ring-orange ring-offset-2 ring-offset-fond", className)}>
       {photo ? <Image src={photo} alt={nom} width={PX[taille]} height={PX[taille]} className="size-full object-cover" /> : <span aria-hidden>{initiales}</span>}
     </span>
   );

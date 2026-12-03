@@ -122,7 +122,7 @@ export function ProgressionEtapes({
           <span>
             {/* Claude en mode abonnements : un abonnement se renouvelle, il ne se recharge pas. */}
             {suivi.attenteCredit === "Claude" && suivi.aucunCompteClaude ? MESSAGE_AUCUN_COMPTE_CLAUDE : suivi.attenteCredit === "Claude" && suivi.abonnementsClaude ? "En attente de crédit Claude : la fabrication reprendra au renouvellement du compte." : `En attente de crédit ${suivi.attenteCredit}. Rechargez : la fabrication reprendra toute seule.`}{" "}
-            <Link href="/reglages#credits" className="font-semibold text-accent underline-offset-2 hover:underline">
+            <Link href="/reglages#credits" className="font-semibold text-orange-vif underline-offset-2 hover:underline">
               Crédits
             </Link>
           </span>

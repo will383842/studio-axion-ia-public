@@ -96,7 +96,7 @@ export function ListeAvecFiltres<T>({
       <div className="mb-4 flex flex-col gap-3">
         <div className="flex items-center gap-2">
           {texteRecherche && (
-            <label className="flex min-h-11 flex-1 items-center gap-2 rounded-full border border-trait bg-surface-1 px-4 focus-within:border-accent">
+            <label className="flex min-h-11 flex-1 items-center gap-2 rounded-full border border-trait bg-surface-1 px-4 focus-within:border-orange">
               <Icone nom="loupe" size={18} className="text-texte-faible" />
               <span className="sr-only">{placeholderRecherche}</span>
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholderRecherche} className="min-w-0 flex-1 bg-transparent text-[15px] text-texte outline-none placeholder:text-texte-faible" />

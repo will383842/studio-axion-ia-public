@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 /** Jauge du budget du mois : anneau + gros chiffre. Ambre ≥ 80 %, brique ≥ 100 %. */
 export function JaugeBudget({ depense, budget, compacte, className }: { depense: Montant; budget: Montant; compacte?: boolean; className?: string }) {
   const pct = budget.centimes ? Math.min(100, Math.round((depense.centimes / budget.centimes) * 100)) : 0;
-  const ton = pct >= 100 ? "text-brique" : pct >= 80 ? "text-ambre" : "text-accent";
+  const ton = pct >= 100 ? "text-brique" : pct >= 80 ? "text-ambre" : "text-orange-vif";
   const r = 34;
   const c = 2 * Math.PI * r;
   return (
