@@ -37,5 +37,6 @@ describe("controlerEpingleFicheAction", () => {
     controler.mockRejectedValue(new Error("réseau"));
     const r = await controlerEpingleFicheAction("cre_3");
     expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain("réseau");
   });
 });

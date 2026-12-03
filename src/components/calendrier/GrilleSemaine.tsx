@@ -42,9 +42,24 @@ export interface RangeeGrille {
   manque?: number;
   /** Cible de chaque format d'une rangée qui en regroupe plusieurs (information : `cible` en est la somme). */
   ciblesParFormat?: Partial<Record<FormatEditorial, number>>;
+  /** Ce qui manque format par format (rangée multi-format) : sert à dire QUEL format manque dans l'en-tête de rangée. */
+  manqueParFormat?: Partial<Record<FormatEditorial, number>>;
   joursAttendus?: number[];
   /** Format affiché dans l'en-tête de la rangée (icône et libellé) ; absent : rien de plus que le libellé. */
   format?: FormatAffiche;
+}
+
+const NOMS_FORMAT_MANQUE: Partial<Record<FormatEditorial, [string, string]>> = {
+  infographie: ["infographie", "infographies"],
+  "infographie-animee": ["infographie animée", "infographies animées"],
+};
+
+/** « 1 infographie animée », « 2 infographies et 1 infographie animée » : dit quel format manque ; sans détail par format, le seul nombre. */
+export function texteManqueRangee(r: Pick<RangeeGrille, "manque" | "manqueParFormat">): string {
+  const morceaux = Object.entries(r.manqueParFormat ?? {})
+    .filter(([, n]) => (n ?? 0) > 0)
+    .map(([f, n]) => `${n} ${NOMS_FORMAT_MANQUE[f as FormatEditorial]?.[(n as number) > 1 ? 1 : 0] ?? f}`);
+  return morceaux.length > 0 ? morceaux.join(" et ") : String(r.manque ?? 0);
 }
 
 export interface ProprietesGrilleSemaine {
@@ -437,7 +452,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
     return (
       <>
         {attendue && vide && jour <= limiteAPrevoir && (
-          <span data-manque={`${r.id}|${jour}`} className="flex items-center gap-1 rounded-lg border-2 border-[color:var(--alerte-zernio,#c2410c)] bg-[#fff1e6] px-1.5 py-1 text-xs font-bold text-[#7c2d12]">
+          <span data-manque={`${r.id}|${jour}`} className="flex items-center gap-1 rounded-lg border-2 border-[color:var(--alerte-zernio,var(--orange-vif))] bg-orange-doux px-1.5 py-1 text-xs font-bold text-orange-vif">
             <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M8 2 15 14H1Z" />
               <path d="M8 6.5v3.5M8 12h.01" />
@@ -583,7 +598,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
             const premiereDuReseau = !precedent || (typeof precedent === "string" ? precedent : precedent.reseau) !== reseau;
             const resume = premiereDuReseau && rangees ? resumeDuReseau(reseau) : undefined;
             const etiquette = r
-              ? [nomReseau(reseau), r.libelle, r.cible !== undefined && `cible ${r.cible}`, r.programme !== undefined && `programmés ${r.programme}`, r.manque !== undefined && `manque ${r.manque}`].filter(Boolean).join(", ")
+              ? [nomReseau(reseau), r.libelle, r.cible !== undefined && `cible ${r.cible}`, r.programme !== undefined && `programmés ${r.programme}`, r.manque !== undefined && `manque ${texteManqueRangee(r)}`].filter(Boolean).join(", ")
               : undefined;
             return (
             <Fragment key={r ? r.id : reseau}>
@@ -608,7 +623,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                       {(r.cible !== undefined || r.programme !== undefined || r.manque !== undefined) && (
                         <span className="block text-xs font-bold text-texte-doux">
                           {r.programme ?? 0}/{r.cible ?? "?"}
-                          {r.manque ? ` · manque ${r.manque}` : ""}
+                          {r.manque ? ` · manque ${texteManqueRangee(r)}` : ""}
                         </span>
                       )}
                     </span>

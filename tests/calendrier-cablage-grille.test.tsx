@@ -62,7 +62,9 @@ describe("« Manque » : cible non atteinte", () => {
   it("une case attendue vide est en orange avec texte et icône", () => {
     const h = rendre({ rangees: [rangee] });
     expect(h).toMatch(/data-manque="p\|2026-11-11"[^>]*>(?:<svg[^>]*>.*?<\/svg>)Manque</);
-    expect(h).toContain("#fff1e6");
+    const b = h.match(/<span\b[^>]*data-manque="p\|2026-11-11"[^>]*>/)?.[0] ?? "";
+    expect(b).toMatch(/class="[^"]*\bbg-orange-doux\b/);
+    expect(b).toMatch(/class="[^"]*\btext-orange-vif\b/);
   });
 
   it("une case entamée montre son compteur 1/2 sans « Manque » ; vide, elle est en orange", () => {

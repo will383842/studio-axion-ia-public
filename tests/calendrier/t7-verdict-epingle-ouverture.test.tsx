@@ -83,11 +83,56 @@ describe("ControleEpingleFiche (T7)", () => {
     expect(lisible(rendu())).toContain("Contrôle en cours…");
     expect(lisible(rendu())).not.toContain("Prête");
   });
-  it("jetons du thème seulement : ni hexadécimal ni bleu", () => {
-    const { rendu } = monterFiche("cre_6");
-    const html = renderToStaticMarkup(rendu());
-    expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(html).not.toMatch(/blue|bleu|sky|indigo/i);
+  it("jetons du thème seulement : ni hexadécimal ni bleu, dans CHAQUE état (chargement, Prête, À corriger avec avertissement, indisponible)", async () => {
+    const aucun = (html: string, etat: string) => {
+      expect(html, etat).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(html, etat).not.toMatch(/blue|bleu|sky|indigo/i);
+    };
+    const reponses: [string, Rep | null][] = [
+      ["Contrôle en cours", null],
+      ["Prête", { ok: true, donnees: verdict({}) }],
+      ["À corriger", { ok: true, donnees: verdict({ ok: false, bloquants: [{ regle: 3, gravite: "bloquant", message: "Texte alternatif trop court." }], avertissements: [{ regle: 5, gravite: "avertissement", message: "Titre long." }] }) }],
+      ["Contrôle indisponible", { ok: false, message: "x" }],
+    ];
+    for (const [attendu, rep] of reponses) {
+      if (rep) action.mockResolvedValueOnce(rep);
+      const { rendu } = monterFiche(`cre_${attendu.length}`);
+      if (rep) {
+        joue();
+        await attendre();
+      }
+      const html = renderToStaticMarkup(rendu());
+      expect(lisible(rendu())).toContain(attendu);
+      aucun(html, attendu);
+    }
+  });
+  it("fiche changée SANS remontage (même key) : « Contrôle en cours… » puis le verdict de B, jamais celui de A", async () => {
+    const props = { creneauId: "cre_A" };
+    effets.length = 0;
+    action.mockReset();
+    action.mockResolvedValueOnce({ ok: true, donnees: verdict({}) });
+    const m = monter(ControleEpingleFiche, props);
+    const rendu = () => m.rendre() as ReactElement;
+    rendu();
+    const nettoyageA = joue();
+    await attendre();
+    expect(lisible(rendu())).toContain("Prête");
+    // B : réponse différente, tenue en attente.
+    let finirB: (r: Rep) => void = () => undefined;
+    action.mockImplementationOnce(() => new Promise<Rep>((r) => { finirB = r; }));
+    props.creneauId = "cre_B";
+    effets.length = 0;
+    rendu();
+    (nettoyageA[0] as () => void)();
+    joue();
+    expect(action).toHaveBeenLastCalledWith("cre_B");
+    expect(lisible(rendu())).toContain("Contrôle en cours…");
+    expect(lisible(rendu())).not.toContain("Prête");
+    finirB({ ok: true, donnees: verdict({ ok: false, bloquants: [{ regle: 3, gravite: "bloquant", message: "Problème de B." }] }) });
+    await attendre();
+    const t = lisible(rendu());
+    expect(t).toContain("Problème de B.");
+    expect(t).not.toContain("Prête");
   });
 });
 
@@ -103,6 +148,13 @@ describe("ApercuPublication (T7) : où le contrôle se pose", () => {
   it("autre réseau : aucune zone de contrôle, aucun appel", () => {
     action.mockClear();
     const e = entree({ cle: "creneau:cre_9|linkedin", reseau: "linkedin", type: "carrousel", epingle: undefined });
+    expect(trouver(panneau(e) as never, (x) => x.type === ControleEpingleFiche)).toHaveLength(0);
+    expect(action).not.toHaveBeenCalled();
+  });
+  it("LinkedIn avec `epingle` renseigné : aucune zone de contrôle, aucun appel (le réseau seul suffit)", () => {
+    action.mockClear();
+    const e = entree({ cle: "creneau:cre_9|linkedin", reseau: "linkedin", type: "carrousel" });
+    expect(e.epingle).toBeDefined();
     expect(trouver(panneau(e) as never, (x) => x.type === ControleEpingleFiche)).toHaveLength(0);
     expect(action).not.toHaveBeenCalled();
   });

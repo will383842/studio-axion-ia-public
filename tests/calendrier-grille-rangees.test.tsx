@@ -36,7 +36,9 @@ describe("GrilleSemaine avec rangees", () => {
     expect(h).toMatch(/data-manque="li-a\|2026-11-09"[^>]*>(?:<svg[^>]*>.*?<\/svg>)Manqué</);
     expect(h).toMatch(/data-manque="li-a\|2026-11-11"[^>]*>(?:<svg[^>]*>.*?<\/svg>)Manque</);
     expect(h).toContain("--alerte-zernio");
-    expect(h).toContain("#fff1e6");
+    const b = h.match(/<span\b[^>]*data-manque="li-a\|2026-11-11"[^>]*>/)?.[0] ?? "";
+    expect(b).toMatch(/class="[^"]*\bbg-orange-doux\b/);
+    expect(b).toMatch(/class="[^"]*\btext-orange-vif\b/);
     expect(h).toContain("border-2");
     expect(h).not.toContain('data-manque="li-a|2026-11-10"');
   });

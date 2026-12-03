@@ -13,12 +13,14 @@ import type { ResultatControleDepart } from "@/domaine/epingles/controle-avant-d
 type Etat = { genre: "chargement" } | { genre: "verdict"; r: ResultatControleDepart } | { genre: "indisponible" } | { genre: "rien" };
 
 export function ControleEpingleFiche({ creneauId }: { creneauId: string }): ReactNode {
-  const [etat, setEtat] = useState<Etat>({ genre: "chargement" });
+  // L'état porte l'identifiant de la fiche qui l'a produit : une fiche changée SANS remontage retombe sur « chargement » (jamais le verdict de la précédente).
+  const [brut, setEtat] = useState<{ id: string; etat: Etat }>({ id: creneauId, etat: { genre: "chargement" } });
+  const etat: Etat = brut.id === creneauId ? brut.etat : { genre: "chargement" };
   useEffect(() => {
     let vivant = true;
     controlerEpingleFicheAction(creneauId)
-      .then((x) => { if (vivant) setEtat(!x.ok ? { genre: "indisponible" } : x.donnees ? { genre: "verdict", r: x.donnees } : { genre: "rien" }); })
-      .catch(() => { if (vivant) setEtat({ genre: "indisponible" }); });
+      .then((x) => { if (vivant) setEtat({ id: creneauId, etat: !x.ok ? { genre: "indisponible" } : x.donnees ? { genre: "verdict", r: x.donnees } : { genre: "rien" } }); })
+      .catch(() => { if (vivant) setEtat({ id: creneauId, etat: { genre: "indisponible" } }); });
     return () => { vivant = false; };
   }, [creneauId]);
 
