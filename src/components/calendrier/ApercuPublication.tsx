@@ -33,6 +33,7 @@ import { PretAPartir } from "./PretAPartir";
 import { RetirerDuCalendrier } from "./RetirerDuCalendrier";
 import { RetirerProgrammation } from "./RetirerProgrammation";
 import { RetirerRapatriee } from "./RetirerRapatriee";
+import { SupprimerEntree } from "./SupprimerEntree";
 import { VignetteDiffuseur } from "./VignetteDiffuseur";
 import type { CodeControle } from "@/services/pret-a-partir";
 import { SaisieMotCommentaire } from "./SaisieMotCommentaire";
@@ -287,6 +288,9 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
       )}
       {retirable && <RetirerDuCalendrier key={entree.cle} cle={entree.cle} />}
       {retirableRapatriee && <RetirerRapatriee key={entree.cle} publicationId={lireCleFiche(entree.cle)!.id} brouillon={estBrouillonDiffuseur(entree.etat) || !!entree.brouillonRepris} introuvable={entree.etat === "a_verifier"} />}
+      {lireCleFiche(entree.cle)?.origine === "publication" && !["publie", "retire_diffuseur", "essai"].includes(entree.etat) && (
+        <SupprimerEntree key={entree.cle} publicationId={lireCleFiche(entree.cle)!.id} raisonDesaccord={entree.etat === "a_verifier" ? "le diffuseur ne retrouve plus ce post, ou n'a pas confirmé sa suppression. Vérifiez-le chez le diffuseur." : undefined} />
+      )}
       {(retirableChezDiffuseur || retirableCarteCreneau) && <RetirerProgrammation key={entree.cle} cle={entree.cle} />}
     </aside>
     </TiroirAccessible>
