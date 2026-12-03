@@ -31,9 +31,9 @@ const LONGUEUR_MAX_MOT = 60;
 const LONGUEUR_MAX_INTERRUPTEUR = 16;
 
 /**
- * Origine de la rédaction, transmise à la garde d'argent. Seule entrée : l'action Studio d'une personne connectée
- * (`actions-guides.ts`, `exigerSession()` avant tout) via `guides-fabrique.ts` ; AUCUNE entrée de l'Usine n'appelle cette
- * rédaction. Un appelant de l'Usine devra passer « usine » lui-même, jamais cette constante.
+ * Origine « Studio » = le geste d'une personne connectée : la rédaction (`actions-guides.ts`, `exigerSession()` avant tout)
+ * et la relecture qui s'enchaîne dans ce même geste (`redigerGuide`). La boucle de fond de l'Usine (`relireGuidesEnAttente`)
+ * ne doit JAMAIS utiliser cette constante : elle passe « usine » à `depsRelectureReelles`.
  */
 export const ORIGINE_GUIDES: OrigineLancement = "studio";
 
@@ -83,17 +83,19 @@ function refusArgent(e: unknown): RaisonRefusArgent | null {
   return RAISON_DU_REFUS_ARGENT[(e as { motif: MotifRefusArgent }).motif] ?? "credit_insuffisant";
 }
 
+/** Choix de la clé Claude : comme generation-claude.ts (même source, mêmes clés visibles). Import différé (cycle). Aussi utilisé par la relecture automatique. */
+export async function choisirCleClaudeRedaction(): Promise<string | null> {
+  const { choisirSourceClaude } = await import("./source-claude");
+  const { envClaude } = await import("./generation-claude");
+  const choix = await choisirSourceClaude([], envClaude());
+  return choix.etat === "pret" ? choix.cle : null;
+}
+
 /** Dépendances réelles, importées à l'usage (rien ne touche la base ni le réseau à l'import). */
 async function depsReelles(): Promise<DepsRedaction> {
   const commun = await import("./_commun");
   return {
-    choisirCle: async () => {
-      // Comme generation-claude.ts : même choix de source, mêmes clés visibles. Import différé (cycle).
-      const { choisirSourceClaude } = await import("./source-claude");
-      const { envClaude } = await import("./generation-claude");
-      const choix = await choisirSourceClaude([], envClaude());
-      return choix.etat === "pret" ? choix.cle : null;
-    },
+    choisirCle: choisirCleClaudeRedaction,
     appeler: appelerClaudeRedaction,
     lireParametre: async (id) => (await commun.depots().parametres.obtenir(id))?.valeur ?? null,
     ecrireParametre: commun.ecrireParametre,

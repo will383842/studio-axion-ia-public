@@ -171,6 +171,8 @@ services:
       # Les deux doivent valoir exactement « true » : l'un montre l'onglet, l'autre autorise la rédaction (plafond mensuel inchangé).
       GUIDES_FABRIQUE_ECRAN: ${GUIDES_FABRIQUE_ECRAN:-}
       GUIDES_REDACTION_ENABLED: ${GUIDES_REDACTION_ENABLED:-}
+      GUIDES_RELECTURE_AUTO_ENABLED: ${GUIDES_RELECTURE_AUTO_ENABLED:-}
+      GUIDES_PDF_LIEN_BASE: ${GUIDES_PDF_LIEN_BASE:-}
       LIEN_GUIDE_COMPTES: ${LIEN_GUIDE_COMPTES:-}
       # Interrupteurs des oppositions (transmission par référence, import depuis le site) : INERTES tant que vides.
       OPPOSITIONS_PAR_REF_ENABLED: ${OPPOSITIONS_PAR_REF_ENABLED:-}

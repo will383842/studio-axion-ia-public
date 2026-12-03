@@ -65,6 +65,10 @@ export const DOMAINE: Domaine = {
     "services/guides-fabrique.ts:PREFIXE_PARAM_REDACTION + p.id": { exclu: "memoire" },
     "services/guides-fabrique.ts:PREFIXE_PARAM_FABRIQUE + p.id": { exclu: "memoire" },
     "services/guides-fabrique.ts:cle": { exclu: "memoire" },
+    "services/guides-fabrique.ts:PREFIXE_PARAM_RELECTURE + p.id": { exclu: "memoire" },
+    "services/guides-fabrique.ts:PREFIXE_PARAM_REDACTION + id": { exclu: "memoire" },
+    "services/guides-fabrique.ts:PREFIXE_PARAM_RELECTURE + id": { exclu: "memoire" },
+    "services/guides-fabrique.ts:PREFIXE_PARAM_FABRIQUE + id": { exclu: "memoire" },
     "services/guides-redaction.ts:cleParam": { exclu: "memoire" },
     "services/oppositions-mots.ts:`${PARAM_CONVERSATIONS_ETAT}.alias`": { exclu: "memoire" },
     "services/oppositions-transmission.ts:`${PARAM_CONVERSATIONS}.alias`": { exclu: "memoire" },
@@ -74,6 +78,6 @@ export const DOMAINE: Domaine = {
   listes: {
     CLES_INTERRUPTEURS_ECRITURE: 4,
   },
-  nombre: { litterales: 2, constantes: 11, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 35, parExpression: 7, env: 0 },
+  nombre: { litterales: 2, constantes: 11, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 35, parExpression: 11, env: 0 },
   retirees: [],
 };

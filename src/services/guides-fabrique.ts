@@ -21,7 +21,12 @@ import {
   guidesFabriqueActif,
 } from "@/domaine/guides-pdf/guide-fabrique";
 import { empreinteGuide, type ContenuGuide } from "@/domaine/guides-pdf/guide-contenu";
-import { PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
+import type { OrigineLancement } from "./budget-mensuel";
+import { guidesRedactionActif, MODELE_REDACTION_GUIDE, PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, choisirCleClaudeRedaction, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
+import { relireGuide, type DepsRelectureGuide } from "@/domaine/guides-pdf/relecture-guide";
+import { PREFIXE_PARAM_RELECTURE, MAX_ESSAIS_RELECTURE, RAISON_RELECTURE_IMPOSSIBLE, attenteEnCours, calculerPastille, lireAttenteRelecture, guidesRelectureAutoActive, lireEtatRelecture, VARIABLE_LIEN_PDF, type EtatRelectureAuto, type PastilleGuide } from "@/domaine/guides-pdf/pastille-guide";
+import { appelerClaudeRedaction } from "@/fournisseurs/claude/appel-redaction";
+
 import { envoyerContenuGuide, type ResultatEnvoiContenu } from "./guides-fabrique-site";
 import { PARAM_CIBLES_MIROIR, creerElementCatalogue, delierMot, lireCiblesSite, type ResultatCreation, type ResultatEcriture } from "./cibles-site";
 import { motVersSite, type LiaisonMot } from "@/domaine/guide-reseau/cibles-contrat";
@@ -42,9 +47,13 @@ export interface DepsFabrique {
   lireLiaisons: () => Promise<LiaisonMot[] | null>;
   /** Écrit la ligne mot → guide avec `actif: false`. */
   lierInactif: (o: { mot: string; codeCible: string }) => Promise<ResultatEcriture>;
+  /** Appels Claude de la relecture automatique (T11 PR3) ; absents : aucune relecture. */
+  relecture?: DepsRelectureGuide;
+  /** Identifiants des mots qui ont une rédaction (pour l'étape de la boucle). */
+  listerIdsRedaction?: () => Promise<string[]>;
 }
 
-async function depsReelles(): Promise<DepsFabrique> {
+async function depsReelles(origine: OrigineLancement = "studio"): Promise<DepsFabrique> {
   const commun = await import("./_commun");
   return {
     lireParametre: async (id) => (await commun.depots().parametres.obtenir(id))?.valeur ?? null,
@@ -63,6 +72,26 @@ async function depsReelles(): Promise<DepsFabrique> {
     },
     // « delierMot » écrit la ligne avec actif=false : c'est exactement une liaison inactive.
     lierInactif: (o) => delierMot({ mot: o.mot, reseau: "tous", codeCible: o.codeCible }),
+    relecture: depsRelectureReelles(origine),
+    listerIdsRedaction: async () => (await commun.depots().parametres.lister((x) => x.id.startsWith(PREFIXE_PARAM_REDACTION))).map((x) => x.id.slice(PREFIXE_PARAM_REDACTION.length)),
+  };
+}
+
+/** Relecteur et réécriture = le MÊME appel gardé que la rédaction (plafond du mois, crédits et rotation des clés inchangés). */
+export function depsRelectureReelles(origine: OrigineLancement): DepsRelectureGuide {
+  const appel = async (consigne: string, contenu: string, maxTokens: number): Promise<string> => {
+    const cle = await choisirCleClaudeRedaction();
+    if (!cle) throw new Error("cle_absente");
+    const r = await appelerClaudeRedaction(
+      { modele: MODELE_REDACTION_GUIDE, maxTokens, effort: "medium", systeme: [{ texte: consigne }], messages: [{ role: "user", contenu }], json: true },
+      cle,
+      origine,
+    );
+    return r.texte;
+  };
+  return {
+    relire: ({ consigne, guide }) => appel(consigne, guide, 2000),
+    reecrire: ({ consigne, guide, defauts }) => appel(consigne, `Guide à corriger :\n${guide}\n\nDéfauts à corriger :\n${defauts.map((x) => `- ${x}`).join("\n")}`, 8000),
   };
 }
 
@@ -199,6 +228,12 @@ export async function redigerGuide(mot: string, deps?: DepsFabrique): Promise<Re
   const r = await exclusif(p.id, () => p.d.rediger(mot));
   if (r === OCCUPE) return refus("en_cours");
   if (!r.ok) return { ok: false, raison: "redaction", phrase: PHRASES_REDACTION[r.raison] ?? PHRASES.indisponible, ...(r.regle ? { regle: r.regle } : {}) };
+  // T11 PR3 : interrupteur allumé, le brouillon est relu tout seul ; éteint, rien ne change (relecture par une personne).
+  if (guidesRelectureAutoActive(p.d.env ?? process.env)) {
+    const issue = await relireId(p);
+    if (issue === "valide") return { ok: true, version: r.version, phrase: `Brouillon n° ${r.version} relu automatiquement : le guide est validé et envoyé au site pour fabriquer le PDF.` };
+    if (issue === "alerte") return { ok: true, version: r.version, phrase: `Brouillon n° ${r.version} rédigé, mais la relecture automatique demande une révision : le guide n'est pas envoyé (voir « À revoir »).` };
+  }
   return { ok: true, version: r.version, phrase: `Brouillon n° ${r.version} prêt. Relisez-le en entier avant de le valider.` };
 }
 
@@ -236,6 +271,10 @@ export async function validerGuide(o: { mot: string; version: number; contenu: u
 export async function fabriquerPdf(o: { mot: string }, deps?: DepsFabrique): Promise<ResultatGeste<{ cheminPdf: string | null; pages: number | null }>> {
   const p = await preparer(o.mot, deps);
   if (estRefus(p)) return p;
+  return fabriquerId(p);
+}
+
+async function fabriquerId(p: { d: DepsFabrique; id: string }): Promise<ResultatGeste<{ cheminPdf: string | null; pages: number | null }>> {
   const r = await exclusif(p.id, async (): Promise<ResultatGeste<{ cheminPdf: string | null; pages: number | null }>> => {
     let valide: VersionBrouillon | null;
     let etat: EtatFabrique | null;
@@ -312,4 +351,150 @@ export async function rattacherGuide(o: { mot: string }, deps?: DepsFabrique): P
     return { ok: true, phrase: "Guide rattaché au mot, sans l'allumer : la fiche du catalogue est créée active (le site refuse de lier un mot à une fiche inactive), mais la liaison mot → guide est inactive. L'allumage reste un geste séparé." };
   });
   return r === OCCUPE ? refus("en_cours") : r;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T11 PR3 · relecture automatique : rédaction → relecture IA → (valide) fabrication du PDF | (alerte) guide bloqué + raisons.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type IssueRelecture = "interrupteur_eteint" | "indisponible" | "rien_a_relire" | "deja_relu" | "en_attente" | "en_cours" | "valide" | "alerte";
+
+/**
+ * Relit la DERNIÈRE version « À valider » d'un mot. Éteint (interrupteur) : aucun appel, rien d'écrit. Une version déjà jugée
+ * (même numéro, même empreinte) n'est jamais relue. Un seul passage à la fois par mot (même verrou que les cinq gestes).
+ * « valide » : la version passe « Validé » et part à la fabrication du PDF (étape existante). « alerte » : rien ne part,
+ * les raisons sont gardées dans `guides.relecture.<mot>`. Ne lève jamais.
+ */
+export async function relireId(p: { d: DepsFabrique; id: string }): Promise<IssueRelecture> {
+  try {
+    const env = p.d.env ?? process.env;
+    if (!guidesRelectureAutoActive(env) || !guidesFabriqueActif(env) || !guidesRedactionActif(env)) return "interrupteur_eteint";
+    const rel = p.d.relecture;
+    if (!rel) return "indisponible";
+    const r = await exclusif(p.id, async (): Promise<IssueRelecture> => {
+      const cle = PREFIXE_PARAM_REDACTION + p.id;
+      const vs = lireVersions(await p.d.lireParametre(cle)).map((v) => ({ ...v }));
+      const der = vs.sort((a, b) => a.version - b.version)[vs.length - 1];
+      if (!der || der.statut !== STATUT_A_VALIDER) return "rien_a_relire";
+      const brut = await p.d.lireParametre(PREFIXE_PARAM_RELECTURE + p.id);
+      const deja = lireEtatRelecture(brut);
+      if (deja && deja.version === der.version && deja.empreinte === der.empreinte) return "deja_relu";
+      const attente = lireAttenteRelecture(brut);
+      const memeVersion = attente && attente.version === der.version && attente.empreinte === der.empreinte ? attente : null;
+      if (memeVersion && attenteEnCours(memeVersion.essais, memeVersion.dernierEssai, p.d.maintenant())) return "en_attente";
+      const verdict = await relireGuide(der.contenu, rel);
+      // Appel indisponible (refus d'argent, plafond, clé absente, panne) : AUCUN verdict ; on garde une entrée d'attente
+      // (jamais lue comme un jugement) pour ne pas retenter avant le délai ; au-delà de 5 essais, alerte lisible.
+      if (verdict.etat === "indisponible") {
+        const essais = (memeVersion?.essais ?? 0) + 1;
+        if (essais > MAX_ESSAIS_RELECTURE) {
+          await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, { version: der.version, empreinte: der.empreinte, etat: "alerte", raisons: [RAISON_RELECTURE_IMPOSSIBLE], relueLe: p.d.maintenant() } satisfies EtatRelectureAuto);
+          await journaliser(p.d, "guide_relecture_alerte", `version=${der.version} essais=${essais}`);
+          return "alerte";
+        }
+        await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, { version: der.version, empreinte: der.empreinte, essais, dernierEssai: p.d.maintenant() });
+        return "indisponible";
+      }
+      const note = (etat: EtatRelectureAuto["etat"], raisons: string[]): EtatRelectureAuto => ({ version: der.version, empreinte: der.empreinte, etat, raisons, relueLe: p.d.maintenant() });
+      if (verdict.etat === "alerte") {
+        await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, note("alerte", verdict.raisons));
+        await journaliser(p.d, "guide_relecture_alerte", `version=${der.version} raisons=${verdict.raisons.length}`);
+        return "alerte";
+      }
+      // Même contrôle que la validation par une personne : le texte (éventuellement réécrit) doit passer.
+      const c = controlerRelecture(verdict.contenu);
+      if (!c.ok) {
+        await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, note("alerte", ["Le texte ne respecte pas une règle du Studio."]));
+        await journaliser(p.d, "guide_relecture_alerte", `version=${der.version} regle=${c.regle ?? c.raison}`);
+        return "alerte";
+      }
+      der.contenu = c.contenu;
+      der.empreinte = c.empreinte;
+      der.statut = STATUT_VALIDE;
+      (der as VersionBrouillon & { valideLe?: string; valideAuto?: boolean }).valideLe = p.d.maintenant();
+      (der as VersionBrouillon & { valideAuto?: boolean }).valideAuto = true;
+      await p.d.ecrireParametre(cle, { versions: vs });
+      await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, note("valide", []));
+      await journaliser(p.d, "guide_relecture_valide", `version=${der.version} empreinte=${c.empreinte.slice(0, 12)} reecritures=${verdict.reecritures}`);
+      return "valide";
+    });
+    if (r === OCCUPE) return "en_cours";
+    // Verrou rendu : étape suivante existante (fabrication par le site). Un échec ici n'annule pas la validation ; la boucle reprendra.
+    if (r === "valide") await fabriquerId(p).catch(() => undefined);
+    return r;
+  } catch {
+    return "indisponible";
+  }
+}
+
+const MAX_GUIDES_PAR_PASSAGE = 3;
+
+/**
+ * Étape de la boucle de fond : relit au plus 3 guides par passage (brouillons « À valider » pas encore jugés) et reprend la
+ * fabrication d'un guide validé automatiquement dont le PDF n'est pas parti. Idempotent, borné, ne lève jamais.
+ */
+export async function relireGuidesEnAttente(deps?: DepsFabrique): Promise<{ relus: number }> {
+  try {
+    const env = deps?.env ?? process.env;
+    if (!guidesRelectureAutoActive(env) || !guidesFabriqueActif(env) || !guidesRedactionActif(env)) return { relus: 0 };
+    const d = deps ?? (await depsReelles("usine")); // boucle de fond = Usine, jamais le geste d'une personne
+    const ids = (await d.listerIdsRedaction?.()) ?? [];
+    let relus = 0;
+    for (const id of ids) {
+      if (relus >= MAX_GUIDES_PAR_PASSAGE) break;
+      const vs = lireVersions(await d.lireParametre(PREFIXE_PARAM_REDACTION + id)).sort((a, b) => a.version - b.version);
+      const der = vs[vs.length - 1];
+      if (!der) continue;
+      if (der.statut === STATUT_VALIDE) {
+        // Validé par la relecture automatique mais PDF jamais parti (arrêt entre les deux) : on reprend la fabrication.
+        const rel = lireEtatRelecture(await d.lireParametre(PREFIXE_PARAM_RELECTURE + id));
+        const fab = lireEtat(await d.lireParametre(PREFIXE_PARAM_FABRIQUE + id));
+        if (rel?.etat === "valide" && rel.version === der.version && !(fab && fab.version === der.version)) {
+          // Même attente que la relecture : pas de nouvel appel au site avant le délai, doublé à chaque échec.
+          if (attenteEnCours(rel.repriseEssais ?? 1, rel.repriseDernierEssai, d.maintenant())) continue;
+          await fabriquerId({ d, id }).catch(() => undefined);
+          const fab2 = lireEtat(await d.lireParametre(PREFIXE_PARAM_FABRIQUE + id));
+          if (!(fab2 && fab2.version === der.version)) {
+            await d.ecrireParametre(PREFIXE_PARAM_RELECTURE + id, { ...rel, repriseEssais: (rel.repriseEssais ?? 0) + 1, repriseDernierEssai: d.maintenant() });
+          }
+        }
+        continue;
+      }
+      const issue = await relireId({ d, id });
+      if (issue === "valide" || issue === "alerte") relus += 1;
+      // Un appel IA payé qui échoue touche tous les guides (argent, plafond, clé, panne) : on arrête le passage.
+      if (issue === "indisponible") break;
+    }
+    return { relus };
+  } catch {
+    return { relus: 0 };
+  }
+}
+
+/** Pastilles de l'écran des mots : une par mot (lecture seule ; jamais d'exception). */
+export async function lirePastillesGuides(mots: readonly string[], deps?: DepsFabrique): Promise<Record<string, PastilleGuide>> {
+  const sortie: Record<string, PastilleGuide> = {};
+  let d: DepsFabrique | null = null;
+  const env = deps?.env ?? process.env;
+  try {
+    d = deps ?? (await depsReelles());
+  } catch {
+    d = null;
+  }
+  for (const mot of mots) {
+    const neutre: PastilleGuide = { etat: "preparation", libelle: "En préparation" };
+    sortie[mot] = neutre;
+    const id = identifiantMot(mot);
+    if (!d || !id) continue;
+    try {
+      const vs = lireVersions(await d.lireParametre(PREFIXE_PARAM_REDACTION + id)).sort((a, b) => a.version - b.version);
+      const der = vs[vs.length - 1];
+      const fab = lireEtat(await d.lireParametre(PREFIXE_PARAM_FABRIQUE + id));
+      const relecture = lireEtatRelecture(await d.lireParametre(PREFIXE_PARAM_RELECTURE + id));
+      sortie[mot] = calculerPastille({ derniere: der ? { version: der.version, statut: der.statut } : null, fabrique: fab ? { version: fab.version, cheminPdf: fab.cheminPdf } : null, relecture }, env[VARIABLE_LIEN_PDF]);
+    } catch {
+      sortie[mot] = neutre;
+    }
+  }
+  return sortie;
 }
