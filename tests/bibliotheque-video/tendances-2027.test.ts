@@ -75,11 +75,13 @@ const INSTANTANE_MASTER: string[] = [
   "cadrage.zoom-v4|eteint|8|", // C8-X01-b-v20j (seconde lecture du pilote)
   "motion.avis-client|prevu|8|",
   "objet.trait|prevu|9|",
-  "objet.marque|prevu|9|",
+  "objet.marque|eteint|9|",
   "objet.etiquette|prevu|9|",
   "objet.appel|prevu|9|",
-  "objet.chiffre|prevu|9|",
-  "objet.etape|prevu|9|",
+  // C9-42-b : les 3 lignes objet dont la déclaration d'un générateur consomme la capacité (tableau animé) passent à
+  // `eteint` ; les 8 autres objets livrés restent `prevu` (aucune déclaration ne les consomme) et `objet.emoji` aussi.
+  "objet.chiffre|eteint|9|",
+  "objet.etape|eteint|9|",
   "objet.cartes|prevu|9|",
   "objet.schema|prevu|9|",
   "objet.ecran|prevu|9|",
