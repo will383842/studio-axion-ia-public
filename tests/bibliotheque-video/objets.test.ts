@@ -1,4 +1,4 @@
-/** C9-03 : famille `objet` au catalogue : 12 lignes `prevu`, jamais permises. */
+/** C9-03 : famille `objet` au catalogue : 12 lignes, jamais permises (C9-42-b : 3 passent à `eteint`, voir `objets-livres-eteint.test.ts`). */
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -137,10 +137,12 @@ const HORS_OBJET_MASTER = [
 ];
 
 describe("famille objet (C9-03)", () => {
-  it("les 12 ids de LIGNES_OBJETS = CAPACITES_OBJET du socle, tous prevu", () => {
+  it("les 12 ids de LIGNES_OBJETS = CAPACITES_OBJET du socle, prevu ou eteint, chantier 9", () => {
     expect(LIGNES_OBJETS.map((l) => l.id).sort()).toEqual([...CAPACITES_OBJET].sort());
     expect(IDS_OBJET.sort()).toEqual([...CAPACITES_OBJET].sort());
-    expect(LIGNES_OBJETS.every((l) => l.etat === "prevu" && l.chantier === "9")).toBe(true);
+    // C9-42-b : une ligne sort de `prevu` quand l'objet est livré ET consommé par une déclaration de générateur
+    // (3 lignes : chiffre, étape, marque) ; le détail est dérivé par `objets-livres-eteint.test.ts`.
+    expect(LIGNES_OBJETS.every((l) => ["prevu", "eteint"].includes(l.etat) && l.chantier === "9")).toBe(true);
     expect(LIGNES_OBJETS.find((l) => l.id === "objet.emoji")?.note).toBe("attend W-K / W-14");
   });
 

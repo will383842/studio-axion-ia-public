@@ -93,10 +93,12 @@ describe("catalogue des capacités (C1-U1)", () => {
         id, etat: "prevu", chantier: "E2 (G2-02, G2-03)", note: "générique : lit ses alias par format",
       })),
     );
-    // C9-03 : LIGNES_OBJETS sort de la liste « vide » : égalité exacte de ses 12 lignes.
+    // C9-03 puis C9-42-b : LIGNES_OBJETS sort de la liste « vide » : égalité exacte de ses 12 lignes. Les 3 objets
+    // dont la déclaration d'un générateur consomme la capacité (tableau animé) sont `eteint` ; les autres restent `prevu`.
+    const ETEINTS = ["chiffre", "etape", "marque"];
     expect(LIGNES_OBJETS).toEqual(
       ["trait", "marque", "etiquette", "appel", "chiffre", "etape", "cartes", "schema", "ecran", "reseau-schema", "manuscrit", "emoji"].map((o) => ({
-        id: `objet.${o}`, etat: "prevu", chantier: "9", decision: "D3 § C", ...(o === "emoji" ? { note: "attend W-K / W-14" } : {}),
+        id: `objet.${o}`, etat: ETEINTS.includes(o) ? "eteint" : "prevu", chantier: "9", decision: "D3 § C", ...(o === "emoji" ? { note: "attend W-K / W-14" } : {}),
       })),
     );
     expect(Array.isArray(LIGNES_ARCHIVE)).toBe(true);

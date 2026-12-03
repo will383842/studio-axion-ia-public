@@ -62,11 +62,11 @@ Le catalogue compte 126 capacités. L'état dit où elle en est : prod (déjà u
 | `cadrage.zoom-v4` | eteint | 8 | AM-16 | branché, éteint : facecamAnimee.zoomGratuit ; allumage après la planche C8-Z10 |
 | `motion.avis-client` | prevu | 8 | AM-16 |  |
 | `objet.trait` | prevu | 9 | D3 § C |  |
-| `objet.marque` | prevu | 9 | D3 § C |  |
+| `objet.marque` | eteint | 9 | D3 § C |  |
 | `objet.etiquette` | prevu | 9 | D3 § C |  |
 | `objet.appel` | prevu | 9 | D3 § C |  |
-| `objet.chiffre` | prevu | 9 | D3 § C |  |
-| `objet.etape` | prevu | 9 | D3 § C |  |
+| `objet.chiffre` | eteint | 9 | D3 § C |  |
+| `objet.etape` | eteint | 9 | D3 § C |  |
 | `objet.cartes` | prevu | 9 | D3 § C |  |
 | `objet.schema` | prevu | 9 | D3 § C |  |
 | `objet.ecran` | prevu | 9 | D3 § C |  |

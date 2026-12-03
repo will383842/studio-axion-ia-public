@@ -86,6 +86,7 @@ describe("PLANCHE-C9-42-v21s · planche des petits objets du cas concret", () =>
       (f) => /\.(ts|tsx|mts)$/.test(f) && readFileSync(f, "utf8").includes("planche-objets-cas-concret"),
     );
     expect(citeurs).toEqual([]);
-    expect(LIGNES_OBJETS.every((l) => l.etat === "prevu")).toBe(true);
+    // C9-42-b : 3 lignes passent à `eteint` (livrées ET consommées par une déclaration) ; rien n'est allumé pour autant.
+    expect(LIGNES_OBJETS.every((l) => ["prevu", "eteint"].includes(l.etat))).toBe(true);
   });
 });
