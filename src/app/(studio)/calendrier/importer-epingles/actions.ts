@@ -187,3 +187,10 @@ export async function validerLotAction(_: EtatImport, f: FormData): Promise<Etat
   revalidatePath("/calendrier");
   return { validation };
 }
+
+/** St-3 · « Tout renvoyer » : remet en file toutes les épingles éligibles pour le site (le site répond « déjà reçu » pour celles qu'il a). Éteint par défaut. */
+export async function toutRenvoyerSurLeSiteAction(): Promise<{ remis: number } | { eteint: true }> {
+  await exigerSession();
+  const r = await (await import("@/services/epingles/ecart-site")).toutRenvoyer();
+  return r.saute ? { eteint: true } : { remis: r.remis };
+}

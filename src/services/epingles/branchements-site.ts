@@ -29,6 +29,8 @@ export type IssueBranchement =
 
 export interface OptionsBranchement extends Pick<OptionsTourEpingles, "notifier"> {
   maintenantMs?: number;
+  /** « Tout renvoyer » : remet en file même une image déjà envoyée telle quelle (le site répond `deja-recu`). */
+  forcer?: boolean;
 }
 
 export async function declarerPourLeSite(visuelId: string, declaration: DeclarationSite): Promise<void> {
@@ -100,7 +102,7 @@ export async function brancherChangement(visuelId: string, o: OptionsBranchement
       const retrait = await retirerSiPresent(visuelId, o);
       return retrait.action === "retrait-mis-en-file" ? retrait : { action: "saute", raison: "non-eligible", motifs: r.motifs };
     }
-    const m = await mettreEnFileEpingle(r.entree, o.maintenantMs, o.notifier ? { notifier: o.notifier } : {});
+    const m = await mettreEnFileEpingle(r.entree, o.maintenantMs, { ...(o.notifier ? { notifier: o.notifier } : {}), ...(o.forcer ? { forcer: true } : {}) });
     return m.ok ? { action: "mis-en-file", visuelId, chemin: r.chemin, origine: r.origine } : { action: "refuse", visuelId, motifs: m.motifs };
   } catch (e) {
     console.error("[epingles-site] branchement non fait", e instanceof Error ? e.message : "erreur");

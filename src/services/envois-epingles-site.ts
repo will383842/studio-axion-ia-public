@@ -76,7 +76,7 @@ export async function listerEnvoisEpingles(): Promise<EnvoiEpingleSite[]> {
 export type ResultatMiseEnFile = { ok: true } | { ok: false; motifs: string[] };
 
 /** Met une épingle en file pour le site. Un texte refusé (prix, mot interdit, bornes) devient une ligne « refuse » avec son motif : jamais envoyée. */
-export async function mettreEnFileEpingle(entree: EntreeEnvoiEpingle, maintenantMs: number = Date.now(), options: Pick<OptionsTourEpingles, "notifier"> = {}): Promise<ResultatMiseEnFile> {
+export async function mettreEnFileEpingle(entree: EntreeEnvoiEpingle, maintenantMs: number = Date.now(), options: Pick<OptionsTourEpingles, "notifier"> & { forcer?: boolean } = {}): Promise<ResultatMiseEnFile> {
   const iso = new Date(maintenantMs).toISOString();
   const verdict = construireCorpsEpingle(entree, URL_DE_CONTROLE);
   const existant = await lireEnvoiEpingle(entree.visuelId, entree.index);
@@ -87,7 +87,7 @@ export async function mettreEnFileEpingle(entree: EntreeEnvoiEpingle, maintenant
     return { ok: false, motifs: verdict.motifs };
   }
   // Déjà envoyée telle quelle (même image, mêmes textes, même lien) : rien à refaire.
-  if (existant && existant.action === "publier" && existant.etat === "envoye" && JSON.stringify(existant.entree) === JSON.stringify(entree)) return { ok: true };
+  if (!options.forcer && existant && existant.action === "publier" && existant.etat === "envoye" && JSON.stringify(existant.entree) === JSON.stringify(entree)) return { ok: true };
   await ecrire({ visuelId: entree.visuelId, index: entree.index, action: "publier", sha256: entree.image.sha256, chemin: verdict.corps.chemin, etat: "a_envoyer", essais: 0, prochainEssai: iso, entree, miseEnFileLe: iso }, maintenantMs);
   return { ok: true };
 }
@@ -171,7 +171,7 @@ export async function tourEpinglesSite(options: OptionsTourEpingles = {}): Promi
   }
 }
 
-async function alerter(options: OptionsTourEpingles, a: AlerteEpingle): Promise<void> {
+export async function alerter(options: Pick<OptionsTourEpingles, "notifier">, a: AlerteEpingle): Promise<void> {
   try {
     await (options.notifier ?? notifierParDefaut)(a);
   } catch {

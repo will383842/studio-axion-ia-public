@@ -10,6 +10,7 @@
  * Le texte brut du site n'est jamais recopié dans un motif de réessai ; un refus 422 garde les champs en faute (phrases du site) pour la fiche.
  */
 import type { CorpsEpingleEnvoi, CorpsRetraitEnvoi } from "@/domaine/epingles/corps-site";
+import type { ImageActiveSite } from "@/domaine/epingles/ecart";
 import { creerTransportHttp } from "./http";
 import { signerAppel } from "./signature";
 import type { ReponseSite, TransportSite } from "./types";
@@ -29,6 +30,13 @@ export interface ClientEpingles {
   publier(corps: CorpsEpingleEnvoi): Promise<IssueEnvoi>;
   retirer(corps: CorpsRetraitEnvoi): Promise<IssueEnvoi>;
 }
+
+/** Liste des images actives du site (`GET /api/interne/epingles/etat`), lue par la comparaison quotidienne. */
+export type ReponseEtat = { ok: true; images: ImageActiveSite[] } | { ok: false; motif: string };
+export interface ClientEtatEpingles {
+  etat(): Promise<ReponseEtat>;
+}
+export const CHEMIN_ETAT_EPINGLES = "/api/interne/epingles/etat";
 
 export interface OptionsClientEpingles {
   /** Adresse du site (`https://axion-ia.com`). */
@@ -92,7 +100,7 @@ export function classerReponseEpingles(r: ReponseSite, action: "publier" | "reti
   return { issue: "refuse", code: "autre", motif: `Le site a répondu ${r.statut} : l'envoi n'est pas repris.` };
 }
 
-export function creerClientEpingles(o: OptionsClientEpingles): ClientEpingles {
+export function creerClientEpingles(o: OptionsClientEpingles): ClientEpingles & ClientEtatEpingles {
   const transport = o.transport ?? creerTransportHttp({ url: o.url, fetch: o.fetch, delaiMs: o.delaiMs ?? DELAI_EPINGLES_MS });
   const maintenant = o.maintenant ?? (() => Date.now());
   async function appeler(methode: "POST" | "DELETE", corps: unknown, action: "publier" | "retirer"): Promise<IssueEnvoi> {
@@ -104,9 +112,27 @@ export function creerClientEpingles(o: OptionsClientEpingles): ClientEpingles {
       return { issue: "reessai", motif: "Le site ne répond pas : nouvel essai plus tard." };
     }
   }
+  async function etat(): Promise<ReponseEtat> {
+    const entetes = signerAppel({ secret: o.secret, methode: "GET", chemin: CHEMIN_ETAT_EPINGLES, corps: "", horodatageSec: Math.floor(maintenant() / 1000) });
+    try {
+      const r = await transport({ methode: "GET", chemin: CHEMIN_ETAT_EPINGLES, corps: "", entetes });
+      const c = estObjet(r.corps) ? r.corps : {};
+      if (r.statut !== 200 || !Array.isArray(c.images)) return { ok: false, motif: `Le site a répondu ${r.statut} : la liste de ses images n'est pas lisible.` };
+      const images = c.images.flatMap((x): ImageActiveSite[] =>
+        estObjet(x) && typeof x.visuelId === "string" && Number.isInteger(x.index) && typeof x.sha256 === "string" && typeof x.chemin === "string"
+          ? [{ visuelId: x.visuelId, index: x.index as number, sha256: x.sha256, chemin: x.chemin, ...(typeof x.fichierPresent === "boolean" ? { fichierPresent: x.fichierPresent } : {}) }]
+          : [],
+      );
+      if (images.length !== c.images.length) return { ok: false, motif: "La liste des images du site a une ligne illisible : comparaison annulée." };
+      return { ok: true, images };
+    } catch {
+      return { ok: false, motif: "Le site ne répond pas : comparaison reportée." };
+    }
+  }
   return {
     publier: (corps) => appeler("POST", corps, "publier"),
     retirer: (corps) => appeler("DELETE", corps, "retirer"),
+    etat,
   };
 }
 
@@ -114,7 +140,7 @@ export function creerClientEpingles(o: OptionsClientEpingles): ClientEpingles {
  * Client réel SEULEMENT si l'adresse (https ou http) ET le secret PROPRE des épingles existent ; sinon `null` : rien n'est inscrit, aucun appel.
  * Le secret des vidéos (`SITE_VIDEOS_SECRET`) n'est jamais repris.
  */
-export function epinglesSiteDepuisEnv(env: Record<string, string | undefined> = process.env): ClientEpingles | null {
+export function epinglesSiteDepuisEnv(env: Record<string, string | undefined> = process.env): (ClientEpingles & ClientEtatEpingles) | null {
   const url = env.SITE_EPINGLES_URL?.trim();
   const secret = env.EPINGLES_STUDIO_HMAC_SECRET?.trim();
   if (!url || !secret || !/^https?:\/\//i.test(url)) return null;
