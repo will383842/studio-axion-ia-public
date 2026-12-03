@@ -11,7 +11,7 @@ import { ATTENDUS_PAR_DEFAUT } from "./rapprochement";
 import { controlerGrille, dateUtilisable, SuiviDebitImport, type ViolationGrille } from "./plafonds";
 import { ecartsJumeau } from "./retrait-jumeau";
 import type { PostBuffer } from "./types";
-import { postEstStory, RAISON_STORY_ETEINTE, storiesAllumees } from "../garde-story-promotion";
+import { controlerStoryAvantPromotion, RAISON_STORY_ETEINTE } from "../garde-story-promotion";
 
 export type EtatPromotion = "programme" | "a-blanc" | "deja-fait" | "buffer-actif" | "sans-buffer" | "jumeau-different" | "a-reprogrammer" | "refuse" | "a-verifier" | "arret";
 
@@ -135,7 +135,8 @@ export async function promouvoirBrouillons(o: OptionsPromotion): Promise<Resulta
       ligne.etat = "a-blanc";
     } else {
       try {
-        if (postEstStory(z) && !(await storiesAllumees(o.storiesActives))) {
+        const gardeStory = await controlerStoryAvantPromotion(z, { storiesActives: o.storiesActives, lirePost: (id) => o.client.lirePost(id) });
+        if (gardeStory.refus) {
           ligne.etat = "refuse";
           ligne.raison = RAISON_STORY_ETEINTE;
           await o.journaliser?.(ligne);
@@ -148,8 +149,8 @@ export async function promouvoirBrouillons(o: OptionsPromotion): Promise<Resulta
         } else {
           const attente = suivi.delaiAvant(o.maintenant());
           if (attente > 0) await attendre(attente);
-          // GET avant + PUT + GET après : 3 requêtes.
-          for (let i = 0; i < 3; i++) suivi.noterRequete(o.maintenant());
+          // GET avant + PUT + GET après : 3 requêtes, + la relecture éventuelle du contrôle story.
+          for (let i = 0; i < 3 + gardeStory.lectures; i++) suivi.noterRequete(o.maintenant());
           const r = await o.client.promouvoir({ postId: z._id, cleJournal: String(z.metadata?.studioCle ?? ""), dateJournal: secondes(b.dateUtc ?? "") });
           suivi.noterOperation(ligne.compte ?? "", o.maintenant());
           ligne.etat = r.etat;

@@ -466,3 +466,55 @@ describe("story en brouillon : interrupteur zernio.stories relu avant la promoti
     expect(m.puts()).toHaveLength(1);
   });
 });
+
+describe("story : post liste sans platformSpecificData, lecture et débit", () => {
+  /** Client dont la LISTE n'expose pas platformSpecificData alors que la lecture du post le porte. */
+  const brancher = async (story: boolean, lireEnErreur = false) => {
+    const m = await monter({ entrees: [entreeA(NOW0 + 3 * H), entreeA(NOW0 + 2 * H)] });
+    if (story) for (const [id, p] of m.serveur.posts) m.serveur.posts.set(id, { ...p, platforms: [{ platform: "instagram", accountId: "exemple-compte-1", status: "pending", platformSpecificData: { contentType: "story" } }] });
+    const { client, faux } = creerFauxClientZernio((a) => {
+      if (a.methode === "GET" && new URL(a.url).pathname.endsWith("/v1/posts")) {
+        const r = m.serveur.reponse(a) as { corps: { posts: { platforms?: { platformSpecificData?: unknown }[] }[] } };
+        return { statut: 200, corps: { posts: r.corps.posts.map((p) => ({ ...p, platforms: p.platforms?.map(({ platformSpecificData: _s, ...x }) => x) })) } };
+      }
+      if (lireEnErreur && a.methode === "GET") return { statut: 503, corps: { error: "indisponible" } };
+      return m.serveur.reponse(a);
+    });
+    client; faux;
+    return { m, options: { ...m.options, client }, faux };
+  };
+  it("interrupteur éteint : la story est détectée par la lecture, refusée, aucun PUT", async () => {
+    const { options, faux } = await brancher(true);
+    const r = await promouvoirEnvoisPlanifies(options);
+    expect(r.lignes.every((l) => l.etat === "refuse" && String(l.raison).includes("STORY_ETEINTE"))).toBe(true);
+    expect(faux.appels.filter((a) => a.methode === "PUT")).toHaveLength(0);
+    expect(faux.appels.filter((a) => a.methode === "GET" && !new URL(a.url).pathname.endsWith("/v1/posts")).length).toBeGreaterThan(0);
+  });
+  it("interrupteur allumé : aucune lecture du contrôle (seuls les GET de promouvoir)", async () => {
+    const { options, faux } = await brancher(true);
+    options.reglages.storiesActives = async () => true;
+    await promouvoirEnvoisPlanifies(options);
+    const gets = faux.appels.filter((a) => a.methode === "GET" && !new URL(a.url).pathname.endsWith("/v1/posts"));
+    expect(gets).toHaveLength(4); // 2 posts × (GET avant + GET après)
+  });
+  it("lecture en échec : le lot s'arrête, rien n'est promu", async () => {
+    const { options, faux } = await brancher(false, true);
+    const r = await promouvoirEnvoisPlanifies(options);
+    expect(faux.appels.filter((a) => a.methode === "PUT")).toHaveLength(0);
+    expect(r.lignes.some((l) => l.etat === "programme")).toBe(false);
+    expect(r.lignes.filter((l) => l.etat === "refuse")).toHaveLength(1); // le second est arrêté, pas tenté
+  });
+  it("le GET ajouté est compté dans le débit : 4 requêtes (éteint, liste sans précision), 3 si allumé", async () => {
+    const { SuiviDebitImport } = await import("@/services/import-buffer/plafonds");
+    for (const [allume, attendu] of [[false, 5], [true, 3]] as const) {
+      const { options } = await brancher(false);
+      const suivi = new SuiviDebitImport();
+      const noter = vi.spyOn(suivi, "noterRequete");
+      options.suivi = suivi;
+      options.reglages.storiesActives = async () => allume;
+      options.depot = options.depot; // un seul envoi dans le lot
+      await promouvoirEnvoisPlanifies(options);
+      expect(noter.mock.calls.length / 2).toBe(attendu); // 2 envois
+    }
+  });
+});

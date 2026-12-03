@@ -839,11 +839,19 @@ describe("Proxy promouvoir : story en brouillon", () => {
       expect(b.promouvoir).not.toHaveBeenCalled();
     });
   }
-  it("post illisible : refus, aucune promotion", async () => {
-    const b = brut(async () => { throw new Error("lecture"); });
-    const d = construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => true } as never);
-    expect((await d.client.promouvoir(D)).etat).toBe("refuse");
+  it("interrupteur éteint et lecture en échec : l'erreur d'origine est relancée, aucune promotion", async () => {
+    const erreur = Object.assign(new Error("429 débit"), { code: "debit" });
+    const b = brut(async () => { throw erreur; });
+    const d = construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => false } as never);
+    await expect(d.client.promouvoir(D)).rejects.toBe(erreur);
     expect(b.promouvoir).not.toHaveBeenCalled();
+  });
+  it("interrupteur allumé : aucune lecture supplémentaire du post", async () => {
+    const lire = vi.fn(async () => story);
+    const b = brut(lire);
+    await construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => true } as never).client.promouvoir(D);
+    expect(lire).not.toHaveBeenCalled();
+    expect(b.promouvoir).toHaveBeenCalledTimes(1);
   });
   it("interrupteur allumé, ou post ordinaire : la promotion passe", async () => {
     const b = brut(async () => story);

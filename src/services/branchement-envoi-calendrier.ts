@@ -345,15 +345,16 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
         if (pre.interrompue) {
           return { etat: "a-verifier" as const, raison: "promotion interrompue : à vérifier chez le diffuseur, aucun nouvel essai automatique" };
         }
-        // Story : le brouillon est relu ici et l'interrupteur `zernio.stories` aussi ; éteint, illisible ou post illisible = brouillon conservé, rien n'est programmé.
+        // Story : l'interrupteur est lu d'abord ; allumé = aucune lecture. Sinon le brouillon est relu ; éteint = brouillon conservé.
+        // Une lecture en échec (429, indisponible…) relance l'erreur d'origine : le lot s'arrête, rien n'est promu.
         try {
-          if (postEstStory(await cible.lirePost(d.postId)) && !(await storiesAllumees(inj.lireStoriesActives ?? storiesActives))) {
+          if (!(await storiesAllumees(inj.lireStoriesActives ?? storiesActives)) && postEstStory(await cible.lirePost(d.postId))) {
             if (pre.cle) await noterMarquePromotion(etats, pre.cle, "libre");
             return { etat: "refuse" as const, raison: RAISON_STORY_ETEINTE };
           }
-        } catch {
+        } catch (err) {
           if (pre.cle) await noterMarquePromotion(etats, pre.cle, "libre");
-          return { etat: "refuse" as const, raison: "STORY_ETEINTE : le brouillon n'a pas pu être relu avant la promotion, rien n'a été programmé." };
+          throw err;
         }
         // Hors verrou : l'appel au diffuseur (jusqu'à 30 s) ne bloque ni les décalages ni les autres gestes. La marque « en-cours » ferme la fenêtre.
         let r: Awaited<ReturnType<ClientZernio["promouvoir"]>>;
