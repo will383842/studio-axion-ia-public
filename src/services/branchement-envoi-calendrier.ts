@@ -276,6 +276,7 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
           valideePar: c.valideePar,
           texte: texte?.texte ?? "",
           premierCommentaire: texte?.premierCommentaire,
+          ...(c.story === true ? { story: true } : {}),
         });
       }
     }
@@ -305,7 +306,7 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
     const delai = new Promise<never>((_, rejeter) => {
       minuteur = setTimeout(() => rejeter(new Error("délai maximal de l'envoi dépassé")), inj.delaiEnvoiMs ?? DELAI_ENVOI_MAX_MS);
     });
-    const envoi = envoyerVisuelDuCreneau(service, d.creneauId, reseau, { textesAlternatifs, lireUrl: inj.lireUrl, fichierExiste: inj.fichierExiste });
+    const envoi = envoyerVisuelDuCreneau(service, d.creneauId, reseau, { textesAlternatifs, lireUrl: inj.lireUrl, fichierExiste: inj.fichierExiste, ...(d.story === true ? { story: true } : {}) });
     envoi.catch(() => undefined);
     const r = await Promise.race([envoi, delai]).finally(() => clearTimeout(minuteur));
     return typeof r.publication.cleEnvoi === "string" ? { cleDiffuseur: r.publication.cleEnvoi } : undefined;

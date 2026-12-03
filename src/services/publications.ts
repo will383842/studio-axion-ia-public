@@ -53,6 +53,7 @@ import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
 import { lienDuSite, lienPageVide, MESSAGE_PAGE_VIDE } from "@/fournisseurs/publication/liens-du-site";
 import { construireDemandeVisuel, type FichierVisuel } from "./demande-publication-visuel";
 import { essaiCouvre, porteCalendrierPour } from "./essai-zernio";
+import { storiesActives } from "./zernio";
 import { reseauxParDefautNeufs } from "@/domaine/reseaux-par-defaut";
 import { urlsFichiers } from "./fichiers";
 import { versCarte } from "./presentation";
@@ -1270,12 +1271,15 @@ export interface OptionsEnvoiVisuel {
   lireUrl?: (cle: string) => Promise<string>;
   /** Créneau d'origine : seul à pouvoir ouvrir la porte de l'essai borné. */
   creneauId?: string;
+  /** Story Instagram/Facebook (une seule image). Interrupteur `zernio.stories` éteint : refusée, rien n'est envoyé. */
+  story?: boolean;
 }
 
 /** Ce que l'appelant peut fournir : jamais la date, le compte, le texte ni la validation, qui viennent tous du créneau stocké. */
 export interface OptionsEnvoiVisuelCreneau {
   textesAlternatifs?: string[];
   lireUrl?: (cle: string) => Promise<string>;
+  story?: boolean;
 }
 
 /** Pinterest : fermé par défaut. Il faut le tour général (constante de code, fermée) OU l'essai borné de CE créneau. Refus avant tout appel. */
@@ -1309,6 +1313,7 @@ export async function envoyerVisuel(service: FournisseurPublication, creneauId: 
     textesAlternatifs: options.textesAlternatifs,
     lireUrl: options.lireUrl,
     creneauId,
+    ...(c.story === true || options.story === true ? { story: true } : {}),
   });
 }
 
@@ -1347,8 +1352,14 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   // Aucun appel au diffuseur, même en brouillon, sans validation datée du créneau (lisible et passée).
   const validee = typeof options.valideeLe === "string" && options.valideeLe ? Date.parse(options.valideeLe) : NaN;
   if (!Number.isFinite(validee) || validee > Date.parse(maintenant())) throw new ErreurStudio("CRENEAU_NON_VALIDE", "Le créneau n'a pas de validation datée : rien n'est envoyé.");
-  // Le premier commentaire n'est pas transmis partout : jamais d'envoi qui le perdrait en silence.
-  if (options.premierCommentaire?.trim() && !premierCommentaireTransmissibleZernio(reseau)) throw new ErreurStudio("PREMIER_COMMENTAIRE_NON_TRANSMIS", "Ce réseau ne transmet pas le premier commentaire : posez-le à la main, rien n'est parti.");
+  // Story : interrupteur éteint (défaut, lecture en échec comprise) = refus net AVANT toute lecture ; jamais de repli en post ou en Reel.
+  const story = options.story === true;
+  if (story) {
+    if (!(await storiesActives())) throw new ErreurStudio("STORY_ETEINTE", "Les stories ne sont pas encore ouvertes : cette story n'est pas envoyée, rien n'est parti.");
+    if (reseau !== "instagram" && reseau !== "facebook") throw new ErreurStudio("VISUEL_REFUSE", "Une story n'existe que sur Instagram et Facebook : rien n'est parti.");
+  }
+  // Le premier commentaire n'est pas transmis partout : jamais d'envoi qui le perdrait en silence (une story n'en porte jamais).
+  if (!story && options.premierCommentaire?.trim() && !premierCommentaireTransmissibleZernio(reseau)) throw new ErreurStudio("PREMIER_COMMENTAIRE_NON_TRANSMIS", "Ce réseau ne transmet pas le premier commentaire : posez-le à la main, rien n'est parti.");
   if (!(Date.parse(dateIso) > Date.parse(maintenant()))) throw new ErreurStudio("DATE_PASSEE", "Choisissez une date à venir : une date passée publierait aussitôt.");
   await refuserSiStockageSimule();
   const d = depots();
@@ -1389,6 +1400,7 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
     : reseau === "linkedin"
       ? [{ type: "pdf", cle: rendu!.pdfCle, alt: v.titre }]
       : pages.map((p, i) => ({ type: "image" as const, cle: p.x1Cle, alt: textesAlt[i] ?? "" }));
+  if (story && fichiers.length !== 1) throw new ErreurStudio("VISUEL_REFUSE", "Une story porte une seule image : ce visuel en a plusieurs, rien n'est parti.");
   const demande = construireDemandeVisuel({ reseau, fichiers, legende: options.legende });
   if (!demande.ok) throw new ErreurStudio("VISUEL_REFUSE", `Ce visuel ne peut pas partir sur ce réseau (${demande.erreurs.join(", ")}) : rien n'est parti.`);
   const titreDocument = v.titre.replace(/\s+/g, " ").trim();
@@ -1429,6 +1441,7 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
       via: "zernio",
       date: dateIso,
       texte: options.legende,
+      ...(story ? { story: true } : {}),
       etatEnvoi: "en-cours",
       canalId: cible,
       modeBuffer: "brouillon",
@@ -1452,7 +1465,8 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
       canalId: cible,
       cible,
       cleEnvoi,
-      ...(options.premierCommentaire?.trim() ? { premierCommentaire: options.premierCommentaire } : {}),
+      ...(!story && options.premierCommentaire?.trim() ? { premierCommentaire: options.premierCommentaire } : {}),
+      ...(story ? { story: true } : {}),
       ...(epingle ? { epingle: { titre: epingle.titre, lien: epingle.lien }, contenuIA: epingle.contenuIA } : {}),
       // V1e2 : une épingle vidéo n'envoie AUCUNE image ; ses mesures accompagnent le fichier en 9:16.
       ...(video

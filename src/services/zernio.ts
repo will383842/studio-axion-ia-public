@@ -99,6 +99,16 @@ export async function envoiPublicationCalendrierAutorise(): Promise<boolean> {
   return (await envoiZernioAutorise()) && (await envoiCalendrierAutorise());
 }
 
+/** Interrupteur des stories. Relu à chaque appel. Seul `true` exact allume : absent, faux, autre valeur ou lecture en échec = éteint. */
+export const PARAM_STORIES = "zernio.stories";
+export async function storiesActives(): Promise<boolean> {
+  try {
+    return (await lireParametre<unknown>(PARAM_STORIES, false)) === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Relu à chaque appel. Seul `true` ouvre : absent, faux, autre valeur ou lecture impossible = fermé. */
 export async function editorialeActive(): Promise<boolean> {
   try {

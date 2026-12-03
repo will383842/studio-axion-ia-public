@@ -23,6 +23,8 @@ export interface OptionsEnvoiVisuelDuCreneau {
   lireUrl?: (cle: string) => Promise<string>;
   /** Existence d'un fichier ; par défaut, la taille connue du stockage ; taille inconnue, nulle ou invérifiable = absent. Tests : doublure. */
   fichierExiste?: (cle: string) => Promise<boolean>;
+  /** Story : relayée à l'envoi (qui relit aussi le créneau). */
+  story?: boolean;
 }
 
 export interface ResultatReseau {
@@ -100,7 +102,7 @@ export async function envoyerVisuelDuCreneau(service: FournisseurPublication, cr
   const c = await depots().creneauxEditoriaux.obtenir(creneauId);
   if (!c || !creneauEnvoyable(c) || !c.visuelId || c.videoId) throw new ErreurStudio("CRENEAU_NON_VALIDE", "Ce créneau n'est pas un créneau validé portant un visuel : rien n'est envoyé.");
   await verifierFichiers(c.visuelId, reseau, options);
-  return envoyerVisuel(service, creneauId, reseau, { textesAlternatifs: options.textesAlternatifs, lireUrl: options.lireUrl });
+  return envoyerVisuel(service, creneauId, reseau, { textesAlternatifs: options.textesAlternatifs, lireUrl: options.lireUrl, ...(options.story === true ? { story: true } : {}) });
 }
 
 /**
