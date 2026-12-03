@@ -25,6 +25,7 @@ import { FORMES_CROQUIS, planCroquis, TOILE_CROQUIS, type FormeCroquis } from ".
 import { traitFeutre, type GenreTraitFeutre } from "../../src/briques/motion/petits-objets/trait-feutre";
 import { bordDechire, papierDecoupe, rubanAdhesif } from "../../src/briques/motion/petits-objets/papier-decoupe";
 import { aleaGraine } from "../../src/briques/motion/petits-objets/graine";
+import { pourManrope } from "../../src/briques/visuels/typographie-francaise";
 
 export const PIECES_X1_PLANCHE = ["X1-01", "X1-02", "X1-03", "X1-04", "X1-05", "X1-06", "X1-08", "X1-09", "X1-10", "X1-11", "X1-12", "X1-13", "X1-15", "X1-16"] as const;
 export type PieceX1 = (typeof PIECES_X1_PLANCHE)[number];
@@ -247,12 +248,19 @@ const SEGMENT_MINIMAL: SegmentRendu = {
   mots: ["Vous", "pouvez", "relancer", "ce", "devis", "dès", "demain"].map((mot, i) => ({ mot, debutSec: i * 0.4, finSec: (i + 1) * 0.4, ...(mot === "relancer" ? { enValeur: true } : {}) })),
 };
 
+/**
+ * Lignes des cases « règle » (X1-11, X1-12, X1-13, X1-15). FICHE-PLANCHE-2027 : les lignes passent par la règle de
+ * typographie française de la marque (`pourManrope`) — espace insécable (U+00A0) après « et avant », comme pour les
+ * textes Manrope. Sans elle, dans les cases étroites du 16:9, du 4:5 et du 1:1, un guillemet « ou » pouvait se
+ * retrouver isolé sur une ligne, ou séparé de son mot (la ligne se coupait entre le guillemet et le mot).
+ */
 function Lignes({ lignes }: { lignes: string[] }): JSX.Element {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, ...texte(18) }}>
-      {lignes.map((s) => (
-        <div key={s}>{s}</div>
-      ))}
+      {lignes.map((s) => {
+        const ligne = pourManrope(s);
+        return <div key={ligne}>{ligne}</div>;
+      })}
     </div>
   );
 }
@@ -274,8 +282,8 @@ export const EPAISSEUR_TRAIT_CROQUIS_PLANCHE = 12;
 
 /**
  * Quadrant de chaque forme dans la toile du croquis (deux colonnes, deux rangées), en % de la toile : les quatre
- * formes se touchent et touchent les bords. Le rectangle et l'ellipse en haut, la flèche sous le rectangle, la ligne
- * sous l'ellipse.
+ * formes se touchent et touchent les bords. Le rectangle et l'ellipse en haut ; la flèche et la ligne sont les deux
+ * liaisons qui relient ces deux formes (`LIAISONS_CROQUIS`), leur quadrant n'est donc pas lu.
  */
 const QUADRANT_CROQUIS: Record<FormeCroquis, { x: number; y: number; largeur: number; hauteur: number }> = {
   rectangle: { x: 0, y: 0, largeur: 50, hauteur: 50 },
@@ -283,6 +291,27 @@ const QUADRANT_CROQUIS: Record<FormeCroquis, { x: number; y: number; largeur: nu
   fleche: { x: 0, y: 50, largeur: 50, hauteur: 50 },
   ligne: { x: 50, y: 50, largeur: 50, hauteur: 50 },
 };
+
+/** Segments de la courbe d'une flèche de liaison : assez pour qu'elle se lise comme un trait à la main. */
+const SEGMENTS_LIAISON = 8;
+/**
+ * FICHE-PLANCHE-2027 (X1-08) : les deux flèches de liaison. Chaque flèche part d'un point du bord BAS du rectangle —
+ * jamais d'un coin — et arrive sur le bord de l'ellipse, par l'espace LIBRE sous les deux formes : elle ne traverse
+ * ni ne longe aucune des deux. Les deux formes se touchent au milieu (500, 250) : le couloir entre elles se referme à
+ * cet endroit, et le seul espace libre assez large est SOUS elles — une flèche en ligne droite d'un bord à l'autre
+ * traverserait donc forcément une forme.
+ * `partBordBas` : où le départ se pose sur le bord bas, en fraction de la largeur du rectangle depuis son coin gauche.
+ * `controle` : point de contrôle de la courbe, en unités de la toile ; il la fait passer sous le rectangle et sous
+ * l'ellipse (dont le bord bas est à 500). `pointEllipse` : point d'arrivée sur l'ellipse (même indice que
+ * `surEllipse`, donc exactement le même tremblé que son contour).
+ * Défaut vu le 03/12 : la hampe partait du COIN bas gauche du rectangle et le traversait de bout en bout, et la ligne
+ * partait du COIN bas droit en longeant le bord bas (elle se confondait avec lui) : les deux traits semblaient sortir
+ * du même coin et traverser les deux formes.
+ */
+export const LIAISONS_CROQUIS = {
+  fleche: { partBordBas: 0.4, controle: [430, 760], pointEllipse: 12 },
+  ligne: { partBordBas: 0.8, controle: [600, 780], pointEllipse: 10 },
+} as const;
 
 /**
  * Forme géométrique de base du croquis : points légèrement déplacés, uniquement par la graine.
@@ -292,9 +321,10 @@ const QUADRANT_CROQUIS: Record<FormeCroquis, { x: number; y: number; largeur: nu
  * déplacement : les formes se referment et les flèches restent reliées à leur hampe. Avant, chaque point était
  * déplacé selon son rang, et les ailes partaient à côté de la pointe (rectangle et ellipse ouverts).
  * Défaut 1 : chaque forme remplit son quadrant (`QUADRANT_CROQUIS`) au lieu de flotter à 10 % des bords, et les
- * quatre formes vivent dans le MÊME repère et reçoivent la MÊME graine. Le coin bas gauche du rectangle et le départ
- * de la hampe de la flèche sont alors le même point, comme le coin bas droit et le départ de la ligne : même
- * déplacement. Les deux flèches PARENT du rectangle et ARRIVENT sur l'ellipse (bord bas et bord bas gauche) :
+ * quatre formes vivent dans le MÊME repère et reçoivent la MÊME graine. Le bord bas du rectangle et le départ
+ * de chaque flèche sont donc sur la même droite, et le bord de l'ellipse et sa pointe sur le même contour : le même
+ * déplacement de graine les y laisse exactement posés. Les deux flèches PARTENT du bord bas du rectangle et
+ * ARRIVENT sur le bord de l'ellipse, par l'espace libre sous les deux formes (voir `LIAISONS_CROQUIS`) :
  * chaque extrémité est donc sur le bord d'une forme. Le tremblé est enfin ramené dans la toile : aucun trait n'est
  * coupé au bord.
  */
@@ -313,11 +343,12 @@ function pointsCroquis(forme: FormeCroquis, graine: number): string[] {
   const jitter = (base: ReadonlyArray<readonly [number, number]>): string => pts(base.map(([x, y]) => [bouge(x, 0), bouge(y, 1)] as [number, number]));
 
   /**
-   * FINITIONS-PLANCHES-V4 (défaut 1) : les deux flèches PARTENT du rectangle et ARRIVENT sur l'ellipse. Leurs
-   * extrémités sont donc sur le bord d'une forme, et non sur le bord de la toile : le coin bas gauche du rectangle
-   * pour la hampe, le coin bas droit pour la ligne, et deux points de l'ellipse (son bord bas et son bord bas
-   * gauche). Les points d'arrivée sont calculés avec la MÊME expression que les points de l'ellipse : le même
-   * déplacement de graine les laisse exactement confondus avec son contour.
+   * FICHE-PLANCHE-2027 (X1-08) : les deux flèches PARTENT du bord BAS du rectangle — jamais d'un coin — et ARRIVENT
+   * sur le bord de l'ellipse, en passant par l'espace LIBRE sous les deux formes (voir `LIAISONS_CROQUIS`).
+   * Le départ est calculé avec la MÊME expression que le bord bas du rectangle (même ordonnée que ses coins bas) : le
+   * même déplacement de graine le laisse exactement SUR ce bord. Les points d'arrivée sont calculés avec la MÊME
+   * expression que les points de l'ellipse : le même déplacement de graine les laisse exactement confondus avec son
+   * contour.
    */
   const rectangle = QUADRANT_CROQUIS.rectangle;
   const xGauche = (rectangle.x / 100) * TOILE_CROQUIS;
@@ -333,20 +364,43 @@ function pointsCroquis(forme: FormeCroquis, graine: number): string[] {
     return [cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry];
   };
 
-  /** Les trois traits d'une flèche : la hampe, puis les deux ailes posées sur sa pointe (aucune barbe décollée). */
-  const fleche = (debut: [number, number], fin: [number, number]): string[] => {
-    const angle = Math.atan2(fin[1] - debut[1], fin[0] - debut[0]);
+  /**
+   * Points de la courbe d'une flèche de liaison : quadratique de Bézier échantillonnée, du départ (sur le bord bas du
+   * rectangle) à l'arrivée (sur le bord de l'ellipse). Son point de contrôle la fait passer SOUS les deux formes.
+   */
+  const courbeLiaison = (controle: readonly [number, number], depart: readonly [number, number], arrivee: readonly [number, number]): [number, number][] =>
+    Array.from({ length: SEGMENTS_LIAISON + 1 }, (_, i) => {
+      const t = i / SEGMENTS_LIAISON;
+      const u = 1 - t;
+      return [
+        u * u * depart[0] + 2 * t * u * controle[0] + t * t * arrivee[0],
+        u * u * depart[1] + 2 * t * u * controle[1] + t * t * arrivee[1],
+      ] as [number, number];
+    });
+
+  /**
+   * Les trois traits d'une flèche : sa hampe (droite ou courbe), puis les deux ailes posées sur sa pointe (aucune
+   * barbe décollée). Les ailes s'ouvrent autour de la DERNIÈRE segment de la hampe : sur une hampe courbe, c'est la
+   * direction d'arrivée qui compte, pas la corde du départ à la pointe.
+   */
+  const fleche = (hampe: ReadonlyArray<readonly [number, number]>): string[] => {
+    const pointe = hampe[hampe.length - 1]!;
+    const avant = hampe[hampe.length - 2]!;
+    const angle = Math.atan2(pointe[1] - avant[1], pointe[0] - avant[0]);
     const aile = (ouverture: number): [number, number] => [
-      fin[0] + POINTE_FLECHE_PLANCHE * Math.cos(angle + Math.PI + ouverture),
-      fin[1] + POINTE_FLECHE_PLANCHE * Math.sin(angle + Math.PI + ouverture),
+      pointe[0] + POINTE_FLECHE_PLANCHE * Math.cos(angle + Math.PI + ouverture),
+      pointe[1] + POINTE_FLECHE_PLANCHE * Math.sin(angle + Math.PI + ouverture),
     ];
-    return [jitter([debut, fin]), jitter([fin, aile(0.5)]), jitter([fin, aile(-0.5)])];
+    return [jitter(hampe), jitter([pointe, aile(0.5)]), jitter([pointe, aile(-0.5)])];
   };
 
   // Défaut 4 des planches de contrôle du 03/12 : les DEUX traits qui relient les formes portent une POINTE. Avant,
   // le second (« ligne ») était un trait nu : on ne voyait qu'UNE flèche.
-  if (forme === "ligne") return fleche([xDroite, yBas], surEllipse(8));
-  if (forme === "fleche") return fleche([xGauche, yBas], surEllipse(12));
+  if (forme === "ligne" || forme === "fleche") {
+    const liaison = LIAISONS_CROQUIS[forme];
+    const depart: [number, number] = [xGauche + liaison.partBordBas * (xDroite - xGauche), yBas];
+    return fleche(courbeLiaison(liaison.controle, depart, surEllipse(liaison.pointEllipse)));
+  }
 
   const plan = planCroquis(forme, QUADRANT_CROQUIS[forme], "neutre", "ivoire", graine);
   if (!plan) return [];
@@ -491,13 +545,15 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
     case "x1-08": {
       // Défaut 4 des planches de contrôle du 03/12 : DEUX flèches nettes (chacune avec sa pointe) relient le
       // rectangle et l'ellipse, et le trait est plus épais que les 5 unités de l'effet, qui tombaient à ≈ 1 px dans
-      // une case de planche. Les deux traits partent des coins bas du rectangle et arrivent sur l'ellipse : les
-      // extrémités sont posées sur les bords des deux formes, et le tracé garde son tremblement de graine.
+      // une case de planche. FICHE-PLANCHE-2027 : chaque flèche part du bord BAS du rectangle (jamais d'un coin) et
+      // arrive sur le bord de l'ellipse, par l'espace libre sous les deux formes : elle ne les traverse ni ne les
+      // longe (voir `LIAISONS_CROQUIS`). Les extrémités sont donc posées sur les bords des deux formes, et le tracé
+      // garde son tremblement de graine.
       return (
         <div style={{ position: "absolute", inset: 0 }}>
           <svg viewBox={`0 0 ${TOILE_CROQUIS} ${TOILE_CROQUIS}`} style={{ position: "absolute", inset: 0, width: "100%", height: "90%" }}>
             {/* Les quatre formes partagent le même repère (translation nulle) ET la même graine : les points communs —
-                les coins bas du rectangle, d'où partent les deux hampes, et les points de l'ellipse
+                le bord bas du rectangle, d'où partent les deux flèches, et les points de l'ellipse
                 où elles arrivent — sont donc les mêmes points, et le même déplacement les laisse confondus (voir
                 `pointsCroquis`). */}
             {FORMES_CROQUIS.map((forme) => (
