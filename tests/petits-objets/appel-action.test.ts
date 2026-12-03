@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { DEF_APPEL_ACTION, EXEMPLES_APPEL_ACTION, TEXTES_APPEL_ACTION } from "../../src/briques/motion/petits-objets/appel-action";
+import { DEF_APPEL_ACTION, EXEMPLES_APPEL_ACTION, TEXTES_APPEL_ACTION, geometrieAppelAction } from "../../src/briques/motion/petits-objets/appel-action";
 import { verifierDefinition, MOTS_MAX, type DefinitionObjet, type TonObjet } from "../../src/briques/motion/petits-objets/contrat";
 import { PALETTE } from "../../src/briques/charte/axion-2026";
 import { couleursSur } from "../../src/briques/jetons-motion";
@@ -72,6 +72,39 @@ describe("C9-12a rendu", () => {
   });
   it("texte en Manrope", () => { expect(rendre(P, 30)).toContain(PILE_ATTENDUE); });
   it("entrée invalide : rendu vide sans exception", () => { expect(() => rendre(null, 10)).not.toThrow(); });
+});
+
+describe("C9-12a correctif : texte centré, marges égales", () => {
+  it("les quatre variantes : marges gauche et droite égales, la largeur tracée étant celle réservée", () => {
+    const RAYON = 64; // HAUT / 2 : les deux extrémités du chemin de la pastille
+    for (const e of EXEMPLES_APPEL_ACTION) {
+      const avecIcone = "role" in e;
+      const g = geometrieAppelAction(e.texte, avecIcone);
+      const m = rendre(e, 30);
+      // pastille tracée : « M (x0 + r) y0 L (x0 + largeur - r) y0 … »
+      const pastille = /<path d="M ([\d.]+) [\d.]+ L ([\d.]+) /.exec(m);
+      expect(pastille).not.toBeNull();
+      const gauchePilule = Number(pastille?.[1]) - RAYON;
+      const droitePilule = Number(pastille?.[2]) + RAYON;
+      // texte tracé : sa largeur est calée sur la place réservée, donc les marges du dessin sont celles-ci
+      const texte = /<text [^>]*x="([\d.]+)"[^>]*textLength="([\d.]+)"/.exec(m);
+      expect(texte).not.toBeNull();
+      const gaucheTexte = Number(texte?.[1]);
+      const largeurTracee = Number(texte?.[2]);
+      const icone = /<g transform="translate\(([\d.]+) [\d.]+\) scale\(/.exec(m);
+      const gaucheContenu = avecIcone ? Number(icone?.[1]) : gaucheTexte;
+      // le dessin suit la géométrie annoncée
+      expect(gauchePilule).toBeCloseTo(g.x0, 1);
+      expect(droitePilule - gauchePilule).toBeCloseTo(g.largeur, 1);
+      expect(largeurTracee).toBeCloseTo(g.largeurTexte, 1);
+      expect(gaucheContenu).toBeCloseTo(g.xIcone ?? g.xTexte, 1);
+      // marges égales de part et d'autre du contenu, avec ou sans icône (le markup arrondit au dixième)
+      const margeGauche = gaucheContenu - gauchePilule;
+      const margeDroite = droitePilule - (gaucheTexte + largeurTracee);
+      expect(margeGauche).toBeGreaterThan(0);
+      expect(margeDroite).toBeCloseTo(margeGauche, 0);
+    }
+  });
 });
 
 describe("C9-12a garde statique", () => {

@@ -136,3 +136,26 @@ describe("N-08b garde statique du fichier (13 motifs de garde.test.ts, copiés)"
     expect(texte).not.toMatch(/drop-shadow|<mask|<filter|\bfilter\s*[=:]|cubic-bezier|Easing\.bezier|damping|stiffness|mass\s*:/);
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* PLANCHES-DEFAUTS-TENDANCES-V3 · défaut 1 : « 20 min » (cas #1)      */
+/* ------------------------------------------------------------------ */
+
+describe("défaut 1 · compteur-rouleau#1 : l'unité en lettres est détachée du nombre", () => {
+  /** Chaîne AFFICHÉE, dans l'ordre du DOM : les caractères fixes et la cible de chaque colonne du rouleau. */
+  const affiche = (m: string): string =>
+    [...m.matchAll(/data-role="fixe"[^>]*>([^<]*)<|data-role="colonne" data-cible="(\d)"/g)].map((x) => x[1] ?? x[2]!).join("");
+  it("« 20 min » (insécable) ; le « % » reste collé au nombre", () => {
+    // Cas #1 de la planche d'attente (9:16 et 4:5) : vingt minutes — les deux mots ne se touchent plus.
+    expect(affiche(rendre(IMAGES_ENTREE + 5, { valeur: 20, suffixe: "min" }))).toBe("20 min");
+    // Le sigle, lui, ne bouge pas : « +98 % » se lirait mal, la valeur dite reste « +98% ».
+    expect(affiche(rendre(IMAGES_ENTREE + 5, { valeur: 98, prefixe: "+", suffixe: "%" }))).toBe("+98%");
+    // Sans unité, rien n'est ajouté après le nombre : « 7 », et non « 7 » suivi d'une insécable — une cellule
+    // parasite élargirait la rangée et ferait baisser la taille du texte, sans qu'aucun caractère ne se voie.
+    expect(affiche(rendre(IMAGES_ENTREE + 5, { valeur: 7 }))).toBe("7");
+    // Le détachement ne vise que l'unité qui COMMENCE par une lettre : un sigle en tête (« %TTC ») reste collé.
+    expect(affiche(rendre(IMAGES_ENTREE + 5, { valeur: 20, suffixe: "%TTC" }))).toBe("20%TTC");
+    // Toute unité en lettres est détachée, y compris après un séparateur de milliers.
+    expect(affiche(rendre(IMAGES_ENTREE + 5, { valeur: 1500, prefixe: "€", suffixe: "HT" }))).toBe(`€${ecrireNombreFr(1500)} HT`);
+  });
+});
