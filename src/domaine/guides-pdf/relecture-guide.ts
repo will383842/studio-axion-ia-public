@@ -9,7 +9,7 @@
  * Le verdict pur fait loi : si le contrôle pur échoue, le guide n'est jamais valide, même si l'IA relectrice dit OK.
  * Bornes d'appels : on relit après CHAQUE réécriture (aucun guide non relu n'est validé), donc au plus
  * MAX_REECRITURES + 1 relectures et MAX_REECRITURES réécritures (3 + 2).
- * Ne lève jamais : toute panne ou réponse illisible devient une alerte.
+ * Ne lève jamais : réponse illisible = alerte ; appel qui lève (argent, plafond, clé, panne) = « indisponible » (pas un verdict).
  */
 import { schemaContenuGuide, type ContenuGuide } from "./guide-contenu";
 import { controlerGuideComplet, type DefautGuide } from "./controles-guide";
@@ -41,7 +41,9 @@ export interface DepsRelectureGuide {
 
 export type ResultatRelectureGuide =
   | { etat: "valide"; contenu: ContenuGuide; reecritures: number }
-  | { etat: "alerte"; raisons: string[]; reecritures: number };
+  | { etat: "alerte"; raisons: string[]; reecritures: number }
+  /** L'appel a levé (refus d'argent, plafond, clé absente, panne) : ce n'est PAS un verdict, rien ne doit être gardé. */
+  | { etat: "indisponible"; reecritures: number };
 
 /** Extrait le premier objet JSON d'un texte (tolère clôtures ``` et texte autour). */
 function lireJson(brut: unknown): unknown {
@@ -82,7 +84,7 @@ export async function relireGuide(contenuInitial: ContenuGuide, deps: DepsRelect
       try {
         verdict = lireVerdictRelecteur(await deps.relire({ consigne: CONSIGNE_RELECTEUR, guide: JSON.stringify(contenu) }));
       } catch {
-        return { etat: "alerte", raisons: ["Relecture IA indisponible."], reecritures };
+        return { etat: "indisponible", reecritures };
       }
       if (verdict === null) return { etat: "alerte", raisons: ["Réponse du relecteur IA illisible."], reecritures };
       if (verdict.length === 0) return { etat: "valide", contenu, reecritures };
@@ -91,12 +93,18 @@ export async function relireGuide(contenuInitial: ContenuGuide, deps: DepsRelect
     // 3) réécriture ciblée, bornée.
     if (reecritures >= MAX_REECRITURES) return { etat: "alerte", raisons: defauts, reecritures };
     reecritures += 1;
+    let brut: string;
     try {
-      const analyse = schemaContenuGuide.safeParse(lireJson(await deps.reecrire({ consigne: CONSIGNE_REECRITURE, guide: JSON.stringify(contenu), defauts })));
+      brut = await deps.reecrire({ consigne: CONSIGNE_REECRITURE, guide: JSON.stringify(contenu), defauts });
+    } catch {
+      return { etat: "indisponible", reecritures };
+    }
+    try {
+      const analyse = schemaContenuGuide.safeParse(lireJson(brut));
       if (!analyse.success) return { etat: "alerte", raisons: [...defauts, "Réécriture illisible ou hors format."], reecritures };
       contenu = analyse.data;
     } catch {
-      return { etat: "alerte", raisons: [...defauts, "Réécriture IA indisponible."], reecritures };
+      return { etat: "alerte", raisons: [...defauts, "Réécriture illisible ou hors format."], reecritures };
     }
   }
 }

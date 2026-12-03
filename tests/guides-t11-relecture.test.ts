@@ -67,9 +67,9 @@ describe("relireGuide", () => {
     expect(f.n.reecrire).toBe(0);
   });
 
-  it("relecteur qui lève : alerte", async () => {
+  it("relecteur qui lève : indisponible", async () => {
     const r = await relireGuide(SAIN, { relire: async () => { throw new Error("panne"); }, reecrire: async () => "{}" });
-    expect(r.etat).toBe("alerte");
+    expect(r.etat).toBe("indisponible");
   });
 
   it("contrôle pur KO même si l'IA dit OK : pas valide", async () => {
@@ -87,19 +87,20 @@ describe("relireGuide", () => {
   });
 
   const jamaisValide = (r: { etat: string }) => expect(r.etat).toBe("alerte");
+  const indisponible = (r: { etat: string }) => expect(r.etat).toBe("indisponible");
 
-  it("réécriture qui lève : alerte", async () => {
+  it("réécriture qui lève : indisponible (pas un verdict)", async () => {
     const r = await relireGuide(SAIN, { relire: async () => KO, reecrire: async () => { throw new Error("panne"); } });
-    jamaisValide(r);
+    indisponible(r);
   });
 
-  it("relecture qui lève après une réécriture : alerte", async () => {
+  it("relecture qui lève après une réécriture : indisponible", async () => {
     let n = 0;
     const r = await relireGuide(SAIN, {
       relire: async () => { if (n++ === 0) return KO; throw new Error("panne"); },
       reecrire: async () => JSON.stringify(SAIN),
     });
-    jamaisValide(r);
+    indisponible(r);
     expect(n).toBe(2);
   });
 

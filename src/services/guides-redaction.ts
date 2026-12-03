@@ -31,9 +31,9 @@ const LONGUEUR_MAX_MOT = 60;
 const LONGUEUR_MAX_INTERRUPTEUR = 16;
 
 /**
- * Origine de la rédaction, transmise à la garde d'argent. Seule entrée : l'action Studio d'une personne connectée
- * (`actions-guides.ts`, `exigerSession()` avant tout) via `guides-fabrique.ts` ; AUCUNE entrée de l'Usine n'appelle cette
- * rédaction. Un appelant de l'Usine devra passer « usine » lui-même, jamais cette constante.
+ * Origine « Studio » = le geste d'une personne connectée : la rédaction (`actions-guides.ts`, `exigerSession()` avant tout)
+ * et la relecture qui s'enchaîne dans ce même geste (`redigerGuide`). La boucle de fond de l'Usine (`relireGuidesEnAttente`)
+ * ne doit JAMAIS utiliser cette constante : elle passe « usine » à `depsRelectureReelles`.
  */
 export const ORIGINE_GUIDES: OrigineLancement = "studio";
 

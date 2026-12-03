@@ -5,7 +5,12 @@ import { PREFIXE_PARAM_RELECTURE } from "@/domaine/guides-pdf/pastille-guide";
 import { empreinteGuide } from "@/domaine/guides-pdf/guide-contenu";
 import { PREFIXE_PARAM_FABRIQUE } from "@/domaine/guides-pdf/guide-fabrique";
 import { identifiantMot } from "@/services/guides-redaction";
-import { redigerGuide, relireGuidesEnAttente, relireId, type DepsFabrique } from "@/services/guides-fabrique";
+import { depsRelectureReelles, redigerGuide, relireGuidesEnAttente, relireId, type DepsFabrique } from "@/services/guides-fabrique";
+import { RefusArgentRedaction } from "@/fournisseurs/claude/appel-redaction";
+
+const appelerMock = vi.hoisted(() => vi.fn());
+vi.mock("@/fournisseurs/claude/appel-redaction", async (orig) => ({ ...(await orig<typeof import("@/fournisseurs/claude/appel-redaction")>()), appelerClaudeRedaction: appelerMock }));
+vi.mock("@/services/guides-redaction", async (orig) => ({ ...(await orig<typeof import("@/services/guides-redaction")>()), choisirCleClaudeRedaction: async () => "cle" }));
 
 const sec = (titre: string, texte: string) => ({ titre, paragraphes: [texte], puces: [] as string[] });
 const SAIN = {
@@ -89,12 +94,30 @@ describe("T11 PR3 · relecture automatique", () => {
     expect(statut(magasin)).toBe("À valider");
   });
 
-  it("erreur d'appel → alerte, pas d'exception, rien d'envoyé", async () => {
-    const { d, n, magasin } = monter({ relectures: new Error("panne") });
-    await expect(relireId({ d, id: ID })).resolves.toBe("alerte");
+  it("appel qui lève RefusArgentRedaction → aucun verdict gardé, relu au passage suivant", async () => {
+    const { d, n, magasin } = monter({ relectures: new RefusArgentRedaction("claude-indisponible") });
+    await expect(relireId({ d, id: ID })).resolves.toBe("indisponible");
     expect(n.envoyer).toBe(0);
     expect(statut(magasin)).toBe("À valider");
-    expect((magasin.get(PREFIXE_PARAM_RELECTURE + ID) as { raisons: string[] }).raisons[0]).toContain("indisponible");
+    expect(magasin.get(PREFIXE_PARAM_RELECTURE + ID)).toBeUndefined();
+    expect(await relireGuidesEnAttente(d)).toEqual({ relus: 0 });
+    expect(n.relire).toBe(2); // repris au passage suivant, non figé
+    // l'appel revient : le guide est enfin relu et validé
+    n.relire = 0;
+    d.relecture = { relire: async () => OK, reecrire: async () => JSON.stringify(SAIN) };
+    expect(await relireGuidesEnAttente(d)).toEqual({ relus: 1 });
+    expect(statut(magasin)).toBe("Validé");
+  });
+
+  it("origine des appels : la boucle de fond passe « usine », l'enchaînement après rédaction « studio »", async () => {
+    const origines: string[] = [];
+    appelerMock.mockImplementation(async (_r: unknown, _c: string, o: string) => {
+      origines.push(o);
+      return { texte: OK };
+    });
+    await depsRelectureReelles("usine").relire({ consigne: "c", guide: "g" });
+    await depsRelectureReelles("studio").relire({ consigne: "c", guide: "g" });
+    expect(origines).toEqual(["usine", "studio"]);
   });
 
   it("idempotence : deux passages = une seule relecture", async () => {

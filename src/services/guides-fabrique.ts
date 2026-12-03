@@ -21,7 +21,8 @@ import {
   guidesFabriqueActif,
 } from "@/domaine/guides-pdf/guide-fabrique";
 import { empreinteGuide, type ContenuGuide } from "@/domaine/guides-pdf/guide-contenu";
-import { MODELE_REDACTION_GUIDE, ORIGINE_GUIDES, PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, choisirCleClaudeRedaction, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
+import type { OrigineLancement } from "./budget-mensuel";
+import { MODELE_REDACTION_GUIDE, PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, choisirCleClaudeRedaction, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
 import { relireGuide, type DepsRelectureGuide } from "@/domaine/guides-pdf/relecture-guide";
 import { PREFIXE_PARAM_RELECTURE, calculerPastille, guidesRelectureAutoActive, lireEtatRelecture, VARIABLE_LIEN_PDF, type EtatRelectureAuto, type PastilleGuide } from "@/domaine/guides-pdf/pastille-guide";
 import { appelerClaudeRedaction } from "@/fournisseurs/claude/appel-redaction";
@@ -52,7 +53,7 @@ export interface DepsFabrique {
   listerIdsRedaction?: () => Promise<string[]>;
 }
 
-async function depsReelles(): Promise<DepsFabrique> {
+async function depsReelles(origine: OrigineLancement = "studio"): Promise<DepsFabrique> {
   const commun = await import("./_commun");
   return {
     lireParametre: async (id) => (await commun.depots().parametres.obtenir(id))?.valeur ?? null,
@@ -71,20 +72,20 @@ async function depsReelles(): Promise<DepsFabrique> {
     },
     // « delierMot » écrit la ligne avec actif=false : c'est exactement une liaison inactive.
     lierInactif: (o) => delierMot({ mot: o.mot, reseau: "tous", codeCible: o.codeCible }),
-    relecture: depsRelectureReelles(),
+    relecture: depsRelectureReelles(origine),
     listerIdsRedaction: async () => (await commun.depots().parametres.lister((x) => x.id.startsWith(PREFIXE_PARAM_REDACTION))).map((x) => x.id.slice(PREFIXE_PARAM_REDACTION.length)),
   };
 }
 
 /** Relecteur et réécriture = le MÊME appel gardé que la rédaction (plafond du mois, crédits et rotation des clés inchangés). */
-function depsRelectureReelles(): DepsRelectureGuide {
+export function depsRelectureReelles(origine: OrigineLancement): DepsRelectureGuide {
   const appel = async (consigne: string, contenu: string, maxTokens: number): Promise<string> => {
     const cle = await choisirCleClaudeRedaction();
     if (!cle) throw new Error("cle_absente");
     const r = await appelerClaudeRedaction(
       { modele: MODELE_REDACTION_GUIDE, maxTokens, effort: "medium", systeme: [{ texte: consigne }], messages: [{ role: "user", contenu }], json: true },
       cle,
-      ORIGINE_GUIDES,
+      origine,
     );
     return r.texte;
   };
@@ -377,6 +378,8 @@ export async function relireId(p: { d: DepsFabrique; id: string }): Promise<Issu
       const deja = lireEtatRelecture(await p.d.lireParametre(PREFIXE_PARAM_RELECTURE + p.id));
       if (deja && deja.version === der.version && deja.empreinte === der.empreinte) return "deja_relu";
       const verdict = await relireGuide(der.contenu, rel);
+      // Appel indisponible (refus d'argent, plafond, clé absente, panne) : AUCUN verdict gardé, nouvelle tentative au passage suivant.
+      if (verdict.etat === "indisponible") return "indisponible";
       const note = (etat: EtatRelectureAuto["etat"], raisons: string[]): EtatRelectureAuto => ({ version: der.version, empreinte: der.empreinte, etat, raisons, relueLe: p.d.maintenant() });
       if (verdict.etat === "alerte") {
         await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, note("alerte", verdict.raisons));
@@ -419,7 +422,7 @@ export async function relireGuidesEnAttente(deps?: DepsFabrique): Promise<{ relu
   try {
     const env = deps?.env ?? process.env;
     if (!guidesRelectureAutoActive(env) || !guidesFabriqueActif(env)) return { relus: 0 };
-    const d = deps ?? (await depsReelles());
+    const d = deps ?? (await depsReelles("usine")); // boucle de fond = Usine, jamais le geste d'une personne
     const ids = (await d.listerIdsRedaction?.()) ?? [];
     let relus = 0;
     for (const id of ids) {
