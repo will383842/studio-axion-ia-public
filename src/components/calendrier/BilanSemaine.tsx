@@ -22,7 +22,7 @@ export function jourLisible(j: string): string {
 }
 
 /** Classes du signal « manque » (texte ET fond : jamais la couleur seule). */
-export const CLASSES_MANQUE = "bg-[#fff1e6] text-[#c2410c]";
+export const CLASSES_MANQUE = "bg-orange-doux text-orange-vif";
 
 /** Barre de progression décorative (le chiffre est écrit à côté). */
 export function BarreProgression({ programme, cible }: { programme: number; cible: number }) {

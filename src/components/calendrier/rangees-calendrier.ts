@@ -206,10 +206,11 @@ export function rangeesDeCadence(cibles: CiblesFormat, entrees: readonly EntreeL
       }
       // Rangée multi-format : le manque est la somme des manques de chaque format (un format en trop ne comble pas l'autre).
       const ciblesParFormat = m.clesParFormat ? (Object.fromEntries(Object.entries(m.clesParFormat).map(([f, cle]) => [f, cibles[cle as CleCibleFormat]])) as Partial<Record<FormatEditorial, number>>) : undefined;
-      const manque = ciblesParFormat
-        ? Object.entries(ciblesParFormat).reduce((somme, [f, c]) => somme + Math.max(0, (c ?? 0) - acceptees.filter((e) => formatDeEntree(e as EntreeLue) === f).length), 0)
-        : Math.max(0, cible - programme);
-      rangees.push({ ...base, cible, programme, manque, joursAttendus: joursAttendus(cible), ...(ciblesParFormat ? { ciblesParFormat } : {}) });
+      const manqueParFormat = ciblesParFormat
+        ? (Object.fromEntries(Object.entries(ciblesParFormat).map(([f, c]) => [f, Math.max(0, (c ?? 0) - acceptees.filter((e) => formatDeEntree(e as EntreeLue) === f).length)])) as Partial<Record<FormatEditorial, number>>)
+        : undefined;
+      const manque = manqueParFormat ? Object.values(manqueParFormat).reduce((somme, n) => somme + (n ?? 0), 0) : Math.max(0, cible - programme);
+      rangees.push({ ...base, cible, programme, manque, joursAttendus: joursAttendus(cible), ...(ciblesParFormat ? { ciblesParFormat } : {}), ...(manqueParFormat ? { manqueParFormat } : {}) });
     }
   }
   return rangees;

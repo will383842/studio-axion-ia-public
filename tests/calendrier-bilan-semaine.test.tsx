@@ -19,8 +19,9 @@ describe("BilanSemaine", () => {
     expect(html).toContain("Instagram");
     expect(html).toContain("Manque 2");
     expect(html).toContain('data-manque="oui"');
-    expect(html).toContain("#c2410c");
-    expect(html).toContain("#fff1e6");
+    const td = html.match(/<td\b[^>]*data-manque="oui"[^>]*>/)?.[0] ?? "";
+    expect(td).toMatch(/class="[^"]*\bbg-orange-doux\b/);
+    expect(td).toMatch(/class="[^"]*\btext-orange-vif\b/);
     expect(html).toContain("lun. 09/11");
   });
 
@@ -32,7 +33,7 @@ describe("BilanSemaine", () => {
     const html = rendre(bilanSemaine(entrees, cibles, "2026-11-11").lignes);
     expect(html).toContain('data-manque="non"');
     expect(html).toContain("Complet");
-    expect(html).not.toContain("#c2410c");
+    expect(html.match(/<td\b[^>]*data-manque="non"[^>]*>/)?.[0] ?? "").not.toMatch(/orange/);
     expect(html).toContain("Aucun");
   });
 
@@ -45,7 +46,7 @@ describe("BilanSemaine", () => {
   it("format non permis", () => {
     const html = rendre([ligne({ format: "epingle", reseau: "instagram", cible: 1, manque: 0, autorise: false })]);
     expect(html).toContain("Format non permis sur ce réseau");
-    expect(html).not.toContain("#c2410c");
+    expect(html.match(/<td\b[^>]*data-manque="non"[^>]*>/)?.[0] ?? "").not.toMatch(/orange/);
     expect(html).toContain("Sans objet");
     expect(html).not.toContain("Complet");
   });
@@ -97,7 +98,7 @@ describe("T15 · bilan par réseau puis par format", () => {
     expect(h).toContain("width:100%");
     expect(h).toContain("Complet");
     expect(h).toContain("Manque 3");
-    expect(h).toContain("bg-[#fff1e6] text-[#c2410c]");
+    expect(h.match(/<td\b[^>]*data-manque="oui"[^>]*>/)?.[0] ?? "").toMatch(/class="[^"]*\bbg-orange-doux text-orange-vif\b/);
     expect(h).not.toContain("background-color");
   });
   it("compact : un bloc par réseau, une ligne par format, aria-label clair", () => {
