@@ -16,13 +16,15 @@ import {
   PREFIXE_PARAM_FABRIQUE,
   cheminPdfDuGuide,
   codeGuideDuMot,
-  controlerRelecture,
+  controlerRelectureTout,
   corpsContenuGuide,
   guidesFabriqueActif,
 } from "@/domaine/guides-pdf/guide-fabrique";
-import { empreinteGuide, type ContenuGuide } from "@/domaine/guides-pdf/guide-contenu";
+import { empreinteGuide, estGuideV2, type ContenuGuide, type ContenuGuideTout } from "@/domaine/guides-pdf/guide-contenu";
+import { controlerGuideComplet } from "@/domaine/guides-pdf/controles-guide";
+import { projeterGuideV2EnV1 } from "@/domaine/guides-pdf/controles-guide-v2";
 import type { OrigineLancement } from "./budget-mensuel";
-import { guidesRedactionActif, MODELE_REDACTION_GUIDE, PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, choisirCleClaudeRedaction, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
+import { guidesRedactionActif, MODELE_REDACTION_GUIDE, MODELE_RELECTURE_V2, MAX_TOKENS_REDACTION_V2, PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, choisirCleClaudeRedaction, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
 import { relireGuide, type DepsRelectureGuide } from "@/domaine/guides-pdf/relecture-guide";
 import { PREFIXE_PARAM_RELECTURE, MAX_ESSAIS_RELECTURE, RAISON_RELECTURE_IMPOSSIBLE, attenteEnCours, calculerPastille, lireAttenteRelecture, guidesRelectureAutoActive, lireEtatRelecture, VARIABLE_LIEN_PDF, type EtatRelectureAuto, type PastilleGuide } from "@/domaine/guides-pdf/pastille-guide";
 import { appelerClaudeRedaction } from "@/fournisseurs/claude/appel-redaction";
@@ -51,6 +53,12 @@ export interface DepsFabrique {
   relecture?: DepsRelectureGuide;
   /** Identifiants des mots qui ont une rédaction (pour l'étape de la boucle). */
   listerIdsRedaction?: () => Promise<string[]>;
+  /** Mots distincts de la vue des mots (rédaction automatique, S4) ; absent : aucun mot. */
+  listerMots?: () => Promise<string[]>;
+  /** Alerte « Guide du mot à revoir » (cloche, lien /mots) ; absent : aucune alerte. */
+  alerter?: (o: { mot: string }) => Promise<void>;
+  /** Alerte unique « rédaction automatique en attente » (refus de la garde d'argent) ; absent : aucune alerte. */
+  alerterArgent?: (o: { mot: string; raison: string }) => Promise<void>;
 }
 
 async function depsReelles(origine: OrigineLancement = "studio"): Promise<DepsFabrique> {
@@ -73,32 +81,48 @@ async function depsReelles(origine: OrigineLancement = "studio"): Promise<DepsFa
     // « delierMot » écrit la ligne avec actif=false : c'est exactement une liaison inactive.
     lierInactif: (o) => delierMot({ mot: o.mot, reseau: "tous", codeCible: o.codeCible }),
     relecture: depsRelectureReelles(origine),
+    // Mots récents d'abord (modifieLe décroissant) ; un mot mis en pause automatiquement est écarté. Un mot « pause »
+    // (posé, pas encore activé) reste pris : c'est l'état d'un nouveau mot.
+    listerMots: async () => {
+      const { lireVueMots } = await import("./mots-service");
+      const lignes = (await lireVueMots()).lignes.filter((l) => l.etat !== "pause_auto");
+      return lignes.sort((a, b) => String(b.modifieLe ?? "").localeCompare(String(a.modifieLe ?? ""))).map((l) => l.mot);
+    },
+    alerterArgent: async ({ mot, raison }) => {
+      const { creerNotification } = await import("./notifications");
+      await creerNotification({ type: "echec", titre: "Rédaction automatique des guides en attente", message: `Le guide du mot « ${mot} » n'a pas pu être rédigé (${raison}) : la rédaction automatique est en pause.`, lien: "/mots" }, { cloche: true });
+    },
+    alerter: async ({ mot }) => {
+      const { creerNotification } = await import("./notifications");
+      await creerNotification({ type: "echec", titre: "Guide du mot à revoir", message: `Le guide du mot « ${mot} » demande une révision.`, lien: "/mots" }, { cloche: true });
+    },
     listerIdsRedaction: async () => (await commun.depots().parametres.lister((x) => x.id.startsWith(PREFIXE_PARAM_REDACTION))).map((x) => x.id.slice(PREFIXE_PARAM_REDACTION.length)),
   };
 }
 
 /** Relecteur et réécriture = le MÊME appel gardé que la rédaction (plafond du mois, crédits et rotation des clés inchangés). */
 export function depsRelectureReelles(origine: OrigineLancement): DepsRelectureGuide {
-  const appel = async (consigne: string, contenu: string, maxTokens: number): Promise<string> => {
+  const appel = async (consigne: string, contenu: string, maxTokens: number, modele: string = MODELE_REDACTION_GUIDE): Promise<string> => {
     const cle = await choisirCleClaudeRedaction();
     if (!cle) throw new Error("cle_absente");
     const r = await appelerClaudeRedaction(
-      { modele: MODELE_REDACTION_GUIDE, maxTokens, effort: "medium", systeme: [{ texte: consigne }], messages: [{ role: "user", contenu }], json: true },
+      { modele, maxTokens, effort: "medium", systeme: [{ texte: consigne }], messages: [{ role: "user", contenu }], json: true },
       cle,
       origine,
     );
     return r.texte;
   };
   return {
-    relire: ({ consigne, guide }) => appel(consigne, guide, 2000),
-    reecrire: ({ consigne, guide, defauts }) => appel(consigne, `Guide à corriger :\n${guide}\n\nDéfauts à corriger :\n${defauts.map((x) => `- ${x}`).join("\n")}`, 8000),
+    // Guide livre (v2) : relecteur Opus et réécriture à 24 000 jetons ; v1 strictement inchangé (modèle de rédaction, 2 000 et 8 000).
+    relire: ({ consigne, guide, format }) => (format === "v2" ? appel(consigne, guide, 4000, MODELE_RELECTURE_V2) : appel(consigne, guide, 2000)),
+    reecrire: ({ consigne, guide, defauts, format }) => appel(consigne, `Guide à corriger :\n${guide}\n\nDéfauts à corriger :\n${defauts.map((x) => `- ${x}`).join("\n")}`, format === "v2" ? MAX_TOKENS_REDACTION_V2 : 8000),
   };
 }
 
 export type RaisonRefus =
   | "ecran_eteint" | "mot_invalide" | "indisponible" | "aucun_brouillon" | "version_inconnue" | "pas_la_derniere" | "deja_valide"
   | "relecture_requise" | "texte_invalide" | "texte_refuse" | "pas_valide" | "texte_modifie" | "deja_fabrique" | "en_cours"
-  | "pas_fabrique" | "titre_trop_court" | "deja_rattache" | "mot_deja_en_service" | "liaisons_illisibles" | "site" | "redaction";
+  | "pas_fabrique" | "titre_trop_court" | "deja_rattache" | "mot_deja_en_service" | "liaisons_illisibles" | "site" | "redaction" | "format_livre_requis";
 
 export type ResultatGeste<T = object> = ({ ok: true; phrase: string } & T) | { ok: false; raison: RaisonRefus; phrase: string; regle?: string };
 
@@ -111,6 +135,7 @@ const PHRASES: Record<Exclude<RaisonRefus, "site" | "redaction">, string> = {
   pas_la_derniere: "Une version plus récente existe : relisez celle-là.",
   deja_valide: "Cette version est déjà validée.",
   relecture_requise: "Cochez « J'ai tout lu » après avoir relu le guide en entier : rien n'a été validé.",
+  format_livre_requis: "Ce guide est au format « livre » : envoyer le texte simplifié le remplacerait. Rien n'a été validé ; renvoyez le livre complet ou rédigez à nouveau.",
   texte_invalide: "Le texte n'a pas la bonne forme (titre, sections, paragraphes) ou contient un caractère interdit : rien n'a été validé.",
   texte_refuse: "Le texte contient un mot ou une promesse que nous n'employons jamais : rien n'a été validé. Corrigez-le.",
   pas_valide: "Validez d'abord le guide après relecture.",
@@ -211,7 +236,7 @@ export async function lireGuideDuMot(mot: string, deps?: DepsFabrique): Promise<
       ok: true,
       phrase: "",
       vue: {
-        derniere: der ? { version: der.version, statut: der.statut, contenu: der.contenu } : null,
+        derniere: der ? { version: der.version, statut: der.statut, contenu: estGuideV2(der.contenu) ? projeterGuideV2EnV1(der.contenu) : der.contenu } : null,
         nbVersions: vs.length,
         fabrique: etat ? { version: etat.version, cheminPdf: etat.cheminPdf, pages: etat.pages, rattache: !!etat.rattacheLe } : null,
       },
@@ -242,8 +267,11 @@ export async function validerGuide(o: { mot: string; version: number; contenu: u
   const p = await preparer(o.mot, deps);
   if (estRefus(p)) return p;
   if (o.toutLu !== true) return refus("relecture_requise");
-  const c = controlerRelecture(o.contenu);
+  // Un guide v2 (livre) est accepté s'il passe le contrôle de forme ET les contrôles complets ; un v1 passe par le contrôle v1 d'avant.
+  const c = controlerRelectureTout(o.contenu);
   if (!c.ok) return refus(c.raison, c.regle);
+  const recuV2 = estGuideV2(c.contenu);
+  if (recuV2 && controlerGuideComplet(c.contenu).defauts.length > 0) return refus("texte_invalide");
   const r = await exclusif(p.id, async (): Promise<ResultatGeste<{ empreinte: string }>> => {
     try {
       const cle = PREFIXE_PARAM_REDACTION + p.id;
@@ -253,6 +281,10 @@ export async function validerGuide(o: { mot: string; version: number; contenu: u
       if (!cible) return refus("version_inconnue");
       if (cible.version !== Math.max(...vs.map((v) => v.version))) return refus("pas_la_derniere");
       if (cible.statut !== STATUT_A_VALIDER) return refus("deja_valide");
+      // Jamais de remplacement silencieux d'un livre v2 par un texte v1 (la projection v1 montrée à l'écran n'est pas le livre).
+      if (estGuideV2(cible.contenu) && !recuV2) return refus("format_livre_requis");
+      // Un v2 ne remplace pas un brouillon v1 (comportement d'avant : refusé).
+      if (!estGuideV2(cible.contenu) && recuV2) return refus("texte_invalide");
       cible.contenu = c.contenu;
       cible.empreinte = c.empreinte;
       cible.statut = STATUT_VALIDE;
@@ -286,7 +318,7 @@ async function fabriquerId(p: { d: DepsFabrique; id: string }): Promise<Resultat
     }
     if (!valide) return refus("pas_valide");
     // Le texte vient de l'enregistrement du Studio ; l'empreinte est recalculée, jamais crue sur parole.
-    const c = controlerRelecture(valide.contenu);
+    const c = controlerRelectureTout(valide.contenu);
     if (!c.ok || empreinteGuide(c.contenu) !== valide.empreinte) return refus("texte_modifie");
     if (etat && etat.version === valide.version && etat.sha256Texte === valide.empreinte) return refus("deja_fabrique");
     const code = codeGuideDuMot(p.id);
@@ -402,10 +434,11 @@ export async function relireId(p: { d: DepsFabrique; id: string }): Promise<Issu
         return "alerte";
       }
       // Même contrôle que la validation par une personne : le texte (éventuellement réécrit) doit passer.
-      const c = controlerRelecture(verdict.contenu);
-      if (!c.ok) {
+      // Format livre : contrôles complets du livre (controlerGuideComplet), jamais le contrôle v1 qui refuserait tout guide v2.
+      const c = controlerRelectureTout(verdict.contenu);
+      if (!c.ok || !controlerGuideComplet(c.contenu).ok) {
         await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, note("alerte", ["Le texte ne respecte pas une règle du Studio."]));
-        await journaliser(p.d, "guide_relecture_alerte", `version=${der.version} regle=${c.regle ?? c.raison}`);
+        await journaliser(p.d, "guide_relecture_alerte", `version=${der.version} regle=${c.ok ? "controles-guide" : (c.regle ?? c.raison)}`);
         return "alerte";
       }
       der.contenu = c.contenu;
@@ -497,4 +530,156 @@ export async function lirePastillesGuides(mots: readonly string[], deps?: DepsFa
     }
   }
   return sortie;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// S4 · rédaction automatique d'un guide pour chaque nouveau mot (un guide par passage, plafond par jour, 3 essais par mot).
+// ---------------------------------------------------------------------------------------------------------------------
+
+export const VARIABLE_INTERRUPTEUR_REDACTION_AUTO = "GUIDES_REDACTION_AUTO_ENABLED";
+export const VARIABLE_PLAFOND_AUTO_JOUR = "GUIDES_AUTO_PLAFOND_JOUR";
+export const PREFIXE_PARAM_AUTO = "guides.auto.";
+export const PARAM_AUTO_COMPTEUR = "guides.auto.compteur";
+export const PARAM_AUTO_VERROU = "guides.auto.enCours";
+export const PARAM_AUTO_DERNIER_PASSAGE = "guides.auto.dernierPassage";
+export const PARAM_AUTO_PAUSE = "guides.auto.pause";
+export const PASSAGE_AUTO_MS = 10 * 60 * 1000;
+export const PLAFOND_AUTO_DEFAUT = 3;
+export const MAX_TENTATIVES_AUTO = 3;
+export const VERROU_AUTO_MS = 15 * 60 * 1000;
+export const ECART_TENTATIVES_AUTO_MS = 24 * 60 * 60 * 1000;
+const MOT_EXCLU = "GUIDE";
+const PAUSE_ARGENT_COURTE_MS = 6 * 60 * 60 * 1000;
+const PAUSE_ARGENT_LONGUE_MS = 24 * 60 * 60 * 1000;
+
+/** Fin de la pause après un refus de la garde d'argent : début du mois suivant (plafond), 6 h (panne Claude), sinon le lendemain. */
+function finPauseArgent(raison: string, t: number): string {
+  if (raison === "plafond_atteint") {
+    const [a, m] = jourDeParis(new Date(t).toISOString()).split("-").map(Number);
+    return new Date(Date.UTC(a, m, 1, 3)).toISOString(); // mois suivant, 3 h UTC (4 h ou 5 h à Paris)
+  }
+  return new Date(t + (raison === "claude_indisponible" ? PAUSE_ARGENT_COURTE_MS : PAUSE_ARGENT_LONGUE_MS)).toISOString();
+}
+const RAISONS_ARGENT_AUTO = new Set(["cle_absente", "plafond_atteint", "credit_insuffisant", "prix_a_confirmer", "claude_indisponible", "interrupteur_eteint"]);
+
+/** Seul le texte exact « true » allume. */
+export function guidesRedactionAutoActive(env: Env = process.env): boolean {
+  const v = env[VARIABLE_INTERRUPTEUR_REDACTION_AUTO];
+  return typeof v === "string" && v === "true";
+}
+
+/** Entier de 0 à 10 ; toute autre valeur (vide, texte, négatif, décimal, > 10) donne 3. */
+export function plafondAutoParJour(env: Env = process.env): number {
+  const v = env[VARIABLE_PLAFOND_AUTO_JOUR];
+  return typeof v === "string" && /^(0|[1-9]|10)$/.test(v) ? Number(v) : PLAFOND_AUTO_DEFAUT;
+}
+
+const jourDeParis = (iso: string): string => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+const objet = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+
+/**
+ * Étape de la boucle : rédige UN guide pour un mot qui n'en a pas encore. Éteint (interrupteur, rédaction ou écran) : aucun
+ * appel, rien d'écrit. Le suivi du mot est écrit AVANT l'appel ; un refus de la garde d'argent ne compte pas comme tentative
+ * et arrête le passage. L'appel passe par `redigerGuide` (relecture automatique comprise). Ne lève jamais.
+ */
+export async function redigerGuidesManquants(deps?: DepsFabrique): Promise<{ appels: number }> {
+  const rien = { appels: 0 };
+  let d: DepsFabrique | null = null;
+  let verrouPris = false;
+  try {
+    const env = deps?.env ?? process.env;
+    if (!guidesRedactionAutoActive(env) || !guidesRedactionActif(env) || !guidesFabriqueActif(env)) return rien;
+    const plafond = plafondAutoParJour(env);
+    if (plafond === 0) return rien;
+    d = deps ?? (await depsReelles("usine"));
+    const maintenant = d.maintenant();
+    const t = Date.parse(maintenant);
+    // Verrou : un passage plus récent que 15 min est peut-être encore en cours.
+    const verrou = objet(await d.lireParametre(PARAM_AUTO_VERROU));
+    if (typeof verrou.id === "string" && verrou.id !== "" && typeof verrou.depuis === "string" && t - Date.parse(verrou.depuis) < VERROU_AUTO_MS) return rien;
+    // Pause après un refus de la garde d'argent : on sort sans rien lire ni écrire tant qu'elle court.
+    const pause = objet(await d.lireParametre(PARAM_AUTO_PAUSE));
+    if (typeof pause.jusqua === "string" && pause.jusqua !== "" && t < Date.parse(pause.jusqua)) return rien;
+    // Cadence propre au passage : au plus un toutes les 10 min (la boucle tourne toutes les 5 s).
+    const dernierPassage = objet(await d.lireParametre(PARAM_AUTO_DERNIER_PASSAGE));
+    if (typeof dernierPassage.le === "string" && t - Date.parse(dernierPassage.le) < PASSAGE_AUTO_MS) return rien;
+    await d.ecrireParametre(PARAM_AUTO_DERNIER_PASSAGE, { le: maintenant });
+    const jour = jourDeParis(maintenant);
+    const compteur = objet(await d.lireParametre(PARAM_AUTO_COMPTEUR));
+    const dejaAujourdhui = compteur.jour === jour && typeof compteur.n === "number" ? compteur.n : 0;
+    if (dejaAujourdhui >= plafond) return rien;
+
+    const mots = (await d.listerMots?.()) ?? [];
+    if (!mots.length) return rien;
+    let liaisons: Awaited<ReturnType<DepsFabrique["lireLiaisons"]>> | undefined; // lues au plus une fois, et seulement si un mot passe les filtres gratuits
+    let choisi: { mot: string; id: string; tentatives: number; derniere?: string } | null = null;
+    const vus = new Set<string>();
+    for (const mot of mots) {
+      const id = identifiantMot(mot);
+      if (!id || vus.has(id)) continue;
+      vus.add(id);
+      if (mot.trim().toUpperCase() === MOT_EXCLU) continue;
+      if (lireVersions(await d.lireParametre(PREFIXE_PARAM_REDACTION + id)).length > 0) continue;
+      const suivi = objet(await d.lireParametre(PREFIXE_PARAM_AUTO + id));
+      const tentatives = typeof suivi.tentatives === "number" ? suivi.tentatives : 0;
+      const derniere = typeof suivi.derniere === "string" ? suivi.derniere : undefined;
+      if (tentatives >= MAX_TENTATIVES_AUTO) continue;
+      if (derniere && t - Date.parse(derniere) < ECART_TENTATIVES_AUTO_MS) continue;
+      const motSite = motVersSite(mot);
+      if (motSite !== null) {
+        if (liaisons === undefined) liaisons = await d.lireLiaisons();
+        if (liaisons === null) return rien; // site illisible : on ne devine pas
+        if (liaisons.some((l) => l.mot === motSite && l.actif)) continue;
+      }
+      choisi = { mot, id, tentatives, derniere };
+      break;
+    }
+    if (!choisi) return rien;
+
+    await d.ecrireParametre(PARAM_AUTO_VERROU, { id: choisi.id, depuis: maintenant });
+    verrouPris = true;
+    // Écrits AVANT l'appel : un arrêt en route ne permet jamais un second appel payé pour la même tentative.
+    await d.ecrireParametre(PREFIXE_PARAM_AUTO + choisi.id, { tentatives: choisi.tentatives + 1, derniere: maintenant });
+    await d.ecrireParametre(PARAM_AUTO_COMPTEUR, { jour, n: dejaAujourdhui + 1 });
+    let brut: Awaited<ReturnType<DepsFabrique["rediger"]>> | null = null;
+    const r = await redigerGuide(choisi.mot, { ...d, rediger: async (m) => (brut = await d!.rediger(m)) });
+    const remettre = async () => {
+      await d!.ecrireParametre(PREFIXE_PARAM_AUTO + choisi!.id, { tentatives: choisi!.tentatives, ...(choisi!.derniere ? { derniere: choisi!.derniere } : {}) });
+      await d!.ecrireParametre(PARAM_AUTO_COMPTEUR, { jour, n: dejaAujourdhui });
+    };
+    if (brut !== null && (brut as ResultatRedaction).ok === false && RAISONS_ARGENT_AUTO.has((brut as { raison: string }).raison)) {
+      // Refus de la garde d'argent (ou clé absente) : rien n'a été payé, ce n'est pas une tentative. Pause longue, une seule alerte.
+      await remettre();
+      const raison = (brut as { raison: string }).raison;
+      await d.ecrireParametre(PARAM_AUTO_PAUSE, { jusqua: finPauseArgent(raison, t), raison });
+      if (pause.raison !== raison) {
+        try {
+          await d.alerterArgent?.({ mot: choisi.mot, raison });
+        } catch {
+          /* l'alerte ne fait jamais échouer le passage */
+        }
+      }
+      return rien;
+    }
+    if (!r.ok && r.raison === "en_cours") {
+      // Une personne rédige ce mot en ce moment : aucun appel payé, on remet tout comme avant.
+      await remettre();
+      return rien;
+    }
+    if (typeof pause.raison === "string" && pause.raison !== "") await d.ecrireParametre(PARAM_AUTO_PAUSE, { jusqua: "", raison: "" });
+    await journaliser(d, "guide_redaction_auto", `mot=${choisi.id} ok=${r.ok}`);
+    const relecture = lireEtatRelecture(await d.lireParametre(PREFIXE_PARAM_RELECTURE + choisi.id));
+    if (relecture?.etat === "alerte" || (!r.ok && choisi.tentatives + 1 >= MAX_TENTATIVES_AUTO)) {
+      try {
+        await d.alerter?.({ mot: choisi.mot });
+      } catch {
+        /* l'alerte ne fait jamais échouer le passage */
+      }
+    }
+    return { appels: 1 };
+  } catch {
+    return rien;
+  } finally {
+    if (verrouPris && d) await d.ecrireParametre(PARAM_AUTO_VERROU, { id: "", depuis: "" }).catch(() => undefined);
+  }
 }
