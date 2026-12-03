@@ -27,15 +27,27 @@ describe.each(RESEAUX)("réseau %s", (reseau) => {
   it.each([
     "[Votre légende ici]",
     "Découvrez {{titre}} dès aujourd'hui",
-    "Gabarit non remplacé",
     "À compléter",
     "XXX",
-    "Une belle journée à <ville> avec nous",
-    "Voici un lorem ipsum dolor sit amet",
     "Texte d'exemple : remplacez-moi",
   ])("texte d'exemple « %s » : refus", (texte) => {
     expect(raisons(base(reseau, texte)).some((r) => r.includes("texte d'exemple"))).toBe(true);
   });
+  it.each([
+    "Un gabarit de devis prêt à l'emploi",
+    "Le formulaire à compléter en 2 minutes",
+    "[Nouveau] Notre guide 2027",
+    "[Vidéo] 3 astuces",
+    "a <3 b > c",
+  ])("légende légitime « %s » : acceptée", (texte) => {
+    expect(controlerValidationAuto(base(reseau, texte))).toEqual({ ok: true });
+  });
+  it.each(["Lorem ipsum dolor", "Texte d’exemple", "<légende>", "Gabarit", "À compléter :", "Une phrase avec {{titre}} dedans"])(
+    "marqueur « %s » : refus",
+    (texte) => {
+      expect(raisons(base(reseau, texte)).some((r) => r.includes("texte d'exemple"))).toBe(true);
+    },
+  );
   it("vraie légende : acceptée", () => {
     expect(controlerValidationAuto(base(reseau, "Trois gestes simples pour gagner du temps chaque semaine."))).toEqual({ ok: true });
   });

@@ -14,7 +14,8 @@ import { ETATS_CALENDRIER, PastilleStatutPlan, type EtatAffiche, type TableLibel
 import { libelleOrigineDate } from "@/domaine/plan-editorial/origine-date";
 import { boutonsTiroir } from "@/domaine/plan-editorial/statuts";
 import type { OrigineEntree } from "@/domaine/plan-editorial/types";
-import { CLASSES_SIGNAL_A_VALIDER } from "@/domaine/plan-editorial/signal-a-valider";
+import type { ControleValidationAuto } from "@/domaine/plan-editorial/validation-auto";
+import { CLASSES_SIGNAL_A_VALIDER, signalAValider } from "@/domaine/plan-editorial/signal-a-valider";
 import type { IdReseau } from "@/domaine/types";
 
 /**
@@ -93,6 +94,8 @@ export interface EntreeFiche extends EntreeCarte {
   envoiAbsent?: boolean;
   /** Ce qui manque ou ce que le réseau a répondu, en une phrase. */
   message?: string;
+  /** Résultat du contrôle de validation automatique (Z2) : s'il refuse, la raison s'affiche en orange sous l'état « À valider ». */
+  controleAuto?: ControleValidationAuto;
   /** Qui a écrit le texte ; absent : une personne (ajout manuel, jamais bloqué). */
   auteur?: "machine" | "will";
   /** Origine de la date (CAL-01, définie dans types.ts) ; absente : choisie à la main. */
@@ -498,6 +501,10 @@ export function FicheEntree({
           {programmeModifiable ? PHRASE_PROGRAMMEE_MODIFIABLE : PHRASES_VERROU[verrou]}
         </p>
       )}
+      {entree.etat === "a_valider" && entree.controleAuto && (() => {
+        const signal = signalAValider(entree.controleAuto);
+        return signal ? <p data-signal-a-valider className={cn("rounded-champ border px-3 py-2 text-sm font-semibold", signal.classes)}>{signal.phrase}</p> : null;
+      })()}
       {entree.message && <p className={cn("rounded-champ border px-3 py-2 text-sm font-semibold", entree.etat === "a_corriger" ? TONS_ETAT.a_corriger : TONS_ETAT.a_valider)}>{entree.message}</p>}
 
       {visuel}
