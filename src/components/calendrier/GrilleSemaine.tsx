@@ -62,6 +62,19 @@ export function texteManqueRangee(r: Pick<RangeeGrille, "manque" | "manqueParFor
   return morceaux.length > 0 ? morceaux.join(" et ") : String(r.manque ?? 0);
 }
 
+/** Ce qui manque sur tout un réseau, formats nommés (« 1 carrousel et 1 infographie ») ; une rangée sans détail par format compte comme « n publication(s) ». */
+export function texteManqueReseau(rangees: readonly Pick<RangeeGrille, "manque" | "manqueParFormat">[]): string {
+  const parFormat: Partial<Record<FormatEditorial, number>> = {};
+  let sansDetail = 0;
+  for (const r of rangees) {
+    if (r.manqueParFormat) for (const [f, n] of Object.entries(r.manqueParFormat)) parFormat[f as FormatEditorial] = (parFormat[f as FormatEditorial] ?? 0) + (n ?? 0);
+    else sansDetail += r.manque ?? 0;
+  }
+  const nomme = Object.values(parFormat).some((n) => (n ?? 0) > 0) ? texteManqueRangee({ manque: 0, manqueParFormat: parFormat }) : "";
+  const reste = sansDetail > 0 ? `${sansDetail} ${sansDetail > 1 ? "publications" : "publication"}` : "";
+  return [nomme, reste].filter(Boolean).join(" et ") || "0";
+}
+
 export interface ProprietesGrilleSemaine {
   /**
    * Rangées de cadence (facultatif). Absent : une ligne par réseau, rendu d'avant.
@@ -434,7 +447,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
   // Résumé d'un groupe de réseau : somme des rangées qui ont une cible (absent : aucune cible, aucun résumé).
   const resumeDuReseau = (reseau: IdReseau) => {
     const avecCible = (rangees ?? []).filter((r) => r.reseau === reseau && (r.cible ?? 0) > 0);
-    return { cible: avecCible.reduce((n, r) => n + (r.cible ?? 0), 0), programme: avecCible.reduce((n, r) => n + (r.programme ?? 0), 0), manque: avecCible.reduce((n, r) => n + (r.manque ?? 0), 0) };
+    return { cible: avecCible.reduce((n, r) => n + (r.cible ?? 0), 0), programme: avecCible.reduce((n, r) => n + (r.programme ?? 0), 0), manque: avecCible.reduce((n, r) => n + (r.manque ?? 0), 0), texteManque: texteManqueReseau(avecCible) };
   };
   const limiteAPrevoir = (() => {
     const d = new Date(`${jourLisible(aujourdhui) ? aujourdhui : repere}T12:00:00Z`);
@@ -584,7 +597,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
         </>
       )}
       <div className="overflow-x-auto pb-1">
-        <div role="table" aria-label="Semaine, un couloir par réseau" className="grid min-w-[880px] grid-cols-[104px_repeat(7,minmax(108px,1fr))] gap-[5px]">
+        <div role="table" aria-label="Semaine, un couloir par réseau" className="grid min-w-[928px] grid-cols-[minmax(152px,max-content)_repeat(7,minmax(108px,1fr))] gap-[5px]">
           <div role="row" className="contents">
             <div role="columnheader">
               <span className="sr-only">Réseau</span>
@@ -607,8 +620,8 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                 <div role="rowheader" aria-colspan={8} className={cn("col-span-8 flex items-center gap-2 rounded-lg border-l-[6px] border-l-[color:var(--c)] bg-surface-2 px-2 py-1.5 text-sm font-extrabold text-texte", index > 0 && "mt-3")}>
                   <span className="sticky left-2 inline-flex items-center gap-2">
                     <MonogrammeReseau reseau={reseau} /> {nomReseau(reseau)}
-                    {resume && resume.cible > 0 && <span className="font-bold text-texte-doux">· {resume.programme}/{resume.cible} cette semaine</span>}
-                    {resume && resume.manque > 0 && <span className="font-bold text-orange-vif">· manque {resume.manque}</span>}
+                    {resume && resume.cible > 0 && <span className="font-bold text-texte-doux">· {resume.programme} {resume.programme > 1 ? "publications" : "publication"} cette semaine</span>}
+                    {resume && resume.manque > 0 && <span className="font-bold text-orange-vif">· manque {resume.texteManque}</span>}
                   </span>
                 </div>
               </div>
@@ -618,7 +631,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                 {r ? (
                   <>
                     {r.format && <Icone nom={FORMATS_AFFICHES[r.format].icone} size={14} aria-hidden="true" className="shrink-0" />}
-                    <span aria-hidden className="min-w-0">
+                    <span aria-hidden className="min-w-0 break-normal hyphens-none [overflow-wrap:normal]">
                       {r.libelle}
                       {(r.cible !== undefined || r.programme !== undefined || r.manque !== undefined) && (
                         <span className="block text-xs font-bold text-texte-doux">
