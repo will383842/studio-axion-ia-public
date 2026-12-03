@@ -133,7 +133,9 @@ describe("compteurs à rouleau · Manrope", () => {
 
 describe("anneau n°2 · 12,5 %", () => {
   it("le « % » est sur la même ligne, juste après le nombre, et mesure au moins 32 px", () => {
-    const h = renderToStaticMarkup(createElement(PlancheObjetsAttente, { fond: "ivoire", format: "9x16", page: 1 }));
+    // PLANCHE-OBJETS-FORMATS-V1 (défaut 2 du 03/12) : en 9x16 la page a la hauteur du format, donc UNE case par
+    // page — l'anneau n°2 n'est plus sur la page 1. On recolle toutes les pages, comme pour les rouleaux ci-dessus.
+    const h = pagesPlancheObjets("9x16").map((p) => renderToStaticMarkup(createElement(PlancheObjetsAttente, { fond: "ivoire", format: "9x16", page: p.numero }))).join("");
     const c = objetDe(h, "objet-anneau-donnees#2");
     const cote = Number(/data-case="[\d.]+,([\d.]+),([\d.]+)"/.exec(c)?.[2]);
     expect(cote).toBe(1080);

@@ -164,10 +164,14 @@ describe("PLANCHE-OBJETS-169-V1 · pages : 16:9 exact, aucune page au-dessus de 
       expect(dimensionsPlancheObjets(format).hauteur, format).toBeLessThanOrEqual(HAUTEUR_MAX_PAGE_PLANCHE_OBJETS);
       for (const p of pagesPlancheObjets(format)) expect(p.hauteur, `${format} p${p.numero}`).toBeLessThanOrEqual(HAUTEUR_MAX_PAGE_PLANCHE_OBJETS);
     }
-    // Les formats hauts prennent le plus de lignes ENTIÈRES possible sous le plafond : 7 lignes de 1080 = 7560 px.
-    expect(dimensionsPlancheObjets("9x16")).toEqual({ largeur: 1080, hauteur: 7560 });
-    expect(dimensionsPlancheObjets("4x5")).toEqual({ largeur: 1080, hauteur: 7560 });
-    expect(lignesParPageObjets("9x16")).toBe(7);
+    // PLANCHE-OBJETS-FORMATS-V1 (défaut 2 du 03/12) : la page a la hauteur RÉELLE du format, et non le plus grand
+    // nombre de lignes qui tient sous le plafond — le 9:16 et le 4:5 donnaient ainsi la MÊME page de 1080 × 7560.
+    expect(dimensionsPlancheObjets("9x16")).toEqual({ largeur: 1080, hauteur: 1920 });
+    expect(dimensionsPlancheObjets("4x5")).toEqual({ largeur: 1080, hauteur: 1350 });
+    expect(dimensionsPlancheObjets("16x9")).toEqual({ largeur: 1920, hauteur: 1080 });
+    // Une seule ligne de cases tient dans la hauteur d'une page, dans les trois formats.
+    expect(lignesParPageObjets("9x16")).toBe(1);
+    expect(lignesParPageObjets("4x5")).toBe(1);
     expect(lignesParPageObjets("16x9")).toBe(1);
   });
   it("les trois formats tiennent en plusieurs pages, et les quatorze objets y sont tous, une seule fois", () => {
@@ -180,10 +184,11 @@ describe("PLANCHE-OBJETS-169-V1 · pages : 16:9 exact, aucune page au-dessus de 
       const parPage = pages[0]!.colonnes * lignesParPageObjets(format);
       for (const p of pages) expect(p.entrees.length, `${format} p${p.numero}`).toBeLessThanOrEqual(parPage);
     }
-    // 16:9 : 2 cases (1920 / 960) par page de 1 ligne → 7 pages ; 9x16 et 4x5 : 1 case par ligne, 7 lignes → 2 pages.
+    // 16x9 : 2 cases (1920 / 960) par page de 1 ligne → 7 pages. 9x16 et 4x5 : une seule ligne de case tient dans
+    // la hauteur du format (1920 px et 1350 px pour des cases de 1080 px) → 14 pages d'une case chacune.
     expect(pagesPlancheObjets("16x9").map((p) => p.entrees.length)).toEqual([2, 2, 2, 2, 2, 2, 2]);
-    expect(pagesPlancheObjets("9x16").map((p) => p.entrees.length)).toEqual([7, 7]);
-    expect(pagesPlancheObjets("4x5").map((p) => p.entrees.length)).toEqual([7, 7]);
+    expect(pagesPlancheObjets("9x16").map((p) => p.entrees.length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(pagesPlancheObjets("4x5").map((p) => p.entrees.length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
   });
   it("le balisage d'une page porte la taille de la page, et aucune case ne déborde ni ne rétrécit", () => {
     for (const fond of FONDS) {
@@ -207,7 +212,7 @@ describe("PLANCHE-OBJETS-169-V1 · pages : 16:9 exact, aucune page au-dessus de 
   it("une page hors bornes est refusée : jamais une image muette", () => {
     // Le message entier, mot pour mot : le numéro fautif, le format et le nombre de pages de ce format.
     expect(() => rendre("ivoire", "16x9", 8)).toThrow("page 8 absente de la planche 16x9 : 7 page(s)");
-    expect(() => rendre("ivoire", "9x16", 0)).toThrow("page 0 absente de la planche 9x16 : 2 page(s)");
+    expect(() => rendre("ivoire", "9x16", 0)).toThrow("page 0 absente de la planche 9x16 : 14 page(s)");
     expect(pagesPlancheObjets("16x9").length + 1).toBe(8);
   });
   it("sans prop `page`, la planche rend sa première page", () => {
@@ -247,15 +252,18 @@ describe("PLANCHE-OBJETS-169-V1 · pages : 16:9 exact, aucune page au-dessus de 
     expect(nombrePagesObjets(7, 7)).toBe(1);
     expect(nombrePagesObjets(14, 7)).toBe(2);
     expect(nombrePagesObjets(15, 7)).toBe(3);
-    // Les formats de la planche : quatorze entrées, sept cases par page en 9x16 et 4x5, deux en 16:9.
-    expect(nombrePagesObjets(ENTREES_ATTENTE.length, 7)).toBe(pagesPlancheObjets("9x16").length);
+    // Les formats de la planche : quatorze entrées, UNE case par page en 9x16 et 4x5 (la hauteur du format n'en
+    // porte pas deux), deux cases par page en 16x9.
+    expect(nombrePagesObjets(ENTREES_ATTENTE.length, 1)).toBe(pagesPlancheObjets("9x16").length);
+    expect(nombrePagesObjets(ENTREES_ATTENTE.length, 1)).toBe(pagesPlancheObjets("4x5").length);
     expect(nombrePagesObjets(ENTREES_ATTENTE.length, 2)).toBe(pagesPlancheObjets("16x9").length);
   });
-  it("une composition Remotion par page et par fond : 22 compositions, ids uniques, taille et fichier de la page", () => {
+  it("une composition Remotion par page et par fond : 70 compositions, ids uniques, taille et fichier de la page", () => {
     const compositions = compositionsPlancheObjets();
     const attendues = FORMATS_ATTENTE.flatMap((format) => FONDS.flatMap((fond) => pagesPlancheObjets(format).map((p) => ({ format, fond, page: p.numero }))));
     expect([...FONDS_ATTENTE]).toEqual([...FONDS]);
-    expect(compositions.length).toBe(22);
+    // 14 pages en 9x16 + 14 en 4x5 + 7 en 16x9 = 35 pages, sur deux fonds.
+    expect(compositions.length).toBe(70);
     expect(compositions.map((c) => ({ format: c.format, fond: c.fond, page: c.page }))).toEqual(attendues);
     // Un id par page ET par fond : sans le numéro de page, les sept pages du 16:9 partageraient un id, `selectComposition`
     // renverrait toujours la page 1 et les sept rendus s'écriraient dans un seul fichier.

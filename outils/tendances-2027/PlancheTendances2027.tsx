@@ -7,7 +7,7 @@
  */
 import { createElement, type CSSProperties, type JSX, type ReactNode } from "react";
 import { CHARTE_AXION, FAMILLE_CSS_AXION, type FondAxion } from "../../src/briques/jetons-motion";
-import { GRAISSE_MAX, GRAISSE_MIN, graisseAuTemps } from "../../src/briques/sous-titres/poids-variable";
+import { GRAISSE_MAX, GRAISSE_MIN, graisseAuTemps, tailleMotQuiTient } from "../../src/briques/sous-titres/poids-variable";
 import { couleursMinimalDynamique, decouperMinimalDynamique, tailleTexteMinimale } from "../../src/briques/sous-titres/minimal-dynamique";
 import { cheminBoiteArrondie, type LigneBoite } from "../../src/briques/sous-titres/boite-arrondie";
 import { largeurMot } from "../../src/briques/sous-titres/mesure";
@@ -104,6 +104,17 @@ const fonds: Record<FondAxion, { fond: string; encre: string }> = {
 };
 const texte = (px: number, extra: CSSProperties = {}): CSSProperties => ({ fontFamily: FAMILLE_CSS_AXION, fontSize: px, color: CHARTE_AXION.noir, ...extra });
 
+/** X1-01 : mot de démonstration et taille d'écriture voulue, en px de la planche. */
+const MOT_X101 = "relancer";
+const TAILLE_MOT_X101 = 64;
+/**
+ * Défaut 1 des planches de contrôle du 03/12 : la taille du mot X1-01 est bornée à la largeur de sa case. En 4:5 et
+ * en 1:1 (quatre colonnes), « relancer » écrit à 64 px (≈ 300 px de large) sortait de sa case (≈ 238 px de contenu) :
+ * le mot était coupé à droite, hors cadre. La règle vit dans l'EFFET lui-même (`tailleMotQuiTient`, poids-variable) ;
+ * la planche ne fait que lui donner la largeur dont elle dispose.
+ */
+export const tailleMotX101 = (c: CasePlanche, format: FormatPlanche = "9x16"): number => tailleMotQuiTient(MOT_X101, contenuCase(c, format).largeur, TAILLE_MOT_X101);
+
 /** X1-05 : mot de démonstration, taille et largeur estimée (0,62 em par lettre en Manrope gras) ; marge de chaque côté du cadre de la case. */
 const MOT_X105 = "devis";
 const TAILLE_MOT_X105 = 40;
@@ -113,6 +124,24 @@ const REMPLISSAGE_CASE = 16;
 export function geometrieMotX105(format: FormatPlanche = "9x16"): { largeurMot: number; largeurCadre: number; marge: number } {
   const c = casesDeLaPlanche(format)[0];
   return { largeurMot: MOT_X105.length * TAILLE_MOT_X105 * 0.62, largeurCadre: (FORMATS_PLANCHE[format].largeur * c.l) / 100 - REMPLISSAGE_CASE, marge: MARGE_X105 };
+}
+
+/** Plafond VALIDÉ du zoom montré par la planche (défaut 3 des planches de contrôle du 03/12 : « jusqu'à 125 % validé »). */
+export const PLAFOND_ZOOM_X105 = 1.25;
+/**
+ * Défaut 3 des planches de contrôle du 03/12 : les cases 50 % et 100 % montraient la MÊME image.
+ * L'effet va jusqu'au plein cadre (×`ECHELLE_PLEIN_CADRE`) et sa courbe (progression « signature » sur les 65 % de la
+ * durée où le mot grossit) dépasse le plafond de la case dès ≈ 9 % du temps : borner l'échelle de l'effet par un
+ * `min` écrasait donc les trois instants sur la même valeur. La planche montre la PROGRESSION jusqu'au plafond validé
+ * (125 %) : 1 à 0 %, le plafond à 100 %, droite entre les deux — jamais plus que ce que l'effet fait, et jamais plus
+ * que ce que la case peut contenir (le mot reste entier).
+ */
+export function echelleMotX105(format: FormatPlanche, t: number): number {
+  const g = geometrieMotX105(format);
+  const brut = zoomMotDansCadre({ visageAvant: false, visageApres: false }, t, g);
+  const plafond = Math.min(PLAFOND_ZOOM_X105, echelleMotDansCadre(g.largeurMot, g.largeurCadre, g.marge));
+  const part = Math.min(1, Math.max(0, t));
+  return Math.min(1 + (plafond - 1) * part, plafond, brut?.echelleMot ?? 1);
 }
 
 /** X1-02 : taille du mot de démonstration et marge intérieure de la boîte, en unités de la vue SVG. */
@@ -234,7 +263,14 @@ const ZONE_BASSE = { x: 10, y: 72, largeur: 80, hauteur: 20 };
 /** Amplitude du tremblé du croquis, en unités de la toile (le tracé à la main est fait au rendu). */
 const AMPLITUDE_CROQUIS = 16;
 /** Longueur des barbes de la flèche, en unités de la toile (même valeur que `POINTE_FLECHE` de `croquis.ts`). */
-const POINTE_FLECHE_PLANCHE = 46;
+export const POINTE_FLECHE_PLANCHE = 46;
+/**
+ * Défaut 4 des planches de contrôle du 03/12 : épaisseur du trait du croquis, en unités de la toile. L'épaisseur de
+ * l'effet (5 unités, `EPAISSEUR_CROQUIS`) est juste au plein cadre (1080 px), mais la case d'une planche ne fait que
+ * ≈ 190 px de côté : le même trait y tombait à ≈ 1 px, illisible (« trait trop fin »). Ici le trait se lit à la taille
+ * de la case, sans toucher à l'effet (qui reste ÉTEINT).
+ */
+export const EPAISSEUR_TRAIT_CROQUIS_PLANCHE = 12;
 
 /**
  * Quadrant de chaque forme dans la toile du croquis (deux colonnes, deux rangées), en % de la toile : les quatre
@@ -297,17 +333,20 @@ function pointsCroquis(forme: FormeCroquis, graine: number): string[] {
     return [cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry];
   };
 
-  if (forme === "ligne") return [jitter([[xDroite, yBas], surEllipse(8)])];
-  if (forme === "fleche") {
-    const debut: [number, number] = [xGauche, yBas];
-    const fin = surEllipse(12);
+  /** Les trois traits d'une flèche : la hampe, puis les deux ailes posées sur sa pointe (aucune barbe décollée). */
+  const fleche = (debut: [number, number], fin: [number, number]): string[] => {
     const angle = Math.atan2(fin[1] - debut[1], fin[0] - debut[0]);
     const aile = (ouverture: number): [number, number] => [
       fin[0] + POINTE_FLECHE_PLANCHE * Math.cos(angle + Math.PI + ouverture),
       fin[1] + POINTE_FLECHE_PLANCHE * Math.sin(angle + Math.PI + ouverture),
     ];
     return [jitter([debut, fin]), jitter([fin, aile(0.5)]), jitter([fin, aile(-0.5)])];
-  }
+  };
+
+  // Défaut 4 des planches de contrôle du 03/12 : les DEUX traits qui relient les formes portent une POINTE. Avant,
+  // le second (« ligne ») était un trait nu : on ne voyait qu'UNE flèche.
+  if (forme === "ligne") return fleche([xDroite, yBas], surEllipse(8));
+  if (forme === "fleche") return fleche([xGauche, yBas], surEllipse(12));
 
   const plan = planCroquis(forme, QUADRANT_CROQUIS[forme], "neutre", "ivoire", graine);
   if (!plan) return [];
@@ -327,7 +366,8 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
     case "x1-01-c": {
       const t = c.id.endsWith("a") ? 0 : c.id.endsWith("b") ? 0.5 : 1;
       const g = graisseAuTemps(t, 0, 1);
-      return <div style={texte(64, { fontWeight: g, textAlign: "center" })}>relancer<div style={texte(16, { fontWeight: 400 })}>graisse {g} ({GRAISSE_MIN}→{GRAISSE_MAX})</div></div>;
+      const taille = tailleMotX101(c, format);
+      return <div data-taille-mot={taille} style={texte(taille, { fontWeight: g, textAlign: "center" })}>{MOT_X101}<div style={texte(16, { fontWeight: 400 })}>graisse {g} ({GRAISSE_MIN}→{GRAISSE_MAX})</div></div>;
     }
     case "x1-02-groupes": {
       const groupes = decouperMinimalDynamique([SEGMENT_MINIMAL]);
@@ -385,17 +425,19 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
       const t = c.id.endsWith("a") ? 0 : c.id.endsWith("b") ? 0.5 : 1;
       const g = geometrieMotX105(format);
       const brut = zoomMotDansCadre({ visageAvant: false, visageApres: false }, t, g);
-      // La planche n'ouvre pas la scène suivante (qui recouvre le mot en fin de zoom) : le mot reste donc entier dans sa case à tout instant.
-      const e = brut && { ...brut, echelleMot: Math.min(brut.echelleMot, echelleMotDansCadre(g.largeurMot, g.largeurCadre, g.marge)) };
+      // Défaut 3 : l'échelle montrée est la PROGRESSION jusqu'au plafond validé (`echelleMotX105`), et non l'échelle de
+      // l'effet bornée par un `min` — qui écrasait 50 % et 100 % sur la même valeur. La planche n'ouvre pas la scène
+      // suivante (qui recouvre le mot en fin de zoom) : le mot reste donc entier dans sa case à tout instant.
+      const echelle = echelleMotX105(format, t);
       return (
         // Défaut 8 : le libellé « échelle … » a SA propre bande, sous le mot. Avant, il flottait au bas de la zone du
         // mot : au dernier instant, le mot grossi (×3,1) passait par-dessus et le libellé devenait illisible. Ici le
         // mot est rogné dans sa bande (overflow hidden) et le libellé ne peut plus être recouvert ni coupé.
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", background: CHARTE_AXION.ivoire }}>
           <div style={{ position: "relative", flex: 1, minHeight: 0, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <div data-echelle-mot={e?.echelleMot ?? 1} data-opacite-mot={e?.opaciteMot ?? 1} style={texte(TAILLE_MOT_X105, { fontWeight: 800, transform: `scale(${e?.echelleMot ?? 1})`, opacity: e?.opaciteMot ?? 1 })}>{MOT_X105}</div>
+            <div data-echelle-mot={echelle} data-opacite-mot={brut?.opaciteMot ?? 1} style={texte(TAILLE_MOT_X105, { fontWeight: 800, transform: `scale(${echelle})`, opacity: brut?.opaciteMot ?? 1 })}>{MOT_X105}</div>
           </div>
-          <div data-legende-echelle="" style={texte(18, { flex: "none", padding: "2px 8px 6px", whiteSpace: "nowrap" })}>échelle {Math.round((e?.echelleMot ?? 1) * 100) / 100} / {ECHELLE_PLEIN_CADRE}</div>
+          <div data-legende-echelle="" style={texte(18, { flex: "none", padding: "2px 8px 6px", whiteSpace: "nowrap" })}>échelle {Math.round(echelle * 100) / 100} / {ECHELLE_PLEIN_CADRE}</div>
         </div>
       );
     }
@@ -447,20 +489,21 @@ function ContenuCase(c: CasePlanche, graine: number, format: FormatPlanche = "9x
       return <Lignes lignes={["Entrée : « Voici comment relancer devis », sujet « relancer un devis ».", m.type === "mot" ? `Décision : mot-clé « ${m.texte} » à ${m.debutMs} ms` : "Décision : aucun mot-clé"]} />;
     }
     case "x1-08": {
-      // Défaut 3 : la flèche et la ligne RELIENT le rectangle et l'ellipse — leurs extrémités sont posées sur les
-      // bords des deux formes. Les quatre formes de base restent montrées (deux formes + les deux traits qui les
-      // relient), et le tracé garde son tremblement de graine.
+      // Défaut 4 des planches de contrôle du 03/12 : DEUX flèches nettes (chacune avec sa pointe) relient le
+      // rectangle et l'ellipse, et le trait est plus épais que les 5 unités de l'effet, qui tombaient à ≈ 1 px dans
+      // une case de planche. Les deux traits partent des coins bas du rectangle et arrivent sur l'ellipse : les
+      // extrémités sont posées sur les bords des deux formes, et le tracé garde son tremblement de graine.
       return (
         <div style={{ position: "absolute", inset: 0 }}>
           <svg viewBox={`0 0 ${TOILE_CROQUIS} ${TOILE_CROQUIS}`} style={{ position: "absolute", inset: 0, width: "100%", height: "90%" }}>
             {/* Les quatre formes partagent le même repère (translation nulle) ET la même graine : les points communs —
-                les coins bas du rectangle, d'où partent la hampe de la flèche et la ligne, et les points de l'ellipse
+                les coins bas du rectangle, d'où partent les deux hampes, et les points de l'ellipse
                 où elles arrivent — sont donc les mêmes points, et le même déplacement les laisse confondus (voir
                 `pointsCroquis`). */}
             {FORMES_CROQUIS.map((forme) => (
               <g key={forme} transform="translate(0 0)">
                 {pointsCroquis(forme, graine).map((p, k) => (
-                  <polyline key={k} points={p} fill="none" stroke={CHARTE_AXION.noir} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+                  <polyline key={k} points={p} fill="none" stroke={CHARTE_AXION.noir} strokeWidth={EPAISSEUR_TRAIT_CROQUIS_PLANCHE} strokeLinecap="round" strokeLinejoin="round" />
                 ))}
               </g>
             ))}

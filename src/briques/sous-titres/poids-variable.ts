@@ -4,7 +4,7 @@
  * Police : Manrope Variable (`polices/Manrope-Variable.ttf`, licence OFL copiée dans `polices/OFL-Manrope.txt`).
  * ÉTEINT : rien ne l'importe en production ; le branchement dans `texte-instants.ts` viendra plus tard (file K2).
  */
-import { largeurMot } from "./mesure";
+import { largeurMot, tailleQuiTient } from "./mesure";
 
 export const GRAISSE_MIN = 500;
 export const GRAISSE_MAX = 800;
@@ -19,4 +19,15 @@ export function graisseAuTemps(t: number, debutMot: number, finMot: number): num
 /** Largeur (px à `taillePx`, 1 = em) réservée au mot : mesurée à la graisse 800, la plus large, pour que la ligne ne bouge pas. */
 export function largeurReservee(mot: string, taillePx = 1): number {
   return largeurMot(mot, "Manrope ExtraBold", taillePx);
+}
+
+/**
+ * Taille de police qui fait tenir `mot` dans `largeurDisponiblePx` (jamais agrandi) : un mot court garde sa taille,
+ * un mot trop large est ramené à la largeur de sa case.
+ * La place réservée se mesure à la graisse la plus large (800, `largeurReservee`) : le mot ne déborde donc à AUCUNE
+ * graisse de l'effet. Corrige le défaut 1 des planches de contrôle du 03/12 : « relancer » écrit à 64 px était
+ * coupé à droite de sa case en 4:5 et en 1:1, hors cadre.
+ */
+export function tailleMotQuiTient(mot: string, largeurDisponiblePx: number, tailleVouluePx: number): number {
+  return tailleQuiTient([mot], "Manrope ExtraBold", tailleVouluePx, largeurDisponiblePx);
 }
