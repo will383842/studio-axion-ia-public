@@ -18,6 +18,10 @@ import { compteCibleValide } from "../compte-cible";
 import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "@/domaine/cadence/verifier";
 import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
 
+/** Types de contenu acceptés (mêmes valeurs que TYPES_CONTENU, recopiées ici : ce fichier « use server » n'importe pas de composant). */
+const TYPES_ACCEPTES = ["video", "carrousel", "infographie", "image"] as const;
+type TypeSaisi = (typeof TYPES_ACCEPTES)[number];
+
 export interface SaisieEntree {
   /** AAAA-MM-JJ (jour de Paris). */
   jour: string;
@@ -28,6 +32,8 @@ export interface SaisieEntree {
   /** Une vidéo OU un visuel. */
   videoId?: string;
   visuelId?: string;
+  /** Type de contenu choisi (Vidéo, Carrousel, Infographie, Image) ; écrit sur le créneau sous `typeContenu`. */
+  type?: TypeSaisi;
   /** Texte et premier commentaire retenus par le fondateur (CAL-27) ; conservés sur l'entrée, jamais publiés d'ici. */
   textes?: Record<string, { texte: string; premierCommentaire: string }>;
   /** Clé stable du formulaire ouvert (idempotence). */
@@ -81,6 +87,9 @@ async function verifierVoisinage(saisie: SaisieEntree, instant: string): Promise
   return null;
 }
 
+/** `typeContenu` n'est pas encore un champ de CreneauEditorial (voir la PR) : lu et écrit ici sans changer le type du domaine. */
+type CreneauAvecType = CreneauPlan & { typeContenu?: TypeSaisi };
+
 function depotsPlan(): DepotsPlan {
   const d = depots();
   return { creneaux: d.creneauxEditoriaux as DepotsPlan["creneaux"], journal: d.journalDecalages as unknown as DepotsPlan["journal"] };
@@ -92,6 +101,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
   if (!JOUR.test(saisie.jour) || !jourExiste(saisie.jour)) return { ok: false, message: "Jour invalide (AAAA-MM-JJ attendu)." };
   if (!HEURE.test(heure)) return { ok: false, message: "Heure invalide (HH:MM attendu)." };
   if (!compteCibleValide(saisie.compteCible)) return { ok: false, message: "Compte cible invalide." };
+  if (saisie.type !== undefined && !TYPES_ACCEPTES.includes(saisie.type)) return { ok: false, message: "Type de contenu invalide." };
   if (!CLE.test(saisie.cle ?? "")) return { ok: false, message: "Clé de formulaire invalide." };
   const { instant, avertissement } = resoudreHeureParis(saisie.jour, heure);
   try {
@@ -104,7 +114,8 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         existant.heuresParReseau[saisie.reseau] === instant &&
         Object.keys(existant.heuresParReseau).length === 1 &&
         (existant.videoId ?? undefined) === (saisie.videoId || undefined) &&
-        (existant.visuelId ?? undefined) === (saisie.visuelId || undefined);
+        (existant.visuelId ?? undefined) === (saisie.visuelId || undefined) &&
+        ((existant as CreneauAvecType).typeContenu ?? undefined) === (saisie.type ?? undefined);
       if (!memeContenu) return { ok: false, message: "Ce formulaire a déjà créé une entrée différente : rouvrez-le pour en ajouter une autre." };
       return { ok: true, donnees: existant, ...(avertissement ? { avertissement } : {}) };
     }
@@ -122,6 +133,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
       compteCible: saisie.compteCible,
       ...(saisie.videoId ? { videoId: saisie.videoId } : {}),
       ...(saisie.visuelId ? { visuelId: saisie.visuelId } : {}),
+      ...(saisie.type ? { typeContenu: saisie.type } : {}),
       ...(saisie.textes?.[saisie.reseau]?.texte?.trim() ? { textes: { [saisie.reseau]: saisie.textes[saisie.reseau]! } } : {}),
     }, maintenant());
     // Le rafraîchissement est secondaire : l'écriture a eu lieu, un échec ici ne doit pas la faire passer pour ratée.

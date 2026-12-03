@@ -150,8 +150,8 @@ describe("carte en trois lignes", () => {
 describe("légende", () => {
   it("nomme les réseaux, les états, le verrou et le créneau attendu, sans prix", () => {
     const html = renderToStaticMarkup(createElement(LegendeCalendrier));
-    for (const m of ["LinkedIn", "Instagram", "Facebook", "Repères : réseaux et formats", "déjà partie ou passée", "créneau attendu"]) expect(html).toContain(m);
-    expect(html).toMatch(/À valider/);
+    for (const m of ["LinkedIn", "Instagram", "Facebook", "Repères : réseaux et formats", "partie : plus modifiable", "Manque", "À prévoir"]) expect(html).toContain(m);
+    expect(html).not.toMatch(/À valider/);
     expect(html).not.toMatch(/€|\$|euros?\b/i);
   });
 });
