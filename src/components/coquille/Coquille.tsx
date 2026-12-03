@@ -23,7 +23,7 @@ export function Coquille({ formats, nonLues, surLeSite = false, aPublier = false
       <BarreLaterale formats={formats} actionDeconnexion={deconnexionAction} surLeSite={surLeSite} aPublier={aPublier} aTraiter={aTraiter} />
       <div className="transition-[padding] duration-300 ease-studio lg:pl-[var(--largeur-barre-courante)]">
         <header className="sticky top-0 z-30 border-b border-trait/60 bg-fond/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
-          <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-2 px-4 lg:px-8">
+          <div className="mx-auto flex h-16 max-w-[1200px] min-[1500px]:max-w-[1440px] items-center gap-2 px-4 lg:px-8">
             <Link href="/" className="inline-flex min-h-11 items-center lg:hidden" aria-label="Accueil">
               <Logo />
             </Link>
@@ -38,7 +38,7 @@ export function Coquille({ formats, nonLues, surLeSite = false, aPublier = false
             </div>
           </div>
         </header>
-        <main id="contenu" className="marge-onglets-bas mx-auto max-w-[1200px] px-4 pt-5 lg:px-8 lg:pt-8">
+        <main id="contenu" className="marge-onglets-bas mx-auto max-w-[1200px] px-4 pt-5 min-[1500px]:max-w-[1440px] min-[1500px]:has-[[data-pleine-largeur]]:max-w-[2000px] lg:px-8 lg:pt-8">
           {children}
         </main>
       </div>
