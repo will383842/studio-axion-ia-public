@@ -44,6 +44,14 @@ export interface OptionsClientEpingles {
 
 const estObjet = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object";
 const texteDe = (x: unknown): string[] => (Array.isArray(x) ? x.filter((e): e is string => typeof e === "string") : []);
+/** `champs` d'un 422 `schema_invalide` : `[{ champ, message }]` → « champ : message ». */
+const champsDe = (x: unknown): string[] =>
+  Array.isArray(x)
+    ? x.flatMap((e) => {
+        if (!estObjet(e) || typeof e.message !== "string") return [];
+        return [typeof e.champ === "string" && e.champ ? `${e.champ} : ${e.message}` : e.message];
+      })
+    : [];
 
 function codeDe(r: ReponseSite): string {
   return estObjet(r.corps) && typeof r.corps.erreur === "string" ? r.corps.erreur : "";
@@ -52,7 +60,7 @@ function codeDe(r: ReponseSite): string {
 /** Phrases du site sur un 422 (champs en faute, erreurs, message), tronquées : jamais plus de 400 caractères. */
 function motifs422(r: ReponseSite): string[] {
   const c = estObjet(r.corps) ? r.corps : {};
-  const messages = [...texteDe(c.champs), ...texteDe(c.erreurs), ...(typeof c.erreur === "string" ? [c.erreur] : []), ...(typeof c.message === "string" ? [c.message] : [])];
+  const messages = [...champsDe(c.champs), ...texteDe(c.erreurs), ...(typeof c.erreur === "string" ? [c.erreur] : []), ...(typeof c.message === "string" ? [c.message] : [])];
   return [...new Set(messages.map((m) => m.replace(/\s+/g, " ").trim()).filter(Boolean))];
 }
 

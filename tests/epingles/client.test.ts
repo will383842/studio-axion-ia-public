@@ -92,10 +92,10 @@ describe("client épingles : réponses", () => {
     expect(await publier({ statut: 409, corps: { erreur: "retiree_pendant_import" } })).toMatchObject({ issue: "refuse", code: "retiree-pendant-import" });
   });
   it("422 = refus sans réessai, motif du site en clair ; « page sans emplacement » est signalé", async () => {
-    const a = await publier({ statut: 422, corps: { erreur: "page sans emplacement", champs: ["chemin : page sans emplacement"] } });
+    const a = await publier({ statut: 422, corps: { erreur: "schema_invalide", champs: [{ champ: "chemin", message: "page sans emplacement" }] } });
     expect(a).toMatchObject({ issue: "refuse", code: "invalide", sansEmplacement: true });
-    expect(a.issue === "refuse" && a.motif).toContain("page sans emplacement");
-    const b = await publier({ statut: 422, corps: { champs: ["legende : mot interdit"] } });
+    expect(a.issue === "refuse" && a.motif).toContain("chemin : page sans emplacement");
+    const b = await publier({ statut: 422, corps: { erreur: "schema_invalide", champs: [{ champ: "legende", message: "mot interdit" }] } });
     expect(b).toMatchObject({ issue: "refuse", code: "invalide" });
     expect(b.issue === "refuse" && b.sansEmplacement).toBeFalsy();
   });
