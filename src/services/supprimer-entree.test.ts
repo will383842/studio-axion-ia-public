@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Publication } from "@/domaine/types";
-import { ErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
-import { reconcilierEntree, signalDesaccord, supprimerEntree, type DepsSuppression } from "./supprimer-entree";
+import { signalDesaccord, supprimerEntree, type DepsSuppression } from "./supprimer-entree";
 
 const base = (o: Partial<Publication> = {}): Publication =>
   ({ id: "p1", reseau: "instagram", statut: "programmee", via: "zernio", date: "2026-12-10T10:00:00.000Z", texte: "t", idExterne: "z1", cleEnvoi: "studio-aaa", creeLe: "x", modifieLe: "x", ...o }) as Publication;
@@ -38,7 +37,7 @@ describe("supprimerEntree", () => {
     const r = await supprimerEntree(d, "p1");
     expect(r.ok).toBe(false);
     expect(ecrit.some((m) => m.retireeLe)).toBe(false);
-    expect(ecrit[0].etatEnvoi).toBe("a-verifier");
+    expect(ecrit[0].etatEnvoi).toBeUndefined();
     expect(ecrit[0].erreur).toMatch(/Zernio|diffuseur/i);
   });
   it("erreur réseau : l'entrée reste", async () => {
@@ -51,26 +50,6 @@ describe("supprimerEntree", () => {
     expect((await supprimerEntree(d, "p1")).ok).toBe(false);
     expect(retirer).not.toHaveBeenCalled();
     expect(ecrit).toHaveLength(0);
-  });
-});
-
-describe("reconcilierEntree (suppression côté Zernio)", () => {
-  const introuvable = () => vi.fn(async () => { throw new ErreurZernio("introuvable", "404"); });
-  it("1er constat « introuvable » : l'entrée reste, signalée", async () => {
-    const { d, ecrit } = deps(base(), undefined, introuvable());
-    const r = await reconcilierEntree(d, "p1");
-    expect(r).toBe("desaccord");
-    expect(ecrit[0].retireeLe).toBeUndefined();
-    expect(ecrit[0].etatEnvoi).toBe("a-verifier");
-  });
-  it("constat confirmé : l'entrée est retirée", async () => {
-    const { d, ecrit } = deps(base({ etatEnvoi: "a-verifier", constatsIntrouvable: 1 }), undefined, introuvable());
-    expect(await reconcilierEntree(d, "p1")).toBe("retiree");
-    expect(ecrit[0].retireeLe).toBeTruthy();
-  });
-  it("post présent : rien à signaler", async () => {
-    const { d } = deps(base({ etatEnvoi: "a-verifier", constatsIntrouvable: 1 }));
-    expect(await reconcilierEntree(d, "p1")).toBe("accord");
   });
 });
 

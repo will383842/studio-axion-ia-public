@@ -1,7 +1,7 @@
 /**
- * Z3 · SUPPRIMER une entrée du calendrier, dans les deux sens. Une entrée à la fois, jamais en masse, après confirmation (côté écran).
+ * Z3 · SUPPRIMER une entrée du calendrier. Une entrée à la fois, jamais en masse, après confirmation (côté écran).
  *  - Studio → Zernio : le post est retiré chez le diffuseur par `client.retirer` (relecture comprise) AVANT de retirer l'entrée ; sinon elle reste, signalée.
- *  - Zernio → Studio : un post introuvable chez le diffuseur est signalé au premier constat, retiré de l'entrée au second (jamais sur un seul constat).
+ *  - Zernio → Studio : inchangé, c'est la règle RAP-3 existante (`introuvableDepuis` / `dernierConstatIntrouvable`, 24 h) ; rien de nouveau ici.
  *  - Désaccord : l'entrée reste visible, marquée « à vérifier » avec une raison lisible (`signalDesaccord`, affichée en orange).
  * Rien n'est effacé : l'entrée reçoit `retireeLe`. Tout est injecté : aucun appel réseau ici.
  */
@@ -13,6 +13,8 @@ export interface DepsSuppression {
   publication(id: string): Promise<Publication | null>;
   ecrire(id: string, modif: Partial<Publication>): Promise<void>;
   client: Pick<ClientZernio, "retirer" | "lirePost">;
+  /** Les AUTRES lignes rapatriées du même post (même idExterne, réseau et compte), pour les retirer avec la carte visible. */
+  autresLignesDuPost?(p: Publication): Promise<Publication[]>;
   maintenant(): string;
 }
 
@@ -26,6 +28,8 @@ export const PHRASES_SUPPRESSION = {
   desaccord: "Le Studio et le diffuseur ne sont pas d'accord sur cette publication : elle reste au calendrier. Vérifiez-la chez le diffuseur.",
   refuse: (raison: string) => `Le diffuseur n'a pas supprimé cette publication (${raison}). Elle reste au calendrier : retirez-la chez le diffuseur.`,
   sansReponse: "Le diffuseur n'a pas répondu : la publication n'a pas été supprimée et reste au calendrier. Réessayez plus tard.",
+  envoiCoupe: "L'envoi vers le diffuseur est coupé par un réglage : rien n'a été supprimé.",
+  essai: "C'est un essai : rien n'est parti vers le réseau, il ne se supprime pas d'ici.",
   absenteDuDiffuseur: "Le diffuseur ne retrouve plus ce post, mais le Studio l'attend encore : à vérifier.",
 } as const;
 
@@ -40,42 +44,45 @@ export async function supprimerEntree(d: DepsSuppression, id: string): Promise<R
   if (!p) return { ok: false, message: PHRASES_SUPPRESSION.introuvable };
   if (p.retireeLe) return { ok: true, message: PHRASES_SUPPRESSION.faiteLocale };
   if (p.statut === "publiee") return { ok: false, message: PHRASES_SUPPRESSION.publiee };
+  if (p.via === "simulation") return { ok: false, message: PHRASES_SUPPRESSION.essai };
   const maintenant = d.maintenant();
+  // Signal orange : on n'écrit que `erreur` (jamais l'état d'envoi : un « envoyé » le reste).
   const garder = async (message: string): Promise<ResultatSuppression> => {
-    await d.ecrire(id, { etatEnvoi: "a-verifier", erreur: message, modifieLe: maintenant });
+    await d.ecrire(id, { erreur: message, modifieLe: maintenant });
     return { ok: false, message };
   };
+  // Réponse perdue : le post a peut-être été créé chez le diffuseur sans que le Studio le sache. Rien n'est retiré, rien n'est écrit.
+  if (!p.idExterne && p.via === "zernio" && (p.etatEnvoi === "en-cours" || p.etatEnvoi === "a-verifier" || p.etatEnvoi === "envoye")) {
+    return { ok: false, message: PHRASES_SUPPRESSION.desaccord };
+  }
+  let message: string = p.idExterne ? PHRASES_SUPPRESSION.faite : PHRASES_SUPPRESSION.faiteLocale;
   if (p.idExterne) {
+    let absenceConfirmee = false;
     try {
-      const r = await d.client.retirer({ postId: p.idExterne, cleJournal: p.cleEnvoi ?? "" });
-      if (r.etat === "refuse") return garder(PHRASES_SUPPRESSION.refuse(r.raison));
-      if (r.etat === "a-verifier") return garder(PHRASES_SUPPRESSION.desaccord);
-    } catch {
-      return garder(PHRASES_SUPPRESSION.sansReponse);
+      await d.client.lirePost(p.idExterne);
+    } catch (e) {
+      if (estErreurZernio(e) && e.code === "introuvable") absenceConfirmee = true;
+      else if (estErreurZernio(e) && e.code === "envoi-coupe") return garder(PHRASES_SUPPRESSION.envoiCoupe);
+      else return garder(PHRASES_SUPPRESSION.sansReponse);
+    }
+    if (absenceConfirmee) {
+      message = PHRASES_SUPPRESSION.faiteLocale;
+    } else {
+      try {
+        const r = await d.client.retirer({ postId: p.idExterne, cleJournal: p.cleEnvoi ?? "" });
+        if (r.etat === "refuse") return garder(PHRASES_SUPPRESSION.refuse(r.raison));
+        if (r.etat === "a-verifier") return garder(PHRASES_SUPPRESSION.desaccord);
+      } catch (e) {
+        return garder(estErreurZernio(e) && e.code === "envoi-coupe" ? PHRASES_SUPPRESSION.envoiCoupe : PHRASES_SUPPRESSION.sansReponse);
+      }
     }
   }
   await d.ecrire(id, { retireeLe: maintenant, modifieLe: maintenant });
-  return { ok: true, message: p.idExterne ? PHRASES_SUPPRESSION.faite : PHRASES_SUPPRESSION.faiteLocale };
-}
-
-/** Lit UN post chez le diffuseur. « introuvable » : signalé au 1er constat, retiré au 2e. Réponse incertaine : rien ne change. */
-export async function reconcilierEntree(d: DepsSuppression, id: string): Promise<"accord" | "desaccord" | "retiree" | "incertain"> {
-  const p = await d.publication(id);
-  if (!p || p.retireeLe || !p.idExterne || p.statut === "publiee") return "accord";
-  try {
-    await d.client.lirePost(p.idExterne);
-  } catch (e) {
-    if (!(estErreurZernio(e) && e.code === "introuvable")) return "incertain";
-    const maintenant = d.maintenant();
-    if ((p.constatsIntrouvable ?? 0) >= 1) {
-      await d.ecrire(id, { retireeLe: maintenant, modifieLe: maintenant });
-      return "retiree";
+  // Les lignes en double (cachées) du même post : sinon elles réapparaissent une fois la carte visible retirée.
+  if (p.idExterne && d.autresLignesDuPost) {
+    for (const o of await d.autresLignesDuPost(p)) {
+      if (o.id !== id && !o.retireeLe) await d.ecrire(o.id, { retireeLe: maintenant, modifieLe: maintenant });
     }
-    await d.ecrire(id, { etatEnvoi: "a-verifier", erreur: PHRASES_SUPPRESSION.absenteDuDiffuseur, constatsIntrouvable: 1, introuvableDepuis: maintenant, dernierConstatIntrouvable: maintenant, modifieLe: maintenant });
-    return "desaccord";
   }
-  if (p.etatEnvoi === "a-verifier" && (p.constatsIntrouvable ?? 0) > 0) {
-    await d.ecrire(id, { etatEnvoi: undefined, erreur: undefined, introuvableDepuis: undefined, constatsIntrouvable: undefined, dernierConstatIntrouvable: undefined, modifieLe: d.maintenant() });
-  }
-  return "accord";
+  return { ok: true, message };
 }

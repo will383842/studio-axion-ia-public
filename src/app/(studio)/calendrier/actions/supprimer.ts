@@ -16,7 +16,8 @@ export async function supprimerEntreeAction(publicationId: string): Promise<Resu
     sousVerrou(async () => {
       const d = depots();
       const r = await supprimerEntree(
-        { publication: (id) => d.publications.obtenir(id), ecrire: async (id, modif) => void (await d.publications.modifier(id, modif)), client: clientZernio(), maintenant },
+        { publication: (id) => d.publications.obtenir(id), ecrire: async (id, modif) => void (await d.publications.modifier(id, modif)), client: clientZernio(), maintenant,
+          autresLignesDuPost: (p) => d.publications.lister((o) => o.id !== p.id && !!o.rapatrieeLe && o.idExterne === p.idExterne && o.reseau === p.reseau && (o.canalId ?? "") === (p.canalId ?? "")) },
         String(publicationId ?? ""),
       );
       revalidatePath("/calendrier");
