@@ -30,16 +30,14 @@ describe("GrilleSemaine avec rangees", () => {
     expect(h).not.toContain("data-couloir");
   });
 
-  it("case attendue et vide : « Manque » avec icône ; jour passé : « Manqué »", () => {
+  it("case attendue et vide : marqueur discret ; jour passé : « manquée »", () => {
     const h = rendre({ rangees: [rangeeA], entrees: [] });
-    expect(h).toContain('data-manque="li-a|2026-11-09"');
-    expect(h).toMatch(/data-manque="li-a\|2026-11-09"[^>]*>(?:<svg[^>]*>.*?<\/svg>)Manqué</);
-    expect(h).toMatch(/data-manque="li-a\|2026-11-11"[^>]*>(?:<svg[^>]*>.*?<\/svg>)Manque</);
+    const marqueur = (jour: string) => h.match(new RegExp(`<span\\b[^>]*data-manque="li-a\\|${jour}"[^>]*>`))?.[0] ?? "";
+    expect(marqueur("2026-11-09")).toContain('aria-label="Publication attendue, manquée"');
+    expect(marqueur("2026-11-11")).toContain('aria-label="Publication attendue, non programmée"');
     expect(h).toContain("--alerte-zernio");
-    const b = h.match(/<span\b[^>]*data-manque="li-a\|2026-11-11"[^>]*>/)?.[0] ?? "";
-    expect(b).toMatch(/class="[^"]*\bbg-orange-doux\b/);
-    expect(b).toMatch(/class="[^"]*\btext-orange-vif\b/);
-    expect(h).toContain("border-2");
+    expect(marqueur("2026-11-11")).toMatch(/class="[^"]*\bborder-dashed\b/);
+    expect(h).not.toContain("Manqué<");
     expect(h).not.toContain('data-manque="li-a|2026-11-10"');
   });
 
@@ -99,12 +97,14 @@ describe("T15 · groupes par réseau", () => {
 
   it("résumé du groupe : programmés/cible et manque, seulement si une cible existe", () => {
     const h = rendre({ rangees, entrees, reseaux: ["linkedin", "instagram", "tiktok"] });
-    expect(h).toContain("· 1 publication cette semaine");
-    expect(h).not.toMatch(/data-groupe-reseau="linkedin"[^]*?· manque[^]*?data-groupe-reseau="instagram"/);
-    expect(h).toContain("· 0 publication cette semaine");
-    expect(h).toContain("· manque 2 publications");
+    const bilan = (reseau: string) => h.match(new RegExp(`<span data-bilan-reseau="${reseau}"[^>]*>[^]*?</span></span></span>(?:<span[^>]*>manque \\d+</span>)?`))?.[0] ?? "";
+    expect(bilan("linkedin")).toContain("1/");
+    expect(bilan("linkedin")).not.toContain("manque");
+    expect(bilan("instagram")).toContain("0/2");
+    expect(bilan("instagram")).toContain(">manque 2<");
+    expect(bilan("instagram")).toContain("title=\"0 sur 2 programmées cette semaine ; manque 2 publications\"");
     const sans = rendre({ rangees: [rangee("li-p", "linkedin")], entrees: [], reseaux: ["linkedin"] });
-    expect(sans).not.toMatch(/\d+ publications? cette semaine/);
+    expect(sans).not.toContain("data-bilan-reseau");
   });
 
   it("l'en-tête de rangée n'a plus de monogramme ; liseré de couleur, icône du format, libellé et aria-label complet", () => {
