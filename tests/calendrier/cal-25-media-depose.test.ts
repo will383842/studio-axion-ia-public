@@ -259,3 +259,20 @@ describe("composants", () => {
     expect(d).toMatch(/ne partira pas|rien ne part/i);
   });
 });
+
+describe("formats-media : cas de l'import manuel (lot 1)", () => {
+  it("LIMITES_FORMAT inchangé pour Pinterest (pas de vidéo) ; la vidéo d'épingle passe par verifierFormatImport", async () => {
+    const { verifierFormatImport, LIMITE_EPINGLE_VIDEO } = await import("@/domaine/calendrier/formats-media");
+    expect(LIMITES_FORMAT.pinterest.video).toBeUndefined();
+    expect(LIMITE_EPINGLE_VIDEO.tailleMax).toBe(1024 * Mo);
+    expect(verifierFormatImport("pinterest", { mime: "video/mp4", taille: 1024 * Mo }, "fil").ok).toBe(true);
+    expect(verifierFormatImport("pinterest", { mime: "video/mp4", taille: 1024 * Mo + 1 }, "fil").ok).toBe(false);
+  });
+  it("PNG sur Instagram : à convertir ; MOV accepté pour une story seulement", async () => {
+    const { verifierFormatImport } = await import("@/domaine/calendrier/formats-media");
+    expect(verifierFormatImport("instagram", { mime: "image/png", taille: 1 * Mo }, "fil")).toEqual({ ok: true, type: "image", aConvertir: true });
+    expect(verifierFormat("instagram", { mime: "image/png", taille: 1 * Mo }).ok).toBe(false);
+    expect(verifierFormatImport("facebook", { mime: "video/quicktime", taille: 1 * Mo }, "story").ok).toBe(true);
+    expect(verifierFormatImport("facebook", { mime: "video/quicktime", taille: 1 * Mo }, "fil").ok).toBe(false);
+  });
+});
