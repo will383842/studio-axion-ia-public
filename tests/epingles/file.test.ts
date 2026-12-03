@@ -53,6 +53,12 @@ describe("interrupteur epingles.surSite", () => {
     }
     expect(b.envoyes).toHaveLength(0);
   });
+  it("la clé de repli du site (SITE_GUIDES_RESEAU_SECRET) n'allume RIEN : interrupteur éteint = aucun appel, aucune lecture", async () => {
+    const env = { SITE_VIDEOS_URL: "https://axion-ia.com", SITE_GUIDES_RESEAU_SECRET: "k".repeat(40) };
+    await f.mettreEnFileEpingle(entree(), T0);
+    expect(await f.tourEpinglesSite({ maintenant: () => T0 + MIN, env })).toMatchObject({ saute: "eteint" });
+    expect((await ligne()).etat).toBe("a_envoyer");
+  });
   it("allumé mais site non relié (pas d'adresse ni de secret) : rien ne part", async () => {
     await allumer();
     await f.mettreEnFileEpingle(entree(), T0);

@@ -14,6 +14,9 @@ import { alerter, lireEnvoiEpingle, mettreRetraitEnFile, type OptionsTourEpingle
 import { brancherChangement, evaluerEpingleSite, interrupteurAllume } from "./branchements-site";
 
 export const SEUIL_ALERTE_TECHNIQUE = 5;
+/** Plafond de sécurité : au-delà de ce nombre de retraits, ou de cette part de la liste du site, aucun retrait n'est mis en file. */
+export const PLAFOND_RETRAITS = 5;
+export const PLAFOND_RETRAITS_PART = 0.2;
 
 export interface OptionsEcart extends Pick<OptionsTourEpingles, "notifier"> {
   client?: ClientEtatEpingles | null;
@@ -32,7 +35,7 @@ async function eligiblesDuStudio(): Promise<Array<ImageEligible & { visuelId: st
   return sortie;
 }
 
-export type ResultatEcart = { saute: "eteint" | "non-relie" | "site-illisible" } | { saute?: undefined; aPublier: number; aRetirer: number };
+export type ResultatEcart = { saute: "eteint" | "non-relie" | "site-illisible" } | { saute?: undefined; aPublier: number; aRetirer: number; retraitsBloques?: number };
 
 export async function comparerAvecLeSite(o: OptionsEcart = {}): Promise<ResultatEcart> {
   if (!(await interrupteurAllume())) return { saute: "eteint" };
@@ -45,19 +48,28 @@ export async function comparerAvecLeSite(o: OptionsEcart = {}): Promise<Resultat
   }
   const { aPublier, aRetirer } = calculerEcart(liste.images, await eligiblesDuStudio());
   for (const e of aPublier) await brancherChangement(e.visuelId, { notifier: o.notifier, maintenantMs: o.maintenantMs, forcer: true });
-  for (const e of aRetirer) {
+  const retraitsBloques = aRetirer.length > PLAFOND_RETRAITS || aRetirer.length > liste.images.length * PLAFOND_RETRAITS_PART;
+  if (retraitsBloques) {
+    await alerter(o, {
+      titre: "Épingles : retraits en masse bloqués",
+      message: `${aRetirer.length} retrait${aRetirer.length > 1 ? "s" : ""} sur ${liste.images.length} image${liste.images.length > 1 ? "s" : ""} du site dépasse${aRetirer.length > 1 ? "nt" : ""} le plafond (${PLAFOND_RETRAITS} ou ${PLAFOND_RETRAITS_PART * 100} %) : aucun retrait mis en file, à vérifier à la main. Les ajouts continuent.`,
+      email: true,
+    });
+  }
+  for (const e of retraitsBloques ? [] : aRetirer) {
     const ligne = await lireEnvoiEpingle(e.visuelId, e.index);
     if (!(ligne?.action === "retirer" && ligne.etat === "a_envoyer")) await mettreRetraitEnFile(e.visuelId, e.index, o.maintenantMs);
   }
-  const total = aPublier.length + aRetirer.length;
+  const nbRetraits = retraitsBloques ? 0 : aRetirer.length;
+  const total = aPublier.length + nbRetraits;
   if (total > 0) {
     await alerter(o, {
       titre: "Épingles : écart avec le site",
-      message: `${total} écart${total > 1 ? "s" : ""} entre le Studio et le site (${aPublier.length} image${aPublier.length > 1 ? "s" : ""} à renvoyer, ${aRetirer.length} à retirer) : remis en file.`,
+      message: `${total} écart${total > 1 ? "s" : ""} entre le Studio et le site (${aPublier.length} image${aPublier.length > 1 ? "s" : ""} à renvoyer, ${nbRetraits} à retirer) : remis en file.`,
       ...(total > SEUIL_ALERTE_TECHNIQUE ? { email: true } : {}),
     });
   }
-  return { aPublier: aPublier.length, aRetirer: aRetirer.length };
+  return { aPublier: aPublier.length, aRetirer: nbRetraits, ...(retraitsBloques ? { retraitsBloques: aRetirer.length } : {}) };
 }
 
 export type ResultatToutRenvoyer = { saute: "eteint" } | { saute?: undefined; remis: number };
