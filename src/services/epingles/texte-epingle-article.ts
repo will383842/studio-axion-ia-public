@@ -18,7 +18,7 @@ export interface ArticlePourEpingle {
   titrePinterest?: string;
   /** Titre de l'image voulu ; par défaut le titre retenu pour l'épingle. */
   titreImage?: string;
-  /** Secteur ou fonction visé, en clair (« les artisans du bâtiment ») ; à défaut, repéré dans le texte de l'article. */
+  /** Secteur ou fonction visé, en clair (« les artisans du bâtiment ») ; à défaut, absent du texte : il n'est jamais deviné. */
   secteur?: string;
 }
 
@@ -26,42 +26,43 @@ export interface ArticlePourEpingle {
 export interface OptionsTexteEpingle {
   domaineSite: string;
   contenuIA: boolean;
-  /** 1 (défaut) ou 2 : la seconde épingle d'un même article reçoit un texte alternatif d'une autre construction. */
-  variante?: 1 | 2;
 }
 
-/** Secteurs et fonctions repérables dans un article (formes sans accent, minuscules) ; le premier qui correspond l'emporte. */
-const SECTEURS: readonly { motif: RegExp; libelle: string }[] = [
-  { motif: /\b(plombier|electricien|artisan|chantier|batiment|macon|couvreur|menuisier)/, libelle: "les artisans du bâtiment" },
-  { motif: /\b(restaurant|restaurateur|traiteur|boulanger|boulangerie|hotel)/, libelle: "les restaurateurs et commerçants de bouche" },
-  { motif: /\b(comptable|comptabilite|expert-comptable|facturation|tresorerie)/, libelle: "les cabinets comptables et services financiers" },
-  { motif: /\b(immobilier|agent immobilier|agence immobiliere|syndic)/, libelle: "les agences immobilières" },
-  { motif: /\b(avocat|notaire|juridique|cabinet d'avocats)/, libelle: "les professions juridiques" },
-  { motif: /\b(recrutement|ressources humaines|rh|paie|salaries)/, libelle: "les responsables des ressources humaines" },
-  { motif: /\b(e-commerce|boutique en ligne|commerce|magasin|vente en ligne)/, libelle: "les commerçants" },
-  { motif: /\b(medecin|cabinet medical|kine|dentiste|sante)/, libelle: "les professionnels de santé" },
-  { motif: /\b(transport|logistique|livraison|flotte)/, libelle: "les entreprises de transport et de logistique" },
+/** Empreinte stable (FNV-1a) d'un texte : choisit la tournure du texte alternatif d'après le slug de l'article. */
+function empreinte(texte: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < texte.length; i++) h = Math.imul(h ^ texte.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Dernier segment de l'adresse (le slug de l'article) ; à défaut, l'adresse entière. */
+const slugDeLUrl = (url: string): string => url.split(/[?#]/)[0].split("/").filter(Boolean).pop() ?? url;
+
+interface EntreeAlt {
+  /** Titre inscrit sur l'image, entre guillemets français, suivi du titre Pinterest quand il diffère (règle 7 : l'un ou l'autre peut être contrôlé). */
+  citation: string;
+  motCle: string;
+  /** Secteur fourni par l'appelant ; jamais deviné. */
+  secteur?: string;
+  domaine: string;
+  /** Vrai seulement si l'image souligne bien un mot du titre. */
+  souligne: boolean;
+}
+
+/** Tournures du texte alternatif ; chacune décrit l'image réelle : titre en grand, adresse en pied, mot souligné d'orange si c'est vrai. */
+const TOURNURES: readonly ((e: EntreeAlt) => string)[] = [
+  (e) => `Image verticale qui présente l'article sur ${e.motCle}${e.secteur ? `, pensé pour ${e.secteur}` : ""} : ${e.citation} en grand${e.souligne ? ", un mot du titre souligné d'orange," : ""} puis l'adresse ${e.domaine} en pied de page.`,
+  (e) => `Visuel à lire sur mobile, sur ${e.motCle} : ${e.citation} s'affiche en grand sur un fond sobre${e.souligne ? ", un mot du titre souligné d'orange" : ""}, et l'adresse ${e.domaine} tout en bas${e.secteur ? ", à l'attention de " + e.secteur : ""}.`,
+  (e) => `Sur le thème ${e.motCle}, une affiche verticale où figure ${e.citation}${e.secteur ? ` pour ${e.secteur}` : ""}${e.souligne ? ", avec un mot du titre souligné d'orange" : ""} ; l'adresse ${e.domaine} est inscrite en bas de l'image.`,
+  (e) => `${e.citation} : voilà ce que l'on lit en grand sur cette image verticale${e.souligne ? ", un mot du titre souligné d'orange" : ""}. Elle porte sur ${e.motCle}${e.secteur ? ` et s'adresse à ${e.secteur}` : ""}, avec ${e.domaine} en pied de page.`,
+  (e) => `Une image au format vertical, facile à lire sur un téléphone, pour l'article ${e.motCle}${e.secteur ? ` destiné à ${e.secteur}` : ""} : le titre ${e.citation} occupe le centre${e.souligne ? ", un mot du titre souligné d'orange" : ""}, l'adresse ${e.domaine} ferme la page.`,
+  (e) => `En pied de page, l'adresse ${e.domaine} ; au centre, ${e.citation} en grand${e.souligne ? " avec un mot du titre souligné d'orange" : ""}. Une image verticale sur ${e.motCle}${e.secteur ? `, écrite pour ${e.secteur}` : ""}.`,
+  (e) => `Pour qui s'intéresse à ${e.motCle}${e.secteur ? `, et plus encore pour ${e.secteur}` : ""} : une image verticale qui met ${e.citation} en grand${e.souligne ? ", un mot du titre souligné d'orange," : ""} et rappelle l'adresse ${e.domaine} en bas.`,
 ];
 
-const sansAccents = (t: string): string => [...t.normalize("NFD")].filter((c) => c.charCodeAt(0) < 0x300 || c.charCodeAt(0) > 0x36f).join("");
-
-/** Secteur ou fonction de l'article : celui qui est donné, sinon le premier repéré dans le titre, la question ou la réponse. */
-export function secteurDeLArticle(a: Pick<ArticlePourEpingle, "titre" | "question" | "reponse" | "secteur">): string | undefined {
-  const donne = a.secteur?.replace(/\s+/g, " ").trim();
-  if (donne) return donne;
-  const texte = sansAccents(`${a.titre} ${a.question} ${a.reponse}`).toLowerCase();
-  return SECTEURS.find((s) => s.motif.test(texte))?.libelle;
-}
-
-/** Texte alternatif propre à l'épingle : sujet, secteur quand il est connu, titre inscrit, adresse ; deux constructions distinctes. */
-function texteAlternatifArticle(o: { titreImage: string; motCle: string; secteur?: string; domaine: string; variante: 1 | 2 }): string {
-  const { titreImage, motCle, secteur, domaine } = o;
-  if (o.variante === 2) {
-    const pour = secteur ? `, à l'attention de ${secteur}` : "";
-    return `Visuel vertical à lire sur mobile : le titre « ${titreImage} » ressort en grand sur un fond sobre, avec le thème ${motCle} mis en valeur${pour}, et l'adresse ${domaine} tout en bas.`;
-  }
-  const pour = secteur ? `, pensé pour ${secteur}` : "";
-  return `Image verticale qui présente l'article sur ${motCle}${pour} : le titre « ${titreImage} » en grand au centre, puis l'adresse ${domaine} en pied de page.`;
+/** Texte alternatif propre à l'épingle : tournure choisie par l'empreinte du slug ; sujet, titre(s) inscrit(s), adresse. */
+function texteAlternatifArticle(slug: string, e: EntreeAlt): string {
+  return TOURNURES[empreinte(slug) % TOURNURES.length](e);
 }
 
 /** Texte complet et image d'une épingle d'article, ou toutes les raisons du refus (aucune pièce partielle). */
@@ -139,12 +140,15 @@ export function texteEpingleArticle(a: ArticlePourEpingle, o: OptionsTexteEpingl
   raisons.push(...controlerImageArticle(image));
 
   // 5. Texte alternatif : propre à l'épingle, il décrit l'image (80 signes au moins, seuil de l'affichage sur le site, plan 2.4), titre cité.
-  const texteAlternatif = texteAlternatifArticle({
-    titreImage,
+  // Une seule épingle par article : la tournure ne dépend que du slug. Si le titre Pinterest diffère du titre de l'image, les deux sont cités.
+  const citation = titre === titreImage ? `« ${titreImage} »` : `« ${titreImage} » (titre de l'épingle : « ${titre} »)`;
+  const secteur = a.secteur ? norm(a.secteur) : "";
+  const texteAlternatif = texteAlternatifArticle(slugDeLUrl(a.url), {
+    citation,
     motCle,
-    secteur: secteurDeLArticle(a),
+    secteur: secteur || undefined,
     domaine: o.domaineSite,
-    variante: o.variante === 2 ? 2 : 1,
+    souligne: motCleImage !== undefined,
   });
 
   // 6. Contrôles de l'import et de la qualité, sans recopier aucune règle.

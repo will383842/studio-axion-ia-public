@@ -180,13 +180,13 @@ export async function tourEpinglesArticles(dep: DependancesEpinglesArticles = {}
     const faitsAAjouter: string[] = [];
 
     for (const { article, a } of aTraiter) {
-      // Une épingle sur UNE_SUR renvoie vers la page Journée IA (même domaine) au lieu de l'article ; son texte alternatif
-      // est de construction différente (variante 2) de celui de l'épingle de l'article.
+      // Une épingle sur UNE_SUR renvoie vers la page Journée IA (même domaine) au lieu de l'article ; il n'y a toujours
+      // qu'une épingle par article.
       const n = compteur + lignes.length;
       const journeeIA = n % UNE_SUR === UNE_SUR - 1;
 
       // Texte refusé : noté comme fait, jamais réessayé en boucle.
-      const r = (dep.texte ?? texteEpingleArticle)(a, { domaineSite, contenuIA: true, variante: journeeIA ? 2 : 1 });
+      const r = (dep.texte ?? texteEpingleArticle)(a, { domaineSite, contenuIA: true });
       if (!r.ok) {
         faitsAAjouter.push(article.slug);
         await noter(`article « ${article.slug} » refusé : ${r.raisons.join(" ; ")}`);

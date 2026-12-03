@@ -169,52 +169,74 @@ describe("Q1b · texte alternatif propre à chaque épingle", () => {
     if (!r.ok) throw new Error(r.raisons.join(" "));
     return r.texte.texteAlternatif;
   };
-  it("n'est plus la formule fixe : le sujet de l'article y figure", () => {
-    const t = alt(article());
-    expect(t).not.toMatch(/^Image verticale avec le titre/);
-    expect(t).toContain("devis automatique");
-    expect(t).toContain(article().titre);
-    expect(t).toContain(DOMAINE);
-  });
-  it("deux articles différents ne donnent pas la même structure ni le même texte", () => {
-    const autre = article({ titre: "Relances clients : ne plus rien oublier", motCle: "relances clients", question: "Comment ne plus oublier de relancer vos clients ?", reponse: article().reponse, url: "https://exemple.fr/fr/blog/relances" });
-    expect(alt(autre)).not.toBe(alt(article()));
-    expect(alt(autre)).toContain("relances clients");
-  });
-  it("secteur ou fonction : cité quand il est connu (champ ou repéré dans l'article), absent sinon", () => {
-    expect(alt(article({ secteur: "les artisans du bâtiment" }))).toContain("les artisans du bâtiment");
-    expect(alt(article({ reponse: `${article().reponse} Un plombier ou un électricien gagne ainsi ses soirées.` }))).toMatch(/artisan/i);
-    expect(alt(article())).not.toMatch(/pensé pour|destiné/i);
-  });
-  it("les 2 épingles d'un même article ont un texte alternatif distinct, tous deux conformes", () => {
-    const a = alt(article({ secteur: "les artisans du bâtiment" }));
-    const b = alt(article({ secteur: "les artisans du bâtiment" }), { ...OPTIONS, variante: 2 });
-    expect(a).not.toBe(b);
-    expect(b).toContain(article().titre);
-    expect(b.length).toBeGreaterThanOrEqual(80);
-    expect(b.length).toBeLessThanOrEqual(500);
-  });
-  it("langage de dirigeant : aucun chiffre promis, jamais « garanti », prix, « générée par IA », Grenoble", () => {
-    for (const v of [1, 2] as const) {
-      const t = alt(article({ secteur: "les artisans du bâtiment" }), { ...OPTIONS, variante: v });
-      expect(t).not.toMatch(/garanti|grenoble|g[ée]n[ée]r[ée]e? par|€|euros?|\d/i);
+  const avecSlug = (slug: string, p: Partial<ArticlePourEpingle> = {}) => article({ url: `https://exemple.fr/fr/blog/${slug}`, ...p });
+  const SLUGS = Array.from({ length: 40 }, (_, i) => `article-numero-${i}`);
+
+  it("le sujet, le titre et l'adresse figurent dans le texte alternatif", () => {
+    for (const slug of SLUGS.slice(0, 12)) {
+      const t = alt(avecSlug(slug));
+      expect(t).toContain("devis automatique");
+      expect(t).toContain(article().titre);
+      expect(t).toContain(DOMAINE);
     }
   });
-  it("jamais le contrôle de relecture : la formule générique n'est plus reconnue", async () => {
-    const { controlerEpingleAvantDepart } = await import("@/domaine/epingles/controle-avant-depart");
-    expect(alt(article())).not.toMatch(/^image verticale avec le titre .{0,300}? et l['’]adresse/i);
-    expect(controlerEpingleAvantDepart).toBeTypeOf("function");
+  it("au moins 6 tournures différentes, choisies par l'empreinte du slug (stable)", () => {
+    const gabarit = (t: string) => t.split(article().titre)[0];
+    const debuts = new Set(SLUGS.map((slug) => gabarit(alt(avecSlug(slug)))));
+    expect(debuts.size).toBeGreaterThanOrEqual(6);
+    expect(alt(avecSlug("meme-slug"))).toBe(alt(avecSlug("meme-slug")));
+  });
+  it("secteur : cité seulement quand il est fourni, jamais deviné dans le texte", () => {
+    const tous = SLUGS.map((slug) => alt(avecSlug(slug, { secteur: "les artisans du bâtiment" })));
+    expect(tous.some((t) => t.includes("les artisans du bâtiment"))).toBe(true);
+    const rhone = article({ reponse: `${article().reponse} Le Rhône, le paiement, Mâcon et la facturation n'y changent rien.` });
+    for (const slug of SLUGS) {
+      expect(alt({ ...rhone, url: `https://exemple.fr/fr/blog/${slug}` })).not.toMatch(/artisan|comptab|ressources humaines|restaurat|commerçants|santé|transport|juridiques|immobili/i);
+    }
+  });
+  it("jamais « avec le thème … mis en valeur » ; le mot souligné n'est annoncé que s'il existe dans le titre", () => {
+    for (const slug of SLUGS) {
+      expect(alt(avecSlug(slug))).not.toMatch(/mis en valeur|avec le th[eè]me/i);
+      const sans = alt(avecSlug(slug, { titre: "Devis automatique : gagner du temps", titreImage: "Gagner du temps chaque semaine", titrePinterest: "Devis automatique : gagner du temps" }));
+      expect(sans).not.toMatch(/soulign/i);
+    }
+    const avec = SLUGS.map((slug) => alt(avecSlug(slug)));
+    expect(avec.some((t) => /soulign/i.test(t))).toBe(true);
+    expect(avec.every((t) => !/soulign/i.test(t) || /un mot du titre souligné d'orange/.test(t))).toBe(true);
+  });
+  it("langage de dirigeant, longueur respectée, aucun mot interdit", () => {
+    for (const slug of SLUGS) {
+      const t = alt(avecSlug(slug, { secteur: "les artisans du bâtiment" }));
+      expect(t).not.toMatch(/garanti|grenoble|g[ée]n[ée]r[ée]e? par|€|euros?|\d/i);
+      expect(t.length).toBeGreaterThanOrEqual(80);
+      expect(t.length).toBeLessThanOrEqual(500);
+    }
   });
 });
 
 describe("Q1b · contrôle avant départ (règle 7) sur le texte alternatif produit", () => {
-  it("les deux variantes passent la règle 7 sans blocage ni avertissement", async () => {
+  const PAGE = { etat: "incertaine", raison: "test" } as const;
+  const SLUGS = Array.from({ length: 24 }, (_, i) => `regle-sept-${i}`);
+  // Le titre de l'article ne contient pas le thème : le titre Pinterest le préfixe, l'image garde le titre de l'article.
+  const sansTheme = (slug: string) =>
+    article({ url: `https://exemple.fr/fr/blog/${slug}`, titre: "Gagner du temps chaque semaine", titrePinterest: "devis automatique : Gagner du temps chaque semaine", titreImage: "Gagner du temps chaque semaine" });
+
+  it("toutes les tournures passent la règle 7 aux moments « validation » et « envoi »", async () => {
     const { controlerEpingleAvantDepart } = await import("@/domaine/epingles/controle-avant-depart");
-    for (const variante of [1, 2] as const) {
-      const r = texteEpingleArticle(article(), { ...OPTIONS, variante });
+    for (const slug of SLUGS) {
+      const r = texteEpingleArticle(sansTheme(slug), OPTIONS);
       if (!r.ok) throw new Error(r.raisons.join(" "));
-      const c = controlerEpingleAvantDepart({ epingle: { titre: r.texte.titre, texteAlternatif: r.texte.texteAlternatif, lien: r.texte.url }, moment: "validation" } as never);
-      expect([...c.bloquants, ...c.avertissements].filter((x) => x.regle === 7)).toEqual([]);
+      for (const moment of ["validation", "envoi"] as const) {
+        for (const titreVisuel of [undefined, r.image.titre]) {
+          const c = controlerEpingleAvantDepart({
+            epingle: { titre: r.texte.titre, texteAlternatif: r.texte.texteAlternatif, lien: r.texte.url, titreVisuel },
+            page: PAGE,
+            moment,
+            maintenant: "2026-12-03T08:00:00.000Z",
+          });
+          expect([...c.bloquants, ...c.avertissements].filter((x) => x.regle === 7)).toEqual([]);
+        }
+      }
     }
   });
 });
