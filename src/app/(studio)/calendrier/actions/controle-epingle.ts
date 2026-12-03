@@ -13,5 +13,6 @@ const ID = /^[A-Za-z0-9_:-]{1,120}$/;
 
 export async function controlerEpingleFicheAction(creneauId: string): Promise<Resultat<ResultatControleDepart | null>> {
   await exigerSession();
-  return essayer(async () => (typeof creneauId === "string" && ID.test(creneauId) ? ((await controlerCreneauEpingle(creneauId)) ?? null) : null));
+  if (typeof creneauId !== "string" || !ID.test(creneauId)) return { ok: false, message: "Contrôle indisponible : créneau illisible." };
+  return essayer(async () => (await controlerCreneauEpingle(creneauId)) ?? null);
 }
