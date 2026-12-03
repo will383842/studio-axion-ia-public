@@ -13,6 +13,7 @@ import { estManuelleManquee } from "@/domaine/carte-manuelle-manquee";
 import { RESEAUX } from "@/reseaux";
 import { motsPourApercu, type PublicationMot } from "@/domaine/guide-reseau/registre-mots-publication";
 import type { IdReseau } from "@/domaine/types";
+import { controlerValidationAuto, type ControleValidationAuto } from "@/domaine/plan-editorial/validation-auto";
 
 export type GenreVisuel = "video" | "image";
 
@@ -340,16 +341,37 @@ export function adresseDiffuseurSure(url: string | null | undefined): string | n
   }
 }
 
+/**
+ * Z2 · contrôle de validation automatique d'une publication « à valider » : mêmes entrées que le service
+ * `validation-auto-calendrier` (texte du réseau, visuel, heure, lien de l'épingle). PUR, aucun réseau.
+ * `undefined` si l'état n'est pas « à valider » ou si tout est conforme : seule une RAISON de refus se pose sur l'entrée.
+ * `lien` : lien de destination de l'épingle, connu seulement une fois le visuel lu (voir `charger-medias.ts`).
+ */
+export function controleAutoDePublication(p: PublicationApercu, etat: string, lien?: string): ControleValidationAuto | undefined {
+  if (etat !== "a_valider") return undefined;
+  const controle = controlerValidationAuto({
+    statut: "a_valider",
+    textes: { [p.reseau]: { texte: p.texte ?? "", premierCommentaire: "" } } as never,
+    heuresParReseau: { [p.reseau]: p.date } as never,
+    visuelId: p.visuelId ?? p.videoId,
+    ...(lien ? { lien } : {}),
+  });
+  return controle.ok ? undefined : controle;
+}
+
 /** Une publication du calendrier → l'entrée de l'aperçu. Jour et heure sont ceux de Paris. */
 export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date | string): EntreeApercu {
   if (reprise(p)) return entreeRapatriee(p, maintenant);
   const estVideo = Boolean(p.videoId);
+  const etat = etatAffiche(p, maintenant);
+  const controleAuto = controleAutoDePublication(p, etat);
   return {
     cle: `publication:${p.id}|${p.reseau}`,
     jour: cleJour(p.date),
     reseau: p.reseau as EntreeApercu["reseau"],
     type: estVideo ? "video" : "image",
-    etat: etatAffiche(p, maintenant),
+    etat,
+    ...(controleAuto ? { controleAuto } : {}),
     envoiAbsent: p.via !== "simulation" && p.etatEnvoi === "absent" ? true : undefined,
     envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined,
     heure: heureDeParis(p.date),
