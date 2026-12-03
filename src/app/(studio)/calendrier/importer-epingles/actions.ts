@@ -202,3 +202,10 @@ export async function rattraperEpinglesSurLeSiteAction(reel = false) {
   const taille = (l: unknown[]) => l.length;
   return { mode: r.mode, ...(r.saute ? { saute: r.saute } : {}), misEnFile: r.misEnFile, listes: r, compte: { eligibles: taille(r.eligibles), photoWilliams: taille(r.photoWilliams), tiersAvecCredit: taille(r.tiersAvecCredit), tiersSansCredit: taille(r.tiersSansCredit), sujetFaibleAVerifier: taille(r.sujetFaibleAVerifier), sujetFaibleGardee: taille(r.sujetFaibleGardee), sansEmplacement: taille(r.sansEmplacement), sansImage: taille(r.sansImage), autres: taille(r.autres) } };
 }
+
+/** Rattrapage · déclarer VOLONTAIREMENT d'anciennes épingles (maison, sans personne). Essai par défaut : rien n'est écrit. Ne met rien en file, n'allume rien. */
+export async function declarerAnciennesEpinglesAction(reel = false, visuelIds: string[] = [], attestation = false) {
+  await exigerSession();
+  const ids = (Array.isArray(visuelIds) ? visuelIds : []).filter((x): x is string => typeof x === "string").slice(0, 500);
+  return (await import("@/services/epingles/declaration-anciennes")).declarerAnciennesEpingles({ reel: reel === true, attestation: attestation === true, visuelIds: ids });
+}
