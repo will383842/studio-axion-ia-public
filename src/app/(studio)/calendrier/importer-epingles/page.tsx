@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { FeuilleImportEpingles } from "@/components/calendrier/FeuilleImportEpingles";
+import { PanneauRattrapageEpingles } from "@/components/calendrier/PanneauRattrapageEpingles";
+import { declarerAnciennesEpinglesAction, rattraperEpinglesSurLeSiteAction } from "./actions";
 import { EnTetePage } from "@/components/ui/EnTetePage";
 import { exigerSession } from "@/services/auth";
 import { canauxZernioEnregistres } from "@/services/comptes-envoi-zernio";
@@ -23,6 +25,7 @@ export default async function PageImporterEpingles() {
         retour={{ href: "/calendrier", libelle: "Calendrier" }}
       />
       <FeuilleImportEpingles comptes={comptes} jourParDefaut={jourParDefautParis(maintenant())} />
+      <PanneauRattrapageEpingles declarer={declarerAnciennesEpinglesAction} rattraper={rattraperEpinglesSurLeSiteAction} />
     </div>
   );
 }

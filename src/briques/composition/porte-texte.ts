@@ -55,3 +55,13 @@ export function selectifPermis(entrees: unknown): boolean {
     return false;
   }
 }
+
+/** C11-C1 : mode carte (un groupe de sous-titres devient une carte plein cadre), seulement si la capacité est permise. */
+export function modeCartePermis(entrees: unknown): boolean {
+  try {
+    const p = porteCapacite(entrees, ID.texteModeCarte);
+    return p.bibliotheque === true && p.permis === true;
+  } catch {
+    return false;
+  }
+}

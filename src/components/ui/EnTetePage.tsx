@@ -18,7 +18,7 @@ export function repartirCommandes<T>(commandes: T[], max = COMMANDES_MAX): { vis
 /** Lien « retour » (flèche) à mettre au-dessus d'un titre ; EnTetePage l'utilise via sa prop `retour`. */
 export function LienRetour({ href, libelle, className }: { href: string; libelle: string; className?: string }) {
   return (
-    <Link href={href} className={cn("-ml-2 mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-sm font-semibold text-texte-doux hover:text-texte", className)}>
+    <Link href={href} className={cn("mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-full pl-0 pr-2 text-sm font-semibold text-texte-doux hover:text-texte", className)}>
       <Icone nom="fleche-gauche" size={16} />
       {libelle}
     </Link>
@@ -94,7 +94,7 @@ export function EnTeteSection({
         </Titre>
         {action}
         {lien && (
-          <Link href={lien.href} className="-mr-2 inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-sm font-semibold text-texte-doux hover:text-texte">
+          <Link href={lien.href} className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-sm font-semibold text-texte-doux hover:text-texte">
             {lien.libelle ?? "Tout voir"}
             <Icone nom="chevron-droite" size={16} />
           </Link>

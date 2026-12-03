@@ -2,8 +2,8 @@ import { Icone } from "@/components/ui/Icone";
 import { cn } from "@/lib/cn";
 import { FORMATS_AFFICHES, bouge, iconeFormat, type FormatAffiche } from "./formats-visuels";
 
-const BOUGE = "inline-flex items-center gap-1 rounded-md bg-texte px-1.5 py-px text-[11px] font-extrabold leading-tight text-surface-1";
-const FIXE = "inline-flex items-center gap-1 rounded-md border border-trait-fort bg-surface-2 px-1.5 py-px text-[11px] font-bold leading-tight text-texte";
+const BOUGE = "inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-md bg-texte px-1.5 py-px text-[11px] font-extrabold leading-tight text-surface-1";
+const FIXE = "inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-md border border-trait-fort bg-surface-2 px-1.5 py-px text-[11px] font-bold leading-tight text-texte";
 
 /**
  * Pastille du format d'une carte : foncée avec lecture si le contenu bouge, claire s'il est fixe. Jamais de couleur de réseau.

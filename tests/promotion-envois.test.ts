@@ -441,3 +441,44 @@ describe("L0-08 · promotion automatique", () => {
     expect(n.puts()).toHaveLength(1);
   });
 });
+
+describe("story en brouillon : interrupteur zernio.stories relu avant la promotion", () => {
+  const rendreStory = (m: Awaited<ReturnType<typeof monter>>) => {
+    for (const [id, p] of m.serveur.posts) m.serveur.posts.set(id, { ...p, platforms: [{ platform: "instagram", accountId: "exemple-compte-1", status: "pending", platformSpecificData: { contentType: "story" } }] });
+  };
+  for (const [nom, lire] of [["éteint", async () => false], ["illisible", async () => { throw new Error("lecture"); }], ["non branché", undefined]] as const) {
+    it(`${nom} : refus, aucun PUT, l'envoi reste en brouillon/valide`, async () => {
+      const m = await monter({ entrees: [entreeA(NOW0 + 3 * H)] });
+      rendreStory(m);
+      if (lire) m.options.reglages.storiesActives = lire;
+      const r = await promouvoirEnvoisPlanifies(m.options);
+      expect(r.lignes[0].etat).toBe("refuse");
+      expect(r.lignes[0].raison).toContain("STORY_ETEINTE");
+      expect(m.puts()).toHaveLength(0);
+      expect((await m.depot.obtenir(m.cles[0]))?.statut).not.toBe("programme");
+    });
+  }
+  it("allumé : la story est promue", async () => {
+    const m = await monter({ entrees: [entreeA(NOW0 + 3 * H)] });
+    rendreStory(m);
+    m.options.reglages.storiesActives = async () => true;
+    await promouvoirEnvoisPlanifies(m.options);
+    expect(m.puts()).toHaveLength(1);
+  });
+});
+
+describe("story : aucune requête de plus pour une publication ordinaire", () => {
+  it("débit d'origine : 3 requêtes par post, interrupteur éteint ou allumé", async () => {
+    const { SuiviDebitImport } = await import("@/services/import-buffer/plafonds");
+    for (const allume of [false, true]) {
+      const m = await monter({ entrees: [entreeA(NOW0 + 3 * H), entreeA(NOW0 + 2 * H)] });
+      const suivi = new SuiviDebitImport();
+      const noter = vi.spyOn(suivi, "noterRequete");
+      m.options.suivi = suivi;
+      m.options.reglages.storiesActives = async () => allume;
+      await promouvoirEnvoisPlanifies(m.options);
+      expect(m.puts()).toHaveLength(2);
+      expect(noter.mock.calls.length).toBe(6);
+    }
+  });
+});

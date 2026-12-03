@@ -49,7 +49,7 @@ const PLAN_ET_SCENES = ["plan", "voix", "rendus-scenes"];
 
 export const DECLARATIONS: Readonly<Record<string, DeclarationGenerateur>> = Object.freeze({
   "avocat": figer({ formatId: "avocat", consomme: [ID.motionCartesCommunes, ID.cadrageZoomAvocat, ID.transitionCoupe], artefacts: PLAN_ET_VOIX, decoupage: "plans", visage: true, ratios: ["9:16", "4:5", "1:1"] }),
-  "facecam": figer({ formatId: "facecam", consomme: [ID.cadrageZoomClassique, ID.transitionCoupe], artefacts: PLAN, decoupage: "aucun", visage: true, ratios: ["9:16"] }),
+  "facecam": figer({ formatId: "facecam", consomme: [ID.cadrageZoomClassique, ID.transitionCoupe, ID.objetEtiquette], artefacts: PLAN, decoupage: "aucun", visage: true, ratios: ["9:16"] }),
   "podcast": figer({ formatId: "podcast", artefacts: PLAN, decoupage: "aucun", visage: true, ratios: ["16:9", "9:16"] }),
   "createur-b": figer({ formatId: "createur-b", artefacts: PLAN, decoupage: "aucun", visage: true, ratios: ["9:16"] }),
   "ecran-partage": figer({ formatId: "ecran-partage", artefacts: PLAN, decoupage: "plans", visage: true, ratios: ["9:16"] }),

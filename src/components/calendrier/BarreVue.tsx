@@ -57,8 +57,8 @@ export interface ProprietesBarreVue {
   className?: string;
 }
 
-const BOUTON = "inline-flex min-h-[38px] items-center justify-center rounded-[10px] border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:bg-surface-2";
-const SEGMENT = "inline-flex min-h-9 items-center px-3 text-sm font-bold";
+const BOUTON = "inline-flex min-h-11 lg:min-h-[38px] items-center justify-center rounded-[10px] border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:bg-surface-2";
+const SEGMENT = "inline-flex min-h-11 lg:min-h-9 items-center px-3 text-sm font-bold";
 
 /** Haut du calendrier : flèches autour de la période, « Aujourd'hui », bouton segmenté « Semaine | Mois ». */
 export function BarreVue({ vue, periode, liens, onPrecedent, onSuivant, onAujourdhui, onChangerVue, children, className }: ProprietesBarreVue) {

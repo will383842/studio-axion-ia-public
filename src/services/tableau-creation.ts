@@ -63,6 +63,7 @@ import {
   type PartieScript,
   type ResultatScriptTableau,
   type ScriptTableau,
+  type VarianteScript,
 } from "@/domaine/scripts-tableau";
 import type { VersionRetenue } from "@/domaine/scripts-tableau-controles";
 import { mots as motsDuTexte, motsPleins } from "@/domaine/controles-script/texte";
@@ -119,6 +120,8 @@ const TITRE_MAX = 80;
 export interface DonneesScriptTableau {
   /** Le texte dit, mot pour mot. */
   texte: string;
+  /** Les variantes par réseau corrigées à la main et enregistrées à l'écran (contrôlées : vouvoiement…). Absentes : aucune correction. */
+  variantes?: VarianteScript[];
   serieCode: string;
   structure: StructureTableau;
   /** La douleur du public, en une phrase (140 caractères au plus : borne de la fiche ; raccourcie, jamais refusée). */

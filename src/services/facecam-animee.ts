@@ -49,7 +49,12 @@ export const PARAM_ACCORD_ESSAI_FA = "facecamAnimee.accordEssaiReel";
 /** Plafond Claude propre d'une vidéo face caméra animée (dollars) : jusqu'à 3 essais du réalisateur. */
 export const PARAM_PLAFOND_CLAUDE_FA = "facecamAnimee.plafondClaudeUsd";
 export const PLAFOND_CLAUDE_FA_USD = 4;
-/** GV-MD-03b : calage des animations sur le début du mot dit. ÉTEINT par défaut (allumé seulement si la valeur vaut exactement `true`). */
+/**
+ * GV-MD-03b : calage des animations sur le début du mot dit. ALLUMÉ par défaut (ALLUMER-CALAGE-AU-MOT-v1, décision du propriétaire) :
+ * sans réglage en base, allumé ; un `false` écrit en base l'éteint ; seul `true` exact allume ; lecture en échec = éteint.
+ * Coût par vidéo que le code permet : le plafond Claude propre de la vidéo, 4 $ (≈ 3,60 €), INCHANGÉ — le calage augmente
+ * l'estimation (message plus long) SANS relever ce plafond, qui borne la dépense réelle de la vidéo.
+ */
 export const PARAM_CALAGE_AU_MOT_FA = "facecamAnimee.calageAuMot";
 /** GV2-34 : fin douce du montage (dernier passage prolongé, fondu de sortie du son). ALLUMÉ par défaut (ALLUMER-INV-GROUPE-v21p) ; `false` en base éteint. */
 export const PARAM_FIN_DOUCE_FA = "facecamAnimee.finDouce";
@@ -142,11 +147,16 @@ export function demandeRenduV4(d: { idRendu: string; prise: string; plan: PlanFa
   };
 }
 
-/** BR-PRIX-FA-b : les deux options payantes, lues UNE seule fois pour la fabrication ET pour le prix. Éteint par défaut ; seul `true` exact allume ; lecture en échec = éteint. */
+/**
+ * BR-PRIX-FA-b : les deux options payantes, lues UNE seule fois pour la fabrication ET pour le prix.
+ * Calage au mot ALLUMÉ par défaut (ALLUMER-CALAGE-AU-MOT-v1) : sans réglage en base, allumé ; `false` écrit l'éteint ;
+ * seul `true` exact allume ; lecture en échec = éteint. Téléphone vidéo : éteint par défaut.
+ * Coût par vidéo que le code permet : le plafond Claude de la vidéo (4 $, ≈ 3,60 €), inchangé.
+ */
 export async function optionsPayantesFA(): Promise<{ calageAuMot: boolean; telephoneVideo: boolean }> {
   let calageAuMot = false;
   try {
-    calageAuMot = (await lireParametre<unknown>(PARAM_CALAGE_AU_MOT_FA, false)) === true;
+    calageAuMot = (await lireParametre<unknown>(PARAM_CALAGE_AU_MOT_FA, true)) === true;
   } catch {
     calageAuMot = false;
   }
@@ -183,6 +193,7 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
   const planScenes = dep.planScenes !== undefined ? dep.planScenes : (await planScenesActif("facecam-animee", lireParametre)) ? {} : null;
 
   // GV-MD-03b / BR-TELEPHONE-a : lus par `optionsPayantesFA`, le MÊME lecteur que l'estimation affichée (BR-PRIX-FA-b).
+  // GV-MD-03b : ALLUMÉ par défaut depuis ALLUMER-CALAGE-AU-MOT-v1 ; `false` écrit en base éteint ; lecture en échec = éteint.
   const { calageAuMot, telephoneVideo } = await optionsPayantesFA();
 
   // GV2-34 : ALLUMÉ par défaut depuis ALLUMER-INV-GROUPE-v21p (règle du 20/11) ; `false` écrit en base éteint ; lecture en échec = éteint.
