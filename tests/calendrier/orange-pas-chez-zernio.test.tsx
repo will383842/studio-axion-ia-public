@@ -33,7 +33,7 @@ describe("carte orange", () => {
     const avec = renderToStaticMarkup(createElement(CarteEntreeCalendrier, { entree: base, pasChezZernio: "Pas chez Zernio : test" }));
     const sans = renderToStaticMarkup(createElement(CarteEntreeCalendrier, { entree: base }));
     expect(avec).toContain("data-pas-chez-zernio");
-    expect(avec).toContain("ring-orange");
+    expect(avec).toContain("ring-ambre");
     expect(sans).not.toContain("data-pas-chez-zernio");
   });
 });
