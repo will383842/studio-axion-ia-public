@@ -318,5 +318,7 @@ export function creerPublicationZernio(cle: string, options: OptionsPublicationZ
 function commentaire(d: DemandePublication, coupe: boolean): { premierCommentaire?: "transmis" | "a-la-main" } {
   // Premier commentaire coupé : rien n'est parti, donc rien n'est annoncé (ni « transmis » ni « à la main »).
   if (coupe || !d.premierCommentaire?.trim()) return {};
+  // Story : la légende n'est pas affichée et le corps ne porte jamais de premier commentaire (zernio-corps) : à poser à la main.
+  if (d.story === true) return { premierCommentaire: "a-la-main" };
   return { premierCommentaire: premierCommentaireTransmissibleZernio(d.reseau) ? "transmis" : "a-la-main" };
 }
