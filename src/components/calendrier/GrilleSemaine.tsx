@@ -465,12 +465,17 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
     return (
       <>
         {attendue && vide && jour <= limiteAPrevoir && (
-          <span data-manque={`${r.id}|${jour}`} className="flex items-center gap-1 rounded-lg border-2 border-[color:var(--alerte-zernio,var(--ambre))] bg-ambre-doux px-1.5 py-1 text-xs font-bold text-ambre">
-            <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M8 2 15 14H1Z" />
-              <path d="M8 6.5v3.5M8 12h.01" />
-            </svg>
-            {passe(jour) ? "Manqué" : "Manque"}
+          <span
+            data-manque={`${r.id}|${jour}`}
+            role="img"
+            title={passe(jour) ? "Publication attendue, manquée" : "Publication attendue, non programmée"}
+            aria-label={passe(jour) ? "Publication attendue, manquée" : "Publication attendue, non programmée"}
+            className={cn(
+              "flex h-8 items-center justify-center rounded-lg border border-dashed",
+              passe(jour) ? "border-trait-fort bg-surface-2/40 text-texte-doux/60" : "border-[color:var(--alerte-zernio,var(--ambre))] bg-ambre-doux/40 text-ambre",
+            )}
+          >
+            <span aria-hidden className="size-1.5 rounded-full bg-current" />
           </span>
         )}
         {attendue && vide && jour > limiteAPrevoir && (
@@ -620,8 +625,17 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                 <div role="rowheader" aria-colspan={8} className={cn("col-span-8 flex items-center gap-2 rounded-lg border-l-[6px] border-l-[color:var(--c)] bg-surface-2 px-2 py-1.5 text-sm font-extrabold text-texte", index > 0 && "mt-3")}>
                   <span className="sticky left-2 inline-flex items-center gap-2">
                     <MonogrammeReseau reseau={reseau} /> {nomReseau(reseau)}
-                    {resume && resume.cible > 0 && <span className="font-bold text-texte-doux">· {resume.programme} {resume.programme > 1 ? "publications" : "publication"} cette semaine</span>}
-                    {resume && resume.manque > 0 && <span className="font-bold text-ambre">· manque {resume.texteManque}</span>}
+                    {resume && resume.cible > 0 && (
+                      <span data-bilan-reseau={reseau} title={`${resume.programme} sur ${resume.cible} programmées cette semaine${resume.manque > 0 ? ` ; manque ${resume.texteManque}` : ""}`} className="inline-flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-3 px-2 py-0.5 tabular-nums text-texte-doux">
+                          {resume.programme}/{resume.cible}
+                          <span aria-hidden className="h-1 w-8 overflow-hidden rounded-full bg-trait-fort">
+                            <span className="block h-full rounded-full bg-texte-doux" style={{ width: `${Math.min(100, Math.round((resume.programme / resume.cible) * 100))}%` }} />
+                          </span>
+                        </span>
+                        {resume.manque > 0 && <span className="rounded-full bg-ambre-doux px-2 py-0.5 tabular-nums text-ambre">manque {resume.manque}</span>}
+                      </span>
+                    )}
                   </span>
                 </div>
               </div>

@@ -59,12 +59,13 @@ describe("« Manque » : cible non atteinte", () => {
   const rangee: RangeeGrille = { id: "p", reseau: "pinterest", libelle: "Épingles", accepte: () => true, cible: 14, joursAttendus: [1, 2, 3, 4, 5, 6, 7] };
   const epingle = (cle: string, o: Partial<EntreeCarte> = {}) => carte(cle, "2026-11-11", { reseau: "pinterest", ...o });
 
-  it("une case attendue vide est en orange avec texte et icône", () => {
+  it("une case attendue vide est un marqueur discret : pointillés, sans texte, avec aria-label", () => {
     const h = rendre({ rangees: [rangee] });
-    expect(h).toMatch(/data-manque="p\|2026-11-11"[^>]*>(?:<svg[^>]*>.*?<\/svg>)Manque</);
     const b = h.match(/<span\b[^>]*data-manque="p\|2026-11-11"[^>]*>/)?.[0] ?? "";
-    expect(b).toMatch(/class="[^"]*\bbg-orange-doux\b/);
-    expect(b).toMatch(/class="[^"]*\btext-orange-vif\b/);
+    expect(b).toContain('aria-label="Publication attendue, non programmée"');
+    expect(b).toContain('title="Publication attendue, non programmée"');
+    expect(b).toMatch(/class="[^"]*\bborder-dashed\b/);
+    expect(h).not.toMatch(/data-manque="p\|2026-11-11"[^>]*>[^<]*(?:<svg|Manque)/);
   });
 
   it("une case entamée montre son compteur 1/2 sans « Manque » ; vide, elle est en orange", () => {
