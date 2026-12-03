@@ -102,10 +102,21 @@ describe("client épingles : réponses", () => {
   it("401 = refus (secret), jamais de réessai", async () => {
     expect(await publier({ statut: 401 })).toMatchObject({ issue: "refuse", code: "signature" });
   });
-  it("retrait : 200 et 404 (inconnue) = reçu ; 503 = réessai", async () => {
+  it("401 horodatage_hors_fenetre = horloge : réessai ; 401 autre = secret refusé", async () => {
+    const h = await publier({ statut: 401, corps: { erreur: "horodatage_hors_fenetre" } });
+    expect(h).toMatchObject({ issue: "reessai" });
+    expect(h.issue === "reessai" && h.motif).toMatch(/horloge|horodatage/i);
+    expect(await publier({ statut: 401, corps: { erreur: "signature_invalide" } })).toMatchObject({ issue: "refuse", code: "signature" });
+  });
+  it("429 = nouvel essai plus tard (Retry-After respecté)", async () => {
+    expect(await publier({ statut: 429 })).toMatchObject({ issue: "reessai" });
+    expect(await publier({ statut: 429, entetes: { "retry-after": "60" } })).toMatchObject({ issue: "reessai", apresMs: 60_000 });
+  });
+  it("retrait : 200 = reçu ; 404 n'est PAS un succès ; 503 = réessai", async () => {
     const r = construireCorpsRetrait("vis_ep-abc123", 0);
     if (!r.ok) throw new Error("retrait");
-    for (const s of [200, 404]) expect(await client(fauxSite({ statut: s }).fetch).retirer(r.corps)).toMatchObject({ issue: "recu", etat: "retire" });
+    expect(await client(fauxSite({ statut: 200, corps: { etat: "absente" } }).fetch).retirer(r.corps)).toMatchObject({ issue: "recu", etat: "retire" });
+    expect(await client(fauxSite({ statut: 404 }).fetch).retirer(r.corps)).toMatchObject({ issue: "refuse", code: "autre" });
     expect(await client(fauxSite({ statut: 503 }).fetch).retirer(r.corps)).toMatchObject({ issue: "reessai" });
   });
   it("le texte brut du site n'est jamais recopié tel quel dans le motif d'un réessai", async () => {

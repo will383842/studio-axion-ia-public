@@ -4,9 +4,9 @@
  * propre délai : 30 s (le site télécharge et prépare l'image DANS la requête). Le défaut de 10 s des autres appels ne change pas.
  *
  * Il ne décide rien : il porte la requête et classe la réponse en trois issues, que la file (`envois-epingles-site.ts`) applique :
- *  - « recu » : 201 ou 200 (y compris `deja-recu`) ; pour un retrait, 200 ou 404 (déjà absent) ;
- *  - « reessai » : 502 (image non récupérée), 503 (éteint, ou `import_en_cours` avec `Retry-After`), autres 5xx, site injoignable, délai dépassé ;
- *  - « refuse » : 401, 409 `retiree_pendant_import`, 422 et tout autre 4xx. Jamais de nouvel essai.
+ *  - « recu » : 201 ou 200 (y compris `deja-recu`) ; pour un retrait, 200 seulement (le site répond 200 « absente » si elle n'y est plus ; un 404 n'est PAS un succès) ;
+ *  - « reessai » : 502 (image non récupérée), 503 (éteint, ou `import_en_cours` avec `Retry-After`), autres 5xx, 429, 401 `horodatage_hors_fenetre` (horloge), site injoignable, délai dépassé ;
+ *  - « refuse » : 401 (secret), 404, 409 `retiree_pendant_import`, 422 et tout autre 4xx. Jamais de nouvel essai.
  * Le texte brut du site n'est jamais recopié dans un motif de réessai ; un refus 422 garde les champs en faute (phrases du site) pour la fiche.
  */
 import type { CorpsEpingleEnvoi, CorpsRetraitEnvoi } from "@/domaine/epingles/corps-site";
@@ -66,11 +66,14 @@ function motifs422(r: ReponseSite): string[] {
 
 export function classerReponseEpingles(r: ReponseSite, action: "publier" | "retirer"): IssueEnvoi {
   const code = codeDe(r);
-  if (action === "retirer" ? r.statut === 200 || r.statut === 404 : r.statut === 200 || r.statut === 201) {
+  if (action === "retirer" ? r.statut === 200 : r.statut === 200 || r.statut === 201) {
     const corps = estObjet(r.corps) ? r.corps : {};
     if (action === "retirer") return { issue: "recu", etat: "retire" };
     return { issue: "recu", etat: corps.etat === "deja-recu" ? "deja-recu" : "publie", ...(typeof corps.url === "string" ? { url: corps.url } : {}) };
   }
+  const apresMs = r.retryApresSec ? Math.min(r.retryApresSec * 1000, RETRY_APRES_MAX_MS) : undefined;
+  if (r.statut === 401 && code === "horodatage_hors_fenetre") return { issue: "reessai", motif: "Le site trouve l'horodatage de l'appel hors fenêtre (horloge décalée) : nouvel essai plus tard.", apresMs };
+  if (r.statut === 429) return { issue: "reessai", motif: "Le site limite le rythme des envois : nouvel essai plus tard.", apresMs };
   if (r.statut === 401) return { issue: "refuse", code: "signature", motif: "Le site a refusé la signature : le secret partagé des épingles n'est pas le bon." };
   if (r.statut === 409) {
     if (code === "retiree_pendant_import") return { issue: "refuse", code: "retiree-pendant-import", motif: "L'image a été retirée du site pendant son import : elle n'y est pas revenue." };
@@ -83,7 +86,6 @@ export function classerReponseEpingles(r: ReponseSite, action: "publier" | "reti
   }
   if (r.statut === 502) return { issue: "reessai", motif: "Le site n'a pas pu récupérer l'image : nouvel essai avec un nouveau jeton." };
   if (r.statut === 503) {
-    const apresMs = r.retryApresSec ? Math.min(r.retryApresSec * 1000, RETRY_APRES_MAX_MS) : undefined;
     return { issue: "reessai", motif: code === "import_en_cours" ? "Le site importe déjà cette image : nouvel essai plus tard." : "Le site ne reçoit pas les épingles pour l'instant (éteint ou occupé).", apresMs };
   }
   if (r.statut >= 500) return { issue: "reessai", motif: "Le site a eu un souci : nouvel essai plus tard." };
