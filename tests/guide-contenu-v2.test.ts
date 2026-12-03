@@ -246,8 +246,9 @@ describe("S1 · « % » : seulement dans chiffres[].valeur", () => {
 
 describe("S1 · référentiel de chiffres", () => {
   const entree: EntreeReferentiel = { id: "e1", valeur: "42 %", libelle: "Libellé", source: "Source", url: "https://www.insee.fr/a", datePublication: "2025-05-01", verifieLe: "2026-11-01", themes: ["devis"] };
-  it("livré vide ; domaines autorisés", () => {
-    expect(REFERENTIEL_CHIFFRES).toEqual([]);
+  it("référentiel rempli (S1b) ; domaines autorisés", () => {
+    expect(REFERENTIEL_CHIFFRES.length).toBeGreaterThan(0);
+    for (const e of REFERENTIEL_CHIFFRES) expect(urlSourceAutorisee(e.url), e.id).toBe(true);
     expect([...DOMAINES_AUTORISES]).toEqual(["insee.fr", "bpifrance-lelab.fr", "francenum.gouv.fr", "ec.europa.eu", "cnil.fr", "economie.gouv.fr", "oecd.org"]);
   });
   it("urlSourceAutorisee : https et domaine (ou sous-domaine) autorisé seulement", () => {
