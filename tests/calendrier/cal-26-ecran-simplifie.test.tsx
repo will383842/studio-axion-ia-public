@@ -33,6 +33,16 @@ describe("CAL-26 : en-tête à six commandes", () => {
   });
 });
 
+describe("CAL-COLLANT : barre de commandes collante", () => {
+  it("la racine de EnTeteCalendrier est collante, opaque et sans overflow", () => {
+    const h = renderToStaticMarkup(<EnTeteCalendrier vue="semaine" periode="Cette semaine" liens={liens} reseauxActifs={["linkedin"]} lienReseau={() => "/x"} lienTout="/t" lienAjouter="/a" />);
+    const classes = /^<div class="([^"]*)"/.exec(h)?.[1].split(" ") ?? [];
+    expect(classes).toContain("sticky");
+    expect(classes).toContain("bg-fond");
+    expect(classes.some((c) => c.startsWith("overflow"))).toBe(false);
+  });
+});
+
 describe("CAL-26 : panneau « À faire »", () => {
   const entrees = [
     { cle: "publication:1|linkedin", etat: "a_corriger", titre: "Un", href: "/videos/1" },
