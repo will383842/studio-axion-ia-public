@@ -2,10 +2,11 @@
  * Z3 · SUPPRIMER une entrée du calendrier. Une entrée à la fois, jamais en masse, après confirmation (côté écran).
  *  - Studio → Zernio : le post est retiré chez le diffuseur par `client.retirer` (relecture comprise) AVANT de retirer l'entrée ; sinon elle reste, signalée.
  *  - Zernio → Studio : inchangé, c'est la règle RAP-3 existante (`introuvableDepuis` / `dernierConstatIntrouvable`, 24 h) ; rien de nouveau ici.
- *  - Désaccord : l'entrée reste visible, marquée « à vérifier » avec une raison lisible (`signalDesaccord`, affichée en orange).
+ *  - Désaccord : l'entrée reste visible, avec son champ erreur renseigné et une raison lisible (`signalDesaccord`, affichée en orange).
  * Rien n'est effacé : l'entrée reçoit `retireeLe`. Tout est injecté : aucun appel réseau ici.
  */
 import type { Publication } from "@/domaine/types";
+import { PHRASES_SUPPRESSION } from "@/domaine/phrases-suppression";
 import { estErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
 import type { ClientZernio } from "@/fournisseurs/publication/zernio-client";
 
@@ -20,18 +21,7 @@ export interface DepsSuppression {
 
 export type ResultatSuppression = { ok: true; message: string } | { ok: false; message: string };
 
-export const PHRASES_SUPPRESSION = {
-  introuvable: "Cette publication est introuvable. Rechargez la page.",
-  publiee: "Cette publication est déjà en ligne : elle ne se supprime pas d'ici.",
-  faite: "C'est fait : la publication est supprimée du calendrier et chez le diffuseur.",
-  faiteLocale: "C'est fait : la publication est supprimée du calendrier.",
-  desaccord: "Le Studio et le diffuseur ne sont pas d'accord sur cette publication : elle reste au calendrier. Vérifiez-la chez le diffuseur.",
-  refuse: (raison: string) => `Le diffuseur n'a pas supprimé cette publication (${raison}). Elle reste au calendrier : retirez-la chez le diffuseur.`,
-  sansReponse: "Le diffuseur n'a pas répondu : la publication n'a pas été supprimée et reste au calendrier. Réessayez plus tard.",
-  envoiCoupe: "L'envoi vers le diffuseur est coupé par un réglage : rien n'a été supprimé.",
-  essai: "C'est un essai : rien n'est parti vers le réseau, il ne se supprime pas d'ici.",
-  absenteDuDiffuseur: "Le diffuseur ne retrouve plus ce post, mais le Studio l'attend encore : à vérifier.",
-} as const;
+export { PHRASES_SUPPRESSION };
 
 /** Désaccord Studio / diffuseur sur une entrée visible, avec une raison lisible ; `null` si tout est d'accord. */
 export function signalDesaccord(p: Pick<Publication, "etatEnvoi" | "erreur" | "retireeLe">): { raison: string } | null {

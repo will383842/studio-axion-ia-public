@@ -11,6 +11,7 @@ import { PHRASES_VERROU, lireCleFiche, phraseEtat, sansPremierCommentaire, verro
 import { cleJour, heure as heureDeParis } from "@/lib/dates";
 import { estManuelleManquee } from "@/domaine/carte-manuelle-manquee";
 import { RESEAUX } from "@/reseaux";
+import { estErreurSuppression } from "@/domaine/phrases-suppression";
 import { motsPourApercu, type PublicationMot } from "@/domaine/guide-reseau/registre-mots-publication";
 import type { IdReseau } from "@/domaine/types";
 import { controlerValidationAuto, type ControleValidationAuto } from "@/domaine/plan-editorial/validation-auto";
@@ -284,6 +285,8 @@ export interface PublicationApercu {
   etatEnvoi?: string;
   /** Identifiant du post chez Zernio, une fois l'envoi accepté. */
   idExterne?: string;
+  /** Dernier message d'erreur de la publication ; après un refus de suppression par le diffuseur, c'est le seul signal posé. */
+  erreur?: string;
   /** RAP-3 · publication reprise du diffuseur (née chez lui, pas au Studio). */
   rapatrieeLe?: string;
   /** RAP-3 · retirée du calendrier par un geste local (le post reste chez le diffuseur). */
@@ -341,6 +344,14 @@ export function adresseDiffuseurSure(url: string | null | undefined): string | n
   }
 }
 
+/** Phrase montrée quand la suppression chez le diffuseur n'a pas abouti. */
+export const PHRASE_SUPPRESSION_NON_ABOUTIE = "La suppression n'a pas abouti chez le diffuseur : réessaie ou vérifie.";
+
+/** Vrai (sinon `undefined`) si `erreur` est une phrase posée par une suppression refusée (pas un autre échec) et que l'entrée n'est pas retirée. */
+export function erreurSuppressionDe(p: Pick<PublicationApercu, "erreur" | "retireeLe">): true | undefined {
+  return !p.retireeLe && estErreurSuppression(p.erreur) ? true : undefined;
+}
+
 /**
  * Z2 · contrôle de validation automatique d'une publication « à valider » : mêmes entrées que le service
  * `validation-auto-calendrier` (texte du réseau, visuel, heure, lien de l'épingle). PUR, aucun réseau.
@@ -373,6 +384,7 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
     etat,
     ...(controleAuto ? { controleAuto } : {}),
     envoiAbsent: p.via !== "simulation" && p.etatEnvoi === "absent" ? true : undefined,
+    erreurSuppression: erreurSuppressionDe(p),
     envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined,
     heure: heureDeParis(p.date),
     titre: p.video?.titre,

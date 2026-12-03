@@ -71,6 +71,8 @@ export interface EntreeCarte {
   chezDiffuseur?: boolean;
   /** Envoi réellement parti chez Zernio (via zernio, envoyé, avec identifiant) : jamais « Pas chez Zernio ». Ne rend pas la carte non déplaçable. */
   envoyeChezZernio?: boolean;
+  /** Suppression refusée par le diffuseur : le champ `erreur` de la publication est renseigné (pastille orange). */
+  erreurSuppression?: boolean;
   /** RAP-3 · repris du diffuseur en brouillon (l'état affiché peut alors être « à vérifier »). */
   brouillonRepris?: boolean;
   /** RAP-3 · adresse DU STUDIO de la miniature (jamais celle du diffuseur) ; absente : carte texte, sans image. */
@@ -322,7 +324,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
             Trop proches
           </Pastille>
         )}
-        {entree.etat === "a_verifier" && (
+        {(entree.etat === "a_verifier" || entree.erreurSuppression) && (
           <Pastille ton="orange" icone="attention">
             Pas d&apos;accord avec le diffuseur
           </Pastille>
