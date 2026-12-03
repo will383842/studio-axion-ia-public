@@ -77,9 +77,25 @@ describe("T15 · cibles par réseau", () => {
   it("une globale illisible n'est pas répartie", () => {
     expect(lireCibles({ carrousels: "x" })).toEqual(CIBLES_FORMAT_DEFAUT);
   });
-  it("ecrireCibles remet les trois globales et videosCourtes à 0", () => {
-    const s = ecrireCibles({ carrousels: 7, infographies: 7, infographiesAnimees: 7, videosCourtes: 7, carrouselsTiktok: 2 });
-    expect(s).toMatchObject({ carrousels: 0, infographies: 0, infographiesAnimees: 0, videosCourtes: 0, carrouselsTiktok: 2 });
+  it("ecrireCibles écrit dans chaque globale la somme des cibles par réseau de sa famille ; videosCourtes reste à 0", () => {
+    const s = ecrireCibles({ carrousels: 7, infographies: 7, infographiesAnimees: 7, videosCourtes: 7, carrouselsTiktok: 2, carrouselsInstagram: 3, carrouselsLinkedin: 0, carrouselsFacebook: 1 });
+    expect(s).toMatchObject({ carrousels: 6, videosCourtes: 0, carrouselsTiktok: 2 });
+    // Familles sans cible par réseau : l'ancien total (7) est réparti en tourniquet puis resommé, donc retrouvé tel quel.
+    expect(s.infographies).toBe(7);
+    expect(s.infographiesAnimees).toBe(7);
+  });
+  it("écrire puis relire ne répartit pas deux fois et garde les cibles par réseau", () => {
+    const ecrit = ecrireCibles({ carrouselsInstagram: 3, carrouselsLinkedin: 0, carrouselsTiktok: 2, carrouselsFacebook: 1, infographiesLinkedin: 4, animeesTiktok: 2 });
+    expect(ecrit.carrousels).toBe(6);
+    const relu = lireCibles(ecrit);
+    expect(relu).toMatchObject({ carrouselsInstagram: 3, carrouselsLinkedin: 0, carrouselsTiktok: 2, carrouselsFacebook: 1, infographiesLinkedin: 4, animeesTiktok: 2 });
+    // les globales ne sont pas redistribuées : relire donne les mêmes cibles par réseau, et ré-écrire est stable
+    expect(ecrireCibles(relu)).toEqual(ecrit);
+    expect(lireCibles(JSON.parse(JSON.stringify(ecrit)))).toEqual(relu);
+    expect(relu.carrousels).toBe(0);
+  });
+  it("une somme au-dessus de 99 est bornée à 99", () => {
+    expect(ecrireCibles({ carrouselsInstagram: 99, carrouselsLinkedin: 99, carrouselsTiktok: 99, carrouselsFacebook: 99 }).carrousels).toBe(99);
   });
   it("les anciennes cibles ont un libellé qui le dit", () => {
     for (const cle of ["carrousels", "infographies", "infographiesAnimees", "videosCourtes"] as const) expect(ETIQUETTES_CIBLES_FORMAT[cle]).toContain("ancienne cible, plus comptée");

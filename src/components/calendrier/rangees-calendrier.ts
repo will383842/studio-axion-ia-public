@@ -122,6 +122,11 @@ export interface ModeleRangee {
   formats?: readonly FormatEditorial[];
   /** Cibles réglées dont la somme est la cible de la rangée. */
   cles?: readonly CleCibleFormat[];
+  /**
+   * Cible réglée de chaque format quand la rangée en regroupe plusieurs (« Infographies » = infographie + infographie animée) :
+   * le manque se calcule alors format par format, comme le bilan. Absent : un seul format, sa cible est la somme de `cles`.
+   */
+  clesParFormat?: Partial<Record<FormatEditorial, CleCibleFormat>>;
   /** Format affiché dans l'en-tête de la rangée (icône et libellé). */
   icone: FormatAffiche;
   /** Rangée toujours montrée, même sans cible ni contenu (celle qui porte le « + » du réseau). */
@@ -140,20 +145,20 @@ export const RANGEES_PAR_RESEAU: Readonly<Record<string, readonly ModeleRangee[]
     PUBLICATIONS,
     { suffixe: "videos", libelle: "Vidéos", formats: ["video-longue"], cles: ["videosLinkedin"], icone: "video" },
     { suffixe: "carrousels", libelle: "Carrousels", formats: ["carrousel"], cles: ["carrouselsLinkedin"], icone: "carrousel" },
-    { suffixe: "infographies", libelle: "Infographies", formats: ["infographie", "infographie-animee"], cles: ["infographiesLinkedin", "animeesLinkedin"], icone: "infographie" },
+    { suffixe: "infographies", libelle: "Infographies", formats: ["infographie", "infographie-animee"], cles: ["infographiesLinkedin", "animeesLinkedin"], clesParFormat: { infographie: "infographiesLinkedin", "infographie-animee": "animeesLinkedin" }, icone: "infographie" },
     { suffixe: "articles", libelle: "Articles", formats: ["article"], icone: "article" },
   ],
   instagram: [
     PUBLICATIONS,
     { suffixe: "reels", libelle: "Reels", formats: ["reel"], cles: ["reelsInstagram"], icone: "reel" },
     { suffixe: "carrousels", libelle: "Carrousels", formats: ["carrousel"], cles: ["carrouselsInstagram"], icone: "carrousel" },
-    { suffixe: "infographies", libelle: "Infographies", formats: ["infographie", "infographie-animee"], cles: ["infographiesInstagram", "animeesInstagram"], icone: "infographie" },
+    { suffixe: "infographies", libelle: "Infographies", formats: ["infographie", "infographie-animee"], cles: ["infographiesInstagram", "animeesInstagram"], clesParFormat: { infographie: "infographiesInstagram", "infographie-animee": "animeesInstagram" }, icone: "infographie" },
   ],
   facebook: [
     PUBLICATIONS,
     { suffixe: "reels", libelle: "Reels", formats: ["reel"], cles: ["reelsFacebook"], icone: "reel" },
     { suffixe: "carrousels", libelle: "Carrousels", formats: ["carrousel"], cles: ["carrouselsFacebook"], icone: "carrousel" },
-    { suffixe: "infographies", libelle: "Infographies", formats: ["infographie", "infographie-animee"], cles: ["infographiesFacebook", "animeesFacebook"], icone: "infographie" },
+    { suffixe: "infographies", libelle: "Infographies", formats: ["infographie", "infographie-animee"], cles: ["infographiesFacebook", "animeesFacebook"], clesParFormat: { infographie: "infographiesFacebook", "infographie-animee": "animeesFacebook" }, icone: "infographie" },
     { suffixe: "articles", libelle: "Articles", formats: ["article"], icone: "article" },
   ],
   tiktok: [
@@ -192,9 +197,19 @@ export function rangeesDeCadence(cibles: CiblesFormat, entrees: readonly EntreeL
         return m.formats !== undefined ? m.formats.includes(f) : !propres.some((p) => p.formats?.includes(f));
       };
       const cible = cibleDe(m);
-      const programme = reelles.filter(accepte).length;
+      const acceptees = reelles.filter(accepte);
+      const programme = acceptees.length;
       const base: RangeeGrille = { id: `${reseau}-${m.suffixe}`, reseau, libelle: m.libelle, format: m.icone, accepte };
-      rangees.push(cible > 0 ? { ...base, cible, programme, manque: Math.max(0, cible - programme), joursAttendus: joursAttendus(cible) } : base);
+      if (cible <= 0) {
+        rangees.push(base);
+        continue;
+      }
+      // Rangée multi-format : le manque est la somme des manques de chaque format (un format en trop ne comble pas l'autre).
+      const ciblesParFormat = m.clesParFormat ? (Object.fromEntries(Object.entries(m.clesParFormat).map(([f, cle]) => [f, cibles[cle as CleCibleFormat]])) as Partial<Record<FormatEditorial, number>>) : undefined;
+      const manque = ciblesParFormat
+        ? Object.entries(ciblesParFormat).reduce((somme, [f, c]) => somme + Math.max(0, (c ?? 0) - acceptees.filter((e) => formatDeEntree(e as EntreeLue) === f).length), 0)
+        : Math.max(0, cible - programme);
+      rangees.push({ ...base, cible, programme, manque, joursAttendus: joursAttendus(cible), ...(ciblesParFormat ? { ciblesParFormat } : {}) });
     }
   }
   return rangees;

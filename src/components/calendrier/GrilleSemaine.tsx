@@ -12,6 +12,7 @@ import { FORMATS_AFFICHES, type FormatAffiche } from "./formats-visuels";
 import { CarteProposition } from "./CarteProposition";
 import type { IdeeUsine } from "@/domaine/usine";
 import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
+import type { FormatEditorial } from "@/domaine/calendrier/format-editorial";
 import { compte } from "./rangees-calendrier";
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { libelleJour } from "./BarreVue";
@@ -37,7 +38,10 @@ export interface RangeeGrille {
   accepte(e: EntreeCarte): boolean;
   cible?: number;
   programme?: number;
+  /** Ce qui manque ; pour une rangée multi-format, la somme des manques de chaque format (voir `ciblesParFormat`). */
   manque?: number;
+  /** Cible de chaque format d'une rangée qui en regroupe plusieurs (information : `cible` en est la somme). */
+  ciblesParFormat?: Partial<Record<FormatEditorial, number>>;
   joursAttendus?: number[];
   /** Format affiché dans l'en-tête de la rangée (icône et libellé) ; absent : rien de plus que le libellé. */
   format?: FormatAffiche;

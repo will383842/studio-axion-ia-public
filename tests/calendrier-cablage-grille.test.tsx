@@ -99,7 +99,8 @@ describe("pastilles de premier commentaire sur les cartes de la grille", () => {
     const p = pastillesCommentaire({ reseau: "instagram", texteCommentaire: true, mot: "AUDIT", guide: "manquant" });
     const h = rendre({ entrees: [e], pastilles: new Map([[e.cle, p]]) });
     expect(h).toContain('data-pastille-mot="manquant"');
-    expect(h).toContain("border-orange");
+    // La classe doit être SUR la pastille (pas ailleurs : case du jour, bouton « + »).
+    expect(h).toMatch(/data-pastille-mot="manquant"[^>]*class="[^"]*\bborder-orange\b[^"]*"/);
     expect(h).toContain("guide MANQUANT");
   });
 

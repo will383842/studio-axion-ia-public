@@ -31,9 +31,10 @@ describe("enregistrerCiblesFormatAction", () => {
     expect(valeur.epinglesPinterest).toBe(12);
     expect(valeur.carrouselsInstagram).toBe(1); // 500 illisible : valeur de départ
     expect(valeur.infographiesLinkedin).toBe(1); // -3 illisible : valeur de départ
-    expect(valeur.carrousels).toBe(0); // l'ancienne cible « tous réseaux » est remise à 0
-    expect(valeur.infographies).toBe(0);
-    expect(valeur.infographiesAnimees).toBe(0);
+    // l'ancienne cible « tous réseaux » reçoit la SOMME des cibles par réseau de sa famille (retour à la version précédente)
+    expect(valeur.carrousels).toBe(4); // Instagram 1 (départ) + LinkedIn 2 + TikTok 1 (départ) + Facebook 0
+    expect(valeur.infographies).toBe(2); // LinkedIn 1 (départ) + Pinterest 1 + Instagram 0 + Facebook 0
+    expect(valeur.infographiesAnimees).toBe(1); // LinkedIn 1 + les autres 0
     expect(valeur.videosCourtes).toBe(0);
     expect(valeur).toHaveProperty("animeesTiktok"); // les nouvelles clés par réseau sont enregistrées
     expect(valeur).not.toHaveProperty("inconnue");

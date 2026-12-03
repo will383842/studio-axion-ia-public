@@ -77,7 +77,7 @@ describe("VueAgenda : une liste jour par jour, sans défilement horizontal", () 
   });
 
   it("n'emploie aucune couleur hors du thème", () => {
-    // Seule exception : la couleur propre de Facebook, TikTok et Pinterest (`--c:light-dark(…)`), qui vient de couleurs-surcharges.ts / couleurs-pinterest.ts (le thème des réseaux), jamais d'un composant.
+    // Seule exception : la couleur propre de Facebook et de TikTok (`--c:light-dark(…)`), qui vient de couleurs-surcharges.ts (le thème des réseaux), jamais d'un composant. Pinterest (`--c:var(--res-pinterest, …)`) n'est pas couvert par ce remplacement (la couleur de Pinterest n'est donc pas contrôlée par cette garde).
     const h = rendre(<VueAgenda {...props()} />).replace(/--c:light-dark\([^)]*\)/g, "--c:thème");
     expect(h).not.toMatch(/\b(bg|text|border)-(black|white)\b|#[0-9a-fA-F]{3,8}\b|rgb\(/);
   });

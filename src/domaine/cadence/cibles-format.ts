@@ -41,7 +41,7 @@ export const CIBLE_MAX = 99;
 /**
  * Valeurs de départ (décidées par Will « selon tes recommandations »). Les anciennes cibles « tous réseaux » (`videosCourtes`,
  * `carrousels`, `infographies`, `infographiesAnimees`) ne sont plus ni comptées ni affichées : chaque réseau a sa propre cible.
- * Elles ne servent qu'à lire d'anciennes données (voir `lireCibles`) et restent à 0 dans les cibles lues et enregistrées.
+ * Elles ne servent qu'à lire d'anciennes données (voir `lireCibles`) : à 0 dans les cibles lues ; à l'enregistrement (`ecrireCibles`) elles reçoivent la somme des cibles par réseau de leur famille (retour à la version précédente).
  */
 export const CIBLES_FORMAT_DEFAUT: Readonly<CiblesFormat> = Object.freeze({
   epinglesPinterest: 28,
@@ -156,9 +156,15 @@ export function lireCibles(brut: unknown): CiblesFormat {
   return sortie;
 }
 
-/** Forme à enregistrer : objet normalisé (valeurs bornées, clés inconnues écartées) ; les anciennes cibles « tous réseaux » sont remises à 0. */
+/**
+ * Forme à enregistrer : objet normalisé (valeurs bornées, clés inconnues écartées). Chaque ancienne cible « tous réseaux » reçoit la SOMME
+ * des cibles par réseau de sa famille (bornée à 99), pour qu'un retour à la version précédente retrouve un total au lieu de 0.
+ * `lireCibles` les ignore dès qu'une cible par réseau existe (toujours le cas ici) : rien n'est réparti deux fois. `videosCourtes` reste à 0.
+ */
 export function ecrireCibles(cibles: Partial<Record<CleCibleFormat, unknown>>): CiblesFormat {
-  return { ...lireCibles(cibles), carrousels: 0, infographies: 0, infographiesAnimees: 0, videosCourtes: 0 };
+  const sortie: CiblesFormat = { ...lireCibles(cibles), videosCourtes: 0 };
+  for (const { globale, reseaux } of FAMILLES_ANCIENNES) sortie[globale] = borneCible(reseaux.reduce((somme, cle) => somme + sortie[cle], 0));
+  return sortie;
 }
 
 /** Un champ de réglage : sa clé et son libellé dans le groupe de son réseau. */

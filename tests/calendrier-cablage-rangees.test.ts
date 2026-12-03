@@ -277,3 +277,44 @@ describe("T14 · vidéos par réseau", () => {
     expect(ligne("video-longue", "youtube")).toBeDefined();
   });
 });
+
+describe("rangée multi-format « Infographies » : le manque suit le bilan, format par format", () => {
+  const zero = Object.fromEntries(Object.keys(CIBLES_FORMAT_DEFAUT).map((c) => [c, 0])) as CiblesFormat;
+  const c = (o: Partial<CiblesFormat>): CiblesFormat => ({ ...zero, ...o });
+  const info = (cle: string, jour: string, o: Partial<Entree> = {}): Entree => e(cle, { reseau: "linkedin", type: "infographie", jour, ...o });
+  const manqueBilan = (cb: CiblesFormat, es: Entree[], formats: string[]): number =>
+    bilanDesEntrees(es, cb, AUJ).lignes.filter((l) => l.reseau === "linkedin" && formats.includes(l.format)).reduce((n, l) => n + l.manque, 0);
+  const rangeeInfo = (cb: CiblesFormat, es: Entree[]) => rangeesDeCadence(cb, es, ["linkedin"]).find((r) => r.id === "linkedin-infographies");
+
+  it("1 infographie + 1 animée visées, deux infographies fixes : manque 1 (la rangée ne dit plus 2/2 sans manque)", () => {
+    const cb = c({ infographiesLinkedin: 1, animeesLinkedin: 1 });
+    const es = [info("i1", "2026-11-09"), info("i2", "2026-11-10")];
+    const r = rangeeInfo(cb, es);
+    expect(r).toMatchObject({ cible: 2, programme: 2, manque: 1, ciblesParFormat: { infographie: 1, "infographie-animee": 1 } });
+    // cohérence rangée <-> bilan : mêmes chiffres, même format par format
+    expect(manqueBilan(cb, es, ["infographie", "infographie-animee"])).toBe(1);
+    expect(r?.manque).toBe(manqueBilan(cb, es, ["infographie", "infographie-animee"]));
+    expect(bilanDesEntrees(es, cb, AUJ).lignes.find((l) => l.format === "infographie-animee" && l.reseau === "linkedin")).toMatchObject({ cible: 1, programme: 0, manque: 1 });
+  });
+
+  it("tout est complet : aucun manque, rangée et bilan d'accord", () => {
+    const cb = c({ infographiesLinkedin: 1, animeesLinkedin: 1 });
+    const es = [info("i1", "2026-11-09"), info("a1", "2026-11-10", { animee: true })];
+    const r = rangeeInfo(cb, es);
+    expect(r).toMatchObject({ cible: 2, programme: 2, manque: 0 });
+    expect(manqueBilan(cb, es, ["infographie", "infographie-animee"])).toBe(0);
+  });
+
+  it("un format en surplus ne comble pas l'autre : 3 animées pour 1 infographie + 1 animée visées", () => {
+    const cb = c({ infographiesLinkedin: 1, animeesLinkedin: 1 });
+    const es = [info("a1", "2026-11-09", { animee: true }), info("a2", "2026-11-10", { animee: true }), info("a3", "2026-11-11", { animee: true })];
+    expect(rangeeInfo(cb, es)?.manque).toBe(manqueBilan(cb, es, ["infographie", "infographie-animee"]));
+    expect(rangeeInfo(cb, es)?.manque).toBe(1);
+  });
+
+  it("une rangée à un seul format garde le manque simple (pas de `ciblesParFormat`)", () => {
+    const r = rangeesDeCadence(c({ carrouselsLinkedin: 2 }), [], ["linkedin"]).find((x) => x.id === "linkedin-carrousels");
+    expect(r).toMatchObject({ cible: 2, programme: 0, manque: 2 });
+    expect(r).not.toHaveProperty("ciblesParFormat");
+  });
+});
