@@ -46,7 +46,7 @@ export function RapatrieesDuMois({ aujourdhui, entrees }: { aujourdhui: string; 
   return (
     <section aria-label="Publications reprises du diffuseur ce mois-ci" data-rapatriees-mois className="mt-4">
       <h2 className="mb-2 text-sm font-bold text-texte">Reprises du diffuseur ce mois-ci</h2>
-      <ul className="grid max-w-[640px] gap-1.5">
+      <ul className="grid items-start gap-1.5 md:grid-cols-2 xl:grid-cols-3 [&>li]:min-w-0">
         {triees.map((e) => (
           <li key={e.cle}>
             <span className="mb-0.5 block text-xs font-bold tabular-nums text-texte-doux">{e.jour.split("-").reverse().join("/")}</span>

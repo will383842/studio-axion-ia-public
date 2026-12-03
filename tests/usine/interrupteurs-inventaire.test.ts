@@ -12,6 +12,9 @@
  * `tutoriel.devisAvantDepense`, T-EXT-42 ; 41 avec `zernio.rapatriement_actif`, RAP-2 ; 42 avec `tutoriel.finCommune`, T-EXT-26a.
  * 42 à a0fc572d, réparties par INV-DOMAINES-a-v21p ; depuis, chaque domaine porte son propre compteur (`nombre`), et la somme
  * des compteurs doit égaler l'union (test « compteurs de domaine »).
+ * ALLUMER-KB-SITE-v1 (décision du propriétaire) : `kb_site.lecture.actif` passe à ALLUMÉ par défaut dans
+ * `src/services/kb-site.ts` (défaut `lireParametre(…, true)`, `=== true` gardé) ; AUCUNE clé ajoutée ni retirée :
+ * les compteurs `nombre` ne changent pas, seule la ligne `etat` du domaine site-et-visuels change (eteint → allume).
  *
  * Trois sources : (1) les tables figées des domaines ; (2) les fichiers purs importés (réglages plan de scènes, retouche chat) ;
  * (3) le texte de `src/**` (clés littérales passées à `lireParametre`). Une clé neuve absente de la table doit être éteinte

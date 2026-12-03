@@ -10,7 +10,7 @@ export const DOMAINE: Domaine = {
   constantes: [
     { cle: "carrousels.actif", etat: "eteint", appel: "src/visuels/interrupteur.ts", motif: /lireParametre<unknown>\(cleDe\(famille\), false\)\) === true/ },
     { cle: "infographies.actif", etat: "eteint", appel: "src/visuels/interrupteur.ts", motif: /lireParametre<unknown>\(cleDe\(famille\), false\)\) === true/ },
-    { cle: "kb_site.lecture.actif", etat: "eteint", appel: "src/services/kb-site.ts", motif: /REGLAGE_LECTURE_SITE, false\)\) === true/ },
+    { cle: "kb_site.lecture.actif", etat: "allume", appel: "src/services/kb-site.ts", motif: /REGLAGE_LECTURE_SITE, true\)\) === true/ }, // ALLUMER-KB-SITE-v1 : allumé sans réglage ; seul le booléen exact `true` allume (une autre valeur écrite reste éteinte)
     { cle: "kb_site.methode.actif", etat: "eteint", appel: "src/services/kb-site.ts", motif: /REGLAGE_METHODE_SITE, false\)\) === true/ },
     { cle: "site.passeportParClaude", etat: "eteint", appel: "src/services/site-videos.ts", motif: /PARAM_PASSEPORT_PAR_CLAUDE, false\)\) === true/ },
     { cle: "site.repriseValidees", etat: "eteint", appel: "src/services/site-videos.ts", motif: /PARAM_REPRISE_VALIDEES, false\)\) === true/ },
