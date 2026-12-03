@@ -92,7 +92,7 @@ export function PanneauRattrapageEpingles({ declarer, rattraper }: PropsPanneauR
                   <li key={l.visuelId}><label className="flex items-start gap-2"><input type="checkbox" checked={coches.has(l.visuelId)} onChange={() => bascule(l.visuelId)} /><span>{l.titre}</span></label></li>
                 ))}
               </ul>
-              <label className="mt-3 flex items-start gap-2 text-sm font-bold"><input type="checkbox" checked={attestation} onChange={(e) => setAttestation(e.target.checked)} /><span>J'atteste que les images cochées sont faites maison et ne montrent aucune personne.</span></label>
+              <label className="mt-3 flex items-start gap-2 text-sm font-bold"><input type="checkbox" checked={attestation} onChange={(e) => setAttestation(e.target.checked)} /><span>J&apos;atteste que les images cochées sont faites maison et ne montrent aucune personne.</span></label>
               <button type="button" className={`${BOUTON} mt-3`} disabled={occupe || !attestation || coches.size === 0} onClick={declarerCoches}>Déclarer les épingles cochées…</button>
             </>
           ) : <p className="text-sm">Aucune ancienne épingle à déclarer.</p>}
