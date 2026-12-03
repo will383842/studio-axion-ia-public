@@ -1,7 +1,7 @@
 /**
  * S2-16-c-v20l : la base de prononciation appliquée aussi au tableau, pour les vidéos NEUVES seulement.
  * Le drapeau `entrees.tableau.prononciations === true` est figé au lancement par `fabriquerVideoTableau` quand le réglage
- * `tableau.prononciations` vaut `true` exact (éteint par défaut) ; le moteur passe alors `commande.prononciations` à la voix.
+ * `tableau.prononciations` vaut `true` exact (ALLUMÉ par défaut depuis ALLUMER-PRONONCIATIONS-v1 : sans réglage en base ; seul un `false` ÉCRIT en base l'éteint) ; le moteur passe alors `commande.prononciations` à la voix.
  * Doubles seulement (voix simulée, rendu « terminé »), dépôts mémoire ; aucun appel réel, 0 €.
  */
 import { hash } from "@node-rs/argon2";
@@ -192,7 +192,7 @@ async function payerLaVoixPuisRouvrir(base: { mot: string; prononciation: string
   return { videoId, travailId: lancee.travailId };
 }
 
-describe("S2-16-c · création : drapeau figé au lancement, réglage éteint par défaut", () => {
+describe("S2-16-c · création : drapeau figé au lancement, réglage ALLUMÉ par défaut (seul `false` écrit éteint)", () => {
   beforeAll(async () => {
     process.env.SESSION_SECRET = "t".repeat(48);
     const e = await hash(MDP, { algorithm: 2, memoryCost: 19456, timeCost: 2, parallelism: 1 });
@@ -208,11 +208,11 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
     for (const m of regles.matieres) await depots().matieres.enregistrer(m as never);
   });
 
-  it("(f) réglage absent (défaut) : aucun drapeau dans les entrées du tableau", async () => {
+  it("(f) réglage absent (défaut) : drapeau `prononciations: true` figé (ALLUMER-PRONONCIATIONS-v1)", async () => {
     expect(PARAM_PRONONCIATIONS_TABLEAU).toBe("tableau.prononciations");
     const e = await lancer();
     expect(e.ficheScenesCle).toBeTruthy();
-    expect(e).not.toHaveProperty("prononciations");
+    expect(e.prononciations).toBe(true);
   });
 
   it("(g) réglage `true` exact : drapeau `prononciations: true` figé ; \"true\", 1, false : aucun drapeau", async () => {
@@ -259,7 +259,7 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
     expect(entrees.tableau).toMatchObject({ ficheScenesCle: expect.any(String) });
   });
 
-  it("prix au lancement = montant réservé par le moteur, drapeau true", async () => {
+  it("prix au lancement = montant réservé par le moteur, drapeau ALLUMÉ par défaut (ou `true` écrit)", async () => {
     const deps = { aujourdhui: AUJOURDHUI_EXEMPLES, deposerFiche: async () => undefined, lancer: async () => ({ travailId: "trav-pr" }) };
     /** « réponses » est dit deux fois par la fiche ; sa prononciation est BEAUCOUP plus longue : le prix monte. */
     const inscrireBase = async () => {
@@ -284,8 +284,9 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
     expect(reserveMoteur).toBeGreaterThan(prixSansBase); // la substitution allonge bien le texte payé
     expect(avec.centimes).toBe(reserveMoteur);
 
-    // Drapeau absent ou faux : la base est là mais le prix est inchangé (liste vide), exactement comme avant.
-    for (const v of ["absent", false] as const) {
+    // Rien en base (défaut ALLUMÉ, ALLUMER-PRONONCIATIONS-v1) ou `true` écrit : même prix, celui de la voix substituée.
+    // `false` ÉCRIT (le seul cas qui éteint) : la base est là mais le prix est inchangé (liste vide), comme avant.
+    for (const [v, attendu] of [["absent", reserveMoteur], [false, prixSansBase]] as const) {
       reinitialiserDepots();
       await auth.seConnecter(MDP, false);
       const { texteScript: _s, ...regles } = contexteExemple(fiche);
@@ -294,7 +295,7 @@ describe("S2-16-c · création : drapeau figé au lancement, réglage éteint pa
       for (const m of regles.matieres) await depots().matieres.enregistrer(m as never);
       await inscrireBase();
       if (v !== "absent") await commun.ecrireParametre(PARAM_PRONONCIATIONS_TABLEAU, v);
-      expect((await prixAnnonce()).centimes, String(v)).toBe(prixSansBase);
+      expect((await prixAnnonce()).centimes, String(v)).toBe(attendu);
     }
   });
 
