@@ -5,6 +5,7 @@ import { CONSIGNE_V2, LIMITES_CARACTERES_V2, messageIllisible, normaliserBrutV2,
 
 const LIVRE = (JSON.parse(readFileSync("tests/fixtures/guide-v2-exemple.json", "utf8")) as { contenu: ContenuGuideV2 }).contenu;
 const ENV = { GUIDES_REDACTION_ENABLED: "true", GUIDES_FORMAT_LIVRE_ENABLED: "true" };
+type Brut = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const SECRET = "PHRASE-SECRETE-DU-GUIDE";
 
 function monter(reponse: { texte: string; marqueur?: string }) {
@@ -21,7 +22,7 @@ function monter(reponse: { texte: string; marqueur?: string }) {
   };
   return { d, magasin, journal };
 }
-const clone = () => JSON.parse(JSON.stringify(LIVRE)) as Record<string, any>;
+const clone = () => JSON.parse(JSON.stringify(LIVRE)) as Brut;
 
 describe("diagnostic « réponse illisible » : l'étape est journalisée, sans texte du guide", () => {
   it("étape json : objet coupé → etape=json, longueur, fin=ouverte, marqueur, aucun texte", async () => {
@@ -84,7 +85,7 @@ describe("écarts consigne / schéma corrigés", () => {
   });
 
   it("la consigne annonce chaque longueur maximale du schéma (acceptée à la limite, refusée au-delà)", () => {
-    const poser = (c: Record<string, any>, n: number, nom: string) => {
+    const poser = (c: Brut, n: number, nom: string) => {
       const t = "a".repeat(n);
       switch (nom) {
         case "titre": c.titre = t; break;
