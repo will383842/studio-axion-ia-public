@@ -11,6 +11,7 @@ import { PHRASES_VERROU, lireCleFiche, phraseEtat, sansPremierCommentaire, verro
 import { cleJour, heure as heureDeParis } from "@/lib/dates";
 import { estManuelleManquee } from "@/domaine/carte-manuelle-manquee";
 import { RESEAUX } from "@/reseaux";
+import { estErreurSuppression } from "@/domaine/phrases-suppression";
 import { motsPourApercu, type PublicationMot } from "@/domaine/guide-reseau/registre-mots-publication";
 import type { IdReseau } from "@/domaine/types";
 import { controlerValidationAuto, type ControleValidationAuto } from "@/domaine/plan-editorial/validation-auto";
@@ -346,9 +347,9 @@ export function adresseDiffuseurSure(url: string | null | undefined): string | n
 /** Phrase montrée quand la suppression chez le diffuseur n'a pas abouti. */
 export const PHRASE_SUPPRESSION_NON_ABOUTIE = "La suppression n'a pas abouti chez le diffuseur : réessaie ou vérifie.";
 
-/** Vrai (sinon `undefined`) si le champ `erreur` de la publication est renseigné et qu'elle n'est pas retirée du calendrier. */
+/** Vrai (sinon `undefined`) si `erreur` est une phrase posée par une suppression refusée (pas un autre échec) et que l'entrée n'est pas retirée. */
 export function erreurSuppressionDe(p: Pick<PublicationApercu, "erreur" | "retireeLe">): true | undefined {
-  return !p.retireeLe && typeof p.erreur === "string" && p.erreur.trim() !== "" ? true : undefined;
+  return !p.retireeLe && estErreurSuppression(p.erreur) ? true : undefined;
 }
 
 /**
