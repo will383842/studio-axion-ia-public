@@ -15,7 +15,7 @@ import { estErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
 import type { ClientZernio, PostZernio } from "@/fournisseurs/publication/zernio-client";
 import { PROMOTION_MARGE_MIN_MS } from "@/fournisseurs/publication/zernio-client";
 import { instantParis } from "@/lib/horloge-paris";
-import { controlerStoryAvantPromotion, RAISON_STORY_ETEINTE } from "./garde-story-promotion";
+import { refuserStoryListee, RAISON_STORY_ETEINTE } from "./garde-story-promotion";
 import { transiterEnvoi } from "./envois-planifies";
 import { listerTousLesPosts } from "./import-buffer/creer-brouillons";
 import { controlerGrille, FENETRE_PROMOTION_PINTEREST_MS, MARGE_CREATION_MS, SuiviDebitImport } from "./import-buffer/plafonds";
@@ -229,8 +229,8 @@ export async function promouvoirEnvoisPlanifies(o: OptionsPromotionEnvois): Prom
     }
     try {
       // Story : l'interrupteur est relu JUSTE AVANT chaque promotion ; éteint ou illisible = la story reste en brouillon.
-      const gardeStory = await controlerStoryAvantPromotion(post, { storiesActives: o.reglages.storiesActives, lirePost: (id) => o.client.lirePost(id) });
-      if (gardeStory.refus) {
+      // Le créneau (story) est jugé par le branchement ; ici seul le post déjà listé parle, sans aucune requête.
+      if (await refuserStoryListee(post, o.reglages.storiesActives)) {
         ligne.etat = "refuse";
         ligne.raison = RAISON_STORY_ETEINTE;
         continue;
@@ -245,8 +245,8 @@ export async function promouvoirEnvoisPlanifies(o: OptionsPromotionEnvois): Prom
       }
       const attente = suivi.delaiAvant(o.maintenant());
       if (attente > 0) await attendre(attente);
-      // GET avant + PUT + GET après ; + la relecture du contrôle story et celle de la couche d'envoi (interrupteur non allumé).
-      for (let i = 0; i < 3 + gardeStory.lectures + (gardeStory.allumees ? 0 : 1); i++) suivi.noterRequete(o.maintenant());
+      // GET avant + PUT + GET après .
+      for (let i = 0; i < 3; i++) suivi.noterRequete(o.maintenant());
       const cleJournal = e.cleDiffuseur ?? e.cle;
       const tableauAttendu = reseau === "pinterest" ? await o.tableauAttendu?.(cleJournal) : undefined;
       const r = await o.client.promouvoir({ postId: post._id, cleJournal, dateJournal: new Date(t).toISOString().replace(/\.\d{3}Z$/, "Z"), ...(tableauAttendu ? { tableauAttendu } : {}) });

@@ -823,42 +823,48 @@ describe("Validation automatique dans le tour d'envoi", () => {
   });
 });
 
-describe("Proxy promouvoir : story en brouillon", () => {
-  const D = { postId: "exemple-post-1", cleJournal: "studio-exemple", dateJournal: "2026-11-09T10:00:00Z" };
-  const brut = (lirePost: () => Promise<unknown>) => {
+describe("Proxy promouvoir : story jugée par le créneau, sans requête", () => {
+  const CLE = "a".repeat(64);
+  const D = { postId: "exemple-post-1", cleJournal: CLE, dateJournal: "2026-11-09T10:00:00Z" };
+  const brut = () => {
+    const lirePost = vi.fn(async () => postExemple());
     const promouvoir = vi.fn(async () => ({ etat: "programme" as const }));
-    return { promouvoir, client: { lirePost, promouvoir, listerPosts: async () => [] } as never };
+    return { lirePost, promouvoir, client: { lirePost, promouvoir, listerPosts: async () => [] } as never };
   };
-  const story = { platforms: [{ platform: "instagram", accountId: "exemple-compte-1", platformSpecificData: { contentType: "story" } }] };
+  /** Un créneau (story ou non) et son envoi planifié « valide », retrouvé par creneauId / clé du diffuseur. */
+  const poser = async (story: boolean | undefined, creneauPresent = true) => {
+    await creerVisuel();
+    if (creneauPresent) await creerCreneau("c1", "instagram", story === undefined ? {} : { story });
+    else return; // aucun envoi ni créneau retrouvé : comportement d'avant
+    await depots().envoisPlanifies.enregistrer({
+      id: "e1", cle: "e1", videoId: "vis_1", nature: "visuel", creneauId: "c1", cleDiffuseur: CLE, reseau: "instagram", versionCreneau: 0,
+      jour: heureDu(2).slice(0, 10), heure: "10:00", statut: "valide", creeLe: VALIDEE, modifieLe: VALIDEE,
+    } as never);
+  };
   for (const [nom, lire] of [["éteint", async () => false], ["illisible", async () => { throw new Error("lecture"); }]] as const) {
-    it(`interrupteur ${nom} : refus, promouvoir du client jamais appelé`, async () => {
-      const b = brut(async () => story);
-      const d = construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: lire } as never);
-      const r = await d.client.promouvoir(D);
+    it(`story par créneau, interrupteur ${nom} : refus, ni lecture ni promotion chez le diffuseur`, async () => {
+      await poser(true);
+      const b = brut();
+      const r = await construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: lire } as never).client.promouvoir(D);
       expect(r.etat).toBe("refuse");
       expect(b.promouvoir).not.toHaveBeenCalled();
+      expect(b.lirePost).not.toHaveBeenCalled();
     });
   }
-  it("interrupteur éteint et lecture en échec : l'erreur d'origine est relancée, aucune promotion", async () => {
-    const erreur = Object.assign(new Error("429 débit"), { code: "debit" });
-    const b = brut(async () => { throw erreur; });
-    const d = construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => false } as never);
-    await expect(d.client.promouvoir(D)).rejects.toBe(erreur);
-    expect(b.promouvoir).not.toHaveBeenCalled();
-  });
-  it("interrupteur allumé : aucune lecture supplémentaire du post", async () => {
-    const lire = vi.fn(async () => story);
-    const b = brut(lire);
+  it("story par créneau, interrupteur allumé : promue, aucune lecture ajoutée", async () => {
+    await poser(true);
+    const b = brut();
     await construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => true } as never).client.promouvoir(D);
-    expect(lire).not.toHaveBeenCalled();
     expect(b.promouvoir).toHaveBeenCalledTimes(1);
+    expect(b.lirePost).not.toHaveBeenCalled();
   });
-  it("interrupteur allumé, ou post ordinaire : la promotion passe", async () => {
-    const b = brut(async () => story);
-    await construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => true } as never).client.promouvoir(D);
-    const o = brut(async () => ({ platforms: [{ platform: "instagram" }] }));
-    await construireDepsEnvoiCalendrier({ client: o.client, service: () => fauxFournisseur(), lireStoriesActives: async () => false } as never).client.promouvoir(D);
-    expect(b.promouvoir).toHaveBeenCalledTimes(1);
-    expect(o.promouvoir).toHaveBeenCalledTimes(1);
-  });
+  for (const [nom, story, present] of [["publication ordinaire", undefined, true], ["créneau introuvable", undefined, false]] as const) {
+    it(`${nom}, interrupteur éteint : comportement d'avant, aucune requête de plus`, async () => {
+      await poser(story, present);
+      const b = brut();
+      await construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => false } as never).client.promouvoir(D);
+      expect(b.promouvoir).toHaveBeenCalledTimes(1);
+      expect(b.lirePost).not.toHaveBeenCalled();
+    });
+  }
 });

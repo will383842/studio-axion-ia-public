@@ -11,7 +11,7 @@ import { ATTENDUS_PAR_DEFAUT } from "./rapprochement";
 import { controlerGrille, dateUtilisable, SuiviDebitImport, type ViolationGrille } from "./plafonds";
 import { ecartsJumeau } from "./retrait-jumeau";
 import type { PostBuffer } from "./types";
-import { controlerStoryAvantPromotion, RAISON_STORY_ETEINTE } from "../garde-story-promotion";
+import { refuserStoryListee, RAISON_STORY_ETEINTE } from "../garde-story-promotion";
 
 export type EtatPromotion = "programme" | "a-blanc" | "deja-fait" | "buffer-actif" | "sans-buffer" | "jumeau-different" | "a-reprogrammer" | "refuse" | "a-verifier" | "arret";
 
@@ -135,8 +135,8 @@ export async function promouvoirBrouillons(o: OptionsPromotion): Promise<Resulta
       ligne.etat = "a-blanc";
     } else {
       try {
-        const gardeStory = await controlerStoryAvantPromotion(z, { storiesActives: o.storiesActives, lirePost: (id) => o.client.lirePost(id) });
-        if (gardeStory.refus) {
+        // Un brouillon importé n'est jamais une story (PostBuffer n'en porte pas, la création n'en pose pas) : seul le post listé suffit, sans requête.
+        if (await refuserStoryListee(z, o.storiesActives)) {
           ligne.etat = "refuse";
           ligne.raison = RAISON_STORY_ETEINTE;
           await o.journaliser?.(ligne);
@@ -149,8 +149,8 @@ export async function promouvoirBrouillons(o: OptionsPromotion): Promise<Resulta
         } else {
           const attente = suivi.delaiAvant(o.maintenant());
           if (attente > 0) await attendre(attente);
-          // GET avant + PUT + GET après : 3 requêtes, + la relecture éventuelle du contrôle story.
-          for (let i = 0; i < 3 + gardeStory.lectures; i++) suivi.noterRequete(o.maintenant());
+          // GET avant + PUT + GET après : 3 requêtes.
+          for (let i = 0; i < 3; i++) suivi.noterRequete(o.maintenant());
           const r = await o.client.promouvoir({ postId: z._id, cleJournal: String(z.metadata?.studioCle ?? ""), dateJournal: secondes(b.dateUtc ?? "") });
           suivi.noterOperation(ligne.compte ?? "", o.maintenant());
           ligne.etat = r.etat;
