@@ -15,6 +15,7 @@ import { estErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
 import type { ClientZernio, PostZernio } from "@/fournisseurs/publication/zernio-client";
 import { PROMOTION_MARGE_MIN_MS } from "@/fournisseurs/publication/zernio-client";
 import { instantParis } from "@/lib/horloge-paris";
+import { postEstStory, RAISON_STORY_ETEINTE, storiesAllumees } from "./garde-story-promotion";
 import { transiterEnvoi } from "./envois-planifies";
 import { listerTousLesPosts } from "./import-buffer/creer-brouillons";
 import { controlerGrille, FENETRE_PROMOTION_PINTEREST_MS, MARGE_CREATION_MS, SuiviDebitImport } from "./import-buffer/plafonds";
@@ -70,6 +71,8 @@ export interface OptionsPromotionEnvois {
     envoiCalendrierAutorise(): Promise<boolean>;
     /** Lecture de `publication.editoriale_active` ; omise tant que le réglage n'existe pas = FAUX, rien n'est promu. */
     editorialeActive?(): Promise<boolean>;
+    /** Lecture de `zernio.stories` ; omise, fausse ou illisible = une story en brouillon n'est jamais promue. */
+    storiesActives?(): Promise<boolean>;
   };
   maintenant: () => number;
   attendre?: (ms: number) => Promise<void>;
@@ -225,6 +228,12 @@ export async function promouvoirEnvoisPlanifies(o: OptionsPromotionEnvois): Prom
       continue;
     }
     try {
+      // Story : l'interrupteur est relu JUSTE AVANT chaque promotion ; éteint ou illisible = la story reste en brouillon.
+      if (postEstStory(post) && !(await storiesAllumees(o.reglages.storiesActives))) {
+        ligne.etat = "refuse";
+        ligne.raison = RAISON_STORY_ETEINTE;
+        continue;
+      }
       const compte = idCompte(post);
       const reseau = post.platforms?.[0]?.platform ?? "";
       const permis = suivi.peutOperer(compte, reseau, o.maintenant());

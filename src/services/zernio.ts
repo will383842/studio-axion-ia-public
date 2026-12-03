@@ -148,7 +148,7 @@ export function clientZernio(): ClientZernio {
   if (clientInjecte) return clientInjecte;
   const cle = cleDans(process.env, VARIABLE_CLE_ZERNIO);
   if (!cle) throw new ErreurStudio("ZERNIO_NON_RELIE", "Zernio n'est pas relié (clé absente) : l'envoi est refusé, aucun autre outil n'est utilisé à sa place.");
-  if (clientCache?.cle !== cle) clientCache = { cle, client: creerClientZernio({ cle, envoiAutorise: envoiZernioAutorise, storiesActives }) };
+  if (clientCache?.cle !== cle) clientCache = { cle, client: creerClientZernio({ cle, envoiAutorise: envoiZernioAutorise }) };
   return clientCache.client;
 }
 

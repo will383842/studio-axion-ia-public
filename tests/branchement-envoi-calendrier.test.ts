@@ -822,3 +822,35 @@ describe("Validation automatique dans le tour d'envoi", () => {
     expect(await duVisuel()).not.toHaveLength(0);
   });
 });
+
+describe("Proxy promouvoir : story en brouillon", () => {
+  const D = { postId: "exemple-post-1", cleJournal: "studio-exemple", dateJournal: "2026-11-09T10:00:00Z" };
+  const brut = (lirePost: () => Promise<unknown>) => {
+    const promouvoir = vi.fn(async () => ({ etat: "programme" as const }));
+    return { promouvoir, client: { lirePost, promouvoir, listerPosts: async () => [] } as never };
+  };
+  const story = { platforms: [{ platform: "instagram", accountId: "exemple-compte-1", platformSpecificData: { contentType: "story" } }] };
+  for (const [nom, lire] of [["éteint", async () => false], ["illisible", async () => { throw new Error("lecture"); }]] as const) {
+    it(`interrupteur ${nom} : refus, promouvoir du client jamais appelé`, async () => {
+      const b = brut(async () => story);
+      const d = construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: lire } as never);
+      const r = await d.client.promouvoir(D);
+      expect(r.etat).toBe("refuse");
+      expect(b.promouvoir).not.toHaveBeenCalled();
+    });
+  }
+  it("post illisible : refus, aucune promotion", async () => {
+    const b = brut(async () => { throw new Error("lecture"); });
+    const d = construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => true } as never);
+    expect((await d.client.promouvoir(D)).etat).toBe("refuse");
+    expect(b.promouvoir).not.toHaveBeenCalled();
+  });
+  it("interrupteur allumé, ou post ordinaire : la promotion passe", async () => {
+    const b = brut(async () => story);
+    await construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => true } as never).client.promouvoir(D);
+    const o = brut(async () => ({ platforms: [{ platform: "instagram" }] }));
+    await construireDepsEnvoiCalendrier({ client: o.client, service: () => fauxFournisseur(), lireStoriesActives: async () => false } as never).client.promouvoir(D);
+    expect(b.promouvoir).toHaveBeenCalledTimes(1);
+    expect(o.promouvoir).toHaveBeenCalledTimes(1);
+  });
+});

@@ -39,7 +39,8 @@ import { annulerEnvoi, resoudreCleEnvoi } from "./envois-planifies";
 import { creerNotification } from "./notifications";
 import { tableauDeLaCible, type EtatsPromotion, type NotificationPromotion } from "./promotion-envois";
 import { CLE_PINTEREST_ACTIF } from "@/fournisseurs/publication/zernio";
-import { clientZernio, editorialeActive, envoiCalendrierAutorise, envoiZernioAutorise, publicationEditorialeAutorisee } from "./zernio";
+import { clientZernio, editorialeActive, envoiCalendrierAutorise, envoiZernioAutorise, publicationEditorialeAutorisee, storiesActives } from "./zernio";
+import { postEstStory, RAISON_STORY_ETEINTE, storiesAllumees } from "./garde-story-promotion";
 import { estCompteParDefaut } from "@/domaine/plan-editorial/compte-par-defaut";
 
 /** Pinterest : au plus 3 créations de brouillons par tour (le reste au tour suivant, 5 min après). La promotion reste réglée par `SuiviDebitImport`. */
@@ -59,6 +60,8 @@ export interface InjectionsEnvoiCalendrier {
   /** Porte (défaut : `publicationEditorialeAutorisee`). Une erreur = fermé. */
   porte?: () => Promise<boolean>;
   client?: ClientZernio;
+  /** Interrupteur des stories (tests) ; sinon le réglage `zernio.stories`. */
+  lireStoriesActives?: () => Promise<boolean>;
   /** Service de publication (défaut : celui du diffuseur). */
   service?: () => FournisseurPublication;
   maintenant?: () => number;
@@ -342,6 +345,16 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
         if (pre.interrompue) {
           return { etat: "a-verifier" as const, raison: "promotion interrompue : à vérifier chez le diffuseur, aucun nouvel essai automatique" };
         }
+        // Story : le brouillon est relu ici et l'interrupteur `zernio.stories` aussi ; éteint, illisible ou post illisible = brouillon conservé, rien n'est programmé.
+        try {
+          if (postEstStory(await cible.lirePost(d.postId)) && !(await storiesAllumees(inj.lireStoriesActives ?? storiesActives))) {
+            if (pre.cle) await noterMarquePromotion(etats, pre.cle, "libre");
+            return { etat: "refuse" as const, raison: RAISON_STORY_ETEINTE };
+          }
+        } catch {
+          if (pre.cle) await noterMarquePromotion(etats, pre.cle, "libre");
+          return { etat: "refuse" as const, raison: "STORY_ETEINTE : le brouillon n'a pas pu être relu avant la promotion, rien n'a été programmé." };
+        }
         // Hors verrou : l'appel au diffuseur (jusqu'à 30 s) ne bloque ni les décalages ni les autres gestes. La marque « en-cours » ferme la fenêtre.
         let r: Awaited<ReturnType<ClientZernio["promouvoir"]>>;
         try {
@@ -361,7 +374,7 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
     depot,
     creneaux,
     client,
-    reglages: { envoiAutorise: envoiZernioAutorise, envoiCalendrierAutorise, editorialeActive },
+    reglages: { envoiAutorise: envoiZernioAutorise, envoiCalendrierAutorise, editorialeActive, storiesActives: inj.lireStoriesActives ?? storiesActives },
     maintenant,
     etats,
     notifier,

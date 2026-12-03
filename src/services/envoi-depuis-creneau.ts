@@ -114,6 +114,8 @@ export interface DepsEnvoiCreneau {
     envoiAutorise(): Promise<boolean>;
     envoiCalendrierAutorise(): Promise<boolean>;
     editorialeActive?(): Promise<boolean>;
+    /** Lecture de `zernio.stories` ; omise = une story en brouillon n'est jamais promue. */
+    storiesActives?(): Promise<boolean>;
   };
   maintenant: () => number;
   etats: EtatsPromotion;
