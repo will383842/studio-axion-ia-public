@@ -154,7 +154,7 @@ export function Enregistreur({
   if (etat === "indisponible" || etat === "refuse") {
     return (
       <div className="flex flex-col items-center gap-3 rounded-carte border border-brique/30 bg-brique-doux p-5 text-center">
-        <span className="grid size-12 place-items-center rounded-2xl bg-brique text-sur-orange">
+        <span className="grid size-12 place-items-center rounded-2xl bg-brique text-sur-accent">
           <Icone nom="micro" size={22} />
         </span>
         <p className="font-semibold text-texte">{etat === "refuse" ? "Le micro est bloqué" : "Enregistrement impossible ici"}</p>
@@ -186,14 +186,14 @@ export function Enregistreur({
         </div>
         <div className="relative h-3 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuenow={Math.round(pctTotal)} aria-valuemin={0} aria-valuemax={100} aria-label="Minutes enregistrées">
           <div className="absolute inset-y-0 left-0 rounded-full bg-sauge" style={{ width: `${pctDeja}%` }} />
-          <motion.div className="absolute inset-y-0 rounded-full bg-orange" style={{ left: `${pctDeja}%` }} animate={{ width: `${Math.max(0, pctTotal - pctDeja)}%` }} transition={{ duration: 0.25 }} />
+          <motion.div className="absolute inset-y-0 rounded-full bg-accent" style={{ left: `${pctDeja}%` }} animate={{ width: `${Math.max(0, pctTotal - pctDeja)}%` }} transition={{ duration: 0.25 }} />
           <span className="absolute inset-y-0 w-0.5 bg-texte/60" style={{ left: `${Math.min(100, (1 / minutesConseillees) * 100)}%` }} title="Minimum : 1 minute" />
         </div>
       </div>
 
       {/* Texte à lire */}
-      <div className={cn("relative max-h-[34dvh] overflow-y-auto rounded-carte border p-5 transition-colors", etat === "enregistre" ? "border-orange/60 bg-surface-2" : "border-trait bg-surface-2")}>
-        <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-vif">
+      <div className={cn("relative max-h-[34dvh] overflow-y-auto rounded-carte border p-5 transition-colors", etat === "enregistre" ? "border-accent/60 bg-surface-2" : "border-trait bg-surface-2")}>
+        <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent">
           <Icone nom="citation" size={14} />
           Lisez à voix haute
         </p>
@@ -204,7 +204,7 @@ export function Enregistreur({
       <div className="flex flex-col items-center gap-4">
         <div className="flex h-12 items-center gap-1" aria-hidden>
           {niveaux.map((n, i) => (
-            <span key={i} className={cn("w-1.5 rounded-full transition-[height] duration-75", etat === "enregistre" ? "bg-orange-vif" : "bg-surface-3")} style={{ height: `${Math.round(8 + n * 40)}px` }} />
+            <span key={i} className={cn("w-1.5 rounded-full transition-[height] duration-75", etat === "enregistre" ? "bg-accent" : "bg-surface-3")} style={{ height: `${Math.round(8 + n * 40)}px` }} />
           ))}
         </div>
 
@@ -223,9 +223,9 @@ export function Enregistreur({
                 onClick={etat === "enregistre" ? arreter : demarrer}
                 disabled={etat === "demande"}
                 aria-label={etat === "enregistre" ? "Arrêter l'enregistrement" : "Commencer l'enregistrement"}
-                className="relative grid size-20 place-items-center rounded-full bg-orange text-sur-orange shadow-orange transition-transform duration-200 active:scale-95 disabled:opacity-60"
+                className="relative grid size-20 place-items-center rounded-full bg-accent text-sur-accent shadow-accent transition-transform duration-200 active:scale-95 disabled:opacity-60"
               >
-                {etat === "enregistre" && !reduit && <motion.span className="absolute inset-0 rounded-full border-2 border-orange-vif" animate={{ scale: [1, 1.35], opacity: [0.8, 0] }} transition={{ duration: 1.2, repeat: Infinity }} />}
+                {etat === "enregistre" && !reduit && <motion.span className="absolute inset-0 rounded-full border-2 border-accent" animate={{ scale: [1, 1.35], opacity: [0.8, 0] }} transition={{ duration: 1.2, repeat: Infinity }} />}
                 {etat === "enregistre" ? <span className="size-7 rounded-md bg-sur-orange" /> : <Icone nom={etat === "demande" ? "chargement" : "micro"} size={32} className={etat === "demande" ? "animate-spin" : ""} />}
               </button>
               <span className="font-titre text-2xl tabular-nums text-texte">{chrono(secondes)}</span>

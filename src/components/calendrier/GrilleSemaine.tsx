@@ -254,7 +254,7 @@ const cibleSous = (x: number, y: number): CibleDepot | null => {
 
 const JOUR_COURT = new Intl.DateTimeFormat("fr-FR", { weekday: "short", timeZone: "UTC" });
 const VIDE = "mt-2 rounded-xl border border-dashed border-trait-fort bg-surface-1 p-5 text-center text-sm text-texte-doux";
-const AJOUT = "mt-auto grid min-h-[44px] place-items-center rounded-[9px] border-[1.5px] border-dashed border-trait-fort p-1 text-center text-xs font-bold text-texte-faible hover:border-orange hover:text-orange-vif";
+const AJOUT = "mt-auto grid min-h-[44px] place-items-center rounded-[9px] border-[1.5px] border-dashed border-trait-fort p-1 text-center text-xs font-bold text-texte-faible hover:border-accent hover:text-accent";
 
 /**
  * Semaine en couloirs : une ligne par réseau, une colonne par jour (lundi d'abord), sans lignes d'heures.
@@ -465,7 +465,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
     return (
       <>
         {attendue && vide && jour <= limiteAPrevoir && (
-          <span data-manque={`${r.id}|${jour}`} className="flex items-center gap-1 rounded-lg border-2 border-[color:var(--alerte-zernio,var(--orange-vif))] bg-orange-doux px-1.5 py-1 text-xs font-bold text-orange-vif">
+          <span data-manque={`${r.id}|${jour}`} className="flex items-center gap-1 rounded-lg border-2 border-[color:var(--alerte-zernio,var(--ambre))] bg-ambre-doux px-1.5 py-1 text-xs font-bold text-ambre">
             <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M8 2 15 14H1Z" />
               <path d="M8 6.5v3.5M8 12h.01" />
@@ -492,7 +492,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
     const estAujourdhui = jour === aujourdhui;
     const nbManques = manquesParJour?.[jour] ?? 0;
     const libelle = `Ouvrir la journée du ${libelleJour(jour)}`;
-    const classes = cn("rounded-lg px-1.5 py-1 text-left text-sm font-bold capitalize", estAujourdhui ? "bg-orange text-sur-orange" : "text-texte-doux", (lienJour || onOuvrirJour) && !estAujourdhui && "hover:bg-surface-2");
+    const classes = cn("rounded-lg px-1.5 py-1 text-left text-sm font-bold capitalize", estAujourdhui ? "bg-accent text-sur-accent" : "text-texte-doux", (lienJour || onOuvrirJour) && !estAujourdhui && "hover:bg-surface-2");
     const commun = { "data-entete-jour": jour, "aria-current": estAujourdhui ? ("date" as const) : undefined, className: classes };
     const contenu = (
       <>
@@ -556,7 +556,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
   const voirPlus = (reseau: IdReseau, jour: string, cachees: readonly EntreeCarte[]) => {
     const reste = cachees.length;
     const libelle = `Voir ${reste === 1 ? "l'autre publication" : `les ${reste} autres publications`} sur ${nomReseau(reseau)}, ${libelleJour(jour)}`;
-    const classes = "block w-full rounded-[9px] border border-dashed border-trait-fort bg-surface-1 px-1.5 py-1 text-center text-xs font-bold text-texte-doux hover:border-orange hover:text-orange-vif";
+    const classes = "block w-full rounded-[9px] border border-dashed border-trait-fort bg-surface-1 px-1.5 py-1 text-center text-xs font-bold text-texte-doux hover:border-accent hover:text-accent";
     const contenu = `+ ${reste} autre${reste > 1 ? "s" : ""}`;
     if (!aUneSortie) {
       // Sans lien ni geste : la case se déplie sur place et montre toutes ses publications (elles restent dans la page).
@@ -621,7 +621,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                   <span className="sticky left-2 inline-flex items-center gap-2">
                     <MonogrammeReseau reseau={reseau} /> {nomReseau(reseau)}
                     {resume && resume.cible > 0 && <span className="font-bold text-texte-doux">· {resume.programme} {resume.programme > 1 ? "publications" : "publication"} cette semaine</span>}
-                    {resume && resume.manque > 0 && <span className="font-bold text-orange-vif">· manque {resume.texteManque}</span>}
+                    {resume && resume.manque > 0 && <span className="font-bold text-ambre">· manque {resume.texteManque}</span>}
                   </span>
                 </div>
               </div>
@@ -667,7 +667,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                     className={cn(
                       saisie && (permise ? "outline-dashed outline-2 -outline-offset-2 outline-accent" : "bg-surface-3"),
                       "relative flex min-h-[74px] min-w-0 flex-col gap-1 rounded-[11px] border p-1",
-                      estAujourdhui ? "border-orange/40 bg-orange-doux" : "border-trait bg-surface-1",
+                      estAujourdhui ? "border-accent/40 bg-accent-doux" : "border-trait bg-surface-1",
                       estPasse && "bg-[repeating-linear-gradient(135deg,var(--surface-3),var(--surface-3)_6px,var(--fond)_6px,var(--fond)_12px)]",
                     )}
                   >
