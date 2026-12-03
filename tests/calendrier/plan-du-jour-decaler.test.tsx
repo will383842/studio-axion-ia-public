@@ -35,14 +35,17 @@ describe("plan du jour : décaler", () => {
     const html = await rendre();
     expect(html).toContain("Plan du jour");
     expect(html).toContain("Décaler");
-    expect(html).toContain("v1");
+    expect(html).toContain("Publication LinkedIn de 09:00");
+    expect(html).toContain("Proposée");
+    expect(html).not.toContain(">v1<");
   });
-  it("à valider et validé sont aussi montrés ; le titre retombe sur le visuel puis sur l'id", async () => {
+  it("à valider et validé sont aussi montrés ; le titre n'est jamais un identifiant", async () => {
     await ajouter({ id: "c2", statut: "a_valider", videoId: undefined, visuelId: "vis9" });
     await ajouter({ id: "c3", statut: "valide", videoId: undefined });
     const html = await rendre();
-    expect(html).toContain("vis9");
-    expect(html).toContain("c3");
+    expect(html).not.toContain("vis9");
+    expect(html).not.toMatch(/>c3</);
+    expect(html.match(/Publication LinkedIn de 09:00/g)).toHaveLength(2);
     expect(html.match(/Décaler l&#x27;entrée/g)).toHaveLength(2);
   });
   it.each(["publie", "archive", "programme", "echec"] as const)("un créneau « %s » est absent", async (statut) => {
