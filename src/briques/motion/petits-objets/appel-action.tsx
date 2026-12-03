@@ -6,6 +6,7 @@
  */
 import { createElement, type JSX } from "react";
 import { PILE_CSS, PALETTE } from "../../charte/axion-2026";
+import { largeurMot } from "../../sous-titres/mesure";
 import { MOTS_MAX, type DefinitionObjet, type ProprietesObjet } from "./contrat";
 import { iconeObjet } from "./icones-objets";
 import { phaseObjet } from "./progres";
@@ -35,11 +36,19 @@ const MARGE = 40;
 /** Écart entre l'icône et le texte. */
 const ECART_ICONE = 24;
 /**
- * Approche moyenne du texte en gras, en cadratins (Manrope, graisse 700) : sert à réserver la place du libellé.
- * Le tracé est calé sur cette largeur (`textLength`), donc les marges mesurées ne dépendent pas de la police chargée ;
- * cette valeur ne règle que l'interlettrage, jamais l'égalité des marges.
+ * LETTRES-DEFORMEES-V1 (défaut 1) : la place du libellé est sa LARGEUR RÉELLE, mesurée sur les métriques de la
+ * police (`largeurMot`, B.5), et non une approche moyenne par lettre. L'ancien calage forçait le tracé à 0,5 em
+ * par lettre (`textLength`) : « Abonne-toi » sortait serré — les « nn » collés, la vraie chasse valant 0,55 em —
+ * et « Lien en bio » très espacé. La pastille est dimensionnée sur cette même mesure, donc les marges gauche et
+ * droite restent égales, sans jamais étirer ni comprimer les lettres.
  */
-const APPROCHE = 0.5;
+const POLICE_LIBELLE = "Manrope Bold";
+/** Largeur réelle d'un libellé, en px, à une taille donnée (chasse de chaque caractère). */
+const mesureTexte = (texte: string, taille: number): number => largeurMot(texte, POLICE_LIBELLE, taille);
+/** Taille du libellé : la plus grande qui tienne dans `LARGEUR_TEXTE_MAX`, jamais au-dessus de `TAILLE_MAX`, au dixième près (la taille du dessin). */
+const tailleTexte = (texte: string): number => Math.floor(Math.min(TAILLE_MAX, LARGEUR_TEXTE_MAX / mesureTexte(texte, 1)) * 10) / 10;
+/** Arrondi au dixime : c'est la précision du balisage (`f`), donc la géométrie du tracé. */
+const arrondi = (n: number): number => Math.round(n * 10) / 10;
 
 /** Opacité d'entrée : absente une fois le tracé fini (la sortie est portée par le groupe). */
 const entree = (t: number): number | undefined => (t >= 1 ? undefined : t);
@@ -85,9 +94,6 @@ function Icone({ role, x, y, t, couleur }: { role: string; x: number; y: number;
   );
 }
 
-const tailleTexte = (texte: string) => Math.min(TAILLE_MAX, LARGEUR_TEXTE_MAX / (texte.length * APPROCHE));
-const largeurTexte = (texte: string) => texte.length * tailleTexte(texte) * APPROCHE;
-
 /** Place de chaque élément dans la pastille. */
 export interface GeometrieAppelAction {
   /** Bord gauche de la pastille. */
@@ -98,19 +104,20 @@ export interface GeometrieAppelAction {
   xIcone: number | null;
   /** Bord gauche du texte. */
   xTexte: number;
-  /** Largeur du libellé : la place réservée, et la largeur réellement tracée (`textLength`). */
+  /** Largeur du libellé : la place réservée, mesurée sur la police réelle — c'est aussi la largeur tracée, sans `textLength`. */
   largeurTexte: number;
 }
 
 /**
  * Géométrie de la pastille [icône] texte : marge identique à gauche et à droite du contenu.
- * Le texte est tracé à la largeur d'ici (`textLength`), donc les marges mesurées sur le dessin sont exactement celles-ci.
+ * La place du libellé est sa largeur réelle (chasse de la police), donc les marges du dessin sont celles-ci,
+ * et le texte n'est ni étiré ni comprimé pour les tenir.
  */
 export function geometrieAppelAction(texte: string, avecIcone: boolean): GeometrieAppelAction {
   const placeIcone = avecIcone ? ICONE + ECART_ICONE : 0;
-  const largeurT = largeurTexte(texte);
+  const largeurT = arrondi(mesureTexte(texte, tailleTexte(texte)));
   const largeur = largeurT + 2 * MARGE + placeIcone;
-  const x0 = CENTRE.x - largeur / 2;
+  const x0 = arrondi(CENTRE.x - largeur / 2);
   return { x0, largeur, xIcone: avecIcone ? x0 + MARGE : null, xTexte: x0 + MARGE + placeIcone, largeurTexte: largeurT };
 }
 
@@ -134,7 +141,7 @@ function Rendu(pr: ProprietesObjet<ParametresAppelAction>): JSX.Element {
         <path d={d} fill={PALETTE.blanc} stroke="none" opacity={entree(phase.trace)} />
         <Trace d={d} t={phase.trace} couleur={trait} epaisseur={4} />
         {xIcone !== null && role !== undefined ? <Icone role={role} x={xIcone} y={CENTRE.y - ICONE / 2} t={phase.trace} couleur={trait} /> : null}
-        <text x={f(g.xTexte)} y={CENTRE.y + taille * 0.35} textLength={g.largeurTexte} fontFamily={PILE_CSS} fontWeight={700} fontSize={taille.toFixed(1)} fill={PALETTE.noir} opacity={entree(phase.trace)}>
+        <text x={f(g.xTexte)} y={CENTRE.y + taille * 0.35} fontFamily={PILE_CSS} fontWeight={700} fontSize={taille.toFixed(1)} fill={PALETTE.noir} opacity={entree(phase.trace)}>
           {parametres.texte}
         </text>
       </g>

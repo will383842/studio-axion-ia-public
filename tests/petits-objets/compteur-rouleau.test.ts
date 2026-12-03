@@ -4,11 +4,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EXEMPLES_ROULEAU, OBJET_COMPTEUR_ROULEAU, type ParametresRouleau } from "../../src/briques/motion/petits-objets/compteur-rouleau";
+import { segmentsRangee } from "../../src/briques/motion/petits-objets/compteur-rouleau";
 import { ecrireNombreFr } from "../../src/briques/motion/petits-objets/gros-chiffre";
 import { verifierDefinition, type DefinitionObjet, type TonObjet } from "../../src/briques/motion/petits-objets/contrat";
 import { IMAGES_ENTREE } from "../../src/briques/motion/petits-objets/progres";
 import { couleurDuTon } from "../../src/briques/motion/petits-objets/tons";
 import { couleursSur, type FondAxion } from "../../src/briques/jetons-motion";
+import { largeurMot } from "../../src/briques/sous-titres/mesure";
+import { largeurMotMotion } from "../../src/briques/motion/mesure";
+import { GRAISSES } from "../../src/briques/motion/jetons";
 
 const DEF = OBJET_COMPTEUR_ROULEAU as unknown as DefinitionObjet<ParametresRouleau>;
 const D = 60;
@@ -157,5 +161,44 @@ describe("défaut 1 · compteur-rouleau#1 : l'unité en lettres est détachée d
     expect(affiche(rendre(IMAGES_ENTREE + 5, { valeur: 20, suffixe: "%TTC" }))).toBe("20%TTC");
     // Toute unité en lettres est détachée, y compris après un séparateur de milliers.
     expect(affiche(rendre(IMAGES_ENTREE + 5, { valeur: 1500, prefixe: "€", suffixe: "HT" }))).toBe(`€${ecrireNombreFr(1500)} HT`);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* LETTRES-DEFORMEES-V1 · défaut 2 : les cellules de la rangée         */
+/* ------------------------------------------------------------------ */
+
+const INSECABLE = " ";
+
+/** Écarts entre colonnes voisines du rouleau, en em (la taille du dessin est son `font-size`). */
+function ecartsEm(m: string): number[] {
+  const x = [...m.matchAll(/data-role="colonne"[^>]*transform="translate\(([\d.]+) [\d.]+\)"/g)].map((r) => Number(r[1]));
+  const taille = Number(/font-size="([\d.]+)"/.exec(m)![1]);
+  return x.slice(1).map((v, i) => (v - x[i]!) / taille);
+}
+
+describe("défaut 2 · compteur-rouleau : insécable étroite, lettres à leur chasse naturelle", () => {
+  it("« 1 250 » : le séparateur de milliers est une cellule étroite, une demi-espace", () => {
+    const m = rendre(IMAGES_ENTREE + 5, { valeur: 1250 });
+    // les colonnes sont 1, 2, 5 et 0 : le premier écart porte le séparateur, les suivants deux chiffres voisins
+    const [avecSeparateur, entreChiffres] = ecartsEm(m);
+    const chasseSeparateur = avecSeparateur! - entreChiffres!;
+    const chasseEspace = largeurMotMotion(" ", 1, GRAISSES.affiche);
+    expect(chasseSeparateur).toBeGreaterThan(0);
+    expect(chasseSeparateur).toBeCloseTo(chasseEspace / 2, 2);
+    expect(chasseSeparateur).toBeLessThan(chasseEspace);
+    // les chiffres, eux, gardent leur chasse unique : les colonnes du rouleau ne tremblent pas
+    expect(entreChiffres).toBeCloseTo(Math.max(...[..."0123456789"].map((c) => largeurMotMotion(c, 1, GRAISSES.affiche))), 3);
+  });
+  it("« 20 min » : l'unité est composée d'un seul tenant, ses lettres à leur chasse naturelle", () => {
+    const m = rendre(IMAGES_ENTREE + 5, { valeur: 20, suffixe: "min" });
+    // les textes fixes de la rangée, dans l'ordre : le blanc étroit, puis le mot ENTIER — et non « m », « i », « n »
+    const fixes = [...m.matchAll(/data-role="fixe"[^>]*>([^<]*)</g)].map((x) => x[1]!);
+    expect(fixes).toEqual([INSECABLE, "min"]);
+    const segments = segmentsRangee(`20${INSECABLE}min`, 0, 2);
+    expect(segments.map((s) => s.genre)).toEqual(["chiffre", "chiffre", "blanc", "mot"]);
+    // la chasse du mot est la mesure réelle de ses trois lettres, pas une cellule par lettre
+    expect(segments[3]!.chasse).toBe(largeurMot("min", "Manrope ExtraBold", 1));
+    expect(segments[2]!.chasse).toBeCloseTo(largeurMotMotion(" ", 1, GRAISSES.affiche) / 2, 3);
   });
 });
