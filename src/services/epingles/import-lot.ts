@@ -85,6 +85,10 @@ export interface DepsLot {
   appliquerLot(lot: LotEcritures): Promise<void>;
   verrou<T>(f: () => Promise<T>): Promise<T>;
   noterRapport?(cle: string, valeur: unknown): Promise<void>;
+  /** St-3 : garde la déclaration du lot pour le site (surSite, sourceImage, personne) pour chaque visuel écrit. Absent = rien n'est gardé. */
+  declarerSite?(visuelId: string, declaration: { surSite: true | "infographie-sans-personne"; sourceImage?: unknown; personne?: "williams" | "aucune" }): Promise<void>;
+  /** St-3 : appelé pour chaque épingle validée, APRÈS sa programmation. Une panne n'annule jamais la validation. */
+  apresValidation?(visuelId: string): Promise<void>;
   depots: {
     visuels: Depot<Visuel>;
     creneaux: Depot<CreneauEditorial>;
@@ -402,6 +406,14 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
       creneauIds.push(creneau.id);
     }
     if (lot.enregistrer.length) await deps.appliquerLot(lot); // échec : rien d'écrit (tout ou rien)
+    // St-3 : la déclaration du lot pour le site est gardée pour chaque visuel écrit (créé ou mis à jour). Une panne ne casse pas l'import.
+    if (deps.declarerSite && lu.declarations?.surSite) {
+      const { surSite, sourceImage, personne } = lu.declarations;
+      for (const w of lot.enregistrer) {
+        if (w.collection !== "visuels") continue;
+        try { await deps.declarerSite((w.entite as Visuel).id, { surSite, ...(sourceImage ? { sourceImage } : {}), ...(personne ? { personne } : {}) }); } catch { console.error("[epingles-site] déclaration non gardée"); }
+      }
+    }
     const compte = (st: StatutLigne) => rapport.lignes.filter((x) => x.statut === st).length;
     const res = { rapport, crees, misesAJour: compte("mise-a-jour"), dejaLa: compte("deja-la"), refusees: compte("refusee"), enAttente: compte("attente-image"), creneauIds };
     await deps.noterRapport?.(`import-epingles:${rapport.empreinte}`, { le: maintenant, lus: rapport.lus, crees: res.crees, misesAJour: res.misesAJour, dejaLa: res.dejaLa, refusees: res.refusees, enAttente: res.enAttente });
@@ -449,6 +461,8 @@ export async function validerLot(deps: DepsLot, creneauIds: string[], validerPar
         await deps.depots.visuels.enregistrer({ ...v, statut: "valide", valideLe: le, modifieLe: le });
         await validerParLeFondateur(passerelle, id, le);
         await programmerVisuel(passerelle, id, le);
+        // St-3 : l'image part au site à la validation (file seulement, éteint par défaut). Jamais bloquant.
+        try { await deps.apresValidation?.(c.visuelId); } catch { console.error("[epingles-site] branchement de validation non fait"); }
         sortie.valides++;
         jours.push(c.jourVise);
       });

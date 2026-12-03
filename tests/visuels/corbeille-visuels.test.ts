@@ -75,6 +75,15 @@ describe("mettreALaCorbeille / restaurer", () => {
     expect(v.corbeilleLe).toBeUndefined();
     expect(v.statutAvantCorbeille).toBeUndefined();
   });
+  it("St-3 : le crochet « après corbeille » n'est appelé que pour une épingle mise de côté ; sa panne ne défait rien", async () => {
+    const b = monter();
+    const ep = await poser(b, "vis_ep-a", "valide", { famille: "epingle" });
+    const car = await poser(b, "vis_car", "valide");
+    const vus: string[] = [];
+    expect(await mettreALaCorbeille([ep, car], b.deps, { apresEpingle: async (id) => { vus.push(id); throw new Error("panne du site"); } })).toEqual({ mises: 2 });
+    expect(vus).toEqual(["vis_ep-a"]);
+    expect((await b.depot.obtenir(ep))!.corbeilleLe).toBeDefined();
+  });
   it("programmé ou publié : CORBEILLE_REFUSEE, rien ne change (même dans un lot)", async () => {
     const b = monter();
     const bon = await poser(b, "vis_bon", "valide");

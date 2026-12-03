@@ -815,3 +815,28 @@ describe("PR 6 · import puis « Valider ce lot »", () => {
     }
   });
 });
+
+describe("St-3 · crochets de l'import et de la validation (rien n'est envoyé d'ici)", () => {
+  const avecDeclaration = (...l: unknown[]) => JSON.stringify({ version: 1, surSite: "infographie-sans-personne", sourceImage: "maison", personne: "aucune", epingles: l });
+  it("la déclaration du lot est gardée pour chaque visuel créé ; sans déclaration, rien n'est gardé", async () => {
+    deposer(1); deposer(2);
+    const gardees: Array<[string, unknown]> = [];
+    const d = { ...deps(), declarerSite: async (id: string, decl: unknown) => void gardees.push([id, decl]) };
+    await importerLot(d, saisie(avecDeclaration(ligne(1), ligne(2))));
+    expect(gardees).toHaveLength(2);
+    expect(gardees[0]![1]).toEqual({ surSite: "infographie-sans-personne", sourceImage: "maison", personne: "aucune" });
+    gardees.length = 0;
+    deposer(3);
+    await importerLot(d, saisie(json(ligne(3))));
+    expect(gardees).toHaveLength(0);
+  });
+  it("« Valider ce lot » appelle le crochet pour chaque épingle validée, après la programmation ; une panne du crochet ne casse pas la validation", async () => {
+    deposer(1); deposer(2);
+    const r = await importerLot(deps(), saisie(json(ligne(1), ligne(2))));
+    const vus: string[] = [];
+    const v = await validerLot({ ...deps(), apresValidation: async (id: string) => { vus.push(id); if (vus.length === 1) throw new Error("panne du site"); } }, r.creneauIds, validerParLeFondateur);
+    expect(v).toMatchObject({ valides: 2, erreurs: [] });
+    expect(vus).toHaveLength(2);
+    expect((await depots().visuels.obtenir(vus[0]!))?.statut).toBe("programme");
+  });
+});
