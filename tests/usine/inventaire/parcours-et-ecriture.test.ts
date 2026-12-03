@@ -41,6 +41,8 @@ export const DOMAINE: Domaine = {
     "guides.reconciliation": "memoire",
     "guides.auto.compteur": "memoire",
     "guides.auto.enCours": "memoire",
+    "guides.auto.dernierPassage": "memoire",
+    "guides.auto.pause": "memoire",
     "idees.comite.dernierEnvoi": "memoire",
     "idees.comite.lot": "memoire",
     "mots.a_traiter": "memoire",
@@ -82,6 +84,6 @@ export const DOMAINE: Domaine = {
   listes: {
     CLES_INTERRUPTEURS_ECRITURE: 4,
   },
-  nombre: { litterales: 2, constantes: 11, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 37, parExpression: 13, env: 0 },
+  nombre: { litterales: 2, constantes: 11, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 39, parExpression: 13, env: 0 },
   retirees: [],
 };

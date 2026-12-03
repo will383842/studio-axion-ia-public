@@ -55,6 +55,8 @@ export interface DepsFabrique {
   listerMots?: () => Promise<string[]>;
   /** Alerte « Guide du mot à revoir » (cloche, lien /mots) ; absent : aucune alerte. */
   alerter?: (o: { mot: string }) => Promise<void>;
+  /** Alerte unique « rédaction automatique en attente » (refus de la garde d'argent) ; absent : aucune alerte. */
+  alerterArgent?: (o: { mot: string; raison: string }) => Promise<void>;
 }
 
 async function depsReelles(origine: OrigineLancement = "studio"): Promise<DepsFabrique> {
@@ -77,9 +79,16 @@ async function depsReelles(origine: OrigineLancement = "studio"): Promise<DepsFa
     // « delierMot » écrit la ligne avec actif=false : c'est exactement une liaison inactive.
     lierInactif: (o) => delierMot({ mot: o.mot, reseau: "tous", codeCible: o.codeCible }),
     relecture: depsRelectureReelles(origine),
+    // Mots récents d'abord (modifieLe décroissant) ; un mot mis en pause automatiquement est écarté. Un mot « pause »
+    // (posé, pas encore activé) reste pris : c'est l'état d'un nouveau mot.
     listerMots: async () => {
       const { lireVueMots } = await import("./mots-service");
-      return (await lireVueMots()).lignes.map((l) => l.mot);
+      const lignes = (await lireVueMots()).lignes.filter((l) => l.etat !== "pause_auto");
+      return lignes.sort((a, b) => String(b.modifieLe ?? "").localeCompare(String(a.modifieLe ?? ""))).map((l) => l.mot);
+    },
+    alerterArgent: async ({ mot, raison }) => {
+      const { creerNotification } = await import("./notifications");
+      await creerNotification({ type: "echec", titre: "Rédaction automatique des guides en attente", message: `Le guide du mot « ${mot} » n'a pas pu être rédigé (${raison}) : la rédaction automatique est en pause.`, lien: "/mots" }, { cloche: true });
     },
     alerter: async ({ mot }) => {
       const { creerNotification } = await import("./notifications");
@@ -520,11 +529,25 @@ export const VARIABLE_PLAFOND_AUTO_JOUR = "GUIDES_AUTO_PLAFOND_JOUR";
 export const PREFIXE_PARAM_AUTO = "guides.auto.";
 export const PARAM_AUTO_COMPTEUR = "guides.auto.compteur";
 export const PARAM_AUTO_VERROU = "guides.auto.enCours";
+export const PARAM_AUTO_DERNIER_PASSAGE = "guides.auto.dernierPassage";
+export const PARAM_AUTO_PAUSE = "guides.auto.pause";
+export const PASSAGE_AUTO_MS = 10 * 60 * 1000;
 export const PLAFOND_AUTO_DEFAUT = 3;
 export const MAX_TENTATIVES_AUTO = 3;
 export const VERROU_AUTO_MS = 15 * 60 * 1000;
 export const ECART_TENTATIVES_AUTO_MS = 24 * 60 * 60 * 1000;
 const MOT_EXCLU = "GUIDE";
+const PAUSE_ARGENT_COURTE_MS = 6 * 60 * 60 * 1000;
+const PAUSE_ARGENT_LONGUE_MS = 24 * 60 * 60 * 1000;
+
+/** Fin de la pause après un refus de la garde d'argent : début du mois suivant (plafond), 6 h (panne Claude), sinon le lendemain. */
+function finPauseArgent(raison: string, t: number): string {
+  if (raison === "plafond_atteint") {
+    const [a, m] = jourDeParis(new Date(t).toISOString()).split("-").map(Number);
+    return new Date(Date.UTC(a, m, 1, 3)).toISOString(); // mois suivant, 3 h UTC (4 h ou 5 h à Paris)
+  }
+  return new Date(t + (raison === "claude_indisponible" ? PAUSE_ARGENT_COURTE_MS : PAUSE_ARGENT_LONGUE_MS)).toISOString();
+}
 const RAISONS_ARGENT_AUTO = new Set(["cle_absente", "plafond_atteint", "credit_insuffisant", "prix_a_confirmer", "claude_indisponible", "interrupteur_eteint"]);
 
 /** Seul le texte exact « true » allume. */
@@ -562,6 +585,13 @@ export async function redigerGuidesManquants(deps?: DepsFabrique): Promise<{ app
     // Verrou : un passage plus récent que 15 min est peut-être encore en cours.
     const verrou = objet(await d.lireParametre(PARAM_AUTO_VERROU));
     if (typeof verrou.id === "string" && verrou.id !== "" && typeof verrou.depuis === "string" && t - Date.parse(verrou.depuis) < VERROU_AUTO_MS) return rien;
+    // Pause après un refus de la garde d'argent : on sort sans rien lire ni écrire tant qu'elle court.
+    const pause = objet(await d.lireParametre(PARAM_AUTO_PAUSE));
+    if (typeof pause.jusqua === "string" && pause.jusqua !== "" && t < Date.parse(pause.jusqua)) return rien;
+    // Cadence propre au passage : au plus un toutes les 10 min (la boucle tourne toutes les 5 s).
+    const dernierPassage = objet(await d.lireParametre(PARAM_AUTO_DERNIER_PASSAGE));
+    if (typeof dernierPassage.le === "string" && t - Date.parse(dernierPassage.le) < PASSAGE_AUTO_MS) return rien;
+    await d.ecrireParametre(PARAM_AUTO_DERNIER_PASSAGE, { le: maintenant });
     const jour = jourDeParis(maintenant);
     const compteur = objet(await d.lireParametre(PARAM_AUTO_COMPTEUR));
     const dejaAujourdhui = compteur.jour === jour && typeof compteur.n === "number" ? compteur.n : 0;
@@ -569,23 +599,26 @@ export async function redigerGuidesManquants(deps?: DepsFabrique): Promise<{ app
 
     const mots = (await d.listerMots?.()) ?? [];
     if (!mots.length) return rien;
-    const liaisons = await d.lireLiaisons();
-    if (liaisons === null) return rien; // site illisible : on ne devine pas
+    let liaisons: Awaited<ReturnType<DepsFabrique["lireLiaisons"]>> | undefined; // lues au plus une fois, et seulement si un mot passe les filtres gratuits
     let choisi: { mot: string; id: string; tentatives: number; derniere?: string } | null = null;
     const vus = new Set<string>();
     for (const mot of mots) {
       const id = identifiantMot(mot);
       if (!id || vus.has(id)) continue;
       vus.add(id);
-      if (id.replace(/-[0-9a-f]{8}$/, "").toUpperCase() === MOT_EXCLU) continue; // l'identifiant porte un suffixe d'empreinte
+      if (mot.trim().toUpperCase() === MOT_EXCLU) continue;
       if (lireVersions(await d.lireParametre(PREFIXE_PARAM_REDACTION + id)).length > 0) continue;
-      const motSite = motVersSite(mot);
-      if (motSite !== null && liaisons.some((l) => l.mot === motSite && l.actif)) continue;
       const suivi = objet(await d.lireParametre(PREFIXE_PARAM_AUTO + id));
       const tentatives = typeof suivi.tentatives === "number" ? suivi.tentatives : 0;
       const derniere = typeof suivi.derniere === "string" ? suivi.derniere : undefined;
       if (tentatives >= MAX_TENTATIVES_AUTO) continue;
       if (derniere && t - Date.parse(derniere) < ECART_TENTATIVES_AUTO_MS) continue;
+      const motSite = motVersSite(mot);
+      if (motSite !== null) {
+        if (liaisons === undefined) liaisons = await d.lireLiaisons();
+        if (liaisons === null) return rien; // site illisible : on ne devine pas
+        if (liaisons.some((l) => l.mot === motSite && l.actif)) continue;
+      }
       choisi = { mot, id, tentatives, derniere };
       break;
     }
@@ -598,12 +631,30 @@ export async function redigerGuidesManquants(deps?: DepsFabrique): Promise<{ app
     await d.ecrireParametre(PARAM_AUTO_COMPTEUR, { jour, n: dejaAujourdhui + 1 });
     let brut: Awaited<ReturnType<DepsFabrique["rediger"]>> | null = null;
     const r = await redigerGuide(choisi.mot, { ...d, rediger: async (m) => (brut = await d!.rediger(m)) });
+    const remettre = async () => {
+      await d!.ecrireParametre(PREFIXE_PARAM_AUTO + choisi!.id, { tentatives: choisi!.tentatives, ...(choisi!.derniere ? { derniere: choisi!.derniere } : {}) });
+      await d!.ecrireParametre(PARAM_AUTO_COMPTEUR, { jour, n: dejaAujourdhui });
+    };
     if (brut !== null && (brut as ResultatRedaction).ok === false && RAISONS_ARGENT_AUTO.has((brut as { raison: string }).raison)) {
-      // Refus de la garde d'argent (ou clé absente) : rien n'a été payé, ce n'est pas une tentative ; on arrête le passage.
-      await d.ecrireParametre(PREFIXE_PARAM_AUTO + choisi.id, { tentatives: choisi.tentatives, ...(choisi.derniere ? { derniere: choisi.derniere } : {}) });
-      await d.ecrireParametre(PARAM_AUTO_COMPTEUR, { jour, n: dejaAujourdhui });
+      // Refus de la garde d'argent (ou clé absente) : rien n'a été payé, ce n'est pas une tentative. Pause longue, une seule alerte.
+      await remettre();
+      const raison = (brut as { raison: string }).raison;
+      await d.ecrireParametre(PARAM_AUTO_PAUSE, { jusqua: finPauseArgent(raison, t), raison });
+      if (pause.raison !== raison) {
+        try {
+          await d.alerterArgent?.({ mot: choisi.mot, raison });
+        } catch {
+          /* l'alerte ne fait jamais échouer le passage */
+        }
+      }
       return rien;
     }
+    if (!r.ok && r.raison === "en_cours") {
+      // Une personne rédige ce mot en ce moment : aucun appel payé, on remet tout comme avant.
+      await remettre();
+      return rien;
+    }
+    if (typeof pause.raison === "string" && pause.raison !== "") await d.ecrireParametre(PARAM_AUTO_PAUSE, { jusqua: "", raison: "" });
     await journaliser(d, "guide_redaction_auto", `mot=${choisi.id} ok=${r.ok}`);
     const relecture = lireEtatRelecture(await d.lireParametre(PREFIXE_PARAM_RELECTURE + choisi.id));
     if (relecture?.etat === "alerte" || (!r.ok && choisi.tentatives + 1 >= MAX_TENTATIVES_AUTO)) {
