@@ -173,6 +173,9 @@ export function RepereReseau({ reseau, nombre, className }: { reseau: IdReseau; 
 /** RAP-3 finitions : le post repris du diffuseur est-il un brouillon (alors on ne dit jamais « programmé »). */
 export const estBrouillonDiffuseur = (etat: string): boolean => etat === "brouillon_buffer";
 
+/** Pastille qui passe à la ligne (ou se resserre) au lieu de sortir de la carte. */
+const PASTILLE_SOUPLE = "min-w-0 max-w-full shrink whitespace-normal break-words text-left";
+
 export function estVerrouillee(entree: Pick<EntreeCarte, "etat" | "jour">, aujourdhui: string): boolean {
   if (entree.etat === "publie") return true;
   return jourLisible(entree.jour) && jourLisible(aujourdhui) && entree.jour < aujourdhui;
@@ -286,7 +289,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
   const commentaireEvalue = pastilles?.commentaire.etat === "oui" || pastilles?.commentaire.etat === "non";
   const libelle = [libelleCarte(entree, libellesEtat, f), verrouillee && "verrouillée", tropProche && "trop proche d'une autre publication", pasChezZernio && `pas chez Zernio : ${pasChezZernio}`, alerte && `à compléter : ${alerte}`, commentaireEvalue ? pastilles?.commentaire.etiquette : undefined, pastilles?.mot?.etiquette].filter(Boolean).join(", ");
   const classes = cn(
-    "block w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors",
+    "@container/carte block w-full min-w-0 max-w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors [overflow-wrap:anywhere]",
     entree.etat === "idee" && "border-dashed",
     pasChezZernio && "bg-ambre-doux ring-2 ring-ambre",
     (href || onOuvrir) && "hover:border-trait-fort hover:border-l-[color:var(--c)]",
@@ -295,11 +298,11 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
   const commun = { "data-carte": entree.cle, "data-reseau": entree.reseau, "data-etat": entree.etat, style: styleReseau(entree.reseau), className: classes, "aria-label": libelle };
   const contenu: ReactNode = (
     <>
-      <span data-ligne="1" className="flex items-center gap-1.5">
+      <span data-ligne="1" className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <PictoReseau reseau={entree.reseau} taille="sm" avecNom={avecNomReseau} className="text-xs font-bold text-texte" />
         {heure && <span className="text-sm font-extrabold tabular-nums text-texte">{heure}</span>}
         {entree.compte && (
-          <span data-compte className="whitespace-nowrap rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+          <span data-compte title={entree.compte} className="max-w-full truncate whitespace-nowrap rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
             {entree.compte}
           </span>
         )}
@@ -317,20 +320,20 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
       <span data-ligne="2" className="mb-1 mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-xs font-semibold text-texte-doux">
         <PastilleFormat format={f} type={entree.type} duree={duree} visuels={visuels} />
       </span>
-      <span data-ligne="3" className="flex flex-wrap gap-1">
+      <span data-ligne="3" className="flex min-w-0 flex-wrap gap-1">
         <PastilleStatutPlan etat={entree.etat} libelles={libellesEtat} />
         {tropProche && (
-          <Pastille ton="ambre" icone="attention">
+          <Pastille ton="ambre" icone="attention" className={PASTILLE_SOUPLE}>
             Trop proches
           </Pastille>
         )}
         {(entree.etat === "a_verifier" || entree.erreurSuppression) && (
-          <Pastille ton="orange" icone="attention">
+          <Pastille ton="orange" icone="attention" className={PASTILLE_SOUPLE}>
             Pas d&apos;accord avec le diffuseur
           </Pastille>
         )}
         {pasChezZernio && (
-          <span data-pas-chez-zernio title={pasChezZernio} className="rounded-full border border-ambre bg-ambre-doux px-1.5 text-[11px] font-bold text-ambre">
+          <span data-pas-chez-zernio title={pasChezZernio} className="max-w-full break-words rounded-full border border-ambre bg-ambre-doux px-1.5 text-[11px] font-bold text-ambre">
             Pas chez Zernio
           </span>
         )}
@@ -338,21 +341,21 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
       {pastilles && (
         <span data-ligne="pastilles" className="mt-1 flex flex-wrap gap-1">
           {commentaireEvalue && (
-            <span data-pastille-commentaire={pastilles.commentaire.etat} className="rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+            <span data-pastille-commentaire={pastilles.commentaire.etat} className="max-w-full break-words rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
               {pastilles.commentaire.etiquette}
             </span>
           )}
           {pastilles.mot && (
-            <span data-pastille-mot={pastilles.mot.etat} className={cn("rounded-full border px-1.5 text-[11px] font-bold", pastilles.mot.alerte ? "border-ambre bg-ambre-doux text-ambre" : "border-trait-fort bg-surface-2 text-texte")}>
+            <span data-pastille-mot={pastilles.mot.etat} className={cn("max-w-full break-words rounded-full border px-1.5 text-[11px] font-bold", pastilles.mot.alerte ? "border-ambre bg-ambre-doux text-ambre" : "border-trait-fort bg-surface-2 text-texte")}>
               {pastilles.mot.etiquette}
             </span>
           )}
         </span>
       )}
       {entree.chezDiffuseur ? (
-        <span data-chez-diffuseur className="mt-1 flex items-start gap-1.5">
+        <span data-chez-diffuseur className="mt-1 flex min-w-0 flex-col items-start gap-1.5 @[170px]/carte:flex-row">
           {entree.vignette && <VignetteDiffuseur src={entree.vignette} alt={`Image du post ${nomReseau(entree.reseau)} ${estBrouillonDiffuseur(entree.etat) ? "brouillon chez le diffuseur" : "programmé chez le diffuseur"}`} taille={40} />}
-          {entree.titre && <span className="text-xs text-texte-doux">{entree.titre}</span>}
+          {entree.titre && <span title={entree.titre} className="line-clamp-3 min-w-0 max-w-full flex-1 break-words text-xs text-texte-doux">{entree.titre}</span>}
         </span>
       ) : (
         <>
@@ -361,7 +364,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
               <VignetteDiffuseur src={entree.vignette} alt={`Image de l'épingle${entree.titre ? ` : ${entree.titre}` : ""}`} taille={40} />
             </span>
           )}
-          {avecTitre && entree.titre && <span className="mt-1 block text-xs text-texte-doux">{entree.titre}</span>}
+          {avecTitre && entree.titre && <span title={entree.titre} className="mt-1 line-clamp-3 block min-w-0 break-words text-xs text-texte-doux">{entree.titre}</span>}
         </>
       )}
     </>

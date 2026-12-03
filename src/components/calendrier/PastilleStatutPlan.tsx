@@ -1,3 +1,4 @@
+import { cn } from "@/lib/cn";
 import { Pastille } from "@/components/ui/Pastille";
 import {
   ETATS_CALENDRIER,
@@ -45,7 +46,7 @@ export interface ProprietesPastilleStatutPlan {
 export function PastilleStatutPlan({ etat, libelles, className }: ProprietesPastilleStatutPlan) {
   const { libelle, ton } = libelleEtat(etat, libelles);
   return (
-    <Pastille ton={ton} className={className}>
+    <Pastille ton={ton} className={cn("min-w-0 max-w-full shrink whitespace-normal break-words text-left", className)}>
       {libelle}
     </Pastille>
   );

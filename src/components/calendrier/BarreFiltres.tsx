@@ -41,7 +41,7 @@ export interface ProprietesBarreFiltres {
   className?: string;
 }
 
-const BOUTON_EFFACER = "inline-flex min-h-[38px] items-center rounded-[10px] border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:bg-surface-2";
+const BOUTON_EFFACER = "inline-flex min-h-11 lg:min-h-[38px] items-center rounded-[10px] border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:bg-surface-2";
 
 /**
  * Filtre simple par réseau : une pastille par réseau (picto et nom), qu'on allume ou éteint.
@@ -55,7 +55,7 @@ export function BarreFiltres({ reseaux = RESEAUX_CALENDRIER, actifs, onBasculer,
         const actif = actifs.includes(reseau);
         const nom = nomReseau(reseau);
         const classes = cn(
-          "inline-flex min-h-[34px] items-center gap-1.5 rounded-full border-[1.5px] border-[color:var(--c)] py-1 pl-[5px] pr-[11px] text-sm font-bold",
+          "inline-flex min-h-11 lg:min-h-[34px] items-center gap-1.5 rounded-full border-[1.5px] border-[color:var(--c)] py-1 pl-[5px] pr-[11px] text-sm font-bold",
           // Éteinte : pointillé, fond et texte plus doux ; jamais d'opacité (la pastille est un bouton actif, le texte garde 4,5:1).
           actif ? "bg-surface-1 text-texte" : "border-dashed bg-surface-2 text-texte-doux",
         );
