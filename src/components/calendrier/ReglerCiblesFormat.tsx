@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { type CiblesFormat as CiblesFormatType } from "@/domaine/cadence/cibles-format";
 import type { Resultat } from "@/services/_commun";
@@ -30,13 +31,18 @@ export function ReglerCiblesFormat({ valeursInitiales, enregistrer }: { valeursI
           });
         }}
       >
-        <p className="text-sm text-texte-doux">Les stories se règlent dans Réglages &gt; Cadence.</p>
+        <p className="text-sm text-texte-doux">
+          Stories :{" "}
+          <Link href="/reglages/cadence" className="font-bold text-texte underline">
+            Réglages · Cadence
+          </Link>
+        </p>
         <CiblesFormat valeurs={valeurs} onChange={(cle, valeur) => setValeurs((v) => ({ ...v, [cle]: valeur }))} />
         <div className="flex items-center gap-3">
-          <button type="submit" disabled={enCours} className="inline-flex min-h-[38px] items-center rounded-[10px] bg-accent px-3 text-sm font-bold text-sur-accent disabled:opacity-60">
+          <button type="submit" disabled={enCours} className="inline-flex min-h-11 lg:min-h-[38px] items-center rounded-[10px] bg-accent px-3 text-sm font-bold text-sur-accent disabled:opacity-60">
             {enCours ? "Enregistrement…" : "Enregistrer les cibles"}
           </button>
-          <p role="status" className={retour && !retour.ok ? "text-sm font-bold text-[#c2410c]" : "text-sm text-texte-doux"}>
+          <p role="status" className={retour && !retour.ok ? "text-sm font-bold text-orange-vif" : "text-sm text-texte-doux"}>
             {retour?.texte}
           </p>
         </div>

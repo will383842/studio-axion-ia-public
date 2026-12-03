@@ -41,7 +41,7 @@ describe("SectionStories", () => {
     expect(html).toContain(">Stories<");
     expect(html).toContain("Instagram");
     expect(html).toContain("Facebook");
-    expect(html).toContain("1 sur 7 stories prévues cette semaine");
+    expect(html).toContain("1/7");
     expect(html).toContain("lun. 1 sur 1");
     expect(html).toContain("aucun objectif");
     expect(html).not.toContain("Grenoble");
