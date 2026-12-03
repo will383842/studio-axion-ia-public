@@ -120,3 +120,9 @@ export async function brancherRetrait(visuelId: string, o: OptionsBranchement = 
     return { action: "saute", raison: "erreur" };
   }
 }
+
+/** Crochets prêts à brancher sur `DepsLot` (import et validation d'un lot). */
+export const crochetsDuLot = {
+  declarerSite: (visuelId: string, d: unknown) => declarerPourLeSite(visuelId, d as DeclarationSite),
+  apresValidation: async (visuelId: string) => void (await brancherValidation(visuelId)),
+};
