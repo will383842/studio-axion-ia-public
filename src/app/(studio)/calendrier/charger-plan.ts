@@ -2,13 +2,27 @@ import "server-only";
 import { depots } from "@/services/_commun";
 import { lirePeriode, type CreneauPlan, type DepotsPlan } from "@/services/plan-editorial";
 import { instantParis } from "@/lib/horloge-paris";
-import { heureAffichageParis } from "@/domaine/plan-editorial/statuts";
+import { etatDepuisStatut, heureAffichageParis } from "@/domaine/plan-editorial/statuts";
 import type { StatutPlan } from "@/domaine/plan-editorial/types";
 import type { IdReseau } from "@/domaine/types";
 import { cleJour } from "@/lib/dates";
+import { typeContenuDuVisuel } from "@/domaine/visuels/reseaux-visuel";
+import { nomReseau, TYPES_CONTENU, type EntreeCarte, type TypeContenu } from "@/components/calendrier/CarteEntreeCalendrier";
 
 /** Un créneau du plan éditorial d'un jour, montré à part dans la vue Jour. */
-export type CreneauDuJour = { id: string; jourVise: string; reseaux: IdReseau[]; heure?: string; titre: string };
+export type CreneauDuJour = { id: string; jourVise: string; reseaux: IdReseau[]; heure?: string; titre: string; statut?: StatutPlan };
+
+/** `typeContenu` est écrit par l'ajout manuel ; il n'est pas encore un champ de CreneauEditorial (voir la PR). */
+type CreneauAvecType = CreneauPlan & { typeContenu?: TypeContenu };
+
+/** Titre d'un créneau : titre de la vidéo ou du visuel, sinon « Publication <Réseau> de HH:MM ». Jamais un identifiant technique. */
+async function titreLisible(c: CreneauPlan, reseaux: IdReseau[], heure?: string): Promise<string> {
+  const d = depots();
+  const brut = c.videoId ? (await d.videos.obtenir(c.videoId))?.titre : c.visuelId ? (await d.visuels.obtenir(c.visuelId))?.titre : undefined;
+  if (brut?.trim()) return brut.trim();
+  const nom = reseaux.length === 1 ? nomReseau(reseaux[0]!) : "";
+  return `Publication${nom ? ` ${nom}` : ""}${heure ? ` de ${heure}` : ""}`;
+}
 
 /** Seuls ces statuts se décalent depuis la vue Jour (les autres sont publiés, archivés ou confiés au diffuseur). */
 const STATUTS_DECALABLES: readonly StatutPlan[] = ["propose", "a_valider", "valide"];
@@ -27,23 +41,56 @@ function dejaPassee(c: CreneauPlan, maintenantMs: number): boolean {
 
 /**
  * Créneaux du plan pour ce jour qu'on peut encore décaler : statut proposé, à valider ou validé, jour à venir.
- * Le jour de Paris d'aujourd'hui est calculé ici, sans dépendre du paramètre `aujourdhui` (qui peut différer à minuit).
+ * Le jour de Paris d'aujourd'hui est calculé ici (il peut différer de celui de la page à minuit).
  * Ne lève jamais : en cas de panne, la liste est vide.
  */
-export async function chargerPlanDuJour(jour: string, aujourdhui: string): Promise<CreneauDuJour[]> {
-  void aujourdhui;
+export async function chargerPlanDuJour(jour: string, _aujourdhui?: string): Promise<CreneauDuJour[]> {
   try {
     const maintenantMs = Date.now();
     const parisAujourdhui = cleJour(new Date(maintenantMs));
     const liste = await lirePeriode(depotsPlan(), jour, jour);
-    return liste
-      .filter((c) => STATUTS_DECALABLES.includes(c.statut) && c.jourVise >= parisAujourdhui && !dejaPassee(c, maintenantMs))
-      .map((c) => {
+    const visibles = liste.filter((c) => STATUTS_DECALABLES.includes(c.statut) && c.jourVise >= parisAujourdhui && !dejaPassee(c, maintenantMs));
+    return await Promise.all(
+      visibles.map(async (c) => {
         const reseaux = (Object.keys(c.heuresParReseau) as IdReseau[]).filter((r) => Boolean(c.heuresParReseau[r]));
         const premiere = reseaux.map((r) => c.heuresParReseau[r]).find((h): h is string => Boolean(h));
-        return { id: c.id, jourVise: c.jourVise, reseaux, ...(premiere ? { heure: heureAffichageParis(premiere) } : {}), titre: c.videoId ?? c.visuelId ?? c.id };
-      });
+        const heure = premiere ? heureAffichageParis(premiere) : undefined;
+        return { id: c.id, jourVise: c.jourVise, reseaux, ...(heure ? { heure } : {}), titre: await titreLisible(c, reseaux, heure), statut: c.statut };
+      }),
+    );
   } catch {
     return [];
   }
+}
+
+/**
+ * Créneaux « Proposée » d'une période (jours de Paris, bornes comprises), prêts pour la grille et l'agenda : une carte par réseau,
+ * état « idee » (carte en pointillé), au jour et sur le réseau choisis. La page les fusionnera avec les publications (lot F).
+ * Ne lève jamais : en cas de panne, la liste est vide.
+ */
+export async function chargerCreneauxProposes(debut: string, fin: string): Promise<EntreeCarte[]> {
+  try {
+    const liste = await lirePeriode(depotsPlan(), debut, fin);
+    const etat = etatDepuisStatut("propose") ?? "idee";
+    const cartes: EntreeCarte[] = [];
+    for (const c of liste) {
+      if (c.statut !== "propose") continue;
+      const reseaux = (Object.keys(c.heuresParReseau) as IdReseau[]).filter((r) => Boolean(c.heuresParReseau[r]));
+      const memoire = (c as CreneauAvecType).typeContenu;
+      const type: TypeContenu = memoire && memoire in TYPES_CONTENU ? memoire : c.visuelId ? await typeDuVisuel(c.visuelId) : "video";
+      for (const r of reseaux) {
+        const instant = c.heuresParReseau[r]!;
+        const heure = heureAffichageParis(instant);
+        cartes.push({ cle: `${c.id}:${r}`, jour: c.jourVise, reseau: r, type, etat, heure, titre: await titreLisible(c, [r], heure), mediaId: c.videoId ?? c.visuelId ?? null });
+      }
+    }
+    return cartes;
+  } catch {
+    return [];
+  }
+}
+
+async function typeDuVisuel(visuelId: string): Promise<TypeContenu> {
+  const v = await depots().visuels.obtenir(visuelId);
+  return v ? typeContenuDuVisuel(v) : "image";
 }
