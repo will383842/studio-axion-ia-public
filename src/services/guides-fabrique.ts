@@ -16,13 +16,15 @@ import {
   PREFIXE_PARAM_FABRIQUE,
   cheminPdfDuGuide,
   codeGuideDuMot,
-  controlerRelecture,
+  controlerRelectureTout,
   corpsContenuGuide,
   guidesFabriqueActif,
 } from "@/domaine/guides-pdf/guide-fabrique";
-import { empreinteGuide, type ContenuGuide } from "@/domaine/guides-pdf/guide-contenu";
+import { empreinteGuide, estGuideV2, type ContenuGuide, type ContenuGuideTout } from "@/domaine/guides-pdf/guide-contenu";
+import { controlerGuideComplet } from "@/domaine/guides-pdf/controles-guide";
+import { projeterGuideV2EnV1 } from "@/domaine/guides-pdf/controles-guide-v2";
 import type { OrigineLancement } from "./budget-mensuel";
-import { guidesRedactionActif, MODELE_REDACTION_GUIDE, PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, choisirCleClaudeRedaction, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
+import { guidesRedactionActif, MODELE_REDACTION_GUIDE, MODELE_RELECTURE_V2, MAX_TOKENS_REDACTION_V2, PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, choisirCleClaudeRedaction, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
 import { relireGuide, type DepsRelectureGuide } from "@/domaine/guides-pdf/relecture-guide";
 import { PREFIXE_PARAM_RELECTURE, MAX_ESSAIS_RELECTURE, RAISON_RELECTURE_IMPOSSIBLE, attenteEnCours, calculerPastille, lireAttenteRelecture, guidesRelectureAutoActive, lireEtatRelecture, VARIABLE_LIEN_PDF, type EtatRelectureAuto, type PastilleGuide } from "@/domaine/guides-pdf/pastille-guide";
 import { appelerClaudeRedaction } from "@/fournisseurs/claude/appel-redaction";
@@ -79,26 +81,27 @@ async function depsReelles(origine: OrigineLancement = "studio"): Promise<DepsFa
 
 /** Relecteur et réécriture = le MÊME appel gardé que la rédaction (plafond du mois, crédits et rotation des clés inchangés). */
 export function depsRelectureReelles(origine: OrigineLancement): DepsRelectureGuide {
-  const appel = async (consigne: string, contenu: string, maxTokens: number): Promise<string> => {
+  const appel = async (consigne: string, contenu: string, maxTokens: number, modele: string = MODELE_REDACTION_GUIDE): Promise<string> => {
     const cle = await choisirCleClaudeRedaction();
     if (!cle) throw new Error("cle_absente");
     const r = await appelerClaudeRedaction(
-      { modele: MODELE_REDACTION_GUIDE, maxTokens, effort: "medium", systeme: [{ texte: consigne }], messages: [{ role: "user", contenu }], json: true },
+      { modele, maxTokens, effort: "medium", systeme: [{ texte: consigne }], messages: [{ role: "user", contenu }], json: true },
       cle,
       origine,
     );
     return r.texte;
   };
   return {
-    relire: ({ consigne, guide }) => appel(consigne, guide, 2000),
-    reecrire: ({ consigne, guide, defauts }) => appel(consigne, `Guide à corriger :\n${guide}\n\nDéfauts à corriger :\n${defauts.map((x) => `- ${x}`).join("\n")}`, 8000),
+    // Guide livre (v2) : relecteur Opus et réécriture à 24 000 jetons ; v1 strictement inchangé (modèle de rédaction, 2 000 et 8 000).
+    relire: ({ consigne, guide, format }) => (format === "v2" ? appel(consigne, guide, 4000, MODELE_RELECTURE_V2) : appel(consigne, guide, 2000)),
+    reecrire: ({ consigne, guide, defauts, format }) => appel(consigne, `Guide à corriger :\n${guide}\n\nDéfauts à corriger :\n${defauts.map((x) => `- ${x}`).join("\n")}`, format === "v2" ? MAX_TOKENS_REDACTION_V2 : 8000),
   };
 }
 
 export type RaisonRefus =
   | "ecran_eteint" | "mot_invalide" | "indisponible" | "aucun_brouillon" | "version_inconnue" | "pas_la_derniere" | "deja_valide"
   | "relecture_requise" | "texte_invalide" | "texte_refuse" | "pas_valide" | "texte_modifie" | "deja_fabrique" | "en_cours"
-  | "pas_fabrique" | "titre_trop_court" | "deja_rattache" | "mot_deja_en_service" | "liaisons_illisibles" | "site" | "redaction";
+  | "pas_fabrique" | "titre_trop_court" | "deja_rattache" | "mot_deja_en_service" | "liaisons_illisibles" | "site" | "redaction" | "format_livre_requis";
 
 export type ResultatGeste<T = object> = ({ ok: true; phrase: string } & T) | { ok: false; raison: RaisonRefus; phrase: string; regle?: string };
 
@@ -111,6 +114,7 @@ const PHRASES: Record<Exclude<RaisonRefus, "site" | "redaction">, string> = {
   pas_la_derniere: "Une version plus récente existe : relisez celle-là.",
   deja_valide: "Cette version est déjà validée.",
   relecture_requise: "Cochez « J'ai tout lu » après avoir relu le guide en entier : rien n'a été validé.",
+  format_livre_requis: "Ce guide est au format « livre » : envoyer le texte simplifié le remplacerait. Rien n'a été validé ; renvoyez le livre complet ou rédigez à nouveau.",
   texte_invalide: "Le texte n'a pas la bonne forme (titre, sections, paragraphes) ou contient un caractère interdit : rien n'a été validé.",
   texte_refuse: "Le texte contient un mot ou une promesse que nous n'employons jamais : rien n'a été validé. Corrigez-le.",
   pas_valide: "Validez d'abord le guide après relecture.",
@@ -211,7 +215,7 @@ export async function lireGuideDuMot(mot: string, deps?: DepsFabrique): Promise<
       ok: true,
       phrase: "",
       vue: {
-        derniere: der ? { version: der.version, statut: der.statut, contenu: der.contenu } : null,
+        derniere: der ? { version: der.version, statut: der.statut, contenu: estGuideV2(der.contenu) ? projeterGuideV2EnV1(der.contenu) : der.contenu } : null,
         nbVersions: vs.length,
         fabrique: etat ? { version: etat.version, cheminPdf: etat.cheminPdf, pages: etat.pages, rattache: !!etat.rattacheLe } : null,
       },
@@ -242,8 +246,11 @@ export async function validerGuide(o: { mot: string; version: number; contenu: u
   const p = await preparer(o.mot, deps);
   if (estRefus(p)) return p;
   if (o.toutLu !== true) return refus("relecture_requise");
-  const c = controlerRelecture(o.contenu);
+  // Un guide v2 (livre) est accepté s'il passe le contrôle de forme ET les contrôles complets ; un v1 passe par le contrôle v1 d'avant.
+  const c = controlerRelectureTout(o.contenu);
   if (!c.ok) return refus(c.raison, c.regle);
+  const recuV2 = estGuideV2(c.contenu);
+  if (recuV2 && controlerGuideComplet(c.contenu).defauts.length > 0) return refus("texte_invalide");
   const r = await exclusif(p.id, async (): Promise<ResultatGeste<{ empreinte: string }>> => {
     try {
       const cle = PREFIXE_PARAM_REDACTION + p.id;
@@ -253,6 +260,10 @@ export async function validerGuide(o: { mot: string; version: number; contenu: u
       if (!cible) return refus("version_inconnue");
       if (cible.version !== Math.max(...vs.map((v) => v.version))) return refus("pas_la_derniere");
       if (cible.statut !== STATUT_A_VALIDER) return refus("deja_valide");
+      // Jamais de remplacement silencieux d'un livre v2 par un texte v1 (la projection v1 montrée à l'écran n'est pas le livre).
+      if (estGuideV2(cible.contenu) && !recuV2) return refus("format_livre_requis");
+      // Un v2 ne remplace pas un brouillon v1 (comportement d'avant : refusé).
+      if (!estGuideV2(cible.contenu) && recuV2) return refus("texte_invalide");
       cible.contenu = c.contenu;
       cible.empreinte = c.empreinte;
       cible.statut = STATUT_VALIDE;
@@ -286,7 +297,7 @@ async function fabriquerId(p: { d: DepsFabrique; id: string }): Promise<Resultat
     }
     if (!valide) return refus("pas_valide");
     // Le texte vient de l'enregistrement du Studio ; l'empreinte est recalculée, jamais crue sur parole.
-    const c = controlerRelecture(valide.contenu);
+    const c = controlerRelectureTout(valide.contenu);
     if (!c.ok || empreinteGuide(c.contenu) !== valide.empreinte) return refus("texte_modifie");
     if (etat && etat.version === valide.version && etat.sha256Texte === valide.empreinte) return refus("deja_fabrique");
     const code = codeGuideDuMot(p.id);
@@ -402,10 +413,11 @@ export async function relireId(p: { d: DepsFabrique; id: string }): Promise<Issu
         return "alerte";
       }
       // Même contrôle que la validation par une personne : le texte (éventuellement réécrit) doit passer.
-      const c = controlerRelecture(verdict.contenu);
-      if (!c.ok) {
+      // Format livre : contrôles complets du livre (controlerGuideComplet), jamais le contrôle v1 qui refuserait tout guide v2.
+      const c = controlerRelectureTout(verdict.contenu);
+      if (!c.ok || !controlerGuideComplet(c.contenu).ok) {
         await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, note("alerte", ["Le texte ne respecte pas une règle du Studio."]));
-        await journaliser(p.d, "guide_relecture_alerte", `version=${der.version} regle=${c.regle ?? c.raison}`);
+        await journaliser(p.d, "guide_relecture_alerte", `version=${der.version} regle=${c.ok ? "controles-guide" : (c.regle ?? c.raison)}`);
         return "alerte";
       }
       der.contenu = c.contenu;
