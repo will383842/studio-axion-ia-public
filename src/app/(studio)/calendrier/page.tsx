@@ -191,7 +191,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   const libelleSemaine = decalage === 0 ? "Cette semaine" : decalage === 1 ? "Semaine prochaine" : decalage === -1 ? "Semaine dernière" : `${moisAnnee.format(jours[0])} – ${moisAnnee.format(jours[6])}`;
 
   return (
-    <div>
+    <div data-pleine-largeur>
       <EnTetePage titre="Calendrier" />
       <BandeauEcartDiffuseur ecart={ecart} maintenant={maintenant} />
       <BandeauDepart />
@@ -284,7 +284,7 @@ function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, eca
   const liens = new Map(entrees.map((e) => [e.cle, e.lienSource]));
   const adresse = (vue: "jour" | "semaine" | "mois", date: string, actifs: readonly IdReseau[] = reseauxActifs) => `/calendrier?vue=${vue}&date=${date}${suiteReseaux(actifs)}${suiteF}`;
   return (
-    <div>
+    <div data-pleine-largeur>
       <EnTetePage titre="Calendrier" />
       <BandeauEcartDiffuseur ecart={ecart} maintenant={maintenant} />
       <EnTeteCalendrier
@@ -326,7 +326,7 @@ function VueMois({ plage, repere, calendrier, suite, reseauxActifs, filtres, eca
   const essais = gardees.length - entrees.length;
   const lienMois = (delta: number) => `/calendrier?vue=mois&date=${moisVoisin(plage.mois, delta)}${suite}`;
   return (
-    <div>
+    <div data-pleine-largeur>
       <EnTetePage titre="Calendrier" />
       <BandeauEcartDiffuseur ecart={ecart} maintenant={maintenant} />
       <EnTeteCalendrier
