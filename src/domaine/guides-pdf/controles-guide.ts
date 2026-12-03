@@ -43,13 +43,20 @@ const INTERDITS_PROPRES_GUIDES: readonly { id: string; description: string; moti
 /** Citations attribuées, avis et formules de faux témoignage (texte brut, accents conservés). */
 const CITATION_ATTRIBUEE = /[«“"][^»”"]{8,}[»”"]\s*[,(–—-]\s*(?:disait|dit|explique|raconte|témoigne)?\s*\p{Lu}[\p{L}'’-]+/u;
 const ATTRIBUTION_AVANT = /\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)?\s*(?:,[^:«“"]{0,60})?\s*(?:dit|explique|raconte|témoigne|affirme|confie)\s*:\s*[«“"]/u;
+/** « Jean, dirigeant : « … » » : Prénom [Nom], fonction : citation (sans verbe). */
+const ATTRIBUTION_FONCTION = /\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)?\s*,[^:«“"\n]{1,60}:\s*[«“"]/u;
 const TEMOIGNAGE_GENERIQUE = /\bnos\s+clients\s+(?:disent|affirment|témoignent|racontent|adorent|nous\s+disent)\b|\b(?:ils|elles)\s+nous\s+(?:disent|ont\s+dit)\b|\bavis\s+(?:de\s+)?(?:nos\s+)?clients?\b|\bt[ée]moignages?\s+(?:de\s+)?(?:nos\s+)?clients?\b|\bselon\s+(?:un|une|l['’]un\s+de\s+nos)\s+clients?\b|\b(?:cinq|5)\s+étoiles\b|\bconfie\s+un\s+client\b/iu;
 
 /** Statistiques sans source : « 9 entreprises sur 10 », « selon une étude », « des études montrent »… (texte NORMALISÉ). */
-const STATISTIQUE_SANS_SOURCE = /\b\d+\s+(?:\w+\s+){0,3}sur\s+\d+\b|\bselon\s+(?:une|des|plusieurs)\s+(?:etudes?|enquetes?|statistiques?|sondages?)\b|\b(?:des|les)\s+(?:etudes|statistiques|enquetes|sondages)\s+(?:montrent|prouvent|demontrent|revelent)\b|\bla\s+majorite\s+des\s+(?:entreprises|clients|francais)\b/u;
+const NOMBRE_STAT = String.raw`(?:\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)`;
+const POPULATION_STAT = String.raw`(?:entreprises?|clients?|dirigeants?|pme|salaries?|societes?|francais|personnes?)`;
+const STATISTIQUE_SANS_SOURCE = new RegExp(
+  String.raw`\b${NOMBRE_STAT}\s+${POPULATION_STAT}\s+sur\s+${NOMBRE_STAT}\b|\b${NOMBRE_STAT}\s+sur\s+${NOMBRE_STAT}\s+${POPULATION_STAT}\b|\bselon\s+(?:une|des|plusieurs)\s+(?:etudes?|enquetes?|statistiques?|sondages?)\b|\b(?:des|les)\s+(?:etudes|statistiques|enquetes|sondages)\s+(?:montrent|prouvent|demontrent|revelent)\b|\bla\s+majorite\s+des\s+(?:entreprises|clients|francais)\b`,
+  "u",
+);
 
-/** Textes d'exemple oubliés (texte NORMALISÉ). */
-const TEXTE_EXEMPLE = /\blorem\b|\bipsum\b|\ba\s+completer\b|\ba\s+remplir\b|\btodo\b|\bxxx+\b|\btbd\b|\bexemple\s+de\s+texte\b|\[\s*\.{3}\s*\]|\[\s*…\s*\]/u;
+/** Textes d'exemple oubliés (texte NORMALISÉ). « à compléter / à remplir » seulement entre crochets, accolades, chevrons ou seul sur une ligne. */
+const TEXTE_EXEMPLE = /\blorem\b|\bipsum\b|[\[{<(]\s*a\s+(?:completer|remplir)\s*[\]}>)]|^\s*a\s+(?:completer|remplir)\s*[.!:]?\s*$|\btodo\b|\bxxx+\b|\btbd\b|\bexemple\s+de\s+texte\b|\[\s*\.{3}\s*\]|\[\s*…\s*\]/u;
 
 /** Tous les textes du guide, avec leur origine. */
 function textesDe(c: ContenuEntree): string[] {
@@ -79,14 +86,18 @@ export function controlerGuideComplet(contenu: ContenuEntree): ResultatControleG
   if (textes.some((t) => contientPrix(t))) ajouter({ code: "prix", message: "Un prix ou un montant apparaît dans le guide." });
 
   // (d) chiffres non sourcés.
+  // Limite connue : le gardien repère un « rendez-vous » + une durée, sans savoir de quel rendez-vous il s'agit. Pour ne pas
+  // signaler « rendez-vous de 45 min avec votre comptable », la durée du rendez-vous n'est contrôlée que si le texte
+  // parle du rendez-vous GRATUIT (celui du Studio). Un guide qui annoncerait la durée sans le mot « gratuit » passe.
   for (const cle of CHIFFRES_CLES) {
-    if (textes.some((t) => valeursDuTexte(t, cle).length > 0)) ajouter({ code: "chiffre-non-source", message: `Chiffre non sourcé sur ${cle.libelle} : à retirer ou à faire vérifier.` });
+    const concerne = (t: string) => cle.code !== "duree-rdv" || /\bgratuit/u.test(normaliserPourControle(t));
+    if (textes.some((t) => concerne(t) && valeursDuTexte(t, cle).length > 0)) ajouter({ code: "chiffre-non-source", message: `Chiffre non sourcé sur ${cle.libelle} : à retirer ou à faire vérifier.` });
   }
   if (normalises.some((t) => STATISTIQUE_SANS_SOURCE.test(t))) ajouter({ code: "statistique-non-sourcee", message: "Statistique ou étude citée sans source." });
 
   // (e) faux témoignages.
   for (const t of textes) {
-    const m = CITATION_ATTRIBUEE.exec(t) ?? ATTRIBUTION_AVANT.exec(t) ?? TEMOIGNAGE_GENERIQUE.exec(t);
+    const m = CITATION_ATTRIBUEE.exec(t) ?? ATTRIBUTION_AVANT.exec(t) ?? ATTRIBUTION_FONCTION.exec(t) ?? TEMOIGNAGE_GENERIQUE.exec(t);
     if (m) {
       ajouter({ code: "faux-temoignage", message: "Témoignage ou citation de client non vérifiable.", extrait: court(m[0]) });
       break;
