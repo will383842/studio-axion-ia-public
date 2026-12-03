@@ -9,6 +9,10 @@
  * EXACTEMENT 1920 × 1080 par page, et aucune page ne dépasse 8000 px de haut. `planche.mts` écrit une image par page,
  * à partir de `compositionsPlancheObjets()` : une composition Remotion par page et par fond, définie ici et nulle
  * part ailleurs, pour que le script et la planche ne puissent pas se contredire.
+ * PLANCHE-OBJETS-FORMATS-V1 (défaut 2 des planches de contrôle du 03/12) : la hauteur d'une page est celle du FORMAT
+ * (1080 × 1920 en 9:16, 1080 × 1350 en 4:5, 1920 × 1080 en 16:9). Avant, les formats hauts prenaient le plus grand
+ * nombre de lignes de cases sous le plafond de capture : le 9:16 et le 4:5 rendaient la MÊME image de 1080 × 7560,
+ * identique octet pour octet — le 4:5 n'était pas appliqué.
  */
 import type { JSX } from "react";
 import { couleursSur, FAMILLE_CSS_AXION, type FondAxion } from "../../src/briques/jetons-motion";
@@ -86,15 +90,14 @@ export function lignesDansHauteur(hauteur: number, cote: number): number {
 }
 
 /**
- * PLANCHE-OBJETS-169-V1 : hauteur d'une page, en px. Le 16:9 est rendu à la hauteur EXACTE de son format (1080 px),
- * même si la dernière ligne laisse une bande vide. Les formats hauts (9x16, 4x5) prennent le plus grand nombre de
- * lignes ENTIÈRES qui tient sous le plafond de capture — la hauteur suit donc le pas des cases (aucune case rognée).
- * Le plafond `HAUTEUR_MAX_PAGE_PLANCHE_OBJETS` borne les TROIS formats, 16:9 compris.
+ * PLANCHE-OBJETS-FORMATS-V1 (défaut 2 des planches de contrôle du 03/12) : hauteur d'une page, en px = la hauteur
+ * RÉELLE du format (1920 en 9:16, 1350 en 4:5, 1080 en 16:9), bornée par le plafond de capture.
+ * Avant, les formats hauts prenaient le plus grand nombre de lignes de cases sous le plafond : 9:16 et 4:5 donnaient
+ * alors la MÊME page de 1080 × 7560, et leurs images étaient identiques octet pour octet — le 4:5 n'était pas
+ * appliqué. Comme le 16:9 depuis PLANCHE-OBJETS-169-V1, la dernière ligne peut laisser une bande vide.
  */
 export function hauteurPageObjets(format: FormatPlanche): number {
-  if (format === "16x9") return Math.min(HAUTEUR_MAX_PAGE_PLANCHE_OBJETS, DIMENSIONS_PLANCHE["16x9"].hauteur);
-  const cote = coteObjets(DIMENSIONS_PLANCHE[format].largeur);
-  return Math.min(HAUTEUR_MAX_PAGE_PLANCHE_OBJETS, lignesDansHauteur(HAUTEUR_MAX_PAGE_PLANCHE_OBJETS, cote) * cote);
+  return Math.min(HAUTEUR_MAX_PAGE_PLANCHE_OBJETS, DIMENSIONS_PLANCHE[format].hauteur);
 }
 
 /** Dimensions d'une page de la planche : toutes les pages d'un même format ont la même taille (une composition Remotion par page). */
