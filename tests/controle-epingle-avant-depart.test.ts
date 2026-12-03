@@ -165,6 +165,39 @@ describe("avertissement — règles 10 à 14 (l'épingle part)", () => {
     const page = lue({ ld: [...BLOCS_BLOG, complet], img: `<img src="/i.png" alt="Schéma des étapes de la formation pour les dirigeants">` });
     expect(controlerEpingleAvantDepart(entree({ page }, { infographie: true })).avertissements.filter((c) => c.regle === 12)).toEqual([]);
   });
+  it("12 bis · l'image de CETTE épingle est sur la page (figure, img, ImageObject complet) : sinon avertissement", () => {
+    const id = "vis_ep-abc123";
+    const sur = { imageSurSite: { visuelId: id } };
+    const figure = `<figure data-epingle="${id}"><img src="https://axion-ia.com/image-bank/ia-comptable.webp" width="1000" height="1500" loading="lazy" alt="${"Infographie en cinq étapes pour préparer un agent conversationnel. ".repeat(2)}"><figcaption>Cinq étapes</figcaption></figure>`;
+    const ld = LD("ImageObject", `,"@id":"${LIEN}#infographie-${id}","contentUrl":"https://axion-ia.com/image-bank/ia-comptable.webp","width":1000,"height":1500,"caption":"Cinq étapes","license":"https://axion-ia.com/fr/mentions-legales#licence-images","creditText":"Axion IA SAS","author":{"@type":"Organization","name":"Axion IA SAS"}`);
+    const lacunes = (r: ResultatControleDepart) => r.avertissements.filter((c) => c.regle === 12 && c.code === "12bis");
+    // Sans demande du site (épingle sans `imageSurSite`) : la règle ne s'applique pas.
+    expect(lacunes(controlerEpingleAvantDepart(entree()))).toEqual([]);
+    // Absente de la page : avertissement.
+    expect(lacunes(controlerEpingleAvantDepart(entree({}, sur)))).toHaveLength(1);
+    // Complète : aucun constat.
+    expect(lacunes(controlerEpingleAvantDepart(entree({ page: lue({ ld: [...BLOCS_BLOG, ld], img: figure }) }, sur)))).toEqual([]);
+    // Figure sans ImageObject `#infographie-<id>` : avertissement.
+    expect(lacunes(controlerEpingleAvantDepart(entree({ page: lue({ img: figure }) }, sur)))).toHaveLength(1);
+    // ImageObject sans `license` : avertissement (exigée aussi pour la photo de Williams).
+    const sansLicence = ld.replace(/"license":"[^"]*",/, "");
+    expect(lacunes(controlerEpingleAvantDepart(entree({ page: lue({ ld: [...BLOCS_BLOG, sansLicence], img: figure }) }, sur)))).toHaveLength(1);
+    // Plus ancienne que les 8 plus récentes de sa page : « hors plafond », avertissement, jamais bloquant même réglage allumé.
+    const horsPlafond = controlerEpingleAvantDepart(entree({ reglages: { imageSurPageBloquant: true } }, { imageSurSite: { visuelId: id, rang: 9 } }));
+    expect(lacunes(horsPlafond).map((c) => c.message).join(" ")).toContain("hors plafond");
+    expect(horsPlafond.bloquants).toEqual([]);
+  });
+  it("12 bis · bloquante seulement derrière le réglage, jamais sur doute réseau", () => {
+    const sur = { imageSurSite: { visuelId: "vis_ep-abc123" } };
+    const sansReglage = controlerEpingleAvantDepart(entree({}, sur));
+    expect(sansReglage.bloquants).toEqual([]);
+    expect(sansReglage.ok).toBe(true);
+    const bloquante = controlerEpingleAvantDepart(entree({ reglages: { imageSurPageBloquant: true } }, sur));
+    expect(bloquante.bloquants.some((c) => c.regle === 12 && c.code === "12bis")).toBe(true);
+    expect(bloquante.ok).toBe(false);
+    const doute = controlerEpingleAvantDepart(entree({ page: { etat: "incertaine", raison: "délai dépassé" }, reglages: { imageSurPageBloquant: true } }, sur));
+    expect(doute.bloquants).toEqual([]);
+  });
   it("13 · dateModified de plus de 12 mois, date visible absente", () => {
     avertit(entree({ page: lue({ date: "2025-01-01" }) }), 13);
     avertit(entree({ page: lue({ visible: false }) }), 13);

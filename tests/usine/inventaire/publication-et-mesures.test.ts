@@ -31,6 +31,7 @@ export const DOMAINE: Domaine = {
     { cle: "publication.infographies_site_actif", etat: "eteint", appel: "src/services/publication-editoriale-interrupteurs.ts", declare: "src/domaine/interrupteurs/registre.ts", motif: /lireParametre<unknown>\(cle, false\)/ },
     { cle: "publication.controle_epingle_actif", etat: "allume", appel: "src/services/epingles/controle-epingle-depart.ts", declare: "src/domaine/interrupteurs/registre.ts", motif: /bloquantes: actif !== false/ },
     { cle: "publication.controle_epingle_jsonld_bloquant", etat: "eteint", appel: "src/services/epingles/controle-epingle-depart.ts", motif: /jsonLdBloquant: jsonLd === true/ },
+    { cle: "publication.controle_epingle_image_sur_page_bloquant", etat: "eteint", appel: "src/services/epingles/controle-epingle-depart.ts", motif: /imageSurPageBloquant: imageSurPage === true/ },
     { cle: "zernio.pinterest_actif", etat: "eteint", appel: "src/services/pinterest-zernio.ts", declare: "src/fournisseurs/publication/zernio.ts", motif: /lireParametre<unknown>\(CLE_PINTEREST_ACTIF, false\)/ },
     { cle: "republication.proposition_auto", etat: "eteint", appel: "src/services/republication-auto.ts", motif: /lireParametre<boolean>\(PARAM_PROPOSITION_AUTO, false\)\) === true/ },
     { cle: "zernio.envoi_calendrier_autorise", etat: "eteint", appel: "src/services/zernio.ts", motif: /PARAM_ENVOI_CALENDRIER, false\)\) === true/ },
@@ -104,6 +105,6 @@ export const DOMAINE: Domaine = {
     INTERRUPTEURS_PRODUCTION: 4,
     INTERRUPTEURS_PUBLICATION: ["publication.controle_epingle_actif", "publication.editoriale_active", "publication.infographies_site_actif", "publication.premier_commentaire_coupe", "publication.validation_auto_active"],
   },
-  nombre: { litterales: 15, constantes: 17, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 23, parExpression: 13, env: 0 },
+  nombre: { litterales: 15, constantes: 18, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 23, parExpression: 13, env: 0 },
   retirees: [],
 };

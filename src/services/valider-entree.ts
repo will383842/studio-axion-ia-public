@@ -140,6 +140,10 @@ export async function validerEntreeServeur(id: string, par: string): Promise<{ o
     );
     // Le refus de CAL-21 (vouvoiement) doit arriver tel quel à l'écran : ErreurStudio, pas une erreur inconnue.
     if (!r.ok) throw new ErreurStudio("validation_refusee", r.message);
+    // St-3 : une épingle validée au calendrier part au site (file seulement, éteint par défaut). Jamais bloquant.
+    if (r.creneau.visuelId && !r.creneau.videoId) {
+      try { await (await import("@/services/epingles/branchements-site")).brancherValidation(r.creneau.visuelId); } catch { /* le site ne bloque jamais la validation */ }
+    }
     return r.creneau;
   });
 }

@@ -1,7 +1,7 @@
 /**
  * St-2 · FILE D'ENVOI DES ÉPINGLES AU SITE (`envoisEpinglesSite`, clé `visuelId:index`) ET SON TOUR (`tourEpinglesSite`).
  * Plan § 2.5 du dépôt du site. ÉTEINT PAR DÉFAUT : tant que le réglage `epingles.surSite` n'est pas à `true`, le tour ne lit aucune ligne et
- * n'appelle rien. Rien n'est branché sur la validation ni sur la corbeille ici (lot St-3) : ce module offre `mettreEnFileEpingle` et
+ * n'appelle rien. Les branchements (validation, corbeille, changement) sont dans `services/epingles/branchements-site.ts` (St-3) : ce module offre `mettreEnFileEpingle` et
  * `mettreRetraitEnFile`, et le tour les envoie.
  *
  * Stockage : une ligne par clé dans les paramètres existants (`envois-epingles-site:<visuelId>:<index>`) : AUCUNE table, AUCUNE migration.
@@ -76,16 +76,18 @@ export async function listerEnvoisEpingles(): Promise<EnvoiEpingleSite[]> {
 export type ResultatMiseEnFile = { ok: true } | { ok: false; motifs: string[] };
 
 /** Met une épingle en file pour le site. Un texte refusé (prix, mot interdit, bornes) devient une ligne « refuse » avec son motif : jamais envoyée. */
-export async function mettreEnFileEpingle(entree: EntreeEnvoiEpingle, maintenantMs: number = Date.now()): Promise<ResultatMiseEnFile> {
+export async function mettreEnFileEpingle(entree: EntreeEnvoiEpingle, maintenantMs: number = Date.now(), options: Pick<OptionsTourEpingles, "notifier"> & { forcer?: boolean } = {}): Promise<ResultatMiseEnFile> {
   const iso = new Date(maintenantMs).toISOString();
   const verdict = construireCorpsEpingle(entree, URL_DE_CONTROLE);
   const existant = await lireEnvoiEpingle(entree.visuelId, entree.index);
   if (!verdict.ok) {
     await ecrire({ visuelId: entree.visuelId, index: entree.index, action: "publier", sha256: entree.image.sha256, etat: "refuse", essais: 0, dernierMotif: verdict.motifs.join(" ; ").slice(0, 600), miseEnFileLe: iso }, maintenantMs);
+    // St-3 : un texte refusé n'est pas envoyé, et l'alerte nomme la raison (champ et motif : prix, mot interdit, bornes).
+    await alerter(options, { titre: "Épingle non envoyée au site : texte refusé", message: `L'épingle « ${entree.titre || entree.visuelId} » n'est pas partie sur le site. ${verdict.motifs.join(" ; ").slice(0, 500)}. Corrigez le texte dans la fiche : elle repartira à la prochaine validation.` });
     return { ok: false, motifs: verdict.motifs };
   }
   // Déjà envoyée telle quelle (même image, mêmes textes, même lien) : rien à refaire.
-  if (existant && existant.action === "publier" && existant.etat === "envoye" && JSON.stringify(existant.entree) === JSON.stringify(entree)) return { ok: true };
+  if (!options.forcer && existant && existant.action === "publier" && existant.etat === "envoye" && JSON.stringify(existant.entree) === JSON.stringify(entree)) return { ok: true };
   await ecrire({ visuelId: entree.visuelId, index: entree.index, action: "publier", sha256: entree.image.sha256, chemin: verdict.corps.chemin, etat: "a_envoyer", essais: 0, prochainEssai: iso, entree, miseEnFileLe: iso }, maintenantMs);
   return { ok: true };
 }
@@ -169,7 +171,7 @@ export async function tourEpinglesSite(options: OptionsTourEpingles = {}): Promi
   }
 }
 
-async function alerter(options: OptionsTourEpingles, a: AlerteEpingle): Promise<void> {
+export async function alerter(options: Pick<OptionsTourEpingles, "notifier">, a: AlerteEpingle): Promise<void> {
   try {
     await (options.notifier ?? notifierParDefaut)(a);
   } catch {
