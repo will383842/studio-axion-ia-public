@@ -322,6 +322,11 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
             Trop proches
           </Pastille>
         )}
+        {entree.etat === "a_verifier" && (
+          <Pastille ton="orange" icone="attention">
+            Pas d&apos;accord avec le diffuseur
+          </Pastille>
+        )}
         {pasChezZernio && (
           <span data-pas-chez-zernio title={pasChezZernio} className="rounded-full border border-orange bg-orange-doux px-1.5 text-[11px] font-bold text-orange-vif">
             Pas chez Zernio
