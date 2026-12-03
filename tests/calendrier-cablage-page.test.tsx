@@ -44,17 +44,17 @@ describe("page du calendrier : filtre réseau et compteurs", () => {
   it("le bilan reçoit les entrées non filtrées : l'épingle Pinterest y est comptée malgré le filtre LinkedIn", async () => {
     const h = await pageAvec(pubs, { reseaux: "linkedin" });
     expect(h).toContain('id="bilan-semaine-titre"');
-    expect(h).toMatch(/data-format="epingle"[^>]*>(?:<svg[^]*?<\/svg>)Épingle<\/span><\/th><td>28<\/td><td>1<\/td>/);
+    expect(h).toContain('aria-label="Pinterest, Épingle : cible 28, programmé 1,');
   });
 
   it("une publication refusée ou archivée n'est pas comptée au bilan", async () => {
     const h = await pageAvec([{ reseau: "pinterest" }, { reseau: "pinterest", statut: "archive" }, { reseau: "pinterest", statut: "refusee" }]);
-    expect(h).toMatch(/data-format="epingle"[^>]*>(?:<svg[^]*?<\/svg>)Épingle<\/span><\/th><td>28<\/td><td>1<\/td>/);
+    expect(h).toContain('aria-label="Pinterest, Épingle : cible 28, programmé 1,');
   });
 
   it("un envoi en échec s'affiche « à corriger » et compte au bilan", async () => {
     const h = await pageAvec([{ reseau: "pinterest", statut: "echec" }]);
-    expect(h).toMatch(/data-format="epingle"[^>]*>(?:<svg[^]*?<\/svg>)Épingle<\/span><\/th><td>28<\/td><td>1<\/td>/);
+    expect(h).toContain('aria-label="Pinterest, Épingle : cible 28, programmé 1,');
   });
 
   it("le formulaire des cibles n'a plus de champ Stories et renvoie vers Réglages > Cadence", async () => {
