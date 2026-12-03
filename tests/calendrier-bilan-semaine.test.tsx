@@ -76,7 +76,8 @@ describe("T15 · bilan par réseau puis par format", () => {
   it("regrouper : ordre du calendrier, totaux, aucun groupe vide", () => {
     const g = regrouperBilan(bilan);
     expect(g.map((x) => x.reseau)).toEqual(["linkedin", "instagram", "tiktok"]);
-    expect(g[1]).toMatchObject({ cible: 6, programme: 5, manque: 3 });
+    // Instagram : 2 reels sur 5 + 3 carrousels pour 1 visé. Le surplus de carrousels ne comble pas les reels : 3 sur 6, manque 3.
+    expect(g[1]).toMatchObject({ cible: 6, programme: 3, manque: 3 });
     expect(g.every((x) => x.lignes.length > 0)).toBe(true);
     expect(regrouperBilan({ lignes: [], inconnus: 0 })).toEqual([]);
   });
@@ -89,7 +90,7 @@ describe("T15 · bilan par réseau puis par format", () => {
     const h = renderToStaticMarkup(<BilanSemaine bilan={bilan} />);
     expect(h).not.toContain("<table");
     expect((h.match(/data-groupe-bilan=/g) ?? []).length).toBe(3);
-    expect(h.replace(/<[^>]+>/g, "")).toContain("7 publications programmées sur 9 prévues cette semaine");
+    expect(h.replace(/<[^>]+>/g, "")).toContain("5 sur 9 visées par format");
     expect(h).toContain("width:40%");
     expect(h).toContain("width:100%");
     expect(h).toContain('role="progressbar"');

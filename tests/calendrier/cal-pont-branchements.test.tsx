@@ -44,7 +44,8 @@ describe("CAL-14P0 — pont du calendrier", () => {
     vi.doUnmock("@/app/(studio)/calendrier/charger-plan");
     vi.doUnmock("@/app/(studio)/calendrier/charger-comptes");
     expect(reel).toBe(avant);
-    expect(reel).toContain("Retour à la semaine");
+    // Un seul retour à la semaine en vue Jour : le bouton « Semaine » de la barre (plus de lien doublon).
+    expect(reel).not.toContain("Retour à la semaine");
     // CAL-14C : le bouton d'ajout n'est plus vide ; le jour courant le montre.
     expect(reel).toContain("+ Ajouter ce jour-là");
   });

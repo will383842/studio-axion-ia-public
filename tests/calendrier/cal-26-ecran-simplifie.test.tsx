@@ -125,10 +125,10 @@ describe("CAL-26 : libellés fixes", () => {
     expect(faire).toContain(LIBELLES_CALENDRIER.aCorriger);
     expect(renderToStaticMarkup(<ReserveAPlacer contenus={[{ id: "v1", titre: "Ma vidéo" }]} />)).toContain(`>${LIBELLES_CALENDRIER.aPlacer}<`);
   });
-  it("« Mes textes » s'affiche dans « Filtrer » et mène à la voix de la marque", async () => {
+  it("« Ma voix » s'affiche dans « Filtrer » et mène à la voix de la marque (le lien ne s'appelle plus « Mes textes »)", async () => {
     const { LIBELLES_CALENDRIER } = await import("@/components/calendrier/EnTeteCalendrier");
     const h = renderToStaticMarkup(<EnTeteCalendrier vue="semaine" periode="Cette semaine" liens={liens} reseauxActifs={["linkedin", "instagram", "facebook", "tiktok"]} lienReseau={() => "/x"} lienTout="/t" lienAjouter="/a" />);
-    expect(h).toMatch(new RegExp(`<a [^>]*href="/ecrire/voix"[^>]*>\\s*${LIBELLES_CALENDRIER.mesTextes}\\s*</a>`));
+    expect(h).toMatch(new RegExp(`<a [^>]*href="/ecrire/voix"[^>]*>\\s*${LIBELLES_CALENDRIER.maVoix}\\s*</a>`));
   });
   it("« Retirer du calendrier » est le libellé du tiroir d'une publication (affiché par statuts.ts, hors des fichiers de cette fiche)", async () => {
     const { LIBELLES_CALENDRIER } = await import("@/components/calendrier/EnTeteCalendrier");
