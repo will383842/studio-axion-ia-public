@@ -23,11 +23,23 @@ import { PARAM_EPINGLES_SUR_SITE } from "../envois-epingles-site";
 export const DECLARATION_ANCIENNE: DeclarationSite = { surSite: "infographie-sans-personne", sourceImage: "maison", personne: "aucune" };
 
 export interface LigneDeclarable { visuelId: string; titre: string; lien: string; motifs: string[]; imageUrl?: string | null }
-export interface OptionsDeclaration { reel?: boolean; attestation?: boolean; visuelIds?: string[] }
-export interface ResultatDeclarationAnciennes { mode: "essai" | "reel"; declarables: LigneDeclarable[]; refusees: LigneDeclarable[]; declarees: string[]; refus?: string }
+export interface OptionsDeclaration {
+  reel?: boolean; attestation?: boolean; visuelIds?: string[];
+  /** Le serveur vérifie que l'image est lisible dans le stockage avant d'écrire ; absent = rien n'est déclaré (doute = refus). */
+  imageLisible?: (visuelId: string) => Promise<boolean>;
+}
+export interface ResultatDeclarationAnciennes { mode: "essai" | "reel"; declarables: LigneDeclarable[]; refusees: LigneDeclarable[]; declarees: string[]; sansImage?: string[]; refus?: string }
 
-/** En cas de doute, refus : tout titre ou texte qui évoque une personne, un atelier, une équipe ou une photo. */
-const MOTIF_PERSONNE_POSSIBLE = /williams|jullin|fondat|atelier|portrait|equipe|formateur|formatrice|photo|visage|personne/;
+/**
+ * Filet en plus de l'attestation (chaque image reste vue une par une) : refuse les formulations qui désignent une personne REPRESENTEE
+ * dans l'image. Ni « équipes », ni « personnel(le)s », ni « atelier » seuls : ce sont des mots de publication courants (« Former vos équipes à l'IA »).
+ * Textes comparés sans accents ni majuscules.
+ */
+const MOTIF_REPRESENTEE = /williams|jullin|portrait|\bphotos? (?:de|du|des|d)\b|\ben photos?\b/;
+/** Titre du visuel ou de l'épingle : le mot « photo » seul suffit au refus. */
+const MOTIF_PHOTO = /\bphotos?\b/;
+/** Texte alternatif : il DÉCRIT l'image, donc strict sur ce qui désigne une personne visible. */
+const MOTIF_ALT_PERSONNE = /\b(?:personnes?|hommes?|femmes?|gens|visages?|equipes? reunies?)\b|\bphotos?\b/;
 /** Réglage illisible = allumé : on refuse. */
 async function interrupteurAllumeOuIllisible(): Promise<boolean> {
   try {
@@ -58,8 +70,11 @@ async function classer(): Promise<{ declarables: LigneDeclarable[]; refusees: Li
     const verdict = eligibleSurSite({ ...v, epingle: { ...e, lien } } as VisuelPourSite, DECLARATION_ANCIENNE, domaine);
     const motifs = [...verdict.motifs];
     if (faibles.has(v.id)) motifs.push("sujet faible : lien à vérifier d'abord");
-    const textes = [v.titre, e.titre, e.texteAlternatif, ...pubs.map((p) => (p as { texte?: unknown }).texte)].filter((x): x is string => typeof x === "string");
-    if (MOTIF_PERSONNE_POSSIBLE.test(sansAccents(textes.join("\n")))) motifs.push("une personne peut apparaître (titre ou texte évoquant photo, portrait, atelier, équipe, formateur ou Williams) : non déclarable ici");
+    const net = (l: unknown[]) => sansAccents(l.filter((x): x is string => typeof x === "string").join("\n"));
+    const titres = net([v.titre, e.titre]);
+    const alt = net([e.texteAlternatif]);
+    const publies = net(pubs.map((p) => (p as { texte?: unknown }).texte));
+    if (MOTIF_REPRESENTEE.test(`${titres}\n${alt}\n${publies}`) || MOTIF_PHOTO.test(titres) || MOTIF_ALT_PERSONNE.test(alt)) motifs.push("une personne peut apparaître (titre, texte alternatif ou texte évoquant une photo, un portrait, une personne représentée ou Williams) : non déclarable ici");
     (motifs.length ? refusees : declarables).push({ visuelId: v.id, titre: e.titre, lien, motifs });
   }
   return { declarables, refusees };
@@ -68,7 +83,7 @@ async function classer(): Promise<{ declarables: LigneDeclarable[]; refusees: Li
 export async function declarerAnciennesEpingles(o: OptionsDeclaration = {}): Promise<ResultatDeclarationAnciennes> {
   const { declarables, refusees } = await classer();
   if (!o.reel) return { mode: "essai", declarables, refusees, declarees: [] };
-  const base = { mode: "reel" as const, declarables, refusees, declarees: [] as string[] };
+  const base = { mode: "reel" as const, declarables, refusees, declarees: [] as string[], sansImage: [] as string[] };
   if (o.attestation !== true) return { ...base, refus: "attestation absente : confirmez que ces images sont faites maison et ne montrent aucune personne." };
   if (await interrupteurAllumeOuIllisible()) return { ...base, refus: "l'interrupteur du site (epingles.surSite) est allumé : la comparaison quotidienne mettrait ces épingles en file pour le site. Éteignez-le d'abord, déclarez, puis rallumez en connaissance de cause." };
   const choisis = new Set((o.visuelIds ?? []).filter((x) => typeof x === "string"));
@@ -76,6 +91,8 @@ export async function declarerAnciennesEpingles(o: OptionsDeclaration = {}): Pro
   for (const l of declarables) {
     if (!choisis.has(l.visuelId)) continue;
     if (await declarationDuSite(l.visuelId)) continue; // revérification juste avant d'écrire : jamais d'écrasement
+    const lisible = o.imageLisible ? await o.imageLisible(l.visuelId).catch(() => false) : false;
+    if (!lisible) { base.sansImage.push(l.visuelId); continue; } // pas d'image lisible dans le stockage : jamais déclarée
     await declarerPourLeSite(l.visuelId, DECLARATION_ANCIENNE);
     base.declarees.push(l.visuelId);
   }
