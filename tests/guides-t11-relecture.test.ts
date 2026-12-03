@@ -56,6 +56,7 @@ describe("relireGuide", () => {
     expect(r.etat).toBe("alerte");
     expect(f.n.reecrire).toBe(MAX_REECRITURES);
     expect(f.n.reecrire).toBe(2);
+    expect(f.n.relire).toBe(3);
     if (r.etat === "alerte") expect(r.raisons.length).toBeGreaterThan(0);
   });
 
@@ -83,5 +84,56 @@ describe("relireGuide", () => {
     const f = faux([KO], ["n'importe quoi"]);
     const r = await relireGuide(SAIN, f.deps);
     expect(r.etat).toBe("alerte");
+  });
+
+  const jamaisValide = (r: { etat: string }) => expect(r.etat).toBe("alerte");
+
+  it("réécriture qui lève : alerte", async () => {
+    const r = await relireGuide(SAIN, { relire: async () => KO, reecrire: async () => { throw new Error("panne"); } });
+    jamaisValide(r);
+  });
+
+  it("relecture qui lève après une réécriture : alerte", async () => {
+    let n = 0;
+    const r = await relireGuide(SAIN, {
+      relire: async () => { if (n++ === 0) return KO; throw new Error("panne"); },
+      reecrire: async () => JSON.stringify(SAIN),
+    });
+    jamaisValide(r);
+    expect(n).toBe(2);
+  });
+
+  it("réponse du relecteur non chaîne : alerte", async () => {
+    const r = await relireGuide(SAIN, { relire: async () => 42 as unknown as string, reecrire: async () => "{}" });
+    jamaisValide(r);
+  });
+
+  it("ok:false avec defauts vide : alerte, jamais valide", async () => {
+    const f = faux([JSON.stringify({ ok: false, defauts: [] })], [SAIN]);
+    jamaisValide(await relireGuide(SAIN, f.deps));
+  });
+
+  it("ok:true avec défauts : jamais valide", async () => {
+    const f = faux([JSON.stringify({ ok: true, defauts: ["Ton familier."] })], [SAIN]);
+    jamaisValide(await relireGuide(SAIN, f.deps));
+  });
+
+  it("défauts non chaînes ou vides : illisible, alerte sans réécriture", async () => {
+    for (const defauts of [[1, 2], [""], ["  "], ["ok", null]]) {
+      const f = faux([JSON.stringify({ ok: true, defauts })], [SAIN]);
+      jamaisValide(await relireGuide(SAIN, f.deps));
+      expect(f.n.reecrire).toBe(0);
+    }
+  });
+
+  it("JSON de réécriture hors schéma : alerte", async () => {
+    const f = faux([KO], [{ titre: 3, sections: "x" }]);
+    jamaisValide(await relireGuide(SAIN, f.deps));
+  });
+
+  it("réécriture qui renvoie encore un guide KO aux contrôles purs : jamais valide", async () => {
+    const f = faux([OK], [MAUVAIS]);
+    const r = await relireGuide(SAIN, { relire: async () => KO, reecrire: f.deps.reecrire });
+    jamaisValide(r);
   });
 });

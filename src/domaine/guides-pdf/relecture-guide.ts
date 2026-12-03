@@ -7,6 +7,8 @@
  * 3) si défauts : réécriture ciblée par l'IA rédactrice avec la liste des défauts, puis on recontrôle, AU PLUS 2 réécritures ;
  * 4) toujours pas bon : {etat:'alerte', raisons[]} (le guide n'est PAS envoyé), sinon {etat:'valide', contenu}.
  * Le verdict pur fait loi : si le contrôle pur échoue, le guide n'est jamais valide, même si l'IA relectrice dit OK.
+ * Bornes d'appels : on relit après CHAQUE réécriture (aucun guide non relu n'est validé), donc au plus
+ * MAX_REECRITURES + 1 relectures et MAX_REECRITURES réécritures (3 + 2).
  * Ne lève jamais : toute panne ou réponse illisible devient une alerte.
  */
 import { schemaContenuGuide, type ContenuGuide } from "./guide-contenu";
@@ -55,9 +57,10 @@ function lireVerdictRelecteur(brut: unknown): string[] | null {
   try {
     const v = lireJson(brut) as { ok?: unknown; defauts?: unknown };
     if (!v || typeof v.ok !== "boolean" || !Array.isArray(v.defauts)) return null;
-    const defauts = v.defauts.filter((d): d is string => typeof d === "string" && d.trim() !== "").map((d) => d.trim().slice(0, MAX_CAR_DEFAUT)).slice(0, MAX_DEFAUTS_IA);
-    // Incohérent (ok=true avec défauts, ou ok=false sans rien) : on retient le plus prudent.
-    if (v.ok && defauts.length === 0) return [];
+    // Défauts non chaînes ou vides : réponse illisible (jamais filtrés vers []).
+    if (!v.defauts.every((d) => typeof d === "string" && d.trim() !== "")) return null;
+    const defauts = (v.defauts as string[]).map((d) => d.trim().slice(0, MAX_CAR_DEFAUT)).slice(0, MAX_DEFAUTS_IA);
+    if (v.ok) return defauts.length === 0 ? [] : defauts; // ok:true avec défauts : jamais valide
     return defauts.length > 0 ? defauts : ["Le relecteur refuse le guide sans préciser de défaut."];
   } catch {
     return null;
