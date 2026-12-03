@@ -288,7 +288,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
   const classes = cn(
     "block w-full rounded-[9px] border border-l-[5px] border-trait border-l-[color:var(--c)] bg-surface-1 px-1.5 py-1 text-left shadow-carte transition-colors",
     entree.etat === "idee" && "border-dashed",
-    pasChezZernio && "bg-orange-doux ring-2 ring-orange",
+    pasChezZernio && "bg-ambre-doux ring-2 ring-ambre",
     (href || onOuvrir) && "hover:border-trait-fort hover:border-l-[color:var(--c)]",
     className,
   );
@@ -330,7 +330,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
           </Pastille>
         )}
         {pasChezZernio && (
-          <span data-pas-chez-zernio title={pasChezZernio} className="rounded-full border border-orange bg-orange-doux px-1.5 text-[11px] font-bold text-orange-vif">
+          <span data-pas-chez-zernio title={pasChezZernio} className="rounded-full border border-ambre bg-ambre-doux px-1.5 text-[11px] font-bold text-ambre">
             Pas chez Zernio
           </span>
         )}
@@ -343,7 +343,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
             </span>
           )}
           {pastilles.mot && (
-            <span data-pastille-mot={pastilles.mot.etat} className={cn("rounded-full border px-1.5 text-[11px] font-bold", pastilles.mot.alerte ? "border-orange bg-orange-doux text-orange-vif" : "border-trait-fort bg-surface-2 text-texte")}>
+            <span data-pastille-mot={pastilles.mot.etat} className={cn("rounded-full border px-1.5 text-[11px] font-bold", pastilles.mot.alerte ? "border-ambre bg-ambre-doux text-ambre" : "border-trait-fort bg-surface-2 text-texte")}>
               {pastilles.mot.etiquette}
             </span>
           )}
