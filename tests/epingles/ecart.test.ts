@@ -1,5 +1,5 @@
 /** St-3 · comparaison quotidienne avec la liste des images actives du site, et « Tout renvoyer ». Éteint par défaut ; aucun appel réel. */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { calculerEcart } from "@/domaine/epingles/ecart";
 import { creerClientEpingles } from "@/fournisseurs/site/epingles";
 import { signatureValide } from "@/fournisseurs/site/signature";
@@ -95,9 +95,61 @@ describe("comparaison quotidienne", () => {
   it("écart : une image active sur le site mais plus éligible remet un retirer en file", async () => {
     await ecrireParametre(f.PARAM_EPINGLES_SUR_SITE, true);
     await poser("vis_a", undefined, { corbeilleLe: "2026-12-03T08:00:00.000Z" });
-    const r = await e.comparerAvecLeSite({ client: clientDe(etatSite([site("vis_a")]).fetch), notifier, maintenantMs: T0 });
+    const autres = Array.from({ length: 9 }, (_, i) => `vis_ok${i}`);
+    for (const id of autres) await poser(id);
+    const r = await e.comparerAvecLeSite({ client: clientDe(etatSite([site("vis_a"), ...autres.map((id) => site(id))]).fetch), notifier, maintenantMs: T0 });
     expect(r).toMatchObject({ aPublier: 0, aRetirer: 1 });
     expect(await f.lireEnvoiEpingle("vis_a", 0)).toMatchObject({ action: "retirer", etat: "a_envoyer" });
+  });
+  it("plafond : plus de 5 retraits, aucun n'est mis en file, alerte e-mail ; les ajouts restent possibles", async () => {
+    await ecrireParametre(f.PARAM_EPINGLES_SUR_SITE, true);
+    await poser("vis_neuf");
+    const anciens = Array.from({ length: 6 }, (_, i) => `vis_old${i}`);
+    for (const id of anciens) await poser(id, undefined, { corbeilleLe: "2026-12-03T08:00:00.000Z" });
+    const ok = Array.from({ length: 40 }, (_, i) => `vis_ok${i}`);
+    for (const id of ok) await poser(id);
+    const r = await e.comparerAvecLeSite({ client: clientDe(etatSite([...anciens, ...ok].map((id) => site(id))).fetch), notifier, maintenantMs: T0 });
+    expect(r).toMatchObject({ aPublier: 1, aRetirer: 0 });
+    for (const id of anciens) expect(await f.lireEnvoiEpingle(id, 0)).toBeNull();
+    expect(await f.lireEnvoiEpingle("vis_neuf", 0)).toMatchObject({ action: "publier", etat: "a_envoyer" });
+    const alerte = notifs.find((n) => /retrait/i.test(`${n.titre} ${n.message}`));
+    expect(alerte).toBeTruthy();
+    expect(alerte!.email).toBe(true);
+  });
+  it("plafond : plus de 20 % de la liste du site (3 sur 10), même sous 5 : aucun retrait en file, alerte", async () => {
+    await ecrireParametre(f.PARAM_EPINGLES_SUR_SITE, true);
+    const anciens = ["vis_old0", "vis_old1", "vis_old2"];
+    for (const id of anciens) await poser(id, undefined, { corbeilleLe: "2026-12-03T08:00:00.000Z" });
+    const ok = Array.from({ length: 7 }, (_, i) => `vis_ok${i}`);
+    for (const id of ok) await poser(id);
+    const r = await e.comparerAvecLeSite({ client: clientDe(etatSite([...anciens, ...ok].map((id) => site(id))).fetch), notifier, maintenantMs: T0 });
+    expect(r).toMatchObject({ aRetirer: 0 });
+    for (const id of anciens) expect(await f.lireEnvoiEpingle(id, 0)).toBeNull();
+    expect(notifs.some((n) => /retrait/i.test(`${n.titre} ${n.message}`))).toBe(true);
+  });
+  it("lecture de la déclaration impossible (Studio en panne) : l'erreur remonte, aucun retrait en file", async () => {
+    await ecrireParametre(f.PARAM_EPINGLES_SUR_SITE, true);
+    for (const id of ["vis_a", "vis_b"]) await poser(id);
+    const vraie = depots().parametres.obtenir.bind(depots().parametres);
+    const espion = vi.spyOn(depots().parametres, "obtenir").mockImplementation(async (id: string) => {
+      if (id.startsWith(b.PREFIXE_DECLARATION_SITE)) throw new Error("panne");
+      return vraie(id);
+    });
+    await expect(e.comparerAvecLeSite({ client: clientDe(etatSite([site("vis_a"), site("vis_b")]).fetch), notifier, maintenantMs: T0 })).rejects.toThrow("panne");
+    espion.mockRestore();
+    expect(await f.lireEnvoiEpingle("vis_a", 0)).toBeNull();
+    expect(await f.lireEnvoiEpingle("vis_b", 0)).toBeNull();
+  });
+  it("lecture du domaine impossible : l'erreur remonte aussi", async () => {
+    await ecrireParametre(f.PARAM_EPINGLES_SUR_SITE, true);
+    await poser("vis_a");
+    const vraie = depots().parametres.obtenir.bind(depots().parametres);
+    const espion = vi.spyOn(depots().parametres, "obtenir").mockImplementation(async (id: string) => {
+      if (id === "site.domaine") throw new Error("panne");
+      return vraie(id);
+    });
+    await expect(e.comparerAvecLeSite({ client: clientDe(etatSite([site("vis_a")]).fetch), notifier, maintenantMs: T0 })).rejects.toThrow("panne");
+    espion.mockRestore();
   });
   it("plus de 5 écarts : l'alerte part aussi par e-mail (canal technique)", async () => {
     await ecrireParametre(f.PARAM_EPINGLES_SUR_SITE, true);

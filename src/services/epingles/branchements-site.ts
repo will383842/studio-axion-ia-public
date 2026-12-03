@@ -37,7 +37,8 @@ export async function declarerPourLeSite(visuelId: string, declaration: Declarat
   await ecrireParametre(`${PREFIXE_DECLARATION_SITE}${visuelId}`, declaration);
 }
 export async function declarationDuSite(visuelId: string): Promise<DeclarationSite | undefined> {
-  const v = await lireParametre<DeclarationSite | null>(`${PREFIXE_DECLARATION_SITE}${visuelId}`, null).catch(() => null);
+  // Une erreur de lecture remonte : la confondre avec « non déclarée » rendrait toutes les épingles inéligibles (retrait massif).
+  const v = await lireParametre<DeclarationSite | null>(`${PREFIXE_DECLARATION_SITE}${visuelId}`, null);
   return v ?? undefined;
 }
 
@@ -50,7 +51,8 @@ export async function interrupteurAllume(): Promise<boolean> {
 }
 
 async function domaineSite(): Promise<string> {
-  const v = await lireParametre<unknown>("site.domaine", new URL(BASE_PUBLIQUE).host).catch(() => "");
+  // Une erreur de lecture remonte (voir `declarationDuSite`).
+  const v = await lireParametre<unknown>("site.domaine", new URL(BASE_PUBLIQUE).host);
   return typeof v === "string" ? v : "";
 }
 
