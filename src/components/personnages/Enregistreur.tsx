@@ -223,10 +223,10 @@ export function Enregistreur({
                 onClick={etat === "enregistre" ? arreter : demarrer}
                 disabled={etat === "demande"}
                 aria-label={etat === "enregistre" ? "Arrêter l'enregistrement" : "Commencer l'enregistrement"}
-                className="relative grid size-20 place-items-center rounded-full bg-accent text-sur-accent shadow-accent transition-transform duration-200 active:scale-95 disabled:opacity-60"
+                className="relative grid size-20 place-items-center rounded-full bg-accent text-sur-accent shadow-studio transition-transform duration-200 active:scale-95 disabled:opacity-60"
               >
                 {etat === "enregistre" && !reduit && <motion.span className="absolute inset-0 rounded-full border-2 border-accent" animate={{ scale: [1, 1.35], opacity: [0.8, 0] }} transition={{ duration: 1.2, repeat: Infinity }} />}
-                {etat === "enregistre" ? <span className="size-7 rounded-md bg-sur-orange" /> : <Icone nom={etat === "demande" ? "chargement" : "micro"} size={32} className={etat === "demande" ? "animate-spin" : ""} />}
+                {etat === "enregistre" ? <span className="size-7 rounded-md bg-sur-accent" /> : <Icone nom={etat === "demande" ? "chargement" : "micro"} size={32} className={etat === "demande" ? "animate-spin" : ""} />}
               </button>
               <span className="font-titre text-2xl tabular-nums text-texte">{chrono(secondes)}</span>
               <span className="flex items-center gap-2 text-sm text-texte-faible">
