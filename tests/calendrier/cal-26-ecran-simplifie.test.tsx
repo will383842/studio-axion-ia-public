@@ -28,7 +28,7 @@ describe("CAL-26 : en-tête à six commandes", () => {
     for (const l of ["Période précédente", "Période suivante", "Revenir à aujourd&#x27;hui", "Afficher la semaine", "Afficher le mois"]) expect(h).toContain(l);
     expect(h).toContain("Filtrer");
     expect(h).toContain("+ Ajouter");
-    expect(h.match(/<a [^>]*data-reseau="/g)).toHaveLength(5);
+    expect(h.match(/<a [^>]*data-reseau="/g)).toHaveLength(6);
     expect(h).not.toContain("Idées de l");
   });
 });

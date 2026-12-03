@@ -63,8 +63,6 @@ const EXCLUSIONS: ReadonlyArray<readonly [string, string, string]> = [
   // Envoi : Pinterest ne s'envoie pas avant les PR 3 à 5 (la liste unique des réseaux d'envoi arrive en PR 2).
   ["src/domaine/reseaux-visuel-envoi.ts", "RESEAUX_VISUEL_CLASSIQUES", "les trois réseaux des carrousels et infographies : Pinterest ne reçoit que des épingles (liste séparée)"],
   ["src/domaine/visuels/depot.ts", "z.enum", "versions rendues (zod, image de rendu) : carrousels seulement, une épingle n'a pas de version rendue"],
-  // Anciens liens du calendrier : les quatre réseaux d'avant Pinterest, lus comme « tous » (lireReseaux).
-  ["src/components/calendrier/lire-reseaux.ts", "ANCIENS_RESEAUX", "les quatre réseaux d'avant Pinterest : un ancien lien ?reseaux= est lu comme « tous »"],
   // Anciens outils et files de travail sans Pinterest.
   ["src/services/import-buffer/cibles.ts", "RESEAUX_IMPORTES", "import de l'ancien outil : Pinterest n'y existe pas"],
   ["src/services/import-buffer/lire-publies.ts", "RESEAUX_INVENTAIRE", "import de l'ancien outil : Pinterest n'y existe pas"],

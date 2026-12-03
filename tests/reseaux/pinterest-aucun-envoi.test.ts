@@ -133,9 +133,9 @@ describe("Pinterest : le calendrier l'affiche sans lever", () => {
 });
 
 describe("Pinterest : ancien lien du calendrier", () => {
-  it("?reseaux= avec les 4 anciens réseaux = tous", () => {
-    expect(lireReseaux("linkedin,instagram,facebook,tiktok")).toEqual([...RESEAUX_CALENDRIER]);
-    expect(lireReseaux(["linkedin,instagram", "facebook,tiktok"])).toEqual([...RESEAUX_CALENDRIER]);
+  it("?reseaux= avec les 4 anciens réseaux : ces 4 réseaux seulement (Pinterest et YouTube masqués)", () => {
+    expect(lireReseaux("linkedin,instagram,facebook,tiktok")).toEqual(["linkedin", "instagram", "facebook", "tiktok"]);
+    expect(lireReseaux(["linkedin,instagram", "facebook,tiktok"])).toEqual(["linkedin", "instagram", "facebook", "tiktok"]);
   });
   it("absent : tous ; un sous-ensemble ou vide reste tel quel", () => {
     expect(lireReseaux(undefined)).toEqual([...RESEAUX_CALENDRIER]);
