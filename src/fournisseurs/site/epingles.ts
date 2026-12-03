@@ -110,13 +110,22 @@ export function creerClientEpingles(o: OptionsClientEpingles): ClientEpingles {
   };
 }
 
+/** Longueur minimale de la clé du site (la même que celle exigée pour lire les articles). */
+const CLE_SITE_LONGUEUR_MIN = 32;
+
 /**
- * Client réel SEULEMENT si l'adresse (https ou http) ET le secret PROPRE des épingles existent ; sinon `null` : rien n'est inscrit, aucun appel.
- * Le secret des vidéos (`SITE_VIDEOS_SECRET`) n'est jamais repris.
+ * Client réel SEULEMENT si l'adresse (https ou http) ET un secret valide existent ; sinon `null` : rien n'est inscrit, aucun appel.
+ *  - adresse : `SITE_EPINGLES_URL`, sinon `SITE_VIDEOS_URL` (même site) ;
+ *  - secret : le secret PROPRE des épingles (`EPINGLES_STUDIO_HMAC_SECRET`) s'il est renseigné, SINON la clé déjà posée du site
+ *    (`SITE_GUIDES_RESEAU_SECRET`, 32 caractères au moins, la même que pour lire les articles). Aucune nouvelle clé à saisir.
+ * Le secret des vidéos (`SITE_VIDEOS_SECRET`) n'est jamais repris. Avoir un client n'allume rien : l'envoi reste derrière le réglage
+ * `epingles.surSite` (faux par défaut), lu avant toute chose par le tour.
  */
 export function epinglesSiteDepuisEnv(env: Record<string, string | undefined> = process.env): ClientEpingles | null {
-  const url = env.SITE_EPINGLES_URL?.trim();
-  const secret = env.EPINGLES_STUDIO_HMAC_SECRET?.trim();
+  const url = env.SITE_EPINGLES_URL?.trim() || env.SITE_VIDEOS_URL?.trim();
+  const propre = env.EPINGLES_STUDIO_HMAC_SECRET?.trim();
+  const cleSite = env.SITE_GUIDES_RESEAU_SECRET?.trim();
+  const secret = propre || (cleSite && cleSite.length >= CLE_SITE_LONGUEUR_MIN ? cleSite : undefined);
   if (!url || !secret || !/^https?:\/\//i.test(url)) return null;
   return creerClientEpingles({ url, secret, fetch: (...a) => fetch(...a) });
 }

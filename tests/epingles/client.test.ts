@@ -124,3 +124,45 @@ describe("client épingles : réponses", () => {
     expect(JSON.stringify(r)).not.toContain("secrète");
   });
 });
+
+describe("clé de repli : SITE_GUIDES_RESEAU_SECRET et SITE_VIDEOS_URL", () => {
+  const CLE_SITE = "k".repeat(40);
+  const signeAvec = async (env: Record<string, string>) => {
+    const c = epinglesSiteDepuisEnv(env);
+    expect(c).not.toBeNull();
+    const appels: Array<{ url: string; entetes: Headers }> = [];
+    const fauxFetch = (async (u: string, init: RequestInit) => {
+      appels.push({ url: String(u), entetes: new Headers(init.headers) });
+      return new Response(JSON.stringify({ etat: "publie" }), { status: 201, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    vi.stubGlobal("fetch", fauxFetch);
+    try {
+      await c!.publier(corps());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    return appels[0];
+  };
+  const sig = (x: { entetes: Headers }) => [...x.entetes.entries()].filter(([k]) => /sign/i.test(k)).map(([, v]) => v).join();
+  it("sans secret propre : la clé du site (32 caractères et plus) et l'adresse des vidéos suffisent", async () => {
+    const a = await signeAvec({ SITE_VIDEOS_URL: "https://axion-ia.com", SITE_GUIDES_RESEAU_SECRET: CLE_SITE });
+    expect(a.url).toBe("https://axion-ia.com/api/interne/epingles");
+    expect(sig(a)).not.toBe("");
+  });
+  it("le secret propre, s'il est valide, passe avant la clé du site ; l'adresse propre avant celle des vidéos", async () => {
+    const a = await signeAvec({ SITE_EPINGLES_URL: "https://epingles.exemple", SITE_VIDEOS_URL: "https://axion-ia.com", EPINGLES_STUDIO_HMAC_SECRET: SECRET, SITE_GUIDES_RESEAU_SECRET: CLE_SITE });
+    expect(a.url.startsWith("https://epingles.exemple/")).toBe(true);
+    const b = await signeAvec({ SITE_VIDEOS_URL: "https://axion-ia.com", SITE_GUIDES_RESEAU_SECRET: CLE_SITE });
+    const c = await signeAvec({ SITE_VIDEOS_URL: "https://axion-ia.com", EPINGLES_STUDIO_HMAC_SECRET: SECRET, SITE_GUIDES_RESEAU_SECRET: CLE_SITE });
+    expect(sig(c)).not.toBe(sig(b));
+  });
+  it("secret propre vide ou blanc : repli sur la clé du site", () => {
+    expect(epinglesSiteDepuisEnv({ SITE_VIDEOS_URL: "https://axion-ia.com", EPINGLES_STUDIO_HMAC_SECRET: "   ", SITE_GUIDES_RESEAU_SECRET: CLE_SITE })).not.toBeNull();
+  });
+  it("clé du site trop courte, absente, ou adresse invalide : rien", () => {
+    expect(epinglesSiteDepuisEnv({ SITE_VIDEOS_URL: "https://axion-ia.com", SITE_GUIDES_RESEAU_SECRET: "court" })).toBeNull();
+    expect(epinglesSiteDepuisEnv({ SITE_GUIDES_RESEAU_SECRET: CLE_SITE })).toBeNull();
+    expect(epinglesSiteDepuisEnv({ SITE_VIDEOS_URL: "ftp://x", SITE_GUIDES_RESEAU_SECRET: CLE_SITE })).toBeNull();
+  });
+});
+
