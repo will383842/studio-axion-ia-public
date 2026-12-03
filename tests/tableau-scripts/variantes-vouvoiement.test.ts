@@ -26,6 +26,33 @@ describe("détecteur du tutoiement", () => {
     }
   });
 
+  it("« de ton », « sans ton », « aucun ton », « chaque ton », « tout ton », « le même ton » sont des noms", () => {
+    for (const t of ["Changez de ton.", "Parlez sans ton agressif.", "Aucun ton ne convient.", "Chaque ton compte.", "Tout ton change ici.", "Gardez le même ton.", "Gardez un bon ton.", "On parle d’un ton calme."]) {
+      expect(controlerMotsInterdits(t), t).toEqual([]);
+    }
+    expect(controlerMotsInterdits("Votre ton direct rassure.")).toEqual([]);
+  });
+
+  it("« Même ton site » et « Bon ton fichier » (possessif) sont refusés", () => {
+    for (const t of ["Même ton site change.", "Bon ton fichier est prêt.", "Haut ton écran ici."]) {
+      expect(controlerMotsInterdits(t).map((d) => d.message).join(" "), t).toMatch(/le tutoiement/);
+    }
+  });
+
+  it("« ta » dans « table » est accepté, « t’ » typographique est refusé", () => {
+    expect(controlerMotsInterdits("La table est prête, la tablette aussi.")).toEqual([]);
+    expect(controlerMotsInterdits("Je t’envoie le guide.").map((d) => d.message).join(" ")).toMatch(/le tutoiement/);
+  });
+
+  it("l'impératif de 2e personne en début de phrase est refusé ; « Ouvre-boîte » et le vouvoiement non", () => {
+    for (const t of ["Ouvre le fichier.", "Vous gagnez du temps. Vérifie vos chiffres.", "Regarde le résultat."]) {
+      expect(controlerMotsInterdits(t).map((d) => d.message).join(" "), t).toMatch(/le tutoiement/);
+    }
+    for (const t of ["Ouvre-boîte : un outil simple.", "Vous ouvrez le fichier.", "Ouvrez le fichier.", "La liste des clients change."]) {
+      expect(controlerMotsInterdits(t), t).toEqual([]);
+    }
+  });
+
   it("« ton » possessif et les autres formes du tu restent refusés", () => {
     for (const t of ["Ouvre ton site.", "Tu peux le faire.", "Je t'envoie le guide.", "Ça te coûte du temps.", "Fais-le toi-même, toi aussi.", "Tes clients attendent."]) {
       expect(controlerMotsInterdits(t).map((d) => d.message).join(" ")).toMatch(/le tutoiement/);
@@ -62,6 +89,9 @@ describe("variante qui déclenche le refus alors que le texte principal est au v
     expect(messagesElim(e).some((m) => /tutoiement/.test(m))).toBe(true);
     const r = ecarterVariantesFautives(e);
     expect(r.ecriture.variantes.map((v) => v.reseau)).toEqual(["youtube"]);
+    expect(r.variantesEcartees).toHaveLength(1);
+    expect(r.variantesEcartees[0]).toMatchObject({ reseau: "linkedin", texteDit: "Ouvre ton fichier. Écrivez ROUGE en commentaire.", phrase: "Ouvre ton fichier." });
+    expect(r.variantesEcartees[0].defauts[0]).toContain("tutoiement");
     expect(r.ecartees[0]).toMatch(/La variante LinkedIn contient le tutoiement : « Ouvre ton fichier\. »/);
     expect(messagesElim(r.ecriture).filter((m) => /tutoiement/.test(m))).toEqual([]);
   });
@@ -75,7 +105,7 @@ describe("variante qui déclenche le refus alors que le texte principal est au v
 describe("l'écran « Corriger à la main » montre les variantes", () => {
   it("affiche chaque variante, modifiable, avec la phrase qui pose problème", () => {
     const e = avecVariante("Ouvre ton fichier. Écrivez ROUGE en commentaire.", "youtube");
-    const html = renderToStaticMarkup(createElement(VariantesACorriger, { variantes: e.variantes, sources: e.sources, affirmations: e.affirmations }));
+    const html = renderToStaticMarkup(createElement(VariantesACorriger, { variantes: e.variantes, sources: e.sources, affirmations: e.affirmations, onEnregistrer: () => {} }));
     expect(html).toContain("Les variantes par réseau");
     expect(html).toContain("YouTube classique");
     expect(html).toContain("<textarea");
@@ -86,6 +116,6 @@ describe("l'écran « Corriger à la main » montre les variantes", () => {
   });
 
   it("sans variante, rien n'est affiché", () => {
-    expect(renderToStaticMarkup(createElement(VariantesACorriger, { variantes: [] }))).toBe("");
+    expect(renderToStaticMarkup(createElement(VariantesACorriger, { variantes: [], onEnregistrer: () => {} }))).toBe("");
   });
 });

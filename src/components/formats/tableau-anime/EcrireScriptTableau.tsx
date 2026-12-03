@@ -23,7 +23,7 @@ import { confirmerPrix, messageSansMontant } from "@/components/ui/ConfirmationP
 import { SelecteurPastilles } from "@/components/ui/SelecteurPastilles";
 import { notifier } from "@/components/ui/Toast";
 import { dureeDiteSec } from "@/domaine/duree-tableau";
-import { MOMENTS_SCRIPT, normaliserScript, phrasesDites, phrasesEtape, type DemandeScriptTableau, type ScriptTableau } from "@/domaine/scripts-tableau";
+import { MOMENTS_SCRIPT, normaliserScript, phrasesDites, phrasesEtape, type DemandeScriptTableau, type ScriptTableau, type VarianteScript } from "@/domaine/scripts-tableau";
 import type { ChoixConfirmation } from "@/domaine/sujets-traites";
 import type { DonneesScriptTableau, EcranCreationTableau, RefusSujetTraite } from "@/services/tableau-creation";
 import { ChoixCible } from "@/components/ciblage/ChoixCible";
@@ -168,7 +168,13 @@ export function EcrireScriptTableau({ ecran, onUtiliser, onCorriger, occupe = fa
 
   const resultat = g?.issue.ok ? g.issue.resultat : null;
   const meilleure = g && !g.issue.ok ? (g.issue.meilleure ?? null) : null;
-  const proposition = g?.proposition ?? null;
+  /** Les variantes corrigées à la main et enregistrées, pour CETTE version écrite seulement (une autre écriture les remet à zéro). */
+  const cleVersion = g ? `${g.traceId}:${meilleure?.passe ?? "livre"}` : "";
+  const [corrigees, setCorrigees] = useState<{ cle: string; variantes: VarianteScript[] } | null>(null);
+  const variantesEnregistrees = corrigees && corrigees.cle === cleVersion ? corrigees.variantes : null;
+  const propositionBrute = g?.proposition ?? null;
+  /** « Utiliser » et « Corriger à la main » reçoivent les variantes enregistrées (comme le texte corrigé à la main, elles ne se perdent pas). */
+  const proposition = propositionBrute && variantesEnregistrees ? { ...propositionBrute, variantes: variantesEnregistrees } : propositionBrute;
 
   /** « Reprendre la meilleure version » : relit la trace de l'écriture, aucun appel payant. */
   function reprendreTrace() {
@@ -305,7 +311,16 @@ export function EcrireScriptTableau({ ecran, onUtiliser, onCorriger, occupe = fa
             )}
           </div>
           {meilleure && <ScriptParMoments script={meilleure.ecriture.script} />}
-          {meilleure && <VariantesACorriger variantes={meilleure.ecriture.variantes} sources={meilleure.ecriture.sources} affirmations={meilleure.ecriture.affirmations} />}
+          {meilleure && (
+            <VariantesACorriger
+              key={cleVersion}
+              variantes={variantesEnregistrees ?? meilleure.ecriture.variantes}
+              ecartees={variantesEnregistrees ? [] : (meilleure.variantesEcartees ?? [])}
+              sources={meilleure.ecriture.sources}
+              affirmations={meilleure.ecriture.affirmations}
+              onEnregistrer={(variantes) => setCorrigees({ cle: cleVersion, variantes })}
+            />
+          )}
           <div className="flex flex-wrap gap-2">
             {meilleure?.valide && proposition && (
               <Bouton icone="ciseaux" chargement={enCours} disabled={occupe} onClick={() => onUtiliser(proposition)}>
@@ -366,8 +381,8 @@ export function EcrireScriptTableau({ ecran, onUtiliser, onCorriger, occupe = fa
             </div>
           )}
 
-          {b?.generation?.proposition && (
-            <Bouton icone="ciseaux" taille="lg" pleineLargeur chargement={enCours} disabled={occupe} onClick={() => onUtiliser(b.generation!.proposition!)}>
+          {proposition && (
+            <Bouton icone="ciseaux" taille="lg" pleineLargeur chargement={enCours} disabled={occupe} onClick={() => onUtiliser(proposition)}>
               Utiliser ce script
             </Bouton>
           )}

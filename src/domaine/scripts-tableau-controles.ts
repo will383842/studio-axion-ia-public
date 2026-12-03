@@ -18,6 +18,7 @@ import {
   type DemandeScriptTableau,
   type DureeScript,
   type EcritureScript,
+  type VarianteEcartee,
   type PhraseScript,
   type ScriptTableau,
   type SourceChiffre,
@@ -422,8 +423,13 @@ export function controlerMotsDouleur(e: Pick<EcritureScript, "script"> & { motsD
 /* ------------------------------------------------------------------ */
 
 /** Mots interdits dans le texte dit, partout, fin comprise (REGLES § 2 bis, § 4, § 7). */
-/** Mots qui précèdent « ton » quand c'est un NOM (« le ton », « un ton », « votre ton »…). */
-const DETERMINANTS_DE_TON = "(?:le|un|du|au|ce|votre|notre|leur|mon|son|quel|même|bon|bas|haut)\\s+";
+/**
+ * « ton » est un NOM (le registre : « un ton posé ») quand il suit un déterminant ou une préposition (« de ton », « sans
+ * ton », « aucun ton », « chaque ton »…, éventuellement avec « même / bon / bas / haut » : « le même ton »), ou quand il
+ * est suivi d'un adjectif de registre. Sinon c'est le possessif (« Même ton site », « Bon ton fichier ») : refusé.
+ */
+const DETERMINANTS_DE_TON = "(?:de|du|des|le|un|une|au|ce|cet|votre|notre|leur|mon|son|sans|aucun|aucune|chaque|tout|quel|quelque)\\s+(?:(?:m[eê]me|bon|bas|haut)\\s+)?";
+const ADJECTIFS_DE_TON = "(?:pos[eé]|calme|direct|neutre|professionnel|chaleureux|ferme|sobre|simple|juste|amical|l[eé]ger|d[eé]tendu|naturel|humain|s[eé]rieux|formel|familier|courtois|doux|rassurant|mesur[eé]|bienveillant|poli|net|franc|sec)";
 
 export const MOTS_INTERDITS: { motif: RegExp; libelle: string }[] = [
   // La voix ne prononce jamais l'adresse du site (signature à l'image seulement), même dans la phrase de fin.
@@ -442,7 +448,10 @@ export const MOTS_INTERDITS: { motif: RegExp; libelle: string }[] = [
   { motif: /\br[ée]volution\p{L}*/u, libelle: "le mot vague « révolutionner »" },
   // « ton » NOM (« le ton », « un ton posé », « votre ton ») ne tutoie personne (même faux ami que `adresse.ts`) : seul le
   // « ton » adjectif possessif (« ton site ») est refusé. Le vouvoiement reste obligatoire partout.
-  { motif: new RegExp(`(^|[^\\p{L}])(?:(?:tu|toi|ta|tes|te)|(?<!(?:^|[^\\p{L}])(?:${DETERMINANTS_DE_TON}))ton)(?![\\p{L}'])|(^|[^\\p{L}])t'`, "u"), libelle: "le tutoiement" },
+  { motif: new RegExp(`(^|[^\\p{L}])(?:(?:tu|toi|ta|tes|te)|(?<!(?:^|[^\\p{L}])${DETERMINANTS_DE_TON})ton(?!\\s+${ADJECTIFS_DE_TON}(?![\\p{L}])))(?![\\p{L}'])|(^|[^\\p{L}])t'`, "u"), libelle: "le tutoiement" },
+  // Impératif de 2e personne en début de phrase (« Ouvre le fichier. », « Vérifie tes chiffres. ») : c'est le tu sans pronom.
+  // « Ouvre-boîte » (nom composé) n'en est pas un ; « Ouvre-le » en est un. Verbes sans homonyme nom (pas « Note », « Liste », « Copie »).
+  { motif: new RegExp(`(?:^|[.!?]\\s+)(?:ouvre|v[ée]rifie|regarde|[ée]cris|envoie|cr[ée]e|fais|teste|installe|essaie|clique|ajoute|remplis|choisis|prends|relis|configure|coche|lis|trouve|cherche|mets|s[ée]lectionne|enregistre|t[ée]l[ée]charge)(?![\\p{L}'])(?!-(?!(?:le|la|les|moi|toi|nous|y|en)(?![\\p{L}])))`, "u"), libelle: "le tutoiement" },
 ];
 
 /** Mots interdits trouvés dans un texte dit (libellés, sans doublon). */
@@ -453,9 +462,9 @@ export function motsInterditsDans(texteDit: string): string[] {
 
 /** La première phrase du texte qui porte ce mot interdit (telle qu'elle est écrite), pour dire OÙ est le défaut. */
 export function phraseDuMotInterdit(texteDit: string, libelle: string): string | null {
-  const m = MOTS_INTERDITS.find((x) => x.libelle === libelle);
-  if (!m) return null;
-  return phrasesDe(texteDit).find((p) => m.motif.test(normaliser(p))) ?? null;
+  const motifs = MOTS_INTERDITS.filter((x) => x.libelle === libelle);
+  if (!motifs.length) return null;
+  return phrasesDe(texteDit).find((p) => motifs.some((m) => m.motif.test(normaliser(p)))) ?? null;
 }
 
 export function controlerMotsInterdits(texteDit: string, quoi = "Le texte dit"): DefautScript[] {
@@ -1233,15 +1242,17 @@ export function controlerVariante(texteDit: string, reseau: DemandeScriptTableau
  * elle est écartée seule, et chaque motif dit quelle variante et quelle phrase (PUR). Les variantes saines restent.
  * Le vouvoiement n'est pas assoupli : une variante fautive n'est jamais livrée.
  */
-export function ecarterVariantesFautives(e: EcritureScript): { ecriture: EcritureScript; ecartees: string[] } {
+export function ecarterVariantesFautives(e: EcritureScript): { ecriture: EcritureScript; ecartees: string[]; variantesEcartees: VarianteEcartee[] } {
   const ecartees: string[] = [];
+  const variantesEcartees: VarianteEcartee[] = [];
   const gardees = e.variantes.filter((v) => {
     const eliminatoires = controlerVariante(v.texteDit, v.reseau, e.sources, e.affirmations).filter((d) => d.eliminatoire);
     if (!eliminatoires.length) return true;
     ecartees.push(`${eliminatoires.map((d) => d.message.replace(/\.$/, "")).join(" ; ")} : variante écartée, le script principal est gardé.`);
+    variantesEcartees.push({ ...v, defauts: eliminatoires.map((d) => d.message), phrase: phraseDuMotInterdit(v.texteDit, "le tutoiement") });
     return false;
   });
-  return ecartees.length ? { ecriture: { ...e, variantes: gardees }, ecartees } : { ecriture: e, ecartees };
+  return ecartees.length ? { ecriture: { ...e, variantes: gardees }, ecartees, variantesEcartees } : { ecriture: e, ecartees, variantesEcartees };
 }
 
 export const aDesEliminatoires = (d: readonly DefautScript[]): boolean => d.some((x) => x.eliminatoire);
@@ -1266,6 +1277,8 @@ export interface VersionRetenue {
   defauts: DefautScript[];
   /** Vrai si aucun défaut éliminatoire : la version passe tous les contrôles en code. */
   valide: boolean;
+  /** Les variantes écartées de cette version, à corriger à la main (jamais livrées telles quelles). */
+  variantesEcartees?: VarianteEcartee[];
 }
 
 /**
@@ -1273,13 +1286,13 @@ export interface VersionRetenue {
  * perdre une version valide) ; sinon, la moins fautive (la plus récente à égalité), pour être affichée et corrigée.
  * Chaque version est recontrôlée avec les règles en vigueur (une trace ancienne profite des règles revues).
  */
-export function versionRetenue(versions: readonly { passe: VersionRetenue["passe"]; ecriture: EcritureScript }[], demande: DemandeScriptTableau, options: OptionsControles = {}): VersionRetenue | null {
+export function versionRetenue(versions: readonly { passe: VersionRetenue["passe"]; ecriture: EcritureScript; variantesEcartees?: VarianteEcartee[] }[], demande: DemandeScriptTableau, options: OptionsControles = {}): VersionRetenue | null {
   const lues = versions.map((v) => {
     // Une version ancienne (avant le gabarit du 15/10) est remise en forme, puis recontrôlée avec les règles en vigueur
     // (sans idée, sans gain, elle y échoue).
     const ecriture = ecritureLue(v.ecriture);
     const defauts = controlerEcriture(ecriture, demande, options);
-    return { passe: v.passe, ecriture, defauts, valide: !aDesEliminatoires(defauts) };
+    return { passe: v.passe, ecriture, defauts, valide: !aDesEliminatoires(defauts), ...(v.variantesEcartees?.length ? { variantesEcartees: v.variantesEcartees } : {}) };
   });
   const valides = lues.filter((v) => v.valide);
   if (valides.length) return valides.at(-1)!;
