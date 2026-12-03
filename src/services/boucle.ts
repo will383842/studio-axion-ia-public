@@ -340,6 +340,8 @@ export async function contenuDuTour(options: OptionsTour = {}): Promise<void> {
   await lancerAnnexe("notifications", () => diffuserNotifications(), DELAI_ANNEXE_MS);
   void lancerAnnexe("surveillance heure H", async () => (await import("./surveillance-heure-h")).surveillerHeureH(), 0);
   // Épingles sur le site (St-2) : éteint par défaut (réglage `epingles.surSite`) ; HORS du tour, au plus un passage toutes les 5 minutes.
+  // Guides des mots (T11 PR3) : relecture automatique des brouillons (au plus 3 par passage, un seul à la fois par mot). Éteinte par défaut (GUIDES_RELECTURE_AUTO_ENABLED).
+  void lancerAnnexe("relecture des guides", async () => void (await (await import("./guides-fabrique")).relireGuidesEnAttente()), 0);
   void lancerAnnexe("épingles sur le site", async () => (await import("./envois-epingles-site")).tourEpinglesSite(), 0);
 }
 

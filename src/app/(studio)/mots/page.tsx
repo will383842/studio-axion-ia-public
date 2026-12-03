@@ -4,6 +4,7 @@ import { EcranMotsConnecte } from "@/components/mots/EcranMotsConnecte";
 import { guidesFabriqueActif } from "@/domaine/guides-pdf/guide-fabrique";
 import { exigerSession } from "@/services/auth";
 import { etatBranchementZernio } from "@/services/branchements-zernio";
+import { lirePastillesGuides } from "@/services/guides-fabrique";
 import { lireVueMotsCibles } from "@/services/mots-cibles-vue";
 import { gesteComptesGuide, gesteLireMots, gesteLireReglagesParcours } from "@/services/mots-gestes";
 import { gesteLireTableauSuivi } from "@/services/suivi-mots-gestes";
@@ -34,5 +35,9 @@ export default async function PageMots() {
     unstable_rethrow(e);
     motsCibles = null;
   }
-  return <EcranMotsConnecte guidesActif={guidesFabriqueActif()} vue={vue} comptes={comptes} branchement={etatBranchementZernio()} motsCibles={motsCibles} suivi={suivi} reglages={reglages} suiviIndisponible={suivi === null} />;
+  const guidesActif = guidesFabriqueActif();
+  // Pastilles « Guide prêt / À revoir / En préparation » en face de chaque mot (lecture seule ; une panne laisse la liste sans pastille).
+  let pastillesGuides: Awaited<ReturnType<typeof lirePastillesGuides>> = {};
+  if (guidesActif) pastillesGuides = await lirePastillesGuides([...new Set(vue.lignes.map((l) => l.mot))]).catch(() => ({}));
+  return <EcranMotsConnecte guidesActif={guidesActif} pastillesGuides={pastillesGuides} vue={vue} comptes={comptes} branchement={etatBranchementZernio()} motsCibles={motsCibles} suivi={suivi} reglages={reglages} suiviIndisponible={suivi === null} />;
 }

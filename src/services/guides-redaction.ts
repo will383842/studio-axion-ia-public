@@ -83,17 +83,19 @@ function refusArgent(e: unknown): RaisonRefusArgent | null {
   return RAISON_DU_REFUS_ARGENT[(e as { motif: MotifRefusArgent }).motif] ?? "credit_insuffisant";
 }
 
+/** Choix de la clé Claude : comme generation-claude.ts (même source, mêmes clés visibles). Import différé (cycle). Aussi utilisé par la relecture automatique. */
+export async function choisirCleClaudeRedaction(): Promise<string | null> {
+  const { choisirSourceClaude } = await import("./source-claude");
+  const { envClaude } = await import("./generation-claude");
+  const choix = await choisirSourceClaude([], envClaude());
+  return choix.etat === "pret" ? choix.cle : null;
+}
+
 /** Dépendances réelles, importées à l'usage (rien ne touche la base ni le réseau à l'import). */
 async function depsReelles(): Promise<DepsRedaction> {
   const commun = await import("./_commun");
   return {
-    choisirCle: async () => {
-      // Comme generation-claude.ts : même choix de source, mêmes clés visibles. Import différé (cycle).
-      const { choisirSourceClaude } = await import("./source-claude");
-      const { envClaude } = await import("./generation-claude");
-      const choix = await choisirSourceClaude([], envClaude());
-      return choix.etat === "pret" ? choix.cle : null;
-    },
+    choisirCle: choisirCleClaudeRedaction,
     appeler: appelerClaudeRedaction,
     lireParametre: async (id) => (await commun.depots().parametres.obtenir(id))?.valeur ?? null,
     ecrireParametre: commun.ecrireParametre,
