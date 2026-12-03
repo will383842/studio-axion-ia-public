@@ -10,6 +10,7 @@
 import { lienDuSite } from "../../fournisseurs/publication/liens-du-site";
 import { motsInterditsSite } from "@/domaine/mots-interdits-envoi";
 import { contientPrix } from "./prix";
+import { cibleSecteurPrestationVide } from "./redirections-site";
 
 /** Longueur minimale du texte alternatif d'une image affichée sur le site. */
 export const ALT_SITE_MIN = 80;
@@ -126,7 +127,11 @@ export function eligibleSurSite(visuel: VisuelPourSite, declaration: Declaration
   else {
     chemin = cheminDuLien(e.lien);
     if (chemin === undefined) motifs.push("lien avec paramètres : à corriger d'abord");
-    else if (!cheminDansLaListe(chemin)) motifs.push("page sans emplacement pour une infographie");
+    else {
+      // Contrat du site : `chemin` = cible de la 301 si le chemin du lien est redirigé (pages secteur × prestation).
+      chemin = cibleSecteurPrestationVide(chemin) ?? chemin;
+      if (!cheminDansLaListe(chemin)) motifs.push("page sans emplacement pour une infographie");
+    }
   }
   // Liste partagée du plan 2.7 (propre au site : l'envoi Zernio garde sa liste, aucune épingle saine n'y est touchée).
   const interdits = motsInterditsSite(texte, chemin);

@@ -339,6 +339,8 @@ export async function contenuDuTour(options: OptionsTour = {}): Promise<void> {
   // Audit D, B10 : la file des notifications est en base ; un envoi raté est réessayé aux tours suivants.
   await lancerAnnexe("notifications", () => diffuserNotifications(), DELAI_ANNEXE_MS);
   void lancerAnnexe("surveillance heure H", async () => (await import("./surveillance-heure-h")).surveillerHeureH(), 0);
+  // Épingles sur le site (St-2) : éteint par défaut (réglage `epingles.surSite`) ; HORS du tour, au plus un passage toutes les 5 minutes.
+  void lancerAnnexe("épingles sur le site", async () => (await import("./envois-epingles-site")).tourEpinglesSite(), 0);
 }
 
 /** Un tour de boucle (sauté si un autre est en cours). */

@@ -22,9 +22,13 @@ function signer(charge: string, env: Record<string, string | undefined>): string
   return createHmac("sha256", cleDerivee(env)).update(charge).digest("base64url");
 }
 
-/** Jeton pour ce fichier, valable `DUREE_JETON_MEDIA_BUFFER_SEC` à partir de `maintenantMs`. */
-export function creerJetonMediaBuffer(fichierId: string, maintenantMs: number = Date.now(), env: Record<string, string | undefined> = process.env): string {
-  const exp = Math.floor(maintenantMs / 1000) + DUREE_JETON_MEDIA_BUFFER_SEC;
+/**
+ * Jeton pour ce fichier, valable `dureeSec` (défaut `DUREE_JETON_MEDIA_BUFFER_SEC`, 30 jours : inchangé pour Buffer) à partir de `maintenantMs`.
+ * Un usage court (envoi d'une image au site : 15 min) passe sa propre durée ; la charge porte `exp`, donc la vérification n'a rien à savoir.
+ */
+export function creerJetonMediaBuffer(fichierId: string, maintenantMs: number = Date.now(), env: Record<string, string | undefined> = process.env, dureeSec: number = DUREE_JETON_MEDIA_BUFFER_SEC): string {
+  if (!Number.isFinite(dureeSec) || dureeSec <= 0) throw new Error("Durée du jeton invalide.");
+  const exp = Math.floor(maintenantMs / 1000) + Math.floor(dureeSec);
   const charge = Buffer.from(JSON.stringify({ fichierId, exp })).toString("base64url");
   return `${charge}.${signer(charge, env)}`;
 }

@@ -156,3 +156,13 @@ describe("St-1 liste partagée des textes interdits (plan 2.7)", () => {
     expect(motsInterditsSite("Vous ou votre société ? Les deux.")).toEqual([]);
   });
 });
+
+describe("St-2 : table des 301 appliquée au chemin", () => {
+  it("une page secteur × prestation redirigée est éligible sur le pilier du secteur", () => {
+    const v = visuel({}, { lien: "https://axion-ia.com/fr/secteurs/btp_immobilier/audit?utm_source=pinterest" });
+    expect(eligibleSurSite(v, maison, SITE)).toMatchObject({ eligible: true, chemin: "/fr/secteurs/btp_immobilier" });
+  });
+  it("un secteur ou une prestation hors table : toujours « sans emplacement »", () => {
+    expect(eligibleSurSite(visuel({}, { lien: "https://axion-ia.com/fr/secteurs/btp_immobilier/inconnue" }), maison, SITE).motifs.join()).toContain("sans emplacement");
+  });
+});

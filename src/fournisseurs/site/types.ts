@@ -60,6 +60,8 @@ export interface RequeteSignee {
 export interface ReponseSite {
   statut: number;
   corps: unknown;
+  /** Secondes demandées par l'en-tête `Retry-After` (entier positif seulement) ; absent sinon. */
+  retryApresSec?: number;
 }
 
 /** Ce que sait faire un transport : porter une requête signée et rendre la réponse. Lève si le site est injoignable. */
