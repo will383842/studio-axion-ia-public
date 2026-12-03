@@ -20,8 +20,8 @@ describe("libellés de rangée", () => {
     expect(m![1]).not.toMatch(/break-all|break-words/);
     expect(h).not.toContain("break-all");
   });
-  it("la colonne des libellés est assez large (152 px mini)", () => {
-    expect(rendre([rangee("p1")])).toContain("grid-cols-[minmax(152px,max-content)_");
+  it("la colonne des libellés est bornée (132 à 176 px)", () => {
+    expect(rendre([rangee("p1")])).toContain("grid-cols-[minmax(132px,176px)_");
   });
 });
 
