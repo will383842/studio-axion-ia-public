@@ -219,13 +219,25 @@ describe("S3 · réécriture v2 et validation humaine", () => {
 
   const envEcran = { ...ENV_RELECTURE, GUIDES_RELECTURE_AUTO_ENABLED: "" };
 
-  it("une personne valide le livre v2 complet (relecture auto éteinte)", async () => {
+  it("une personne valide le livre v2 complet depuis l'aperçu (empreinte), relecture auto éteinte", async () => {
     const { d, magasin } = monterRelecture({ relectures: [NOTES(5)] });
     d.env = envEcran;
-    const r = await validerGuide({ mot: MOT, version: 1, contenu: LIVRE, toutLu: true }, d);
+    const r = await validerGuide({ mot: MOT, version: 1, empreinte: empreinteGuide(LIVRE), toutLu: true }, d);
     expect(r.ok).toBe(true);
     expect(statut(magasin)).toBe("Validé");
     expect(estGuideV2((magasin.get(PREFIXE_PARAM_REDACTION + ID) as { versions: { contenu: never }[] }).versions[0]!.contenu)).toBe(true);
+  });
+
+  it("un livre v2 envoyé par le navigateur sans empreinte est refusé, rien n'est écrit", async () => {
+    const { d, magasin } = monterRelecture({ relectures: [NOTES(5)] });
+    d.env = envEcran;
+    const modifie = { ...LIVRE, conclusion: LIVRE.conclusion + " Texte choisi par le navigateur." };
+    for (const contenu of [LIVRE, modifie]) {
+      const r = await validerGuide({ mot: MOT, version: 1, contenu, toutLu: true }, d);
+      expect(r).toMatchObject({ ok: false, raison: "format_livre_requis" });
+      expect(r.phrase).toContain("depuis son aperçu");
+    }
+    expect(statut(magasin)).toBe("À valider");
   });
 
   it("une projection v1 ne remplace jamais un livre v2 : refus explicite, rien n'est écrit", async () => {

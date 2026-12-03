@@ -39,5 +39,5 @@ export function ApercuLivreConnecte({ mot, onChange }: { mot: string; onChange?:
 
   if (erreur) return <p role="alert" className="text-sm text-brique">{erreur}</p>;
   if (!vue?.livre) return null;
-  return <ApercuLivre livre={vue.livre} statut={vue.derniere?.statut ?? ""} pages={vue.fabrique?.version === vue.livre.version ? vue.fabrique.pages : null} valider={valider} onChange={onChange} />;
+  return <ApercuLivre key={vue.livre.empreinte} livre={vue.livre} statut={vue.derniere?.statut ?? ""} pages={vue.fabrique?.version === vue.livre.version ? vue.fabrique.pages : null} valider={valider} onChange={onChange} />;
 }

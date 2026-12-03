@@ -20,7 +20,7 @@ import {
   corpsContenuGuide,
   guidesFabriqueActif,
 } from "@/domaine/guides-pdf/guide-fabrique";
-import { empreinteGuide, estGuideV2, type ContenuGuide, type ContenuGuideTout } from "@/domaine/guides-pdf/guide-contenu";
+import { empreinteGuide, estGuideV2, lireContenuGuide, type ContenuGuide, type ContenuGuideTout } from "@/domaine/guides-pdf/guide-contenu";
 import { controlerGuideComplet } from "@/domaine/guides-pdf/controles-guide";
 import type { ContenuGuideV2 } from "@/domaine/guides-pdf/guide-contenu-v2";
 import { projeterGuideV2EnV1 } from "@/domaine/guides-pdf/controles-guide-v2";
@@ -136,7 +136,7 @@ const PHRASES: Record<Exclude<RaisonRefus, "site" | "redaction">, string> = {
   pas_la_derniere: "Une version plus récente existe : relisez celle-là.",
   deja_valide: "Cette version est déjà validée.",
   relecture_requise: "Cochez « J'ai tout lu » après avoir relu le guide en entier : rien n'a été validé.",
-  format_livre_requis: "Ce guide est au format « livre » : envoyer le texte simplifié le remplacerait. Rien n'a été validé ; renvoyez le livre complet ou rédigez à nouveau.",
+  format_livre_requis: "Un livre ne se valide pas avec un texte envoyé par l'écran : valide le livre depuis son aperçu. Rien n'a été validé.",
   texte_invalide: "Le texte n'a pas la bonne forme (titre, sections, paragraphes) ou contient un caractère interdit : rien n'a été validé.",
   texte_refuse: "Le texte contient un mot ou une promesse que nous n'employons jamais : rien n'a été validé. Corrigez-le.",
   pas_valide: "Validez d'abord le guide après relecture.",
@@ -228,6 +228,13 @@ export interface VueGuideMot {
   fabrique: { version: number; cheminPdf: string | null; pages: number | null; rattache: boolean } | null;
 }
 
+/** Le livre exposé à l'aperçu : relu par le schéma (liens https, etc.) ; illisible = pas de livre. */
+function livreExposable(der: VersionBrouillon | undefined): VueGuideMot["livre"] {
+  if (!der || !estGuideV2(der.contenu)) return null;
+  const l = lireContenuGuide(der.contenu);
+  return l.ok && l.version === 2 ? { version: der.version, empreinte: empreinteGuide(l.contenu), contenu: l.contenu } : null;
+}
+
 /** Geste 1 : l'état du guide d'un mot (dernière version, PDF fabriqué, rattachement). Lecture seule. */
 export async function lireGuideDuMot(mot: string, deps?: DepsFabrique): Promise<ResultatGeste<{ vue: VueGuideMot }>> {
   const p = await preparer(mot, deps);
@@ -241,7 +248,7 @@ export async function lireGuideDuMot(mot: string, deps?: DepsFabrique): Promise<
       phrase: "",
       vue: {
         derniere: der ? { version: der.version, statut: der.statut, contenu: estGuideV2(der.contenu) ? projeterGuideV2EnV1(der.contenu) : der.contenu } : null,
-        livre: der && estGuideV2(der.contenu) ? { version: der.version, empreinte: empreinteGuide(der.contenu), contenu: der.contenu } : null,
+        livre: livreExposable(der),
         nbVersions: vs.length,
         fabrique: etat ? { version: etat.version, cheminPdf: etat.cheminPdf, pages: etat.pages, rattache: !!etat.rattacheLe } : null,
       },
@@ -273,11 +280,12 @@ export async function validerGuide(o: { mot: string; version: number; contenu?: 
   if (estRefus(p)) return p;
   if (o.toutLu !== true) return refus("relecture_requise");
   if (o.empreinte !== undefined) return validerLivreParEmpreinte(p, { version: o.version, empreinte: o.empreinte });
-  // Un guide v2 (livre) est accepté s'il passe le contrôle de forme ET les contrôles complets ; un v1 passe par le contrôle v1 d'avant.
+  // Un livre (v2) ne se valide JAMAIS avec un texte envoyé : seul validerLivreParEmpreinte (brouillon stocké + empreinte) le peut.
+  const brut = o.contenu as { schema?: unknown } | null | undefined;
+  if (typeof brut === "object" && brut !== null && "schema" in brut) return refus("format_livre_requis");
   const c = controlerRelectureTout(o.contenu);
   if (!c.ok) return refus(c.raison, c.regle);
-  const recuV2 = estGuideV2(c.contenu);
-  if (recuV2 && controlerGuideComplet(c.contenu).defauts.length > 0) return refus("texte_invalide");
+  if (estGuideV2(c.contenu)) return refus("format_livre_requis");
   const r = await exclusif(p.id, async (): Promise<ResultatGeste<{ empreinte: string }>> => {
     try {
       const cle = PREFIXE_PARAM_REDACTION + p.id;
@@ -287,10 +295,8 @@ export async function validerGuide(o: { mot: string; version: number; contenu?: 
       if (!cible) return refus("version_inconnue");
       if (cible.version !== Math.max(...vs.map((v) => v.version))) return refus("pas_la_derniere");
       if (cible.statut !== STATUT_A_VALIDER) return refus("deja_valide");
-      // Jamais de remplacement silencieux d'un livre v2 par un texte v1 (la projection v1 montrée à l'écran n'est pas le livre).
-      if (estGuideV2(cible.contenu) && !recuV2) return refus("format_livre_requis");
-      // Un v2 ne remplace pas un brouillon v1 (comportement d'avant : refusé).
-      if (!estGuideV2(cible.contenu) && recuV2) return refus("texte_invalide");
+      // Brouillon stocké v2 : jamais validé par un texte envoyé (la projection v1 montrée à l'écran n'est pas le livre).
+      if (estGuideV2(cible.contenu)) return refus("format_livre_requis");
       cible.contenu = c.contenu;
       cible.empreinte = c.empreinte;
       cible.statut = STATUT_VALIDE;

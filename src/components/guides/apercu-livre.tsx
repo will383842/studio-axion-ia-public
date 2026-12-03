@@ -105,7 +105,7 @@ export function ApercuLivre({ livre, statut, pages, valider, onChange }: PropsAp
                   <span className="font-semibold text-orange">{x.valeur}</span> {x.libelle}
                   <br />
                   <span className="text-xs text-texte-faible">
-                    Source : <a className="underline" href={x.url} target="_blank" rel="noopener noreferrer">{x.source}</a> ({x.datePublication})
+                    Source : {x.url.startsWith("https://") ? <a className="underline" href={x.url} target="_blank" rel="noopener noreferrer">{x.source}</a> : x.source} ({x.datePublication})
                   </span>
                 </li>
               ))}

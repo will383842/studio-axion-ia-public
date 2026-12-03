@@ -55,6 +55,15 @@ describe("lecture du livre", () => {
   });
 });
 
+describe("lecture du livre : relecture par le schéma", () => {
+  it("un brouillon v2 avec un lien non https n'est pas exposé (livre: null)", async () => {
+    const vilain = { ...LIVRE, chiffres: [{ ...LIVRE.chiffres[0]!, url: "javascript:alert(1)" }] };
+    const { d } = monterService(vilain);
+    const r = await lireGuideDuMot(MOT, d);
+    expect(r.ok && r.vue.livre).toBeNull();
+  });
+});
+
 describe("validation par empreinte", () => {
   it("empreinte identique : validé", async () => {
     const { d, magasin } = monterService();
@@ -113,6 +122,13 @@ describe("composant d'aperçu", () => {
     if (LIVRE.chiffres.length) expect(html).toContain("En chiffres");
     expect(html).not.toMatch(/<textarea|<input type="text"/);
     expect(html).not.toMatch(/Grenoble|Aucun gain garanti|généré par IA/i);
+  });
+  it("du texte contenant <script> est échappé ; un lien non https n'est pas cliquable", () => {
+    const piege = { ...LIVRE, titre: "<script>alert(1)</script>", chiffres: [{ ...LIVRE.chiffres[0]!, url: "javascript:alert(1)", source: "Src<script>x</script>" }] };
+    const html = renderToStaticMarkup(<ApercuLivre livre={{ version: 1, empreinte: "e", contenu: piege }} statut="À valider" valider={vi.fn()} />);
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).not.toContain("javascript:");
   });
   it("un livre déjà validé n'a pas de bouton", () => {
     const html = renderToStaticMarkup(<ApercuLivre livre={livre} statut="Validé" valider={vi.fn()} />);
