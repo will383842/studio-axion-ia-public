@@ -194,3 +194,11 @@ export async function toutRenvoyerSurLeSiteAction(): Promise<{ remis: number } |
   const r = await (await import("@/services/epingles/ecart-site")).toutRenvoyer();
   return r.saute ? { eteint: true } : { remis: r.remis };
 }
+
+/** St-4 · rattrapage des épingles déjà faites : ESSAI par défaut (listes, aucune écriture) ; envoi réel seulement avec `reel: true` ET l'interrupteur allumé. */
+export async function rattraperEpinglesSurLeSiteAction(reel = false) {
+  await exigerSession();
+  const r = await (await import("@/services/epingles/rattrapage")).rattraperEpinglesSurSite({ reel: reel === true });
+  const taille = (l: unknown[]) => l.length;
+  return { mode: r.mode, ...(r.saute ? { saute: r.saute } : {}), misEnFile: r.misEnFile, listes: r, compte: { eligibles: taille(r.eligibles), photoWilliams: taille(r.photoWilliams), tiersAvecCredit: taille(r.tiersAvecCredit), tiersSansCredit: taille(r.tiersSansCredit), sujetFaibleAVerifier: taille(r.sujetFaibleAVerifier), sujetFaibleGardee: taille(r.sujetFaibleGardee), sansEmplacement: taille(r.sansEmplacement), sansImage: taille(r.sansImage), autres: taille(r.autres) } };
+}
