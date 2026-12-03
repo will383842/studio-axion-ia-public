@@ -73,3 +73,5 @@ D10 · Médias et formats : le serveur lit R2 (adresse signée interne) et pouss
 - D10 : envoi en flux avec `Content-Length` ; refus au-delà de 10 images (Instagram, Facebook) et 20 (LinkedIn) ; refus d'un post LinkedIn mêlant deux types de média ; texte alternatif manquant ou de plus de 125 signes refusé ; PDF LinkedIn sans titre, de plus de 60 signes ou de plus de 100 Mo refusé.
 - D10 : vidéo 9:16 de 3 à 60 s → Reel Facebook, sinon vidéo du fil ; vidéo seule Instagram → Reel avec `shareToFeed: true`.
 - D10 : toute date sérialisée se termine par `Z` et le corps porte `timezone: "Europe/Paris"`.
+
+**Amendement du 03/12/2026 (ADR-0017).** D6 : `PUT /v1/posts/{id}` accepte désormais trois formes (promotion, médias, replanification `{ scheduledFor }` seul). La porte publique `requete()` les refuse toujours toutes ; seuls `promouvoir()` et `replanifier()` les envoient.

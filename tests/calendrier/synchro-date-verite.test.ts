@@ -1,4 +1,8 @@
 /**
+ * ADR-0017 (D3) : la date de Zernio s'applique par défaut (réglage `zernio.date_suit_diffuseur`, défaut vrai). Les attentes L0-11 ci-dessous
+ * valent donc RÉGLAGE FAUX (le comportement L0-11 est inchangé quand l'interrupteur est coupé) ; le défaut vrai est testé dans
+ * `aligner-date-diffuseur.test.ts` et à la fin de ce fichier.
+ *
  * L0-11 · la synchronisation n'écrase plus la date du Studio : au-delà de 1 minute d'écart, la date du Studio reste,
  * celle du diffuseur va dans `dateExterne`, un avertissement s'affiche dans le Studio (cloche seulement, jamais de push).
  * Faux client uniquement : aucun appel réel, données fictives.
@@ -51,6 +55,7 @@ beforeEach(async () => {
   injecterClientZernio(null);
   vi.stubGlobal("fetch", () => Promise.reject(new Error("fetch interdit")));
   await auth.seConnecter(MDP, false);
+  await ecrireParametre("zernio.date_suit_diffuseur", false); // comportement L0-11 : réglage coupé
   for (const p of await depots().publications.lister()) await depots().publications.supprimer(p.id);
 });
 
@@ -166,5 +171,46 @@ describe("L0-11 · nom du réglage d'envoi du calendrier (recopié de L7-08)", (
     expect(await envoiCalendrierAutorise()).toBe(false);
     await ecrireParametre("zernio.envoi_calendrier_autorise", true);
     expect(await envoiCalendrierAutorise()).toBe(true);
+  });
+});
+
+describe("ADR-0017 · réglage par défaut (vrai) : la date de Zernio s'applique", () => {
+  beforeEach(async () => {
+    await ecrireParametre("zernio.date_suit_diffuseur", true);
+  });
+
+  it("09:00 au Studio, 10:00 chez Zernio : le calendrier suit, plus de dateExterne, une cloche d'information", async () => {
+    await publication({ dateExterne: "2026-11-12T08:30:00.000Z" });
+    await synchroAvec("2026-11-12T09:00:00.000Z");
+    const p = await lire();
+    expect(p.date).toBe("2026-11-12T09:00:00.000Z");
+    expect(p.dateExterne).toBeUndefined();
+    const infos = (await depots().notifications.lister()).filter((n) => n.titre === "Date changée chez Zernio");
+    expect(infos).toHaveLength(1);
+    expect(infos[0].type).toBe("info");
+    expect(infos[0].envoi).toBeUndefined();
+    expect(await avertissements().then((a) => a.filter((n) => n.titre === "Date différente chez le diffuseur"))).toHaveLength(0);
+  });
+
+  it("rejeu : la date suivie, aucune seconde cloche", async () => {
+    await publication();
+    await synchroAvec("2026-11-12T09:00:00.000Z", T0);
+    await synchroAvec("2026-11-12T09:00:00.000Z", T0 + 16 * 60_000);
+    expect((await depots().notifications.lister()).filter((n) => n.titre === "Date changée chez Zernio")).toHaveLength(1);
+  });
+
+  it("écart de 60 s toléré : rien ne bouge", async () => {
+    await publication();
+    await synchroAvec("2026-11-12T08:01:00.000Z");
+    expect((await lire()).date).toBe(STUDIO);
+  });
+
+  it("replanification du Studio en vol : la date de Zernio n'est pas appliquée", async () => {
+    await publication();
+    await depots().parametres.enregistrer({ id: "replanification-publication:replanification-en-vol:p1", valeur: iso(T0 - 60_000), creeLe: iso(T0), modifieLe: iso(T0) } as never);
+    await synchroAvec("2026-11-12T09:00:00.000Z");
+    const p = await lire();
+    expect(p.date).toBe(STUDIO);
+    expect(p.dateExterne).toBeUndefined();
   });
 });

@@ -91,6 +91,7 @@ export type RouteZernio =
   | "lire-post"
   | "lister-posts"
   | "promouvoir-post"
+  | "replanifier-post"
   | "remplacer-medias"
   | "retirer-post"
   | "analytics"
@@ -236,6 +237,32 @@ export type ResultatRetraitZernio =
   /** Réponse incertaine, post introuvable avant, ou relecture qui montre le post encore là : « À vérifier », aucun nouvel essai automatique. */
   | { etat: "a-verifier"; raison: string; post?: PostZernio };
 
+/**
+ * Demande de replanification (ADR-0017) : change la date d'un post PROGRAMMÉ qui est à nous.
+ * Le corps du PUT est exactement `{ scheduledFor }` : ni texte, ni média, ni `isDraft`.
+ */
+export interface DemandeReplanificationZernio {
+  postId: string;
+  /** Clé du journal (= metadata.studioCle du post) : le post doit être à nous. */
+  cleJournal: string;
+  /** Instant actuel attendu chez Zernio (ISO) : sinon conflit, rien n'est écrit. */
+  dateAttendue: string;
+  /** Nouvel instant, ISO UTC à la seconde avec Z, au moins 30 min dans le futur. */
+  scheduledFor: string;
+}
+
+export type ResultatReplanificationZernio =
+  /** GET après : le post est programmé à la date demandée. */
+  | { etat: "replanifie"; post: PostZernio }
+  /** Zernio portait déjà la date visée : aucun PUT. */
+  | { etat: "deja-fait"; post: PostZernio }
+  /** Garde non tenue : rien n'a été envoyé. `motif` : refus lisible de Zernio (400 de validation par réseau). */
+  | { etat: "refuse"; raison: string }
+  /** La date chez Zernio n'est plus celle que le Studio attendait : rien n'est écrit. */
+  | { etat: "conflit"; raison: string; post: PostZernio }
+  /** Réponse incertaine ou relecture non conforme : aucun nouvel essai automatique. */
+  | { etat: "a-verifier"; raison: string; post?: PostZernio };
+
 export type ResultatPromotionZernio =
   | { etat: "programme"; post: PostZernio; mediasRemplaces: boolean }
   /** Date passée ou à moins de 30 min : aucun PUT, « À reprogrammer par vous ». */
@@ -284,6 +311,11 @@ export interface ClientZernio {
   lirePost(postId: string): Promise<PostZernio>;
   listerPosts(query?: Record<string, string | number | boolean>): Promise<PostZernio[]>;
   promouvoir(d: DemandePromotionZernio): Promise<ResultatPromotionZernio>;
+  /**
+   * Change la date d'un post programmé qui est à nous (ADR-0017). GET avant (garde) → PUT { scheduledFor } → GET après (seul juge).
+   * Jamais en aveugle : sans relecture concluante, le résultat est « a-verifier ».
+   */
+  replanifier(d: DemandeReplanificationZernio): Promise<ResultatReplanificationZernio>;
   /**
    * Retire un brouillon ou un post programmé qui est à nous. GET avant (garde) → DELETE → GET après (seul juge).
    * Jamais en aveugle : sans relecture concluante, le résultat est « a-verifier ».
@@ -434,7 +466,7 @@ function verifierEntetes(entetes: Record<string, string> | undefined, permis: Re
 }
 
 /**
- * Formes permises du corps d'un PUT /v1/posts/{postId} (D5) : promotion stricte ou remplacement des médias.
+ * Formes permises du corps d'un PUT /v1/posts/{postId} (D5, ADR-0017) : promotion stricte, replanification (date seule) ou remplacement des médias.
  * Promotion : date au moins 30 min dans le futur (sinon publication immédiate). Médias : adresses https seulement.
  * NB : la porte publique `requete()` refuse de toute façon ces deux formes (réservées à `promouvoir()`).
  */
@@ -449,6 +481,14 @@ function routeDuPut(corps: unknown, maintenant: number): RouteZernio {
     }
     return "promouvoir-post";
   }
+  if (cles.length === 1 && cles[0] === "scheduledFor") {
+    // Replanification (ADR-0017) : la date seule, sur un post déjà programmé.
+    if (typeof corps.scheduledFor !== "string" || !ISO_SECONDE_Z.test(corps.scheduledFor)) throw refus("PUT de replanification : scheduledFor ISO à la seconde avec Z attendu.");
+    if (!(Date.parse(corps.scheduledFor) >= maintenant + PROMOTION_MARGE_MIN_MS)) {
+      throw refus("PUT de replanification : date passée ou à moins de 30 min, elle publierait tout de suite.");
+    }
+    return "replanifier-post";
+  }
   if (cles.length === 1 && cles[0] === "mediaItems") {
     const items = corps.mediaItems;
     if (!Array.isArray(items) || items.length === 0 || !items.every((m) => estObjet(m) && typeof m.url === "string")) {
@@ -459,7 +499,7 @@ function routeDuPut(corps: unknown, maintenant: number): RouteZernio {
     }
     return "remplacer-medias";
   }
-  throw refus(`PUT d'un post : seules les formes { isDraft, scheduledFor } ou { mediaItems } sont permises (reçu : ${cles.join(", ") || "vide"}).`, cles);
+  throw refus(`PUT d'un post : seules les formes { isDraft, scheduledFor }, { scheduledFor } ou { mediaItems } sont permises (reçu : ${cles.join(", ") || "vide"}).`, cles);
 }
 
 /** Corps d'une création : liste de plateformes, et brouillon ou date au moins 30 min dans le futur. */
@@ -782,8 +822,8 @@ export function creerClientZernio(options: OptionsClientZernio): ClientZernio {
     }
     // 3. Chemin : liste fermée.
     const route = verifierRequete(req, hotesTeleversement, maintenant());
-    if ((route === "promouvoir-post" || route === "remplacer-medias") && !depuisPromotion) {
-      throw refus("PUT d'un post réservé à promouvoir() (garde D5 : GET avant, origine, clé, filtre, marge de 30 min).");
+    if ((route === "promouvoir-post" || route === "remplacer-medias" || route === "replanifier-post") && !depuisPromotion) {
+      throw refus("PUT d'un post réservé à promouvoir() ou replanifier() (garde D5 : GET avant, origine, clé, filtre, marge de 30 min).");
     }
     if (route === "retirer-post" && !depuisPromotion) {
       throw refus("DELETE d'un post réservé à retirer() (GET avant, origine, clé, relecture après).");
@@ -1013,6 +1053,10 @@ export function creerClientZernio(options: OptionsClientZernio): ClientZernio {
       return retirer(d);
     },
 
+    async replanifier(d) {
+      return replanifier(d);
+    },
+
     async analytics(query) {
       const { corps } = await requete({ methode: "GET", chemin: "/v1/analytics", query });
       return corps;
@@ -1090,6 +1134,82 @@ export function creerClientZernio(options: OptionsClientZernio): ClientZernio {
       journal.alerte("Zernio : promotion à vérifier (aucun nouvel essai automatique)", { raison });
       return { etat: "a-verifier", raison, post };
     }
+  }
+
+  /** ADR-0017 : GET avant → PUT { scheduledFor } → GET après. Ne touche qu'un post programmé qui est à nous, un seul réseau. */
+  async function replanifier(d: DemandeReplanificationZernio): Promise<ResultatReplanificationZernio> {
+    if (!(await envoiAutorise())) {
+      throw new ErreurZernio("envoi-coupe", "Envoi vers Zernio coupé (réglage zernio.envoi_autorise) : replanification refusée, rien n'a été envoyé.");
+    }
+    const scheduledFor = dateALaSeconde(d.scheduledFor);
+    if (!scheduledFor) return { etat: "refuse", raison: "Nouvelle date illisible : ISO à la seconde avec Z attendue." };
+    if (Date.parse(scheduledFor) < maintenant() + PROMOTION_MARGE_MIN_MS) return { etat: "refuse", raison: "Date passée ou à moins de 30 min : elle publierait tout de suite." };
+    const attendue = Date.parse(d.dateAttendue);
+    if (!Number.isFinite(attendue)) return { etat: "refuse", raison: "Date actuelle attendue illisible." };
+
+    // GET avant.
+    const avant = await client.lirePost(d.postId);
+    if (avant.status !== "scheduled") return { etat: "refuse", raison: `Le post n'est pas programmé (statut ${avant.status}).` };
+    const origine = avant.metadata?.origine;
+    if (typeof origine !== "string" || !(ORIGINES_PROMOUVABLES as readonly string[]).includes(origine)) {
+      return { etat: "refuse", raison: "Post sans origine Studio ou import Buffer : il n'est pas à nous." };
+    }
+    if (avant.metadata?.studioCle !== d.cleJournal) return { etat: "refuse", raison: "La clé du post ne correspond pas à celle du journal." };
+    const reseaux = Array.isArray(avant.platforms) ? avant.platforms : [];
+    if (reseaux.length !== 1) return { etat: "refuse", raison: "Le post vise plusieurs réseaux : un seul réseau peut bouger." };
+    const dateAvant = typeof avant.scheduledFor === "string" ? Date.parse(avant.scheduledFor) : NaN;
+    if (!Number.isFinite(dateAvant)) return aVerifier("Date de programmation du post illisible : rien n'a été changé.", avant);
+    // Une date propre au réseau surchargerait la date générale : elle garderait l'ancienne date.
+    const surcharge = reseaux[0].scheduledFor;
+    if (surcharge !== undefined && (typeof surcharge !== "string" || Math.abs(Date.parse(surcharge) - dateAvant) > 1000)) {
+      return aVerifier("Le réseau porte sa propre date de programmation : rien n'a été changé.", avant);
+    }
+    const mots = motsInterditsDuCorps(avant);
+    if (mots.length > 0) return { etat: "refuse", raison: `Mot interdit dans le post relu (${[...new Set(mots.map((m) => m.chemin))].join(", ")}).` };
+    const cible = Date.parse(scheduledFor);
+    if (Math.abs(dateAvant - cible) <= 1000) return { etat: "deja-fait", post: avant };
+    if (Math.abs(dateAvant - attendue) > 60_000) {
+      return { etat: "conflit", raison: "La date chez Zernio n'est plus celle que le Studio attendait : rien n'a été changé.", post: avant };
+    }
+    // Revérifié au moment même du PUT (la lecture a pu durer).
+    if (cible < maintenant() + PROMOTION_MARGE_MIN_MS || dateAvant < maintenant() + PROMOTION_MARGE_MIN_MS) {
+      return { etat: "refuse", raison: "Date passée ou à moins de 30 min : elle publierait tout de suite." };
+    }
+
+    try {
+      await requeteInterne({ methode: "PUT", chemin: `/v1/posts/${segment(d.postId)}`, corps: { scheduledFor } }, true);
+    } catch (e) {
+      if (estErreurZernio(e) && e.code === "a-verifier") return aVerifier("PUT de replanification sans réponse sûre.");
+      // Refus de validation (4xx) : rien n'a changé chez Zernio, motif lisible.
+      if (estErreurZernio(e) && e.code === "refuse") return { etat: "refuse", raison: motifLisible(e) };
+      throw e;
+    }
+
+    // GET après : seul juge (un 200 au PUT peut laisser l'ancienne date).
+    let apres: PostZernio;
+    try {
+      apres = await client.lirePost(d.postId);
+    } catch {
+      return aVerifier("Relecture après replanification impossible.");
+    }
+    const dateApres = typeof apres.scheduledFor === "string" ? Date.parse(apres.scheduledFor) : NaN;
+    const memeDate = Number.isFinite(dateApres) && Math.abs(dateApres - cible) <= 1000;
+    if (apres.status !== "scheduled" || !memeDate) {
+      return aVerifier(`Après replanification : statut ${apres.status}, date ${memeDate ? "identique" : "différente"}.`, apres);
+    }
+    journal.info("Zernio : post replanifié");
+    return { etat: "replanifie", post: apres };
+
+    function aVerifier(raison: string, post?: PostZernio): ResultatReplanificationZernio {
+      journal.alerte("Zernio : replanification à vérifier (aucun nouvel essai automatique)", { raison });
+      return { etat: "a-verifier", raison, post };
+    }
+  }
+
+  /** Motif d'un 4xx de validation : le texte du refus nettoyé de tout secret, sinon la phrase générique. */
+  function motifLisible(e: ErreurZernio): string {
+    const brut = (e.detailTechnique ?? "").trim();
+    return brut ? brut.slice(0, 200) : `statut ${e.statut ?? "inconnu"}`;
   }
 
   /** GET avant → DELETE → GET après. Ne retire que NOS posts, brouillons ou programmés, jamais un post déjà parti. */
