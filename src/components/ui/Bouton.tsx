@@ -18,9 +18,9 @@ export const VARIANTES_BOUTON: Record<VarianteBouton, string> = {
   discret: DISCRET,
   fantome: DISCRET,
   /** Contour NEUTRE, comme avant la refonte (une quarantaine d'usages). */
-  contour: "bg-transparent text-texte border border-trait-fort hover:border-accent hover:text-accent",
+  contour: "bg-transparent text-texte border border-trait-fort hover:border-orange hover:text-orange-vif",
   /** Orange en contour (maquette M0) : bouton « Nouvelle vidéo » quand l'écran a son propre principal. */
-  "contour-orange": "bg-surface-1 text-accent border-2 border-accent hover:bg-surface-2",
+  "contour-orange": "bg-surface-1 text-orange-vif border-2 border-orange hover:bg-surface-2",
   danger: "bg-surface-1 text-brique border border-brique hover:bg-brique-doux",
 };
 const VARIANTES = VARIANTES_BOUTON;
