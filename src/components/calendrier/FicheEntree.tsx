@@ -14,6 +14,7 @@ import { ETATS_CALENDRIER, PastilleStatutPlan, type EtatAffiche, type TableLibel
 import { libelleOrigineDate } from "@/domaine/plan-editorial/origine-date";
 import { boutonsTiroir } from "@/domaine/plan-editorial/statuts";
 import type { OrigineEntree } from "@/domaine/plan-editorial/types";
+import { CLASSES_SIGNAL_A_VALIDER } from "@/domaine/plan-editorial/signal-a-valider";
 import type { IdReseau } from "@/domaine/types";
 
 /**
@@ -238,7 +239,7 @@ export function saisieDepuisFormulaire(formulaire: FormData): { cle: string; sai
 const ANNEE = /^\d{4}/;
 const TONS_ETAT: Readonly<Record<string, string>> = {
   brouillon: "border-trait bg-surface-2 text-texte",
-  a_valider: "border-ambre/30 bg-ambre-doux text-texte",
+  a_valider: CLASSES_SIGNAL_A_VALIDER,
   programme: "border-sauge/30 bg-sauge-doux text-texte",
   publie: "border-trait-fort bg-transparent text-texte",
   a_corriger: "border-brique/30 bg-brique-doux text-texte",

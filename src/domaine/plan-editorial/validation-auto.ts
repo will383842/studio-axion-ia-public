@@ -66,9 +66,12 @@ const TEXTES_EXEMPLE: readonly string[] = [
   "texte a completer",
 ];
 
+/** Marqueurs d'un gabarit non remplacé : {{x}}, [x], <x>, « à compléter », « gabarit », « lorem ipsum », XXX. */
+const MARQUEURS_EXEMPLE: readonly RegExp[] = [/\{\{.*?\}\}/, /\[[^\]]+\]/, /<[^<>\s][^<>]*>/, /a completer/, /gabarit/, /lorem ipsum/, /\bx{3,}\b/];
+
 const estTexteExemple = (texte: string): boolean => {
   const normalise = minusculeSansAccents(texte).replace(/\s+/g, " ").trim();
-  return normalise.startsWith("lorem ipsum") || TEXTES_EXEMPLE.includes(normalise);
+  return TEXTES_EXEMPLE.some((e) => normalise.startsWith(e)) || MARQUEURS_EXEMPLE.some((m) => m.test(normalise));
 };
 
 /** Vrai si tout est complet et conforme. Sinon, une phrase simple par raison, dans l'ordre des règles. */
