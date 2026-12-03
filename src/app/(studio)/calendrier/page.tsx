@@ -245,7 +245,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
       </div>
 
       {/* Bilan de la semaine par format et réseau (cibles réglables) : ordinateur et téléphone. */}
-      <div id="bilan-semaine" className="mt-4 scroll-mt-2">
+      <div id="bilan-semaine" className="mt-4 scroll-mt-[calc(65px+env(safe-area-inset-top)+14rem)] sm:scroll-mt-[calc(65px+env(safe-area-inset-top)+8rem)]">
         {/* Téléphone : bilan compact en lignes (pas de tableau à faire défiler) ; ordinateur : le tableau complet. */}
         <div className="min-[861px]:hidden">
           <BilanCompact bilan={bilan} />

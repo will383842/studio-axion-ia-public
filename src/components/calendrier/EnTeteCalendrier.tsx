@@ -50,7 +50,8 @@ export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienResea
     </div>
   );
   return (
-    <div>
+    // Collante sous l'en-tête global (sticky top-0 z-30, h-16 + bordure 1 px + zone sûre = 65 px). Aucun overflow ici : le panneau « Filtrer » déborde.
+    <div className="sticky top-[calc(65px+env(safe-area-inset-top))] z-20 -mx-4 border-b border-trait/60 bg-fond px-4 py-1 lg:-mx-8 lg:px-8">
       <BarreVue vue={vue} periode={periode} liens={liens}>
         {filtres ? (
           <FiltresCalendrier criteres={filtres.criteres} base={filtres.base}>
@@ -69,7 +70,7 @@ export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienResea
           + Ajouter
         </Link>
       </BarreVue>
-      <BarreFiltres actifs={reseauxActifs} lienReseau={lienReseau} />
+      <BarreFiltres actifs={reseauxActifs} lienReseau={lienReseau} className="max-sm:flex-nowrap max-sm:overflow-x-auto" />
     </div>
   );
 }
