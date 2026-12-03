@@ -52,15 +52,25 @@ describe("défaut 1 · X1-08 croquis : les deux flèches reliées aux formes, ex
     }
   });
 
-  it("la hampe part du coin bas gauche du rectangle, la ligne du coin bas droit", () => {
+  it("les deux flèches partent du bord BAS du rectangle (aucun coin), à deux endroits distincts", () => {
+    const coords = (p: string): [number, number] => p.split(",").map(Number) as [number, number];
     for (const graine of [1, 7, 12]) {
       const g = groupes(graine);
-      const rectangle = g[0]![0]!.split(" ");
-      expect(rectangle, `graine ${graine}`).toContain(premier(g[2]![0]!));
-      expect(rectangle, `graine ${graine}`).toContain(premier(g[3]![0]!));
-      // Les deux départs sont les deux coins bas du rectangle (même abscisse que les coins hauts).
-      expect(Number(premier(g[2]![0]!).split(",")[0])).toBe(Number(rectangle[0]!.split(",")[0]));
-      expect(Number(premier(g[3]![0]!).split(",")[0])).toBe(Number(rectangle[1]!.split(",")[0]));
+      const rectangle = points(g[0]![0]!);
+      const coins = [rectangle[0]!, rectangle[1]!, rectangle[2]!, rectangle[3]!].map(coords);
+      const yBordBas = coords(rectangle[3]!)[1];
+      const departs = [premier(g[2]![0]!), premier(g[3]![0]!)].map(coords);
+      for (const [i, depart] of departs.entries()) {
+        // FICHE-PLANCHE-2027 : le départ est posé sur le bord BAS (même ordonnée que les coins bas), entre les coins.
+        expect(depart[1], `graine ${graine} départ ${i}`).toBeCloseTo(yBordBas, 6);
+        expect(depart[0], `graine ${graine} départ ${i}`).toBeGreaterThan(coords(rectangle[0]!)[0]);
+        expect(depart[0], `graine ${graine} départ ${i}`).toBeLessThan(coords(rectangle[1]!)[0]);
+        // Aucun coin n'est un départ : avant, les deux flèches partaient des coins bas et traversaient le carré.
+        for (const coin of coins) {
+          expect(Math.max(Math.abs(depart[0] - coin[0]), Math.abs(depart[1] - coin[1])), `graine ${graine} départ ${i}`).toBeGreaterThan(20);
+        }
+      }
+      expect(departs[0], `graine ${graine}`).not.toEqual(departs[1]);
     }
   });
 

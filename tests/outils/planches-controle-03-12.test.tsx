@@ -217,7 +217,9 @@ describe("défaut 4 · X1-08 : deux flèches nettes relient les deux formes", ()
         expect(point(aile1!.split(" ")[0]!), `graine ${graine} groupe ${k}`).toEqual(pointe);
         expect(point(aile2!.split(" ")[0]!), `graine ${graine} groupe ${k}`).toEqual(pointe);
         // Elles s'ouvrent de part et d'autre de la hampe : la pointe se lit comme une flèche.
-        const direction: [number, number] = [pointe[0] - h[0]![0], pointe[1] - h[0]![1]];
+        // FICHE-PLANCHE-2027 : la hampe est une COURBE : les ailes s'ouvrent autour de sa DERNIÈRE segment (la
+        // direction d'arrivée), pas autour de la corde du départ à la pointe.
+        const direction: [number, number] = [pointe[0] - h.at(-2)![0], pointe[1] - h.at(-2)![1]];
         const barbe = (aile: string): [number, number] => {
           const bout = point(aile.split(" ")[1]!);
           return [bout[0] - pointe[0], bout[1] - pointe[1]];
@@ -238,17 +240,22 @@ describe("défaut 4 · X1-08 : deux flèches nettes relient les deux formes", ()
     }
   });
 
-  it("chaque flèche part du rectangle et arrive sur le bord de l'ellipse", () => {
+  it("chaque flèche part du bord bas du rectangle et arrive sur le bord de l'ellipse", () => {
     for (const graine of [1, 7, 12]) {
       const g = groupes(graine);
       const rectangle = points(g[0]![0]!);
       const ellipse = points(g[1]![0]!);
+      const yBordBas = rectangle[3]![1]!;
       for (const k of [2, 3]) {
         const h = points(g[k]![0]!);
-        expect(rectangle, `graine ${graine} groupe ${k}`).toContainEqual(h[0]!);
+        // FICHE-PLANCHE-2027 : le départ est SUR le bord bas du rectangle (même ordonnée que ses coins bas, entre
+        // eux) et non plus sur un coin ; la pointe est sur le bord de l'ellipse.
+        expect(h[0]![1], `graine ${graine} groupe ${k}`).toBeCloseTo(yBordBas, 6);
+        expect(h[0]![0], `graine ${graine} groupe ${k}`).toBeGreaterThan(rectangle[0]![0]!);
+        expect(h[0]![0], `graine ${graine} groupe ${k}`).toBeLessThan(rectangle[1]![0]!);
         expect(ellipse, `graine ${graine} groupe ${k}`).toContainEqual(h.at(-1)!);
       }
-      // Deux départs DISTINCTS (les deux coins bas du rectangle) : deux flèches, pas une seule redoublée.
+      // Deux départs DISTINCTS (deux points du bord bas) : deux flèches, pas une seule redoublée.
       expect(points(g[2]![0]!)[0], `graine ${graine}`).not.toEqual(points(g[3]![0]!)[0]);
     }
   });
