@@ -182,7 +182,7 @@ export function construireCorpsEpingle(e: EntreeEnvoiEpingle, urlImage: string):
       ...(e.texteInfographie ? { texteInfographie: e.texteInfographie } : {}),
       titre: e.titre,
       nomFichier: e.nomFichier,
-      creeLe: e.creeLe,
+      creeLe: new Date(e.creeLe).toISOString(),
     },
   };
 }

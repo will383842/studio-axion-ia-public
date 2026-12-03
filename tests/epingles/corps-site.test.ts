@@ -80,6 +80,23 @@ describe("corps d'une épingle pour le site", () => {
   });
 });
 
+describe("creeLe : datetime UTC strict (Z) exigé par le site", () => {
+  const creeLe = (v: string) => {
+    const r = bati({ creeLe: v });
+    if (!r.ok) throw new Error(r.motifs.join(" ; "));
+    return r.corps.creeLe;
+  };
+  it("un décalage horaire est converti en UTC finissant par Z", () => {
+    expect(creeLe("2026-12-03T11:00:00+01:00")).toBe("2026-12-03T10:00:00.000Z");
+  });
+  it("une date UTC reste en UTC avec Z", () => {
+    expect(creeLe("2026-12-03T10:00:00Z")).toBe("2026-12-03T10:00:00.000Z");
+  });
+  it("une date illisible est toujours refusée", () => {
+    expect(motifs({ creeLe: "pas une date" })).toContain("creeLe");
+  });
+});
+
 describe("corps de retrait", () => {
   it("version 1, visuelId, index ; refuse un identifiant invalide", () => {
     expect(construireCorpsRetrait("vis_ep-abc123", 0)).toEqual({ ok: true, corps: { version: 1, visuelId: "vis_ep-abc123", index: 0 } });
