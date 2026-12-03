@@ -1,6 +1,6 @@
 import "server-only";
 import { lireCleFiche } from "@/components/calendrier/FicheEntree";
-import { entreeDepuisPublication, nomTableauPinterest, type DonneesEpingle, type EntreeApercu, type PublicationApercu } from "@/components/calendrier/apercu-reseau";
+import { controleAutoDePublication, entreeDepuisPublication, nomTableauPinterest, type DonneesEpingle, type EntreeApercu, type PublicationApercu } from "@/components/calendrier/apercu-reseau";
 import { LIMITE_PAGES } from "@/services/pdf-pages";
 import { DUREE_LECTURE_SEC } from "@/services/medias-deposes";
 import { depots, fournisseur, lireParametre } from "@/services/_commun";
@@ -181,7 +181,12 @@ export async function entreesAvecMedias(semaine: PublicationApercu[], maintenant
     if (p.reseau === "pinterest") {
       try {
         const epingle = await epingleDuVisuel(p.visuelId, await domaineDuSite());
-        if (epingle) return { ...base, type: "image", epingle, vignette: epingle.imageUrl ?? undefined };
+        if (epingle) {
+          // Z2 : le lien de destination de l'épingle n'est connu qu'ici ; la raison orange est recalculée avec lui.
+          const { controleAuto: _ancien, ...reste } = base;
+          const controleAuto = controleAutoDePublication(p, base.etat, epingle.lien);
+          return { ...reste, ...(controleAuto ? { controleAuto } : {}), type: "image", epingle, vignette: epingle.imageUrl ?? undefined };
+        }
       } catch {
         return base;
       }
