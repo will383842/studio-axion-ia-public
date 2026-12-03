@@ -8,23 +8,34 @@
  * - Mêmes règles que l'éligibilité du plan (`eligibleSurSite`, évaluée avec la déclaration envisagée) ; sont en plus refusées : sujet faible
  *   (réglage `epingles.sujetFaible`) et épingle dont le titre ou le texte alternatif évoque une photo du fondateur (personne possible).
  *   Un portrait, un tiers ou une photo de Williams ne se déclarent donc pas ici : ils gardent leur déclaration de lot.
- * - N'écrase jamais une déclaration existante ; n'allume pas `epingles.surSite` ; ne met rien en file ; aucun réseau.
+ * - N'écrase jamais une déclaration existante ; n'allume pas `epingles.surSite` et REFUSE le mode réel tant qu'il est allumé (la comparaison quotidienne mettrait en file les nouvelles déclarées) ; ne met rien en file ; aucun réseau.
  */
 import "server-only";
 import { choisirLienZernio } from "@/domaine/epingles/lien-zernio";
 import { eligibleSurSite, type DeclarationSite, type VisuelPourSite } from "@/domaine/epingles/eligible-site";
-import { MOTIF_PHOTO_FONDATEUR } from "@/domaine/epingles/genre-epingle";
 import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
 import { depots, lireParametre } from "../_commun";
 import { declarationDuSite, declarerPourLeSite } from "./branchements-site";
 import { PARAM_SUJET_FAIBLE } from "./rattrapage";
+import { PARAM_EPINGLES_SUR_SITE } from "../envois-epingles-site";
 
 /** La déclaration écrite : image maison, aucune personne (garantie par l'attestation du propriétaire du projet). */
 export const DECLARATION_ANCIENNE: DeclarationSite = { surSite: "infographie-sans-personne", sourceImage: "maison", personne: "aucune" };
 
-export interface LigneDeclarable { visuelId: string; titre: string; lien: string; motifs: string[] }
+export interface LigneDeclarable { visuelId: string; titre: string; lien: string; motifs: string[]; imageUrl?: string | null }
 export interface OptionsDeclaration { reel?: boolean; attestation?: boolean; visuelIds?: string[] }
 export interface ResultatDeclarationAnciennes { mode: "essai" | "reel"; declarables: LigneDeclarable[]; refusees: LigneDeclarable[]; declarees: string[]; refus?: string }
+
+/** En cas de doute, refus : tout titre ou texte qui évoque une personne, un atelier, une équipe ou une photo. */
+const MOTIF_PERSONNE_POSSIBLE = /williams|jullin|fondat|atelier|portrait|equipe|formateur|formatrice|photo|visage|personne/;
+/** Réglage illisible = allumé : on refuse. */
+async function interrupteurAllumeOuIllisible(): Promise<boolean> {
+  try {
+    return (await lireParametre<unknown>(PARAM_EPINGLES_SUR_SITE, false)) !== false;
+  } catch {
+    return true;
+  }
+}
 
 const sansAccents = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -47,7 +58,8 @@ async function classer(): Promise<{ declarables: LigneDeclarable[]; refusees: Li
     const verdict = eligibleSurSite({ ...v, epingle: { ...e, lien } } as VisuelPourSite, DECLARATION_ANCIENNE, domaine);
     const motifs = [...verdict.motifs];
     if (faibles.has(v.id)) motifs.push("sujet faible : lien à vérifier d'abord");
-    if (MOTIF_PHOTO_FONDATEUR.test(sansAccents([e.titre, e.texteAlternatif].join("\n")))) motifs.push("une personne peut apparaître (photo du fondateur) : non déclarable ici");
+    const textes = [v.titre, e.titre, e.texteAlternatif, ...pubs.map((p) => (p as { texte?: unknown }).texte)].filter((x): x is string => typeof x === "string");
+    if (MOTIF_PERSONNE_POSSIBLE.test(sansAccents(textes.join("\n")))) motifs.push("une personne peut apparaître (titre ou texte évoquant photo, portrait, atelier, équipe, formateur ou Williams) : non déclarable ici");
     (motifs.length ? refusees : declarables).push({ visuelId: v.id, titre: e.titre, lien, motifs });
   }
   return { declarables, refusees };
@@ -58,10 +70,12 @@ export async function declarerAnciennesEpingles(o: OptionsDeclaration = {}): Pro
   if (!o.reel) return { mode: "essai", declarables, refusees, declarees: [] };
   const base = { mode: "reel" as const, declarables, refusees, declarees: [] as string[] };
   if (o.attestation !== true) return { ...base, refus: "attestation absente : confirmez que ces images sont faites maison et ne montrent aucune personne." };
+  if (await interrupteurAllumeOuIllisible()) return { ...base, refus: "l'interrupteur du site (epingles.surSite) est allumé : la comparaison quotidienne mettrait ces épingles en file pour le site. Éteignez-le d'abord, déclarez, puis rallumez en connaissance de cause." };
   const choisis = new Set((o.visuelIds ?? []).filter((x) => typeof x === "string"));
   if (choisis.size === 0) return { ...base, refus: "aucune épingle choisie." };
   for (const l of declarables) {
     if (!choisis.has(l.visuelId)) continue;
+    if (await declarationDuSite(l.visuelId)) continue; // revérification juste avant d'écrire : jamais d'écrasement
     await declarerPourLeSite(l.visuelId, DECLARATION_ANCIENNE);
     base.declarees.push(l.visuelId);
   }

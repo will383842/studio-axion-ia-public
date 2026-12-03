@@ -94,3 +94,37 @@ describe("déclaration réelle", () => {
     expect(essai.misEnFile).toBe(0);
   });
 });
+
+describe("relecture sévère : doute = refus, interrupteur, revérification", () => {
+  it("refuse un titre de visuel ou un texte de publication évoquant une personne", async () => {
+    await poser("vis_ep-ok");
+    for (const [id, mot] of [["vis_ep-w", "Williams"], ["vis_ep-at", "atelier avec Marie"], ["vis_ep-po", "portrait"], ["vis_ep-eq", "notre équipe"], ["vis_ep-fo", "le formateur"], ["vis_ep-ph", "photo"]] as const) {
+      await poser(id);
+      await depots().visuels.enregistrer({ ...(await depots().visuels.obtenir(id))!, titre: `Visuel ${mot} du jour` } as Visuel);
+    }
+    await poser("vis_ep-pub");
+    await depots().publications.enregistrer({ id: "pub1", visuelId: "vis_ep-pub", reseau: "pinterest", texte: "Venez voir l'atelier avec Williams", modifieLe: "2026-12-03T09:00:00.000Z" } as never);
+    const res = await d.declarerAnciennesEpingles();
+    expect(ids(res.declarables)).toEqual(["vis_ep-ok"]);
+    expect(res.refusees).toHaveLength(7);
+  });
+
+  it("refuse la déclaration réelle tant que l'interrupteur du site est allumé, sans rien écrire", async () => {
+    await poser("vis_ep-ok");
+    await ecrireParametre("epingles.surSite", true);
+    const avant = await etat();
+    const res = await d.declarerAnciennesEpingles({ reel: true, attestation: true, visuelIds: ["vis_ep-ok"] });
+    expect(res.refus).toMatch(/interrupteur/);
+    expect(res.declarees).toEqual([]);
+    expect(await etat()).toBe(avant);
+  });
+
+  it("revérifie : une déclaration existante n'est jamais écrasée", async () => {
+    await poser("vis_ep-ok");
+    const autre = { surSite: true, sourceImage: "photo-williams", personne: "williams" } as never;
+    await b.declarerPourLeSite("vis_ep-ok", autre);
+    const res = await d.declarerAnciennesEpingles({ reel: true, attestation: true, visuelIds: ["vis_ep-ok"] });
+    expect(res.declarees).toEqual([]);
+    expect(await b.declarationDuSite("vis_ep-ok")).toEqual(autre);
+  });
+});

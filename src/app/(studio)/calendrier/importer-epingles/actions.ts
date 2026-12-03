@@ -207,5 +207,8 @@ export async function rattraperEpinglesSurLeSiteAction(reel = false) {
 export async function declarerAnciennesEpinglesAction(reel = false, visuelIds: string[] = [], attestation = false) {
   await exigerSession();
   const ids = (Array.isArray(visuelIds) ? visuelIds : []).filter((x): x is string => typeof x === "string").slice(0, 500);
-  return (await import("@/services/epingles/declaration-anciennes")).declarerAnciennesEpingles({ reel: reel === true, attestation: attestation === true, visuelIds: ids });
+  const r = await (await import("@/services/epingles/declaration-anciennes")).declarerAnciennesEpingles({ reel: reel === true, attestation: attestation === true, visuelIds: ids });
+  // Image de chaque ligne (URL signée du stockage, comme l'aperçu du lot) ; illisible = null : la case reste bloquée.
+  const avecImage = async (l: (typeof r.declarables)[number]) => ({ ...l, imageUrl: (await epingleDuVisuel(l.visuelId, "").catch(() => null))?.imageUrl ?? null });
+  return { ...r, declarables: await Promise.all(r.declarables.map(avecImage)), refusees: await Promise.all(r.refusees.map(avecImage)) };
 }
