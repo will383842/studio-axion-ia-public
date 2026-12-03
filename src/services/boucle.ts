@@ -320,8 +320,6 @@ export async function contenuDuTour(options: OptionsTour = {}): Promise<void> {
   void lancerAnnexe("parcours de conversation", async () => (await import("./branchements-zernio")).passageParcoursZernio(), 0);
   void lancerAnnexe("refus d'envoi", async () => (await import("./alertes-refus-envoi")).surveillerRefusEnvoi(), 0);
   void lancerAnnexe("envois du calendrier", async () => (await import("./branchement-envoi-calendrier")).tourEnvoisCalendrierServeur(), 0);
-  // Épingles sur le site (St-2) : éteint par défaut (réglage `epingles.surSite`) ; HORS du tour, au plus un passage toutes les 5 minutes.
-  void lancerAnnexe("épingles sur le site", async () => (await import("./envois-epingles-site")).tourEpinglesSite(), 0);
   void lancerAnnexe("santé des oppositions", async () => (await import("./sante-oppositions")).surveillerOppositions(), 0);
   // Tableau animé : écriture du script et découpage en scènes (plusieurs minutes) HORS du tour, une seule fois à la fois.
   void lancerAnnexe("tâches du tableau animé", async () => (await import("./tableau-creation")).travaillerTachesTableau(), 0);
@@ -341,6 +339,8 @@ export async function contenuDuTour(options: OptionsTour = {}): Promise<void> {
   // Audit D, B10 : la file des notifications est en base ; un envoi raté est réessayé aux tours suivants.
   await lancerAnnexe("notifications", () => diffuserNotifications(), DELAI_ANNEXE_MS);
   void lancerAnnexe("surveillance heure H", async () => (await import("./surveillance-heure-h")).surveillerHeureH(), 0);
+  // Épingles sur le site (St-2) : éteint par défaut (réglage `epingles.surSite`) ; HORS du tour, au plus un passage toutes les 5 minutes.
+  void lancerAnnexe("épingles sur le site", async () => (await import("./envois-epingles-site")).tourEpinglesSite(), 0);
 }
 
 /** Un tour de boucle (sauté si un autre est en cours). */

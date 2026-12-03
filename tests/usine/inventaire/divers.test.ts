@@ -7,6 +7,7 @@ export const DOMAINE: Domaine = {
   litterales: {},
   constantes: [
     { cle: "epingles.articlesAuto", etat: "allume", appel: "src/services/epingles/epingles-articles-auto.ts", motif: /lireParametre<ReglagesEpinglesArticles>\(PARAM_REGLAGES, \{ actif: true \}\)/ },
+    { cle: "epingles.surSite", etat: "eteint", appel: "src/services/envois-epingles-site.ts", motif: /lireParametre<unknown>\(PARAM_EPINGLES_SUR_SITE, false\)\) === true/ },
   ],
   gabarits: [],
   planScenes: {},
@@ -24,6 +25,6 @@ export const DOMAINE: Domaine = {
     { nom: "USINE_TOUT_ARRETER", fichier: "src/app/api/usine/commandes/route.ts" },
     { nom: "STUDIO_PORTE_SECRET", fichier: "src/usine/garde-porte.ts" },
   ],
-  nombre: { litterales: 0, constantes: 1, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 3, parExpression: 2, env: 2 },
+  nombre: { litterales: 0, constantes: 2, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 3, parExpression: 2, env: 2 },
   retirees: [],
 };
