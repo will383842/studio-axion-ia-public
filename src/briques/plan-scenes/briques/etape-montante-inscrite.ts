@@ -18,8 +18,12 @@ const ETAPE_MONTANTE = "objet-etape-qui-monte";
 
 const PIECES = envelopperObjets([OBJET_ETAPE_QUI_MONTE as DefinitionObjet<unknown>], graineObjet);
 
+/* Les clés sont écrites EN CLAIR, jamais `[ETAPE_MONTANTE]` : une clé calculée laisse dans `keyof` un littéral
+ * « frais », donc élargissable en `string` — `IdPiece` (keyof du catalogue) y perdrait son union de littéraux et
+ * le validateur ses types (`let piece = pieceLaPlusProche(…)` deviendrait `string`). `satisfies` garde la clé et
+ * la constante accordées. */
 export const BRIQUES_ETAPE_MONTANTE = {
-  [ETAPE_MONTANTE]: {
+  "objet-etape-qui-monte": {
     id: ETAPE_MONTANTE,
     nom: "Étape qui monte",
     description: "Le titre d'étape (« Étape 3 · Le bon réflexe ») en bandeau : il monte doucement, tient, puis s'efface.",
@@ -32,5 +36,5 @@ export const BRIQUES_ETAPE_MONTANTE = {
 } as const satisfies Record<typeof ETAPE_MONTANTE, DefinitionBrique>;
 
 export const RENDUS_ETAPE_MONTANTE = {
-  [ETAPE_MONTANTE]: PIECES[ETAPE_MONTANTE].Rendu as RenduBrique,
-} as const;
+  "objet-etape-qui-monte": PIECES[ETAPE_MONTANTE].Rendu as RenduBrique,
+} as const satisfies Record<typeof ETAPE_MONTANTE, RenduBrique>;
