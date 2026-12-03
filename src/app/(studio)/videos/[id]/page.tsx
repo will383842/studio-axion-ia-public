@@ -77,7 +77,7 @@ import { ValidationScript } from "@/components/formats/cas-concret/fiche-video/V
 import { vueVotreVideo } from "@/services/monteur-facecam";
 import { OptionsPayantesVideo } from "@/components/options-payantes/CarteOptionPayante";
 import { cartesEnAttente } from "@/services/options-payantes";
-import { RetoucheChatGenerateur } from "@/components/retouche-chat/RetoucheChatGenerateur";
+import { PorteUniqueChat } from "@/components/retouche-chat/PorteUniqueChat";
 import { BlocSurLeSite } from "@/components/videos/fiche/BlocSurLeSite";
 import { LibererPlace } from "@/components/videos/fiche/LibererPlace";
 import { ExtraitsDeLaVideo } from "@/components/bibliotheque/ExtraitsDeLaVideo";
@@ -223,7 +223,8 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
             compteur: d.retouches.length || undefined,
             contenu: (
               <div className="space-y-4">
-                <RetoucheChatGenerateur videoId={v.id} formatId={v.formatId} {...(d.versionCourante ? { versionId: d.versionCourante.id } : {})} />
+                {/* S-14-b : porte unique du chat (interrupteur "retoucheChat.porteUnique" eteint : rendu d'aujourd'hui, rien ne change). */}
+                <PorteUniqueChat videoId={v.id} formatId={v.formatId} {...(d.versionCourante ? { versionId: d.versionCourante.id } : {})} />
                 {!facecam && !estVideoImportee(v) && <DemanderModification videoId={v.id} historique={modifications} possible={prete && !enFabrication} essai={fabricationSimulee} sansPrix={trouverFormat(v.formatId)?.sansPrix === true} {...exemplesRetouche} />}
                 <OngletRetouches
                 videoId={v.id}
