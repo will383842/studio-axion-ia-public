@@ -17,7 +17,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { contientCaractereInterdit, controlerTexteGuide, empreinteGuide, schemaContenuGuide, type ContenuGuide, type ContenuGuideTout } from "@/domaine/guides-pdf/guide-contenu";
 import { BORNES_GUIDE_V2, schemaContenuGuideV2 } from "@/domaine/guides-pdf/guide-contenu-v2";
-import { REFERENTIEL_CHIFFRES, hydraterChiffres } from "@/domaine/guides-pdf/referentiel-chiffres";
+import { REFERENTIEL_CHIFFRES, hydraterChiffresBruts } from "@/domaine/guides-pdf/referentiel-chiffres";
 import { appelerClaudeRedaction, type MotifRefusArgent } from "@/fournisseurs/claude/appel-redaction";
 import type { OrigineLancement } from "./budget-mensuel";
 import { extraireJson, type RequeteClaude } from "@/fournisseurs/claude/client";
@@ -149,17 +149,6 @@ export const CONSIGNE_V2 = [
   `Longueur totale du texte : de ${B2.totalMin} à ${B2.totalMax} caractères.`,
   "Répondez UNIQUEMENT par cet objet JSON, sans texte autour.",
 ].join("\n");
-
-/** Remplace les `{ref}` choisis par le modèle par les entrées exactes du référentiel (jamais un chiffre recopié par le modèle). */
-function hydraterChiffresBruts(brut: unknown): unknown {
-  if (!brut || typeof brut !== "object" || Array.isArray(brut)) return brut;
-  const o = brut as { chiffres?: unknown };
-  if (!Array.isArray(o.chiffres)) return brut;
-  const refs = o.chiffres.map((x) => (x && typeof x === "object" ? (x as { ref?: unknown }).ref : undefined));
-  if (!refs.every((r): r is string => typeof r === "string")) return brut;
-  const h = hydraterChiffres(refs);
-  return h.ok ? { ...o, chiffres: h.chiffres } : brut;
-}
 
 /**
  * Rédige un brouillon pour `mot` et l'enregistre « À valider ». Ne lève jamais : toute panne devient un résultat d'échec.

@@ -12,6 +12,7 @@
  * Ne lève jamais : réponse illisible = alerte ; appel qui lève (argent, plafond, clé, panne) = « indisponible » (pas un verdict).
  */
 import { estGuideV2, schemaContenuGuide, type ContenuGuide, type ContenuGuideTout } from "./guide-contenu";
+import { hydraterChiffresBruts } from "./referentiel-chiffres";
 import { schemaContenuGuideV2 } from "./guide-contenu-v2";
 import { controlerGuideComplet, type DefautGuide } from "./controles-guide";
 
@@ -146,7 +147,7 @@ export async function relireGuide(contenuInitial: ContenuGuideTout, deps: DepsRe
     }
     try {
       const lu = lireJson(brut);
-      const analyse = v2 ? schemaContenuGuideV2.safeParse(lu) : schemaContenuGuide.safeParse(lu);
+      const analyse = v2 ? schemaContenuGuideV2.safeParse(hydraterChiffresBruts(lu)) : schemaContenuGuide.safeParse(lu);
       if (!analyse.success) return { etat: "alerte", raisons: [...defauts, "Réécriture illisible ou hors format."], reecritures };
       contenu = analyse.data;
     } catch {

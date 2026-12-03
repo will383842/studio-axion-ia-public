@@ -312,3 +312,17 @@ export function hydraterChiffres(refs: readonly string[], referentiel: readonly 
   }
   return { ok: true, chiffres };
 }
+
+/**
+ * Remplace les `{ref}` d'une réponse brute du modèle par les entrées exactes du référentiel : seule la `ref` est crue, jamais
+ * la valeur, le libellé ni la source rendus par le modèle. Réponse sans liste de `ref` exploitable : rendue telle quelle.
+ */
+export function hydraterChiffresBruts(brut: unknown): unknown {
+  if (!brut || typeof brut !== "object" || Array.isArray(brut)) return brut;
+  const o = brut as { chiffres?: unknown };
+  if (!Array.isArray(o.chiffres)) return brut;
+  const refs = o.chiffres.map((x) => (x && typeof x === "object" ? (x as { ref?: unknown }).ref : undefined));
+  if (!refs.every((r): r is string => typeof r === "string")) return brut;
+  const h = hydraterChiffres(refs);
+  return h.ok ? { ...o, chiffres: h.chiffres } : brut;
+}

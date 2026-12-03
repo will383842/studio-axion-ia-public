@@ -16,7 +16,6 @@ import {
   PREFIXE_PARAM_FABRIQUE,
   cheminPdfDuGuide,
   codeGuideDuMot,
-  controlerRelecture,
   controlerRelectureTout,
   corpsContenuGuide,
   guidesFabriqueActif,
@@ -102,7 +101,7 @@ export function depsRelectureReelles(origine: OrigineLancement): DepsRelectureGu
 export type RaisonRefus =
   | "ecran_eteint" | "mot_invalide" | "indisponible" | "aucun_brouillon" | "version_inconnue" | "pas_la_derniere" | "deja_valide"
   | "relecture_requise" | "texte_invalide" | "texte_refuse" | "pas_valide" | "texte_modifie" | "deja_fabrique" | "en_cours"
-  | "pas_fabrique" | "titre_trop_court" | "deja_rattache" | "mot_deja_en_service" | "liaisons_illisibles" | "site" | "redaction";
+  | "pas_fabrique" | "titre_trop_court" | "deja_rattache" | "mot_deja_en_service" | "liaisons_illisibles" | "site" | "redaction" | "format_livre_requis";
 
 export type ResultatGeste<T = object> = ({ ok: true; phrase: string } & T) | { ok: false; raison: RaisonRefus; phrase: string; regle?: string };
 
@@ -115,6 +114,7 @@ const PHRASES: Record<Exclude<RaisonRefus, "site" | "redaction">, string> = {
   pas_la_derniere: "Une version plus récente existe : relisez celle-là.",
   deja_valide: "Cette version est déjà validée.",
   relecture_requise: "Cochez « J'ai tout lu » après avoir relu le guide en entier : rien n'a été validé.",
+  format_livre_requis: "Ce guide est au format « livre » : envoyer le texte simplifié le remplacerait. Rien n'a été validé ; renvoyez le livre complet ou rédigez à nouveau.",
   texte_invalide: "Le texte n'a pas la bonne forme (titre, sections, paragraphes) ou contient un caractère interdit : rien n'a été validé.",
   texte_refuse: "Le texte contient un mot ou une promesse que nous n'employons jamais : rien n'a été validé. Corrigez-le.",
   pas_valide: "Validez d'abord le guide après relecture.",
@@ -246,8 +246,11 @@ export async function validerGuide(o: { mot: string; version: number; contenu: u
   const p = await preparer(o.mot, deps);
   if (estRefus(p)) return p;
   if (o.toutLu !== true) return refus("relecture_requise");
-  const c = controlerRelecture(o.contenu);
+  // Un guide v2 (livre) est accepté s'il passe le contrôle de forme ET les contrôles complets ; un v1 passe par le contrôle v1 d'avant.
+  const c = controlerRelectureTout(o.contenu);
   if (!c.ok) return refus(c.raison, c.regle);
+  const recuV2 = estGuideV2(c.contenu);
+  if (recuV2 && controlerGuideComplet(c.contenu).defauts.length > 0) return refus("texte_invalide");
   const r = await exclusif(p.id, async (): Promise<ResultatGeste<{ empreinte: string }>> => {
     try {
       const cle = PREFIXE_PARAM_REDACTION + p.id;
@@ -257,6 +260,10 @@ export async function validerGuide(o: { mot: string; version: number; contenu: u
       if (!cible) return refus("version_inconnue");
       if (cible.version !== Math.max(...vs.map((v) => v.version))) return refus("pas_la_derniere");
       if (cible.statut !== STATUT_A_VALIDER) return refus("deja_valide");
+      // Jamais de remplacement silencieux d'un livre v2 par un texte v1 (la projection v1 montrée à l'écran n'est pas le livre).
+      if (estGuideV2(cible.contenu) && !recuV2) return refus("format_livre_requis");
+      // Un v2 ne remplace pas un brouillon v1 (comportement d'avant : refusé).
+      if (!estGuideV2(cible.contenu) && recuV2) return refus("texte_invalide");
       cible.contenu = c.contenu;
       cible.empreinte = c.empreinte;
       cible.statut = STATUT_VALIDE;
