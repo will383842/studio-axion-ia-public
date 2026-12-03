@@ -15,6 +15,8 @@ import { controlerTexteGuide, normaliserPourControle, type ContenuGuide } from "
 import { motsInterditsSite } from "../mots-interdits-envoi";
 import { contientPrix } from "../epingles/prix";
 import { CHIFFRES_CLES, valeursDuTexte } from "../gardien-chiffres";
+import type { ContenuGuideV2 } from "./guide-contenu-v2";
+import { controlerGuideV2, projeterGuideV2EnV1, type OptionsControleV2 } from "./controles-guide-v2";
 
 export interface DefautGuide {
   code: string;
@@ -28,7 +30,14 @@ export interface ResultatControleGuide {
 
 /** Contenu tolérant : les champs peuvent manquer (le contrôle les signale au lieu de planter). */
 type SectionEntree = { titre?: string; paragraphes?: readonly string[]; puces?: readonly string[] };
-type ContenuEntree = { titre?: string; sections?: readonly SectionEntree[] } | ContenuGuide;
+type ContenuEntree = { titre?: string; sections?: readonly SectionEntree[] } | ContenuGuide | ContenuGuideV2;
+
+/** Options du contrôle d'un guide v2 (horloge injectée) ; ignorées pour un guide v1. */
+export type OptionsControleGuide = Partial<OptionsControleV2>;
+
+function estEntreeV2(c: ContenuEntree): c is ContenuGuideV2 {
+  return "schema" in c && c.schema === 2;
+}
 
 const EXTRAIT_MAX = 60;
 const court = (s: string): string => (s.length > EXTRAIT_MAX ? `${s.slice(0, EXTRAIT_MAX)}…` : s);
@@ -60,12 +69,27 @@ const STATISTIQUE_SANS_SOURCE = new RegExp(
 const TEXTE_EXEMPLE = /\blorem\b|\bipsum\b|[\[{<(]\s*a\s+(?:completer|remplir)\s*[\]}>)]|^\s*a\s+(?:completer|remplir)\s*[.!:]?\s*$|\btodo\b|\bxxx+\b|\btbd\b|\bexemple\s+de\s+texte\b|\[\s*\.{3}\s*\]|\[\s*…\s*\]/u;
 
 /** Tous les textes du guide, avec leur origine. */
-function textesDe(c: ContenuEntree): string[] {
+function textesDe(c: Exclude<ContenuEntree, ContenuGuideV2>): string[] {
   return [c.titre ?? "", ...(c.sections ?? []).flatMap((s) => [s.titre ?? "", ...(s.paragraphes ?? []), ...(s.puces ?? [])])].filter((t) => typeof t === "string");
 }
 
 /** Contrôle complet d'un guide. PUR : même entrée, même sortie. */
-export function controlerGuideComplet(contenu: ContenuEntree): ResultatControleGuide {
+export function controlerGuideComplet(contenu: ContenuEntree, options: OptionsControleGuide = {}): ResultatControleGuide {
+  // Aiguillage v2 (livre) : familles (a) à (f) sur la projection v1, puis contrôles propres au livre. Le v1 ne passe jamais ici.
+  if (estEntreeV2(contenu)) {
+    const vus = new Set<string>();
+    const defauts: DefautGuide[] = [];
+    const v2 = controlerGuideV2(contenu, { maintenant: options.maintenant ?? new Date(), referentiel: options.referentiel });
+    // Deux familles v1 sont remplacées par les contrôles du livre : « texte-exemple » (v2 tolère « exemple de texte » dans un prompt)
+    // et « texte-interdit-site » (liste faite pour les posts, qui refuse des mots courants de la prose d'un livre).
+    const remplacees = new Set(["texte-exemple", "texte-interdit-site"]);
+    for (const d of [...controlerGuideComplet(projeterGuideV2EnV1(contenu)).defauts.filter((x) => !remplacees.has(x.code)), ...v2.defauts]) {
+      const cle = `${d.code}|${d.message}`;
+      if (!vus.has(cle)) defauts.push(d);
+      vus.add(cle);
+    }
+    return { ok: defauts.length === 0, defauts };
+  }
   const defauts: DefautGuide[] = [];
   const ajouter = (d: DefautGuide) => defauts.push(d);
   const textes = textesDe(contenu);
