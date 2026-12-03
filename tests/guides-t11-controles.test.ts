@@ -53,6 +53,13 @@ describe("controlerGuideComplet", () => {
   it("(e) refuse une attribution « Prénom, fonction : citation » sans verbe", () => {
     expect(codes(avec("Jean, dirigeant : « Ça a tout changé »"))).toContain("faux-temoignage");
     expect(codes(avec("Marie Dupont, gérante de PME : « Un vrai gain de temps »"))).toContain("faux-temoignage");
+    expect(codes(avec("Marie, gérante d'une boulangerie : « Un vrai gain de temps »"))).toContain("faux-temoignage");
+  });
+
+  it("n'accuse pas les mots-étiquettes (Astuce, Conseil…) de faux témoignage", () => {
+    expect(codes(avec("Astuce, à retenir : « relisez »"))).not.toContain("faux-temoignage");
+    expect(codes(avec("Conseil, en bref : « relisez chaque ligne avant l'envoi »"))).not.toContain("faux-temoignage");
+    expect(codes(avec("Bon à savoir, en pratique : « relisez »"))).not.toContain("faux-temoignage");
   });
 
   it("(d) ne signale pas les faux positifs de statistique", () => {

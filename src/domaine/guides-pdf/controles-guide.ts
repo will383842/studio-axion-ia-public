@@ -44,7 +44,8 @@ const INTERDITS_PROPRES_GUIDES: readonly { id: string; description: string; moti
 const CITATION_ATTRIBUEE = /[«“"][^»”"]{8,}[»”"]\s*[,(–—-]\s*(?:disait|dit|explique|raconte|témoigne)?\s*\p{Lu}[\p{L}'’-]+/u;
 const ATTRIBUTION_AVANT = /\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)?\s*(?:,[^:«“"]{0,60})?\s*(?:dit|explique|raconte|témoigne|affirme|confie)\s*:\s*[«“"]/u;
 /** « Jean, dirigeant : « … » » : Prénom [Nom], fonction : citation (sans verbe). */
-const ATTRIBUTION_FONCTION = /\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)?\s*,[^:«“"\n]{1,60}:\s*[«“"]/u;
+const MOTS_ETIQUETTES = "Astuce|Note|Conseil|Rappel|Exemple|Attention|Important|Bon|À|Remarque|Question|Réponse|Étape|Erreur|Piège|Mot|Définition";
+const ATTRIBUTION_FONCTION = new RegExp(String.raw`(?<![\p{L}'’-])(?!(?:${MOTS_ETIQUETTES})(?![\p{L}'’-]))\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)?\s*,[^:«“"\n]{1,60}:\s*[«“"]`, "u");
 const TEMOIGNAGE_GENERIQUE = /\bnos\s+clients\s+(?:disent|affirment|témoignent|racontent|adorent|nous\s+disent)\b|\b(?:ils|elles)\s+nous\s+(?:disent|ont\s+dit)\b|\bavis\s+(?:de\s+)?(?:nos\s+)?clients?\b|\bt[ée]moignages?\s+(?:de\s+)?(?:nos\s+)?clients?\b|\bselon\s+(?:un|une|l['’]un\s+de\s+nos)\s+clients?\b|\b(?:cinq|5)\s+étoiles\b|\bconfie\s+un\s+client\b/iu;
 
 /** Statistiques sans source : « 9 entreprises sur 10 », « selon une étude », « des études montrent »… (texte NORMALISÉ). */
