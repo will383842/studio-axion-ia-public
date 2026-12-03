@@ -597,7 +597,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
         </>
       )}
       <div className="overflow-x-auto pb-1">
-        <div role="table" aria-label="Semaine, un couloir par réseau" className="grid min-w-[928px] grid-cols-[minmax(152px,max-content)_repeat(7,minmax(108px,1fr))] gap-[5px]">
+        <div role="table" aria-label="Semaine, un couloir par réseau" className="grid min-w-[928px] grid-cols-[minmax(132px,176px)_repeat(7,minmax(108px,1fr))] gap-[5px]">
           <div role="row" className="contents">
             <div role="columnheader">
               <span className="sr-only">Réseau</span>

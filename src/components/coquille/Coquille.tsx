@@ -38,7 +38,7 @@ export function Coquille({ formats, nonLues, surLeSite = false, aPublier = false
             </div>
           </div>
         </header>
-        <main id="contenu" className="marge-onglets-bas mx-auto max-w-[1200px] px-4 pt-5 min-[1500px]:max-w-[1440px] min-[1500px]:has-[[data-pleine-largeur]]:max-w-[2000px] lg:px-8 lg:pt-8">
+        <main id="contenu" className="marge-onglets-bas mx-auto max-w-[1200px] px-4 pt-5 min-[1500px]:max-w-[1440px] has-[[data-pleine-largeur]]:max-w-[2000px] lg:px-8 lg:pt-8">
           {children}
         </main>
       </div>

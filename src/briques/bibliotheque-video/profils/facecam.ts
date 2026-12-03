@@ -24,7 +24,10 @@ export const PROFIL_FACECAM: ProfilVideo = figerProfil({
     // objet (C9-03) : prévu, jamais permis
     [ID.objetTrait]: { permis: false, decision: "D3 § C, à valider sur planche" },
     [ID.objetMarque]: { permis: false, decision: "D3 § C, à valider sur planche" },
-    [ID.objetEtiquette]: { permis: false, decision: "D3 § C, à valider sur planche" },
+    // FOND-FLOU-C10-04-b-v20l (Williams 21/11 07:20) : le carton magazine seul est ouvert, sur une vraie prise SANS flou.
+    // `objet.etiquette` est une FAMILLE (bulles, carton définition, pastille, étiquette, post-it) : le filtre par pièce
+    // posé dans `plan-scenes-objets/pieces-permises.ts` n'en laisse passer aucune autre.
+    [ID.objetEtiquette]: { permis: true, decision: "FOND-FLOU-C10-04-b-v20l · Williams 21/11 (carton magazine seul, jamais sur un visage)" },
     [ID.objetAppel]: { permis: false, decision: "D3 § C, à valider sur planche" },
     [ID.objetChiffre]: { permis: false, decision: "D3 § C, à valider sur planche" },
     [ID.objetEtape]: { permis: false, decision: "D3 § C, à valider sur planche" },

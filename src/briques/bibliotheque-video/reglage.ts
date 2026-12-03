@@ -39,6 +39,9 @@ export function interpreterReglageBibliotheque(valeur: unknown): ReglageBiblioth
 const PAR_DEFAUT: Readonly<Record<string, unknown>> = Object.freeze({
   avocat: { capacites: ["texte.nom-outil-autonome", "texte.sortie-animee", "texte.style-varie"] },
   "tableau-anime": { capacites: ["objet.chiffre", "objet.etape", "objet.marque"] },
+  // FOND-FLOU-C10-04-b-v20l (Williams 21/11) : le carton magazine s'allume pour la face caméra ; le filtre par pièce
+  // (`plan-scenes-objets/pieces-permises.ts`) n'en laisse passer aucune autre de la famille `objet.etiquette`.
+  facecam: { capacites: ["objet.etiquette"] },
 });
 
 export async function lireReglageBibliotheque(

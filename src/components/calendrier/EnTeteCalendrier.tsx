@@ -25,7 +25,7 @@ export interface ProprietesEnTeteCalendrier {
   lienBilan?: string;
 }
 
-const BOUTON = "inline-flex min-h-[38px] items-center justify-center rounded-[10px] border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:bg-surface-2";
+const BOUTON = "inline-flex min-h-11 lg:min-h-[38px] items-center justify-center rounded-[10px] border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:bg-surface-2";
 
 /**
  * Haut de l'écran au repos : six commandes seulement — la période avec ses flèches, Aujourd'hui, Semaine ou Mois,
@@ -65,7 +65,7 @@ export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienResea
             </div>
           </details>
         )}
-        <Link href={lienAjouter} className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] bg-accent px-3 text-sm font-bold text-sur-accent">
+        <Link href={lienAjouter} className="inline-flex min-h-11 lg:min-h-[38px] items-center justify-center rounded-[10px] bg-accent px-3 text-sm font-bold text-sur-accent">
           + Ajouter
         </Link>
       </BarreVue>
