@@ -1,6 +1,8 @@
 /**
- * Portage phase 2 · P0 : les six réglages du cas concret sont ÉTEINTS par défaut, rien ne les allume dans le code, et le
- * document promis ne part jamais tout seul (garde par lecture des sources). Base en mémoire, aucun appel réel.
+ * Portage phase 2 · P0 : les six réglages du cas concret restent ÉTEINTS par défaut ; la porte B, elle, est ALLUMÉE sans
+ * rien en base depuis ALLUMER-PORTE-B-v1 (décision du propriétaire, travail fini et vérifié), un `false` écrit l'éteignant.
+ * Aucune AUTRE clé n'est allumée par le code, et le document promis ne part jamais tout seul (garde par lecture des
+ * sources). Base en mémoire, aucun appel réel.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -49,8 +51,20 @@ describe("P0 · réglages éteints", () => {
     expect(Object.values(reglages.REGLAGES_CAS_CONCRET).sort()).toEqual([...IDS].sort());
   });
 
-  it("tous éteints sans réglage enregistré", async () => {
-    for (const id of IDS) expect(await reglages.reglageAllume(id as never), id).toBe(false);
+  it("sans réglage enregistré : seul `porteB` est allumé (ALLUMER-PORTE-B-v1), les six autres sont éteints", async () => {
+    for (const id of IDS) expect(await reglages.reglageAllume(id as never), id).toBe(id === "casConcret.porteB");
+  });
+
+  it("la porte B s'éteint par un `false` écrit, et par toute valeur écrite autre que `true` (échec fermé)", async () => {
+    await ecrireParametre("casConcret.porteB", false);
+    expect(await reglages.reglageAllume("casConcret.porteB")).toBe(false);
+    for (const v of ["true", 1, "oui"]) {
+      await ecrireParametre("casConcret.porteB", v);
+      expect(await reglages.reglageAllume("casConcret.porteB"), String(v)).toBe(false);
+    }
+    // `null` vaut « rien en base » : le défaut du code s'applique, donc allumé.
+    await ecrireParametre("casConcret.porteB", null);
+    expect(await reglages.reglageAllume("casConcret.porteB")).toBe(true);
   });
 
   it("une valeur autre que `true` reste éteinte (texte, nombre, null)", async () => {
@@ -66,12 +80,16 @@ describe("P0 · réglages éteints", () => {
     for (const id of IDS.filter((i) => i !== "casConcret.porteB")) expect(await reglages.reglageAllume(id as never), id).toBe(false);
   });
 
-  it("aucune ligne du code ne les allume (ni `ecrireParametre`, ni valeur par défaut vraie)", () => {
+  it("aucune ligne du code ne les allume, sauf la porte B (défaut vrai gardé par son identifiant) : ni écriture, ni défaut vrai ailleurs", () => {
     const fautifs: string[] = [];
     for (const f of [...fichiers(join(RACINE, "src")), ...fichiers(join(RACINE, "studio-rendu"))]) {
       for (const a of allumages(readFileSync(f, "utf8"))) fautifs.push(`${f} ${a}`);
     }
+    // La garde ci-dessus ne voit pas la clé VARIABLE `id` de `reglageAllume` : l'unique allumage du code est donc constaté ici.
     expect(fautifs).toEqual([]);
+    const src = readFileSync(join(RACINE, "src/services/cas-concret-reglages.ts"), "utf8");
+    expect(src.match(/lireParametre<unknown>\(id, true\)/g)).toHaveLength(1);
+    expect(src).toMatch(/if \(id === REGLAGES_CAS_CONCRET\.porteB\) return \(await lireParametre<unknown>\(id, true\)\) === true;/);
   });
 });
 
