@@ -86,8 +86,11 @@ describe("X1-08 · les deux flèches partent et arrivent sur le bord d'une forme
       const ellipse = points(g[1]![0]!);
       const hampe = points(g[2]![0]!);
       const ligne = points(g[3]![0]!);
-      expect(rectangle, `graine ${graine}`).toContainEqual(hampe[0]!);
-      expect(rectangle, `graine ${graine}`).toContainEqual(ligne[0]!);
+      expect(distanceAuBord(hampe[0]!, rectangle), `graine ${graine}`).toBeLessThan(2);
+      // FICHE-PLANCHE-2027 : le départ est posé sur le bord BAS (même ordonnée que les coins bas), plus sur un coin.
+      expect(hampe[0]![1], `graine ${graine}`).toBeCloseTo(rectangle[3]![1]!, 6);
+      expect(distanceAuBord(ligne[0]!, rectangle), `graine ${graine}`).toBeLessThan(2);
+      expect(ligne[0]![1], `graine ${graine}`).toBeCloseTo(rectangle[3]![1]!, 6);
       expect(ellipse, `graine ${graine}`).toContainEqual(hampe.at(-1)!);
       expect(ellipse, `graine ${graine}`).toContainEqual(ligne.at(-1)!);
     }

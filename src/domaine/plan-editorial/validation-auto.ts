@@ -56,8 +56,13 @@ const MOTS_INTERDITS: readonly { libelle: string; motif: RegExp }[] = [
   { libelle: "Estonie", motif: /estonie/ },
 ];
 
-/** Textes d'exemple connus, comparés sans accents, en minuscules et espaces réduits. */
-const TEXTES_EXEMPLE: readonly string[] = [
+/** « Gabarit » et « à compléter » : refusés seulement si la légende ENTIÈRE est ce marqueur (ou le COMMENCE suivi de ponctuation/espace). */
+const MARQUEURS_DEBUT: readonly string[] = [
+  "gabarit",
+  "a completer",
+];
+
+const TEXTES_EXEMPLE_DEBUT: readonly string[] = [
   "texte d'exemple",
   "texte exemple",
   "exemple de texte",
@@ -66,9 +71,18 @@ const TEXTES_EXEMPLE: readonly string[] = [
   "texte a completer",
 ];
 
+/** Normalise : sans accents, minuscules, apostrophe ’ en ', espaces réduits. */
+const normaliser = (texte: string): string =>
+  minusculeSansAccents(texte).replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+
 const estTexteExemple = (texte: string): boolean => {
-  const normalise = minusculeSansAccents(texte).replace(/\s+/g, " ").trim();
-  return normalise.startsWith("lorem ipsum") || TEXTES_EXEMPLE.includes(normalise);
+  const n = normaliser(texte);
+  if (/\{\{.*?\}\}/.test(n)) return true;
+  if (/^\[[^\]]*\]$/.test(n) || /^<[^<>]*>$/.test(n)) return true;
+  if (/^x{3,}$/.test(n)) return true;
+  // « Lorem ipsum » et les textes d'exemple connus : refusés dès qu'ils COMMENCENT la légende (comportement d'origine).
+  if (n.startsWith("lorem ipsum") || TEXTES_EXEMPLE_DEBUT.some((e) => n.startsWith(e))) return true;
+  return MARQUEURS_DEBUT.some((m) => n.startsWith(m) && /^[\s\p{P}]*$/u.test(n.slice(m.length)));
 };
 
 /** Vrai si tout est complet et conforme. Sinon, une phrase simple par raison, dans l'ordre des règles. */
