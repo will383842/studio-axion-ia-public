@@ -1,6 +1,7 @@
 /**
  * BR-PRIX-FA-b : le prix affiché avant « Animer » compte le calage au mot et le téléphone QUAND ils sont allumés.
- * Chemin réel : `estimerFacecamAnimee` ; fournisseurs simulés, aucun appel payant.
+ * Depuis ALLUMER-CALAGE-AU-MOT-v1, le calage au mot est ALLUMÉ par défaut (rien en base) : `false` écrit l'éteint et rend le
+ * chiffre d'avant. Chemin réel : `estimerFacecamAnimee` ; fournisseurs simulés, aucun appel payant.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,12 +23,12 @@ const outilsAvec = () =>
 describe("BR-PRIX-FA-b : prix et options payantes", () => {
   beforeEach(() => lire.mockReset());
 
-  it("(a) calage au mot allumé : le total dépasse celui du réglage absent", async () => {
+  it("(a) calage au mot : allumé par défaut (rien en base), le total dépasse celui du `false` écrit", async () => {
+    regler({ [PARAM_CALAGE_AU_MOT_FA]: false });
+    const eteint = await estimerFacecamAnimee(PRISES);
     regler({});
-    const base = await estimerFacecamAnimee(PRISES);
-    regler({ [PARAM_CALAGE_AU_MOT_FA]: true });
-    const avec = await estimerFacecamAnimee(PRISES);
-    expect(avec.pireCasLotCentimesEur).toBeGreaterThan(base.pireCasLotCentimesEur);
+    const allume = await estimerFacecamAnimee(PRISES);
+    expect(allume.pireCasLotCentimesEur).toBeGreaterThan(eteint.pireCasLotCentimesEur);
   });
 
   it("(a) téléphone allumé : le total dépasse celui du réglage absent", async () => {
@@ -38,20 +39,36 @@ describe("BR-PRIX-FA-b : prix et options payantes", () => {
     expect(avec.pireCasLotCentimesEur).toBeGreaterThan(base.pireCasLotCentimesEur);
   });
 
-  it("(b) réglages absents, éteints ou en échec : estimation identique", async () => {
+  it("(b) rien en base = calage au mot allumé ; `true` écrit et défaut donnent la même estimation ; `false` écrit rend le chiffre d'avant", async () => {
     regler({});
-    const base = await estimerFacecamAnimee(PRISES);
-    // Valeur FIGÉE de master (mesurée sur origin/master 2d29c8a0, mêmes simulations) : protège le chemin éteint contre toute dérive.
-    expect(base).toMatchObject({ unEssaiCentimesEur: 727, pireCasCentimesEur: 4241, pireCasLotCentimesEur: 4241, plafondCentimesEur: 92000, videos: 1 });
+    const allume = await estimerFacecamAnimee(PRISES);
+    regler({ [PARAM_CALAGE_AU_MOT_FA]: true });
+    expect(await estimerFacecamAnimee(PRISES)).toEqual(allume);
+    // Valeurs FIGÉES de master (mesurées sur origin/master 2d29c8a0, mêmes simulations) : le chemin « calage au mot éteint »
+    // (`false` écrit) et le téléphone éteint ne dérivent pas.
     regler({ [PARAM_CALAGE_AU_MOT_FA]: false, [PARAM_TELEPHONE_VIDEO_FA]: "true" });
-    expect(await estimerFacecamAnimee(PRISES)).toEqual(base);
-    lire.mockImplementation(async (id: string, defaut: unknown) => { if (id === PARAM_CALAGE_AU_MOT_FA || id === PARAM_TELEPHONE_VIDEO_FA) throw new Error("lecture"); return id === PARAM_PLAFOND_CLAUDE_FA ? 100 : defaut; });
-    expect(await estimerFacecamAnimee(PRISES)).toEqual(base);
+    const eteint = await estimerFacecamAnimee(PRISES);
+    expect(eteint).toMatchObject({ unEssaiCentimesEur: 727, pireCasCentimesEur: 4241, pireCasLotCentimesEur: 4241, plafondCentimesEur: 92000, videos: 1 });
+    expect(allume.pireCasLotCentimesEur).toBeGreaterThan(eteint.pireCasLotCentimesEur);
+  });
+
+  it("(b) lecture en échec du téléphone ou valeur non booléenne : éteint, estimation inchangée (le calage reste allumé)", async () => {
+    regler({});
+    const allume = await estimerFacecamAnimee(PRISES);
+    regler({ [PARAM_TELEPHONE_VIDEO_FA]: "true" });
+    expect(await estimerFacecamAnimee(PRISES)).toEqual(allume);
+    lire.mockImplementation(async (id: string, defaut: unknown) => { if (id === PARAM_TELEPHONE_VIDEO_FA) throw new Error("lecture"); return id === PARAM_PLAFOND_CLAUDE_FA ? 100 : defaut; });
+    expect(await estimerFacecamAnimee(PRISES)).toEqual(allume);
+  });
+
+  it("(b) lecture en échec du calage au mot : éteint (jamais allumé sur une panne), chiffre d'avant", async () => {
+    lire.mockImplementation(async (id: string, defaut: unknown) => { if (id === PARAM_CALAGE_AU_MOT_FA) throw new Error("lecture"); return id === PARAM_PLAFOND_CLAUDE_FA ? 100 : defaut; });
+    expect(await estimerFacecamAnimee(PRISES)).toMatchObject({ unEssaiCentimesEur: 727, pireCasCentimesEur: 4241, pireCasLotCentimesEur: 4241, plafondCentimesEur: 92000, videos: 1 });
   });
 
   it("(c) fabrication et estimation lisent la même valeur", async () => {
     for (const [cle, champ] of [[PARAM_CALAGE_AU_MOT_FA, "calageAuMot"], [PARAM_TELEPHONE_VIDEO_FA, "telephoneVideo"]] as const) {
-      regler({});
+      regler({ [cle]: false });
       const [o0, e0] = [await outilsAvec(), await estimerFacecamAnimee(PRISES)];
       regler({ [cle]: true });
       const [o1, e1] = [await outilsAvec(), await estimerFacecamAnimee(PRISES)];
