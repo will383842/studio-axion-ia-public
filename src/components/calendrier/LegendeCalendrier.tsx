@@ -3,10 +3,10 @@ import { ORDRE_RESEAUX } from "./BarreFiltres";
 import { MonogrammeReseau, nomReseau, styleReseau } from "./CarteEntreeCalendrier";
 import { ORDRE_FORMATS_AFFICHES } from "./formats-visuels";
 import { PastilleFormat } from "./PastilleFormat";
-import { ETATS_CALENDRIER, PastilleStatutPlan } from "./PastilleStatutPlan";
+import { Pastille } from "@/components/ui/Pastille";
 
 /**
- * Repères du calendrier : réseaux, formats, états, verrou, créneau attendu. Fermé par défaut (un clic l'ouvre), sans état ni appel.
+ * Repères du calendrier : réseaux, formats, et les repères réellement affichés (Manque, À prévoir, 2/4, cadenas). Fermé par défaut (un clic l'ouvre), sans état ni appel.
  * Le sens ne repose jamais sur la couleur seule : chaque repère est écrit.
  */
 export function LegendeCalendrier() {
@@ -29,17 +29,30 @@ export function LegendeCalendrier() {
             <PastilleFormat key={f} format={f} {...(f === "carrousel" ? { visuels: 6 } : f === "reel" ? { duree: "45 s" } : {})} />
           ))}
         </p>
-        <p>Pastille foncée avec ▶ : le contenu bouge (vidéo, reel, short, infographie animée). Pastille claire : image fixe.</p>
         <p data-legende-etats className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <b className="text-texte">États</b>
-          {ETATS_CALENDRIER.map((e) => (
-            <PastilleStatutPlan key={e} etat={e} />
-          ))}
-          <span className="inline-flex items-center gap-1">
-            <Icone nom="cadenas" size={12} />
-            déjà partie ou passée
+          <b className="text-texte">Repères</b>
+          <span data-legende-bouge className="inline-flex items-center gap-1">
+            <span aria-hidden="true">▶</span> animé
           </span>
-          <span>Case en pointillé coloré = créneau attendu, encore vide</span>
+          <span data-legende-manque className="inline-flex items-center gap-1">
+            <Pastille ton="brique">Manque</Pastille>
+            créneau vide
+          </span>
+          <span data-legende-aprevoir className="inline-flex items-center gap-1">
+            <Pastille ton="ambre">À prévoir</Pastille>
+          </span>
+          <span data-legende-compte className="inline-flex items-center gap-1">
+            <Pastille ton="contour">2/4</Pastille>
+            prévues sur cible
+          </span>
+          <span data-legende-cadenas className="inline-flex items-center gap-1">
+            <Icone nom="cadenas" size={12} />
+            partie : plus modifiable
+          </span>
+          <span data-legende-pas-chez-zernio className="inline-flex items-center gap-1">
+            <Pastille ton="ambre">Pas chez Zernio</Pastille>
+            non envoyée
+          </span>
         </p>
       </div>
     </details>

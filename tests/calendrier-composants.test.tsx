@@ -7,7 +7,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AlerteProximite, JOURS_PROXIMITE, SEUIL_PROXIMITE, clesTropProches, pairesTropProches } from "@/components/calendrier/AlerteProximite";
-import { BarreFiltres, RESEAUX_CALENDRIER, basculerReseau, filtrerParReseau } from "@/components/calendrier/BarreFiltres";
+import { BarreFiltres, PASTILLES_CALENDRIER, RESEAUX_CALENDRIER, basculerReseau, filtrerParReseau } from "@/components/calendrier/BarreFiltres";
 import { BarreVue, libellePeriode } from "@/components/calendrier/BarreVue";
 import { CarteEntreeCalendrier, RepereReseau, TYPES_CONTENU, cartesDepuisEntrees, estVerrouillee, styleReseau, type EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier";
 import { GrilleMois } from "@/components/calendrier/GrilleMois";
@@ -323,10 +323,10 @@ describe("GrilleSemaine", () => {
     expect(html.indexOf('data-entete-jour="2026-11-09"')).toBeLessThan(html.indexOf('data-entete-jour="2026-11-15"'));
     expect(compter(html, 'aria-current="date"')).toBe(1);
     expect(html).toMatch(/aria-current="date"[^>]*data-entete-jour="2026-11-11"|data-entete-jour="2026-11-11"[^>]*aria-current="date"/);
-    expect(compter(html, 'data-couloir="')).toBe(5);
+    expect(compter(html, 'data-couloir="')).toBe(RESEAUX_CALENDRIER.length);
     for (const nom of ["LinkedIn", "Instagram", "Facebook", "TikTok", "Pinterest"]) expect(html).toContain(nom);
-    expect(compter(html, 'data-case="')).toBe(35);
-    expect(compter(html, 'data-aujourdhui="true"')).toBe(5);
+    expect(compter(html, 'data-case="')).toBe(7 * RESEAUX_CALENDRIER.length);
+    expect(compter(html, 'data-aujourdhui="true"')).toBe(RESEAUX_CALENDRIER.length);
   });
 
   it("range chaque carte dans la case de son réseau et de son jour, par heure", () => {
@@ -345,8 +345,8 @@ describe("GrilleSemaine", () => {
     const html = rendre(el);
     expect(html).not.toContain("Ajouter sur LinkedIn, mardi 10 novembre");
     expect(html).toContain('aria-label="Ajouter sur LinkedIn, mercredi 11 novembre"');
-    expect(compter(html, 'aria-label="Ajouter sur ')).toBe(25);
-    expect(compter(html, 'data-passe="true"')).toBe(10);
+    expect(compter(html, 'aria-label="Ajouter sur ')).toBe(5 * RESEAUX_CALENDRIER.length);
+    expect(compter(html, 'data-passe="true"')).toBe(2 * RESEAUX_CALENDRIER.length);
     expect(compter(html, "Créneau vide")).toBe(1);
     cliquer(el, "Ajouter sur TikTok, dimanche 15 novembre");
     expect(onAjouter).toHaveBeenCalledWith("2026-11-15", "tiktok");
@@ -457,12 +457,12 @@ describe("GrilleSemaine", () => {
 
 describe("BarreFiltres (filtre simple par réseau)", () => {
   it("une pastille par réseau, avec picto, nom et état allumé ou éteint", () => {
-    expect(RESEAUX_CALENDRIER).toEqual(["linkedin", "instagram", "facebook", "tiktok", "pinterest"]);
+    expect(PASTILLES_CALENDRIER).toEqual(["linkedin", "instagram", "facebook", "tiktok", "youtube", "pinterest"]);
     const html = rendre(<BarreFiltres actifs={["linkedin", "tiktok"]} onBasculer={() => {}} />);
     expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="LinkedIn"|aria-label="LinkedIn"[^>]*aria-pressed="true"/);
     expect(html).toMatch(/aria-pressed="false"[^>]*aria-label="Instagram"|aria-label="Instagram"[^>]*aria-pressed="false"/);
     expect(compter(html, 'aria-pressed="true"')).toBe(2);
-    expect(compter(html, 'aria-pressed="false"')).toBe(3);
+    expect(compter(html, 'aria-pressed="false"')).toBe(4);
     for (const t of [">in<", ">IG<", ">f<", ">TT<", ">P<", "LinkedIn", "Instagram", "Facebook", "TikTok", "Pinterest"]) expect(html).toContain(t);
     expect(html).toContain("--c:var(--res-linkedin, var(--trait-fort))");
   });
@@ -474,7 +474,7 @@ describe("BarreFiltres (filtre simple par réseau)", () => {
     cliquer(barre, "Instagram");
     expect(onBasculer).toHaveBeenCalledWith("instagram");
     let actifs = [...RESEAUX_CALENDRIER];
-    for (const r of ["instagram", "facebook", "tiktok", "pinterest"] as const) actifs = basculerReseau(actifs, r);
+    for (const r of ["instagram", "facebook", "tiktok", "youtube", "pinterest"] as const) actifs = basculerReseau(actifs, r);
     expect(actifs).toEqual(["linkedin"]);
     const restantes = filtrerParReseau(entrees, actifs);
     expect(restantes.map((e) => e.cle)).toEqual(["li"]);

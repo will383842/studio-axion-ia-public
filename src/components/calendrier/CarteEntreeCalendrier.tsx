@@ -312,7 +312,7 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
           </span>
         )}
         {verrouillee && (
-          <span title="Verrouillée" className={cn("text-texte-faible", !alerte && "ml-auto")}>
+          <span title="Verrouillée : déjà partie, on ne peut plus la changer" className={cn("text-texte-faible", !alerte && "ml-auto")}>
             <Icone nom="cadenas" size={12} />
           </span>
         )}

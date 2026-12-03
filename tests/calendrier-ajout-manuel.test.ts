@@ -190,3 +190,33 @@ describe("découpage des actions du calendrier (CORRECTIF du 12/11)", () => {
     expect(await ajouterEntree({ jour: "2030-01-01", compteCible: "c", reseau: "linkedin", videoId: "v1", cle: "sans-session" })).toMatchObject({ ok: true });
   });
 });
+
+describe("Lot D : type, titre lisible, créneaux proposés", () => {
+  it("le type choisi est validé et écrit sur le créneau ; un type inconnu est refusé", async () => {
+    expect((await ajouterEntree({ ...base, cle: "t1", type: "carrousel" })).ok).toBe(true);
+    expect((await d.creneauxEditoriaux.lister())[0]).toMatchObject({ typeContenu: "carrousel" });
+    expect(await ajouterEntree({ ...base, cle: "t2", type: "gif" as never })).toMatchObject({ ok: false });
+    expect(await d.creneauxEditoriaux.lister()).toHaveLength(1);
+  });
+  it("le formulaire envoie le type, avec le message de succès « Proposée » (cartes, boutons 44 px, accent)", () => {
+    const h = renderToStaticMarkup(createElement(AjouterEntree, { jour: "2026-12-03", compteCible: "c1" }));
+    expect(h).toContain("jeudi 3 décembre");
+    expect(h).toContain("« Proposée »");
+    expect(h).not.toContain("À valider");
+    expect(h).toContain("min-h-11");
+    expect(h).toContain("bg-accent");
+    expect(h).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+  });
+  it("le titre du plan n'est jamais un identifiant, et le créneau proposé devient une carte en pointillé", async () => {
+    vi.resetModules();
+    vi.doMock("server-only", () => ({}));
+    const { chargerPlanDuJour, chargerCreneauxProposes } = await import("@/app/(studio)/calendrier/charger-plan");
+    await ajouterEntree({ ...base, videoId: undefined, cle: "p1", type: "infographie" });
+    const plan = await chargerPlanDuJour("2026-12-03");
+    expect(plan[0].titre).toBe("Publication LinkedIn de 09:00");
+    expect(plan[0].titre).not.toMatch(/manuel-|^vid_|^vis_/);
+    const cartes = await chargerCreneauxProposes("2026-12-01", "2026-12-07");
+    expect(cartes).toHaveLength(1);
+    expect(cartes[0]).toMatchObject({ jour: "2026-12-03", reseau: "linkedin", type: "infographie", etat: "idee", heure: "09:00" });
+  });
+});

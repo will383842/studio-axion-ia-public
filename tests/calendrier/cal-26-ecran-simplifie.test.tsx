@@ -28,7 +28,7 @@ describe("CAL-26 : en-tête à six commandes", () => {
     for (const l of ["Période précédente", "Période suivante", "Revenir à aujourd&#x27;hui", "Afficher la semaine", "Afficher le mois"]) expect(h).toContain(l);
     expect(h).toContain("Filtrer");
     expect(h).toContain("+ Ajouter");
-    expect(h.match(/<a [^>]*data-reseau="/g)).toHaveLength(5);
+    expect(h.match(/<a [^>]*data-reseau="/g)).toHaveLength(6);
     expect(h).not.toContain("Idées de l");
   });
 });
@@ -85,7 +85,7 @@ describe("CAL-26 : réserve « À placer »", () => {
 describe("CAL-26 : la page", () => {
   it("dit « Réponses aux commentaires : à la main » et ne montre pas « Idées de l'IA »", async () => {
     const h = await rendre();
-    expect(h).toContain("Réponses aux commentaires : à la main");
+    expect(h).toContain("Les réponses aux commentaires se font à la main, dans");
     expect(h).not.toMatch(/Idées de l.IA/);
   });
   it("alimente le panneau « À faire » et la réserve « À placer »", async () => {
@@ -113,7 +113,8 @@ describe("CAL-26 : bandeau de départ", () => {
     const h = renderToStaticMarkup(<BandeauDepart />);
     expect(h.match(/<li>/g)).toHaveLength(3);
     expect(h).toContain("Compris");
-    expect(h).toContain("Réponses aux commentaires : à la main");
+    expect(h).toContain("Les réponses aux commentaires se font à la main, dans");
+    expect(h).toContain('href="/a-traiter"');
   });
 });
 
