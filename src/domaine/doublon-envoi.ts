@@ -72,16 +72,16 @@ export function ecarterDoublonsEnvoi<T extends Champs>(publications: readonly T[
     if (p.idExterne) ids.add(p.idExterne);
     if (p.cleEnvoi) cles.add(p.cleEnvoi);
   }
-  // Un même post du diffuseur (même idExterne, réseau et compte) lu deux fois sous deux identifiants rapatriés = une seule carte (la plus ancienne clé).
+  // Un même post du diffuseur (même idExterne, réseau et compte) lu deux fois sous deux identifiants rapatriés = une seule carte (la première dans l'ordre alphabétique des identifiants). Sans compte (`canalId`) on ne peut pas affirmer que c'est le même : aucune fusion.
   const premiers = new Map<string, T>();
   for (const p of [...publications].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))) {
-    if (!p.rapatrieeLe || !p.idExterne) continue;
+    if (!p.rapatrieeLe || !p.idExterne || !p.canalId) continue;
     const k = `${p.idExterne}|${p.reseau}|${p.canalId ?? ""}`;
     if (!premiers.has(k)) premiers.set(k, p);
   }
   return publications.filter((p) => {
     if (couvertes.has(p)) return false;
-    if (p.rapatrieeLe && p.idExterne && premiers.get(`${p.idExterne}|${p.reseau}|${p.canalId ?? ""}`) !== p) return false;
+    if (p.rapatrieeLe && p.idExterne && p.canalId && premiers.get(`${p.idExterne}|${p.reseau}|${p.canalId ?? ""}`) !== p) return false;
     if (estEnvoiVisuel(p)) {
       const m = meilleur.get(cleCarte(p));
       if (m && m !== p && !(rangEnvoi(p) === 0 && p.idExterne !== m.idExterne)) return false;
