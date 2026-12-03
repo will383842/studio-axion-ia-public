@@ -11,26 +11,29 @@ export function ApercuLivreConnecte({ mot, onChange }: { mot: string; onChange?:
   const [vue, setVue] = useState<VueGuideMot | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
-  const charger = useCallback(async () => {
-    try {
-      const r = await fetch(`/api/guides/livre?mot=${encodeURIComponent(mot)}`, { cache: "no-store" });
-      const j = (await r.json()) as { ok?: boolean; phrase?: string; vue?: VueGuideMot };
-      if (j.ok && j.vue) {
-        setVue(j.vue);
-        setErreur(null);
-      } else setErreur(j.phrase || ERREUR);
-    } catch {
-      setErreur(ERREUR);
-    }
-  }, [mot]);
+  const [rechargement, setRechargement] = useState(0);
+  const charger = useCallback(() => setRechargement((n) => n + 1), []);
   useEffect(() => {
-    void charger();
-  }, [charger]);
+    let actif = true;
+    fetch(`/api/guides/livre?mot=${encodeURIComponent(mot)}`, { cache: "no-store" })
+      .then((r) => r.json() as Promise<{ ok?: boolean; phrase?: string; vue?: VueGuideMot }>)
+      .then((j) => {
+        if (!actif) return;
+        if (j.ok && j.vue) {
+          setVue(j.vue);
+          setErreur(null);
+        } else setErreur(j.phrase || ERREUR);
+      })
+      .catch(() => actif && setErreur(ERREUR));
+    return () => {
+      actif = false;
+    };
+  }, [mot, rechargement]);
 
   async function valider(version: number, empreinte: string, toutLu: boolean): Promise<ResultatValidationLivre> {
     const r = await fetch("/api/guides/livre", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mot, version, empreinte, toutLu }) });
     const j = (await r.json()) as Partial<ResultatValidationLivre>;
-    if (j.ok) await charger();
+    if (j.ok) charger();
     return { ok: j.ok === true, phrase: j.phrase || ERREUR };
   }
 
