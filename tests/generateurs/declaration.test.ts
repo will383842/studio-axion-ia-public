@@ -45,6 +45,10 @@ describe("déclaration unique des générateurs (G1-05a)", () => {
     }
   });
 
+  it("facecam : consomme les trois capacités permises du profil (dont objet.etiquette, edab9351)", () => {
+    expect([...DECLARATIONS["facecam"].consomme].sort()).toEqual(["cadrage.zoom-classique", "objet.etiquette", "transition.coupe"]);
+  });
+
   it("objets figés", () => {
     expect(Object.isFrozen(DECLARATIONS)).toBe(true);
     for (const d of Object.values(DECLARATIONS)) {
