@@ -45,13 +45,12 @@ describe("S1 · fixture v2 complète", () => {
     expect(empreinteGuideV2(FIXTURE.contenu)).toBe(FIXTURE.sha256);
     expect(empreinteGuide(FIXTURE.contenu)).toBe(FIXTURE.sha256);
   });
-  it("sans chiffre (hors édition), sans règle interdite, sans URL", () => {
+  it("sans chiffre (hors édition), sans règle interdite (toutes familles), sans URL", () => {
     const { schema: _s, edition: _e, ...reste } = FIXTURE.contenu;
     const sansEdition = JSON.stringify(reste).replace(/"plan30":/, "");
     expect(sansEdition).not.toMatch(/[0-9]/);
     expect(controlerTexteGuide(FIXTURE.contenu)).toEqual({ ok: true });
     expect(sansEdition).not.toMatch(/https?:|www\./i);
-    expect(sansEdition).not.toMatch(/grenoble|reserver|gain garanti/i);
   });
 });
 
@@ -238,10 +237,10 @@ describe("S1 · « % » : seulement dans chiffres[].valeur", () => {
   });
   it("le refus ne contient aucun extrait du texte", () => {
     const c = clone();
-    c.conclusion = "Contactez-nous à Grenoble.";
+    c.conclusion = "Je t'explique la suite.";
     const r = controlerTexteGuide(c);
-    expect(r).toEqual({ ok: false, regle: "grenoble" });
-    expect(JSON.stringify(r)).not.toContain("Contactez");
+    expect(r).toEqual({ ok: false, regle: "tutoiement" });
+    expect(JSON.stringify(r)).not.toContain("suite");
   });
 });
 
