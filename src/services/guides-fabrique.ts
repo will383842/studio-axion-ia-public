@@ -22,9 +22,9 @@ import {
 } from "@/domaine/guides-pdf/guide-fabrique";
 import { empreinteGuide, type ContenuGuide } from "@/domaine/guides-pdf/guide-contenu";
 import type { OrigineLancement } from "./budget-mensuel";
-import { MODELE_REDACTION_GUIDE, PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, choisirCleClaudeRedaction, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
+import { guidesRedactionActif, MODELE_REDACTION_GUIDE, PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, choisirCleClaudeRedaction, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
 import { relireGuide, type DepsRelectureGuide } from "@/domaine/guides-pdf/relecture-guide";
-import { PREFIXE_PARAM_RELECTURE, calculerPastille, guidesRelectureAutoActive, lireEtatRelecture, VARIABLE_LIEN_PDF, type EtatRelectureAuto, type PastilleGuide } from "@/domaine/guides-pdf/pastille-guide";
+import { PREFIXE_PARAM_RELECTURE, MAX_ESSAIS_RELECTURE, RAISON_RELECTURE_IMPOSSIBLE, attenteEnCours, calculerPastille, lireAttenteRelecture, guidesRelectureAutoActive, lireEtatRelecture, VARIABLE_LIEN_PDF, type EtatRelectureAuto, type PastilleGuide } from "@/domaine/guides-pdf/pastille-guide";
 import { appelerClaudeRedaction } from "@/fournisseurs/claude/appel-redaction";
 
 import { envoyerContenuGuide, type ResultatEnvoiContenu } from "./guides-fabrique-site";
@@ -357,7 +357,7 @@ export async function rattacherGuide(o: { mot: string }, deps?: DepsFabrique): P
 // T11 PR3 · relecture automatique : rédaction → relecture IA → (valide) fabrication du PDF | (alerte) guide bloqué + raisons.
 // ---------------------------------------------------------------------------------------------------------------------
 
-export type IssueRelecture = "interrupteur_eteint" | "indisponible" | "rien_a_relire" | "deja_relu" | "en_cours" | "valide" | "alerte";
+export type IssueRelecture = "interrupteur_eteint" | "indisponible" | "rien_a_relire" | "deja_relu" | "en_attente" | "en_cours" | "valide" | "alerte";
 
 /**
  * Relit la DERNIÈRE version « À valider » d'un mot. Éteint (interrupteur) : aucun appel, rien d'écrit. Une version déjà jugée
@@ -367,7 +367,8 @@ export type IssueRelecture = "interrupteur_eteint" | "indisponible" | "rien_a_re
  */
 export async function relireId(p: { d: DepsFabrique; id: string }): Promise<IssueRelecture> {
   try {
-    if (!guidesRelectureAutoActive(p.d.env ?? process.env)) return "interrupteur_eteint";
+    const env = p.d.env ?? process.env;
+    if (!guidesRelectureAutoActive(env) || !guidesFabriqueActif(env) || !guidesRedactionActif(env)) return "interrupteur_eteint";
     const rel = p.d.relecture;
     if (!rel) return "indisponible";
     const r = await exclusif(p.id, async (): Promise<IssueRelecture> => {
@@ -375,11 +376,25 @@ export async function relireId(p: { d: DepsFabrique; id: string }): Promise<Issu
       const vs = lireVersions(await p.d.lireParametre(cle)).map((v) => ({ ...v }));
       const der = vs.sort((a, b) => a.version - b.version)[vs.length - 1];
       if (!der || der.statut !== STATUT_A_VALIDER) return "rien_a_relire";
-      const deja = lireEtatRelecture(await p.d.lireParametre(PREFIXE_PARAM_RELECTURE + p.id));
+      const brut = await p.d.lireParametre(PREFIXE_PARAM_RELECTURE + p.id);
+      const deja = lireEtatRelecture(brut);
       if (deja && deja.version === der.version && deja.empreinte === der.empreinte) return "deja_relu";
+      const attente = lireAttenteRelecture(brut);
+      const memeVersion = attente && attente.version === der.version && attente.empreinte === der.empreinte ? attente : null;
+      if (memeVersion && attenteEnCours(memeVersion.essais, memeVersion.dernierEssai, p.d.maintenant())) return "en_attente";
       const verdict = await relireGuide(der.contenu, rel);
-      // Appel indisponible (refus d'argent, plafond, clé absente, panne) : AUCUN verdict gardé, nouvelle tentative au passage suivant.
-      if (verdict.etat === "indisponible") return "indisponible";
+      // Appel indisponible (refus d'argent, plafond, clé absente, panne) : AUCUN verdict ; on garde une entrée d'attente
+      // (jamais lue comme un jugement) pour ne pas retenter avant le délai ; au-delà de 5 essais, alerte lisible.
+      if (verdict.etat === "indisponible") {
+        const essais = (memeVersion?.essais ?? 0) + 1;
+        if (essais > MAX_ESSAIS_RELECTURE) {
+          await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, { version: der.version, empreinte: der.empreinte, etat: "alerte", raisons: [RAISON_RELECTURE_IMPOSSIBLE], relueLe: p.d.maintenant() } satisfies EtatRelectureAuto);
+          await journaliser(p.d, "guide_relecture_alerte", `version=${der.version} essais=${essais}`);
+          return "alerte";
+        }
+        await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, { version: der.version, empreinte: der.empreinte, essais, dernierEssai: p.d.maintenant() });
+        return "indisponible";
+      }
       const note = (etat: EtatRelectureAuto["etat"], raisons: string[]): EtatRelectureAuto => ({ version: der.version, empreinte: der.empreinte, etat, raisons, relueLe: p.d.maintenant() });
       if (verdict.etat === "alerte") {
         await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, note("alerte", verdict.raisons));
@@ -389,7 +404,7 @@ export async function relireId(p: { d: DepsFabrique; id: string }): Promise<Issu
       // Même contrôle que la validation par une personne : le texte (éventuellement réécrit) doit passer.
       const c = controlerRelecture(verdict.contenu);
       if (!c.ok) {
-        await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, note("alerte", [`[controle] ${c.raison}`]));
+        await p.d.ecrireParametre(PREFIXE_PARAM_RELECTURE + p.id, note("alerte", ["Le texte ne respecte pas une règle du Studio."]));
         await journaliser(p.d, "guide_relecture_alerte", `version=${der.version} regle=${c.regle ?? c.raison}`);
         return "alerte";
       }
@@ -421,7 +436,7 @@ const MAX_GUIDES_PAR_PASSAGE = 3;
 export async function relireGuidesEnAttente(deps?: DepsFabrique): Promise<{ relus: number }> {
   try {
     const env = deps?.env ?? process.env;
-    if (!guidesRelectureAutoActive(env) || !guidesFabriqueActif(env)) return { relus: 0 };
+    if (!guidesRelectureAutoActive(env) || !guidesFabriqueActif(env) || !guidesRedactionActif(env)) return { relus: 0 };
     const d = deps ?? (await depsReelles("usine")); // boucle de fond = Usine, jamais le geste d'une personne
     const ids = (await d.listerIdsRedaction?.()) ?? [];
     let relus = 0;
@@ -434,11 +449,21 @@ export async function relireGuidesEnAttente(deps?: DepsFabrique): Promise<{ relu
         // Validé par la relecture automatique mais PDF jamais parti (arrêt entre les deux) : on reprend la fabrication.
         const rel = lireEtatRelecture(await d.lireParametre(PREFIXE_PARAM_RELECTURE + id));
         const fab = lireEtat(await d.lireParametre(PREFIXE_PARAM_FABRIQUE + id));
-        if (rel?.etat === "valide" && rel.version === der.version && !(fab && fab.version === der.version)) await fabriquerId({ d, id }).catch(() => undefined);
+        if (rel?.etat === "valide" && rel.version === der.version && !(fab && fab.version === der.version)) {
+          // Même attente que la relecture : pas de nouvel appel au site avant le délai, doublé à chaque échec.
+          if (attenteEnCours(rel.repriseEssais ?? 1, rel.repriseDernierEssai, d.maintenant())) continue;
+          await fabriquerId({ d, id }).catch(() => undefined);
+          const fab2 = lireEtat(await d.lireParametre(PREFIXE_PARAM_FABRIQUE + id));
+          if (!(fab2 && fab2.version === der.version)) {
+            await d.ecrireParametre(PREFIXE_PARAM_RELECTURE + id, { ...rel, repriseEssais: (rel.repriseEssais ?? 0) + 1, repriseDernierEssai: d.maintenant() });
+          }
+        }
         continue;
       }
       const issue = await relireId({ d, id });
       if (issue === "valide" || issue === "alerte") relus += 1;
+      // Un appel IA payé qui échoue touche tous les guides (argent, plafond, clé, panne) : on arrête le passage.
+      if (issue === "indisponible") break;
     }
     return { relus };
   } catch {

@@ -1,7 +1,7 @@
 /** T11 PR3 : relecture automatique branchée après la rédaction (IA et site simulés, aucun réseau). */
 import { describe, expect, it, vi } from "vitest";
 import { PREFIXE_PARAM_REDACTION } from "@/services/guides-redaction";
-import { PREFIXE_PARAM_RELECTURE } from "@/domaine/guides-pdf/pastille-guide";
+import { PREFIXE_PARAM_RELECTURE, lireEtatRelecture } from "@/domaine/guides-pdf/pastille-guide";
 import { empreinteGuide } from "@/domaine/guides-pdf/guide-contenu";
 import { PREFIXE_PARAM_FABRIQUE } from "@/domaine/guides-pdf/guide-fabrique";
 import { identifiantMot } from "@/services/guides-redaction";
@@ -26,8 +26,9 @@ const KO = JSON.stringify({ ok: false, defauts: ["Ton trop familier."] });
 const MOT = "facture";
 const ID = identifiantMot(MOT)!;
 
+const HORLOGE = { t: Date.parse("2026-12-03T10:00:00.000Z") };
 function monter(opts: { relectures?: string[] | Error; env?: Record<string, string>; contenu?: unknown; statut?: string } = {}) {
-  const env = opts.env ?? { GUIDES_FABRIQUE_ECRAN: "true", GUIDES_RELECTURE_AUTO_ENABLED: "true" };
+  const env = opts.env ?? { GUIDES_FABRIQUE_ECRAN: "true", GUIDES_RELECTURE_AUTO_ENABLED: "true", GUIDES_REDACTION_ENABLED: "true" };
   const magasin = new Map<string, unknown>();
   const contenu = opts.contenu ?? SAIN;
   magasin.set(PREFIXE_PARAM_REDACTION + ID, { versions: [{ version: 1, statut: opts.statut ?? "À valider", empreinte: empreinteGuide(contenu as never), modele: "m", creeLe: "t", contenu }] });
@@ -38,7 +39,7 @@ function monter(opts: { relectures?: string[] | Error; env?: Record<string, stri
     lireParametre: async (id) => magasin.get(id) ?? null,
     ecrireParametre: async (id, v) => void magasin.set(id, v),
     journaliser: async () => {},
-    maintenant: () => "2026-12-03T10:00:00.000Z",
+    maintenant: () => new Date(HORLOGE.t).toISOString(),
     rediger: async () => ({ ok: true, version: 1, statut: "À valider", empreinte: "x" }),
     envoyer: vi.fn(async () => {
       n.envoyer++;
@@ -85,7 +86,7 @@ describe("T11 PR3 · relecture automatique", () => {
   });
 
   it("interrupteur éteint → aucun appel de relecture, comportement d'avant", async () => {
-    const { d, n, magasin } = monter({ env: { GUIDES_FABRIQUE_ECRAN: "true" } });
+    const { d, n, magasin } = monter({ env: { GUIDES_FABRIQUE_ECRAN: "true", GUIDES_REDACTION_ENABLED: "true" } });
     expect(await relireId({ d, id: ID })).toBe("interrupteur_eteint");
     expect(await relireGuidesEnAttente(d)).toEqual({ relus: 0 });
     const r = await redigerGuide(MOT, d);
@@ -99,26 +100,99 @@ describe("T11 PR3 · relecture automatique", () => {
     await expect(relireId({ d, id: ID })).resolves.toBe("indisponible");
     expect(n.envoyer).toBe(0);
     expect(statut(magasin)).toBe("À valider");
-    expect(magasin.get(PREFIXE_PARAM_RELECTURE + ID)).toBeUndefined();
+    expect(lireEtatRelecture(magasin.get(PREFIXE_PARAM_RELECTURE + ID))).toBeNull(); // attente seulement, aucun verdict
+    // l'attente écoulée (15 min), le guide est repris : non figé
+    HORLOGE.t += 16 * 60_000;
     expect(await relireGuidesEnAttente(d)).toEqual({ relus: 0 });
-    expect(n.relire).toBe(2); // repris au passage suivant, non figé
-    // l'appel revient : le guide est enfin relu et validé
+    expect(n.relire).toBe(2);
+    // l'appel revient (après le délai doublé) : le guide est enfin relu et validé
+    HORLOGE.t += 31 * 60_000;
     n.relire = 0;
     d.relecture = { relire: async () => OK, reecrire: async () => JSON.stringify(SAIN) };
     expect(await relireGuidesEnAttente(d)).toEqual({ relus: 1 });
     expect(statut(magasin)).toBe("Validé");
   });
 
-  it("un passage traite chaque guide au plus une fois : « indisponible » sort du passage et attend le suivant", async () => {
+  it("5 guides indisponibles : le passage s'arrête au premier, une seule tentative", async () => {
+    HORLOGE.t = Date.parse("2026-12-03T10:00:00.000Z");
     const { d, n, magasin } = monter({ relectures: new RefusArgentRedaction("claude-indisponible") });
     const modele = magasin.get(PREFIXE_PARAM_REDACTION + ID);
     const ids = ["a", "b", "c", "d", "e"].map((x) => identifiantMot(`mot${x}`)!);
     for (const i of ids) magasin.set(PREFIXE_PARAM_REDACTION + i, modele);
     d.listerIdsRedaction = async () => ids;
     expect(await relireGuidesEnAttente(d)).toEqual({ relus: 0 });
-    expect(n.relire).toBe(ids.length); // une seule tentative par guide dans le passage, pas de re-sélection
+    expect(n.relire).toBe(1);
+  });
+
+  it("deux passages rapprochés : pas de nouvel appel avant le délai, délai doublé, jamais lu comme un verdict", async () => {
+    HORLOGE.t = Date.parse("2026-12-03T10:00:00.000Z");
+    const { d, n, magasin } = monter({ relectures: new RefusArgentRedaction("claude-indisponible") });
+    await relireGuidesEnAttente(d);
+    expect(n.relire).toBe(1);
+    expect(magasin.get(PREFIXE_PARAM_RELECTURE + ID)).toMatchObject({ essais: 1 });
+    expect(lireEtatRelecture(magasin.get(PREFIXE_PARAM_RELECTURE + ID))).toBeNull();
+    HORLOGE.t += 5_000;
+    await relireGuidesEnAttente(d);
+    expect(await relireId({ d, id: ID })).toBe("en_attente");
+    expect(n.relire).toBe(1);
+    HORLOGE.t += 16 * 60_000;
+    await relireGuidesEnAttente(d);
+    expect(n.relire).toBe(2);
+    HORLOGE.t += 16 * 60_000; // délai doublé (30 min) : pas encore
+    await relireGuidesEnAttente(d);
+    expect(n.relire).toBe(2);
+  });
+
+  it("relecture KO puis réécriture qui lève : pas d'appel au passage immédiatement suivant", async () => {
+    HORLOGE.t = Date.parse("2026-12-03T10:00:00.000Z");
+    const { d, n } = monter({ relectures: [KO] });
+    d.relecture!.reecrire = async () => {
+      n.reecrire++;
+      throw new RefusArgentRedaction("claude-indisponible");
+    };
+    expect(await relireId({ d, id: ID })).toBe("indisponible");
+    const appels = n.relire + n.reecrire;
+    expect(appels).toBe(2);
+    await relireGuidesEnAttente(d);
+    expect(n.relire + n.reecrire).toBe(appels);
+  });
+
+  it("au-delà de 5 essais : alerte lisible « Relecture impossible pour l'instant », plus aucun appel", async () => {
+    HORLOGE.t = Date.parse("2026-12-03T10:00:00.000Z");
+    const { d, n, magasin } = monter({ relectures: new RefusArgentRedaction("claude-indisponible") });
+    for (let i = 0; i < 6; i++) {
+      await relireId({ d, id: ID });
+      HORLOGE.t += 13 * 3_600_000;
+    }
+    expect(n.relire).toBe(6);
+    expect(magasin.get(PREFIXE_PARAM_RELECTURE + ID)).toMatchObject({ etat: "alerte", raisons: ["Relecture impossible pour l'instant"] });
+    expect(await relireId({ d, id: ID })).toBe("deja_relu");
+    expect(n.relire).toBe(6);
+  });
+
+  it("GUIDES_REDACTION_ENABLED vide : 0 appel, même avec écran et relecture allumés", async () => {
+    const { d, n } = monter({ env: { GUIDES_FABRIQUE_ECRAN: "true", GUIDES_RELECTURE_AUTO_ENABLED: "true" } });
+    expect(await relireId({ d, id: ID })).toBe("interrupteur_eteint");
     expect(await relireGuidesEnAttente(d)).toEqual({ relus: 0 });
-    expect(n.relire).toBe(ids.length * 2); // le passage suivant reprend, une fois de plus chacun
+    expect(n.relire + n.reecrire + n.envoyer).toBe(0);
+  });
+
+  it("reprise de fabrication d'un guide validé dont le PDF n'est pas parti : attente entre deux essais", async () => {
+    HORLOGE.t = Date.parse("2026-12-03T10:00:00.000Z");
+    const { d, n, magasin } = monter();
+    d.envoyer = vi.fn(async () => {
+      n.envoyer++;
+      return { issue: "refus", phrase: "non" } as never;
+    });
+    await relireId({ d, id: ID });
+    const avant = n.envoyer;
+    await relireGuidesEnAttente(d);
+    const apres = n.envoyer;
+    HORLOGE.t += 5_000;
+    await relireGuidesEnAttente(d);
+    expect(n.envoyer).toBe(apres);
+    expect(apres).toBeGreaterThanOrEqual(avant);
+    expect(magasin.get(PREFIXE_PARAM_RELECTURE + ID)).toMatchObject({ etat: "valide" });
   });
 
   it("origine des appels : la boucle de fond passe « usine », l'enchaînement après rédaction « studio »", async () => {

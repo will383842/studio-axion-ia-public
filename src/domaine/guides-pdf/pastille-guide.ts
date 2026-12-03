@@ -25,6 +25,44 @@ export interface EtatRelectureAuto {
   etat: "alerte" | "valide";
   raisons: string[];
   relueLe: string;
+  /** Reprise de la fabrication du PDF (guide validé dont le PDF n'est pas parti) : même attente que la relecture. */
+  repriseEssais?: number;
+  repriseDernierEssai?: string;
+}
+
+/** Attente entre deux essais d'une relecture « indisponible » : AUCUN verdict (jamais lue comme un jugement). */
+export interface AttenteRelecture {
+  version: number;
+  empreinte: string;
+  essais: number;
+  dernierEssai: string;
+}
+export const DELAI_ATTENTE_BASE_MS = 15 * 60_000;
+export const MAX_ESSAIS_RELECTURE = 5;
+export const RAISON_RELECTURE_IMPOSSIBLE = "Relecture impossible pour l'instant";
+
+/** Lit l'entrée d'attente (sans `etat`). Toute autre forme : null. */
+export function lireAttenteRelecture(v: unknown): AttenteRelecture | null {
+  const o = v as (Partial<AttenteRelecture> & { etat?: unknown }) | null;
+  if (!o || typeof o !== "object" || "etat" in o) return null;
+  if (typeof o.version !== "number" || typeof o.empreinte !== "string" || typeof o.essais !== "number" || typeof o.dernierEssai !== "string") return null;
+  if (!Number.isFinite(o.essais) || o.essais < 1) return null;
+  return { version: o.version, empreinte: o.empreinte, essais: Math.floor(o.essais), dernierEssai: o.dernierEssai };
+}
+
+/** 15 min après le 1er échec, puis doublé à chaque échec (plafonné à 12 h). */
+export function delaiAttenteMs(essais: number): number {
+  const n = Math.max(1, Math.min(Math.floor(essais) || 1, 10));
+  return Math.min(DELAI_ATTENTE_BASE_MS * 2 ** (n - 1), 12 * 3_600_000);
+}
+
+/** Vrai tant que le délai depuis le dernier essai n'est pas écoulé (date illisible : on attend, par prudence). */
+export function attenteEnCours(essais: number, dernierEssai: string | undefined, maintenant: string): boolean {
+  if (!dernierEssai) return false;
+  const a = Date.parse(dernierEssai);
+  const b = Date.parse(maintenant);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return true;
+  return b - a < delaiAttenteMs(essais);
 }
 
 export function lireEtatRelecture(v: unknown): EtatRelectureAuto | null {
@@ -32,7 +70,12 @@ export function lireEtatRelecture(v: unknown): EtatRelectureAuto | null {
   if (!o || typeof o !== "object" || typeof o.version !== "number" || typeof o.empreinte !== "string") return null;
   if (o.etat !== "alerte" && o.etat !== "valide") return null;
   const raisons = Array.isArray(o.raisons) ? o.raisons.filter((r): r is string => typeof r === "string").slice(0, MAX_RAISONS) : [];
-  return { version: o.version, empreinte: o.empreinte, etat: o.etat, raisons, relueLe: typeof o.relueLe === "string" ? o.relueLe : "" };
+  const base: EtatRelectureAuto = { version: o.version, empreinte: o.empreinte, etat: o.etat, raisons, relueLe: typeof o.relueLe === "string" ? o.relueLe : "" };
+  if (typeof o.repriseEssais === "number" && Number.isFinite(o.repriseEssais) && typeof o.repriseDernierEssai === "string") {
+    base.repriseEssais = Math.max(0, Math.floor(o.repriseEssais));
+    base.repriseDernierEssai = o.repriseDernierEssai;
+  }
+  return base;
 }
 
 /** Raison brute (« [code] message ») → phrase en français simple. Jamais le code technique à l'écran. */
@@ -40,6 +83,7 @@ export function raisonLisible(brute: string): string {
   const m = /^\[([a-z0-9-]+)\]\s*(.*)$/i.exec(brute.trim());
   const code = m?.[1]?.toLowerCase() ?? "";
   const message = (m ? m[2] : brute).trim().slice(0, MAX_CAR_RAISON);
+  if (code === "controle") return message || "Le texte ne respecte pas une règle du Studio.";
   if (code === "relecture-ia") return `La relecture signale : ${message}`;
   if (m) return message ? `Le texte ne respecte pas une règle : ${message}` : "Le texte ne respecte pas une règle du Studio.";
   return message || "Le guide a besoin d'être revu.";
