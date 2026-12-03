@@ -109,6 +109,18 @@ describe("T11 PR3 · relecture automatique", () => {
     expect(statut(magasin)).toBe("Validé");
   });
 
+  it("un passage traite chaque guide au plus une fois : « indisponible » sort du passage et attend le suivant", async () => {
+    const { d, n, magasin } = monter({ relectures: new RefusArgentRedaction("claude-indisponible") });
+    const modele = magasin.get(PREFIXE_PARAM_REDACTION + ID);
+    const ids = ["a", "b", "c", "d", "e"].map((x) => identifiantMot(`mot${x}`)!);
+    for (const i of ids) magasin.set(PREFIXE_PARAM_REDACTION + i, modele);
+    d.listerIdsRedaction = async () => ids;
+    expect(await relireGuidesEnAttente(d)).toEqual({ relus: 0 });
+    expect(n.relire).toBe(ids.length); // une seule tentative par guide dans le passage, pas de re-sélection
+    expect(await relireGuidesEnAttente(d)).toEqual({ relus: 0 });
+    expect(n.relire).toBe(ids.length * 2); // le passage suivant reprend, une fois de plus chacun
+  });
+
   it("origine des appels : la boucle de fond passe « usine », l'enchaînement après rédaction « studio »", async () => {
     const origines: string[] = [];
     appelerMock.mockImplementation(async (_r: unknown, _c: string, o: string) => {
