@@ -1,6 +1,6 @@
 /**
  * MÉMOIRE COMMUNE DANS L'ÉCRITURE DU TABLEAU (lot C2). Branche la mémoire anti-copie du lot C1 (`memoire-ecriture.ts`) derrière
- * le réglage `ecriture.memoireTableau`, COUPÉ par défaut : coupé, rien n'est lu, rien n'est ajouté au prompt, rien ne change.
+ * le réglage `ecriture.memoireTableau`, ALLUMÉ par défaut : éteint (seul un `false` ÉCRIT), rien n'est lu, rien n'est ajouté au prompt, rien ne change.
  *  - avant l'écriture : un bloc court (séquences déjà dites, accroches récentes) pour la partie VARIABLE du message, jamais le
  *    cache du prompt ;
  *  - après l'écriture : la ressemblance avec les récents, en ALERTE seulement (aucune relance payée) ;
@@ -43,10 +43,10 @@ export interface MemoireTableau {
   bloc: string;
 }
 
-/** Réglage coupé par défaut ; illisible : coupé. */
+/** Réglage allumé par défaut : seule une valeur `false` ÉCRITE l'éteint ; illisible : éteint (défaut sûr). */
 export async function memoireTableauAllumee(): Promise<boolean> {
   try {
-    return (await lireParametre<unknown>(PARAM_MEMOIRE_TABLEAU, false)) === true;
+    return (await lireParametre<unknown>(PARAM_MEMOIRE_TABLEAU, true)) !== false;
   } catch {
     return false;
   }

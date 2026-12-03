@@ -15,7 +15,8 @@ import { validerEntree as validerEntreeService } from "@/services/valider-entree
 import { publicationEditorialeAutorisee } from "@/services/zernio";
 import { ajouterJoursParis, resoudreHeureParis } from "@/lib/horloge-paris";
 import { compteCibleValide } from "../compte-cible";
-import { reglesDuReseau, verifierEspacement, type PostPlanifie } from "@/domaine/cadence/verifier";
+import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "@/domaine/cadence/verifier";
+import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
 
 export interface SaisieEntree {
   /** AAAA-MM-JJ (jour de Paris). */
@@ -57,21 +58,22 @@ function enParis(instant: string): { jour: string; heure: string } {
   return { jour: `${p.year}-${p.month}-${p.day}`, heure: `${p.hour}:${p.minute}` };
 }
 
-/** Avertissement de proximité ou de quota pour le nouveau créneau (jour, veille et lendemain du réseau). Ne bloque jamais. */
+/** Avertissement de proximité ou de quota pour le nouveau créneau (jour, veille et lendemain du compte). Ne bloque jamais. */
 async function verifierVoisinage(saisie: SaisieEntree, instant: string): Promise<{ type: "proximite" | "quota"; message: string } | null> {
   const nouveau = enParis(instant);
   const fenetre = new Set([ajouterJoursParis(saisie.jour, -1), saisie.jour, ajouterJoursParis(saisie.jour, 1)]);
-  const posts: PostPlanifie[] = [{ id: "nouveau", reseau: saisie.reseau, ...nouveau, pilier: "nouveau", cible: "nouveau" }];
+  // La cible porte le COMPTE : les règles d'écart et de quota sont celles du compte, pas celles du réseau.
+  const posts: PostPlanifie[] = [{ id: "nouveau", reseau: saisie.reseau, ...nouveau, pilier: "nouveau", cible: saisie.compteCible }];
   for (const c of await depotsPlan().creneaux.lister()) {
     const inst = c.heuresParReseau[saisie.reseau];
     if (!inst) continue;
     // Un créneau archivé ou en échec n'occupe plus la place : pas d'avertissement.
     if (c.statut === "archive" || c.statut === "echec") continue;
     const p = enParis(inst);
-    // Pilier et cible distincts : seules l'écart et le quota nous intéressent ici.
-    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau: saisie.reseau, ...p, pilier: c.id, cible: c.id });
+    // Pilier distinct du nouveau : seules l'écart et le quota nous intéressent ici (pas la répétition pilier+cible).
+    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau: saisie.reseau, ...p, pilier: c.id, cible: c.compteCible });
   }
-  const constats = verifierEspacement(posts, reglesDuReseau(saisie.reseau)).filter((x) => x.posts.includes("nouveau"));
+  const constats = verifierEspacementParCompte(posts, REGLAGES_CADENCE_DEFAUT, reglesDuReseau(saisie.reseau)).filter((x) => x.posts.includes("nouveau"));
   const ecart = constats.find((x) => x.code === "ecart");
   if (ecart) return { type: "proximite", message: `${ecart.message} Confirmer pour l'ajouter quand même.` };
   const quota = constats.find((x) => x.code === "quota");
@@ -141,6 +143,7 @@ export async function validerEntree(id: string): Promise<Resultat<CreneauPlan>> 
         enregistrer: (c) => d.creneaux.enregistrer(c),
         versAValider: async (x) => { await changerStatut(d, x, "a_valider", "studio", maintenant()); },
         reglagesOuverts: () => publicationEditorialeAutorisee(),
+        controlerEpingle: async (x) => (await import("@/services/epingles/controle-epingle-depart")).controlerCreneauEpingle(x),
       },
       id,
       session.id,

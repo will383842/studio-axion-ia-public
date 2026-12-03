@@ -5,7 +5,8 @@ import type { Domaine } from "../interrupteurs-inventaire.test";
 export const DOMAINE: Domaine = {
   nom: "retouche-chat",
   litterales: {
-    "retoucheChat.coller": "eteint",
+    // ALLUMER-PAYANTS-b-v1 : « coller des opérations » allumé par défaut (défaut `true`, `false` écrit éteint).
+    "retoucheChat.coller": "allume",
   },
   constantes: [
     { cle: "retoucheSegments.liberer", etat: "eteint", appel: "src/components/videos/fiche/LibererPlace.tsx", motif: /lireParametre<unknown>\("retoucheSegments\.liberer", false\)\.catch\(\(\) => false\)\) !== true/, aussi: [["src/components/videos/fiche/actions-liberer.ts", /lireParametre<unknown>\("retoucheSegments\.liberer", false\)\.catch\(\(\) => false\)\) === true/]] },
@@ -15,13 +16,16 @@ export const DOMAINE: Domaine = {
     { cle: "retoucheChat.demoFacecamLecteur", etat: "allume", appel: "src/services/retouche-chat/lecteur-studio.ts", declare: "src/services/retouche-chat/lecteur-generateurs.ts", motif: /lireParametre<unknown>\(cle, true\)\) === true/ },
     { cle: "retoucheChat.facecamAnimeeExtraits", etat: "eteint", appel: "src/services/facecam-animee-retouche.ts", motif: /lire\(PARAM_RETOUCHE_EXTRAITS_FA, false\)\)\.catch\(\(\) => false\)\) === true/ }, // R4-03-c2-v20j
     { cle: "retoucheChat.tableauLecteur", etat: "allume", appel: "src/services/retouche-chat/lecteur-studio.ts", motif: /lireParametre<unknown>\(cle, true\)\) === true/ },
+    // S-14-b-v20l : porte unique du chat, ÉTEINTE par défaut (seul `true` exact ouvre, jugement dans `porteUniqueActive`, routeur.ts).
+    { cle: "retoucheChat.porteUnique", etat: "eteint", appel: "src/components/retouche-chat/PorteUniqueChat.tsx", declare: "src/services/retouche-chat/routeur.ts", motif: /lireParametre<unknown>\(CLE_REGLAGE_PORTE_UNIQUE, false\)/ },
   ],
   gabarits: [],
   planScenes: {},
   retouche: {
     "retoucheChat.avocat": "eteint",
     "retoucheChat.imageVideo": "eteint",
-    "retoucheChat.facecamAnimee": "eteint",
+    // ALLUMER-PAYANTS-b-v1 : face caméra animée allumée par défaut (« appliquer » = retouche gratuite).
+    "retoucheChat.facecamAnimee": "allume",
     "retoucheChat.tutorielOutil": "eteint",
     "retoucheChat.videoLongue": "eteint",
     "retoucheChat.demoFacecam": "allume",
@@ -33,6 +37,6 @@ export const DOMAINE: Domaine = {
     "services/retouche-chat/lecteur-studio.ts:cle": { couvre: "retoucheChat.facecamAnimeeLecteur" }, // les 3 clés de lecteur (CLES_REGLAGE_LECTEUR + tableau)
   },
   env: [],
-  nombre: { litterales: 1, constantes: 6, gabarits: 0, planScenes: 0, retouche: 6, exclusCles: 0, parExpression: 3, env: 0 },
+  nombre: { litterales: 1, constantes: 7, gabarits: 0, planScenes: 0, retouche: 6, exclusCles: 0, parExpression: 3, env: 0 },
   retirees: [],
 };

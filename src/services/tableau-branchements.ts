@@ -68,7 +68,7 @@ async function creationVersionEnCours(travailId: string): Promise<string> {
   }
 }
 
-export const PARAM_RACCORDS_TABLEAU = "tableau.raccords"; // BR-TABLEAU-RACCORDS-c : éteint par défaut, seul true exact allume
+export const PARAM_RACCORDS_TABLEAU = "tableau.raccords"; // BR-TABLEAU-RACCORDS-c : allumé par défaut, seul false écrit éteint
 brancherServicesTableau({
   outils: async (c, travailId): Promise<OutilsTableau | null> => {
     // TA-SV : « sans voix » : jamais de voix résolue ni de budget « voix » ; refus net tant que le moteur ne le gère pas (rien n'est dépensé).
@@ -98,7 +98,7 @@ brancherServicesTableau({
     } catch {
       // Le code se reposera au prochain passage (même clé).
     }
-    const raccords = (await lireParametre<unknown>(PARAM_RACCORDS_TABLEAU, false).catch(() => false)) === true;
+    const raccords = (await lireParametre<unknown>(PARAM_RACCORDS_TABLEAU, true).catch(() => true)) !== false;
     const b = await branchementsReels(personnageId, c.videoId);
     const stockage = resoudreFournisseur("stockage");
     const d = depots();

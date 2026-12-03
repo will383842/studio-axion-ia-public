@@ -1,6 +1,7 @@
 /**
- * S-13-g-v21q : le réglage `imageVideo.preteAvecRemarques` (ÉTEINT) passe l'option de S-13-f à la fabrication image vers
- * vidéo. Doubles seulement, 0 € : `avancerIV` est remplacé par un double qui capture les outils reçus.
+ * S-13-g-v21q : le réglage `imageVideo.preteAvecRemarques` (ALLUMÉ par défaut depuis ALLUMER-PAYANTS-e-v1 : seul un
+ * `false` écrit éteint) passe l'option de S-13-f à la fabrication image vers vidéo. Doubles seulement, 0 € : `avancerIV`
+ * est remplacé par un double qui capture les outils reçus.
  */
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,35 +73,37 @@ async function avancerUneFois(modifier: (t: Travail) => Travail = (t) => t) {
 }
 
 describe("S-13-g-v21q · réglage « prête, avec remarques » de l'image vers vidéo", () => {
-  it("a) preteAvecRemarquesIVActive : absent, false, \"true\", 1, {} → faux ; lecture qui lève → faux ; true → vrai", async () => {
+  it("a) preteAvecRemarquesIVActive : absent → vrai ; false → faux ; \"true\", 1, {} → vrai ; lecture qui lève → faux (défaut sûr)", async () => {
     expect(reglage.PARAM_PRETE_AVEC_REMARQUES_IV).toBe(CLE);
-    expect(await reglage.preteAvecRemarquesIVActive()).toBe(false);
-    for (const v of [false, "true", 1, {}]) {
-      await commun.ecrireParametre(CLE, v);
-      expect(await reglage.preteAvecRemarquesIVActive(), JSON.stringify(v)).toBe(false);
-    }
-    await commun.ecrireParametre(CLE, true);
     expect(await reglage.preteAvecRemarquesIVActive()).toBe(true);
+    for (const v of ["true", 1, {}]) {
+      await commun.ecrireParametre(CLE, v);
+      expect(await reglage.preteAvecRemarquesIVActive(), JSON.stringify(v)).toBe(true);
+    }
+    await commun.ecrireParametre(CLE, false);
+    expect(await reglage.preteAvecRemarquesIVActive()).toBe(false);
     vi.spyOn(commun, "lireParametre").mockRejectedValue(new Error("base en panne"));
     expect(await reglage.preteAvecRemarquesIVActive()).toBe(false);
   });
 
-  it("b) moteur `avancer` : réglage absent (et false, \"true\", 1) → les outils passés à avancerIV sont le MÊME objet ; true → mêmes outils + preteAvecRemarques: true, rien d'autre", async () => {
+  it("b) moteur `avancer` : réglage absent (et \"true\", 1) → mêmes outils + preteAvecRemarques: true ; false → le MÊME objet", async () => {
     await avancerUneFois();
     expect(recus).toHaveLength(1);
-    expect(recus[0]).toBe(OUTILS);
-    for (const v of [false, "true", 1]) {
+    expect(recus[0]).toEqual({ temoin: true, preteAvecRemarques: true });
+    for (const v of ["true", 1]) {
       await commun.ecrireParametre(CLE, v);
       await avancerUneFois();
-      expect(recus.at(-1), JSON.stringify(v)).toBe(OUTILS);
+      expect(recus.at(-1), JSON.stringify(v)).toEqual({ temoin: true, preteAvecRemarques: true });
     }
+    await commun.ecrireParametre(CLE, false);
+    await avancerUneFois();
+    expect(recus.at(-1)).toBe(OUTILS);
     await commun.ecrireParametre(CLE, true);
     await avancerUneFois();
-    expect(recus.at(-1)).not.toBe(OUTILS);
     expect(recus.at(-1)).toEqual({ temoin: true, preteAvecRemarques: true });
   });
 
-  it("c) lecture du réglage qui lève (base en panne) → comme absent : le MÊME objet d'outils", async () => {
+  it("c) lecture du réglage qui lève (base en panne) → défaut sûr (éteint) : le MÊME objet d'outils", async () => {
     await commun.ecrireParametre(CLE, true);
     // La panne commence après le lancement (le lancement lit d'autres réglages) : seule la lecture du réglage tombe.
     await avancerUneFois((t) => {

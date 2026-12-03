@@ -27,17 +27,21 @@ const gabarit = (c: (typeof CATALOGUE)[number]) => {
 };
 const TEXTE = "Chaque lundi matin votre équipe recopie les mêmes factures dans trois tableaux différents sans jamais se tromper";
 
-describe("réglage coupé par défaut", () => {
-  it("le réglage s'appelle ecriture.memoireCasConcret ; coupé : rien n'est préparé ni enregistré", async () => {
+describe("réglage allumé par défaut", () => {
+  it("le réglage s'appelle ecriture.memoireCasConcret ; absent : allumé", async () => {
     expect(svc.REGLAGE_MEMOIRE_CAS_CONCRET).toBe("ecriture.memoireCasConcret");
+    expect(await svc.memoireCasConcretAllumee()).toBe(true);
+  });
+  it("`false` écrit : rien n'est préparé ni enregistré", async () => {
+    await ecrireParametre(svc.REGLAGE_MEMOIRE_CAS_CONCRET, false);
     expect(await svc.memoireCasConcretAllumee()).toBe(false);
     expect(await svc.preparerMemoireCasConcret({ tolere: [] })).toBeNull();
     await svc.enregistrerScriptCasConcret({ texte: TEXTE });
     expect(await mem.scriptsCentraux()).toEqual([]);
   });
-  it("seul `true` exact allume", async () => {
+  it("seule une valeur `false` écrite éteint ; `oui` n'éteint pas", async () => {
     await ecrireParametre(svc.REGLAGE_MEMOIRE_CAS_CONCRET, "oui");
-    expect(await svc.memoireCasConcretAllumee()).toBe(false);
+    expect(await svc.memoireCasConcretAllumee()).toBe(true);
   });
 });
 

@@ -70,6 +70,16 @@ export const TAILLES = { affiche: 0.088, titre: 0.052, corps: 0.036, legende: 0.
 export type NiveauTexte = keyof typeof TAILLES;
 export const TAILLE_TEXTE_MIN = 0.03;
 
+/**
+ * CORRECTIONS-PLANCHES-V4 (défaut 3) : plancher de lisibilité d'un TEXTE DE PETIT OBJET, en unités de la toile de
+ * 1000 px des objets. Un petit objet est dessiné sur 1000 × 1000 puis posé à l'échelle de sa zone : dans la zone
+ * « bas » (la position sûre en face caméra, 90 % × 34 % d'une vidéo 9:16 de 1080 × 1920), l'échelle vaut 0,653.
+ * 50 unités × 0,653 = 32,6 px sur les 1080 px de large : le plancher de la fiche (« au moins 32 px sur 1080 »).
+ * Un texte plus petit que ce plancher est refusé par les objets qui l'appliquent (`gros-chiffre`, `anneau-donnees`,
+ * `cartes`) : jamais un libellé illisible sur un téléphone.
+ */
+export const TAILLE_TEXTE_OBJET_MIN = 50;
+
 /** Interlignage et approche par niveau (les grandes tailles se resserrent). */
 export const INTERLIGNE: Record<NiveauTexte, number> = { affiche: 0.98, titre: 1.06, corps: 1.18, legende: 1.25 };
 export const APPROCHE_EM: Record<NiveauTexte, number> = { affiche: -0.035, titre: -0.02, corps: -0.005, legende: 0.01 };

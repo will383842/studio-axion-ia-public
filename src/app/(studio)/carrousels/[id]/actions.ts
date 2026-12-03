@@ -1,7 +1,7 @@
 "use server";
 
 /** Actions de la fiche d'un carrousel. Session exigée ; seuls l'identifiant, le motif, la page et le commentaire sont lus. */
-import { RESEAUX_VISUEL_ENVOI, estReseauVisuelEnvoi } from "@/domaine/reseaux-visuel-envoi";
+import { RESEAUX_VISUEL_CLASSIQUES, RESEAUX_VISUEL_ENVOI, estReseauVisuelEnvoi } from "@/domaine/reseaux-visuel-envoi";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -87,7 +87,7 @@ export async function relancerRenduAction(donnees: FormData): Promise<void> {
 
 export async function corbeilleAction(donnees: FormData): Promise<void> {
   await exigerSession();
-  await agir(donnees, (id, deps) => mettreALaCorbeille([id], deps));
+  await agir(donnees, (id, deps) => mettreALaCorbeille([id], deps, { apresEpingle: async (visuelId) => (await import("@/services/epingles/branchements-site")).brancherRetrait(visuelId) }));
 }
 
 export async function restaurerAction(donnees: FormData): Promise<void> {
@@ -127,7 +127,7 @@ export async function programmerAction(donnees: FormData): Promise<void> {
   });
 }
 
-const RESEAUX_LEGENDE = RESEAUX_VISUEL_ENVOI;
+const RESEAUX_LEGENDE = RESEAUX_VISUEL_CLASSIQUES;
 type ReseauLegende = (typeof RESEAUX_LEGENDE)[number];
 const cleLegende = (id: string, reseau: ReseauLegende) => `visuels.legende.${id}.${reseau}`;
 const clePrecedente = (id: string, reseau: ReseauLegende) => `visuels.legende-precedente.${id}.${reseau}`;

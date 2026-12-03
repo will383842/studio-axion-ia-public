@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { DEF_APPEL_RDV, EXEMPLES_APPEL_RDV } from "../../src/briques/motion/petits-objets/appel-rdv";
+import { BOITE_LIBELLE_APPEL_RDV, BOITE_PILULE_APPEL_RDV, DEF_APPEL_RDV, EXEMPLES_APPEL_RDV } from "../../src/briques/motion/petits-objets/appel-rdv";
 import { verifierDefinition, MOTS_MAX, type DefinitionObjet } from "../../src/briques/motion/petits-objets/contrat";
 import { couleurDuTon } from "../../src/briques/motion/petits-objets/tons";
 import { LIBELLE_APPEL_RDV, etatSequenceAppel } from "../../src/briques/motion/habillage-commun/sequence-appel";
@@ -64,6 +64,36 @@ describe("C10-13b-a rendu", () => {
   it("paramètres invalides : svg vide ; même entrée = même balisage", () => {
     expect(rendre(null, 30)).not.toContain(LIBELLE_APPEL_RDV);
     expect(rendre({}, 50)).toBe(rendre({}, 50));
+  });
+});
+
+describe("C10-13b-a correctif : le curseur ne recouvre jamais une lettre", () => {
+  it("curseur à l'arrêt : son rectangle ne croise pas celui du libellé, la pointe s'arrête au bord droit de la pilule", () => {
+    for (const e of EXEMPLES_APPEL_RDV) {
+      const m = rendre(e, D - 1);
+      const groupe = /<g transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)">\s*<path d="([^"]+)"/.exec(m);
+      expect(groupe).not.toBeNull();
+      const cx = Number(groupe?.[1]), cy = Number(groupe?.[2]), echelle = Number(groupe?.[3]);
+      // rectangle du curseur, déduit du dessin lui-même (le chemin est dans son repère, à l'échelle du groupe)
+      const points = [...(groupe?.[4] ?? "").matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((p) => [Number(p[1]), Number(p[2])] as const);
+      expect(points.length).toBeGreaterThan(2);
+      const curseur = {
+        gauche: cx + Math.min(...points.map((p) => p[0])) * echelle,
+        droite: cx + Math.max(...points.map((p) => p[0])) * echelle,
+        haut: cy + Math.min(...points.map((p) => p[1])) * echelle,
+        bas: cy + Math.max(...points.map((p) => p[1])) * echelle,
+      };
+      const croise =
+        curseur.droite > BOITE_LIBELLE_APPEL_RDV.gauche &&
+        curseur.gauche < BOITE_LIBELLE_APPEL_RDV.droite &&
+        curseur.bas > BOITE_LIBELLE_APPEL_RDV.haut &&
+        curseur.haut < BOITE_LIBELLE_APPEL_RDV.bas;
+      expect(croise).toBe(false);
+      expect(cx).toBeGreaterThanOrEqual(BOITE_PILULE_APPEL_RDV.droite - 0.5);
+      // la zone réservée au libellé tient dans la pilule : le curseur posté à côté ne peut pas la manquer
+      expect(BOITE_LIBELLE_APPEL_RDV.gauche).toBeGreaterThan(BOITE_PILULE_APPEL_RDV.gauche);
+      expect(BOITE_LIBELLE_APPEL_RDV.droite).toBeLessThan(BOITE_PILULE_APPEL_RDV.droite);
+    }
   });
 });
 

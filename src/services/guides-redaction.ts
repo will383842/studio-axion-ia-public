@@ -15,13 +15,20 @@
  */
 import "server-only";
 import { createHash } from "node:crypto";
-import { contientCaractereInterdit, controlerTexteGuide, empreinteGuide, schemaContenuGuide, type ContenuGuide } from "@/domaine/guides-pdf/guide-contenu";
+import { contientCaractereInterdit, controlerTexteGuide, empreinteGuide, schemaContenuGuide, type ContenuGuide, type ContenuGuideTout } from "@/domaine/guides-pdf/guide-contenu";
+import { BORNES_GUIDE_V2, schemaContenuGuideV2 } from "@/domaine/guides-pdf/guide-contenu-v2";
+import { REFERENTIEL_CHIFFRES, hydraterChiffresBruts } from "@/domaine/guides-pdf/referentiel-chiffres";
 import { appelerClaudeRedaction, type MotifRefusArgent } from "@/fournisseurs/claude/appel-redaction";
 import type { OrigineLancement } from "./budget-mensuel";
 import { extraireJson, type RequeteClaude } from "@/fournisseurs/claude/client";
 
 export const VARIABLE_INTERRUPTEUR_GUIDES_REDACTION = "GUIDES_REDACTION_ENABLED";
+export const VARIABLE_INTERRUPTEUR_FORMAT_LIVRE = "GUIDES_FORMAT_LIVRE_ENABLED";
+export const MAX_TOKENS_REDACTION_V1 = 8000;
+export const MAX_TOKENS_REDACTION_V2 = 24000;
 export const MODELE_REDACTION_GUIDE = "claude-sonnet-5-5";
+/** Relecteur d'un guide livre (v2). */
+export const MODELE_RELECTURE_V2 = "claude-opus-5-5";
 export const STATUT_A_VALIDER = "À valider";
 export const STATUT_VALIDE = "Validé";
 export const MAX_VERSIONS_CONSERVEES = 50;
@@ -31,9 +38,9 @@ const LONGUEUR_MAX_MOT = 60;
 const LONGUEUR_MAX_INTERRUPTEUR = 16;
 
 /**
- * Origine de la rédaction, transmise à la garde d'argent. Seule entrée : l'action Studio d'une personne connectée
- * (`actions-guides.ts`, `exigerSession()` avant tout) via `guides-fabrique.ts` ; AUCUNE entrée de l'Usine n'appelle cette
- * rédaction. Un appelant de l'Usine devra passer « usine » lui-même, jamais cette constante.
+ * Origine « Studio » = le geste d'une personne connectée : la rédaction (`actions-guides.ts`, `exigerSession()` avant tout)
+ * et la relecture qui s'enchaîne dans ce même geste (`redigerGuide`). La boucle de fond de l'Usine (`relireGuidesEnAttente`)
+ * ne doit JAMAIS utiliser cette constante : elle passe « usine » à `depsRelectureReelles`.
  */
 export const ORIGINE_GUIDES: OrigineLancement = "studio";
 
@@ -42,6 +49,12 @@ type Env = Record<string, string | undefined>;
 /** Seul le texte exact « true » allume (valeur démesurée, majuscules, espaces : éteint). */
 export function guidesRedactionActif(env: Env = process.env): boolean {
   const v = env[VARIABLE_INTERRUPTEUR_GUIDES_REDACTION];
+  return typeof v === "string" && v.length <= LONGUEUR_MAX_INTERRUPTEUR && v === "true";
+}
+
+/** Format « livre » (v2) : seul le texte exact « true » l'allume ; sinon la rédaction reste strictement celle du format v1. */
+export function guidesFormatLivreActif(env: Env = process.env): boolean {
+  const v = env[VARIABLE_INTERRUPTEUR_FORMAT_LIVRE];
   return typeof v === "string" && v.length <= LONGUEUR_MAX_INTERRUPTEUR && v === "true";
 }
 
@@ -61,7 +74,7 @@ export interface VersionBrouillon {
   empreinte: string;
   modele: string;
   creeLe: string;
-  contenu: ContenuGuide;
+  contenu: ContenuGuideTout;
 }
 
 export type ResultatRedaction =
@@ -83,17 +96,19 @@ function refusArgent(e: unknown): RaisonRefusArgent | null {
   return RAISON_DU_REFUS_ARGENT[(e as { motif: MotifRefusArgent }).motif] ?? "credit_insuffisant";
 }
 
+/** Choix de la clé Claude : comme generation-claude.ts (même source, mêmes clés visibles). Import différé (cycle). Aussi utilisé par la relecture automatique. */
+export async function choisirCleClaudeRedaction(): Promise<string | null> {
+  const { choisirSourceClaude } = await import("./source-claude");
+  const { envClaude } = await import("./generation-claude");
+  const choix = await choisirSourceClaude([], envClaude());
+  return choix.etat === "pret" ? choix.cle : null;
+}
+
 /** Dépendances réelles, importées à l'usage (rien ne touche la base ni le réseau à l'import). */
 async function depsReelles(): Promise<DepsRedaction> {
   const commun = await import("./_commun");
   return {
-    choisirCle: async () => {
-      // Comme generation-claude.ts : même choix de source, mêmes clés visibles. Import différé (cycle).
-      const { choisirSourceClaude } = await import("./source-claude");
-      const { envClaude } = await import("./generation-claude");
-      const choix = await choisirSourceClaude([], envClaude());
-      return choix.etat === "pret" ? choix.cle : null;
-    },
+    choisirCle: choisirCleClaudeRedaction,
     appeler: appelerClaudeRedaction,
     lireParametre: async (id) => (await commun.depots().parametres.obtenir(id))?.valeur ?? null,
     ecrireParametre: commun.ecrireParametre,
@@ -121,6 +136,20 @@ const CONSIGNE = [
   'Répondez UNIQUEMENT par un objet JSON de la forme {"titre": "...", "sections": [{"titre": "...", "paragraphes": ["..."], "puces": ["..."]}]}, sans texte autour. Le champ "puces" est toujours présent (liste vide si aucune).',
 ].join("\n");
 
+const B2 = BORNES_GUIDE_V2;
+
+/** Consigne du format « livre » (schéma v2). Les chiffres viennent UNIQUEMENT du référentiel : le modèle ne donne que des `ref`. */
+export const CONSIGNE_V2 = [
+  "Vous rédigez un guide pratique au format « livre », en français, destiné aux dirigeants de PME, pour la marque Studio Axion IA.",
+  "Règles impératives : vouvoiement (jamais de tutoiement) ; pour la suite, dire « suivre le compte » ; aucune promesse de résultat ni de gain ; aucun prix ni montant en euros ; aucune formule « x fois » ou « doubler/tripler » ; ne jamais écrire « garanti », « certifié », « Qualiopi » ; jamais de nom de ville (jamais « Grenoble ») ; aucune URL dans le texte ; aucun témoignage ni citation inventés ; pas de donnée de personne ; aucune mention indiquant que le texte a été produit ou « généré par IA » ; aucun texte d'exemple ou à compléter laissé dans le guide.",
+  "Chiffres : AUCUN chiffre en caractères numériques et AUCUN signe « % » dans les paragraphes, titres, listes ou modèles (écrivez les nombres en lettres, par exemple « quatre semaines »). Pourcentages et chiffres seulement dans le champ « chiffres », sourcés : indiquez 0 à " + B2.chiffresMax + " objets {\"ref\": \"<identifiant>\"} choisis dans la liste ci-dessous (le Studio recopie la valeur, le libellé et la source) ; sans chiffre pertinent, laissez la liste vide.",
+  "Identifiants de chiffres disponibles :\n" + (REFERENTIEL_CHIFFRES.length ? REFERENTIEL_CHIFFRES.map((e) => `- ${e.id} : ${e.libelle}`).join("\n") : "(aucun : laissez « chiffres » vide)"),
+  "Phrases courtes (moins de vingt-cinq mots en moyenne, jamais plus de quarante-cinq), jamais la même phrase deux fois. Chaque terme du glossaire doit apparaître dans le corps du guide.",
+  `Schéma JSON exact (aucune clé en plus) : {"schema": 2, "titre", "sousTitre", "edition" (année sur quatre chiffres, texte), "promesse", "pourQui", "resume": [${B2.resumeMin} à ${B2.resumeMax} puces], "chiffres": [{"ref"}], "diagnostic": {"consigne", "questions": [${B2.questionsMin} à ${B2.questionsMax}], "lecture": [exactement ${B2.paliers} {"seuil", "texte"} sans chevauchement]}, "chapitres": [${B2.chapitresMin} à ${B2.chapitresMax} objets {"titre", "intro", "paragraphes": [${B2.paragraphesMin} à ${B2.paragraphesMax}], "etapes": [0 à ${B2.etapesMax} {"titre", "texte"}], "encadres": [${B2.encadresMin} à ${B2.encadresMax} {"type": "exemple"|"attention"|"astuce"|"modele", "titre", "texte"}], "aRetenir": [${B2.aRetenirMin} à ${B2.aRetenirMax}]}, chaque chapitre d'au moins mille cinq cents caractères], "exemplesMetiers": [${B2.metiersMin} à ${B2.metiersMax} {"metier", "situation", "demarche", "effetObserve"} de métiers distincts], "modeles": [${B2.modelesMin} à ${B2.modelesMax} {"titre", "usage", "texte", "type": "prompt"|"courriel"|"trame"} dont au moins un prompt], "checklist": [${B2.checklistMin} à ${B2.checklistMax}], "erreurs": [${B2.erreursMin} à ${B2.erreursMax} {"erreur", "correction"}], "plan30": [exactement ${B2.semaines} {"objectif", "actions": [${B2.actionsMin} à ${B2.actionsMax}]}], "faq": [${B2.faqMin} à ${B2.faqMax} {"question", "reponse"}], "glossaire": [${B2.glossaireMin} à ${B2.glossaireMax} {"terme", "definition"}], "conclusion"}.`,
+  `Longueur totale du texte : de ${B2.totalMin} à ${B2.totalMax} caractères.`,
+  "Répondez UNIQUEMENT par cet objet JSON, sans texte autour.",
+].join("\n");
+
 /**
  * Rédige un brouillon pour `mot` et l'enregistre « À valider ». Ne lève jamais : toute panne devient un résultat d'échec.
  * `deps` : injectable pour les essais (faux client Claude, mémoire).
@@ -141,6 +170,7 @@ export async function redigerBrouillonGuide(mot: string, deps?: DepsRedaction): 
   const cle = await d.choisirCle().catch(() => null);
   if (!cle) return { ok: false, raison: "cle_absente" };
 
+  const livre = guidesFormatLivreActif(deps?.env ?? process.env);
   const cleParam = PREFIXE_PARAM_REDACTION + id;
   let versions: VersionBrouillon[];
   try {
@@ -157,9 +187,9 @@ export async function redigerBrouillonGuide(mot: string, deps?: DepsRedaction): 
     const reponse = await d.appeler(
       {
         modele: MODELE_REDACTION_GUIDE,
-        maxTokens: 8000,
+        maxTokens: livre ? MAX_TOKENS_REDACTION_V2 : MAX_TOKENS_REDACTION_V1,
         effort: "medium",
-        systeme: [{ texte: CONSIGNE }],
+        systeme: [{ texte: livre ? CONSIGNE_V2 : CONSIGNE }],
         messages: [{ role: "user", contenu: `Mot du guide : ${mot.trim()}\nRédigez le brouillon du guide.` }],
         json: true,
       },
@@ -179,9 +209,10 @@ export async function redigerBrouillonGuide(mot: string, deps?: DepsRedaction): 
     return { ok: false, raison: "panne_claude" };
   }
 
-  let contenu: ContenuGuide;
+  let contenu: ContenuGuideTout;
   try {
-    const analyse = schemaContenuGuide.safeParse(JSON.parse(extraireJson(brut)));
+    const lu: unknown = JSON.parse(extraireJson(brut));
+    const analyse = livre ? schemaContenuGuideV2.safeParse(hydraterChiffresBruts(lu)) : schemaContenuGuide.safeParse(lu);
     if (!analyse.success) throw new Error("schema");
     contenu = analyse.data;
   } catch {

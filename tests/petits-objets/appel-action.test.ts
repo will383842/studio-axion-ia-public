@@ -2,10 +2,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { DEF_APPEL_ACTION, EXEMPLES_APPEL_ACTION, TEXTES_APPEL_ACTION } from "../../src/briques/motion/petits-objets/appel-action";
+import { DEF_APPEL_ACTION, EXEMPLES_APPEL_ACTION, TEXTES_APPEL_ACTION, geometrieAppelAction } from "../../src/briques/motion/petits-objets/appel-action";
 import { verifierDefinition, MOTS_MAX, type DefinitionObjet, type TonObjet } from "../../src/briques/motion/petits-objets/contrat";
 import { PALETTE } from "../../src/briques/charte/axion-2026";
 import { couleursSur } from "../../src/briques/jetons-motion";
+import { largeurMot } from "../../src/briques/sous-titres/mesure";
 import { couleurDuTon } from "../../src/briques/motion/petits-objets/tons";
 import { IMAGES_SORTIE } from "../../src/briques/motion/petits-objets/progres";
 
@@ -72,6 +73,60 @@ describe("C9-12a rendu", () => {
   });
   it("texte en Manrope", () => { expect(rendre(P, 30)).toContain(PILE_ATTENDUE); });
   it("entrée invalide : rendu vide sans exception", () => { expect(() => rendre(null, 10)).not.toThrow(); });
+});
+
+describe("C9-12a correctif : texte centré, marges égales", () => {
+  it("les quatre variantes : marges gauche et droite égales, la largeur tracée étant celle réservée", () => {
+    const RAYON = 64; // HAUT / 2 : les deux extrémités du chemin de la pastille
+    for (const e of EXEMPLES_APPEL_ACTION) {
+      const avecIcone = "role" in e;
+      const g = geometrieAppelAction(e.texte, avecIcone);
+      const m = rendre(e, 30);
+      // pastille tracée : « M (x0 + r) y0 L (x0 + largeur - r) y0 … »
+      const pastille = /<path d="M ([\d.]+) [\d.]+ L ([\d.]+) /.exec(m);
+      expect(pastille).not.toBeNull();
+      const gauchePilule = Number(pastille?.[1]) - RAYON;
+      const droitePilule = Number(pastille?.[2]) + RAYON;
+      // texte tracé : sa largeur est la mesure réelle de la géométrie (plus de `textLength`), donc les marges du
+      // dessin sont exactement celles-ci — la police n'est jamais étirée pour les tenir.
+      const texte = /<text x="([\d.]+)"/.exec(m);
+      expect(texte).not.toBeNull();
+      const gaucheTexte = Number(texte?.[1]);
+      const largeurTracee = g.largeurTexte;
+      const icone = /<g transform="translate\(([\d.]+) [\d.]+\) scale\(/.exec(m);
+      const gaucheContenu = avecIcone ? Number(icone?.[1]) : gaucheTexte;
+      // le dessin suit la géométrie annoncée
+      expect(gauchePilule).toBeCloseTo(g.x0, 1);
+      expect(droitePilule - gauchePilule).toBeCloseTo(g.largeur, 1);
+      expect(gaucheContenu).toBeCloseTo(g.xIcone ?? g.xTexte, 1);
+      // marges égales de part et d'autre du contenu, avec ou sans icône (le markup arrondit au dixième)
+      const margeGauche = gaucheContenu - gauchePilule;
+      const margeDroite = droitePilule - (gaucheTexte + largeurTracee);
+      expect(margeGauche).toBeGreaterThan(0);
+      expect(margeDroite).toBeCloseTo(margeGauche, 0);
+    }
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* LETTRES-DEFORMEES-V1 · défaut 1 : plus de calage forcé du libellé    */
+/* ------------------------------------------------------------------ */
+
+describe("défaut 1 · appel-action : la place du libellé est sa largeur réelle", () => {
+  it("aucun textLength ; la largeur réservée est la mesure de la police", () => {
+    for (const e of EXEMPLES_APPEL_ACTION) {
+      const m = rendre(e, 30);
+      // l'ancien calage forçait 0,5 em par lettre : « Abonne-toi » sortait serré (les « nn » collés), « Lien en bio » espacé
+      expect(m, e.texte).not.toContain("textLength");
+      const taille = Number(/<text [^>]*font-size="([\d.]+)"/.exec(m)?.[1]);
+      const g = geometrieAppelAction(e.texte, "role" in e);
+      expect(g.largeurTexte, e.texte).toBeCloseTo(largeurMot(e.texte, "Manrope Bold", taille), 1);
+    }
+    // les deux libellés ne font plus la même largeur par décret (10 et 11 lettres × 0,5 em) :
+    // « Abonne-toi » est plus large que son ancienne place forcée (280 px), « Lien en bio » plus étroit (308 px)
+    expect(geometrieAppelAction("Abonne-toi", false).largeurTexte).toBeGreaterThan(10 * 56 * 0.5);
+    expect(geometrieAppelAction("Lien en bio", false).largeurTexte).toBeLessThan(11 * 56 * 0.5);
+  });
 });
 
 describe("C9-12a garde statique", () => {

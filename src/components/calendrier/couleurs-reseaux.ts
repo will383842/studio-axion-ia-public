@@ -1,6 +1,8 @@
 import type { IdReseau } from "@/domaine/types";
 import { REPLI_PINTEREST } from "./couleurs-pinterest";
 
+export { SURCHARGES_RESEAUX, SUR_COULEUR_RESEAU } from "./couleurs-surcharges";
+
 /**
  * Réseau → jeton CSS de couleur (définis dans src/app/globals.css, :root ET .theme-sombre ; Pinterest : repli défini ici, voir plus bas).
  * Aucune couleur n'est écrite ici ni dans les composants : ils lisent seulement `var(--res-...)`.

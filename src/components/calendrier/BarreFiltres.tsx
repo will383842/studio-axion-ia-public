@@ -8,8 +8,11 @@ import { PictoReseau } from "./PictoReseau";
 /** Les réseaux du calendrier, dans l'ordre de la maquette. */
 export const RESEAUX_CALENDRIER: readonly IdReseau[] = ["linkedin", "instagram", "facebook", "tiktok", "pinterest"];
 
+/** Ordre d'affichage de tous les réseaux (filtres, groupes de la grille, bilan, légende, réglages). */
+export const ORDRE_RESEAUX: readonly IdReseau[] = ["linkedin", "instagram", "facebook", "tiktok", "youtube", "youtube-shorts", "pinterest"];
+
 /** Allume ou éteint un réseau ; le résultat suit l'ordre de `ordre`. Ne modifie pas la liste reçue. */
-export function basculerReseau(actifs: readonly IdReseau[], reseau: IdReseau, ordre: readonly IdReseau[] = RESEAUX_CALENDRIER): IdReseau[] {
+export function basculerReseau(actifs: readonly IdReseau[], reseau: IdReseau, ordre: readonly IdReseau[] = ORDRE_RESEAUX): IdReseau[] {
   const suite = actifs.includes(reseau) ? actifs.filter((r) => r !== reseau) : [...actifs, reseau];
   const rang = (r: IdReseau) => (ordre.includes(r) ? ordre.indexOf(r) : ordre.length);
   return [...suite].sort((a, b) => rang(a) - rang(b));

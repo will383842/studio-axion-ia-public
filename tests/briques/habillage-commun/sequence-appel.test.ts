@@ -1,3 +1,4 @@
+// Garde-fou de la séquence d'appel : le commentaire de proprietes.ts ne cite plus le chemin du module.
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";

@@ -17,6 +17,7 @@ import { ENTREE_MOTION_AVOCAT, PARAM_MOTION_AVOCAT } from "@/moteurs/montage-avo
 import { resoudreFournisseur } from "@/fournisseurs";
 import type { Video } from "@/domaine/types";
 import { depots, lireParametre } from "./_commun";
+import { lirePoidsVariable } from "./poids-variable-reglage";
 import { analyseurAnglesStudio } from "./analyseur-angles";
 import { ENTREE_BANDEAU_NOM, entreeBandeauDuLancement } from "./bandeau-nom";
 import { lireReglageMulticameraAvocat, passeMulticameraAvocat } from "./multicamera-avocat";
@@ -24,6 +25,7 @@ import { lireVarieteCommune } from "./variete-commune/lire-reglage";
 import { memoireCartesCommune } from "./variete-commune/memoire-cartes-commune";
 
 brancherServicesAvocat({
+  poidsVariable: () => lirePoidsVariable("avocat", lireParametre),
   multicamera: async (d) => {
     const reglage = await lireReglageMulticameraAvocat();
     const principal = d.commande.distribution[0]?.visagesResolus?.face ?? Object.values(d.commande.distribution[0]?.visagesResolus ?? {})[0];

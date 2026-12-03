@@ -33,6 +33,135 @@ export interface ObjectifCadence {
   quantite: number;
   periode: "jour" | "semaine";
 }
+
+/** Jours de la semaine, 0 = dimanche … 6 = samedi (même convention que `Date.getDay`). */
+export const JOURS_SEMAINE: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
+
+/** Plage horaire d'un jour, en heure de Paris : « HH:MM », début inclus et fin exclue. */
+export interface PlageHoraire {
+  debut: string;
+  fin: string;
+}
+
+/**
+ * Objectif de publication d'UN compte, par semaine. `storiesParJour` est à part : une story n'est jamais comptée
+ * comme un post et ne consomme donc ni le quota hebdomadaire ni l'écart entre deux posts.
+ */
+export interface ObjectifSemaine {
+  minParSemaine: number;
+  maxParSemaine: number;
+  /** Jours autorisés (0 = dimanche … 6 = samedi). Vide seulement quand l'objectif est 0 par semaine. */
+  joursAutorises: number[];
+  /** Écart minimum entre deux posts du même compte, en heures. */
+  ecartMinHeures: number;
+  /** Stories par jour, hors posts (0 : aucune story). */
+  storiesParJour: number;
+  /**
+   * Plage horaire propre au dimanche (décision E1 : 18 h-20 h pour LinkedIn). Absente : rien de particulier le
+   * dimanche, les heures de `reseaux.<réseau>` s'appliquent comme les autres jours. C'est une indication du
+   * registre : elle ne bloque ni ne déplace aucun créneau.
+   */
+  plageDimanche?: PlageHoraire;
+  /**
+   * « AAAA-MM-JJ » du premier jour d'un test de cadence, ou null tant qu'il n'a pas commencé. Absente : aucun test.
+   * Le studio ne décide RIEN tout seul à partir de cette date (voir `DUREE_TEST_LINKEDIN_SEMAINES`).
+   */
+  dateDebutTest?: string | null;
+}
+
+/** Registre unique des objectifs par compte : la clé est l'identifiant de cible du calendrier. */
+export type ObjectifsSemaine = Record<string, ObjectifSemaine>;
+
+/** Bornes dures d'un objectif de compte. Elles servent à REFUSER une saisie, jamais à la corriger en silence. */
+export const BORNES_OBJECTIF_SEMAINE = {
+  minParSemaine: { min: 0, max: 100 },
+  maxParSemaine: { min: 0, max: 100 },
+  ecartMinHeures: { min: 0, max: 168 },
+  storiesParJour: { min: 0, max: 50 },
+} as const;
+
+/** Objectif neutre : aucun jour, aucun post, aucune story. */
+export const OBJECTIF_SEMAINE_AUCUN: ObjectifSemaine = {
+  minParSemaine: 0,
+  maxParSemaine: 0,
+  joursAutorises: [],
+  ecartMinHeures: 0,
+  storiesParJour: 0,
+};
+
+/** Marqueur d'un PROFIL PERSONNEL dans une cible (« …:li:profil »). Aucune cible Facebook ne le porte (décision C5 : pages pro seulement). */
+const PROFIL_PERSONNEL = "profil";
+
+/**
+ * Clés de MODÈLE du registre, pour les comptes qu'on ne connaît pas encore : un compte réel (par exemple
+ * `acc_123:li:profil` ou `acc_123:li:456`) est résolu vers l'un de ces modèles, puis son entrée exacte l'emporte.
+ * Facebook n'a qu'un modèle de PAGE PRO (`facebook:page`) : aucun modèle de profil personnel.
+ */
+export const CIBLES_OBJECTIF_SEMAINE = {
+  linkedinProfil: "linkedin:profil",
+  linkedinPage: "linkedin:page",
+  instagram: "instagram",
+  facebookPage: "facebook:page",
+  pinterest: "pinterest",
+  tiktok: "tiktok",
+  youtube: "youtube",
+  youtubeShorts: "youtube-shorts",
+} as const;
+export type ModeleObjectifSemaine = (typeof CIBLES_OBJECTIF_SEMAINE)[keyof typeof CIBLES_OBJECTIF_SEMAINE];
+
+const JOURS_TOUS = [...JOURS_SEMAINE];
+/** Champs facultatifs d'un objectif : absents, ils ne figurent pas dans l'objectif construit (valeur de départ des autres réseaux inchangée). */
+type OptionsObjectif = Pick<ObjectifSemaine, "plageDimanche" | "dateDebutTest">;
+const objectifSemaine = (
+  minParSemaine: number,
+  maxParSemaine: number,
+  joursAutorises: readonly number[],
+  ecartMinHeures: number,
+  storiesParJour: number,
+  options: OptionsObjectif = {},
+): ObjectifSemaine => ({
+  minParSemaine,
+  maxParSemaine,
+  joursAutorises: [...joursAutorises],
+  ecartMinHeures,
+  storiesParJour,
+  ...(options.plageDimanche ? { plageDimanche: { ...options.plageDimanche } } : {}),
+  ...(options.dateDebutTest !== undefined ? { dateDebutTest: options.dateDebutTest } : {}),
+});
+const copieObjectif = (o: ObjectifSemaine): ObjectifSemaine =>
+  objectifSemaine(o.minParSemaine, o.maxParSemaine, o.joursAutorises, o.ecartMinHeures, o.storiesParJour, {
+    plageDimanche: o.plageDimanche,
+    dateDebutTest: o.dateDebutTest,
+  });
+
+/** Plage du dimanche soir du test de cadence LinkedIn (décision E1) : 18 h-20 h, heure de Paris. */
+const PLAGE_DIMANCHE_SOIR: PlageHoraire = { debut: "18:00", fin: "20:00" };
+
+/**
+ * Durée du test de cadence LinkedIn (décision E1) : 4 semaines à compter de `dateDebutTest`. Constante de LECTURE
+ * seulement : le studio n'en déduit aucune décision tout seul (ni arrêt, ni bilan, ni retour en arrière).
+ */
+export const DUREE_TEST_LINKEDIN_SEMAINES = 4;
+
+/**
+ * Valeurs de départ. LinkedIn : 7 posts par semaine, donc TOUS les jours, dimanche inclus, avec la plage du dimanche
+ * soir 18 h-20 h (décision E1, test de 4 semaines — `dateDebutTest` reste null tant qu'il n'a pas commencé ; la durée
+ * du test est `DUREE_TEST_LINKEDIN_SEMAINES`). Facebook ne reçoit qu'un modèle de PAGE : une cible sans `:fb:` n'est
+ * jamais traitée comme un profil personnel, et une cible qui nomme un profil personnel (`…:fb:profil`) ne reçoit rien
+ * du tout (décision C5 : Facebook = pages pro seulement, aucun profil personnel dans les objectifs ni dans les
+ * cibles). Instagram porte ses stories à part. Pinterest reprend les 4 épingles par jour de
+ * `REGLAGES_CADENCE_DEFAUT.reseaux.pinterest`. Aucun autre réseau ne porte de plage du dimanche ni de date de test.
+ */
+export const OBJECTIFS_SEMAINE_DEFAUT: ObjectifsSemaine = {
+  [CIBLES_OBJECTIF_SEMAINE.linkedinProfil]: objectifSemaine(7, 7, JOURS_TOUS, 4, 0, { plageDimanche: PLAGE_DIMANCHE_SOIR, dateDebutTest: null }),
+  [CIBLES_OBJECTIF_SEMAINE.linkedinPage]: objectifSemaine(7, 7, JOURS_TOUS, 4, 0, { plageDimanche: PLAGE_DIMANCHE_SOIR, dateDebutTest: null }),
+  [CIBLES_OBJECTIF_SEMAINE.instagram]: objectifSemaine(4, 5, JOURS_TOUS, 3, 1),
+  [CIBLES_OBJECTIF_SEMAINE.facebookPage]: objectifSemaine(3, 5, JOURS_TOUS, 4, 0),
+  [CIBLES_OBJECTIF_SEMAINE.pinterest]: objectifSemaine(28, 28, JOURS_TOUS, 3.5, 0),
+  [CIBLES_OBJECTIF_SEMAINE.tiktok]: objectifSemaine(7, 7, JOURS_TOUS, 4, 0),
+  [CIBLES_OBJECTIF_SEMAINE.youtube]: objectifSemaine(7, 7, JOURS_TOUS, 4, 0),
+  [CIBLES_OBJECTIF_SEMAINE.youtubeShorts]: objectifSemaine(7, 7, JOURS_TOUS, 4, 0),
+};
 /** Une règle de réseau : sa valeur, la date où elle a été vérifiée (null : jamais) et d'où elle vient. */
 export interface ValeurRegle<T> {
   valeur: T;
@@ -68,6 +197,8 @@ export interface ReglagesCadence {
   objectifs: Record<TypeContenuCadence, ObjectifCadence>;
   /** Règles par réseau, modifiables dans Réglages. */
   regles: Record<IdReseau, ReglesReseau>;
+  /** Registre unique des objectifs de publication par semaine et par compte (cible du calendrier). */
+  objectifsSemaine: ObjectifsSemaine;
 }
 export interface AlerteObjectif {
   type: TypeContenuCadence;
@@ -84,8 +215,8 @@ const RELEVE_L8_01 = "2026-11-12";
 const SOURCE_RELEVE = "Relevé des règles des réseaux (L8-01)";
 const SOURCE_REGISTRE = "Valeur de départ du studio, pas encore vérifiée auprès du réseau";
 
-/** Pinterest : le nombre de mots-dièses n'est pas vérifié (LIMITES_MOTS_DIESES.pinterest = inconnu) ; la valeur reste une valeur de départ. */
-const SOURCE_NON_VERIFIEE_PINTEREST = "Non vérifiée : la limite de mots-dièses de Pinterest est inconnue, valeur de départ du studio";
+/** Pinterest : la limite de mots-dièses de la plateforme n'est pas sourcée (LIMITES_MOTS_DIESES.pinterest = inconnu) ; notre règle est d'en mettre 0 (hors-video.ts). */
+const SOURCE_NON_VERIFIEE_PINTEREST = "Non vérifiée : la limite de mots-dièses de Pinterest est inconnue ; le studio n'en met aucun (valeur de départ)";
 
 function reglesDeDepart(id: IdReseau): ReglesReseau {
   const legende = definitionAffichage(id).legende;
@@ -129,6 +260,7 @@ export const REGLAGES_CADENCE_DEFAUT: ReglagesCadence = {
     infographie: { quantite: 2, periode: "semaine" },
   },
   regles: reglesParReseau(),
+  objectifsSemaine: OBJECTIFS_SEMAINE_DEFAUT,
 };
 
 const HEURE = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -158,6 +290,162 @@ function lireRegle<T>(brut: unknown, defaut: ValeurRegle<T>, lire: (v: unknown) 
 const nombreEntre = (min: number, max: number) => (v: unknown): number | undefined =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : undefined;
 const etatLu = (v: unknown): EtatPremierCommentaire | undefined => ETATS_PREMIER_COMMENTAIRE.find((e) => e === v);
+
+/* ------------------------- Objectifs par semaine et par compte ------------------------- */
+
+const entierDans = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+const heureLisible = (v: unknown): v is string => typeof v === "string" && HEURE.test(v);
+const dateLisible = (v: unknown): v is string => typeof v === "string" && DATE.test(v);
+
+/** Erreur d'une plage du dimanche, ou null si elle est lisible : « HH:MM », début strictement avant la fin. */
+function erreurPlageDimanche(v: unknown): string | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return "plageDimanche : objet { debut, fin } attendu";
+  const { debut, fin } = v as Record<string, unknown>;
+  if (!heureLisible(debut) || !heureLisible(fin)) return "plageDimanche : heures « HH:MM » attendues pour debut et fin";
+  if (debut >= fin) return "plageDimanche : le début doit être avant la fin";
+  return null;
+}
+
+/**
+ * Erreurs d'un objectif de compte. Liste vide = valide. Une valeur hors bornes ou un `min > max` est REFUSÉ (jamais
+ * ramené en silence dans l'intervalle) : l'appelant peut ainsi montrer la saisie fautive et ne rien enregistrer.
+ */
+export function erreursObjectifSemaine(brut: unknown): string[] {
+  if (!brut || typeof brut !== "object" || Array.isArray(brut)) return ["objectif : objet attendu"];
+  const o = brut as Record<string, unknown>;
+  const out: string[] = [];
+  const bornesMin = BORNES_OBJECTIF_SEMAINE.minParSemaine;
+  const bornesMax = BORNES_OBJECTIF_SEMAINE.maxParSemaine;
+  const bornesEcart = BORNES_OBJECTIF_SEMAINE.ecartMinHeures;
+  const bornesStories = BORNES_OBJECTIF_SEMAINE.storiesParJour;
+  if (!entierDans(o.minParSemaine, bornesMin.min, bornesMin.max)) out.push(`minParSemaine : entier de ${bornesMin.min} à ${bornesMin.max} attendu`);
+  if (!entierDans(o.maxParSemaine, bornesMax.min, bornesMax.max)) out.push(`maxParSemaine : entier de ${bornesMax.min} à ${bornesMax.max} attendu`);
+  if (entierDans(o.minParSemaine, bornesMin.min, bornesMin.max) && entierDans(o.maxParSemaine, bornesMax.min, bornesMax.max) && o.minParSemaine > o.maxParSemaine) {
+    out.push("minParSemaine doit être inférieur ou égal à maxParSemaine");
+  }
+  if (!Array.isArray(o.joursAutorises)) {
+    out.push("joursAutorises : liste de jours de 0 (dimanche) à 6 (samedi) attendue");
+  } else {
+    if (o.joursAutorises.some((j) => !entierDans(j, 0, 6))) out.push("joursAutorises : chaque jour doit être un entier de 0 à 6");
+    if (new Set(o.joursAutorises).size !== o.joursAutorises.length) out.push("joursAutorises : un jour ne peut pas être répété");
+    if (o.joursAutorises.length === 0 && (o.minParSemaine !== 0 || o.maxParSemaine !== 0)) out.push("joursAutorises : vide seulement quand l'objectif est 0 par semaine");
+  }
+  if (typeof o.ecartMinHeures !== "number" || !Number.isFinite(o.ecartMinHeures) || o.ecartMinHeures < bornesEcart.min || o.ecartMinHeures > bornesEcart.max) {
+    out.push(`ecartMinHeures : nombre de ${bornesEcart.min} à ${bornesEcart.max} attendu`);
+  }
+  if (!entierDans(o.storiesParJour, bornesStories.min, bornesStories.max)) out.push(`storiesParJour : entier de ${bornesStories.min} à ${bornesStories.max} attendu`);
+  if (o.plageDimanche !== undefined) {
+    const erreur = erreurPlageDimanche(o.plageDimanche);
+    if (erreur) out.push(erreur);
+  }
+  if (o.dateDebutTest !== undefined && o.dateDebutTest !== null && !dateLisible(o.dateDebutTest)) out.push("dateDebutTest : date « AAAA-MM-JJ » ou null attendue");
+  return out;
+}
+
+/** Vrai seulement si l'objectif est entièrement valide (bornes, entiers, jours, min <= max). */
+export function validerObjectifSemaine(brut: unknown): brut is ObjectifSemaine {
+  return erreursObjectifSemaine(brut).length === 0;
+}
+
+/** Lit un objectif : `undefined` s'il est invalide (on refuse, on ne corrige pas en silence). */
+export function lireObjectifSemaine(brut: unknown): ObjectifSemaine | undefined {
+  if (!validerObjectifSemaine(brut)) return undefined;
+  return objectifSemaine(brut.minParSemaine, brut.maxParSemaine, [...brut.joursAutorises].sort((a, b) => a - b), brut.ecartMinHeures, brut.storiesParJour, {
+    plageDimanche: brut.plageDimanche,
+    dateDebutTest: brut.dateDebutTest,
+  });
+}
+
+/** Un objectif déduit d'une ancienne cadence par jour : quota × 7, écart en minutes converti en heures, tous les jours. */
+function objectifDepuisCadence(c: CadenceReseau): ObjectifSemaine {
+  const parSemaine = Math.min(BORNES_OBJECTIF_SEMAINE.maxParSemaine.max, Math.max(0, Math.round(c.quotaParJour * 7)));
+  const ecart = Math.min(BORNES_OBJECTIF_SEMAINE.ecartMinHeures.max, Math.max(0, c.ecartMinMinutes / 60));
+  return objectifSemaine(parSemaine, parSemaine, JOURS_TOUS, ecart, 0);
+}
+
+/**
+ * Registre de départ, avec le repli sur les ANCIENNES valeurs : Pinterest, TikTok et YouTube reprennent la cadence
+ * déjà réglée (quota par jour → semaine, écart en minutes → heures). Les autres comptes ont leurs valeurs explicites.
+ */
+export function objectifsSemaineDepuisCadence(reseaux: Record<IdReseau, CadenceReseau>): ObjectifsSemaine {
+  const out: ObjectifsSemaine = {};
+  for (const [cle, o] of Object.entries(OBJECTIFS_SEMAINE_DEFAUT)) out[cle] = copieObjectif(o);
+  out[CIBLES_OBJECTIF_SEMAINE.pinterest] = objectifDepuisCadence(reseaux.pinterest);
+  out[CIBLES_OBJECTIF_SEMAINE.tiktok] = objectifDepuisCadence(reseaux.tiktok);
+  out[CIBLES_OBJECTIF_SEMAINE.youtube] = objectifDepuisCadence(reseaux.youtube);
+  out[CIBLES_OBJECTIF_SEMAINE.youtubeShorts] = objectifDepuisCadence(reseaux["youtube-shorts"]);
+  return out;
+}
+
+/**
+ * Migration douce d'un réglage existant : les entrées VALIDES du registre lu l'emportent ; une entrée absente ou
+ * invalide retombe sur les valeurs de départ (et donc sur les anciennes valeurs de cadence). Ajouter
+ * `objectifsSemaine` à un réglage qui n'en avait pas ne change donc rien à ce qui était déjà réglé.
+ */
+export function lireObjectifsSemaine(brut: unknown, anciens: Record<IdReseau, CadenceReseau> = REGLAGES_CADENCE_DEFAUT.reseaux): ObjectifsSemaine {
+  const out = objectifsSemaineDepuisCadence(anciens);
+  for (const [cle, valeur] of Object.entries(objet(brut))) {
+    const cible = cle.trim();
+    if (!cible || cible.length > 200) continue;
+    const lu = lireObjectifSemaine(valeur);
+    if (lu) out[cible] = lu;
+  }
+  return out;
+}
+
+/**
+ * Modèle d'objectif d'une cible du calendrier : `…:li:profil`, `…:li:<n°>`, `…:fb:<pageId>`, `…:pin:<tableau>` ;
+ * ou le réseau déclaré pour un compte nu (Instagram, TikTok, YouTube). Facebook et LinkedIn sans précision de page
+ * ou de profil ne reçoivent AUCUN modèle : on ne devine jamais un profil personnel. Facebook ne reçoit un modèle que
+ * pour une PAGE (`…:fb:<pageId>`) : une cible qui nomme un profil personnel (`…:fb:profil`) est neutre, comme une
+ * cible Facebook sans page (décision C5 : pages pro seulement).
+ */
+export function modeleObjectifSemaine(cible: string, reseau?: IdReseau): ModeleObjectifSemaine | undefined {
+  const c = cible.trim();
+  const modeles = Object.values(CIBLES_OBJECTIF_SEMAINE) as ModeleObjectifSemaine[];
+  const direct = modeles.find((m) => m === c);
+  if (direct) return direct;
+  const morceaux = c.split(":");
+  if (morceaux.length === 3) {
+    const [, genre, reste] = morceaux;
+    if (genre === "li" && reste === "profil") return CIBLES_OBJECTIF_SEMAINE.linkedinProfil;
+    if (genre === "li" && /^\d{1,20}$/.test(reste)) return CIBLES_OBJECTIF_SEMAINE.linkedinPage;
+    if (genre === "fb" && reste && reste !== PROFIL_PERSONNEL) return CIBLES_OBJECTIF_SEMAINE.facebookPage;
+    if (genre === "pin" && reste) return CIBLES_OBJECTIF_SEMAINE.pinterest;
+  }
+  if (reseau === "instagram") return CIBLES_OBJECTIF_SEMAINE.instagram;
+  if (reseau === "tiktok") return CIBLES_OBJECTIF_SEMAINE.tiktok;
+  if (reseau === "youtube") return CIBLES_OBJECTIF_SEMAINE.youtube;
+  if (reseau === "youtube-shorts") return CIBLES_OBJECTIF_SEMAINE.youtubeShorts;
+  if (reseau === "pinterest") return CIBLES_OBJECTIF_SEMAINE.pinterest;
+  return undefined;
+}
+
+/**
+ * Objectif d'une cible : l'entrée EXACTE du registre d'abord (un compte réel peut donc avoir sa propre valeur),
+ * puis le modèle de la cible, puis les anciennes valeurs de cadence (Pinterest, TikTok, YouTube). Une cible
+ * Facebook ou LinkedIn sans page/profil explicite ne retombe jamais sur un objectif personnel : elle est neutre.
+ */
+export function objectifSemainePour(
+  reglages: Pick<ReglagesCadence, "objectifsSemaine" | "reseaux">,
+  cible: string,
+  reseau?: IdReseau,
+): ObjectifSemaine {
+  const objectifs = objet(reglages?.objectifsSemaine) as ObjectifsSemaine;
+  const cle = (cible ?? "").trim();
+  const exact = cle ? objectifs[cle] : undefined;
+  if (exact) return copieObjectif(exact);
+  const modele = modeleObjectifSemaine(cle, reseau);
+  if (modele) {
+    const valeur = objectifs[modele] ?? OBJECTIFS_SEMAINE_DEFAUT[modele];
+    if (valeur) return copieObjectif(valeur);
+  }
+  if (reseau === "pinterest" || reseau === "tiktok" || reseau === "youtube" || reseau === "youtube-shorts") {
+    const ancienne = reglages?.reseaux?.[reseau];
+    if (ancienne) return objectifDepuisCadence(ancienne);
+  }
+  return copieObjectif(OBJECTIF_SEMAINE_AUCUN);
+}
 
 /** Réglages sûrs à partir de n'importe quelle valeur lue : l'invalide retombe sur la valeur de départ. */
 export function normaliserReglagesCadence(brut: unknown): ReglagesCadence {
@@ -190,7 +478,8 @@ export function normaliserReglagesCadence(brut: unknown): ReglagesCadence {
       ...(d.pdfCarrousel ? { pdfCarrousel: lireRegle(x.pdfCarrousel, d.pdfCarrousel, nombreEntre(0, 10)) } : {}),
     };
   }
-  return { reseaux, objectifs, regles };
+  const objectifsSemaine = lireObjectifsSemaine(objet(brut).objectifsSemaine, reseaux);
+  return { reseaux, objectifs, regles, objectifsSemaine };
 }
 
 const minutes = (h: string): number => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
@@ -273,7 +562,9 @@ export function controlerTexteSelonRegles(reglages: ReglagesCadence, reseau: IdR
   if (r.pdfCarrousel && e.nbPdf !== undefined && e.nbPdf > r.pdfCarrousel.valeur) {
     out.push(`${nom} : ${e.nbPdf} PDF joints, ${r.pdfCarrousel.valeur} au plus pour un carrousel.`);
   }
-  if (r.premierCommentaire.valeur === "a-la-main" && e.premierCommentaire?.trim()) {
+  // Instagram part tout seul (essai réel du 20/11/2026) : un ancien « à la main » enregistré ne déclenche plus ce message (la donnée reste intacte).
+  const partSeul = reseau === "instagram" && modePremierCommentaire(reseau).transmettre;
+  if (r.premierCommentaire.valeur === "a-la-main" && !partSeul && e.premierCommentaire?.trim()) {
     out.push(`${nom} : le premier commentaire ne part pas tout seul, pensez à le copier et le coller à la main.`);
   }
   return out;

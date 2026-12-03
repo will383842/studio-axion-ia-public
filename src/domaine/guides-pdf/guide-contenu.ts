@@ -9,6 +9,7 @@
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { REGLES_EXEMPTES_VALEUR_CHIFFRE, empreinteGuideV2, jsonCanoniqueGuideV2, schemaContenuGuideV2, textesControlesV2, type ContenuGuideV2 } from "./guide-contenu-v2";
 
 export const BORNES_GUIDE = { sections: 20, titre: 120, paragraphes: 15, paragrapheCar: 1500, puces: 10, puceCar: 300, totalCar: 40_000 } as const;
 
@@ -52,12 +53,33 @@ export const schemaContenuGuide = z
 export type SectionGuide = z.infer<typeof schemaSectionGuide>;
 export type ContenuGuide = { titre: string; sections: SectionGuide[] };
 
+/** Un guide, v1 (titre + sections) ou v2 (livre, `schema: 2`). */
+export type ContenuGuideTout = ContenuGuide | ContenuGuideV2;
+
+export function estGuideV2(c: ContenuGuideTout): c is ContenuGuideV2 {
+  return "schema" in c && c.schema === 2;
+}
+
+export type LectureContenuGuide = { ok: true; version: 1; contenu: ContenuGuide } | { ok: true; version: 2; contenu: ContenuGuideV2 } | { ok: false };
+
+/** Lit un contenu brut : v2 seulement si `schema` vaut exactement 2, v1 si la clé `schema` est absente, sinon refus. */
+export function lireContenuGuide(brut: unknown): LectureContenuGuide {
+  if (typeof brut !== "object" || brut === null || Array.isArray(brut)) return { ok: false };
+  if ("schema" in brut) {
+    const a = schemaContenuGuideV2.safeParse(brut);
+    return a.success ? { ok: true, version: 2, contenu: a.data } : { ok: false };
+  }
+  const a = schemaContenuGuide.safeParse(brut);
+  return a.success ? { ok: true, version: 1, contenu: a.data } : { ok: false };
+}
+
 function longueurTotale(c: ContenuGuide): number {
   return c.titre.length + c.sections.reduce((n, s) => n + s.titre.length + s.paragraphes.reduce((a, p) => a + p.length, 0) + s.puces.reduce((a, p) => a + p.length, 0), 0);
 }
 
 /** JSON canonique : NFC, UTF-8, compact, clés dans l'ordre {titre, sections:[{titre, paragraphes, puces}]}. */
-export function jsonCanoniqueGuide(c: ContenuGuide): string {
+export function jsonCanoniqueGuide(c: ContenuGuideTout): string {
+  if (estGuideV2(c)) return jsonCanoniqueGuideV2(c);
   const nfc = (s: string) => s.normalize("NFC");
   return JSON.stringify({
     titre: nfc(c.titre),
@@ -66,7 +88,8 @@ export function jsonCanoniqueGuide(c: ContenuGuide): string {
 }
 
 /** Empreinte SHA-256 (hex minuscule) du JSON canonique. */
-export function empreinteGuide(c: ContenuGuide): string {
+export function empreinteGuide(c: ContenuGuideTout): string {
+  if (estGuideV2(c)) return empreinteGuideV2(c);
   return createHash("sha256").update(jsonCanoniqueGuide(c), "utf8").digest("hex");
 }
 
@@ -111,8 +134,21 @@ const REGLES_COMPILEES = REGLES_MOTS_INTERDITS.map((r) => ({ id: r.id, re: new R
 export type ResultatControleTexte = { ok: true } | { ok: false; regle: string };
 
 /** Contrôle tous les textes du guide (titre, titres de section, paragraphes, puces). Aucun extrait dans le refus. */
-export function controlerTexteGuide(c: ContenuGuide): ResultatControleTexte {
+export function controlerTexteGuide(c: ContenuGuideTout): ResultatControleTexte {
+  if (estGuideV2(c)) return controlerTexteGuideV2(c);
   const textes = [c.titre, ...c.sections.flatMap((s) => [s.titre, ...s.paragraphes, ...s.puces])].map(normaliserPourControle);
   for (const r of REGLES_COMPILEES) if (textes.some((t) => r.re.test(t))) return { ok: false, regle: r.id };
+  return { ok: true };
+}
+
+/** v2 : toutes les règles sur tous les textes ; `chiffres[].valeur` est exemptée des règles « % » (pourcentage, pour-cent) seulement. */
+function controlerTexteGuideV2(c: ContenuGuideV2): ResultatControleTexte {
+  const { general, valeursChiffres } = textesControlesV2(c);
+  const generaux = general.map(normaliserPourControle);
+  const valeurs = valeursChiffres.map(normaliserPourControle);
+  for (const r of REGLES_COMPILEES) {
+    if (generaux.some((t) => r.re.test(t))) return { ok: false, regle: r.id };
+    if (!REGLES_EXEMPTES_VALEUR_CHIFFRE.includes(r.id) && valeurs.some((t) => r.re.test(t))) return { ok: false, regle: r.id };
+  }
   return { ok: true };
 }

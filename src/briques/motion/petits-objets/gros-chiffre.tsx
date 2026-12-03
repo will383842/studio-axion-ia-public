@@ -6,6 +6,7 @@
  */
 import type { JSX } from "react";
 import { PILE_CSS } from "../../charte/axion-2026";
+import { TAILLE_TEXTE_OBJET_MIN } from "../jetons";
 import type { DefinitionObjet } from "./contrat";
 import { phaseObjet } from "./progres";
 import { couleurDuTon } from "./tons";
@@ -29,7 +30,8 @@ const MOTS_UNITE_MAX = 2;
 const LONGUEUR_UNITE_MAX = 20;
 const LARGEUR_CHIFFRE = 560;
 const TAILLE_CHIFFRE_MAX = 260;
-const TAILLE_UNITE = 44;
+/** Défaut 3 : l'unité (« minutes », « mots ») ne descend jamais sous le plancher lisible (32 px sur 1080 de large). */
+const TAILLE_UNITE = TAILLE_TEXTE_OBJET_MIN;
 const ESPACE_MILLIERS = "\u00a0"; // insécable normale (présente dans Manrope), pas U+202F
 
 const decimalesDe = (v: number): number => {

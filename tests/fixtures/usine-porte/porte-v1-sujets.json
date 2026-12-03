@@ -23,7 +23,7 @@
         "taille": { "code": "TPE", "libelle": "Petite structure" },
         "service": { "code": "formation", "libelle": "Formation" },
         "douleur": { "code": "d-retards", "dite": "Les relances partent trop tard.", "scene_avant": "Un lundi, la pile de factures attend." },
-        "cas_usage": { "code": "cas-fictif-01", "titre": "Relances triées", "probleme": "Tri à la main.", "ce_que_ca_change": "Le tri se fait seul." },
+        "cas_usage": { "code": "cas-fictif-01", "titre": "Relances triées", "probleme": "Tri à la main.", "ce_que_ca_change": "Le tri se fait seul.", "accroche": "Un lundi, la pile de factures attend.", "offre": "Un tri des relances sans y penser.", "mot_cle": "relances", "intention": "comment_faire", "reponse_citable": "Le tri se fait seul, sans y penser." },
         "sujet": null,
         "actualite": null,
         "format": { "code": "video-court", "libelle": "Vidéo courte" },

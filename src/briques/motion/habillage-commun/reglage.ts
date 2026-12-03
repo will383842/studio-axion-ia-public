@@ -19,6 +19,7 @@ export async function habillageActif(nom: NomReglageHabillage, lire: LireReglage
   if (!Object.prototype.hasOwnProperty.call(CLES_REGLAGE_HABILLAGE, nom)) return false;
   try {
     if (nom === "transitionsPlanScenes") return (await lire(CLES_REGLAGE_HABILLAGE[nom], true)) !== false;
+    if (nom === "lutsSupplementaires") return (await lire(CLES_REGLAGE_HABILLAGE[nom], true)) !== false;
     return estAllume(await lire(CLES_REGLAGE_HABILLAGE[nom], false));
   } catch {
     return false;

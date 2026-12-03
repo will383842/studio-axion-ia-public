@@ -18,6 +18,7 @@ export const DOMAINE: Domaine = {
     { cle: "planScenes.facecamDessin", etat: "allume", appel: "src/briques/plan-scenes-generateurs/dessin-facecam-porte.ts", motif: /lire\(CLE_REGLAGE_DESSIN_FACECAM, true\)\) !== false/ },
     { cle: "bibliothequeVideo.archive.inscription", etat: "eteint", appel: "src/services/archive-extraits.ts", motif: /lireParametre<unknown>\(REGLAGE_INSCRIPTION, false\)\) !== true/, aussi: [["src/app/(studio)/bibliotheque/source-extraits/page.tsx", /lireParametre<unknown>\(REGLAGE_INSCRIPTION, false\)\) === true/], ["src/services/extraits-de-la-video.ts", /archive = await lire\(REGLAGE_INSCRIPTION, false\);[\s\S]*?if \(archive !== true\) return eteint;/]] },
     { cle: "bibliothequeVideo.archive.effacerFicheASuppression", etat: "eteint", appel: "src/services/suppression-video.ts", motif: /lireParametre<unknown>\(REGLAGE_EFFACER_FICHE_EXTRAITS, false\)\) === true/ },
+    { cle: "habillage.lutsSupplementaires", etat: "allume", appel: "src/services/luts-habillage.ts", motif: /lireParametre<unknown>\(REGLAGE_LUTS_SUPPLEMENTAIRES, true\)\) !== false/, aussi: [["src/briques/motion/habillage-commun/reglage.ts", /nom === "lutsSupplementaires"\) return \(await lire\(CLES_REGLAGE_HABILLAGE\[nom\], true\)\) !== false;/]] }, // ALLUMER-V4 02/12 : LUT Axion supplémentaires allumées par défaut, seul `false` éteint
   ],
   gabarits: [
     {
@@ -50,6 +51,13 @@ export const DOMAINE: Domaine = {
       motif: /"tableau-anime": \{ capacites: \["objet\.chiffre", "objet\.etape", "objet\.marque"\] \},/,
       declare: /interpreterReglageBibliotheque\(v === undefined \|\| v === null \? PAR_DEFAUT\[formatId\] : v\)/,
     },
+    {
+      // FICHE 07 du plan des effets V4 : un interrupteur par générateur, ALLUMÉ par défaut depuis le 02/12 (Williams : effets de rythme branchés et gratuits ; `false` en base éteint). La fabrique de la clé est `cleReglageRythme` (src/briques/rythme-video/reglage.ts), que le service emploie en gabarit.
+      gabarit: "rythmeVideo.*",
+      etat: "allume",
+      appel: "src/services/rythme-video.ts",
+      motif: /lireParametre<unknown>\(`rythmeVideo\.\$\{generateur\}`, true\)/,
+    },
   ],
   planScenes: {
     "planScenes.casConcret": "allume",
@@ -77,6 +85,6 @@ export const DOMAINE: Domaine = {
     "services/illustrations.ts:cleEconomique(videoId)": { couvre: "illustrations.economique.*" },
   },
   env: [],
-  nombre: { litterales: 3, constantes: 7, gabarits: 4, planScenes: 3, retouche: 0, exclusCles: 7, parExpression: 8, env: 0 },
+  nombre: { litterales: 3, constantes: 8, gabarits: 5, planScenes: 3, retouche: 0, exclusCles: 7, parExpression: 8, env: 0 },
   retirees: [],
 };

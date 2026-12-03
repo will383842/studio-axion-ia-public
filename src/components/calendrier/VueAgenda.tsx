@@ -10,11 +10,13 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { adresseVueJour, plageSemaine } from "@/lib/calendrier-plages";
+import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import { ApercuPublication } from "./ApercuPublication";
 import { libelleJour } from "./BarreVue";
 import { CarteEntreeCalendrier, jourLisible, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
 import type { TableLibelles } from "./PastilleStatutPlan";
+import type { FormatAffiche } from "./formats-visuels";
 import { LIBELLES_ENVOI, entreeVoisine, type EntreeApercu } from "./apercu-reseau";
 
 export interface ProprietesVueAgenda {
@@ -31,6 +33,10 @@ export interface ProprietesVueAgenda {
   lienJour?: (jour: string) => string;
   /** Version sérialisable de lienJour (une chaîne, pas une fonction) : seule utilisable depuis une page serveur. Ajoutée à /calendrier?vue=jour&date=… */
   suiteJour?: string;
+  /** Format affiché par clé de carte (Reel, Épingle…), calculé côté serveur : le téléphone n'embarque pas les règles de format. Absent : chaque carte le lit sur ses marques. */
+  formats?: Readonly<Record<string, FormatAffiche>>;
+  /** Pastilles « 1er commentaire » par clé de carte, mêmes règles que la grille (calculées côté serveur). Absent : aucune pastille. */
+  pastilles?: Readonly<Record<string, PastillesCommentaire>>;
   className?: string;
 }
 
@@ -45,11 +51,11 @@ const PHRASE_ILLISIBLE = "Semaine illisible. Revenez à aujourd'hui.";
 /** Les mots de l'envoi par Buffer sont partagés avec la grille (apercu-reseau.ts). */
 export const LIBELLES_AGENDA: TableLibelles = LIBELLES_ENVOI;
 
-/** Bouton d'au moins 38 px de haut (maquette) : un doigt l'atteint sans viser. */
-const CARTE = "min-h-[38px] break-words";
+/** Bouton d'au moins 44 px de haut : un doigt l'atteint sans viser. */
+const CARTE = "min-h-11 break-words";
 
 /** La semaine en liste, jour par jour. */
-export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerDate, lienJour, suiteJour, className }: ProprietesVueAgenda): ReactNode {
+export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerDate, lienJour, suiteJour, formats, pastilles, className }: ProprietesVueAgenda): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const aujourdhuiRef = useRef<HTMLElement | null>(null);
@@ -123,7 +129,7 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerD
                 <ul className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
                   {duJour.map((e) => (
                     <li key={e.cle} className="min-w-0">
-                      <CarteEntreeCalendrier entree={e} avecTitre libellesEtat={LIBELLES_AGENDA} onOuvrir={ouvrir} className={CARTE} />
+                      <CarteEntreeCalendrier entree={e} avecTitre libellesEtat={LIBELLES_AGENDA} format={formats?.[e.cle]} pastilles={pastilles?.[e.cle]} onOuvrir={ouvrir} className={CARTE} />
                       {/* Le compte visé (deux LinkedIn, deux Facebook), comme sur l'ancienne liste (lot R1b). */}
                       {e.canalNom && <p data-compte="" className="mt-0.5 min-w-0 truncate px-1.5 text-xs text-texte-faible">· {e.canalNom}</p>}
                     </li>

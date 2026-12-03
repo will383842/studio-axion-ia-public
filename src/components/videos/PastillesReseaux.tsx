@@ -1,7 +1,7 @@
 import type { IdReseau } from "@/domaine/types";
 import { LogoReseau } from "@/components/ui/LogoReseau";
 import { cn } from "@/lib/cn";
-import { obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 
 /**
  * Pastilles des réseaux d'une vidéo (lot S) : monogrammes lisibles (« in », « IG »…), 4 au plus puis « +n ».
@@ -12,7 +12,7 @@ export function PastillesReseaux({ reseaux, precis, max = 4, className }: { rese
   if (!reseaux.length) return null;
   const visibles = reseaux.slice(0, max);
   const reste = reseaux.length - visibles.length;
-  const noms = reseaux.map((r) => obtenirReseau(r).nom).join(", ");
+  const noms = reseaux.map((r) => nomDuReseau(r)).join(", ");
   return (
     <span
       role="group"

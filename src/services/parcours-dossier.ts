@@ -12,6 +12,7 @@
  * Aucun appel au port d'envoi ici : les envois restent dans `parcours-conversation.ts` (garde statique « stop partout »).
  */
 import "server-only";
+import { effacerPlacesReponseMot } from "./parcours-reponse-mot";
 import {
   aliasDe,
   cleParcours,
@@ -267,7 +268,16 @@ export function reserverParcours(p: ParamsReservation): Promise<Reservation> {
 }
 
 /** États seulement : TOUS les enregistrements du dossier passent à `oppose` (un état `oppose` n'est jamais rétrogradé). Rend les enregistrements à jour. Sans enregistrement et avec `neuf`, en crée un sous la racine. */
-export function passerDossierOppose(
+export async function passerDossierOppose(
+  racine: string,
+  neuf?: () => Conversation,
+): Promise<EntreeDossier[]> {
+  const r = await passerDossierOpposeSousVerrou(racine, neuf);
+  await effacerPlacesReponseMot(racine); // une personne opposée ne garde aucune place « réponse au mot d'une publication »
+  return r;
+}
+
+function passerDossierOpposeSousVerrou(
   racine: string,
   neuf?: () => Conversation,
 ): Promise<EntreeDossier[]> {

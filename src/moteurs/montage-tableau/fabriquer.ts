@@ -110,6 +110,7 @@ import { RECETTE_VOIX_TABLEAU, reglagesRecette } from "./recette-voix";
 import { appelEnFinDeFiche, estPageEcrite, estStyleBlocs2, estStyleReference2, estStyleReference3 } from "./fiche";
 import { problemesAnimation3 } from "./controles-v3";
 import { pagesDuStyle } from "./densite";
+import { posesRythmeTableau } from "./rythme";
 
 export { pagesDuStyle } from "./densite";
 import { controlerAnimationTableau } from "./controles-tableau";
@@ -317,6 +318,8 @@ export interface OutilsFabrication {
   preteAvecRemarques?: true;
   /** BR-TABLEAU-RACCORDS-b : `true` pose un fondu entre deux scènes dessinées voisines (≥ 0,6 s). Absent : coupe franche, rien ne change. */
   raccords?: true;
+  /** EFFETS-V4 fiche 35 : poses du rythme (`rythmeVideo.tableau-anime`) ; absent ou faux : rien ne change (aucun plan de poses). */
+  posesRythme?: { actif?: boolean; cran?: unknown };
   objetsPermis?: readonly string[]; // N-04e : pièces d'objets permises (aucun profil ne le permet encore) ; absent ou vide : scènes identiques
   /** Environnement des clés (`dev`, `prod`) : `studio/<env>/scenes/<videoId>/<empreinte>.mp4`. */
   env: string;
@@ -1302,6 +1305,8 @@ export async function fabriquerTableau(o: OutilsFabrication): Promise<CompteRend
       await tracer({ type: "controle", cle: `controle:bruitages:${id}:${sons.manquants.map((m) => m.cle).join(",")}`, donnees: { moment: "avant-montage", formatSortie: id, alertes: sons.manquants.length, manquants: sons.manquants } });
     }
     const instantsBords = blocs2 ? instantsBordsClairs(proprietes) : [];
+    // EFFETS-V4 fiche 35 : poses du rythme du tableau (hors tracé, aucune coupe) ; ÉTEINT (le défaut), plan nul et rien ne change.
+    const posesTableauV4 = posesRythmeTableau({ actif: o.posesRythme?.actif === true, fiche: calageS.fiche, mots: audioS.mots, dureeSec, format: { largeur: mise.largeurPx, hauteur: mise.hauteurPx }, cran: o.posesRythme?.cran });
     // 17/10 : style des sous-titres choisi dans le studio, garde-fous du tableau ; un repli (illisible sur ce fond, hors
     // charte) est dit dans le rapport, sans bloquer.
     const stTableau = sousTitresTableau({ fiche: ficheS, choisi: o.styleSousTitres, positionPct: centreBandePct(mise), bande: bandeDe(mise, format.ratio, imageVerticale, imageVerticale ? reseauxVerticaux() : reseauxDuRatio(format.ratio)) });
@@ -1314,7 +1319,7 @@ export async function fabriquerTableau(o: OutilsFabrication): Promise<CompteRend
     // les anciens styles « Encre » gardent leurs groupes d'avant.
     const dynamiques = stTableau.personnalise || estStyleReference3(ficheS);
     const intensiteST: IntensiteSousTitres = o.intensiteSousTitres ?? INTENSITE_SOUS_TITRES_TABLEAU;
-    const entreesCompo = ["composition", scenes.temps, audioS.fichierCle, audioS.mots, dureeSec, centreBandePct(mise), ficheS.scenes.map((s) => s.texteDit), PROFIL_SON_TABLEAU, ...enPlus, ...(sons ? [{ style: calage.fiche.habillage, bruitages: sons.places, instantsBords }] : []), ...(stTableau.personnalise ? [{ sousTitres: stTableau.style, gabarit: stTableau.gabarit }] : []), ...(dynamiques ? [{ sousTitresDynamiques: 1, intensite: intensiteST }] : []), ...(o.raccords ? [{ raccords: 1 }] : [])];
+    const entreesCompo = ["composition", scenes.temps, audioS.fichierCle, audioS.mots, dureeSec, centreBandePct(mise), ficheS.scenes.map((s) => s.texteDit), PROFIL_SON_TABLEAU, ...enPlus, ...(sons ? [{ style: calage.fiche.habillage, bruitages: sons.places, instantsBords }] : []), ...(stTableau.personnalise ? [{ sousTitres: stTableau.style, gabarit: stTableau.gabarit }] : []), ...(dynamiques ? [{ sousTitresDynamiques: 1, intensite: intensiteST }] : []), ...(o.raccords ? [{ raccords: 1 }] : []), ...(o.posesRythme?.actif === true ? [{ posesRythme: o.posesRythme?.cran ?? null }] : [])];
     // Mots mis en valeur (GV-ST-09) : un journal d'avant, dont la composition est déjà gardée, garde sa clé (reprise sans refaire) ;
     // une fabrication neuve reçoit le marqueur, donc une autre clé que celle d'avant.
     const cleAvant = empreinte(...(entreesCompo));
@@ -1341,7 +1346,7 @@ export async function fabriquerTableau(o: OutilsFabrication): Promise<CompteRend
           pistesDouble: { face: premiere.cle },
           ...(sons?.places.length ? { bruitages: sons.places } : {}),
           // Hors du vertical : la lettre des sous-titres garde la taille de la référence (16:9 : sinon × 1,78).
-          supplements: { positionSousTitresPct, ...echelleST, ...(blocs2 && instantsBords.length ? { instantsBords } : {}) },
+          supplements: { positionSousTitresPct, ...echelleST, ...(blocs2 && instantsBords.length ? { instantsBords } : {}), ...(posesTableauV4.plan ? { planScenes: posesTableauV4.plan } : {}) },
         };
         const outils: OutilsMontage = { ...o.montage, recette: blocs2 ? { ...RECETTE_COMPOSITION_TABLEAU, ...RECETTE_STYLE_BLOCS_2 } : RECETTE_COMPOSITION_TABLEAU, seriesFichierInaccessible: SERIES_FICHIER_INACCESSIBLE_TABLEAU };
         const idBase = `tb-${vertical ? "" : `${id}-`}${cleCompo.slice(0, 12)}`;
