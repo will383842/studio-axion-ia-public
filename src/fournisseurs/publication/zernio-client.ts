@@ -250,6 +250,8 @@ export interface OptionsClientZernio {
   cle: string;
   /** Réglage `zernio.envoi_autorise` (défaut vrai), relu à CHAQUE requête, avant toute autre vérification. */
   envoiAutorise?: () => boolean | Promise<boolean>;
+  /** Interrupteur des stories, relu juste avant de promouvoir un brouillon story. Absent, faux ou illisible = refus. */
+  storiesActives?: () => boolean | Promise<boolean>;
   fetch?: FetchZernio;
   baseUrl?: string;
   /** Nombre de comptes connectés (60 req/min si ≤ 2, sinon 600) ; mis à jour par `listerComptes`. */
@@ -1037,6 +1039,16 @@ export function creerClientZernio(options: OptionsClientZernio): ClientZernio {
       return { etat: "refuse", raison: "Post sans origine Studio ou import Buffer : il n'est pas à nous." };
     }
     if (avant.metadata?.studioCle !== d.cleJournal) return { etat: "refuse", raison: "La clé du post ne correspond pas à celle du journal." };
+    // Story : l'interrupteur est relu ICI (brouillon créé interrupteur allumé, puis éteint) ; éteint, absent ou illisible = refus.
+    if ((Array.isArray(avant.platforms) ? avant.platforms : []).some((p) => p.platformSpecificData?.contentType === "story")) {
+      let allumee = false;
+      try {
+        allumee = options.storiesActives ? (await options.storiesActives()) === true : false;
+      } catch {
+        allumee = false;
+      }
+      if (!allumee) return { etat: "refuse", raison: "STORY_ETEINTE : les stories ne sont pas ouvertes, la story reste en brouillon, rien n'a été programmé." };
+    }
     // Pinterest : le tableau du brouillon relu doit être celui que le journal attend (jamais promu sur un autre tableau).
     const epingle = (Array.isArray(avant.platforms) ? avant.platforms : []).find((p) => p.platform === "pinterest");
     if (epingle) {

@@ -90,7 +90,7 @@ export const CODES_REFUS_STUDIO_AVANT_RESEAU: readonly string[] = [
 ];
 
 /** Refus qui ne comptent pas comme un essai : rien n'a été tenté (interrupteur fermé, arrêt d'urgence). */
-const CODES_SANS_ESSAI: readonly string[] = ["ENVOI_CALENDRIER_FERME", "envoi-coupe"];
+const CODES_SANS_ESSAI: readonly string[] = ["ENVOI_CALENDRIER_FERME", "envoi-coupe", "STORY_ETEINTE"];
 
 export interface LigneCreneau {
   cle: string;
