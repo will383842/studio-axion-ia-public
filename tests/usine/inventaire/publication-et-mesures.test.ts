@@ -35,6 +35,7 @@ export const DOMAINE: Domaine = {
     { cle: "zernio.pinterest_actif", etat: "eteint", appel: "src/services/pinterest-zernio.ts", declare: "src/fournisseurs/publication/zernio.ts", motif: /lireParametre<unknown>\(CLE_PINTEREST_ACTIF, false\)/ },
     { cle: "republication.proposition_auto", etat: "eteint", appel: "src/services/republication-auto.ts", motif: /lireParametre<boolean>\(PARAM_PROPOSITION_AUTO, false\)\) === true/ },
     { cle: "zernio.envoi_calendrier_autorise", etat: "eteint", appel: "src/services/zernio.ts", motif: /PARAM_ENVOI_CALENDRIER, false\)\) === true/ },
+    { cle: "zernio.stories", etat: "eteint", appel: "src/services/zernio.ts", motif: /PARAM_STORIES, false\)\) === true/ },
     { cle: "publication.premier_commentaire_coupe", etat: "eteint", appel: "src/fournisseurs/publication/zernio.ts", declare: "src/domaine/interrupteurs/registre.ts", motif: /CLE_PREMIER_COMMENTAIRE_COUPE, false\)/ },
     {
       cle: "adaptations_reseaux.actif",
@@ -105,6 +106,6 @@ export const DOMAINE: Domaine = {
     INTERRUPTEURS_PRODUCTION: 4,
     INTERRUPTEURS_PUBLICATION: ["publication.controle_epingle_actif", "publication.editoriale_active", "publication.infographies_site_actif", "publication.premier_commentaire_coupe", "publication.validation_auto_active"],
   },
-  nombre: { litterales: 15, constantes: 18, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 23, parExpression: 13, env: 0 },
+  nombre: { litterales: 15, constantes: 19, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 23, parExpression: 13, env: 0 },
   retirees: [],
 };
