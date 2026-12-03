@@ -99,12 +99,12 @@ describe("T15 · groupes par réseau", () => {
 
   it("résumé du groupe : programmés/cible et manque, seulement si une cible existe", () => {
     const h = rendre({ rangees, entrees, reseaux: ["linkedin", "instagram", "tiktok"] });
-    expect(h).toContain("· 1/1 cette semaine");
+    expect(h).toContain("· 1 publication cette semaine");
     expect(h).not.toMatch(/data-groupe-reseau="linkedin"[^]*?· manque[^]*?data-groupe-reseau="instagram"/);
-    expect(h).toContain("· 0/2 cette semaine");
-    expect(h).toContain("· manque 2");
+    expect(h).toContain("· 0 publication cette semaine");
+    expect(h).toContain("· manque 2 publications");
     const sans = rendre({ rangees: [rangee("li-p", "linkedin")], entrees: [], reseaux: ["linkedin"] });
-    expect(sans).not.toMatch(/\d+\/\d+ cette semaine/);
+    expect(sans).not.toMatch(/\d+ publications? cette semaine/);
   });
 
   it("l'en-tête de rangée n'a plus de monogramme ; liseré de couleur, icône du format, libellé et aria-label complet", () => {
@@ -132,6 +132,6 @@ describe("T15 · groupes par réseau", () => {
   it("mode sans rangées : même en-tête de groupe, sans résumé", () => {
     const h = rendre({ reseaux: ["tiktok", "linkedin"] });
     expect([...h.matchAll(/data-groupe-reseau="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["linkedin", "tiktok"]);
-    expect(h).not.toMatch(/\d+\/\d+ cette semaine/);
+    expect(h).not.toMatch(/\d+ publications? cette semaine/);
   });
 });
