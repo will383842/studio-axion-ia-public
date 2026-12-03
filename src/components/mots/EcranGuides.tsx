@@ -8,8 +8,6 @@ import { Bouton } from "@/components/ui/Bouton";
 import { CaseACocher } from "@/components/ui/CaseACocher";
 import { notifier } from "@/components/ui/Toast";
 import { depuisEditable, etapeAtteinte, TEXTES_GUIDES as T, versEditable, type ContenuEditable } from "./guides-logique";
-import type { PastilleGuide as Pastille } from "@/domaine/guides-pdf/pastille-guide";
-import { PastilleGuide } from "./PastilleGuide";
 import type { ResultatGeste, VueGuideMot } from "@/services/guides-fabrique";
 
 type Simple = { ok: boolean; phrase: string };
@@ -21,7 +19,7 @@ export interface ServicesGuides {
   rattacher: (mot: string) => Promise<Simple>;
 }
 
-export function EcranGuides({ mots, pastilles = {}, services, onChange }: { mots: readonly string[]; pastilles?: Record<string, Pastille>; services: ServicesGuides; onChange?: () => void }) {
+export function EcranGuides({ mots, services, onChange }: { mots: readonly string[]; services: ServicesGuides; onChange?: () => void }) {
   const idMot = useId();
   const idListe = useId();
   const [saisie, setSaisie] = useState("");
@@ -105,19 +103,6 @@ export function EcranGuides({ mots, pastilles = {}, services, onChange }: { mots
           </li>
         ))}
       </ol>
-
-      {mots.length > 0 && (
-        <section aria-label="État des guides par mot" className="space-y-2">
-          <ul className="divide-y divide-trait rounded-carte border border-trait">
-            {mots.map((m) => (
-              <li key={m} className="flex flex-wrap items-start justify-between gap-2 px-3 py-2 text-sm">
-                <span className="font-semibold text-texte">{m}</span>
-                <PastilleGuide pastille={pastilles[m] ?? { etat: "preparation", libelle: "En préparation" }} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       <section aria-labelledby={`${idMot}-t`} className="space-y-2">
         <h3 id={`${idMot}-t`} className="text-sm font-semibold text-texte-doux">

@@ -7,7 +7,6 @@ import type { EtatBranchement } from "@/services/branchements-zernio";
 import { EnTetePage } from "@/components/ui/EnTetePage";
 import { Onglets } from "@/components/ui/Onglets";
 import { fabriquerPdfAction, lireGuideAction, rattacherGuideAction, redigerGuideAction, validerGuideAction } from "@/app/(studio)/mots/actions-guides";
-import type { PastilleGuide } from "@/domaine/guides-pdf/pastille-guide";
 import { EcranGuides, type ServicesGuides } from "./EcranGuides";
 import type { ServicesMotsCibles, VueMotsCibles } from "@/domaine/guide-reseau/vue-mots-cibles";
 import { EcranMotsCibles } from "./EcranMotsCibles";
@@ -47,7 +46,7 @@ export const SERVICES_GUIDES: ServicesGuides = {
   rattacher: rattacherGuideAction,
 };
 
-export function EcranMotsConnecte({ guidesActif = false, pastillesGuides = {}, vue, branchement, comptes, suivi, suiviIndisponible, reglages, motsCibles = null }: { guidesActif?: boolean; pastillesGuides?: Record<string, PastilleGuide>; motsCibles?: VueMotsCibles | null; reglages?: EtatReglagesParcours | null; vue: VueMots; comptes: readonly string[]; branchement: EtatBranchement | null; suivi?: TableauSuivi | null; suiviIndisponible?: boolean }) {
+export function EcranMotsConnecte({ guidesActif = false, vue, branchement, comptes, suivi, suiviIndisponible, reglages, motsCibles = null }: { guidesActif?: boolean; motsCibles?: VueMotsCibles | null; reglages?: EtatReglagesParcours | null; vue: VueMots; comptes: readonly string[]; branchement: EtatBranchement | null; suivi?: TableauSuivi | null; suiviIndisponible?: boolean }) {
   const router = useRouter();
   const rafraichir = () => router.refresh();
   const reponses = (
@@ -74,7 +73,7 @@ export function EcranMotsConnecte({ guidesActif = false, pastillesGuides = {}, v
         valeurParDefaut="reponses"
         onglets={[
           { valeur: "reponses", libelle: "Réponses automatiques", contenu: <div className="flex flex-col gap-8">{reponses}</div> },
-          { valeur: "guides", libelle: "Guides", contenu: <EcranGuides mots={mots} pastilles={pastillesGuides} services={SERVICES_GUIDES} onChange={rafraichir} /> },
+          { valeur: "guides", libelle: "Guides", contenu: <EcranGuides mots={mots} services={SERVICES_GUIDES} onChange={rafraichir} /> },
         ]}
       />
     </div>
