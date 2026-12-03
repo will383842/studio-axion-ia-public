@@ -13,6 +13,8 @@ import { lirePageCible, lireSitemaps } from "./lecture-page-cible";
 
 export { CLE_CONTROLE_EPINGLE_ACTIF };
 export const CLE_CONTROLE_JSONLD_BLOQUANT = "publication.controle_epingle_jsonld_bloquant";
+/** Règle 12 bis (image de l'épingle sur la page) : éteint = avertissement ; à allumer 7 jours après le rattrapage (plan D6). */
+export const CLE_CONTROLE_IMAGE_SUR_PAGE_BLOQUANT = "publication.controle_epingle_image_sur_page_bloquant";
 
 export interface DepsControleEpingle {
   lirePage?: (url: string) => Promise<PageLue>;
@@ -43,8 +45,8 @@ async function lire(deps: DepsControleEpingle, cle: string): Promise<unknown> {
 export async function controlerEpingleEdge(demande: DemandeControleEpingle, deps: DepsControleEpingle = {}): Promise<ResultatControleDepart> {
   const maintenant = (deps.maintenant ?? (() => new Date().toISOString()))();
   try {
-    const [actif, jsonLd] = await Promise.all([lire(deps, CLE_CONTROLE_EPINGLE_ACTIF), lire(deps, CLE_CONTROLE_JSONLD_BLOQUANT)]);
-    const reglages = { bloquantes: actif !== false, jsonLdBloquant: jsonLd === true };
+    const [actif, jsonLd, imageSurPage] = await Promise.all([lire(deps, CLE_CONTROLE_EPINGLE_ACTIF), lire(deps, CLE_CONTROLE_JSONLD_BLOQUANT), lire(deps, CLE_CONTROLE_IMAGE_SUR_PAGE_BLOQUANT)]);
+    const reglages = { bloquantes: actif !== false, jsonLdBloquant: jsonLd === true, imageSurPageBloquant: imageSurPage === true };
     const hote = HOTE_SITE;
     let lienLisible = true;
     try { new URL(demande.epingle.lien); } catch { lienLisible = false; }
@@ -116,14 +118,33 @@ export async function controlerCreneauEpingle(creneauId: string, deps: DepsContr
       : []));
     const descriptionCreneau = creneau.textes?.pinterest?.texte;
     const titreVisuel = (visuel.epingle as { titreVisuel?: unknown }).titreVisuel;
+    const imageSurSite = await imageEnvoyeeAuSite(visuel.id);
     return await controlerEpingleEdge(
       {
         reseau: "pinterest",
-        epingle: { id: visuel.id, titre: visuel.epingle.titre, texteAlternatif: visuel.epingle.texteAlternatif, lien: visuel.epingle.lien, dateEnvoi: creneau.heuresParReseau.pinterest, ...(typeof descriptionCreneau === "string" && descriptionCreneau.trim() ? { description: descriptionCreneau } : {}), ...(typeof titreVisuel === "string" && titreVisuel.trim() ? { titreVisuel } : {}) },
+        epingle: { id: visuel.id, titre: visuel.epingle.titre, texteAlternatif: visuel.epingle.texteAlternatif, lien: visuel.epingle.lien, dateEnvoi: creneau.heuresParReseau.pinterest, ...(typeof descriptionCreneau === "string" && descriptionCreneau.trim() ? { description: descriptionCreneau } : {}), ...(typeof titreVisuel === "string" && titreVisuel.trim() ? { titreVisuel } : {}), ...(imageSurSite ? { imageSurSite } : {}) },
         autres,
       },
       deps,
     );
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Règle 12 bis : l'image de cette épingle est-elle déjà chez le site (ligne « publier » envoyée) ? Alors elle doit être sur la page.
+ * `rang` : sa position (1 = la plus récente) parmi les images envoyées pour le même chemin, pour le plafond de 8 par page.
+ */
+async function imageEnvoyeeAuSite(visuelId: string): Promise<{ visuelId: string; rang: number } | undefined> {
+  try {
+    const { listerEnvoisEpingles } = await import("@/services/envois-epingles-site");
+    const envoyees = (await listerEnvoisEpingles()).filter((l) => l.action === "publier" && l.etat === "envoye");
+    const moi = envoyees.find((l) => l.visuelId === visuelId);
+    if (!moi) return undefined;
+    const memePage = envoyees.filter((l) => l.chemin === moi.chemin);
+    const plusRecentes = memePage.filter((l) => l.visuelId !== visuelId && (l.entree?.creeLe ?? "") > (moi.entree?.creeLe ?? "")).length;
+    return { visuelId, rang: plusRecentes + 1 };
   } catch {
     return undefined;
   }
