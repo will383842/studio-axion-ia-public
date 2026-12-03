@@ -57,6 +57,11 @@ export interface EpingleAControler {
   /** Titre inscrit sur le visuel, s'il diffère du titre de l'épingle. */
   titreVisuel?: string;
   infographie?: boolean;
+  /**
+   * Règle 12 bis : l'image de cette épingle a été envoyée au site (St-2 : ligne « envoyé ») et doit donc être sur la page.
+   * `rang` : position de l'épingle parmi celles de sa page, de la plus récente (1) à la plus ancienne ; au-delà de 8, « hors plafond ».
+   */
+  imageSurSite?: { visuelId: string; rang?: number };
   /** Date d'envoi prévue (ISO). Sans date : la règle des 3 par semaine ne s'applique pas. */
   dateEnvoi?: string;
   /** Description (légende) de l'épingle : sert aux règles d'unicité 15 à 19. Absente = ces règles sont sautées. */
@@ -77,8 +82,12 @@ export interface ReglagesControle {
   bloquantes: boolean;
   /** La règle 5 (JSON-LD) bloque-t-elle ? Éteint par défaut : avertissement. */
   jsonLdBloquant: boolean;
+  /** La règle 12 bis (image de l'épingle sur la page) bloque-t-elle ? Éteint par défaut : avertissement (D6 : bloquante 7 jours après le rattrapage). */
+  imageSurPageBloquant: boolean;
 }
-export const REGLAGES_PAR_DEFAUT: ReglagesControle = { bloquantes: true, jsonLdBloquant: false };
+export const REGLAGES_PAR_DEFAUT: ReglagesControle = { bloquantes: true, jsonLdBloquant: false, imageSurPageBloquant: false };
+/** Plafond d'images affichées par page (plan D5, W4). */
+export const PLAFOND_IMAGES_PAGE = 8;
 
 export interface EntreeControleDepart {
   /** Réseau de l'envoi. Hors Pinterest, seules les règles 1 et 2 s'appliquent. */
@@ -383,6 +392,37 @@ function reglesUnicite(e: EntreeControleDepart, page: PageLue, sortie: Constat[]
   }
 }
 
+/** Règle 12 bis : `<figure data-epingle="<visuelId>">` avec une image conforme, et un `ImageObject` `#infographie-<visuelId>` complet. */
+function regle12bis(e: EntreeControleDepart, html: string, sortie: Constat[]): void {
+  const demande = e.epingle.imageSurSite;
+  if (!demande) return;
+  const id = demande.visuelId;
+  const ajouter = (gravite: Gravite, message: string) => sortie.push({ regle: 12, gravite, message: `Image de l'épingle sur la page : ${message}`, code: "12bis" });
+  const grave: Gravite = (e.reglages?.imageSurPageBloquant ?? REGLAGES_PAR_DEFAUT.imageSurPageBloquant) ? "bloquant" : "avertissement";
+  const echappe = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const figure = new RegExp(`<figure\\b[^>]*\\bdata-epingle\\s*=\\s*["']${echappe}["'][^>]*>([\\s\\S]*?)</figure\\s*>`, "i").exec(sansScripts(htmlDuMain(html)));
+  const lacunes: string[] = [];
+  if (!figure) lacunes.push("aucune <figure data-epingle> pour cette épingle");
+  else {
+    const img = balises(figure[1], "img")[0];
+    const alt = (img?.alt ?? "").replace(/\s+/g, " ").trim();
+    if (!img || !(img.src ?? "").includes("/image-bank/")) lacunes.push("pas d'<img> dont le src vienne de /image-bank/");
+    else {
+      if (!img.width || !img.height) lacunes.push("<img> sans width et height");
+      if ((img.loading ?? "").toLowerCase() !== "lazy") lacunes.push('<img> sans loading="lazy"');
+      if (alt.length < 80 || alt.length > 500) lacunes.push(`texte alternatif de ${alt.length} caractères (de 80 à 500 attendus)`);
+    }
+    if (!/<figcaption\b/i.test(figure[1])) lacunes.push("pas de <figcaption>");
+  }
+  const objets = blocsJsonLd(html).objets.filter((o) => typesDe(o).includes("ImageObject") && typeof o["@id"] === "string" && (o["@id"] as string).endsWith(`#infographie-${id}`));
+  const champs = ["contentUrl", "width", "height", "caption", "license", "creditText", "author"];
+  if (!objets.some((o) => champs.every((k) => o[k] !== undefined && o[k] !== ""))) lacunes.push(`pas d'ImageObject #infographie-${id} complet (${champs.join(", ")})`);
+  if (lacunes.length === 0) return;
+  // Plus ancienne que les 8 plus récentes de sa page : pas en faute (la page n'en affiche que 8), jamais bloquant.
+  if ((demande.rang ?? 0) > PLAFOND_IMAGES_PAGE) ajouter("avertissement", `hors plafond (rang ${demande.rang}, ${PLAFOND_IMAGES_PAGE} images au plus affichées par page).`);
+  else ajouter(grave, `${lacunes.join(" ; ")}.`);
+}
+
 function avertissementsPage(e: EntreeControleDepart, page: Extract<PageLue, { etat: "lue" }>, sortie: Constat[]): void {
   const a = (regle: number, message: string) => sortie.push({ regle, gravite: "avertissement", message });
   const html = page.html;
@@ -402,6 +442,7 @@ function avertissementsPage(e: EntreeControleDepart, page: Extract<PageLue, { et
     const complet = ld.some((o) => ["contentUrl", "width", "height", "caption", "license"].every((k) => o[k] !== undefined && o[k] !== ""));
     if (!complet) a(12, "Infographie : pas d'ImageObject complet (contentUrl, width, height, caption, license).");
   }
+  regle12bis(e, html, sortie);
   // 13 : fraîcheur et date visible.
   const objets = blocsJsonLd(html).objets;
   const modif = [...objets.map((o) => o.dateModified), ...metaContenu(html, "property", "article:modified_time")].find((v): v is string => typeof v === "string" && Number.isFinite(Date.parse(v)));
