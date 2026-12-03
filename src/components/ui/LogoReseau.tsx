@@ -11,8 +11,8 @@ const TONS: Record<SigneCase, string> = {
   point: "bg-ambre-doux text-ambre",
   coche: "bg-sauge-doux text-sauge",
   film: "bg-sauge-doux text-sauge",
-  calendrier: "bg-orange-doux text-orange-vif",
-  avion: "bg-orange-doux text-orange-vif",
+  calendrier: "bg-accent-doux text-accent",
+  avion: "bg-accent-doux text-accent",
   probleme: "bg-brique-doux text-brique",
 };
 

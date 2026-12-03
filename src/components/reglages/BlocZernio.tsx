@@ -120,7 +120,7 @@ export function CarteBascule({ comptes, services, onChange }: { comptes: CompteV
       ) : (
         <>
           <p className="mt-1 text-[15px] font-semibold text-texte">Les 6 comptes publient par le nouvel outil</p>
-          <a href="/reglages#migration" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-orange-vif underline">
+          <a href="/reglages#migration" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent underline">
             Voir la migration
           </a>
         </>

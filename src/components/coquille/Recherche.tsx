@@ -121,7 +121,7 @@ export function Recherche({ variante = "icone", aPublier = false, surLeSite = fa
       )}
 
       <FeuilleBas ouverte={ouverte} onOuverteChange={setOuverte} titre="Rechercher" pleinEcran>
-        <label className="sticky top-0 z-10 flex min-h-14 items-center gap-3 rounded-full border border-trait bg-surface-2 px-4 focus-within:border-orange">
+        <label className="sticky top-0 z-10 flex min-h-14 items-center gap-3 rounded-full border border-trait bg-surface-2 px-4 focus-within:border-accent">
           <Icone nom={charge ? "chargement" : "loupe"} size={20} className={cn("text-texte-faible", charge && "animate-spin")} />
           <span className="sr-only">Rechercher</span>
           <input

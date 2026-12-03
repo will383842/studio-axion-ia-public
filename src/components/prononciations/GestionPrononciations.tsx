@@ -123,13 +123,13 @@ export function GestionPrononciations({ liste, ranges, voix, ajouterAuDepart }: 
                     type="button"
                     aria-label={`Écouter « ${p.mot} »`}
                     onClick={() => void ecoute.jouer(cle, () => ecouterPrononciationAction(p.mot, p.prononciation, "apres", p.portee?.voixId))}
-                    className="grid size-11 shrink-0 place-items-center rounded-full bg-orange-doux text-orange-vif transition-transform active:scale-95"
+                    className="grid size-11 shrink-0 place-items-center rounded-full bg-accent-doux text-accent transition-transform active:scale-95"
                   >
                     <Icone nom={ecoute.enCours === cle ? "chargement" : ecoute.joue === cle ? "volume" : "lecture"} size={17} className={cn(ecoute.enCours === cle && "animate-spin")} />
                   </button>
                   <button type="button" onClick={() => setEdition(p)} className="min-w-0 flex-1 rounded-lg px-1 py-1 text-left">
                     <span className="block truncate font-titre text-lg leading-tight text-texte">{p.mot}</span>
-                    <span className="block truncate text-sm text-orange-vif">« {p.prononciation} »</span>
+                    <span className="block truncate text-sm text-accent">« {p.prononciation} »</span>
                     <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-texte-faible">
                       {p.ecriture && <span>écrit « {p.ecriture} »</span>}
                       {pour && <span>pour {pour}</span>}

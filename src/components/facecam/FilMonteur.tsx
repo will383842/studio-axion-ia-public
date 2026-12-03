@@ -131,11 +131,11 @@ export function FilMonteur({
     <section aria-label="Discuter avec mon monteur" className="rounded-carte border border-trait bg-surface-1 p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-texte-doux">
-          <Icone nom="etincelles" size={16} className="text-orange-vif" />
+          <Icone nom="etincelles" size={16} className="text-accent" />
           Discuter avec mon monteur
         </h3>
         {possible && (
-          <button type="button" onClick={() => setIdees((v) => !v)} aria-expanded={idees} className="min-h-11 rounded-full px-2 text-sm font-semibold text-orange-vif hover:underline">
+          <button type="button" onClick={() => setIdees((v) => !v)} aria-expanded={idees} className="min-h-11 rounded-full px-2 text-sm font-semibold text-accent hover:underline">
             Que puis-je demander ?
           </button>
         )}
@@ -147,8 +147,8 @@ export function FilMonteur({
         <ol className="mb-4 max-h-[60vh] space-y-3 overflow-y-auto overscroll-contain pr-1" aria-live="polite">
           {fil.map((e) =>
             e.de === "will" ? (
-              <li key={e.id} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-orange-doux px-3 py-2 text-[15px] text-texte">
-                {e.dicte && <Icone nom="micro" size={13} className="mr-1 inline align-[-2px] text-orange-vif" aria-label="Dicté" />}
+              <li key={e.id} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-accent-doux px-3 py-2 text-[15px] text-texte">
+                {e.dicte && <Icone nom="micro" size={13} className="mr-1 inline align-[-2px] text-accent" aria-label="Dicté" />}
                 {e.texte}
               </li>
             ) : (
@@ -172,7 +172,7 @@ export function FilMonteur({
                   )}
                   {e.versionSimple && <Pastille ton="ambre">Version simple</Pastille>}
                   {e.etat === EtatFacecam.ConsigneNonComprise && (
-                    <button type="button" onClick={() => champ.current?.focus()} className="min-h-11 text-sm font-semibold text-orange-vif hover:underline">
+                    <button type="button" onClick={() => champ.current?.focus()} className="min-h-11 text-sm font-semibold text-accent hover:underline">
                       Reformuler
                     </button>
                   )}

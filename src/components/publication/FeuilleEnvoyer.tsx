@@ -207,7 +207,7 @@ export function FeuilleEnvoyer() {
       )}
       {!kit.envoiSimule && envoiBuffer && (
         <p className="mb-5 flex items-center gap-2 rounded-2xl border border-trait bg-surface-2 px-3 py-2.5 text-sm text-texte-doux">
-          <Icone nom="envoyer" size={16} className="shrink-0 text-orange-vif" />
+          <Icone nom="envoyer" size={16} className="shrink-0 text-accent" />
           {envoiBuffer.mode === "brouillon" ? "Brouillon dans Zernio : rien ne part tant que vous ne l'avez pas programmé dans Zernio." : "La vidéo partira à la date choisie."}
         </p>
       )}
@@ -294,7 +294,7 @@ export function FeuilleEnvoyer() {
                 setDate(e.target.value);
                 setDatePassee(new Date(e.target.value).getTime() < Date.now());
               }}
-              className="min-h-12 w-full rounded-champ border border-trait bg-surface-1 px-3.5 text-[15px] text-texte outline-none [color-scheme:light] focus:border-orange"
+              className="min-h-12 w-full rounded-champ border border-trait bg-surface-1 px-3.5 text-[15px] text-texte outline-none [color-scheme:light] focus:border-accent"
             />
           </label>
         )}

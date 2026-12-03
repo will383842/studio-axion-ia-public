@@ -70,7 +70,7 @@ export const ZoneTexte = forwardRef<HTMLTextAreaElement, ProprietesZoneTexte>(fu
         rows={3}
         aria-invalid={!!erreur || undefined}
         className={cn(
-          "block w-full resize-none rounded-champ border bg-surface-1 px-3.5 py-3 text-[15px] leading-relaxed text-texte outline-none transition-colors placeholder:text-texte-faible focus:border-orange",
+          "block w-full resize-none rounded-champ border bg-surface-1 px-3.5 py-3 text-[15px] leading-relaxed text-texte outline-none transition-colors placeholder:text-texte-faible focus:border-accent",
           erreur ? "border-brique" : "border-trait hover:border-trait-fort",
         )}
         {...props}

@@ -118,7 +118,7 @@ export function PartagerVideo({ videoId, titre, partages, ouverte, onOuverteChan
     >
       <AnimatePresence mode="wait" initial={false}>
         {dernier ? (
-          <motion.div key="cree" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="relative isolate overflow-hidden rounded-carte border border-orange/40 bg-surface-2 p-5 text-center">
+          <motion.div key="cree" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="relative isolate overflow-hidden rounded-carte border border-accent/40 bg-surface-2 p-5 text-center">
             <div aria-hidden className="absolute inset-0 -z-10 lueur-forte" />
             <span className="mx-auto mb-3 grid size-14 place-items-center rounded-full bg-orange text-sur-orange shadow-orange">
               <Icone nom="coche" size={26} strokeWidth={3} />
@@ -167,7 +167,7 @@ function LigneLien({ p, url, onRevoquer, enCours }: { p: PartageVue; url: string
   const etat = p.revoqueLe ? "Révoqué" : p.expireLe && !p.actif ? "Expiré" : p.expireLe ? `Expire ${ilYA(p.expireLe)}` : "Sans fin";
   return (
     <li className="flex min-h-16 items-center gap-3 rounded-2xl border border-trait bg-surface-2 p-2 pl-3">
-      <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", p.actif ? "bg-orange-doux text-orange-vif" : "bg-surface-3 text-texte-faible")}>
+      <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", p.actif ? "bg-accent-doux text-accent" : "bg-surface-3 text-texte-faible")}>
         <Icone nom={p.actif ? "lien" : "cadenas"} size={17} />
       </span>
       <span className="min-w-0 flex-1">

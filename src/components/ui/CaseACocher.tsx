@@ -29,7 +29,7 @@ export function CaseACocher({
         checked={coche}
         onCheckedChange={(v) => onChange(v === true)}
         disabled={desactive}
-        className="grid size-7 shrink-0 place-items-center rounded-lg border-2 border-trait-fort bg-surface-1 transition-colors data-[state=checked]:border-orange data-[state=checked]:bg-orange disabled:opacity-40"
+        className="grid size-7 shrink-0 place-items-center rounded-lg border-2 border-trait-fort bg-surface-1 transition-colors data-[state=checked]:border-accent data-[state=checked]:bg-orange disabled:opacity-40"
       >
         <Checkbox.Indicator>
           <Icone nom="coche" size={16} className="text-sur-orange" strokeWidth={3} />

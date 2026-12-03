@@ -294,7 +294,7 @@ export function EnvoiIphone({ vue }: { vue: VueEnvoi }) {
             <ul className="space-y-2">
               {conseils.map((c) => (
                 <li key={c} className="flex items-start gap-2 rounded-2xl border border-trait bg-surface-1 px-4 py-3 text-[15px] text-texte-doux">
-                  <Icone nom="info" size={16} className="mt-0.5 shrink-0 text-orange-vif" />
+                  <Icone nom="info" size={16} className="mt-0.5 shrink-0 text-accent" />
                   {c}
                 </li>
               ))}

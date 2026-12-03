@@ -69,7 +69,7 @@ export function CollerListe({ ouverte, onOuverteChange }: { ouverte: boolean; on
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold text-texte">{l.mot || l.texte}</span>
                   {l.prononciation && (
-                    <span className="flex items-center gap-1.5 truncate text-sm text-orange-vif">
+                    <span className="flex items-center gap-1.5 truncate text-sm text-accent">
                       <Icone nom="son" size={13} className="shrink-0" />« {l.prononciation} »{l.ecriture && <span className="text-texte-faible"> · écrit « {l.ecriture} »</span>}
                     </span>
                   )}

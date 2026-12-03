@@ -79,11 +79,11 @@ export function DepartIpad({ varianteId, children }: { varianteId: string; child
     <>
       {children}
       <div className="mx-auto mt-8 flex max-w-3xl items-center gap-3 rounded-carte border border-trait bg-surface-1 p-4">
-        <Icone nom="telephone" size={20} className="shrink-0 text-orange-vif" />
+        <Icone nom="telephone" size={20} className="shrink-0 text-accent" />
         <p className="min-w-0 flex-1 text-[15px] text-texte-doux">
           Fini ? Sur l&apos;iPhone, ouvrez le studio et touchez <span className="font-semibold text-texte">Envoyer ma vidéo</span>.
         </p>
-        <Link href={`/envoyer/${varianteId}`} className="min-h-11 shrink-0 content-center rounded-full px-2 text-sm font-semibold text-orange-vif hover:underline">
+        <Link href={`/envoyer/${varianteId}`} className="min-h-11 shrink-0 content-center rounded-full px-2 text-sm font-semibold text-accent hover:underline">
           Ouvrir
         </Link>
       </div>
