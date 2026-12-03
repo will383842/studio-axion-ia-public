@@ -24,8 +24,8 @@ describe("GrilleSemaine avec rangees", () => {
     const h = rendre({ rangees: [rangeeA, rangeeB] });
     expect(h).toContain('data-rangee="li-a"');
     expect(h).toContain('data-rangee="li-b"');
-    expect(h).toContain('aria-label="LinkedIn principal, cible 4, programmés 1, manque 2"');
-    expect(h).toContain('aria-label="LinkedIn second"');
+    expect(h).toContain('aria-label="LinkedIn, LinkedIn principal, cible 4, programmés 1, manque 2"');
+    expect(h).toContain('aria-label="LinkedIn, LinkedIn second"');
     expect(h).toContain('data-case="linkedin|2026-11-11"');
     expect(h).not.toContain("data-couloir");
   });
@@ -72,5 +72,64 @@ describe("decisionDepot avec rangees", () => {
   it("accepte la même rangée ; sans rangées, comportement d'avant", () => {
     expect(decisionDepot(e, { reseau: "linkedin", jour: "2026-11-13", rangee: "li-a" }, AUJ, [rangeeA, rangeeB])).toEqual({ ok: true, jour: "2026-11-13" });
     expect(decisionDepot(e, { reseau: "linkedin", jour: "2026-11-13" }, AUJ)).toEqual({ ok: true, jour: "2026-11-13" });
+  });
+});
+
+describe("T15 · groupes par réseau", () => {
+  const rangee = (id: string, reseau: RangeeGrille["reseau"], o: Partial<RangeeGrille> = {}): RangeeGrille => ({ id, reseau, libelle: id, accepte: (e) => e.reseau === reseau, ...o });
+  const rangees = [rangee("tt-v", "tiktok", { cible: 3, programme: 1, manque: 2, joursAttendus: [1, 3, 5] }), rangee("li-p", "linkedin"), rangee("ig-r", "instagram", { cible: 2, programme: 0, manque: 2, format: "reel", joursAttendus: [2, 5] }), rangee("li-c", "linkedin", { cible: 1, programme: 1, manque: 0, format: "carrousel", joursAttendus: [3] })];
+  const entrees = [carte("x", "2026-11-11", { reseau: "tiktok" })];
+
+  it("un en-tête de groupe par réseau, dans l'ordre du calendrier, avec monogramme plein et aria-colspan", () => {
+    const h = rendre({ rangees, entrees, reseaux: ["tiktok", "linkedin", "instagram"] });
+    const groupes = [...h.matchAll(/data-groupe-reseau="([a-z-]+)"/g)].map((m) => m[1]);
+    expect(groupes).toEqual(["linkedin", "instagram", "tiktok"]);
+    expect(h).toContain('aria-colspan="8"');
+    expect(h).toContain("bg-[color:var(--c)]");
+    expect(h).toContain("border-l-[6px]");
+  });
+
+  it("les rangées d'un réseau suivent leur en-tête de groupe (LinkedIn : li-p puis li-c)", () => {
+    const h = rendre({ rangees, entrees, reseaux: ["linkedin", "instagram", "tiktok"] });
+    const ordre = [...h.matchAll(/data-(groupe-reseau|rangee)="([a-z-]+)"/g)].map((m) => m[2]);
+    expect(ordre).toEqual(["linkedin", "li-p", "li-c", "instagram", "ig-r", "tiktok", "tt-v"]);
+  });
+
+  it("résumé du groupe : programmés/cible et manque, seulement si une cible existe", () => {
+    const h = rendre({ rangees, entrees, reseaux: ["linkedin", "instagram", "tiktok"] });
+    expect(h).toContain("· 1/1 cette semaine");
+    expect(h).not.toMatch(/data-groupe-reseau="linkedin"[^]*?· manque[^]*?data-groupe-reseau="instagram"/);
+    expect(h).toContain("· 0/2 cette semaine");
+    expect(h).toContain("· manque 2");
+    const sans = rendre({ rangees: [rangee("li-p", "linkedin")], entrees: [], reseaux: ["linkedin"] });
+    expect(sans).not.toMatch(/\d+\/\d+ cette semaine/);
+  });
+
+  it("l'en-tête de rangée n'a plus de monogramme ; liseré de couleur, icône du format, libellé et aria-label complet", () => {
+    const h = rendre({ rangees, entrees, reseaux: ["linkedin", "instagram", "tiktok"] });
+    const entete = /<div role="rowheader" aria-label="Instagram, ig-r, cible 2, programmés 0, manque 2"[^>]*>([^]*?)<\/div>/.exec(h);
+    expect(entete).not.toBeNull();
+    expect(entete![0]).toContain("border-l-[3px]");
+    expect(entete![0]).toContain("<svg");
+    expect(entete![0]).not.toContain("data-picto");
+    expect(entete![0]).not.toContain("rounded-md");
+    expect(entete![1]).toContain("0/2");
+  });
+
+  it("une carte de la grille n'écrit pas le nom du réseau mais l'aria-label le dit", () => {
+    const h = rendre({ rangees, entrees: [carte("x", "2026-11-11", { reseau: "tiktok", type: "video" })], reseaux: ["tiktok"] });
+    const c = /<div role="group" data-carte="x"[^>]*aria-label="TikTok, Vidéo[^"]*"[^>]*>([^]*?)<\/div>/.exec(h) ?? /data-carte="x"[^>]*aria-label="TikTok, Vidéo/.exec(h);
+    expect(c).not.toBeNull();
+  });
+
+  it("le format passé à la grille arrive sur la carte", () => {
+    const h = rendre({ rangees, entrees: [carte("x", "2026-11-11", { reseau: "youtube-shorts", type: "video" })], reseaux: ["youtube-shorts"], formats: new Map([["x", "short" as const]]) });
+    expect(h).toContain('data-format="short"');
+  });
+
+  it("mode sans rangées : même en-tête de groupe, sans résumé", () => {
+    const h = rendre({ reseaux: ["tiktok", "linkedin"] });
+    expect([...h.matchAll(/data-groupe-reseau="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["linkedin", "tiktok"]);
+    expect(h).not.toMatch(/\d+\/\d+ cette semaine/);
   });
 });

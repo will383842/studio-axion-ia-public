@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent, type PointerEvent as EvtPointeur } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type KeyboardEvent, type PointerEvent as EvtPointeur } from "react";
 import { BandeauAnnuler } from "@/components/ui/BandeauAnnuler";
 import type { IdReseau } from "@/domaine/types";
 import { cn } from "@/lib/cn";
 import { plageSemaine } from "@/lib/calendrier-plages";
-import { RESEAUX_CALENDRIER } from "./BarreFiltres";
+import { ORDRE_RESEAUX, RESEAUX_CALENDRIER } from "./BarreFiltres";
+import { Icone } from "@/components/ui/Icone";
+import { FORMATS_AFFICHES, type FormatAffiche } from "./formats-visuels";
 import { CarteProposition } from "./CarteProposition";
 import type { IdeeUsine } from "@/domaine/usine";
 import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
+import type { FormatEditorial } from "@/domaine/calendrier/format-editorial";
 import { compte } from "./rangees-calendrier";
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { libelleJour } from "./BarreVue";
@@ -35,8 +38,13 @@ export interface RangeeGrille {
   accepte(e: EntreeCarte): boolean;
   cible?: number;
   programme?: number;
+  /** Ce qui manque ; pour une rangée multi-format, la somme des manques de chaque format (voir `ciblesParFormat`). */
   manque?: number;
+  /** Cible de chaque format d'une rangée qui en regroupe plusieurs (information : `cible` en est la somme). */
+  ciblesParFormat?: Partial<Record<FormatEditorial, number>>;
   joursAttendus?: number[];
+  /** Format affiché dans l'en-tête de la rangée (icône et libellé) ; absent : rien de plus que le libellé. */
+  format?: FormatAffiche;
 }
 
 export interface ProprietesGrilleSemaine {
@@ -48,6 +56,8 @@ export interface ProprietesGrilleSemaine {
   rangees?: readonly RangeeGrille[];
   /** Pastilles « 1er commentaire » et « mot à commenter » par clé de carte (voir `pastillesCommentaire`) ; absente : aucune pastille. */
   pastilles?: ReadonlyMap<string, PastillesCommentaire>;
+  /** Format affiché par clé de carte (voir `formatsDesEntrees`) ; absent : chaque carte le lit sur ses marques. */
+  formats?: ReadonlyMap<string, FormatAffiche>;
   /**
    * Publications comptées par case, clé « idRangée|jour », sur TOUTE la semaine (sans filtres) : le « Manque » d'une case ne dépend
    * pas du filtre actif. Une rangée connue sans clé vaut 0. Absente, ou rangée de secours : on compte les entrées reçues.
@@ -114,6 +124,12 @@ export interface ProprietesGrilleSemaine {
 }
 
 export const LIBELLE_AUTRES_PUBLICATIONS = "Autres publications";
+
+/** Rang d'un réseau dans l'ordre du calendrier ; un réseau inconnu passe après les autres. */
+const rangReseau = (r: IdReseau): number => {
+  const i = ORDRE_RESEAUX.indexOf(r);
+  return i < 0 ? ORDRE_RESEAUX.length : i;
+};
 
 /** Rangées de secours : une par réseau dont des publications de la semaine ne sont acceptées par aucune rangée donnée. */
 export function rangeesOrphelines(rangees: readonly RangeeGrille[], entrees: readonly EntreeCarte[], jours: readonly string[]): RangeeGrille[] {
@@ -375,7 +391,7 @@ function GrilleSemaineGlissable(p: ProprietesGrilleSemaine) {
   return corpsGrille(p, g);
 }
 
-function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienEntree, onOuvrirEntree, lienJour, onOuvrirJour, lienAjout, onAjouter, attendu, maxParCase, densite, lienPlus, onVoirPlus, libellesEtat, tropProches, alertes, manquesParJour, aCompleter, filtresActifs, propositions, pastilles, compteParCase, className }: ProprietesGrilleSemaine, g: Glisse | undefined) {
+function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienEntree, onOuvrirEntree, lienJour, onOuvrirJour, lienAjout, onAjouter, attendu, maxParCase, densite, lienPlus, onVoirPlus, libellesEtat, tropProches, alertes, manquesParJour, aCompleter, filtresActifs, propositions, pastilles, formats, compteParCase, className }: ProprietesGrilleSemaine, g: Glisse | undefined) {
   const rangeesDonnees = rangeesProp && rangeesProp.length > 0 ? rangeesProp : undefined;
   const glissable = Boolean(g);
   const saisie = g?.saisie;
@@ -384,7 +400,8 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
   if (!jourLisible(repere)) return <div className={cn(VIDE, className)}>Semaine illisible. Revenez à aujourd&apos;hui.</div>;
   const { jours } = plageSemaine(repere);
   // Une publication de la semaine qu'aucune rangée de son réseau n'accepte reçoit une rangée « Autres publications » : jamais cachée.
-  const rangees: readonly RangeeGrille[] | undefined = rangeesDonnees ? [...rangeesDonnees, ...rangeesOrphelines(rangeesDonnees, entrees, jours)] : undefined;
+  // Tri stable par réseau (ordre du calendrier) : les rangées « Autres publications » viennent après celles de leur réseau.
+  const rangees: readonly RangeeGrille[] | undefined = rangeesDonnees ? [...rangeesDonnees, ...rangeesOrphelines(rangeesDonnees, entrees, jours)].sort((a, b) => rangReseau(a.reseau) - rangReseau(b.reseau)) : undefined;
   const visibles = trierEntrees(entrees.filter((e) => (rangees ? rangees.some((r) => r.reseau === e.reseau && r.accepte(e)) : reseaux.includes(e.reseau)) && jours.includes(e.jour) && (!aCompleter || Boolean(alertes?.has(e.cle)))));
   // Le « + » d'un réseau (jour, réseau) ne se montre qu'une fois : dans la première rangée de ce réseau.
   const rangeeDuPlus = new Map<IdReseau, string>();
@@ -398,7 +415,12 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
   const limite = reglage ? (maxExplicite ?? reglage.max) : aUneSortie ? maxExplicite : null;
   const avecTitre = Boolean(reglage?.avecTitre);
 
-  const lignes: readonly (RangeeGrille | IdReseau)[] = rangees ?? reseaux;
+  const lignes: readonly (RangeeGrille | IdReseau)[] = rangees ?? [...reseaux].sort((a, b) => rangReseau(a) - rangReseau(b));
+  // Résumé d'un groupe de réseau : somme des rangées qui ont une cible (absent : aucune cible, aucun résumé).
+  const resumeDuReseau = (reseau: IdReseau) => {
+    const avecCible = (rangees ?? []).filter((r) => r.reseau === reseau && (r.cible ?? 0) > 0);
+    return { cible: avecCible.reduce((n, r) => n + (r.cible ?? 0), 0), programme: avecCible.reduce((n, r) => n + (r.programme ?? 0), 0), manque: avecCible.reduce((n, r) => n + (r.manque ?? 0), 0) };
+  };
   const limiteAPrevoir = (() => {
     const d = new Date(`${jourLisible(aujourdhui) ? aujourdhui : repere}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() + 6);
@@ -498,7 +520,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
   };
 
   const carteSeule = (e: EntreeCarte) => (
-    <CarteEntreeCalendrier key={e.cle} entree={e} avecTitre={avecTitre} libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} pasChezZernio={raisonPasChezZernio(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} alerte={alertes?.get(e.cle)} pastilles={pastilles?.get(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
+    <CarteEntreeCalendrier key={e.cle} entree={e} avecNomReseau={false} format={formats?.get(e.cle)} avecTitre={avecTitre} libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} pasChezZernio={raisonPasChezZernio(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} alerte={alertes?.get(e.cle)} pastilles={pastilles?.get(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
   );
 
   const carteDe = (e: EntreeCarte) => (g && peutGlisser(e, aujourdhui) ? g.envelopper(e, jours, carteSeule(e)) : carteSeule(e));
@@ -554,26 +576,43 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
             </div>
             {jours.map(enTete)}
           </div>
-          {lignes.map((ligne) => {
+          {lignes.map((ligne, index) => {
             const r = typeof ligne === "string" ? undefined : ligne;
             const reseau = typeof ligne === "string" ? ligne : ligne.reseau;
+            const precedent = index > 0 ? lignes[index - 1] : undefined;
+            const premiereDuReseau = !precedent || (typeof precedent === "string" ? precedent : precedent.reseau) !== reseau;
+            const resume = premiereDuReseau && rangees ? resumeDuReseau(reseau) : undefined;
             const etiquette = r
-              ? [r.libelle, r.cible !== undefined && `cible ${r.cible}`, r.programme !== undefined && `programmés ${r.programme}`, r.manque !== undefined && `manque ${r.manque}`].filter(Boolean).join(", ")
+              ? [nomReseau(reseau), r.libelle, r.cible !== undefined && `cible ${r.cible}`, r.programme !== undefined && `programmés ${r.programme}`, r.manque !== undefined && `manque ${r.manque}`].filter(Boolean).join(", ")
               : undefined;
             return (
-            <div key={r ? r.id : reseau} role="row" {...(r ? { "data-rangee": r.id } : { "data-couloir": reseau })} style={styleReseau(reseau)} className="contents">
-              <div role="rowheader" aria-label={etiquette} className="sticky left-0 z-[1] flex items-center gap-1.5 bg-fond px-1 py-2 text-sm font-extrabold text-texte">
-                <MonogrammeReseau reseau={reseau} />
-                {r ? (
-                  <span aria-hidden className="min-w-0">
-                    {r.libelle}
-                    {(r.cible !== undefined || r.programme !== undefined || r.manque !== undefined) && (
-                      <span className="block text-xs font-bold text-texte-doux">
-                        {r.programme ?? 0}/{r.cible ?? "?"}
-                        {r.manque ? ` · manque ${r.manque}` : ""}
-                      </span>
-                    )}
+            <Fragment key={r ? r.id : reseau}>
+            {premiereDuReseau && (
+              <div role="row" data-groupe-reseau={reseau} style={styleReseau(reseau)} className="contents">
+                <div role="rowheader" aria-colspan={8} className={cn("col-span-8 flex items-center gap-2 rounded-lg border-l-[6px] border-l-[color:var(--c)] bg-surface-2 px-2 py-1.5 text-sm font-extrabold text-texte", index > 0 && "mt-3")}>
+                  <span className="sticky left-2 inline-flex items-center gap-2">
+                    <MonogrammeReseau reseau={reseau} /> {nomReseau(reseau)}
+                    {resume && resume.cible > 0 && <span className="font-bold text-texte-doux">· {resume.programme}/{resume.cible} cette semaine</span>}
+                    {resume && resume.manque > 0 && <span className="font-bold text-orange-vif">· manque {resume.manque}</span>}
                   </span>
+                </div>
+              </div>
+            )}
+            <div role="row" {...(r ? { "data-rangee": r.id } : { "data-couloir": reseau })} style={styleReseau(reseau)} className="contents">
+              <div role="rowheader" aria-label={etiquette} className="sticky left-0 z-[1] flex items-center gap-1.5 border-l-[3px] border-l-[color:var(--c)] bg-fond py-2 pl-2 pr-1 text-sm font-extrabold text-texte">
+                {r ? (
+                  <>
+                    {r.format && <Icone nom={FORMATS_AFFICHES[r.format].icone} size={14} aria-hidden="true" className="shrink-0" />}
+                    <span aria-hidden className="min-w-0">
+                      {r.libelle}
+                      {(r.cible !== undefined || r.programme !== undefined || r.manque !== undefined) && (
+                        <span className="block text-xs font-bold text-texte-doux">
+                          {r.programme ?? 0}/{r.cible ?? "?"}
+                          {r.manque ? ` · manque ${r.manque}` : ""}
+                        </span>
+                      )}
+                    </span>
+                  </>
                 ) : (
                   nomReseau(reseau)
                 )}
@@ -615,6 +654,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                 );
               })}
             </div>
+            </Fragment>
             );
           })}
         </div>

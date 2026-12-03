@@ -3,24 +3,25 @@
  * pastilles de premier commentaire. Fonctions PURES : aucun accès base ni réseau, aucune horloge (les jours sont fournis).
  *
  * POINTS D'EXTENSION (rien n'est inventé ici) :
- *  - infographie animée : comptée (T8). La marque `animee` de la publication remonte sur l'entrée ; elle ne classe en « infographie animée » que sur les réseaux où le format est permis (Pinterest, YouTube, YouTube Shorts : format habituel) ; sa cible (`infographiesAnimees`)
- *    est une ligne du bilan, tous réseaux, comme les carrousels et les infographies (pas de rangée propre : comme eux).
+ *  - infographie animée : comptée (T8). La marque `animee` de la publication remonte sur l'entrée ; elle ne classe en « infographie animée » que sur les réseaux où le format est permis (LinkedIn, Instagram, Facebook, TikTok) ;
+ *    chaque réseau a sa cible (animeesLinkedin…), comme les carrousels et les infographies ; elles partagent la rangée « Infographies » du réseau.
  *  - mot à commenter : `pastillesDesEntrees` ne reçoit pas encore le mot ni son guide (voir la fin de `domaine/calendrier/pastilles.ts`
  *    pour l'origine des données) ; tant que `mot` est absent, aucune pastille de mot n'est montrée.
  *  - article : aucune source ne marque encore une publication « article » ; la rangée existe et reste vide.
  */
-import type { CiblesFormat } from "@/domaine/cadence/cibles-format";
-import { bilanSemaine, formatDe, joursAttendus, LIBELLES_FORMAT, TOUS_RESEAUX, type BilanSemaine, type CibleFormat, type EntreeFormat, type FormatEditorial } from "@/domaine/calendrier/format-editorial";
+import type { CiblesFormat, CleCibleFormat } from "@/domaine/cadence/cibles-format";
+import { bilanSemaine, formatDe, joursAttendus, type BilanSemaine, type CibleFormat, type EntreeFormat, type FormatEditorial } from "@/domaine/calendrier/format-editorial";
 import { pastillesCommentaire, type PastillesCommentaire } from "@/domaine/calendrier/pastilles";
 import type { IdReseau } from "@/domaine/types";
 import type { EntreeCarte } from "./CarteEntreeCalendrier";
 import type { RangeeGrille } from "./GrilleSemaine";
+import { formatAfficheDepuisEditorial, formatAfficheSimple, nombreVisuels, type FormatAffiche } from "./formats-visuels";
 
 /** Cibles suivies ailleurs (section « Stories », réglages de cadence) : réglables ici mais jamais comptées ici. */
 export const CIBLES_SUIVIES_AILLEURS: readonly (keyof CiblesFormat)[] = ["storiesInstagram", "storiesFacebook"];
 
 /** Ce que la fonction lit d'une entrée : une carte, avec sa durée et son rapport d'image si le média les donne. */
-export type EntreeLue = EntreeCarte & { texte?: string; premierCommentaire?: string; media?: { ratio?: string; dureeSec?: number } };
+export type EntreeLue = EntreeCarte & { texte?: string; premierCommentaire?: string; media?: { ratio?: string; dureeSec?: number; pages?: readonly string[] } };
 
 /**
  * Ce que les compteurs lisent d'une carte, sans média ni adresses signées (léger à envoyer au navigateur) : voir `entreeCompteur`.
@@ -75,22 +76,31 @@ export function entreeFormat(e: EntreeLue): EntreeFormat {
 export const formatDeEntree = (e: EntreeLue): FormatEditorial => formatDe(entreeFormat(e));
 
 /**
- * Cibles de la semaine comptées au bilan : une par réglage, sauf les cibles à 0, et les stories.
+ * Cibles de la semaine comptées au bilan : une par réglage et par réseau, sauf les cibles à 0, et les stories.
  * Stories : un seul objectif, celui de la section « Stories » (réglages de cadence) ; ni bilan ni rangée ici, pour ne pas avoir deux chiffres.
- * Vidéos : une ligne par réseau (Reel Instagram, Reel Facebook, Vidéo LinkedIn, Vidéo TikTok, Vidéo longue YouTube, Short YouTube) ; l'ancienne cible « vidéos courtes tous réseaux » n'est plus comptée (double compte). Carrousels et infographies valent pour tous les réseaux où le format est permis (`TOUS_RESEAUX`).
+ * Vidéos, carrousels, infographies et infographies animées : une ligne par réseau. Les anciennes cibles « tous réseaux » ne sont plus comptées (double compte).
  */
 export function ciblesDepuisReglages(c: CiblesFormat): CibleFormat[] {
   const toutes: CibleFormat[] = [
     { format: "epingle", reseau: "pinterest", parSemaine: c.epinglesPinterest },
+    { format: "infographie", reseau: "pinterest", parSemaine: c.infographiesPinterest },
     { format: "reel", reseau: "instagram", parSemaine: c.reelsInstagram },
     { format: "reel", reseau: "facebook", parSemaine: c.reelsFacebook },
     { format: "video-longue", reseau: "youtube", parSemaine: c.videosLonguesYoutube },
-    { format: "carrousel", reseau: TOUS_RESEAUX, parSemaine: c.carrousels },
-    { format: "infographie", reseau: TOUS_RESEAUX, parSemaine: c.infographies },
-    { format: "infographie-animee", reseau: TOUS_RESEAUX, parSemaine: c.infographiesAnimees },
     { format: "video-longue", reseau: "linkedin", parSemaine: c.videosLinkedin },
     { format: "video-courte", reseau: "tiktok", parSemaine: c.videosTiktok },
     { format: "video-courte", reseau: "youtube-shorts", parSemaine: c.shortsYoutube },
+    { format: "carrousel", reseau: "linkedin", parSemaine: c.carrouselsLinkedin },
+    { format: "carrousel", reseau: "instagram", parSemaine: c.carrouselsInstagram },
+    { format: "carrousel", reseau: "facebook", parSemaine: c.carrouselsFacebook },
+    { format: "carrousel", reseau: "tiktok", parSemaine: c.carrouselsTiktok },
+    { format: "infographie", reseau: "linkedin", parSemaine: c.infographiesLinkedin },
+    { format: "infographie", reseau: "instagram", parSemaine: c.infographiesInstagram },
+    { format: "infographie", reseau: "facebook", parSemaine: c.infographiesFacebook },
+    { format: "infographie-animee", reseau: "linkedin", parSemaine: c.animeesLinkedin },
+    { format: "infographie-animee", reseau: "instagram", parSemaine: c.animeesInstagram },
+    { format: "infographie-animee", reseau: "facebook", parSemaine: c.animeesFacebook },
+    { format: "infographie-animee", reseau: "tiktok", parSemaine: c.animeesTiktok },
   ];
   return toutes.filter((x) => x.parSemaine > 0);
 }
@@ -103,62 +113,103 @@ export function bilanDesEntrees(entrees: readonly EntreeLue[], cibles: CiblesFor
   return bilanSemaine(entrees.filter(compte).map(entreeFormat), ciblesDepuisReglages(cibles), maintenant, semaine);
 }
 
-interface ModeleRangee {
-  id: string;
-  reseau: IdReseau;
+/** Modèle d'une rangée de la grille. Sans `formats` : « Publications », qui prend ce qu'aucune rangée visible du réseau ne prend. */
+export interface ModeleRangee {
+  /** Fin de l'identifiant stable `${réseau}-${suffixe}`. */
+  suffixe: string;
   libelle: string;
-  /** Format que la rangée accepte ; absent : tout ce que les autres rangées du réseau n'ont pas pris. */
-  format?: FormatEditorial;
-  cible?: number;
+  /** Formats éditoriaux que la rangée accepte. */
+  formats?: readonly FormatEditorial[];
+  /** Cibles réglées dont la somme est la cible de la rangée. */
+  cles?: readonly CleCibleFormat[];
+  /**
+   * Cible réglée de chaque format quand la rangée en regroupe plusieurs (« Infographies » = infographie + infographie animée) :
+   * le manque se calcule alors format par format, comme le bilan. Absent : un seul format, sa cible est la somme de `cles`.
+   */
+  clesParFormat?: Partial<Record<FormatEditorial, CleCibleFormat>>;
+  /** Format affiché dans l'en-tête de la rangée (icône et libellé). */
+  icone: FormatAffiche;
+  /** Rangée toujours montrée, même sans cible ni contenu (celle qui porte le « + » du réseau). */
+  principale?: boolean;
 }
 
+const PUBLICATIONS: ModeleRangee = { suffixe: "publications", libelle: "Publications", icone: "image", principale: true };
+
 /**
- * Rangées d'un réseau, dans l'ordre : « Publications » d'abord (celle qui porte le « + » du réseau), puis ses formats.
+ * Rangées de chaque réseau, dans l'ordre. Une rangée est montrée si elle est principale, si sa cible est au-dessus de 0, ou si la
+ * semaine contient au moins une publication (quel que soit son état) de l'un de ses formats sur ce réseau.
  * Pinterest, YouTube et TikTok n'ont pas de rangée « Publications » : leur format propre porte le « + » et le reste va en « Autres publications ».
  */
-function modeleRangees(reseau: IdReseau, c: CiblesFormat): ModeleRangee[] {
-  const formats: ModeleRangee[] = [];
-  if (reseau === "pinterest") formats.push({ id: "pinterest-epingles", reseau, libelle: LIBELLES_FORMAT.epingle + "s", format: "epingle", cible: c.epinglesPinterest });
-  if (reseau === "instagram") {
-    formats.push({ id: "instagram-reels", reseau, libelle: "Reels", format: "reel", cible: c.reelsInstagram });
-  }
-  if (reseau === "facebook") {
-    formats.push({ id: "facebook-reels", reseau, libelle: "Reels", format: "reel", cible: c.reelsFacebook });
-  }
-  if (reseau === "linkedin") formats.push({ id: "linkedin-videos", reseau, libelle: "Vidéos", format: "video-longue", cible: c.videosLinkedin });
-  // TikTok : tout est vidéo, la rangée principale est « Vidéos » (avec sa cible), sans rangée « Publications ».
-  if (reseau === "tiktok") formats.push({ id: "tiktok-videos", reseau, libelle: "Vidéos", format: "video-courte", cible: c.videosTiktok });
-  if (reseau === "youtube-shorts" && c.shortsYoutube > 0) formats.push({ id: "youtube-shorts-shorts", reseau, libelle: "Shorts", format: "video-courte", cible: c.shortsYoutube });
-  if (reseau === "youtube") formats.push({ id: "youtube-videos-longues", reseau, libelle: "Vidéos longues", format: "video-longue", cible: c.videosLonguesYoutube });
-  if (reseau === "linkedin" || reseau === "facebook") formats.push({ id: `${reseau}-articles`, reseau, libelle: "Articles", format: "article" });
-  const sansPublications = reseau === "pinterest" || reseau === "youtube" || reseau === "tiktok";
-  return sansPublications ? formats : [{ id: `${reseau}-publications`, reseau, libelle: "Publications" }, ...formats];
-}
+export const RANGEES_PAR_RESEAU: Readonly<Record<string, readonly ModeleRangee[]>> = {
+  linkedin: [
+    PUBLICATIONS,
+    { suffixe: "videos", libelle: "Vidéos", formats: ["video-longue"], cles: ["videosLinkedin"], icone: "video" },
+    { suffixe: "carrousels", libelle: "Carrousels", formats: ["carrousel"], cles: ["carrouselsLinkedin"], icone: "carrousel" },
+    { suffixe: "infographies", libelle: "Infographies", formats: ["infographie", "infographie-animee"], cles: ["infographiesLinkedin", "animeesLinkedin"], clesParFormat: { infographie: "infographiesLinkedin", "infographie-animee": "animeesLinkedin" }, icone: "infographie" },
+    { suffixe: "articles", libelle: "Articles", formats: ["article"], icone: "article" },
+  ],
+  instagram: [
+    PUBLICATIONS,
+    { suffixe: "reels", libelle: "Reels", formats: ["reel"], cles: ["reelsInstagram"], icone: "reel" },
+    { suffixe: "carrousels", libelle: "Carrousels", formats: ["carrousel"], cles: ["carrouselsInstagram"], icone: "carrousel" },
+    { suffixe: "infographies", libelle: "Infographies", formats: ["infographie", "infographie-animee"], cles: ["infographiesInstagram", "animeesInstagram"], clesParFormat: { infographie: "infographiesInstagram", "infographie-animee": "animeesInstagram" }, icone: "infographie" },
+  ],
+  facebook: [
+    PUBLICATIONS,
+    { suffixe: "reels", libelle: "Reels", formats: ["reel"], cles: ["reelsFacebook"], icone: "reel" },
+    { suffixe: "carrousels", libelle: "Carrousels", formats: ["carrousel"], cles: ["carrouselsFacebook"], icone: "carrousel" },
+    { suffixe: "infographies", libelle: "Infographies", formats: ["infographie", "infographie-animee"], cles: ["infographiesFacebook", "animeesFacebook"], clesParFormat: { infographie: "infographiesFacebook", "infographie-animee": "animeesFacebook" }, icone: "infographie" },
+    { suffixe: "articles", libelle: "Articles", formats: ["article"], icone: "article" },
+  ],
+  tiktok: [
+    { suffixe: "videos", libelle: "Vidéos", formats: ["video-courte"], cles: ["videosTiktok"], icone: "video", principale: true },
+    { suffixe: "carrousels", libelle: "Carrousels photo", formats: ["carrousel"], cles: ["carrouselsTiktok"], icone: "carrousel" },
+    { suffixe: "infographies-animees", libelle: "Infographies animées", formats: ["infographie-animee"], cles: ["animeesTiktok"], icone: "infographie-animee" },
+  ],
+  youtube: [{ suffixe: "videos-longues", libelle: "Vidéos longues", formats: ["video-longue"], cles: ["videosLonguesYoutube"], icone: "video-longue", principale: true }],
+  "youtube-shorts": [{ suffixe: "shorts", libelle: "Shorts", formats: ["video-courte"], cles: ["shortsYoutube"], icone: "short" }],
+  pinterest: [
+    { suffixe: "epingles", libelle: "Épingles", formats: ["epingle"], cles: ["epinglesPinterest"], icone: "epingle", principale: true },
+    { suffixe: "infographies", libelle: "Infographies", formats: ["infographie"], cles: ["infographiesPinterest"], icone: "infographie" },
+  ],
+};
 
 /**
  * Rangées de la grille pour les réseaux donnés (dans l'ordre donné) : une par format suivi, plus « Publications » pour ce qui reste.
  * Chaque rangée porte sa cible, ce qui est programmé cette semaine, ce qui manque et ses jours attendus (la grille en tire les cases
  * « Manque »). `entrees` : les cartes de la semaine, hors filtres, pour que les compteurs ne bougent pas quand on filtre.
+ * Une carte n'est que dans UNE rangée : les rangées propres (visibles, avec formats) d'abord, « Publications » prend le reste.
  */
 export function rangeesDeCadence(cibles: CiblesFormat, entrees: readonly EntreeLue[], reseaux: readonly IdReseau[]): RangeeGrille[] {
   const reelles = entrees.filter(compte);
   const rangees: RangeeGrille[] = [];
   for (const reseau of reseaux) {
-    const modeles = modeleRangees(reseau, cibles);
-    const propres = modeles.filter((m) => m.format !== undefined);
-    for (const m of modeles) {
+    const modeles = RANGEES_PAR_RESEAU[reseau] ?? [];
+    const formatsDuReseau = new Set(entrees.filter((e) => e.reseau === reseau).map((e) => formatDeEntree(e)));
+    const cibleDe = (m: ModeleRangee): number => (m.cles ?? []).reduce((somme, cle) => somme + cibles[cle], 0);
+    // Visibilité d'abord, sur toute la semaine et tous les états ; « Publications » prend ensuite ce qu'aucune rangée visible ne prend.
+    const visibles = modeles.filter((m) => m.principale === true || cibleDe(m) > 0 || (m.formats ?? []).some((f) => formatsDuReseau.has(f)));
+    const propres = visibles.filter((m) => m.formats !== undefined);
+    for (const m of visibles) {
       const accepte = (e: EntreeCarte): boolean => {
         if (e.reseau !== reseau) return false;
         const f = formatDeEntree(e as EntreeLue);
-        return m.format !== undefined ? f === m.format : !propres.some((p) => p.format === f);
+        return m.formats !== undefined ? m.formats.includes(f) : !propres.some((p) => p.formats?.includes(f));
       };
-      const programme = reelles.filter(accepte).length;
-      const base: RangeeGrille = { id: m.id, reseau, libelle: m.libelle, accepte };
-      rangees.push(
-        m.cible !== undefined && m.cible > 0
-          ? { ...base, cible: m.cible, programme, manque: Math.max(0, m.cible - programme), joursAttendus: joursAttendus(m.cible) }
-          : base,
-      );
+      const cible = cibleDe(m);
+      const acceptees = reelles.filter(accepte);
+      const programme = acceptees.length;
+      const base: RangeeGrille = { id: `${reseau}-${m.suffixe}`, reseau, libelle: m.libelle, format: m.icone, accepte };
+      if (cible <= 0) {
+        rangees.push(base);
+        continue;
+      }
+      // Rangée multi-format : le manque est la somme des manques de chaque format (un format en trop ne comble pas l'autre).
+      const ciblesParFormat = m.clesParFormat ? (Object.fromEntries(Object.entries(m.clesParFormat).map(([f, cle]) => [f, cibles[cle as CleCibleFormat]])) as Partial<Record<FormatEditorial, number>>) : undefined;
+      const manque = ciblesParFormat
+        ? Object.entries(ciblesParFormat).reduce((somme, [f, c]) => somme + Math.max(0, (c ?? 0) - acceptees.filter((e) => formatDeEntree(e as EntreeLue) === f).length), 0)
+        : Math.max(0, cible - programme);
+      rangees.push({ ...base, cible, programme, manque, joursAttendus: joursAttendus(cible), ...(ciblesParFormat ? { ciblesParFormat } : {}) });
     }
   }
   return rangees;
@@ -199,14 +250,29 @@ export function compteursParCase(rangees: readonly RangeeGrille[], entrees: read
 }
 
 /**
- * Pour l'Agenda du téléphone : libellé du format et pastilles par clé de carte, en objets simples (sérialisables), calculés côté
- * serveur pour que le navigateur n'embarque pas les règles de format. Le format « inconnu » n'a pas de libellé (rien d'inventé).
+ * Recopie la durée et le nombre de visuels du média sur la carte (`dureeSec`, `visuels`), pour que la pastille de format les montre.
+ * Rien n'est inventé : sans durée ni au moins 2 pages, la carte reste telle quelle.
  */
-export function annotationsAgenda(entrees: readonly EntreeLue[]): { formats: Record<string, string>; pastilles: Record<string, PastillesCommentaire> } {
-  const formats: Record<string, string> = {};
-  for (const e of entrees) {
-    const f = formatDeEntree(e);
-    if (f !== "inconnu") formats[e.cle] = LIBELLES_FORMAT[f];
-  }
-  return { formats, pastilles: Object.fromEntries(pastillesDesEntrees(entrees)) };
+export function entreeAvecFormat<T extends EntreeLue>(e: T): T {
+  const duree = e.media?.dureeSec;
+  const visuels = nombreVisuels(e);
+  return (typeof duree === "number" && duree > 0) || visuels !== null ? { ...e, ...(typeof duree === "number" && duree > 0 ? { dureeSec: duree } : {}), ...(visuels !== null ? { visuels } : {}) } : e;
+}
+
+/** Format affiché d'une carte : celui du bilan (le réseau précise « Short », « Vidéo longue »), sinon le repli sur ses marques. */
+export function formatAfficheDeEntree(e: EntreeLue): FormatAffiche {
+  return formatAfficheDepuisEditorial(formatDeEntree(e), e.reseau, e.type) ?? formatAfficheSimple(e);
+}
+
+/** Format affiché par clé de carte, pour la grille. */
+export function formatsDesEntrees(entrees: readonly EntreeLue[]): Map<string, FormatAffiche> {
+  return new Map(entrees.map((e) => [e.cle, formatAfficheDeEntree(e)]));
+}
+
+/**
+ * Pour l'Agenda du téléphone : format affiché et pastilles par clé de carte, en objets simples (sérialisables), calculés côté
+ * serveur pour que le navigateur n'embarque pas les règles de format.
+ */
+export function annotationsAgenda(entrees: readonly EntreeLue[]): { formats: Record<string, FormatAffiche>; pastilles: Record<string, PastillesCommentaire> } {
+  return { formats: Object.fromEntries(formatsDesEntrees(entrees)), pastilles: Object.fromEntries(pastillesDesEntrees(entrees)) };
 }
