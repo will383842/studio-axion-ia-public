@@ -45,8 +45,9 @@ export interface OptionsRattrapage extends Pick<OptionsBranchement, "notifier" |
 
 const vide = (): ListesRattrapage => ({ eligibles: [], photoWilliams: [], tiersAvecCredit: [], tiersSansCredit: [], sujetFaibleAVerifier: [], sujetFaibleGardee: [], sansEmplacement: [], sansImage: [], autres: [] });
 
+/** Pas de `.catch` : si la lecture du réglage échoue, l'erreur remonte et rien ne part (sinon « à vérifier » et « gardées » partiraient comme éligibles). */
 async function sujetFaible(): Promise<{ aVerifier: Set<string>; gardees: Set<string> }> {
-  const v = await lireParametre<{ aVerifier?: unknown; gardees?: unknown } | null>(PARAM_SUJET_FAIBLE, null).catch(() => null);
+  const v = await lireParametre<{ aVerifier?: unknown; gardees?: unknown } | null>(PARAM_SUJET_FAIBLE, null);
   const liste = (x: unknown) => new Set(Array.isArray(x) ? x.filter((i): i is string => typeof i === "string") : []);
   return { aVerifier: liste(v?.aVerifier), gardees: liste(v?.gardees) };
 }

@@ -2,7 +2,7 @@
  * St-4 · RATTRAPAGE `rattraperEpinglesSurSite` : mode ESSAI par défaut (aucune écriture, des listes), envoi réel seulement sur action
  * explicite ET interrupteur allumé. Données fictives, aucun réseau.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import { ALT } from "./fabrique-epingle";
 
@@ -135,5 +135,28 @@ describe("envoi réel : action explicite ET interrupteur allumé", () => {
     expect(await f.lireEnvoiEpingle("vis_ep-maison", 0)).toMatchObject({ action: "publier", etat: "a_envoyer" });
     expect(await f.lireEnvoiEpingle("vis_ep-williams", 0)).toBeNull();
     expect(await f.lireEnvoiEpingle("vis_ep-hors", 0)).toBeNull();
+  });
+});
+
+describe("lecture du réglage `epingles.sujetFaible` en panne", () => {
+  it("l'erreur remonte et rien ne part (essai comme envoi réel) : les « à vérifier » et « gardées » ne passent pas pour éligibles", async () => {
+    await ecrireParametre(f.PARAM_EPINGLES_SUR_SITE, true);
+    await ecrireParametre(r.PARAM_SUJET_FAIBLE, { aVerifier: ["vis_ep-verif"], gardees: ["vis_ep-gardee"] });
+    await poser("vis_ep-verif", MAISON);
+    await poser("vis_ep-gardee", MAISON);
+    const depotParametres = depots().parametres;
+    const originale = depotParametres.obtenir.bind(depotParametres);
+    const lecture = vi.spyOn(depotParametres, "obtenir").mockImplementation(async (id: string) => {
+      if (id === r.PARAM_SUJET_FAIBLE) throw new Error("base indisponible");
+      return originale(id);
+    });
+    try {
+      await expect(r.rattraperEpinglesSurSite({ reel: true, maintenantMs: T0 })).rejects.toThrow("base indisponible");
+      await expect(r.rattraperEpinglesSurSite({ maintenantMs: T0 })).rejects.toThrow("base indisponible");
+    } finally {
+      lecture.mockRestore();
+    }
+    expect(await f.lireEnvoiEpingle("vis_ep-verif", 0)).toBeNull();
+    expect(await f.lireEnvoiEpingle("vis_ep-gardee", 0)).toBeNull();
   });
 });
