@@ -2,7 +2,7 @@
  * Z3 · SUPPRIMER une entrée du calendrier. Une entrée à la fois, jamais en masse, après confirmation (côté écran).
  *  - Studio → Zernio : le post est retiré chez le diffuseur par `client.retirer` (relecture comprise) AVANT de retirer l'entrée ; sinon elle reste, signalée.
  *  - Zernio → Studio : inchangé, c'est la règle RAP-3 existante (`introuvableDepuis` / `dernierConstatIntrouvable`, 24 h) ; rien de nouveau ici.
- *  - Désaccord : l'entrée reste visible, marquée « à vérifier » avec une raison lisible (`signalDesaccord`, affichée en orange).
+ *  - Désaccord : l'entrée reste visible, avec son champ erreur renseigné et une raison lisible (`signalDesaccord`, affichée en orange).
  * Rien n'est effacé : l'entrée reçoit `retireeLe`. Tout est injecté : aucun appel réseau ici.
  */
 import type { Publication } from "@/domaine/types";

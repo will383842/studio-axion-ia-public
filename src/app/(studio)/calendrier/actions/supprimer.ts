@@ -2,7 +2,7 @@
 
 /**
  * Action serveur du calendrier (Z3) : supprimer UNE entrée, chez le diffuseur puis au calendrier. Session exigée, sous verrou, une publication à la fois.
- * Désaccord (refus, silence du diffuseur) : l'entrée reste, marquée « à vérifier » avec sa raison.
+ * Désaccord (refus, silence du diffuseur) : l'entrée reste, avec son champ erreur renseigné (signal orange).
  */
 import { revalidatePath } from "next/cache";
 import { depots, essayer, ErreurStudio, maintenant, sousVerrou, type Resultat } from "@/services/_commun";

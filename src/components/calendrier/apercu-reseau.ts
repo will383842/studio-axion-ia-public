@@ -283,6 +283,8 @@ export interface PublicationApercu {
   etatEnvoi?: string;
   /** Identifiant du post chez Zernio, une fois l'envoi accepté. */
   idExterne?: string;
+  /** Dernier message d'erreur de la publication ; après un refus de suppression par le diffuseur, c'est le seul signal posé. */
+  erreur?: string;
   /** RAP-3 · publication reprise du diffuseur (née chez lui, pas au Studio). */
   rapatrieeLe?: string;
   /** RAP-3 · retirée du calendrier par un geste local (le post reste chez le diffuseur). */
@@ -340,6 +342,14 @@ export function adresseDiffuseurSure(url: string | null | undefined): string | n
   }
 }
 
+/** Phrase montrée quand la suppression chez le diffuseur n'a pas abouti. */
+export const PHRASE_SUPPRESSION_NON_ABOUTIE = "La suppression n'a pas abouti chez le diffuseur : réessaie ou vérifie.";
+
+/** Vrai (sinon `undefined`) si le champ `erreur` de la publication est renseigné et qu'elle n'est pas retirée du calendrier. */
+export function erreurSuppressionDe(p: Pick<PublicationApercu, "erreur" | "retireeLe">): true | undefined {
+  return !p.retireeLe && typeof p.erreur === "string" && p.erreur.trim() !== "" ? true : undefined;
+}
+
 /** Une publication du calendrier → l'entrée de l'aperçu. Jour et heure sont ceux de Paris. */
 export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date | string): EntreeApercu {
   if (reprise(p)) return entreeRapatriee(p, maintenant);
@@ -351,6 +361,7 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
     type: estVideo ? "video" : "image",
     etat: etatAffiche(p, maintenant),
     envoiAbsent: p.via !== "simulation" && p.etatEnvoi === "absent" ? true : undefined,
+    erreurSuppression: erreurSuppressionDe(p),
     envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined,
     heure: heureDeParis(p.date),
     titre: p.video?.titre,

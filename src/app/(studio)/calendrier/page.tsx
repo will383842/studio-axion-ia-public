@@ -31,7 +31,7 @@ import { ReserveAPlacer } from "@/components/calendrier/ReserveAPlacer";
 import { debutDeTexte } from "@/components/calendrier/VueJour";
 import { VueJourAvecFiche, RapatrieesDuMois } from "@/components/calendrier/FicheRapatriees";
 import type { IdReseau } from "@/domaine/types";
-import { entreeDepuisPublication, etatAffiche } from "@/components/calendrier/apercu-reseau";
+import { entreeDepuisPublication, erreurSuppressionDe, etatAffiche } from "@/components/calendrier/apercu-reseau";
 import { cleJour } from "@/lib/dates";
 import { ajouterJoursParis, instantParis } from "@/lib/horloge-paris";
 import { adresseVueJour, plageMois, plageSemaine } from "@/lib/calendrier-plages";
@@ -314,7 +314,7 @@ function VueMois({ plage, repere, calendrier, suite, reseauxActifs, filtres, eca
   // Une entrée par publication, rangée sous la clé du jour déjà calculée (jour de Paris), puis passée aux filtres (types, états, mot).
   // Les essais restent à part : ce ne sont pas des publications.
   const toutes: (EntreeCarte & { essai: boolean })[] = plage.jours.flatMap((j) =>
-    (parJour.get(j) ?? []).map((p, i) => ({ cle: `publication:${p.id ?? `${j}-${i}`}|${p.reseau}`, jour: j, reseau: p.reseau as IdReseau, type: p.videoId ? ("video" as const) : ("image" as const), etat: etatAffiche(p, new Date(maintenant)), titre: p.video?.titre, envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined, essai: p.via === "simulation" })),
+    (parJour.get(j) ?? []).map((p, i) => ({ cle: `publication:${p.id ?? `${j}-${i}`}|${p.reseau}`, jour: j, reseau: p.reseau as IdReseau, type: p.videoId ? ("video" as const) : ("image" as const), etat: etatAffiche(p, new Date(maintenant)), erreurSuppression: erreurSuppressionDe(p), titre: p.video?.titre, envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined, essai: p.via === "simulation" })),
   );
   const textesMois = plage.jours.flatMap((j) => (parJour.get(j) ?? []).map(texteRecherche));
   const gardees = filtrerParTexte(toutes, textesMois, filtres);
