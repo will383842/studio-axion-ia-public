@@ -55,8 +55,8 @@ describe("Pinterest : affichage au calendrier", () => {
     expect(COULEURS_RESEAUX.pinterest).toBe("var(--res-pinterest)");
     expect(RESEAUX_COLORES).toContain("pinterest");
   });
-  it("la barre de filtres propose 5 pastilles, Pinterest après TikTok", () => {
-    expect([...FILTRES_CALENDRIER]).toEqual(["linkedin", "instagram", "facebook", "tiktok", "pinterest"]);
+  it("la barre de filtres propose YouTube (Shorts avec lui) et Pinterest, Pinterest en dernier", () => {
+    expect([...FILTRES_CALENDRIER]).toEqual(["linkedin", "instagram", "facebook", "tiktok", "youtube", "youtube-shorts", "pinterest"]);
   });
   it("filtrerParReseau garde une entrée Pinterest quand le réseau est allumé, la retire sinon", () => {
     const e = [{ reseau: "pinterest" as const }, { reseau: "tiktok" as const }];
