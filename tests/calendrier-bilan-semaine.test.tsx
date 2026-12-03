@@ -33,7 +33,9 @@ describe("BilanSemaine", () => {
     const html = rendre(bilanSemaine(entrees, cibles, "2026-11-11").lignes);
     expect(html).toContain('data-manque="non"');
     expect(html).toContain("Complet");
-    expect(html.match(/<td\b[^>]*data-manque="non"[^>]*>/)?.[0] ?? "").not.toMatch(/orange/);
+    const td = html.match(/<td\b[^>]*data-manque="non"[^>]*>/)?.[0] ?? "";
+    expect(td).not.toBe("");
+    expect(td).not.toMatch(/orange/);
     expect(html).toContain("Aucun");
   });
 
@@ -46,7 +48,9 @@ describe("BilanSemaine", () => {
   it("format non permis", () => {
     const html = rendre([ligne({ format: "epingle", reseau: "instagram", cible: 1, manque: 0, autorise: false })]);
     expect(html).toContain("Format non permis sur ce réseau");
-    expect(html.match(/<td\b[^>]*data-manque="non"[^>]*>/)?.[0] ?? "").not.toMatch(/orange/);
+    const td = html.match(/<td\b[^>]*data-manque="non"[^>]*>/)?.[0] ?? "";
+    expect(td).not.toBe("");
+    expect(td).not.toMatch(/orange/);
     expect(html).toContain("Sans objet");
     expect(html).not.toContain("Complet");
   });
