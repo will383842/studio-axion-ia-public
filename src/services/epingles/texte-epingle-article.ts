@@ -18,12 +18,51 @@ export interface ArticlePourEpingle {
   titrePinterest?: string;
   /** Titre de l'image voulu ; par défaut le titre retenu pour l'épingle. */
   titreImage?: string;
+  /** Secteur ou fonction visé, en clair (« les artisans du bâtiment ») ; à défaut, absent du texte : il n'est jamais deviné. */
+  secteur?: string;
 }
 
 /** Réglages du site : domaine attendu par l'import, mention de contenu généré. */
 export interface OptionsTexteEpingle {
   domaineSite: string;
   contenuIA: boolean;
+}
+
+/** Empreinte stable (FNV-1a) d'un texte : choisit la tournure du texte alternatif d'après le slug de l'article. */
+function empreinte(texte: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < texte.length; i++) h = Math.imul(h ^ texte.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Dernier segment de l'adresse (le slug de l'article) ; à défaut, l'adresse entière. */
+const slugDeLUrl = (url: string): string => url.split(/[?#]/)[0].split("/").filter(Boolean).pop() ?? url;
+
+interface EntreeAlt {
+  /** Titre inscrit sur l'image, entre guillemets français, suivi du titre Pinterest quand il diffère (règle 7 : l'un ou l'autre peut être contrôlé). */
+  citation: string;
+  motCle: string;
+  /** Secteur fourni par l'appelant ; jamais deviné. */
+  secteur?: string;
+  domaine: string;
+  /** Vrai seulement si l'image souligne bien un mot du titre. */
+  souligne: boolean;
+}
+
+/** Tournures du texte alternatif ; chacune décrit l'image réelle : titre en grand, adresse en pied, mot souligné d'orange si c'est vrai. */
+const TOURNURES: readonly ((e: EntreeAlt) => string)[] = [
+  (e) => `Image verticale qui présente l'article sur ${e.motCle}${e.secteur ? `, pensé pour ${e.secteur}` : ""} : ${e.citation} en grand${e.souligne ? ", un mot du titre souligné d'orange," : ""} puis l'adresse ${e.domaine} en pied de page.`,
+  (e) => `Visuel à lire sur mobile, sur ${e.motCle} : ${e.citation} s'affiche en grand sur un fond sobre${e.souligne ? ", un mot du titre souligné d'orange" : ""}, et l'adresse ${e.domaine} tout en bas${e.secteur ? ", à l'attention de " + e.secteur : ""}.`,
+  (e) => `Sur le thème ${e.motCle}, une affiche verticale où figure ${e.citation}${e.secteur ? ` pour ${e.secteur}` : ""}${e.souligne ? ", avec un mot du titre souligné d'orange" : ""} ; l'adresse ${e.domaine} est inscrite en bas de l'image.`,
+  (e) => `${e.citation} : voilà ce que l'on lit en grand sur cette image verticale${e.souligne ? ", un mot du titre souligné d'orange" : ""}. Elle porte sur ${e.motCle}${e.secteur ? ` et s'adresse à ${e.secteur}` : ""}, avec ${e.domaine} en pied de page.`,
+  (e) => `Une image au format vertical, facile à lire sur un téléphone, pour l'article ${e.motCle}${e.secteur ? ` destiné à ${e.secteur}` : ""} : le titre ${e.citation} occupe le centre${e.souligne ? ", un mot du titre souligné d'orange" : ""}, l'adresse ${e.domaine} ferme la page.`,
+  (e) => `En pied de page, l'adresse ${e.domaine} ; au centre, ${e.citation} en grand${e.souligne ? " avec un mot du titre souligné d'orange" : ""}. Une image verticale sur ${e.motCle}${e.secteur ? `, écrite pour ${e.secteur}` : ""}.`,
+  (e) => `Pour qui s'intéresse à ${e.motCle}${e.secteur ? `, et plus encore pour ${e.secteur}` : ""} : une image verticale qui met ${e.citation} en grand${e.souligne ? ", un mot du titre souligné d'orange," : ""} et rappelle l'adresse ${e.domaine} en bas.`,
+];
+
+/** Texte alternatif propre à l'épingle : tournure choisie par l'empreinte du slug ; sujet, titre(s) inscrit(s), adresse. */
+function texteAlternatifArticle(slug: string, e: EntreeAlt): string {
+  return TOURNURES[empreinte(slug) % TOURNURES.length](e);
 }
 
 /** Texte complet et image d'une épingle d'article, ou toutes les raisons du refus (aucune pièce partielle). */
@@ -100,8 +139,17 @@ export function texteEpingleArticle(a: ArticlePourEpingle, o: OptionsTexteEpingl
   const image: EntreeImageArticle = motCleImage === undefined ? { titre: titreImage, pied } : { titre: titreImage, pied, motCle: motCleImage };
   raisons.push(...controlerImageArticle(image));
 
-  // 5. Texte alternatif : il décrit l'image (80 signes au moins, seuil de l'affichage sur le site, plan 2.4), titre cité.
-  const texteAlternatif = `Image verticale avec le titre « ${titreImage} » en grand, l'adresse ${o.domaineSite} en pied de page et un texte court, lisible sur mobile.`;
+  // 5. Texte alternatif : propre à l'épingle, il décrit l'image (80 signes au moins, seuil de l'affichage sur le site, plan 2.4), titre cité.
+  // Une seule épingle par article : la tournure ne dépend que du slug. Si le titre Pinterest diffère du titre de l'image, les deux sont cités.
+  const citation = titre === titreImage ? `« ${titreImage} »` : `« ${titreImage} » (titre de l'épingle : « ${titre} »)`;
+  const secteur = a.secteur ? norm(a.secteur) : "";
+  const texteAlternatif = texteAlternatifArticle(slugDeLUrl(a.url), {
+    citation,
+    motCle,
+    secteur: secteur || undefined,
+    domaine: o.domaineSite,
+    souligne: motCleImage !== undefined,
+  });
 
   // 6. Contrôles de l'import et de la qualité, sans recopier aucune règle.
   const parse = schemaEpingle(o.domaineSite).safeParse({

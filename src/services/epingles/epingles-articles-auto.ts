@@ -180,6 +180,11 @@ export async function tourEpinglesArticles(dep: DependancesEpinglesArticles = {}
     const faitsAAjouter: string[] = [];
 
     for (const { article, a } of aTraiter) {
+      // Une épingle sur UNE_SUR renvoie vers la page Journée IA (même domaine) au lieu de l'article ; il n'y a toujours
+      // qu'une épingle par article.
+      const n = compteur + lignes.length;
+      const journeeIA = n % UNE_SUR === UNE_SUR - 1;
+
       // Texte refusé : noté comme fait, jamais réessayé en boucle.
       const r = (dep.texte ?? texteEpingleArticle)(a, { domaineSite, contenuIA: true });
       if (!r.ok) {
@@ -200,10 +205,6 @@ export async function tourEpinglesArticles(dep: DependancesEpinglesArticles = {}
         await noter(`article « ${article.slug} » : image pas prête, reprise au tour suivant`);
         continue;
       }
-
-      // Une épingle sur UNE_SUR renvoie vers la page Journée IA (même domaine) au lieu de l'article.
-      const n = compteur + lignes.length;
-      const journeeIA = n % UNE_SUR === UNE_SUR - 1;
 
       // Thème → tableau : la correspondance enregistrée si elle a ce thème, sinon le tableau par défaut (aucune saisie).
       const trouve = tableauDuTheme(article.theme?.slug, tableaux.table);
