@@ -19,14 +19,14 @@ describe("corps d'une épingle pour le site", () => {
     expect(r.corps.image).toEqual({ url: URL_RELAIS, sha256: "a".repeat(64), largeur: 1000, hauteur: 1500, mime: "image/png", taille: 412_345 });
     expect(Object.keys(r.corps)).not.toContain("credit");
   });
-  it("photo-williams devient source maison + personne williams", () => {
+  it("photo-williams : refusée (jamais de photo sur le site)", () => {
     const r = bati({ source: "photo-williams", personne: "williams" });
-    expect(r.ok && r.corps).toMatchObject({ source: { genre: "maison" }, personne: "williams" });
+    expect(r.ok).toBe(false);
   });
-  it("fond Unsplash : source tiers complète ; personne williams refusée avec", () => {
+  it("fond Unsplash : refusé même complet ; personne williams refusée avec", () => {
     const tiers = { genre: "tiers", photographe: "Jeanne Martin", urlPhoto: "https://unsplash.com/photos/abc", licence: "unsplash" } as const;
     const r = bati({ source: tiers });
-    expect(r.ok && r.corps.source).toEqual(tiers);
+    expect(r.ok).toBe(false);
     expect(motifs({ source: tiers, personne: "williams" })).toContain("williams");
   });
   it("la table des 301 : une page secteur × prestation part sur le pilier du secteur", () => {

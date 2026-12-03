@@ -20,15 +20,17 @@ describe("St-1 éligibilité sur le site", () => {
     const r = eligibleSurSite(visuel(), maison, SITE);
     expect(r).toMatchObject({ eligible: true, visuelId: "vis_a1", chemin: "/fr/roi", credit: "Axion IA SAS", personne: "aucune" });
   });
-  it("accepte un article (page dynamique) et la photo de Williams avec son crédit", () => {
+  it("accepte un article (page dynamique) ; la photo de Williams est refusée (jamais de photo sur le site)", () => {
     expect(eligibleSurSite(visuel({}, { lien: "https://axion-ia.com/fr/blog/mon-article" }), maison, SITE).eligible).toBe(true);
     const r = eligibleSurSite(visuel(), { surSite: true, sourceImage: "photo-williams", personne: "williams" }, SITE);
-    expect(r).toMatchObject({ eligible: true, credit: "Williams Jullin / Axion IA SAS", personne: "williams" });
+    expect(r.eligible).toBe(false);
+    expect(r.motifs.join(" ")).toContain("photo");
   });
   const unsplash = { genre: "tiers", photographe: "Jeanne Martin", urlPhoto: "https://unsplash.com/photos/abc", licence: "unsplash" } as const;
-  it("fond Unsplash (contrat du plan) : crédit « Photo : … / Unsplash · mise en page Axion IA SAS »", () => {
+  it("fond Unsplash : refusé (jamais de photo de banque d'images), même avec crédit complet", () => {
     const ok = eligibleSurSite(visuel(), { surSite: true, sourceImage: unsplash, personne: "aucune" }, SITE);
-    expect(ok).toMatchObject({ eligible: true, credit: "Photo : Jeanne Martin / Unsplash · mise en page Axion IA SAS" });
+    expect(ok.eligible).toBe(false);
+    expect(ok.motifs.join(" ")).toContain("photo");
     expect(eligibleSurSite(visuel(), { surSite: true, sourceImage: { ...unsplash, photographe: " " }, personne: "aucune" }, SITE).eligible).toBe(false);
   });
   it("fond Unsplash sans URL de la photo (ou en http) : exclu avec son motif", () => {

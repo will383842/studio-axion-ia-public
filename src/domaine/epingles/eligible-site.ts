@@ -11,6 +11,7 @@ import { lienDuSite } from "../../fournisseurs/publication/liens-du-site";
 import { motsInterditsSite } from "@/domaine/mots-interdits-envoi";
 import { contientPrix } from "./prix";
 import { cibleSecteurPrestationVide } from "./redirections-site";
+import { motifsPhotoSource, motifsPhotoTexte } from "./photo";
 
 /** Longueur minimale du texte alternatif d'une image affichée sur le site. */
 export const ALT_SITE_MIN = 80;
@@ -136,10 +137,13 @@ export function eligibleSurSite(visuel: VisuelPourSite, declaration: Declaration
   // Liste partagée du plan 2.7 (propre au site : l'envoi Zernio garde sa liste, aucune épingle saine n'y est touchée).
   const interdits = motsInterditsSite(texte, chemin);
   if (interdits.length > 0) motifs.push(`texte interdit sur le site : ${interdits.join(", ")}`);
+  // Jamais de photo ni de personne sur le site (licence CC BY 4.0 : infographies maison seulement), sans exception ni crédit.
+  motifs.push(...motifsPhotoTexte({ titres: [e.titre], alt: e.texteAlternatif }));
   const source = declaration?.sourceImage;
   const personne = declaration?.personne ?? (declaration?.surSite === "infographie-sans-personne" ? "aucune" : undefined);
   if (!declaration) motifs.push("lot non déclaré pour le site");
   else {
+    motifs.push(...motifsPhotoSource(source, personne));
     if (!source) motifs.push("source de l'image inconnue");
     else if (typeof source === "object") {
       if (!source.photographe?.trim()) motifs.push("source Unsplash sans crédit du photographe");

@@ -11,6 +11,7 @@ import { motsInterditsSite } from "@/domaine/mots-interdits-envoi";
 import { cheminDansLaListe, type Personne, type SourceImage } from "./eligible-site";
 import { contientPrix } from "./prix";
 import { cibleSecteurPrestationVide } from "./redirections-site";
+import { motifsPhotoSource, motifsPhotoTexte } from "./photo";
 
 export const VERSION_CONTRAT_SITE = 1 as const;
 export const HOTE_RELAIS_STUDIO = "studio.axion-ia.com";
@@ -156,6 +157,7 @@ export function construireCorpsEpingle(e: EntreeEnvoiEpingle, urlImage: string):
   }
   if (!urlRelaisValide(urlImage)) motifs.push("image : adresse du relais du Studio seulement (https, hôte et préfixe figés)");
 
+  motifs.push(...motifsPhotoSource(e.source, e.personne), ...motifsPhotoTexte({ titres: [e.titre, e.legende], alt: e.texteAlternatif }));
   if (typeof e.source === "object") {
     if (!e.source.photographe?.trim() || !/^https:\/\/\S+$/i.test(e.source.urlPhoto?.trim() ?? "") || e.source.licence !== "unsplash") motifs.push("source : photographe, URL https et licence « unsplash » obligatoires");
     if (e.personne === "williams") motifs.push("source : fond de tiers et personne « williams » incompatibles");

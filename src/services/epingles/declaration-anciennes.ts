@@ -13,6 +13,7 @@
 import "server-only";
 import { choisirLienZernio } from "@/domaine/epingles/lien-zernio";
 import { eligibleSurSite, type DeclarationSite, type VisuelPourSite } from "@/domaine/epingles/eligible-site";
+import { motifsPhotoTexte } from "@/domaine/epingles/photo";
 import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
 import { depots, lireParametre } from "../_commun";
 import { declarationDuSite, declarerPourLeSite } from "./branchements-site";
@@ -30,16 +31,6 @@ export interface OptionsDeclaration {
 }
 export interface ResultatDeclarationAnciennes { mode: "essai" | "reel"; declarables: LigneDeclarable[]; refusees: LigneDeclarable[]; declarees: string[]; sansImage?: string[]; refus?: string }
 
-/**
- * Filet en plus de l'attestation (chaque image reste vue une par une) : refuse les formulations qui désignent une personne REPRESENTEE
- * dans l'image. Ni « équipes », ni « personnel(le)s », ni « atelier » seuls : ce sont des mots de publication courants (« Former vos équipes à l'IA »).
- * Textes comparés sans accents ni majuscules.
- */
-const MOTIF_REPRESENTEE = /williams|jullin|portrait|\bphotos? (?:de|du|des|d)\b|\ben photos?\b/;
-/** Titre du visuel ou de l'épingle : le mot « photo » seul suffit au refus. */
-const MOTIF_PHOTO = /\bphotos?\b/;
-/** Texte alternatif : il DÉCRIT l'image, donc strict sur ce qui désigne une personne visible. */
-const MOTIF_ALT_PERSONNE = /\b(?:personnes?|hommes?|femmes?|gens|visages?|equipes? reunies?)\b|\bphotos?\b/;
 /** Réglage illisible = allumé : on refuse. */
 async function interrupteurAllumeOuIllisible(): Promise<boolean> {
   try {
@@ -48,8 +39,6 @@ async function interrupteurAllumeOuIllisible(): Promise<boolean> {
     return true;
   }
 }
-
-const sansAccents = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 async function classer(): Promise<{ declarables: LigneDeclarable[]; refusees: LigneDeclarable[] }> {
   // Pas de `.catch` : une lecture en échec remonte, rien n'est déclaré sur une liste de sujet faible illisible.
@@ -70,11 +59,8 @@ async function classer(): Promise<{ declarables: LigneDeclarable[]; refusees: Li
     const verdict = eligibleSurSite({ ...v, epingle: { ...e, lien } } as VisuelPourSite, DECLARATION_ANCIENNE, domaine);
     const motifs = [...verdict.motifs];
     if (faibles.has(v.id)) motifs.push("sujet faible : lien à vérifier d'abord");
-    const net = (l: unknown[]) => sansAccents(l.filter((x): x is string => typeof x === "string").join("\n"));
-    const titres = net([v.titre, e.titre]);
-    const alt = net([e.texteAlternatif]);
-    const publies = net(pubs.map((p) => (p as { texte?: unknown }).texte));
-    if (MOTIF_REPRESENTEE.test(`${titres}\n${alt}\n${publies}`) || MOTIF_PHOTO.test(titres) || MOTIF_ALT_PERSONNE.test(alt)) motifs.push("une personne peut apparaître (titre, texte alternatif ou texte évoquant une photo, un portrait, une personne représentée ou Williams) : non déclarable ici");
+    // Même règle que l'envoi : photo ou personne (titres, texte alternatif, textes publiés) = refus, au moindre doute.
+    motifs.push(...motifsPhotoTexte({ titres: [v.titre, e.titre], alt: e.texteAlternatif, autres: pubs.map((p) => (p as { texte?: unknown }).texte) }).filter((m) => !motifs.includes(m)));
     (motifs.length ? refusees : declarables).push({ visuelId: v.id, titre: e.titre, lien, motifs });
   }
   return { declarables, refusees };

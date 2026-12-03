@@ -58,8 +58,11 @@ describe("mode essai (par défaut)", () => {
 
     expect(res.mode).toBe("essai");
     expect(ids(res.eligibles)).toEqual(["vis_ep-maison"]);
-    expect(ids(res.photoWilliams)).toEqual(["vis_ep-williams"]);
-    expect(ids(res.tiersAvecCredit)).toEqual(["vis_ep-tiers-ok"]);
+    // Photos : jamais éligibles, jamais mises en file (elles tombent dans « autres », avec leur motif).
+    expect(res.photoWilliams).toEqual([]);
+    expect(res.tiersAvecCredit).toEqual([]);
+    expect(ids(res.autres)).toContain("vis_ep-williams");
+    expect(ids(res.autres)).toContain("vis_ep-tiers-ok");
     expect(ids(res.tiersSansCredit)).toEqual(["vis_ep-tiers-nu"]);
     expect(ids(res.sansEmplacement)).toEqual(["vis_ep-hors"]);
     expect(await etatDesParametres()).toBe(avant);
