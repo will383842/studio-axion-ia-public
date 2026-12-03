@@ -108,9 +108,9 @@ describe("la grille montre les propositions sans adresse « À valider »", () =
 });
 
 describe("la page n'exige plus l'adresse « À valider »", () => {
-  it("le bouton de la semaine ne dépend que de l'usine reliée ; l'adresse est facultative", () => {
+  it("la page ne monte plus le bouton de la semaine (le composant et l'action restent) ; l'adresse « À valider » n'est pas exigée", () => {
     const page = readFileSync("src/app/(studio)/calendrier/page.tsx", "utf8");
-    expect(page).toMatch(/usineActive\(\) && <div[^\n]*<BoutonProposerSemaine/);
+    expect(page).not.toContain("BoutonProposerSemaine");
     expect(page).not.toMatch(/usineActive\(\) && adresseAValiderUsine\(\) &&/);
   });
 });
