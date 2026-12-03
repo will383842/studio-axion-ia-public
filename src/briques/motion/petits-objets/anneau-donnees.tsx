@@ -5,6 +5,8 @@
  * CORRECTIONS-PLANCHES-V4 (défauts 3 et 4) : la figure occupe le HAUT de la toile, le chiffre et son libellé sont POSÉS SOUS
  * elle — ils ne chevauchent donc ni le trait de l'anneau, ni la tête de la silhouette témoin des planches (zone du visage :
  * 14 à 56 % de la case). Le libellé ne descend jamais sous le plancher lisible (32 px sur 1080 de large).
+ * PLANCHES-DEFAUTS-TENDANCES-V3 (défaut 3) : l'anneau est tracé d'un seul arc (`cheminArc`), dont l'extrémité est un
+ * point exact de la toile — le motif de tirets d'avant y laissait un petit cran (9 h pour « 3 sur 4 »).
  * Imports relatifs seulement (dossier lu par le rendu).
  */
 import type { JSX } from "react";
@@ -53,6 +55,11 @@ const Y_CHIFFRE = 700;
 const Y_LIBELLE_SANS_UNITE = 790;
 const Y_LIBELLE = 850;
 const OPACITE_RESTE = 0.25;
+/**
+ * Défaut 3 : à partir de ce seuil, l'arc fait le tour complet. Ses deux extrémités se confondraient alors au centième
+ * près (`cheminArc` les écrit à deux décimales) et la spec SVG omet l'arc — l'anneau disparaîtrait le temps d'une image.
+ */
+const ARC_TOUR_COMPLET = 360 - 0.005;
 
 const decimalesOk = (v: number): boolean => {
   for (let d = 0; d <= DECIMALES_MAX; d++) if (Math.abs(v * 10 ** d - Math.round(v * 10 ** d)) < 1e-9) return true;
@@ -99,6 +106,19 @@ export function angleDePart(valeur: number, total: number = TOTAL_DEFAUT): numbe
   return total > 0 ? (valeur / total) * 360 : 0;
 }
 
+/**
+ * PLANCHES-DEFAUTS-TENDANCES-V3 (défaut 3) : l'anneau est UN arc, tracé d'un seul `A` — son extrémité est un point
+ * EXACT de la toile (9 h pour 270°, soit cx − r, cy). Le motif de tirets d'avant (`pathLength` + `strokeDasharray`)
+ * arrêtait le tiret au millième de degré près ; sur « 3 sur 4 », cette fin tombait juste sur une jonction du cercle et
+ * y laissait un petit cran, visible selon l'échelle de la planche (9:16, 4:5).
+ */
+function cheminArc(cx: number, cy: number, r: number, angle: number): string {
+  const a = ((angle - 90) * Math.PI) / 180;
+  const x = cx + r * Math.cos(a);
+  const y = cy + r * Math.sin(a);
+  return `M ${cx} ${cy - r} A ${r} ${r} 0 ${angle > 180 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}`;
+}
+
 /** Secteur plein de 0 à `angle` degrés (départ en haut, sens horaire). */
 function cheminSecteur(cx: number, cy: number, r: number, angle: number): string {
   const a = ((angle - 90) * Math.PI) / 180;
@@ -139,19 +159,18 @@ export const OBJET_ANNEAU_DONNEES: DefinitionObjet<ParametresAnneauDonnees> = {
           {anneau ? (
             <>
               <circle data-role="reste" cx={ANNEAU.cx} cy={ANNEAU.cy} r={ANNEAU.r} fill="none" stroke={cReste} strokeWidth={ANNEAU.epaisseur} opacity={OPACITE_RESTE} />
-              <circle
-                data-role="part"
-                data-angle={angle.toFixed(2)}
-                cx={ANNEAU.cx}
-                cy={ANNEAU.cy}
-                r={ANNEAU.r}
-                fill="none"
-                stroke={cPart}
-                strokeWidth={ANNEAU.epaisseur}
-                pathLength={360}
-                strokeDasharray={`${angle.toFixed(3)} ${(360 - angle).toFixed(3)}`}
-                transform={`rotate(-90 ${ANNEAU.cx} ${ANNEAU.cy})`}
-              />
+              {angle >= ARC_TOUR_COMPLET ? (
+                <circle data-role="part" data-angle={angle.toFixed(2)} cx={ANNEAU.cx} cy={ANNEAU.cy} r={ANNEAU.r} fill="none" stroke={cPart} strokeWidth={ANNEAU.epaisseur} />
+              ) : (
+                <path
+                  data-role="part"
+                  data-angle={angle.toFixed(2)}
+                  d={angle > 0 ? cheminArc(ANNEAU.cx, ANNEAU.cy, ANNEAU.r, angle) : "M 0 0"}
+                  fill="none"
+                  stroke={angle > 0 ? cPart : "none"}
+                  strokeWidth={ANNEAU.epaisseur}
+                />
+              )}
             </>
           ) : (
             <>

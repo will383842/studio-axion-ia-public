@@ -35,6 +35,14 @@ const TAILLE_MAX = 260;
 const HAUTEUR_LIGNE = 1.1;
 const TOURS_MAX = 4;
 const CHIFFRES = "0123456789";
+/**
+ * PLANCHES-DEFAUTS-TENDANCES-V3 (défaut 1) : une unité écrite en LETTRES (« min ») est détachée du nombre par une
+ * insécable — « 20 min », et non « 20min » où les deux mots se touchaient. Un sigle (« % ») reste collé au nombre.
+ * Le détachement ne porte que sur l'IMAGE : `complet` (texte lisible de l'image, id d'instance) reste la valeur dite,
+ * sans mise en forme.
+ */
+const ESPACE_UNITE = " "; // insécable normale U+00A0 (présente dans Manrope), pas U+202F — même choix que les milliers
+const suffixeDetache = (suffixe: string): string => (suffixe === "" || !/^[A-Za-z]/.test(suffixe) ? suffixe : ESPACE_UNITE + suffixe);
 
 /**
  * CORRECTIONS-PLANCHES-V4-V2 (défaut 1) : la largeur d'une cellule est la CHASSE RÉELLE du caractère en Manrope
@@ -90,7 +98,11 @@ export const OBJET_COMPTEUR_ROULEAU: DefinitionObjet<ParametresRouleau> = {
     const suffixe = parametres.suffixe ?? "";
     const nombre = ecrireNombreFr(parametres.valeur, parametres.decimales ?? 0);
     const complet = `${prefixe}${nombre}${suffixe}`;
-    const cellules = [...complet];
+    // `complet` est la valeur DITE (texte lisible de l'image, id d'instance) ; `affichage` est l'IMAGE, où l'unité en
+    // lettres est détachée du nombre (défaut 1). Les deux ne diffèrent que par cette insécable, qui compte pour une
+    // cellule (chasse de l'espace) : « min » ne touche plus « 20 ».
+    const affichage = `${prefixe}${nombre}${suffixeDetache(suffixe)}`;
+    const cellules = [...affichage];
     // Chaque cellule avance de la chasse réelle de SON caractère : « min » ne recouvre plus « 20 ».
     const chasses = cellules.map(chasseDe);
     const totalEm = chasses.reduce((s, v) => s + v, 0);
