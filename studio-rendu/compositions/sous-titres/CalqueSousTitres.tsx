@@ -4,6 +4,7 @@
  * et sert au recalque gratuit après une correction.
  */
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { APPARITION_ACTIVE, etatMotApparition } from "../../../src/briques/sous-titres/apparition";
 import { bandeauAuTemps, cssBandeauNom } from "../../../src/briques/sous-titres/bandeau-nom";
 import { pastilleEnManrope } from "../../../src/briques/sous-titres/pastille";
 import { cssBandeFond, cssElement, cssEtiquetteOutil, escalierAuTemps, etiquetteAuTemps, opaciteBandeFond, boiteAuTemps, paveAuTemps, sceneAuTemps, type DonneesCalque } from "../../../src/briques/sous-titres/scene";
@@ -73,6 +74,9 @@ export function CalqueSousTitres({ donnees, decalageSec = 0, instantSec }: Propr
   const lignesBoite = donnees.boite ? boiteAuTemps(donnees, t) : null;
   const cheminBoite = lignesBoite && donnees.boite ? cheminBoiteArrondie(lignesBoite, { rayon: donnees.boite.rayonEm * el.taillePx, marge: donnees.boite.margeEm * el.taillePx }) : "";
   const css = cssElement(el, donnees, `"${donnees.encre || (donnees.pastille && !pastilleManrope) ? FAMILLE_TITRE : FAMILLES[el.police]}"`);
+  // C11-T4-b1 : apparition au mot. Le début de chaque mot est celui du segment dessiné (`el.cle`) ; un mot sans instant
+  // de début garde son style. Interrupteur éteint (`APPARITION_ACTIVE` faux) : aucun style ajouté, rendu d'avant.
+  const segment = APPARITION_ACTIVE ? donnees.segments.find((s) => s.id === el.cle) : undefined;
   return (
     <AbsoluteFill>
       {bande}
@@ -105,12 +109,16 @@ export function CalqueSousTitres({ donnees, decalageSec = 0, instantSec }: Propr
       )}
       <div style={css.conteneur}>
         <div style={css.ligne}>
-          {el.mots.map((m, i) => (
-            <span key={i} style={{ ...(pave && i === pave.indice ? { ...css.mot(i), background: "transparent", ...(!gp || contour ? { color: donnees.couleurs.texte } : {}) } : css.mot(i)), ...(m.graisse !== undefined ? { fontFamily: `"${FAMILLE_VARIABLE}"` } : {}) }}>
-              {m.texte}
-              {m.souligne > 0 && <span style={css.trait(i)} />}
-            </span>
-          ))}
+          {el.mots.map((m, i) => {
+            const debutDuMot = segment?.mots[i]?.debutSec;
+            const apparition = debutDuMot !== undefined && Number.isFinite(debutDuMot) ? etatMotApparition(t, debutDuMot) : null;
+            return (
+              <span key={i} style={{ ...(pave && i === pave.indice ? { ...css.mot(i), background: "transparent", ...(!gp || contour ? { color: donnees.couleurs.texte } : {}) } : css.mot(i)), ...(m.graisse !== undefined ? { fontFamily: `"${FAMILLE_VARIABLE}"` } : {}), ...(apparition ? { opacity: apparition.opacite, ...(apparition.flouPx > 0 ? { filter: `blur(${apparition.flouPx}px)` } : {}) } : {}) }}>
+                {m.texte}
+                {m.souligne > 0 && <span style={css.trait(i)} />}
+              </span>
+            );
+          })}
         </div>
       </div>
     </AbsoluteFill>
