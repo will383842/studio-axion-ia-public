@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { graineDePlaquette, nommerPlaquettes, uidDePlaquette } from "./noms-plaquettes";
-import type { ElementV4Plan } from "./plan";
+import { graineDePlaquette, nommerPlaquettes, uidDePlaquette } from "../../src/domaine/facecam-animee/noms-plaquettes";
+import type { ElementV4Plan } from "../../src/domaine/facecam-animee/plan";
 
 const carte: ElementV4Plan = { id: "carte", debut: 1, fin: 3, mots: ["gain", "temps"], nombre: 12, motIndex: 4 };
 const barres: ElementV4Plan = { id: "barres", debut: 5, fin: 8, nombre: 40 };
