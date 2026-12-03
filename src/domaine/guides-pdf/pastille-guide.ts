@@ -90,13 +90,13 @@ export function raisonLisible(brute: string): string {
 }
 
 export type PastilleGuide =
-  | { etat: "pret"; libelle: "Guide prêt"; lien: string | null }
+  | { etat: "pret"; libelle: "Guide prêt"; lien: string | null; pages?: number }
   | { etat: "a_revoir"; libelle: "À revoir"; raisons: string[] }
   | { etat: "preparation"; libelle: "En préparation" };
 
 export interface EntreePastille {
   derniere: { version: number; statut: string } | null;
-  fabrique: { version: number; cheminPdf: string | null } | null;
+  fabrique: { version: number; cheminPdf: string | null; pages?: number | null } | null;
   relecture: EtatRelectureAuto | null;
 }
 
@@ -107,10 +107,18 @@ export function lienPdf(base: string | undefined, chemin: string | null): string
   return `${b.replace(/\/+$/, "")}/${chemin}`;
 }
 
+const nombrePagesConnu = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 1000;
+
+/** Texte de la pastille : « Guide prêt · 14 pages » quand le nombre de pages est connu, sinon le libellé seul. */
+export function texteDePastille(p: PastilleGuide): string {
+  if (p.etat !== "pret" || p.pages === undefined) return p.libelle;
+  return `${p.libelle} · ${p.pages} ${p.pages === 1 ? "page" : "pages"}`;
+}
+
 /** Vert : PDF fabriqué pour la dernière version validée. Orange : la relecture a bloqué la dernière version. Sinon neutre. */
 export function calculerPastille(e: EntreePastille, base?: string): PastilleGuide {
   const d = e.derniere;
-  if (d && d.statut === "Validé" && e.fabrique && e.fabrique.version === d.version) return { etat: "pret", libelle: "Guide prêt", lien: lienPdf(base, e.fabrique.cheminPdf) };
+  if (d && d.statut === "Validé" && e.fabrique && e.fabrique.version === d.version) return { etat: "pret", libelle: "Guide prêt", lien: lienPdf(base, e.fabrique.cheminPdf), ...(nombrePagesConnu(e.fabrique.pages) ? { pages: e.fabrique.pages } : {}) };
   if (d && d.statut !== "Validé" && e.relecture && e.relecture.etat === "alerte" && e.relecture.version === d.version) {
     const raisons = e.relecture.raisons.map(raisonLisible);
     return { etat: "a_revoir", libelle: "À revoir", raisons: raisons.length ? raisons : ["Le guide a besoin d'être revu."] };

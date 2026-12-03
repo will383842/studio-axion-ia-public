@@ -22,6 +22,7 @@ import {
 } from "@/domaine/guides-pdf/guide-fabrique";
 import { empreinteGuide, estGuideV2, type ContenuGuide, type ContenuGuideTout } from "@/domaine/guides-pdf/guide-contenu";
 import { controlerGuideComplet } from "@/domaine/guides-pdf/controles-guide";
+import type { ContenuGuideV2 } from "@/domaine/guides-pdf/guide-contenu-v2";
 import { projeterGuideV2EnV1 } from "@/domaine/guides-pdf/controles-guide-v2";
 import type { OrigineLancement } from "./budget-mensuel";
 import { guidesRedactionActif, MODELE_REDACTION_GUIDE, MODELE_RELECTURE_V2, MAX_TOKENS_REDACTION_V2, PREFIXE_PARAM_REDACTION, STATUT_A_VALIDER, STATUT_VALIDE, choisirCleClaudeRedaction, identifiantMot, redigerBrouillonGuide, type ResultatRedaction, type VersionBrouillon } from "./guides-redaction";
@@ -101,7 +102,7 @@ export function depsRelectureReelles(origine: OrigineLancement): DepsRelectureGu
 export type RaisonRefus =
   | "ecran_eteint" | "mot_invalide" | "indisponible" | "aucun_brouillon" | "version_inconnue" | "pas_la_derniere" | "deja_valide"
   | "relecture_requise" | "texte_invalide" | "texte_refuse" | "pas_valide" | "texte_modifie" | "deja_fabrique" | "en_cours"
-  | "pas_fabrique" | "titre_trop_court" | "deja_rattache" | "mot_deja_en_service" | "liaisons_illisibles" | "site" | "redaction" | "format_livre_requis";
+  | "pas_fabrique" | "titre_trop_court" | "deja_rattache" | "mot_deja_en_service" | "liaisons_illisibles" | "site" | "redaction" | "format_livre_requis" | "guide_change";
 
 export type ResultatGeste<T = object> = ({ ok: true; phrase: string } & T) | { ok: false; raison: RaisonRefus; phrase: string; regle?: string };
 
@@ -126,6 +127,7 @@ const PHRASES: Record<Exclude<RaisonRefus, "site" | "redaction">, string> = {
   liaisons_illisibles: "Le Studio n'a pas pu lire les liaisons actuelles du site : rien n'a été écrit. Réessayez dans un moment.",
   titre_trop_court: "Le titre du guide est trop court pour le catalogue (3 caractères au moins).",
   deja_rattache: "Ce guide est déjà rattaché au mot.",
+  guide_change: "Le guide a changé depuis que vous l'avez ouvert : rechargez-le, relisez-le, puis validez-le. Rien n'a été validé.",
 };
 const refus = (raison: Exclude<RaisonRefus, "site" | "redaction">, regle?: string): ResultatGeste<never> => ({ ok: false, raison, phrase: PHRASES[raison], ...(regle ? { regle } : {}) });
 
@@ -199,6 +201,8 @@ const estRefus = (x: unknown): x is ResultatGeste<never> => typeof x === "object
 
 export interface VueGuideMot {
   derniere: { version: number; statut: string; contenu: ContenuGuide } | null;
+  /** Le livre (schéma v2) de la dernière version, pour l'aperçu en lecture seule ; `empreinte` = celle du texte affiché. */
+  livre?: { version: number; empreinte: string; contenu: ContenuGuideV2 } | null;
   nbVersions: number;
   fabrique: { version: number; cheminPdf: string | null; pages: number | null; rattache: boolean } | null;
 }
@@ -216,6 +220,7 @@ export async function lireGuideDuMot(mot: string, deps?: DepsFabrique): Promise<
       phrase: "",
       vue: {
         derniere: der ? { version: der.version, statut: der.statut, contenu: estGuideV2(der.contenu) ? projeterGuideV2EnV1(der.contenu) : der.contenu } : null,
+        livre: der && estGuideV2(der.contenu) ? { version: der.version, empreinte: empreinteGuide(der.contenu), contenu: der.contenu } : null,
         nbVersions: vs.length,
         fabrique: etat ? { version: etat.version, cheminPdf: etat.cheminPdf, pages: etat.pages, rattache: !!etat.rattacheLe } : null,
       },
@@ -242,10 +247,11 @@ export async function redigerGuide(mot: string, deps?: DepsFabrique): Promise<Re
 }
 
 /** Geste 3 : « Valider » le texte relu (éventuellement corrigé). Exige « j'ai tout lu » et la dernière version « À valider ». */
-export async function validerGuide(o: { mot: string; version: number; contenu: unknown; toutLu: boolean }, deps?: DepsFabrique): Promise<ResultatGeste<{ empreinte: string }>> {
+export async function validerGuide(o: { mot: string; version: number; contenu?: unknown; empreinte?: string; toutLu: boolean }, deps?: DepsFabrique): Promise<ResultatGeste<{ empreinte: string }>> {
   const p = await preparer(o.mot, deps);
   if (estRefus(p)) return p;
   if (o.toutLu !== true) return refus("relecture_requise");
+  if (o.empreinte !== undefined) return validerLivreParEmpreinte(p, { version: o.version, empreinte: o.empreinte });
   // Un guide v2 (livre) est accepté s'il passe le contrôle de forme ET les contrôles complets ; un v1 passe par le contrôle v1 d'avant.
   const c = controlerRelectureTout(o.contenu);
   if (!c.ok) return refus(c.raison, c.regle);
@@ -264,6 +270,39 @@ export async function validerGuide(o: { mot: string; version: number; contenu: u
       if (estGuideV2(cible.contenu) && !recuV2) return refus("format_livre_requis");
       // Un v2 ne remplace pas un brouillon v1 (comportement d'avant : refusé).
       if (!estGuideV2(cible.contenu) && recuV2) return refus("texte_invalide");
+      cible.contenu = c.contenu;
+      cible.empreinte = c.empreinte;
+      cible.statut = STATUT_VALIDE;
+      (cible as VersionBrouillon & { valideLe?: string }).valideLe = p.d.maintenant();
+      await p.d.ecrireParametre(cle, { versions: vs });
+      await journaliser(p.d, "guide_valide", `version=${cible.version} empreinte=${c.empreinte.slice(0, 12)}`);
+      return { ok: true, empreinte: c.empreinte, phrase: "Guide validé. Rien n'est encore fabriqué ni envoyé." };
+    } catch {
+      return refus("indisponible");
+    }
+  });
+  return r === OCCUPE ? refus("en_cours") : r;
+}
+
+/**
+ * Valide un livre v2 en lecture seule : le client n'envoie que l'empreinte du texte qu'il affiche. Le serveur valide le brouillon
+ * STOCKÉ, et seulement si son empreinte (recalculée) est identique ; sinon « le guide a changé, rechargez ».
+ */
+async function validerLivreParEmpreinte(p: { d: DepsFabrique; id: string }, o: { version: number; empreinte: string }): Promise<ResultatGeste<{ empreinte: string }>> {
+  const r = await exclusif(p.id, async (): Promise<ResultatGeste<{ empreinte: string }>> => {
+    try {
+      const cle = PREFIXE_PARAM_REDACTION + p.id;
+      const vs = lireVersions(await p.d.lireParametre(cle)).map((v) => ({ ...v }));
+      if (!vs.length) return refus("aucun_brouillon");
+      const cible = vs.find((v) => v.version === o.version);
+      if (!cible) return refus("version_inconnue");
+      if (cible.version !== Math.max(...vs.map((v) => v.version))) return refus("pas_la_derniere");
+      if (cible.statut !== STATUT_A_VALIDER) return refus("deja_valide");
+      if (!estGuideV2(cible.contenu as ContenuGuideTout)) return refus("texte_invalide");
+      const c = controlerRelectureTout(cible.contenu);
+      if (!c.ok) return refus(c.raison, c.regle);
+      if (!estGuideV2(c.contenu) || controlerGuideComplet(c.contenu).defauts.length > 0) return refus("texte_invalide");
+      if (typeof o.empreinte !== "string" || c.empreinte !== o.empreinte) return refus("guide_change");
       cible.contenu = c.contenu;
       cible.empreinte = c.empreinte;
       cible.statut = STATUT_VALIDE;
@@ -503,7 +542,7 @@ export async function lirePastillesGuides(mots: readonly string[], deps?: DepsFa
       const der = vs[vs.length - 1];
       const fab = lireEtat(await d.lireParametre(PREFIXE_PARAM_FABRIQUE + id));
       const relecture = lireEtatRelecture(await d.lireParametre(PREFIXE_PARAM_RELECTURE + id));
-      sortie[mot] = calculerPastille({ derniere: der ? { version: der.version, statut: der.statut } : null, fabrique: fab ? { version: fab.version, cheminPdf: fab.cheminPdf } : null, relecture }, env[VARIABLE_LIEN_PDF]);
+      sortie[mot] = calculerPastille({ derniere: der ? { version: der.version, statut: der.statut } : null, fabrique: fab ? { version: fab.version, cheminPdf: fab.cheminPdf, pages: fab.pages } : null, relecture }, env[VARIABLE_LIEN_PDF]);
     } catch {
       sortie[mot] = neutre;
     }
