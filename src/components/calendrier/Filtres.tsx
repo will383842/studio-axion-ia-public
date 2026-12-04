@@ -22,11 +22,8 @@ export interface ProprietesFiltres {
   effacerDansLePanneau?: boolean;
 }
 
-/** Les filtres (hors réseaux) sous forme de suite d'adresse « &types=…&etats=…&q=… » ; chaîne vide s'il n'y en a aucun. */
-export function suiteFiltres(criteres: Pick<CriteresFiltre, "types" | "etats" | "motCle">): string {
-  const mot = (criteres.motCle ?? "").trim();
-  return `${criteres.types.length ? `&types=${criteres.types.join(",")}` : ""}${criteres.etats.length ? `&etats=${criteres.etats.join(",")}` : ""}${mot ? `&q=${encodeURIComponent(mot)}` : ""}`;
-}
+/** Déplacée dans un module sans "use client" (la page serveur l'appelle) ; ré-exportée pour les composants clients. */
+export { suiteFiltres } from "./filtres-suite";
 
 /** Les états en quatre groupes (les autres états connus se rangent dans « Autres »). */
 const GROUPES_ETATS: readonly { cle: string; titre: string; etats: readonly string[] }[] = [
