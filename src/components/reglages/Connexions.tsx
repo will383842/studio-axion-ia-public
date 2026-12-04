@@ -437,24 +437,28 @@ export type VueZernio = { etat: "chargement" } | { etat: "erreur" } | { etat: "v
  * Les 4 états de l'écran. « Arrêt d'urgence » est rendu dans chacun, y compris sous erreur : il ne dépend pas de Zernio.
  * Aucun appel réseau ici : tout passe par `services` (faux dans les tests).
  */
-export function VueConnexionsZernio({ vue, services, arretActif, enCours, onChange, onTester, onReessayer }: {
+export function VueConnexionsZernio({ vue, services, arretActif, enCours, nombreConnu, onChange, onTester, onReessayer }: {
   vue: VueZernio;
   services: ServicesZernio;
   arretActif: boolean;
   enCours?: boolean;
+  /** Nombre de comptes de la dernière lecture réussie (pour le chargement et l'erreur). */
+  nombreConnu?: number;
   onChange?: () => void;
   onTester?: () => void;
   onReessayer?: () => void;
 }) {
   const donnees = "donnees" in vue ? vue.donnees : null;
+  const nombre = donnees?.comptes.length ?? nombreConnu;
+  const vos = nombre ? (nombre === 1 ? "Votre compte" : `Vos ${nombre} comptes`) : "Vos comptes";
   return (
     <div className="flex flex-col gap-4" data-ecran="connexions-zernio" data-etat-ecran={vue.etat}>
       <header>
         <h2 className="text-xl text-texte">Vos comptes</h2>
-        <p className="mt-1 text-sm text-texte-doux">Vos 6 comptes, l’outil qui publie et le mode d’envoi, réseau par réseau.</p>
+        <p className="mt-1 text-sm text-texte-doux">{vos}, l’outil qui publie et le mode d’envoi, réseau par réseau.</p>
         <div className="mt-3">
           <Bouton variante="secondaire" icone="actualiser" chargement={enCours} onClick={onTester}>
-            Tester les 6 comptes
+            {nombre ? (nombre === 1 ? "Tester le compte" : `Tester les ${nombre} comptes`) : "Tester les comptes"}
           </Bouton>
         </div>
       </header>
@@ -464,9 +468,9 @@ export function VueConnexionsZernio({ vue, services, arretActif, enCours, onChan
         Envoi du calendrier : <strong className="text-texte">{donnees?.envoiCalendrierOuvert === true ? "allumé" : "éteint"}</strong>. Réglage séparé de l’arrêt d’urgence : il ne touche pas aux messages du parcours.
       </p>
 
-      {vue.etat === "chargement" && <BandeauChargement />}
+      {vue.etat === "chargement" && <BandeauChargement nombre={nombreConnu} />}
       {vue.etat === "erreur" && <BandeauErreur onReessayer={() => onReessayer?.()} enCours={enCours} />}
-      {vue.etat === "vide" && <BandeauVide onRelie={() => onReessayer?.()} enCours={enCours} />}
+      {vue.etat === "vide" && <BandeauVide onRelie={() => onTester?.()} enCours={enCours} />}
       {donnees && vue.etat === "normal" && (
         <>
           {donnees.cleAbsente && <BandeauCleAbsente />}
@@ -497,10 +501,17 @@ export function vueDepuisReponse(r: Awaited<ReturnType<ServicesZernio["lire"]>>)
 export function ConnexionsZernio({ services, initial }: { services: ServicesZernio; initial?: VueZernio }) {
   const [vue, setVue] = useState<VueZernio>(initial ?? { etat: "chargement" });
   const [arret, setArret] = useState(false);
+  const [nombre, setNombre] = useState<number | undefined>(initial && "donnees" in initial ? initial.donnees.comptes.length : undefined);
   const [enCours, demarrer] = useTransition();
   const recharger = useCallback(async () => {
-    const v = vueDepuisReponse(await services.lire());
-    if ("donnees" in v) setArret(v.donnees.arretActif);
+    let v: VueZernio;
+    try {
+      v = vueDepuisReponse(await services.lire());
+    } catch {
+      // Lecture impossible : l'état dit la vérité (« ne répond pas ») au lieu de rester sur « Interrogation… ».
+      v = { etat: "erreur" };
+    }
+    if ("donnees" in v) { setArret(v.donnees.arretActif); setNombre(v.donnees.comptes.length || undefined); }
     setVue(v);
   }, [services]);
   useEffect(() => {
@@ -518,6 +529,7 @@ export function ConnexionsZernio({ services, initial }: { services: ServicesZern
       services={services}
       arretActif={arret}
       enCours={enCours}
+      nombreConnu={nombre}
       onChange={() => void recharger()}
       onReessayer={() => demarrer(recharger)}
       onTester={() =>
