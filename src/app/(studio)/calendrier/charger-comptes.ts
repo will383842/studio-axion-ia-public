@@ -5,6 +5,7 @@ import { plateformeZernio } from "@/fournisseurs/publication/zernio-corps";
 import { pageInterdite } from "@/fournisseurs/publication/zernio-pages-interdites";
 import { canauxZernioEnregistres, comptesACocherZernio } from "@/services/comptes-envoi-zernio";
 import type { ComptesReseauEnvoi } from "@/domaine/comptes-envoi";
+import type { CanalRepere } from "@/components/calendrier/comptes-calendrier";
 import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 
 
@@ -50,5 +51,18 @@ export async function comptesReseauAjout(reseaux: IdReseau[]): Promise<Partial<R
     return resultat;
   } catch {
     return {};
+  }
+}
+
+/**
+ * Les comptes LinkedIn et Facebook enregistrés, pour le repère de compte des cartes et la légende. Une seule lecture par page,
+ * lecture seule, aucun appel fournisseur. Ne lève jamais : sans lecture ou en panne, liste vide (aucun repère inventé).
+ */
+export async function reperesComptes(): Promise<CanalRepere[]> {
+  try {
+    const canaux = (await canauxZernioEnregistres())?.canaux ?? [];
+    return canaux.filter((c) => c.service === "linkedin" || c.service === "facebook").map((c) => ({ id: c.id, nom: c.nom, service: c.service, ...(c.genre ? { genre: c.genre } : {}) }));
+  } catch {
+    return [];
   }
 }
