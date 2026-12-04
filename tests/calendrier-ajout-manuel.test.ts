@@ -291,6 +291,12 @@ describe("Lot 8 : importer et programmer", () => {
   it("Pinterest : le créneau du lot d'épingles est repris, sans second créneau", async () => {
     await d.creneauxEditoriaux.enregistrer({ id: "cre_vis_ep-1", jourVise: "2026-12-10", heuresParReseau: { pinterest: "2026-12-10T08:00:00.000Z" }, compteCible: "compte-fictif-1", statut: "propose", decalages: 0, visuelId: "vis_ep-1" });
     imp.importerContenuManuel.mockResolvedValue({ genre: "epingle", creneauIds: ["cre_vis_ep-1"], resultat: {} });
+    // Pinterest est fermé par défaut (zernio.pinterest_actif) : refus avant tout import, puis on l'ouvre.
+    const ferme = await ajouterEntree({ ...imp0, reseau: "pinterest", cle: "i10" });
+    expect(ferme).toMatchObject({ ok: false, message: expect.stringMatching(/Pinterest n'est pas ouvert/) });
+    expect(imp.importerContenuManuel).not.toHaveBeenCalled();
+    const { ecrireParametre } = await import("@/services/_commun");
+    await ecrireParametre("zernio.pinterest_actif", true);
     const r = await ajouterEntree({ ...imp0, reseau: "pinterest", cle: "i10" });
     expect(r).toMatchObject({ ok: true, donnees: { id: "cre_vis_ep-1" } });
     expect(await d.creneauxEditoriaux.lister()).toHaveLength(1);

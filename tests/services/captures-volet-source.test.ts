@@ -153,13 +153,13 @@ describe("(j) garde de texte : éteint, aucun appelant", () => {
     for (const interdit of ["lireParametre", "fetch", "stockage", "@/services/", "centimes"]) expect(src).not.toContain(interdit);
     expect(src.split("\n").length).toBeLessThanOrEqual(110);
   });
-  it("aucun fichier de src/ n'importe captures-volet-source", () => {
+  it("seul tutoriel-branchements.ts importe captures-volet-source (branchement N-05-VOLET-g2, réglage éteint par défaut)", () => {
     const vus: string[] = [];
     const parcourir = (d: string) => {
       for (const f of readdirSync(d)) {
         const p = join(d, f);
         if (statSync(p).isDirectory()) parcourir(p);
-        else if (/\.(ts|tsx)$/.test(f) && p !== chemin && readFileSync(p, "utf8").includes("captures-volet-source")) vus.push(p);
+        else if (/\.(ts|tsx)$/.test(f) && p !== chemin && f !== "tutoriel-branchements.ts" && readFileSync(p, "utf8").includes("captures-volet-source")) vus.push(p);
       }
     };
     parcourir(join(__dirname, "..", "..", "src"));
