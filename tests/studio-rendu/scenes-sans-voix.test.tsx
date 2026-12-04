@@ -3,7 +3,8 @@
  * couleurs de la charte seulement, aucune police < 32 px) ; TutorielOutil sans `compositionSansVoix` : HTML identique à
  * celui de l'arbre d'origin/master (comparaison à un arbre de référence construit dans le test) ; avec : ScenesSansVoix rendu. Rendu statique, aucun réseau.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 const AVEC_RENDU = existsSync("studio-rendu/node_modules/remotion/dist/esm/index.mjs");
@@ -226,6 +227,52 @@ describe.skipIf(!AVEC_RENDU)("TutorielOutil et compositionSansVoix (QUAL-3)", ()
       for (const c of h.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []) expect(CHARTE.has(c.toLowerCase())).toBe(true);
       for (const m of h.matchAll(/font-size:([\d.]+)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(32);
       expect(h).toContain("data-id=");
+    }
+  });
+});
+
+// Vérifications TOUJOURS lancées : lecture des sources comme texte, sans les dépendances de studio-rendu. Elles
+// garantissent que le câblage du tutoriel sans voix n'a pas besoin de `node_modules` pour être vérifié, et que ce
+// fichier de test n'est jamais entièrement sauté par la CI.
+const RACINE = process.cwd();
+const lireSource = (chemin: string) => readFileSync(join(RACINE, chemin), "utf8");
+const TUTORIEL_SANS_VOIX = "studio-rendu/compositions/plan-scenes/tutoriel-sans-voix";
+
+describe("sources du tutoriel sans voix (QUAL-3R)", () => {
+  it("TutorielOutil.tsx branche ScenesSansVoix (import, condition et rendu) et éteint la carte de fin séparée", () => {
+    const source = lireSource("studio-rendu/compositions/plan-scenes/TutorielOutil.tsx");
+    expect(source).toContain('from "./tutoriel-sans-voix/ScenesSansVoix"');
+    expect(source).toContain("<ScenesSansVoix plan={p.compositionSansVoix} />");
+    // Le composant n'est choisi QUE si le plan composé est fourni : ternaire complet, les deux branches ancrées sur
+    // le « ) : » qui précède. Une condition inversée (`!p.compositionSansVoix`) ou une branche de repli remplacée
+    // (autre plan, null) cassent cette assertion.
+    expect(source).toMatch(/\)\s*:\s*p\.compositionSansVoix\s*\?\s*\(\s*<ScenesSansVoix plan=\{p\.compositionSansVoix\} \/>\s*\)\s*:\s*\(\s*<PlanDeScenes plan=\{p\.plan\} \/>\s*\)/);
+    expect(source).not.toMatch(/\)\s*:\s*!\s*p\.compositionSansVoix\s*\?/);
+    // La carte de fin séparée n'est ajoutée que sans plan composé.
+    expect(source).toMatch(/p\.finMs\s*>\s*0\s*&&\s*!p\.compositionSansVoix/);
+  });
+
+  it("durée : le plan composé imposé comme le plus grand, et la séquence dure cette durée totale", () => {
+    const source = lireSource("studio-rendu/compositions/plan-scenes/TutorielOutil.tsx");
+    // dureeTotaleImages : max(plan, plan composé), jamais min ni la seule durée du plan.
+    expect(source).toMatch(/return\s+p\.compositionSansVoix\s*\?\s*Math\.max\(\s*base\s*,\s*imagesDe\(\s*p\.compositionSansVoix\.dureeMs\s*,\s*p\.plan\.format\.fps\s*\)\s*\)\s*:\s*base\s*;/);
+    // La séquence utilise la durée totale avec plan composé, la durée du plan nu sans.
+    expect(source).toMatch(/const imagesPlan\s*=\s*p\.compositionSansVoix\s*\?\s*dureeTotaleImages\(p\)\s*:\s*imagesDe\(p\.plan\.dureeMs\s*,\s*p\.plan\.format\.fps\)\s*;/);
+  });
+
+  it("ScenesSansVoix.tsx dessine bien l'image courante avec DessinSansVoix", () => {
+    const source = lireSource(`${TUTORIEL_SANS_VOIX}/ScenesSansVoix.tsx`);
+    expect(source).toContain('from "./DessinSansVoix"');
+    expect(source).toContain("<DessinSansVoix image={imageSansVoixA(plan, tMs)} format={plan.format} />");
+  });
+
+  it("aucun import « @/ » dans tutoriel-sans-voix/ : les fichiers lus par Remotion n'utilisent que des chemins relatifs", () => {
+    const fichiers = readdirSync(join(RACINE, TUTORIEL_SANS_VOIX)).filter((f) => /\.(ts|tsx)$/.test(f));
+    expect(fichiers.length).toBeGreaterThan(0);
+    for (const f of fichiers) {
+      const source = lireSource(`${TUTORIEL_SANS_VOIX}/${f}`);
+      // `import "@/..."`, `import type ... from "@/..."` et `import("@/...")` sont tous interdits.
+      expect(source, f).not.toMatch(/(?:from\s*|import\s*\(?\s*)["']@\//);
     }
   });
 });
