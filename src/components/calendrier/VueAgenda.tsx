@@ -12,12 +12,28 @@ import { cn } from "@/lib/cn";
 import { adresseVueJour, plageSemaine } from "@/lib/calendrier-plages";
 import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
+import { cheminDe } from "@/domaine/calendrier/replanification";
+import { replanifierPublicationAction } from "@/app/(studio)/calendrier/actions/replanifier";
 import { ApercuPublication } from "./ApercuPublication";
 import { libelleJour } from "./BarreVue";
-import { CarteEntreeCalendrier, jourLisible, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { CarteEntreeCalendrier, heureLisible, jourLisible, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
 import type { TableLibelles } from "./PastilleStatutPlan";
 import type { FormatAffiche } from "./formats-visuels";
-import { LIBELLES_ENVOI, entreeVoisine, type EntreeApercu } from "./apercu-reseau";
+import { LIBELLES_ENVOI, entreeVoisine, estPublicationLocaleDeplacable, type EntreeApercu } from "./apercu-reseau";
+import { lireCleFiche } from "./FicheEntree";
+
+/** Action de replanification (doublure en test) : même forme que `replanifierPublicationAction`. */
+export type ReplanifierLaPublication = (cle: string, jour: string, heure: string, cleFormulaire: string) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>;
+
+/** Vrai si la publication se déplace d'ici : origine « publication », à venir, heure lisible, et `cheminDe` y voit un chemin. */
+function estReplanifiable(e: EntreeApercu, aujourdhui: string): boolean {
+  if (lireCleFiche(e.cle)?.origine !== "publication" || e.etat !== "programme") return false;
+  if (!jourLisible(e.jour) || !jourLisible(aujourdhui) || e.jour < aujourdhui || !heureLisible(e.heure)) return false;
+  const zernio = e.envoyeChezZernio === true && e.chezDiffuseur !== true;
+  if (!zernio && !estPublicationLocaleDeplacable(e, aujourdhui)) return false;
+  const chemin = cheminDe(zernio ? { statut: "programmee", via: "zernio", etatEnvoi: "envoye", idExterne: "ext" } : { statut: "programmee", via: "manuel", etatEnvoi: "absent" });
+  return chemin === "local" || chemin === "zernio-programme";
+}
 
 export interface ProprietesVueAgenda {
   entrees: readonly EntreeApercu[];
@@ -29,6 +45,8 @@ export interface ProprietesVueAgenda {
   criteres?: CriteresFiltre;
   /** Changement de date demandé dans le tiroir. Absent : le tiroir dit d'ouvrir la vue Semaine. */
   onChangerDate?: (jour: string, entree: EntreeApercu) => void;
+  /** Replanification d'une publication (doublure en test). Par défaut : l'action serveur. */
+  replanifier?: ReplanifierLaPublication;
   /** Adresse de la vue Jour d'un jour (AAAA-MM-JJ). Fournie : le titre du jour devient un lien. Absente : simple titre. */
   lienJour?: (jour: string) => string;
   /** Version sérialisable de lienJour (une chaîne, pas une fonction) : seule utilisable depuis une page serveur. Ajoutée à /calendrier?vue=jour&date=… */
@@ -55,12 +73,16 @@ export const LIBELLES_AGENDA: TableLibelles = LIBELLES_ENVOI;
 const CARTE = "min-h-11 break-words";
 
 /** La semaine en liste, jour par jour. */
-export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerDate, lienJour, suiteJour, formats, pastilles, className }: ProprietesVueAgenda): ReactNode {
+export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerDate, replanifier = replanifierPublicationAction as ReplanifierLaPublication, lienJour, suiteJour, formats, pastilles, className }: ProprietesVueAgenda): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ texte: string; ton: "alerte" | "info" } | null>(null);
+  const [deplacements, setDeplacements] = useState<Readonly<Record<string, string>>>({});
+  const enCours = useRef(false);
   const aujourdhuiRef = useRef<HTMLElement | null>(null);
-  const visibles = useMemo(() => (criteres ? filtrerEntrees(entrees, criteres) : entrees), [entrees, criteres]);
-  const courante = ouverte ? entrees.find((e) => e.cle === ouverte) : undefined;
+  // Jours changés d'ici : affichés par-dessus les données reçues (affichage optimiste), retirés si le serveur refuse.
+  const liste = useMemo(() => entrees.map((e) => (deplacements[e.cle] ? { ...e, jour: deplacements[e.cle] } : e)), [entrees, deplacements]);
+  const visibles = useMemo(() => (criteres ? filtrerEntrees(liste, criteres) : liste), [liste, criteres]);
+  const courante = ouverte ? liste.find((e) => e.cle === ouverte) : undefined;
 
   // La liste s'ouvre sur aujourd'hui (maquette) : on l'amène à l'écran, sans animation si le système la déconseille.
   useEffect(() => {
@@ -74,7 +96,7 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerD
   const triees = trierEntrees(visibles);
 
   const ouvrir = (carte: EntreeCarte) => {
-    if (!entrees.some((e) => e.cle === carte.cle)) return;
+    if (!liste.some((e) => e.cle === carte.cle)) return;
     setOuverte(carte.cle);
     setMessage(null);
   };
@@ -87,10 +109,34 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerD
       setMessage(null);
     }
   };
-  const changerDate = (jour: string) => {
+  const changerDate = async (jour: string) => {
     if (!courante) return;
-    if (onChangerDate) onChangerDate(jour, courante);
-    else setMessage(PHRASE_DATE_EN_SEMAINE);
+    if (!estReplanifiable(courante, aujourdhui)) {
+      if (onChangerDate) onChangerDate(jour, courante);
+      else setMessage({ texte: PHRASE_DATE_EN_SEMAINE, ton: "info" });
+      return;
+    }
+    if (!jourLisible(jour) || jour === courante.jour || enCours.current) return;
+    if (jour < aujourdhui) return setMessage({ texte: "Impossible : ce jour est passé.", ton: "alerte" });
+    enCours.current = true;
+    const { cle } = courante;
+    const avant = deplacements[cle];
+    const revenir = () => setDeplacements((d) => Object.fromEntries([...Object.entries(d).filter(([k]) => k !== cle), ...(avant ? [[cle, avant]] : [])]));
+    setDeplacements((d) => ({ ...d, [cle]: jour }));
+    setMessage(null);
+    try {
+      // À brancher sur onChangerDateHeure après le lot 5 : pour l'instant la fiche ne change que le jour, l'heure d'origine est gardée.
+      const r = await replanifier(cle, jour, heureLisible(courante.heure) as string, crypto.randomUUID());
+      if (!r.ok) {
+        revenir();
+        setMessage({ texte: r.message, ton: "alerte" });
+      } else if (r.donnees.message) setMessage({ texte: r.donnees.message, ton: "info" });
+    } catch {
+      revenir();
+      setMessage({ texte: "Le changement de date n'a pas pu être fait. Réessayez.", ton: "alerte" });
+    } finally {
+      enCours.current = false;
+    }
   };
 
   return (
@@ -147,9 +193,9 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerD
           onPrecedente={() => aller(-1)}
           onSuivante={() => aller(1)}
           onFermer={() => setOuverte(null)}
-          onChangerDate={changerDate}
-          message={message}
-          tonMessage="info"
+          onChangerDate={(j) => void changerDate(j)}
+          message={message?.texte ?? null}
+          tonMessage={message?.ton ?? "info"}
         />
       )}
     </>
