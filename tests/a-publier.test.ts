@@ -105,7 +105,7 @@ describe("À publier", () => {
   });
 
   it("menu : « Vidéos validées » (ex « À publier », décision de Williams du 08/11) à côté du calendrier seulement quand le réglage est allumé", () => {
-    expect(nav.ENTREE_A_PUBLIER.libelle).toBe("Vidéos validées");
+    expect(nav.ENTREE_A_PUBLIER.libelle).toBe("À publier");
     const sans = nav.navigationLaterale([]).map((e) => e.href);
     const avec = nav.navigationLaterale([], false, true).map((e) => e.href);
     expect(sans).not.toContain("/a-publier");

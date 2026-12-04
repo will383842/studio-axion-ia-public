@@ -22,8 +22,8 @@ export interface SectionNavigation {
   entrees: EntreeNavigation[];
 }
 
-/** « Vidéos validées » : les vidéos validées jusqu'à Buffer (visible seulement quand le réglage est allumé). Libellé gardé tant que la fiche AP-01 de l'usine ne l'a pas renommé. */
-export const ENTREE_A_PUBLIER: EntreeNavigation = { href: "/a-publier", libelle: "Vidéos validées", icone: "envoyer" };
+/** « À publier » : même nom que le titre de la page (visible seulement quand le réglage est allumé). */
+export const ENTREE_A_PUBLIER: EntreeNavigation = { href: "/a-publier", libelle: "À publier", icone: "envoyer" };
 
 /** « Sur le site » : la liste de ce qui est en ligne (visible seulement si un générateur est autorisé). */
 export const ENTREE_SUR_LE_SITE: EntreeNavigation = { href: "/sur-le-site", libelle: "Sur le site", icone: "lien" };
@@ -66,6 +66,7 @@ export const RUBRIQUES_NAV: readonly RubriqueNavigation[] = [
       // 18/10 : carrousels, infographies et vidéos sont trois familles distinctes (jamais sous « Vidéos »).
       { href: "/carrousels", libelle: "Carrousels", icone: "images" },
       { href: "/infographies", libelle: "Infographies", icone: "image" },
+      { href: "/usine", libelle: "Usine à contenu", icone: "jauge" },
     ],
   },
   { id: "calendrier", libelle: "Calendrier", icone: "calendrier", href: "/calendrier" },
@@ -73,7 +74,7 @@ export const RUBRIQUES_NAV: readonly RubriqueNavigation[] = [
     id: "publier",
     libelle: "Publier",
     icone: "envoyer",
-    // « Vidéos validées » et « Sur le site » s'ajoutent ici quand leur réglage est allumé (voir `rubriquesLaterales`).
+    // « À publier » et « Sur le site » s'ajoutent ici quand leur réglage est allumé (voir `rubriquesLaterales`).
     // Écran /mots : réponses automatiques aux commentaires qui contiennent un mot-clé (mot GUIDE), validation des textes, pause.
     enfants: [{ href: "/mots", libelle: "Réponses automatiques", icone: "citation" }],
   },
@@ -101,7 +102,7 @@ export const ENTREES_HORS_BARRE: readonly EntreeNavigation[] = [
   { href: "/modeles", libelle: "Mes modèles", icone: "modele" },
 ];
 
-/** Rubriques réellement affichées : « Vidéos validées » puis « Sur le site » passent AVANT « Réponses automatiques » dans Publier quand ils sont allumés ; « À traiter » vient APRÈS. */
+/** Rubriques réellement affichées : « À publier » puis « Sur le site » passent AVANT « Réponses automatiques » dans Publier quand ils sont allumés ; « À traiter » vient APRÈS. */
 export function rubriquesLaterales(avecSurLeSite = false, avecAPublier = false, avecATraiter = false): RubriqueNavigation[] {
   return RUBRIQUES_NAV.map((r) => (r.id === "publier" ? { ...r, enfants: [...(avecAPublier ? [ENTREE_A_PUBLIER] : []), ...(avecSurLeSite ? [ENTREE_SUR_LE_SITE] : []), ...(r.enfants ?? []), ...(avecATraiter ? [ENTREE_A_TRAITER] : [])] } : r));
 }

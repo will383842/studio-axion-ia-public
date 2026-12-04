@@ -1,5 +1,6 @@
 "use client";
 
+import { STYLE_BARRE_TERRACOTTA } from "./style-barre";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -25,6 +26,7 @@ export function OngletsBas({ formats = [], actionDeconnexion, surLeSite = false,
     <>
       <nav
         aria-label="Menu principal (mobile)"
+        style={STYLE_BARRE_TERRACOTTA}
         className="theme-barre fixed inset-x-0 bottom-0 z-40 border-t border-trait bg-fond/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
       >
         <ul className="mx-auto grid h-[var(--hauteur-onglets-bas)] max-w-xl grid-cols-5 items-center px-2">

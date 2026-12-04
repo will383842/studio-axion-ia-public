@@ -9,8 +9,8 @@ const sous = (id: string) => nav.RUBRIQUES_NAV.find((r) => r.id === id)!.enfants
 const publier = (...args: Parameters<typeof nav.rubriquesLaterales>) => nav.rubriquesLaterales(...args).find((r) => r.id === "publier")!;
 
 describe("Mes contenus", () => {
-  it("trois enfants dans l'ordre : Vidéos, Carrousels, Infographies", () => {
-    expect(sous("contenus")).toEqual(["Vidéos", "Carrousels", "Infographies"]);
+  it("quatre enfants dans l'ordre : Vidéos, Carrousels, Infographies, Usine à contenu", () => {
+    expect(sous("contenus")).toEqual(["Vidéos", "Carrousels", "Infographies", "Usine à contenu"]);
     const info = nav.RUBRIQUES_NAV.find((r) => r.id === "contenus")!.enfants![2];
     expect(info).toMatchObject({ href: "/infographies", icone: "image" });
   });
@@ -34,7 +34,7 @@ describe("À traiter", () => {
   });
   it("avecATraiter : ajouté EN DERNIER dans Publier, après Réponses automatiques", () => {
     expect(publier(false, false, true).enfants!.map((e) => e.libelle)).toEqual(["Réponses automatiques", "À traiter"]);
-    expect(publier(true, true, true).enfants!.map((e) => e.libelle)).toEqual(["Vidéos validées", "Sur le site", "Réponses automatiques", "À traiter"]);
+    expect(publier(true, true, true).enfants!.map((e) => e.libelle)).toEqual(["À publier", "Sur le site", "Réponses automatiques", "À traiter"]);
   });
   it("les autres fonctions suivent le 3e paramètre", () => {
     expect(nav.hrefCourant("/a-traiter")).toBeNull();
