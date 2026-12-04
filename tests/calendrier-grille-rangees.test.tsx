@@ -63,7 +63,7 @@ describe("GrilleSemaine avec rangees", () => {
 });
 
 describe("decisionDepot avec rangees", () => {
-  const e = carte("a1", "2026-11-12");
+  const e = carte("a1", "2026-11-12", { replanifiable: true });
   it("refuse une autre rangée du même réseau avec le message « Dupliquer »", () => {
     const d = decisionDepot(e, { reseau: "linkedin", jour: "2026-11-13", rangee: "li-b" }, AUJ, [rangeeA, rangeeB]);
     expect(d).toEqual({ ok: false, message: MESSAGE_AUTRE_RESEAU });
