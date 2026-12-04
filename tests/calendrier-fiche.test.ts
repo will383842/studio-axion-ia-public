@@ -350,11 +350,11 @@ describe("saisie vide, illisible ou hors limite", () => {
     expect(await ecritures()).toBe(avant);
   });
 
-  it("longueur : la limite exacte passe, un caractère de plus est refusé", async () => {
+  it("longueur : la limite exacte du réseau (3000 pour LinkedIn) passe, un caractère de plus est refusé", async () => {
     await creneau("c1");
-    expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "a".repeat(LONGUEUR_MAX_TEXTE), premierCommentaire: "b".repeat(LONGUEUR_MAX_PREMIER_COMMENTAIRE) })).toMatchObject({ ok: true });
+    expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "a".repeat(3000), premierCommentaire: "b".repeat(LONGUEUR_MAX_PREMIER_COMMENTAIRE) })).toMatchObject({ ok: true });
     const avant = await ecritures();
-    expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "a".repeat(LONGUEUR_MAX_TEXTE + 1) })).toMatchObject({ ok: false, code: "FICHE_FORMAT" });
+    expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "a".repeat(3001) })).toMatchObject({ ok: false, code: "FICHE_FORMAT" });
     expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "a", premierCommentaire: "b".repeat(LONGUEUR_MAX_PREMIER_COMMENTAIRE + 1) })).toMatchObject({ ok: false, code: "FICHE_FORMAT" });
     expect(await ecritures()).toBe(avant);
   });

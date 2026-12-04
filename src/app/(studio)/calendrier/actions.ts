@@ -9,8 +9,11 @@
 import { revalidatePath } from "next/cache";
 import { PHRASES_VERROU, lireCleFiche, verifierSaisie, verrouFiche, type EntreeFiche, type FicheEnregistree, type SaisieFiche } from "@/components/calendrier/FicheEntree";
 import { premierCommentairePermis } from "@/domaine/calendrier/import-manuel";
+import type { ReseauDeclinaison } from "@/domaine/types";
 import { cleJour } from "@/lib/dates";
 import { exigerSession } from "@/services/auth";
+import { controlerProgrammation } from "@/services/controle-programmation";
+import { prixInterditDansEpingle } from "@/services/prix-epingle";
 import { chargerFiche, ecrireStockageFiche } from "@/services/calendrier-fiche";
 import { creerVerrou, depots, ErreurStudio, essayer, sousVerrou, type Resultat } from "@/services/_commun";
 import { niveauDiffuseurDuCreneau, refusModificationCreneau } from "@/services/garde-creneau-diffuseur";
@@ -25,10 +28,10 @@ export async function lireFicheEntreeAction(cle: string): Promise<Resultat<Entre
   return essayer(async () => (await chargerFiche(cle)).entree);
 }
 
-/** Empreinte courte du contenu : la clé de rejeu de l'action déléguée (le même contenu rejoué ne refait rien, un autre est une nouvelle demande). */
-function cleDeRejeu(texte: string, premierCommentaire: string | undefined): string {
+/** Empreinte courte de l'état de départ ET du contenu visé : la clé de rejeu de l'action déléguée. Un retour à un texte déjà écrit autrefois (A, B, A, B) est une nouvelle demande, pas un rejeu. */
+function cleDeRejeu(depart: string, texte: string, premierCommentaire: string | undefined): string {
   let h = 5381;
-  for (const c of `${texte}|${premierCommentaire ?? ""}`) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0;
+  for (const c of `${depart}>${texte}|${premierCommentaire ?? ""}`) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0;
   return `f${h.toString(36)}`;
 }
 
@@ -64,8 +67,14 @@ async function enregistrerCreneau(cle: string, saisie: SaisieFiche): Promise<Fic
   if (apres.texte === avant.texte && apres.premierCommentaire === avant.premierCommentaire) return { ...rendu, modifie: false, aRevalider: false };
 
   if (creneau.statut === "valide") {
-    const r = await modifierTexteProgrammeAction(cle, { texte: apres.texte, premierCommentaire: apres.premierCommentaire, cleFormulaire: cleDeRejeu(apres.texte, apres.premierCommentaire) });
+    const r = await modifierTexteProgrammeAction(cle, { texte: apres.texte, premierCommentaire: apres.premierCommentaire, cleFormulaire: cleDeRejeu(`${creneau.decalages}|${avant.texte}|${avant.premierCommentaire}`, apres.texte, apres.premierCommentaire) });
     if (!r.ok) throw new ErreurStudio("FICHE_VERROUILLEE", r.message);
+    // Jamais « Enregistré » sans l'avoir vérifié : le texte du créneau doit être celui demandé (un rejeu ne doit pas masquer une perte).
+    const relu = await depots().creneauxEditoriaux.obtenir(creneau.id);
+    const lu = relu?.textes?.[reseau];
+    if (!lu || lu.texte !== apres.texte || (lu.premierCommentaire ?? "") !== apres.premierCommentaire) {
+      throw new ErreurStudio("FICHE_VERROUILLEE", "Le texte n'a pas été enregistré : l'entrée a changé entre-temps. Rechargez la page, puis réessayez.");
+    }
     return { ...rendu, modifie: true, aRevalider: true };
   }
 
@@ -75,6 +84,10 @@ async function enregistrerCreneau(cle: string, saisie: SaisieFiche): Promise<Fic
     if (!c || c.statut === "valide" || c.statut === "programme" || c.statut === "publie") throw new ErreurStudio("FICHE_VERROUILLEE", PHRASES_VERROU.etat);
     const refusGarde = refusModificationCreneau(await niveauDiffuseurDuCreneau(c.id), "texte");
     if (refusGarde) throw new ErreurStudio("FICHE_VERROUILLEE", refusGarde);
+    // Mêmes contrôles par réseau que le chemin « validé » : un texte que le réseau refuserait ne s'écrit pas.
+    const controle = controlerProgrammation({ reseau: reseau as ReseauDeclinaison, texte: apres.texte, commentaire: apres.premierCommentaire, auteur: "will" });
+    if (controle.bloque) throw new ErreurStudio("FICHE_FORMAT", controle.avertissements[0] ?? "Ce texte ne respecte pas les règles du réseau.");
+    if (reseau === "pinterest" && (await prixInterditDansEpingle(c.id, apres.texte))) throw new ErreurStudio("FICHE_FORMAT", "Un prix ne peut pas figurer dans une épingle : retirez-le, puis enregistrez.");
     await depots().creneauxEditoriaux.enregistrer({ ...c, textes: { ...(c.textes ?? {}), [reseau]: { ...(c.textes?.[reseau] ?? {}), ...apres } } });
   });
   return { ...rendu, modifie: true, aRevalider: false };

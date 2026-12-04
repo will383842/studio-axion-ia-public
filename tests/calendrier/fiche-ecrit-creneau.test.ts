@@ -102,4 +102,25 @@ describe("TC1 · enregistrerFicheEntreeAction sur un créneau", () => {
       expect((await relire()).textes).toBeUndefined();
     }
   });
+
+  it("bloquant 1 : A → B → A → valider → B ne se perd pas en silence (clé de rejeu liée à l'état de départ)", async () => {
+    await creneau({ statut: "valide", valideeLe: "2026-11-10T09:00:00Z", valideePar: "fondateur", textes: { facebook: { texte: "Texte A.", premierCommentaire: "" } } });
+    expect(await enregistrerFicheEntreeAction(CLE, { texte: "Texte B.", premierCommentaire: "" })).toMatchObject({ ok: true });
+    expect((await relire()).statut).toBe("a_valider");
+    expect(await enregistrerFicheEntreeAction(CLE, { texte: "Texte A.", premierCommentaire: "" })).toMatchObject({ ok: true });
+    await depots().creneauxEditoriaux.enregistrer({ ...(await relire()), statut: "valide", valideeLe: "2026-11-10T10:00:00Z", valideePar: "fondateur" });
+    const r = await enregistrerFicheEntreeAction(CLE, { texte: "Texte B.", premierCommentaire: "" });
+    const c = await relire();
+    // Soit B est écrit (et le créneau repasse à valider), soit un refus clair : jamais « Enregistré » avec A encore en place.
+    if (r.ok) expect(c.textes?.facebook?.texte).toBe("Texte B.");
+    else expect(r.code).toBe("FICHE_VERROUILLEE");
+    expect(c.statut === "valide" && c.textes?.facebook?.texte === "Texte A." && r.ok).toBe(false);
+  });
+
+  it("bloquant 2 : créneau pas encore validé, texte trop long pour Pinterest → refus, 0 écriture", async () => {
+    await creneau();
+    const r = await enregistrerFicheEntreeAction("creneau:c1|pinterest", { texte: "x".repeat(4000) });
+    expect(r.ok).toBe(false);
+    expect((await relire()).textes).toBeUndefined();
+  });
 });
