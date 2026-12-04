@@ -19,6 +19,7 @@ import { ajouterJoursParis, resoudreHeureParis } from "@/lib/horloge-paris";
 import { FENETRE_CREATION_MS } from "@/domaine/fenetre-creation-envoi";
 import type { FormatImport } from "@/domaine/calendrier/import-manuel";
 import { importerContenuManuel, type DetailsEpingle } from "@/services/import-manuel-calendrier";
+import { fichiersEnvoyes } from "@/services/fichiers";
 import { storiesActives } from "@/services/zernio";
 import { pinterestZernioActif } from "@/services/pinterest-zernio";
 import { depsEpingles } from "../importer-epingles/deps-epingles";
@@ -56,8 +57,8 @@ export interface SaisieEntree {
   textesAlternatifs?: string[];
   /** Mesures prises dans le navigateur, dans l'ordre de `fichierIds` ; bornées ici, et jamais prioritaires sur celles du fichier stocké. */
   mesures?: { largeur?: number; hauteur?: number; dureeSec?: number }[];
-  /** Détails de l'épingle (Pinterest). */
-  epingle?: DetailsEpingle;
+  /** Détails de l'épingle (Pinterest). Pour une vidéo : `vignetteFichierId` = fichier déjà envoyé de l'image de couverture (la clé de stockage est relue ici). */
+  epingle?: Omit<DetailsEpingle, "vignetteCle"> & { vignetteFichierId?: string };
   /** Accord TikTok donné à l'import, pour cette publication seulement, et niveau de confidentialité choisi. */
   tiktok?: { consentement: boolean; confidentialite?: string };
   /** Vrai : « Programmer » (ajout + validation du fondateur). Faux ou absent : « Garder en proposé ». */
@@ -214,6 +215,18 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         // Pinterest fermé : on le dit avant de rien créer (ni fichier lu, ni épingle, ni créneau).
         return { ok: false, message: "Pinterest n'est pas ouvert dans le Studio : activez-le dans les réglages d'envoi avant d'importer une épingle." };
       }
+      // Couverture d'une épingle vidéo : relue par la voie commune (destination « entree »), jamais une clé donnée par le navigateur.
+      let epingle: DetailsEpingle | undefined;
+      if (saisie.epingle) {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- une clé envoyée par le navigateur est écartée
+        const { vignetteFichierId, vignetteCle: _ignoree, ...details } = saisie.epingle as typeof saisie.epingle & { vignetteCle?: string };
+        epingle = details;
+        if (vignetteFichierId) {
+          const [couv] = await fichiersEnvoyes([vignetteFichierId], "entree", saisie.entiteId ?? saisie.cle).catch(() => []);
+          if (!couv || !couv.mime.startsWith("image/")) return { ok: false, message: "Pinterest : l'image de couverture n'est pas lisible (une image verticale 9:16 est attendue)." };
+          epingle = { ...details, vignetteCle: couv.cleStockage };
+        }
+      }
       const r = await importerContenuManuel({
         cle: saisie.cle,
         entiteId: saisie.entiteId ?? saisie.cle,
@@ -225,7 +238,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         texte: saisie.reseau === "pinterest" ? (saisi?.texte ?? "").trim().split("\n").slice(1).join("\n").trim() || (saisi?.texte ?? "") : (saisi?.texte ?? ""),
         ...(saisi?.motsDiese?.length ? { motsDiese: saisi.motsDiese } : {}),
         ...(saisie.textesAlternatifs ? { textesAlternatifs: saisie.textesAlternatifs } : {}),
-        ...(saisie.epingle ? { epingle: saisie.epingle } : {}),
+        ...(epingle ? { epingle } : {}),
         ...(mesuresBornees(saisie.mesures) ? { mesures: mesuresBornees(saisie.mesures) } : {}),
       }, { lotEpingles: depsEpingles });
       if (r.genre === "visuel") {

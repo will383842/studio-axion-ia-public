@@ -118,7 +118,7 @@ export function controlerMedias(reseau: IdReseau, format: FormatImport, mesures:
     const r = ratioDe(m.largeur, m.hauteur);
     if (vertical && type !== "carrousel") {
       if (!r) raisons.push(`${pre}Les dimensions n'ont pas pu être lues.`);
-      else if (r !== "9:16") raisons.push(`${pre}Il faut un format vertical 9:16.`);
+      else if (r !== "9:16") raisons.push(reseau === "pinterest" && type === "video" ? "Pinterest : la vidéo doit être verticale (9:16)" : `${pre}Il faut un format vertical 9:16.`);
     } else if (reseau === "instagram" && type !== "video") {
       if (!m.largeur || !m.hauteur) raisons.push(`${pre}Les dimensions n'ont pas pu être lues.`);
       else if (m.largeur / m.hauteur < RATIO_IG.min || m.largeur / m.hauteur > RATIO_IG.max) raisons.push(`${pre}Instagram veut un format entre 4:5 et 1,91:1.`);
