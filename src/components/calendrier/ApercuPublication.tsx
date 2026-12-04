@@ -8,7 +8,7 @@
  * Disposition, mots et couleurs : la maquette validée (docs/maquettes/calendrier/calendrier-du-studio.html).
  */
 import Link from "next/link";
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { decalerEntree } from "@/app/(studio)/calendrier/actions/decaler";
 import { deplacerProgrammationAction } from "@/app/(studio)/calendrier/actions/deplacer";
 import { deplacerPublicationLocaleAction } from "@/app/(studio)/calendrier/actions/deplacer-publication-locale";
@@ -430,15 +430,9 @@ export function SemaineAvecApercu({
   const [retourDepot, setRetourDepot] = useState<RetourDepot | null>(null);
   // Les demandes se suivent l'une après l'autre : aucune n'est jetée (un « Annuler » ou un 2e dépôt pendant l'attente passe après).
   const file = useRef<Promise<unknown>>(Promise.resolve());
-  const entreesRef = useRef(entrees);
-  // Les références sont recopiées après chaque rendu (jamais pendant : règle react-hooks/refs) ; les appels en file les relisent à jour.
-  useLayoutEffect(() => {
-    entreesRef.current = entrees;
-  }, [entrees]);
+  // Seule `mettreDeplacement` change les jours déplacés : elle tient la référence à jour en même temps que l'état
+  // (aucune recopie pendant le rendu, règle react-hooks/refs) ; les appels en file la relisent à jour.
   const deplacementsRef = useRef<Readonly<Record<string, { jour: string; heure?: string }>>>({});
-  useLayoutEffect(() => {
-    deplacementsRef.current = deplacements;
-  }, [deplacements]);
 
   // Les jours changés ici s'appliquent par-dessus les données reçues : un nouvel envoi de la page ne les écrase pas.
   const liste = useMemo(() => entrees.reduce<readonly EntreeApercu[]>((acc, e) => (deplacements[e.cle] ? deplacerEntree(acc, e.cle, deplacements[e.cle].jour, deplacements[e.cle].heure) : acc), entrees), [entrees, deplacements]);
@@ -471,7 +465,7 @@ export function SemaineAvecApercu({
   const formats = useMemo(() => formatsDesEntrees(visibles), [visibles]);
   /** L'entrée telle qu'elle est À CET INSTANT (jours déjà changés ici compris), pas telle qu'elle était au clic. */
   const entreeAJour = (cle: string): EntreeApercu | undefined => {
-    const base = entreesRef.current.find((e) => e.cle === cle);
+    const base = entrees.find((e) => e.cle === cle);
     const d = deplacementsRef.current[cle];
     return base && d ? deplacerEntree([base], cle, d.jour, d.heure)[0] : base;
   };
