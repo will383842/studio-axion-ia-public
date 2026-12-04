@@ -2,7 +2,7 @@
  * Lot 6 · dépôt multi-fichiers (CAL-IMPORT-6). Sans DOM : mini-moteur de crochets (tests/aides/crochets-factices).
  * Mesures et envoi remplacés par des doublures ; rien ne part nulle part.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react", async (o) => ({ ...(await o<typeof import("react")>()), ...(await import("../aides/crochets-factices")).crochets }));
 
@@ -260,5 +260,94 @@ describe("envoi au stockage : une seule fois par fichier (D11)", () => {
     const r = await envoyerFichiersUneFois([], ["linkedin"], "e1", envoyerFichier as never);
     expect(r).toMatchObject({ fichierIds: [], reseauxOk: [] });
     expect(envoyerFichier).not.toHaveBeenCalled();
+  });
+});
+
+describe("vignettes : une adresse locale par image, toujours libérée", () => {
+  let n = 0;
+  const cree = vi.spyOn(URL, "createObjectURL");
+  const revoque = vi.spyOn(URL, "revokeObjectURL");
+  beforeEach(() => {
+    n = 0;
+    cree.mockReset().mockImplementation(() => `blob:v${++n}`);
+    revoque.mockReset().mockImplementation(() => undefined);
+  });
+  afterEach(() => { cree.mockReset(); revoque.mockReset(); });
+
+  it("un seul createObjectURL par image déposée", async () => {
+    const d = monterDepot(["instagram"]);
+    await d.deposer(img("a.jpg"), img("b.jpg"));
+    expect(cree).toHaveBeenCalledTimes(2);
+  });
+
+  it("retirer un fichier révoque sa vignette", async () => {
+    const d = monterDepot(["instagram"]);
+    await d.deposer(img("a.jpg"), img("b.jpg"));
+    (d.apercu()!.onRetirer as (i: number) => void)(0);
+    expect(revoque).toHaveBeenCalledTimes(1);
+    expect(revoque).toHaveBeenCalledWith("blob:v1");
+  });
+});
+
+describe("retrait pendant la conversion PNG → JPG", () => {
+  async function conversionEnCours() {
+    const d = monterDepot(["instagram"]);
+    for (const nom of ["a.png", "b.png", "a.jpg", "b.jpg"]) mesures.set(nom, { largeur: 1080, hauteur: 1080 });
+    await d.deposer(img("a.png", "image/png"), img("b.png", "image/png"));
+    let ouvrir: () => void = () => undefined;
+    pngVersJpeg.mockImplementationOnce(async (f: File) => {
+      await new Promise<void>((r) => { ouvrir = r; });
+      return new File(["j"], f.name.replace(/\.png$/i, ".jpg"), { type: "image/jpeg" });
+    });
+    const fin = (d.apercu()!.onConvertir as () => Promise<void>)();
+    await attendre();
+    return { d, fin, ouvrir: () => ouvrir() };
+  }
+
+  it("retirer et ajouter sont désactivés pendant la conversion : le fichier ne revient pas, aucun n'est perdu", async () => {
+    const { d, fin, ouvrir } = await conversionEnCours();
+    expect(d.apercu()!.occupe).toBe(true);
+    (d.apercu()!.onRetirer as (i: number) => void)(1);
+    await d.deposer(img("c.jpg"));
+    expect(d.dernier().map((f) => f.nom)).toEqual(["a.png", "b.png"]);
+    ouvrir();
+    await fin;
+    await attendre();
+    expect(d.dernier().map((f) => f.nom)).toEqual(["a.jpg", "b.jpg"]);
+    expect(d.apercu()!.occupe).toBe(false);
+  });
+
+  it("un déplacement pendant la conversion est conservé (fusion par identifiant)", async () => {
+    const { d, fin, ouvrir } = await conversionEnCours();
+    (d.apercu()!.onDeplacer as (i: number, delta: number) => void)(0, 1);
+    ouvrir();
+    await fin;
+    await attendre();
+    expect(d.dernier().map((f) => f.nom)).toEqual(["b.jpg", "a.jpg"]);
+  });
+});
+
+describe("zone de dépôt : survol stable et accessibilité de la liste", () => {
+  it("passer sur un enfant ne fait pas clignoter le survol (compteur d'entrées)", async () => {
+    const d = monterDepot(["linkedin"]);
+    const zone = () => trouver(d.m.rendre(), (e) => typeof e.props.onDrop === "function")[0]!;
+    const appel = (nom: string) => (zone().props[nom] as (e: unknown) => void)({ preventDefault: () => undefined });
+    appel("onDragEnter");
+    appel("onDragEnter"); // entrée dans un enfant
+    appel("onDragLeave"); // sortie du parent vers l'enfant : on reste en survol
+    expect(String(zone().props.className)).toMatch(/bg-accent-doux/);
+    appel("onDragLeave");
+    expect(String(zone().props.className)).not.toMatch(/bg-accent-doux/);
+  });
+
+  it("taille et dimensions ne sont pas masquées aux lecteurs d'écran (aria-describedby)", async () => {
+    const d = monterDepot(["instagram"]);
+    mesures.set("a.jpg", { largeur: 1080, hauteur: 1080 });
+    await d.deposer(img("a.jpg"));
+    const arbre = ApercuFichiers(d.apercu() as never);
+    const li = trouver(arbre, (e) => e.type === "li")[0]!;
+    const cible = String(li.props["aria-describedby"]);
+    expect(cible).toBeTruthy();
+    expect(trouver(arbre, (e) => e.props.id === cible)[0]).toBeDefined();
   });
 });

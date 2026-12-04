@@ -187,9 +187,19 @@ export function DepotMedia({ reseau, reseaux, onMedia, onFichiers }: { reseau: I
   const [survol, setSurvol] = useState(false);
   const courant = useRef<FichierChoisi[]>([]);
   const compteur = useRef(0);
+  const entrees = useRef(0);
+  const demonte = useRef(false);
+  const occupeRef = useRef(false);
+  const [occupe, setOccupe] = useState(false);
   const cochés = reseaux && reseaux.length ? reseaux : [reseau];
 
-  useEffect(() => () => courant.current.forEach((f) => liberer(f.vignette)), []);
+  useEffect(() => {
+    demonte.current = false;
+    return () => {
+      demonte.current = true;
+      courant.current.forEach((f) => liberer(f.vignette));
+    };
+  }, []);
 
   function maj(nouvelle: FichierChoisi[], phrase?: string) {
     courant.current = nouvelle;
@@ -200,14 +210,16 @@ export function DepotMedia({ reseau, reseaux, onMedia, onFichiers }: { reseau: I
   }
 
   async function ajouter(fichiers: File[]) {
-    if (fichiers.length === 0) return;
+    if (fichiers.length === 0 || occupeRef.current) return;
     const normaux = fichiers.map(normaliser);
     const mesures = await Promise.all(normaux.map((f) => mesurer(f).catch(() => undefined)));
+    if (demonte.current || occupeRef.current) return; // démonté (ou conversion lancée) pendant les mesures : aucune vignette créée
     const nouveaux = normaux.map<FichierChoisi>((f, i) => {
       const v = verifierFormat(cochés[0]!, { mime: f.type, taille: f.size });
+      const vignette = adresseVignette(f);
       return {
         id: `f${++compteur.current}`, nom: f.name, mime: f.type, taille: f.size, fichier: f, ...(mesures[i] ? { mesure: mesures[i] } : {}),
-        ...(adresseVignette(f) ? { vignette: adresseVignette(f) } : {}), ...(v.ok ? {} : { formatRefuse: v.raison }),
+        ...(vignette ? { vignette } : {}), ...(v.ok ? {} : { formatRefuse: v.raison }),
       };
     });
     maj([...courant.current, ...nouveaux], `${nouveaux.length} fichier${nouveaux.length > 1 ? "s" : ""} ajouté${nouveaux.length > 1 ? "s" : ""}, ${courant.current.length + nouveaux.length} en tout.`);
@@ -222,6 +234,7 @@ export function DepotMedia({ reseau, reseaux, onMedia, onFichiers }: { reseau: I
   }
 
   function retirer(index: number) {
+    if (occupeRef.current) return;
     const l = [...courant.current];
     const [parti] = l.splice(index, 1);
     if (!parti) return;
@@ -230,18 +243,36 @@ export function DepotMedia({ reseau, reseaux, onMedia, onFichiers }: { reseau: I
   }
 
   async function convertir() {
+    if (occupeRef.current) return;
+    occupeRef.current = true;
+    setOccupe(true);
     let echecs = 0;
-    const l: FichierChoisi[] = [];
-    for (const f of courant.current) {
-      const aConvertir = f.mime === "image/png" && f.fichier && controlerFichiers(cochés, [f]).some((c) => c.aConvertir);
-      if (!aConvertir || !f.fichier) { l.push(f); continue; }
-      const jpg = await pngVersJpeg(f.fichier).catch(() => null);
-      if (!jpg) { echecs++; l.push(f); continue; }
-      liberer(f.vignette);
-      const mesure = await mesurer(jpg).catch(() => undefined);
-      l.push({ ...f, nom: jpg.name, mime: jpg.type, taille: jpg.size, fichier: jpg, mesure, vignette: adresseVignette(jpg) });
+    const remplaces = new Map<string, FichierChoisi>();
+    try {
+      for (const f of [...courant.current]) {
+        const aConvertir = f.id && f.mime === "image/png" && f.fichier && controlerFichiers(cochés, [f]).some((c) => c.aConvertir);
+        if (!aConvertir || !f.fichier || !f.id) continue;
+        const jpg = await pngVersJpeg(f.fichier).catch(() => null);
+        if (!jpg) { echecs++; continue; }
+        const mesure = await mesurer(jpg).catch(() => undefined);
+        if (demonte.current) continue; // démonté : rien à créer
+        remplaces.set(f.id, { ...f, nom: jpg.name, mime: jpg.type, taille: jpg.size, fichier: jpg, mesure, vignette: adresseVignette(jpg) });
+      }
+    } finally {
+      occupeRef.current = false;
+      setOccupe(false);
     }
-    maj(l, echecs ? `La conversion en JPG a échoué pour ${echecs} fichier${echecs > 1 ? "s" : ""} : gardez un JPG.` : "Images converties en JPG.");
+    if (demonte.current) return;
+    // Fusion par identifiant dans la liste ACTUELLE : un fichier retiré ne revient pas, un fichier arrivé entre-temps reste.
+    const presents = new Set(courant.current.map((x) => x.id));
+    const fusion = courant.current.map((x) => {
+      const nouveau = x.id ? remplaces.get(x.id) : undefined;
+      if (!nouveau) return x;
+      liberer(x.vignette);
+      return nouveau;
+    });
+    for (const [id, nouveau] of remplaces) if (!presents.has(id)) liberer(nouveau.vignette);
+    maj(fusion, echecs ? `La conversion en JPG a échoué pour ${echecs} fichier${echecs > 1 ? "s" : ""} : gardez un JPG.` : "Images converties en JPG.");
   }
 
   const prendre = (e: { target: { files?: ArrayLike<File> | null; value?: string } }) => {
@@ -253,19 +284,20 @@ export function DepotMedia({ reseau, reseaux, onMedia, onFichiers }: { reseau: I
   return (
     <div className="flex flex-col gap-3">
       <div
+        onDragEnter={() => { entrees.current++; setSurvol(true); }}
         onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
-        onDragLeave={() => setSurvol(false)}
-        onDrop={(e) => { e.preventDefault(); setSurvol(false); void ajouter(Array.from(e.dataTransfer?.files ?? [])); }}
+        onDragLeave={() => { entrees.current = Math.max(0, entrees.current - 1); if (entrees.current === 0) setSurvol(false); }}
+        onDrop={(e) => { e.preventDefault(); entrees.current = 0; setSurvol(false); void ajouter(Array.from(e.dataTransfer?.files ?? [])); }}
         className={`flex min-h-28 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 text-center text-sm text-texte ${survol ? "border-accent bg-accent-doux" : "border-trait-fort bg-surface-1"}`}
       >
         <span>Glissez vos fichiers ici</span>
         <label className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-accent px-4 font-semibold text-accent focus-within:outline-2 focus-within:outline-accent">
           Choisir des fichiers (vidéo, PDF, image)
-          <input type="file" multiple accept={ACCEPTE} onChange={prendre} className="sr-only" />
+          <input type="file" multiple disabled={occupe} accept={ACCEPTE} onChange={prendre} className="sr-only" />
         </label>
       </div>
       <p className="text-xs text-texte-doux">Le fichier reste privé : il ne partira pas tant que vous n&apos;avez pas validé la publication.</p>
-      <ApercuFichiers fichiers={liste} controles={controlerFichiers(cochés, liste)} annonce={annonce} onDeplacer={deplacer} onRetirer={retirer} onConvertir={() => void convertir()} />
+      <ApercuFichiers fichiers={liste} controles={controlerFichiers(cochés, liste)} annonce={annonce} occupe={occupe} onDeplacer={deplacer} onRetirer={retirer} onConvertir={() => void convertir()} />
     </div>
   );
 }
