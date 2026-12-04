@@ -61,22 +61,26 @@ describe("deviner", () => {
 describe("formatsPossibles", () => {
   const v = (dureeSec: number) => ({ mime: "video/mp4", taille: 1, largeur: 1080, hauteur: 1920, dureeSec });
   it("vidéo verticale : bornes exactes", () => {
-    expect(formatsPossibles("video", v(2))).toEqual(["fil", "short", "story"]);
-    expect(formatsPossibles("video", v(3))).toEqual(["fil", "reel", "short", "story"]);
-    expect(formatsPossibles("video", v(60))).toEqual(["fil", "reel", "short", "story"]);
-    expect(formatsPossibles("video", v(61))).toEqual(["fil", "short", "story"]);
-    expect(formatsPossibles("video", v(120))).toEqual(["fil", "short", "story"]);
-    expect(formatsPossibles("video", v(180))).toEqual(["fil", "short"]);
-    expect(formatsPossibles("video", v(181))).toEqual(["fil"]);
+    expect(formatsPossibles("video", v(2), "facebook")).toEqual(["fil", "short", "story"]);
+    expect(formatsPossibles("video", v(3), "facebook")).toEqual(["fil", "reel", "short", "story"]);
+    expect(formatsPossibles("video", v(60), "facebook")).toEqual(["fil", "reel", "short", "story"]);
+    expect(formatsPossibles("video", v(61), "facebook")).toEqual(["fil", "short", "story"]);
+    expect(formatsPossibles("video", v(120), "facebook")).toEqual(["fil", "short", "story"]);
+    expect(formatsPossibles("video", v(180), "facebook")).toEqual(["fil", "short"]);
+    expect(formatsPossibles("video", v(181), "facebook")).toEqual(["fil"]);
+  });
+  it("Reel Instagram : durée non contrôlée, 90 s accepté ; Facebook : 90 s refusé", () => {
+    expect(formatsPossibles("video", v(90), "instagram")).toContain("reel");
+    expect(formatsPossibles("video", v(90), "facebook")).not.toContain("reel");
   });
   it("vidéo horizontale ou sans mesure : fil seulement", () => {
-    expect(formatsPossibles("video", { mime: "video/mp4", taille: 1, largeur: 1920, hauteur: 1080, dureeSec: 30 })).toEqual(["fil"]);
-    expect(formatsPossibles("video", undefined)).toEqual(["fil"]);
+    expect(formatsPossibles("video", { mime: "video/mp4", taille: 1, largeur: 1920, hauteur: 1080, dureeSec: 30 }, "facebook")).toEqual(["fil"]);
+    expect(formatsPossibles("video", undefined, "facebook")).toEqual(["fil"]);
   });
   it("image verticale : story ; carrousel et PDF : fil", () => {
-    expect(formatsPossibles("image", { mime: "image/jpeg", taille: 1, largeur: 1080, hauteur: 1920 })).toEqual(["fil", "story"]);
-    expect(formatsPossibles("image", { mime: "image/jpeg", taille: 1, largeur: 1080, hauteur: 1080 })).toEqual(["fil"]);
-    expect(formatsPossibles("carrousel", { mime: "image/jpeg", taille: 1, largeur: 1080, hauteur: 1920 })).toEqual(["fil"]);
+    expect(formatsPossibles("image", { mime: "image/jpeg", taille: 1, largeur: 1080, hauteur: 1920 }, "instagram")).toEqual(["fil", "story"]);
+    expect(formatsPossibles("image", { mime: "image/jpeg", taille: 1, largeur: 1080, hauteur: 1080 }, "instagram")).toEqual(["fil"]);
+    expect(formatsPossibles("carrousel", { mime: "image/jpeg", taille: 1, largeur: 1080, hauteur: 1920 }, "instagram")).toEqual(["fil"]);
   });
 });
 
@@ -102,6 +106,19 @@ describe("controlerMedias : bornes exactes", () => {
     expect(ok(controlerMedias("facebook", "reel", [vid(60)]))).toBe(true);
     expect(ok(controlerMedias("facebook", "reel", [vid(2)]))).toBe(false);
     expect(ok(controlerMedias("facebook", "reel", [vid(61)]))).toBe(false);
+  });
+  it("Reel Instagram vertical 90 s accepté ; Reel Facebook 90 s refusé", () => {
+    expect(ok(controlerMedias("instagram", "reel", [vid(90)]))).toBe(true);
+    expect(ok(controlerMedias("facebook", "reel", [vid(90)]))).toBe(false);
+  });
+  it("image de story hors 9:16 refusée ; dimensions illisibles (0 ou NaN) refusées", () => {
+    expect(ok(controlerMedias("instagram", "story", [img()]))).toBe(false);
+    expect(ok(controlerMedias("facebook", "story", [img({ largeur: 1080, hauteur: 1920 })]))).toBe(true);
+    for (const extra of [{ largeur: 0, hauteur: 0 }, { largeur: NaN, hauteur: NaN }]) {
+      const r = controlerMedias("facebook", "story", [img(extra)]);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.raisons.join(" ")).toMatch(/dimensions/);
+    }
   });
   it("story Instagram : 3 et 60 s acceptés, 2 et 61 refusés", () => {
     expect(ok(controlerMedias("instagram", "story", [vid(3)]))).toBe(true);

@@ -3,7 +3,7 @@
  * Aucune lecture de fichier, aucune horloge. Le tableau FAISABLE est l'unique source (audit CAL-IMPORT-MANUEL, tableau 2.2).
  */
 import type { IdReseau } from "@/domaine/types";
-import { IMAGES_MAX, premierCommentaireTransmissibleZernio } from "@/fournisseurs/publication/zernio-corps";
+import { IMAGES_MAX, REEL_FACEBOOK_DUREE_SEC, premierCommentaireTransmissibleZernio } from "@/fournisseurs/publication/zernio-corps";
 import { ratioDe, typeDuMime, verifierFormatImport } from "@/domaine/calendrier/formats-media";
 import { nomDuReseau } from "@/reseaux/hors-video";
 
@@ -65,12 +65,12 @@ export function deviner(fichiers: readonly { mime: string }[]): TypeImport | nul
   return types.every((t) => t === "image") ? "carrousel" : null;
 }
 
-const SEC_REEL = { min: 3, max: 60 } as const;
 const SEC_STORY = { min: 1, max: 120 } as const;
 const SEC_SHORT_MAX = 180;
 
-/** Formats que le fichier permet, d'après ses mesures. « fil » est toujours possible. */
-export function formatsPossibles(type: TypeImport, mesures: MesureFichier | undefined): FormatImport[] {
+/** Formats que le fichier permet pour un réseau, d'après ses mesures. « fil » est toujours possible.
+ * Reel : 3 à 60 s sur Facebook seulement ; la durée d'un Reel Instagram n'est pas contrôlée. */
+export function formatsPossibles(type: TypeImport, mesures: MesureFichier | undefined, reseau: IdReseau): FormatImport[] {
   const res: FormatImport[] = ["fil"];
   if (!mesures || (type !== "image" && type !== "video")) return res;
   const vertical = ratioDe(mesures.largeur, mesures.hauteur) === "9:16";
@@ -78,7 +78,8 @@ export function formatsPossibles(type: TypeImport, mesures: MesureFichier | unde
   if (type === "image") return [...res, "story"];
   const d = mesures.dureeSec;
   if (d === undefined) return res;
-  if (d >= SEC_REEL.min && d <= SEC_REEL.max) res.push("reel");
+  const reelOk = reseau === "facebook" ? d >= REEL_FACEBOOK_DUREE_SEC.min && d <= REEL_FACEBOOK_DUREE_SEC.max : reseau === "instagram" && d > 0;
+  if (reelOk) res.push("reel");
   if (d > 0 && d <= SEC_SHORT_MAX) res.push("short");
   if (d >= SEC_STORY.min && d <= SEC_STORY.max) res.push("story");
   return res;
@@ -107,7 +108,7 @@ export function controlerMedias(reseau: IdReseau, format: FormatImport, mesures:
     if (mesures.length > max) raisons.push(`${nom} accepte ${max} images au plus (vous en avez ${mesures.length}).`);
   }
   const vertical = format !== "fil" || (reseau === "pinterest" && type === "video");
-  const bornes = format === "reel" ? SEC_REEL : format === "story" ? (reseau === "instagram" ? { min: 3, max: 60 } : SEC_STORY) : undefined;
+  const bornes = format === "reel" ? (reseau === "facebook" ? REEL_FACEBOOK_DUREE_SEC : undefined) : format === "story" ? (reseau === "instagram" ? { min: 3, max: 60 } : SEC_STORY) : undefined;
   mesures.forEach((m, i) => {
     const pre = mesures.length > 1 ? `Fichier ${i + 1} : ` : "";
     const v = verifierFormatImport(reseau, { mime: m.mime, taille: m.taille }, format);

@@ -267,6 +267,8 @@ describe("formats-media : cas de l'import manuel (lot 1)", () => {
     expect(LIMITE_EPINGLE_VIDEO.tailleMax).toBe(1024 * Mo);
     expect(verifierFormatImport("pinterest", { mime: "video/mp4", taille: 1024 * Mo }, "fil").ok).toBe(true);
     expect(verifierFormatImport("pinterest", { mime: "video/mp4", taille: 1024 * Mo + 1 }, "fil").ok).toBe(false);
+    expect(verifierFormatImport("pinterest", { mime: "video/quicktime", taille: 1 * Mo }, "fil").ok).toBe(false);
+    expect(verifierFormatImport("pinterest", { mime: "video/mp4", taille: 0 }, "fil").ok).toBe(false);
   });
   it("PNG sur Instagram : à convertir ; MOV accepté pour une story seulement", async () => {
     const { verifierFormatImport } = await import("@/domaine/calendrier/formats-media");

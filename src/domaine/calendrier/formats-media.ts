@@ -83,7 +83,7 @@ export function ratioDe(largeur?: number, hauteur?: number): Ratio | null {
 
 /* --- Import manuel (lot 1) : cas particuliers, sans toucher à LIMITES_FORMAT ------------------------------------- */
 
-/** Épingle vidéo Pinterest : MP4, 1 Go au plus (ratio 9:16 contrôlé par l'import). */
+/** Épingle vidéo Pinterest : MP4, 1 Go au plus (ratio 9:16 contrôlé par l'import). Règles propres, indépendantes de TikTok. */
 export const LIMITE_EPINGLE_VIDEO: RegleType = { mimes: VIDEO_MP4, tailleMax: 1 * Go };
 /** Story vidéo Instagram et Facebook : le MOV est aussi accepté. */
 export const MIMES_STORY_VIDEO: readonly string[] = ["video/mp4", "video/quicktime"];
@@ -102,8 +102,12 @@ export function verifierFormatImport(reseau: IdReseau, media: MediaDecrit, forma
     return v.ok ? { ok: true, type, aConvertir: true } : v;
   }
   if (type === "video" && reseau === "pinterest") {
-    const v = verifierFormat("tiktok", { ...media, taille: 1 });
-    if (!v.ok) return v;
+    const nom = nomDuReseau(reseau);
+    if (!Number.isFinite(media.taille) || media.taille <= 0) return { ok: false, raison: "Ce fichier semble vide : il n'a pas été reçu en entier." };
+    if (!LIMITE_EPINGLE_VIDEO.mimes.includes(mime)) {
+      const attendus = LIMITE_EPINGLE_VIDEO.mimes.map((x) => x.split("/")[1].toUpperCase()).join(" ou ");
+      return { ok: false, raison: `${nom} n'accepte pas ce format de fichier (${media.mime}) : convertissez-le en ${attendus}.` };
+    }
     if (media.taille > LIMITE_EPINGLE_VIDEO.tailleMax) return { ok: false, raison: `Cette vidéo est trop lourde pour ${nomDuReseau(reseau)} : ${libelleTaille(LIMITE_EPINGLE_VIDEO.tailleMax)} au plus.` };
     return { ok: true, type };
   }
