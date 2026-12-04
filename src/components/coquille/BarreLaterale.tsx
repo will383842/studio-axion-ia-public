@@ -1,5 +1,6 @@
 "use client";
 
+import { STYLE_BARRE_TERRACOTTA } from "./style-barre";
 import { useEcranAUnBoutonPrincipal, varianteNouvelleVideo } from "@/lib/ecran-principal";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -259,6 +260,7 @@ export function BarreLaterale({ actionDeconnexion, surLeSite = false, aPublier =
 
   return (
     <div
+      style={STYLE_BARRE_TERRACOTTA}
       className={cn(
         "theme-barre fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-trait bg-fond transition-[width] duration-300 ease-studio lg:flex",
         repliee ? "w-[var(--largeur-barre-repliee)]" : "w-[var(--largeur-barre)]",
