@@ -25,6 +25,7 @@ import { TYPES_CONTENU, type TypeContenu } from "@/components/calendrier/CarteEn
 import { ETATS_CALENDRIER } from "@/components/calendrier/PastilleStatutPlan";
 import { RESEAUX_CALENDRIER, basculerReseau } from "@/components/calendrier/BarreFiltres";
 import { lireReseaux } from "@/components/calendrier/lire-reseaux";
+import { lireComptes, nomsDesComptes } from "@/components/calendrier/lire-comptes";
 import { libellePeriode } from "@/components/calendrier/BarreVue";
 import { EnTeteCalendrier } from "@/components/calendrier/EnTeteCalendrier";
 import { BandeauDepart, PanneauAFaire } from "@/components/calendrier/PanneauAFaire";
@@ -77,11 +78,11 @@ type Brut = string | string[] | undefined;
 const liste = (brut: Brut) => (brut === undefined ? [] : (Array.isArray(brut) ? brut.join(",") : brut).split(",").map((v) => v.trim()));
 
 /** Filtres d'après ?types=a,b&etats=a,b&q=mot : valeurs inconnues ignorées, ordre de la maquette, mot borné. Sans réseaux (voir `lireReseaux`). */
-function lireFiltres(p: { types?: Brut; etats?: Brut; q?: Brut }): CriteresFiltre {
+function lireFiltres(p: { types?: Brut; etats?: Brut; q?: Brut; comptes?: Brut }): CriteresFiltre {
   const types = new Set(liste(p.types));
   const etats = new Set(liste(p.etats));
   const q = (Array.isArray(p.q) ? p.q[0] : p.q) ?? "";
-  return { types: TYPES_CONNUS.filter((t) => types.has(t)), etats: ETATS_CONNUS.filter((e) => etats.has(e)), motCle: q.trim().slice(0, MOT_MAX) };
+  return { types: TYPES_CONNUS.filter((t) => types.has(t)), etats: ETATS_CONNUS.filter((e) => etats.has(e)), motCle: q.trim().slice(0, MOT_MAX), comptes: lireComptes(p.comptes) };
 }
 
 /** Le texte sur lequel le mot cherché porte, le même dans toutes les vues : titre de la vidéo et texte de la publication. */
@@ -136,7 +137,7 @@ function moisVoisin(mois: string, delta: number): string {
  * 7 colonnes au-delà, « À programmer » en bas.
  * Les publications « simulation » ne sont JAMAIS montrées comme programmées (pastille Essai).
  */
-export default async function PageCalendrier({ searchParams }: { searchParams: Promise<{ semaine?: string; vue?: string; date?: string; reseaux?: string; types?: Brut; etats?: Brut; q?: Brut; ouvrir?: string; ajout?: Brut; compte?: Brut }> }) {
+export default async function PageCalendrier({ searchParams }: { searchParams: Promise<{ semaine?: string; vue?: string; date?: string; reseaux?: string; types?: Brut; etats?: Brut; q?: Brut; comptes?: Brut; ouvrir?: string; ajout?: Brut; compte?: Brut }> }) {
   await exigerSession();
   const params = await searchParams;
   const dateDemandee = lireDate(params.date);
@@ -227,7 +228,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         reseauxActifs={reseauxActifs}
         lienReseau={(r) => avecReseaux(adresseSemaine, basculerReseau(reseauxActifs, r), suiteF)}
         lienTout={avecReseaux(adresseSemaine, [...RESEAUX_CALENDRIER], suiteF)}
-        filtres={{ criteres: filtres, base: baseSemaine }}
+        filtres={{ criteres: filtres, base: baseSemaine, noms: nomsDesComptes(canauxRepere) }}
         lienAjouter={lienAjouter("semaine", dateDemandee ?? (plage.jours.includes(aujourdhui) ? aujourdhui : lundiCle), reseauxActifs)}
         lienBilan="#bilan-semaine"
         liens={{
@@ -327,7 +328,7 @@ function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, com
         lienReseau={(r) => adresse("jour", jour, basculerReseau(reseauxActifs, r))}
         lienTout={adresse("jour", jour, [...RESEAUX_CALENDRIER])}
         lienAjouter={lienAjouter("jour", jour, reseauxActifs)}
-        filtres={{ criteres: filtres, base: `/calendrier?vue=jour&date=${jour}${suiteReseaux(reseauxActifs)}` }}
+        filtres={{ criteres: filtres, base: `/calendrier?vue=jour&date=${jour}${suiteReseaux(reseauxActifs)}`, noms: nomsDesComptes(canauxRepere) }}
         liens={{ precedent: adresse("jour", ajouterJoursParis(jour, -1)), suivant: adresse("jour", ajouterJoursParis(jour, 1)), aujourdhui: adresse("jour", aujourdhui), semaine: adresse("semaine", jour), mois: adresse("mois", jour) }}
       />
       <VueJourAvecFiche jour={jour} aujourdhui={aujourdhui} entrees={entrees} reseaux={reseauxActifs} liens={Object.fromEntries(liens)} ouverteAuDepart={ouvrir ?? null} />

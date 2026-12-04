@@ -20,7 +20,7 @@ export interface ProprietesEnTeteCalendrier {
   /** Adresse de « + Ajouter ». */
   lienAjouter: string;
   /** Filtres de l'adresse (types, états, mot cherché) et adresse de la vue sans eux : « Filtrer » ouvre alors les vraies cases. Absent : l'ancien panneau (réseaux seulement). */
-  filtres?: { criteres: CriteresFiltre; base: string };
+  filtres?: { criteres: CriteresFiltre; base: string; noms?: Partial<Record<"marque" | "personne", string>> };
   /** Adresse (ancre) du bilan de la semaine par format ; absente : pas de lien (vues jour et mois). */
   lienBilan?: string;
 }
@@ -54,7 +54,7 @@ export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienResea
     <div className="sticky top-[calc(65px+env(safe-area-inset-top))] z-20 -mx-4 border-b border-trait/60 bg-fond px-4 py-1 lg:-mx-8 lg:px-8">
       <BarreVue vue={vue} periode={periode} liens={liens}>
         {filtres ? (
-          <FiltresCalendrier criteres={filtres.criteres} base={filtres.base}>
+          <FiltresCalendrier criteres={filtres.criteres} base={filtres.base} noms={filtres.noms}>
             {panneauLiens}
           </FiltresCalendrier>
         ) : (
