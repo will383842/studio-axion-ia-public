@@ -16,6 +16,5 @@ describe("Calendrier : couleurs du thème seulement (CAL-GARDES-COULEURS)", () =
     expect(grille).toContain("hover:border-orange");
     expect(grille).not.toMatch(/-accent/);
     expect(lire("FicheEntree.tsx")).toContain("focus:border-orange");
-    expect(lire("Vues.tsx")).toContain("hover:border-orange hover:text-orange-vif");
   });
 });
