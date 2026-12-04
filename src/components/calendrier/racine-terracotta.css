@@ -1,0 +1,17 @@
+/* Accent du calendrier : terracotta, jamais bleu.
+   Propre au calendrier (importé par calendrier/layout.tsx, pas par globals.css, fichier partagé).
+   Les classes accent (text-accent, border-accent, bg-accent-doux, outline-accent…) lues sous cette racine
+   prennent la couleur de la charte ; ailleurs, --accent reste le bleu du Studio. */
+.calendrier-accent {
+  display: contents; /* la racine ne change aucune mise en page : elle ne porte que les jetons */
+  --accent: var(--orange-vif); /* le foncé : texte lisible (≥ 4,5:1) sur le fond et les surfaces */
+  --accent-doux: var(--orange-doux);
+  --sur-accent: #ffffff;
+}
+
+.theme-sombre .calendrier-accent,
+.calendrier-accent.theme-sombre {
+  --accent: var(--orange-vif); /* le clair en sombre */
+  --accent-doux: rgb(233 138 98 / 0.08); /* plus léger que --orange-doux : garde 4,5:1 sur les surfaces */
+  --sur-accent: #2a1208;
+}

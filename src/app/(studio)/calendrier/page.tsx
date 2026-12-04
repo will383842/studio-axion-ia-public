@@ -49,11 +49,11 @@ import { listerAProgrammer, listerCalendrier, type JourCalendrier } from "@/serv
 import { exigerSession } from "@/services/auth";
 import { lireReglagesCadence } from "@/services/reglages-cadence";
 import { lireCiblesFormat } from "@/services/reglages-cibles-format";
-import { BilanSemaine } from "@/components/calendrier/BilanSemaine";
+import { BilanParCompte, BilanSemaine } from "@/components/calendrier/BilanSemaine";
 import { BilanCompact } from "@/components/calendrier/BilanCompact";
 import { nombreDePublications, phrasePublications } from "@/components/calendrier/compteurs-publications";
 import { LegendeCalendrier } from "@/components/calendrier/LegendeCalendrier";
-import { annotationsAgenda, bilanDesEntrees, entreeAvecFormat, entreeCompteur } from "@/components/calendrier/rangees-calendrier";
+import { annotationsAgenda, bilanDesEntrees, entreeAvecFormat, entreeCompteur, comptesPourSemaine } from "@/components/calendrier/rangees-calendrier";
 
 export const metadata: Metadata = { title: "Calendrier" };
 export const dynamic = "force-dynamic";
@@ -206,6 +206,8 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   // Bilan par format et réseau : toute la semaine, SANS les filtres (les cibles ne dépendent pas de ce qu'on regarde).
   const bilan = bilanDesEntrees(entreesBrutes, ciblesFormat, aujourdhui, lundiCle);
   const entreesCompteurs = entreesBrutes.map(entreeCompteur);
+  // D5 : comptes LinkedIn et Facebook avec leur compteur de la semaine (lecture seule, `compterSemaineParCompte`).
+  const comptesSemaine = comptesPourSemaine(canauxRepere, entreesCompteurs, { du: plage.jours[0], au: plage.jours[6], reglages: reglagesCadence });
   const essais = entreesBrutes.filter((e) => e.etat === "essai").length;
   const semainePassee = plage.jours[6] < aujourdhui;
   const lienAujourdhui = `/calendrier${suite ? `?${suite.slice(1)}` : ""}`;
@@ -271,7 +273,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
       {/* La page dit déjà « semaine libre » ou « rien avec ces filtres » : la grille ne répète pas son propre message vide. */}
       <div className={`hidden min-[861px]:block${semaine.length === 0 || visibles.length === 0 ? " [&_[data-message-vide-grille]]:hidden" : ""}`}>
         <LegendeCalendrier canaux={canauxRepere} />
-        <SemaineAvecApercu entrees={entreesSemaine} suiteJour={suite} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} cibles={ciblesFormat} entreesSemaine={entreesCompteurs} />
+        <SemaineAvecApercu comptes={comptesSemaine} entrees={entreesSemaine} suiteJour={suite} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} cibles={ciblesFormat} entreesSemaine={entreesCompteurs} />
       </div>
 
       {/* Bilan de la semaine par format et réseau (cibles réglables) : ordinateur et téléphone. */}
@@ -279,9 +281,11 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         {/* Téléphone : bilan compact en lignes (pas de tableau à faire défiler) ; ordinateur : le tableau complet. */}
         <div className="min-[861px]:hidden">
           <BilanCompact bilan={bilan} total={totalSemaine} />
+          <BilanParCompte comptes={comptesSemaine} />
         </div>
         <div className="max-[860px]:hidden">
           <BilanSemaine bilan={bilan} total={totalSemaine} />
+          <BilanParCompte comptes={comptesSemaine} />
         </div>
         <p className="mt-3 text-sm">
           <Link href="/reglages/cadence" className="inline-flex min-h-11 items-center rounded-[10px] border border-orange px-3 font-bold text-orange-vif hover:border-orange">

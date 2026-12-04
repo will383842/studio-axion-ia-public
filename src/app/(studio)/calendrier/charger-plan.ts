@@ -13,7 +13,7 @@ import { nomReseau, TYPES_CONTENU, type EntreeCarte, type TypeContenu } from "@/
 export type CreneauDuJour = { id: string; jourVise: string; reseaux: IdReseau[]; heure?: string; titre: string; statut?: StatutPlan };
 
 /** `typeContenu` est écrit par l'ajout manuel ; il n'est pas encore un champ de CreneauEditorial (voir la PR). */
-type CreneauAvecType = CreneauPlan & { typeContenu?: TypeContenu };
+type CreneauAvecType = CreneauPlan & { typeContenu?: TypeContenu | "infographie-animee" | "epingle" };
 
 /** Titre d'un créneau : titre de la vidéo ou du visuel, sinon « Publication <Réseau> de HH:MM ». Jamais un identifiant technique. */
 async function titreLisible(c: CreneauPlan, reseaux: IdReseau[], heure?: string): Promise<string> {
@@ -77,11 +77,13 @@ export async function chargerCreneauxProposes(debut: string, fin: string): Promi
       if (c.statut !== "propose") continue;
       const reseaux = (Object.keys(c.heuresParReseau) as IdReseau[]).filter((r) => Boolean(c.heuresParReseau[r]));
       const memoire = (c as CreneauAvecType).typeContenu;
-      const type: TypeContenu = memoire && memoire in TYPES_CONTENU ? memoire : c.visuelId ? await typeDuVisuel(c.visuelId) : "video";
+      // « Infographie animée » : une vidéo marquée animée. « Épingle » : le type du média (image ou vidéo).
+      const animee = memoire === "infographie-animee";
+      const type: TypeContenu = animee ? "video" : memoire && memoire in TYPES_CONTENU ? (memoire as TypeContenu) : c.visuelId ? await typeDuVisuel(c.visuelId) : "video";
       for (const r of reseaux) {
         const instant = c.heuresParReseau[r]!;
         const heure = heureAffichageParis(instant);
-        cartes.push({ cle: `${c.id}:${r}`, jour: c.jourVise, reseau: r, type, etat, heure, titre: await titreLisible(c, [r], heure), mediaId: c.videoId ?? c.visuelId ?? null });
+        cartes.push({ cle: `${c.id}:${r}`, jour: c.jourVise, reseau: r, type, etat, heure, titre: await titreLisible(c, [r], heure), mediaId: c.videoId ?? c.visuelId ?? null, ...(animee ? { animee: true } : {}) });
       }
     }
     return cartes;
