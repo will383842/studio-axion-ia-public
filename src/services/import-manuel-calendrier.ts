@@ -1,0 +1,215 @@
+/**
+ * Import manuel dans le calendrier, lot 3 : créer le VRAI contenu du Studio à partir des fichiers déposés (ADR-0018, D2 et D11).
+ * - Images ou PDF : un `Visuel` « importé », validé, dont le rendu est fait des fichiers déposés (aucun rendu à refaire).
+ * - Vidéo : une `Video` importée (service existant), textes posés dans le kit, case « J'ai regardé la vidéo » cochée.
+ * - Pinterest : une épingle, par le lot d'épingles existant (appel seulement).
+ * Ce service ne crée aucun créneau, n'appelle jamais Zernio, ne lit et n'écrit aucun interrupteur. Idempotent : la même clé de
+ * formulaire redonne le même contenu. Les fichiers sont relus par la voie commune (jamais un identifiant du navigateur cru sur parole).
+ */
+import "server-only";
+import { createHash } from "node:crypto";
+import { controlerMedias, deviner, type FormatImport, type MesureFichier } from "@/domaine/calendrier/import-manuel";
+import { RESEAUX_VISUEL_CLASSIQUES, type ReseauVisuelClassique } from "@/domaine/reseaux-visuel-envoi";
+import type { Fichier, IdReseau } from "@/domaine/types";
+import type { Visuel } from "@/domaine/visuels/visuel";
+import { creerVideoImportee, type DonneesImportVideo } from "./import-video-externe";
+import { importerLot, type DepsLot, type ResultatImport } from "./epingles/import-lot";
+import { depots, ecrireParametre, ErreurStudio, journaliser, lireParametre, maintenant } from "./_commun";
+import { exigerSession } from "./auth";
+import { fichiersEnvoyes } from "./fichiers";
+import { cocherAvantDePublier, modifierTexteKit } from "./publications";
+
+/** Détails d'une épingle Pinterest : le lot d'épingles les exige tous. */
+export interface DetailsEpingle {
+  compte: string;
+  jourDepart: string;
+  url: string;
+  tableau: string;
+  texteAlternatif: string;
+  contenuIA: boolean;
+}
+
+export interface DemandeImportManuel {
+  /** Clé du formulaire : la même clé ne crée jamais deux contenus. */
+  cle: string;
+  /** Identifiant sous lequel le navigateur a envoyé les fichiers (destination « entree »). */
+  entiteId: string;
+  fichierIds: string[];
+  reseaux: IdReseau[];
+  format: FormatImport;
+  titre: string;
+  /** Texte du réseau, déjà relu par la personne. */
+  texte: string;
+  motsDiese?: string[];
+  /** Un texte alternatif par image. */
+  textesAlternatifs?: string[];
+  /** Mesures du navigateur, dans l'ordre des fichiers ; ne complètent que ce que le fichier enregistré ne dit pas. */
+  mesures?: Partial<MesureFichier>[];
+  epingle?: DetailsEpingle;
+}
+
+export type ResultatImportManuel =
+  | { genre: "visuel"; visuelId: string; textesAlternatifs: string[] }
+  | { genre: "video"; videoId: string }
+  | { genre: "epingle"; creneauIds: string[]; resultat: ResultatImport };
+
+export interface DepsImportManuel {
+  maintenant(): string;
+  fichiers(ids: string[], entiteId: string): Promise<Fichier[]>;
+  visuels: { obtenir(id: string): Promise<Visuel | null>; enregistrer(v: Visuel): Promise<unknown> };
+  creerVideo(donnees: DonneesImportVideo, fichier: Fichier): Promise<{ videoId: string }>;
+  ecrireTexteKit(videoId: string, reseau: IdReseau, texte: string, motsDiese: string[], titre?: string): Promise<void>;
+  cocherRegarde(videoId: string): Promise<void>;
+  /** Mémoire de l'idempotence (clé du formulaire → contenu créé). */
+  memo: { lire(cle: string): Promise<string | undefined>; ecrire(cle: string, valeur: string): Promise<void> };
+  /** Dépendances du lot d'épingles (fournies par l'action serveur) ; absentes : Pinterest est refusé. */
+  lotEpingles?: () => Promise<DepsLot>;
+}
+
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const refus = (code: string, message: string) => new ErreurStudio(code, message);
+/** Un envoi à la fois par clé : deux clics rapprochés ne créent qu'un contenu. */
+const enCours = new Map<string, Promise<unknown>>();
+
+const idVisuelImporte = (cle: string) => `vis_imp_${sha(cle).slice(0, 24)}`;
+const cleMemoVideo = (cle: string) => `import-manuel-calendrier:video:${sha(cle).slice(0, 24)}`;
+
+function mesureDe(f: Fichier, complement: Partial<MesureFichier> | undefined): MesureFichier {
+  return {
+    mime: f.mime,
+    taille: f.taille,
+    largeur: f.largeur ?? complement?.largeur,
+    hauteur: f.hauteur ?? complement?.hauteur,
+    dureeSec: f.dureeSec ?? complement?.dureeSec,
+  };
+}
+
+/** Réseaux du visuel : seuls LinkedIn, Instagram et Facebook sont des « réseaux de visuel ». */
+function reseauxDuVisuel(reseaux: IdReseau[]): NonNullable<Visuel["reseaux"]> {
+  return reseaux.filter((r): r is ReseauVisuelClassique => (RESEAUX_VISUEL_CLASSIQUES as readonly string[]).includes(r));
+}
+
+async function creerVisuel(deps: DepsImportManuel, d: DemandeImportManuel, fichiers: Fichier[], type: "image" | "carrousel" | "carrousel-pdf"): Promise<ResultatImportManuel> {
+  const id = idVisuelImporte(d.cle);
+  const alts = (d.textesAlternatifs ?? []).map((t) => t.trim());
+  const deja = await deps.visuels.obtenir(id);
+  if (deja) return { genre: "visuel", visuelId: id, textesAlternatifs: alts };
+  const le = deps.maintenant();
+  const pdf = type === "carrousel-pdf";
+  const pages = pdf ? [] : fichiers.map((f, i) => ({ index: i + 1, x1Cle: f.cleStockage, x2Cle: f.cleStockage }));
+  const visuel: Visuel = {
+    id,
+    famille: type === "image" ? "infographie" : "carrousel",
+    reseaux: reseauxDuVisuel(d.reseaux),
+    titre: d.titre.trim().slice(0, 120),
+    entree: { type: "session" },
+    statut: "valide",
+    // « import » : le texte vient de la personne, pas d'un générateur ni d'une simulation.
+    modeTexte: "import",
+    versionSpec: 1,
+    rendu: {
+      empreinte: sha(fichiers.map((f) => f.sha256 ?? f.cleStockage).join("|")),
+      pdfCle: pdf ? fichiers[0].cleStockage : "",
+      // Un PDF n'a pas d'image de page : sa clé tient lieu de vignette.
+      vignetteCle: pdf ? fichiers[0].cleStockage : pages[0].x1Cle,
+      pages,
+      renduLe: le,
+    },
+    valideLe: le,
+    coutCentimes: 0,
+    creeLe: le,
+    modifieLe: le,
+    importe: { le, fichierIds: fichiers.map((f) => f.id) },
+  };
+  await deps.visuels.enregistrer(visuel);
+  return { genre: "visuel", visuelId: id, textesAlternatifs: alts };
+}
+
+async function creerVideo(deps: DepsImportManuel, d: DemandeImportManuel, fichier: Fichier, mesure: MesureFichier): Promise<ResultatImportManuel> {
+  const cleMemo = cleMemoVideo(d.cle);
+  // Rejeu : la vidéo déjà créée est reprise, puis textes et coches sont REPOSÉS (gestes rejouables : écriture et coche à vrai).
+  // Ainsi un échec après la création (texte du kit, coche) se répare en renvoyant le formulaire, sans doublon.
+  let videoId = await deps.memo.lire(cleMemo);
+  if (!videoId) {
+    ({ videoId } = await deps.creerVideo(
+      { fichierId: fichier.id, entiteId: d.entiteId, titre: d.titre, reseaux: d.reseaux, valide: true, dureeSec: mesure.dureeSec ?? 0, largeur: mesure.largeur, hauteur: mesure.hauteur },
+      fichier,
+    ));
+    await deps.memo.ecrire(cleMemo, videoId);
+  }
+  const texte = d.texte.trim();
+  if (texte) for (const reseau of d.reseaux) await deps.ecrireTexteKit(videoId, reseau, texte, d.motsDiese ?? [], d.titre.trim() || undefined);
+  // Le geste d'import vaut « J'ai regardé la vidéo, tout est en règle ».
+  await deps.cocherRegarde(videoId);
+  return { genre: "video", videoId };
+}
+
+async function creerEpingle(deps: DepsImportManuel, d: DemandeImportManuel, fichier: Fichier): Promise<ResultatImportManuel> {
+  const e = d.epingle;
+  if (!e || !deps.lotEpingles) throw refus("EPINGLE_INCOMPLETE", "Pour une épingle Pinterest, il faut le lien, le tableau et le texte pour malvoyants.");
+  const json = JSON.stringify({
+    version: 1,
+    epingles: [{ cle: `ep-imp-${sha(d.cle).slice(0, 16)}`, titre: d.titre.trim(), description: d.texte.trim(), url: e.url, tableau: e.tableau, texteAlternatif: e.texteAlternatif, contenuIA: e.contenuIA, image: fichier.nom }],
+  });
+  const resultat = await importerLot(await deps.lotEpingles(), { json, compte: e.compte, jourDepart: e.jourDepart });
+  return { genre: "epingle", creneauIds: resultat.creneauIds, resultat };
+}
+
+/** Cœur testable : tout passe par `deps`. */
+export async function importerContenuAvec(deps: DepsImportManuel, d: DemandeImportManuel): Promise<ResultatImportManuel> {
+  if (!d.cle.trim()) throw refus("CLE", "L'envoi n'a pas de clé : rien n'a été ajouté.");
+  const precedent = enCours.get(d.cle);
+  const suite = (precedent ?? Promise.resolve()).catch(() => undefined).then(() => importerSansFile(deps, d));
+  enCours.set(d.cle, suite);
+  try {
+    return await suite;
+  } finally {
+    if (enCours.get(d.cle) === suite) enCours.delete(d.cle);
+  }
+}
+
+async function importerSansFile(deps: DepsImportManuel, d: DemandeImportManuel): Promise<ResultatImportManuel> {
+  if (!d.reseaux.length) throw refus("RESEAUX", "Choisissez au moins un réseau.");
+  // Relecture serveur des fichiers : jamais un identifiant du navigateur sans contrôle (voie commune, destination « entree »).
+  const fichiers = await deps.fichiers(d.fichierIds, d.entiteId);
+  const mesures = fichiers.map((f, i) => mesureDe(f, d.mesures?.[i]));
+  const type = deviner(mesures);
+  if (!type) throw refus("FICHIERS", fichiers.length ? "Ces fichiers ne vont pas ensemble." : "Choisissez au moins un fichier.");
+  // Même contrôle que l'écran, refait ici : toutes les raisons de tous les réseaux, avant la moindre écriture.
+  const raisons = new Set<string>();
+  for (const reseau of d.reseaux) {
+    const c = controlerMedias(reseau, d.format, mesures);
+    if (!c.ok) c.raisons.forEach((r) => raisons.add(r));
+  }
+  if (raisons.size) throw refus("IMPORT_REFUSE", [...raisons].join(" "));
+  const pinterest = d.reseaux.includes("pinterest");
+  if (type !== "video" && pinterest && d.reseaux.length > 1) throw refus("PINTEREST_A_PART", "Pinterest se programme à part : une épingle n'est pas un carrousel. Choisissez Pinterest seul.");
+  if (type === "video") return creerVideo(deps, d, fichiers[0], mesures[0]);
+  if (pinterest) return creerEpingle(deps, d, fichiers[0]);
+  return creerVisuel(deps, d, fichiers, type);
+}
+
+/** Action métier : session exigée, dépendances réelles. Les dépendances du lot d'épingles viennent de l'action serveur (lot 8). */
+export async function importerContenuManuel(d: DemandeImportManuel, options: { lotEpingles?: () => Promise<DepsLot> } = {}): Promise<ResultatImportManuel> {
+  await exigerSession();
+  const r = await importerContenuAvec(
+    {
+      maintenant,
+      fichiers: (ids, entiteId) => fichiersEnvoyes(ids, "entree", entiteId),
+      visuels: depots().visuels,
+      creerVideo: creerVideoImportee,
+      ecrireTexteKit: modifierTexteKit,
+      cocherRegarde: async (videoId) => {
+        for (const cle of ["image", "son", "sousTitres", "mentionIA", "droits"] as const) await cocherAvantDePublier(videoId, cle, true);
+      },
+      memo: {
+        lire: async (cle) => (await lireParametre<string | null>(cle, null)) ?? undefined,
+        ecrire: (cle, valeur) => ecrireParametre(cle, valeur),
+      },
+      lotEpingles: options.lotEpingles,
+    },
+    d,
+  );
+  await journaliser("calendrier", `Contenu importé à la main : ${d.titre.trim().slice(0, 80)}`);
+  return r;
+}
