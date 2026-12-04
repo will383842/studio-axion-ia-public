@@ -59,7 +59,8 @@ function canonique(v: unknown): string {
 /** SHA-256 du JSON canonique de ce que l'Usine a vu ; ni statut, ni validation. */
 export function empreinteCreneau(c: CreneauPlan): string {
   const { id, jourVise, heuresParReseau, compteCible, videoId, visuelId, textes, decalages } = c;
-  return createHash("sha256").update(canonique({ id, jourVise, heuresParReseau, compteCible, videoId, visuelId, textes, decalages })).digest("hex");
+  // D2 : `comptesParReseau` n'entre dans l'empreinte QUE s'il est présent (sinon `canonique` écrirait `null` et changerait l'empreinte de tous les créneaux existants).
+  return createHash("sha256").update(canonique({ id, jourVise, heuresParReseau, compteCible, videoId, visuelId, textes, decalages, ...(c.comptesParReseau ? { comptesParReseau: c.comptesParReseau } : {}) })).digest("hex");
 }
 
 function etatDe(c: CreneauPlan): EtatCommande | null {

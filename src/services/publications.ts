@@ -4,6 +4,7 @@
 import "server-only";
 import { PINTEREST_TOUR_GENERAL, RESEAUX_VISUEL_ENVOI, estReseauVisuelEnvoi, type ReseauVisuelEnvoi } from "@/domaine/reseaux-visuel-envoi";
 import { type Id, type IdReseau, type KitPublication, type LigneCout, type ModeEnvoiPublication, type Montant, type Publication, type TexteReseau, type Video, estRapatriee, sourceSure, videoIdSure } from "@/domaine/types";
+import { compteDuReseau } from "@/domaine/plan-editorial/types";
 import { centimesUsd } from "@/fournisseurs/claude/tarifs";
 import { DELAI_TOTAL_MS } from "@/fournisseurs/claude/client";
 import { estimationRealisteRole } from "@/generateur/roles/estimation";
@@ -1314,7 +1315,7 @@ export async function envoyerVisuel(service: FournisseurPublication, creneauId: 
   const texte = c.textes?.[reseau];
   if (!heure || !texte?.texte?.trim()) throw new ErreurStudio("CRENEAU_INCOMPLET", "Le créneau n'a pas d'heure ou de texte pour ce réseau : rien n'est envoyé.");
   return envoyerVisuelValide(service, c.visuelId, reseau, heure, {
-    cible: c.compteCible,
+    cible: compteDuReseau(c, reseau),
     valideeLe: c.valideeLe,
     legende: texte.texte,
     ...(texte.premierCommentaire?.trim() ? { premierCommentaire: texte.premierCommentaire } : {}),
