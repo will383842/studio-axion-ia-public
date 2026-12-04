@@ -335,9 +335,9 @@ describe("zone de dépôt : survol stable et accessibilité de la liste", () => 
     appel("onDragEnter");
     appel("onDragEnter"); // entrée dans un enfant
     appel("onDragLeave"); // sortie du parent vers l'enfant : on reste en survol
-    expect(String(zone().props.className)).toMatch(/bg-accent-doux/);
+    expect(String(zone().props.className)).toMatch(/bg-orange-doux/);
     appel("onDragLeave");
-    expect(String(zone().props.className)).not.toMatch(/bg-accent-doux/);
+    expect(String(zone().props.className)).not.toMatch(/bg-orange-doux/);
   });
 
   it("taille et dimensions ne sont pas masquées aux lecteurs d'écran (aria-describedby)", async () => {

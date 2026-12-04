@@ -41,7 +41,7 @@ interface PropsAjouterEntree {
 
 const CARTE = "flex flex-col gap-3 rounded-xl border border-trait bg-surface-1 p-4";
 const LEGENDE = "mb-1 px-1 text-sm font-extrabold text-texte";
-const CASE = "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm text-texte has-[:checked]:border-accent has-[:checked]:bg-accent-doux has-[:checked]:font-semibold has-[:checked]:text-accent";
+const CASE = "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm text-texte has-[:checked]:border-orange has-[:checked]:bg-orange-doux has-[:checked]:font-semibold has-[:checked]:text-orange-vif";
 const CHAMP = "min-h-11 rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm text-texte";
 
 type Cible = { reseau: IdReseau; compteCible: string };
@@ -56,7 +56,7 @@ const NIVEAUX_TIKTOK = [
 ] as const;
 const VOLET = "rounded-lg border border-trait bg-surface-1 p-3";
 const RESUME = "flex min-h-11 cursor-pointer items-center text-sm font-semibold text-texte";
-const BOUTON_2 = "inline-flex min-h-11 items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-4 text-sm font-semibold text-texte hover:border-accent disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent";
+const BOUTON_2 = "inline-flex min-h-11 items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-4 text-sm font-semibold text-texte hover:border-orange disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-orange";
 
 /** Jour de Paris (AAAA-MM-JJ) décalé de n jours, pour les raccourcis « Demain ». */
 function jourParisPlus(n: number): string {
@@ -261,7 +261,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           <div role="group" aria-label="Type de contenu" className="flex flex-wrap gap-2">
             {(Object.keys(TYPES_CONTENU) as TypeContenu[]).map((t) => (
               <label key={t} className={CASE}>
-                <input type="radio" name="type" value={t} checked={typeContenu === t} onChange={() => setTypeContenu(t)} className="size-5 accent-accent" />
+                <input type="radio" name="type" value={t} checked={typeContenu === t} onChange={() => setTypeContenu(t)} className="size-5 accent-orange" />
                 <Icone nom={TYPES_CONTENU[t].icone} size={18} aria-hidden /> {TYPES_CONTENU[t].libelle}
               </label>
             ))}
@@ -270,7 +270,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
             <div role="group" aria-label="Où la publier" className="flex flex-wrap gap-2">
               {formatsOfferts.map((f) => (
                 <label key={f} className={CASE}>
-                  <input type="radio" name="format" value={f} checked={formatEffectif === f} onChange={() => setFormat(f)} className="size-5 accent-accent" /> {LIBELLE_FORMAT[f]}
+                  <input type="radio" name="format" value={f} checked={formatEffectif === f} onChange={() => setFormat(f)} className="size-5 accent-orange" /> {LIBELLE_FORMAT[f]}
                 </label>
               ))}
             </div>
@@ -287,7 +287,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
                 {reseauxAvecComptes.map((r) =>
                   casesEnvoi([{ reseau: r, nom: nomDuReseau(r) }], comptesReseau).map((c) => (
                     <label key={c.cle} className={CASE}>
-                      <input type="checkbox" name={`compte-${r}`} value={c.canalId} checked={!!c.canalId && !!comptes[r]?.includes(c.canalId)} onChange={(e) => c.canalId && basculerCompte(r, c.canalId, e.target.checked)} className="size-5 accent-accent" /> {c.libelle}
+                      <input type="checkbox" name={`compte-${r}`} value={c.canalId} checked={!!c.canalId && !!comptes[r]?.includes(c.canalId)} onChange={(e) => c.canalId && basculerCompte(r, c.canalId, e.target.checked)} className="size-5 accent-orange" /> {c.libelle}
                       {c.detail ? ` (${c.detail})` : ""}
                     </label>
                   )),
@@ -314,7 +314,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
               <summary className={RESUME}>TikTok : accord et confidentialité</summary>
               <div className="flex flex-col gap-3 pt-2">
                 <label className={CASE}>
-                  <input type="checkbox" name="tiktok-accord" checked={tiktok.accord} onChange={(e) => setTiktok((t) => ({ ...t, accord: e.target.checked }))} className="size-5 accent-accent" /> Je suis d&apos;accord pour cette publication TikTok
+                  <input type="checkbox" name="tiktok-accord" checked={tiktok.accord} onChange={(e) => setTiktok((t) => ({ ...t, accord: e.target.checked }))} className="size-5 accent-orange" /> Je suis d&apos;accord pour cette publication TikTok
                 </label>
                 <label className="flex flex-col gap-1 text-sm text-texte-doux">Qui peut voir la vidéo ?
                   <select name="tiktok-confidentialite" value={tiktok.confidentialite} onChange={(e) => setTiktok((t) => ({ ...t, confidentialite: e.target.value }))} className={CHAMP}>
@@ -334,7 +334,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
                 <label className="flex flex-col gap-1 text-sm text-texte-doux">Texte pour malvoyants <input type="text" name="epingle-alt" value={epingle.texteAlternatif} onChange={(e) => setEpingle((p) => ({ ...p, texteAlternatif: e.target.value }))} className={CHAMP} /></label>
                 <p className="-mt-2 text-xs text-texte-doux">Cette description vaut pour toutes les images.</p>
                 <label className={CASE}>
-                  <input type="checkbox" name="epingle-ia" checked={epingle.contenuIA} onChange={(e) => setEpingle((p) => ({ ...p, contenuIA: e.target.checked }))} className="size-5 accent-accent" /> Image modifiée par un outil automatique
+                  <input type="checkbox" name="epingle-ia" checked={epingle.contenuIA} onChange={(e) => setEpingle((p) => ({ ...p, contenuIA: e.target.checked }))} className="size-5 accent-orange" /> Image modifiée par un outil automatique
                 </label>
                 <p className="text-xs text-texte-doux">Pour Pinterest, le Studio choisit la date de l&apos;épingle.</p>
               </div>
@@ -351,13 +351,13 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
 
       <div role="group" aria-label="Valider l'entrée" className="sticky bottom-0 z-10 flex flex-col gap-2 border-t border-trait bg-surface-1 p-3">
         {retour?.ok === false && retour.aConfirmer && (
-          <p role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-trait-fort bg-surface-1 p-3 text-sm text-texte">{retour.avertissement} <button type="button" disabled={enCours} className="inline-flex min-h-11 items-center rounded-lg border border-accent px-4 text-sm font-semibold text-accent" onClick={() => void envoyer(retour.aConfirmer)}>Ajouter quand même</button></p>
+          <p role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-trait-fort bg-surface-1 p-3 text-sm text-texte">{retour.avertissement} <button type="button" disabled={enCours} className="inline-flex min-h-11 items-center rounded-lg border border-orange px-4 text-sm font-semibold text-orange-vif" onClick={() => void envoyer(retour.aConfirmer)}>Ajouter quand même</button></p>
         )}
         {retour?.ok === false && !retour.aConfirmer && <p role="alert" className="rounded-lg border border-trait-fort bg-surface-1 p-3 text-sm text-texte">{retour.message}</p>}
-      {retour?.ok === true && phrases.length > 0 && <p role="status" className="rounded-lg border border-accent bg-accent-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications programmées. ` : "Programmé. "}{[...new Set(phrases)].join(" ")}{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
-      {retour?.ok === true && phrases.length === 0 && <p role="status" className="rounded-lg border border-accent bg-accent-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications ajoutées` : "Ajouté"} en « Proposée ». Vous le verrez dans la semaine, en pointillé. Rien ne part sans votre validation.{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
+      {retour?.ok === true && phrases.length > 0 && <p role="status" className="rounded-lg border border-orange bg-orange-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications programmées. ` : "Programmé. "}{[...new Set(phrases)].join(" ")}{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
+      {retour?.ok === true && phrases.length === 0 && <p role="status" className="rounded-lg border border-orange bg-orange-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications ajoutées` : "Ajouté"} en « Proposée ». Vous le verrez dans la semaine, en pointillé. Rien ne part sans votre validation.{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
         <div className="flex flex-wrap items-center gap-2">
-          <button type="submit" disabled={enCours || !aDesFichiers} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 text-sm font-extrabold text-sur-accent hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60">Programmer</button>
+          <button type="submit" disabled={enCours || !aDesFichiers} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-orange px-5 text-sm font-extrabold text-sur-orange hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange disabled:opacity-60">Programmer</button>
           <button type="button" disabled={enCours} className={BOUTON_2} onClick={() => { confirme.current = { passe: false, proximite: false }; void envoyer(undefined, false); }}>Garder en proposé</button>
           {!aDesFichiers && <span className="text-xs text-texte-doux">Déposez un fichier pour programmer.</span>}
         </div>

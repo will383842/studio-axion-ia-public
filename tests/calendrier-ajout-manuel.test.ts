@@ -200,13 +200,13 @@ describe("Lot D : type, titre lisible, créneaux proposés", () => {
     expect(await ajouterEntree({ ...base, cle: "t2", type: "gif" as never })).toMatchObject({ ok: false });
     expect(await d.creneauxEditoriaux.lister()).toHaveLength(1);
   });
-  it("le formulaire envoie le type, avec le message de succès « Proposée » (cartes, boutons 44 px, accent)", () => {
+  it("le formulaire envoie le type, avec le message de succès « Proposée » (cartes, boutons 44 px, terracotta)", () => {
     const h = renderToStaticMarkup(createElement(AjouterEntree, { jour: "2026-12-03", compteCible: "c1" }));
     expect(h).toContain("jeudi 3 décembre");
     expect(h).toContain("« Proposée »");
     expect(h).not.toContain("À valider");
     expect(h).toContain("min-h-11");
-    expect(h).toContain("bg-accent");
+    expect(h).toContain("bg-orange");
     expect(h).not.toMatch(/#[0-9a-f]{3,6}\b/i);
   });
   it("le titre du plan n'est jamais un identifiant, et le créneau proposé devient une carte en pointillé", async () => {

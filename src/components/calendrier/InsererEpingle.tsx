@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 import { insererEpingleAction } from "@/app/(studio)/calendrier/actions/inserer-epingle";
 import type { ResultatInsertionEpingle, SaisieInsertion } from "@/services/epingles/inserer-epingle";
 
-const BOUTON = "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:border-accent";
+const BOUTON = "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:border-orange";
 const CHAMP = "min-h-[44px] rounded-lg border border-trait-fort bg-fond px-2";
 
 export function InsererEpingle({ id, jourActuel }: { id: string; jourActuel: string }) {

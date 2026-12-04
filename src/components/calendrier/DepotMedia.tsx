@@ -288,10 +288,10 @@ export function DepotMedia({ reseau, reseaux, onMedia, onFichiers }: { reseau: I
         onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
         onDragLeave={() => { entrees.current = Math.max(0, entrees.current - 1); if (entrees.current === 0) setSurvol(false); }}
         onDrop={(e) => { e.preventDefault(); entrees.current = 0; setSurvol(false); void ajouter(Array.from(e.dataTransfer?.files ?? [])); }}
-        className={`flex min-h-28 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 text-center text-sm text-texte ${survol ? "border-accent bg-accent-doux" : "border-trait-fort bg-surface-1"}`}
+        className={`flex min-h-28 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 text-center text-sm text-texte ${survol ? "border-orange bg-orange-doux" : "border-trait-fort bg-surface-1"}`}
       >
         <span>Glissez vos fichiers ici</span>
-        <label className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-accent px-4 font-semibold text-accent focus-within:outline-2 focus-within:outline-accent">
+        <label className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-orange px-4 font-semibold text-orange-vif focus-within:outline-2 focus-within:outline-orange">
           Choisir des fichiers (vidéo, PDF, image)
           <input type="file" multiple disabled={occupe} accept={ACCEPTE} onChange={prendre} className="sr-only" />
         </label>

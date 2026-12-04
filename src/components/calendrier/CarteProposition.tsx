@@ -128,7 +128,7 @@ export function CarteProposition({ entree, pourquoi, ressembleA, debut, sujet: s
         </span>
       )}
       {etat === "retenu" && (
-        <Link href={retenu?.type === "carrousel" ? `/carrousels/${encodeURIComponent(retenu.id)}` : "/ecrire"} className="inline-flex min-h-[44px] items-center text-xs font-bold text-texte underline hover:text-accent">
+        <Link href={retenu?.type === "carrousel" ? `/carrousels/${encodeURIComponent(retenu.id)}` : "/ecrire"} className="inline-flex min-h-[44px] items-center text-xs font-bold text-texte underline hover:text-orange-vif">
           {retenu?.type === "carrousel" ? "Voir le carrousel" : "Voir dans « Écrire »"}
         </Link>
       )}
