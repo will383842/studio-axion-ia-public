@@ -19,7 +19,7 @@ import { LIBELLES_ENVOI } from "@/domaine/libelles";
 import { estAncienOutil, outilsProposes } from "@/domaine/outil-publication";
 import { envoyerParOutilAction, marquerEnvoiVerifieAction, type ComplementLigne } from "@/services/a-publier-zernio";
 import type { LigneAPublier, VueAPublier } from "@/services/a-publier";
-import { actionPrincipale, barreSelection, blocPremierCommentaire, choixOutilPropose, etatPremierCommentaire, formatApercu, joursRestantsBrouillon, ligneCompteEtDate, mentionIAVisible, messageSucces, nomOutil, libelleEnvoiOutil, phraseBrouillonAProgrammer, phraseEchec, phraseEssais, type OutilAffiche } from "./finitions-envoi";
+import { actionPrincipale, barreSelection, phraseErreursGroupe, preparerEnvoiGroupe, blocPremierCommentaire, choixOutilPropose, etatPremierCommentaire, formatApercu, joursRestantsBrouillon, ligneCompteEtDate, mentionIAVisible, messageSucces, nomOutil, libelleEnvoiOutil, phraseBrouillonAProgrammer, phraseEchec, phraseEssais, type OutilAffiche } from "./finitions-envoi";
 import { casesAChanger, rapportLecteur, regrouperParVideo, toutesCochees, type CarteVideo } from "./regrouper-a-publier";
 
 /** Valeur d'un <input type="datetime-local"> (heure locale). */
@@ -57,19 +57,20 @@ export function LignesAPublier({ vue, retour, reseauOuvert, suivantes, complemen
     demarrerGroupe(async () => {
       const iso = demainNeufHeures().toISOString();
       let faits = 0;
-      for (const l of lignesChoisies) {
-        if (l.reseau === "tiktok") continue;
-        const r = await envoyerParOutilAction(l.videoId, l.reseau, iso, { outil: complements?.[l.cle]?.outil ?? "zernio", premierCommentaire: l.premierCommentaire ?? "", contenuIA: mentionIAVisible(l.reseau) && l.casesRequises.includes("mentionIA") });
+      const erreurs: string[] = [];
+      const plan = preparerEnvoiGroupe(lignesChoisies);
+      for (const { cle, comptes } of plan.aEnvoyer) {
+        const l = lignesChoisies.find((x) => x.cle === cle)!;
+        const r = await envoyerParOutilAction(l.videoId, l.reseau, iso, { outil: complements?.[l.cle]?.outil ?? "zernio", ...(comptes ? { comptes } : {}), premierCommentaire: l.premierCommentaire ?? "", contenuIA: mentionIAVisible(l.reseau) && l.casesRequises.includes("mentionIA") });
         if (!r.ok) {
-          notifier.erreur(r.message);
-          break;
+          erreurs.push(`${l.reseauNom} : ${r.message}`);
+          continue;
         }
         faits += r.donnees.nombre;
-        if (r.donnees.problemes.length) {
-          notifier.erreur(r.donnees.problemes[0]);
-          break;
-        }
+        erreurs.push(...r.donnees.problemes);
       }
+      if (plan.aCocher.length) erreurs.push(`${plan.aCocher.length > 1 ? "Ces vidéos demandent" : "Cette vidéo demande"} de cocher le compte à la main : ouvrez ${plan.aCocher.length > 1 ? "-les" : "-la"} une par une.`);
+      if (erreurs.length) notifier.erreur(phraseErreursGroupe(erreurs));
       setSelection([]);
       if (faits) toast.success(`${faits} ${faits > 1 ? "envois validés" : "envoi validé"}`, { description: LIBELLES_ENVOI.groupeConseil });
       router.refresh();
@@ -397,6 +398,7 @@ function PanneauReseau({
       {complement ? (
         <DetailEnvoi
           ligne={l}
+          compteAEnvoyer={avecChoix && !dejaPris}
           complement={complement}
           texte={texte}
           commentaire={commentaire}
@@ -529,9 +531,11 @@ function DetailEnvoi({
   suivante,
   selectionnee,
   alterner,
+  compteAEnvoyer,
 }: {
   ligne: LigneAPublier;
   complement: ComplementLigne;
+  compteAEnvoyer?: boolean;
   texte: string;
   commentaire: string;
   date: string;
@@ -552,7 +556,7 @@ function DetailEnvoi({
   const [choix, setChoix] = useState(false);
   const jours = c.etat === "brouillon" ? joursRestantsBrouillon(c.creeLe) : null;
   const iso = Number.isNaN(new Date(date).getTime()) ? undefined : new Date(date).toISOString();
-  const action = actionPrincipale({ etat: c.etat === "aucun" ? "brouillon" : c.etat, reseau: l.reseau, accordTiktok, dateEnvoi: c.etat === "programmee" ? c.dateEnvoi : iso, lien: c.lien });
+  const action = actionPrincipale({ etat: c.etat === "aucun" ? "brouillon" : c.etat, reseau: l.reseau, accordTiktok, dateEnvoi: c.etat === "programmee" ? c.dateEnvoi : iso, lien: c.lien, compteAEnvoyer });
   const bloc = blocPremierCommentaire(l.reseau, commentaire, etatPremierCommentaire(outil, l.reseau));
   const format = formatApercu(l.reseau, l.dimensions);
   const tiktokAttendu = l.reseau === "tiktok" && (c.etat === "aucun" || c.etat === "brouillon" || c.etat === "echec");

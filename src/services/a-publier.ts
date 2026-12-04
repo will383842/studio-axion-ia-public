@@ -187,7 +187,8 @@ export async function vueAPublier(): Promise<VueAPublier> {
       else if (!r.sortieConseillee) blocage = `Aucun fichier au bon format pour ${r.nom}.`;
       else blocage = r.avertissements.find((a) => a.code === "trop-longue" || a.code === "ratio-absent")?.message;
       // Outil d'envoi Zernio : les comptes à cocher sont ceux de Zernio (Buffer n'a pas à être relié) ; sinon ceux de Buffer.
-      const compte = (outilPour(routage, reseau) === "zernio" ? comptesACocherZernio(reseau, canauxZernio) : undefined) ?? envoi?.comptes[reseau] ?? {};
+      // Outil Zernio : jamais de repli sur les comptes Buffer (ils seraient refusés à l'envoi).
+      const compte = (outilPour(routage, reseau) === "zernio" ? (comptesACocherZernio(reseau, canauxZernio) ?? {}) : envoi?.comptes[reseau]) ?? {};
       lignes.push({
         famille: "video",
         cle: `${carte.id}:${reseau}`,
