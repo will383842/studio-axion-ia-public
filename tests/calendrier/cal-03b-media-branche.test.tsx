@@ -7,7 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const obtenir = vi.fn();
 const urlLecture = vi.fn(async (cle: string) => `https://stockage.test/${cle}?sig=1`);
-vi.mock("@/services/_commun", () => ({
+vi.mock("@/services/_commun", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/_commun")>()),
   depots: () => ({ visuels: { obtenir } }),
   fournisseur: async () => ({ urlLecture, urlLectureDuree: undefined }),
 }));

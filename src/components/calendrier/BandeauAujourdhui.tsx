@@ -2,22 +2,17 @@ import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { libelleJour } from "./BarreVue";
 import { jourLisible, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { publicationsComptees } from "./compteurs-publications";
 
 /** Adresse de la vue Jour d'aujourd'hui (jour de Paris AAAA-MM-JJ). */
 export function lienJournee(aujourdhui: string): string {
   return `/calendrier?vue=jour&date=${aujourdhui}`;
 }
 
-/** Publications du jour de Paris donné (les idées de l'IA ne comptent pas) et, parmi elles, celles à valider. */
+/** Publications du jour de Paris donné, comptées comme partout dans le calendrier (`nombreDePublications`) et, parmi elles, celles à valider. */
 export function compterAujourdhui(entrees: readonly Pick<EntreeCarte, "jour" | "etat">[], aujourdhui: string): { total: number; aValider: number } {
-  let total = 0;
-  let aValider = 0;
-  for (const entree of entrees) {
-    if (entree.jour !== aujourdhui || entree.etat === "idee") continue;
-    total += 1;
-    if (entree.etat === "a_valider") aValider += 1;
-  }
-  return { total, aValider };
+  const duJour = publicationsComptees(entrees, { jour: aujourdhui });
+  return { total: duJour.length, aValider: duJour.filter((e) => e.etat === "a_valider").length };
 }
 
 /**

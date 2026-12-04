@@ -9,6 +9,7 @@ export interface GroupeBilan {
   reseau: string;
   /** Somme des cibles des formats permis du réseau. */
   cible: number;
+  /** Somme, format par format, de ce qui est programmé dans la limite de la cible (le surplus reste lisible sur la ligne du format). */
   programme: number;
   manque: number;
   lignes: LigneBilanFormat[];
@@ -31,7 +32,8 @@ export function regrouperBilan(bilan: BilanSemaine): GroupeBilan[] {
       return {
         reseau,
         cible: comptees.reduce((n, l) => n + l.cible, 0),
-        programme: comptees.reduce((n, l) => n + l.programme, 0),
+        // Un format en trop ne comble pas un autre format : 31 épingles pour 28 et 0 infographie pour 1 font 28 sur 29, jamais « 31/29 ».
+        programme: comptees.reduce((n, l) => n + Math.min(l.programme, l.cible), 0),
         manque: comptees.reduce((n, l) => n + l.manque, 0),
         lignes,
       };

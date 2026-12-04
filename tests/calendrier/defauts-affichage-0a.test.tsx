@@ -28,12 +28,13 @@ describe("libellés de rangée", () => {
 describe("en-tête de réseau : formats manquants nommés", () => {
   it("un format manquant", () => {
     const h = rendre([rangee("p1", { programme: 31, cible: 29, manque: 1, manqueParFormat: { infographie: 0, "infographie-animee": 1 } })]);
-    expect(h).toContain(">manque 1<");
-    expect(h).toContain("31 sur 29 programmées cette semaine ; manque 1 infographie animée");
+    expect(h).toContain("manque 1 infographie animée");
+    expect(h).toContain("; manque 1 infographie animée");
+    // Jamais d'agrégat « 31 sur 29 » : une puce par rangée.
+    expect(h).not.toContain("31 sur 29 programmées");
   });
   it("deux formats manquants", () => {
     const h = rendre([rangee("p1", { manque: 3, manqueParFormat: { infographie: 2, "infographie-animee": 1 } })]);
-    expect(h).toContain(">manque 3<");
     expect(h).toContain("manque 2 infographies et 1 infographie animée");
   });
   it("rien ne manque : pas de « manque » dans l'en-tête de réseau", () => {

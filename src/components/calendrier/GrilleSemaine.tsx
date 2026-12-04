@@ -8,12 +8,13 @@ import { cn } from "@/lib/cn";
 import { plageSemaine } from "@/lib/calendrier-plages";
 import { ORDRE_RESEAUX, RESEAUX_CALENDRIER } from "./BarreFiltres";
 import { Icone } from "@/components/ui/Icone";
-import { FORMATS_AFFICHES, type FormatAffiche } from "./formats-visuels";
+import { FORMATS_AFFICHES, iconeFormat, type FormatAffiche } from "./formats-visuels";
 import { CarteProposition } from "./CarteProposition";
 import type { IdeeUsine } from "@/domaine/usine";
 import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
 import type { FormatEditorial } from "@/domaine/calendrier/format-editorial";
 import { compte } from "./rangees-calendrier";
+import { nombreDePublications, phrasePublications } from "./compteurs-publications";
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { libelleJour } from "./BarreVue";
 import { CarteEntreeCalendrier, MonogrammeReseau, estVerrouillee, raisonPasChezZernio, heureLisible, jourLisible, nomReseau, styleReseau, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
@@ -55,22 +56,34 @@ const NOMS_FORMAT_MANQUE: Partial<Record<FormatEditorial, [string, string]>> = {
 };
 
 /** « 1 infographie animée », « 2 infographies et 1 infographie animée » : dit quel format manque ; sans détail par format, le seul nombre. */
-export function texteManqueRangee(r: Pick<RangeeGrille, "manque" | "manqueParFormat">): string {
+export function texteManqueRangee(r: Pick<RangeeGrille, "manque" | "manqueParFormat"> & Partial<Pick<RangeeGrille, "format">>): string {
+  if (!r.manqueParFormat && r.format && (r.manque ?? 0) > 0) return texteManqueReseau([r]);
   const morceaux = Object.entries(r.manqueParFormat ?? {})
     .filter(([, n]) => (n ?? 0) > 0)
     .map(([f, n]) => `${n} ${NOMS_FORMAT_MANQUE[f as FormatEditorial]?.[(n as number) > 1 ? 1 : 0] ?? f}`);
   return morceaux.length > 0 ? morceaux.join(" et ") : String(r.manque ?? 0);
 }
 
-/** Ce qui manque sur tout un réseau, formats nommés (« 1 carrousel et 1 infographie ») ; une rangée sans détail par format compte comme « n publication(s) ». */
-export function texteManqueReseau(rangees: readonly Pick<RangeeGrille, "manque" | "manqueParFormat">[]): string {
-  const parFormat: Partial<Record<FormatEditorial, number>> = {};
+const pluriel = (nom: string, n: number): string => (n > 1 ? nom.split(" ").map((m) => `${m}s`).join(" ") : nom);
+
+/**
+ * Ce qui manque sur tout un réseau, chaque format nommé (« 1 infographie », « 2 carrousels et 1 infographie »).
+ * Une rangée qui porte son format (`format`) est nommée par lui, jamais par « publication » ; seule une rangée sans aucun format connu
+ * garde « n publication(s) ».
+ */
+export function texteManqueReseau(rangees: readonly (Pick<RangeeGrille, "manque" | "manqueParFormat"> & Partial<Pick<RangeeGrille, "format">>)[]): string {
+  const parNom = new Map<string, number>();
+  const ajouter = (nom: string, n: number) => parNom.set(nom, (parNom.get(nom) ?? 0) + n);
   let sansDetail = 0;
   for (const r of rangees) {
-    if (r.manqueParFormat) for (const [f, n] of Object.entries(r.manqueParFormat)) parFormat[f as FormatEditorial] = (parFormat[f as FormatEditorial] ?? 0) + (n ?? 0);
-    else sansDetail += r.manque ?? 0;
+    if (r.manqueParFormat) {
+      for (const [f, n] of Object.entries(r.manqueParFormat)) if ((n ?? 0) > 0) ajouter(NOMS_FORMAT_MANQUE[f as FormatEditorial]?.[0] ?? f, n as number);
+    } else if ((r.manque ?? 0) > 0) {
+      if (r.format) ajouter(FORMATS_AFFICHES[r.format].libelle.toLowerCase(), r.manque ?? 0);
+      else sansDetail += r.manque ?? 0;
+    }
   }
-  const nomme = Object.values(parFormat).some((n) => (n ?? 0) > 0) ? texteManqueRangee({ manque: 0, manqueParFormat: parFormat }) : "";
+  const nomme = [...parNom.entries()].map(([nom, n]) => `${n} ${pluriel(nom, n)}`).join(" et ");
   const reste = sansDetail > 0 ? `${sansDetail} ${sansDetail > 1 ? "publications" : "publication"}` : "";
   return [nomme, reste].filter(Boolean).join(" et ") || "0";
 }
@@ -136,6 +149,8 @@ export interface ProprietesGrilleSemaine {
   aCompleter?: boolean;
   /** Vrai si un filtre autre que les réseaux est actif : change le message de semaine vide. */
   filtresActifs?: boolean;
+  /** La page montre déjà son propre état vide : la grille ne répète pas « Rien de prévu… » (un seul message vide). */
+  sansMessageVide?: boolean;
   /**
    * CAL-11b : rend les publications futures déplaçables (glisser, appui long, Alt + flèches). Appelée UNE fois par déplacement
    * avec le nouveau jour ; l'appelant enregistre (action de report) puis renvoie les entrées à jour. Absente : rendu d'avant.
@@ -419,7 +434,7 @@ function GrilleSemaineGlissable(p: ProprietesGrilleSemaine) {
   return corpsGrille(p, g);
 }
 
-function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienEntree, onOuvrirEntree, lienJour, onOuvrirJour, lienAjout, onAjouter, attendu, maxParCase, densite, lienPlus, onVoirPlus, libellesEtat, tropProches, alertes, manquesParJour, aCompleter, filtresActifs, propositions, pastilles, formats, compteParCase, className }: ProprietesGrilleSemaine, g: Glisse | undefined) {
+function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienEntree, onOuvrirEntree, lienJour, onOuvrirJour, lienAjout, onAjouter, attendu, maxParCase, densite, lienPlus, onVoirPlus, libellesEtat, tropProches, alertes, manquesParJour, aCompleter, filtresActifs, sansMessageVide, propositions, pastilles, formats, compteParCase, className }: ProprietesGrilleSemaine, g: Glisse | undefined) {
   const rangeesDonnees = rangeesProp && rangeesProp.length > 0 ? rangeesProp : undefined;
   const glissable = Boolean(g);
   const saisie = g?.saisie;
@@ -444,10 +459,15 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
   const avecTitre = Boolean(reglage?.avecTitre);
 
   const lignes: readonly (RangeeGrille | IdReseau)[] = rangees ?? [...reseaux].sort((a, b) => rangReseau(a) - rangReseau(b));
-  // Résumé d'un groupe de réseau : somme des rangées qui ont une cible (absent : aucune cible, aucun résumé).
+  /** Publications comptées d'une case de rangée : le même `compte` partout, publications du diffuseur comprises. */
+  const vraiesDeCase = (r: RangeeGrille, jour: string): number =>
+    !compteParCase || r.id.startsWith("autres-") ? nombreDePublications(entrees.filter((e) => r.accepte(e)), { reseau: r.reseau, jour }) : (compteParCase.get(`${r.id}|${jour}`) ?? 0);
+  // Résumé d'un groupe de réseau : TOUTES les publications comptées du réseau (« Publications » et « Autres » comprises), puis une puce
+  // par rangée qui a une cible. Jamais de total qui mélange des formats différents (31 épingles + 0 infographie ne font pas « 31/29 »).
   const resumeDuReseau = (reseau: IdReseau) => {
-    const avecCible = (rangees ?? []).filter((r) => r.reseau === reseau && (r.cible ?? 0) > 0);
-    return { cible: avecCible.reduce((n, r) => n + (r.cible ?? 0), 0), programme: avecCible.reduce((n, r) => n + (r.programme ?? 0), 0), manque: avecCible.reduce((n, r) => n + (r.manque ?? 0), 0), texteManque: texteManqueReseau(avecCible) };
+    const duReseau = (rangees ?? []).filter((r) => r.reseau === reseau);
+    const puces = duReseau.filter((r) => (r.cible ?? 0) > 0);
+    return { total: duReseau.reduce((n, r) => n + jours.reduce((m, jour) => m + vraiesDeCase(r, jour), 0), 0), puces, manque: puces.reduce((n, r) => n + (r.manque ?? 0), 0), texteManque: texteManqueReseau(puces) };
   };
   const limiteAPrevoir = (() => {
     const d = new Date(`${jourLisible(aujourdhui) ? aujourdhui : repere}T12:00:00Z`);
@@ -625,15 +645,24 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                 <div role="rowheader" aria-colspan={8} className={cn("col-span-8 flex items-center gap-2 rounded-lg border-l-[6px] border-l-[color:var(--c)] bg-surface-2 px-2 py-1.5 text-sm font-extrabold text-texte", index > 0 && "mt-3")}>
                   <span className="sticky left-2 inline-flex items-center gap-2">
                     <MonogrammeReseau reseau={reseau} /> {nomReseau(reseau)}
-                    {resume && resume.cible > 0 && (
-                      <span data-bilan-reseau={reseau} title={`${resume.programme} sur ${resume.cible} programmées cette semaine${resume.manque > 0 ? ` ; manque ${resume.texteManque}` : ""}`} className="inline-flex flex-wrap items-center gap-1.5 text-xs font-bold">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-3 px-2 py-0.5 tabular-nums text-texte-doux">
-                          {resume.programme}/{resume.cible}
-                          <span aria-hidden className="h-1 w-8 overflow-hidden rounded-full bg-trait-fort">
-                            <span className="block h-full rounded-full bg-texte-doux" style={{ width: `${Math.min(100, Math.round((resume.programme / resume.cible) * 100))}%` }} />
-                          </span>
+                    {resume && (
+                      <span data-bilan-reseau={reseau} title={`${phrasePublications(resume.total)} cette semaine${resume.manque > 0 ? ` ; manque ${resume.texteManque}` : ""}`} className="inline-flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                        <span data-total-reseau={reseau} className="inline-flex items-center rounded-full bg-surface-3 px-2 py-0.5 tabular-nums text-texte-doux">
+                          {phrasePublications(resume.total)}
                         </span>
-                        {resume.manque > 0 && <span className="rounded-full bg-ambre-doux px-2 py-0.5 tabular-nums text-ambre">manque {resume.manque}</span>}
+                        {resume.puces.map((r) => {
+                          const manque = (r.manque ?? 0) > 0;
+                          return (
+                            <span key={r.id} data-puce-format={r.id} aria-label={`${r.libelle} : ${r.programme ?? 0} sur ${r.cible}${manque ? `, manque ${texteManqueRangee(r)}` : ", complet"}`} className={cn("inline-flex min-h-6 items-center gap-1 rounded-full px-2 py-0.5 tabular-nums", manque ? "bg-ambre-doux text-ambre" : "bg-surface-3 text-texte-doux")}>
+                              {r.format && <Icone nom={iconeFormat(r.format, null)} size={12} aria-hidden="true" />}
+                              <span>{r.libelle}</span>
+                              <span>
+                                {r.programme ?? 0}/{r.cible}
+                              </span>
+                              {manque ? <span>manque {texteManqueRangee(r)}</span> : <Icone nom="coche" size={12} aria-hidden="true" />}
+                            </span>
+                          );
+                        })}
                       </span>
                     )}
                   </span>
@@ -665,8 +694,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                 const estAujourdhui = jour === aujourdhui;
                 const verdict = saisie ? decisionDepot({ ...saisie, jour: "" }, { reseau, jour, rangee: r?.id }, aujourdhui, rangees) : null;
                 const permise = Boolean(verdict?.ok);
-                const sansCompteur = !compteParCase || r?.id.startsWith("autres-");
-                const vraies = r ? (sansCompteur ? entrees.filter((e) => e.reseau === reseau && e.jour === jour && compte(e) && r.accepte(e)).length : (compteParCase.get(`${r.id}|${jour}`) ?? 0)) : 0;
+                const vraies = r ? vraiesDeCase(r, jour) : 0;
                 // Créneau attendu et encore vide : aucune vraie publication ce jour-là sur ce réseau (une idée ne compte pas).
                 const creneauVide = !r && !estPasse && cartes.length === 0 && Boolean(attendu?.(reseau, jour)) && !entrees.some((e) => e.reseau === reseau && e.jour === jour && e.etat !== "idee");
                 return (
@@ -701,7 +729,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
           })}
         </div>
       </div>
-      {visibles.length === 0 && <div className={VIDE}>{messageVide}</div>}
+      {visibles.length === 0 && !sansMessageVide && <div data-message-vide-grille="" className={VIDE}>{messageVide}</div>}
       {g && g.dernier && (
         <BandeauAnnuler
           key={g.dernier.n}

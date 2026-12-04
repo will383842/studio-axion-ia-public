@@ -6,7 +6,7 @@ import { FiltresCalendrier } from "./FiltresCalendrier";
 import { BarreVue, type LiensBarreVue, type VueCalendrier } from "./BarreVue";
 
 /** Libellés fixes de la maquette (CAL-26). */
-export const LIBELLES_CALENDRIER = { aFaire: "À faire", aPlacer: "À placer", mesTextes: "Mes textes", retirer: "Retirer du calendrier", aCorriger: "À corriger" } as const;
+export const LIBELLES_CALENDRIER = { aFaire: "À faire", aPlacer: "À placer", mesTextes: "Mes textes", maVoix: "Ma voix", retirer: "Retirer du calendrier", aCorriger: "À corriger" } as const;
 
 export interface ProprietesEnTeteCalendrier {
   vue: VueCalendrier;
@@ -36,7 +36,7 @@ export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienResea
   const panneauLiens = (
     <div className="mt-2">
       <Link href="/ecrire/voix" className="mb-2 flex min-h-11 items-center font-bold underline underline-offset-4">
-        {LIBELLES_CALENDRIER.mesTextes}
+        {LIBELLES_CALENDRIER.maVoix}
       </Link>
       <Link href="/calendrier/a-relancer" className="mb-2 flex min-h-11 items-center font-bold underline underline-offset-4">
         Contenus à relancer

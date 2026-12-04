@@ -97,19 +97,21 @@ describe("T15 · groupes par réseau", () => {
 
   it("résumé du groupe : programmés/cible et manque, seulement si une cible existe", () => {
     const h = rendre({ rangees, entrees, reseaux: ["linkedin", "instagram", "tiktok"] });
-    const bilan = (reseau: string) => h.match(new RegExp(`<span data-bilan-reseau="${reseau}"[^>]*>[^]*?</span></span></span>(?:<span[^>]*>manque \\d+</span>)?`))?.[0] ?? "";
+    const bilan = (reseau: string) => h.match(new RegExp(`<span data-bilan-reseau="${reseau}"[^>]*>[^]*?</span></span></span>`))?.[0] ?? "";
     expect(bilan("linkedin")).toContain("1/");
     expect(bilan("linkedin")).not.toContain("manque");
     expect(bilan("instagram")).toContain("0/2");
-    expect(bilan("instagram")).toContain(">manque 2<");
-    expect(bilan("instagram")).toContain("title=\"0 sur 2 programmées cette semaine ; manque 2 publications\"");
+    expect(bilan("instagram")).toContain("manque 2");
+    expect(bilan("instagram")).toContain("title=\"0 publication cette semaine ; manque 2");
     const sans = rendre({ rangees: [rangee("li-p", "linkedin")], entrees: [], reseaux: ["linkedin"] });
-    expect(sans).not.toContain("data-bilan-reseau");
+    // Sans cible : le nombre de publications du réseau reste dit (jamais « 0 » quand il y en a), mais aucune puce de format.
+    expect(sans).toContain("data-total-reseau");
+    expect(sans).not.toContain("data-puce-format");
   });
 
   it("l'en-tête de rangée n'a plus de monogramme ; liseré de couleur, icône du format, libellé et aria-label complet", () => {
     const h = rendre({ rangees, entrees, reseaux: ["linkedin", "instagram", "tiktok"] });
-    const entete = /<div role="rowheader" aria-label="Instagram, ig-r, cible 2, programmés 0, manque 2"[^>]*>([^]*?)<\/div>/.exec(h);
+    const entete = /<div role="rowheader" aria-label="Instagram, ig-r, cible 2, programmés 0, manque 2[^"]*"[^>]*>([^]*?)<\/div>/.exec(h);
     expect(entete).not.toBeNull();
     expect(entete![0]).toContain("border-l-[3px]");
     expect(entete![0]).toContain("<svg");
