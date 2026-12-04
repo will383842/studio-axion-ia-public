@@ -152,12 +152,43 @@ export type ActionPrincipale =
   | { type: "voir"; libelle: string; phrase: string; lien: string | null }
   | { type: "reessayer"; libelle: string; desactive: boolean };
 
-export function actionPrincipale(e: { etat: EtatEnvoi; reseau: IdReseau | string; accordTiktok: boolean; dateEnvoi?: string; lien?: string }): ActionPrincipale {
+export function actionPrincipale(e: { etat: EtatEnvoi; reseau: IdReseau | string; accordTiktok: boolean; dateEnvoi?: string; lien?: string; /** Réseau à comptes : un compte coché n'est pas encore pris, « Valider » reste proposé. */ compteAEnvoyer?: boolean }): ActionPrincipale {
+  if (e.compteAEnvoyer && (e.etat === "programmee" || e.etat === "publiee")) {
+    const bloque = e.reseau === "tiktok" && !e.accordTiktok;
+    return { type: "valider", libelle: LIBELLES_ENVOI.validerEtProgrammer, petit: jourHeureEnvoi(e.dateEnvoi), desactive: bloque, raison: bloque ? LIBELLES_ENVOI.tiktokAccordManquant : null };
+  }
   if (e.etat === "programmee") return { type: "repasser", libelle: LIBELLES_ENVOI.repasserBrouillon, phrase: phraseProgrammee(e.dateEnvoi) };
   if (e.etat === "publiee") return { type: "voir", libelle: LIBELLES_ENVOI.voirPublication, phrase: LIBELLES_ENVOI.publieeVerifiee, lien: e.lien ?? null };
   if (e.etat === "echec") return { type: "reessayer", libelle: LIBELLES_ENVOI.reessayer, desactive: e.reseau === "tiktok" && !e.accordTiktok };
   const bloque = e.reseau === "tiktok" && !e.accordTiktok;
   return { type: "valider", libelle: LIBELLES_ENVOI.validerEtProgrammer, petit: jourHeureEnvoi(e.dateEnvoi), desactive: bloque, raison: bloque ? LIBELLES_ENVOI.tiktokAccordManquant : null };
+}
+
+/**
+ * Envoi groupé : ce qui part, et ce qui demande de cocher un compte à la main. Un réseau à plusieurs comptes ne part qu'avec
+ * les comptes mémorisés ; sans compte mémorisé il est exclu. TikTok n'est jamais envoyé d'ici (l'accord ne se donne qu'à la main).
+ */
+export function preparerEnvoiGroupe(lignes: { cle: string; reseau: IdReseau | string; compte: { choix?: unknown[]; memorises?: string[] } }[]): { aEnvoyer: { cle: string; comptes: string[] | undefined }[]; aCocher: string[] } {
+  const aEnvoyer: { cle: string; comptes: string[] | undefined }[] = [];
+  const aCocher: string[] = [];
+  for (const l of lignes) {
+    if (l.reseau === "tiktok") continue;
+    if (!l.compte.choix?.length) {
+      aEnvoyer.push({ cle: l.cle, comptes: undefined });
+      continue;
+    }
+    const memorises = l.compte.memorises ?? [];
+    if (memorises.length) aEnvoyer.push({ cle: l.cle, comptes: memorises });
+    else aCocher.push(l.cle);
+  }
+  return { aEnvoyer, aCocher };
+}
+
+/** Toutes les erreurs d'un envoi groupé, en une phrase (la première, puis le nombre des autres). */
+export function phraseErreursGroupe(messages: string[]): string {
+  if (!messages.length) return "";
+  const uniques = [...new Set(messages)];
+  return uniques.join(" · ");
 }
 
 /** Choix d'outil POUR CE CONTENU : masqué si le réseau est configuré sans Buffer. */

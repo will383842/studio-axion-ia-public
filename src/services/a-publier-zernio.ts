@@ -39,6 +39,8 @@ export interface ComplementLigne {
   essai: boolean;
   /** Buffer reste un choix possible pour ce contenu (masqué quand le réseau est configuré sans Buffer). */
   bufferDisponible: boolean;
+  /** Réseau à plusieurs comptes : l'état de chaque compte déjà envoyé (par identifiant de compte). Absent : un seul compte. */
+  parCompte?: Record<string, EtatComplement>;
   /** Les mêmes contenus sur les autres réseaux. */
   aussiSur: { reseau: IdReseau; nom: string }[];
 }
@@ -71,8 +73,16 @@ export async function complementsAPublier(): Promise<Record<string, ComplementLi
     const pubs = (await depots().publications.lister((p) => p.videoId === l.videoId && p.reseau === l.reseau)).sort((a, b) => b.creeLe.localeCompare(a.creeLe));
     const derniere = pubs[0];
     const outil = (derniere && outilDe(derniere)) || outilPour(routage, l.reseau);
-    const etat = etatDe(derniere);
+    // Par compte : le dernier envoi de CHAQUE compte. Un envoi sur le 1er compte ne passe pas le réseau entier en « programmée ».
+    const choix = l.compte.choix ?? [];
+    const parCompte: Record<string, EtatComplement> = {};
+    for (const p of [...pubs].reverse()) if (p.canalId && p.via !== "simulation") parCompte[p.canalId] = etatDe(p);
+    const sansCompte = pubs.some((p) => !p.canalId && p.via !== "simulation");
+    const tousPris = !choix.length || sansCompte || choix.every((c) => parCompte[c.id] !== undefined);
+    const etatReseau = etatDe(derniere);
+    const etat: EtatComplement = tousPris || etatReseau === "echec" ? etatReseau : "aucun";
     sortie[l.cle] = {
+      ...(choix.length ? { parCompte } : {}),
       outil,
       etat,
       ...(derniere && etat !== "aucun" ? { dateEnvoi: derniere.date, creeLe: derniere.creeLe } : {}),
