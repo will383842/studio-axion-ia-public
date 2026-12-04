@@ -13,9 +13,11 @@ import type { DepotsPasserelle } from "@/services/plan-vers-publication";
 export async function legendesEnregistrees(reseaux: readonly IdReseau[], lire: (reseau: IdReseau) => Promise<unknown>): Promise<TextesCreneau> {
   const textes: TextesCreneau = {};
   for (const r of reseaux) {
-    const v = (await lire(r)) as { texte?: unknown; simulation?: unknown } | null;
+    const v = (await lire(r)) as { texte?: unknown; simulation?: unknown; premierCommentaire?: unknown } | null;
     if (!v || v.simulation === true || typeof v.texte !== "string" || !v.texte.trim()) continue;
-    textes[r] = { texte: v.texte, premierCommentaire: "" };
+    // TC5 : premier commentaire seulement pour Facebook, Instagram, LinkedIn ; TikTok et Pinterest n'en portent pas.
+    const porte = r === "facebook" || r === "instagram" || r === "linkedin";
+    textes[r] = { texte: v.texte, premierCommentaire: porte && typeof v.premierCommentaire === "string" ? v.premierCommentaire.trim() : "" };
   }
   return textes;
 }
