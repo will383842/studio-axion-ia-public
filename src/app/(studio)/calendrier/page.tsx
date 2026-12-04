@@ -36,7 +36,7 @@ import { ajouterJoursParis, instantParis } from "@/lib/horloge-paris";
 import { adresseVueJour, adresseVueJourOuverte, plageMois, plageSemaine } from "@/lib/calendrier-plages";
 import { entreesAvecMedias } from "./charger-medias";
 import { chargerPlanDuJour, type CreneauDuJour } from "./charger-plan";
-import { comptesCibles } from "./charger-comptes";
+import { comptesCibles, comptesReseauAjout } from "./charger-comptes";
 import { PlanDuJour } from "@/components/calendrier/PlanDuJour";
 import { AjouterDuJour } from "@/components/calendrier/AjouterDuJour";
 import { GrilleMois } from "@/components/calendrier/GrilleMois";
@@ -134,8 +134,8 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
     const jour = dateDemandee ?? cleJour(new Date());
     // Journée de Paris, de minuit à minuit (23 h ou 25 h le jour d'un changement d'heure).
     const finIso = new Date(new Date(instantParis(ajouterJoursParis(jour, 1), "00:00")).getTime() - 1).toISOString();
-    const [calendrier, plan, comptes] = await Promise.all([listerCalendrier(instantParis(jour, "00:00"), finIso), chargerPlanDuJour(jour, cleJour(new Date())), comptesCibles(reseauxActifs)]);
-    return <PageJour jour={jour} reseauxActifs={reseauxActifs} filtres={filtres} calendrier={calendrier} plan={plan} comptes={comptes} ecart={ecart} maintenant={maintenant} ouvrir={params.ouvrir ?? null} ajout={(Array.isArray(params.ajout) ? params.ajout[0] : params.ajout) || undefined} />;
+    const [calendrier, plan, comptes, comptesReseau] = await Promise.all([listerCalendrier(instantParis(jour, "00:00"), finIso), chargerPlanDuJour(jour, cleJour(new Date())), comptesCibles(reseauxActifs), comptesReseauAjout(reseauxActifs)]);
+    return <PageJour jour={jour} reseauxActifs={reseauxActifs} filtres={filtres} calendrier={calendrier} plan={plan} comptes={comptes} comptesReseau={comptesReseau} ecart={ecart} maintenant={maintenant} ouvrir={params.ouvrir ?? null} ajout={(Array.isArray(params.ajout) ? params.ajout[0] : params.ajout) || undefined} />;
   }
   if (params.vue === "mois") {
     const plage = plageMois(dateDemandee ?? cleJour(new Date()));
@@ -280,7 +280,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
  * Vue du jour (CAL-02) : heure par heure, publications de tous les réseaux, créneaux libres.
  * Le jour est celui de Paris.
  */
-function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, ecart, maintenant, ouvrir, ajout }: { ajout?: string; ouvrir?: string | null; ecart?: EcartCalendrier | null; maintenant: number; jour: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre; calendrier: JourCalendrier[]; plan: CreneauDuJour[]; comptes: Partial<Record<IdReseau, string>> }) {
+function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, comptesReseau, ecart, maintenant, ouvrir, ajout }: { comptesReseau: Awaited<ReturnType<typeof comptesReseauAjout>>; ajout?: string; ouvrir?: string | null; ecart?: EcartCalendrier | null; maintenant: number; jour: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre; calendrier: JourCalendrier[]; plan: CreneauDuJour[]; comptes: Partial<Record<IdReseau, string>> }) {
   const aujourdhui = cleJour(new Date());
   // Seules les publications qui tombent vraiment ce jour-là, à l'heure de Paris.
   const duJour = calendrier.flatMap((j) => j.publications).filter((p) => cleJour(p.date) === jour);
@@ -310,7 +310,7 @@ function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, eca
         liens={{ precedent: adresse("jour", ajouterJoursParis(jour, -1)), suivant: adresse("jour", ajouterJoursParis(jour, 1)), aujourdhui: adresse("jour", aujourdhui), semaine: adresse("semaine", jour), mois: adresse("mois", jour) }}
       />
       <VueJourAvecFiche jour={jour} aujourdhui={aujourdhui} entrees={entrees} reseaux={reseauxActifs} liens={Object.fromEntries(liens)} ouverteAuDepart={ouvrir ?? null} />
-      {jour >= aujourdhui && <AjouterDuJour jour={jour} aujourdhui={aujourdhui} reseaux={reseauxActifs} comptes={comptes} ajout={ajout} />}
+      {jour >= aujourdhui && <AjouterDuJour jour={jour} aujourdhui={aujourdhui} reseaux={reseauxActifs} comptes={comptes} comptesReseau={comptesReseau} ajout={ajout} />}
       <PlanDuJour creneaux={plan} aujourdhui={aujourdhui} />
     </div>
   );

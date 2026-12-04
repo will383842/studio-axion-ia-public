@@ -3,7 +3,8 @@ import type { IdReseau } from "@/domaine/types";
 import { compteCibleValide } from "./compte-cible";
 import { plateformeZernio } from "@/fournisseurs/publication/zernio-corps";
 import { pageInterdite } from "@/fournisseurs/publication/zernio-pages-interdites";
-import { canauxZernioEnregistres } from "@/services/comptes-envoi-zernio";
+import { canauxZernioEnregistres, comptesACocherZernio } from "@/services/comptes-envoi-zernio";
+import type { ComptesReseauEnvoi } from "@/domaine/comptes-envoi";
 import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 
 
@@ -30,5 +31,24 @@ export async function comptesCibles(reseaux: IdReseau[]): Promise<Partial<Record
     return resultat;
   } catch {
     return defaut();
+  }
+}
+
+/**
+ * Comptes à cocher dans le formulaire d'ajout (pour l'instant : les tableaux Pinterest). Lecture seule, aucun appel fournisseur.
+ * Ne lève jamais : sans lecture ou en cas de panne, objet vide (le formulaire dit « Aucun compte Pinterest relié. »).
+ */
+export async function comptesReseauAjout(reseaux: IdReseau[]): Promise<Partial<Record<IdReseau, ComptesReseauEnvoi>>> {
+  try {
+    const canaux = (await canauxZernioEnregistres())?.canaux;
+    const resultat: Partial<Record<IdReseau, ComptesReseauEnvoi>> = {};
+    for (const r of reseaux) {
+      if (r !== "pinterest") continue;
+      const aCocher = comptesACocherZernio(r, canaux);
+      if (aCocher) resultat[r] = aCocher;
+    }
+    return resultat;
+  } catch {
+    return {};
   }
 }
