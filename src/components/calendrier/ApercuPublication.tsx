@@ -320,7 +320,12 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 
       {chez ? (
         <div className="mt-3 rounded-[10px] bg-surface-1 p-2 text-sm font-bold text-texte">
-          <p data-lecture-seule>{PHRASE_LECTURE_SEULE_DIFFUSEUR}</p>
+          {/* D7 : une rapatriée replanifiable (programmée par le Studio) se déplace d'ici ; sinon lecture seule. */}
+          {a.replanifiable && onChangerDateHeure ? (
+            <ChampsDateHeure key={`${entree.cle}|${entree.jour}|${entree.heure ?? ""}`} jour={entree.jour} heure={heureLisible(entree.heure) ?? ""} aujourdhui={aujourdhui} onEnregistrer={onChangerDateHeure} />
+          ) : (
+            <p data-lecture-seule>{PHRASE_LECTURE_SEULE_DIFFUSEUR}</p>
+          )}
           {lienDiffuseur && (
             <a href={lienDiffuseur} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center rounded-[10px] border border-trait-fort px-3 font-bold text-texte hover:bg-surface-3">
               Ouvrir chez le diffuseur

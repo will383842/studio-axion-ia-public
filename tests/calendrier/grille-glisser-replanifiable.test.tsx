@@ -45,7 +45,7 @@ describe("CD-7 · la raison dite quand une carte ne bouge pas", () => {
   it("publiée : déjà publiée", () => expect(raison({ statut: "publiee" })).toMatch(/déjà publiée/));
   it("jour passé : le jour est passé", () => expect(raison({ date: "2026-11-09T09:00:00.000Z" })).toMatch(/passée/));
   it("envoi en cours : l'envoi est en cours", () => expect(raison({ via: "zernio", etatEnvoi: "en-cours", idExterne: "z1" })).toMatch(/envoi est en cours/));
-  it("reprise de Zernio : à déplacer chez Zernio", () => expect(raison({ via: "zernio", rapatrieeLe: "2026-11-01T00:00:00.000Z" })).toMatch(/chez Zernio/));
+  it("reprise de Zernio : à déplacer chez Zernio", () => expect(raison({ via: "zernio", rapatrieeLe: "2026-11-01T00:00:00.000Z" })).toMatch(/dans Zernio/));
   it("simulation : la phrase exacte de la table, qui parle de simulation", () => {
     const r = raison({ via: "simulation" });
     expect(r).toBe("Cette publication est une simulation : elle ne se déplace pas.");
