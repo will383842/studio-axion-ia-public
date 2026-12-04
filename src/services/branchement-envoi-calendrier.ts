@@ -303,7 +303,10 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
       throw new ErreurStudio("OUTIL_NON_RELIE", "L'outil de publication n'est pas relié : rien n'est envoyé.");
     }
     const reseau = d.reseau as ReseauVisuelEnvoi;
-    const textesAlternatifs = reseau === "linkedin" ? [] : reseau === "pinterest" ? (visuel?.epingle ? [visuel.epingle.texteAlternatif] : []) : textesAlternatifsDuVisuel(visuel?.spec?.alt, visuel?.rendu?.pages?.length ?? 0);
+    // Visuel importé : les textes alternatifs saisis à l'import sont sur le créneau (champ en plus), pas sur le visuel.
+    const brutImport = visuel?.importe !== undefined && reseau !== "pinterest" ? ((await depots().creneauxEditoriaux.obtenir(d.creneauId)) as { textesAlternatifs?: unknown } | null | undefined)?.textesAlternatifs : undefined;
+    const textesImport = Array.isArray(brutImport) ? (brutImport as unknown[]).filter((t): t is string => typeof t === "string" && t.trim() !== "") : [];
+    const textesAlternatifs = textesImport.length ? textesImport : reseau === "linkedin" ? [] : reseau === "pinterest" ? (visuel?.epingle ? [visuel.epingle.texteAlternatif] : []) : textesAlternatifsDuVisuel(visuel?.spec?.alt, visuel?.rendu?.pages?.length ?? 0);
     // Délai maximal : un appel qui ne rend jamais la main ne bloque pas les tours suivants ; l'erreur (code inconnu) = « à vérifier », jamais un renvoi.
     let minuteur: ReturnType<typeof setTimeout> | undefined;
     const delai = new Promise<never>((_, rejeter) => {

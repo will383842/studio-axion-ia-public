@@ -52,6 +52,7 @@ import { PROFILS_RESEAUX } from "@/briques/visuels/reseaux";
 import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
 import { lienDuSite, lienPageVide, MESSAGE_PAGE_VIDE } from "@/fournisseurs/publication/liens-du-site";
 import { construireDemandeVisuel, type FichierVisuel } from "./demande-publication-visuel";
+import { verifierTexteAlternatif } from "./texte-alternatif-visuel";
 import { essaiCouvre, porteCalendrierPour } from "./essai-zernio";
 import { storiesActives } from "./zernio";
 import { reseauxParDefautNeufs } from "@/domaine/reseaux-par-defaut";
@@ -1406,13 +1407,19 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   if (story && fichiers.length !== 1) throw new ErreurStudio("VISUEL_REFUSE", "Une story porte une seule image : ce visuel en a plusieurs, rien n'est parti.");
   // Images sur LinkedIn : mêmes bornes que les réseaux d'images (10 pages, texte alternatif de 125 signes) ; la légende LinkedIn est contrôlée à part.
   if (importeEnImages && [...(options.legende ?? "")].length > PROFILS_RESEAUX.linkedin.legendeMax) throw new ErreurStudio("VISUEL_REFUSE", "Ce visuel ne peut pas partir sur ce réseau (legende-trop-longue) : rien n'est parti.");
+  // Images sur LinkedIn : le profil linkedin est un profil « pdf » (livrable), donc la demande est contrôlée avec le profil facebook (images, mêmes bornes) ;
+  // les textes alternatifs, eux, sont contrôlés avec le profil linkedin, qui existe.
   const demande = construireDemandeVisuel(importeEnImages ? { reseau: "facebook", fichiers, legende: undefined } : { reseau, fichiers, legende: options.legende });
+  if (importeEnImages && demande.ok && fichiers.some((f) => !verifierTexteAlternatif(f.alt, "linkedin").ok)) {
+    throw new ErreurStudio("VISUEL_REFUSE", "Ce visuel ne peut pas partir sur ce réseau (texte alternatif) : rien n'est parti.");
+  }
   if (!demande.ok) throw new ErreurStudio("VISUEL_REFUSE", `Ce visuel ne peut pas partir sur ce réseau (${demande.erreurs.join(", ")}) : rien n'est parti.`);
   const titreDocument = v.titre.replace(/\s+/g, " ").trim();
   if (reseau === "linkedin" && !importeEnImages && (!titreDocument || [...titreDocument].length > (PROFILS_RESEAUX.linkedin.titreDocumentMax ?? 40))) {
     throw new ErreurStudio("VISUEL_REFUSE", "Le titre du document est vide ou trop long pour LinkedIn : rien n'est parti.");
   }
-  verifierTextesAEnvoyer(reseau, `${options.legende}\n${epingle ? `${epingle.titre}\n${epingle.lien}` : titreDocument}`, undefined);
+  // Images sur LinkedIn : le titre du document n'est pas envoyé, il n'est donc pas contrôlé.
+  verifierTextesAEnvoyer(reseau, `${options.legende}\n${epingle ? `${epingle.titre}\n${epingle.lien}` : importeEnImages ? "" : titreDocument}`, undefined);
   const lire = options.lireUrl ?? urlVisuelParDefaut;
   const urls: string[] = [];
   for (const m of demande.demande.medias) {
