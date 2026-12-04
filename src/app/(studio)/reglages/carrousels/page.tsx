@@ -14,12 +14,18 @@ const FAMILLES: { id: FamilleVisuelle; libelle: string }[] = [
 ];
 
 /** Réglages des carrousels : état des deux générateurs, éteints tant que vous ne les allumez pas. */
-export default async function PageReglagesCarrousels() {
+export default async function PageReglagesCarrousels({ searchParams }: { searchParams?: Promise<{ erreur?: string }> } = {}) {
   await exigerSession();
+  const { erreur } = (await searchParams) ?? {};
   const etats = await Promise.all(FAMILLES.map(async (f) => ({ ...f, allume: await generateurAllume(f.id) })));
   return (
     <div className="mx-auto w-full max-w-xl">
       <EnTetePage retour={{ href: "/reglages", libelle: "Réglages" }} titre="Réglages des carrousels" sousTitre="Allumez un générateur seulement quand vous voulez l'utiliser." />
+      {erreur ? (
+        <p role="alert" className="mb-3 rounded-xl border border-trait p-3 text-sm font-semibold">
+          {erreur}
+        </p>
+      ) : null}
       <p className="mb-3 text-sm text-texte-doux">Les textes s&apos;écrivent pendant la session de travail, sans service payant.</p>
       <Link href="/carrousels" className="mb-4 inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
         Ouvrir Carrousels

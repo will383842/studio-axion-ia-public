@@ -119,7 +119,7 @@ export function CarteBascule({ comptes, services, onChange }: { comptes: CompteV
         </>
       ) : (
         <>
-          <p className="mt-1 text-[15px] font-semibold text-texte">Les 6 comptes publient par le nouvel outil</p>
+          <p className="mt-1 text-[15px] font-semibold text-texte">{comptes.length === 1 ? "Le compte publie par le nouvel outil" : `Les ${comptes.length} comptes publient par le nouvel outil`}</p>
           <a href="/reglages#migration" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-orange-vif underline">
             Voir la migration
           </a>
@@ -176,11 +176,12 @@ export function BandeauErreur({ onReessayer, enCours }: { onReessayer: () => voi
   );
 }
 
-export function BandeauChargement() {
+/** `nombre` : le nombre de comptes connu (dernière lecture) ; sans lecture, la configuration attend six comptes. */
+export function BandeauChargement({ nombre = 6 }: { nombre?: number }) {
   return (
     <section aria-busy="true" aria-live="polite" data-etat="chargement" className="flex flex-col gap-3">
-      <p className="text-sm text-texte-doux">Interrogation des 6 comptes…</p>
-      {Array.from({ length: 6 }, (_, i) => (
+      <p className="text-sm text-texte-doux">{`Interrogation ${nombre === 1 ? "du compte" : `des ${nombre} comptes`}…`}</p>
+      {Array.from({ length: nombre }, (_, i) => (
         <div key={i} data-squelette className="h-28 animate-pulse rounded-carte border border-trait bg-surface-2" />
       ))}
     </section>

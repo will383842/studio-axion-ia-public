@@ -24,23 +24,27 @@ export function EssaiBrouillon() {
   const [etat, setEtat] = useState<EtatEssaiZernio | null>(null);
   const [creneauId, setCreneauId] = useState("");
   const [heures, setHeures] = useState(4);
+  const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
 
   async function recharger() {
     try {
       const r = await lireEssaiZernioAction();
       if (r.ok) setEtat(r.donnees);
+      else setErreur(r.message);
     } catch {
-      /* l'écran garde son dernier état */
+      setErreur("L'essai n'a pas pu être relu. Réessayez dans un instant.");
     }
   }
   useEffect(() => {
     let vivant = true;
     lireEssaiZernioAction().then(
       (r) => {
-        if (vivant && r.ok) setEtat(r.donnees);
+        if (!vivant) return;
+        if (r.ok) setEtat(r.donnees);
+        else setErreur(r.message);
       },
-      () => undefined,
+      () => { if (vivant) setErreur("L'essai n'a pas pu être lu. Réessayez dans un instant."); },
     );
     return () => {
       vivant = false;
@@ -50,13 +54,15 @@ export function EssaiBrouillon() {
   function geste(f: () => ReturnType<typeof poserEssaiZernioAction>, succes: string) {
     demarrer(async () => {
       let r;
+      setErreur(null);
       try {
         r = await f();
       } catch {
         notifier.erreur("Le geste n'a pas été enregistré. Réessayez.");
+        setErreur("Le geste n'a pas été enregistré. Réessayez.");
         return;
       }
-      if (!r.ok) notifier.erreur(r.message);
+      if (!r.ok) { notifier.erreur(r.message); setErreur(r.message); }
       else notifier.succes(succes);
       await recharger();
       router.refresh();
@@ -77,6 +83,7 @@ export function EssaiBrouillon() {
           ? `Essai actif sur ${RESEAUX[essai.reseau] ?? essai.reseau}${essai.jour ? ` du ${jjmm(essai.jour)}` : ""}, jusqu'à ${heureParis(essai.expireLe)} (heure de Paris).`
           : "Aucun essai."}
       </p>
+      {erreur && <p role="alert" className="mt-1 text-sm font-bold text-texte">{erreur}</p>}
       {essai?.aCompleter && (
         <p role="status" className="mt-1 text-sm text-texte">{essai.aCompleter}</p>
       )}

@@ -21,8 +21,9 @@ export const metadata: Metadata = { title: "Réglages de la base de connaissance
 export const dynamic = "force-dynamic";
 
 /** Réglages › Base de connaissances : l'interrupteur est éteint tant que vous ne l'allumez pas. */
-export default async function PageReglagesBaseConnaissances() {
+export default async function PageReglagesBaseConnaissances({ searchParams }: { searchParams?: Promise<{ erreur?: string }> } = {}) {
   await exigerSession();
+  const { erreur } = (await searchParams) ?? {};
   const allume = (await lireParametre<unknown>(REGLAGE_SOURCE_USINE, false)) === true;
   const site = await lectureSiteDisponible();
   const methode = await lectureMethodeDisponible();
@@ -31,6 +32,11 @@ export default async function PageReglagesBaseConnaissances() {
   return (
     <div className="mx-auto w-full max-w-xl">
       <EnTetePage retour={{ href: "/reglages", libelle: "Réglages" }} titre="Base de connaissances" sousTitre="Allumez un interrupteur seulement quand vous voulez l'utiliser." />
+      {erreur ? (
+        <p role="alert" className="mb-3 rounded-xl border border-trait p-3 text-sm font-semibold">
+          {erreur}
+        </p>
+      ) : null}
       <ul className="flex flex-col gap-3">
         <li className="flex flex-col gap-2 rounded-2xl border border-trait p-4">
           <div className="flex items-center justify-between gap-3">

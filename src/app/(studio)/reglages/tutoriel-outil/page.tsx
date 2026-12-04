@@ -16,8 +16,9 @@ export const metadata: Metadata = { title: "Tutoriel d'outil" };
 export const dynamic = "force-dynamic";
 
 /** Réglages › Tutoriel d'outil : interrupteurs (éteints par défaut), vidéos en cours, consommation en quantités. */
-export default async function PageReglagesTutorielOutil() {
+export default async function PageReglagesTutorielOutil({ searchParams }: { searchParams?: Promise<{ erreur?: string }> } = {}) {
   await exigerSession();
+  const { erreur } = (await searchParams) ?? {};
   const videos = await videosEnCours({
     videos: () => depots().videos.lister(),
     // Vue de suivi de T-EXT-34 : la dernière fabrication de la vidéo, en une phrase (sinon le statut de la vidéo).
@@ -45,6 +46,11 @@ export default async function PageReglagesTutorielOutil() {
   return (
     <div className="mx-auto w-full max-w-xl">
       <EnTetePage retour={{ href: "/reglages", libelle: "Réglages" }} titre="Tutoriel d'outil" sousTitre="Allumez un réglage seulement quand vous voulez l'utiliser." />
+      {erreur ? (
+        <p role="alert" className="mb-3 rounded-xl border border-trait p-3 text-sm font-semibold">
+          {erreur}
+        </p>
+      ) : null}
       <PanneauConsole vue={{ reglages, texteMention, videos, consommation }} basculer={basculerReglageFormulaire} enregistrerTexte={enregistrerTexteFormulaire} />
       <div className="mt-8">
         <ReglagesReserve reglages={reserve} formulaireOuvert={reglages.some((r) => r.cle === CLE_FORMULAIRE && r.allume)} enregistrer={enregistrerReglagesReserveAction} />
