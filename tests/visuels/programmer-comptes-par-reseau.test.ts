@@ -9,7 +9,10 @@ vi.mock("server-only", () => ({}));
 import { reinitialiserDepots } from "@/donnees/memoire";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import type { DepotsPasserelle } from "@/services/plan-vers-publication";
-import { programmerEnUnClic, repartirComptes } from "@/components/visuels/BoutonProgrammerVisuel";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { compteDuReseau } from "@/domaine/plan-editorial/types";
+import { BoutonProgrammerVisuel, programmerEnUnClic, repartirComptes } from "@/components/visuels/BoutonProgrammerVisuel";
 
 const T0 = "2026-12-04T10:00:00.000Z";
 const JOUR = "2026-12-10";
@@ -57,5 +60,24 @@ describe("D16 · programmerEnUnClic avec un compte par réseau", () => {
     const { creneauId } = await programmerEnUnClic(passerelle(), "vis_1", JOUR, T0);
     const c = await d.creneauxEditoriaux.obtenir(creneauId);
     expect(c?.comptesParReseau).toBeUndefined();
+  });
+});
+
+describe("D16 · correctifs relecture", () => {
+  it("un seul réseau a un compte : l'autre ne reçoit jamais ce compte (compteCible reste le défaut)", async () => {
+    const { creneauId } = await programmerEnUnClic(passerelle(), "vis_1", JOUR, T0, undefined, undefined, { facebook: ["prenom-test:fb:page"] });
+    const c = await d.creneauxEditoriaux.obtenir(creneauId);
+    expect(c).toBeDefined();
+    expect(compteDuReseau(c!, "linkedin")).toBe("compte-studio");
+    expect(compteDuReseau(c!, "facebook")).toBe("prenom-test:fb:page");
+  });
+  it("repartirComptes : compteCible absent tant que tous les réseaux n'ont pas de compte", () => {
+    expect(repartirComptes(["linkedin", "facebook"], { facebook: ["x:fb:1"] }).compteCible).toBeUndefined();
+  });
+  it("rendu : deux menus par réseau, et plus de menu unique « compte »", () => {
+    const html = renderToStaticMarkup(createElement(BoutonProgrammerVisuel, { id: "vis_1", action: async () => {}, jourParDefaut: JOUR, comptes: [{ id: "a:li:1", nom: "A" }], comptesParReseau: { linkedin: [{ id: "a:li:1", nom: "A" }], facebook: [{ id: "b:fb:1", nom: "B" }] } }));
+    expect(html).toContain('name="compte-linkedin"');
+    expect(html).toContain('name="compte-facebook"');
+    expect(html).not.toMatch(/name="compte"/);
   });
 });

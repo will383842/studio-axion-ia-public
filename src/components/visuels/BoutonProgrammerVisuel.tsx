@@ -71,7 +71,8 @@ export type ComptesChoisis = Partial<Record<IdReseau, string[]>>;
 
 /**
  * D16 : répartit les comptes choisis sur les réseaux du visuel. Pure. Seuls les réseaux du visuel comptent ; rien n'est deviné.
- * `compteCible` = compte du premier réseau (dans l'ordre du visuel) qui en a un. `doublons` = réseaux avec 2 comptes ou plus.
+ * `compteCible` = compte du premier réseau, SEULEMENT si tous les réseaux du visuel ont un compte choisi ; sinon absent
+ * (un réseau resté en « Choix automatique » ne doit jamais retomber sur le compte d'un autre réseau). `doublons` = réseaux avec 2 comptes ou plus.
  */
 export function repartirComptes(reseaux: readonly IdReseau[], choix: ComptesChoisis | undefined): { compteCible: string | undefined; comptesParReseau: Partial<Record<IdReseau, string>> | undefined; doublons: IdReseau[] } {
   const comptesParReseau: Partial<Record<IdReseau, string>> = {};
@@ -82,7 +83,8 @@ export function repartirComptes(reseaux: readonly IdReseau[], choix: ComptesChoi
     if (liste.length > 0) comptesParReseau[r] = liste[0];
   }
   const premier = reseaux.find((r) => comptesParReseau[r] !== undefined);
-  return { compteCible: premier ? comptesParReseau[premier] : undefined, comptesParReseau: premier ? comptesParReseau : undefined, doublons };
+  const tous = reseaux.length > 0 && reseaux.every((r) => comptesParReseau[r] !== undefined);
+  return { compteCible: tous && premier ? comptesParReseau[premier] : undefined, comptesParReseau: premier ? comptesParReseau : undefined, doublons };
 }
 
 export async function programmerEnUnClic(d: DepotsPasserelle, visuelId: string, jour: string, maintenant: string, textes?: TextesCreneau, compte?: string, comptesChoisis?: ComptesChoisis): Promise<{ creneauId: string; aCompleter: IdReseau[] }> {
@@ -101,7 +103,7 @@ export async function programmerEnUnClic(d: DepotsPasserelle, visuelId: string, 
   const creneauId = await idCreneauDuVisuel(d, v.id);
   const existant = await d.creneaux.obtenir(creneauId);
   if (existant) {
-    // Créneau déjà créé : l'heure peut être passée depuis le premier clic ; jamais de Publication « programmée » dans le passé.
+    // Créneau déjà créé (comptes déjà fixés au premier clic : ceux choisis maintenant sont ignorés) : l'heure peut être passée depuis le premier clic ; jamais de Publication « programmée » dans le passé.
     const passes = Object.entries(existant.heuresParReseau).filter(([, h]) => Date.parse(h) <= Date.parse(maintenant)).map(([r]) => r);
     if (passes.length > 0) throw new ErreurVisuel("PROGRAMMER_DATE", `Heure de publication déjà passée (${passes.join(", ")}) : choisir un jour plus tard.`);
   } else {
@@ -160,7 +162,8 @@ export function BoutonProgrammerVisuel({ id, action, jourParDefaut, comptes, com
         Jour visé
         <input id={`jour-${id}`} type="date" name="jour" required defaultValue={jourParDefaut} className="min-h-11 rounded-champ border border-trait bg-surface-1 px-3 text-[15px] font-normal text-texte" />
       </label>
-      {comptes && comptes.length > 0 && (
+      {/* Menu unique seulement sans menus par réseau : sinon deux choix contradictoires. */}
+      {comptes && comptes.length > 0 && Object.keys(comptesParReseau ?? {}).length === 0 && (
         <label className="flex flex-col gap-1 text-sm font-semibold text-texte-doux" htmlFor={`compte-${id}`}>
           Compte
           <select id={`compte-${id}`} name="compte" defaultValue={COMPTE_PAR_DEFAUT} className="min-h-11 rounded-champ border border-trait bg-surface-1 px-3 text-[15px] font-normal text-texte">
