@@ -57,15 +57,14 @@ describe("page du calendrier : filtre réseau et compteurs", () => {
     expect(h).toContain('aria-label="Pinterest, Épingle : cible 28, programmé 1,');
   });
 
-  it("le formulaire des cibles n'a plus de champ Stories et renvoie vers Réglages · Cadence", async () => {
+  it("les cibles ne se règlent plus ici : un lien « Régler dans Cadence » mène à /reglages/cadence", async () => {
     const h = await pageAvec([]);
-    expect(h).toContain("Réglages · Cadence");
+    expect(h).toContain("Régler dans Cadence");
+    expect(h).toMatch(/<a[^>]*href="\/reglages\/cadence"[^>]*>\s*Régler dans Cadence/);
+    expect(h).not.toContain("Régler les cibles");
+    expect(h).not.toContain("data-groupe-cibles");
     expect(h).not.toContain("Stories Instagram");
     expect(h).not.toContain("Stories Facebook");
-    expect(h).toContain('data-groupe-cibles="pinterest"');
-    expect(h).toContain("<span>Épingles</span>");
-    expect(h).toContain('data-groupe-cibles="tiktok"');
-    expect(h).toContain("Carrousels photo");
   });
 
   it("le bilan ne contient pas de ligne Story (un seul objectif : la section Stories)", async () => {
