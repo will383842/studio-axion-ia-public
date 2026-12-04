@@ -285,8 +285,9 @@ export function GalerieVideos({
         )}
         <Menu
           declencheur={
-            <button type="button" aria-label="Trier" className="grid size-11 shrink-0 place-items-center rounded-full border border-trait bg-surface-1 text-texte-doux hover:text-texte">
+            <button type="button" aria-label={`Trier : ${TRIS.find((t) => t.valeur === tri)?.libelle}`} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-trait bg-surface-1 px-3.5 text-sm font-semibold text-texte-doux hover:text-texte">
               <Icone nom="curseurs" size={18} />
+              <span className="hidden sm:inline">Trier : {TRIS.find((t) => t.valeur === tri)?.libelle}</span>
             </button>
           }
           elements={TRIS.map((t) => ({ libelle: t.libelle, icone: t.valeur === tri ? "coche" : undefined, onSelect: () => setTri(t.valeur) }))}

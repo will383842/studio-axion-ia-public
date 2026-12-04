@@ -751,6 +751,8 @@ async function envoyerVersBufferInterne(
     premiersCommentaires?: Partial<Record<IdReseau, string>>;
     /** Lire aussi le premier commentaire que la vidéo porte déjà (sinon : seulement celui de l'écran). Posé par la page « À publier », qui le montre. */
     avecPremierCommentaire?: boolean;
+    /** TikTok : la case d'accord cochée à l'écran, à CET envoi (jamais mémorisée). */
+    accordTiktok?: boolean;
   } = {},
 ): Promise<{ simulation: boolean; publications: Publication[]; mode?: ModeEnvoiPublication; problemes?: ProblemeEnvoi[]; commentairesALaMain?: IdReseau[] }> {
   await exigerSession();
@@ -796,7 +798,7 @@ async function envoyerVersBufferInterne(
         }
         // La présélection de l'écran désigne des comptes BUFFER : Zernio reçoit leurs homologues (même nom), jamais l'identifiant d'un autre outil.
         const comptes = outil === "buffer" ? (options.comptes ?? {}) : await comptesPourZernio(f, groupe, options.comptes ?? {});
-        resultats.push(await envoyerReel(outil, f, kitVue, groupe, dateIso, comptes, options.premiersCommentaires ?? {}, !!options.avecPremierCommentaire));
+        resultats.push(await envoyerReel(outil, f, kitVue, groupe, dateIso, comptes, options.premiersCommentaires ?? {}, !!options.avecPremierCommentaire, options.accordTiktok === true ? { consentementTiktok: true } : {}));
       } catch (e) {
         if (parOutil.size === 1) throw e;
         premiereErreur ??= e;
@@ -1509,7 +1511,7 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
 }
 
 /** Publication notée à la main (« je l'ai publiée moi-même »). */
-export async function noterPublicationManuelle(videoId: string, reseau: IdReseau, dateIso: string, statut: "programmee" | "publiee"): Promise<Publication> {
+export async function noterPublicationManuelle(videoId: string, reseau: IdReseau, dateIso: string, statut: "programmee" | "publiee", compte?: { id: string; nom?: string }): Promise<Publication> {
   await exigerSession();
   // G7a : une vidéo d'une version, publiée à la main sur SON réseau, garde la version et son lien suivi (mesures J+3, J+7).
   const variante = await versionDeVideo(videoId);
@@ -1522,6 +1524,7 @@ export async function noterPublicationManuelle(videoId: string, reseau: IdReseau
     via: "manuel",
     date: dateIso,
     texte: "",
+    ...(compte ? { canalId: compte.id, ...(compte.nom ? { canalNom: compte.nom } : {}) } : {}),
     ...(siennes ? { varianteId: variante.id, lienSuivi: variante.publication.lienSuivi ?? lienDeVersion(await lireParametre<string>("publication.pageSuivie", PAGE_SUIVIE_PAR_DEFAUT), variante) } : {}),
     ...horodatage(),
   };
