@@ -36,4 +36,5 @@ export const mockNavigation = {
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
+  useRouter: () => ({ replace: () => undefined, push: () => undefined, refresh: () => undefined }),
 };

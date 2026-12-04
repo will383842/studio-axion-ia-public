@@ -8,6 +8,7 @@ import type { IdReseau } from "@/domaine/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mini-moteur de crochets (le dépôt n'a ni jsdom ni testing-library) : le composant client est appelé comme une fonction.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }) }));
 vi.mock("react", async (o) => ({
   ...(await o<typeof import("react")>()),
   ...(await import("../aides/crochets-factices")).crochets,
@@ -152,14 +153,14 @@ describe("CAL-14C : le bouton dans la vue Jour", () => {
     expect(trouver(m.rendre() as ReactNode, (e) => e.type === "input" && e.props.type === "radio")).toHaveLength(0);
     expect(formulaire()?.props).toMatchObject({ reseau: "linkedin", compteCible: "lk-1", jour: "2026-12-03" });
   });
-  it("?ajout=<réseau> : le formulaire s'ouvre d'emblée sur ce réseau ; un réseau éteint ou inconnu est ignoré", async () => {
+  it("?ajout=<réseau> : le formulaire s'ouvre d'emblée sur ce réseau ; un réseau éteint ou inconnu ouvre sans réseau coché", async () => {
     const { AjouterDuJour } = await import("@/components/calendrier/AjouterDuJour");
     const { AjouterEntreeProposant } = await import("@/components/calendrier/AjouterEntreeProposant");
     type El = ReactElement<Record<string, unknown>>;
     const props = { jour: "2026-12-03", aujourdhui: "2026-11-20", reseaux: ["linkedin", "tiktok"] as IdReseau[], comptes: {} };
     const f = (ajout?: string) => trouver(monter(AjouterDuJour, { ...props, ajout }).rendre() as ReactNode, (e) => e.type === AjouterEntreeProposant)[0] as El | undefined;
     expect(f("tiktok")?.props).toMatchObject({ reseau: "tiktok", compteCible: "compte-studio" });
-    expect(f("pinterest")).toBeUndefined();
+    expect(f("pinterest")?.props).toMatchObject({ aucunReseau: true });
     expect(f(undefined)).toBeUndefined();
   });
   it("page : jour passé sans bouton, aujourd'hui avec", async () => {

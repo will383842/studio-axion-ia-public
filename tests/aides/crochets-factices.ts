@@ -35,6 +35,12 @@ export function monter<P>(Composant: (p: P) => ReactNode, props: P) {
   return { rendre: () => ((curseur = 0), Composant(props)) };
 }
 
+/** Comme `monter`, mais `rerendre(nouvelles)` rend à nouveau avec d'autres props, l'état gardé (le composant reste monté). */
+export function monterRerendable<P>(Composant: (p: P) => ReactNode, props: P) {
+  etats = [];
+  return { rendre: (nouvelles?: P) => ((curseur = 0), Composant(nouvelles ?? props)) };
+}
+
 const estElement = (n: unknown): n is ReactElement<Record<string, unknown>> => !!n && typeof n === "object" && "props" in n && "type" in n;
 
 /** Les éléments de l'arbre (sans rendre les composants enfants) qui passent le test. */
