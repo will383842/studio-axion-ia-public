@@ -43,7 +43,7 @@ function faux(stock: Fichier[]): Faux {
   };
   return f;
 }
-const BASE = { cle: "form-1", entiteId: "ent-1", titre: "Mon contenu", texte: "Un texte relu.", textesAlternatifs: ["Une image", "Une autre"] };
+const BASE = { cle: "form-1", entiteId: "ent-1", titre: "Mon contenu", texte: "Un texte relu.", textesAlternatifs: ["Une image"] };
 
 beforeEach(() => lot.importerLot.mockReset());
 
@@ -111,6 +111,38 @@ describe("images et PDF → Visuel importé", () => {
     const d = { ...BASE, fichierIds: ["f-a"], reseaux: ["instagram" as const], format: "fil" as const };
     await Promise.all([importerContenuAvec(f.deps, d), importerContenuAvec(f.deps, d)]);
     expect(f.visuels.size).toBe(1);
+  });
+});
+
+describe("garde-fous de la saisie", () => {
+  it("un visuel garde le texte et les mots-dièse saisis (rendus à l'appelant)", async () => {
+    const f = faux([fichier("f-a")]);
+    const r = await importerContenuAvec(f.deps, { ...BASE, texte: "  Mon texte  ", motsDiese: ["#a", " #b ", ""], fichierIds: ["f-a"], reseaux: ["instagram"], format: "fil" });
+    expect(r).toMatchObject({ genre: "visuel", texte: "Mon texte", motsDiese: ["#a", "#b"] });
+    // Rejeu : même contenu, mêmes textes.
+    expect(await importerContenuAvec(f.deps, { ...BASE, texte: "  Mon texte  ", motsDiese: ["#a", " #b ", ""], fichierIds: ["f-a"], reseaux: ["instagram"], format: "fil" })).toEqual(r);
+  });
+
+  it("un fichier cité deux fois est refusé, sans rien créer", async () => {
+    const f = faux([fichier("f-a"), fichier("f-b")]);
+    await expect(importerContenuAvec(f.deps, { ...BASE, fichierIds: ["f-a", "f-b", "f-a"], reseaux: ["instagram"], format: "fil" })).rejects.toThrow(/plusieurs fois/);
+    expect(f.visuels.size).toBe(0);
+    expect(f.demandes).toHaveLength(0);
+  });
+
+  it("l'ordre des fichiers sans doublon est gardé", async () => {
+    const f = faux([fichier("f-a"), fichier("f-b")]);
+    const r = await importerContenuAvec(f.deps, { ...BASE, fichierIds: ["f-b", "f-a"], reseaux: ["instagram"], format: "fil" });
+    expect(f.visuels.get((r as { visuelId: string }).visuelId)!.importe?.fichierIds).toEqual(["f-b", "f-a"]);
+  });
+
+  it("textes pour malvoyants : pas plus que de fichiers, 500 signes au plus", async () => {
+    const f = faux([fichier("f-a")]);
+    const d = { ...BASE, fichierIds: ["f-a"], reseaux: ["instagram" as const], format: "fil" as const };
+    await expect(importerContenuAvec(f.deps, { ...d, textesAlternatifs: ["a", "b"] })).rejects.toThrow(/plus de textes/);
+    await expect(importerContenuAvec(f.deps, { ...d, textesAlternatifs: ["x".repeat(501)] })).rejects.toThrow(/trop long/);
+    expect(f.visuels.size).toBe(0);
+    await expect(importerContenuAvec(f.deps, { ...d, textesAlternatifs: ["x".repeat(500)] })).resolves.toMatchObject({ genre: "visuel" });
   });
 });
 
