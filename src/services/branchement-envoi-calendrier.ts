@@ -34,6 +34,11 @@ import { cleJour } from "@/lib/dates";
 import { depots, ecrireParametre, ErreurStudio, lireParametre, maintenant as maintenantIso, sousVerrou } from "./_commun";
 import { FENETRE_CREATION_MS, RAISON_A_COMPLETER, lireDernierRefus, envoyerDepuisCreneau, tourEnvoisCalendrier, type CreneauCalendrier, type LigneCreneau, type DemandeBrouillonCreneau, type DepsEnvoiCreneau, type ResultatTourCreneaux } from "./envoi-depuis-creneau";
 import { envoyerVisuelDuCreneau } from "./envoi-visuel-creneau";
+import { envoyerReel as envoyerReelPublication, obtenirKit } from "./publications";
+import { estVideoImportee } from "@/domaine/import-video-externe";
+import { creneauEnvoyable as creneauVideoEnvoyable } from "@/domaine/plan-editorial/envoyable";
+import { porteCalendrierPour } from "./essai-zernio";
+import type { IdReseau } from "@/domaine/types";
 import { dansEssai, essaiCouvre, essaiEnCours, lireEssai } from "./essai-zernio";
 import { annulerEnvoi, resoudreCleEnvoi } from "./envois-planifies";
 import { creerNotification } from "./notifications";
@@ -127,6 +132,15 @@ export async function etatEnvoiDuCreneau(c: CreneauEditorial, reseau: ReseauEnvo
 /** Cloche seulement : aucun nom d'outil, vouvoiement. */
 const notifierCloche = async (n: { titre: string; message?: string; lien?: string }): Promise<unknown> =>
   creerNotification({ type: "echec", titre: n.titre, message: n.message, lien: n.lien }, { cloche: true });
+
+/** D9 : accord TikTok et niveau de confidentialité, lus sur le créneau (champs en plus du type partagé). Absent = pas d'accord. */
+function tiktokDuCreneau(c: object): { consentementTiktok?: boolean; niveauConfidentialiteTiktok?: string } {
+  const { consentementTiktok, niveauConfidentialiteTiktok } = c as { consentementTiktok?: unknown; niveauConfidentialiteTiktok?: unknown };
+  return {
+    ...(consentementTiktok === true ? { consentementTiktok: true } : {}),
+    ...(typeof niveauConfidentialiteTiktok === "string" && niveauConfidentialiteTiktok.trim() ? { niveauConfidentialiteTiktok } : {}),
+  };
+}
 
 /** Texte alternatif d'une page : celui du visuel, suivi de « (page i sur N) », jamais plus de 125 signes (le suffixe est gardé). */
 export function textesAlternatifsDuVisuel(alt: string | undefined, pages: number): string[] {
@@ -234,6 +248,9 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
       const media = c.videoId ?? c.visuelId;
       if (!media) continue;
       const estVideo = !!c.videoId;
+      // D3 : seule une vidéo IMPORTÉE par le formulaire (créneau « manuel-… », `origineVideo: "importee"`, validée par une session,
+      // jamais par l'usine) part depuis le calendrier. Toute autre vidéo reste écartée, avec la même phrase qu'avant.
+      const videoImportee = estVideo && c.id.startsWith("manuel-") && !c.id.startsWith("vid-") && typeof c.valideePar === "string" && c.valideePar.trim() !== "" && estVideoImportee(await depots().videos.obtenir(c.videoId!));
       for (const reseau of Object.keys(c.heuresParReseau ?? {}) as ReseauEnvoiCreneau[]) {
         const instant = c.heuresParReseau[reseau];
         if (typeof instant !== "string" || !Number.isFinite(Date.parse(instant))) continue;
@@ -245,11 +262,12 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
         const exclu = (motif: string, raison: string): Promise<void> =>
           notifierUneFois(etats, notifier, `exclu:${motif}:${c.id}:${reseau}:v${c.decalages}`, { cle: `exclu:${c.id}:${reseau}:v${c.decalages}`, videoId: media, motif: "a-reprogrammer", raison });
         // a. Vidéos (dont les créneaux « vid-… » du plan vidéo) : jamais envoyées seules en V1.
-        if (estVideo || c.id.startsWith("vid-")) {
+        if ((estVideo && !videoImportee) || c.id.startsWith("vid-")) {
           await exclu("video", "Une vidéo ne part pas seule depuis le calendrier pour l'instant : rien n'est envoyé. Elle suit son propre parcours.");
           continue;
         }
-        if (!estReseauVisuelEnvoi(reseau)) continue;
+        // Une vidéo importée ne part que sur les réseaux vidéo (jamais Pinterest) ; YouTube : Shorts seulement (« youtube-shorts »).
+        if (videoImportee ? reseau === "pinterest" : !estReseauVisuelEnvoi(reseau)) continue;
         if (reseau === "pinterest" && !(PINTEREST_TOUR_GENERAL && pinterestOuvert) && !(await essaiPinterestValable(c.id))) continue;
         // a'. Version courante annulée (dévalidée puis revalidée) : jamais de refus silencieux, une seule notification.
         if ((await depots().envoisPlanifies.lister((e) => e.creneauId === c.id && e.reseau === reseau && e.versionCreneau === c.decalages && e.statut === "annule")).length) {
@@ -269,7 +287,7 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
         lignes.push({
           id: c.id,
           videoId: media,
-          nature: "visuel",
+          nature: videoImportee ? "video" : "visuel",
           reseau,
           versionCreneau: c.decalages,
           jour: cleJour(instant),
@@ -280,14 +298,60 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
           texte: texte?.texte ?? "",
           premierCommentaire: texte?.premierCommentaire,
           ...(c.story === true ? { story: true } : {}),
+          // D9 : accord TikTok (pour CETTE publication seulement) et niveau, gardés sur le créneau ; jamais déduits.
+          ...(videoImportee && reseau === "tiktok" ? tiktokDuCreneau(c) : {}),
         });
       }
     }
     return lignes;
   }
 
-  /** Adaptateur : un visuel par `envoyerVisuelDuCreneau` (L5-21) ; la vidéo n'a pas de branche en V1. */
+  /** Vidéo importée : brouillon par `envoyerReel` (le chemin d'envoi existant), jamais un second chemin. Tout est relu ici, avant le réseau. */
+  async function envoyerVideoImportee(d: DemandeBrouillonCreneau): Promise<{ cleDiffuseur: string } | void> {
+    if (!d.creneauId || !(await porteCalendrierPour(d.creneauId).catch(() => false))) {
+      throw new ErreurStudio("ENVOI_CALENDRIER_FERME", "L'envoi du calendrier est fermé (réglage à ouvrir, publication éditoriale comprise) : rien n'est parti.");
+    }
+    const c = await depots().creneauxEditoriaux.obtenir(d.creneauId);
+    const video = c?.videoId ? await depots().videos.obtenir(c.videoId) : null;
+    if (!c || !creneauVideoEnvoyable(c) || c.visuelId || c.videoId !== d.videoId || !c.id.startsWith("manuel-") || (typeof c.valideePar === "string" && c.valideePar.startsWith("usine:")) || !estVideoImportee(video)) {
+      throw new ErreurStudio("CRENEAU_NON_VALIDE", "Ce créneau n'est pas une vidéo importée validée : rien n'est envoyé.");
+    }
+    if (d.reseau === "pinterest") throw new ErreurStudio("RESEAU", "Une vidéo ne part pas sur Pinterest depuis le calendrier : rien n'est envoyé.");
+    const story = c.story === true || d.story === true;
+    if (story && !(await storiesAllumees(inj.lireStoriesActives ?? storiesActives))) throw new ErreurStudio("STORY_ETEINTE", "Les stories ne sont pas encore ouvertes : cette story n'est pas envoyée, rien n'est parti.");
+    const tiktok = tiktokDuCreneau(c);
+    let service: FournisseurPublication;
+    try {
+      service = (inj.service ?? (() => fournisseurParId("publication", "zernio")))();
+    } catch {
+      throw new ErreurStudio("OUTIL_NON_RELIE", "L'outil de publication n'est pas relié : rien n'est envoyé.");
+    }
+    const kit = await obtenirKit(d.videoId);
+    if (!kit) throw new ErreurStudio("PAS_PRETE", "La vidéo n'est pas prête.");
+    const reseau = d.reseau as IdReseau;
+    // Le texte envoyé est celui du créneau (relu à l'import), pas celui du kit de la vidéo.
+    const kitCreneau = { ...kit, reseaux: kit.reseaux.map((r) => (r.reseau === reseau ? { ...r, texte: d.texte } : r)) };
+    let minuteur: ReturnType<typeof setTimeout> | undefined;
+    const delai = new Promise<never>((_, rejeter) => {
+      minuteur = setTimeout(() => rejeter(new Error("délai maximal de l'envoi dépassé")), inj.delaiEnvoiMs ?? DELAI_ENVOI_MAX_MS);
+    });
+    const envoi = envoyerReelPublication("zernio", service, kitCreneau, [reseau], d.dateIso, c.compteCible && !estCompteParDefaut(c.compteCible) ? { [reseau]: [c.compteCible] } : {}, { [reseau]: d.premierCommentaire ?? "" }, false, {
+      ...(reseau === "tiktok" ? { consentementTiktok: tiktok.consentementTiktok === true, ...(tiktok.niveauConfidentialiteTiktok ? { niveauConfidentialiteTiktok: tiktok.niveauConfidentialiteTiktok } : {}) } : {}),
+      ...(story ? { story: true } : {}),
+    });
+    envoi.catch(() => undefined);
+    const r = await Promise.race([envoi, delai]).finally(() => clearTimeout(minuteur));
+    if (r.problemes?.length) {
+      const p = r.problemes[0]!;
+      throw new ErreurStudio(p.code, p.message);
+    }
+    const cle = r.publications[0]?.cleEnvoi;
+    return typeof cle === "string" ? { cleDiffuseur: cle } : undefined;
+  }
+
+  /** Adaptateur : un visuel par `envoyerVisuelDuCreneau` (L5-21) ; une vidéo importée par `envoyerReel` (lot 5) ; toute autre vidéo : refus. */
   async function envoyerReel(_outil: "zernio", d: DemandeBrouillonCreneau): Promise<{ cleDiffuseur: string } | void> {
+    if (d.nature === "video") return envoyerVideoImportee(d);
     if (d.nature !== "visuel" || !d.creneauId || !estReseauVisuelEnvoi(d.reseau)) {
       throw new ErreurStudio("RESEAU", "Ce créneau ne part pas seul depuis le calendrier : rien n'est envoyé.");
     }

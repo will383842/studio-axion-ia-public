@@ -987,6 +987,8 @@ export interface ExtrasEnvoiReel {
   niveauConfidentialiteTiktok?: string;
   /** Contenu généré par IA : transmis seulement là où l'outil a un champ (Instagram, TikTok vidéo). */
   contenuIA?: boolean;
+  /** Story Instagram/Facebook (vidéo importée depuis le créneau) : un envoi à part, vidéo verticale 9:16 exigée AVANT tout envoi. */
+  story?: boolean;
 }
 
 /** L0-12 : garde commune à toutes les voies d'envoi (Buffer, Zernio). Lit le choix réel du fournisseur de stockage (base, puis environnement). */
@@ -1059,6 +1061,8 @@ async function envoyerReelInterne(outil: OutilPublication, service: FournisseurP
     if (!comptes.ok) throw new ErreurStudio(outil === "buffer" ? "COMPTE_BUFFER" : "CIBLE_ZERNIO", comptes.message);
     if (outil === "buffer" && comptes.source === "choisi") valides[reseau] = comptes.canaux.map((c) => c.id);
     if (!r.sortieConseillee) throw new ErreurStudio("RESEAU", `Aucun fichier au bon format pour ${r.nom}.`);
+    // Story vidéo : verticale (9:16) ou rien ne part, refus du Studio avant toute réservation et tout appel au réseau.
+    if (extras.story === true && outil !== "buffer" && r.sortieConseillee.ratio !== "9:16") throw new ErreurStudio("RESEAU", `Une story vidéo doit être verticale (9:16) : rien n'est parti sur ${r.nom}.`);
     // Contrôle précoce (vidéo d'essai, hors ligne) : refus avant toute réservation. L'adresse signée, elle, est refaite juste avant chaque téléversement (les envois se font l'un après l'autre et peuvent dépasser 1 h).
     await urlVideoPourBuffer(r.sortieConseillee.fichierId);
     const fichierId = r.sortieConseillee.fichierId;
@@ -1070,8 +1074,8 @@ async function envoyerReelInterne(outil: OutilPublication, service: FournisseurP
       // Compte choisi (réseau à plusieurs comptes) : son nom accompagne celui du réseau dans chaque phrase.
       const nom = comptes.source === "auto" ? nomReseau : `${nomReseau} (${canal.nom})`;
       prets.push({ reseau, nom, texte, ...(commentaire.texte ? { premierCommentaire: commentaire.texte } : {}), titre: r.titre, fichierId, canal, sortieId: r.sortieConseillee.id, ...(reseau === "tiktok" && kitVue.votreMarque.cochee ? { votreMarque: true } : {}),
-        // YouTube Shorts (garde « vrai Short ») et Facebook (Reel) ont besoin du format et de la durée : les autres réseaux n'en reçoivent pas.
-        ...(reseau === "youtube-shorts" || reseau === "facebook" ? { format: r.sortieConseillee.ratio, dureeSec: r.sortieConseillee.dureeSec } : {}) });
+        // YouTube Shorts (garde « vrai Short »), Facebook (Reel), Instagram et les stories ont besoin du format et de la durée : les autres réseaux n'en reçoivent pas.
+        ...(reseau === "youtube-shorts" || reseau === "facebook" || reseau === "instagram" || extras.story === true ? { format: r.sortieConseillee.ratio, dureeSec: r.sortieConseillee.dureeSec } : {}) });
     }
   }
   // Le choix de l'opérateur est proposé la fois suivante (et sert à « Programmer les N »).
@@ -1161,6 +1165,7 @@ async function envoyerReelInterne(outil: OutilPublication, service: FournisseurP
           ...(p.premierCommentaire ? { premierCommentaire: p.premierCommentaire } : {}),
           ...(p.votreMarque ? { votreMarque: true } : {}),
           ...(p.format !== undefined && p.dureeSec !== undefined ? { format: p.format, dureeSec: p.dureeSec } : {}),
+          ...(outil !== "buffer" && extras.story === true ? { story: true } : {}),
           // Autre outil : cible explicite, consentement TikTok de CET envoi, mention IA (le fournisseur ne la pose que là où un champ existe).
           ...(outil !== "buffer" ? { cible: p.canal.id, consentementTiktok: extras.consentementTiktok === true, ...(extras.contenuIA ? { contenuIA: true } : {}), ...(extras.niveauConfidentialiteTiktok ? { niveauConfidentialiteTiktok: extras.niveauConfidentialiteTiktok } : {}) } : {}),
         });
