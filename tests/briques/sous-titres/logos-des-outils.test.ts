@@ -99,8 +99,10 @@ describe("logos des outils (C8-L12 pièce A)", () => {
   });
 
   it("éteint : aucun appelant", () => {
+    // seul appelant prévu, derrière la porte texte.logo-outil (C8-L12 pièce B)
+    const seulAppelant = (p: string) => p.replace(/\\/g, "/").endsWith("src/briques/composition/parametres.ts");
     const fautifs = [...fichiers("src"), ...fichiers("studio-rendu")].filter(
-      (p) => p !== join("src", "briques", "sous-titres", "logos-des-outils.ts") && readFileSync(p, "utf8").includes("logos-des-outils"),
+      (p) => p !== join("src", "briques", "sous-titres", "logos-des-outils.ts") && !seulAppelant(p) && readFileSync(p, "utf8").includes("logos-des-outils"),
     );
     expect(fautifs).toEqual([]);
   });
