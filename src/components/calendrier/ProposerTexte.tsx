@@ -61,8 +61,8 @@ function sans<T>(f: () => T, repli: T): T {
 
 const VIDE: TexteReseau = { texte: "", premierCommentaire: "" };
 
-const CHAMP = "mt-1 block min-h-11 w-full rounded-lg border border-trait-fort bg-surface-1 px-3 py-2 text-sm text-texte focus-visible:outline-2 focus-visible:outline-orange";
-const BOUTON = "inline-flex min-h-11 items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-4 text-sm font-semibold text-texte hover:border-orange disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-orange";
+const CHAMP = "mt-1 block min-h-11 w-full rounded-lg border border-trait-fort bg-surface-1 px-3 py-2 text-sm text-texte focus-visible:outline-2 focus-visible:outline-accent";
+const BOUTON = "inline-flex min-h-11 items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-4 text-sm font-semibold text-texte hover:border-accent disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent";
 
 export function ProposerTexte({ type, reseaux, proposer, texteDesPages, titre, format, onChange }: PropsProposerTexte) {
   const [description, setDescription] = useState("");
@@ -220,7 +220,7 @@ export function ProposerTexte({ type, reseaux, proposer, texteDesPages, titre, f
                   tabIndex={selectionne ? 0 : -1}
                   onClick={() => setChoisi(r)}
                   onKeyDown={(e) => clavier(e, i)}
-                  className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-4 text-sm ${selectionne ? "border-orange bg-orange-doux font-semibold text-orange-vif" : "border-trait-fort bg-surface-1 text-texte"} focus-visible:outline-2 focus-visible:outline-orange`}
+                  className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-4 text-sm ${selectionne ? "border-accent bg-accent-doux font-semibold text-accent" : "border-trait-fort bg-surface-1 text-texte"} focus-visible:outline-2 focus-visible:outline-accent`}
                 >
                   {nomDuReseau(r)}
                 </button>
@@ -266,7 +266,7 @@ export function ProposerTexte({ type, reseaux, proposer, texteDesPages, titre, f
             )}
             {avecImages && (
               <details className="rounded-lg border border-trait-fort px-3">
-                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-texte focus-visible:outline-2 focus-visible:outline-orange">Texte pour malvoyants</summary>
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-texte focus-visible:outline-2 focus-visible:outline-accent">Texte pour malvoyants</summary>
                 <label className="block pb-3 text-sm text-texte">
                   Décrivez l&apos;image en une phrase (lue par les lecteurs d&apos;écran)
                   <textarea
