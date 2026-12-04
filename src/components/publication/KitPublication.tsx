@@ -245,7 +245,10 @@ function EditeurReseau({ r, credits }: { r: VueKitReseau; credits: string[] }) {
   }
   const enregistrerMaintenant = useEffectEvent(() => enregistrer(courante));
   const auDepart = useEffectEvent(() => {
-    if (modifie) void modifierTexteKitAction(videoId, r.reseau, texte, mots, titre || undefined);
+    if (!modifie) return;
+    void modifierTexteKitAction(videoId, r.reseau, texte, mots, titre || undefined).then((res) => {
+      if (!res.ok) notifier.erreur(res.message, "Votre dernier texte n'a pas été enregistré.");
+    });
   });
   useEffect(() => {
     if (!modifie || reecriture || etat === "erreur") return;

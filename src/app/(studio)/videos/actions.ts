@@ -384,10 +384,12 @@ export async function envoyerVersBufferAction(
   premiersCommentaires: Partial<Record<IdReseau, string>> = {},
   /** Page « À publier » : le premier commentaire de la vidéo est montré à l'écran, donc il peut partir. */
   avecPremierCommentaire = false,
+  /** TikTok : la case d'accord cochée à l'écran. */
+  accordTiktok = false,
 ): Promise<Resultat<{ simulation: boolean; nombre: number; mode?: ModeEnvoiPublication; problemes: string[]; commentairesALaMain: IdReseau[] }>> {
   await exigerSession();
   return essayer(async () => {
-    const r = await envoyerVersBuffer(videoId, reseaux, dateIso, { autreReseauConfirme, comptes, premiersCommentaires, avecPremierCommentaire });
+    const r = await envoyerVersBuffer(videoId, reseaux, dateIso, { autreReseauConfirme, comptes, premiersCommentaires, avecPremierCommentaire, accordTiktok });
     rafraichir(videoId);
     revalidatePath("/calendrier");
     revalidatePath("/a-publier");
@@ -397,10 +399,10 @@ export async function envoyerVersBufferAction(
   });
 }
 
-export async function noterPublicationManuelleAction(videoId: string, reseau: IdReseau, dateIso: string, statut: "programmee" | "publiee"): Promise<Resultat> {
+export async function noterPublicationManuelleAction(videoId: string, reseau: IdReseau, dateIso: string, statut: "programmee" | "publiee", compte?: { id: string; nom?: string }): Promise<Resultat> {
   await exigerSession();
   return essayer(async () => {
-    await noterPublicationManuelle(videoId, reseau, dateIso, statut);
+    await noterPublicationManuelle(videoId, reseau, dateIso, statut, compte);
     rafraichir(videoId);
     revalidatePath("/calendrier");
     return undefined;

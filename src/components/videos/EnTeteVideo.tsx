@@ -39,7 +39,7 @@ type Feuille = "renommer" | "modele" | "etape" | null;
 
 /**
  * Titre de la fiche vidéo, ses pastilles et le menu « … » :
- * Renommer · Étape · Enregistrer comme modèle · Décliner (bientôt) · Archiver · Mettre à la corbeille (restaurable 30 jours) · Supprimer définitivement (depuis la corbeille).
+ * Renommer · Étape · Enregistrer comme modèle · Archiver · Mettre à la corbeille (restaurable 30 jours) · Supprimer définitivement (depuis la corbeille).
  */
 export function EnTeteVideo({
   videoId,
@@ -142,7 +142,6 @@ export function EnTeteVideo({
                   { libelle: "Enregistrer comme modèle", icone: "modele" as const, onSelect: () => setFeuille("modele") },
                 ]
               : []),
-            { libelle: "Décliner", icone: "calques", onSelect: () => undefined, bientot: true },
             // Pas d'archivage pendant la fabrication : la fin du travail ferait réapparaître la vidéo.
             ...(statut === "en_file" || statut === "en_fabrication"
               ? []

@@ -27,6 +27,14 @@ function versLocal(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** « Maintenant » = dans quelques minutes : le serveur refuse une date déjà passée à son arrivée. */
+const DELAI_MAINTENANT_MS = 5 * 60_000;
+
+/** Date envoyée selon le choix « Quand » (ISO). */
+export function dateEnvoi(quand: Quand, choisie: string): string {
+  return (quand === "maintenant" ? new Date(Date.now() + DELAI_MAINTENANT_MS) : quand === "demain" ? demainNeufHeures() : new Date(choisie)).toISOString();
+}
+
 function demainNeufHeures(): Date {
   const d = new Date();
   d.setDate(d.getDate() + 1);
@@ -102,8 +110,7 @@ export function FeuilleEnvoyer() {
   const [date, setDate] = useState(() => versLocal(demainNeufHeures()));
   // Vérification E2E n° 1, n° 29 : date choisie dans le passé (calculé au choix de la date, pas pendant l'affichage).
   const [datePassee, setDatePassee] = useState(false);
-  // TikTok : l'accord se donne à CHAQUE envoi (jamais mémorisé). Cette case ne sert qu'à l'affichage (bouton inactif et phrase) :
-  // l'accord n'est PAS transmis par ce chemin (envoyerVersBuffer ne le reçoit pas) ; c'est l'écran de détail qui le transmet.
+  // TikTok : l'accord se donne à CHAQUE envoi (jamais mémorisé) ; la case cochée est transmise avec l'envoi.
   const [accordTiktok, setAccordTiktok] = useState(false);
   const [envoi, demarrerEnvoi] = useTransition();
   const [manuel, demarrerManuel] = useTransition();
@@ -127,7 +134,7 @@ export function FeuilleEnvoyer() {
     );
   }
 
-  const dateIso = () => (quand === "maintenant" ? new Date() : quand === "demain" ? demainNeufHeures() : new Date(date)).toISOString();
+  const dateIso = () => dateEnvoi(quand, date);
 
   function envoyer() {
     if (quand === "choisir" && new Date(date).getTime() < Date.now()) {
@@ -135,7 +142,7 @@ export function FeuilleEnvoyer() {
       return;
     }
     demarrerEnvoi(async () => {
-      const r = await envoyerVersBufferAction(videoId, reseaux, dateIso(), autreReseau, comptes);
+      const r = await envoyerVersBufferAction(videoId, reseaux, dateIso(), autreReseau, comptes, {}, false, accordTiktok);
       if (!r.ok) {
         notifier.erreur(r.message);
         return;
@@ -154,11 +161,18 @@ export function FeuilleEnvoyer() {
 
   function noterPubliee() {
     demarrerManuel(async () => {
-      for (const reseau of reseaux) {
+      // Une publication par compte coché (avec son nom) ; un réseau à un seul compte reste noté sans compte.
+      const cibles = cles.flatMap((cle) => {
+        const c = cases.find((x) => x.cle === cle);
+        if (!c) return [];
+        const nom = c.canalId ? envoiBuffer?.comptes[c.reseau]?.choix?.find((x) => x.id === c.canalId)?.nom : undefined;
+        return [{ reseau: c.reseau, compte: c.canalId ? { id: c.canalId, nom } : undefined }];
+      });
+      for (const { reseau, compte } of cibles) {
         // Lot G7a : « Choisir » une date passée note le vrai jour de publication (les mesures J+3 et J+7 en partent).
         const choisie = quand === "choisir" ? new Date(date) : null;
         const le = choisie && choisie.getTime() <= Date.now() ? choisie.toISOString() : new Date().toISOString();
-        const r = await noterPublicationManuelleAction(videoId, reseau, le, "publiee");
+        const r = await noterPublicationManuelleAction(videoId, reseau, le, "publiee", compte);
         if (!r.ok) {
           notifier.erreur(r.message);
           return;
