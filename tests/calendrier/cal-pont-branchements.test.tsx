@@ -39,7 +39,7 @@ describe("CAL-14P0 — pont du calendrier", () => {
     vi.resetModules();
     vi.doMock("@/components/calendrier/PlanDuJour", () => ({ PlanDuJour: () => null }));
     vi.doMock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [] }));
-    vi.doMock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}) }));
+    vi.doMock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}), comptesReseauAjout: async () => ({}) }));
     const avant = await rendre({ vue: "jour" });
     vi.doUnmock("@/components/calendrier/PlanDuJour");
     vi.doUnmock("@/app/(studio)/calendrier/charger-plan");
@@ -86,7 +86,7 @@ describe("CAL-14P0 — pont du calendrier", () => {
     expect(page).toMatch(/\{jour >= aujourdhui && <AjouterDuJour [^>]*\/>\}/);
     expect(page).toContain("<PlanDuJour creneaux={plan}");
     expect(page).toContain("await entreesAvecMedias(semaine, new Date(maintenant))");
-    expect(page).toMatch(/Promise\.all\(\[listerCalendrier\([^\]]*chargerPlanDuJour\(jour, [^\]]*comptesCibles\(reseauxActifs\)\]\)/);
+    expect(page).toMatch(/Promise\.all\(\[listerCalendrier\([^\]]*chargerPlanDuJour\(jour, [^\]]*comptesCibles\(reseauxActifs\)[^\]]*\]\)/);
   });
 
   it("PlanDuJour rend null sans créneau et n'est pas un composant client ; AjouterDuJour l'est", async () => {
