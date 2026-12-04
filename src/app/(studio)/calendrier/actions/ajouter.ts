@@ -196,7 +196,8 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         reseaux: [saisie.reseau],
         format: saisie.format ?? "fil",
         titre: (saisi?.texte ?? "").trim().split("\n")[0]?.slice(0, 120) || "Contenu importé",
-        texte: saisi?.texte ?? "",
+        // Épingle : le titre est déjà la 1re ligne, la description ne la répète pas (repli : tout le texte s'il n'y a qu'une ligne).
+        texte: saisie.reseau === "pinterest" ? (saisi?.texte ?? "").trim().split("\n").slice(1).join("\n").trim() || (saisi?.texte ?? "") : (saisi?.texte ?? ""),
         ...(saisi?.motsDiese?.length ? { motsDiese: saisi.motsDiese } : {}),
         ...(saisie.textesAlternatifs ? { textesAlternatifs: saisie.textesAlternatifs } : {}),
         ...(saisie.epingle ? { epingle: saisie.epingle } : {}),
@@ -214,8 +215,16 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
     }
     if (creneauEpingle) {
       try { revalidatePath("/calendrier"); } catch { /* muet */ }
-      if (saisie.programmer) return await programmer(creneauEpingle, creneauEpingle.heuresParReseau.pinterest ?? instant, avertissement);
-      return { ok: true, donnees: creneauEpingle, ...(avertissement ? { avertissement } : {}) };
+      // Le lot place la date : l'avertissement de changement d'heure calculé sur la saisie ne vaut pas ici ; on annonce la date retenue.
+      const retenu = creneauEpingle.heuresParReseau.pinterest;
+      const dateRetenue = retenu ? enParis(retenu) : undefined;
+      const annonce = dateRetenue ? `Date retenue par le lot d'épingles : le ${dateRetenue.jour} à ${dateRetenue.heure} (heure de Paris).` : undefined;
+      // TODO : après programmer(), le visuel de l'épingle reste « à valider » (à aligner sur le créneau, hors périmètre de cette PR).
+      if (saisie.programmer) {
+        const r = await programmer(creneauEpingle, retenu ?? instant);
+        return r.ok && annonce ? { ...r, avertissement: annonce } : r;
+      }
+      return { ok: true, donnees: creneauEpingle, ...(annonce ? { avertissement: annonce } : {}) };
     }
     // Le premier commentaire est gardé même si le texte est vide ; une story n'en porte jamais.
     const premier = saisie.format === "story" ? "" : (saisi?.premierCommentaire ?? "").trim();

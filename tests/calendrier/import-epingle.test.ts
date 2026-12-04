@@ -103,6 +103,7 @@ describe("import manuel · épingle Pinterest (lot 8b)", () => {
     expect(creneaux).toHaveLength(1);
     expect(Object.keys(creneaux[0].heuresParReseau)).toEqual(["pinterest"]);
     expect(creneaux[0].id).toMatch(/^cre_vis_ep2-/);
+    expect(creneaux[0].statut).toBe("valide");
     const visuels = await depots().visuels.lister();
     expect(visuels).toHaveLength(1);
     expect(visuels[0].famille).toBe("epingle");
@@ -127,7 +128,8 @@ describe("import manuel · épingle Pinterest (lot 8b)", () => {
     expect(b.ok, JSON.stringify(b)).toBe(true);
     expect(await depots().creneauxEditoriaux.lister()).toHaveLength(1);
     expect(await depots().visuels.lister()).toHaveLength(1);
-    if (a.ok && b.ok) expect(b.donnees.id).toBe(a.donnees.id);
+    if (!a.ok || !b.ok) throw new Error("rejeu refusé");
+    expect(b.donnees.id).toBe(a.donnees.id);
     expect(fetchEspion).not.toHaveBeenCalled();
   });
 
@@ -135,10 +137,53 @@ describe("import manuel · épingle Pinterest (lot 8b)", () => {
     etat.pinterestOuvert = false;
     const r = await ajouterEntree(SAISIE);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.message).toMatch(/Pinterest n'est pas ouvert/);
+    if (r.ok) throw new Error("l'import aurait dû être refusé");
+    expect(r.message).toMatch(/Pinterest n'est pas ouvert/);
     expect(await depots().creneauxEditoriaux.lister()).toHaveLength(0);
     expect(await depots().visuels.lister()).toHaveLength(0);
     expect(etat.lectures).toBe(0);
     expect(fetchEspion).not.toHaveBeenCalled();
+  });
+
+  describe("anti-collision : une épingle existante n'est jamais reprise par un autre formulaire ou un autre compte", () => {
+    it("même image et même lien sur un autre compte : refus, l'épingle du compte A est intacte", async () => {
+      const a = await ajouterEntree({ ...SAISIE, programmer: false });
+      if (!a.ok) throw new Error(JSON.stringify(a));
+      const avant = await depots().creneauxEditoriaux.lister();
+      const b = await ajouterEntree({
+        ...SAISIE,
+        cle: "form-pin-B",
+        compteCible: "compte-b",
+        epingle: { ...SAISIE.epingle!, compte: "compte-b" },
+        textes: { pinterest: { texte: "Autre titre\nAutre description", premierCommentaire: "" } },
+        programmer: true,
+      });
+      if (b.ok) throw new Error("l'import sur un autre compte aurait dû être refusé");
+      expect(b.message).toMatch(/déjà une épingle du calendrier.*rien n'a été modifié/);
+      const apres = await depots().creneauxEditoriaux.lister();
+      expect(apres).toEqual(avant);
+      expect(apres[0].statut).toBe("a_valider");
+      expect(apres[0].textes?.pinterest?.texte).toBe("Une description relue.");
+    });
+
+    it("même compte mais autre clé de formulaire : refus, rien modifié ni programmé", async () => {
+      const a = await ajouterEntree({ ...SAISIE, programmer: false });
+      if (!a.ok) throw new Error(JSON.stringify(a));
+      const avant = await depots().creneauxEditoriaux.lister();
+      const b = await ajouterEntree({ ...SAISIE, cle: "form-pin-2", textes: { pinterest: { texte: "Titre bis\nDescription bis", premierCommentaire: "" } }, programmer: true });
+      if (b.ok) throw new Error("l'import avec une autre clé aurait dû être refusé");
+      expect(b.message).toMatch(/déjà une épingle du calendrier/);
+      expect(await depots().creneauxEditoriaux.lister()).toEqual(avant);
+      expect(await depots().visuels.lister()).toHaveLength(1);
+    });
+
+    it("même formulaire rejoué (double clic) : même créneau, pas de doublon", async () => {
+      const a = await ajouterEntree({ ...SAISIE, programmer: false });
+      const b = await ajouterEntree({ ...SAISIE, programmer: false });
+      if (!a.ok || !b.ok) throw new Error(JSON.stringify({ a, b }));
+      expect(b.donnees.id).toBe(a.donnees.id);
+      expect(await depots().creneauxEditoriaux.lister()).toHaveLength(1);
+      expect(await depots().visuels.lister()).toHaveLength(1);
+    });
   });
 });

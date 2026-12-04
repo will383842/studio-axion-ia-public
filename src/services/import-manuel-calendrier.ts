@@ -13,7 +13,7 @@ import { RESEAUX_VISUEL_CLASSIQUES, type ReseauVisuelClassique } from "@/domaine
 import type { Fichier, IdReseau } from "@/domaine/types";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import { creerVideoImportee, type DonneesImportVideo } from "./import-video-externe";
-import { idCreneauEpingle, importerLot, type DepsLot, type ImageDeposee, type ResultatImport } from "./epingles/import-lot";
+import { analyserLot, idCreneauEpingle, importerLot, type DepsLot, type ImageDeposee, type ResultatImport } from "./epingles/import-lot";
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant } from "./_commun";
 import { EPINGLE_OCTETS_ENTETE } from "@/domaine/epingles/image";
 import { exigerSession } from "./auth";
@@ -170,7 +170,21 @@ async function creerEpingle(deps: DepsImportManuel, d: DemandeImportManuel, fich
         },
       }
     : base;
-  const resultat = await importerLot(lot, { json: JSON.stringify({ version: 1, epingles: [{ ...ligne, cle }] }), compte: e.compte, jourDepart: e.jourDepart });
+  const saisieLot = { json: JSON.stringify({ version: 1, epingles: [{ ...ligne, cle }] }), compte: e.compte, jourDepart: e.jourDepart };
+  // Garde anti-collision : la clé du lot (lien + image) ne dit ni compte, ni tableau, ni formulaire. Une épingle « déjà là »
+  // n'est reprise que si CE formulaire l'a créée (mémo) ET sur ce compte ; sinon refus AVANT toute écriture (l'existante reste intacte).
+  const cleMemo = `epingle:${d.cle}`;
+  const analyse = await analyserLot(lot, saisieLot);
+  const existante = analyse.lignes.find((l) => l.statut === "deja-la" && l.cle);
+  if (existante?.cle) {
+    const creneauId = idCreneauEpingle(existante.cle);
+    const [creneau] = await lot.depots.creneaux.lister((c) => c.id === creneauId);
+    const memo = await deps.memo.lire(cleMemo);
+    if (memo !== creneauId || !creneau?.compteCible.startsWith(`${e.compte}:pin:`)) {
+      throw refus("EPINGLE_DEJA_LA", `Cette image et ce lien sont déjà une épingle du calendrier (créneau ${creneauId}) : rien n'a été modifié.`);
+    }
+  }
+  const resultat = await importerLot(lot, saisieLot);
   // Rejeu : la ligne est « déjà là » (clé unique = lien + empreinte de l'image), le lot ne rend pas son créneau, mais son
   // identifiant se déduit de cette clé : on reprend le créneau existant, aucune seconde épingle.
   const dejaLa = resultat.rapport.lignes.find((l) => l.statut === "deja-la" && l.cle);
@@ -179,6 +193,7 @@ async function creerEpingle(deps: DepsImportManuel, d: DemandeImportManuel, fich
     const raisons = resultat.rapport.lignes.flatMap((l) => l.raisons);
     throw refus("EPINGLE_REFUSEE", `L'épingle n'a pas été ajoutée : ${(raisons.length ? raisons : [resultat.rapport.erreur ?? "le lot l'a refusée"]).join(" ; ")}.`);
   }
+  await deps.memo.ecrire(cleMemo, creneauIds[0]);
   return { genre: "epingle", creneauIds, resultat };
 }
 
