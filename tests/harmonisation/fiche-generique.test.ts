@@ -40,15 +40,15 @@ describe("vidéo arrêtée : Reprendre seulement là où l'écran du format rouv
 });
 
 // Paramètre transmis, pas encore lu par l'écran : ces deux écrans ignorent ?brouillon pour l'instant (d'où « Recommencer » et non « Reprendre »).
-describe("aiguillage de /nouvelle/[format] : ?brouillon est transmis (paramètre transmis, pas encore lu par l'écran)", () => {
+describe("aiguillage de /nouvelle/[format] : écrans dédiés sans faux ?brouillon= (V1-H)", () => {
   const page = lire("src/app/(studio)/nouvelle/[format]/page.tsx");
 
-  it("face caméra animée : ?brouillon est transmis dans la redirection", () => {
-    expect(page).toMatch(/ID_FORMAT_FACECAM_ANIMEE\) redirect\(sp\.brouillon \? `\/face-camera-animee\?brouillon=\$\{encodeURIComponent\(sp\.brouillon\)\}` : "\/face-camera-animee"\)/);
+  it("face caméra animée : redirection vers son écran, sans paramètre", () => {
+    expect(page).toMatch(/ID_FORMAT_FACECAM_ANIMEE\) redirect\("\/face-camera-animee"\)/);
   });
 
-  it("cas concret : ?brouillon est transmis dans la redirection", () => {
-    expect(page).toMatch(/if \(ecranCasConcret\) redirect\(sp\.brouillon \? `\$\{ecranCasConcret\}\?brouillon=\$\{encodeURIComponent\(sp\.brouillon\)\}` : ecranCasConcret\)/);
+  it("cas concret : redirection vers son écran, sans paramètre", () => {
+    expect(page).toMatch(/if \(ecranCasConcret\) redirect\(ecranCasConcret\)/);
   });
 });
 

@@ -81,12 +81,12 @@ export default async function PageAssistant({ params, searchParams }: { params: 
   // Le tableau animé a son propre parcours : jamais l'assistant de face caméra.
   if (format.id === FORMAT_TABLEAU_ANIME) redirect(sp.brouillon ? `/tableau/nouvelle?brouillon=${encodeURIComponent(sp.brouillon)}` : "/tableau/nouvelle");
   // La face caméra animée aussi : son écran de dépôt (`/face-camera-animee`).
-  // Paramètre transmis, pas encore lu par l'écran.
-  if (format.id === ID_FORMAT_FACECAM_ANIMEE) redirect(sp.brouillon ? `/face-camera-animee?brouillon=${encodeURIComponent(sp.brouillon)}` : "/face-camera-animee");
+  // Son écran ne lit pas `?brouillon=` : on n'en fabrique pas (un brouillon s'y recommence).
+  if (format.id === ID_FORMAT_FACECAM_ANIMEE) redirect("/face-camera-animee");
   // Le cas concret aussi : son écran à lui (`/cas-concret`).
   const ecranCasConcret = adresseNouvelleVideoCasConcret(format);
-  // Paramètre transmis, pas encore lu par l'écran.
-  if (ecranCasConcret) redirect(sp.brouillon ? `${ecranCasConcret}?brouillon=${encodeURIComponent(sp.brouillon)}` : ecranCasConcret);
+  // Idem : pas de faux `?brouillon=`.
+  if (ecranCasConcret) redirect(ecranCasConcret);
 
   const [personnages, elements, idees, reglages, adresse, express, habituel, ecritureReelle, recentsVideos] = await Promise.all([
     listerPersonnages(),

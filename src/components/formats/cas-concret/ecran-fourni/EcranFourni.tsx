@@ -172,7 +172,10 @@ export function EcranFourni({ casId, etapes }: { casId: string; etapes: EtapeAEc
                   variante="secondaire"
                   onClick={() =>
                     demarrer(async () => {
-                      await retirerEcranFourniAction(casId, e.numero);
+                      const r = await retirerEcranFourniAction(casId, e.numero);
+                      // Un refus s'écrit dans la page ; l'écran ne se rafraîchit que si l'image est bien retirée.
+                      if (!r.ok) return void setMessage(r.message || "L'image n'a pas pu être retirée. Réessayez.");
+                      setMessage(null);
                       routeur.refresh();
                     })
                   }

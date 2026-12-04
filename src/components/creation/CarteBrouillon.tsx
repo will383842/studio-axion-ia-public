@@ -2,12 +2,12 @@ import Link from "next/link";
 import { META_ETAPES, estCleEtape, type CleEtape } from "@/assistant/etapes/meta";
 import { insecable } from "@/lib/textes";
 import { Icone } from "@/components/ui/Icone";
-import { trouverFormat } from "@/formats";
+import { adresseReprise, ecranSansReprise, trouverFormat } from "@/formats";
 import type { VueVideoCarte } from "@/services/vues";
 import { IlYA } from "@/components/ui/IlYA";
 
 /**
- * Carte « Reprendre le brouillon » : format, titre, étape atteinte en segments, ancienneté.
+ * Carte « Reprendre le brouillon » (« Recommencer » pour un format dont l'écran ne rouvre pas un brouillon) : format, titre, étape atteinte en segments, ancienneté.
  * Un brouillon n'a pas encore d'image : on montre où il en est plutôt qu'une vignette vide.
  */
 export function CarteBrouillon({ video }: { video: VueVideoCarte }) {
@@ -17,7 +17,7 @@ export function CarteBrouillon({ video }: { video: VueVideoCarte }) {
   const position = Math.max(0, etapes.indexOf(cle));
   return (
     <Link
-      href={`/nouvelle/${video.format.id}?brouillon=${video.id}`}
+      href={adresseReprise(video.format.id, video.id)}
       className="group relative isolate flex h-full min-h-40 flex-col overflow-hidden rounded-carte border border-trait bg-surface-1 p-3.5 transition-[border-color,transform] duration-200 ease-studio hover:-translate-y-0.5 hover:border-trait-fort"
     >
       <span className="flex items-center gap-1.5 text-xs font-semibold text-texte-faible">
@@ -36,7 +36,7 @@ export function CarteBrouillon({ video }: { video: VueVideoCarte }) {
         <span className="mt-2 flex items-center justify-between text-xs font-semibold">
           <span className="text-texte-doux">{META_ETAPES[cle].court}</span>
           <span className="flex items-center gap-1 text-texte">
-            Reprendre
+            {ecranSansReprise(video.format.id) ? "Recommencer" : "Reprendre"}
             <Icone nom="fleche-droite" size={13} className="transition-transform group-hover:translate-x-0.5" />
           </span>
         </span>

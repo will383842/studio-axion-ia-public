@@ -42,7 +42,7 @@ import { reseauxDeLaVideo } from "@/domaine/reseaux-video";
 import { AlerteAjouteesDepuis } from "@/components/prononciations/AlerteAjouteesDepuis";
 import { prononciationsAjouteesDepuisVideo } from "@/services/prononciations";
 import { OngletDistribution, OngletHistorique, OngletReglages, OngletResultats, OngletScript } from "@/components/videos/fiche/OngletsLecture";
-import { formatSansPrix, trouverFormat } from "@/formats";
+import { adresseReprise, formatSansPrix, trouverFormat } from "@/formats";
 import { ID_FORMAT_IMAGE_VIDEO } from "@/formats/image-video";
 import { dureeDeLaVideo, libelleDureeVideo } from "@/domaine/duree-video";
 import { titreAffiche } from "@/domaine/titres";
@@ -110,7 +110,7 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
   // Image → vidéo : sa page à elle (carte, script, fabrication, vos vidéos) est la seule fiche.
   if (v.formatId === ID_FORMAT_IMAGE_VIDEO) redirect(`/image-video/${encodeURIComponent(v.id)}`);
   // Un brouillon se reprend dans l'assistant.
-  if (v.statut === "brouillon") redirect(`/nouvelle/${v.formatId}?brouillon=${v.id}`);
+  if (v.statut === "brouillon") redirect(adresseReprise(v.formatId, v.id));
 
   const prete = v.statut === "prete";
   const [kit, partages, resultats, telechargements, reglages, connexions, modifications, prononciationsAjoutees] = await Promise.all([
