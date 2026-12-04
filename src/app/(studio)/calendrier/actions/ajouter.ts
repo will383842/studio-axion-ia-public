@@ -173,6 +173,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
     let visuelId = saisie.visuelId;
     let textesImport: { texte: string; premierCommentaire: string } | undefined;
     let alts: string[] | undefined;
+    let motsVisuel: string[] = [];
     let creneauEpingle: CreneauPlan | undefined;
     const saisi = saisie.textes?.[saisie.reseau];
     if (importe) {
@@ -195,6 +196,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
       if (r.genre === "visuel") {
         visuelId = r.visuelId;
         alts = r.textesAlternatifs.length ? r.textesAlternatifs : undefined;
+        motsVisuel = r.motsDiese ?? [];
       } else if (r.genre === "video") videoId = r.videoId;
       else {
         // Pinterest : le lot d'épingles a déjà créé son propre créneau ; on le reprend tel quel.
@@ -209,8 +211,14 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
     }
     // Le premier commentaire est gardé même si le texte est vide ; une story n'en porte jamais.
     const premier = saisie.format === "story" ? "" : (saisi?.premierCommentaire ?? "").trim();
-    const texteGarde = (saisi?.texte ?? "").trim();
-    if (texteGarde || premier) textesImport = { texte: saisi?.texte ?? "", premierCommentaire: premier };
+    // Un visuel importé n'a pas de champ pour ses mots-dièse : le créneau n'a que texte et premier commentaire, on les
+    // ajoute donc à la fin du texte (sans doublon avec ceux déjà écrits). Une vidéo les garde dans son kit.
+    const texteSaisi = saisi?.texte ?? "";
+    const motsAjoutes = [...new Set(motsVisuel.map((m) => m.trim()).filter(Boolean).map((m) => (m.startsWith("#") ? m : `#${m}`)))]
+      .filter((m) => !texteSaisi.split(/\s+/).includes(m));
+    const texteFinal = motsAjoutes.length ? `${texteSaisi.trimEnd()}${texteSaisi.trim() ? "\n\n" : ""}${motsAjoutes.join(" ")}` : texteSaisi;
+    const texteGarde = texteFinal.trim();
+    if (texteGarde || premier) textesImport = { texte: texteFinal, premierCommentaire: premier };
     const c = await creerCreneau(depotsPlan(), {
       id,
       jourVise: saisie.jour,
