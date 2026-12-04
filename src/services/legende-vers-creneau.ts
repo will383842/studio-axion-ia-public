@@ -42,6 +42,15 @@ export function fusionnerLegende(ancien: unknown, texte: string, nouveauPc: stri
   if (a?.texte === texte && anciennePc === pc) return null;
   return { texte, le, ...(pc ? { premierCommentaire: pc } : {}) };
 }
+/**
+ * TC5 : premier commentaire à reporter sur le créneau. Champ présent (même vide) : sa valeur, `""` seulement si la personne l'a vidé.
+ * Champ absent : la valeur enregistrée si elle existe, sinon `undefined` (inconnu : jamais envoyé, donc jamais effacé sur le créneau).
+ */
+export function premierCommentaireAReporter(ancien: unknown, nouveauPc: string | undefined): string | undefined {
+  if (nouveauPc !== undefined) return nouveauPc;
+  const pc = (ancien as { premierCommentaire?: unknown } | null)?.premierCommentaire;
+  return typeof pc === "string" && pc ? pc : undefined;
+}
 export type ResultatGeste = { ok: true; [k: string]: unknown } | { ok: false; message: string; [k: string]: unknown };
 export interface DepsReport {
   passerelle: DepotsPasserelle;

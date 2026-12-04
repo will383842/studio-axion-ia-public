@@ -12,7 +12,7 @@ import type { Visuel } from "@/domaine/visuels/visuel";
 import type { DepotsPasserelle } from "@/services/plan-vers-publication";
 import { programmerEnUnClic } from "@/components/visuels/BoutonProgrammerVisuel";
 import { LegendeReseaux } from "@/components/visuels/LegendeReseaux";
-import { fusionnerLegende, legendeStockee, reporterLegendeSurCreneau } from "@/services/legende-vers-creneau";
+import { fusionnerLegende, legendeStockee, premierCommentaireAReporter, reporterLegendeSurCreneau } from "@/services/legende-vers-creneau";
 
 const T0 = "2026-12-04T10:00:00.000Z";
 const T1 = "2026-12-04T11:00:00.000Z";
@@ -79,5 +79,34 @@ describe("champ sur la fiche", () => {
   it("FB / IG / LI : champ ; TikTok : aucun", () => {
     for (const r of ["facebook", "instagram", "linkedin"]) expect(rendu(r)).toContain('name="premierCommentaire"');
     for (const r of ["tiktok"]) expect(rendu(r)).not.toContain("premierCommentaire");
+  });
+});
+
+describe("premier commentaire à reporter (calcul de l'action)", () => {
+  it("champ absent et rien d'enregistré : undefined (jamais « » qui effacerait le créneau)", () => {
+    expect(premierCommentaireAReporter(null, undefined)).toBeUndefined();
+    expect(premierCommentaireAReporter({ texte: "T" }, undefined)).toBeUndefined();
+    expect(premierCommentaireAReporter({ texte: "T", premierCommentaire: "" }, undefined)).toBeUndefined();
+  });
+  it("champ absent, valeur enregistrée : cette valeur", () => {
+    expect(premierCommentaireAReporter({ texte: "T", premierCommentaire: "Garde-moi" }, undefined)).toBe("Garde-moi");
+  });
+  it("champ présent : sa valeur ; vide volontaire : \"\" (seul cas qui efface)", () => {
+    expect(premierCommentaireAReporter({ texte: "T", premierCommentaire: "A" }, "B")).toBe("B");
+    expect(premierCommentaireAReporter({ texte: "T", premierCommentaire: "A" }, "")).toBe("");
+    expect(premierCommentaireAReporter(null, "")).toBe("");
+  });
+  it("de bout en bout : créneau avec commentaire posé ailleurs, légende sans commentaire, texte corrigé seul : le commentaire du créneau reste", async () => {
+    await d.visuels.enregistrer({ id: "vis_1", titre: "Visuel fictif", statut: "valide", reseaux: ["facebook"] } as unknown as Visuel);
+    const { creneauId } = await programmerEnUnClic(passerelle(), "vis_1", "2026-12-10", T0, { facebook: { texte: "Texte", premierCommentaire: "Posé au calendrier" } });
+    const modifierTexte = vi.fn(async (dem: { creneauId: string; reseau: string; texte: string; premierCommentaire?: string }) => {
+      const c = (await d.creneauxEditoriaux.obtenir(dem.creneauId))!;
+      const avant = c.textes?.[dem.reseau as "facebook"];
+      await d.creneauxEditoriaux.enregistrer({ ...c, textes: { ...(c.textes ?? {}), [dem.reseau]: { texte: dem.texte, premierCommentaire: dem.premierCommentaire ?? avant?.premierCommentaire ?? "" } } } as never);
+      return { ok: true as const };
+    });
+    const pc = premierCommentaireAReporter({ texte: "Texte" }, undefined);
+    await reporterLegendeSurCreneau({ passerelle: passerelle(), modifierTexte }, "vis_1", "facebook", "Texte corrigé", T1, pc);
+    expect((await d.creneauxEditoriaux.obtenir(creneauId))?.textes?.facebook?.premierCommentaire).toBe("Posé au calendrier");
   });
 });

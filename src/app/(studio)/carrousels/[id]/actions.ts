@@ -16,7 +16,7 @@ import { exigerSession } from "@/services/auth";
 import { appliquerLot } from "@/donnees/memoire";
 import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 import { canauxZernioEnregistres } from "@/services/comptes-envoi-zernio";
-import { fusionnerLegende, legendesEnregistrees, modifierTexteSansRetrait, reporterLegendeSurCreneau } from "@/services/legende-vers-creneau";
+import { fusionnerLegende, legendesEnregistrees, modifierTexteSansRetrait, premierCommentaireAReporter, reporterLegendeSurCreneau } from "@/services/legende-vers-creneau";
 import { retirerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
 import { ErreurVisuel, lancerRendu, lireVisuel, preparerPourReseaux, PHRASE_GENERATEUR_ETEINT, refaire, refuser, valider, type DependancesCarrousels } from "@/visuels/services/carrousels";
 import { mettreALaCorbeille, restaurer } from "@/visuels/services/corbeille";
@@ -203,7 +203,8 @@ export async function enregistrerLegendeAction(donnees: FormData): Promise<void>
       // Rejeu du même texte et du même commentaire : rien à écrire, rien à archiver.
       const valeur = fusionnerLegende(ancien, texte, nouveauPc, deps.maintenant());
       // Aussi au rejeu : le report sur le créneau reprend la valeur enregistrée (jamais un champ absent pris pour « vide »).
-      pcFinal = valeur ? (valeur.premierCommentaire ?? "") : (nouveauPc ?? (ancien as { premierCommentaire?: string } | null)?.premierCommentaire ?? "");
+      // Inconnu = undefined (jamais « » : le report n'efface que sur saisie vide volontaire).
+      pcFinal = premierCommentaireAReporter(ancien, nouveauPc);
       if (!valeur) return;
       if (ancien) await archiverAncien(deps, id, reseau, ancien);
       await deps.ecrireParametre(cleLegende(id, reseau), valeur);
