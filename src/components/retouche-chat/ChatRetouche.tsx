@@ -7,10 +7,11 @@
  */
 import { useState } from "react";
 import { Bouton } from "@/components/ui/Bouton";
+import { useTempsLecture } from "@/components/videos/tempsLecture";
 import type { PlanValide } from "@/briques/plan-scenes/schema";
 import type { OperationRetouche } from "@/briques/operations";
 import { ApercuFamille } from "./ApercuFamille";
-import { BlocApercuCommun, type ApercuCommunRecu } from "./BlocApercuCommun";
+import { BlocApercuCommun, prefixeInstant, type ApercuCommunRecu } from "./BlocApercuCommun";
 import { CollerOperations } from "./CollerOperations";
 
 export type EnvoiRetouche = (corps: Record<string, unknown>) => Promise<Record<string, unknown>>;
@@ -36,7 +37,7 @@ interface Message {
   texte: string;
 }
 
-export function ChatRetouche({ videoId, versionInitialeId, generateur, envoyer = envoiParDefaut, coller }: { videoId: string; versionInitialeId?: string; /** Lot R3 : générateur de la vidéo (adaptateur de retouche propre à lui). */ generateur?: string; envoyer?: EnvoiRetouche; /** R1-09 : absent = rendu inchangé ; présent = zone « coller des opérations ». */ coller?: { plan: PlanValide } }) {
+export function ChatRetouche({ videoId, versionInitialeId, generateur, envoyer = envoiParDefaut, coller, corrigerALInstant }: { videoId: string; versionInitialeId?: string; /** Lot R3 : générateur de la vidéo (adaptateur de retouche propre à lui). */ generateur?: string; envoyer?: EnvoiRetouche; /** R1-09 : absent = rendu inchangé ; présent = zone « coller des opérations ». */ coller?: { plan: PlanValide }; /** S-14-c3 : absent = rendu et corps envoyés inchangés. */ corrigerALInstant?: true }) {
   const [saisie, setSaisie] = useState("");
   const [historique, setHistorique] = useState<Message[]>([]);
   const [apercu, setApercu] = useState<Apercu | null>(null);
@@ -45,7 +46,10 @@ export function ChatRetouche({ videoId, versionInitialeId, generateur, envoyer =
   // T-EXT-46b : plan retouché prêt à fabriquer (tutoriel seulement), puis fabrication lancée.
   const [aFabriquer, setAFabriquer] = useState<VersionAFabriquer | null>(null);
   const [fabricationLancee, setFabricationLancee] = useState(false);
+  const temps = useTempsLecture();
+  const [instantMs, setInstantMs] = useState<number | null>(null);
   const dire = (m: Message) => setHistorique((h) => [...h, m]);
+  function corrigerIci() { setInstantMs(Math.round(temps * 1000)); setSaisie((s) => prefixeInstant(temps) + s.replace(/^À \d+:\d\d : /, "")); }
 
   async function demander() {
     const demande = saisie.trim();
@@ -54,7 +58,8 @@ export function ChatRetouche({ videoId, versionInitialeId, generateur, envoyer =
     dire({ auteur: "vous", texte: demande });
     setSaisie("");
     try {
-      const a = (await envoyer({ action: "apercu", videoId, demande, ...(generateur ? { generateur } : {}) })) as unknown as Apercu;
+      const a = (await envoyer({ action: "apercu", videoId, demande, ...(generateur ? { generateur } : {}), ...(instantMs !== null ? { instantMs } : {}) })) as unknown as Apercu;
+      setInstantMs(null);
       setApercu(a.operations?.length || a.changements?.length || a.commun ? a : null);
       dire({ auteur: "studio", texte: [a.impact?.phrase, ...(a.remarques ?? [])].filter(Boolean).join(" ") });
     } catch {
@@ -160,6 +165,7 @@ export function ChatRetouche({ videoId, versionInitialeId, generateur, envoyer =
           Que voulez-vous changer ?
         </label>
         <input id={`retouche-${videoId}`} value={saisie} onChange={(e) => setSaisie(e.target.value)} placeholder="Que voulez-vous changer ?" className="min-h-11 flex-1 rounded-lg border border-trait bg-surface-1 px-3 text-sm" />
+        {corrigerALInstant === true ? <Bouton type="button" variante="secondaire" onClick={corrigerIci}>Corriger à cet instant</Bouton> : null}
         <Bouton type="submit" variante="secondaire" disabled={!saisie.trim() || occupe}>
           Envoyer
         </Bouton>

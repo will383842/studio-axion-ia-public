@@ -11,8 +11,8 @@ import { FLOU_MAX_PX } from "../motion/texte-effets/effets";
 import { largeurMot } from "./mesure";
 import { motsAPlaque } from "./pave";
 
-/** Interrupteur : seul `true` allumerait. Éteint ici, rien ne l'allume. */
-export const APPARITION_ACTIVE = true;
+/** Interrupteur : seul `true` allume. ÉTEINT le 04/12 : l'apparition n'entrait pas dans l'empreinte du rendu (mots figés invisibles). */
+export const APPARITION_ACTIVE = false;
 
 export const APPARITION = Object.freeze({
   /** Durée de l'entrée flou → net, en secondes. */

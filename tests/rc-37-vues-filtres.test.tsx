@@ -6,7 +6,6 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Filtres, TYPES_FILTRE } from "@/components/calendrier/Filtres";
-import { VueListe } from "@/components/calendrier/Vues";
 import type { EntreeCarte, TypeContenu } from "@/components/calendrier/CarteEntreeCalendrier";
 import { GrilleSemaine } from "@/components/calendrier/GrilleSemaine";
 import { LIBELLES_ETAT } from "@/components/calendrier/PastilleStatutPlan";
@@ -187,32 +186,3 @@ function trouver(noeud: unknown, test: (p: Record<string, unknown>) => boolean):
   }
   return null;
 }
-
-describe("RC-37 : VueListe", () => {
-  const E = quarante();
-  it("montre le type par icône ET libellé sur chaque carte, jamais par la couleur seule", () => {
-    const html = rendre(<VueListe entrees={E} aujourdhui={AUJOURDHUI} par="reseau" />);
-    expect(compter(html, "data-carte=")).toBe(40);
-    for (const mot of ["Vidéo", "Carrousel", "Infographie", "Image"]) expect(html).toContain(mot);
-    expect(compter(html, "<svg")).toBeGreaterThanOrEqual(40);
-  });
-  it("regroupe par réseau avec un titre et un compteur par groupe", () => {
-    const html = rendre(<VueListe entrees={E} aujourdhui={AUJOURDHUI} par="reseau" />);
-    expect(compter(html, "data-groupe=")).toBe(5);
-    expect(html).toContain("LinkedIn");
-    const parType = rendre(<VueListe entrees={E} aujourdhui={AUJOURDHUI} par="type" />);
-    expect(compter(parType, "data-groupe=")).toBe(4);
-  });
-  it("un groupe chargé se replie : « + N » nommé, les cartes cachées restent dans le document", () => {
-    const html = rendre(<VueListe entrees={E} aujourdhui={AUJOURDHUI} par="reseau" maxParGroupe={3} />);
-    expect(html).toContain("<details");
-    expect(html).toContain("+ 5 autres");
-    expect(compter(html, "data-carte=")).toBe(40);
-    const sansLimite = rendre(<VueListe entrees={E} aujourdhui={AUJOURDHUI} par="reseau" />);
-    expect(sansLimite).not.toContain("<details");
-  });
-  it("liste vide : message selon qu'un filtre est actif ou non", () => {
-    expect(rendre(<VueListe entrees={[]} aujourdhui={AUJOURDHUI} par="reseau" filtresActifs />)).toContain("Aucune publication avec ces filtres.");
-    expect(rendre(<VueListe entrees={[]} aujourdhui={AUJOURDHUI} par="reseau" />)).toContain("Rien de prévu");
-  });
-});

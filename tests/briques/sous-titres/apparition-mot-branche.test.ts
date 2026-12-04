@@ -31,6 +31,12 @@ vi.mock("remotion", () => ({
   staticFile: (s: string) => s,
 }));
 
+// Le branchement reste éprouvé effet allumé, même si l'interrupteur livré est éteint.
+vi.mock("../../../src/briques/sous-titres/apparition", async () => {
+  const vrai = await vi.importActual<typeof import("@/briques/sous-titres/apparition")>("@/briques/sous-titres/apparition");
+  return { ...vrai, APPARITION_ACTIVE: true };
+});
+
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 // Chemin calculé : tsc (projet racine, qui exclut studio-rendu) ne suit pas cet import (PIEGE-REMOTION-TSC.md).
