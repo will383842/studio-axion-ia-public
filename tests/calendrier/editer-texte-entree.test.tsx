@@ -38,7 +38,7 @@ describe("TC1 · EditerTexteEntree dans l'aperçu", () => {
   });
 
   it("TikTok, YouTube, Pinterest : le texte, pas de champ premier commentaire", () => {
-    for (const reseau of ["tiktok", "youtube", "pinterest"]) {
+    for (const reseau of ["tiktok", "youtube", "pinterest"] as const) {
       const h = panneau(entree({ cle: `creneau:c1|${reseau}`, reseau }));
       expect(h, reseau).toMatch(TEXTE);
       expect(h, reseau).not.toMatch(COMMENTAIRE);
