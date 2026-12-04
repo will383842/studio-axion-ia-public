@@ -534,8 +534,9 @@ async function etatBrouillon(video: Video, b: BrouillonTableau, contexte: Omit<C
   const problemes = points.length ? points.map(enProbleme) : aCorriger ? [{ regle: "a-corriger", message: "Fiche refusée au découpage : relisez-la, corrigez-la si besoin, puis enregistrez." }] : [];
   const tache = b.tache ? vueTache(b.tache, extra.boucle) : null;
   // Mêmes prononciations que la fabrication lira (drapeau figé au lancement, même distribution réécrite) : une voix
-  // payée sans elles n'est pas annoncée « réutilisée » quand le drapeau est allumé.
-  const prononciationsTableau = (await lireParametre<unknown>(PARAM_PRONONCIATIONS_TABLEAU, false).catch(() => false)) === true;
+  // payée sans elles n'est pas annoncée « réutilisée » quand le drapeau est allumé. ALLUMER-PRONONCIATIONS-v1 : le
+  // drapeau est allumé par défaut (rien en base), seul un `false` ÉCRIT l'éteint ; lecture en échec = éteint.
+  const prononciationsTableau = (await lireParametre<unknown>(PARAM_PRONONCIATIONS_TABLEAU, true).catch(() => false)) === true;
   const distribution = video.distribution.some((x) => x.personnageId) ? video.distribution : await distributionDuTableau();
   const prononciationsCourantes = prononciationsTableau ? prononciationsActives(await depots().prononciations.lister(), { voixId: distribution[0]?.voixId, personnageId: distribution[0]?.personnageId }) : [];
   const dejaPayee = derniere ? await voixDejaPayee(video.id, b, derniere, prononciationsTableau ? prononciationsCourantes : undefined) : null;
@@ -633,7 +634,17 @@ export interface DependancesCreationTableau {
 
 /** Réglage du tirage du style du tableau (BR-TABLEAU-STYLE-a) : ALLUMÉ par défaut depuis ALLUMER-INV-GROUPE-v21p ; `false` écrit en base éteint ; lecture en échec = éteint. */
 export const PARAM_STYLE_TIRE_TABLEAU = "tableau.styleTire";
-/** S2-16-c : la base de prononciation appliquée au tableau (vidéos NEUVES : drapeau figé au lancement) ; éteint, seul `true` allume. */
+/**
+ * S2-16-c : la base de prononciation appliquée au tableau (vidéos NEUVES : drapeau figé au lancement).
+ * ALLUMER-PRONONCIATIONS-v1 : ALLUMÉ par défaut — sans réglage en base, la base est appliquée ; un `false` ÉCRIT en base
+ * éteint ; une lecture en échec éteint (jamais allumé sur une panne), comme `tableau.styleTire`.
+ * COÛT PAR VIDÉO (voix seule ; aucun plafond de coût touché) : le texte payé est le texte lu, prononciations substituées,
+ * à 0,03 centime d'euro par caractère lu (tarif HeyGen, taux prudent 1 $ = 1 €), une lecture — jusqu'à 3 avec le contrôle
+ * de ressemblance. Sans base : inchangé (2,74 € au plus pour un script plein de 3 041 caractères, 3 lectures). Avec la
+ * base : chaque occurrence d'un mot est remplacée par sa prononciation (120 caractères au plus par entrée) — le code ne
+ * pose AUCUN plafond sur cet allongement : au pire (tous les mots d'un caractère remplacés par 120, 3 lectures),
+ * 184 040 caractères lus, soit 165,64 € pour la vidéo. Le montant est annoncé puis CONFIRMÉ avant le lancement.
+ */
 export const PARAM_PRONONCIATIONS_TABLEAU = "tableau.prononciations";
 
 /** L'entrée du découpage d'un brouillon (PUR, exporté pour le test « contrat » générateur → découpage). */
@@ -1417,8 +1428,10 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
   // S2-16-c (correctif du prix) : le réglage des prononciations est lu UNE fois, avant le prix, et cette MÊME valeur
   // fige le drapeau des entrées plus bas. `true` exact : le prix annoncé porte sur le texte que le moteur paiera,
   // prononciations substituées (même liste et même portée que la commande, `prononciationsActives`) ; sinon liste
-  // vide, EXACTEMENT comme avant.
-  const prononciationsTableau = (await lireParametre<unknown>(PARAM_PRONONCIATIONS_TABLEAU, false).catch(() => false)) === true;
+  // vide, EXACTEMENT comme avant. ALLUMER-PRONONCIATIONS-v1 : allumé par défaut (rien en base), seul un `false` ÉCRIT
+  // en base éteint ; une lecture en échec éteint. Le prix ainsi annoncé est celui de la voix SUBSTITUÉE : il monte donc
+  // avec la base, et c'est ce montant-là que Will confirme (aucun plafond de coût n'est touché).
+  const prononciationsTableau = (await lireParametre<unknown>(PARAM_PRONONCIATIONS_TABLEAU, true).catch(() => false)) === true;
   // La distribution que la commande du moteur utilisera : la réécriture (`distributionDuTableau`) est faite AVANT le
   // prix, et cette MÊME valeur sert au prix ET à la commande. Avant, le prix lisait `video.distribution[0]` avant
   // réécriture : une prononciation à portée pouvait manquer au prix (21 centimes annoncés, 26 réclamés).
@@ -1466,7 +1479,8 @@ export async function fabriquerVideoTableau(videoId: Id, accordBrut: AccordPrix 
     ...(dejaPayee?.etat === "reutilisee" ? { voixPayee: dejaPayee.reprise } : {}),
     // TA-SV : le mode sans voix est écrit dans les entrées (lu par le moteur et par les raccords).
     ...(sansVoix ? { sansVoix: true as const } : {}),
-    // S2-16-c : drapeau figé au lancement (réglage éteint par défaut) ; le moteur passe alors la base de prononciation à la voix.
+    // S2-16-c : drapeau figé au lancement (ALLUMER-PRONONCIATIONS-v1 : allumé par défaut, seul un `false` écrit éteint) ;
+    // le moteur passe alors la base de prononciation à la voix.
     // La valeur relue ici est CELLE du calcul du prix, plus haut (une seule lecture du réglage).
     ...(prononciationsTableau ? { prononciations: true as const } : {}),
   };
