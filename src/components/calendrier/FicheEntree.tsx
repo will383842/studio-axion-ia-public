@@ -6,6 +6,7 @@ import { modePremierCommentaire } from "@/domaine/ecriture-post/commentaire";
 import { cn } from "@/lib/cn";
 import { estReseauDeclinaison } from "@/reseaux/codes";
 import { controlerProgrammation } from "@/services/controle-programmation";
+import { instantParis } from "@/lib/horloge-paris";
 import { libelleJour } from "./BarreVue";
 import { MonogrammeReseau, TYPES_CONTENU, heureLisible, jourLisible, nomReseau, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { RetirerProgrammation } from "./RetirerProgrammation";
@@ -13,6 +14,8 @@ import { ETATS_CALENDRIER, PastilleStatutPlan, type EtatAffiche, type TableLibel
 import { libelleOrigineDate } from "@/domaine/plan-editorial/origine-date";
 import { boutonsTiroir } from "@/domaine/plan-editorial/statuts";
 import type { OrigineEntree } from "@/domaine/plan-editorial/types";
+import type { ControleValidationAuto } from "@/domaine/plan-editorial/validation-auto";
+import { CLASSES_SIGNAL_A_VALIDER, signalAValider } from "@/domaine/plan-editorial/signal-a-valider";
 import type { IdReseau } from "@/domaine/types";
 
 /**
@@ -91,6 +94,8 @@ export interface EntreeFiche extends EntreeCarte {
   envoiAbsent?: boolean;
   /** Ce qui manque ou ce que le réseau a répondu, en une phrase. */
   message?: string;
+  /** Résultat du contrôle de validation automatique (Z2) : s'il refuse, la raison s'affiche en orange sous l'état « À valider ». */
+  controleAuto?: ControleValidationAuto;
   /** Qui a écrit le texte ; absent : une personne (ajout manuel, jamais bloqué). */
   auteur?: "machine" | "will";
   /** Origine de la date (CAL-01, définie dans types.ts) ; absente : choisie à la main. */
@@ -132,9 +137,17 @@ export const PHRASES_VERROU: Readonly<Record<RaisonVerrou, string>> = {
  * Ce que l'état veut dire, en une phrase. « Partira seule » ne s'écrit que si l'envoi est allumé (`envoiAllume`,
  * faux par défaut) : sinon la fiche dit « envoi éteint ».
  */
-export function phraseEtat(entree: Pick<EntreeFiche, "etat" | "jour" | "heure" | "envoiAbsent">, options: { envoiAllume?: boolean } = {}): string {
+/** Une entrée « programmée » dont l'heure (Paris) est passée depuis plus de 5 minutes n'est pas partie : on ne dit jamais « partira seule ». */
+export function heurePasseeNonPartie(entree: Pick<EntreeFiche, "jour" | "heure">, maintenant?: number): boolean {
+  if (typeof maintenant !== "number" || !entree.jour || !entree.heure) return false;
+  const t = Date.parse(instantParis(entree.jour, entree.heure));
+  return Number.isFinite(t) && maintenant - t > 5 * 60_000;
+}
+
+export function phraseEtat(entree: Pick<EntreeFiche, "etat" | "jour" | "heure" | "envoiAbsent">, options: { envoiAllume?: boolean; maintenant?: number } = {}): string {
   switch (entree.etat) {
     case "programme": {
+      if (heurePasseeNonPartie(entree, options.maintenant)) return "Heure passée : le Studio n'a pas encore reçu la confirmation de publication. Elle est peut-être déjà partie : vérifiez sur le réseau avant de la reprogrammer.";
       if (options.envoiAllume !== true) return "Programmé, envoi éteint : rien ne partira tant que l'envoi n'est pas allumé.";
       const jour = libelleJour(entree.jour);
       const heure = heureLisible(entree.heure);
@@ -152,6 +165,8 @@ export function phraseEtat(entree: Pick<EntreeFiche, "etat" | "jour" | "heure" |
       return "Retirée du calendrier du Studio. Elle reste programmée chez le diffuseur.";
     case "brouillon_buffer":
       return "Brouillon déposé chez le diffuseur. Rien ne part tant que vous ne l'avez pas validé là-bas.";
+    case "manquee":
+      return "Jour passé : elle n'est jamais partie. Rien n'a été envoyé.";
     case "idee":
       return "Idée de l'IA. Elle ne partira jamais sans vous.";
     case "brouillon":
@@ -227,7 +242,7 @@ export function saisieDepuisFormulaire(formulaire: FormData): { cle: string; sai
 const ANNEE = /^\d{4}/;
 const TONS_ETAT: Readonly<Record<string, string>> = {
   brouillon: "border-trait bg-surface-2 text-texte",
-  a_valider: "border-ambre/30 bg-ambre-doux text-texte",
+  a_valider: CLASSES_SIGNAL_A_VALIDER,
   programme: "border-sauge/30 bg-sauge-doux text-texte",
   publie: "border-trait-fort bg-transparent text-texte",
   a_corriger: "border-brique/30 bg-brique-doux text-texte",
@@ -240,6 +255,8 @@ export interface ProprietesFicheEntree {
   entree: EntreeFiche;
   /** Jour de Paris « AAAA-MM-JJ » : la limite du verrou. */
   aujourdhui: string;
+  /** Instant courant (ms), fourni par l'appelant : le rendu reste pur. Absent : pas de contrôle « heure passée ». */
+  maintenant?: number;
   /** « volet » (à droite, par défaut) ou « feuille » (en bas, sur téléphone). L'hôte gère l'ouverture et le focus. */
   presentation?: "volet" | "feuille";
   /** Action du formulaire (action serveur, ou geste du composant client). Absente : lecture seule. */
@@ -311,6 +328,7 @@ function Navigation({ libelle, lien, geste, children }: { libelle: string; lien?
 export function FicheEntree({
   entree,
   aujourdhui,
+  maintenant,
   presentation = "volet",
   action,
   boutonPrincipal: boutonPrincipalDonne = "Enregistrer le texte",
@@ -475,7 +493,7 @@ export function FicheEntree({
 
       <div className={cn("rounded-champ border px-3 py-2 text-sm font-semibold", (etatConnu && TONS_ETAT[entree.etat]) || TONS_ETAT.brouillon)}>
         <PastilleStatutPlan etat={entree.etat} libelles={libellesEtat} className="mr-2" />
-        {phraseEtat(entree, { envoiAllume })}
+        {phraseEtat(entree, { envoiAllume, maintenant })}
       </div>
       {verrou && verrou !== "publiee" && (
         <p className="flex items-start gap-1.5 text-sm text-texte-doux">
@@ -483,6 +501,10 @@ export function FicheEntree({
           {programmeModifiable ? PHRASE_PROGRAMMEE_MODIFIABLE : PHRASES_VERROU[verrou]}
         </p>
       )}
+      {entree.etat === "a_valider" && entree.controleAuto && (() => {
+        const signal = signalAValider(entree.controleAuto);
+        return signal ? <p data-signal-a-valider className={cn("rounded-champ border px-3 py-2 text-sm font-semibold", signal.classes)}>{signal.phrase}</p> : null;
+      })()}
       {entree.message && <p className={cn("rounded-champ border px-3 py-2 text-sm font-semibold", entree.etat === "a_corriger" ? TONS_ETAT.a_corriger : TONS_ETAT.a_valider)}>{entree.message}</p>}
 
       {visuel}

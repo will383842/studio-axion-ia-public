@@ -6,7 +6,7 @@ import type { EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier"
 
 const AUJ = "2026-11-11";
 const carte = (cle: string, o: Partial<EntreeCarte> = {}): EntreeCarte => ({ cle, jour: "2026-11-13", reseau: "linkedin", type: "video", etat: "brouillon", heure: "09:00", titre: "T", mediaId: "m1", ...o });
-const li = carte("a|linkedin");
+const li = carte("a|linkedin", { replanifiable: true });
 const tt = carte("a|tiktok", { reseau: "tiktok" });
 const autre = carte("b|tiktok", { reseau: "tiktok", mediaId: "m2" });
 const ig = carte("a|instagram", { reseau: "instagram", etat: "publie" });

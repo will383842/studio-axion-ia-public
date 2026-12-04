@@ -6,16 +6,20 @@
  * - Chaque publication naît « propose » puis passe aussitôt « à valider » : rien ne part avant la validation du fondateur, et ces actions n'appellent jamais le diffuseur.
  * - Seule une erreur de format bloque (et alors rien n'est écrit). Le passé, une proximité, un quota atteint ou un week-end
  *   avertissent et se confirment d'un clic : un ajout fait à la main n'est jamais mis de côté.
+ * - E4 : chaque publication reçoit aussi un premier commentaire PROPOSÉ, à relire ; il ne part jamais tout seul et un
+ *   rejeu de l'import n'écrase pas celui que l'utilisateur a déjà modifié.
  * - Contrôle « lus = créés » rendu à l'écran. Idempotent : la clé du formulaire donne les identifiants.
  */
 import { revalidatePath } from "next/cache";
 import { lireCleFiche } from "@/components/calendrier/FicheEntree";
-import { reglesDuReseau, verifierEspacement, type PostPlanifie } from "@/domaine/cadence/verifier";
+import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "@/domaine/cadence/verifier";
+import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
 import type { IdReseau } from "@/domaine/types";
 import { ajouterJoursParis, resoudreHeureParis } from "@/lib/horloge-paris";
 import { exigerSession } from "@/services/auth";
-import { ecrireStockageFiche } from "@/services/calendrier-fiche";
+import { ecrireStockageFiche, lireStockageFiche } from "@/services/calendrier-fiche";
 import { creerVerrou, depots, maintenant } from "@/services/_commun";
+import { premierCommentaireImporte } from "@/services/premier-commentaire";
 import { changerStatut, creerCreneau, type CreneauPlan, type DepotsPlan } from "@/services/plan-editorial";
 
 export interface SaisieImport {
@@ -198,18 +202,23 @@ function enParis(instant: string): { jour: string; heure: string } {
 
 const idLigne = (cle: string, numero: number) => `import-${cle}-${numero}`;
 
-/** Avertissements (jamais bloquants) : passé, proximité, quota, week-end, face au fichier lui-même et au calendrier. */
-async function avertir(lignes: readonly LigneImport[], ignorerPrefixe?: string): Promise<AvertissementImport[]> {
+/**
+ * Avertissements (jamais bloquants) : passé, proximité, quota, week-end, face au fichier lui-même et au calendrier.
+ * `compte` porte les règles de cadence : sans lui (analyse du fichier, avant le choix du compte), on en reste au réseau.
+ */
+async function avertir(lignes: readonly LigneImport[], ignorerPrefixe?: string, compte?: string): Promise<AvertissementImport[]> {
   const sortie: AvertissementImport[] = [];
   const maintenantMs = Date.now();
   const posts = new Map<IdReseau, PostPlanifie[]>();
   const jours = new Set<string>();
+  /** La cible d'un post est le COMPTE : celui de l'import, celui du créneau, ou le réseau quand aucun compte n'est connu. */
+  const cible = (reseau: IdReseau, duCreneau?: string): string => (compte ? (duCreneau ?? compte) : reseau);
   for (const l of lignes) {
     if (Date.parse(resoudreHeureParis(l.jour, l.heure).instant) < maintenantMs) {
       sortie.push({ numero: l.numero, type: "passe", message: lirePhrase(l.numero, `le ${l.jour} à ${l.heure} est passé : à confirmer.`) });
     }
     if (!l.texte) sortie.push({ numero: l.numero, type: "texte", message: lirePhrase(l.numero, "il manque le texte : la publication sera créée sans texte, à compléter avant de la valider.") });
-    posts.set(l.reseau, [...(posts.get(l.reseau) ?? []), { id: `ligne-${l.numero}`, reseau: l.reseau, jour: l.jour, heure: l.heure, pilier: `ligne-${l.numero}`, cible: `ligne-${l.numero}` }]);
+    posts.set(l.reseau, [...(posts.get(l.reseau) ?? []), { id: `ligne-${l.numero}`, reseau: l.reseau, jour: l.jour, heure: l.heure, pilier: `ligne-${l.numero}`, cible: cible(l.reseau) }]);
     for (const j of [ajouterJoursParis(l.jour, -1), l.jour, ajouterJoursParis(l.jour, 1)]) jours.add(j);
   }
   for (const c of await depotsPlan().creneaux.lister()) {
@@ -218,12 +227,12 @@ async function avertir(lignes: readonly LigneImport[], ignorerPrefixe?: string):
     for (const [reseau, instant] of Object.entries(c.heuresParReseau) as [IdReseau, string][]) {
       if (!posts.has(reseau) || !instant) continue;
       const p = enParis(instant);
-      if (jours.has(p.jour)) posts.get(reseau)!.push({ id: c.id, reseau, ...p, pilier: c.id, cible: c.id });
+      if (jours.has(p.jour)) posts.get(reseau)!.push({ id: c.id, reseau, ...p, pilier: c.id, cible: cible(reseau, c.compteCible) });
     }
   }
   const type = { ecart: "proximite", quota: "quota", weekend: "weekend" } as const;
   for (const [reseau, liste] of posts) {
-    for (const constat of verifierEspacement(liste, reglesDuReseau(reseau))) {
+    for (const constat of verifierEspacementParCompte(liste, REGLAGES_CADENCE_DEFAUT, reglesDuReseau(reseau))) {
       if (constat.code === "repetition") continue;
       const numeros = constat.posts.filter((id) => id.startsWith("ligne-")).map((id) => Number(id.slice(6)));
       if (!numeros.length) continue;
@@ -267,7 +276,7 @@ export async function importerPublications(demande: DemandeImport): Promise<Resu
         const pareil = existant.jourVise === v.l.jour && existant.compteCible === compte && existant.heuresParReseau[v.l.reseau] === v.instant && Object.keys(existant.heuresParReseau).length === 1;
         if (!pareil) return { ok: false, message: "Ce formulaire a déjà importé un autre fichier : rouvrez-le pour en importer un nouveau." };
       }
-      const avertissements = await avertir(lignes, prefixe);
+      const avertissements = await avertir(lignes, prefixe, compte);
       if (avertissements.length && !demande.confirmer) {
         return { ok: false, aConfirmer: true, avertissements, message: "Des dates demandent votre accord : confirmez pour importer quand même." };
       }
@@ -277,7 +286,14 @@ export async function importerPublications(demande: DemandeImport): Promise<Resu
         // Le fondateur l'a apportée : elle arrive « À valider » (jamais « idée de l'IA »). Un rejeu ne touche pas une ligne déjà avancée.
         if (c.statut === "propose") c = await changerStatut(depotsPlan(), c.id, "a_valider", "studio", maintenant());
         const cleFiche = lireCleFiche(`creneau:${c.id}|${v.l.reseau}`);
-        if (cleFiche && v.l.texte) await ecrireStockageFiche(cleFiche, { texte: v.l.texte });
+        // E4 : le texte importé est rangé tel quel, avec un premier commentaire proposé quand le réseau en a un.
+        // Rien n'est écrit sans texte (le commentaire ne part jamais seul), et un rejeu garde le commentaire déjà
+        // rangé — donc celui que l'utilisateur a relu ou modifié. Absent ou vide, il est (re)proposé.
+        if (cleFiche && v.l.texte) {
+          const range = await lireStockageFiche(cleFiche);
+          const commentaire = range.premierCommentaire ?? premierCommentaireImporte(v.l.reseau) ?? "";
+          await ecrireStockageFiche(cleFiche, { texte: v.l.texte, ...(commentaire ? { premierCommentaire: commentaire } : {}) });
+        }
         crees++;
       }
       if (crees !== lus) return { ok: false, message: `Contrôle non tenu : ${lus} lignes lues, ${crees} créées. Relancez l'import avec le même formulaire.` };

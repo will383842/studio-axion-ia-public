@@ -24,8 +24,13 @@ async function pageAvec(pubs: Record<string, unknown>[], params: Record<string, 
   const { default: Page } = await import("../../src/app/(studio)/calendrier/page");
   return renderToStaticMarkup((await Page({ searchParams: Promise.resolve(params) })) as ReactElement);
 }
-/** Seulement la grille ordinateur (dernier bloc « hidden min-[861px]:block »). */
-const grille = (h: string) => h.slice(h.lastIndexOf("hidden min-[861px]:block"));
+/** Seulement la table de la grille ordinateur : la légende « Repères » liste tous les états, elle n'est pas la grille. */
+const grille = (h: string) => {
+  const bloc = h.slice(h.lastIndexOf("hidden min-[861px]:block"));
+  const debut = bloc.indexOf('role="table"');
+  const fin = bloc.indexOf("data-legende-etats");
+  return bloc.slice(debut < 0 ? 0 : debut, fin > debut ? fin : undefined);
+};
 
 describe("CAL-13c — état affiché partagé", () => {
   const base = { id: "a", reseau: "linkedin", statut: "programmee", date: "2026-11-20T09:00:00Z", texte: "t", via: "buffer" };

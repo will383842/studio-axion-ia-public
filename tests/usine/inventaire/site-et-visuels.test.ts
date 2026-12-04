@@ -10,9 +10,10 @@ export const DOMAINE: Domaine = {
   constantes: [
     { cle: "carrousels.actif", etat: "eteint", appel: "src/visuels/interrupteur.ts", motif: /lireParametre<unknown>\(cleDe\(famille\), false\)\) === true/ },
     { cle: "infographies.actif", etat: "eteint", appel: "src/visuels/interrupteur.ts", motif: /lireParametre<unknown>\(cleDe\(famille\), false\)\) === true/ },
-    { cle: "kb_site.lecture.actif", etat: "eteint", appel: "src/services/kb-site.ts", motif: /REGLAGE_LECTURE_SITE, false\)\) === true/ },
+    { cle: "kb_site.lecture.actif", etat: "allume", appel: "src/services/kb-site.ts", motif: /REGLAGE_LECTURE_SITE, true\)\) === true/ }, // ALLUMER-KB-SITE-v1 : allumé sans réglage ; seul le booléen exact `true` allume (une autre valeur écrite reste éteinte)
     { cle: "kb_site.methode.actif", etat: "eteint", appel: "src/services/kb-site.ts", motif: /REGLAGE_METHODE_SITE, false\)\) === true/ },
     { cle: "site.passeportParClaude", etat: "eteint", appel: "src/services/site-videos.ts", motif: /PARAM_PASSEPORT_PAR_CLAUDE, false\)\) === true/ },
+    { cle: "site.repriseValidees", etat: "eteint", appel: "src/services/site-videos.ts", motif: /PARAM_REPRISE_VALIDEES, false\)\) === true/ },
     { cle: "site.reglages", etat: "allume", appel: "src/services/source-axion.ts", motif: /lireParametre<ReglagesSite>\(PARAM_REGLAGES, \{ actif: true \}\)/ },
   ],
   gabarits: [
@@ -48,6 +49,7 @@ export const DOMAINE: Domaine = {
     "infographies.index": "memoire",
     "partages.codesSupprimes": "memoire",
     "site.depart": "memoire",
+    "site.domaine": "valeur", // domaine du site pour le lien d'une épingle (valeur de réglage), pas un interrupteur
     "site.dernierBilan": "memoire",
     "site.derniereLecture": "memoire",
     "suivi.miroir_site": "memoire",
@@ -67,6 +69,6 @@ export const DOMAINE: Domaine = {
     "visuels/services/production.ts:PREFIXE_REGISTRE + empreinte": { exclu: "dedoublonnage" },
   },
   env: [],
-  nombre: { litterales: 1, constantes: 6, gabarits: 3, planScenes: 0, retouche: 0, exclusCles: 10, parExpression: 12, env: 0 },
+  nombre: { litterales: 1, constantes: 7, gabarits: 3, planScenes: 0, retouche: 0, exclusCles: 11, parExpression: 12, env: 0 },
   retirees: [],
 };

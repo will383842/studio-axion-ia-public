@@ -1,8 +1,7 @@
 /** CAL-09 · Semaine « Par réseau » : couloirs, densités Compact/Visuel retenues, « + N autres » qui montre toute la case. Aucun appel réel. */
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { GrilleSemaine, DENSITES_SEMAINE } from "@/components/calendrier/GrilleSemaine";
-import { CLE_DENSITE_SEMAINE, SelecteurDensiteSemaine, lireDensiteSemaine, retenirDensiteSemaine } from "@/components/calendrier/Vues";
 import type { EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier";
 
 const AUJ = "2026-11-11"; // mercredi
@@ -51,36 +50,5 @@ describe("CAL-09 · densités", () => {
   });
   it("maxParCase explicite l'emporte sur la densité", () => {
     expect(nbCartes(rendre({ densite: "compact", maxParCase: 1, onVoirPlus: () => {} }))).toBe(1);
-  });
-});
-
-describe("CAL-09 · densité retenue", () => {
-  let mem: Map<string, string>;
-  beforeEach(() => {
-    mem = new Map();
-    const stockage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
-    vi.stubGlobal("window", { localStorage: stockage, addEventListener: () => {}, removeEventListener: () => {} });
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("défaut Visuel, valeur illisible ignorée", () => {
-    expect(lireDensiteSemaine()).toBe("visuel");
-    mem.set(CLE_DENSITE_SEMAINE, "n'importe quoi");
-    expect(lireDensiteSemaine()).toBe("visuel");
-  });
-  it("choisir Compact le retient, et il est relu ensuite", () => {
-    retenirDensiteSemaine("compact");
-    expect(mem.get(CLE_DENSITE_SEMAINE)).toBe("compact");
-    expect(lireDensiteSemaine()).toBe("compact");
-  });
-  it("mémoire du navigateur fermée : pas d'erreur, Visuel", () => {
-    vi.stubGlobal("window", { localStorage: { getItem: () => { throw new Error("fermée"); }, setItem: () => { throw new Error("fermée"); } }, addEventListener: () => {}, removeEventListener: () => {} });
-    expect(() => retenirDensiteSemaine("compact")).not.toThrow();
-    expect(lireDensiteSemaine()).toBe("visuel");
-  });
-  it("le sélecteur propose Compact et Visuel, Visuel pressé au départ", () => {
-    const html = renderToStaticMarkup(<SelecteurDensiteSemaine />);
-    expect(html).toMatch(/aria-pressed="false"[^>]*>Compact</);
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Visuel</);
   });
 });

@@ -4,8 +4,9 @@
  * passe à `programme`. Rien n'est ouvert par défaut : de vraies écritures exigent les DEUX réglages (envoi général ET
  * réglage séparé de l'envoi du calendrier, L7-08, fermé par défaut), lus avant chaque PUT. Réglage illisible = fermé.
  *
- * Fenêtre : promue quand la date est à 3 h ou moins ; à 30 min ou moins (ou passée) : « à reprogrammer » + une notification,
- * jamais de PUT. Après « à vérifier » : aucun nouvel appel pour cette entrée. Heure de Paris (horloge-paris).
+ * Fenêtre : promue quand la date est à 3 h ou moins (7 jours pour Pinterest, dont les épingles sont créées jusqu'à 6 jours avant) ;
+ * à 30 min ou moins (ou passée) : « à reprogrammer » + une notification, jamais de PUT. Après « à vérifier » : aucun nouvel appel
+ * pour cette entrée. Heure de Paris (horloge-paris).
  * Ce module ne dépend d'aucun service serveur : client, dépôt, réglages, états et notification sont passés en paramètres.
  */
 import type { Depot } from "@/domaine/depots";
@@ -14,15 +15,16 @@ import { estErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
 import type { ClientZernio, PostZernio } from "@/fournisseurs/publication/zernio-client";
 import { PROMOTION_MARGE_MIN_MS } from "@/fournisseurs/publication/zernio-client";
 import { instantParis } from "@/lib/horloge-paris";
+import { refuserStoryListee, RAISON_STORY_ETEINTE } from "./garde-story-promotion";
 import { transiterEnvoi } from "./envois-planifies";
 import { listerTousLesPosts } from "./import-buffer/creer-brouillons";
-import { controlerGrille, MARGE_CREATION_MS, SuiviDebitImport } from "./import-buffer/plafonds";
+import { controlerGrille, FENETRE_PROMOTION_PINTEREST_MS, MARGE_CREATION_MS, SuiviDebitImport } from "./import-buffer/plafonds";
 
 /** Recopié de L7-08 (`PARAM_ENVOI_CALENDRIER`, services/zernio.ts) ; le test échoue si les deux diffèrent. */
 export const REGLAGE_ENVOI_CALENDRIER = "zernio.envoi_calendrier_autorise";
 /** Réglage éditorial (créé par L7-08, FAUX par défaut) : lu avant toute écriture ; absent ou illisible = FAUX. */
 export const REGLAGE_EDITORIALE_ACTIVE = "publication.editoriale_active";
-/** Début de la fenêtre de promotion : 3 h avant la date. */
+/** Début de la fenêtre de promotion : 3 h avant la date (Pinterest : `FENETRE_PROMOTION_PINTEREST_MS`, 7 jours). */
 export const FENETRE_PROMOTION_MS = MARGE_CREATION_MS;
 
 export type EtatLignePromotion =
@@ -69,13 +71,21 @@ export interface OptionsPromotionEnvois {
     envoiCalendrierAutorise(): Promise<boolean>;
     /** Lecture de `publication.editoriale_active` ; omise tant que le réglage n'existe pas = FAUX, rien n'est promu. */
     editorialeActive?(): Promise<boolean>;
+    /** Lecture de `zernio.stories` ; omise, fausse ou illisible = une story en brouillon n'est jamais promue. */
+    storiesActives?(): Promise<boolean>;
   };
   maintenant: () => number;
   attendre?: (ms: number) => Promise<void>;
   suivi?: SuiviDebitImport;
   etats: EtatsPromotion;
   notifier: (n: NotificationPromotion) => Promise<void>;
+  /** Pinterest : tableau voulu, relu dans la Publication de la clé d'envoi (« compte:pin:tableau »). Défaut : lecture des publications. */
+  tableauAttendu?: (cleEnvoi: string) => Promise<string | undefined>;
 }
+
+/** Tableau Pinterest d'une cible « compte:pin:<id> » ; undefined sinon. */
+export const tableauDeLaCible = (canalId: string | undefined): string | undefined => /^[^:]+:pin:(\d{1,24})$/.exec(canalId ?? "")?.[1];
+
 
 const cleVerifier = (cle: string): string => `a-verifier:${cle}`;
 const cleNotifie = (e: EnvoiPlanifie): string => `a-reprogrammer:${e.cle}:${e.jour}:${e.heure ?? ""}`;
@@ -164,7 +174,7 @@ export async function promouvoirEnvoisPlanifies(o: OptionsPromotionEnvois): Prom
       }
       continue;
     }
-    if (t - debut > FENETRE_PROMOTION_MS) {
+    if (t - debut > (e.reseau === "pinterest" ? FENETRE_PROMOTION_PINTEREST_MS : FENETRE_PROMOTION_MS)) {
       ligne.etat = "pas-encore";
       continue;
     }
@@ -218,6 +228,13 @@ export async function promouvoirEnvoisPlanifies(o: OptionsPromotionEnvois): Prom
       continue;
     }
     try {
+      // Story : l'interrupteur est relu JUSTE AVANT chaque promotion ; éteint ou illisible = la story reste en brouillon.
+      // Le créneau (story) est jugé par le branchement ; ici seul le post déjà listé parle, sans aucune requête.
+      if (await refuserStoryListee(post, o.reglages.storiesActives)) {
+        ligne.etat = "refuse";
+        ligne.raison = RAISON_STORY_ETEINTE;
+        continue;
+      }
       const compte = idCompte(post);
       const reseau = post.platforms?.[0]?.platform ?? "";
       const permis = suivi.peutOperer(compte, reseau, o.maintenant());
@@ -228,8 +245,11 @@ export async function promouvoirEnvoisPlanifies(o: OptionsPromotionEnvois): Prom
       }
       const attente = suivi.delaiAvant(o.maintenant());
       if (attente > 0) await attendre(attente);
-      for (let i = 0; i < 3; i++) suivi.noterRequete(o.maintenant()); // GET avant + PUT + GET après
-      const r = await o.client.promouvoir({ postId: post._id, cleJournal: e.cleDiffuseur ?? e.cle, dateJournal: new Date(t).toISOString().replace(/\.\d{3}Z$/, "Z") });
+      // GET avant + PUT + GET après .
+      for (let i = 0; i < 3; i++) suivi.noterRequete(o.maintenant());
+      const cleJournal = e.cleDiffuseur ?? e.cle;
+      const tableauAttendu = reseau === "pinterest" ? await o.tableauAttendu?.(cleJournal) : undefined;
+      const r = await o.client.promouvoir({ postId: post._id, cleJournal, dateJournal: new Date(t).toISOString().replace(/\.\d{3}Z$/, "Z"), ...(tableauAttendu ? { tableauAttendu } : {}) });
       suivi.noterOperation(compte, o.maintenant());
       if (r.etat === "programme") {
         await transiterEnvoi(o.depot, e.id, "programme", new Date(o.maintenant()).toISOString());

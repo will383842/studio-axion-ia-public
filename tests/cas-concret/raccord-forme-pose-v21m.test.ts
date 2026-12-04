@@ -24,20 +24,19 @@ const lancer = (plan: PlanValide, graine: number, raccordForme?: boolean) =>
 const habillages = (r: Readonly<Record<string, PlanValide>>) => Object.values(r).flatMap((t) => ((t as PlanHabille).habillageCommun ? [(t as PlanHabille).habillageCommun!] : []));
 
 describe("raccord par forme : la constante est éteinte", () => {
-  it("RACCORD_FORME_ACTIF vaut false", () => {
-    expect(RACCORD_FORME_ACTIF).toBe(false);
+  it("RACCORD_FORME_ACTIF vaut true (allumé 02/12)", () => {
+    expect(RACCORD_FORME_ACTIF).toBe(true);
   });
   it("éteint (par défaut ou `false` explicite) : mêmes tranches qu'avant, aucun champ `raccords`, 20 graines", () => {
     for (let g = 1; g <= 20; g++) {
       const plan = planDe(24);
-      const defaut = lancer(plan, g);
-      expect(lancer(plan, g, false)).toEqual(defaut);
-      for (const h of habillages(defaut)) expect("raccords" in h).toBe(false);
+      const eteint = lancer(plan, g, false);
+      for (const h of habillages(eteint)) expect("raccords" in h).toBe(false);
     }
   });
   it("seul `true` exact allume (une chaîne ne suffit pas)", () => {
     const plan = planDe(24);
-    for (let g = 1; g <= 20; g++) expect(lancer(plan, g, "true" as never)).toEqual(lancer(plan, g));
+    for (let g = 1; g <= 20; g++) expect(lancer(plan, g, "true" as never)).toEqual(lancer(plan, g, false));
   });
 });
 

@@ -17,6 +17,8 @@ import { adapterPlan } from "@/briques/plan-scenes-generateurs/adaptateur";
 import { tranchePlan } from "@/briques/plan-scenes-generateurs/tranche";
 import { PLAFONDS_PAR_DEFAUT } from "@/briques/motion/habillage-commun/types";
 import { graineHabillage, habillerTranches } from "./habillage-plan";
+// EFFETS-V4 fiche 34 : les poses du rythme du cas concret (interrupteur `posesRythme`, ÉTEINT par défaut).
+import { poserPosesCasConcret, type NiveauPosesCasConcret } from "./rythme";
 
 export interface EcranPourPlan {
   id: string;
@@ -46,7 +48,7 @@ export const FORMAT_PLAN_CAS_CONCRET = { largeur: 1080, hauteur: 1920, fps: 25 a
 
 export const cleTranche = (groupe: string, ecran: string) => `${groupe}/${ecran}`;
 
-export async function planScenesCasConcret(o: { groupes: GroupePourPlan[]; appeler?: AppelClaude; memo?: MemoPlanScenes; format?: typeof FORMAT_PLAN_CAS_CONCRET; habillage?: { actif: boolean; graine: string }; objetsPermis?: readonly string[]; motCle?: { actif: boolean; sujet: string; motsInterdits: string[] } }): Promise<ResultatPlanCasConcret> {
+export async function planScenesCasConcret(o: { groupes: GroupePourPlan[]; appeler?: AppelClaude; memo?: MemoPlanScenes; format?: typeof FORMAT_PLAN_CAS_CONCRET; habillage?: { actif: boolean; graine: string }; objetsPermis?: readonly string[]; motCle?: { actif: boolean; sujet: string; motsInterdits: string[] }; posesRythme?: { actif: boolean; niveau?: NiveauPosesCasConcret } }): Promise<ResultatPlanCasConcret> {
   const format = o.format ?? FORMAT_PLAN_CAS_CONCRET;
   const tranches: Record<string, PlanValide> = {};
   const memo: MemoPlanScenes = {};
@@ -67,6 +69,10 @@ export async function planScenesCasConcret(o: { groupes: GroupePourPlan[]; appel
       const pose = poserMotCleAuPlan(plan, plan.mots, o.motCle.sujet, o.motCle.motsInterdits);
       if (pose !== plan) plan = validerPlan(pose, { mots: plan.mots, format, facecam: false, dureeMs: plan.dureeMs, ...(o.objetsPermis?.length ? { objetsPermis: o.objetsPermis } : {}) }).plan;
     }
+    // EFFETS-V4 fiche 34 : allumé, les poses T/P/L du rythme se posent dans les TROUS du plan, jamais sur une scène
+    // existante (durée et bornes des scènes existantes inchangées) ; ÉTEINT (le défaut), `poserPosesCasConcret` rend
+    // le MÊME plan et les empreintes des scènes ne bougent pas.
+    plan = poserPosesCasConcret({ actif: o.posesRythme?.actif === true, plan, ...(o.posesRythme?.niveau ? { niveau: o.posesRythme.niveau } : {}), ...(o.objetsPermis?.length ? { objetsPermis: o.objetsPermis } : {}) });
     for (const e of g.ecrans) {
       const t = tranchePlan(plan, e.debutMs, e.finMs);
       if (t) tranches[cleTranche(g.id, e.id)] = t;

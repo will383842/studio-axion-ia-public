@@ -48,23 +48,23 @@ export function CarteVideo({
         prioritaire={prioritaire}
         coin={
           v.statut === "prete" && v.etapeEditoriale ? (
-            <PastilleEtat type="editorial" statut={v.etapeEditoriale} className="bg-fond/80 backdrop-blur" />
+            <PastilleEtat type="editorial" statut={v.etapeEditoriale} className="max-w-full whitespace-normal bg-fond/80 backdrop-blur" />
           ) : v.statut !== "prete" ? (
-            <PastilleEtat type="video" statut={v.statut} className="bg-fond/80 backdrop-blur" />
+            <PastilleEtat type="video" statut={v.statut} className="max-w-full whitespace-normal bg-fond/80 backdrop-blur" />
           ) : undefined
         }
       />
       <div className="mt-2 px-0.5">
-        <p className="line-clamp-2 text-sm font-semibold leading-snug text-texte group-hover:text-accent">{insecable(v.titre)}</p>
-        <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-texte-faible">
+        <p title={v.titre} className="line-clamp-2 text-sm font-semibold leading-snug text-texte [overflow-wrap:anywhere] group-hover:text-accent">{insecable(v.titre)}</p>
+        <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-texte-faible">
           {afficherFormat && (
             <>
-              <Icone nom={v.format.icone} size={12} />
-              <span className="truncate">{nomCourtFormat(v.format)}</span>
+              <Icone nom={v.format.icone} size={12} className="shrink-0" />
+              <span className="min-w-0 truncate" title={nomCourtFormat(v.format)}>{nomCourtFormat(v.format)}</span>
               <span>·</span>
             </>
           )}
-          <span className="shrink-0"><IlYA iso={v.modifieLe} /></span>
+          <span className="min-w-0"><IlYA iso={v.modifieLe} /></span>
         </p>
         {v.doublonPossible && <BadgeDoublon className="mt-1.5" />}
         {v.reseaux && v.reseaux.length > 0 && <PastillesReseaux reseaux={v.reseaux} precis={v.reseauxPrecis ?? false} className="mt-1.5" />}

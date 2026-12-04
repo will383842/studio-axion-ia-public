@@ -224,8 +224,13 @@ def monter(signal, gardes: list[dict], ton=None, fondu_fin_sec: float = FONDU_FI
 # Chaîne voix et niveau
 # --------------------------------------------------------------------------------------------------------------------
 
+def commande_mesure_loudnorm(chemin: str, chaine: str, cible: float = CIBLE_LUFS) -> list[str]:
+    """Ligne de commande de la passe de MESURE loudnorm (pure : aucun processus lancé)."""
+    return ["ffmpeg", "-v", "info", "-nostdin", "-i", chemin, "-af", f"{chaine},loudnorm=I={cible}:TP={CRETE_DBTP}:LRA={PLAGE_LU}:print_format=json", "-f", "null", "-"]
+
+
 def mesurer_loudnorm(chemin: str, chaine: str, cible: float = CIBLE_LUFS) -> dict:
-    r = subprocess.run(["ffmpeg", "-v", "info", "-nostdin", "-i", chemin, "-af", f"{chaine},loudnorm=I={cible}:TP={CRETE_DBTP}:LRA={PLAGE_LU}:print_format=json", "-f", "null", "-"], capture_output=True)
+    r = subprocess.run(commande_mesure_loudnorm(chemin, chaine, cible), capture_output=True)
     texte = r.stderr.decode("utf-8", "replace")
     m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", texte, re.S)
     if r.returncode != 0 or not m:
@@ -250,17 +255,47 @@ def mesurer_ebur128(chemin: str) -> dict:
 CIBLES_VOLUME = {"plus-fort": CIBLE_LUFS + 1.0, "moins-fort": CIBLE_LUFS - 1.0}
 
 
-def chaine_pro(chemin_entree: str, chemin_sortie: str, cible: float = CIBLE_LUFS) -> dict:
-    mesure = mesurer_loudnorm(chemin_entree, CHAINE_VOIX, cible)
-    norme = (
+def faut_normaliser(demande: dict) -> bool:
+    """`parametres.normaliser` : booléen facultatif, ABSENT → vrai (chaîne voix + loudnorm 2 passes, comportement d'origine)."""
+    valeur = parametre(demande, "normaliser")
+    if valeur is None:
+        return True
+    if not isinstance(valeur, bool):
+        raise ErreurTravail("refuse", "normaliser invalide : booléen attendu.", False)
+    return valeur
+
+
+def filtre_normalisation(mesure: dict, cible: float = CIBLE_LUFS) -> str:
+    return (
         f"loudnorm=I={cible}:TP={CRETE_DBTP}:LRA={PLAGE_LU}:measured_I={mesure['input_i']}:measured_TP={mesure['input_tp']}"
         f":measured_LRA={mesure['input_lra']}:measured_thresh={mesure['input_thresh']}:offset={mesure['target_offset']}:linear=true"
     )
-    executer(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", chemin_entree, "-af", f"{CHAINE_VOIX},{norme},aresample={FREQUENCE}", "-c:a", "flac", "-sample_fmt", "s32", "-ar", str(FREQUENCE), chemin_sortie])
+
+
+def filtre_chaine_pro(normaliser: bool = True, mesure: dict | None = None, cible: float = CIBLE_LUFS) -> str:
+    """Filtres de la passe finale : chaîne voix puis loudnorm (sauf `normaliser=False`), rééchantillonnage 48 kHz."""
+    filtres = [CHAINE_VOIX]
+    if normaliser:
+        if mesure is None:
+            raise ErreurTravail("inconnu", "Mesure loudnorm manquante pour la normalisation.")
+        filtres.append(filtre_normalisation(mesure, cible))
+    filtres.append(f"aresample={FREQUENCE}")
+    return ",".join(filtres)
+
+
+def commande_chaine_pro(chemin_entree: str, chemin_sortie: str, cible: float = CIBLE_LUFS, normaliser: bool = True, mesure: dict | None = None) -> list[str]:
+    """Ligne de commande de la passe finale de la chaîne voix (pure : aucun processus lancé)."""
+    return ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", chemin_entree, "-af", filtre_chaine_pro(normaliser, mesure, cible), "-c:a", "flac", "-sample_fmt", "s32", "-ar", str(FREQUENCE), chemin_sortie]
+
+
+def chaine_pro(chemin_entree: str, chemin_sortie: str, cible: float = CIBLE_LUFS, normaliser: bool = True) -> dict:
+    mesure = mesurer_loudnorm(chemin_entree, CHAINE_VOIX, cible) if normaliser else None
+    executer(commande_chaine_pro(chemin_entree, chemin_sortie, cible, normaliser, mesure))
     return mesurer_ebur128(chemin_sortie)
 
 
 def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
+    normaliser = faut_normaliser(demande)
     sonde = sonder(demande["source"])
     if not sonde["son"]:
         raise ErreurTravail("refuse", "La prise n'a pas de son.", False)
@@ -293,7 +328,7 @@ def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]
     monte = ecrire_wav(os.path.join(dossier, "monte.wav"), propre)
     progression(75)
     final = os.path.join(dossier, "son.flac")
-    mesures = chaine_pro(monte, final, CIBLES_VOLUME.get(str(voix.get("volume")), CIBLE_LUFS))
+    mesures = chaine_pro(monte, final, CIBLES_VOLUME.get(str(voix.get("volume")), CIBLE_LUFS), normaliser)
     progression(92)
     deposer_fichier(depot(demande, "son"), final, "audio/flac")
     duree = len(propre) / FREQUENCE

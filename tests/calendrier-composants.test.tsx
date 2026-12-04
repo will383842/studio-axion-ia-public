@@ -7,7 +7,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AlerteProximite, JOURS_PROXIMITE, SEUIL_PROXIMITE, clesTropProches, pairesTropProches } from "@/components/calendrier/AlerteProximite";
-import { BarreFiltres, RESEAUX_CALENDRIER, basculerReseau, filtrerParReseau } from "@/components/calendrier/BarreFiltres";
+import { BarreFiltres, PASTILLES_CALENDRIER, RESEAUX_CALENDRIER, basculerReseau, filtrerParReseau } from "@/components/calendrier/BarreFiltres";
 import { BarreVue, libellePeriode } from "@/components/calendrier/BarreVue";
 import { CarteEntreeCalendrier, RepereReseau, TYPES_CONTENU, cartesDepuisEntrees, estVerrouillee, styleReseau, type EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier";
 import { GrilleMois } from "@/components/calendrier/GrilleMois";
@@ -170,10 +170,12 @@ describe("CarteEntreeCalendrier", () => {
   });
 
   it("couleur du réseau : un point d'extension (--res-<réseau>), aucune couleur figée dans le composant", () => {
-    expect(styleReseau("tiktok")).toEqual({ "--c": "var(--res-tiktok, var(--trait-fort))" });
-    const html = rendre(<CarteEntreeCalendrier entree={carte({ reseau: "facebook" })} />);
-    expect(html).toContain("--c:var(--res-facebook, var(--trait-fort))");
-    expect(html).toContain('data-reseau="facebook"');
+    // T15 : Facebook et TikTok ont leur propre couleur (light-dark) ; les autres lisent le jeton --res-<réseau>.
+    expect(styleReseau("tiktok")).toEqual({ "--c": "light-dark(#0b7a75, #5fd3cd)", "--sur-c": "var(--surface-1)" });
+    expect(styleReseau("youtube")).toEqual({ "--c": "var(--res-youtube, var(--trait-fort))", "--sur-c": "var(--surface-1)" });
+    const html = rendre(<CarteEntreeCalendrier entree={carte({ reseau: "instagram" })} />);
+    expect(html).toContain("--c:var(--res-instagram, var(--trait-fort))");
+    expect(html).toContain('data-reseau="instagram"');
     expect(html).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
   });
 
@@ -282,7 +284,7 @@ describe("GrilleMois", () => {
     expect(repere).toContain('title="LinkedIn : 2"');
     expect(repere).toContain('data-reseau="linkedin"');
     expect(repere).toContain("--c:var(--res-linkedin, var(--trait-fort))");
-    expect(repere).toMatch(/>in 2</);
+    expect(repere).toMatch(/>in<\/span> 2</);
     const html = rendre(<GrilleMois mois="2026-11" aujourdhui={AUJOURDHUI} entrees={[carte({ reseau: "linkedin" }), carte({ reseau: "linkedin", heure: "12:00" })]} />);
     expect(html).toContain(repere);
   });
@@ -321,10 +323,10 @@ describe("GrilleSemaine", () => {
     expect(html.indexOf('data-entete-jour="2026-11-09"')).toBeLessThan(html.indexOf('data-entete-jour="2026-11-15"'));
     expect(compter(html, 'aria-current="date"')).toBe(1);
     expect(html).toMatch(/aria-current="date"[^>]*data-entete-jour="2026-11-11"|data-entete-jour="2026-11-11"[^>]*aria-current="date"/);
-    expect(compter(html, 'data-couloir="')).toBe(4);
-    for (const nom of ["LinkedIn", "Instagram", "Facebook", "TikTok"]) expect(html).toContain(nom);
-    expect(compter(html, 'data-case="')).toBe(28);
-    expect(compter(html, 'data-aujourdhui="true"')).toBe(4);
+    expect(compter(html, 'data-couloir="')).toBe(RESEAUX_CALENDRIER.length);
+    for (const nom of ["LinkedIn", "Instagram", "Facebook", "TikTok", "Pinterest"]) expect(html).toContain(nom);
+    expect(compter(html, 'data-case="')).toBe(7 * RESEAUX_CALENDRIER.length);
+    expect(compter(html, 'data-aujourdhui="true"')).toBe(RESEAUX_CALENDRIER.length);
   });
 
   it("range chaque carte dans la case de son réseau et de son jour, par heure", () => {
@@ -343,8 +345,8 @@ describe("GrilleSemaine", () => {
     const html = rendre(el);
     expect(html).not.toContain("Ajouter sur LinkedIn, mardi 10 novembre");
     expect(html).toContain('aria-label="Ajouter sur LinkedIn, mercredi 11 novembre"');
-    expect(compter(html, 'aria-label="Ajouter sur ')).toBe(20);
-    expect(compter(html, 'data-passe="true"')).toBe(8);
+    expect(compter(html, 'aria-label="Ajouter sur ')).toBe(5 * RESEAUX_CALENDRIER.length);
+    expect(compter(html, 'data-passe="true"')).toBe(2 * RESEAUX_CALENDRIER.length);
     expect(compter(html, "Créneau vide")).toBe(1);
     cliquer(el, "Ajouter sur TikTok, dimanche 15 novembre");
     expect(onAjouter).toHaveBeenCalledWith("2026-11-15", "tiktok");
@@ -359,7 +361,7 @@ describe("GrilleSemaine", () => {
   });
 
   it("un jour s'ouvre par son en-tête, une carte par lien ou par clic", () => {
-    const e = carte({ cle: "z" });
+    const e = carte({ cle: "z", envoyeChezZernio: true }); // déjà chez Zernio : la carte garde son étiquette simple, quelle que soit la date
     const html = rendre(semaine({ entrees: [e], lienJour: (j) => `/calendrier?vue=jour&date=${j}`, lienEntree: (x) => `/calendrier?entree=${x.cle}` }));
     expect(html).toContain('href="/calendrier?vue=jour&amp;date=2026-11-14"');
     expect(html).toContain('href="/calendrier?entree=z"');
@@ -455,24 +457,24 @@ describe("GrilleSemaine", () => {
 
 describe("BarreFiltres (filtre simple par réseau)", () => {
   it("une pastille par réseau, avec picto, nom et état allumé ou éteint", () => {
-    expect(RESEAUX_CALENDRIER).toEqual(["linkedin", "instagram", "facebook", "tiktok"]);
+    expect(PASTILLES_CALENDRIER).toEqual(["linkedin", "instagram", "facebook", "tiktok", "youtube", "pinterest"]);
     const html = rendre(<BarreFiltres actifs={["linkedin", "tiktok"]} onBasculer={() => {}} />);
     expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="LinkedIn"|aria-label="LinkedIn"[^>]*aria-pressed="true"/);
     expect(html).toMatch(/aria-pressed="false"[^>]*aria-label="Instagram"|aria-label="Instagram"[^>]*aria-pressed="false"/);
     expect(compter(html, 'aria-pressed="true"')).toBe(2);
-    expect(compter(html, 'aria-pressed="false"')).toBe(2);
-    for (const t of [">in<", ">IG<", ">f<", ">TT<", "LinkedIn", "Instagram", "Facebook", "TikTok"]) expect(html).toContain(t);
+    expect(compter(html, 'aria-pressed="false"')).toBe(4);
+    for (const t of [">in<", ">IG<", ">f<", ">TT<", ">P<", "LinkedIn", "Instagram", "Facebook", "TikTok", "Pinterest"]) expect(html).toContain(t);
     expect(html).toContain("--c:var(--res-linkedin, var(--trait-fort))");
   });
 
   it("le filtre LinkedIn fonctionne : seules les publications LinkedIn restent, dans la liste et dans les grilles", () => {
-    const entrees = [carte({ cle: "li", reseau: "linkedin" }), carte({ cle: "ig", reseau: "instagram" }), carte({ cle: "fb", reseau: "facebook" }), carte({ cle: "tt", reseau: "tiktok" })];
+    const entrees = [carte({ cle: "li", reseau: "linkedin" }), carte({ cle: "ig", reseau: "instagram" }), carte({ cle: "fb", reseau: "facebook" }), carte({ cle: "tt", reseau: "tiktok" }), carte({ cle: "pi", reseau: "pinterest" })];
     const onBasculer = vi.fn();
     const barre = <BarreFiltres actifs={[...RESEAUX_CALENDRIER]} onBasculer={onBasculer} />;
     cliquer(barre, "Instagram");
     expect(onBasculer).toHaveBeenCalledWith("instagram");
     let actifs = [...RESEAUX_CALENDRIER];
-    for (const r of ["instagram", "facebook", "tiktok"] as const) actifs = basculerReseau(actifs, r);
+    for (const r of ["instagram", "facebook", "tiktok", "youtube", "pinterest"] as const) actifs = basculerReseau(actifs, r);
     expect(actifs).toEqual(["linkedin"]);
     const restantes = filtrerParReseau(entrees, actifs);
     expect(restantes.map((e) => e.cle)).toEqual(["li"]);
@@ -480,7 +482,7 @@ describe("BarreFiltres (filtre simple par réseau)", () => {
     expect(compter(html, 'data-couloir="')).toBe(1);
     expect(html).toContain('data-couloir="linkedin"');
     expect(html).toContain('data-carte="li"');
-    for (const cle of ["ig", "fb", "tt"]) expect(html).not.toContain(`data-carte="${cle}"`);
+    for (const cle of ["ig", "fb", "tt", "pi"]) expect(html).not.toContain(`data-carte="${cle}"`);
     // Même sans filtrer la liste, la grille ne montre que les réseaux allumés.
     expect(compter(rendre(<GrilleSemaine semaineDu={AUJOURDHUI} aujourdhui={AUJOURDHUI} entrees={entrees} reseaux={actifs} />), 'data-carte="')).toBe(1);
   });

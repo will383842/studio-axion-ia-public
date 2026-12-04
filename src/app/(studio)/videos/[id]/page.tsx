@@ -30,6 +30,11 @@ import { aOnglet } from "@/components/videos/fiche/aOnglet";
 import { OngletMiniature } from "@/components/videos/fiche/OngletMiniature";
 import { DemanderModification } from "@/components/videos/fiche/DemanderModification";
 import { OngletRetouches } from "@/components/videos/fiche/OngletRetouches";
+import { ChangerExtraitV4 } from "@/components/formats/facecam-animee/ChangerExtraitV4";
+import { donneesChangerExtraitV4 } from "@/services/changer-extrait-v4-ecran";
+import { actualiserRetoucheExtraitsFA } from "@/services/facecam-animee-retouche";
+import { CLE_RETOUCHE_EXTRAITS_FA } from "@/moteurs/montage-facecam-animee";
+import { changerExtraitV4PourPanneau } from "../actions-changer-extrait-v4";
 import { OngletSousTitres } from "@/components/videos/fiche/OngletSousTitres";
 import { OngletDetails } from "@/components/videos/fiche/OngletDetails";
 import { SujetReplie, sujetDifferent } from "@/components/videos/fiche/SujetReplie";
@@ -45,6 +50,7 @@ import { exigerSession } from "@/services/auth";
 import { listerPartages } from "@/services/partages";
 import { obtenirKit, resultatsVideo, telechargementsVideo } from "@/services/publications";
 import { listerConnexions, lireReglages } from "@/services/reglages";
+import { estVideoImportee } from "@/domaine/import-video-externe";
 import { estimerReexport } from "@/services/fabrication";
 import { exemplesModification, historiqueModifications } from "@/services/modifications";
 import { commandeEnEssai, moteurDeCommande } from "@/moteurs";
@@ -71,7 +77,7 @@ import { ValidationScript } from "@/components/formats/cas-concret/fiche-video/V
 import { vueVotreVideo } from "@/services/monteur-facecam";
 import { OptionsPayantesVideo } from "@/components/options-payantes/CarteOptionPayante";
 import { cartesEnAttente } from "@/services/options-payantes";
-import { RetoucheChatGenerateur } from "@/components/retouche-chat/RetoucheChatGenerateur";
+import { PorteUniqueChat } from "@/components/retouche-chat/PorteUniqueChat";
 import { BlocSurLeSite } from "@/components/videos/fiche/BlocSurLeSite";
 import { LibererPlace } from "@/components/videos/fiche/LibererPlace";
 import { ExtraitsDeLaVideo } from "@/components/bibliotheque/ExtraitsDeLaVideo";
@@ -123,7 +129,7 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
   // Plan facecam v4 (lot D) : « Votre vidéo » face caméra (null pour tous les autres formats : page inchangée).
   const facecam = v.formatId === "facecam" ? await vueVotreVideo(v.id) : null;
   // « Demander une modification » (17/10) : exemples que le format et la vidéo permettent vraiment.
-  const exemplesRetouche = prete && !facecam ? await exemplesModification(id) : { exemples: [] };
+  const exemplesRetouche = prete && !facecam && !estVideoImportee(v) ? await exemplesModification(id) : { exemples: [] };
   // Lot J : options payantes qui attendent « Confirmer » (Décor IA, 3 caméras réelles…), tous formats.
   const optionsPayantes = await cartesEnAttente(v.id);
   const extraits = await proprietesExtraitsDeLaVideo(v.id).catch(() => null); // X4-13b : éteint → rien, jamais bloquant
@@ -162,6 +168,7 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
   const recalquePossible = !!d.versionCourante && typeof moteurDeCommande(d.versionCourante.commande).recalquer === "function";
   // Une correction déjà enregistrée mais pas encore appliquée à la vidéo reste proposée après un rechargement.
   const correctionAAppliquer = recalquePossible && !enFabrication && d.versionCourante ? await correctionEnAttente(d.versionCourante.id) : false;
+  const extraitsV4 = d.versionCourante?.commande?.moteurId === "montage-facecam-animee" ? await donneesChangerExtraitV4(v.id, { actif: async () => (await actualiserRetoucheExtraitsFA(), (globalThis as Record<symbol, unknown>)[CLE_RETOUCHE_EXTRAITS_FA] === true) }) : null;
   const coutsFormats = Object.fromEntries(await Promise.all(manquants.map(async (r) => [r, (await estimerReexport(v.id, r)).centimes] as const)));
 
   const donnees: DonneesVideo = {
@@ -216,8 +223,9 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
             compteur: d.retouches.length || undefined,
             contenu: (
               <div className="space-y-4">
-                <RetoucheChatGenerateur videoId={v.id} formatId={v.formatId} {...(d.versionCourante ? { versionId: d.versionCourante.id } : {})} />
-                {!facecam && <DemanderModification videoId={v.id} historique={modifications} possible={prete && !enFabrication} essai={fabricationSimulee} sansPrix={trouverFormat(v.formatId)?.sansPrix === true} {...exemplesRetouche} />}
+                {/* S-14-b : porte unique du chat (interrupteur "retoucheChat.porteUnique" eteint : rendu d'aujourd'hui, rien ne change). */}
+                <PorteUniqueChat videoId={v.id} formatId={v.formatId} {...(d.versionCourante ? { versionId: d.versionCourante.id } : {})} />
+                {!facecam && !estVideoImportee(v) && <DemanderModification videoId={v.id} historique={modifications} possible={prete && !enFabrication} essai={fabricationSimulee} sansPrix={trouverFormat(v.formatId)?.sansPrix === true} {...exemplesRetouche} />}
                 <OngletRetouches
                 videoId={v.id}
                 possible={prete && !enFabrication}
@@ -225,6 +233,7 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
                 retouches={d.retouches}
                 plans={d.plans.map((p) => ({ id: p.id, ordre: p.ordre, debutSec: p.debutSec, finSec: p.finSec, texte: p.texte, vignette: p.vignette, verrouille: !!p.illustration?.verrouille }))}
                 />
+                {extraitsV4 ? <ChangerExtraitV4 {...extraitsV4} demander={changerExtraitV4PourPanneau.bind(null, v.id)} /> : null}
                 {d.miniatures.length > 0 && (
                   <section>
                     <EnTeteSection titre="Miniature" />

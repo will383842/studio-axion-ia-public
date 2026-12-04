@@ -13,10 +13,12 @@ import { EXEMPLES_ENTOURAGES, DEF_CERCLE, DEF_DOUBLE_BOUCLE, DEF_OVALE } from ".
 import { EXEMPLES_CADRES, DEF_CADRE_COINS, DEF_CADRE_PASSAGE, DEF_CADRE_RECTANGLE } from "../../../../src/briques/motion/petits-objets/cadres";
 import { EXEMPLES_MARQUES, OBJET_COCHE, OBJET_CROIX, OBJET_MOT_BARRE } from "../../../../src/briques/motion/petits-objets/marques";
 
-export type FormatPlanche = "9x16" | "4x5";
+/** CORRECTIONS-PLANCHES-V4-V2 (défaut 7) : la planche des petits objets existe aussi en 16:9 (1920 × 1080). */
+export type FormatPlanche = "9x16" | "4x5" | "16x9";
 export const DIMENSIONS_PLANCHE: Record<FormatPlanche, { largeur: number; hauteur: number }> = {
   "9x16": { largeur: 1080, hauteur: 1920 },
   "4x5": { largeur: 1080, hauteur: 1350 },
+  "16x9": { largeur: 1920, hauteur: 1080 },
 };
 export const FPS_PLANCHE = 25;
 export const DUREE_IMAGES_PLANCHE = 100;

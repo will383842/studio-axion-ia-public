@@ -6,7 +6,7 @@ Document généré à partir du code. Il montre ce que la bibliothèque sait fai
 
 ## 1. Les capacités
 
-Le catalogue compte 105 capacités. L'état dit où elle en est : prod (déjà utilisée), demande (sur demande), eteint, coulisse (préparée, pas visible), absent, prevu.
+Le catalogue compte 126 capacités. L'état dit où elle en est : prod (déjà utilisée), demande (sur demande), eteint, coulisse (préparée, pas visible), absent, prevu.
 
 | Capacité | État | Chantier | Décision | Note |
 |---|---|---|---|---|
@@ -92,6 +92,27 @@ Le catalogue compte 105 capacités. L'état dit où elle en est : prod (déjà u
 | `ecran.grilles-archive` | prevu | 11 |  | inscrite, non branchée |
 | `ecran.ecrans-composes` | prevu | 11 |  | inscrite, non branchée |
 | `motion.titre-etape-montante` | prevu | 11 |  | inscrite, non branchée |
+| `rythme.pastille-montante` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.pile-pastilles` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.mot-emphase` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.surlignage-groupe` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.plein-ecran-icone` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.zoom-impact` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.mouvement-continu` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.eventail-cartes` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.telephone-3d` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.cadre-vertical` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.revelation-logo` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.carte-logo-tournante` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.carrousel-logos` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.rangee-logos` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.capture-fond-flou` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.nuage-papiers` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.liste-construite` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.liste-cascade` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.noir-blanc-tampon` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.defile-etiquettes` | prevu | EFFETS-V4 | Allumage Williams |  |
+| `rythme.fin-logo-noir` | prevu | EFFETS-V4 | Allumage Williams |  |
 | `texte.poids-variable` | eteint | X1 |  |  |
 | `texte.minimal-dynamique` | eteint | X1 |  |  |
 | `ecran.fenetre-inclinee` | prevu | X1 |  |  |
@@ -150,8 +171,8 @@ Chaque format a un profil : ce qu'il a le droit d'utiliser. « Permis » = autor
 ### `facecam`
 
 - Profil : `facecam/1`, version 1.
-- Permis : `cadrage.zoom-classique`, `transition.coupe`.
-- Refusé : `etalonnage.lut-nouvelle` (au plus 1 par vidéo), `fond.lumiere` (au plus 1 par vidéo), `fond.vivant` (au plus 1 par vidéo), `objet.appel`, `objet.cartes`, `objet.chiffre`, `objet.ecran`, `objet.emoji`, `objet.etape`, `objet.etiquette`, `objet.manuscrit`, `objet.marque`, `objet.reseau-schema`, `objet.schema`, `objet.trait`, `plan-scenes.facecam` (au plus 1 par vidéo), `texte.escalier`, `texte.pave` (au plus 6 par vidéo), `texte.repere-epaule` (au plus 1 par vidéo), `texte.style-varie` (au plus 1 par vidéo), `texte.surlignage-marqueur` (au plus 1 par vidéo).
+- Permis : `cadrage.zoom-classique`, `objet.etiquette`, `transition.coupe`.
+- Refusé : `etalonnage.lut-nouvelle` (au plus 1 par vidéo), `fond.lumiere` (au plus 1 par vidéo), `fond.vivant` (au plus 1 par vidéo), `objet.appel`, `objet.cartes`, `objet.chiffre`, `objet.ecran`, `objet.emoji`, `objet.etape`, `objet.manuscrit`, `objet.marque`, `objet.reseau-schema`, `objet.schema`, `objet.trait`, `plan-scenes.facecam` (au plus 1 par vidéo), `texte.escalier`, `texte.pave` (au plus 6 par vidéo), `texte.repere-epaule` (au plus 1 par vidéo), `texte.style-varie` (au plus 1 par vidéo), `texte.surlignage-marqueur` (au plus 1 par vidéo).
 - Verrous : `calque.texte-derriere-double`.
 - Mémoire : les 10 dernières vidéos, portée « format ».
 

@@ -133,6 +133,14 @@ describe("CAL-24 · dupliquer un créneau", () => {
     expect(await copies()).toHaveLength(2);
   });
 
+  it("cadence par COMPTE : une publication d'un autre compte du même réseau n'avertit plus", async () => {
+    await depots().creneauxEditoriaux.enregistrer({ id: "autre-compte", jourVise: "2026-12-20", heuresParReseau: { instagram: "2026-12-20T08:30:00.000Z" }, compteCible: "compte-instagram-2", videoId: "vid_3", statut: "propose", decalages: 0 } as never);
+    // La copie vise « compte-instagram » (compte relié du réseau), l'autre publication un autre compte : aucun avertissement.
+    const r = await dupliquerEntree(saisie({ jour: "2026-12-20", heure: "09:30" }));
+    expect(r.ok).toBe(true);
+    expect(await copies()).toHaveLength(2);
+  });
+
   it("double clic (même clé de formulaire) : une seule copie", async () => {
     const a = await dupliquerEntree(saisie());
     const b = await dupliquerEntree(saisie());

@@ -15,7 +15,7 @@ vi.mock("@/app/(studio)/calendrier/actions/decaler", () => ({
   decalerEntree: vi.fn(async () => ({ ok: false, message: "doublure" })),
 }));
 
-const { monter, trouver } = await import("../aides/crochets-factices");
+const { attendre, monter, trouver } = await import("../aides/crochets-factices");
 const { VueAgenda } = await import("@/components/calendrier/VueAgenda");
 const { CarteEntreeCalendrier } = await import("@/components/calendrier/CarteEntreeCalendrier");
 const { ApercuPublication } = await import("@/components/calendrier/ApercuPublication");
@@ -77,17 +77,18 @@ describe("VueAgenda : une liste jour par jour, sans défilement horizontal", () 
   });
 
   it("n'emploie aucune couleur hors du thème", () => {
-    const h = rendre(<VueAgenda {...props()} />);
+    // Seule exception : la couleur propre de Facebook et de TikTok (`--c:light-dark(…)`), qui vient de couleurs-surcharges.ts (le thème des réseaux), jamais d'un composant. Pinterest (`--c:var(--res-pinterest, …)`) n'est pas couvert par ce remplacement (la couleur de Pinterest n'est donc pas contrôlée par cette garde).
+    const h = rendre(<VueAgenda {...props()} />).replace(/--c:light-dark\([^)]*\)/g, "--c:thème");
     expect(h).not.toMatch(/\b(bg|text|border)-(black|white)\b|#[0-9a-fA-F]{3,8}\b|rgb\(/);
   });
 
-  it("donne aux boutons au moins 38 px de haut", () => {
+  it("donne aux boutons au moins 44 px de haut", () => {
     const cartes = trouver(monter(VueAgenda, props()).rendre(), (e) => e.type === CarteEntreeCalendrier);
     expect(cartes).toHaveLength(3);
-    for (const c of cartes) expect(String(c.props.className)).toContain("min-h-[38px]");
+    for (const c of cartes) expect(String(c.props.className)).toContain("min-h-11");
     // Une carte à gestes est rendue en <button> : la classe passée arrive jusqu'au bouton.
     const h = rendre(<VueAgenda {...props()} />);
-    expect(h.match(/<button[^>]*min-h-\[38px\]/g)).toHaveLength(3);
+    expect(h.match(/<button[^>]*min-h-11/g)).toHaveLength(3);
   });
 });
 
@@ -196,26 +197,18 @@ describe("VueAgenda : un appui ouvre le tiroir de CAL-12", () => {
     expect(trouver(m.rendre(), (e) => e.type === ApercuPublication)).toHaveLength(0);
   });
 
-  it("changer la date sans action fournie donne une phrase claire, et ne déplace rien", () => {
-    const m = monter(VueAgenda, props());
+  it("changer la date d'un créneau passe par l'action de décalage du crochet partagé (plus de renvoi vers la vue Semaine)", async () => {
+    const decaler = vi.fn(async () => ({ ok: true as const, donnees: {} }));
+    const m = monter(VueAgenda, props({ actions: { decaler } }));
     (() => {
       const c = trouver(m.rendre(), (e) => e.type === CarteEntreeCalendrier)[0];
       (c.props.onOuvrir as (x: Entree) => void)(c.props.entree as Entree);
     })();
     (trouver(m.rendre(), (e) => e.type === ApercuPublication)[0].props.onChangerDate as (j: string) => void)("2026-11-13");
+    await attendre();
+    expect(decaler).toHaveBeenCalledWith(expect.objectContaining({ id: "c2", nouveauJour: "2026-11-13" }));
     const p = trouver(m.rendre(), (e) => e.type === ApercuPublication)[0];
-    expect(String(p.props.message)).toContain("vue Semaine");
-    expect((p.props.entree as Entree).jour).toBe("2026-11-12");
-  });
-
-  it("avec une action fournie, la date choisie lui est transmise avec l'entrée", () => {
-    const onChangerDate = vi.fn();
-    const m = monter(VueAgenda, props({ onChangerDate }));
-    (() => {
-      const c = trouver(m.rendre(), (e) => e.type === CarteEntreeCalendrier)[0];
-      (c.props.onOuvrir as (x: Entree) => void)(c.props.entree as Entree);
-    })();
-    (trouver(m.rendre(), (e) => e.type === ApercuPublication)[0].props.onChangerDate as (j: string) => void)("2026-11-13");
-    expect(onChangerDate).toHaveBeenCalledWith("2026-11-13", expect.objectContaining({ jour: "2026-11-12" }));
+    expect(String(p.props.message ?? "")).not.toContain("vue Semaine");
+    expect((p.props.entree as Entree).jour).toBe("2026-11-13");
   });
 });

@@ -13,7 +13,9 @@ import {
   type ReglagesCadence,
   type ValeurRegle,
 } from "@/domaine/cadence/reglages";
+import { CIBLE_MAX, GROUPES_CIBLES, lireCibles } from "@/domaine/cadence/cibles-format";
 import { exigerSession } from "@/services/auth";
+import { enregistrerCiblesFormat, lireCiblesFormat } from "@/services/reglages-cibles-format";
 import { enregistrerReglagesCadence, lireReglagesCadence } from "@/services/reglages-cadence";
 import { RUBRIQUES_CADENCE } from "./rubriques";
 
@@ -56,7 +58,18 @@ async function enregistrerEcran(donnees: FormData): Promise<void> {
     redirect(`/reglages/cadence?erreur=${encodeURIComponent(message)}`);
   }
   await enregistrerReglagesCadence({ reseaux, objectifs: actuels.objectifs, regles } satisfies Partial<Record<keyof ReglagesCadence, unknown>>);
+  // Cibles par semaine et par format : même donnée que le bilan du calendrier. Un champ vide garde la valeur actuelle.
+  const cibles = await lireCiblesFormat();
+  const saisies: Record<string, unknown> = { ...cibles };
+  for (const { champs } of GROUPES_CIBLES) {
+    for (const { cle } of champs) {
+      const n = nombre(donnees.get(`cible-${cle}`));
+      if (n !== undefined) saisies[cle] = n;
+    }
+  }
+  await enregistrerCiblesFormat(saisies);
   revalidatePath("/reglages/cadence");
+  revalidatePath("/calendrier");
 }
 
 const dateLisible = (d: string): string => d.split("-").reverse().join("/");
@@ -74,6 +87,7 @@ export default async function PageReglagesCadence({ searchParams }: { searchPara
   await exigerSession();
   const { erreur } = await searchParams;
   const r = await lireReglagesCadence();
+  const cibles = lireCibles(await lireCiblesFormat());
   return (
     <div className="mx-auto w-full max-w-xl">
       <EnTetePage retour={{ href: "/reglages", libelle: "Réglages" }} titre="Cadence de publication" sousTitre="Le calendrier vous prévient, il ne bloque jamais." />
@@ -129,6 +143,18 @@ export default async function PageReglagesCadence({ searchParams }: { searchPara
                 <Provenance regle={r.regles[id].premierCommentaire} />
               </label>
             </div>
+            {(GROUPES_CIBLES.find((g) => g.reseau === id)?.champs ?? []).length > 0 ? (
+              <div data-cibles-reseau={id} className="mt-1 flex flex-col gap-2 border-t border-trait pt-3">
+                <p className="text-sm font-semibold">Cibles par semaine</p>
+                {(GROUPES_CIBLES.find((g) => g.reseau === id)?.champs ?? []).map(({ cle, libelle }) => (
+                  <label key={cle} className="flex flex-col gap-1 text-sm">
+                    {libelle}
+                    <input name={`cible-${cle}`} type="number" min={0} max={CIBLE_MAX} step={1} defaultValue={cibles[cle]} className="min-h-11 rounded-xl border border-trait px-3 focus-visible:border-orange" />
+                  </label>
+                ))}
+                <span className="text-xs text-texte-doux">Objectif par semaine, de 0 à {CIBLE_MAX}. Le bilan du calendrier le reprend. Rien ne bloque ce que vous planifiez.</span>
+              </div>
+            ) : null}
           </fieldset>
         ))}
         <ul className="text-sm text-texte-doux">

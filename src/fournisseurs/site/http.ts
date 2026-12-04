@@ -40,7 +40,8 @@ export function creerTransportHttp(o: Pick<OptionsClientSite, "url" | "fetch" | 
     } catch {
       corps = null;
     }
-    return { statut: reponse.status, corps };
+    const attente = Number(reponse.headers.get("retry-after"));
+    return { statut: reponse.status, corps, ...(Number.isInteger(attente) && attente > 0 ? { retryApresSec: attente } : {}) };
   };
 }
 

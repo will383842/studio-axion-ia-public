@@ -5,18 +5,29 @@ import type { Domaine } from "../interrupteurs-inventaire.test";
 export const DOMAINE: Domaine = {
   nom: "divers",
   litterales: {},
-  constantes: [],
+  constantes: [
+    { cle: "epingles.articlesAuto", etat: "allume", appel: "src/services/epingles/epingles-articles-auto.ts", motif: /lireParametre<ReglagesEpinglesArticles>\(PARAM_REGLAGES, \{ actif: true \}\)/ },
+    { cle: "epingles.surSite", etat: "eteint", appel: "src/services/envois-epingles-site.ts", motif: /lireParametre<unknown>\(PARAM_EPINGLES_SUR_SITE, false\)\) === true/ },
+  ],
   gabarits: [],
   planScenes: {},
   retouche: {},
-  exclusCles: {},
+  exclusCles: {
+    "epingles.articlesAuto.derniere": "memoire", // date du dernier tour (donnée, pas un interrupteur)
+    "epingles.articlesAuto.faits": "memoire", // slugs déjà traités (donnée, pas un interrupteur)
+    "epingles.articlesAuto.compteur": "valeur", // nombre entier d'épingles préparées (valeur, pas un interrupteur)
+    "epingles.sujetFaible": "valeur", // St-4 : listes d'identifiants { aVerifier, gardees } lues par le rattrapage en mode essai (liste tenue hors dépôt), pas un interrupteur
+  },
   parExpression: {
     "services/_commun.ts:id: string": { exclu: "relais" },
+    "services/import-manuel-calendrier.ts:cle": { exclu: "memoire" }, // mémo de rejeu `import-manuel-calendrier:video:<sha>` : identifiant de vidéo déjà créée (donnée, pas un interrupteur)
+    "services/epingles/inserer-epingle.ts:PREFIXE_PLAN_INSERTION + s.cle": { exclu: "memoire" }, // plan d'insertion noté pour rejeu (donnée, pas un interrupteur)
+    "services/epingles/branchements-site.ts:`${PREFIXE_DECLARATION_SITE}${visuelId}`": { exclu: "memoire" }, // St-3 : déclaration du lot pour le site (source, personne), donnée et non interrupteur
   },
   env: [
     { nom: "USINE_TOUT_ARRETER", fichier: "src/app/api/usine/commandes/route.ts" },
     { nom: "STUDIO_PORTE_SECRET", fichier: "src/usine/garde-porte.ts" },
   ],
-  nombre: { litterales: 0, constantes: 0, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 0, parExpression: 1, env: 2 },
+  nombre: { litterales: 0, constantes: 2, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 4, parExpression: 4, env: 2 },
   retirees: [],
 };

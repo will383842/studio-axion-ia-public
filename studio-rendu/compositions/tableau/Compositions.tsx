@@ -5,6 +5,9 @@
  * nouvelle opération. Taille, cadence et durée viennent des propriétés (1080 × 1920, 25 i/s, `finMs − debutMs`).
  */
 import { Composition } from "remotion";
+import { EPINGLE_ARTICLE_EXEMPLE } from "../commune/epingle-article/exemple";
+import { EpingleArticle } from "../commune/epingle-article/EpingleArticle";
+import { DIMENSIONS_EPINGLE_ARTICLE } from "../commune/epingle-article/plan";
 import { FIN_EXEMPLE } from "../commune/fin/exemple";
 import { Fin } from "../commune/fin/Fin";
 import { imagesFin, type ProprietesFin } from "../commune/fin/plan";
@@ -23,6 +26,7 @@ export const COMPOSITIONS_TABLEAU = Object.freeze({
   bulle: "TableauBullePreuve",
   fin: "TableauFin",
   couverture: "TableauCouvertureSerie",
+  epingle: "TableauEpingleArticle",
 });
 
 export const meta = ({ props }: { props: ProprietesTableauScene }) => ({ width: props.largeur, height: props.hauteur, fps: props.fps, durationInFrames: imagesScene(props) });
@@ -48,6 +52,8 @@ export function CompositionsTableau() {
       <Composition id={COMPOSITIONS_TABLEAU.fin} component={Fin} durationInFrames={imagesFin(FIN_EXEMPLE)} fps={FIN_EXEMPLE.fps} width={FIN_EXEMPLE.largeur} height={FIN_EXEMPLE.hauteur} defaultProps={FIN_EXEMPLE} calculateMetadata={metaFin} />
       {/* Couverture de série (TB-16) : image fixe, 9:16 ou 1:1 selon la propriété `ratio`. */}
       <Composition id={COMPOSITIONS_TABLEAU.couverture} component={MiniatureSerie} durationInFrames={1} fps={25} width={dimensionsCouverture(COUVERTURE_EXEMPLE.ratio).largeur} height={dimensionsCouverture(COUVERTURE_EXEMPLE.ratio).hauteur} defaultProps={COUVERTURE_EXEMPLE} calculateMetadata={metaCouverture} />
+      {/* Image d'épingle d'article (S2s-1) : image fixe 1000 × 1500 (2:3). */}
+      <Composition id={COMPOSITIONS_TABLEAU.epingle} component={EpingleArticle} durationInFrames={1} fps={25} width={DIMENSIONS_EPINGLE_ARTICLE.largeur} height={DIMENSIONS_EPINGLE_ARTICLE.hauteur} defaultProps={EPINGLE_ARTICLE_EXEMPLE} />
     </>
   );
 }

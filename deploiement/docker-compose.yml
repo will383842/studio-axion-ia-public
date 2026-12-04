@@ -106,6 +106,8 @@ services:
       # Vidéos sur le site (lots S3-S4) : vides = le site factice. Le vrai client n'est jamais choisi par défaut.
       SITE_VIDEOS_URL: ${SITE_VIDEOS_URL:-}
       SITE_VIDEOS_SECRET: ${SITE_VIDEOS_SECRET:-}
+      SITE_EPINGLES_URL: ${SITE_EPINGLES_URL:-}
+      EPINGLES_STUDIO_HMAC_SECRET: ${EPINGLES_STUDIO_HMAC_SECRET:-}
       # --- Lots A et B (02/10, docs/BRANCHEMENTS-EXECUTION.md) : posées par l'architecte, une fois pour toutes. ---
       # Lot A2 (M5) : illustrations réelles. Banques gratuites, puis fabrication payante à l'usage (fal.ai).
       FOURNISSEUR_ILLUSTRATION: ${FOURNISSEUR_ILLUSTRATION:-}
@@ -169,6 +171,11 @@ services:
       # Les deux doivent valoir exactement « true » : l'un montre l'onglet, l'autre autorise la rédaction (plafond mensuel inchangé).
       GUIDES_FABRIQUE_ECRAN: ${GUIDES_FABRIQUE_ECRAN:-}
       GUIDES_REDACTION_ENABLED: ${GUIDES_REDACTION_ENABLED:-}
+      GUIDES_RELECTURE_AUTO_ENABLED: ${GUIDES_RELECTURE_AUTO_ENABLED:-}
+      GUIDES_REDACTION_AUTO_ENABLED: ${GUIDES_REDACTION_AUTO_ENABLED:-}
+      GUIDES_AUTO_PLAFOND_JOUR: ${GUIDES_AUTO_PLAFOND_JOUR:-}
+      GUIDES_FORMAT_LIVRE_ENABLED: ${GUIDES_FORMAT_LIVRE_ENABLED:-}
+      GUIDES_PDF_LIEN_BASE: ${GUIDES_PDF_LIEN_BASE:-}
       LIEN_GUIDE_COMPTES: ${LIEN_GUIDE_COMPTES:-}
       # Interrupteurs des oppositions (transmission par référence, import depuis le site) : INERTES tant que vides.
       OPPOSITIONS_PAR_REF_ENABLED: ${OPPOSITIONS_PAR_REF_ENABLED:-}

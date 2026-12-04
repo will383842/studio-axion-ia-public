@@ -25,6 +25,7 @@ import { RENDUS_BRIQUES } from "@/briques/plan-scenes/briques";
 import { BRIQUES_OBJETS } from "@/briques/plan-scenes/briques/objets-inscrits";
 import { validerPlan } from "@/briques/plan-scenes/validateur";
 import { piecesPermisesDesEntrees } from "@/briques/plan-scenes-objets/pieces-permises";
+import { restreindreAuxPiecesValidees } from "@/briques/plan-scenes-objets/pieces-validees";
 import { definitionObjet } from "@/briques/plan-scenes-objets/registre";
 import type { PlanValide } from "@/briques/plan-scenes/schema";
 // @ts-expect-error le react de studio-rendu n'a pas de types ici
@@ -62,7 +63,13 @@ function objetsNonMontes(t: Tables): string[] {
       continue;
     }
     if (!CATALOGUE_CAPACITES.some((l) => l.id === def.capacite)) manques.push(`${id} : sa capacité ${def.capacite} n'est pas une ligne du catalogue de la bibliothèque`);
-    else if (!piecesPermisesDesEntrees(entrees({ [def.capacite]: { permis: true } })).includes(id as never)) manques.push(`${id} : la porte ne le permet jamais`);
+    else {
+      // FOND-FLOU-C10-04-b-v20l : la porte ouvre les pièces de la capacité, MOINS celles que la liste fermée des pièces
+      // validées sur planche écarte (`pieces-validees.ts`) : on exige l'accord exact des deux côtés.
+      const attendue = restreindreAuxPiecesValidees([id], def.capacite).includes(id);
+      const ouverte = piecesPermisesDesEntrees(entrees({ [def.capacite]: { permis: true } })).includes(id as never);
+      if (ouverte !== attendue) manques.push(`${id} : la porte ne le permet jamais`);
+    }
   }
   return manques;
 }

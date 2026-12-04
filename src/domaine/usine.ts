@@ -6,7 +6,7 @@ export const TYPES_CONTENU_USINE = [
   { id: "carrousel", libelle: "Carrousel", actif: false },
   { id: "image", libelle: "Infographie", actif: false },
   { id: "texte", libelle: "Texte", actif: false },
-  { id: "story", libelle: "Story", actif: false },
+  { id: "story", libelle: "Story", actif: true },
 ] as const;
 export type TypeContenuUsine = "video" | "carrousel" | "image" | "texte" | "story";
 
@@ -35,6 +35,10 @@ export interface MetierUsine {
   nbCas: number;
 }
 
+/** Intentions possibles d'un cas d'usage (contrat de la porte). Valeur inconnue : rien de lu, la ligne est gardée. */
+export const INTENTIONS_CAS_USAGE = ["comment_faire", "cout", "comparer", "probleme", "decision"] as const;
+export type IntentionCasUsage = (typeof INTENTIONS_CAS_USAGE)[number];
+
 /** Une ligne rendue par l'usine : les codes (à garder) et les textes lisibles (à montrer). */
 export interface IdeeUsine {
   signature: string;
@@ -44,6 +48,12 @@ export interface IdeeUsine {
   service?: string;
   douleur: string;
   casUsage: string;
+  /** Cas d'usage : cinq champs optionnels du contrat de la porte (absents ou null : rien de lu, rien de montré). */
+  accroche?: string;
+  offre?: string;
+  motCle?: string;
+  intention?: IntentionCasUsage;
+  reponseCitable?: string;
   sujet?: string;
   format?: string;
   famille?: string;
@@ -127,7 +137,19 @@ const ligne = z.object({
   taille: objet({ code: z.string(), libelle: txt }),
   service: objet({ code: z.string(), libelle: txt }),
   douleur: objet({ code: z.string(), dite: txt }),
-  cas_usage: objet({ code: z.string(), titre: txt, ce_que_ca_change: txt }),
+  // Le cas d'usage porte, en plus du titre, du problème et du changement, cinq champs optionnels (chaîne ou null).
+  // Une intention hors contrat n'est pas retenue, mais ne fait jamais perdre la ligne.
+  cas_usage: objet({
+    code: z.string(),
+    titre: txt,
+    probleme: txt,
+    ce_que_ca_change: txt,
+    accroche: txt,
+    offre: txt,
+    mot_cle: txt,
+    intention: z.enum([...INTENTIONS_CAS_USAGE]).nullish().catch(undefined),
+    reponse_citable: txt,
+  }),
   sujet: objet({ code: z.string(), titre: txt }),
   actualite: objet({ code: z.string(), titre: txt, ce_qui_change: txt }),
   format: objet({ code: z.string(), libelle: txt }),
@@ -159,6 +181,12 @@ export function lireIdeesUsine(corps: unknown): IdeeUsine[] {
       service: d.service?.libelle,
       douleur,
       casUsage,
+      // Cas d'usage : champs optionnels lus tels quels (jamais transformés en matière « validée » ici).
+      accroche: d.cas_usage?.accroche,
+      offre: d.cas_usage?.offre,
+      motCle: d.cas_usage?.mot_cle,
+      intention: d.cas_usage?.intention ?? undefined,
+      reponseCitable: d.cas_usage?.reponse_citable,
       sujet: d.sujet?.titre,
       format: d.format?.libelle ?? d.format?.code,
       famille: d.accroche?.famille,

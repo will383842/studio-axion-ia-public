@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/services/auth", () => ({ exigerSession: vi.fn(async () => ({ id: "s1" })) }));
+const imp = vi.hoisted(() => ({ importerContenuManuel: vi.fn() }));
+vi.mock("@/services/import-manuel-calendrier", () => ({ importerContenuManuel: imp.importerContenuManuel }));
 import { reinitialiserDepots } from "@/donnees/memoire";
 import { ajouterEntree, validerEntree } from "@/app/(studio)/calendrier/actions/ajouter";
 import { AjouterEntree } from "@/components/calendrier/AjouterEntree";
@@ -147,6 +149,22 @@ describe("proximité et quota : avertir, puis confirmer d'un clic, jamais bloque
   });
 });
 
+describe("cadence par COMPTE : les règles viennent du compte cible, plus du réseau seul", () => {
+  const creneau = (id: string, compte: string, heureUtc: string) => ({
+    id, jourVise: "2026-12-03", heuresParReseau: { linkedin: `2026-12-03T${heureUtc}:00.000Z` }, compteCible: compte, videoId: "v0", statut: "valide" as const, decalages: 0,
+  });
+  it("l'écart minimal du compte vient du registre : 3 h ne suffisent plus pour un profil LinkedIn (4 h)", async () => {
+    await d.creneauxEditoriaux.enregistrer(creneau("existant", "linkedin:profil", "09:00"));
+    // 3 h d'écart : le réseau LinkedIn conseille 3 h, l'objectif du compte en demande 4.
+    expect(await ajouterEntree({ ...base, compteCible: "linkedin:profil", heure: "12:00", cle: "pc1" })).toMatchObject({ ok: false, aConfirmer: "proximite" });
+  });
+  it("deux comptes du même réseau ne se gênent plus : le créneau d'un autre compte ne compte pas", async () => {
+    await d.creneauxEditoriaux.enregistrer(creneau("autre-compte", "compte-fictif-2", "09:00"));
+    // Même réseau, 2 h d'écart, mais un autre compte : aucun avertissement.
+    expect((await ajouterEntree({ ...base, compteCible: "compte-fictif-1", heure: "09:00", cle: "pc2" })).ok).toBe(true);
+  });
+});
+
 describe("bouton AjouterEntree", () => {
   it("affiche le jour, propose « Ajouter » et ne parle jamais de publier directement", () => {
     const html = renderToStaticMarkup(createElement(AjouterEntree, { jour: "2026-12-03", compteCible: "compte-fictif-1" }));
@@ -172,5 +190,150 @@ describe("découpage des actions du calendrier (CORRECTIF du 12/11)", () => {
     await expect(validerEntree("manuel-sans-session")).rejects.toBe(refus);
     // La même demande avec une session crée bien l'entrée : le refus ci-dessus venait de la garde.
     expect(await ajouterEntree({ jour: "2030-01-01", compteCible: "c", reseau: "linkedin", videoId: "v1", cle: "sans-session" })).toMatchObject({ ok: true });
+  });
+});
+
+describe("Lot D : type, titre lisible, créneaux proposés", () => {
+  it("le type choisi est validé et écrit sur le créneau ; un type inconnu est refusé", async () => {
+    expect((await ajouterEntree({ ...base, cle: "t1", type: "carrousel" })).ok).toBe(true);
+    expect((await d.creneauxEditoriaux.lister())[0]).toMatchObject({ typeContenu: "carrousel" });
+    expect(await ajouterEntree({ ...base, cle: "t2", type: "gif" as never })).toMatchObject({ ok: false });
+    expect(await d.creneauxEditoriaux.lister()).toHaveLength(1);
+  });
+  it("le formulaire envoie le type, avec le message de succès « Proposée » (cartes, boutons 44 px, terracotta)", () => {
+    const h = renderToStaticMarkup(createElement(AjouterEntree, { jour: "2026-12-03", compteCible: "c1" }));
+    expect(h).toContain("jeudi 3 décembre");
+    expect(h).toContain("« Proposée »");
+    expect(h).not.toContain("À valider");
+    expect(h).toContain("min-h-11");
+    expect(h).toContain("bg-orange");
+    expect(h).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+  });
+  it("le titre du plan n'est jamais un identifiant, et le créneau proposé devient une carte en pointillé", async () => {
+    vi.resetModules();
+    vi.doMock("server-only", () => ({}));
+    const { chargerPlanDuJour, chargerCreneauxProposes } = await import("@/app/(studio)/calendrier/charger-plan");
+    await ajouterEntree({ ...base, videoId: undefined, cle: "p1", type: "infographie" });
+    const plan = await chargerPlanDuJour("2026-12-03");
+    expect(plan[0].titre).toBe("Publication LinkedIn de 09:00");
+    expect(plan[0].titre).not.toMatch(/manuel-|^vid_|^vis_/);
+    const cartes = await chargerCreneauxProposes("2026-12-01", "2026-12-07");
+    expect(cartes).toHaveLength(1);
+    expect(cartes[0]).toMatchObject({ jour: "2026-12-03", reseau: "linkedin", type: "infographie", etat: "idee", heure: "09:00" });
+  });
+});
+
+describe("Lot 8 : importer et programmer", () => {
+  const imp0 = { jour: "2026-12-03", compteCible: "compte-fictif-1", reseau: "linkedin" as const, fichierIds: ["f1"], textes: { linkedin: { texte: "Mon texte", premierCommentaire: "Lien en commentaire" } } };
+  const visuel = { genre: "visuel", visuelId: "vis_imp_1", textesAlternatifs: ["Une image"], texte: "Mon texte", motsDiese: [] };
+  beforeEach(() => { imp.importerContenuManuel.mockReset(); imp.importerContenuManuel.mockResolvedValue(visuel); });
+
+  it("image : visuel importé rattaché au créneau, texte et premier commentaire gardés, « propose » sans « programmer »", async () => {
+    const r = await ajouterEntree({ ...imp0, type: "image", textesAlternatifs: ["Une image"], cle: "i1" });
+    expect(r.ok).toBe(true);
+    const [c] = await d.creneauxEditoriaux.lister();
+    expect(c).toMatchObject({ visuelId: "vis_imp_1", statut: "propose", typeContenu: "image", textesAlternatifs: ["Une image"] });
+    expect(c.textes?.linkedin).toEqual({ texte: "Mon texte", premierCommentaire: "Lien en commentaire" });
+    expect(imp.importerContenuManuel.mock.calls[0][0]).toMatchObject({ cle: "i1", entiteId: "i1", fichierIds: ["f1"], reseaux: ["linkedin"], format: "fil", textesAlternatifs: ["Une image"] });
+    expect(r.ok && r.programme).toBeUndefined();
+  });
+  it("carrousel : plusieurs fichiers transmis dans l'ordre", async () => {
+    await ajouterEntree({ ...imp0, fichierIds: ["f2", "f1", "f3"], type: "carrousel", cle: "i2" });
+    expect(imp.importerContenuManuel.mock.calls[0][0].fichierIds).toEqual(["f2", "f1", "f3"]);
+    expect((await d.creneauxEditoriaux.lister())[0]).toMatchObject({ visuelId: "vis_imp_1", typeContenu: "carrousel" });
+  });
+  it("PDF : même chemin que les images (le service décide du type)", async () => {
+    const r = await ajouterEntree({ ...imp0, type: "infographie", cle: "i3" });
+    expect(r.ok).toBe(true);
+    expect((await d.creneauxEditoriaux.lister())[0]).toMatchObject({ visuelId: "vis_imp_1", typeContenu: "infographie" });
+  });
+  it("vidéo : la vidéo importée est rattachée au créneau", async () => {
+    imp.importerContenuManuel.mockResolvedValue({ genre: "video", videoId: "vid_imp_9" });
+    await ajouterEntree({ ...imp0, type: "video", format: "reel", cle: "i4" });
+    const [c] = await d.creneauxEditoriaux.lister();
+    expect(c).toMatchObject({ videoId: "vid_imp_9", typeContenu: "video" });
+    expect(c.visuelId).toBeUndefined();
+    expect(imp.importerContenuManuel.mock.calls[0][0].format).toBe("reel");
+  });
+  it("Short : format transmis, aucun premier commentaire gardé sans texte", async () => {
+    imp.importerContenuManuel.mockResolvedValue({ genre: "video", videoId: "vid_imp_8" });
+    await ajouterEntree({ ...imp0, reseau: "youtube-shorts", format: "short", textes: {}, type: "video", cle: "i5" });
+    expect(imp.importerContenuManuel.mock.calls[0][0].format).toBe("short");
+    expect((await d.creneauxEditoriaux.lister())[0].textes).toBeUndefined();
+  });
+  it("premier commentaire gardé même si le texte est vide", async () => {
+    await ajouterEntree({ ...imp0, textes: { linkedin: { texte: "", premierCommentaire: "Seulement ceci" } }, cle: "i6" });
+    expect((await d.creneauxEditoriaux.lister())[0].textes?.linkedin).toEqual({ texte: "", premierCommentaire: "Seulement ceci" });
+  });
+  it("story : refusée si les stories sont fermées, sinon créneau marqué story sans premier commentaire", async () => {
+    const story = { ...imp0, reseau: "instagram" as const, format: "story" as const, textes: { instagram: { texte: "Mon texte", premierCommentaire: "À ignorer" } } };
+    const ferme = await ajouterEntree({ ...story, cle: "i7" });
+    expect(ferme).toMatchObject({ ok: false });
+    expect(await d.creneauxEditoriaux.lister()).toHaveLength(0);
+    expect(imp.importerContenuManuel).not.toHaveBeenCalled();
+    const { ecrireParametre } = await import("@/services/_commun");
+    await ecrireParametre("zernio.stories", true);
+    const r = await ajouterEntree({ ...story, cle: "i7" });
+    expect(r.ok).toBe(true);
+    const [c] = await d.creneauxEditoriaux.lister();
+    expect(c.story).toBe(true);
+    expect(c.textes?.instagram?.premierCommentaire).toBe("");
+  });
+  it("story sur LinkedIn : refusée avant tout import", async () => {
+    expect(await ajouterEntree({ ...imp0, format: "story", cle: "i8" })).toMatchObject({ ok: false, message: expect.stringMatching(/Instagram et Facebook/) });
+    expect(imp.importerContenuManuel).not.toHaveBeenCalled();
+  });
+  it("TikTok : accord et niveau gardés sur le créneau, pour cette publication", async () => {
+    imp.importerContenuManuel.mockResolvedValue({ genre: "video", videoId: "vid_imp_7" });
+    await ajouterEntree({ ...imp0, reseau: "tiktok", format: "reel", tiktok: { consentement: true, confidentialite: "SELF_ONLY" }, cle: "i9" });
+    expect((await d.creneauxEditoriaux.lister())[0]).toMatchObject({ consentementTiktok: true, niveauConfidentialiteTiktok: "SELF_ONLY" });
+  });
+  it("Pinterest : le créneau du lot d'épingles est repris, sans second créneau", async () => {
+    await d.creneauxEditoriaux.enregistrer({ id: "cre_vis_ep-1", jourVise: "2026-12-10", heuresParReseau: { pinterest: "2026-12-10T08:00:00.000Z" }, compteCible: "compte-fictif-1", statut: "propose", decalages: 0, visuelId: "vis_ep-1" });
+    imp.importerContenuManuel.mockResolvedValue({ genre: "epingle", creneauIds: ["cre_vis_ep-1"], resultat: {} });
+    // Pinterest est fermé par défaut (zernio.pinterest_actif) : refus avant tout import, puis on l'ouvre.
+    const ferme = await ajouterEntree({ ...imp0, reseau: "pinterest", cle: "i10" });
+    expect(ferme).toMatchObject({ ok: false, message: expect.stringMatching(/Pinterest n'est pas ouvert/) });
+    expect(imp.importerContenuManuel).not.toHaveBeenCalled();
+    const { ecrireParametre } = await import("@/services/_commun");
+    await ecrireParametre("zernio.pinterest_actif", true);
+    const r = await ajouterEntree({ ...imp0, reseau: "pinterest", cle: "i10" });
+    expect(r).toMatchObject({ ok: true, donnees: { id: "cre_vis_ep-1" } });
+    expect(await d.creneauxEditoriaux.lister()).toHaveLength(1);
+  });
+  it("« Garder en proposé » : aucune validation ; « Programmer » valide, interrupteurs fermés : phrase claire et départ 6 jours avant", async () => {
+    const garde = await ajouterEntree({ ...imp0, cle: "i11" });
+    expect(garde.ok && garde.donnees.statut).toBe("propose");
+    const r = await ajouterEntree({ ...imp0, jour: "2026-12-05", cle: "i12", programmer: true });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.donnees.statut).toBe("valide");
+    expect(r.donnees.valideePar).toBe("s1");
+    expect(r.programme?.libelle).toBe("Programmé dans le Studio, partira quand l'envoi sera ouvert.");
+    expect(r.programme?.departDiffuseurLe).toBe("2026-11-29T08:00:00.000Z");
+    expect(r.programme?.tropProche).toBeUndefined();
+  });
+  it("date à moins de 30 minutes : avertissement clair, contenu validé", async () => {
+    const r = await ajouterEntree({ ...imp0, jour: "2026-11-20", heure: "11:10", cle: "i13", programmer: true });
+    expect(r.ok && r.programme?.tropProche).toBe(true);
+    expect(r.ok && r.programme?.libelle).toMatch(/moins de 30 minutes/);
+  });
+  it("rejeu (même clé) : un seul créneau, un seul import de contenu par appel, pas de doublon", async () => {
+    const a = await ajouterEntree({ ...imp0, cle: "i14", programmer: true });
+    const b = await ajouterEntree({ ...imp0, cle: "i14", programmer: true });
+    expect(a.ok && b.ok).toBe(true);
+    expect(await d.creneauxEditoriaux.lister()).toHaveLength(1);
+    expect(b.ok && b.donnees.statut).toBe("valide");
+  });
+  it("fichiers ET contenu existant : refusé ; erreur du service d'import : message, aucun créneau", async () => {
+    expect(await ajouterEntree({ ...imp0, videoId: "v1", cle: "i15" })).toMatchObject({ ok: false });
+    imp.importerContenuManuel.mockRejectedValue(new Error("Un même fichier est déposé plusieurs fois."));
+    expect(await ajouterEntree({ ...imp0, cle: "i16" })).toMatchObject({ ok: false, message: expect.stringMatching(/plusieurs fois/) });
+    expect(await d.creneauxEditoriaux.lister()).toHaveLength(0);
+  });
+  it("aucun appel réseau pendant l'import et la programmation", async () => {
+    const f = vi.spyOn(globalThis, "fetch");
+    await ajouterEntree({ ...imp0, cle: "i17", programmer: true });
+    expect(f).not.toHaveBeenCalled();
   });
 });

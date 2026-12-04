@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { basculer, nombreFiltres, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import { TYPES_CONTENU, type TypeContenu } from "./CarteEntreeCalendrier";
@@ -20,10 +22,46 @@ export interface ProprietesFiltres {
   effacerDansLePanneau?: boolean;
 }
 
-/** Les filtres (hors réseaux) sous forme de suite d'adresse « &types=…&etats=…&q=… » ; chaîne vide s'il n'y en a aucun. */
-export function suiteFiltres(criteres: Pick<CriteresFiltre, "types" | "etats" | "motCle">): string {
-  const mot = (criteres.motCle ?? "").trim();
-  return `${criteres.types.length ? `&types=${criteres.types.join(",")}` : ""}${criteres.etats.length ? `&etats=${criteres.etats.join(",")}` : ""}${mot ? `&q=${encodeURIComponent(mot)}` : ""}`;
+/** Déplacée dans un module sans "use client" (la page serveur l'appelle) ; ré-exportée pour les composants clients. */
+export { suiteFiltres } from "./filtres-suite";
+
+/** Les états en quatre groupes (les autres états connus se rangent dans « Autres »). */
+const GROUPES_ETATS: readonly { cle: string; titre: string; etats: readonly string[] }[] = [
+  { cle: "a-faire", titre: "À faire", etats: ["a_corriger", "a_valider", "brouillon"] },
+  { cle: "prevues", titre: "Prévues", etats: ["programme"] },
+  { cle: "parties", titre: "Parties", etats: ["publie"] },
+];
+const ETATS_GROUPES = GROUPES_ETATS.flatMap((g) => g.etats);
+
+/** Ferme le panneau à Échap (le focus revient au bouton) et au clic ou au toucher en dehors. */
+function PanneauFiltres({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    const fermer = () => d.removeAttribute("open");
+    const touche = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && d.open) {
+        fermer();
+        d.querySelector("summary")?.focus();
+      }
+    };
+    const dehors = (ev: Event) => {
+      if (d.open && ev.target instanceof Node && !d.contains(ev.target)) fermer();
+    };
+    document.addEventListener("keydown", touche);
+    document.addEventListener("pointerdown", dehors);
+    return () => {
+      document.removeEventListener("keydown", touche);
+      document.removeEventListener("pointerdown", dehors);
+    };
+  }, []);
+  return (
+    <details ref={ref} className="sm:relative">
+      <summary className={BOUTON}>Filtrer</summary>
+      {children}
+    </details>
+  );
 }
 
 const CASE = "inline-flex min-h-[44px] items-center gap-1.5 rounded-[9px] border border-trait-fort px-2.5 text-sm font-semibold text-texte sm:min-h-[38px]";
@@ -35,6 +73,7 @@ const BOUTON = "inline-flex min-h-[44px] cursor-pointer items-center rounded-[10
  */
 export function Filtres({ criteres, onChanger, libellesEtat, className, enPlus, effacerDansLePanneau = false }: ProprietesFiltres) {
   const etats = [...ETATS_CALENDRIER, ...Object.keys(libellesEtat ?? {}).filter((cle) => !(ETATS_CALENDRIER as readonly string[]).includes(cle))];
+  const groupes = [...GROUPES_ETATS, { cle: "autres", titre: "Autres", etats: etats.filter((e) => !ETATS_GROUPES.includes(e)) }].filter((g) => g.etats.length > 0);
   const nombre = nombreFiltres(criteres);
   const libelleEffacer = `Effacer les filtres (${nombre})`;
   const effacer = () => onChanger({ ...criteres, types: [], etats: [], motCle: "" });
@@ -45,9 +84,8 @@ export function Filtres({ criteres, onChanger, libellesEtat, className, enPlus, 
   );
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-1.5", className)}>
-      <details className="relative">
-        <summary className={BOUTON}>Filtrer</summary>
-        <div className="absolute z-30 mt-1 w-[260px] max-w-[90vw] rounded-xl border border-trait-fort bg-surface-2 p-3 shadow-carte">
+      <PanneauFiltres>
+        <div className="fixed inset-x-4 z-30 mt-1 max-h-[80vh] overflow-y-auto sm:absolute sm:inset-x-auto sm:w-[260px] sm:max-w-[90vw] rounded-xl border border-trait-fort bg-surface-2 p-3 shadow-carte">
           <fieldset className="m-0 border-0 p-0">
             <legend className="font-bold text-texte">Type</legend>
             <div className="mb-2.5 mt-1.5 flex flex-wrap gap-1.5">
@@ -61,14 +99,19 @@ export function Filtres({ criteres, onChanger, libellesEtat, className, enPlus, 
           </fieldset>
           <fieldset className="m-0 border-0 p-0">
             <legend className="font-bold text-texte">État</legend>
-            <div className="mb-2.5 mt-1.5 flex flex-wrap gap-1.5">
-              {etats.map((etat) => (
-                <label key={etat} className={CASE}>
-                  <input type="checkbox" data-fe={etat} checked={criteres.etats.includes(etat)} onChange={() => onChanger({ ...criteres, etats: basculer(criteres.etats, etat) })} />
-                  {libelleEtat(etat, libellesEtat).libelle}
-                </label>
-              ))}
-            </div>
+            {groupes.map((g) => (
+              <div key={g.cle} data-groupe-etat={g.cle} className="mb-2 mt-1.5">
+                <p className="text-xs font-bold text-texte-doux">{g.titre}</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {g.etats.map((etat) => (
+                    <label key={etat} className={CASE}>
+                      <input type="checkbox" data-fe={etat} checked={criteres.etats.includes(etat)} onChange={() => onChanger({ ...criteres, etats: basculer(criteres.etats, etat) })} />
+                      {libelleEtat(etat, libellesEtat).libelle}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
           </fieldset>
           <label className="block text-sm font-bold text-texte">
             Mot cherché
@@ -77,7 +120,7 @@ export function Filtres({ criteres, onChanger, libellesEtat, className, enPlus, 
           {nombre > 0 && effacerDansLePanneau && <div className="mt-2">{boutonEffacer}</div>}
           {enPlus}
         </div>
-      </details>
+      </PanneauFiltres>
       {nombre > 0 && !effacerDansLePanneau && boutonEffacer}
     </span>
   );

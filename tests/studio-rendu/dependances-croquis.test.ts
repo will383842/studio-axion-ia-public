@@ -65,7 +65,18 @@ describe("dépendances du style croquis (X1-07)", () => {
     expect(freehand.trim().split("\n").filter(Boolean)).toEqual(["studio-rendu/compositions/petits-objets/TraitFeutre.tsx"]);
     // Éteint réel : seul objets-2027.tsx importe trait-feutre (hors TraitFeutre.tsx).
     const importeurs = execSync(`grep -rlE "[/\\"']\\.{0,2}/?(petits-objets/)?(TraitFeutre|trait-feutre)['\\"]" src studio-rendu/compositions studio-rendu/src --include=*.ts --include=*.tsx | grep -v "^studio-rendu/compositions/petits-objets/TraitFeutre.tsx$" || true`, { cwd: RACINE, encoding: "utf8" });
-    // BR-OBJETS-2027-a (amendement n°1) : liste exacte, un seul importeur de plus (la définition d'objet du registre).
-    expect(importeurs.trim().split("\n").filter(Boolean).sort()).toEqual(["src/briques/motion/petits-objets/objets-2027.tsx"]);
+    // BR-OBJETS-2027-a (amendement n°1) : la définition d'objet du registre.
+    // BR-RACINE-V4-V1 : la planche 9:16 / 16:9 du trait au feutre, et ses exemples (le genre du trait). Aucun de ces
+    // importeurs n'est appelé par un générateur : le trait au feutre reste ÉTEINT en production.
+    // br-feutre-pose-v1 : la chaîne face cam sait désormais POSER le feutre (poses du rythme → composition
+    // `TraitFeutre-<ratio>`, `moteurs/montage-facecam/enveloppes-rythme.ts`, qui lit l'objet feutre inscrit). Le
+    // descripteur `feutre` du catalogue est toujours « a-venir » : le distributeur ne pose rien, aucun interrupteur
+    // n'est allumé, et la production ne change pas d'un pixel.
+    expect(importeurs.trim().split("\n").filter(Boolean).sort()).toEqual([
+      "src/briques/motion/petits-objets/objets-2027.tsx",
+      "src/moteurs/montage-facecam/enveloppes-rythme.ts",
+      "studio-rendu/compositions/commune/effets-v4/Compositions.tsx",
+      "studio-rendu/compositions/commune/effets-v4/exemples.ts",
+    ]);
   });
 });

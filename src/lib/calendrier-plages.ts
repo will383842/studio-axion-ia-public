@@ -53,6 +53,11 @@ export function plageMois(jour: string): PlageMois {
 }
 
 /** Adresse de la vue Jour d'un jour (un clic sur un jour du mois ouvre ce jour, pas sa semaine). `suite` : filtres déjà écrits (« &reseaux=… »). */
+/** Vue Jour qui ouvre d'emblée le tiroir de la carte `cle` (lien « À faire » d'une publication sans vidéo). */
+export function adresseVueJourOuverte(jour: string, cle: string, suite = ""): string {
+  return `${adresseVueJour(jour, suite)}&ouvrir=${encodeURIComponent(cle)}`;
+}
+
 export function adresseVueJour(jour: string, suite = ""): string {
   return `/calendrier?vue=jour&date=${jour}${suite}`;
 }

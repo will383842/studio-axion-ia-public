@@ -1,14 +1,20 @@
 /**
  * PORTE UNIQUE DE LECTURE DES FAITS DU SITE (fiche KB-02). Serveur seulement, LECTURE SEULE.
+ * ALLUMER-KB-SITE-v1 (décision du propriétaire) : le réglage « kb_site.lecture.actif » est ALLUMÉ par défaut
+ * (sans réglage en base, la porte est ouverte) ; un `false` ÉCRIT en base l'éteint, toute autre valeur écrite que le
+ * booléen exact `true` la laisse éteinte, et la valeur est relue à chaque recherche (bascule sans redémarrage).
  *
  * `chercherFaitsSite(q)` interroge la recherche de la base de connaissances du site, et rien d'autre :
- *  - réglage « kb_site.lecture.actif » (ÉTEINT par défaut, relu à chaque recherche) et adresse `SITE_KB_URL`
- *    (absente = éteint) : l'un manque, aucun appel ne part ;
+ *  - réglage « kb_site.lecture.actif » (allumé sans réglage, un `false` écrit l'éteint, relu à chaque recherche) et
+ *    adresse `SITE_KB_URL` (absente = aucun effet et aucune erreur) : l'un manque, aucun appel ne part ;
  *  - un seul appel GET par recherche, sans corps ni signature ; jamais d'écriture vers le site ;
  *  - délai court, `cache: "no-store"`, aucune redirection suivie ;
  *  - réponse validée (forme exacte) ; erreur, 400, 429, délai ou réponse mal formée : liste vide et message simple, sans exception ;
  *  - cadence plafonnée sous la limite du site (30 appels par minute et par adresse) ;
  *  - titres et extraits sortent SANS montant.
+ * COÛT PAR VIDÉO QUE LE CODE PERMET : 0 € — cette porte ne dépense rien et ne touche aucun plafond : aucun appel
+ * payant ni fournisseur, un seul GET par recherche, déclenché par un geste humain (écran Réglages, ou le bouton du
+ * gardien des chiffres), plafonné à 20 appels par minute ; sans `SITE_KB_URL`, aucun effet et aucune erreur.
  * Un fait trouvé n'est qu'une preuve PROPOSÉE (voir `proposerPreuveDepuisSite`) : rien n'est utilisé sans validation.
  * `fetch` est injectable pour les tests : aucun test n'appelle le vrai site.
  */
@@ -16,7 +22,7 @@ import "server-only";
 import { baseMethodeValide, baseSiteValide, CHEMIN_METHODE_SITE, consigneSansMontant, construireAdresseRecherche, faitSansMontant, nettoyerRecherche, nettoyerSujet, validerReponseMethode, validerReponseRecherche, type ConsigneMethode, type FaitSite } from "@/domaine/kb-site";
 import { lireParametre } from "./_commun";
 
-/** Réglage « Lire la base du site » : faux tant que le fondateur ne l'a pas allumé. */
+/** Réglage « Lire la base du site » : ALLUMÉ par défaut (ALLUMER-KB-SITE-v1) ; un `false` écrit en base l'éteint. */
 export const REGLAGE_LECTURE_SITE = "kb_site.lecture.actif";
 /** Variable d'environnement : adresse du site (origine). Absente = porte éteinte. */
 export const VARIABLE_SITE_KB = "SITE_KB_URL";
@@ -50,7 +56,9 @@ const rien = (etat: EtatLecture, message: string): ResultatLectureSite => ({ eta
 
 async function lectureAllumee(): Promise<boolean> {
   try {
-    return (await lireParametre<unknown>(REGLAGE_LECTURE_SITE, false)) === true;
+    // Sans réglage en base : allumé. Un `false` écrit éteint, et toute autre valeur écrite que le booléen exact `true`
+    // (texte, nombre) laisse la porte éteinte. Une lecture impossible reste éteinte (défaut sûr, jamais d'exception).
+    return (await lireParametre<unknown>(REGLAGE_LECTURE_SITE, true)) === true;
   } catch {
     return false; // lecture du réglage impossible : on reste éteint
   }

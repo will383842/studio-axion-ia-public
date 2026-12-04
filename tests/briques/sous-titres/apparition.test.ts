@@ -111,7 +111,7 @@ describe("(d) éteint et montée nulle part", () => {
     expect(APPARITION_ACTIVE).toBe(false);
     expect(APPARITION).toEqual({ dureeS: 0.2, facteurMotCle: 1.6, facteurContexte: 0.7, motsMin: 3 });
   });
-  it("aucun fichier de src/ ni de studio-rendu/ n'importe apparition.ts", () => {
+  it("seul CalqueSousTitres.tsx importe apparition.ts (C11-T4-b1)", () => {
     const sources = (dossier: string): string[] =>
       readdirSync(dossier).flatMap((n) => {
         const p = join(dossier, n);
@@ -127,7 +127,7 @@ describe("(d) éteint et montée nulle part", () => {
         const dansSousTitres = f.replace(/\\/g, "/").startsWith("src/briques/sous-titres/");
         return chemins.some((c) => /sous-titres\/apparition$/.test(c) || (dansSousTitres && c === "./apparition"));
       });
-    expect(importeurs).toEqual([]);
+    expect(importeurs).toEqual(["studio-rendu/compositions/sous-titres/CalqueSousTitres.tsx"]);
   });
   it("pièce pure : imports relatifs seulement (importable par Remotion), ni horloge ni hasard", () => {
     const src = readFileSync("src/briques/sous-titres/apparition.ts", "utf8");
