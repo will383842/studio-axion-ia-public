@@ -20,7 +20,8 @@ import { MonogrammeReseau, dureeLisible, estBrouillonDiffuseur, trierEntrees, he
 import { GrilleSemaine } from "./GrilleSemaine";
 import { useChangerDate, type DecalerLeJour, type DeplacerLaProgrammation, type DeplacerLaPublicationLocale, type ReplanifierLaPublication } from "./useChangerDate";
 import { DupliquerEntree } from "./DupliquerEntree";
-import { lireCleFiche } from "./FicheEntree";
+import { lireCleFiche, verrouFiche } from "./FicheEntree";
+import { EditerTexteEntree } from "./EditerTexteEntree";
 import { LIBELLES_ENVOI, PHRASE_SUPPRESSION_NON_ABOUTIE, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, apercuReseau, entreeVoisine, extraireHashtags, libelleFormatVisuel, type EntreeApercu } from "./apercu-reseau";
 import { AlerteDureeReseau } from "@/components/publication/AlerteDureeReseau";
 import { ApercuMedia } from "./ApercuMedia";
@@ -279,11 +280,16 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
         </p>
       )}
 
-      {!chez && (
-        <div className="mt-3 text-sm">
-          <p className="font-bold text-texte">Premier commentaire</p>
-          <p className="text-texte-doux">{a.premierCommentaire ?? a.phrasePremierCommentaire}</p>
-        </div>
+      {/* TC1 : une entrée de créneau pas encore partie se corrige ici (texte et premier commentaire) ; le reste garde la lecture seule. */}
+      {!chez && lireCleFiche(entree.cle)?.origine === "creneau" && verrouFiche(entree, aujourdhui) === null ? (
+        <EditerTexteEntree key={`${entree.cle}|${entree.texte ?? ""}|${entree.premierCommentaire ?? ""}`} cle={entree.cle} reseau={entree.reseau} texte={entree.texte ?? ""} premierCommentaire={entree.premierCommentaire} story={entree.story === true} />
+      ) : (
+        !chez && (
+          <div className="mt-3 text-sm">
+            <p className="font-bold text-texte">Premier commentaire</p>
+            <p className="text-texte-doux">{a.premierCommentaire ?? a.phrasePremierCommentaire}</p>
+          </div>
+        )
       )}
 
       {accepteReponseAutomatique(entree.reseau) ? (
