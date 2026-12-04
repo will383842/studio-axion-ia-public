@@ -76,6 +76,17 @@ export const INTERVALLE_SYNCHRO_ZERNIO_MS = 15 * 60_000;
 /** L0-11 · écart toléré entre la date du Studio et celle du diffuseur : au-delà (strictement), la date du Studio fait foi. */
 export const ECART_DATE_TOLERE_MS = 60_000;
 const LECTURES_PAR_TOUR = 50;
+/**
+ * Résultat d'un passage. `datesChangees` est toujours un nombre, mais ne s'énumère que pour une relecture ciblée : sans `ids`, la forme
+ * visible du résultat (`{ lues, changees }`) reste exactement celle d'avant (des tests de tests/zernio/** la comparent en `toEqual`).
+ */
+function resultatSynchro(cible: boolean): { lues: number; changees: number; datesChangees: number } {
+  const r = { lues: 0, changees: 0 } as { lues: number; changees: number; datesChangees: number };
+  Object.defineProperty(r, "datesChangees", { value: 0, writable: true, enumerable: cible });
+  return r;
+}
+/** Relecture ciblée (option `ids` de la synchronisation) : au plus 20 publications. */
+const IDS_RELECTURE_CIBLEE_MAX = 20;
 
 /** Relu à CHAQUE requête (jamais mis en cache) : l'arrêt agit tout de suite. */
 export async function envoiZernioAutorise(): Promise<boolean> {
@@ -602,28 +613,32 @@ async function rattraperVisuels(): Promise<void> {
  * BUDGET : toutes requêtes comptées (comptes, pages, lectures, échecs), 51 au plus ; si la liste échoue en cours de route, les
  * pages déjà lues servent (aucun de leurs posts n'est relu seul) et le reste du budget va aux lectures unitaires.
  */
-export async function synchroniserEtatsZernio(options: { force?: boolean; instant?: number; complet?: boolean } = {}): Promise<{ lues: number; changees: number }> {
+export async function synchroniserEtatsZernio(options: { force?: boolean; instant?: number; complet?: boolean; ids?: readonly string[] } = {}): Promise<{ lues: number; changees: number; datesChangees: number }> {
   const instant = options.instant ?? Date.now();
   const g = globalThis as AvecSynchro;
-  if (!options.force && g[cleSynchro] && instant - g[cleSynchro]! < INTERVALLE_SYNCHRO_ZERNIO_MS) return { lues: 0, changees: 0 };
-  g[cleSynchro] = instant;
-  if (!cleZernioPresente()) return { lues: 0, changees: 0 };
+  // Relecture ciblée (`ids`, 20 au plus) : lectures unitaires de ces publications seulement ; ni liste, ni rapatriement, et la cadence du passage périodique n'est pas touchée.
+  const cibles = options.ids ? new Set(options.ids.slice(0, IDS_RELECTURE_CIBLEE_MAX)) : null;
+  if (!options.force && g[cleSynchro] && instant - g[cleSynchro]! < INTERVALLE_SYNCHRO_ZERNIO_MS) return resultatSynchro(!!cibles);
+  if (!cibles) g[cleSynchro] = instant;
+  if (!cleZernioPresente()) return resultatSynchro(!!cibles);
   const client = clientZernio();
   const d = depots();
-  const r = { lues: 0, changees: 0 };
+  const r = resultatSynchro(!!cibles);
   let requetes = 0; // toutes les requêtes de ce passage (L5-06 : budget)
   // Passage périodique (15 min) : alertes jetons / comptes déconnectés. Jamais bloquant pour la synchronisation.
-  requetes++;
-  try {
-    await alerterJetonsZernio(await client.listerComptes(), instant);
-  } catch {
-    /* lecture ou alerte impossible : on réessaiera au prochain passage */
+  if (!cibles) requetes++;
+  if (!cibles) {
+    try {
+      await alerterJetonsZernio(await client.listerComptes(), instant);
+    } catch {
+      /* lecture ou alerte impossible : on réessaiera au prochain passage */
+    }
   }
   // RAP-2 · rapatriement des posts du diffuseur absents du calendrier : lecture seule chez le diffuseur (6 requêtes au plus, décomptées du budget),
   // écriture seulement dans le Studio. Son échec n'arrête jamais la synchro ; les posts lus servent aux lectures du passage (jamais relus seuls).
   const deRapatriement = new Map<string, PostZernio>();
   let espaceSuspect = false; // la clé relie probablement un autre espace : une seule notification groupée, pas une par publication
-  {
+  if (!cibles) {
     const budgetRap = { restant: BUDGET_RAPATRIEMENT_PAR_PASSAGE };
     const luLe = new Date(instant).toISOString();
     try {
@@ -654,14 +669,14 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
     }
     requetes += BUDGET_RAPATRIEMENT_PAR_PASSAGE - budgetRap.restant;
   }
-  let suivies = (await d.publications.lister((p) => p.via === "zernio" && !!p.idExterne && !p.retireeLe && (p.statut === "brouillon" || p.statut === "programmee") && (p.etatEnvoi === undefined || p.etatEnvoi === "envoye" || p.etatEnvoi === "a-verifier")))
+  let suivies = (await d.publications.lister((p) => (!cibles || cibles.has(p.id)) && p.via === "zernio" && !!p.idExterne && !p.retireeLe && (p.statut === "brouillon" || p.statut === "programmee") && (p.etatEnvoi === undefined || p.etatEnvoi === "envoye" || p.etatEnvoi === "a-verifier")))
     // Les rapatriées « à vérifier » passent APRÈS toutes les autres (celles qui attendent un constat d'abord, puis les relectures espacées) : elles ne prennent que le reste du budget.
     .sort((a, b) => rangLecture(a) - rangLecture(b) || (a.etatLuLe ?? "").localeCompare(b.etatLuLe ?? ""));
   // L5-06 · liste complète (lecture seule) : un échec de lecture laisse le passage incrémental habituel.
   // Au-delà de 50 publications suivies (ou sur demande), le passage est complet : la boucle de fond en profite sans option.
   let dejaLus: Map<string, PostZernio> | null = null;
   let plafondUnitaires = LECTURES_PAR_TOUR;
-  if (options.complet || suivies.length > LECTURES_PAR_TOUR) {
+  if (!cibles && (options.complet || suivies.length > LECTURES_PAR_TOUR)) {
     const sortie = { posts: [] as PostZernio[], requetes: 0 };
     try {
       await listerToutesLesPagesZernio(client, {}, 50, PAGES_LISTE_PAR_PASSAGE, sortie);
@@ -778,6 +793,7 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
       const fraiche = await depots().publications.obtenir(p.id);
       // La décision a été prise sur la date `p.date` : si la publication a bougé depuis (replanification du Studio), on n'écrit rien.
       if (fraiche && fraiche.date === p.date && (await appliquerDateDiffuseur(await depsAlignementServeur(), fraiche, suivreDiffuseur.date))) {
+        r.datesChangees++;
         const phrase = `Déplacée chez Zernio : ${heureParis(suivreDiffuseur.avant)} → ${heureParis(suivreDiffuseur.apres)} (heure de Paris)`;
         await journaliser("publication", phrase, entite);
         await creerNotification({ type: "info", titre: "Date changée chez Zernio", message: `${nom} : ${phrase}. Le calendrier du Studio a suivi.`, lien, estDemo: p.estDemo }, { cloche: true });
@@ -817,10 +833,12 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
   if (rapatrieesAVerifier > 0) {
     await creerNotification({ type: "echec", titre: "Envoi vers Zernio à vérifier", message: `${MESSAGE_AUCUN_POST_RETROUVE} ${rapatrieesAVerifier} publication${rapatrieesAVerifier > 1 ? "s sont passées" : " est passée"} « à vérifier ».`, lien: "/calendrier" }, { cloche: true });
   }
-  try {
-    await reprendreRetoursPublies();
-  } catch {
-    /* lecture impossible : on réessaiera au prochain passage */
+  if (!cibles) {
+    try {
+      await reprendreRetoursPublies();
+    } catch {
+      /* lecture impossible : on réessaiera au prochain passage */
+    }
   }
   // Interrupteur éteint (défaut) : aucune écriture sur `visuels.statut`, ni après le passage ni au rattrapage (comportement de master).
   let suitLesVisuels = false;
@@ -831,10 +849,12 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
   }
   if (!suitLesVisuels) return r;
   for (const id of visuelsTouches) await visuelSuitSansBloquer(id);
-  try {
-    await rattraperVisuels();
-  } catch {
-    await journaliser("publication", "Le rattrapage des visuels n'a pas pu être fait : il sera repris au prochain passage.").catch(() => undefined);
+  if (!cibles) {
+    try {
+      await rattraperVisuels();
+    } catch {
+      await journaliser("publication", "Le rattrapage des visuels n'a pas pu être fait : il sera repris au prochain passage.").catch(() => undefined);
+    }
   }
   return r;
 }

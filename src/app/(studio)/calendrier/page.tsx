@@ -8,6 +8,7 @@ import { entreeSemaineDepuisPublication } from "@/domaine/cadence/semaine";
 import { AlerteProximite } from "@/components/calendrier/AlerteProximite";
 import { BandeauAujourdhui } from "@/components/calendrier/BandeauAujourdhui";
 import { BandeauEcartDiffuseur } from "@/components/calendrier/BandeauEcartDiffuseur";
+import { RelectureAuChargement } from "@/components/calendrier/RelectureAuChargement";
 import { lireEcartCalendrier } from "@/services/ecart-calendrier";
 import type { EcartCalendrier } from "@/services/zernio";
 import { VueAgenda } from "@/components/calendrier/VueAgenda";
@@ -200,6 +201,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
       <EnTetePage titre="Calendrier" />
       <BandeauEcartDiffuseur ecart={ecart} maintenant={maintenant} />
       <BandeauDepart />
+      <RelectureAuChargement ids={semaine.filter((p) => p.via === "zernio" && p.statut === "programmee" && !!p.idExterne && !(!!p.rapatrieeLe && !p.videoId && !p.visuelId)).slice(0, 20).map((p) => p.id)} />
       <EnTeteCalendrier
         vue="semaine"
         periode={libelleSemaine}
