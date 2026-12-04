@@ -61,7 +61,7 @@ describe("chemin zernio-programme", () => {
     const r = await replanifierPublication(m.deps, demande());
     expect(r).toMatchObject({ ok: true, etat: "replanifie", date: VISE_LOCAL });
     expect(r.ok && r.message).toBe("Déplacée au jeudi 10 décembre à 09:30 (heure de Paris), aussi chez Zernio.");
-    expect(m.zernio!.replanifier).toHaveBeenCalledWith({ postId: "post-1", cleJournal: CLE_ENVOI, dateAttendue: ACTUEL, scheduledFor: VISE });
+    expect(m.zernio!.replanifier).toHaveBeenCalledWith({ postId: "post-1", cleJournal: CLE_ENVOI, dateAttendue: "2026-12-05T08:31:00Z", scheduledFor: VISE }); // dateExterne de la publication d'exemple
     expect(m.lots).toHaveLength(1);
     const p = entite<Publication>(m.lots[0], "publications");
     expect(p.date).toBe(VISE_LOCAL);
@@ -72,7 +72,7 @@ describe("chemin zernio-programme", () => {
     const c = entite<CreneauPlan>(m.lots[0], "creneauxEditoriaux");
     expect(c.heuresParReseau).toEqual({ linkedin: VISE_LOCAL, instagram: "2026-12-04T09:00:00Z" }); // l'autre réseau ne bouge pas
     expect(c.jourVise).toBe("2026-12-04"); // plus petit jour de Paris des heures du créneau
-    expect(m.marques[cleMarqueEnVol("pub_1")]).toBe(""); // plus « en vol »
+    expect(m.marques[cleMarqueEnVol("pub_1")]).toBe(MAINTENANT.toISOString()); // toujours « en vol » : la marque expire d'elle-même
   });
 
   it("deja-fait chez Zernio : le Studio suit, un seul lot", async () => {
@@ -109,12 +109,45 @@ describe("chemin zernio-programme", () => {
     ["réponse perdue", "a-verifier", "a-verifier", P["zernio-a-verifier"]],
     ["lecture exigée", "lecture-requise", "a-verifier", P["zernio-a-verifier"]],
     ["Zernio muet", "indisponible", "refuse", P["zernio-injoignable"]],
-    ["clé refusée", "acces", "refuse", P["zernio-injoignable"]],
   ])("exception Zernio (%s) : zéro écriture, message clair", async (_n, code, etat, message) => {
     const m = monde({ zernio: { replanifier: vi.fn(async () => { throw Object.assign(new Error("secret technique"), { code }); }) } });
     const r = await replanifierPublication(m.deps, demande());
     expect(r).toMatchObject({ ok: false, etat, message });
     expect(m.lots).toHaveLength(0);
+  });
+
+  it.each([
+    ["404", "introuvable", "Cette publication n'existe plus chez Zernio. Rien n'a été changé dans le Studio."],
+    ["accès refusé", "acces", "Zernio refuse l'accès : vérifiez la connexion à Zernio dans les Réglages. Rien n'a été changé dans le Studio."],
+    ["limite de débit", "debit", "Zernio demande d'attendre, réessayez dans une minute. Rien n'a été changé dans le Studio."],
+    ["doublon", "doublon", "Zernio signale un doublon de cette publication. Rien n'a été changé dans le Studio : relisez la publication."],
+  ])("%s : phrase propre et distincte, zéro écriture, marque en vol vidée", async (_n, code, message) => {
+    const m = monde({ zernio: { replanifier: vi.fn(async () => { throw Object.assign(new Error("technique"), { code }); }) } });
+    const r = await replanifierPublication(m.deps, demande());
+    expect(r).toMatchObject({ ok: false, etat: "refuse", message });
+    expect(message).not.toBe(P["zernio-injoignable"]);
+    expect(m.lots).toHaveLength(0);
+    expect(m.marques[cleMarqueEnVol("pub_1")]).toBe("");
+  });
+
+  it("succès chez Zernio : la marque en vol N'est PAS vidée (elle expire d'elle-même)", async () => {
+    const m = monde();
+    expect(await replanifierPublication(m.deps, demande())).toMatchObject({ ok: true, etat: "replanifie" });
+    expect(m.marques[cleMarqueEnVol("pub_1")]).toBe(MAINTENANT.toISOString());
+  });
+
+  it("refus ou conflit de Zernio : la marque en vol est vidée", async () => {
+    for (const reponse of [{ etat: "refuse" as const, raison: "Validation failed." }, { etat: "conflit" as const, raison: "x", post: { _id: "p", status: "scheduled", platforms: [] } }]) {
+      const m = monde({ zernio: { replanifier: vi.fn(async () => reponse) } });
+      await replanifierPublication(m.deps, demande());
+      expect(m.marques[cleMarqueEnVol("pub_1")]).toBe("");
+    }
+  });
+
+  it("sans dateExterne (réglage coupé) : la date attendue est celle de la publication", async () => {
+    const m = monde({ p: pub({ dateExterne: undefined }) });
+    await replanifierPublication(m.deps, demande());
+    expect(m.zernio!.replanifier).toHaveBeenCalledWith(expect.objectContaining({ dateAttendue: ACTUEL }));
   });
 
   it("exception inconnue : à vérifier, zéro écriture", async () => {

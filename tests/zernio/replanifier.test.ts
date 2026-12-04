@@ -95,7 +95,27 @@ describe("replanifier · réponses de Zernio", () => {
     const { client, faux } = creerFauxClientZernio([programme(), { statut: 503, corps: {} }, programme()]);
     const r = await client.replanifier(demande());
     expect(r.etat).toBe("a-verifier");
-    expect(faux.appels.map((a) => a.methode)).toEqual(["GET", "PUT"]);
+    expect(faux.appels.map((a) => a.methode)).toEqual(["GET", "PUT", "GET"]);
+  });
+
+  it("503 puis relecture à la date visée : succès, un seul PUT", async () => {
+    const { client, faux } = creerFauxClientZernio([programme(), { statut: 503, corps: {} }, programme({}, VISE)]);
+    const r = await client.replanifier(demande());
+    expect(r.etat).toBe("replanifie");
+    expect(faux.appels.map((a) => a.methode)).toEqual(["GET", "PUT", "GET"]);
+  });
+
+  it("503 puis relecture impossible : à vérifier", async () => {
+    const { client, faux } = creerFauxClientZernio([programme(), { statut: 503, corps: {} }, { statut: 503, corps: {} }]);
+    expect((await client.replanifier(demande())).etat).toBe("a-verifier");
+    expect(puts(faux)).toHaveLength(1);
+  });
+
+  it("400 : le motif ne contient jamais la clé d'API", async () => {
+    const { client } = creerFauxClientZernio([programme(), { statut: 400, corps: { error: "Validation failed" } }]);
+    const r = await client.replanifier(demande());
+    expect(r.etat).toBe("refuse");
+    if (r.etat === "refuse") expect(r.raison).not.toMatch(/sk_|Bearer/);
   });
 
   it("GET après avec une autre date : à vérifier", async () => {

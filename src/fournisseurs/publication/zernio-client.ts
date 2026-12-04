@@ -1179,7 +1179,20 @@ export function creerClientZernio(options: OptionsClientZernio): ClientZernio {
     try {
       await requeteInterne({ methode: "PUT", chemin: `/v1/posts/${segment(d.postId)}`, corps: { scheduledFor } }, true);
     } catch (e) {
-      if (estErreurZernio(e) && e.code === "a-verifier") return aVerifier("PUT de replanification sans réponse sûre.");
+      // 5xx ou délai : jamais de renvoi. La relecture tranche (ADR-0017 D1) : date = cible ⇒ succès, sinon « à vérifier ».
+      if (estErreurZernio(e) && e.code === "a-verifier") {
+        try {
+          const relu = await client.lirePost(d.postId);
+          const dateRelue = typeof relu.scheduledFor === "string" ? Date.parse(relu.scheduledFor) : NaN;
+          if (relu.status === "scheduled" && Number.isFinite(dateRelue) && Math.abs(dateRelue - cible) <= 1000) {
+            journal.info("Zernio : post replanifié (confirmé par la relecture après une réponse perdue)");
+            return { etat: "replanifie", post: relu };
+          }
+          return aVerifier("PUT de replanification sans réponse sûre : la relecture ne montre pas la date demandée.", relu);
+        } catch {
+          return aVerifier("PUT de replanification sans réponse sûre, relecture impossible.");
+        }
+      }
       // Refus de validation (4xx) : rien n'a changé chez Zernio, motif lisible.
       if (estErreurZernio(e) && e.code === "refuse") return { etat: "refuse", raison: motifLisible(e) };
       throw e;
@@ -1206,9 +1219,9 @@ export function creerClientZernio(options: OptionsClientZernio): ClientZernio {
     }
   }
 
-  /** Motif d'un 4xx de validation : le texte du refus nettoyé de tout secret, sinon la phrase générique. */
+  /** Motif d'un 4xx de validation : le texte du refus passé par `masquerSecret` (clé d'API retirée), sinon la phrase générique. */
   function motifLisible(e: ErreurZernio): string {
-    const brut = (e.detailTechnique ?? "").trim();
+    const brut = propre((e.detailTechnique ?? "").trim());
     return brut ? brut.slice(0, 200) : `statut ${e.statut ?? "inconnu"}`;
   }
 

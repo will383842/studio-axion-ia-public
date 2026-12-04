@@ -214,3 +214,50 @@ describe("ADR-0017 · réglage par défaut (vrai) : la date de Zernio s'applique
     expect(p.dateExterne).toBeUndefined();
   });
 });
+
+describe("ADR-0017 · synchro → Studio : vidéo et Pinterest", () => {
+  beforeEach(async () => {
+    await ecrireParametre("zernio.date_suit_diffuseur", true);
+  });
+
+  it("une vidéo (TikTok) : la date de Zernio s'applique, une cloche", async () => {
+    await publication({ videoId: "v-03", reseau: "tiktok" });
+    await synchroAvec("2026-11-12T09:00:00.000Z");
+    expect((await lire()).date).toBe("2026-11-12T09:00:00.000Z");
+    expect((await depots().notifications.lister()).filter((n) => n.titre === "Date changée chez Zernio")).toHaveLength(1);
+  });
+
+  it("un Pinterest programmé : la date de Zernio s'applique, une cloche", async () => {
+    await publication({ videoId: undefined, visuelId: "vis-1", reseau: "pinterest" });
+    await synchroAvec("2026-11-12T09:00:00.000Z");
+    expect((await lire()).date).toBe("2026-11-12T09:00:00.000Z");
+    expect((await depots().notifications.lister()).filter((n) => n.titre === "Date changée chez Zernio")).toHaveLength(1);
+  });
+});
+
+describe("ADR-0017 · course synchro / replanification (post lu périmé)", () => {
+  beforeEach(async () => {
+    await ecrireParametre("zernio.date_suit_diffuseur", true);
+  });
+
+  it("post Zernio lu à l'ancienne date X alors que la publication est déjà à Y : aucune écriture, aucune cloche", async () => {
+    await publication();
+    const Y = "2026-11-14T08:00:00.000Z";
+    const { client } = creerFauxClientZernio(() => reponse({ post: postExemple({ status: "scheduled", scheduledFor: "2026-11-12T09:00:00.000Z" }) }));
+    injecterClientZernio(client);
+    // La liste de la synchro (lue avant) voit la date X ; toute relecture ensuite voit la publication déjà replanifiée à Y.
+    const depot = depots().publications;
+    const obtenir = depot.obtenir.bind(depot);
+    const espion = vi.spyOn(depot, "obtenir").mockImplementation(async (id: string) => {
+      const p = await obtenir(id);
+      return p ? ({ ...p, date: Y } as never) : p;
+    });
+    try {
+      await synchroniserEtatsZernio({ force: true, instant: T0 });
+    } finally {
+      espion.mockRestore();
+    }
+    expect((await lire()).date).toBe(STUDIO); // le dépôt n'a reçu aucune écriture de date
+    expect((await depots().notifications.lister()).filter((n) => n.titre === "Date changée chez Zernio")).toHaveLength(0);
+  });
+});

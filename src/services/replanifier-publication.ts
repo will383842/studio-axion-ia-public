@@ -111,6 +111,11 @@ export async function construireLot(d: Pick<DepsReplanification, "envoiDeLaPubli
   return { supprimer: [], enregistrer };
 }
 
+/** Vide la marque « en vol » : seulement quand rien n'a été envoyé chez Zernio (refus ou conflit avant tout PUT). */
+async function viderMarqueEnVol(d: DepsReplanification, publicationId: string): Promise<void> {
+  await noterSansEchec(d, cleMarqueEnVol(publicationId), "");
+}
+
 /** Un incident de lecture ou d'écriture des marques ne bloque jamais le geste principal. */
 async function noterSansEchec(d: DepsReplanification, cle: string, valeur: string): Promise<void> {
   try {
@@ -120,15 +125,28 @@ async function noterSansEchec(d: DepsReplanification, cle: string, valeur: strin
   }
 }
 
-type ErreurClassee = "envoi-coupe" | "a-verifier" | "injoignable";
+type ErreurClassee = "envoi-coupe" | "a-verifier" | "introuvable" | "acces" | "debit" | "doublon" | "injoignable";
 function classerErreur(e: unknown): ErreurClassee {
   const code = typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
   if (code === "envoi-coupe") return "envoi-coupe";
   // Réponse perdue, lecture exigée, limite incertaine, erreur inconnue : le Studio ne sait pas ce que Zernio a pris.
   if (code === "a-verifier" || code === "lecture-requise" || code === "limite-incertaine" || code === "") return "a-verifier";
-  // Refus avant l'envoi ou service muet : rien n'est parti.
+  // Refus avant l'envoi : rien n'est parti, mais la cause est distincte.
+  if (code === "introuvable") return "introuvable";
+  if (code === "acces") return "acces";
+  if (code === "debit") return "debit";
+  if (code === "doublon" || code === "conflit-idempotence") return "doublon";
+  // Service muet (5xx en lecture, réponse illisible…).
   return "injoignable";
 }
+
+/** Phrases propres à chaque cause de refus avant l'envoi (rien n'a été changé dans le Studio). */
+const PHRASES_REFUS: Record<Exclude<ErreurClassee, "envoi-coupe" | "a-verifier" | "injoignable">, string> = {
+  introuvable: "Cette publication n'existe plus chez Zernio. Rien n'a été changé dans le Studio.",
+  acces: "Zernio refuse l'accès : vérifiez la connexion à Zernio dans les Réglages. Rien n'a été changé dans le Studio.",
+  debit: "Zernio demande d'attendre, réessayez dans une minute. Rien n'a été changé dans le Studio.",
+  doublon: "Zernio signale un doublon de cette publication. Rien n'a été changé dans le Studio : relisez la publication.",
+};
 
 export async function replanifierPublication(d: DepsReplanification, demande: DemandeReplanification): Promise<ResultatReplanification> {
   const id = typeof demande?.publicationId === "string" ? demande.publicationId : "";
@@ -162,18 +180,30 @@ export async function replanifierPublication(d: DepsReplanification, demande: De
     await noterSansEchec(d, cleMarqueEnVol(p.id), d.maintenant().toISOString());
     let r: Awaited<ReturnType<ClientZernioReplanifier["replanifier"]>>;
     try {
-      r = await d.zernio.replanifier({ postId: p.idExterne, cleJournal: p.cleEnvoi, dateAttendue: p.date, scheduledFor: iso });
+      r = await d.zernio.replanifier({ postId: p.idExterne, cleJournal: p.cleEnvoi, dateAttendue: p.dateExterne ?? p.date, scheduledFor: iso });
     } catch (e) {
       const classe = classerErreur(e);
-      if (classe === "envoi-coupe") return refus(P["envoi-coupe"]);
-      if (classe === "injoignable") return refus(P["zernio-injoignable"]);
+      if (classe === "envoi-coupe" || classe === "injoignable") {
+        await viderMarqueEnVol(d, p.id); // refus avant tout PUT : rien n'est parti chez Zernio
+        return refus(classe === "envoi-coupe" ? P["envoi-coupe"] : P["zernio-injoignable"]);
+      }
+      if (classe !== "a-verifier") {
+        await viderMarqueEnVol(d, p.id); // refus avant tout PUT : rien n'est parti chez Zernio
+        return refus(PHRASES_REFUS[classe]);
+      }
       return { ok: false, etat: "a-verifier", message: P["zernio-a-verifier"], ecritures: false };
     }
-    if (r.etat === "refuse") return refus(phraseRefusZernio(sansPoint(r.raison)));
-    if (r.etat === "conflit") return { ok: false, etat: "conflit", message: P.conflit, ecritures: false };
+    if (r.etat === "refuse") {
+      await viderMarqueEnVol(d, p.id); // refus avant tout PUT
+      return refus(phraseRefusZernio(sansPoint(r.raison)));
+    }
+    if (r.etat === "conflit") {
+      await viderMarqueEnVol(d, p.id); // conflit constaté à la lecture, avant tout PUT
+      return { ok: false, etat: "conflit", message: P.conflit, ecritures: false };
+    }
     if (r.etat === "a-verifier") return { ok: false, etat: "a-verifier", message: P["zernio-a-verifier"], ecritures: false };
-    // « replanifie » ou « deja-fait » : Zernio porte la date, le Studio suit.
-    await noterSansEchec(d, cleMarqueEnVol(p.id), "");
+    // « replanifie » ou « deja-fait » : Zernio porte la date, le Studio suit. La marque en vol N'est PAS vidée : elle expire
+    // d'elle-même (10 min), pour qu'un post Zernio lu avant par la synchro ne ramène pas l'ancienne date.
     return ecrireApresZernio(d, p, chemin, iso, demande, cle);
   }
 

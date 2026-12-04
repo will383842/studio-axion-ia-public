@@ -776,7 +776,8 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
     if (suivreDiffuseur) {
       // Publication, envoi planifié et créneau (ce réseau seulement) en un seul lot, sur la publication relue après l'écriture ci-dessus.
       const fraiche = await depots().publications.obtenir(p.id);
-      if (fraiche && (await appliquerDateDiffuseur(await depsAlignementServeur(), fraiche, suivreDiffuseur.date))) {
+      // La décision a été prise sur la date `p.date` : si la publication a bougé depuis (replanification du Studio), on n'écrit rien.
+      if (fraiche && fraiche.date === p.date && (await appliquerDateDiffuseur(await depsAlignementServeur(), fraiche, suivreDiffuseur.date))) {
         const phrase = `Déplacée chez Zernio : ${heureParis(suivreDiffuseur.avant)} → ${heureParis(suivreDiffuseur.apres)} (heure de Paris)`;
         await journaliser("publication", phrase, entite);
         await creerNotification({ type: "info", titre: "Date changée chez Zernio", message: `${nom} : ${phrase}. Le calendrier du Studio a suivi.`, lien, estDemo: p.estDemo }, { cloche: true });
