@@ -8,6 +8,7 @@
  */
 import "server-only";
 import { outilDe } from "@/domaine/outil-publication";
+import { compteDuReseau } from "@/domaine/plan-editorial/types";
 import type { Publication } from "@/domaine/types";
 import type { FournisseurPublication } from "@/fournisseurs/types";
 import { depots, ErreurStudio } from "./_commun";
@@ -63,7 +64,7 @@ export async function reessayerEnvoi(publicationId: string, deps: DepsReprise): 
     // 4. Le nouvel essai = l'envoi normal, avec toutes ses gardes.
     if (p.visuelId) {
       const reseau = p.reseau as ReseauVisuelEnvoi;
-      const creneaux = await depots().creneauxEditoriaux.lister((c) => c.visuelId === p.visuelId && c.compteCible === canal && c.heuresParReseau?.[reseau] === p.date);
+      const creneaux = await depots().creneauxEditoriaux.lister((c) => c.visuelId === p.visuelId && compteDuReseau(c, reseau) === canal && c.heuresParReseau?.[reseau] === p.date);
       const creneau = creneaux.find((c) => c.statut === "valide" && !c.refuseLe && !c.retireLe);
       if (!creneau) throw new ErreurStudio("CRENEAU_CHANGE", "Le créneau a changé depuis l'échec : reprogrammez-le dans le calendrier. Rien n'est parti.");
       const r = await envoyerVisuel(deps.service, creneau.id, reseau, { textesAlternatifs: deps.textesAlternatifs, lireUrl: deps.lireUrl });

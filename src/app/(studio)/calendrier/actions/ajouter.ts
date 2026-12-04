@@ -8,6 +8,7 @@
  * - Idempotent : la clé du formulaire donne l'identifiant, un double clic ne crée qu'un créneau.
  */
 import { revalidatePath } from "next/cache";
+import { compteDuReseau } from "@/domaine/plan-editorial/types";
 import type { IdReseau } from "@/domaine/types";
 import { exigerSession } from "@/services/auth";
 import { depots, essayer, maintenant, type Resultat } from "@/services/_commun";
@@ -113,7 +114,7 @@ async function verifierVoisinage(saisie: SaisieEntree, instant: string): Promise
     if (c.statut === "archive" || c.statut === "echec") continue;
     const p = enParis(inst);
     // Pilier distinct du nouveau : seules l'écart et le quota nous intéressent ici (pas la répétition pilier+cible).
-    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau: saisie.reseau, ...p, pilier: c.id, cible: c.compteCible });
+    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau: saisie.reseau, ...p, pilier: c.id, cible: compteDuReseau(c, saisie.reseau) });
   }
   const constats = verifierEspacementParCompte(posts, REGLAGES_CADENCE_DEFAUT, reglesDuReseau(saisie.reseau)).filter((x) => x.posts.includes("nouveau"));
   const ecart = constats.find((x) => x.code === "ecart");
