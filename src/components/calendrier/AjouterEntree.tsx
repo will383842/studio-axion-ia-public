@@ -14,6 +14,7 @@ import type { IdReseau } from "@/domaine/types";
 import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 import { ProposerTexte, type PropsProposerTexte, type TexteReseau } from "./ProposerTexte";
 import type { TypeImporte } from "@/services/texte-post";
+import { envoyerFichier } from "@/lib/envoi-multipart";
 import { DepotMedia, envoyerFichierChoisi, envoyerFichiersUneFois, type FichierChoisi, type ResultatEnvoiChoisi } from "./DepotMedia";
 import { ChoixReseauxImport, raisonGrisee } from "./ChoixReseauxImport";
 import { deviner, formatsPossibles, RESEAUX_IMPORT, type FormatImport, type TypeImport } from "@/domaine/calendrier/import-manuel";
@@ -89,6 +90,9 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   const [textes, setTextes] = useState<Record<string, TexteReseau>>({});
   const [tiktok, setTiktok] = useState({ accord: false, confidentialite: "" });
   const [epingle, setEpingle] = useState({ url: "", tableau: "", texteAlternatif: "", contenuIA: false });
+  // Épingle vidéo (Pinterest) : image de couverture déposée à part, envoyée une seule fois même si on rappelle.
+  const [couverture, setCouverture] = useState<File | null>(null);
+  const couvertureEnvoyee = useRef<{ fichier: File; id: string } | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [nonEnvoye, setNonEnvoye] = useState<string | null>(null);
   const [retour, setRetour] = useState<ResultatAjout | null>(null);
@@ -150,6 +154,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
     const images = fichiers.filter((f) => f.mime.startsWith("image/"));
     for (const { reseau: r } of liste) {
       const nom = nomDuReseau(r);
+      if (r === "pinterest" && typeDevine === "video" && !couverture) return "Pinterest : ajoutez l'image de couverture de la vidéo (verticale 9:16).";
       if (!programmer) continue;
       if (r === "pinterest") {
         if (!epingle.url.trim()) return "Pinterest : indiquez le lien du site de l'épingle.";
@@ -200,6 +205,14 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       let crees = 0;
       // Import : chaque fichier part UNE fois au stockage, puis se rattache à chaque réseau accepté.
       const envoiFichiers = importe ? await envoyerFichiersUneFois(fichiers, [...new Set(liste.map((c) => c.reseau))], cle.current) : null;
+      // Couverture de l'épingle vidéo : un dépôt séparé (hors liste des fichiers), envoyé une fois ; l'identifiant part avec la saisie.
+      let couvertureId: string | undefined;
+      if (importe && typeDevine === "video" && couverture && liste.some((c) => c.reseau === "pinterest")) {
+        try {
+          if (couvertureEnvoyee.current?.fichier !== couverture) couvertureEnvoyee.current = { fichier: couverture, id: (await envoyerFichier(couverture, { typeEntite: "entree", entiteId: cle.current })).fichierId };
+          couvertureId = couvertureEnvoyee.current.id;
+        } catch { messages.push("Pinterest : l'image de couverture n'a pas pu être envoyée, réessayez."); }
+      }
       if (envoiFichiers?.nonEnvoye) messages.push(envoiFichiers.nonEnvoye);
       for (const [i, cible] of liste.entries()) {
         const cleCible = liste.length > 1 ? `${cle.current}-${i}` : cle.current;
@@ -218,7 +231,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
             ...(aLesFichiers ? { fichierIds: envoiFichiers.fichierIds, entiteId: cle.current, format: formatEffectif } : {}),
             ...(aLesFichiers ? { mesures: fichiers.filter((f) => !!f.fichier).map((f) => ({ ...(f.mesure?.largeur ? { largeur: f.mesure.largeur } : {}), ...(f.mesure?.hauteur ? { hauteur: f.mesure.hauteur } : {}), ...(f.mesure?.dureeSec !== undefined ? { dureeSec: f.mesure.dureeSec } : {}) })) } : {}),
             ...(aLesFichiers && alt && images.length > 0 ? { textesAlternatifs: images.map(() => alt) } : {}),
-            ...(aLesFichiers && cible.reseau === "pinterest" ? { epingle: { compte: cible.compteCible, jourDepart: jourSaisi, url: epingle.url.trim(), tableau: epingle.tableau.trim(), texteAlternatif: epingle.texteAlternatif.trim(), contenuIA: epingle.contenuIA } } : {}),
+            ...(aLesFichiers && cible.reseau === "pinterest" ? { epingle: { compte: cible.compteCible, jourDepart: jourSaisi, url: epingle.url.trim(), tableau: epingle.tableau.trim(), texteAlternatif: epingle.texteAlternatif.trim(), contenuIA: epingle.contenuIA, ...(couvertureId ? { vignetteFichierId: couvertureId } : {}) } } : {}),
             ...(aLesFichiers && cible.reseau === "tiktok" && tiktok.accord && tiktok.confidentialite ? { tiktok: { consentement: true, confidentialite: tiktok.confidentialite } } : {}),
             ...(Object.values(textes).some((t) => t.texte.trim() || t.premierCommentaire.trim()) ? { textes } : {}),
             ...(aLesFichiers && programmer ? { programmer: true } : {}),
@@ -364,6 +377,12 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
                 <label className="flex flex-col gap-1 text-sm text-texte-doux">Tableau <input type="text" name="epingle-tableau" value={epingle.tableau} onChange={(e) => setEpingle((p) => ({ ...p, tableau: e.target.value }))} className={CHAMP} /></label>
                 <label className="flex flex-col gap-1 text-sm text-texte-doux">Texte pour malvoyants <input type="text" name="epingle-alt" value={epingle.texteAlternatif} onChange={(e) => setEpingle((p) => ({ ...p, texteAlternatif: e.target.value }))} className={CHAMP} /></label>
                 <p className="-mt-2 text-xs text-texte-doux">Cette description vaut pour toutes les images.</p>
+                {typeDevine === "video" && (
+                  <label className="flex flex-col gap-1 text-sm text-texte-doux">
+                    Image de couverture (verticale 9:16)
+                    <input type="file" name="epingle-couverture" accept="image/jpeg,image/png,image/webp" onChange={(e) => setCouverture(e.target.files?.[0] ?? null)} className={CHAMP} />
+                  </label>
+                )}
                 <label className={CASE}>
                   <input type="checkbox" name="epingle-ia" checked={epingle.contenuIA} onChange={(e) => setEpingle((p) => ({ ...p, contenuIA: e.target.checked }))} className="size-5 accent-orange" /> Image modifiée par un outil automatique
                 </label>
