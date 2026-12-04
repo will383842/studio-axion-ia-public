@@ -66,13 +66,38 @@ export async function idCreneauDuVisuel(d: DepotsPasserelle, visuelId: string): 
  */
 export type TextesCreneau = Partial<Record<IdReseau, { texte: string; premierCommentaire: string }>>;
 
-export async function programmerEnUnClic(d: DepotsPasserelle, visuelId: string, jour: string, maintenant: string, textes?: TextesCreneau, compte?: string): Promise<{ creneauId: string; aCompleter: IdReseau[] }> {
+/** Comptes choisis par réseau (D16) : une liste par réseau ; un seul compte par réseau part dans un même créneau. */
+export type ComptesChoisis = Partial<Record<IdReseau, string[]>>;
+
+/**
+ * D16 : répartit les comptes choisis sur les réseaux du visuel. Pure. Seuls les réseaux du visuel comptent ; rien n'est deviné.
+ * `compteCible` = compte du premier réseau (dans l'ordre du visuel) qui en a un. `doublons` = réseaux avec 2 comptes ou plus.
+ */
+export function repartirComptes(reseaux: readonly IdReseau[], choix: ComptesChoisis | undefined): { compteCible: string | undefined; comptesParReseau: Partial<Record<IdReseau, string>> | undefined; doublons: IdReseau[] } {
+  const comptesParReseau: Partial<Record<IdReseau, string>> = {};
+  const doublons: IdReseau[] = [];
+  for (const r of reseaux) {
+    const liste = [...new Set((choix?.[r] ?? []).filter((c) => typeof c === "string" && c !== "" && c !== COMPTE_PAR_DEFAUT))];
+    if (liste.length > 1) doublons.push(r);
+    if (liste.length > 0) comptesParReseau[r] = liste[0];
+  }
+  const premier = reseaux.find((r) => comptesParReseau[r] !== undefined);
+  return { compteCible: premier ? comptesParReseau[premier] : undefined, comptesParReseau: premier ? comptesParReseau : undefined, doublons };
+}
+
+export async function programmerEnUnClic(d: DepotsPasserelle, visuelId: string, jour: string, maintenant: string, textes?: TextesCreneau, compte?: string, comptesChoisis?: ComptesChoisis): Promise<{ creneauId: string; aCompleter: IdReseau[] }> {
   const v = await d.visuels.obtenir(visuelId);
   if (!v) throw new ErreurVisuel("INTROUVABLE", `Visuel introuvable : ${visuelId}`);
   if (v.statut !== "valide" && v.statut !== "programme") throw new ErreurVisuel("PROGRAMMER_REFUSE", `Visuel non validé (statut « ${v.statut} ») : il ne peut pas être programmé.`);
   if (!v.reseaux || v.reseaux.length === 0) throw new ErreurVisuel("PROGRAMMER_SANS_RESEAU", "Aucun réseau préparé : utiliser d'abord « Préparer pour les réseaux ».");
   // Compte choisi (Facebook ou LinkedIn) : de la forme d'un identifiant de compte, sinon refusé avant toute écriture. Sans choix : « compte-studio ».
   if (compte !== undefined && compte !== COMPTE_PAR_DEFAUT && !compteCibleValide(compte)) throw new ErreurVisuel("PROGRAMMER_REFUSE", "Ce compte n'est pas reconnu : choisissez-en un dans la liste.");
+  // D16 : un compte par réseau. Deux comptes sur un même réseau demandent deux créneaux frères, or un visuel ne se programme que par UN créneau : refus avant toute écriture.
+  const repartition = repartirComptes(v.reseaux, comptesChoisis);
+  if (repartition.doublons.length > 0) throw new ErreurVisuel("PROGRAMMER_REFUSE", `Un seul compte par réseau est possible ici (${repartition.doublons.join(", ")}) : gardez un compte, ou programmez le contenu séparément pour l'autre.`);
+  for (const c of Object.values(repartition.comptesParReseau ?? {})) {
+    if (!compteCibleValide(c)) throw new ErreurVisuel("PROGRAMMER_REFUSE", "Ce compte n'est pas reconnu : choisissez-en un dans la liste.");
+  }
   const creneauId = await idCreneauDuVisuel(d, v.id);
   const existant = await d.creneaux.obtenir(creneauId);
   if (existant) {
@@ -92,7 +117,7 @@ export async function programmerEnUnClic(d: DepotsPasserelle, visuelId: string, 
       const t = textes?.[r];
       if (t && t.texte.trim()) gardes[r] = { texte: t.texte, premierCommentaire: t.premierCommentaire ?? "" };
     }
-    await creerCreneau(d, { id: creneauId, jourVise: jour, heuresParReseau, compteCible: compte ?? COMPTE_PAR_DEFAUT, visuelId: v.id, ...(Object.keys(gardes).length > 0 ? { textes: gardes } : {}) }, maintenant);
+    await creerCreneau(d, { id: creneauId, jourVise: jour, heuresParReseau, compteCible: repartition.compteCible ?? compte ?? COMPTE_PAR_DEFAUT, ...(repartition.comptesParReseau ? { comptesParReseau: repartition.comptesParReseau } : {}), visuelId: v.id, ...(Object.keys(gardes).length > 0 ? { textes: gardes } : {}) }, maintenant);
   }
   await validerParLeFondateur(d, creneauId, maintenant);
   await programmerVisuel(d, creneauId, maintenant);
@@ -115,8 +140,19 @@ export function comptesProposes(reseaux: readonly string[], canaux: readonly Can
     .map((c) => ({ id: c.id, nom: c.nom }));
 }
 
+/** D16 : comptes proposés réseau par réseau (Facebook, LinkedIn), mêmes filtres que `comptesProposes`. Lecture seule. */
+export function comptesProposesParReseau(reseaux: readonly string[], canaux: readonly CanalPublication[]): Partial<Record<IdReseau, { id: string; nom: string }[]>> {
+  const sortie: Partial<Record<IdReseau, { id: string; nom: string }[]>> = {};
+  for (const r of reseaux) {
+    if (r !== "facebook" && r !== "linkedin") continue;
+    const liste = comptesProposes([r], canaux);
+    if (liste.length > 0) sortie[r] = liste;
+  }
+  return sortie;
+}
+
 /** Formulaire d'un clic : l'identifiant du visuel et le jour visé (modifiable). L'action est passée en props. */
-export function BoutonProgrammerVisuel({ id, action, jourParDefaut, comptes }: { id: string; action: (fd: FormData) => Promise<void>; jourParDefaut: string; comptes?: { id: string; nom: string }[] }) {
+export function BoutonProgrammerVisuel({ id, action, jourParDefaut, comptes, comptesParReseau }: { id: string; action: (fd: FormData) => Promise<void>; jourParDefaut: string; comptes?: { id: string; nom: string }[]; comptesParReseau?: Partial<Record<IdReseau, { id: string; nom: string }[]>> }) {
   return (
     <form action={action} aria-label="Programmer" className="mb-6 flex flex-wrap items-end gap-3 rounded-champ border border-trait bg-surface-1 px-3.5 py-3">
       <input type="hidden" name="id" value={id} />
@@ -135,6 +171,17 @@ export function BoutonProgrammerVisuel({ id, action, jourParDefaut, comptes }: {
           </select>
         </label>
       )}
+      {(Object.entries(comptesParReseau ?? {}) as [IdReseau, { id: string; nom: string }[]][]).map(([reseau, liste]) => (
+        <label key={reseau} className="flex flex-col gap-1 text-sm font-semibold text-texte-doux" htmlFor={`compte-${reseau}-${id}`}>
+          Compte {reseau === "linkedin" ? "LinkedIn" : "Facebook"}
+          <select id={`compte-${reseau}-${id}`} name={`compte-${reseau}`} defaultValue={COMPTE_PAR_DEFAUT} className="min-h-11 rounded-champ border border-trait bg-surface-1 px-3 text-[15px] font-normal text-texte">
+            <option value={COMPTE_PAR_DEFAUT}>Choix automatique</option>
+            {liste.map((c) => (
+              <option key={c.id} value={c.id}>{c.nom}</option>
+            ))}
+          </select>
+        </label>
+      ))}
       <Bouton type="submit" variante="principal" icone="calendrier">
         Programmer
       </Bouton>
