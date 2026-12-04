@@ -3,17 +3,23 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const CSS = readFileSync(join(__dirname, "../../src/app/globals.css"), "utf-8");
-function bloc(sel: string): string {
-  const i = CSS.indexOf(`\n${sel} {`);
+const CSS = readFileSync(join(__dirname, "../../src/components/calendrier/reperes-comptes.css"), "utf-8");
+const GLOBAL = readFileSync(join(__dirname, "../../src/app/globals.css"), "utf-8");
+const PAGE = readFileSync(join(__dirname, "../../src/app/(studio)/calendrier/page.tsx"), "utf-8");
+function bloc(sel: string, source = CSS): string {
+  const i = source.indexOf(`\n${sel} {`);
   expect(i, `bloc ${sel}`).toBeGreaterThanOrEqual(0);
-  return CSS.slice(i, CSS.indexOf("\n}", i));
+  return source.slice(i, source.indexOf("\n}", i));
 }
 const racine = bloc(":root");
 const sombre = bloc(".theme-sombre");
+const racineGlobale = bloc(":root", GLOBAL);
+const sombreGlobal = bloc(".theme-sombre", GLOBAL);
 
 function valeur(b: string, nom: string, profondeur = 0): string {
-  const m = new RegExp(`^\\s*--${nom}:\\s*([^;]+);`, "m").exec(b) ?? new RegExp(`^\\s*--${nom}:\\s*([^;]+);`, "m").exec(racine);
+  const re = new RegExp(`^\\s*--${nom}:\\s*([^;]+);`, "m");
+  const globalDuTheme = b === sombre ? sombreGlobal : racineGlobale;
+  const m = re.exec(b) ?? re.exec(racine) ?? re.exec(globalDuTheme) ?? re.exec(racineGlobale);
   expect(m, `jeton --${nom}`).not.toBeNull();
   const v = m![1]!.trim().replace(/\s*\/\*.*$/, "");
   const ref = /^var\(--([a-z0-9-]+)\)$/.exec(v);
@@ -45,6 +51,13 @@ describe.each([["clair", racine], ["sombre", sombre]])("pastilles de compte, thÃ
       const { r, g, b: bleu } = teinte(valeur(b, nom));
       expect(bleu, nom).toBeLessThanOrEqual(Math.max(r, g));
     }
+  });
+});
+
+describe("rangement des styles", () => {
+  it("les jetons de compte vivent dans le CSS du calendrier, importÃ© par la page, pas dans globals.css", () => {
+    expect(GLOBAL).not.toMatch(/--compte-|--sur-compte/);
+    expect(PAGE).toMatch(/import "@\/components\/calendrier\/reperes-comptes\.css"/);
   });
 });
 
