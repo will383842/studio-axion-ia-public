@@ -70,6 +70,7 @@ async function verifierFichiers(visuelId: string, reseau: ReseauVisuelEnvoi, o: 
   if (!v || !rendu) throw ABSENT();
   const pages = [...(rendu.pages ?? [])].sort((a, b) => a.index - b.index);
   // Visuel importé fait d'images : LinkedIn le reçoit EN IMAGES (pas de PDF à fabriquer). Importé PDF : document. Autres visuels : inchangé.
+  if (reseau !== "linkedin" && v.importe !== undefined && pages.length === 0) throw new ErreurStudio("VISUEL_REFUSE", "Ce réseau veut des images : déposez les pages en JPG. Rien n'est parti.");
   const enImages = reseau !== "linkedin" || (v.importe !== undefined && !rendu.pdfCle?.trim() && pages.length > 0);
   const cles = enImages ? pages.map((p) => p.x1Cle) : [rendu.pdfCle];
   if (!cles.length || cles.some((c) => typeof c !== "string" || !c.trim())) throw ABSENT();
