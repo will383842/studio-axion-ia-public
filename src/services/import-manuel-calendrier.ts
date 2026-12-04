@@ -49,7 +49,7 @@ export interface DemandeImportManuel {
 }
 
 export type ResultatImportManuel =
-  | { genre: "visuel"; visuelId: string; textesAlternatifs: string[] }
+  | { genre: "visuel"; visuelId: string; textesAlternatifs: string[]; texte: string; motsDiese: string[] }
   | { genre: "video"; videoId: string }
   | { genre: "epingle"; creneauIds: string[]; resultat: ResultatImport };
 
@@ -66,6 +66,8 @@ export interface DepsImportManuel {
   lotEpingles?: () => Promise<DepsLot>;
 }
 
+/** Un texte alternatif par image, 500 signes au plus (même borne que l'épingle). */
+export const TEXTE_ALTERNATIF_MAX = 500;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const refus = (code: string, message: string) => new ErreurStudio(code, message);
 /** Un envoi à la fois par clé : deux clics rapprochés ne créent qu'un contenu. */
@@ -92,8 +94,11 @@ function reseauxDuVisuel(reseaux: IdReseau[]): NonNullable<Visuel["reseaux"]> {
 async function creerVisuel(deps: DepsImportManuel, d: DemandeImportManuel, fichiers: Fichier[], type: "image" | "carrousel" | "carrousel-pdf"): Promise<ResultatImportManuel> {
   const id = idVisuelImporte(d.cle);
   const alts = (d.textesAlternatifs ?? []).map((t) => t.trim());
+  // Le texte et les mots-dièse saisis sont gardés aussi pour un visuel : rendus à l'appelant, qui les pose sur le créneau.
+  const texte = d.texte.trim();
+  const motsDiese = (d.motsDiese ?? []).map((m) => m.trim()).filter(Boolean);
   const deja = await deps.visuels.obtenir(id);
-  if (deja) return { genre: "visuel", visuelId: id, textesAlternatifs: alts };
+  if (deja) return { genre: "visuel", visuelId: id, textesAlternatifs: alts, texte, motsDiese };
   const le = deps.maintenant();
   const pdf = type === "carrousel-pdf";
   const pages = pdf ? [] : fichiers.map((f, i) => ({ index: i + 1, x1Cle: f.cleStockage, x2Cle: f.cleStockage }));
@@ -122,7 +127,7 @@ async function creerVisuel(deps: DepsImportManuel, d: DemandeImportManuel, fichi
     importe: { le, fichierIds: fichiers.map((f) => f.id) },
   };
   await deps.visuels.enregistrer(visuel);
-  return { genre: "visuel", visuelId: id, textesAlternatifs: alts };
+  return { genre: "visuel", visuelId: id, textesAlternatifs: alts, texte, motsDiese };
 }
 
 async function creerVideo(deps: DepsImportManuel, d: DemandeImportManuel, fichier: Fichier, mesure: MesureFichier): Promise<ResultatImportManuel> {
@@ -170,6 +175,10 @@ export async function importerContenuAvec(deps: DepsImportManuel, d: DemandeImpo
 
 async function importerSansFile(deps: DepsImportManuel, d: DemandeImportManuel): Promise<ResultatImportManuel> {
   if (!d.reseaux.length) throw refus("RESEAUX", "Choisissez au moins un réseau.");
+  if (new Set(d.fichierIds).size !== d.fichierIds.length) throw refus("FICHIERS_DOUBLONS", "Un même fichier est déposé plusieurs fois : retirez les doublons.");
+  const alts = d.textesAlternatifs ?? [];
+  if (alts.length > d.fichierIds.length) throw refus("TEXTES_ALTERNATIFS", "Il y a plus de textes pour malvoyants que d'images.");
+  if (alts.some((t) => t.trim().length > TEXTE_ALTERNATIF_MAX)) throw refus("TEXTES_ALTERNATIFS", `Un texte pour malvoyants est trop long (${TEXTE_ALTERNATIF_MAX} signes au plus).`);
   // Relecture serveur des fichiers : jamais un identifiant du navigateur sans contrôle (voie commune, destination « entree »).
   const fichiers = await deps.fichiers(d.fichierIds, d.entiteId);
   const mesures = fichiers.map((f, i) => mesureDe(f, d.mesures?.[i]));
