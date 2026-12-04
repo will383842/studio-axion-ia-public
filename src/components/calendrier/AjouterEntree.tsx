@@ -15,6 +15,9 @@ import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 import { ProposerTexte, type PropsProposerTexte, type TexteReseau } from "./ProposerTexte";
 import type { TypeImporte } from "@/services/texte-post";
 import { envoyerFichier } from "@/lib/envoi-multipart";
+import { ChoixCibleMot } from "@/components/mots/ChoixCibleMot";
+import { controlerLegendeMot } from "@/domaine/guide-reseau/mot-publication";
+import type { ElementCatalogue } from "@/domaine/guide-reseau/cibles-contrat";
 import { DepotMedia, envoyerFichierChoisi, envoyerFichiersUneFois, type FichierChoisi, type ResultatEnvoiChoisi } from "./DepotMedia";
 import { ChoixReseauxImport, raisonGrisee } from "./ChoixReseauxImport";
 import { deviner, formatsPossibles, RESEAUX_IMPORT, type FormatImport, type TypeImport } from "@/domaine/calendrier/import-manuel";
@@ -40,6 +43,8 @@ interface PropsAjouterEntree {
   type?: TypeImporte;
   /** Comptes à cocher par réseau (src/domaine/comptes-envoi.ts) ; aucun n'est coché par défaut. */
   comptesReseau?: ComptesEnvoi;
+  /** Guides actifs du catalogue du site (liste du volet « Mot à commenter ») ; absent ou vide : rien à choisir. */
+  guides?: readonly ElementCatalogue[];
   /** Identifiant d'un compte coché d'avance (`?compte=` : la rangée d'un compte de la grille) ; sans effet s'il n'est pas dans `comptesReseau`. */
   compteCoche?: string;
   /** Aucun réseau coché à l'ouverture (le bouton « + Ajouter » du haut n'en choisit pas). */
@@ -89,7 +94,7 @@ export function raisonEpingle(type: string, r: IdReseau): string | null {
   return type === "epingle" && r !== "pinterest" ? "Une épingle ne va que sur Pinterest" : null;
 }
 
-export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer, type = "video", comptesReseau, compteCoche, aucunReseau = false, onFermer }: PropsAjouterEntree) {
+export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer, type = "video", comptesReseau, guides = [], compteCoche, aucunReseau = false, onFermer }: PropsAjouterEntree) {
   const cle = useRef(crypto.randomUUID());
   const [reseaux, setReseaux] = useState<IdReseau[]>(aucunReseau ? [] : [reseau]);
   const [comptes, setComptes] = useState<Partial<Record<IdReseau, string[]>>>(() => {
@@ -109,6 +114,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   // Épingle vidéo (Pinterest) : image de couverture déposée à part, envoyée une seule fois même si on rappelle.
   const [couverture, setCouverture] = useState<File | null>(null);
   const couvertureEnvoyee = useRef<{ fichier: File; id: string } | null>(null);
+  const [mot, setMot] = useState({ mot: "", guideId: "" });
   const [enCours, setEnCours] = useState(false);
   const [nonEnvoye, setNonEnvoye] = useState<string | null>(null);
   const [retour, setRetour] = useState<ResultatAjout | null>(null);
@@ -137,6 +143,14 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   for (const r of RESEAUX_IMPORT) { const x = raisonDe(r); if (x) raisons[r] = x; }
   const reseauxActifs = reseaux.filter((r) => !raisons[r]);
   const aDesFichiers = fichiers.some((f) => !!f.fichier);
+  // Mot à commenter : Facebook ou Instagram cochés, jamais pour une story.
+  const reseauMot = reseauxActifs.find((r) => r === "facebook" || r === "instagram");
+  const motPossible = reseauMot !== undefined && formatEffectif !== "story";
+  const motSaisi = mot.mot.trim();
+  /** Avertissement en direct : mot absent du texte, ou texte / premier commentaire qui dit « comment… ». */
+  const avertissementsMot: string[] = motPossible && motSaisi
+    ? controlerLegendeMot({ reseau: reseauMot, story: false, motCommentaire: motSaisi, guideId: mot.guideId || undefined }, textes[reseauMot]?.texte ?? "", textes[reseauMot]?.premierCommentaire ?? "").raisons
+    : [];
   /** Un réseau à plusieurs comptes (LinkedIn, Facebook) sans compte coché : « Programmer » attend ce choix. */
   const reseauSansCompte = reseauxActifs.find((r) => r !== "pinterest" && (comptesReseau?.[r]?.choix?.length ?? 0) >= 2 && !(comptesReseau?.[r]?.choix ?? []).some((c) => comptes[r]?.includes(c.id)));
   const messageCompte = reseauSansCompte ? `Choisissez le compte ${nomDuReseau(reseauSansCompte)}.` : null;
@@ -177,6 +191,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
     const images = fichiers.filter((f) => f.mime.startsWith("image/"));
     for (const { reseau: r } of liste) {
       const nom = nomDuReseau(r);
+      if (motPossible && (r === "facebook" || r === "instagram") && motSaisi && !mot.guideId) return "Mot à commenter : choisissez le guide dans la liste.";
       if (r === "pinterest" && typeDevine === "video" && !couverture) return "Pinterest : ajoutez l'image de couverture de la vidéo (verticale 9:16).";
       if (!programmer) continue;
       if (r === "pinterest") {
@@ -257,6 +272,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
             ...(aLesFichiers && cible.reseau === "pinterest" ? { epingle: { compte: cible.compteCible, jourDepart: jourSaisi, url: epingle.url.trim(), tableau: epingle.tableau.trim(), texteAlternatif: epingle.texteAlternatif.trim(), contenuIA: epingle.contenuIA, ...(couvertureId ? { vignetteFichierId: couvertureId } : {}) } } : {}),
             ...(aLesFichiers && cible.reseau === "tiktok" && tiktok.accord && tiktok.confidentialite ? { tiktok: { consentement: true, confidentialite: tiktok.confidentialite } } : {}),
             ...(Object.values(textes).some((t) => t.texte.trim() || t.premierCommentaire.trim()) ? { textes } : {}),
+            ...(motPossible && motSaisi && mot.guideId && (cible.reseau === "facebook" || cible.reseau === "instagram") ? { mot: { mot: motSaisi, guideId: mot.guideId } } : {}),
             ...(aLesFichiers && programmer ? { programmer: true } : {}),
             confirmerPasse: confirme.current.passe, confirmerProximite: confirme.current.proximite,
           });
@@ -266,7 +282,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           const envoi = fichier && memo?.fichier === fichier ? memo.envoi : await envoyerFichierChoisi(fichier, cible.reseau, `manuel-${cleCible}`);
           if (envoi.ok && fichier && !envoi.nonEnvoye) dejaEnvoye.current[cleCible] = { fichier, envoi };
           if (envoi.nonEnvoye && !messages.includes(envoi.nonEnvoye)) messages.push(envoi.nonEnvoye);
-          r = await ajouterEntree({ jour: jourSaisi, heure, compteCible: cible.compteCible, reseau: cible.reseau, type: typeContenu, videoId: envoi.videoId, ...(envoi.visuelId ? { visuelId: envoi.visuelId } : {}), ...(texteCible?.texte.trim() ? { textes } : {}), cle: cleCible, confirmerPasse: confirme.current.passe, confirmerProximite: confirme.current.proximite });
+          r = await ajouterEntree({ jour: jourSaisi, heure, compteCible: cible.compteCible, reseau: cible.reseau, type: typeContenu, videoId: envoi.videoId, ...(envoi.visuelId ? { visuelId: envoi.visuelId } : {}), ...(Object.values(textes).some((t) => t.texte.trim() || t.premierCommentaire.trim()) ? { textes } : {}), ...(motPossible && motSaisi && mot.guideId && (cible.reseau === "facebook" || cible.reseau === "instagram") ? { mot: { mot: motSaisi, guideId: mot.guideId } } : {}), cle: cleCible, confirmerPasse: confirme.current.passe, confirmerProximite: confirme.current.proximite });
         }
         if (r.ok) {
           crees += 1;
@@ -376,6 +392,20 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
         <fieldset className={`${CARTE} min-w-0 lg:col-span-2`}>
           <legend className={LEGENDE}>3. Texte</legend>
           {proposer && <ProposerTexte key={versionDepot} type={typeProposition} format={formatEffectif} reseaux={reseauxActifs.length ? reseauxActifs : [reseau]} proposer={proposer} onChange={setTextes} />}
+          {motPossible && (
+            <details className={VOLET} data-volet="mot" open>
+              <summary className={RESUME}>Mot à commenter et guide (Facebook, Instagram)</summary>
+              <div className="flex flex-col gap-3 pt-2">
+                <label className="flex flex-col gap-1 text-sm text-texte-doux">Mot à commenter <input type="text" name="mot-commentaire" value={mot.mot} onChange={(e) => setMot((p) => ({ ...p, mot: e.target.value }))} className={CHAMP} /></label>
+                <p className="-mt-2 text-xs text-texte-doux">Un seul mot. Il doit être écrit dans le texte du post, sans le mot « commenter ».</p>
+                {guides.length > 0
+                  ? <ChoixCibleMot catalogue={guides} valeur={mot.guideId || null} onChoisir={(code) => setMot((p) => ({ ...p, guideId: code }))} />
+                  : <p className="text-sm text-texte-doux">Aucun guide n&apos;est disponible pour le moment.</p>}
+                {motSaisi && !mot.guideId && <p className="text-sm text-texte-doux" role="status">Choisissez le guide qui répond à ce mot.</p>}
+                {avertissementsMot.length > 0 && <p className="text-sm font-semibold text-texte" role="status">{avertissementsMot.join(" ")}</p>}
+              </div>
+            </details>
+          )}
           {reseauxActifs.includes("tiktok") && (
             <details className={VOLET} data-volet="tiktok" open>
               <summary className={RESUME}>TikTok : accord et confidentialité</summary>
