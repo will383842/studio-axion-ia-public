@@ -7,13 +7,15 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import type { Reseau } from "@/briques/visuels/reseaux";
 import type { MotifRefus } from "@/domaine/visuels/visuel";
-import { programmerEnUnClic } from "@/components/visuels/BoutonProgrammerVisuel";
+import { comptesProposes, programmerEnUnClic } from "@/components/visuels/BoutonProgrammerVisuel";
 import { normaliserLegende, verifierLegende } from "@/components/visuels-texte/compteur";
 import { texteDesPages } from "@/domaine/ecriture-post/contenu-source";
 import { texteDeterministeVisuel } from "@/generateur/roles/publication-visuel";
 import { depots, journaliser, maintenant, sousVerrou } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
 import { appliquerLot } from "@/donnees/memoire";
+import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
+import { canauxZernioEnregistres } from "@/services/comptes-envoi-zernio";
 import { legendesEnregistrees, modifierTexteSansRetrait, reporterLegendeSurCreneau } from "@/services/legende-vers-creneau";
 import { retirerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
 import { ErreurVisuel, lancerRendu, lireVisuel, preparerPourReseaux, PHRASE_GENERATEUR_ETEINT, refaire, refuser, valider, type DependancesCarrousels } from "@/visuels/services/carrousels";
@@ -102,6 +104,15 @@ export async function preparerReseauxAction(donnees: FormData): Promise<void> {
   await agir(donnees, (id, deps) => preparerPourReseaux(id, reseaux, deps));
 }
 
+/** Compte demandé par le formulaire : `undefined` (choix automatique) ou l'identifiant d'un compte relié, du réseau préparé. Tout autre identifiant est refusé. */
+async function compteChoisi(brut: FormDataEntryValue | null, reseaux: readonly string[]): Promise<string | undefined> {
+  if (typeof brut !== "string" || brut === "" || brut === COMPTE_PAR_DEFAUT) return undefined;
+  if (reseaux.length !== 1) throw new ErreurVisuel("PROGRAMMER_REFUSE", "Le compte se choisit quand un seul réseau est préparé.");
+  const canaux = (await canauxZernioEnregistres())?.canaux ?? [];
+  if (!comptesProposes(reseaux, canaux).some((c) => c.id === brut)) throw new ErreurVisuel("PROGRAMMER_REFUSE", "Ce compte n'est plus relié : choisissez-en un dans la liste.");
+  return brut;
+}
+
 /** « Programmer » : un clic crée le créneau du plan et programme le visuel (lignes du Studio seulement, aucun envoi). */
 export async function programmerAction(donnees: FormData): Promise<void> {
   await exigerSession();
@@ -119,7 +130,9 @@ export async function programmerAction(donnees: FormData): Promise<void> {
       // Seules les légendes relues et enregistrées par la personne partent sur le créneau ; le texte automatique reste de côté.
       const reseaux = (await d.visuels.obtenir(id))?.reseaux ?? [];
       const textes = await legendesEnregistrees(reseaux, (r) => deps.lireParametre<unknown>(cleLegende(id, r as ReseauLegende), null));
-      return await programmerEnUnClic(passerelle, id, typeof jour === "string" ? jour : "", maintenant(), textes);
+      // Compte choisi : seulement un compte relié et non déconnecté du réseau préparé (la liste est celle gardée au dernier « Tester »).
+      const compte = await compteChoisi(donnees.get("compte"), reseaux);
+      return await programmerEnUnClic(passerelle, id, typeof jour === "string" ? jour : "", maintenant(), textes, compte);
     } catch (e) {
       if (e instanceof ErreurVisuel) throw e;
       throw new ErreurVisuel("PROGRAMMER_REFUSE", e instanceof Error ? e.message : "Programmation refusée");

@@ -6,9 +6,37 @@ import type { FicheSourceExtraits } from "@/domaine/archive-extraits";
 import { lireNoteInteret } from "@/briques/note-extraits/reglage";
 import { nomCourtFormat } from "@/formats";
 import { DONNEE_COCHEES, REGLAGE_INSCRIPTION, REGLAGE_SOURCES } from "@/services/archive-extraits";
-import { depots, lireParametre } from "@/services/_commun";
+import { depots, fournisseur, lireParametre } from "@/services/_commun";
+import { fichierATelecharger } from "@/services/telechargement-video";
 import { exigerSession } from "@/services/auth";
 import { listerElements } from "@/services/bibliotheque";
+
+/** Durée de l'adresse signée d'un aperçu (secondes). */
+const DUREE_APERCU_SEC = 3600;
+const CHEMIN_LOCAL = /^\/(?![\/\\])/;
+
+/** Adresse de lecture de chaque vidéo des fiches : signée côté serveur, jamais de clé de stockage envoyée au navigateur. Une vidéo sans fichier est simplement absente. */
+async function adressesApercu(videoIds: string[]): Promise<Record<string, string>> {
+  const resultat: Record<string, string> = {};
+  try {
+    const stockage = await fournisseur("stockage");
+    await Promise.all(
+      videoIds.map(async (id) => {
+        try {
+          const fichier = await fichierATelecharger(id, {});
+          if (!fichier) return;
+          const adresse = CHEMIN_LOCAL.test(fichier.cle) ? fichier.cle : stockage.urlLectureDuree ? await stockage.urlLectureDuree(fichier.cle, DUREE_APERCU_SEC) : await stockage.urlLecture(fichier.cle);
+          if (adresse && (CHEMIN_LOCAL.test(adresse) || /^https:\/\//.test(adresse))) resultat[id] = adresse;
+        } catch {
+          /* pas d'aperçu pour cette vidéo */
+        }
+      }),
+    );
+  } catch {
+    /* stockage indisponible : pas d'aperçu */
+  }
+  return resultat;
+}
 
 const LIBELLE_RESEAU: Record<string, string> = {
   linkedin: "LinkedIn",
@@ -48,6 +76,7 @@ export default async function PageSourceExtraits() {
     if (v.reseau) reseaux[v.id] = LIBELLE_RESEAU[v.reseau] ?? v.reseau;
   }
   const { seuils } = await lireNoteInteret(lireParametre);
+  const apercus = inscriptionActive ? await adressesApercu([...ids]) : {};
   return (
     <div className="mx-auto max-w-3xl lg:max-w-5xl">
       <EnTetePage
@@ -57,7 +86,7 @@ export default async function PageSourceExtraits() {
         className="mb-4"
       />
       <EcranSourcesExtraitsBranche
-        fiches={fiches} titres={titres} inscriptionActive={inscriptionActive} politique={politique} cochees={cochees}
+        fiches={fiches} titres={titres} inscriptionActive={inscriptionActive} politique={politique} cochees={cochees} apercus={apercus}
         note={{ seuils, generateurs, reseaux: Object.keys(reseaux).length ? reseaux : undefined }}
       />
     </div>
