@@ -112,7 +112,7 @@ export function PanneauRattrapageEpingles({ declarer, rattraper }: PropsPanneauR
         </div>
       ) : null}
       {agrandie ? (
-        <div role="dialog" aria-label="Image agrandie" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setAgrandie(null)}>
+        <div role="dialog" aria-label="Image agrandie" className="fixed inset-0 z-50 flex items-center justify-center bg-voile p-4" onClick={() => setAgrandie(null)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={agrandie} alt="Image agrandie de l'épingle" className="max-h-full max-w-full rounded-lg" />
         </div>
