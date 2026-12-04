@@ -66,3 +66,5 @@ D5 · PUT de promotion (seule écriture de modification autorisée chez Zernio) 
 - Réponse 200 au `PUT` mais GET après encore `draft` : détecté comme échec (cas de la réponse trompeuse).
 - Import : jumeau Buffer non relu en brouillon → aucune promotion ; relu en brouillon → promotion.
 - Tout `PUT /v1/posts/{id}` d'une autre forme est refusé avant le réseau par la liste fermée (ADR-0004).
+
+**Amendement du 03/12/2026 (ADR-0017).** La liste des formes de `PUT /v1/posts/{id}` s'élargit d'une troisième forme : `{ scheduledFor }` seul, sur un post programmé à nous, uniquement par `replanifier()` du client. Le reste de cette ADR est inchangé.
