@@ -38,7 +38,7 @@ function VitrineDemoFacecam() {
       <Bouton type="submit" icone="ecran-partage">
         Préparer la démo
       </Bouton>
-      {valide && <PauseVitrine phrase="La démo facecam n'est pas encore branchée : vos vidéos sont gardées, rien n'a échoué." />}
+      {valide && <PauseVitrine phrase="La démo facecam n'est pas encore branchée. Rien n'est envoyé pour l'instant." />}
     </form>
   );
 }

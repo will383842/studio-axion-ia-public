@@ -79,11 +79,24 @@ export function adresseCreationFormat(format: { id: string }): string {
   return trouverFormat(format.id)?.adresseCreation ?? `/nouvelle/${format.id}`;
 }
 
+/** Formats dont l'écran de dépôt ne rouvre pas un brouillon (il ne lit pas `?brouillon=`) : on y recommence, on ne reprend pas. */
+const ECRAN_SANS_REPRISE: Readonly<Record<string, string>> = { "facecam-animee": "/face-camera-animee", "cas-concret": "/cas-concret" };
+
+/** Écran où recommencer pour un format sans reprise de brouillon ; `null` pour les autres (ils reprennent dans l'assistant). */
+export function ecranSansReprise(formatId: string): string | null {
+  return ECRAN_SANS_REPRISE[formatId] ?? null;
+}
+
+/** Où mène un brouillon : l'assistant avec `?brouillon=` quand il sait le rouvrir, sinon l'écran de dépôt du format (jamais de faux paramètre). */
+export function adresseReprise(formatId: string, videoId: string): string {
+  return ecranSansReprise(formatId) ?? `/nouvelle/${formatId}?brouillon=${videoId}`;
+}
+
 /** Fiche d'une vidéo : adresse déclarée par le format, sinon l'assistant pour un brouillon, sinon `/videos/<id>`. */
 export function adresseFicheVideo(v: { id: string; statut: string; format: { id: string } }): string {
   const modele = trouverFormat(v.format.id)?.adresseFiche;
   if (modele) return modele.replace("{id}", encodeURIComponent(v.id));
-  if (v.statut === "brouillon") return `/nouvelle/${v.format.id}?brouillon=${v.id}`;
+  if (v.statut === "brouillon") return adresseReprise(v.format.id, v.id);
   return `/videos/${v.id}`;
 }
 

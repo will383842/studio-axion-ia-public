@@ -64,6 +64,7 @@ import { alerterPlafondUsine, dansVerrouCredits, inscrireAccordUsine, jugerSousP
 import { choisirSourceClaude, lireReglageSourcesClaude, remettreEnService } from "./source-claude";
 import { controlerBudgetDuMois, type OrigineLancement } from "./budget-mensuel";
 import { formateurNombre } from "@/lib/intl";
+import { adresseReprise } from "@/formats";
 
 /** Marge de sécurité ajoutée à l'estimation de chaque fournisseur (consigne §3). */
 export const MARGE_CREDITS = MARGE;
@@ -797,7 +798,7 @@ export async function lancerVideosEnAttente(): Promise<{ lancees: string[] }> {
       if (e instanceof ErreurStudio) {
         // Autre empêchement (accord, voix, confirmation) : la vidéo redevient un brouillon normal, Will est prévenu.
         await d.videos.modifier(v.id, { lancementEnAttente: undefined });
-        await creerNotification({ type: "credit", titre: `« ${v.titre} » n'a pas pu partir`, message: e.message, lien: `/nouvelle/${v.formatId}?brouillon=${v.id}`, estDemo: v.estDemo });
+        await creerNotification({ type: "credit", titre: `« ${v.titre} » n'a pas pu partir`, message: e.message, lien: adresseReprise(v.formatId, v.id), estDemo: v.estDemo });
         continue;
       }
       throw e;
