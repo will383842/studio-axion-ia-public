@@ -1391,20 +1391,25 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
   // Préparation complète avant la moindre réservation.
   const pages = [...(rendu?.pages ?? [])].sort((a, b) => a.index - b.index);
   const textesAlt = options.textesAlternatifs ?? [];
+  // Visuel importé fait d'images : LinkedIn le reçoit en images (jamais un PDF fabriqué) ; importé PDF : document avec le titre saisi.
+  const importeEnImages = reseau === "linkedin" && !epingle && v.importe !== undefined && !rendu?.pdfCle?.trim() && pages.length > 0;
+  if (reseau !== "linkedin" && v.importe !== undefined && !epingle && pages.length === 0) throw new ErreurStudio("VISUEL_REFUSE", "Ce réseau veut des images : déposez les pages en JPG. Rien n'est parti.");
   const fichiers: FichierVisuel[] = epingle
     ? [
         video
           ? { type: "video" as const, cle: video.cle, alt: epingle.texteAlternatif }
           : { type: "image" as const, cle: epingle.image.cle, alt: epingle.texteAlternatif }, // texte alternatif tel quel, sans suffixe de page
       ]
-    : reseau === "linkedin"
+    : reseau === "linkedin" && !importeEnImages
       ? [{ type: "pdf", cle: rendu!.pdfCle, alt: v.titre }]
       : pages.map((p, i) => ({ type: "image" as const, cle: p.x1Cle, alt: textesAlt[i] ?? "" }));
   if (story && fichiers.length !== 1) throw new ErreurStudio("VISUEL_REFUSE", "Une story porte une seule image : ce visuel en a plusieurs, rien n'est parti.");
-  const demande = construireDemandeVisuel({ reseau, fichiers, legende: options.legende });
+  // Images sur LinkedIn : mêmes bornes que les réseaux d'images (10 pages, texte alternatif de 125 signes) ; la légende LinkedIn est contrôlée à part.
+  if (importeEnImages && [...(options.legende ?? "")].length > PROFILS_RESEAUX.linkedin.legendeMax) throw new ErreurStudio("VISUEL_REFUSE", "Ce visuel ne peut pas partir sur ce réseau (legende-trop-longue) : rien n'est parti.");
+  const demande = construireDemandeVisuel(importeEnImages ? { reseau: "facebook", fichiers, legende: undefined } : { reseau, fichiers, legende: options.legende });
   if (!demande.ok) throw new ErreurStudio("VISUEL_REFUSE", `Ce visuel ne peut pas partir sur ce réseau (${demande.erreurs.join(", ")}) : rien n'est parti.`);
   const titreDocument = v.titre.replace(/\s+/g, " ").trim();
-  if (reseau === "linkedin" && (!titreDocument || [...titreDocument].length > (PROFILS_RESEAUX.linkedin.titreDocumentMax ?? 40))) {
+  if (reseau === "linkedin" && !importeEnImages && (!titreDocument || [...titreDocument].length > (PROFILS_RESEAUX.linkedin.titreDocumentMax ?? 40))) {
     throw new ErreurStudio("VISUEL_REFUSE", "Le titre du document est vide ou trop long pour LinkedIn : rien n'est parti.");
   }
   verifierTextesAEnvoyer(reseau, `${options.legende}\n${epingle ? `${epingle.titre}\n${epingle.lien}` : titreDocument}`, undefined);
@@ -1471,7 +1476,7 @@ async function envoyerVisuelValide(service: FournisseurPublication, visuelId: Id
       // V1e2 : une épingle vidéo n'envoie AUCUNE image ; ses mesures accompagnent le fichier en 9:16.
       ...(video
         ? { format: "9:16", videoEpingle: { mime: video.mime, largeur: video.largeur, hauteur: video.hauteur, dureeSec: video.dureeSec, taille: video.taille } }
-        : reseau === "linkedin"
+        : reseau === "linkedin" && !importeEnImages
           ? { document: { url: urls[0], titre: titreDocument } }
           : { images: demande.demande.medias.map((m, i) => ({ url: urls[i], texteAlternatif: m.alt })) }),
     });

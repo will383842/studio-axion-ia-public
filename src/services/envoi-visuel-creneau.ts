@@ -69,9 +69,11 @@ async function verifierFichiers(visuelId: string, reseau: ReseauVisuelEnvoi, o: 
   const rendu = v?.rendu;
   if (!v || !rendu) throw ABSENT();
   const pages = [...(rendu.pages ?? [])].sort((a, b) => a.index - b.index);
-  const cles = reseau === "linkedin" ? [rendu.pdfCle] : pages.map((p) => p.x1Cle);
+  // Visuel importé fait d'images : LinkedIn le reçoit EN IMAGES (pas de PDF à fabriquer). Importé PDF : document. Autres visuels : inchangé.
+  const enImages = reseau !== "linkedin" || (v.importe !== undefined && !rendu.pdfCle?.trim() && pages.length > 0);
+  const cles = enImages ? pages.map((p) => p.x1Cle) : [rendu.pdfCle];
   if (!cles.length || cles.some((c) => typeof c !== "string" || !c.trim())) throw ABSENT();
-  if (reseau !== "linkedin") {
+  if (enImages) {
     const alts = o.textesAlternatifs ?? [];
     if (alts.length < cles.length || cles.some((_, i) => !alts[i]?.trim())) {
       throw new ErreurStudio("TEXTE_ALTERNATIF_MANQUANT", "Chaque page a besoin de son texte alternatif : rien n'est parti.");
