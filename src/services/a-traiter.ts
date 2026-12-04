@@ -528,6 +528,22 @@ export const ignorerCarte = (
 ) => changerStatut(id, "ignore", o, { ignoreLe: (o.horloge ?? maintenant)() });
 
 /**
+ * STOP depuis l'écran : même garde que `arreterDepuisCarte` (toujours en simulation, environnement vide), mais la carte n'est PAS
+ * classée « fait » : un STOP simulé n'a rien arrêté, la carte reste à traiter. Sans compte connu, refus (rien n'est posé).
+ */
+export async function arreterSansClasser(
+  _id: string,
+  compte: string,
+  o: { env?: Env; depot?: DepotATraiter } = {},
+): Promise<ResultatChangement> {
+  if (!aTraiterActif(o.env ?? process.env)) return { issue: "simule", raison: "interrupteur_eteint" };
+  if (!compte.trim()) return { issue: "refuse", raison: "compte_inconnu" };
+  const r = await poserStopCompte({ compte, confirmeParOperateur: true, env: {} });
+  if (r.issue === "refuse") return { issue: "refuse", raison: r.raison };
+  return { issue: "simule", raison: "stop_simule" };
+}
+
+/**
  * STOP : déclenche la mise à l'écart de PV-3 (`poserStopCompte`) TOUJOURS en simulation (environnement vide imposé :
  * le service existant ne peut rien exécuter). La carte est ensuite marquée faite si la simulation n'est pas refusée.
  */
