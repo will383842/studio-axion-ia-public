@@ -112,3 +112,18 @@ describe("CAL-UX-C · refus serveur du changement de date", () => {
     expect(fiches(m)[0].props.message ?? null).toBeNull();
   });
 });
+
+describe("CAL-UX-C · « À faire » mène à la carte", () => {
+  it("le lien d'une publication sans vidéo porte ouvrir=<clé> et la vue Jour ouvre cette carte", async () => {
+    const { adresseVueJourOuverte } = await import("@/lib/calendrier-plages");
+    const { PanneauAFaire } = await import("@/components/calendrier/PanneauAFaire");
+    const href = adresseVueJourOuverte(epingle.jour, epingle.cle);
+    expect(href).toContain(`ouvrir=${encodeURIComponent(epingle.cle)}`);
+    expect(href.startsWith(`/calendrier?vue=jour&date=${JOUR}`)).toBe(true);
+    const html = renderToStaticMarkup(PanneauAFaire({ entrees: [{ cle: epingle.cle, etat: "brouillon", titre: "Épingle fictive", href }] }) as ReactElement);
+    expect(html).toContain(`ouvrir=${encodeURIComponent(epingle.cle).replace(/&/g, "&amp;")}`);
+    const cleLue = new URL(href, "http://x").searchParams.get("ouvrir");
+    const m = monter(VueJourAvecFiche, { jour: JOUR, aujourdhui: AUJOURDHUI, entrees: TOUTES, liens: {}, ouverteAuDepart: cleLue });
+    expect((fiches(m)[0].props.entree as Entree).cle).toBe(epingle.cle);
+  });
+});
