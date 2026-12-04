@@ -11,15 +11,9 @@ import { lireCleFiche } from "@/components/calendrier/FicheEntree";
 import { essayer, ErreurStudio, sousVerrou, type Resultat } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
 import { replanifierPublicationServeur } from "@/services/replanifier-publication";
+import { CODES_REPLANIFICATION } from "@/domaine/calendrier/codes-replanification";
 
 const CLE_FORMULAIRE = /^[A-Za-z0-9_-]{1,64}$/;
-
-/** Codes rendus à l'écran. */
-export const CODES_REPLANIFICATION = {
-  refuse: "REPLANIFICATION_REFUSEE",
-  conflit: "REPLANIFICATION_CONFLIT",
-  "a-verifier": "REPLANIFICATION_A_VERIFIER",
-} as const;
 
 export interface DonneesReplanification {
   message: string;
