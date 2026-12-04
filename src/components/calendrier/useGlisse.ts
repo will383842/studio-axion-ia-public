@@ -34,7 +34,7 @@ export function peutGlisser(entree: Pick<EntreeCarte, "etat" | "jour"> & Partial
   // Lot 7 : une publication ne se glisse que si elle est replanifiable ; une carte de créneau (« creneau: ») se glisse toujours.
   const deplacable = entree.replanifiable === true || Boolean(entree.cle?.startsWith("creneau:"));
   // D7 : une rapatriée replanifiable (programmée par le Studio) se glisse malgré « chez Zernio » ; une carte de créneau reste soumise à chezDiffuseur.
-  return deplacable && (!entree.chezDiffuseur || entree.replanifiable === true) && !estVerrouillee(entree, aujourdhui);
+  return deplacable && (!entree.chezDiffuseur || (entree.replanifiable === true && !entree.cle?.startsWith("creneau:"))) && !estVerrouillee(entree, aujourdhui);
 }
 
 /** La raison réelle pour laquelle une carte ne bouge pas : celle posée sur l'entrée, sinon déduite de son état. */
