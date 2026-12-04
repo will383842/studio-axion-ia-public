@@ -5,6 +5,7 @@ import { Pastille } from "@/components/ui/Pastille";
 import { FENETRE_CREATION_MS } from "@/domaine/fenetre-creation-envoi";
 import type { EntreeCalendrier } from "@/domaine/calendrier";
 import type { IdReseau } from "@/domaine/types";
+import type { FamilleCompte } from "@/domaine/plan-editorial/types";
 import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
 import { cn } from "@/lib/cn";
 import { chercherDefinitionAffichage } from "@/reseaux/hors-video";
@@ -71,6 +72,14 @@ export interface EntreeCarte {
   signatureUsine?: string;
   /** Nom court du compte (« Page », « Profil »), seulement pour un réseau à plusieurs comptes (LinkedIn, Facebook). */
   compte?: string;
+  /** D3 · identifiant Zernio du compte (LinkedIn, Facebook). */
+  compteId?: string;
+  /** D3 · famille du compte : sert au repère, au filtre et aux rangées. */
+  compteFamille?: FamilleCompte;
+  /** D3 · initiales de la pastille (« AI »). */
+  compteInitiales?: string;
+  /** D3 · nom complet du compte, dit par le lecteur d'écran. */
+  compteNomComplet?: string;
   /** RAP-3 · publication reprise du diffuseur : la carte le dit et montre le début du texte. */
   chezDiffuseur?: boolean;
   /** Envoi réellement parti chez Zernio (via zernio, envoyé, avec identifiant) : jamais « Pas chez Zernio ». Ne rend pas la carte non déplaçable. */
@@ -235,7 +244,7 @@ export function cartesDepuisEntrees(entrees: readonly EntreeCalendrier[], option
 export function libelleCarte(entree: EntreeCarte, libellesEtat?: TableLibelles, format: FormatAffiche = formatAfficheSimple(entree)): string {
   const visuels = format === "carrousel" ? nombreVisuels(entree) : null;
   const duree = bouge(format, entree.type) ? dureeLisible(entree.dureeSec) : null;
-  return [nomReseau(entree.reseau), entree.compte, FORMATS_AFFICHES[format].libelle, visuels ? `${visuels} visuels` : undefined, duree ? `durée ${duree}` : undefined, heureLisible(entree.heure), libelleEtat(entree.etat, libellesEtat).libelle].filter(Boolean).join(", ");
+  return [nomReseau(entree.reseau), entree.compteNomComplet ? `compte ${entree.compteNomComplet}` : entree.compte, FORMATS_AFFICHES[format].libelle, visuels ? `${visuels} visuels` : undefined, duree ? `durée ${duree}` : undefined, heureLisible(entree.heure), libelleEtat(entree.etat, libellesEtat).libelle].filter(Boolean).join(", ");
 }
 
 export interface ProprietesCarteEntreeCalendrier {
@@ -279,6 +288,16 @@ export function PlusCase({ jour, aujourdhui, reseau, onOuvrir, className }: { jo
   );
 }
 
+/** D3 · pastille ronde de 18 px : initiales du compte, couleur par jeton (terracotta : marque, moka : personne), jamais par classe. */
+export function PastilleCompte({ famille, initiales }: { famille: Exclude<FamilleCompte, "a-choisir">; initiales: string }) {
+  const marque = famille === "marque";
+  return (
+    <span aria-hidden="true" data-compte-pastille={famille} className="mr-1 inline-flex size-[18px] shrink-0 items-center justify-center rounded-full align-middle text-[9px] font-extrabold leading-none" style={{ background: marque ? "var(--compte-marque)" : "var(--compte-personne)", color: marque ? "var(--sur-compte)" : "var(--sur-compte-personne)" }}>
+      {initiales}
+    </span>
+  );
+}
+
 /**
  * Carte courte d'une publication, en trois lignes : (1) picto du réseau, heure et compte, (2) type, (3) état.
  * Le liseré de gauche prend la couleur du réseau (`--c`) ; l'état d'idée est en pointillé.
@@ -306,7 +325,8 @@ export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verroui
         <PictoReseau reseau={entree.reseau} taille="sm" avecNom={avecNomReseau} className="text-xs font-bold text-texte" />
         {heure && <span className="text-sm font-extrabold tabular-nums text-texte">{heure}</span>}
         {entree.compte && (
-          <span data-compte title={entree.compte} className="max-w-full truncate whitespace-nowrap rounded-full border border-trait-fort bg-surface-2 px-1.5 text-[11px] font-bold text-texte">
+          <span data-compte data-compte-famille={entree.compteFamille} title={entree.compteNomComplet ?? entree.compte} className={cn("block max-w-full truncate whitespace-nowrap text-[11px] font-bold text-texte", entree.compteFamille === "a-choisir" && "rounded-full border border-dashed border-trait-fort px-1.5")}>
+            {entree.compteFamille && entree.compteFamille !== "a-choisir" && <PastilleCompte famille={entree.compteFamille} initiales={entree.compteInitiales ?? ""} />}
             {entree.compte}
           </span>
         )}

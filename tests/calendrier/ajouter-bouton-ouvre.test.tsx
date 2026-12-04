@@ -19,7 +19,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/services/auth", () => ({ exigerSession: async () => ({ id: "s1" }) }));
 vi.mock("@/services/publications", () => ({ listerCalendrier: async () => [], listerAProgrammer: async () => [] }));
 vi.mock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [] }));
-vi.mock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}), comptesParReseau: async () => ({}) }));
+vi.mock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}), comptesParReseau: async () => ({}), reperesComptes: async () => [] }));
 
 import { monter, monterRerendable, trouver } from "../aides/crochets-factices";
 beforeEach(() => { monter(() => null, {}).rendre(); });

@@ -1,15 +1,22 @@
 import { Icone } from "@/components/ui/Icone";
 import { ORDRE_RESEAUX } from "./BarreFiltres";
-import { MonogrammeReseau, nomReseau, styleReseau } from "./CarteEntreeCalendrier";
+import { MonogrammeReseau, PastilleCompte, nomReseau, styleReseau } from "./CarteEntreeCalendrier";
 import { ORDRE_FORMATS_AFFICHES } from "./formats-visuels";
 import { PastilleFormat } from "./PastilleFormat";
+import { repereDe, type CanalRepere } from "./comptes-calendrier";
 import { Pastille } from "@/components/ui/Pastille";
 
 /**
  * Repères du calendrier : réseaux, formats, et les repères réellement affichés (Manque, À prévoir, 2/4, cadenas). Fermé par défaut (un clic l'ouvre), sans état ni appel.
  * Le sens ne repose jamais sur la couleur seule : chaque repère est écrit.
  */
-export function LegendeCalendrier() {
+export function LegendeCalendrier({ canaux }: { canaux?: readonly CanalRepere[] } = {}) {
+  // D3 · un repère par compte LinkedIn ou Facebook (même nom, même famille : une seule fois), lus dans les canaux, jamais codés en dur.
+  const reperes = new Map<string, NonNullable<ReturnType<typeof repereDe>>>();
+  for (const c of canaux ?? []) {
+    const r = repereDe(c.id, canaux ?? []);
+    if (r && r.famille !== "a-choisir" && !reperes.has(`${r.famille}:${r.nomComplet}`)) reperes.set(`${r.famille}:${r.nomComplet}`, r);
+  }
   return (
     <details data-legende className="mb-2 rounded-xl border border-trait bg-surface-1 px-3 py-1.5 text-xs text-texte-doux">
       <summary className="min-h-11 cursor-pointer text-sm font-bold text-texte">Repères : réseaux et formats</summary>
@@ -23,6 +30,17 @@ export function LegendeCalendrier() {
             </span>
           ))}
         </p>
+        {reperes.size > 0 && (
+          <p data-legende-comptes className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <b className="text-texte">Comptes</b>
+            {[...reperes.values()].map((r) => (
+              <span key={r.cle} data-compte-famille={r.famille} className="inline-flex items-center gap-1 font-semibold text-texte">
+                <PastilleCompte famille={r.famille as "marque" | "personne"} initiales={r.initiales} />
+                {r.nomComplet}
+              </span>
+            ))}
+          </p>
+        )}
         <p data-legende-formats className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <b className="text-texte">Formats</b>
           {ORDRE_FORMATS_AFFICHES.map((f) => (
