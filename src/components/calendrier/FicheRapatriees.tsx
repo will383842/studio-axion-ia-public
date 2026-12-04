@@ -4,11 +4,12 @@
  * Publications reprises du diffuseur, vues jour et mois : la carte est un bouton qui ouvre la même fiche que dans la semaine,
  * en LECTURE SEULE (aucune date modifiable, aucun envoi). Les autres cartes de la vue ne changent pas.
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApercuPublication } from "./ApercuPublication";
 import { CarteEntreeCalendrier, estVerrouillee, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { LIBELLES_ENVOI, entreeVoisine, type EntreeApercu } from "./apercu-reseau";
-import { VueJour } from "./VueJour";
+import { VueJour, decisionDepotHeure, heureDeDepot, heureVoisine, type GlisseHeure } from "./VueJour";
+import { raisonFixe } from "./GrilleSemaine";
 import { useChangerDate } from "./useChangerDate";
 import type { IdReseau } from "@/domaine/types";
 
@@ -42,6 +43,108 @@ function useFiche(entrees: readonly EntreeApercu[], ouverteAuDepart?: string | n
   return { ouvrir, fiche };
 }
 
+const SEUIL_SOURIS_PX = 6;
+
+/** Le geste « carte vers une autre heure » (souris, Alt + flèche haut / bas) : il ne fait que PROPOSER l'heure à `deplacer`. */
+function useGlisseHeure(aujourdhui: string, deplacer: (entree: EntreeCarte, heure: number) => void | Promise<unknown>): GlisseHeure {
+  const [saisie, setSaisie] = useState<string | null>(null);
+  const [annonce, setAnnonce] = useState("");
+  const attente = useRef<{ id: number; x: number; y: number; entree: EntreeCarte } | null>(null);
+  const refus = useRef<{ id: number; x: number; y: number } | null>(null);
+  const aGlisse = useRef(false);
+  const entreeSaisie = useRef<EntreeCarte | null>(null);
+  const aujRef = useRef(aujourdhui);
+  const deplacerRef = useRef(deplacer);
+  useEffect(() => {
+    aujRef.current = aujourdhui;
+    deplacerRef.current = deplacer;
+  });
+  useEffect(() => {
+    if (!saisie) return;
+    const fini = () => {
+      entreeSaisie.current = null;
+      attente.current = null;
+      setSaisie(null);
+    };
+    const fin = (ev: PointerEvent) => {
+      const e = entreeSaisie.current;
+      const h = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-case-heure]")?.dataset.caseHeure;
+      fini();
+      if (!e || !h || !decisionDepotHeure(e, Number(h), aujRef.current).ok) return;
+      void deplacerRef.current(e, Number(h));
+    };
+    const touche = (ev: KeyboardEvent) => ev.key === "Escape" && fini();
+    document.addEventListener("pointerup", fin);
+    document.addEventListener("pointercancel", fini);
+    document.addEventListener("keydown", touche);
+    return () => {
+      document.removeEventListener("pointerup", fin);
+      document.removeEventListener("pointercancel", fini);
+      document.removeEventListener("keydown", touche);
+    };
+  }, [saisie]);
+  return {
+    saisie,
+    annonce,
+    carte: (e, heures) => ({
+      onDragStart: (ev) => ev.preventDefault(),
+      onPointerDown: (ev) => {
+        if (ev.pointerType !== "mouse" || ev.button !== 0) return;
+        aGlisse.current = false;
+        attente.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, entree: e };
+      },
+      onPointerMove: (ev) => {
+        const a = attente.current;
+        if (!a || a.id !== ev.pointerId || (ev.buttons & 1) !== 1 || saisie) return;
+        if (Math.hypot(ev.clientX - a.x, ev.clientY - a.y) <= SEUIL_SOURIS_PX) return;
+        aGlisse.current = true;
+        entreeSaisie.current = a.entree;
+        setAnnonce("");
+        setSaisie(a.entree.cle);
+      },
+      onPointerUp: () => {
+        attente.current = null;
+      },
+      onClickCapture: (ev) => {
+        if (aGlisse.current) {
+          aGlisse.current = false;
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+      },
+      onKeyDown: (ev) => {
+        if (!ev.altKey || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") || ev.target !== ev.currentTarget.firstElementChild) return;
+        ev.preventDefault();
+        const h = Number((e.heure ?? "99").slice(0, 2));
+        const voisine = heureVoisine(heures, h, ev.key === "ArrowUp" ? -1 : 1);
+        const d = voisine === null ? null : decisionDepotHeure(e, voisine, aujourdhui);
+        if (voisine === null || !d?.ok) {
+          setAnnonce("Impossible de déplacer plus loin : pas d'autre heure dans la journée.");
+          return;
+        }
+        setAnnonce(`Déplacée à ${d.heure.replace(":", " h ")}.`);
+        void deplacer(e, voisine);
+      },
+    }),
+    // Carte fixe : un appui suivi d'un déplacement à la souris dit pourquoi elle ne bouge pas.
+    fixe: (e) => ({
+      onDragStart: (ev) => ev.preventDefault(),
+      onPointerDown: (ev) => {
+        if (ev.pointerType === "mouse" && ev.button === 0) refus.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+      },
+      onPointerMove: (ev) => {
+        const r = refus.current;
+        if (!r || r.id !== ev.pointerId || (ev.buttons & 1) !== 1 || Math.hypot(ev.clientX - r.x, ev.clientY - r.y) <= SEUIL_SOURIS_PX) return;
+        refus.current = null;
+        setAnnonce(raisonFixe(e, aujourdhui));
+      },
+      onPointerUp: () => {
+        refus.current = null;
+      },
+    }),
+  };
+}
+
 /**
  * Vue du jour : TOUTES les cartes s'ouvrent dans le même tiroir que la semaine (le lien « Ouvrir la vidéo » y figure quand
  * il y a une vidéo). `ouverteAuDepart` : clé de la carte à ouvrir dès l'arrivée (venue de « À faire »). Le changement de
@@ -51,9 +154,17 @@ function useFiche(entrees: readonly EntreeApercu[], ouverteAuDepart?: string | n
 export function VueJourAvecFiche({ jour, aujourdhui, entrees, reseaux, ouverteAuDepart }: { jour: string; aujourdhui: string; entrees: readonly EntreeApercu[]; reseaux?: readonly IdReseau[]; liens?: Readonly<Record<string, string | null | undefined>>; ouverteAuDepart?: string | null }) {
   const { liste, changerDate, changerDateHeure, retour, effacerRetour } = useChangerDate({ entrees, aujourdhui, semaineDu: jour });
   const { ouvrir, fiche } = useFiche(liste, ouverteAuDepart);
+  const deplacerHeure = (e: EntreeCarte, h: number) => changerDateHeure(e.cle, jour, heureDeDepot(e.heure, h));
+  const glisse = useGlisseHeure(aujourdhui, deplacerHeure);
   return (
     <>
-      <VueJour jour={jour} aujourdhui={aujourdhui} entrees={liste} reseaux={reseaux} onOuvrir={ouvrir} />
+      {/* Glisser vers une autre heure : même action que « Enregistrer la date » (changerDateHeure), Zernio suit. */}
+      <VueJour jour={jour} aujourdhui={aujourdhui} entrees={liste} reseaux={reseaux} onOuvrir={ouvrir} onDeplacerHeure={deplacerHeure} glisse={glisse} />
+      {retour && (
+        <p data-retour-depot-heure role="status" className={retour.ton === "alerte" ? "mt-2 max-w-[640px] rounded-lg border border-dashed border-trait-fort bg-surface-1 px-3 py-2 text-sm text-texte" : "mt-2 max-w-[640px] text-sm text-texte-doux"}>
+          {retour.texte}
+        </p>
+      )}
       {fiche(aujourdhui, { changerDate, changerDateHeure, retour, effacerRetour })}
     </>
   );
