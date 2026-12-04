@@ -188,6 +188,7 @@ export type DecisionDepot = { ok: true; jour: string } | { ok: false; message?: 
 const rangeeDe = (e: EntreeCarte, rangees?: readonly RangeeGrille[]) => rangees?.find((r) => r.reseau === e.reseau && r.accepte(e));
 
 /** Une publication future et non publiée se déplace ; une passée ou publiée reste en place. */
+// ESCALADE CD-7 : `EntreeCarte` n'a pas de champ `replanifiable` (seul `apercu-reseau.ts` en a un) ; la condition du lot 7 attend l'ajout du champ.
 export function peutGlisser(entree: Pick<EntreeCarte, "etat" | "jour"> & { chezDiffuseur?: boolean }, aujourdhui: string): boolean {
   // RAP-3 : une publication reprise du diffuseur se déplace chez lui, jamais d'ici.
   return !entree.chezDiffuseur && !estVerrouillee(entree, aujourdhui);
