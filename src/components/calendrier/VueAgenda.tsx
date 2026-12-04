@@ -3,37 +3,25 @@
 /**
  * Mode Agenda du calendrier sur téléphone (CAL-12b) : la semaine en liste, un jour après l'autre, une carte par
  * publication, sans défilement horizontal. Un appui sur une carte ouvre le tiroir de CAL-12 (ApercuPublication), qui
- * monte du bas sur téléphone. Un jour sans publication le dit en une phrase. Aujourd'hui est marqué et amené à l'écran.
+ * monte du bas sur téléphone. Un jour sans publication le dit en une phrase. Aujourd'hui est marqué ; la liste ne défile pas toute seule.
  * Disposition, mots et couleurs : la maquette validée (docs/maquettes/calendrier/calendrier-du-studio.html).
  */
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { adresseVueJour, plageSemaine } from "@/lib/calendrier-plages";
 import type { PastillesCommentaire } from "@/domaine/calendrier/pastilles";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
-import { cheminDe } from "@/domaine/calendrier/replanification";
-import { replanifierPublicationAction } from "@/app/(studio)/calendrier/actions/replanifier";
 import { ApercuPublication } from "./ApercuPublication";
 import { libelleJour } from "./BarreVue";
-import { CarteEntreeCalendrier, heureLisible, jourLisible, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { CarteEntreeCalendrier, jourLisible, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
 import type { TableLibelles } from "./PastilleStatutPlan";
 import type { FormatAffiche } from "./formats-visuels";
-import { LIBELLES_ENVOI, entreeVoisine, estPublicationLocaleDeplacable, type EntreeApercu } from "./apercu-reseau";
-import { lireCleFiche } from "./FicheEntree";
+import { LIBELLES_ENVOI, entreeVoisine, type EntreeApercu } from "./apercu-reseau";
+import { useChangerDate, type ActionsChangerDate } from "./useChangerDate";
 
 /** Action de replanification (doublure en test) : même forme que `replanifierPublicationAction`. */
-export type ReplanifierLaPublication = (cle: string, jour: string, heure: string, cleFormulaire: string) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>;
-
-/** Vrai si la publication se déplace d'ici : origine « publication », à venir, heure lisible, et `cheminDe` y voit un chemin. */
-function estReplanifiable(e: EntreeApercu, aujourdhui: string): boolean {
-  if (lireCleFiche(e.cle)?.origine !== "publication" || e.etat !== "programme") return false;
-  if (!jourLisible(e.jour) || !jourLisible(aujourdhui) || e.jour < aujourdhui || !heureLisible(e.heure)) return false;
-  const zernio = e.envoyeChezZernio === true && e.chezDiffuseur !== true;
-  if (!zernio && !estPublicationLocaleDeplacable(e, aujourdhui)) return false;
-  const chemin = cheminDe(zernio ? { statut: "programmee", via: "zernio", etatEnvoi: "envoye", idExterne: "ext" } : { statut: "programmee", via: "manuel", etatEnvoi: "absent" });
-  return chemin === "local" || chemin === "zernio-programme";
-}
+export type { ReplanifierLaPublication } from "./useChangerDate";
 
 export interface ProprietesVueAgenda {
   entrees: readonly EntreeApercu[];
@@ -43,10 +31,8 @@ export interface ProprietesVueAgenda {
   aujourdhui: string;
   /** Filtres du calendrier : la liste et les flèches du tiroir ne parcourent que les entrées gardées. Absent : toutes. */
   criteres?: CriteresFiltre;
-  /** Changement de date demandé dans le tiroir. Absent : le tiroir dit d'ouvrir la vue Semaine. */
-  onChangerDate?: (jour: string, entree: EntreeApercu) => void;
-  /** Replanification d'une publication (doublure en test). Par défaut : l'action serveur. */
-  replanifier?: ReplanifierLaPublication;
+  /** Actions de changement de date (doublures en test) : par défaut les actions serveur, comme la vue Semaine (useChangerDate). */
+  actions?: ActionsChangerDate;
   /** Adresse de la vue Jour d'un jour (AAAA-MM-JJ). Fournie : le titre du jour devient un lien. Absente : simple titre. */
   lienJour?: (jour: string) => string;
   /** Version sérialisable de lienJour (une chaîne, pas une fonction) : seule utilisable depuis une page serveur. Ajoutée à /calendrier?vue=jour&date=… */
@@ -58,8 +44,6 @@ export interface ProprietesVueAgenda {
   className?: string;
 }
 
-/** Dit où changer la date quand cette vue n'a pas d'action de décalage. */
-export const PHRASE_DATE_EN_SEMAINE = "Pour changer la date, ouvrez la vue Semaine.";
 const PHRASE_JOUR_A_VENIR = "Vous n'avez rien de prévu ce jour.";
 const PHRASE_JOUR_PASSE = "Vous n'aviez rien prévu ce jour-là.";
 /** Mots de la maquette : un jour qui a des publications que les filtres masquent n'est pas un jour vide. */
@@ -73,22 +57,12 @@ export const LIBELLES_AGENDA: TableLibelles = LIBELLES_ENVOI;
 const CARTE = "min-h-11 break-words";
 
 /** La semaine en liste, jour par jour. */
-export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerDate, replanifier = replanifierPublicationAction as ReplanifierLaPublication, lienJour, suiteJour, formats, pastilles, className }: ProprietesVueAgenda): ReactNode {
+export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, actions, lienJour, suiteJour, formats, pastilles, className }: ProprietesVueAgenda): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ texte: string; ton: "alerte" | "info" } | null>(null);
-  const [deplacements, setDeplacements] = useState<Readonly<Record<string, string>>>({});
-  const enCours = useRef(false);
-  const aujourdhuiRef = useRef<HTMLElement | null>(null);
-  // Jours changés d'ici : affichés par-dessus les données reçues (affichage optimiste), retirés si le serveur refuse.
-  const liste = useMemo(() => entrees.map((e) => (deplacements[e.cle] ? { ...e, jour: deplacements[e.cle] } : e)), [entrees, deplacements]);
+  // Même changement de date que la vue Semaine : jour et heure, aussi chez Zernio. Les jours changés ici s'affichent aussitôt.
+  const { liste, retour, changerDate, changerDateHeure, effacerRetour } = useChangerDate({ entrees, aujourdhui, semaineDu, ...(actions ? { actions } : {}) });
   const visibles = useMemo(() => (criteres ? filtrerEntrees(liste, criteres) : liste), [liste, criteres]);
   const courante = ouverte ? liste.find((e) => e.cle === ouverte) : undefined;
-
-  // La liste s'ouvre sur aujourd'hui (maquette) : on l'amène à l'écran, sans animation si le système la déconseille.
-  useEffect(() => {
-    const calme = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    aujourdhuiRef.current?.scrollIntoView?.({ block: "start", behavior: calme ? "auto" : "smooth" });
-  }, [semaineDu, aujourdhui]);
 
   const repere = jourLisible(semaineDu) ? semaineDu : aujourdhui;
   if (!jourLisible(repere)) return <div className={cn("w-full min-w-0 rounded-xl border border-dashed border-trait-fort bg-surface-1 p-5 text-center text-sm text-texte-doux", className)}>{PHRASE_ILLISIBLE}</div>;
@@ -98,7 +72,7 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerD
   const ouvrir = (carte: EntreeCarte) => {
     if (!liste.some((e) => e.cle === carte.cle)) return;
     setOuverte(carte.cle);
-    setMessage(null);
+    effacerRetour();
   };
   const aller = (sens: 1 | -1) => {
     if (!ouverte) return;
@@ -106,45 +80,15 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerD
     const voisine = entreeVoisine(visibles, ouverte, sens) ?? (sens === 1 ? triees[0] : triees.at(-1));
     if (voisine) {
       setOuverte(voisine.cle);
-      setMessage(null);
+      effacerRetour();
     }
   };
-  const changerDate = async (jour: string) => {
-    if (!courante) return;
-    if (!estReplanifiable(courante, aujourdhui)) {
-      if (onChangerDate) onChangerDate(jour, courante);
-      else setMessage({ texte: PHRASE_DATE_EN_SEMAINE, ton: "info" });
-      return;
-    }
-    if (!jourLisible(jour) || jour === courante.jour || enCours.current) return;
-    if (jour < aujourdhui) return setMessage({ texte: "Impossible : ce jour est passé.", ton: "alerte" });
-    enCours.current = true;
-    const { cle } = courante;
-    const avant = deplacements[cle];
-    const revenir = () => setDeplacements((d) => Object.fromEntries([...Object.entries(d).filter(([k]) => k !== cle), ...(avant ? [[cle, avant]] : [])]));
-    setDeplacements((d) => ({ ...d, [cle]: jour }));
-    setMessage(null);
-    try {
-      // À brancher sur onChangerDateHeure après le lot 5 : pour l'instant la fiche ne change que le jour, l'heure d'origine est gardée.
-      const r = await replanifier(cle, jour, heureLisible(courante.heure) as string, crypto.randomUUID());
-      if (!r.ok) {
-        revenir();
-        setMessage({ texte: r.message, ton: "alerte" });
-      } else if (r.donnees.message) setMessage({ texte: r.donnees.message, ton: "info" });
-    } catch {
-      revenir();
-      setMessage({ texte: "Le changement de date n'a pas pu être fait. Réessayez.", ton: "alerte" });
-    } finally {
-      enCours.current = false;
-    }
-  };
-
   return (
     <>
       <div data-agenda="" className={cn("flex w-full min-w-0 flex-col gap-3 overflow-x-hidden", className)}>
         {jours.map((jour) => {
           const duJour = triees.filter((e) => e.jour === jour);
-          const masque = duJour.length === 0 && entrees.some((e) => e.jour === jour);
+          const masque = duJour.length === 0 && liste.some((e) => e.jour === jour);
           const estAujourdhui = jour === aujourdhui;
           const passe = jourLisible(aujourdhui) && jour < aujourdhui;
           return (
@@ -153,7 +97,6 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerD
               data-jour={jour}
               aria-current={estAujourdhui ? "date" : undefined}
               aria-labelledby={`agenda-${jour}`}
-              ref={estAujourdhui ? aujourdhuiRef : undefined}
               className={cn("min-w-0 scroll-mt-2 rounded-xl border bg-surface-1 p-2", estAujourdhui ? "border-orange bg-surface-2" : "border-trait")}
             >
               <h3 id={`agenda-${jour}`} className={cn("mb-2 break-words text-sm font-bold capitalize", estAujourdhui ? "text-orange-vif" : "text-texte-doux")}>
@@ -193,9 +136,10 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, onChangerD
           onPrecedente={() => aller(-1)}
           onSuivante={() => aller(1)}
           onFermer={() => setOuverte(null)}
-          onChangerDate={(j) => void changerDate(j)}
-          message={message?.texte ?? null}
-          tonMessage={message?.ton ?? "info"}
+          onChangerDate={(j) => void changerDate(courante.cle, j)}
+          onChangerDateHeure={(j, h) => changerDateHeure(courante.cle, j, h)}
+          message={retour && retour.cle === courante.cle ? retour.texte : null}
+          tonMessage={retour?.ton ?? "info"}
         />
       )}
     </>
