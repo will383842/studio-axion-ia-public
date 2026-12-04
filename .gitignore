@@ -61,3 +61,6 @@ journal-import*.json
 
 # sorties d'essai
 /.vitest/
+
+# Fichiers produits par l essai e2e de l import manuel
+tests/e2e-ui/fichiers-import/
