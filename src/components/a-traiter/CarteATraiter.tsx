@@ -18,6 +18,9 @@ export function FournisseurCopie({ services, children }: { services: ServicesCop
   return <ContexteCopie.Provider value={services}>{children}</ContexteCopie.Provider>;
 }
 
+/** Nom du réseau en toutes lettres (module client : aucun import de service hors types). */
+const NOM_RESEAU: Record<Donnees["reseau"], string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok", youtube: "YouTube" };
+
 export const LIBELLE_MOTIF: Record<Donnees["motif"], string> = {
   echec_envoi: "L’envoi automatique a échoué",
   mot_dans_phrase: "Le mot est dans une phrase",
@@ -26,7 +29,7 @@ export const LIBELLE_MOTIF: Record<Donnees["motif"], string> = {
 };
 
 /** Une carte. Tout le texte passe par React (échappé) : jamais de HTML brut. */
-export function CarteATraiter({ carte }: { carte: Donnees }) {
+export function CarteATraiter({ carte, nomCompte }: { carte: Donnees; nomCompte?: string }) {
   const services = useContext(ContexteCopie);
   const [phrase, setPhrase] = useState<string | null>(null);
   const copier = async (f: (id: string) => Promise<ResultatCopieCarte>) => {
@@ -44,7 +47,8 @@ export function CarteATraiter({ carte }: { carte: Donnees }) {
   return (
     <Carte data-carte="a-traiter" data-motif={carte.motif}>
       <div className="flex flex-wrap items-center gap-2">
-        <Pastille ton="neutre">{carte.reseau}</Pastille>
+        <Pastille ton="neutre">{NOM_RESEAU[carte.reseau]}</Pastille>
+        {nomCompte ? <span className="text-sm text-texte-doux" data-compte>{nomCompte}</span> : null}
         <span className="text-sm font-semibold text-texte">{LIBELLE_MOTIF[carte.motif]}</span>
         {carte.mot ? <span className="text-sm text-texte-doux" data-mot>Mot : {carte.mot}</span> : null}
       </div>

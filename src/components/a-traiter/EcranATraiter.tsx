@@ -49,7 +49,7 @@ export function libelleFait(iso: string | undefined): string {
 const HEURE_PARIS = formateurDate("en-GB", { timeZone: "Europe/Paris", hourCycle: "h23", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** Écran « À traiter à la main » : une carte à la fois, la plus prioritaire d’abord. */
-export function EcranATraiter({ vue, services, compte, onChange, dejaTraitees }: { vue: VueATraiter; services: ServicesATraiter; compte: string; onChange?: () => void; dejaTraitees?: readonly CarteDejaTraitee[] }) {
+export function EcranATraiter({ vue, services, compte, onChange, dejaTraitees, nomsComptes }: { vue: VueATraiter; services: ServicesATraiter; compte: string; onChange?: () => void; dejaTraitees?: readonly CarteDejaTraitee[]; /** Identifiant de compte → nom affiché. */ nomsComptes?: Readonly<Record<string, string>> }) {
   const [enCours, demarrer] = useTransition();
   const [fait, setFait] = useState<Readonly<Record<string, "fait" | "ignore">>>({});
   const [onglet, setOnglet] = useState<OngletATraiter>("tous");
@@ -77,7 +77,7 @@ export function EcranATraiter({ vue, services, compte, onChange, dejaTraitees }:
   const manuel = carte?.reseau === "linkedin" || carte?.reseau === "tiktok";
   const tiktok = carte?.reseau === "tiktok";
   const lienReseau = carte && manuel ? lienCommentaireSur(carte.reseau, carte.lienPost) : null;
-  const agir = (f: () => Promise<ResultatChangement>, issue: "fait" | "ignore" = "ignore") =>
+  const agir = (f: () => Promise<ResultatChangement>, issue: "fait" | "ignore" | "aucun" = "ignore") =>
     demarrer(async () => {
       if (!carte) return;
       const r = await f();
@@ -85,7 +85,8 @@ export function EcranATraiter({ vue, services, compte, onChange, dejaTraitees }:
       else {
         if (r.issue === "simule") notifier.essai("rien n’a été envoyé.");
         else notifier.succes("C’est fait.");
-        setFait((l) => ({ ...l, [carte.idEvenement]: issue }));
+        // Un STOP simulé n'a rien arrêté : la carte reste à traiter.
+        if (issue !== "aucun") setFait((l) => ({ ...l, [carte.idEvenement]: issue }));
         onChange?.();
       }
     });
@@ -155,7 +156,7 @@ export function EcranATraiter({ vue, services, compte, onChange, dejaTraitees }:
         <EtatVide compact icone="envoyer" titre="Rien à traiter" phrase={restantes.length ? "Aucun commentaire à traiter pour ce réseau." : "Les commentaires à traiter à la main arrivent ici."} />
       ) : (
       <>
-      <CarteATraiter carte={carte} />
+      <CarteATraiter carte={carte} nomCompte={carte.idCompte ? nomsComptes?.[carte.idCompte] : undefined} />
       {carte.opposee ? (
         <div className="flex flex-wrap gap-2" data-actions="opposee">
           <Bouton variante="fantome" disabled={enCours} onClick={() => agir(() => services.ignorer(carte.idEvenement))}>Classer la carte</Bouton>
@@ -175,7 +176,8 @@ export function EcranATraiter({ vue, services, compte, onChange, dejaTraitees }:
           {tiktok && carte.kit && !copiePossible("tiktok", carte.kit) ? <p className="basis-full text-sm text-texte-doux" data-copie-impossible>TikTok : réponse trop longue ou avec un @, écrivez-la vous-même.</p> : null}
           <Bouton disabled={enCours} onClick={() => agir(() => services.fait(carte.idEvenement), "fait")}>Fait</Bouton>
           <Bouton variante="fantome" disabled={enCours} onClick={() => agir(() => services.ignorer(carte.idEvenement))}>Ignorer</Bouton>
-          <Bouton variante="danger" disabled={enCours} onClick={() => agir(() => services.stop(carte.idEvenement, compte))}>STOP</Bouton>
+          <Bouton variante="danger" disabled={enCours || !carte.idCompte} aria-describedby={carte.idCompte ? undefined : "stop-sans-compte"} onClick={() => agir(() => services.stop(carte.idEvenement, carte.idCompte ?? compte), "aucun")}>STOP</Bouton>
+          {carte.idCompte ? null : <p id="stop-sans-compte" className="basis-full text-sm text-texte-doux" data-stop-sans-compte>STOP : le compte de cette carte n’est pas connu, rien ne peut être arrêté d’ici.</p>}
         </div>
       )}
       </>
