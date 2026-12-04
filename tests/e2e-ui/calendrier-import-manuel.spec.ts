@@ -167,7 +167,7 @@ async function attendreProgramme(page: Page, nombre = 1) {
  */
 async function verifierAuPlan(page: Page, jour: string, code: string, nombre = 1) {
   await page.goto(`/calendrier?vue=jour&date=${jour}`);
-  const plan = page.getByRole("region", { name: /Plan du jour/ }).or(page.locator("section", { has: page.getByText("Plan du jour", { exact: true }) })).first();
+  const plan = page.getByRole("region", { name: "Plan du jour", exact: true });
   // Au moins `nombre` lignes : le serveur de simulation garde les essais précédents tant qu'il n'est pas relancé.
   await expect.poll(() => plan.getByText(new RegExp(`essai ${code}\\b`)).count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(nombre);
 }
@@ -297,7 +297,7 @@ test.describe("Calendrier · import manuel (simulation)", () => {
     // L'ordre choisi : la dernière image est remontée une fois (flèche ↑), puis on relit la liste.
     const lignes = formulaire(page).getByRole("listitem").filter({ hasText: /page-\d\d\.jpg/ });
     await expect(lignes).toHaveCount(12);
-    await lignes.nth(11).getByRole("button", { name: /↑|Monter|plus haut/i }).click();
+    await lignes.nth(11).getByRole("button", { name: "Monter page-12.jpg", exact: true }).click();
     await expect(lignes.nth(10)).toContainText("page-12.jpg");
     await ecrire(page, "instagram", "Instagram", "Un texte d'essai E7.", "Un premier commentaire E7.");
     await texteAlternatif(page, "Instagram", "Douze aplats de couleur.");
@@ -313,7 +313,7 @@ test.describe("Calendrier · import manuel (simulation)", () => {
     // L'ordre choisi : la dernière image est remontée une fois (flèche ↑), puis on relit la liste.
     const lignes = formulaire(page).getByRole("listitem").filter({ hasText: /page-\d\d\.jpg/ });
     await expect(lignes).toHaveCount(12);
-    await lignes.nth(11).getByRole("button", { name: /↑|Monter|plus haut/i }).click();
+    await lignes.nth(11).getByRole("button", { name: "Monter page-12.jpg", exact: true }).click();
     await expect(lignes.nth(10)).toContainText("page-12.jpg");
     await ecrire(page, "instagram", "Instagram", "Un texte d'essai E7.", "Un premier commentaire E7.");
     await texteAlternatif(page, "Instagram", "Douze aplats de couleur.");
