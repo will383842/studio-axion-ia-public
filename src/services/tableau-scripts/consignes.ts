@@ -168,7 +168,7 @@ ${RESEAUX_SCRIPT.map((r) => `  - ${r} (${RESEAUX_SCRIPT_INFOS[r].libelle}, ${RES
 - « motsDouleur » : ${MOTS_DOULEUR_MIN} à ${MOTS_DOULEUR_MAX} mots (ou courtes expressions) qui portent la douleur, recopiés MOT POUR MOT de l'accroche dite ; l'un d'eux est dit dans les ${DEBUT_DOULEUR_SEC} premières secondes (les ${caracteresEn(DEBUT_DOULEUR_SEC * 0.8)} premiers caractères de l'accroche). Ce sont eux que le crayon écrit et entoure au début de la vidéo.
 
 VARIANTES PAR RÉSEAU
-Le script principal est écrit pour le réseau demandé. Les variantes en sont dérivées : on raccourcit une phrase concrète d'une étape ou l'exemple, JAMAIS un passage entier ; on adapte le ton de l'accroche au réseau ; on garde la même idée, le même gain et la même action demandée. Chaque variante respecte les interdits, la vérité et la fourchette de durée de son réseau.
+Le script principal est écrit pour le réseau demandé. Les variantes en sont dérivées : on raccourcit une phrase concrète d'une étape ou l'exemple, JAMAIS un passage entier ; on adapte le ton de l'accroche au réseau ; on garde la même idée, le même gain et la même action demandée. Chaque variante respecte les interdits, la vérité et la fourchette de durée de son réseau. Chaque variante est écrite au VOUVOIEMENT (« vous », « votre »), comme le script principal, du début à la fin : jamais « tu », « ton », « ta », « tes », « te », « toi », « t' », même pour un réseau plus décontracté ; le ton d'une accroche s'adapte par les mots, jamais en tutoyant.
 
 CE QUE LE PROPRIÉTAIRE NE VEUT JAMAIS (éliminatoire)
 - Jamais conclure par « faites-le vous-même » (ni « à vous de jouer », « faites-le seul ») : l'entreprise s'occupe de tout. Aucune consigne à l'impératif adressée au spectateur avant l'appel : le corps montre ce qui change, la fin dit qu'on le met en place.
@@ -292,7 +292,7 @@ D'abord, décidez en une phrase l'IDÉE (« idee ») et le GAIN (« gain » : «
 - « motsDouleur » : ${MOTS_DOULEUR_MIN} à ${MOTS_DOULEUR_MAX} mots de la douleur, recopiés mot pour mot de l'accroche dite (même orthographe), l'un d'eux dans ses premiers mots.
 - « sources » : chaque chiffre statistique dit, avec l'extrait exact tel qu'il est dit et sa source dans les preuves validées. Sans source certaine, n'utilisez pas le chiffre.
 - « affirmations » : chaque affirmation de fait, et chaque phrase qui porte un mot absolu ou juridique, avec l'extrait exact, sa nature et pourquoi elle est vraie ou sûre.
-- « variantes » : une variante par AUTRE réseau que le réseau principal (texte dit complet, ce qui change).
+- « variantes » : une variante par AUTRE réseau que le réseau principal (texte dit complet, ce qui change), toujours au vouvoiement (jamais de « tu » ni de « ton » adressé au spectateur).
 - « aPreparer » : tout ce qui doit exister avant publication (le document envoyé à ceux qui commentent, la page, la source d'un chiffre, le lien de l'appel, un réglage d'outil à revérifier).
 
 Inspirez-vous du script témoin ci-dessous pour le CADRE (une idée, un gain, une preuve, les bornes de mots), la clarté, la prudence des affirmations et l'effacement de l'entreprise ; ne le recopiez pas. Les scripts refusés disent ce qu'il ne faut plus faire, en particulier le tutoriel numéroté à l'impératif.

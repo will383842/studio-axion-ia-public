@@ -115,7 +115,8 @@ export function lireSeuilDiagnostic(seuil: string): { min: number; max: number }
 /** Texte d'exemple oublié dans un livre (texte NORMALISÉ). Comme en v1, sauf « exemple de texte » : légitime dans une consigne de prompt. */
 const TEXTE_EXEMPLE_V2 = /\blorem\b|\bipsum\b|[[{<(]\s*a\s+(?:completer|remplir)\s*[\]}>)]|^\s*a\s+(?:completer|remplir)\s*[.!:]?\s*$|\btodo\b|\bxxx+\b|\btbd\b|\[\s*\.{3}\s*\]|\[\s*…\s*\]/mu;
 const URL_LIBRE = /https?:\/\/|www\./iu;
-const IA_AUTRICE = /(?:ce|le present) (?:guide|document|texte) (?:a ete )?(?:genere|redige|ecrit)/u;
+/** Espaces souples (\s+) : un modèle peut contenir des sauts de ligne, « ce guide [saut de ligne] a été généré » doit aussi être refusé. */
+export const IA_AUTRICE = /(?:ce|le\s+present)\s+(?:guide|document|texte)\s+(?:a\s+ete\s+)?(?:genere|redige|ecrit)/u;
 
 /** Mois entiers écoulés entre deux dates AAAA-MM-JJ (la date de publication doit tenir dans la fenêtre de 36 mois). */
 function dansFenetre(datePublication: string, maintenant: Date): "ok" | "ancien" | "invalide" {

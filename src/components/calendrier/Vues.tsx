@@ -61,7 +61,7 @@ export function VueListe({ entrees, aujourdhui, par, maxParGroupe, filtresActifs
             <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">{visibles.map(carte)}</div>
             {reste > 0 && (
               <details className="mt-1.5">
-                <summary className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[9px] border border-dashed border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte-doux hover:border-orange hover:text-orange-vif sm:min-h-[38px]">
+                <summary className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[9px] border border-dashed border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte-doux hover:border-accent hover:text-accent sm:min-h-[38px]">
                   + {reste} autre{reste > 1 ? "s" : ""}
                 </summary>
                 <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">{cachees.map(carte)}</div>

@@ -25,7 +25,10 @@ describe("profils par format (C1-U3)", () => {
       const etat = etatCapacite(id);
       // ALLUMER-OBJETS-TABLEAU-v20g : seules les 3 capacités objet du tableau animé sont permises à l'état « prevu » (décision Williams 20/11).
       const objetTableau = p.id === "tableau-anime/1" && ["objet.chiffre", "objet.etape", "objet.marque"].includes(id);
-      if (r.permis) expect(etat, `${p.id} ${id}`).toBe(objetTableau ? "prevu" : "prod");
+      // FOND-FLOU-C10-04-b-v20l (Williams 21/11 07:20) : la face caméra ouvre `objet.etiquette` (état « prevu ») ;
+      // le filtre par pièce ne laisse passer que le carton magazine.
+      const objetFacecam = p.id === "facecam/1" && id === "objet.etiquette";
+      if (r.permis) expect(etat, `${p.id} ${id}`).toBe(objetTableau || objetFacecam ? "prevu" : "prod");
       expect(["coulisse", "absent"], `${p.id} ${id}`).not.toContain(etat);
     }
   });

@@ -13,9 +13,11 @@ import type { ResultatValidationBrouillonsPinterest } from "@/app/(studio)/calen
 export interface PropsBoutonValiderBrouillonsPinterest {
   /** Fournie par l'hôte (action serveur). Aucun appel direct depuis le navigateur. */
   valider: () => Promise<ResultatValidationBrouillonsPinterest>;
+  /** Brouillons Pinterest des 7 prochains jours. 0 : le bouton n'est pas montré. Absent : bouton montré, sans nombre. */
+  nombre?: number;
 }
 
-const BOUTON = "inline-flex min-h-[44px] items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-4 text-sm font-bold text-texte hover:bg-surface-2 disabled:opacity-60";
+const BOUTON = "inline-flex min-h-[44px] max-w-full items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-4 text-sm font-bold text-texte hover:bg-surface-2 disabled:opacity-60";
 export const PHRASE_PANNE_VALIDATION = "La validation n'a pas pu être faite. Réessayez dans un instant.";
 
 /** « N épingles validées, M laissées (raison). » — les raisons identiques ne sont écrites qu'une fois. */
@@ -27,7 +29,10 @@ export function phraseValidation(r: ResultatValidationBrouillonsPinterest): stri
   return raisons.length ? `${debut} (${raisons.join(" ; ")}).` : `${debut}.`;
 }
 
-export function BoutonValiderBrouillonsPinterest({ valider }: PropsBoutonValiderBrouillonsPinterest) {
+/** « Valider 12 épingles en brouillon » ; sans nombre connu, le libellé d'origine. */
+export const libelleValidation = (nombre?: number): string => (nombre === undefined ? "Valider les brouillons Pinterest (7 prochains jours)" : `Valider ${nombre} ${nombre > 1 ? "épingles" : "épingle"} en brouillon`);
+
+export function BoutonValiderBrouillonsPinterest({ valider, nombre }: PropsBoutonValiderBrouillonsPinterest) {
   const [enCours, setEnCours] = useState(false);
   // Garde synchrone : deux clics rapides arrivent avant que l'état se mette à jour.
   const occupe = useRef(false);
@@ -48,10 +53,12 @@ export function BoutonValiderBrouillonsPinterest({ valider }: PropsBoutonValider
     }
   }
 
+  // Rien à valider et aucun compte rendu à montrer : pas de bouton.
+  if (nombre === 0 && !message && !enCours) return null;
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <button type="button" className={BOUTON} disabled={enCours} aria-busy={enCours} onClick={() => void demander()}>
-        {enCours ? "Validation en cours…" : "Valider les brouillons Pinterest (7 prochains jours)"}
+        {enCours ? "Validation en cours…" : libelleValidation(nombre)}
       </button>
       {message && (
         <p role="status" className="text-sm text-texte-doux">

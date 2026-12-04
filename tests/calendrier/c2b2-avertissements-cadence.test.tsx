@@ -85,10 +85,25 @@ describe("C2b2 — alertes d'objectifs", () => {
 describe("C2b2 — affichage", () => {
   const cinqHorsHeures = Array.from({ length: 5 }, (_, i) => carte({ cle: `c${i}`, jour: `2026-12-0${i + 1}`, heure: "03:00" }));
 
-  it("la liste est bornée, le reste est compté", () => {
-    const html = rendre(<AlerteCadence entrees={cinqHorsHeures} reglages={SANS_OBJECTIF} maximum={3} />);
-    expect(html).toContain("et 2 autres avertissements");
-    expect(html.split("<li>").length - 1).toBe(4); // trois avertissements listés, plus le compte du reste
+  it("la pastille groupe les écarts PAR RÉSEAU au lieu d'une ligne par publication", () => {
+    const html = rendre(<AlerteCadence entrees={cinqHorsHeures} reglages={SANS_OBJECTIF} />);
+    expect(html).toContain("<details");
+    expect(html).toContain("5 horaires hors cadence");
+    expect(html).toContain("5 publications à 03:00, heures conseillées");
+    expect(html.split("<li").length - 1).toBe(1); // un seul réseau, une seule ligne
+    expect(html).not.toContain("et 2 autres avertissements");
+  });
+
+  it("deux réseaux : une ligne chacun, avec leurs heures conseillées", () => {
+    const entrees = [carte({ cle: "f", reseau: "facebook", heure: "12:30" }), carte({ cle: "g", reseau: "facebook", jour: "2026-12-02", heure: "12:30" }), carte({ cle: "l", reseau: "linkedin", heure: "03:00" })];
+    const html = rendre(<AlerteCadence entrees={entrees} reglages={SANS_OBJECTIF} />);
+    expect(html).toContain("2 publications à 12:30, heures conseillées 09:00 et 18:00");
+    expect(html.split("<li").length - 1).toBe(2);
+  });
+
+  it("sans aucun écart : rien n'est affiché", () => {
+    const entrees = [carte({ heure: "08:00" })];
+    expect(rendre(<AlerteCadence entrees={entrees} reglages={SANS_OBJECTIF} />)).toBe("");
   });
 
   it("jamais de blocage : aucun bouton, aucun formulaire, aucun champ désactivé, aucun refus", () => {
@@ -106,7 +121,7 @@ describe("C2b2 — branchement dans la page du calendrier", () => {
     expect(page).toMatch(/import \{ AlerteCadence \} from "@\/components\/calendrier\/AlerteCadence"/);
     expect(page).toMatch(/import \{ lireReglagesCadence \} from "@\/services\/reglages-cadence"/);
     expect(page).toMatch(/lireReglagesCadence\(\)/);
-    expect(page).toMatch(/<AlerteProximite entrees=\{visiblesReelles\}[^>]*\/>\s*<AlerteCadence entrees=\{visiblesReelles\} reglages=\{reglagesCadence\}/);
+    expect(page).toMatch(/<AlerteCadence entrees=\{visiblesReelles\} reglages=\{reglagesCadence\}/);
   });
 
   it("la semaine affichée porte le panneau : deux créneaux du même jour et l'objectif manquant", async () => {
@@ -124,7 +139,8 @@ describe("C2b2 — branchement dans la page du calendrier", () => {
     const { default: Page } = await import("../../src/app/(studio)/calendrier/page");
     const html = renderToStaticMarkup((await Page({ searchParams: Promise.resolve({}) })) as ReactElement);
     expect(html).toContain("data-alerte-cadence");
-    expect(html).toContain("LinkedIn : 2e créneau le même jour (conseillé : 1 par jour).");
+    expect(html).toContain("LinkedIn");
+    expect(html).toContain("trop nombreuses ou trop rapprochées");
     expect(html).toContain("Carrousels : 0 sur 1 par semaine.");
   });
 });

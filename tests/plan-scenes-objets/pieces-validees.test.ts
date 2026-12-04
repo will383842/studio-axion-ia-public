@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PIECES_VALIDEES_SUR_PLANCHE, restreindreAuxPiecesValidees } from "@/briques/plan-scenes-objets/pieces-validees";
 import { OBJETS_INSCRITS } from "@/briques/plan-scenes-objets/registre";
@@ -32,7 +32,7 @@ describe("pièces validées sur planche (C10-04-a)", () => {
     expect(restreindreAuxPiecesValidees(null as never, "objet.etiquette")).toEqual([]);
   });
 
-  it("éteint par absence d'importeur : aucun fichier de src/ hors du module ne l'importe", () => {
+  it("branché : un seul importeur, nommé — le point d'appel du filtre par pièce (FOND-FLOU-C10-04-b-v20l)", () => {
     const lit = (d: string): string[] => {
       return readdirSync(d).flatMap((n) => {
         const p = join(d, n);
@@ -40,6 +40,6 @@ describe("pièces validées sur planche (C10-04-a)", () => {
       });
     };
     const citeurs = lit(join(process.cwd(), "src")).filter((f) => !f.endsWith("pieces-validees.ts") && readFileSync(f, "utf8").includes("pieces-validees"));
-    expect(citeurs).toEqual([]);
+    expect(citeurs.map((f) => relative(process.cwd(), f).split("\\").join("/"))).toEqual(["src/briques/plan-scenes-objets/pieces-permises.ts"]);
   });
 });

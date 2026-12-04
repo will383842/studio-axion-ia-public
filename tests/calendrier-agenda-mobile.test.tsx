@@ -82,20 +82,20 @@ describe("Bilan compact (téléphone)", () => {
   const h = renderToStaticMarkup(<BilanCompact bilan={bilan} />);
   it("dit cible, programmé et manque par format, avec aria-label", () => {
     expect(h).toContain('data-format="reel"');
-    expect(h).toContain("1 / 3");
-    expect(h).toContain("Manque 2");
+    expect(h).toContain("1/3");
+    expect(h).toContain("manque 2");
     expect(h).toContain('aria-label="Instagram, Reel : cible 3, programmé 1, manque 2"');
   });
-  it("sans tableau, sans défilement horizontal, lignes de 44 px", () => {
+  it("sans tableau, sans défilement horizontal, une colonne", () => {
     expect(h).not.toContain("<table");
     expect(h).not.toContain("overflow-x-auto");
-    expect(h).toContain("min-h-11");
+    expect(h).toContain("grid-cols-1");
   });
   it("reprend les jours manqués du bilan ordinateur", () => {
     const b = bilanSemaine([], [{ format: "reel", reseau: "instagram", parSemaine: 3 }], "2026-11-15", "2026-11-09");
     expect(b.lignes[0].joursManques.length).toBeGreaterThan(0);
     const h = renderToStaticMarkup(<BilanCompact bilan={b} />);
-    expect(h).toContain("Jours manqués :");
+    expect(h).toContain("Jours manqués");
     expect(h).toMatch(/aria-label="[^"]*jours manqués [^"]+"/);
   });
   it("sans cible : une phrase", () => {

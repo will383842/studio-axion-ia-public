@@ -40,3 +40,5 @@ Règles pour la fiche de mise en œuvre (CAL-11b et suivantes) :
 - Positives : aucun poids ni risque de chaîne d'approvisionnement ajouté ; un seul chemin d'enregistrement ; accessibilité testable.
 - À surveiller : le code de gestes écrit à la main doit rester court et couvert par des tests (clavier, annulation, sortie de zone).
 - Aucune donnée privée ni aucun montant dans ce document.
+
+**Amendement du 03/12/2026 (ADR-0017).** Le dépôt d'une carte « publication » enregistre par `replanifierPublicationAction` (un réseau, date et heure) ; la reprogrammation de créneau (CAL-23, L4-06) reste pour les cartes de créneau.

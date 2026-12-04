@@ -15,6 +15,13 @@ import { ProposerTexte, type PropsProposerTexte, type TexteReseau } from "./Prop
 import type { TypeImporte } from "@/services/texte-post";
 import { DepotMedia, envoyerFichierChoisi, type FichierChoisi, type ResultatEnvoiChoisi } from "./DepotMedia";
 import { TYPES_CONTENU, type TypeContenu } from "./CarteEntreeCalendrier";
+import { Icone } from "@/components/ui/Icone";
+import { dateLongue } from "@/lib/dates";
+
+/** « jeudi 3 décembre » ; une saisie illisible est rendue telle quelle. */
+function jourLisible(jour: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(jour) ? dateLongue(`${jour}T12:00:00Z`) : jour;
+}
 
 interface PropsAjouterEntree {
   /** Jour de Paris (AAAA-MM-JJ) déjà rempli à la question 4 ; le « + » d'une case y met le jour de la case. */
@@ -28,6 +35,11 @@ interface PropsAjouterEntree {
   /** Comptes à cocher par réseau (src/domaine/comptes-envoi.ts) ; aucun n'est coché par défaut. */
   comptesReseau?: ComptesEnvoi;
 }
+
+const CARTE = "flex flex-col gap-3 rounded-xl border border-trait bg-surface-1 p-4";
+const LEGENDE = "mb-1 px-1 text-sm font-extrabold text-texte";
+const CASE = "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm text-texte has-[:checked]:border-accent has-[:checked]:bg-accent-doux has-[:checked]:font-semibold has-[:checked]:text-accent";
+const CHAMP = "min-h-11 rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm text-texte";
 
 type Cible = { reseau: IdReseau; compteCible: string };
 
@@ -87,7 +99,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
         const envoi = fichier && memo?.fichier === fichier ? memo.envoi : await envoyerFichierChoisi(fichier, cible.reseau, `manuel-${cleCible}`);
         if (envoi.ok && fichier && !envoi.nonEnvoye) dejaEnvoye.current[cleCible] = { fichier, envoi };
         if (envoi.nonEnvoye && !messages.includes(envoi.nonEnvoye)) messages.push(envoi.nonEnvoye);
-        const r = await ajouterEntree({ jour: jourSaisi, heure, compteCible: cible.compteCible, reseau: cible.reseau, videoId: envoi.videoId, ...(envoi.visuelId ? { visuelId: envoi.visuelId } : {}), ...(textes[cible.reseau]?.texte.trim() ? { textes } : {}), cle: cleCible, confirmerPasse: confirme.current.passe, confirmerProximite: confirme.current.proximite });
+        const r = await ajouterEntree({ jour: jourSaisi, heure, compteCible: cible.compteCible, reseau: cible.reseau, type: typeContenu, videoId: envoi.videoId, ...(envoi.visuelId ? { visuelId: envoi.visuelId } : {}), ...(textes[cible.reseau]?.texte.trim() ? { textes } : {}), cle: cleCible, confirmerPasse: confirme.current.passe, confirmerProximite: confirme.current.proximite });
         if (r.ok) {
           crees += 1;
           if (r.avertissement) avertissements.push(r.avertissement);
@@ -110,60 +122,71 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   const reseauxAvecComptes = reseaux.filter((r) => comptesReseau?.[r]?.choix?.length);
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); confirme.current = { passe: false, proximite: false }; void envoyer(); }} aria-label={`Ajouter une entrée le ${jour}`}>
-      <p>Ajouter le {jour}</p>
-      <p>Elle arrive « À valider ». Rien ne part sans votre validation.</p>
+    <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); confirme.current = { passe: false, proximite: false }; void envoyer(); }} aria-label={`Ajouter une entrée le ${jour}`}>
+      <div className="flex flex-col gap-1">
+        <p className="text-base font-extrabold text-texte">Ajouter pour le {jourLisible(jourSaisi || jour)}</p>
+        <p className="text-sm text-texte-doux">Elle arrive « Proposée ». Rien ne part sans votre validation.</p>
+      </div>
 
-      <fieldset>
-        <legend>1. Sur quels réseaux ?</legend>
-        {RESEAUX.map((r) => (
-          <label key={r.id}>
-            <input type="checkbox" name="reseau" value={r.id} checked={reseaux.includes(r.id)} onChange={(e) => basculerReseau(r.id, e.target.checked)} /> {r.nom}
-          </label>
-        ))}
+      <fieldset className={CARTE}>
+        <legend className={LEGENDE}>1. Sur quels réseaux ?</legend>
+        <div className="flex flex-wrap gap-2">
+          {RESEAUX.map((r) => (
+            <label key={r.id} className={CASE}>
+              <input type="checkbox" name="reseau" value={r.id} checked={reseaux.includes(r.id)} onChange={(e) => basculerReseau(r.id, e.target.checked)} className="size-5 accent-accent" /> {r.nom}
+            </label>
+          ))}
+        </div>
       </fieldset>
 
       {reseauxAvecComptes.length > 0 && (
-        <fieldset>
-          <legend>1 bis. Sur quel compte ? (aucun n&apos;est coché d&apos;avance)</legend>
-          {reseauxAvecComptes.map((r) =>
-            casesEnvoi([{ reseau: r, nom: RESEAUX.find((x) => x.id === r)?.nom ?? r }], comptesReseau).map((c) => (
-              <label key={c.cle}>
-                <input type="checkbox" name={`compte-${r}`} value={c.canalId} checked={!!c.canalId && !!comptes[r]?.includes(c.canalId)} onChange={(e) => c.canalId && basculerCompte(r, c.canalId, e.target.checked)} /> {c.libelle}
-                {c.detail ? ` (${c.detail})` : ""}
-              </label>
-            )),
-          )}
+        <fieldset className={CARTE}>
+          <legend className={LEGENDE}>1 bis. Sur quel compte ? (aucun n&apos;est coché d&apos;avance)</legend>
+          <div className="flex flex-wrap gap-2">
+            {reseauxAvecComptes.map((r) =>
+              casesEnvoi([{ reseau: r, nom: RESEAUX.find((x) => x.id === r)?.nom ?? r }], comptesReseau).map((c) => (
+                <label key={c.cle} className={CASE}>
+                  <input type="checkbox" name={`compte-${r}`} value={c.canalId} checked={!!c.canalId && !!comptes[r]?.includes(c.canalId)} onChange={(e) => c.canalId && basculerCompte(r, c.canalId, e.target.checked)} className="size-5 accent-accent" /> {c.libelle}
+                  {c.detail ? ` (${c.detail})` : ""}
+                </label>
+              )),
+            )}
+          </div>
         </fieldset>
       )}
 
-      <fieldset>
-        <legend>2. Quel type ?</legend>
-        {(Object.keys(TYPES_CONTENU) as TypeContenu[]).map((t) => (
-          <label key={t}>
-            <input type="radio" name="type" value={t} checked={typeContenu === t} onChange={() => setTypeContenu(t)} /> {TYPES_CONTENU[t].libelle}
-          </label>
-        ))}
+      <fieldset className={CARTE}>
+        <legend className={LEGENDE}>2. Quel type ?</legend>
+        <div className="flex flex-wrap gap-2">
+          {(Object.keys(TYPES_CONTENU) as TypeContenu[]).map((t) => (
+            <label key={t} className={CASE}>
+              <input type="radio" name="type" value={t} checked={typeContenu === t} onChange={() => setTypeContenu(t)} className="size-5 accent-accent" />
+              <Icone nom={TYPES_CONTENU[t].icone} size={18} aria-hidden /> {TYPES_CONTENU[t].libelle}
+            </label>
+          ))}
+        </div>
       </fieldset>
 
-      <fieldset>
-        <legend>3. Le contenu</legend>
+      <fieldset className={CARTE}>
+        <legend className={LEGENDE}>3. Le contenu</legend>
         <DepotMedia reseau={reseaux[0] ?? reseau} onMedia={setChoisi} />
         {proposer && <ProposerTexte type={typeContenu === "image" ? type : typeContenu} reseaux={reseaux.length ? reseaux : [reseau]} proposer={proposer} onChange={setTextes} />}
       </fieldset>
 
-      <fieldset>
-        <legend>4. Quand ?</legend>
-        <label>Jour <input type="date" name="jour" value={jourSaisi} onChange={(e) => setJourSaisi(e.target.value)} /></label>
-        <label>Heure (Paris) <input type="time" value={heure} onChange={(e) => setHeure(e.target.value)} /></label>
+      <fieldset className={CARTE}>
+        <legend className={LEGENDE}>4. Quand ?</legend>
+        <div className="flex flex-wrap gap-3">
+          <label className="flex flex-col gap-1 text-sm text-texte-doux">Jour <input type="date" name="jour" value={jourSaisi} onChange={(e) => setJourSaisi(e.target.value)} className={CHAMP} /></label>
+          <label className="flex flex-col gap-1 text-sm text-texte-doux">Heure (Paris) <input type="time" name="heure" value={heure} onChange={(e) => setHeure(e.target.value)} className={CHAMP} /></label>
+        </div>
       </fieldset>
 
-      <button type="submit" disabled={enCours}>Ajouter</button>
+      <button type="submit" disabled={enCours} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 text-sm font-extrabold text-sur-accent hover:brightness-110 disabled:opacity-60">Ajouter</button>
       {retour?.ok === false && retour.aConfirmer && (
-        <p role="alert">{retour.avertissement} <button type="button" disabled={enCours} onClick={() => void envoyer(retour.aConfirmer)}>Ajouter quand même</button></p>
+        <p role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-trait-fort bg-surface-1 p-3 text-sm text-texte">{retour.avertissement} <button type="button" disabled={enCours} className="inline-flex min-h-11 items-center rounded-lg border border-accent px-4 text-sm font-semibold text-accent" onClick={() => void envoyer(retour.aConfirmer)}>Ajouter quand même</button></p>
       )}
-      {retour?.ok === false && !retour.aConfirmer && <p role="alert">{retour.message}</p>}
-      {retour?.ok === true && <p role="status">{nombre > 1 ? `${nombre} publications ajoutées` : "Ajouté"} en « Proposée » : à valider avant tout envoi.{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
+      {retour?.ok === false && !retour.aConfirmer && <p role="alert" className="rounded-lg border border-trait-fort bg-surface-1 p-3 text-sm text-texte">{retour.message}</p>}
+      {retour?.ok === true && <p role="status" className="rounded-lg border border-accent bg-accent-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications ajoutées` : "Ajouté"} en « Proposée ». Vous le verrez dans la semaine, en pointillé. Rien ne part sans votre validation.{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
     </form>
   );
 }

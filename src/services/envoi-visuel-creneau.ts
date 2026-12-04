@@ -23,6 +23,8 @@ export interface OptionsEnvoiVisuelDuCreneau {
   lireUrl?: (cle: string) => Promise<string>;
   /** Existence d'un fichier ; par défaut, la taille connue du stockage ; taille inconnue, nulle ou invérifiable = absent. Tests : doublure. */
   fichierExiste?: (cle: string) => Promise<boolean>;
+  /** Story : relayée à l'envoi (qui relit aussi le créneau). */
+  story?: boolean;
 }
 
 export interface ResultatReseau {
@@ -67,9 +69,12 @@ async function verifierFichiers(visuelId: string, reseau: ReseauVisuelEnvoi, o: 
   const rendu = v?.rendu;
   if (!v || !rendu) throw ABSENT();
   const pages = [...(rendu.pages ?? [])].sort((a, b) => a.index - b.index);
-  const cles = reseau === "linkedin" ? [rendu.pdfCle] : pages.map((p) => p.x1Cle);
+  // Visuel importé fait d'images : LinkedIn le reçoit EN IMAGES (pas de PDF à fabriquer). Importé PDF : document. Autres visuels : inchangé.
+  if (reseau !== "linkedin" && v.importe !== undefined && pages.length === 0) throw new ErreurStudio("VISUEL_REFUSE", "Ce réseau veut des images : déposez les pages en JPG. Rien n'est parti.");
+  const enImages = reseau !== "linkedin" || (v.importe !== undefined && !rendu.pdfCle?.trim() && pages.length > 0);
+  const cles = enImages ? pages.map((p) => p.x1Cle) : [rendu.pdfCle];
   if (!cles.length || cles.some((c) => typeof c !== "string" || !c.trim())) throw ABSENT();
-  if (reseau !== "linkedin") {
+  if (enImages) {
     const alts = o.textesAlternatifs ?? [];
     if (alts.length < cles.length || cles.some((_, i) => !alts[i]?.trim())) {
       throw new ErreurStudio("TEXTE_ALTERNATIF_MANQUANT", "Chaque page a besoin de son texte alternatif : rien n'est parti.");
@@ -100,7 +105,7 @@ export async function envoyerVisuelDuCreneau(service: FournisseurPublication, cr
   const c = await depots().creneauxEditoriaux.obtenir(creneauId);
   if (!c || !creneauEnvoyable(c) || !c.visuelId || c.videoId) throw new ErreurStudio("CRENEAU_NON_VALIDE", "Ce créneau n'est pas un créneau validé portant un visuel : rien n'est envoyé.");
   await verifierFichiers(c.visuelId, reseau, options);
-  return envoyerVisuel(service, creneauId, reseau, { textesAlternatifs: options.textesAlternatifs, lireUrl: options.lireUrl });
+  return envoyerVisuel(service, creneauId, reseau, { textesAlternatifs: options.textesAlternatifs, lireUrl: options.lireUrl, ...(options.story === true ? { story: true } : {}) });
 }
 
 /**

@@ -48,7 +48,8 @@ describe("C1-U9 · réglage éteint : commande identique à celle d'avant", () =
   it.each(FORMATS)("%s : absent ou false → aucune clé bibliothequeVideo, commande égale à celle avec l'entrée simulée à {}", async (formatId) => {
     const id = await videoDuFormat(formatId);
     // v20g : avocat est allumé par défaut quand la base est vide ; on écrit `false` pour rester « sans bibliothèque ».
-    if (formatId === "avocat") await ecrireParametre("bibliothequeVideo.avocat", false);
+    // FOND-FLOU-C10-04-b-v20l : pareil pour facecam (carton magazine), allumé par défaut depuis la décision du 21/11.
+    if (formatId === "avocat" || formatId === "facecam") await ecrireParametre(`bibliothequeVideo.${formatId}`, false);
     const absent = await fabrication.construireCommande(id);
     expect(Object.keys(absent.entrees)).not.toContain("bibliothequeVideo");
     await ecrireParametre(`bibliothequeVideo.${formatId}`, false);

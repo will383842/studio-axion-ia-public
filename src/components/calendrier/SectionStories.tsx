@@ -63,23 +63,33 @@ export function SectionStories({ entrees, jours, reglages, className }: Propriet
       <h2 id="titre-stories" className="font-bold">
         Stories
       </h2>
-      <p className="text-xs text-texte-doux">Les stories sont comptées à part des publications. Ici, rien ne se crée et rien ne part : c&apos;est un repère.</p>
+      <p className="text-xs text-texte-doux">Comptées à part. Simple repère : rien ne part.</p>
       <ul className="mt-1 space-y-1">
         {lignes.map((l) => (
           <li key={l.reseau} data-stories-reseau={l.reseau} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
             <span className="w-24 font-bold">{l.nom}</span>
-            <span className="text-xs tabular-nums" data-stories-total>
-              {l.objectif === 0 ? `${l.prevues} story prévue, aucun objectif` : `${l.prevues} sur ${l.objectif} stories prévues cette semaine`}
-            </span>
             {l.objectif > 0 && (
-              <ul className="flex flex-wrap gap-2 text-xs tabular-nums text-texte-doux">
-                {l.jours.map((j) => (
-                  <li key={j.jour} data-stories-jour={j.jour}>
-                    {libelleJour(j.jour)} {j.prevues} sur {j.objectif}
-                  </li>
-                ))}
+              <ul className="flex gap-1" aria-label={`Par jour, ${l.nom}`}>
+                {l.jours.map((j) => {
+                  const fait = j.objectif > 0 && j.prevues >= j.objectif;
+                  return (
+                    <li
+                      key={j.jour}
+                      data-stories-jour={j.jour}
+                      data-fait={fait ? "oui" : "non"}
+                      className={cn("flex size-6 items-center justify-center rounded-md border text-[11px] font-bold tabular-nums", fait ? "border-accent bg-accent text-sur-accent" : j.objectif === 0 ? "border-dashed border-trait text-texte-faible" : "border-trait-fort text-texte-doux")}
+                    >
+                      <span className="sr-only">{`${libelleJour(j.jour)} ${j.prevues} sur ${j.objectif}`}</span>
+                      <span aria-hidden="true">{fait ? "✓" : libelleJour(j.jour).charAt(0).toUpperCase()}</span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
+            <span className="ml-auto text-xs font-bold tabular-nums" data-stories-total>
+              {l.objectif === 0 ? `${l.prevues} ${l.prevues > 1 ? "stories prévues" : "story prévue"}, aucun objectif` : `${l.prevues}/${l.objectif}`}
+              {l.objectif > 0 && <span className="sr-only">{` ${l.objectif > 1 ? "stories prévues" : "story prévue"} cette semaine`}</span>}
+            </span>
           </li>
         ))}
       </ul>

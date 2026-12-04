@@ -6,7 +6,7 @@ import { FiltresCalendrier } from "./FiltresCalendrier";
 import { BarreVue, type LiensBarreVue, type VueCalendrier } from "./BarreVue";
 
 /** Libellés fixes de la maquette (CAL-26). */
-export const LIBELLES_CALENDRIER = { aFaire: "À faire", aPlacer: "À placer", mesTextes: "Mes textes", retirer: "Retirer du calendrier", aCorriger: "À corriger" } as const;
+export const LIBELLES_CALENDRIER = { aFaire: "À faire", aPlacer: "À placer", mesTextes: "Mes textes", maVoix: "Ma voix", retirer: "Retirer du calendrier", aCorriger: "À corriger" } as const;
 
 export interface ProprietesEnTeteCalendrier {
   vue: VueCalendrier;
@@ -25,7 +25,7 @@ export interface ProprietesEnTeteCalendrier {
   lienBilan?: string;
 }
 
-const BOUTON = "inline-flex min-h-[38px] items-center justify-center rounded-[10px] border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:bg-surface-2";
+const BOUTON = "inline-flex min-h-11 lg:min-h-[38px] items-center justify-center rounded-[10px] border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:bg-surface-2";
 
 /**
  * Haut de l'écran au repos : six commandes seulement — la période avec ses flèches, Aujourd'hui, Semaine ou Mois,
@@ -36,7 +36,7 @@ export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienResea
   const panneauLiens = (
     <div className="mt-2">
       <Link href="/ecrire/voix" className="mb-2 flex min-h-11 items-center font-bold underline underline-offset-4">
-        {LIBELLES_CALENDRIER.mesTextes}
+        {LIBELLES_CALENDRIER.maVoix}
       </Link>
       <Link href="/calendrier/a-relancer" className="mb-2 flex min-h-11 items-center font-bold underline underline-offset-4">
         Contenus à relancer
@@ -50,7 +50,8 @@ export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienResea
     </div>
   );
   return (
-    <div>
+    // Collante sous l'en-tête global (sticky top-0 z-30, h-16 + bordure 1 px + zone sûre = 65 px). Aucun overflow ici : le panneau « Filtrer » déborde.
+    <div className="sticky top-[calc(65px+env(safe-area-inset-top))] z-20 -mx-4 border-b border-trait/60 bg-fond px-4 py-1 lg:-mx-8 lg:px-8">
       <BarreVue vue={vue} periode={periode} liens={liens}>
         {filtres ? (
           <FiltresCalendrier criteres={filtres.criteres} base={filtres.base}>
@@ -65,11 +66,11 @@ export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienResea
             </div>
           </details>
         )}
-        <Link href={lienAjouter} className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] bg-accent px-3 text-sm font-bold text-sur-accent">
+        <Link href={lienAjouter} className="inline-flex min-h-11 lg:min-h-[38px] items-center justify-center rounded-[10px] bg-accent px-3 text-sm font-bold text-sur-accent">
           + Ajouter
         </Link>
       </BarreVue>
-      <BarreFiltres actifs={reseauxActifs} lienReseau={lienReseau} />
+      <BarreFiltres actifs={reseauxActifs} lienReseau={lienReseau} className="max-sm:flex-nowrap max-sm:overflow-x-auto" />
     </div>
   );
 }

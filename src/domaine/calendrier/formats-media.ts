@@ -80,3 +80,41 @@ export function ratioDe(largeur?: number, hauteur?: number): Ratio | null {
   const candidats: [Ratio, number][] = [["9:16", 9 / 16], ["4:5", 4 / 5], ["1:1", 1], ["16:9", 16 / 9]];
   return candidats.reduce((a, b) => (Math.abs(Math.log(b[1] / r)) < Math.abs(Math.log(a[1] / r)) ? b : a))[0];
 }
+
+/* --- Import manuel (lot 1) : cas particuliers, sans toucher à LIMITES_FORMAT ------------------------------------- */
+
+/** Épingle vidéo Pinterest : MP4, 1 Go au plus (ratio 9:16 contrôlé par l'import). Règles propres, indépendantes de TikTok. */
+export const LIMITE_EPINGLE_VIDEO: RegleType = { mimes: VIDEO_MP4, tailleMax: 1 * Go };
+/** Story vidéo Instagram et Facebook : le MOV est aussi accepté. */
+export const MIMES_STORY_VIDEO: readonly string[] = ["video/mp4", "video/quicktime"];
+
+export type ResultatFormatImport = { ok: true; type: TypeMedia; aConvertir?: true } | { ok: false; raison: string };
+
+/**
+ * Comme verifierFormat, avec les cas de l'import manuel : PNG sur Instagram = « à convertir » (pas refusé),
+ * vidéo d'épingle Pinterest, MOV pour une story. `format` : fil, reel, short ou story.
+ */
+export function verifierFormatImport(reseau: IdReseau, media: MediaDecrit, format: "fil" | "reel" | "short" | "story"): ResultatFormatImport {
+  const mime = (media.mime ?? "").toLowerCase();
+  const type = typeDuMime(mime);
+  if (type === "image" && reseau === "instagram" && mime === "image/png" && Number.isFinite(media.taille) && media.taille > 0) {
+    const v = verifierFormat(reseau, { ...media, mime: "image/jpeg" });
+    return v.ok ? { ok: true, type, aConvertir: true } : v;
+  }
+  if (type === "video" && reseau === "pinterest") {
+    const nom = nomDuReseau(reseau);
+    if (!Number.isFinite(media.taille) || media.taille <= 0) return { ok: false, raison: "Ce fichier semble vide : il n'a pas été reçu en entier." };
+    if (!LIMITE_EPINGLE_VIDEO.mimes.includes(mime)) {
+      const attendus = LIMITE_EPINGLE_VIDEO.mimes.map((x) => x.split("/")[1].toUpperCase()).join(" ou ");
+      return { ok: false, raison: `${nom} n'accepte pas ce format de fichier (${media.mime}) : convertissez-le en ${attendus}.` };
+    }
+    if (media.taille > LIMITE_EPINGLE_VIDEO.tailleMax) return { ok: false, raison: `Cette vidéo est trop lourde pour ${nomDuReseau(reseau)} : ${libelleTaille(LIMITE_EPINGLE_VIDEO.tailleMax)} au plus.` };
+    return { ok: true, type };
+  }
+  if (type === "video" && format === "story" && (reseau === "instagram" || reseau === "facebook") && mime === "video/quicktime") {
+    const v = verifierFormat(reseau, { ...media, mime: "video/mp4" });
+    return v.ok ? { ok: true, type } : v;
+  }
+  if (type === "video" && format === "short" && (reseau === "youtube" || reseau === "youtube-shorts")) return verifierFormat("youtube-shorts", media);
+  return verifierFormat(reseau, media);
+}

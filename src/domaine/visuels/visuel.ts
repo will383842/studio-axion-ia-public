@@ -41,6 +41,8 @@ export interface Visuel {
   reseaux?: (Reseau | "pinterest")[];
   /** Épingle Pinterest (famille « epingle ») : titre, lien, texte alternatif (500), mention IA et l'image déposée. */
   epingle?: EpingleVisuel;
+  /** Contenu déjà fait, déposé à la main dans le calendrier (import manuel) : date de l'import et fichiers déposés, dans l'ordre. */
+  importe?: { le: string; fichierIds: string[] };
   /** Sous-type libre du classement (L1-02), 40 signes au plus ; absent sur un ancien visuel. */
   sousType?: string;
   /** Versions rendues par cadre, gardées avec le visuel (L1-02) : un rendu déjà fait n'est pas refait. */

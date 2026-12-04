@@ -28,8 +28,18 @@ describe("CAL-26 : en-tête à six commandes", () => {
     for (const l of ["Période précédente", "Période suivante", "Revenir à aujourd&#x27;hui", "Afficher la semaine", "Afficher le mois"]) expect(h).toContain(l);
     expect(h).toContain("Filtrer");
     expect(h).toContain("+ Ajouter");
-    expect(h.match(/<a [^>]*data-reseau="/g)).toHaveLength(5);
+    expect(h.match(/<a [^>]*data-reseau="/g)).toHaveLength(6);
     expect(h).not.toContain("Idées de l");
+  });
+});
+
+describe("CAL-COLLANT : barre de commandes collante", () => {
+  it("la racine de EnTeteCalendrier est collante, opaque et sans overflow", () => {
+    const h = renderToStaticMarkup(<EnTeteCalendrier vue="semaine" periode="Cette semaine" liens={liens} reseauxActifs={["linkedin"]} lienReseau={() => "/x"} lienTout="/t" lienAjouter="/a" />);
+    const classes = /^<div class="([^"]*)"/.exec(h)?.[1].split(" ") ?? [];
+    expect(classes).toContain("sticky");
+    expect(classes).toContain("bg-fond");
+    expect(classes.some((c) => c.startsWith("overflow"))).toBe(false);
   });
 });
 
@@ -75,7 +85,7 @@ describe("CAL-26 : réserve « À placer »", () => {
 describe("CAL-26 : la page", () => {
   it("dit « Réponses aux commentaires : à la main » et ne montre pas « Idées de l'IA »", async () => {
     const h = await rendre();
-    expect(h).toContain("Réponses aux commentaires : à la main");
+    expect(h).toContain("Les réponses aux commentaires se font à la main, dans");
     expect(h).not.toMatch(/Idées de l.IA/);
   });
   it("alimente le panneau « À faire » et la réserve « À placer »", async () => {
@@ -103,7 +113,8 @@ describe("CAL-26 : bandeau de départ", () => {
     const h = renderToStaticMarkup(<BandeauDepart />);
     expect(h.match(/<li>/g)).toHaveLength(3);
     expect(h).toContain("Compris");
-    expect(h).toContain("Réponses aux commentaires : à la main");
+    expect(h).toContain("Les réponses aux commentaires se font à la main, dans");
+    expect(h).toContain('href="/a-traiter"');
   });
 });
 
@@ -115,10 +126,10 @@ describe("CAL-26 : libellés fixes", () => {
     expect(faire).toContain(LIBELLES_CALENDRIER.aCorriger);
     expect(renderToStaticMarkup(<ReserveAPlacer contenus={[{ id: "v1", titre: "Ma vidéo" }]} />)).toContain(`>${LIBELLES_CALENDRIER.aPlacer}<`);
   });
-  it("« Mes textes » s'affiche dans « Filtrer » et mène à la voix de la marque", async () => {
+  it("« Ma voix » s'affiche dans « Filtrer » et mène à la voix de la marque (le lien ne s'appelle plus « Mes textes »)", async () => {
     const { LIBELLES_CALENDRIER } = await import("@/components/calendrier/EnTeteCalendrier");
     const h = renderToStaticMarkup(<EnTeteCalendrier vue="semaine" periode="Cette semaine" liens={liens} reseauxActifs={["linkedin", "instagram", "facebook", "tiktok"]} lienReseau={() => "/x"} lienTout="/t" lienAjouter="/a" />);
-    expect(h).toMatch(new RegExp(`<a [^>]*href="/ecrire/voix"[^>]*>\\s*${LIBELLES_CALENDRIER.mesTextes}\\s*</a>`));
+    expect(h).toMatch(new RegExp(`<a [^>]*href="/ecrire/voix"[^>]*>\\s*${LIBELLES_CALENDRIER.maVoix}\\s*</a>`));
   });
   it("« Retirer du calendrier » est le libellé du tiroir d'une publication (affiché par statuts.ts, hors des fichiers de cette fiche)", async () => {
     const { LIBELLES_CALENDRIER } = await import("@/components/calendrier/EnTeteCalendrier");

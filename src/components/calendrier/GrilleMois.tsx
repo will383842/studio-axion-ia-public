@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { plageMois } from "@/lib/calendrier-plages";
 import { RESEAUX_CALENDRIER } from "./BarreFiltres";
 import { libelleJour } from "./BarreVue";
+import { publicationsComptees } from "./compteurs-publications";
 import { RepereReseau, jourLisible, nomReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 
 export interface ProprietesGrilleMois {
@@ -25,13 +26,13 @@ const MOIS = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /**
  * Mois en 6 lignes de 7 jours, lundi d'abord. Aujourd'hui est marqué, les jours des mois voisins sont estompés.
- * Chaque jour porte un repère par réseau : picto, nombre de publications (les idées ne comptent pas).
+ * Chaque jour porte un repère par réseau : picto, nombre de publications (mêmes publications comptées que partout : ni idée, ni essai, ni manquée).
  */
 export function GrilleMois({ mois, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienJour, onOuvrirJour, className }: ProprietesGrilleMois) {
   const cle = MOIS.test(mois) ? mois : jourLisible(aujourdhui) ? aujourdhui.slice(0, 7) : null;
   if (!cle) return <div className={cn("rounded-xl border border-dashed border-trait-fort bg-surface-1 p-5 text-center text-sm text-texte-doux", className)}>Mois illisible. Revenez à aujourd&apos;hui.</div>;
   const plage = plageMois(`${cle}-01`);
-  const comptees = entrees.filter((e) => e.etat !== "idee" && reseaux.includes(e.reseau));
+  const comptees = publicationsComptees(entrees).filter((e) => reseaux.includes(e.reseau));
 
   const jourDe = (jour: string) => {
     const duJour = comptees.filter((e) => e.jour === jour);
@@ -46,8 +47,8 @@ export function GrilleMois({ mois, aujourdhui, entrees, reseaux = RESEAUX_CALEND
     const classes = cn(
       "block min-h-[78px] w-full rounded-[10px] border p-1.5 text-left",
       // Hors du mois : contour en pointillé et fond plus doux, jamais d'opacité (elle ferait passer le texte sous 4,5:1).
-      estAujourdhui ? "border-orange bg-orange-doux" : horsMois ? "border-dashed border-trait-fort bg-surface-2" : "border-trait bg-surface-1",
-      (lienJour || onOuvrirJour) && "hover:border-orange",
+      estAujourdhui ? "border-accent bg-accent-doux" : horsMois ? "border-dashed border-trait-fort bg-surface-2" : "border-trait bg-surface-1",
+      (lienJour || onOuvrirJour) && "hover:border-accent",
     );
     const commun = { "data-jour": jour, "data-hors-mois": horsMois ? "true" : undefined, "aria-current": estAujourdhui ? ("date" as const) : undefined, "aria-label": libelle, className: classes };
     const contenu = (

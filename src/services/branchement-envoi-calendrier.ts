@@ -39,7 +39,8 @@ import { annulerEnvoi, resoudreCleEnvoi } from "./envois-planifies";
 import { creerNotification } from "./notifications";
 import { tableauDeLaCible, type EtatsPromotion, type NotificationPromotion } from "./promotion-envois";
 import { CLE_PINTEREST_ACTIF } from "@/fournisseurs/publication/zernio";
-import { clientZernio, editorialeActive, envoiCalendrierAutorise, envoiZernioAutorise, publicationEditorialeAutorisee } from "./zernio";
+import { clientZernio, editorialeActive, envoiCalendrierAutorise, envoiZernioAutorise, publicationEditorialeAutorisee, storiesActives } from "./zernio";
+import { RAISON_STORY_ETEINTE, storiesAllumees } from "./garde-story-promotion";
 import { estCompteParDefaut } from "@/domaine/plan-editorial/compte-par-defaut";
 
 /** Pinterest : au plus 3 créations de brouillons par tour (le reste au tour suivant, 5 min après). La promotion reste réglée par `SuiviDebitImport`. */
@@ -59,6 +60,8 @@ export interface InjectionsEnvoiCalendrier {
   /** Porte (défaut : `publicationEditorialeAutorisee`). Une erreur = fermé. */
   porte?: () => Promise<boolean>;
   client?: ClientZernio;
+  /** Interrupteur des stories (tests) ; sinon le réglage `zernio.stories`. */
+  lireStoriesActives?: () => Promise<boolean>;
   /** Service de publication (défaut : celui du diffuseur). */
   service?: () => FournisseurPublication;
   maintenant?: () => number;
@@ -276,6 +279,7 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
           valideePar: c.valideePar,
           texte: texte?.texte ?? "",
           premierCommentaire: texte?.premierCommentaire,
+          ...(c.story === true ? { story: true } : {}),
         });
       }
     }
@@ -299,13 +303,16 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
       throw new ErreurStudio("OUTIL_NON_RELIE", "L'outil de publication n'est pas relié : rien n'est envoyé.");
     }
     const reseau = d.reseau as ReseauVisuelEnvoi;
-    const textesAlternatifs = reseau === "linkedin" ? [] : reseau === "pinterest" ? (visuel?.epingle ? [visuel.epingle.texteAlternatif] : []) : textesAlternatifsDuVisuel(visuel?.spec?.alt, visuel?.rendu?.pages?.length ?? 0);
+    // Visuel importé : les textes alternatifs saisis à l'import sont sur le créneau (champ en plus), pas sur le visuel.
+    const brutImport = visuel?.importe !== undefined && reseau !== "pinterest" ? ((await depots().creneauxEditoriaux.obtenir(d.creneauId)) as { textesAlternatifs?: unknown } | null | undefined)?.textesAlternatifs : undefined;
+    const textesImport = Array.isArray(brutImport) ? (brutImport as unknown[]).filter((t): t is string => typeof t === "string" && t.trim() !== "") : [];
+    const textesAlternatifs = textesImport.length ? textesImport : reseau === "linkedin" ? [] : reseau === "pinterest" ? (visuel?.epingle ? [visuel.epingle.texteAlternatif] : []) : textesAlternatifsDuVisuel(visuel?.spec?.alt, visuel?.rendu?.pages?.length ?? 0);
     // Délai maximal : un appel qui ne rend jamais la main ne bloque pas les tours suivants ; l'erreur (code inconnu) = « à vérifier », jamais un renvoi.
     let minuteur: ReturnType<typeof setTimeout> | undefined;
     const delai = new Promise<never>((_, rejeter) => {
       minuteur = setTimeout(() => rejeter(new Error("délai maximal de l'envoi dépassé")), inj.delaiEnvoiMs ?? DELAI_ENVOI_MAX_MS);
     });
-    const envoi = envoyerVisuelDuCreneau(service, d.creneauId, reseau, { textesAlternatifs, lireUrl: inj.lireUrl, fichierExiste: inj.fichierExiste });
+    const envoi = envoyerVisuelDuCreneau(service, d.creneauId, reseau, { textesAlternatifs, lireUrl: inj.lireUrl, fichierExiste: inj.fichierExiste, ...(d.story === true ? { story: true } : {}) });
     envoi.catch(() => undefined);
     const r = await Promise.race([envoi, delai]).finally(() => clearTimeout(minuteur));
     return typeof r.publication.cleEnvoi === "string" ? { cleDiffuseur: r.publication.cleEnvoi } : undefined;
@@ -341,6 +348,12 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
         if (pre.interrompue) {
           return { etat: "a-verifier" as const, raison: "promotion interrompue : à vérifier chez le diffuseur, aucun nouvel essai automatique" };
         }
+        // Story : jugée LOCALEMENT (champ `story` du créneau retrouvé sous le verrou), sans aucune requête. Éteint ou illisible = refus avant tout appel.
+        // Créneau introuvable ou non story : comportement d'avant (le post listé a déjà été contrôlé par la promotion).
+        if (pre.story === true && !(await storiesAllumees(inj.lireStoriesActives ?? storiesActives))) {
+          if (pre.cle) await noterMarquePromotion(etats, pre.cle, "libre");
+          return { etat: "refuse" as const, raison: RAISON_STORY_ETEINTE };
+        }
         // Hors verrou : l'appel au diffuseur (jusqu'à 30 s) ne bloque ni les décalages ni les autres gestes. La marque « en-cours » ferme la fenêtre.
         let r: Awaited<ReturnType<ClientZernio["promouvoir"]>>;
         try {
@@ -360,7 +373,7 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
     depot,
     creneaux,
     client,
-    reglages: { envoiAutorise: envoiZernioAutorise, envoiCalendrierAutorise, editorialeActive },
+    reglages: { envoiAutorise: envoiZernioAutorise, envoiCalendrierAutorise, editorialeActive, storiesActives: inj.lireStoriesActives ?? storiesActives },
     maintenant,
     etats,
     notifier,
@@ -420,7 +433,7 @@ const noterMarquePromotion = (etats: EtatsPromotion, cle: string, valeur: Marque
  * Un décalage ou une modification du texte, lus sous le même verrou, voient donc soit la nouvelle version (la promotion est abandonnée),
  * soit la marque (le geste est refusé) : jamais un post programmé ET un créneau décalé.
  */
-async function envoiPerimeAvantPromotion(cleJournal: string, maintenant: number, etats: EtatsPromotion): Promise<{ perime?: string; interrompue?: true; cle?: string }> {
+async function envoiPerimeAvantPromotion(cleJournal: string, maintenant: number, etats: EtatsPromotion): Promise<{ perime?: string; interrompue?: true; cle?: string; story?: true }> {
   return sousVerrou(async () => {
     const d = depots();
     const [e] = await d.envoisPlanifies.lister((x) => !!x.creneauId && (x.statut === "brouillon" || x.statut === "valide") && (x.cleDiffuseur ?? x.cle) === cleJournal);
@@ -439,10 +452,11 @@ async function envoiPerimeAvantPromotion(cleJournal: string, maintenant: number,
       await etats.noter(`promotion:${e.cle}`, "a-verifier");
       return { interrompue: true, cle: e.cle };
     }
+    const story = plan.find((c) => c.id === e.creneauId)?.story === true;
     // L'instant de départ d'abord, la marque ensuite : sous ce verrou, nul ne lit « en-cours » sans son instant (la garde en tire l'âge).
     await etats.noter(`promotion-debut:${e.cle}`, maintenantIso());
     await etats.noter(`promotion:${e.cle}`, "en-cours");
-    return { cle: e.cle };
+    return { cle: e.cle, ...(story ? { story: true as const } : {}) };
   });
 }
 

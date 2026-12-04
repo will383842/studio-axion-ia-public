@@ -138,15 +138,30 @@ const CONSIGNE = [
 
 const B2 = BORNES_GUIDE_V2;
 
+/** Longueurs maximales (caractères) imposées par `schemaContenuGuideV2`, annoncées au modèle (le test les compare au schéma). */
+export const LIMITES_CARACTERES_V2: ReadonlyArray<readonly [string, number]> = [
+  ["titre", B2.titre], ["sousTitre", B2.sousTitre], ["promesse", B2.promesse], ["pourQui", B2.pourQui], ["chaque puce de resume", B2.puceCar],
+  ["diagnostic.consigne", 400], ["chaque question", 200], ["seuil", 100], ["texte de palier", 400],
+  ["titre de chapitre", B2.titre], ["intro", 500], ["chaque paragraphe", B2.paragrapheCar], ["titre d'étape", 120], ["texte d'étape", 600],
+  ["titre d'encadré", 120], ["texte d'encadré", B2.paragrapheCar], ["chaque aRetenir", B2.puceCar],
+  ["metier", 80], ["situation, demarche, effetObserve", B2.paragrapheCar],
+  ["titre de modèle", 120], ["usage", 300], ["texte de modèle", B2.modeleCar], ["chaque point de checklist", B2.checklistCar],
+  ["erreur", 160], ["correction", 600], ["objectif", 120], ["chaque action", 200],
+  ["question de faq", 200], ["reponse", B2.paragrapheCar], ["terme", 60], ["definition", 300], ["conclusion", B2.conclusion],
+];
+
 /** Consigne du format « livre » (schéma v2). Les chiffres viennent UNIQUEMENT du référentiel : le modèle ne donne que des `ref`. */
 export const CONSIGNE_V2 = [
   "Vous rédigez un guide pratique au format « livre », en français, destiné aux dirigeants de PME, pour la marque Studio Axion IA.",
   "Règles impératives : vouvoiement (jamais de tutoiement) ; pour la suite, dire « suivre le compte » ; aucune promesse de résultat ni de gain ; aucun prix ni montant en euros ; aucune formule « x fois » ou « doubler/tripler » ; ne jamais écrire « garanti », « certifié », « Qualiopi » ; jamais de nom de ville (jamais « Grenoble ») ; aucune URL dans le texte ; aucun témoignage ni citation inventés ; pas de donnée de personne ; aucune mention indiquant que le texte a été produit ou « généré par IA » ; aucun texte d'exemple ou à compléter laissé dans le guide.",
   "Chiffres : AUCUN chiffre en caractères numériques et AUCUN signe « % » dans les paragraphes, titres, listes ou modèles (écrivez les nombres en lettres, par exemple « quatre semaines »). Pourcentages et chiffres seulement dans le champ « chiffres », sourcés : indiquez 0 à " + B2.chiffresMax + " objets {\"ref\": \"<identifiant>\"} choisis dans la liste ci-dessous (le Studio recopie la valeur, le libellé et la source) ; sans chiffre pertinent, laissez la liste vide.",
   "Identifiants de chiffres disponibles :\n" + (REFERENTIEL_CHIFFRES.length ? REFERENTIEL_CHIFFRES.map((e) => `- ${e.id} : ${e.libelle}`).join("\n") : "(aucun : laissez « chiffres » vide)"),
+  "Retours à la ligne : uniquement dans le champ « texte » des modèles (prompt, courriel, trame), où vous pouvez en mettre pour structurer le modèle (écrits « \\n » dans le JSON, deux de suite au plus, pas de tabulation) ; partout ailleurs, aucun retour à la ligne.",
   "Phrases courtes (moins de vingt-cinq mots en moyenne, jamais plus de quarante-cinq), jamais la même phrase deux fois. Chaque terme du glossaire doit apparaître dans le corps du guide.",
   `Schéma JSON exact (aucune clé en plus) : {"schema": 2, "titre", "sousTitre", "edition" (année sur quatre chiffres, texte), "promesse", "pourQui", "resume": [${B2.resumeMin} à ${B2.resumeMax} puces], "chiffres": [{"ref"}], "diagnostic": {"consigne", "questions": [${B2.questionsMin} à ${B2.questionsMax}], "lecture": [exactement ${B2.paliers} {"seuil", "texte"} sans chevauchement]}, "chapitres": [${B2.chapitresMin} à ${B2.chapitresMax} objets {"titre", "intro", "paragraphes": [${B2.paragraphesMin} à ${B2.paragraphesMax}], "etapes": [0 à ${B2.etapesMax} {"titre", "texte"}], "encadres": [${B2.encadresMin} à ${B2.encadresMax} {"type": "exemple"|"attention"|"astuce"|"modele", "titre", "texte"}], "aRetenir": [${B2.aRetenirMin} à ${B2.aRetenirMax}]}, chaque chapitre d'au moins mille cinq cents caractères], "exemplesMetiers": [${B2.metiersMin} à ${B2.metiersMax} {"metier", "situation", "demarche", "effetObserve"} de métiers distincts], "modeles": [${B2.modelesMin} à ${B2.modelesMax} {"titre", "usage", "texte", "type": "prompt"|"courriel"|"trame"} dont au moins un prompt], "checklist": [${B2.checklistMin} à ${B2.checklistMax}], "erreurs": [${B2.erreursMin} à ${B2.erreursMax} {"erreur", "correction"}], "plan30": [exactement ${B2.semaines} {"objectif", "actions": [${B2.actionsMin} à ${B2.actionsMax}]}], "faq": [${B2.faqMin} à ${B2.faqMax} {"question", "reponse"}], "glossaire": [${B2.glossaireMin} à ${B2.glossaireMax} {"terme", "definition"}], "conclusion"}.`,
   `Longueur totale du texte : de ${B2.totalMin} à ${B2.totalMax} caractères.`,
+  "Longueurs MAXIMALES strictes en caractères (au-delà, le guide entier est refusé ; coupez en deux éléments plutôt que d'allonger) : " + LIMITES_CARACTERES_V2.map(([n, m]) => `${n} ${m}`).join(" ; ") + ". Un chapitre de mille cinq cents caractères se compose donc d'au moins deux paragraphes, jamais d'un seul bloc.",
+  'Toutes les clés du schéma sont obligatoires, même vides : « etapes » vaut [] sans étape, « chiffres » vaut [] sans chiffre ; « edition » est un texte entre guillemets (\"2026\") et ce seul champ peut contenir des chiffres.',
   "Répondez UNIQUEMENT par cet objet JSON, sans texte autour.",
 ].join("\n");
 
@@ -209,16 +224,20 @@ export async function redigerBrouillonGuide(mot: string, deps?: DepsRedaction): 
     return { ok: false, raison: "panne_claude" };
   }
 
-  let contenu: ContenuGuideTout;
+  // Deux étapes distinctes, pour que le journal dise laquelle échoue (sans jamais écrire un mot du guide).
+  let lu: unknown;
   try {
-    const lu: unknown = JSON.parse(extraireJson(brut));
-    const analyse = livre ? schemaContenuGuideV2.safeParse(hydraterChiffresBruts(lu)) : schemaContenuGuide.safeParse(lu);
-    if (!analyse.success) throw new Error("schema");
-    contenu = analyse.data;
+    lu = JSON.parse(extraireJson(brut));
   } catch {
-    await journaliserSansDonnee(d, "guide_redaction_illisible", `reponse non conforme${marqueur ? ` marqueur=${marqueur}` : ""}`);
+    await journaliserSansDonnee(d, "guide_redaction_illisible", messageIllisible("json", brut, marqueur));
     return { ok: false, raison: "reponse_illisible" };
   }
+  const analyse = livre ? schemaContenuGuideV2.safeParse(hydraterChiffresBruts(normaliserBrutV2(lu))) : schemaContenuGuide.safeParse(lu);
+  if (!analyse.success) {
+    await journaliserSansDonnee(d, "guide_redaction_illisible", messageIllisible("schema", brut, marqueur, analyse.error.issues));
+    return { ok: false, raison: "reponse_illisible" };
+  }
+  const contenu: ContenuGuideTout = analyse.data;
 
   const controle = controlerTexteGuide(contenu);
   if (!controle.ok) {
@@ -245,6 +264,38 @@ function garderDernieres(versions: VersionBrouillon[]): VersionBrouillon[] {
   const derniereValidee = [...versions].reverse().find((v) => v.statut === STATUT_VALIDE);
   if (!derniereValidee || recentes.includes(derniereValidee)) return recentes;
   return [derniereValidee, ...recentes.slice(1)];
+}
+
+/** Nombre maximal de problèmes du schéma écrits au journal. */
+const PROBLEMES_JOURNAL_MAX = 6;
+
+/**
+ * Message du journal `guide_redaction_illisible`, SANS donnée : l'étape en échec (`json` : lecture ; `schema` : conformité),
+ * les premiers problèmes du schéma au format `chemin:code` (chemins et codes zod seulement, jamais une valeur ni un message
+ * contenant du texte), la longueur du brut en caractères, la forme de la fin du brut (`fin=ouverte` : l'objet ne se referme
+ * pas, signe d'une coupure ; `fin=fermee` sinon) et le marqueur d'arrêt s'il existe.
+ */
+export function messageIllisible(etape: "json" | "schema", brut: string, marqueur?: string, problemes: readonly { path: readonly PropertyKey[]; code: string }[] = []): string {
+  const parties = [`etape=${etape}`];
+  if (etape === "schema") {
+    const liste = problemes.slice(0, PROBLEMES_JOURNAL_MAX).map((p) => `${p.path.length ? p.path.map(String).join(".") : "racine"}:${p.code}`);
+    parties.push(`problemes=${problemes.length}`, `liste=${liste.join(",") || "aucun"}`);
+  }
+  const fin = brut.trimEnd().replace(/```$/, "").trimEnd();
+  parties.push(`longueur=${brut.length}`, `fin=${fin.endsWith("}") ? "fermee" : "ouverte"}`);
+  if (marqueur) parties.push(`marqueur=${marqueur}`);
+  return parties.join(" ");
+}
+
+/**
+ * Coercion SANS PERTE du brut v2 avant le schéma : `edition` rendue comme nombre entier à quatre chiffres (2026) devient le
+ * texte « 2026 » (la consigne la demande en texte, le schéma refuse un nombre). Rien d'autre n'est modifié.
+ */
+export function normaliserBrutV2(brut: unknown): unknown {
+  if (!brut || typeof brut !== "object" || Array.isArray(brut)) return brut;
+  const o = brut as { edition?: unknown };
+  if (typeof o.edition === "number" && Number.isInteger(o.edition) && o.edition >= 1000 && o.edition <= 9999) return { ...o, edition: String(o.edition) };
+  return brut;
 }
 
 async function journaliserSansDonnee(d: DepsRedaction, type: string, message: string): Promise<void> {
