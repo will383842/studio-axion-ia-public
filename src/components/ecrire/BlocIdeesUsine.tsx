@@ -8,6 +8,12 @@ import type { IdeesDuComite, IdeeUsine, MetierUsine } from "@/domaine/usine";
 import { RESEAUX_DECLINAISON } from "@/reseaux/codes";
 import { VueIdeesUsine, type EtatFiltresUsine } from "./VueIdeesUsine";
 
+/** Phrase à montrer si l'une des deux lectures de départ a échoué (la première qui a échoué) ; null si tout va bien. */
+export function messageChargementUsine(...lectures: ({ ok: true } | { ok: false; message: string })[]): string | null {
+  const echec = lectures.find((r) => !r.ok);
+  return echec && !echec.ok ? echec.message : null;
+}
+
 /** « Idées de l'usine » : le serveur parle à l'usine ; ici, seulement des actions serveur (aucun secret côté navigateur). */
 export function BlocIdeesUsine() {
   const router = useRouter();
@@ -22,8 +28,16 @@ export function BlocIdeesUsine() {
 
   useEffect(() => {
     let vivant = true;
-    void listerMetiersUsineAction().then((r) => vivant && r.ok && setMetiers(r.donnees));
-    void ideesDuComiteAction().then((r) => vivant && r.ok && setComite(r.donnees));
+    void listerMetiersUsineAction().then((r) => {
+      if (!vivant) return;
+      if (r.ok) setMetiers(r.donnees);
+      else setErreur(messageChargementUsine(r));
+    });
+    void ideesDuComiteAction().then((r) => {
+      if (!vivant) return;
+      if (r.ok) setComite(r.donnees);
+      else setErreur((avant) => avant ?? messageChargementUsine(r));
+    });
     return () => {
       vivant = false;
     };
