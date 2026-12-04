@@ -15,11 +15,11 @@ import { ProposerTexte, type PropsProposerTexte, type TexteReseau } from "./Prop
 import type { TypeImporte } from "@/services/texte-post";
 import { DepotMedia, envoyerFichierChoisi, envoyerFichiersUneFois, type FichierChoisi, type ResultatEnvoiChoisi } from "./DepotMedia";
 import { ChoixReseauxImport, raisonGrisee } from "./ChoixReseauxImport";
-import { deviner, formatsPossibles, type FormatImport, type TypeImport } from "@/domaine/calendrier/import-manuel";
+import { deviner, formatsPossibles, RESEAUX_IMPORT, type FormatImport, type TypeImport } from "@/domaine/calendrier/import-manuel";
 import { nomDuReseau } from "@/reseaux/hors-video";
 import { TYPES_CONTENU, type TypeContenu } from "./CarteEntreeCalendrier";
 import { Icone } from "@/components/ui/Icone";
-import { dateLongue } from "@/lib/dates";
+import { dateLongue, heure as heureLisible } from "@/lib/dates";
 
 /** « jeudi 3 décembre » ; une saisie illisible est rendue telle quelle. */
 function jourLisible(jour: string): string {
@@ -83,6 +83,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   const [retour, setRetour] = useState<ResultatAjout | null>(null);
   const [nombre, setNombre] = useState(0);
   const [phrases, setPhrases] = useState<string[]>([]);
+  const [departs, setDeparts] = useState<string[]>([]);
   const [versionDepot, setVersionDepot] = useState(0);
 
   // Confirmations déjà données pour cette saisie (le passé, puis la proximité ou le quota).
@@ -97,7 +98,13 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   const premierMesure = fichiers[0] ? { mime: fichiers[0].mime, taille: fichiers[0].taille, ...(fichiers[0].mesure ?? {}) } : undefined;
   const formatsOfferts: FormatImport[] = typeDevine ? formatsPossibles(typeDevine, premierMesure, reseaux[0] ?? reseau) : ["fil"];
   const formatEffectif: FormatImport = formatsOfferts.includes(format) ? format : "fil";
-  const reseauxActifs = reseaux.filter((r) => !raisonGrisee(typeDevine, formatEffectif, r));
+  const comptesPinterest = comptesReseau?.pinterest?.choix ?? [];
+  /** Pourquoi un réseau est grisé : le contenu déposé, ou (Pinterest) l'absence de compte Pinterest relié. */
+  const raisonDe = (r: IdReseau): string | null =>
+    raisonGrisee(typeDevine, formatEffectif, r) ?? (r === "pinterest" && comptesPinterest.length === 0 ? "Aucun compte Pinterest relié." : null);
+  const raisons: Partial<Record<IdReseau, string>> = {};
+  for (const r of RESEAUX_IMPORT) { const x = raisonDe(r); if (x) raisons[r] = x; }
+  const reseauxActifs = reseaux.filter((r) => !raisons[r]);
   const aDesFichiers = fichiers.some((f) => !!f.fichier);
 
   const basculerReseau = (r: IdReseau, coche: boolean) => setReseaux((l) => (coche ? (l.includes(r) ? l : [...l, r]) : l.filter((x) => x !== r)));
@@ -114,7 +121,10 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   function cibles(): Cible[] {
     return reseauxActifs.flatMap((r): Cible[] => {
       const cochesDuReseau = (comptesReseau?.[r]?.choix ?? []).filter((c) => comptes[r]?.includes(c.id));
-      return cochesDuReseau.length ? cochesDuReseau.map((c) => ({ reseau: r, compteCible: c.id })) : [{ reseau: r, compteCible }];
+      if (cochesDuReseau.length) return cochesDuReseau.map((c) => ({ reseau: r, compteCible: c.id }));
+      // Pinterest : le compte vient toujours d'un compte Pinterest relié, jamais du compte d'un autre réseau.
+      if (r === "pinterest") return [{ reseau: r, compteCible: comptesPinterest.find((c) => c.id === compteCible)?.id ?? comptesPinterest[0]!.id }];
+      return [{ reseau: r, compteCible }];
     });
   }
 
@@ -123,12 +133,12 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
     const images = fichiers.filter((f) => f.mime.startsWith("image/"));
     for (const { reseau: r } of liste) {
       const nom = nomDuReseau(r);
+      if (!programmer) continue;
       if (r === "pinterest") {
         if (!epingle.url.trim()) return "Pinterest : indiquez le lien du site de l'épingle.";
         if (!epingle.tableau.trim()) return "Pinterest : indiquez le tableau.";
         if (!epingle.texteAlternatif.trim()) return "Pinterest : décrivez l'image pour les malvoyants.";
       }
-      if (!programmer) continue;
       if (!(textes[r]?.texte ?? "").trim()) return `${nom} : écrivez ou proposez un texte, puis relisez-le, avant de programmer.`;
       if (r === "tiktok" && (!tiktok.accord || !tiktok.confidentialite)) return "TikTok : cochez votre accord et choisissez qui peut voir la vidéo.";
       if ((r === "instagram" || r === "facebook") && images.length > 0 && !(textes[r]?.texteAlternatif ?? "").trim()) return `${nom} : décrivez l'image pour les malvoyants avant de programmer.`;
@@ -142,7 +152,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
     if (liste.length === 0) {
       setNombre(0);
       setNonEnvoye(null);
-      setRetour({ ok: false, message: "Cochez au moins un réseau." } as ResultatAjout);
+      setRetour({ ok: false, message: reseaux.length > 0 ? "Aucun réseau choisi n'accepte ce fichier : voir les raisons sous les réseaux." : "Cochez au moins un réseau." } as ResultatAjout);
       return;
     }
     const importe = aDesFichiers;
@@ -162,6 +172,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       const messages: string[] = [];
       const avertissements: string[] = [];
       const programmes: string[] = [];
+      const departsLe: string[] = [];
       let premierEchec: ResultatAjout | null = null;
       let crees = 0;
       // Import : chaque fichier part UNE fois au stockage, puis se rattache à chaque réseau accepté.
@@ -201,11 +212,13 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           crees += 1;
           if (r.avertissement) avertissements.push(r.avertissement);
           if (r.programme?.libelle) programmes.push(r.programme.libelle);
+          if (r.programme?.departDiffuseurLe) departsLe.push(r.programme.departDiffuseurLe);
         } else premierEchec ??= r;
       }
       setNonEnvoye(messages.length ? messages.join(" ") : null);
       setNombre(crees);
       setPhrases(programmes);
+      setDeparts([...new Set(departsLe)]);
       setRetour(premierEchec ?? { ok: true, donnees: undefined as never, ...(avertissements.length ? { avertissement: avertissements.join(" ") } : {}) });
       // Succès complet : nouvelles clés, pour qu'un 2e ajout depuis ce formulaire crée bien de nouveaux créneaux.
       if (!premierEchec) {
@@ -266,7 +279,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
 
         <fieldset className={`${CARTE} min-w-0`}>
           <legend className={LEGENDE}>2. Où et quand</legend>
-          <ChoixReseauxImport reseaux={reseaux} type={typeDevine} format={formatEffectif} onBasculer={basculerReseau} />
+          <ChoixReseauxImport reseaux={reseaux} type={typeDevine} format={formatEffectif} onBasculer={basculerReseau} raisons={raisons} />
           {reseauxAvecComptes.length > 0 && (
             <div role="group" aria-label="Sur quel compte ? (aucun n'est coché d'avance)" className="flex flex-col gap-2">
               <p className="text-sm font-semibold text-texte">Sur quel compte ? <span className="font-normal text-texte-doux">Aucun n&apos;est coché d&apos;avance.</span></p>
@@ -290,13 +303,14 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
             <button type="button" className={BOUTON_2} onClick={() => { setJourSaisi(jourParisPlus(1)); setHeure("09:00"); }}>Demain 9:00</button>
             <button type="button" className={BOUTON_2} onClick={() => { setJourSaisi(jourParisPlus(1)); setHeure("18:00"); }}>Demain 18:00</button>
           </div>
+          {departs.length > 0 && <p data-depart className="text-xs text-texte-doux">Part chez le diffuseur le {departs.map((d) => `${dateLongue(d)} à ${heureLisible(d)}`).join(", ")}.</p>}
         </fieldset>
 
         <fieldset className={`${CARTE} min-w-0 lg:col-span-2`}>
           <legend className={LEGENDE}>3. Texte</legend>
           {proposer && <ProposerTexte key={versionDepot} type={typeProposition} format={formatEffectif} reseaux={reseauxActifs.length ? reseauxActifs : [reseau]} proposer={proposer} onChange={setTextes} />}
           {reseauxActifs.includes("tiktok") && (
-            <details className={VOLET} data-volet="tiktok">
+            <details className={VOLET} data-volet="tiktok" open>
               <summary className={RESUME}>TikTok : accord et confidentialité</summary>
               <div className="flex flex-col gap-3 pt-2">
                 <label className={CASE}>
@@ -318,10 +332,11 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
                 <label className="flex flex-col gap-1 text-sm text-texte-doux">Lien du site <input type="url" name="epingle-url" value={epingle.url} onChange={(e) => setEpingle((p) => ({ ...p, url: e.target.value }))} className={CHAMP} /></label>
                 <label className="flex flex-col gap-1 text-sm text-texte-doux">Tableau <input type="text" name="epingle-tableau" value={epingle.tableau} onChange={(e) => setEpingle((p) => ({ ...p, tableau: e.target.value }))} className={CHAMP} /></label>
                 <label className="flex flex-col gap-1 text-sm text-texte-doux">Texte pour malvoyants <input type="text" name="epingle-alt" value={epingle.texteAlternatif} onChange={(e) => setEpingle((p) => ({ ...p, texteAlternatif: e.target.value }))} className={CHAMP} /></label>
+                <p className="-mt-2 text-xs text-texte-doux">Cette description vaut pour toutes les images.</p>
                 <label className={CASE}>
                   <input type="checkbox" name="epingle-ia" checked={epingle.contenuIA} onChange={(e) => setEpingle((p) => ({ ...p, contenuIA: e.target.checked }))} className="size-5 accent-accent" /> Image modifiée par un outil automatique
                 </label>
-                <p className="text-xs text-texte-doux">La date de l&apos;épingle est choisie par le Studio, selon le lot d&apos;épingles.</p>
+                <p className="text-xs text-texte-doux">Pour Pinterest, le Studio choisit la date de l&apos;épingle.</p>
               </div>
             </details>
           )}
@@ -334,17 +349,19 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
         </fieldset>
       </div>
 
-      <div role="group" aria-label="Valider l'entrée" className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 border-t border-trait bg-surface-1 p-3">
-        <button type="submit" disabled={enCours || !aDesFichiers} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 text-sm font-extrabold text-sur-accent hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60">Programmer</button>
-        <button type="button" disabled={enCours} className={BOUTON_2} onClick={() => { confirme.current = { passe: false, proximite: false }; void envoyer(undefined, false); }}>Garder en proposé</button>
-        {!aDesFichiers && <span className="text-xs text-texte-doux">Déposez un fichier pour programmer.</span>}
-      </div>
-      {retour?.ok === false && retour.aConfirmer && (
-        <p role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-trait-fort bg-surface-1 p-3 text-sm text-texte">{retour.avertissement} <button type="button" disabled={enCours} className="inline-flex min-h-11 items-center rounded-lg border border-accent px-4 text-sm font-semibold text-accent" onClick={() => void envoyer(retour.aConfirmer)}>Ajouter quand même</button></p>
-      )}
-      {retour?.ok === false && !retour.aConfirmer && <p role="alert" className="rounded-lg border border-trait-fort bg-surface-1 p-3 text-sm text-texte">{retour.message}</p>}
+      <div role="group" aria-label="Valider l'entrée" className="sticky bottom-0 z-10 flex flex-col gap-2 border-t border-trait bg-surface-1 p-3">
+        {retour?.ok === false && retour.aConfirmer && (
+          <p role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-trait-fort bg-surface-1 p-3 text-sm text-texte">{retour.avertissement} <button type="button" disabled={enCours} className="inline-flex min-h-11 items-center rounded-lg border border-accent px-4 text-sm font-semibold text-accent" onClick={() => void envoyer(retour.aConfirmer)}>Ajouter quand même</button></p>
+        )}
+        {retour?.ok === false && !retour.aConfirmer && <p role="alert" className="rounded-lg border border-trait-fort bg-surface-1 p-3 text-sm text-texte">{retour.message}</p>}
       {retour?.ok === true && phrases.length > 0 && <p role="status" className="rounded-lg border border-accent bg-accent-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications programmées. ` : "Programmé. "}{[...new Set(phrases)].join(" ")}{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
       {retour?.ok === true && phrases.length === 0 && <p role="status" className="rounded-lg border border-accent bg-accent-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications ajoutées` : "Ajouté"} en « Proposée ». Vous le verrez dans la semaine, en pointillé. Rien ne part sans votre validation.{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="submit" disabled={enCours || !aDesFichiers} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 text-sm font-extrabold text-sur-accent hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60">Programmer</button>
+          <button type="button" disabled={enCours} className={BOUTON_2} onClick={() => { confirme.current = { passe: false, proximite: false }; void envoyer(undefined, false); }}>Garder en proposé</button>
+          {!aDesFichiers && <span className="text-xs text-texte-doux">Déposez un fichier pour programmer.</span>}
+        </div>
+      </div>
     </form>
   );
 }

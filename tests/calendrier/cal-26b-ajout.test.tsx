@@ -25,6 +25,7 @@ const { ProposerTexte } = await import("@/components/calendrier/ProposerTexte");
 const COMPTES: ComptesEnvoi = {
   linkedin: { choix: [{ id: "li-profil", nom: "Fondateur", genre: "profile" }, { id: "li-page", nom: "Entreprise", genre: "page" }] },
 };
+const COMPTES_PIN: ComptesEnvoi = { pinterest: { choix: [{ id: "pin-1", nom: "Studio", genre: "account" }] } };
 const base = { jour: "2026-12-10", compteCible: "compte-fictif" };
 const soumettre = async (m: ReturnType<typeof monter>) => {
   const f = trouver(m.rendre(), (e) => e.type === "form")[0]!;
@@ -145,7 +146,7 @@ describe("import : pastilles de réseau", () => {
     const h = html(null);
     expect(h).toContain('value="pinterest"');
     expect(h).toContain("Pinterest");
-    expect(h).not.toContain('disabled=""');
+    expect(h).not.toContain('aria-disabled="');
     expect(h).not.toContain("data-raison");
   });
 
@@ -157,15 +158,28 @@ describe("import : pastilles de réseau", () => {
       for (const r of ["linkedin", "instagram", "facebook", "tiktok", "pinterest", "youtube"] as const) {
         const raison = raisonGrisee(type, format, r);
         const entree = new RegExp(`<input[^>]*value="${r}"[^>]*>`).exec(h)![0];
-        if (!raison) { expect(entree).not.toContain("disabled"); continue; }
+        if (!raison) { expect(entree).not.toContain('aria-disabled="'); continue; }
         grisees++;
         expect(raison.length).toBeGreaterThan(5);
-        expect(entree).toContain("disabled");
+        expect(entree).toContain('aria-disabled="true"');
+        expect(entree).not.toMatch(/\sdisabled(=|\s|>)/);
         expect(entree).toContain(`aria-describedby="raison-reseau-${r}"`);
         expect(h).toMatch(new RegExp(`id="raison-reseau-${r}"[^>]*>${raison.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "(?:'|&#x27;)")}<`));
       }
     }
     expect(grisees).toBeGreaterThan(20);
+  });
+
+  it("une pastille grisée reste atteignable au clavier et son changement ne fait rien", () => {
+    const onBasculer = vi.fn();
+    const el = trouver(ChoixReseauxImport({ reseaux: ["linkedin"], type: "carrousel-pdf", format: "fil", onBasculer }), (e) => e.type === "input" && e.props.value === "instagram")[0]!;
+    expect(el.props["aria-disabled"]).toBe("true");
+    expect(el.props.disabled).toBeUndefined();
+    (el.props.onChange as (e: unknown) => void)({ target: { checked: true } });
+    expect(onBasculer).not.toHaveBeenCalled();
+    const lin = trouver(ChoixReseauxImport({ reseaux: [], type: "carrousel-pdf", format: "fil", onBasculer }), (e) => e.type === "input" && e.props.value === "linkedin")[0]!;
+    (lin.props.onChange as (e: unknown) => void)({ target: { checked: true } });
+    expect(onBasculer).toHaveBeenCalledWith("linkedin", true);
   });
 
   it("raisons en clair : PDF sur Instagram, photo TikTok, YouTube, Pinterest", () => {
@@ -181,6 +195,19 @@ describe("import : pastilles de réseau", () => {
     deposer(m, { nom: "d.pdf", mime: "application/pdf" });
     const liste = trouver(m.rendre(), (e) => e.type === ChoixReseauxImport)[0]!;
     expect(liste.props.type).toBe("carrousel-pdf");
+    const raisons = liste.props.raisons as Record<string, string>;
+    for (const r of ["instagram", "facebook", "tiktok", "pinterest", "youtube"]) {
+      expect(raisons[r], r).toBeTruthy();
+      if (r !== "pinterest") expect(raisons[r]).toBe(raisonGrisee("carrousel-pdf", "fil", r as never));
+    }
+    expect(raisons.linkedin).toBeUndefined();
+  });
+
+  it("Pinterest est grisé sans compte Pinterest relié, et ne l'est pas avec un compte", () => {
+    const sans = monter(AjouterEntree, { ...base, proposer, reseau: "linkedin" as const, comptesReseau: COMPTES });
+    expect((trouver(sans.rendre(), (e) => e.type === ChoixReseauxImport)[0]!.props.raisons as Record<string, string>).pinterest).toBe("Aucun compte Pinterest relié.");
+    const avec = monter(AjouterEntree, { ...base, proposer, reseau: "linkedin" as const, comptesReseau: { ...COMPTES, ...COMPTES_PIN } });
+    expect((trouver(avec.rendre(), (e) => e.type === ChoixReseauxImport)[0]!.props.raisons as Record<string, string>).pinterest).toBeUndefined();
   });
 });
 
@@ -192,10 +219,12 @@ describe("import : volets conditionnels", () => {
     expect(volets(monter(AjouterEntree, { ...base, proposer, reseau: "linkedin" as const }))).toEqual([]);
   });
   it("TikTok et Pinterest ouvrent leur volet quand le réseau est coché", () => {
-    const m = monter(AjouterEntree, { ...base, proposer, reseau: "linkedin" as const });
+    const m = monter(AjouterEntree, { ...base, proposer, reseau: "linkedin" as const, comptesReseau: COMPTES_PIN });
     deposer(m, VIDEO);
     tous(m, "tiktok", "pinterest");
     expect(volets(m)).toEqual(["tiktok", "pinterest"]);
+    const ouverts = trouver(m.rendre(), (e) => e.type === "details").map((e) => e.props.open);
+    expect(ouverts).toEqual([true, true]);
     basculer(m, "tiktok", false);
     expect(volets(m)).toEqual(["pinterest"]);
   });
@@ -290,7 +319,7 @@ describe("import : « Programmer » et « Garder en proposé »", () => {
   });
 
   it("Pinterest : lien, tableau et texte pour malvoyants obligatoires, puis l'épingle est transmise", async () => {
-    const m = monter(AjouterEntree, { ...base, proposer, reseau: "pinterest" as const, compteCible: "pin-1" });
+    const m = monter(AjouterEntree, { ...base, proposer, reseau: "pinterest" as const, compteCible: "compte-linkedin", comptesReseau: COMPTES_PIN });
     deposer(m, JPG);
     ecrire(m, { pinterest: { texte: "Titre\nDescription", premierCommentaire: "" } });
     await programmer(m);
@@ -305,6 +334,87 @@ describe("import : « Programmer » et « Garder en proposé »", () => {
       reseau: "pinterest", programmer: true, textesAlternatifs: ["Un bureau"],
       epingle: { compte: "pin-1", jourDepart: "2026-12-10", url: "https://exemple.fr/page", tableau: "Idées", texteAlternatif: "Un bureau", contenuIA: false },
     });
+  });
+
+  it("Pinterest : le compte envoyé est celui du compte Pinterest, jamais celui d'un autre réseau", async () => {
+    const m = monter(AjouterEntree, { ...base, proposer, reseau: "pinterest" as const, compteCible: "compte-linkedin", comptesReseau: COMPTES_PIN });
+    deposer(m, JPG);
+    await cliquer(m, /Garder en proposé/);
+    expect(ajouterEntree.mock.calls[0]![0]).toMatchObject({ compteCible: "pin-1", epingle: { compte: "pin-1" } });
+  });
+
+  it("sans compte Pinterest relié : rien n'est envoyé pour Pinterest, et on le dit", async () => {
+    const m = monter(AjouterEntree, { ...base, proposer, reseau: "pinterest" as const, compteCible: "compte-linkedin" });
+    deposer(m, JPG);
+    await cliquer(m, /Garder en proposé/);
+    expect(ajouterEntree).not.toHaveBeenCalled();
+    expect(texteDe(m.rendre())).toContain("Aucun réseau choisi n'accepte ce fichier : voir les raisons sous les réseaux.");
+  });
+
+  it("tous les réseaux cochés sont grisés : message clair, rien n'est envoyé", async () => {
+    const m = monter(AjouterEntree, { ...base, proposer, reseau: "instagram" as const });
+    deposer(m, { nom: "d.pdf", mime: "application/pdf" });
+    await cliquer(m, /Garder en proposé/);
+    expect(ajouterEntree).not.toHaveBeenCalled();
+    expect(envoyerFichier).not.toHaveBeenCalled();
+    expect(texteDe(m.rendre())).toContain("Aucun réseau choisi n'accepte ce fichier : voir les raisons sous les réseaux.");
+  });
+
+  it("« Garder en proposé » n'exige ni lien, ni tableau, ni texte pour malvoyants de Pinterest ; « Programmer » les exige", async () => {
+    const m = monter(AjouterEntree, { ...base, proposer, reseau: "pinterest" as const, comptesReseau: COMPTES_PIN });
+    deposer(m, JPG);
+    await cliquer(m, /Garder en proposé/);
+    expect(ajouterEntree).toHaveBeenCalledTimes(1);
+    expect(ajouterEntree.mock.calls[0]![0]).not.toHaveProperty("programmer");
+    ajouterEntree.mockClear();
+    deposer(m, JPG);
+    await soumettre(m);
+    expect(ajouterEntree).not.toHaveBeenCalled();
+    expect(texteDe(m.rendre())).toMatch(/Pinterest : (indiquez le lien|écrivez ou proposez)/);
+  });
+
+  it("les messages sont DANS la barre collante, au-dessus des boutons", async () => {
+    const barre = (m: Monte) => trouver(m.rendre(), (e) => e.props.role === "group" && e.props["aria-label"] === "Valider l'entrée")[0]!;
+    const m = monter(AjouterEntree, { ...base, proposer, reseau: "linkedin" as const });
+    deposer(m, JPG);
+    await soumettre(m); // texte vide : erreur
+    expect(String(barre(m).props.className)).toContain("sticky");
+    expect(String(barre(m).props.className)).not.toContain("-mx-1");
+    expect(trouver(barre(m), (e) => e.props.role === "alert")).toHaveLength(1);
+    expect(trouver(m.rendre(), (e) => e.props.role === "alert")).toHaveLength(1);
+    // confirmation « Ajouter quand même »
+    ajouterEntree.mockResolvedValueOnce({ ok: false, message: "x", aConfirmer: "passe", avertissement: "Ce jour est passé." });
+    ecrire(m, { linkedin: avecTexte });
+    await soumettre(m);
+    expect(trouver(barre(m), (e) => e.props.role === "alert" && /Ce jour est passé/.test(texteDe(e)))).toHaveLength(1);
+    expect(trouver(barre(m), (e) => e.type === "button" && /quand même/.test(texteDe(e)))).toHaveLength(1);
+    // succès
+    await cliquer(m, /quand même/);
+    expect(trouver(barre(m), (e) => e.props.role === "status")).toHaveLength(1);
+    expect(trouver(m.rendre(), (e) => e.props.role === "status")).toHaveLength(1);
+    // le message vient avant les boutons dans la barre
+    const enfants = (barre(m).props.children as unknown[]).flat();
+    const rangs = enfants.map((x, i) => [x as { props?: Record<string, unknown> } | null, i] as const).filter(([x]) => x?.props?.role === "status" || x?.props?.role === "alert").map(([, i]) => i);
+    expect(Math.max(...rangs)).toBeLessThan(enfants.length - 1);
+  });
+
+  it("un seul texte pour malvoyants Pinterest : la phrase « vaut pour toutes les images » est écrite sous le champ", () => {
+    const m = monter(AjouterEntree, { ...base, proposer, reseau: "pinterest" as const, comptesReseau: COMPTES_PIN });
+    deposer(m, JPG);
+    expect(texteDe(m.rendre())).toContain("Cette description vaut pour toutes les images.");
+    expect(texteDe(m.rendre())).toContain("Pour Pinterest, le Studio choisit la date de l'épingle.");
+    expect(texteDe(m.rendre())).not.toContain("selon le lot d'épingles");
+  });
+
+  it("après « Programmer » : « Part chez le diffuseur le … » sous les raccourcis de date", async () => {
+    ajouterEntree.mockResolvedValueOnce({ ok: true, donnees: { id: "c1" }, programme: { libelle: "Programmé.", departDiffuseurLe: "2026-12-04T08:00:00.000Z" } });
+    const m = monter(AjouterEntree, { ...base, proposer, reseau: "linkedin" as const });
+    deposer(m, JPG);
+    ecrire(m, { linkedin: avecTexte });
+    expect(trouver(m.rendre(), (e) => e.props["data-depart"] !== undefined)).toHaveLength(0);
+    await programmer(m);
+    const ligne = trouver(m.rendre(), (e) => e.props["data-depart"] !== undefined)[0]!;
+    expect(texteDe(ligne)).toMatch(/^Part chez le diffuseur le .*décembre à \d{2}:\d{2}\.$/);
   });
 
   it("un réseau refusé pour le fichier est laissé de côté, les autres partent", async () => {
