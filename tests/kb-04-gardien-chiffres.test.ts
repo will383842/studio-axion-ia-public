@@ -57,9 +57,11 @@ function fauxSite(extraits: Partial<Record<string, string>>, opts: { statut?: nu
   return { f: f as unknown as typeof fetch, mock: f, requetes };
 }
 
+/** Allume le gardien. `site` : état ÉCRIT de la porte KB-02 — allumée sans réglage depuis ALLUMER-KB-SITE-v1, donc
+ *  l'éteindre demande un `false` écrit (sinon « absent » veut dire allumé). */
 async function allumer(site = true) {
   await ecrireParametre(REGLAGE_GARDIEN_CHIFFRES, true);
-  if (site) await ecrireParametre(REGLAGE_LECTURE_SITE, true);
+  await ecrireParametre(REGLAGE_LECTURE_SITE, site);
 }
 
 async function poserPreuve(enonce: string, valeurs?: { brut: string; normalise: number; unite?: string }[], surcharge: Record<string, unknown> = {}) {

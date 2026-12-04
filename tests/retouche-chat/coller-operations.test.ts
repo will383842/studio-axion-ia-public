@@ -49,7 +49,12 @@ describe("ChatRetouche", () => {
 });
 
 describe("RetoucheChatGenerateur et réglage retoucheChat.coller", () => {
-  it("absent : même HTML qu'aujourd'hui, aucune lecture de plan", async () => {
+  it("absent : allumé par défaut, la zone est présente et le plan est lu", async () => {
+    expect(await rendre()).toContain("Collez ici les opérations");
+    expect(etat.lectures).toBe(1);
+  });
+  it("`false` écrit : même HTML qu'aujourd'hui, aucune lecture de plan", async () => {
+    etat.coller = false;
     expect(await rendre()).toBe(TEMOIN_GENERATEUR);
     expect(etat.lectures).toBe(0);
   });

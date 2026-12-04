@@ -111,6 +111,14 @@ const parisHiver = (ms: number): { jour: string; heure: string } => {
 };
 const entreeA = (ms: number, extra: { valider?: boolean } = {}) => ({ ...parisHiver(ms), ...extra });
 
+/** Entrée Pinterest alignée sur son brouillon Zernio (tableau « 111 ») : `lancer` promeut avec le tableau attendu. */
+async function monterPinterest(ms: number) {
+  const m = await monter({ entrees: [{ ...entreeA(ms), reseau: "pinterest" }] });
+  const p = m.serveur.posts.get("exemple-post-1")!;
+  m.serveur.posts.set("exemple-post-1", { ...p, platforms: [{ ...p.platforms![0], platform: "pinterest", platformSpecificData: { boardId: "111" } }] });
+  return { ...m, lancer: () => promouvoirEnvoisPlanifies({ ...m.options, tableauAttendu: async () => "111" }) };
+}
+
 describe("L0-08 · promotion automatique", () => {
   it("brouillon à H-3 h : un PUT, puis programme ; deux exécutions : un seul PUT", async () => {
     const m = await monter({ entrees: [entreeA(NOW0 + 3 * H)] });
@@ -147,6 +155,49 @@ describe("L0-08 · promotion automatique", () => {
     const m = await monter({ entrees: [entreeA(NOW0 + 31 * MIN)] });
     expect((await m.lancer()).lignes[0].etat).toBe("programme");
     expect(m.puts()).toHaveLength(1);
+  });
+
+  // PARTIE 3 · fenêtre Pinterest : 7 jours au lieu de 3 h (les épingles sont créées jusqu'à 6 jours avant).
+  it("une épingle Pinterest à 5 jours est promue (fenêtre de 7 jours)", async () => {
+    const m = await monterPinterest(NOW0 + 5 * 24 * H);
+    const r = await m.lancer();
+    expect(r.lignes[0].etat).toBe("programme");
+    expect(m.puts()).toHaveLength(1);
+    expect((await m.depot.obtenir(m.cles[0]))?.statut).toBe("programme");
+  });
+
+  it("une épingle Pinterest à J+7 exact est encore promue (borne incluse), un seul PUT", async () => {
+    const m = await monterPinterest(NOW0 + 7 * 24 * H);
+    const r = await m.lancer();
+    expect(r.lignes[0].etat).toBe("programme");
+    expect(m.puts()).toHaveLength(1);
+    expect((await m.depot.obtenir(m.cles[0]))?.statut).toBe("programme");
+  });
+
+  it.each([
+    ["1 minute après J+7", 7 * 24 * H + MIN],
+    ["J+8", 8 * 24 * H],
+  ] as const)("une épingle Pinterest à %s reste « pas-encore » : zéro PUT, statut valide", async (_n, delta) => {
+    const m = await monterPinterest(NOW0 + delta);
+    const r = await m.lancer();
+    expect(r.lignes[0].etat).toBe("pas-encore");
+    expect(m.puts()).toHaveLength(0);
+    expect((await m.depot.obtenir(m.cles[0]))?.statut).toBe("valide");
+  });
+
+  it.each(["tiktok", "instagram", "facebook"])("un post %s à 5 jours reste « pas-encore » (fenêtre de 3 h)", async (reseau) => {
+    const m = await monter({ entrees: [{ ...entreeA(NOW0 + 5 * 24 * H), reseau, consentementTiktok: true, niveauConfidentialiteTiktok: "public" }] });
+    const r = await m.lancer();
+    expect(r.lignes[0].etat).toBe("pas-encore");
+    expect(m.puts()).toHaveLength(0);
+  });
+
+  it("une épingle Pinterest à 30 min ou moins : « a-reprogrammer » comme avant, zéro PUT", async () => {
+    const m = await monter({ entrees: [{ ...entreeA(NOW0 + 30 * MIN), reseau: "pinterest" }] });
+    const r = await m.lancer();
+    expect(r.lignes[0].etat).toBe("a-reprogrammer");
+    expect(m.notifications).toHaveLength(1);
+    expect(m.puts()).toHaveLength(0);
   });
 
   it("après a-verifier : zéro nouvel appel au tour suivant, même avec un nouveau client", async () => {
@@ -388,5 +439,46 @@ describe("L0-08 · promotion automatique", () => {
     let lectures = 0;
     await promouvoirEnvoisPlanifies({ ...n.options, reglages: { ...n.options.reglages, editorialeActive: async () => ++lectures <= 2 } });
     expect(n.puts()).toHaveLength(1);
+  });
+});
+
+describe("story en brouillon : interrupteur zernio.stories relu avant la promotion", () => {
+  const rendreStory = (m: Awaited<ReturnType<typeof monter>>) => {
+    for (const [id, p] of m.serveur.posts) m.serveur.posts.set(id, { ...p, platforms: [{ platform: "instagram", accountId: "exemple-compte-1", status: "pending", platformSpecificData: { contentType: "story" } }] });
+  };
+  for (const [nom, lire] of [["éteint", async () => false], ["illisible", async () => { throw new Error("lecture"); }], ["non branché", undefined]] as const) {
+    it(`${nom} : refus, aucun PUT, l'envoi reste en brouillon/valide`, async () => {
+      const m = await monter({ entrees: [entreeA(NOW0 + 3 * H)] });
+      rendreStory(m);
+      if (lire) m.options.reglages.storiesActives = lire;
+      const r = await promouvoirEnvoisPlanifies(m.options);
+      expect(r.lignes[0].etat).toBe("refuse");
+      expect(r.lignes[0].raison).toContain("STORY_ETEINTE");
+      expect(m.puts()).toHaveLength(0);
+      expect((await m.depot.obtenir(m.cles[0]))?.statut).not.toBe("programme");
+    });
+  }
+  it("allumé : la story est promue", async () => {
+    const m = await monter({ entrees: [entreeA(NOW0 + 3 * H)] });
+    rendreStory(m);
+    m.options.reglages.storiesActives = async () => true;
+    await promouvoirEnvoisPlanifies(m.options);
+    expect(m.puts()).toHaveLength(1);
+  });
+});
+
+describe("story : aucune requête de plus pour une publication ordinaire", () => {
+  it("débit d'origine : 3 requêtes par post, interrupteur éteint ou allumé", async () => {
+    const { SuiviDebitImport } = await import("@/services/import-buffer/plafonds");
+    for (const allume of [false, true]) {
+      const m = await monter({ entrees: [entreeA(NOW0 + 3 * H), entreeA(NOW0 + 2 * H)] });
+      const suivi = new SuiviDebitImport();
+      const noter = vi.spyOn(suivi, "noterRequete");
+      m.options.suivi = suivi;
+      m.options.reglages.storiesActives = async () => allume;
+      await promouvoirEnvoisPlanifies(m.options);
+      expect(m.puts()).toHaveLength(2);
+      expect(noter.mock.calls.length).toBe(6);
+    }
   });
 });

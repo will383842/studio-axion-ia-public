@@ -36,7 +36,21 @@ describe("C6-H4a · réglages de l'habillage commun (éteints par défaut, sauf 
     });
   });
 
-  for (const nom of NOMS.filter((n) => n !== "transitionsPlanScenes")) {
+  describe("lutsSupplementaires (allumé par défaut le 02/12, seul false éteint)", () => {
+    const nom: NomReglageHabillage = "lutsSupplementaires";
+    it("seul false exact éteint ; absent, true, \"true\", 1, null allument", async () => {
+      expect(await habillageActif(nom, async () => false)).toBe(false);
+      for (const v of [true, "true", 1, null, undefined]) expect(await habillageActif(nom, async () => v)).toBe(true);
+    });
+    it("lecture qui rejette : éteint ; lire reçoit la clé exacte et le défaut true", async () => {
+      expect(await habillageActif(nom, () => Promise.reject(new Error("x")))).toBe(false);
+      const lire = vi.fn(async () => true);
+      await habillageActif(nom, lire);
+      expect(lire).toHaveBeenCalledWith("habillage.lutsSupplementaires", true);
+    });
+  });
+
+  for (const nom of NOMS.filter((n) => n !== "transitionsPlanScenes" && n !== "lutsSupplementaires")) {
     describe(nom, () => {
       it("true allume, toute autre valeur éteint", async () => {
         expect(await habillageActif(nom, async () => true)).toBe(true);

@@ -3,7 +3,7 @@
  * viennent du story-board, la bande de sous-titres n'existe que sur les scènes de contenu, les couleurs sont celles de la charte.
  * Se saute si les dépendances de studio-rendu manquent.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 const AVEC_RENDU = existsSync("studio-rendu/node_modules/remotion/dist/esm/index.mjs");
@@ -71,5 +71,30 @@ describe.skipIf(!AVEC_RENDU)("VideoLongue", () => {
     const h = rendre(12200);
     expect(h).toContain("journée");
     expect(h).toContain("tableur");
+  });
+});
+
+/**
+ * Toujours lancés, même sans les dépendances de studio-rendu (la CI des nouveaux fichiers ne les installe pas) :
+ * lecture du code comme du texte, sans rien rendre.
+ */
+describe("VideoLongue : inscription et image (sans rendu)", () => {
+  const lire = (f: string) => readFileSync(f, "utf8");
+  const dossier = "studio-rendu/compositions/plan-scenes/longue";
+
+  it("la composition est inscrite dans Racine.tsx sous l'id « VideoLongue »", () => {
+    expect(lire("studio-rendu/compositions/Racine.tsx")).toContain("<CompositionsVideoLongue />");
+    expect(lire(`${dossier}/Compositions.tsx`)).toContain('id="VideoLongue"');
+    expect(lire("src/moteurs/montage-video-longue/storyboard-types.ts")).toContain('ID_COMPOSITION_VIDEO_LONGUE = "VideoLongue"');
+  });
+
+  it("les fichiers de la composition et la mise en page n'importent que des chemins relatifs ou des paquets (jamais « @/ »)", () => {
+    const fichiers = [...readdirSync(dossier).map((f) => `${dossier}/${f}`), "src/moteurs/montage-video-longue/mise-en-page.ts", "src/moteurs/montage-video-longue/storyboard-types.ts"];
+    for (const f of fichiers) expect(lire(f), f).not.toMatch(/from\s+["']@\//);
+  });
+
+  it("l'image studio-rendu copie le contrat, la mise en page et l'arrondi des plages (règle R-2)", () => {
+    const docker = lire("deploiement/studio-rendu/Dockerfile");
+    for (const f of ["storyboard-types.ts", "mise-en-page.ts", "rendu-chapitres.ts"]) expect(docker).toContain(`src/moteurs/montage-video-longue/${f}`);
   });
 });

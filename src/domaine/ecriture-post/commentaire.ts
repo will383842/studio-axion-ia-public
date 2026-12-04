@@ -3,13 +3,14 @@
  *
  * Deux questions : COMMENT il part (selon le réseau) et QUEL texte. Règles :
  * - LinkedIn, Facebook : transmis, « à confirmer » jusqu'à la preuve RC-08, avec le repli Copier.
- * - Instagram : à la main (bouton Copier, aucun firstComment) ; automatique seulement après la preuve RC-08.
+ * - Instagram : automatique (firstComment transmis), prouvé par l'essai réel du 20/11/2026 (docs/reseaux/ESSAIS-COMMENTAIRES.md), avec le repli Copier.
  * - TikTok (et YouTube) : à la main, toujours.
  * Le texte ne répète pas le post, n'appelle pas à « commenter » et n'est jamais le même sur deux réseaux.
  */
 import type { IdReseau } from "@/domaine/types";
 import type { ContenuSourceType } from "./contenu-source";
 
+// Pinterest volontairement absent : une épingle n'a pas de premier commentaire (ADR-0015, limites écrites).
 export const PREMIER_COMMENTAIRE_RESEAUX: readonly IdReseau[] = ["linkedin", "instagram", "facebook", "tiktok", "youtube", "youtube-shorts"];
 
 export type ModePremierCommentaire = "auto" | "a-confirmer" | "a-la-main";
@@ -23,9 +24,10 @@ export interface FacePremierCommentaire {
   copier: boolean;
 }
 
-export function modePremierCommentaire(reseau: IdReseau | string, options: { preuveRC08?: boolean } = {}): FacePremierCommentaire {
+/** `options.preuveRC08` est conservé pour les appelants existants : la preuve est acquise (essai du 20/11/2026), il n'a plus d'effet. */
+export function modePremierCommentaire(reseau: IdReseau | string, _options: { preuveRC08?: boolean } = {}): FacePremierCommentaire {
   if (reseau === "linkedin" || reseau === "facebook") return { mode: "a-confirmer", transmettre: true, copier: true };
-  if (reseau === "instagram" && options.preuveRC08 === true) return { mode: "auto", transmettre: true, copier: true };
+  if (reseau === "instagram") return { mode: "auto", transmettre: true, copier: true };
   return { mode: "a-la-main", transmettre: false, copier: true };
 }
 
@@ -37,6 +39,8 @@ const AVEC_LIEN: Record<IdReseau, (lien: string) => string> = {
   tiktok: (l) => `Adresse à retenir : ${l}`,
   youtube: (l) => `Pour retrouver les ressources de cette vidéo : ${l}`,
   "youtube-shorts": (l) => `La version complète vous attend ici : ${l}`,
+  // Pinterest : pas de premier commentaire ; jamais appelé (réseau absent de PREMIER_COMMENTAIRE_RESEAUX), vide par construction.
+  pinterest: () => "",
 };
 const SANS_LIEN: Record<IdReseau, string> = {
   linkedin: "Une question sur ce sujet ? Écrivez-nous en message privé, nous vous répondons.",
@@ -45,6 +49,7 @@ const SANS_LIEN: Record<IdReseau, string> = {
   tiktok: "Retrouvez la suite dans le prochain épisode.",
   youtube: "Abonnez-vous pour recevoir la prochaine vidéo.",
   "youtube-shorts": "La prochaine vidéo arrive bientôt.",
+  pinterest: "",
 };
 
 export function composerPremierCommentaire(d: { contenu?: ContenuSourceType; reseau: IdReseau; objectif?: ObjectifCommentaire; lien?: string }): string {

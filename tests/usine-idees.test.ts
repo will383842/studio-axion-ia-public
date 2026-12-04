@@ -71,6 +71,43 @@ describe("client de la porte", () => {
     });
   });
 
+  it("cas d'usage : les cinq champs optionnels de la porte sont lus (absents ou null : rien)", () => {
+    const avec = {
+      ...LIGNE,
+      cas_usage: {
+        ...LIGNE.cas_usage,
+        accroche: "Un lundi, la pile de factures attend.",
+        offre: "Un tri des relances sans y penser.",
+        mot_cle: "relances",
+        intention: "comment_faire",
+        reponse_citable: "Le tri se fait seul, sans y penser.",
+      },
+    };
+    expect(lireIdeesUsine({ lignes: [avec] })[0]).toMatchObject({
+      signature: LIGNE.signature,
+      accroche: "Un lundi, la pile de factures attend.",
+      offre: "Un tri des relances sans y penser.",
+      motCle: "relances",
+      intention: "comment_faire",
+      reponseCitable: "Le tri se fait seul, sans y penser.",
+    });
+    // Champ à null ou vide : rien de lu (comme absent).
+    const aNull = { ...avec, cas_usage: { ...avec.cas_usage, accroche: null, offre: null, mot_cle: null, intention: null, reponse_citable: "  " } };
+    const [nul] = lireIdeesUsine({ lignes: [aNull] });
+    expect(nul).toMatchObject({ signature: LIGNE.signature, motCle: undefined, intention: undefined, reponseCitable: undefined, accroche: undefined, offre: undefined });
+    // Intention hors contrat : non retenue, la ligne reste lue.
+    const [hors] = lireIdeesUsine({ lignes: [{ ...avec, cas_usage: { ...avec.cas_usage, intention: "autre_chose" } }] });
+    expect(hors).toMatchObject({ signature: LIGNE.signature, motCle: "relances", intention: undefined });
+    // Réponse de la porte SANS ces champs (contrat d'avant) : comportement inchangé.
+    const [avant] = lireIdeesUsine({ lignes: [LIGNE] });
+    expect(avant).toMatchObject({ douleur: LIGNE.douleur.dite, casUsage: "Relances automatiques · Les pièces arrivent à temps." });
+    expect(avant.motCle).toBeUndefined();
+    expect(avant.intention).toBeUndefined();
+    expect(avant.accroche).toBeUndefined();
+    expect(avant.offre).toBeUndefined();
+    expect(avant.reponseCitable).toBeUndefined();
+  });
+
   it("nouveauté : douleur et cas à null, le texte vient de l'actualité", () => {
     const [i] = lireIdeesUsine({ demandees: 1, pourquoi: [], lignes: [NOUVEAUTE] });
     expect(i).toMatchObject({ douleur: "Nouvelle loi de finances", casUsage: "Le seuil change.", metier: "", famille: "Actualités" });
@@ -175,6 +212,26 @@ describe("« Écrire ce sujet »", () => {
     const mats = await depots().matieres.lister((m) => (s.brief.matiereIdsImposees ?? []).includes(m.id));
     expect(mats.map((m) => m.texte).sort()).toEqual([idee.casUsage, idee.douleur].sort());
     expect(mats.every((m) => m.source.detail === "Usine sig-1" && !m.accord)).toBe(true);
+    expect(s.brief.motCle).toBeUndefined(); // sans mot_cle : rien, comme avant
+  });
+
+  it("cas avec mot_cle : le brief porte motCle en hypothèse ; accroche et réponse citable ne deviennent pas de la matière", async () => {
+    const avecCas: IdeeUsine = {
+      ...idee,
+      accroche: "Un lundi, la pile de devis attend.",
+      offre: "Un devis envoyé dans l'heure.",
+      motCle: "devis",
+      intention: "comment_faire",
+      reponseCitable: "Le devis part dans l'heure.",
+    };
+    const r = await ecrireSujetDeLUsine(avecCas, { reseaux: [], typeContenu: "video" });
+    const s = (await depots().scriptsMaitres.obtenir(r.id))!;
+    expect(s.brief.motCle).toEqual({ forme: "devis", source: "hypothese" });
+    expect(r.rappelUsine).toBe(true);
+    expect(s.brief.idee).toBe(idee.douleur + " " + idee.casUsage); // clé « déjà traité » inchangée
+    const mats = await depots().matieres.lister((m) => (s.brief.matiereIdsImposees ?? []).includes(m.id));
+    expect(mats.map((m) => m.texte).sort()).toEqual([idee.casUsage, idee.douleur].sort());
+    expect(mats.some((m) => m.texte === avecCas.accroche || m.texte === avecCas.reponseCitable)).toBe(false);
   });
 
   it("l'usine prévenue : pas de rappel", async () => {

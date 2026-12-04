@@ -28,6 +28,14 @@ import { servirDossier } from "../composition/serveur-fichiers.js";
 import { controlerMediasPlaquettesV4, telechargerVideosIllustrationV4 } from "./medias-plaquettes-v4.js";
 import { mesurerFichier } from "../son/mesure.js";
 import { filtreZoomPrise, type FenetreZoomRendu } from "../composition/zoom-prise.js";
+import {
+  CIBLE_LUFS as CIBLE_LUFS_V4,
+  CRETE_DBTP as PIC_VRAI_MAX_V4,
+  filtreLoudnormFinal,
+  filtreLoudnormMesure,
+  MARGES_PIC_AAC_DB,
+  type MesureLoudnorm,
+} from "./niveau-sonore.js";
 
 export const ID_COMPOSITION_FACECAM_V4 = "InterfaceClaireFaceCameraV4";
 /** Nom de la prise montée dans le dossier servi (le studio met `plan.prise.src` à cette valeur). */
@@ -122,27 +130,12 @@ export function lireZoomsPriseV4(x: unknown, recadrage?: RecadrageMontageV4): Pa
   return lues.length ? { fenetres: lues, largeur: z.largeur as number, hauteur: z.hauteur as number } : undefined;
 }
 
-/** Décision de Will (17/10/2026) : voix à -27,4 LUFS, « on entend à peine » → son final de CE format à -14 LUFS intégré, pic vrai ≤ -1,5 dBTP. */
-export const CIBLE_LUFS_V4 = -14;
-export const PIC_VRAI_MAX_V4 = -1.5;
-/** Marges (dB) sous le pic visé avant l'AAC, essayées dans l'ordre : l'encodage AAC dépasse de 0,7 à 2 dB selon le son (mesuré sur la vraie prise). */
-export const MARGES_PIC_AAC_DB: readonly number[] = [1, 2, 3, 4, 5];
+/** Décision de Will (17/10/2026) : voix à -27,4 LUFS, « on entend à peine » → son final de CE format à -14 LUFS intégré, pic vrai ≤ -1,5 dBTP.
+ * Les valeurs et les deux passes vivent dans `niveau-sonore.ts` ; ces noms restent ceux du format v4 (API publique inchangée). */
+export { CIBLE_LUFS_V4, filtreLoudnormFinal, filtreLoudnormMesure, MARGES_PIC_AAC_DB, PIC_VRAI_MAX_V4 };
+export type { MesureLoudnorm };
 /** Écart toléré sur le niveau intégré visé (LU). */
 export const TOLERANCE_LUFS_V4 = 1;
-const cibleLoudnorm = (margeDb: number) => `I=${CIBLE_LUFS_V4}:TP=${+(PIC_VRAI_MAX_V4 - margeDb).toFixed(2)}:LRA=11`;
-
-/** Passe 1 de la normalisation : mesure (JSON sur stderr). PUR. */
-export function filtreLoudnormMesure(margeDb: number = MARGES_PIC_AAC_DB[0]): string {
-  return `loudnorm=${cibleLoudnorm(margeDb)}:print_format=json`;
-}
-
-export interface MesureLoudnorm {
-  input_i: string;
-  input_tp: string;
-  input_lra: string;
-  input_thresh: string;
-  target_offset: string;
-}
 
 /** Lit le JSON de la passe 1 (dernier bloc `{…}` de la sortie d'erreur de FFmpeg). PUR. */
 export function lireMesureLoudnorm(sortie: string): MesureLoudnorm {
@@ -154,11 +147,6 @@ export function lireMesureLoudnorm(sortie: string): MesureLoudnorm {
     if (!Number.isFinite(Number(j[cle]))) throw new ErreurRendu({ code: "inconnu", reessayable: false, message: `Mesure du son (loudnorm) : « ${cle} » absent ou infini (piste muette ?).` });
   }
   return j as unknown as MesureLoudnorm;
-}
-
-/** Passe 2 : normalisation d'après la mesure, ramenée à 48 kHz (loudnorm travaille à 192 kHz). PUR. */
-export function filtreLoudnormFinal(m: MesureLoudnorm, margeDb: number = MARGES_PIC_AAC_DB[0]): string {
-  return `loudnorm=${cibleLoudnorm(margeDb)}:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true,aresample=48000`;
 }
 
 /** Le son mesuré après AAC respecte-t-il la cible (niveau à ±1 LU, pic vrai ≤ -1,5 dBTP) ? PUR. */

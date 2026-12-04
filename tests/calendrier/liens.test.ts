@@ -27,7 +27,7 @@ describe("liens de /calendrier", () => {
       const l = liens(await rendre({ ...params }));
       expect(l.filter((x) => /importer|reprogrammer|rythme/i.test(x))).toEqual([]);
     });
-    it(`vue ${nom} : « Proposer la semaine » reste masqué en V1`, async () => {
+    it(`vue ${nom} : « Proposer la semaine » n'est plus affiché`, async () => {
       expect(await rendre({ ...params })).not.toMatch(/Proposer la semaine/i);
     });
   }

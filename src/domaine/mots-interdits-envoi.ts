@@ -57,3 +57,38 @@ export function motsInterditsEnvoiZernio(texte: string): string[] {
   const extra = RACINES_ZERNIO.filter((r) => lectures.some((n) => r.motif.test(n))).map((r) => r.libelle);
   return [...motsInterditsEnvoi(texte), ...extra];
 }
+
+// ─── Liste partagée des textes interdits SUR LE SITE (plan « infographies sur pages », § 2.7) ───────────────────────────
+// Elle ne s'applique qu'à l'ÉLIGIBILITÉ d'une épingle à sa page du site (St-1), jamais à l'envoi Zernio ni Buffer : ces
+// deux listes restent inchangées pour ne refuser aucune épingle saine. Mots entiers, insensible à la casse et aux accents.
+// Le site en garde une copie identique, testée sur le même fichier d'exemples (docs/epingles/contrat/textes-interdits.exemples.json).
+
+/** Pages qui peuvent nommer Grenoble (page Grenoble des implantations, décision D13 : à renseigner quand son chemin est arrêté). */
+export const CHEMINS_GRENOBLE_AUTORISES: readonly string[] = [];
+
+const BORD_G = "(?<![a-z0-9])";
+const BORD_D = "(?![a-z0-9])";
+const mot = (corps: string) => new RegExp(`${BORD_G}(?:${corps})${BORD_D}`);
+
+const TEXTES_SITE: readonly { libelle: string; motif: RegExp }[] = [
+  { libelle: "Williams seul", motif: mot("williams\\s+seul") },
+  { libelle: "son équipe", motif: mot("son\\s+equipe") },
+  { libelle: "lui-même", motif: mot("lui[-\\s]?meme") },
+  { libelle: "Estonie", motif: mot("estonie") },
+  { libelle: "générée par IA", motif: mot("gener(?:e|ee|es|ees)\\s+(?:par|avec)\\s+(?:l['’]\\s*|une?\\s+)?(?:ia|intelligence\\s+artificielle)|generated\\s+(?:by|with)\\s+(?:an?\\s+)?(?:ai|artificial\\s+intelligence)") },
+  { libelle: "Aucun gain garanti", motif: mot("aucun\\s+gain\\s+garanti") },
+  { libelle: "frais de déplacement", motif: mot("frais\\s+de\\s+deplacements?") },
+];
+// « OÜ » (forme légale estonienne) : le tréma compte, sinon « ou » (le mot français) serait refusé partout.
+const FORME_OU = /(?<![\p{L}\p{N}])O(?:Ü|Ü)(?![\p{L}\p{N}])/iu;
+const GRENOBLE = mot("grenoble");
+
+/** Textes interdits sur le site dans ce texte (libellés, sans doublon) : liste partagée du Studio + § 2.7. `chemin` : page visée. PUR. */
+export function motsInterditsSite(texte: string, chemin?: string): string[] {
+  const lectures = [aplatir(texte, false, false), aplatir(texte, true, false)];
+  const trouves = [...motsInterditsEnvoi(texte), ...TEXTES_SITE.filter((r) => lectures.some((n) => r.motif.test(n))).map((r) => r.libelle)];
+  const brut = texte.normalize("NFC").replace(INVISIBLES, "");
+  if (FORME_OU.test(brut) || FORME_OU.test(brut.normalize("NFD"))) trouves.push("OÜ");
+  if (lectures.some((n) => GRENOBLE.test(n)) && !(chemin !== undefined && CHEMINS_GRENOBLE_AUTORISES.includes(chemin))) trouves.push("Grenoble");
+  return [...new Set(trouves)];
+}

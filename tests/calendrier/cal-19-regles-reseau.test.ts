@@ -49,7 +49,7 @@ describe("CAL-19 : règles par réseau", () => {
     expect(REGLAGES_CADENCE_DEFAUT.regles.tiktok.texteMax).toMatchObject({ valeur: 2200, verifieLe: "2026-11-12" });
     // Le premier commentaire a trois états ; seul LinkedIn porte une règle de PDF.
     expect(REGLAGES_CADENCE_DEFAUT.regles.linkedin.premierCommentaire.valeur).toBe("a-confirmer");
-    expect(REGLAGES_CADENCE_DEFAUT.regles.instagram.premierCommentaire.valeur).toBe("a-la-main");
+    expect(REGLAGES_CADENCE_DEFAUT.regles.instagram.premierCommentaire.valeur).toBe("auto");
     expect(REGLAGES_CADENCE_DEFAUT.regles.instagram.pdfCarrousel).toBeUndefined();
   });
 
@@ -93,6 +93,10 @@ describe("CAL-19 : règles par réseau", () => {
     // Autre réseau : pas de règle de PDF.
     expect(controlerTexteSelonRegles(r, "instagram", { texte: "ok", nbPdf: 3 })).toEqual([]);
     // Premier commentaire « à la main » : un texte saisi est signalé comme à copier, pas refusé.
+    // Un ancien « à la main » enregistré pour Instagram ne produit plus le message (Instagram part tout seul).
+    const ancien = normaliserReglagesCadence({ regles: { instagram: { premierCommentaire: { valeur: "a-la-main" } } } });
+    expect(ancien.regles.instagram.premierCommentaire.valeur).toBe("a-la-main");
+    expect(controlerTexteSelonRegles(ancien, "instagram", { texte: "ok", premierCommentaire: "Et vous ?" })).toEqual([]);
     const pc = controlerTexteSelonRegles(r, "tiktok", { texte: "ok", premierCommentaire: "Et vous ?" });
     expect(pc).toHaveLength(1);
   });

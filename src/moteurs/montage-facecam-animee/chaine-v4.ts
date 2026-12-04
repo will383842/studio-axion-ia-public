@@ -28,6 +28,7 @@ import { MENTION_PLAFOND_FACECAM_ANIMEE } from "./index";
 import { PHRASE_REALISATEUR_PANNE, realiser, type DependancesRealisateur, type EntreeRealisateur, type HistoriqueVideo, type MotTranscrit } from "./realisateur";
 import { controlerDiversiteV4, estRendableV4 } from "./realisateur/regles-v4";
 import { indicesMotsInterditsEcran } from "./realisateur/mots";
+import { joindrePlansScenes, rythmeFacecamAnimee } from "./rythme";
 import { zoomsPriseV4 } from "./zoom-gratuit-v4";
 import { plaquettesSansVideo, type PlaquetteRetireeV4 } from "./videos-v4";
 import { ESSAIS_REPLI_SANS_VIDEO_V4, elementsPourRepliV4, nomsRetireesV4, phraseRepliEchecV4, phraseRepliOkV4 } from "./repli-sans-video-v4";
@@ -103,6 +104,11 @@ export interface DemandeChaineV4 {
   titre?: string;
   /** Texte que Will a dit (facultatif) : coupes en mode « texte » et orthographe des sous-titres. */
   texteValide?: string;
+  /**
+   * P-04a : améliorer la prise (retouche `route /image`, faite ailleurs) avant le rendu. ÉTEINTE par défaut : absente ou fausse,
+   * la demande et le rendu sont strictement identiques à aujourd'hui (même clé brute passée au rendu).
+   */
+  ameliorerPrise?: boolean;
 }
 
 export interface EtatChaineV4 {
@@ -134,6 +140,12 @@ export interface EtatChaineV4 {
   injoignableDepuis?: { transcription?: string; visage?: string };
   /** Lot R2 : plan de scènes (option éteinte par défaut), gardé pour ne pas rappeler l'IA à la reprise. Absent : option éteinte ou pas encore composé. */
   planScenes?: MemoPlanVideo;
+  /**
+   * P-04a : clé de la prise retouchée (option ÉTEINTE par défaut), gardée pour la reprise : la retouche n'est jamais demandée deux fois.
+   * `null` : retouche impossible ou ratée, la prise BRUTE est rendue (jamais d'échec de la chaîne pour cela).
+   * Absent : option éteinte, ou retouche pas encore faite.
+   */
+  amelioration?: { priseCle: string } | null;
 }
 
 export interface OutilsChaineV4 {
@@ -152,6 +164,17 @@ export interface OutilsChaineV4 {
   garderMaster?: boolean;
   /** C8-Z09b-b : zoom gratuit de la prise (W-F : oui sur planche, valeurs provisoires C8-Z10). ÉTEINT par défaut (absent ou faux : demande de rendu identique). */
   zoomGratuit?: boolean;
+  /**
+   * P-04a : prise retouchée (route `/image` du conteneur studio-aligneur, faite ailleurs). Rend la clé de la prise retouchée, ou `null`
+   * quand la retouche n'a pas abouti : la chaîne rend alors la prise BRUTE (une erreur est traitée comme `null`, jamais un échec).
+   * Absent (par défaut) : aucune retouche, rendu inchangé.
+   */
+  ameliorer?(d: { priseCle: string; appelId: string }): Promise<{ priseCle: string } | null>;
+  /**
+   * P-04b : option de retouche d'image allumée par les outils (réglage `facecamAnimee.ameliorerPrise`) — même chemin que
+   * `demande.ameliorerPrise` : `true` déclenche la retouche quand `ameliorer` est fourni. ÉTEINT par défaut (absent ou faux).
+   */
+  ameliorerPrise?: boolean;
   /** Transcription horodatée au mot de la prise brute (temps de la prise). Lève `EnCoursChaineV4` tant qu'elle n'est pas finie. */
   transcrire(d: { priseCle: string; appelId: string }): Promise<{ mots: MotHorodate[]; dureeSec: number; largeurSource?: number; hauteurSource?: number }>;
   /**
@@ -690,11 +713,28 @@ export async function avancerChaineV4(etat: EtatChaineV4, outils: OutilsChaineV4
         const memo = await planPourVideo({ generateur: "facecam-animee", mots: etat.coupes.mots.map((m) => ({ texte: m.w, debutSec: m.a, finSec: m.f })), dureeSec: etat.coupes.dureeSec, facecam: true, format: FORMAT_PLAN_FACECAM_ANIMEE, appeler: outils.planScenes.appeler, ...(outils.planScenes.objetsPermis?.length ? { objetsPermis: outils.planScenes.objetsPermis } : {}) });
         return { ...etat, planScenes: memo };
       }
-      const planRendu = etat.planScenes?.plan ? { ...etat.realisation.plan, planScenes: retirerPiecesSousV4(etat.planScenes.plan, intervallesV4(etat.realisation.plan)) } : etat.realisation.plan;
+      // P-04a/b : prise retouchée (option ÉTEINTE par défaut) : UNE fois, résultat gardé dans l'état ; une reprise ne la redemande pas.
+      // P-04b : l'option peut venir des outils (`outils.ameliorerPrise`, réglage branché) en plus de la demande.
+      if ((etat.demande.ameliorerPrise === true || outils.ameliorerPrise === true) && outils.ameliorer && etat.amelioration === undefined) {
+        let retouchee: { priseCle: string } | null = null;
+        try {
+          retouchee = await outils.ameliorer({ priseCle: etat.demande.priseCle, appelId: `fa4-ameliorer-${etat.demande.versionId}${suffixe}` });
+        } catch (e) {
+          if (e instanceof EnCoursChaineV4) throw e; // retouche en cours : la chaîne attend, ce n'est PAS un échec.
+          retouchee = null; // retouche ratée : la prise BRUTE est rendue, la chaîne n'échoue jamais pour cela.
+        }
+        return { ...etat, amelioration: retouchee };
+      }
+      const priseCle = etat.amelioration?.priseCle ?? etat.demande.priseCle;
+      // EFFETS-V4 fiche 32 : les calques de la famille T du rythme (`rythmeVideo.facecam-animee`, éteint par défaut) se
+      // posent avec le plan de scènes ; `retirerPiecesSousV4` (marge 200 ms) les retire sous les plaquettes v4.
+      const calquesRythme = await rythmeFacecamAnimee({ plan: etat.realisation.plan, mots: etat.coupes.mots, dureeSec: etat.coupes.dureeSec, format: FORMAT_PLAN_FACECAM_ANIMEE });
+      const planScenesRendu = calquesRythme.plan ? joindrePlansScenes(calquesRythme.plan, etat.planScenes?.plan) : etat.planScenes?.plan;
+      const planRendu = planScenesRendu ? { ...etat.realisation.plan, planScenes: retirerPiecesSousV4(planScenesRendu, intervallesV4(etat.realisation.plan)) } : etat.realisation.plan;
       const gardes = etat.coupes.gardes;
       const dims = etat.cadrage ? SORTIE_V4 : etat.transcription?.largeur && etat.transcription?.hauteur && etat.transcription.largeur < etat.transcription.hauteur ? { largeur: etat.transcription.largeur, hauteur: etat.transcription.hauteur } : undefined;
       const zoomsPrise = outils.zoomGratuit === true && dims ? zoomsPriseV4({ actif: true, plan: etat.realisation.plan, gardes, dureeSec: etat.coupes.dureeSec, largeur: dims.largeur, hauteur: dims.hauteur }) : undefined;
-      const rendu = await compterMuets(etat, () => outils.rendre({ idRendu: `fa4-${etat.demande.versionId}${suffixe}`, priseCle: etat.demande.priseCle, plan: planRendu, gardes, ...(etat.cadrage ? { recadrage: etat.cadrage } : {}), ...(etat.videos?.fichiers.length ? { videos: etat.videos.fichiers } : {}), ...(outils.finDouce ? { finDouce: true } : {}), ...(outils.garderMaster ? { garderMaster: true } : {}), ...(zoomsPrise ? { zoomsPrise } : {}) }));
+      const rendu = await compterMuets(etat, () => outils.rendre({ idRendu: `fa4-${etat.demande.versionId}${suffixe}`, priseCle, plan: planRendu, gardes, ...(etat.cadrage ? { recadrage: etat.cadrage } : {}), ...(etat.videos?.fichiers.length ? { videos: etat.videos.fichiers } : {}), ...(outils.finDouce ? { finDouce: true } : {}), ...(outils.garderMaster ? { garderMaster: true } : {}), ...(zoomsPrise ? { zoomsPrise } : {}) }));
       return { ...etat, ...(etat.muets ? { muets: { ...etat.muets, rendu: 0 } } : {}), etape: "prete", rendu };
     }
     case "prete":

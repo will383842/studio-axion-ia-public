@@ -128,6 +128,31 @@ export const ID = {
   ecranGrillesArchive: "ecran.grilles-archive",
   ecranEcransComposes: "ecran.ecrans-composes",
   motionTitreEtapeMontante: "motion.titre-etape-montante",
+  // Fiche 24 du plan des effets V4 (chantier « EFFETS-V4 ») : une capacité par effet du catalogue du rythme
+  // (`rythme-video/effets/catalogue.ts`), sauf `coupe-franche` et `etape-fond-flou` (les deux seuls `pret`).
+  // Famille `rythme` (les 14 familles de `FAMILLES_CAPACITE` : « effet » n'en est pas une) ; le suffixe est l'id
+  // de l'effet, recopié tel quel. Toutes `prevu` : rien n'est permis, aucun profil ne les connaît.
+  rythmePastilleMontante: "rythme.pastille-montante",
+  rythmePilePastilles: "rythme.pile-pastilles",
+  rythmeMotEmphase: "rythme.mot-emphase",
+  rythmeSurlignageGroupe: "rythme.surlignage-groupe",
+  rythmePleinEcranIcone: "rythme.plein-ecran-icone",
+  rythmeZoomImpact: "rythme.zoom-impact",
+  rythmeMouvementContinu: "rythme.mouvement-continu",
+  rythmeEventailCartes: "rythme.eventail-cartes",
+  rythmeTelephone3d: "rythme.telephone-3d",
+  rythmeCadreVertical: "rythme.cadre-vertical",
+  rythmeRevelationLogo: "rythme.revelation-logo",
+  rythmeCarteLogoTournante: "rythme.carte-logo-tournante",
+  rythmeCarrouselLogos: "rythme.carrousel-logos",
+  rythmeRangeeLogos: "rythme.rangee-logos",
+  rythmeCaptureFondFlou: "rythme.capture-fond-flou",
+  rythmeNuagePapiers: "rythme.nuage-papiers",
+  rythmeListeConstruite: "rythme.liste-construite",
+  rythmeListeCascade: "rythme.liste-cascade",
+  rythmeNoirBlancTampon: "rythme.noir-blanc-tampon",
+  rythmeDefileEtiquettes: "rythme.defile-etiquettes",
+  rythmeFinLogoNoir: "rythme.fin-logo-noir",
 } as const satisfies Record<string, IdCapacite>;
 
 /** Préfixe des 13 coulisses v4 : leurs identifiants sont construits par C1-U1, jamais écrits ici. */

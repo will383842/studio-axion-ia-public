@@ -17,8 +17,8 @@ export function Tuile({ href, icone, libelle, compteur, onClick, className }: { 
         <Icone nom={icone} size={20} />
       </span>
       <span className="flex items-end justify-between gap-2">
-        <span className="text-[15px] font-semibold leading-tight text-texte">{libelle}</span>
-        {compteur !== undefined && <span className="font-titre text-lg tabular-nums leading-none text-texte-faible">{compteur}</span>}
+        <span className="min-w-0 text-[15px] font-semibold leading-tight text-texte [overflow-wrap:anywhere]">{libelle}</span>
+        {compteur !== undefined && <span className="shrink-0 font-titre text-lg tabular-nums leading-none text-texte-faible">{compteur}</span>}
       </span>
     </Link>
   );

@@ -11,9 +11,14 @@ const HEURE = 60 * MINUTE;
 
 export const REQUETES_PAR_MINUTE = 25;
 export const OPERATIONS_PAR_HEURE_ET_COMPTE = 20;
-export const OPERATIONS_PAR_JOUR: Readonly<Record<string, number>> = { instagram: 90, facebook: 90, linkedin: 45 };
+export const OPERATIONS_PAR_JOUR: Readonly<Record<string, number>> = { instagram: 90, facebook: 90, linkedin: 45, pinterest: 20 };
 export const MARGE_CREATION_MS = 3 * HEURE;
 export const MARGE_PROMOTION_MS = 30 * MINUTE;
+/**
+ * Fenêtre de promotion Pinterest : 7 jours avant la date. Un brouillon d'épingle est créé jusqu'à 6 jours avant
+ * (`FENETRE_CREATION_MS`, envoi-depuis-creneau.ts) et peut donc être promu dès sa création ; les autres réseaux restent à 3 h.
+ */
+export const FENETRE_PROMOTION_PINTEREST_MS = 7 * 24 * HEURE;
 /** Pause maximale acceptée sur un Retry-After (au-delà : le lot s'arrête, jamais de boucle). */
 export const PAUSE_MAX_MS = 5 * MINUTE;
 

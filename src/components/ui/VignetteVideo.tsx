@@ -57,9 +57,9 @@ export function VignetteVideo({
         </div>
       )}
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/3 bg-linear-to-t from-fond/80 to-transparent" />
-      {coin && <div className="absolute left-2 top-2 z-10">{coin}</div>}
+      {coin && <div className="absolute left-2 top-2 z-10 max-w-[calc(100%-1rem)]">{coin}</div>}
       {dureeSec !== undefined && (
-        <span className="absolute bottom-2 right-2 rounded-md bg-fond/75 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-texte backdrop-blur">{dureeEnviron ? `≈ ${chrono(dureeSec)}` : chrono(dureeSec)}</span>
+        <span className="absolute bottom-2 right-2 whitespace-nowrap rounded-md bg-fond/75 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-texte backdrop-blur">{dureeEnviron ? `≈ ${chrono(dureeSec)}` : chrono(dureeSec)}</span>
       )}
       {lecture && progression === undefined && (
         <span className="absolute bottom-2 left-2 grid size-9 place-items-center rounded-full bg-fond/70 text-texte backdrop-blur transition-transform group-hover:scale-110">

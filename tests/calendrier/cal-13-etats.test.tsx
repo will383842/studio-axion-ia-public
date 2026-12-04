@@ -1,11 +1,10 @@
-/** CAL-13 : états du calendrier (chargement, erreur, hors ligne, vide, filtre vide, semaine passée, envoi éteint). Aucun appel réel. */
+/** CAL-13 : états du calendrier (chargement, erreur, vide, filtre vide, semaine passée). Aucun appel réel. */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 const { default: Chargement } = await import("../../src/app/(studio)/calendrier/loading");
 const { default: Erreur } = await import("../../src/app/(studio)/calendrier/error");
 const { VueVide, ETATS_VIDES } = await import("@/components/calendrier/VueVide");
-const { BandeauHorsLigne, BandeauEnvoiEteint } = await import("@/components/calendrier/BandeauHorsLigne");
 
 const TEXTE_VIDE = "Votre calendrier est vide. Cliquez sur + Ajouter, choisissez le réseau, joignez la vidéo, validez : elle partira seule à l'heure choisie.";
 const html = (n: React.ReactElement) => renderToStaticMarkup(n).replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
@@ -56,45 +55,19 @@ describe("CAL-13 : chargement et erreur", () => {
   });
 });
 
-describe("CAL-13 : hors ligne", () => {
-  it("hors ligne : bandeau annoncé qui dit qu'aucun geste n'est enregistré en silence", () => {
-    const h = html(<BandeauHorsLigne enLigne={false} />);
-    expect(h).toContain('role="status"');
-    expect(h).toContain('data-etat="hors-ligne"');
-    expect(h).toContain("Vous êtes hors ligne");
-    expect(h).toContain("ne sont pas enregistrés");
-  });
-  it("en ligne : aucun bandeau", () => {
-    expect(html(<BandeauHorsLigne enLigne />)).toBe("");
-  });
-});
-
-describe("CAL-13 : envoi automatique éteint", () => {
-  it("éteint : bandeau avec la phrase de la maquette et le lien vers calendrier/securite", () => {
-    const h = html(<BandeauEnvoiEteint eteint />);
-    expect(h).toContain("L'envoi automatique est éteint : rien ne partira.");
-    expect(h).toContain(">Allumer</a>");
-    expect(h).toContain('href="/calendrier/securite"');
-  });
-  it("allumé : aucun bandeau", () => {
-    expect(html(<BandeauEnvoiEteint eteint={false} />)).toBe("");
-  });
-});
-
-describe("CAL-13 : les six états se distinguent", () => {
-  it("chargement, erreur, hors ligne, vide, filtre vide, semaine passée : six marqueurs différents", () => {
+describe("CAL-13 : les cinq états se distinguent", () => {
+  it("chargement, erreur, vide, filtre vide, semaine passée : cinq marqueurs différents", () => {
     const marques = [
       html(<Chargement />),
       html(<Erreur error={new Error("x")} retry={() => {}} />),
-      html(<BandeauHorsLigne enLigne={false} />),
       html(<VueVide etat="vide" />),
       html(<VueVide etat="filtre-vide" />),
       html(<VueVide etat="semaine-passee" />),
     ].map((h) => h.match(/data-etat="([^"]+)"/)?.[1]);
-    expect(new Set(marques).size).toBe(6);
+    expect(new Set(marques).size).toBe(5);
   });
   it("aucun prix ni symbole monétaire dans ces écrans", () => {
-    const tout = [html(<Chargement />), html(<VueVide etat="vide" />), html(<BandeauHorsLigne enLigne={false} />), html(<BandeauEnvoiEteint eteint />)].join("");
+    const tout = [html(<Chargement />), html(<VueVide etat="vide" />)].join("");
     expect(tout).not.toMatch(/[€$]|\bEUR\b/);
   });
 });

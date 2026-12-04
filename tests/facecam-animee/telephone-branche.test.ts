@@ -2,6 +2,8 @@
  * BR-TELEPHONE-a : le réglage `facecamAnimee.telephoneVideo` est relié à la fabrication, par le chemin réel :
  * lecture du réglage (`outilsFacecamAnimee`) → outils de la chaîne v4 → pas « mise-en-scene » de `avancerChaineV4` → message envoyé au réalisateur.
  * Éteint (défaut) : le message et la consigne système sont identiques au caractère près à ceux d'avant (empreinte figée). Aucun appel réel.
+ * ALLUMER-CALAGE-AU-MOT-v1 : le calage au mot est allumé par défaut et change le message (mots numérotés) ; ce filet l'éteint
+ * (`false` écrit) pour ne comparer que l'effet du téléphone aux empreintes figées d'avant.
  */
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +12,7 @@ const lire = vi.hoisted(() => vi.fn());
 vi.mock("@/services/_commun", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/services/_commun")>()), lireParametre: lire }));
 vi.mock("@/services/auth", () => ({ exigerSession: vi.fn(async () => undefined) }));
 
-import { outilsFacecamAnimee } from "@/services/facecam-animee";
+import { outilsFacecamAnimee, PARAM_CALAGE_AU_MOT_FA } from "@/services/facecam-animee";
 import { PARAM_TELEPHONE_VIDEO_FA } from "@/moteurs/montage-facecam-animee/realisateur/consigne-telephone-video";
 import { avancerChaineV4, etatInitialV4, type EtatChaineV4 } from "@/moteurs/montage-facecam-animee/chaine-v4";
 import { realiser, type EntreeRealisateur, type RequeteRealisateur } from "@/moteurs/montage-facecam-animee/realisateur";
@@ -51,6 +53,8 @@ async function requeteDeLaChaine(): Promise<RequeteRealisateur> {
 }
 const reglage = (valeur: unknown | "leve") =>
   lire.mockImplementation(async (id: string, defaut: unknown) => {
+    // ALLUMER-CALAGE-AU-MOT-v1 : éteint ici, pour garder l'empreinte du message d'avant.
+    if (id === PARAM_CALAGE_AU_MOT_FA) return false;
     if (id !== PARAM_TELEPHONE_VIDEO_FA) return defaut;
     if (valeur === "leve") throw new Error("lecture");
     return valeur;
@@ -61,7 +65,7 @@ describe("BR-TELEPHONE-a : réglage → outils → message du réalisateur", () 
   beforeEach(() => lire.mockReset());
 
   it("(a) réglage absent : outils sans telephoneVideo, message et consigne système identiques à ceux d'avant", async () => {
-    lire.mockImplementation(async (_id: string, defaut: unknown) => defaut);
+    lire.mockImplementation(async (id: string, defaut: unknown) => (id === PARAM_CALAGE_AU_MOT_FA ? false : defaut));
     expect("telephoneVideo" in (await outilsAvec())).toBe(false);
     const r = await requeteDeLaChaine();
     expect(r.message).not.toContain(MARQUE);

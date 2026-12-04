@@ -69,8 +69,11 @@ describe("PropositionCalendrier (appel 4, contrat 2)", () => {
   it("réseau inconnu (vide, majuscules, twitter) : 422 reseau_inconnu", () => {
     for (const reseau of ["myspace", "", "LinkedIn", "twitter"]) expect(refus(corps([ligne({ reseau })])), reseau).toEqual({ code: "reseau_inconnu", http: 422 });
   });
-  it("type de contenu inactif ou inconnu (story, carrousel, image, texte, podcast, vide) : 422 type_inactif", () => {
-    for (const type_contenu of ["story", "carrousel", "image", "texte", "podcast", ""]) expect(refus(corps([ligne({ type_contenu })])), type_contenu).toEqual({ code: "type_inactif", http: 422 });
+  it("type de contenu inactif ou inconnu (carrousel, image, texte, podcast, vide) : 422 type_inactif", () => {
+    for (const type_contenu of ["carrousel", "image", "texte", "podcast", ""]) expect(refus(corps([ligne({ type_contenu })])), type_contenu).toEqual({ code: "type_inactif", http: 422 });
+  });
+  it("une proposition de type story est acceptée (type actif)", () => {
+    expect(lirePropositionCalendrier(corps([ligne({ type_contenu: "story" })]), MAINTENANT).ok).toBe(true);
   });
   it("tout champ d'état, nom de diffuseur ou montant : 400 champ_invalide", () => {
     for (const sur of [{ statut: "programme" }, { etat: "propose" }, { buffer_id: "x" }, { diffuseur: "zernio" }, { cout_estime_cents: 100 }]) expect(refus(corps([ligne(sur)])), JSON.stringify(sur)).toEqual({ code: "champ_invalide", http: 400 });
@@ -193,11 +196,12 @@ describe("codes de refus du contrat", () => {
 });
 
 describe("non-divergence avec le reste du Studio", () => {
-  it("réseaux = taxonomie (une seule liste)", () => {
-    expect([...RESEAUX_CALENDRIER]).toEqual([...RESEAUX_TAXONOMIE]);
+  it("réseaux du contrat = taxonomie SANS Pinterest (hors contrat usine en V1)", () => {
+    expect([...RESEAUX_CALENDRIER]).toEqual(RESEAUX_TAXONOMIE.filter((r) => r !== "pinterest"));
+    expect(refus(corps([ligne({ reseau: "pinterest" })]))).toEqual({ code: "reseau_inconnu", http: 422 });
   });
-  it("types proposables = types actifs de l'usine ; story existe dans la liste, inactif", () => {
+  it("types proposables = types actifs de l'usine ; story est actif depuis l'activation des stories", () => {
     expect([...TYPES_PROPOSABLES]).toEqual(TYPES_CONTENU_USINE.filter((t) => t.actif).map((t) => t.id));
-    expect(TYPES_CONTENU_USINE.find((t) => t.id === "story")?.actif).toBe(false);
+    expect(TYPES_CONTENU_USINE.find((t) => t.id === "story")?.actif).toBe(true);
   });
 });

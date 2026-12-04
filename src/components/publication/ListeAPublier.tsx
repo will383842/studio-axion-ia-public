@@ -8,7 +8,7 @@ import { Icone } from "@/components/ui/Icone";
 import { LogoReseau } from "@/components/ui/LogoReseau";
 import { Pastille } from "@/components/ui/Pastille";
 import { cn } from "@/lib/cn";
-import { obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 import type { LigneAPublier } from "@/services/a-publier";
 import { enLectureSeule, FILTRES, nombreAffichees, TRANCHE, tranche, type FiltreListe } from "./liste-a-publier";
 import { compteursParReseau, deCeReseau, filtrerReseau, lienDetailReseau, lienListeReseau, lignesParReseau, reseauDepuis, reseauxPresents, sectionsParReseau, type ReseauListe } from "./liste-par-reseau";
@@ -86,7 +86,7 @@ export function ListeAPublier({ lignes, visuels = [], filtre, affichees: brut, r
       <SectionVisuels visuels={visuels} />
       <p className="text-sm font-semibold text-texte">
         {c.aEnvoyer} à envoyer
-        {reseau !== "tous" && <span className="text-texte-doux"> sur {obtenirReseau(reseau).nom}</span>}
+        {reseau !== "tous" && <span className="text-texte-doux"> sur {nomDuReseau(reseau)}</span>}
         {c.problemes > 0 && (
           <span className="text-texte-doux">
             {" · "}
@@ -109,7 +109,7 @@ export function ListeAPublier({ lignes, visuels = [], filtre, affichees: brut, r
               className={cn("flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-sm font-semibold", r === reseau ? "border-accent bg-accent-doux text-texte" : "border-trait text-texte-doux hover:border-accent")}
             >
               {r !== "tous" && <LogoReseau reseau={r} taille="sm" />}
-              {r === "tous" ? "Tous" : obtenirReseau(r).nom}
+              {r === "tous" ? "Tous" : nomDuReseau(r)}
               <span className="text-xs font-normal text-texte-faible">{n.aEnvoyer > 0 ? `${n.aEnvoyer} à envoyer` : n.toutes === 1 ? "1 vidéo" : `${n.toutes} vidéos`}</span>
             </Link>
           );
@@ -136,11 +136,11 @@ export function ListeAPublier({ lignes, visuels = [], filtre, affichees: brut, r
         sections.map((s) => {
           const montrees = tranche(s.lignes, affichees);
           return (
-            <section key={s.reseau} aria-label={obtenirReseau(s.reseau).nom} className="space-y-2">
+            <section key={s.reseau} aria-label={nomDuReseau(s.reseau)} className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-texte">
                   <LogoReseau reseau={s.reseau} taille="sm" />
-                  {obtenirReseau(s.reseau).nom}
+                  {nomDuReseau(s.reseau)}
                   <span className="text-xs font-normal text-texte-faible">{s.lignes.length}</span>
                 </h2>
                 {s.lignes.some((l) => (l.ligne.etapeVideo ?? "validee") === "validee") && (

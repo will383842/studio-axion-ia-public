@@ -146,6 +146,8 @@ describe("RAP-2 · rapatriement dans le tour existant", () => {
     await depots().publications.enregistrer({ id: "pub-studio", videoId: "v-03", reseau: "instagram", statut: "programmee", via: "zernio", date: avant.date, texte: "t", idExterne: "p-studio", etatEnvoi: "envoye", canalId: "compte-fictif", creeLe: iso(T0), modifieLe: iso(T0) } as never);
     f.posts.push(fabrique(9, "scheduled", { _id: "p-studio", scheduledFor: nouveau, metadata: { origine: "studio", studioCle: "cle-studio" } }));
     const notifsAvant = await depots().notifications.compter();
+    // ADR-0017 (D3) : par défaut la date de Zernio s'applique aussi à une publication née au Studio ; ce test garde la règle L0-11, réglage coupé.
+    await (await import("@/services/_commun")).ecrireParametre("zernio.date_suit_diffuseur", false);
     await synchroniserEtatsZernio({ force: true, instant: T0 + 20 * 60_000 });
     const apres = (await depots().publications.obtenir(avant.id))!;
     expect(apres.date).toBe(nouveau);

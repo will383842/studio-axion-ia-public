@@ -20,6 +20,8 @@ export interface CreneauEditorial {
   heuresParReseau: Partial<Record<IdReseau, string>>;
   /** Compte cible (identifiant du compte de publication). */
   compteCible: string;
+  /** Story Instagram/Facebook (un seul média image). Absent ou faux : un post. */
+  story?: boolean;
   /** Repère et signature posés par l'usine (optionnels). */
   repereUsine?: string;
   signatureUsine?: string;

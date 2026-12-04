@@ -49,7 +49,7 @@ export async function premierCommentaireDeVideo(videoId: Id, reseau: IdReseau, v
 export interface OptionsProposition {
   objectif?: ObjectifCommentaire;
   lien?: string;
-  /** Preuve RC-08 faite : Instagram devient automatique. TikTok ne l'est jamais. */
+  /** Sans effet : la preuve RC-08 est acquise (Instagram automatique depuis l'essai du 20/11/2026). TikTok ne l'est jamais. */
   preuveRC08?: boolean;
 }
 export interface PropositionPremierCommentaire {
@@ -57,7 +57,7 @@ export interface PropositionPremierCommentaire {
   /** Le texte à copier à la main (toujours présent). */
   texte: string;
   copier: boolean;
-  /** Présent seulement si le texte part avec la publication (jamais Instagram avant RC-08, jamais TikTok). */
+  /** Présent seulement si le texte part avec la publication (jamais TikTok). */
   firstComment?: string;
 }
 

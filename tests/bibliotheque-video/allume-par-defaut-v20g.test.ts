@@ -42,13 +42,17 @@ describe("(a) base vide : valeur par défaut du code", () => {
   it("tableau-anime : les 3 objets", async () => {
     expect(await lireReglageBibliotheque("tableau-anime", vide)).toEqual({ actif: true, capacites: TABLEAU });
   });
-  it.each(["cas-concret", "facecam", "facecam-animee", "inconnu"])("%s : éteint", async (f) => {
+  // FOND-FLOU-C10-04-b-v20l (Williams 21/11 07:20) : la face caméra ouvre le carton magazine, et lui seul.
+  it("facecam : le carton magazine (objet.etiquette)", async () => {
+    expect(await lireReglageBibliotheque("facecam", vide)).toEqual({ actif: true, capacites: [ID.objetEtiquette] });
+  });
+  it.each(["cas-concret", "facecam-animee", "inconnu"])("%s : éteint", async (f) => {
     expect(await lireReglageBibliotheque(f, vide)).toEqual({ actif: false });
   });
 });
 
 describe("(b) une valeur en base l'emporte", () => {
-  it.each(["avocat", "tableau-anime"])("%s : false → éteint ; capacites vide → actif sans capacité ; lecture qui lève → éteint", async (f) => {
+  it.each(["avocat", "tableau-anime", "facecam"])("%s : false → éteint ; capacites vide → actif sans capacité ; lecture qui lève → éteint", async (f) => {
     expect(await lireReglageBibliotheque(f, async () => false)).toEqual({ actif: false });
     expect(await lireReglageBibliotheque(f, async () => ({ capacites: [] }))).toEqual({ actif: true, capacites: [] });
     expect(await lireReglageBibliotheque(f, async () => { throw new Error("no"); })).toEqual({ actif: false });

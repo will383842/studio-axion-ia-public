@@ -11,6 +11,7 @@ import { ATTENDUS_PAR_DEFAUT } from "./rapprochement";
 import { controlerGrille, dateUtilisable, SuiviDebitImport, type ViolationGrille } from "./plafonds";
 import { ecartsJumeau } from "./retrait-jumeau";
 import type { PostBuffer } from "./types";
+import { refuserStoryListee, RAISON_STORY_ETEINTE } from "../garde-story-promotion";
 
 export type EtatPromotion = "programme" | "a-blanc" | "deja-fait" | "buffer-actif" | "sans-buffer" | "jumeau-different" | "a-reprogrammer" | "refuse" | "a-verifier" | "arret";
 
@@ -46,6 +47,8 @@ export interface OptionsPromotion {
   journaliser?: (l: LignePromotion) => void | Promise<void>;
   /** Plafond de promotions par lot (défaut : ATTENDUS_PAR_DEFAUT). Au-delà, rien n'est promu. */
   plafondLot?: number;
+  /** Lecture de `zernio.stories` ; omise, fausse ou illisible = une story en brouillon n'est jamais promue. */
+  storiesActives?: () => boolean | Promise<boolean>;
 }
 
 const secondes = (iso: string): string => new Date(Date.parse(iso)).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -132,6 +135,13 @@ export async function promouvoirBrouillons(o: OptionsPromotion): Promise<Resulta
       ligne.etat = "a-blanc";
     } else {
       try {
+        // Un brouillon importé n'est jamais une story (PostBuffer n'en porte pas, la création n'en pose pas) : seul le post listé suffit, sans requête.
+        if (await refuserStoryListee(z, o.storiesActives)) {
+          ligne.etat = "refuse";
+          ligne.raison = RAISON_STORY_ETEINTE;
+          await o.journaliser?.(ligne);
+          continue;
+        }
         const permis = suivi.peutOperer(ligne.compte ?? "", ligne.reseau ?? "", o.maintenant());
         if (!permis.ok) {
           ligne.raison = permis.raison;

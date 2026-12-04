@@ -6,8 +6,11 @@
 import "server-only";
 import { brancherServicesDemoFacecam } from "@/moteurs/montage-demo-facecam/dependances";
 import { appelClaudePlanDemo, planClaudeDemoActif } from "./demo-facecam-claude";
+import { lireParametre } from "./_commun";
+import { lirePoidsVariable } from "./poids-variable-reglage";
 
 brancherServicesDemoFacecam({
   appelerPlan: (c) => appelClaudePlanDemo(c.videoId, c.origine),
   planClaudeActif: () => planClaudeDemoActif(),
+  poidsVariable: () => lirePoidsVariable("demo-facecam", lireParametre),
 });

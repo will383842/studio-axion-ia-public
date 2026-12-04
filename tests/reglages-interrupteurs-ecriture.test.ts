@@ -1,6 +1,6 @@
 /**
  * Réglages › Écriture des scripts : 4 interrupteurs (mémoire centrale, tableaux, cas concrets, adaptation par réseau).
- * Liste blanche de 4 clés, booléen exact, éteints par défaut, session exigée, aucun réseau.
+ * Liste blanche de 4 clés : mémoires allumées par défaut, adaptation au booléen exact éteinte par défaut, session exigée, aucun réseau.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -60,22 +60,27 @@ describe("liste blanche et état par défaut", () => {
     expect([...CLES_INTERRUPTEURS_ECRITURE].sort()).toEqual(["adaptations_reseaux.actif", "ecriture.memoireCasConcret", "ecriture.memoireCentrale", "ecriture.memoireTableau"]);
     expect(CLE_ADAPTATIONS_RESEAUX).toBe("adaptations_reseaux.actif");
   });
-  it("base vide : les 4 sont éteints, et les services lisent éteint", async () => {
+  it("base vide : les trois mémoires s'affichent allumées, comme les services les lisent", async () => {
     expect(await lireInterrupteursEcriture()).toEqual({
-      "ecriture.memoireCentrale": false,
-      "ecriture.memoireTableau": false,
-      "ecriture.memoireCasConcret": false,
+      "ecriture.memoireCentrale": true,
+      "ecriture.memoireTableau": true,
+      "ecriture.memoireCasConcret": true,
       "adaptations_reseaux.actif": false,
     });
-    expect(await memoireCentraleAllumee()).toBe(false);
-    expect(await memoireTableauAllumee()).toBe(false);
-    expect(await memoireCasConcretAllumee()).toBe(false);
+    expect(await memoireCentraleAllumee()).toBe(true);
+    expect(await memoireTableauAllumee()).toBe(true);
+    expect(await memoireCasConcretAllumee()).toBe(true);
   });
-  it("seul `true` exact s'affiche allumé", async () => {
+  it("mémoires : seule une valeur `false` exacte éteint ; adaptation : seul `true` exact allume", async () => {
     await ecrireParametre("ecriture.memoireCentrale", "true");
     await ecrireParametre("ecriture.memoireTableau", 1);
-    expect((await lireInterrupteursEcriture())["ecriture.memoireCentrale"]).toBe(false);
-    expect((await lireInterrupteursEcriture())["ecriture.memoireTableau"]).toBe(false);
+    await ecrireParametre("ecriture.memoireCasConcret", false);
+    await ecrireParametre("adaptations_reseaux.actif", "true");
+    const etat = await lireInterrupteursEcriture();
+    expect(etat["ecriture.memoireCentrale"]).toBe(true);
+    expect(etat["ecriture.memoireTableau"]).toBe(true);
+    expect(etat["ecriture.memoireCasConcret"]).toBe(false);
+    expect(etat["adaptations_reseaux.actif"]).toBe(false);
   });
   it("simulation du branchement : false par défaut, bascule à true", () => {
     expect(moduleBranchement.ADAPTATIONS_BRANCHEES).toBe(false);
@@ -102,12 +107,15 @@ describe("l'action serveur : round-trip avec les services", () => {
     expect(await lignesReglages()).toBe(avant + 2);
   });
   it("tableaux : round-trip, sans toucher aux autres", async () => {
+    await ecrireParametre("ecriture.memoireCentrale", false);
+    await ecrireParametre("ecriture.memoireCasConcret", false);
     await definirInterrupteurEcritureAction("ecriture.memoireTableau", true);
     expect(await memoireTableauAllumee()).toBe(true);
     expect(await memoireCentraleAllumee()).toBe(false);
     expect(await memoireCasConcretAllumee()).toBe(false);
   });
   it("cas concrets : round-trip", async () => {
+    await ecrireParametre("ecriture.memoireCentrale", false);
     await definirInterrupteurEcritureAction("ecriture.memoireCasConcret", true);
     expect(await memoireCasConcretAllumee()).toBe(true);
     expect(await memoireCentraleAllumee()).toBe(false);

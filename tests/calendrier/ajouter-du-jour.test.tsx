@@ -4,6 +4,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { revalidatePath } from "next/cache";
+import type { IdReseau } from "@/domaine/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mini-moteur de crochets (le dépôt n'a ni jsdom ni testing-library) : le composant client est appelé comme une fonction.
@@ -137,25 +138,29 @@ describe("CAL-14C : le bouton dans la vue Jour", () => {
     expect(renderToStaticMarkup(<AjouterDuJour jour="2026-11-01" aujourdhui="2026-11-20" reseaux={["linkedin"]} comptes={{}} />)).toBe("");
     expect(renderToStaticMarkup(<AjouterDuJour jour="2026-12-03" aujourdhui="2026-11-20" reseaux={[]} comptes={{}} />)).toBe("");
   });
-  it("composant OUVERT : le réseau coché et le compte passé au formulaire, avec repli compte-studio", async () => {
+  it("composant OUVERT : plus de choix de réseau, le compte du premier réseau passé au formulaire, repli compte-studio", async () => {
     const { AjouterDuJour } = await import("@/components/calendrier/AjouterDuJour");
     const { AjouterEntreeProposant } = await import("@/components/calendrier/AjouterEntreeProposant");
     type El = ReactElement<Record<string, unknown>>;
     const m = monter(AjouterDuJour, { jour: "2026-12-03", aujourdhui: "2026-11-20", reseaux: ["linkedin", "tiktok"], comptes: { linkedin: "lk-1" } });
     const bouton = () => trouver(m.rendre() as ReactNode, (e) => e.props["aria-expanded"] !== undefined)[0];
     const formulaire = () => trouver(m.rendre() as ReactNode, (e) => e.type === AjouterEntreeProposant)[0] as El | undefined;
-    const radios = () => trouver(m.rendre() as ReactNode, (e) => e.type === "input" && e.props.type === "radio");
     expect(bouton().props["aria-expanded"]).toBe(false);
     expect(formulaire()).toBeUndefined();
     (bouton().props.onClick as () => void)();
     expect(bouton().props["aria-expanded"]).toBe(true);
-    // Ouvert : premier réseau coché par défaut, son compte transmis.
-    expect(radios().map((r) => [r.props.value, r.props.checked])).toEqual([["linkedin", true], ["tiktok", false]]);
+    expect(trouver(m.rendre() as ReactNode, (e) => e.type === "input" && e.props.type === "radio")).toHaveLength(0);
     expect(formulaire()?.props).toMatchObject({ reseau: "linkedin", compteCible: "lk-1", jour: "2026-12-03" });
-    // Choisir TikTok (aucun compte connu) : repli compte-studio.
-    (radios()[1].props.onChange as () => void)();
-    expect(radios().map((r) => r.props.checked)).toEqual([false, true]);
-    expect(formulaire()?.props).toMatchObject({ reseau: "tiktok", compteCible: "compte-studio" });
+  });
+  it("?ajout=<réseau> : le formulaire s'ouvre d'emblée sur ce réseau ; un réseau éteint ou inconnu est ignoré", async () => {
+    const { AjouterDuJour } = await import("@/components/calendrier/AjouterDuJour");
+    const { AjouterEntreeProposant } = await import("@/components/calendrier/AjouterEntreeProposant");
+    type El = ReactElement<Record<string, unknown>>;
+    const props = { jour: "2026-12-03", aujourdhui: "2026-11-20", reseaux: ["linkedin", "tiktok"] as IdReseau[], comptes: {} };
+    const f = (ajout?: string) => trouver(monter(AjouterDuJour, { ...props, ajout }).rendre() as ReactNode, (e) => e.type === AjouterEntreeProposant)[0] as El | undefined;
+    expect(f("tiktok")?.props).toMatchObject({ reseau: "tiktok", compteCible: "compte-studio" });
+    expect(f("pinterest")).toBeUndefined();
+    expect(f(undefined)).toBeUndefined();
   });
   it("page : jour passé sans bouton, aujourd'hui avec", async () => {
     vi.resetModules();

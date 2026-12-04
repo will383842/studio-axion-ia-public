@@ -5,7 +5,7 @@
  */
 import type { IdReseau, Ratio } from "@/domaine/types";
 import type { TypeContenu } from "@/domaine/taxonomie-contenu";
-import { obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 import { profilSortie, type NiveauPreuveSortie } from "@/reseaux/profils-sortie";
 
 export interface AlerteFormat {
@@ -28,7 +28,7 @@ export function controlerFormatsAuLancement(demande: DemandeControleFormats): Al
   for (const reseau of new Set(demande.reseaux)) {
     const profil = profilSortie(reseau, type);
     if (profil.pris && demande.ratios.some((r) => profil.ratios.includes(r))) continue;
-    const nom = obtenirReseau(reseau).nom;
+    const nom = nomDuReseau(reseau);
     const aVerifier = profil.niveauPreuve !== "table-registre";
     const permis = profil.ratios.length > 0 ? ` (formats permis : ${profil.ratios.join(", ")})` : "";
     const base = profil.pris

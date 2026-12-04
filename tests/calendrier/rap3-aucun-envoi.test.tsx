@@ -20,7 +20,7 @@ describe("RAP-3 · fiche d'une rapatriée", () => {
     expect(h).not.toMatch(/Déplacer au|type="date"/);
     expect(h).toContain("Cette publication vient du diffuseur : elle se modifie et se déplace chez lui.");
     expect(apercuReseau(entreeDepuisPublication(pub as never), "2026-11-20").deplacable).toBe(false);
-    expect(PHRASE_DEPLACER_CHEZ_DIFFUSEUR).toBe("Pour changer la date, déplacez-la chez le diffuseur : le calendrier suivra.");
+    expect(PHRASE_DEPLACER_CHEZ_DIFFUSEUR).toBe("Pour changer la date, déplacez-la sur Zernio : le calendrier suivra.");
   });
   it("aucun bouton d'envoi, de programmation, de renvoi ni « Prêt à partir »", () => {
     const h = rendu();
@@ -36,7 +36,7 @@ describe("RAP-3 · fiche d'une rapatriée", () => {
     expect(rendu({ etat: "retire_diffuseur" })).not.toMatch(/Retirer du calendrier/);
     expect(rendu({ etat: "publie" })).not.toMatch(/Retirer du calendrier/);
   });
-  it("le texte de la fiche ne nomme jamais l'ancien outil", () => expect(rendu()).not.toMatch(/buffer|zernio/i));
+  it("le texte de la fiche ne nomme jamais l'ancien outil", () => expect(rendu()).not.toMatch(/buffer/i));
 });
 
 describe("RAP-3 · files « à corriger »", () => {

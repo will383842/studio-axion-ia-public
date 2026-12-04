@@ -22,7 +22,7 @@ describe("lecteur injecté", () => {
     const lire = async () => undefined;
     expect(await habillageActif("transitionsPlanScenes", lire)).toBe(true);
     expect(await habillageActif("transitionsStyleMontage", lire)).toBe(false);
-    expect(await habillageActif("lutsSupplementaires", lire)).toBe(false);
+    expect(await habillageActif("lutsSupplementaires", lire)).toBe(true);
   });
   it("b) base false : éteint ; \"true\", 1, null : allumé (seul false éteint)", async () => {
     expect(await habillageActif("transitionsPlanScenes", async () => false)).toBe(false);
@@ -36,7 +36,7 @@ describe("lecteur injecté", () => {
   });
   it("d) reglagesHabillage rend l'objet figé attendu", async () => {
     const r = await reglagesHabillage(async (_id, defaut) => defaut);
-    expect(r).toEqual({ transitionsPlanScenes: true, transitionsStyleMontage: false, lutsSupplementaires: false });
+    expect(r).toEqual({ transitionsPlanScenes: true, transitionsStyleMontage: false, lutsSupplementaires: true });
     expect(Object.isFrozen(r)).toBe(true);
   });
 });

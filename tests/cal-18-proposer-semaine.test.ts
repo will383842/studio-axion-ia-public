@@ -228,16 +228,13 @@ describe("CAL-18 · le Studio n'a aucun stratège", () => {
     expect(a.startsWith('"use server"')).toBe(true);
     expect(a).toMatch(/exigerSession\(\)/);
   });
-  it("la page de la semaine monte le bouton avec l'action serveur (jamais un appel direct du navigateur)", () => {
+  it("la page de la semaine ne monte plus le bouton (retiré de l'écran) ; le composant et l'action serveur sont gardés", () => {
     const page = lire("src/app/(studio)/calendrier/page.tsx");
-    expect(page).toContain("<BoutonProposerSemaine");
-    expect(page).toMatch(/proposer=\{proposerSemaineAction\}/);
-    // Rien n'allumé : monté seulement si l'usine est reliée (l'adresse de « À valider » est facultative).
-    expect(page).toMatch(/usineActive\(\) && <div[^\n]*<BoutonProposerSemaine/);
-    // Jamais un lien qui ramène à la page du calendrier ; cartes d'une semaine jamais gardées sur une autre.
-    expect(page).not.toMatch(/lienAValider=\{adresseSemaine\}/);
-    expect(page).toMatch(/<BoutonProposerSemaine key=\{lundiCle\}/);
+    expect(page).not.toContain("BoutonProposerSemaine");
+    expect(page).not.toContain("proposerSemaineAction");
+    expect(lire("src/components/calendrier/BoutonProposerSemaine.tsx")).toContain("export function BoutonProposerSemaine");
   });
+
 });
 
 describe("CAL-18 · adresse de « À valider »", () => {

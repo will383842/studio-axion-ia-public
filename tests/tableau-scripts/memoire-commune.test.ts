@@ -115,12 +115,15 @@ describe("non-régression : sans réglage, le prompt est identique octet pour oc
     expect(consignes.requeteEcriture(DEMANDE_MODELE, a, undefined, o, "courte", "")).toEqual(base);
     expect(consignes.requeteEcriture(DEMANDE_MODELE, a, undefined, o, "courte", "  \n")).toEqual(base);
   });
-  it("le réglage est coupé par défaut", async () => {
-    expect(await memoireTableau.memoireTableauAllumee()).toBe(false);
+  it("le réglage est allumé par défaut ; seule une valeur `false` écrite l'éteint", async () => {
+    expect(await memoireTableau.memoireTableauAllumee()).toBe(true);
     await ecrireParametre(memoireTableau.PARAM_MEMOIRE_TABLEAU, "oui");
+    expect(await memoireTableau.memoireTableauAllumee()).toBe(true);
+    await ecrireParametre(memoireTableau.PARAM_MEMOIRE_TABLEAU, false);
     expect(await memoireTableau.memoireTableauAllumee()).toBe(false);
   });
   it("coupé : une génération n'injecte rien et ne lit aucune mémoire", async () => {
+    await ecrireParametre(memoireTableau.PARAM_MEMOIRE_TABLEAU, false);
     await depots().tracesScriptsTableau.enregistrer(traceLivree("a", "2026-10-01T00:00:00Z", "Le planning se range seul chaque soir dans la fiche.") as never);
     const lecture = vi.spyOn(memoireEcriture, "memoireEcriture");
     const { client, requetes } = clientSimule([ANGLE, ecritureModele(), relecture(ecritureModele())]);
@@ -260,6 +263,7 @@ describe("ressemblance après écriture : alerte seulement", () => {
   });
 
   it("réglage coupé : aucune mesure, aucune alerte, même avec une copie", async () => {
+    await ecrireParametre(memoireTableau.PARAM_MEMOIRE_TABLEAU, false);
     await depots().tracesScriptsTableau.enregistrer(recopie("a") as never);
     const { client } = clientSimule([ANGLE, ecritureModele(), relecture(ecritureModele())]);
     const r = await service.genererScriptTableau(DEMANDE_MODELE, { client });

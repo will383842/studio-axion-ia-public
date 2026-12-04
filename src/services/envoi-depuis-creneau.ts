@@ -15,8 +15,9 @@ import { createHash } from "node:crypto";
 import type { Depot } from "@/domaine/depots";
 import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
 import { CLE_DIFFUSEUR } from "@/domaine/envoi-planifie";
+import { FENETRE_CREATION_MS } from "@/domaine/fenetre-creation-envoi";
 import { STATUTS_CRENEAU_ENVOYABLES } from "@/domaine/plan-editorial/envoyable";
-import type { ReseauDeclinaison } from "@/domaine/types";
+import type { ReseauEnvoiCreneau } from "@/domaine/reseaux-visuel-envoi";
 import { CODES_AVANT_RESEAU, estErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
 import { PROMOTION_MARGE_MIN_MS, enteteIdempotenceStudio } from "@/fournisseurs/publication/zernio-client";
 import type { ClientZernio } from "@/fournisseurs/publication/zernio-client";
@@ -34,7 +35,7 @@ export interface CreneauCalendrier {
   videoId: string;
   /** Absent = vidéo. */
   nature?: "video" | "visuel";
-  reseau: ReseauDeclinaison;
+  reseau: ReseauEnvoiCreneau;
   versionCreneau: number;
   /** AAAA-MM-JJ, heure de Paris. */
   jour: string;
@@ -47,6 +48,8 @@ export interface CreneauCalendrier {
   premierCommentaire?: string;
   consentementTiktok?: boolean;
   niveauConfidentialiteTiktok?: string;
+  /** Story (Instagram/Facebook) : absent = un post. */
+  story?: boolean;
 }
 
 /** Ce que reçoit l'envoi injecté (en production : un adaptateur autour de `envoyerReel("zernio", …)` en mode brouillon). */
@@ -56,7 +59,7 @@ export interface DemandeBrouillonCreneau {
   nature?: "video" | "visuel";
   /** Le créneau du plan d'origine. */
   creneauId?: string;
-  reseau: ReseauDeclinaison;
+  reseau: ReseauEnvoiCreneau;
   dateIso: string;
   texte: string;
   premierCommentaire?: string;
@@ -66,12 +69,14 @@ export interface DemandeBrouillonCreneau {
   idempotence: string;
   consentementTiktok?: boolean;
   niveauConfidentialiteTiktok?: string;
+  /** Story (Instagram/Facebook) : absent = un post. */
+  story?: boolean;
 }
 
 export type EtatLigneCreneau = "brouillon-cree" | "deja-cree" | "envoi-eteint" | "non-valide" | "a-verifier" | "a-reprogrammer" | "pas-encore" | "a-corriger" | "refuse" | "a-completer";
 
 /** Création du brouillon au plus tôt 6 jours avant la date : le diffuseur garde les médias 7 jours (zernio-client.ts). */
-export const FENETRE_CREATION_MS = 6 * 24 * 60 * 60 * 1000;
+export { FENETRE_CREATION_MS };
 
 /**
  * Refus du Studio levés AVANT tout appel au diffuseur (rien n'est parti) : « refuse », avec un seul nouvel essai automatique.
@@ -81,11 +86,11 @@ export const CODES_REFUS_STUDIO_AVANT_RESEAU: readonly string[] = [
   "ENVOI_CALENDRIER_FERME", "CRENEAU_NON_VALIDE", "CRENEAU_INCOMPLET", "RESEAU", "CIBLE_ZERNIO", "CIBLE_INCONNUE", "DATE_PASSEE",
   "STOCKAGE_SIMULE", "VISUEL_NON_VALIDE", "VISUEL_EXEMPLE", "VISUEL_ESSAI", "VISUEL_SANS_RENDU", "VISUEL_REFUSE", "FICHIER_ABSENT",
   "FICHIER_HORS_LIGNE", "TEXTE_ALTERNATIF_MANQUANT", "PREMIER_COMMENTAIRE_NON_TRANSMIS", "DEJA_DANS_OUTIL", "DEJA_CHEZ_UN_AUTRE_OUTIL",
-  "TIKTOK_CASE", "PAS_PRETE", "AVANT_DE_PUBLIER", "TEXTES_MANQUANTS",
+  "STORY_ETEINTE", "TIKTOK_CASE", "PAS_PRETE", "AVANT_DE_PUBLIER", "TEXTES_MANQUANTS",
 ];
 
 /** Refus qui ne comptent pas comme un essai : rien n'a été tenté (interrupteur fermé, arrêt d'urgence). */
-const CODES_SANS_ESSAI: readonly string[] = ["ENVOI_CALENDRIER_FERME", "envoi-coupe"];
+const CODES_SANS_ESSAI: readonly string[] = ["ENVOI_CALENDRIER_FERME", "envoi-coupe", "STORY_ETEINTE"];
 
 export interface LigneCreneau {
   cle: string;
@@ -109,6 +114,8 @@ export interface DepsEnvoiCreneau {
     envoiAutorise(): Promise<boolean>;
     envoiCalendrierAutorise(): Promise<boolean>;
     editorialeActive?(): Promise<boolean>;
+    /** Lecture de `zernio.stories` ; omise = une story en brouillon n'est jamais promue. */
+    storiesActives?(): Promise<boolean>;
   };
   maintenant: () => number;
   etats: EtatsPromotion;
@@ -122,6 +129,8 @@ export interface DepsEnvoiCreneau {
   /** Essai borné : la porte générale fermée, cet identifiant de créneau peut-il quand même créer SON brouillon ? Absent = non. */
   porteEssai?: (creneauId: string) => Promise<boolean>;
   suivi?: OptionsPromotionEnvois["suivi"];
+  /** Pinterest : tableau voulu, relu dans la Publication de la clé d'envoi (garde de la promotion). */
+  tableauAttendu?: OptionsPromotionEnvois["tableauAttendu"];
   /** Facultatif : trace des outils appelés (tests). */
   outilsAppeles?: string[];
 }
@@ -343,6 +352,7 @@ async function traiter(deps: DepsEnvoiCreneau, c: CreneauCalendrier): Promise<Li
       idempotence: idempotenceDe(cle),
       consentementTiktok: c.consentementTiktok,
       niveauConfidentialiteTiktok: c.niveauConfidentialiteTiktok,
+      ...(c.story === true ? { story: true } : {}),
     });
     // Ordre : la clé du diffuseur d'abord, l'état ensuite.
     if (rendu && typeof rendu.cleDiffuseur === "string" && CLE_DIFFUSEUR.test(rendu.cleDiffuseur)) {
@@ -408,6 +418,7 @@ async function tourSansFile(deps: DepsEnvoiCreneau): Promise<ResultatTourCreneau
       suivi: deps.suivi,
       etats: deps.etats,
       notifier: deps.notifier,
+      tableauAttendu: deps.tableauAttendu,
     });
   }
   return res;

@@ -14,7 +14,7 @@ const html = (n: React.ReactElement) => renderToStaticMarkup(n).replace(/&#x27;/
 describe("RAP-3 · état affiché", () => {
   it("programmée → « Programmée chez le diffuseur » ; brouillon → brouillon chez le diffuseur ; retirée → « Retirée chez le diffuseur »", () => {
     expect(etatAffiche(base)).toBe("programme_diffuseur");
-    expect(LIBELLES_ENVOI.programme_diffuseur.libelle).toBe("Programmée chez le diffuseur");
+    expect(LIBELLES_ENVOI.programme_diffuseur.libelle).toBe("Programmée sur Zernio");
     expect(etatAffiche({ ...base, statut: "brouillon" })).toBe("brouillon_buffer");
     expect(etatAffiche({ ...base, retireeLe: "2026-11-21T10:00:00.000Z" })).toBe("retire_diffuseur");
     expect(LIBELLES_ENVOI.retire_diffuseur.libelle).toBe("Retirée du calendrier");
@@ -54,14 +54,14 @@ describe("RAP-3 · carte", () => {
     expect(h).toMatch(/alt="[^"]*Instagram[^"]*"/);
     expect(h).toMatch(/width="\d+"/);
     expect(h).toMatch(/height="\d+"/);
-    expect(h).toContain("Programmée chez le diffuseur");
+    expect(h).toContain("Programmée sur Zernio");
     expect(h).toContain("Un texte fictif");
     expect(h).not.toContain("medias.exemple.test");
   });
   it("sans miniature : carte texte, aucune image", () => {
     const h = html(<CarteEntreeCalendrier entree={entreeDepuisPublication({ ...base, mediaDiffuseur: { type: "aucun", nombre: 0 } }) as never} libellesEtat={LIBELLES_ENVOI} />);
     expect(h).not.toContain("<img");
-    expect(h).toContain("Programmée chez le diffuseur");
+    expect(h).toContain("Programmée sur Zernio");
   });
   it("une carte rapatriée ne se glisse pas", () => {
     expect(peutGlisser(entreeDepuisPublication(base) as never, "2026-11-20")).toBe(false);

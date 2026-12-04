@@ -23,7 +23,7 @@ vi.mock("next/navigation", () => mockNavigation);
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
 
 // Espions (le vrai code est appelé) : prouvent les appels sans option de production pour les remplacer.
-const espion = vi.hoisted(() => ({ visuel: vi.fn(), reel: vi.fn(), tour: vi.fn() }));
+const espion = vi.hoisted(() => ({ visuel: vi.fn(), reel: vi.fn(), tour: vi.fn(), validation: vi.fn() }));
 vi.mock("@/services/envoi-visuel-creneau", async (orig) => {
   const m = await orig<typeof import("@/services/envoi-visuel-creneau")>();
   return { ...m, envoyerVisuelDuCreneau: (...a: Parameters<typeof m.envoyerVisuelDuCreneau>) => espion.visuel(...a) };
@@ -31,6 +31,10 @@ vi.mock("@/services/envoi-visuel-creneau", async (orig) => {
 vi.mock("@/services/publications", async (orig) => {
   const m = await orig<typeof import("@/services/publications")>();
   return { ...m, envoyerReel: (...a: unknown[]) => espion.reel(...a) };
+});
+vi.mock("@/services/validation-auto-calendrier", async (orig) => {
+  const m = await orig<typeof import("@/services/validation-auto-calendrier")>();
+  return { ...m, validerAutomatiquementCreneaux: (...a: Parameters<typeof m.validerAutomatiquementCreneaux>) => espion.validation(...a) };
 });
 vi.mock("@/services/branchement-envoi-calendrier", async (orig) => {
   const m = await orig<typeof import("@/services/branchement-envoi-calendrier")>();
@@ -155,6 +159,7 @@ beforeEach(async () => {
   espion.visuel.mockReset().mockImplementation(async (...a: unknown[]) => (await vi.importActual<typeof import("@/services/envoi-visuel-creneau")>("@/services/envoi-visuel-creneau")).envoyerVisuelDuCreneau(...(a as Parameters<typeof import("@/services/envoi-visuel-creneau").envoyerVisuelDuCreneau>)));
   espion.reel.mockReset().mockImplementation(() => { throw new Error("envoyerReel ne doit pas être appelé en V1"); });
   espion.tour.mockReset().mockImplementation(async (...a: unknown[]) => (await vi.importActual<typeof import("@/services/branchement-envoi-calendrier")>("@/services/branchement-envoi-calendrier")).tourEnvoisCalendrierServeur(...(a as never[])));
+  espion.validation.mockReset().mockImplementation(async (...a: unknown[]) => (await vi.importActual<typeof import("@/services/validation-auto-calendrier")>("@/services/validation-auto-calendrier")).validerAutomatiquementCreneaux(...(a as never[])));
   appelsFournisseur = [];
   notifications = [];
   echec = null;
@@ -786,4 +791,80 @@ describe("Créneau programmé en un clic (statut « programme ») : le chemin r�
     expect(await depots().envoisPlanifies.compter()).toBe(0);
     expect(notifications).toHaveLength(0);
   });
+});
+
+describe("Validation automatique dans le tour d'envoi", () => {
+  it("porte fermée : la validation automatique n'est jamais appelée", async () => {
+    await creerVisuel();
+    await creerCreneau("c1", "linkedin");
+    expect(await tour()).toEqual({ saute: "porte-fermee" });
+    expect(espion.validation).not.toHaveBeenCalled();
+  });
+
+  it("porte ouverte : la validation automatique est appelée une fois, avant l'envoi", async () => {
+    await creerVisuel();
+    await creerCreneau("c1", "linkedin");
+    await ouvrirTout();
+    const r = await tour();
+    expect(r).not.toHaveProperty("saute");
+    expect(espion.validation).toHaveBeenCalledTimes(1);
+  });
+
+  it("la validation automatique qui lève ne bloque pas le tour d'envoi", async () => {
+    await creerVisuel();
+    await creerCreneau("c1", "linkedin");
+    await ouvrirTout();
+    espion.validation.mockReset().mockRejectedValue(new Error("panne de validation"));
+    const r = await tour();
+    expect(espion.validation).toHaveBeenCalledTimes(1);
+    expect(r).not.toHaveProperty("saute");
+    expect(r).toHaveProperty("resultat");
+    expect(await duVisuel()).not.toHaveLength(0);
+  });
+});
+
+describe("Proxy promouvoir : story jugée par le créneau, sans requête", () => {
+  const CLE = "a".repeat(64);
+  const D = { postId: "exemple-post-1", cleJournal: CLE, dateJournal: "2026-11-09T10:00:00Z" };
+  const brut = () => {
+    const lirePost = vi.fn(async () => postExemple());
+    const promouvoir = vi.fn(async () => ({ etat: "programme" as const }));
+    return { lirePost, promouvoir, client: { lirePost, promouvoir, listerPosts: async () => [] } as never };
+  };
+  /** Un créneau (story ou non) et son envoi planifié « valide », retrouvé par creneauId / clé du diffuseur. */
+  const poser = async (story: boolean | undefined, creneauPresent = true) => {
+    await creerVisuel();
+    if (creneauPresent) await creerCreneau("c1", "instagram", story === undefined ? {} : { story });
+    else return; // aucun envoi ni créneau retrouvé : comportement d'avant
+    await depots().envoisPlanifies.enregistrer({
+      id: "e1", cle: "e1", videoId: "vis_1", nature: "visuel", creneauId: "c1", cleDiffuseur: CLE, reseau: "instagram", versionCreneau: 0,
+      jour: heureDu(2).slice(0, 10), heure: "10:00", statut: "valide", creeLe: VALIDEE, modifieLe: VALIDEE,
+    } as never);
+  };
+  for (const [nom, lire] of [["éteint", async () => false], ["illisible", async () => { throw new Error("lecture"); }]] as const) {
+    it(`story par créneau, interrupteur ${nom} : refus, ni lecture ni promotion chez le diffuseur`, async () => {
+      await poser(true);
+      const b = brut();
+      const r = await construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: lire } as never).client.promouvoir(D);
+      expect(r.etat).toBe("refuse");
+      expect(b.promouvoir).not.toHaveBeenCalled();
+      expect(b.lirePost).not.toHaveBeenCalled();
+    });
+  }
+  it("story par créneau, interrupteur allumé : promue, aucune lecture ajoutée", async () => {
+    await poser(true);
+    const b = brut();
+    await construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => true } as never).client.promouvoir(D);
+    expect(b.promouvoir).toHaveBeenCalledTimes(1);
+    expect(b.lirePost).not.toHaveBeenCalled();
+  });
+  for (const [nom, story, present] of [["publication ordinaire", undefined, true], ["créneau introuvable", undefined, false]] as const) {
+    it(`${nom}, interrupteur éteint : comportement d'avant, aucune requête de plus`, async () => {
+      await poser(story, present);
+      const b = brut();
+      await construireDepsEnvoiCalendrier({ client: b.client, service: () => fauxFournisseur(), lireStoriesActives: async () => false } as never).client.promouvoir(D);
+      expect(b.promouvoir).toHaveBeenCalledTimes(1);
+      expect(b.lirePost).not.toHaveBeenCalled();
+    });
+  }
 });

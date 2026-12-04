@@ -13,6 +13,7 @@
  * ceux que la vidéo permet vraiment.
  */
 import "server-only";
+import { estVideoImportee, IMPORTEE_PAS_REFABRICABLE } from "@/domaine/import-video-externe";
 import { RETOUCHE_PAS_DISPONIBLE } from "@/domaine/voix-phrases";
 import type { CommandeFabrication, Id, Montant } from "@/domaine/types";
 import type { DemandeModification } from "@/fournisseurs";
@@ -156,6 +157,7 @@ export async function exemplesModification(videoId: Id): Promise<{ exemples: str
   if (!video || !courante) return { exemples: [] };
   // Réglage `casConcret.retouches` : relu avant d'interroger le moteur (son refus est synchrone).
   await preparerReglagesMoteur(courante.commande);
+  if (estVideoImportee(video)) return { exemples: [], note: IMPORTEE_PAS_REFABRICABLE };
   if (!retouchable(video, courante.commande)) return { exemples: [], note: NOTE_SANS_RETOUCHE };
   if (idMoteurDeCommande(courante.commande) === ID_MOTEUR_CAS_CONCRET) return { exemples: await exemplesRetouche(videoId) };
   if (idMoteurDeCommande(courante.commande) === "montage-tableau") {
@@ -180,6 +182,18 @@ async function propositionTableau(videoId: Id, texte: string, base: Pick<Proposi
     return { ...base, ...vide, resume: message, horsCapacite: { message, prixVideo: await prixVideo() }, statut: "hors-capacite" };
   }
   const r = traduireDemandeTableau(tableau.fiche, texte, tableau.contexte);
+  // S-06-b : règles muettes → le lecteur commun du tableau (clé lue dans ses ports ; éteinte : 0 appel, la phrase d'aujourd'hui).
+  if (!r) {
+    const [{ lireDemandeTableauParClaude }, { portsLecteurTableauStudio }, { apercuRetouche }] = await Promise.all([import("./retouche-chat/tableau"), import("./retouche-chat/lecteur-studio"), import("@/moteurs/montage-tableau/retouches")]);
+    const fiche = tableau.fiche, op = await lireDemandeTableauParClaude(fiche, texte, tableau.contexte, portsLecteurTableauStudio(videoId));
+    const a = op ? apercuRetouche(fiche, op, tableau.contexte) : null;
+    if (op && a?.ok) {
+      const ecrans = [...new Set([...(op.type === "changerFin" ? [] : [fiche.scenes.findIndex((s) => s.id === op.sceneId) + 1]), ...a.scenesRefaites.map((id) => fiche.scenes.findIndex((s) => s.id === id) + 1)])].filter((x) => x > 0).sort((x, y) => x - y);
+      const resume = `Je propose ce changement sur le tableau${ecrans.length ? ` : écran${ecrans.length > 1 ? "s" : ""} ${ecrans.join(", ")}` : ""}.${a.payant ? " La voix est refaite (payant)." : ""}`;
+      const cout = (await moteurDeCommande(tableau.version.commande).estimerRetouche(tableau.version.commande, [])).total;
+      return { ...base, ...vide, resume, plansTouches: ecrans, cout, operationsTableau: [op], statut: "proposee" };
+    }
+  }
   if (!r) {
     const exemples = exemplesTableau(tableau.fiche, tableau.contexte);
     return { ...base, ...vide, resume: `Je n'ai pas trouvé quoi changer sur le tableau.${exemples.length ? ` Vous pouvez par exemple demander : « ${exemples.join(" », « ")} ».` : ""}`, statut: "incomprise" };
@@ -242,6 +256,8 @@ export async function proposerModification(videoId: Id, texte: string, dep: Depe
   const video = await d.videos.obtenir(videoId);
   const courante = video?.versionChoisieId ? await d.versions.obtenir(video.versionChoisieId) : null;
   if (!video || !courante) throw new ErreurStudio("INTROUVABLE", "Aucune version à modifier.");
+  // Vidéo importée : refus AVANT tout appel fournisseur (la lecture de la demande est payante en réel), rien d'enregistré.
+  if (estVideoImportee(video)) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", IMPORTEE_PAS_REFABRICABLE);
   const plans = (await d.plans.lister((p) => p.versionId === courante.id)).sort((a, b) => a.ordre - b.ordre);
   const demande: DemandeModification = {
     texte: demandeTexte,
