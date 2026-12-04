@@ -216,6 +216,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           r = await ajouterEntree({
             jour: jourSaisi, heure, compteCible: cible.compteCible, reseau: cible.reseau, type: typeContenu, cle: cleCible,
             ...(aLesFichiers ? { fichierIds: envoiFichiers.fichierIds, entiteId: cle.current, format: formatEffectif } : {}),
+            ...(aLesFichiers ? { mesures: fichiers.filter((f) => !!f.fichier).map((f) => ({ ...(f.mesure?.largeur ? { largeur: f.mesure.largeur } : {}), ...(f.mesure?.hauteur ? { hauteur: f.mesure.hauteur } : {}), ...(f.mesure?.dureeSec !== undefined ? { dureeSec: f.mesure.dureeSec } : {}) })) } : {}),
             ...(aLesFichiers && alt && images.length > 0 ? { textesAlternatifs: images.map(() => alt) } : {}),
             ...(aLesFichiers && cible.reseau === "pinterest" ? { epingle: { compte: cible.compteCible, jourDepart: jourSaisi, url: epingle.url.trim(), tableau: epingle.tableau.trim(), texteAlternatif: epingle.texteAlternatif.trim(), contenuIA: epingle.contenuIA } } : {}),
             ...(aLesFichiers && cible.reseau === "tiktok" && tiktok.accord && tiktok.confidentialite ? { tiktok: { consentement: true, confidentialite: tiktok.confidentialite } } : {}),
