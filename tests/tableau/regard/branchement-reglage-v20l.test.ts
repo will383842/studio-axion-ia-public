@@ -1,7 +1,8 @@
 /**
  * S-10-BRANCHER-v20l : le regard de Claude branché sur la sortie PRINCIPALE du tableau, derrière `regardeur.tableau`
- * (allumé par décision Q7 ; `false`, toute valeur autre que `true` et une lecture en échec l'éteignent), la garde
- * S-10-GARDE-A (2 regards au plus) et le plafond propre `tbreg`. Doubles seulement : aucun appel réel, 0 €.
+ * (livré ÉTEINT : seul un `true` exact écrit en base allume ; absent, `false`, toute valeur autre que `true` et une lecture
+ * en échec l'éteignent, donc aucun appel payant), la garde S-10-GARDE-A (2 regards au plus) et le plafond propre `tbreg`.
+ * Doubles seulement : aucun appel réel, 0 €.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
@@ -29,23 +30,21 @@ const M = {} as MiseEnPageTableau;
 const video = (cle: string): Video => ({ cle, dureeSec: 30 });
 
 describe("S-10-BRANCHER · réglage regardeur.tableau", () => {
-  it("(a) éteint : false, \"true\", 1, lecture qui lève ⇒ aucun crochet (les outils d'avant, à l'identique), 0 regard", async () => {
+  it("(a) éteint : absent, false, \"true\", 1, lecture qui lève ⇒ aucun crochet (les outils d'avant, à l'identique), 0 regard", async () => {
     expect(PARAM_REGARD_TABLEAU).toBe("regardeur.tableau");
     const relecteur = vi.fn(async () => LU);
-    for (const v of [false, "true", 1]) expect(await regardTableauRegle({ ...BASE, lire: lireAvec(v), relecteur }), String(v)).toEqual({});
+    for (const v of [undefined, false, "true", 1]) expect(await regardTableauRegle({ ...BASE, lire: lireAvec(v), relecteur }), String(v)).toEqual({});
     expect(await regardTableauRegle({ ...BASE, lire: async () => { throw new Error("base en panne"); }, relecteur })).toEqual({});
     expect(relecteur).not.toHaveBeenCalled();
   });
 
-  it("(b) allumé (absent = décision Q7, ou true) : un crochet ; le relecteur n'est appelé qu'au regard", async () => {
-    for (const v of [undefined, true]) {
-      const relecteur = vi.fn(async () => LU);
-      const r = await regardTableauRegle({ ...BASE, lire: lireAvec(v), relecteur });
-      expect(typeof r.relireImagesCles, String(v)).toBe("function");
-      expect(relecteur).not.toHaveBeenCalled();
-      expect(await r.relireImagesCles!(F, M, video("p.mp4"))).toEqual(LU);
-      expect(relecteur).toHaveBeenCalledTimes(1);
-    }
+  it("(b) allumé par un `true` exact écrit en base seulement : un crochet ; le relecteur n'est appelé qu'au regard", async () => {
+    const relecteur = vi.fn(async () => LU);
+    const r = await regardTableauRegle({ ...BASE, lire: lireAvec(true), relecteur });
+    expect(typeof r.relireImagesCles).toBe("function");
+    expect(relecteur).not.toHaveBeenCalled();
+    expect(await r.relireImagesCles!(F, M, video("p.mp4"))).toEqual(LU);
+    expect(relecteur).toHaveBeenCalledTimes(1);
   });
 
   it("(c) garde : jamais plus de 2 regards ; une autre vidéo que la première (sortie voisine « p-carre.mp4 ») n'est pas regardée", async () => {
@@ -103,6 +102,8 @@ describe("S-10-BRANCHER · fabrication : la sortie principale seulement", () => 
     expect(b).not.toContain('"./regardeur-tableau"');
     const reglage = readFileSync("src/services/regard-tableau-reglage.ts", "utf8");
     expect(reglage).toContain('await import("./regardeur-tableau")');
+    expect(reglage).toContain("lire(PARAM_REGARD_TABLEAU, false)");
+    expect(reglage).not.toContain("lire(PARAM_REGARD_TABLEAU, true)");
     expect(reglage.match(/garderRegard\(/g)).toHaveLength(1);
     expect(reglage).not.toMatch(/verifierEtReserver|executerRolePourVideo|\d+(,\d+)? ?(€|\$)/);
   });
@@ -240,5 +241,14 @@ describe("S-10-BRANCHER · arrêt durable : lecture réelle des dépenses et ré
   it("(n) le pire cas par regard couvre le vrai pire cas (24 images) et deux regards tiennent dans le plafond tbreg", () => {
     expect(PIRE_CAS_REGARD_CENTIMES).toBeGreaterThanOrEqual(Math.ceil(coutPireRegardUsd(IMAGES_REGARD_MAX) * 100));
     expect(2 * PIRE_CAS_REGARD_CENTIMES).toBeLessThanOrEqual(PLAFOND_CENTIMES);
+  });
+
+  it("(o) ÉTEINT par défaut en production (rien en base, vraie lecture des paramètres) : aucun crochet, donc 0 regard payant", async () => {
+    reinitialiserDepots();
+    const regard = vi.fn(async () => LU);
+    relecteurTableau.mockReset().mockReturnValue(regard);
+    expect(await regardTableauRegle({ videoId: "v-off", env: "dev" })).toEqual({});
+    expect(relecteurTableau).not.toHaveBeenCalled();
+    expect(regard).not.toHaveBeenCalled();
   });
 });

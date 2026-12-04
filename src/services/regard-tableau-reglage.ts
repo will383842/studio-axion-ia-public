@@ -1,7 +1,7 @@
 /**
  * S-10-BRANCHER-v20l : le regard de Claude sur la vidéo finie du tableau, branché derrière le réglage `regardeur.tableau`
- * (décision de Williams Q7 « POUR LE 5 OK » + pilote 21/11 07:20 : ALLUMÉ par défaut ; absent ou `true` exact allume, `false`, une autre valeur
- * ou une lecture en échec l'éteignent). Variante A : sortie PRINCIPALE seulement, 2 regards au plus par vidéo, plafond propre `tbreg`
+ * (décision de Williams Q7 « POUR LE 5 OK » ; livrée ÉTEINTE : seul un `true` exact écrit en base allume ; absent, `false`, une
+ * autre valeur ou une lecture en échec l'éteignent, donc aucun appel payant tant que rien n'est écrit). Variante A : sortie PRINCIPALE seulement, 2 regards au plus par vidéo, plafond propre `tbreg`
  * (montant dans `plafond-regard-tableau.ts`, appliqué par `regardeur-tableau.ts`). Le relecteur n'est chargé qu'au premier regard.
  * DEUX arrêts : (1) la garde S-10-GARDE-A (compteur en mémoire) ne vaut QUE pour un passage : les outils sont refaits à chaque
  * passage de la fabrication ; (2) l'arrêt DURABLE `regardPermis`, lu dans les dépenses et réservations de la vidéo AVANT
@@ -66,7 +66,7 @@ export interface ReglageRegardTableau {
 /** Le crochet `relireImagesCles` des outils du tableau, ou `{}` (réglage éteint : la fabrication d'avant, à l'identique). */
 export async function regardTableauRegle(r: ReglageRegardTableau): Promise<{ relireImagesCles?: RelireImagesClesTableau }> {
   const lire = r.lire ?? ((id: string, defaut: unknown) => lireParametre<unknown>(id, defaut));
-  const allume = (await Promise.resolve().then(() => lire(PARAM_REGARD_TABLEAU, true)).catch(() => false)) === true;
+  const allume = (await Promise.resolve().then(() => lire(PARAM_REGARD_TABLEAU, false)).catch(() => false)) === true;
   if (!allume) return {};
   const relecteur: RelireImagesClesTableau =
     r.relecteur ??
