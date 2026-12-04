@@ -22,7 +22,26 @@ export async function legendesEnregistrees(reseaux: readonly IdReseau[], lire: (
   return textes;
 }
 
-export interface DemandeReport { creneauId: string; reseau: string; texte: string; auteur: "will"; cle: string }
+export interface DemandeReport { creneauId: string; reseau: string; texte: string; premierCommentaire?: string; auteur: "will"; cle: string }
+
+/** TC5 : lecture d'une légende enregistrée pour la fiche (texte, texte automatique, premier commentaire). Valeur illisible : rien. */
+export function legendeStockee(brut: unknown): { texte: string; simulation?: boolean; premierCommentaire?: string } | undefined {
+  const l = brut as { texte?: unknown; simulation?: unknown; premierCommentaire?: unknown } | null;
+  if (!l || typeof l.texte !== "string") return undefined;
+  return { texte: l.texte, ...(l.simulation === true ? { simulation: true } : {}), ...(typeof l.premierCommentaire === "string" && l.premierCommentaire ? { premierCommentaire: l.premierCommentaire } : {}) };
+}
+
+/**
+ * TC5 : valeur à écrire pour une légende. Champ absent du formulaire (`undefined`) : le premier commentaire déjà enregistré est gardé ;
+ * champ présent : c'est la nouvelle valeur (vide = la personne l'a vidé). `null` : rien à écrire (même texte, même commentaire).
+ */
+export function fusionnerLegende(ancien: unknown, texte: string, nouveauPc: string | undefined, le: string): { texte: string; le: string; premierCommentaire?: string } | null {
+  const a = ancien as { texte?: string; premierCommentaire?: string } | null;
+  const anciennePc = a?.premierCommentaire ?? "";
+  const pc = nouveauPc ?? anciennePc;
+  if (a?.texte === texte && anciennePc === pc) return null;
+  return { texte, le, ...(pc ? { premierCommentaire: pc } : {}) };
+}
 export type ResultatGeste = { ok: true; [k: string]: unknown } | { ok: false; message: string; [k: string]: unknown };
 export interface DepsReport {
   passerelle: DepotsPasserelle;
@@ -40,17 +59,19 @@ function empreinte(texte: string): string {
  * repasse « valide » et « programme » par `programmerEnUnClic`. Garde refusée : rien n'est changé, la phrase est rendue.
  * Visuel non programmé ou même texte : rien à faire.
  */
-export async function reporterLegendeSurCreneau(d: DepsReport, visuelId: string, reseau: IdReseau, texte: string, maintenant: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function reporterLegendeSurCreneau(d: DepsReport, visuelId: string, reseau: IdReseau, texte: string, maintenant: string, premierCommentaire?: string): Promise<{ ok: true } | { ok: false; message: string }> {
   const v = await d.passerelle.visuels.obtenir(visuelId);
   if (!v || v.statut !== "programme") return { ok: true };
   // Aussi un créneau resté « valide » ou « a_valider » par une panne après l'écriture du texte : le rejeu termine le travail.
   const c = await d.passerelle.creneaux.trouver((x) => x.visuelId === visuelId && (x.statut === "programme" || x.statut === "valide" || x.statut === "a_valider") && !x.retireLe);
   if (!c || !Object.hasOwn(c.heuresParReseau ?? {}, reseau)) return { ok: true };
-  if (c.textes?.[reseau]?.texte === texte) {
+  // Premier commentaire inconnu (`undefined`) : jamais envoyé, donc jamais effacé sur le créneau.
+  const pc = premierCommentaire !== undefined && (reseau === "facebook" || reseau === "instagram" || reseau === "linkedin") ? premierCommentaire : undefined;
+  if (c.textes?.[reseau]?.texte === texte && (pc === undefined || (c.textes?.[reseau]?.premierCommentaire ?? "") === pc)) {
     if (c.statut !== "programme") await programmerEnUnClic(d.passerelle, visuelId, "", maintenant);
     return { ok: true };
   }
-  const r = await d.modifierTexte({ creneauId: c.id, reseau, texte, auteur: "will", cle: `lg${empreinte(`${reseau}|${texte}`)}` });
+  const r = await d.modifierTexte({ creneauId: c.id, reseau, texte, ...(pc !== undefined ? { premierCommentaire: pc } : {}), auteur: "will", cle: `lg${empreinte(`${reseau}|${texte}|${pc ?? ""}`)}` });
   if (!r.ok) return { ok: false, message: r.message };
   await programmerEnUnClic(d.passerelle, visuelId, "", maintenant);
   return { ok: true };

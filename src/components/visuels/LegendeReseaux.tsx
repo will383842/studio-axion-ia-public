@@ -12,6 +12,9 @@ export interface LegendeStockee { texte: string; simulation?: boolean; premierCo
 
 const NOMS: Record<string, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook" };
 
+/** TC5 : TikTok et Pinterest ne portent pas de premier commentaire. */
+const PORTE_PREMIER_COMMENTAIRE: readonly string[] = ["facebook", "instagram", "linkedin"];
+
 export function LegendeReseaux({ id, reseaux, legendes, statut, aCompleter = [], refus, erreurLegende, enregistrer, reecrire, avecPremierCommentaire = false }: {
   id: string;
   reseaux: readonly IdReseau[];
@@ -50,7 +53,7 @@ export function LegendeReseaux({ id, reseaux, legendes, statut, aCompleter = [],
             {manque && !auto && <p role="status" className="text-sm text-texte-doux">{nom} : légende à écrire avant tout envoi.</p>}
             <textarea id={champ} name="texte" defaultValue={l?.texte ?? ""} rows={5} className="w-full rounded-champ border border-trait bg-surface-1 p-2 text-sm text-texte" />
             <p className="text-sm text-texte-doux">{phraseCompteur(compterLegende(l?.texte ?? "", r))}</p>
-            {avecPremierCommentaire && (
+            {avecPremierCommentaire && PORTE_PREMIER_COMMENTAIRE.includes(r) && (
               <>
                 <label htmlFor={`${champ}-pc`} className="text-sm font-semibold text-texte">Premier commentaire (facultatif)</label>
                 <textarea id={`${champ}-pc`} name="premierCommentaire" defaultValue={l?.premierCommentaire ?? ""} rows={2} className="w-full rounded-champ border border-trait bg-surface-1 p-2 text-sm text-texte" />

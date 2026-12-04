@@ -16,7 +16,7 @@ import { exigerSession } from "@/services/auth";
 import { appliquerLot } from "@/donnees/memoire";
 import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 import { canauxZernioEnregistres } from "@/services/comptes-envoi-zernio";
-import { legendesEnregistrees, modifierTexteSansRetrait, reporterLegendeSurCreneau } from "@/services/legende-vers-creneau";
+import { fusionnerLegende, legendesEnregistrees, modifierTexteSansRetrait, reporterLegendeSurCreneau } from "@/services/legende-vers-creneau";
 import { retirerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
 import { ErreurVisuel, lancerRendu, lireVisuel, preparerPourReseaux, PHRASE_GENERATEUR_ETEINT, refaire, refuser, valider, type DependancesCarrousels } from "@/visuels/services/carrousels";
 import { mettreALaCorbeille, restaurer } from "@/visuels/services/corbeille";
@@ -194,17 +194,19 @@ export async function enregistrerLegendeAction(donnees: FormData): Promise<void>
   const nouveauPc = typeof brutPc === "string" ? normaliserLegende(brutPc).trim() : undefined;
   let erreur: string | undefined;
   let reportRefuse = false;
+  let pcFinal: string | undefined;
   try {
     const deps = dependancesCarrousels();
     await lireVisuel(id, deps);
     await deps.verrou(async () => {
       const ancien = await deps.lireParametre<unknown>(cleLegende(id, reseau), null);
-      // Rejeu du même texte : rien à écrire, rien à archiver.
-      const anciennePc = (ancien as { premierCommentaire?: string } | null)?.premierCommentaire;
-      const pc = nouveauPc ?? anciennePc ?? "";
-      if ((ancien as { texte?: string } | null)?.texte === texte && (anciennePc ?? "") === pc) return;
+      // Rejeu du même texte et du même commentaire : rien à écrire, rien à archiver.
+      const valeur = fusionnerLegende(ancien, texte, nouveauPc, deps.maintenant());
+      // Aussi au rejeu : le report sur le créneau reprend la valeur enregistrée (jamais un champ absent pris pour « vide »).
+      pcFinal = valeur ? (valeur.premierCommentaire ?? "") : (nouveauPc ?? (ancien as { premierCommentaire?: string } | null)?.premierCommentaire ?? "");
+      if (!valeur) return;
       if (ancien) await archiverAncien(deps, id, reseau, ancien);
-      await deps.ecrireParametre(cleLegende(id, reseau), { texte, le: deps.maintenant(), ...(pc ? { premierCommentaire: pc } : {}) });
+      await deps.ecrireParametre(cleLegende(id, reseau), valeur);
     });
     await journaliser("legende", `Texte relu et enregistré pour ${reseau}.`, { type: "visuel", id });
     // Visuel déjà programmé : le texte relu est reporté sur son créneau (garde de l'envoi relue, rien n'est changé si elle refuse).
@@ -217,7 +219,7 @@ export async function enregistrerLegendeAction(donnees: FormData): Promise<void>
       envoisPlanifies: d.envoisPlanifies,
     };
     const report = await sousVerrou(async () =>
-      reporterLegendeSurCreneau({ passerelle, modifierTexte: modifierTexteSansRetrait }, id, reseau, texte, maintenant()),
+      reporterLegendeSurCreneau({ passerelle, modifierTexte: modifierTexteSansRetrait }, id, reseau, texte, maintenant(), pcFinal),
     );
     if (!report.ok) reportRefuse = true;
   } catch (e) {
