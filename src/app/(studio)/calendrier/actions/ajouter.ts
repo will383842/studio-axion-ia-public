@@ -19,6 +19,8 @@ import { FENETRE_CREATION_MS } from "@/domaine/fenetre-creation-envoi";
 import type { FormatImport } from "@/domaine/calendrier/import-manuel";
 import { importerContenuManuel, type DetailsEpingle } from "@/services/import-manuel-calendrier";
 import { storiesActives } from "@/services/zernio";
+import { pinterestZernioActif } from "@/services/pinterest-zernio";
+import { depsEpingles } from "../importer-epingles/deps-epingles";
 import { compteCibleValide } from "../compte-cible";
 import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "@/domaine/cadence/verifier";
 import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
@@ -162,10 +164,12 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
       if (importe && saisie.programmer) return await programmer(existant, instant, avertissement);
       return { ok: true, donnees: existant, ...(avertissement ? { avertissement } : {}) };
     }
-    if (Date.parse(instant) < Date.now() && !saisie.confirmerPasse) {
+    // Une épingle prend sa date et son heure du lot d'épingles (jour de départ, cadence) : la saisie ne les décide pas, rien à confirmer ici.
+    const epingleImportee = importe && saisie.reseau === "pinterest";
+    if (!epingleImportee && Date.parse(instant) < Date.now() && !saisie.confirmerPasse) {
       return { ok: false, aConfirmer: "passe", avertissement: "Cette date est passée : confirmer pour l'ajouter quand même.", message: "Date dans le passé : à confirmer." };
     }
-    if (!saisie.confirmerProximite) {
+    if (!epingleImportee && !saisie.confirmerProximite) {
       const v = await verifierVoisinage(saisie, instant);
       if (v) return { ok: false, aConfirmer: v.type, avertissement: v.message, message: "Proximité ou quota : à confirmer." };
     }
@@ -181,6 +185,10 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         // Une story ne part que si l'interrupteur des stories est ouvert : on le dit, sans rien créer.
         return { ok: false, message: "Les stories ne sont pas ouvertes dans le Studio : choisissez un autre format ou gardez le contenu en post." };
       }
+      if (saisie.reseau === "pinterest" && !(await pinterestZernioActif())) {
+        // Pinterest fermé : on le dit avant de rien créer (ni fichier lu, ni épingle, ni créneau).
+        return { ok: false, message: "Pinterest n'est pas ouvert dans le Studio : activez-le dans les réglages d'envoi avant d'importer une épingle." };
+      }
       const r = await importerContenuManuel({
         cle: saisie.cle,
         entiteId: saisie.entiteId ?? saisie.cle,
@@ -192,7 +200,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         ...(saisi?.motsDiese?.length ? { motsDiese: saisi.motsDiese } : {}),
         ...(saisie.textesAlternatifs ? { textesAlternatifs: saisie.textesAlternatifs } : {}),
         ...(saisie.epingle ? { epingle: saisie.epingle } : {}),
-      });
+      }, { lotEpingles: depsEpingles });
       if (r.genre === "visuel") {
         visuelId = r.visuelId;
         alts = r.textesAlternatifs.length ? r.textesAlternatifs : undefined;
@@ -206,7 +214,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
     }
     if (creneauEpingle) {
       try { revalidatePath("/calendrier"); } catch { /* muet */ }
-      if (saisie.programmer) return await programmer(creneauEpingle, instant, avertissement);
+      if (saisie.programmer) return await programmer(creneauEpingle, creneauEpingle.heuresParReseau.pinterest ?? instant, avertissement);
       return { ok: true, donnees: creneauEpingle, ...(avertissement ? { avertissement } : {}) };
     }
     // Le premier commentaire est gardé même si le texte est vide ; une story n'en porte jamais.

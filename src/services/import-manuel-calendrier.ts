@@ -13,8 +13,9 @@ import { RESEAUX_VISUEL_CLASSIQUES, type ReseauVisuelClassique } from "@/domaine
 import type { Fichier, IdReseau } from "@/domaine/types";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import { creerVideoImportee, type DonneesImportVideo } from "./import-video-externe";
-import { importerLot, type DepsLot, type ResultatImport } from "./epingles/import-lot";
-import { depots, ecrireParametre, ErreurStudio, journaliser, lireParametre, maintenant } from "./_commun";
+import { idCreneauEpingle, importerLot, type DepsLot, type ImageDeposee, type ResultatImport } from "./epingles/import-lot";
+import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant } from "./_commun";
+import { EPINGLE_OCTETS_ENTETE } from "@/domaine/epingles/image";
 import { exigerSession } from "./auth";
 import { fichiersEnvoyes } from "./fichiers";
 import { cocherAvantDePublier, modifierTexteKit } from "./publications";
@@ -64,6 +65,8 @@ export interface DepsImportManuel {
   memo: { lire(cle: string): Promise<string | undefined>; ecrire(cle: string, valeur: string): Promise<void> };
   /** Dépendances du lot d'épingles (fournies par l'action serveur) ; absentes : Pinterest est refusé. */
   lotEpingles?: () => Promise<DepsLot>;
+  /** Premiers octets d'un fichier déposé (destination « entree ») : le lot d'épingles ne retrouve que ses propres dépôts, pas ceux-là. Absent : le lot cherche seul. */
+  debutFichier?(f: Fichier): Promise<Uint8Array | null>;
 }
 
 /** Un texte alternatif par image, 500 signes au plus (même borne que l'épingle). */
@@ -152,12 +155,31 @@ async function creerVideo(deps: DepsImportManuel, d: DemandeImportManuel, fichie
 async function creerEpingle(deps: DepsImportManuel, d: DemandeImportManuel, fichier: Fichier): Promise<ResultatImportManuel> {
   const e = d.epingle;
   if (!e || !deps.lotEpingles) throw refus("EPINGLE_INCOMPLETE", "Pour une épingle Pinterest, il faut le lien, le tableau et le texte pour malvoyants.");
-  const json = JSON.stringify({
-    version: 1,
-    epingles: [{ cle: `ep-imp-${sha(d.cle).slice(0, 16)}`, titre: d.titre.trim(), description: d.texte.trim(), url: e.url, tableau: e.tableau, texteAlternatif: e.texteAlternatif, contenuIA: e.contenuIA, image: fichier.nom }],
-  });
-  const resultat = await importerLot(await deps.lotEpingles(), { json, compte: e.compte, jourDepart: e.jourDepart });
-  return { genre: "epingle", creneauIds: resultat.creneauIds, resultat };
+  const ligne = { titre: d.titre.trim(), description: d.texte.trim(), url: e.url, tableau: e.tableau, texteAlternatif: e.texteAlternatif, contenuIA: e.contenuIA, image: fichier.nom };
+  const cle = `ep-imp-${sha(d.cle).slice(0, 16)}`;
+  const base = await deps.lotEpingles();
+  const debut = deps.debutFichier;
+  // L'image est celle que la personne vient de déposer : relue par sa clé de stockage, jamais par un nom cherché dans les dépôts du lot.
+  const lot: DepsLot = debut && fichier.sha256
+    ? {
+        ...base,
+        image: async (nom): Promise<ImageDeposee | null> => {
+          if (nom !== fichier.nom) return base.image(nom);
+          const octets = await debut(fichier);
+          return octets ? { cle: fichier.cleStockage, debut: octets, taille: fichier.taille, sha256: fichier.sha256! } : null;
+        },
+      }
+    : base;
+  const resultat = await importerLot(lot, { json: JSON.stringify({ version: 1, epingles: [{ ...ligne, cle }] }), compte: e.compte, jourDepart: e.jourDepart });
+  // Rejeu : la ligne est « déjà là » (clé unique = lien + empreinte de l'image), le lot ne rend pas son créneau, mais son
+  // identifiant se déduit de cette clé : on reprend le créneau existant, aucune seconde épingle.
+  const dejaLa = resultat.rapport.lignes.find((l) => l.statut === "deja-la" && l.cle);
+  const creneauIds = resultat.creneauIds.length ? resultat.creneauIds : dejaLa?.cle ? [idCreneauEpingle(dejaLa.cle)] : [];
+  if (!creneauIds.length) {
+    const raisons = resultat.rapport.lignes.flatMap((l) => l.raisons);
+    throw refus("EPINGLE_REFUSEE", `L'épingle n'a pas été ajoutée : ${(raisons.length ? raisons : [resultat.rapport.erreur ?? "le lot l'a refusée"]).join(" ; ")}.`);
+  }
+  return { genre: "epingle", creneauIds, resultat };
 }
 
 /** Cœur testable : tout passe par `deps`. */
@@ -216,6 +238,10 @@ export async function importerContenuManuel(d: DemandeImportManuel, options: { l
         ecrire: (cle, valeur) => ecrireParametre(cle, valeur),
       },
       lotEpingles: options.lotEpingles,
+      debutFichier: async (f) => {
+        const stockage = await fournisseur("stockage");
+        return stockage.lireDebut ? stockage.lireDebut(f.cleStockage, EPINGLE_OCTETS_ENTETE) : null;
+      },
     },
     d,
   );
