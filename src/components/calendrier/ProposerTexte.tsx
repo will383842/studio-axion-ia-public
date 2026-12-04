@@ -239,14 +239,14 @@ export function ProposerTexte({ type, reseaux, proposer, texteDesPages, titre, f
               />
             </label>
             {compteur && (
-              <p data-compteur="" className={`text-xs ${compteur.depasse ? "font-semibold text-danger" : "text-texte-doux"}`}>
+              <p data-compteur="" className={`text-xs ${compteur.depasse ? "font-semibold text-brique" : "text-texte-doux"}`}>
                 {phraseCompteur(compteur)}
                 {compteur.depasse ? ` : trop long, ${(-compteur.restant).toLocaleString("fr-FR")} à retirer` : ""}
               </p>
             )}
             {/* Annonce vocale seulement au franchissement de la limite (texte fixe : rien n'est relu à chaque frappe). */}
             <p aria-live="polite" className="sr-only">{compteur?.depasse ? `Limite de signes dépassée pour ${nom}.` : ""}</p>
-            {echecs.length > 0 && <p role="alert" className="text-sm text-danger">À corriger avant la validation : {echecs.join(" ; ")}.</p>}
+            {echecs.length > 0 && <p role="alert" className="text-sm text-brique">À corriger avant la validation : {echecs.join(" ; ")}.</p>}
             <button type="button" disabled={enCours} aria-label={`Proposer le texte pour ${nom}`} onClick={() => proposerPour([reseau])} className={`${BOUTON} justify-self-start`}>
               ✨ Proposer pour {nom}
             </button>
