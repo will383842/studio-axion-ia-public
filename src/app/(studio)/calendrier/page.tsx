@@ -201,7 +201,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
       <EnTetePage titre="Calendrier" />
       <BandeauEcartDiffuseur ecart={ecart} maintenant={maintenant} />
       <BandeauDepart />
-      <RelectureAuChargement ids={semaine.filter((p) => p.via === "zernio" && p.statut === "programmee" && !!p.idExterne).slice(0, 20).map((p) => p.id)} />
+      <RelectureAuChargement ids={semaine.filter((p) => p.via === "zernio" && p.statut === "programmee" && !!p.idExterne && !(!!p.rapatrieeLe && !p.videoId && !p.visuelId)).slice(0, 20).map((p) => p.id)} />
       <EnTeteCalendrier
         vue="semaine"
         periode={libelleSemaine}

@@ -86,6 +86,26 @@ describe("option ids", () => {
     expect(r.datesChangees).toBe(0);
   });
 
+  it("replanification « en vol » : la date du Studio est gardée, datesChangees = 0", async () => {
+    await publication(1);
+    await depots().parametres.enregistrer({ id: "replanification-publication:replanification-en-vol:p1", valeur: iso(T0 - 60_000), creeLe: iso(T0), modifieLe: iso(T0) } as never);
+    brancher();
+    const r = await synchroniserEtatsZernio({ force: true, instant: T0, ids: ["p1"] });
+    expect(r.lues).toBe(1);
+    expect(r.datesChangees).toBe(0);
+    expect((await lire("p1")).date).toBe(STUDIO);
+  });
+
+  it("date_suit_diffuseur = faux : la date du Studio est gardée, datesChangees = 0", async () => {
+    await ecrireParametre("zernio.date_suit_diffuseur", false);
+    await publication(1);
+    brancher();
+    const r = await synchroniserEtatsZernio({ force: true, instant: T0, ids: ["p1"] });
+    expect(r.lues).toBe(1);
+    expect(r.datesChangees).toBe(0);
+    expect((await lire("p1")).date).toBe(STUDIO);
+  });
+
   it("liste vide : aucune relecture", async () => {
     await publication(1);
     const faux = brancher();

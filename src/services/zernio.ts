@@ -78,7 +78,7 @@ export const ECART_DATE_TOLERE_MS = 60_000;
 const LECTURES_PAR_TOUR = 50;
 /**
  * Résultat d'un passage. `datesChangees` est toujours un nombre, mais ne s'énumère que pour une relecture ciblée : sans `ids`, la forme
- * visible du résultat (`{ lues, changees }`) reste exactement celle d'avant.
+ * visible du résultat (`{ lues, changees }`) reste exactement celle d'avant (des tests de tests/zernio/** la comparent en `toEqual`).
  */
 function resultatSynchro(cible: boolean): { lues: number; changees: number; datesChangees: number } {
   const r = { lues: 0, changees: 0 } as { lues: number; changees: number; datesChangees: number };
@@ -833,10 +833,12 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
   if (rapatrieesAVerifier > 0) {
     await creerNotification({ type: "echec", titre: "Envoi vers Zernio à vérifier", message: `${MESSAGE_AUCUN_POST_RETROUVE} ${rapatrieesAVerifier} publication${rapatrieesAVerifier > 1 ? "s sont passées" : " est passée"} « à vérifier ».`, lien: "/calendrier" }, { cloche: true });
   }
-  try {
-    await reprendreRetoursPublies();
-  } catch {
-    /* lecture impossible : on réessaiera au prochain passage */
+  if (!cibles) {
+    try {
+      await reprendreRetoursPublies();
+    } catch {
+      /* lecture impossible : on réessaiera au prochain passage */
+    }
   }
   // Interrupteur éteint (défaut) : aucune écriture sur `visuels.statut`, ni après le passage ni au rattrapage (comportement de master).
   let suitLesVisuels = false;
@@ -847,10 +849,12 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
   }
   if (!suitLesVisuels) return r;
   for (const id of visuelsTouches) await visuelSuitSansBloquer(id);
-  try {
-    await rattraperVisuels();
-  } catch {
-    await journaliser("publication", "Le rattrapage des visuels n'a pas pu être fait : il sera repris au prochain passage.").catch(() => undefined);
+  if (!cibles) {
+    try {
+      await rattraperVisuels();
+    } catch {
+      await journaliser("publication", "Le rattrapage des visuels n'a pas pu être fait : il sera repris au prochain passage.").catch(() => undefined);
+    }
   }
   return r;
 }
