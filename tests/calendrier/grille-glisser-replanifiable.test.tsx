@@ -46,6 +46,12 @@ describe("CD-7 · la raison dite quand une carte ne bouge pas", () => {
   it("jour passé : le jour est passé", () => expect(raison({ date: "2026-11-09T09:00:00.000Z" })).toMatch(/passée/));
   it("envoi en cours : l'envoi est en cours", () => expect(raison({ via: "zernio", etatEnvoi: "en-cours", idExterne: "z1" })).toMatch(/envoi est en cours/));
   it("reprise de Zernio : à déplacer chez Zernio", () => expect(raison({ via: "zernio", rapatrieeLe: "2026-11-01T00:00:00.000Z" })).toMatch(/chez Zernio/));
+  it("simulation : la phrase exacte de la table, qui parle de simulation", () => {
+    const r = raison({ via: "simulation" });
+    expect(r).toBe("Cette publication est une simulation : elle ne se déplace pas.");
+    expect(r).toMatch(/simulation|essai/);
+  });
+  it("manuel en échec : la phrase exacte « à vérifier » de la table", () => expect(raison({ via: "manuel", statut: "echec" })).toBe("Le Studio ne sait pas où en est cette publication : elle ne se déplace pas pour le moment. Rien n'a été changé."));
   it("la raison n'est jamais « déjà publiée » pour une carte échouée", () => expect(raison({ statut: "echec" })).not.toMatch(/déjà publiée/));
   it("sans raison posée, la grille déduit la même chose de l'état", () => {
     expect(raisonFixe({ etat: "publie", jour: "2026-11-13" }, AUJ)).toBe("Déjà publiée : elle ne peut plus changer de date.");
