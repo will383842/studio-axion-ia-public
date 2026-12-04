@@ -19,6 +19,11 @@ export interface MessageStock {
   echeance?: string;
   /** Absent = « en stock ». */
   etat?: EtatStock;
+  /**
+   * D14 · comptes visés (identifiants Zernio), LinkedIn et Facebook seulement. Absent sur tous les messages d'avant : il se lit comme
+   * « aucun compte choisi » (le placement garde alors le compte par défaut). Jamais posé ni réécrit sur un message existant.
+   */
+  comptes?: string[];
   /** Lien vers le créneau du calendrier, posé au passage à « planifié ». */
   creneauId?: string;
   /** Instant ISO (UTC) de mise en stock. */
@@ -38,6 +43,8 @@ export interface FiltreStock {
   reseau?: IdReseau;
   etat?: EtatStock;
   priorite?: PrioriteStock;
+  /** D14 · garde les messages de ce compte ET ceux sans compte (comme « à choisir »). */
+  compte?: string;
   /** Garde les entrées dont l'échéance est ce jour ou avant (AAAA-MM-JJ). */
   echeanceAvant?: string;
 }
@@ -52,12 +59,17 @@ export function reseauxDe(m: MessageStock): IdReseau[] {
   return m.reseaux?.length ? m.reseaux : m.reseau ? [m.reseau] : [];
 }
 
-/** Nouvelle entrée « en stock ». */
+/** D14 · les comptes d'un message. Un message ancien (champ absent) ou une valeur abîmée (null, texte…) : liste vide, sans lever. */
+export function comptesDe(m: Pick<MessageStock, "comptes">): string[] {
+  return Array.isArray(m.comptes) ? m.comptes.filter((c): c is string => typeof c === "string") : [];
+}
+
+/** Nouvelle entrée « en stock ». Les comptes ne sont recopiés que s'il y en a : aucune clé vide n'est écrite. */
 export function creerEntreeStock(
-  e: { id: string; texte: string; reseaux: IdReseau[]; format?: string; priorite: PrioriteStock; echeance?: string },
+  e: { id: string; texte: string; reseaux: IdReseau[]; format?: string; priorite: PrioriteStock; echeance?: string; comptes?: string[] },
   creeLe: string,
 ): MessageStock {
-  return { id: e.id, texte: e.texte, reseaux: e.reseaux, format: e.format, priorite: e.priorite, echeance: e.echeance, etat: "en-stock", creeLe };
+  return { id: e.id, texte: e.texte, reseaux: e.reseaux, format: e.format, priorite: e.priorite, echeance: e.echeance, ...(e.comptes?.length ? { comptes: [...e.comptes] } : {}), etat: "en-stock", creeLe };
 }
 
 /** Copie passée à « planifié », liée au créneau. L'original n'est pas modifié. */
@@ -70,6 +82,10 @@ export function planifierEntree(m: MessageStock, creneauId: string): MessageStoc
   return { ...m, etat: "planifie", creneauId: cren };
 }
 
+/** Forme d'un identifiant de compte Zernio dans le stock. */
+const FORME_COMPTE_STOCK = /^[A-Za-z0-9:_-]{1,128}$/;
+const COMPTES_MAX = 10;
+
 const JOUR = /^(\d{4})-(\d{2})-(\d{2})$/;
 export function jourValide(j: string): boolean {
   const m = JOUR.exec(j);
@@ -79,12 +95,16 @@ export function jourValide(j: string): boolean {
 }
 
 /** Contrôle d'une saisie (donnée client) : renvoie le message d'erreur, ou null si elle est valide. */
-export function verifierSaisieStock(e: { texte: unknown; reseaux: unknown; priorite: unknown; echeance?: unknown }): string | null {
+export function verifierSaisieStock(e: { texte: unknown; reseaux: unknown; priorite: unknown; echeance?: unknown; comptes?: unknown }): string | null {
   if (typeof e.texte !== "string" || !e.texte.trim()) return "Écrivez le message à mettre en stock.";
   if (!Array.isArray(e.reseaux) || e.reseaux.length === 0) return "Choisissez au moins un réseau.";
   if (e.reseaux.some((r) => !RESEAUX_TAXONOMIE.includes(r as IdReseau))) return "Réseau inconnu.";
   if (typeof e.priorite !== "string" || !Object.hasOwn(RANG_PRIORITE, e.priorite)) return "Choisissez une priorité.";
   if (e.echeance !== undefined && (typeof e.echeance !== "string" || !jourValide(e.echeance))) return "L'échéance doit être un jour valide (AAAA-MM-JJ).";
+  if (e.comptes !== undefined) {
+    const c = e.comptes;
+    if (!Array.isArray(c) || c.length > COMPTES_MAX || c.some((x) => typeof x !== "string" || !FORME_COMPTE_STOCK.test(x)) || new Set(c).size !== c.length) return "Compte inconnu.";
+  }
   return null;
 }
 
@@ -104,6 +124,7 @@ export function filtrerStock(liste: MessageStock[], f: FiltreStock = {}): Messag
     .filter((m) => !m.archiveLe)
     .filter((m) => !f.reseau || reseauxDe(m).includes(f.reseau))
     .filter((m) => !f.priorite || (m.priorite ?? "normale") === f.priorite)
+    .filter((m) => !f.compte || comptesDe(m).length === 0 || comptesDe(m).includes(f.compte))
     .filter((m) => !f.etat || etatDe(m) === f.etat)
     .filter((m) => !f.echeanceAvant || (m.echeance !== undefined && m.echeance <= f.echeanceAvant))
     .sort(
