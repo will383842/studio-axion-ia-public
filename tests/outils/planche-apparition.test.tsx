@@ -88,7 +88,7 @@ describe("C11-T4-v19b planche d'apparition", () => {
     });
   }
   it("éteint = identique : interrupteur éteint, personne n'importe la planche", () => {
-    expect(APPARITION_ACTIVE).toBe(true);
+    expect(APPARITION_ACTIVE).toBe(false);
     for (const f of [...fichiers("src"), ...fichiers("studio-rendu")]) {
       expect(lire(f), f).not.toMatch(/outils\/planche-apparition|PlancheApparition/);
     }
