@@ -107,6 +107,10 @@ function mesuresBornees(m: SaisieEntree["mesures"]): { largeur?: number; hauteur
     return { ...(largeur !== undefined ? { largeur } : {}), ...(hauteur !== undefined ? { hauteur } : {}), ...(dureeSec !== undefined ? { dureeSec } : {}) };
   });
 }
+/** Clé du réseau sur le créneau : un Short YouTube porte « youtube-shorts » (la seule plateforme YouTube que le fournisseur sait envoyer). L'écran garde « YouTube ». */
+function reseauDuCreneau(saisie: Pick<SaisieEntree, "reseau" | "format">): IdReseau {
+  return saisie.reseau === "youtube" && saisie.format === "short" ? "youtube-shorts" : saisie.reseau;
+}
 const FORMATS_ACCEPTES: readonly FormatImport[] = ["fil", "reel", "short", "story"];
 const CLE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -122,9 +126,10 @@ async function verifierVoisinage(saisie: SaisieEntree, instant: string): Promise
   const nouveau = enParis(instant);
   const fenetre = new Set([ajouterJoursParis(saisie.jour, -1), saisie.jour, ajouterJoursParis(saisie.jour, 1)]);
   // La cible porte le COMPTE : les règles d'écart et de quota sont celles du compte, pas celles du réseau.
+  const cle = reseauDuCreneau(saisie);
   const posts: PostPlanifie[] = [{ id: "nouveau", reseau: saisie.reseau, ...nouveau, pilier: "nouveau", cible: saisie.compteCible }];
   for (const c of await depotsPlan().creneaux.lister()) {
-    const inst = c.heuresParReseau[saisie.reseau];
+    const inst = c.heuresParReseau[cle];
     if (!inst) continue;
     // Un créneau archivé ou en échec n'occupe plus la place : pas d'avertissement.
     if (c.statut === "archive" || c.statut === "echec") continue;
@@ -182,7 +187,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
       const memeContenu =
         existant.jourVise === saisie.jour &&
         existant.compteCible === saisie.compteCible &&
-        existant.heuresParReseau[saisie.reseau] === instant &&
+        existant.heuresParReseau[reseauDuCreneau(saisie)] === instant &&
         Object.keys(existant.heuresParReseau).length === 1 &&
         // Un import crée son contenu lui-même : le contenu n'est pas comparable à la saisie, la clé suffit.
         (importe || ((existant.videoId ?? undefined) === (saisie.videoId || undefined) && (existant.visuelId ?? undefined) === (saisie.visuelId || undefined))) &&
@@ -237,7 +242,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         cle: saisie.cle,
         entiteId: saisie.entiteId ?? saisie.cle,
         fichierIds: saisie.fichierIds!,
-        reseaux: [saisie.reseau],
+        reseaux: [reseauDuCreneau(saisie)],
         format: saisie.format ?? "fil",
         titre: (saisi?.texte ?? "").trim().split("\n")[0]?.slice(0, 120) || "Contenu importé",
         // Épingle : le titre est déjà la 1re ligne, la description ne la répète pas (repli : tout le texte s'il n'y a qu'une ligne).
@@ -284,9 +289,9 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
     const c = await creerCreneau(depotsPlan(), {
       id,
       jourVise: saisie.jour,
-      heuresParReseau: { [saisie.reseau]: instant },
+      heuresParReseau: { [reseauDuCreneau(saisie)]: instant },
       compteCible: saisie.compteCible,
-      ...(saisie.compteCible !== COMPTE_PAR_DEFAUT ? { comptesParReseau: { [saisie.reseau]: saisie.compteCible } } : {}),
+      ...(saisie.compteCible !== COMPTE_PAR_DEFAUT ? { comptesParReseau: { [reseauDuCreneau(saisie)]: saisie.compteCible } } : {}),
       ...(videoId ? { videoId } : {}),
       ...(visuelId ? { visuelId } : {}),
       ...(saisie.format === "story" ? { story: true } : {}),
@@ -295,7 +300,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
       ...(saisie.reseau === "tiktok" && saisie.tiktok?.consentement === true && saisie.tiktok.confidentialite
         ? { consentementTiktok: true, niveauConfidentialiteTiktok: saisie.tiktok.confidentialite }
         : {}),
-      ...(textesImport ? { textes: { [saisie.reseau]: textesImport } } : {}),
+      ...(textesImport ? { textes: { [reseauDuCreneau(saisie)]: textesImport } } : {}),
     } as Parameters<typeof creerCreneau>[1], maintenant());
     // Le rafraîchissement est secondaire : l'écriture a eu lieu, un échec ici ne doit pas la faire passer pour ratée.
     try { revalidatePath("/calendrier"); } catch { /* muet */ }
