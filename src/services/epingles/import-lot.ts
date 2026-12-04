@@ -108,6 +108,11 @@ export interface SaisieLot {
   joursExclus?: string[];
   alternerTableaux?: boolean;
   /**
+   * Clés de lignes dont la « mise à jour » des textes est permise. Défini : toute autre ligne « déjà là » reste
+   * intacte (jamais réécrite). Absent : comportement du lot (toute ligne éditable est mise à jour).
+   */
+  misesAJourPermises?: string[];
+  /**
    * Vidéos des lignes, par NUMÉRO de ligne (1 = la première). Une ligne vidéo (V1f) porte sa vidéo ici : clé et
    * anti-doublon se calculent sur `video.sha256`, la vignette `vignetteCle` est rangée avec `epingle.image`.
    * Absent (ou ligne sans entrée) : comportement image inchangé.
@@ -343,7 +348,7 @@ export async function importerLot(deps: DepsLot, s: SaisieLot): Promise<Resultat
         const v = visuelParId.get(idVisuelEpingle(l.cle));
         const c = creneauParId.get(idCreneauEpingle(l.cle));
         const e = lu.lignes[l.numero - 1]?.epingle;
-        if (v && c && e && v.epingle && !v.corbeilleLe && v.statut === "a_valider" && c.statut === "a_valider" && c.visuelId === v.id) {
+        if (v && c && e && v.epingle && (!s.misesAJourPermises || s.misesAJourPermises.includes(l.cle)) && !v.corbeilleLe && v.statut === "a_valider" && c.statut === "a_valider" && c.visuelId === v.id) {
           // Le nouveau lien ne doit pas être déjà programmé par une AUTRE épingle (autre visuel ou autre ligne du lot).
           const paire = `${normaliserLienEpingle(e.url)}|${c.compteCible}`;
           const priseParAutre = [...paireParVisuel.entries()].some(([vid, p]) => vid !== v.id && p === paire)

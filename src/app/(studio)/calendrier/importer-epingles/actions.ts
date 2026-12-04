@@ -8,61 +8,15 @@
 import { revalidatePath } from "next/cache";
 import { validerParLeFondateur } from "@/components/visuels/BoutonProgrammerVisuel";
 import { LOT_EPINGLES_LIGNES_MAX, LOT_EPINGLES_OCTETS_MAX } from "@/domaine/epingles/format-lot";
-import { EPINGLE_OCTETS_ENTETE } from "@/domaine/epingles/image";
-import { CLE_REGLAGES_CADENCE, normaliserReglagesCadence } from "@/domaine/cadence/reglages";
-import { BASE_PUBLIQUE } from "@/domaine/site-videos/contrat";
 import { exigerSession } from "@/services/auth";
-import { appliquerLot } from "@/donnees/memoire";
-import { canauxZernioEnregistres } from "@/services/comptes-envoi-zernio";
-import { depots, ecrireParametre, fournisseur, lireParametre, maintenant, sousVerrou } from "@/services/_commun";
+import { depsEpingles } from "./deps-epingles";
 import { commencerEnvoi } from "@/services/envois";
 import { domaineDuSite, epingleDuVisuel } from "../charger-medias";
 import { analyserLot, importerLot, resumeLot, validerLot, type DepsLot, type MediaLigneVideo, type RapportLot, type ResultatImport, type ResultatValidation, type SaisieLot } from "@/services/epingles/import-lot";
-import { creerVerifierLien } from "@/services/epingles/verifier-lien";
-import { crochetsDuLot } from "@/services/epingles/branchements-site";
 
 /** Ce qu'il faut voir avant « Valider ce lot » : l'image, le texte alternatif, le titre, le lien et le tableau de chaque épingle créée. */
 export type ApercuLot = { creneauId: string; imageUrl: string | null; titre: string; description: string; texteAlternatif: string; lien: string; tableau: string; contenuIA: boolean; domaine: string };
 export type EtatImport = { rapport?: RapportLot; resultat?: ResultatImport; validation?: ResultatValidation; apercus?: ApercuLot[]; resume?: { nombre: number; premier?: string; dernier?: string }; erreur?: string };
-
-async function deps(): Promise<DepsLot> {
-  const d = depots();
-  return {
-    maintenant,
-    domaineSite: async () => {
-      const v = await lireParametre<unknown>("site.domaine", new URL(BASE_PUBLIQUE).host).catch(() => "");
-      return typeof v === "string" ? v : "";
-    },
-    canaux: async () => (await canauxZernioEnregistres())?.canaux ?? [],
-    heuresCadence: async () => {
-      const c = normaliserReglagesCadence(await lireParametre<unknown>(CLE_REGLAGES_CADENCE, null)).reseaux.pinterest;
-      return { heures: c.heures, ecartMinMinutes: c.ecartMinMinutes };
-    },
-    // Une image du lot : fichier déposé pour ce lot (type d'entité « epingle »), retrouvé par son nom, lu par son en-tête.
-    image: async (nom) => {
-      const [f] = (await d.fichiers.lister((x) => x.nom === nom && x.statut === "pret" && x.cleStockage.includes("/epingle/"))).sort((a, b) => b.creeLe.localeCompare(a.creeLe));
-      if (!f || !f.sha256) return null;
-      const stockage = await fournisseur("stockage");
-      if (!stockage.lireDebut) return null;
-      return { cle: f.cleStockage, debut: await stockage.lireDebut(f.cleStockage, EPINGLE_OCTETS_ENTETE), taille: f.taille, sha256: f.sha256 };
-    },
-    // Vignette d'une épingle vidéo (V1h) : retrouvée par sa CLÉ DE STOCKAGE (jamais par son nom, non unique), lue par son en-tête.
-    imageParCle: async (cle) => {
-      const [f] = (await d.fichiers.lister((x) => x.cleStockage === cle && x.statut === "pret")).sort((a, b) => b.creeLe.localeCompare(a.creeLe));
-      if (!f || !f.sha256) return null;
-      const stockage = await fournisseur("stockage");
-      if (!stockage.lireDebut) return null;
-      return { cle: f.cleStockage, debut: await stockage.lireDebut(f.cleStockage, EPINGLE_OCTETS_ENTETE), taille: f.taille, sha256: f.sha256 };
-    },
-    appliquerLot,
-    verrou: sousVerrou,
-    verifierLien: creerVerifierLien(),
-    noterRapport: (cle, valeur) => ecrireParametre(cle, valeur),
-    // St-3 : déclaration du lot pour le site et branchement de la validation (éteints par défaut : `epingles.surSite`).
-    ...crochetsDuLot,
-    depots: { visuels: d.visuels, creneaux: d.creneauxEditoriaux as never, publications: d.publications, envoisPlanifies: d.envoisPlanifies, journal: d.journalDecalages },
-  };
-}
 
 /** Numéro de ligne du lot (la première est la 1), borné par le format du lot. */
 const NUMERO_LIGNE = /^[1-9][0-9]*$/;
@@ -141,7 +95,7 @@ export async function analyserLotAction(_: EtatImport, f: FormData): Promise<Eta
   await exigerSession();
   const s = lireSaisie(f);
   if (typeof s === "string") return { erreur: s };
-  return { rapport: await analyserLot(await deps(), s) };
+  return { rapport: await analyserLot(await depsEpingles(), s) };
 }
 
 /** Étape 3 : prépare le dépôt d'UNE image du lot (signature seulement ; les octets vont du navigateur au stockage). */
@@ -155,7 +109,7 @@ export async function importerLotAction(_: EtatImport, f: FormData): Promise<Eta
   await exigerSession();
   const s = lireSaisie(f);
   if (typeof s === "string") return { erreur: s };
-  const d = await deps();
+  const d = await depsEpingles();
   const resultat = await importerLot(d, s);
   revalidatePath("/calendrier");
   return { rapport: resultat.rapport, resultat, apercus: await apercusDuLot(d, resultat.creneauIds, s.compte), resume: await resumeLot(d, resultat.creneauIds) };
@@ -183,7 +137,7 @@ export async function validerLotAction(_: EtatImport, f: FormData): Promise<Etat
   await exigerSession();
   const ids = String(f.get("creneaux") ?? "").split(",").map((x) => x.trim()).filter((x) => /^cre_vis_[A-Za-z0-9_-]{1,100}$/.test(x)).slice(0, 500);
   if (!ids.length) return { erreur: "Aucun créneau à valider." };
-  const validation = await validerLot(await deps(), ids, validerParLeFondateur);
+  const validation = await validerLot(await depsEpingles(), ids, validerParLeFondateur);
   revalidatePath("/calendrier");
   return { validation };
 }

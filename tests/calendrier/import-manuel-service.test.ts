@@ -9,8 +9,8 @@ import type { Visuel } from "@/domaine/visuels/visuel";
 
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
-const lot = vi.hoisted(() => ({ importerLot: vi.fn() }));
-vi.mock("@/services/epingles/import-lot", async (original) => ({ ...(await original<typeof import("@/services/epingles/import-lot")>()), importerLot: lot.importerLot }));
+const lot = vi.hoisted(() => ({ importerLot: vi.fn(), analyserLot: vi.fn() }));
+vi.mock("@/services/epingles/import-lot", async (original) => ({ ...(await original<typeof import("@/services/epingles/import-lot")>()), importerLot: lot.importerLot, analyserLot: lot.analyserLot }));
 
 const { importerContenuAvec } = await import("@/services/import-manuel-calendrier");
 type Deps = import("@/services/import-manuel-calendrier").DepsImportManuel;
@@ -196,7 +196,8 @@ describe("vidéo → Video importée", () => {
 
 describe("Pinterest → épingle du lot d'épingles", () => {
   it("appelle importerLot une fois, sans rien créer d'autre", async () => {
-    lot.importerLot.mockResolvedValue({ crees: 1, creneauIds: ["cre_vis_ep-1"], rapport: { ok: true } });
+    lot.analyserLot.mockResolvedValue({ ok: true, lignes: [] });
+    lot.importerLot.mockResolvedValue({ crees: 1, creneauIds: ["cre_vis_ep-1"], rapport: { ok: true, lignes: [] } });
     const f = faux([fichier("f-a", { mime: "image/jpeg", largeur: 1000, hauteur: 1500 })]);
     const depsLot = {} as never;
     const r = await importerContenuAvec({ ...f.deps, lotEpingles: async () => depsLot }, { ...BASE, fichierIds: ["f-a"], reseaux: ["pinterest"], format: "fil", epingle: { compte: "compte-1", jourDepart: "2026-12-10", url: "https://axion-ia.fr/blog/x", tableau: "Tableau", texteAlternatif: "Alt", contenuIA: false } });
