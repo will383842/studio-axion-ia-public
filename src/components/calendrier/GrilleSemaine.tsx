@@ -202,7 +202,7 @@ export type DecisionDepot = { ok: true; jour: string } | { ok: false; message?: 
 
 const rangeeDe = (e: EntreeCarte, rangees?: readonly RangeeGrille[]) => rangees?.find((r) => r.reseau === e.reseau && r.accepte(e));
 
-/** Une publication future et non publiée se déplace ; une passée ou publiée reste en place. */
+/** Une carte se glisse si elle porte le drapeau `replanifiable` (publication) ou une clé de créneau (« creneau: ») ; jamais si elle est reprise du diffuseur, publiée ou d'un jour passé. */
 export function peutGlisser(entree: Pick<EntreeCarte, "etat" | "jour"> & Partial<Pick<EntreeCarte, "cle" | "replanifiable">> & { chezDiffuseur?: boolean }, aujourdhui: string): boolean {
   // RAP-3 : une publication reprise du diffuseur se déplace chez lui, jamais d'ici.
   // Lot 7 : une publication ne se glisse que si elle est replanifiable ; une carte de créneau (« creneau: ») se glisse toujours.
@@ -210,7 +210,14 @@ export function peutGlisser(entree: Pick<EntreeCarte, "etat" | "jour"> & Partial
   return deplacable && !entree.chezDiffuseur && !estVerrouillee(entree, aujourdhui);
 }
 
-export const MESSAGE_FIXE = "Déjà publiée : elle ne peut plus changer de date.";
+/** La raison réelle pour laquelle une carte ne bouge pas : celle posée sur l'entrée, sinon déduite de son état. */
+export function raisonFixe(e: Pick<EntreeCarte, "etat" | "jour"> & Partial<Pick<EntreeCarte, "raisonFixe">> & { chezDiffuseur?: boolean }, aujourdhui: string): string {
+  if (e.raisonFixe) return e.raisonFixe;
+  if (e.etat === "publie") return "Déjà publiée : elle ne peut plus changer de date.";
+  if (jourLisible(e.jour) && jourLisible(aujourdhui) && e.jour < aujourdhui) return "Jour passé : elle ne change plus de date.";
+  if (e.chezDiffuseur) return "Reprise de Zernio : déplacez-la chez Zernio.";
+  return "Pas déplaçable d'ici (envoi en cours, à vérifier ou essai) : ouvrez la fiche.";
+}
 
 /** Même réseau, jour non passé, jour différent. Un autre réseau est refusé avec le message « Dupliquer ». */
 export function decisionDepot(entree: EntreeCarte, cible: CibleDepot, aujourdhui: string, rangees?: readonly RangeeGrille[]): DecisionDepot {
@@ -429,7 +436,7 @@ function useGlisse(aujourdhui: string, onDeplacer: ProprietesGrilleSemaine["onDe
     <div key={e.cle} onKeyDown={(ev) => {
       if (ev.altKey && (ev.key === "ArrowLeft" || ev.key === "ArrowRight") && ev.target === ev.currentTarget.firstElementChild) {
         ev.preventDefault();
-        setAnnonce(MESSAGE_FIXE);
+        setAnnonce(raisonFixe(e, aujourdhui));
       }
     }}>
       {carte}

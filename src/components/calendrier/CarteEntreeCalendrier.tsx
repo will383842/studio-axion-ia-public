@@ -54,6 +54,8 @@ export interface EntreeCarte {
   cle: string;
   /** Une publication qu'on peut encore replanifier (chemin connu, jour non passé) : seule elle se glisse dans la grille. */
   replanifiable?: true;
+  /** Pourquoi la carte ne se déplace pas d'ici (phrase de la table de replanification) ; posé par `entreeDepuisPublication`. */
+  raisonFixe?: string;
   /** Jour de Paris, AAAA-MM-JJ. */
   jour: string;
   reseau: IdReseau;
