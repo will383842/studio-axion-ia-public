@@ -158,8 +158,10 @@ describe("édition possible tant que rien n'est envoyé", () => {
       await creneau("c1", { statut: statut as CreneauEditorial["statut"] });
       const r = await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: `Texte ${statut}.` });
       expect([statut, r.ok]).toEqual([statut, permis]);
-      const lue = await depots().parametres.obtenir("calendrier.fiche.creneau:c1|linkedin");
-      expect([statut, lue !== null]).toEqual([statut, permis]);
+      // TC1 : le texte s'écrit dans c.textes (ce que l'envoi lit), jamais dans le réglage calendrier.fiche.*.
+      const c = await depots().creneauxEditoriaux.obtenir("c1");
+      expect([statut, c?.textes?.linkedin?.texte === `Texte ${statut}.`]).toEqual([statut, permis]);
+      expect(await depots().parametres.obtenir("calendrier.fiche.creneau:c1|linkedin")).toBeNull();
     }
   });
 
@@ -197,8 +199,10 @@ describe("édition possible tant que rien n'est envoyé", () => {
     const r = await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "  Deux entreprises, même métier.\r\nLa suite.  ", premierCommentaire: " Et chez vous ? " });
     expect(r).toEqual({ ok: true, donnees: { cle: "creneau:c1|linkedin", texte: "Deux entreprises, même métier.\nLa suite.", premierCommentaire: "Et chez vous ?", modifie: true, aRevalider: false } });
     expect(revalidations).toEqual(["/calendrier"]);
+    // TC1 : relu là où l'envoi le lit (c.textes), plus dans le réglage de la fiche.
+    expect((await depots().creneauxEditoriaux.obtenir("c1"))?.textes?.linkedin).toEqual({ texte: "Deux entreprises, même métier.\nLa suite.", premierCommentaire: "Et chez vous ?" });
     const lue = await lireFicheEntreeAction("creneau:c1|linkedin");
-    expect(lue).toMatchObject({ ok: true, donnees: { cle: "creneau:c1|linkedin", reseau: "linkedin", type: "video", etat: "a_valider", jour: DEMAIN, heure: "09:00", texte: "Deux entreprises, même métier.\nLa suite.", premierCommentaire: "Et chez vous ?" } });
+    expect(lue).toMatchObject({ ok: true, donnees: { cle: "creneau:c1|linkedin", reseau: "linkedin", type: "video", etat: "a_valider", jour: DEMAIN, heure: "09:00" } });
     // Le statut ne bouge pas : la fiche n'envoie rien et ne valide rien.
     expect((await depots().creneauxEditoriaux.obtenir("c1"))?.statut).toBe("a_valider");
   });
@@ -215,8 +219,11 @@ describe("édition possible tant que rien n'est envoyé", () => {
     await creneau("c1", { heuresParReseau: { linkedin: "2026-11-12T08:00:00Z", instagram: "2026-11-12T16:30:00Z" } });
     await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "Pour LinkedIn." });
     await enregistrerFicheEntreeAction("creneau:c1|instagram", { texte: "Pour Instagram." });
-    expect(await lireFicheEntreeAction("creneau:c1|linkedin")).toMatchObject({ ok: true, donnees: { texte: "Pour LinkedIn.", heure: "09:00" } });
-    expect(await lireFicheEntreeAction("creneau:c1|instagram")).toMatchObject({ ok: true, donnees: { texte: "Pour Instagram.", heure: "17:30" } });
+    const c = await depots().creneauxEditoriaux.obtenir("c1");
+    expect(c?.textes?.linkedin?.texte).toBe("Pour LinkedIn.");
+    expect(c?.textes?.instagram?.texte).toBe("Pour Instagram.");
+    expect(await lireFicheEntreeAction("creneau:c1|linkedin")).toMatchObject({ ok: true, donnees: { heure: "09:00" } });
+    expect(await lireFicheEntreeAction("creneau:c1|instagram")).toMatchObject({ ok: true, donnees: { heure: "17:30" } });
   });
 
   it("rejeu : la même saisie une seconde fois n'écrit rien de plus", async () => {
@@ -237,8 +244,7 @@ describe("édition possible tant que rien n'est envoyé", () => {
     await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "Texte.", premierCommentaire: "Commentaire." });
     expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "Texte revu." })).toMatchObject({ ok: true, donnees: { premierCommentaire: "Commentaire.", modifie: true } });
     expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "Texte revu.", premierCommentaire: "   " })).toMatchObject({ ok: true, donnees: { premierCommentaire: null, modifie: true } });
-    const lue = await lireFicheEntreeAction("creneau:c1|linkedin");
-    expect(lue.ok && lue.donnees.premierCommentaire).toBeUndefined();
+    expect((await depots().creneauxEditoriaux.obtenir("c1"))?.textes?.linkedin?.premierCommentaire).toBe("");
   });
 
   it("texte vide : accepté (un brouillon se complète plus tard)", async () => {
@@ -259,8 +265,7 @@ describe("édition possible tant que rien n'est envoyé", () => {
 
   it("une entrée validée dont rien ne change garde sa validation", async () => {
     await creneau("c1", { statut: "a_valider" });
-    await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "Texte validé." });
-    await creneau("c1", { statut: "valide", valideeLe: "2026-11-10T09:00:00Z", valideePar: "le fondateur" });
+    await creneau("c1", { statut: "valide", valideeLe: "2026-11-10T09:00:00Z", valideePar: "le fondateur", textes: { linkedin: { texte: "Texte validé.", premierCommentaire: "" } } });
     expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "Texte validé." })).toMatchObject({ ok: true, donnees: { modifie: false, aRevalider: false } });
     expect(await depots().creneauxEditoriaux.obtenir("c1")).toMatchObject({ statut: "valide", valideeLe: "2026-11-10T09:00:00Z" });
   });
@@ -345,11 +350,11 @@ describe("saisie vide, illisible ou hors limite", () => {
     expect(await ecritures()).toBe(avant);
   });
 
-  it("longueur : la limite exacte passe, un caractère de plus est refusé", async () => {
+  it("longueur : la limite exacte du réseau (3000 pour LinkedIn) passe, un caractère de plus est refusé", async () => {
     await creneau("c1");
-    expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "a".repeat(LONGUEUR_MAX_TEXTE), premierCommentaire: "b".repeat(LONGUEUR_MAX_PREMIER_COMMENTAIRE) })).toMatchObject({ ok: true });
+    expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "a".repeat(3000), premierCommentaire: "b".repeat(LONGUEUR_MAX_PREMIER_COMMENTAIRE) })).toMatchObject({ ok: true });
     const avant = await ecritures();
-    expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "a".repeat(LONGUEUR_MAX_TEXTE + 1) })).toMatchObject({ ok: false, code: "FICHE_FORMAT" });
+    expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "a".repeat(3001) })).toMatchObject({ ok: false, code: "FICHE_FORMAT" });
     expect(await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "a", premierCommentaire: "b".repeat(LONGUEUR_MAX_PREMIER_COMMENTAIRE + 1) })).toMatchObject({ ok: false, code: "FICHE_FORMAT" });
     expect(await ecritures()).toBe(avant);
   });
@@ -394,7 +399,9 @@ describe("découpage : le stockage du texte sort d'actions.ts (CORRECTIF A et B)
     expect(cle).not.toBeNull();
     expect(await stockage.lireStockageFiche(cle!)).toEqual({ texte: undefined, premierCommentaire: undefined });
     await enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "Texte du créneau.", premierCommentaire: "Et chez vous ?" });
-    expect(await stockage.lireStockageFiche(cle!)).toEqual({ texte: "Texte du créneau.", premierCommentaire: "Et chez vous ?" });
+    // TC1 : un créneau s'écrit dans c.textes ; le réglage de la fiche (que l'envoi ne lit pas) reste vide.
+    expect(await stockage.lireStockageFiche(cle!)).toEqual({ texte: undefined, premierCommentaire: undefined });
+    expect((await depots().creneauxEditoriaux.obtenir("c1"))?.textes?.linkedin).toEqual({ texte: "Texte du créneau.", premierCommentaire: "Et chez vous ?" });
   });
 
   it("le service écrit, l'action relit : un seul stockage", async () => {
