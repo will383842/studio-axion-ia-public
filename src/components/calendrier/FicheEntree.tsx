@@ -248,7 +248,7 @@ const TONS_ETAT: Readonly<Record<string, string>> = {
   a_corriger: "border-brique/30 bg-brique-doux text-texte",
   idee: "border-dashed border-trait-fort bg-transparent text-texte",
 };
-const CHAMP = "block w-full resize-y rounded-champ border border-trait bg-surface-1 px-3.5 py-3 text-[15px] leading-relaxed text-texte outline-none transition-colors placeholder:text-texte-faible hover:border-trait-fort focus:border-accent read-only:bg-surface-2 read-only:hover:border-trait";
+const CHAMP = "block w-full resize-y rounded-champ border border-trait bg-surface-1 px-3.5 py-3 text-[15px] leading-relaxed text-texte outline-none transition-colors placeholder:text-texte-faible hover:border-trait-fort focus:border-orange read-only:bg-surface-2 read-only:hover:border-trait";
 const NAVIGATION = "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-trait bg-surface-1 px-3 text-sm font-semibold text-texte-doux transition-colors hover:border-trait-fort hover:text-texte";
 
 export interface ProprietesFicheEntree {

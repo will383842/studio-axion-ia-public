@@ -47,8 +47,8 @@ export function GrilleMois({ mois, aujourdhui, entrees, reseaux = RESEAUX_CALEND
     const classes = cn(
       "block min-h-[78px] w-full rounded-[10px] border p-1.5 text-left",
       // Hors du mois : contour en pointillé et fond plus doux, jamais d'opacité (elle ferait passer le texte sous 4,5:1).
-      estAujourdhui ? "border-accent bg-accent-doux" : horsMois ? "border-dashed border-trait-fort bg-surface-2" : "border-trait bg-surface-1",
-      (lienJour || onOuvrirJour) && "hover:border-accent",
+      estAujourdhui ? "border-orange bg-orange-doux" : horsMois ? "border-dashed border-trait-fort bg-surface-2" : "border-trait bg-surface-1",
+      (lienJour || onOuvrirJour) && "hover:border-orange",
     );
     const commun = { "data-jour": jour, "data-hors-mois": horsMois ? "true" : undefined, "aria-current": estAujourdhui ? ("date" as const) : undefined, "aria-label": libelle, className: classes };
     const contenu = (
