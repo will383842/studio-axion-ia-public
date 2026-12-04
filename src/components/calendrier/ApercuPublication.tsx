@@ -18,6 +18,7 @@ import { PastilleFormat } from "./PastilleFormat";
 import { nombreVisuels } from "./formats-visuels";
 import { MonogrammeReseau, dureeLisible, estBrouillonDiffuseur, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { GrilleSemaine } from "./GrilleSemaine";
+import { adressePlanDuJour, estProposee } from "./entrees-proposees";
 import { useChangerDate, type DecalerLeJour, type DeplacerLaProgrammation, type DeplacerLaPublicationLocale, type ReplanifierLaPublication } from "./useChangerDate";
 import { DupliquerEntree } from "./DupliquerEntree";
 import { lireCleFiche, verrouFiche } from "./FicheEntree";
@@ -419,6 +420,8 @@ export interface ProprietesSemaineAvecApercu {
    * Absente : ni lien de jour ni « + ».
    */
   suiteJour?: string;
+  /** Créneaux « Proposée » (cartes en pointillé, déjà filtrés) : montrés dans la grille, jamais des publications (ni aperçu, ni glisser) ; un clic ouvre « Plan du jour ». */
+  proposees?: readonly EntreeCarte[];
 }
 
 
@@ -436,6 +439,7 @@ export function SemaineAvecApercu({
   cibles,
   entreesSemaine,
   suiteJour,
+  proposees = [],
 }: ProprietesSemaineAvecApercu): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
   // Le changement de date (champ, carte déposée, annulation) est partagé avec l'agenda : voir useChangerDate.ts.
@@ -447,7 +451,7 @@ export function SemaineAvecApercu({
   const courante = ouverte ? liste.find((e) => e.cle === ouverte) : undefined;
   // Un réseau hors des quatre du calendrier garde son couloir : rien n'est caché.
   // Les réseaux filtrés disparaissent (aucune rangée vide) ; l'ordre est celui du calendrier.
-  const reseaux: IdReseau[] = useMemo(() => ORDRE_RESEAUX.filter((r) => (RESEAUX_CALENDRIER.includes(r) || liste.some((e) => e.reseau === r)) && (!criteres?.reseaux || criteres.reseaux.includes(r))), [liste, criteres]);
+  const reseaux: IdReseau[] = useMemo(() => ORDRE_RESEAUX.filter((r) => (RESEAUX_CALENDRIER.includes(r) || liste.some((e) => e.reseau === r) || proposees.some((e) => e.reseau === r)) && (!criteres?.reseaux || criteres.reseaux.includes(r))), [liste, criteres, proposees]);
 
   const ouvrir = (carte: EntreeCarte) => {
     if (!liste.some((e) => e.cle === carte.cle)) return;
@@ -470,7 +474,7 @@ export function SemaineAvecApercu({
 
   return (
     <>
-      <GrilleSemaine {...(suiteJour !== undefined ? { lienJour: (j: string) => adresseVueJour(j, suiteJour), lienAjout: (j: string, r: IdReseau, c?: string) => `${adresseVueJour(j, suiteJour)}&ajout=${r}${c ? `&compte=${encodeURIComponent(c)}` : ""}` } : {})} semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} onDeplacer={deposer} onAnnulerDeplacement={annulerDepot} />
+      <GrilleSemaine {...(suiteJour !== undefined ? { lienJour: (j: string) => adresseVueJour(j, suiteJour), lienAjout: (j: string, r: IdReseau, c?: string) => `${adresseVueJour(j, suiteJour)}&ajout=${r}${c ? `&compte=${encodeURIComponent(c)}` : ""}` } : {})} semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={proposees.length ? [...visibles, ...proposees] : visibles} {...(proposees.length ? { lienEntree: (e: EntreeCarte) => (estProposee(e) ? adressePlanDuJour(e.jour, suiteJour ?? "") : undefined) } : {})} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} onDeplacer={deposer} onAnnulerDeplacement={annulerDepot} />
       {retourDepot && (
         <p role={retourDepot.ton === "alerte" ? "alert" : "status"} data-retour-depot className="mt-2 rounded-[10px] bg-surface-1 p-2 text-sm font-bold text-texte">
           <span className="text-texte-doux">{retourDepot.titre} : </span>

@@ -22,7 +22,7 @@ vi.mock("@/services/comptes-envoi-zernio", () => ({ canauxZernioEnregistres: asy
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/services/auth", () => ({ exigerSession: async () => ({ id: "s1" }) }));
 vi.mock("@/services/publications", () => ({ listerCalendrier: async () => [], listerAProgrammer: async () => [] }));
-vi.mock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [] }));
+vi.mock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [], chargerCreneauxProposes: async () => [] }));
 
 import { comptesCibles } from "@/app/(studio)/calendrier/charger-comptes";
 import { ajouterEntree } from "@/app/(studio)/calendrier/actions/ajouter";

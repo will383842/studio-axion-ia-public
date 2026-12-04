@@ -40,11 +40,11 @@ export const MESSAGE_REPLI = "Texte automatique, l'assistant n'est pas branché 
 export const MESSAGE_REPLI_ESSAI = "Texte d'essai automatique : le Studio est en simulation, l'assistant n'est pas branché. À réécrire.";
 
 const LIBELLE_TYPE: Record<TypeImporte, string> = {
-  video: "de votre vidéo",
-  carrousel: "de votre carrousel",
-  infographie: "de votre infographie",
-  image: "de votre image",
-  story: "de votre story",
+  video: "votre vidéo",
+  carrousel: "votre carrousel",
+  infographie: "votre infographie",
+  image: "votre image",
+  story: "votre story",
 };
 const AVEC_IMAGES: readonly TypeImporte[] = ["image", "story", "carrousel", "infographie"];
 const ALT_MAX = 300;

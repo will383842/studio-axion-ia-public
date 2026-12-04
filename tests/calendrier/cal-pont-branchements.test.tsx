@@ -38,7 +38,7 @@ describe("CAL-14P0 — pont du calendrier", () => {
     const reel = await rendre({ vue: "jour" });
     vi.resetModules();
     vi.doMock("@/components/calendrier/PlanDuJour", () => ({ PlanDuJour: () => null }));
-    vi.doMock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [] }));
+    vi.doMock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [], chargerCreneauxProposes: async () => [] }));
     vi.doMock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}), comptesParReseau: async () => ({}), reperesComptes: async () => [] }));
     const avant = await rendre({ vue: "jour" });
     vi.doUnmock("@/components/calendrier/PlanDuJour");

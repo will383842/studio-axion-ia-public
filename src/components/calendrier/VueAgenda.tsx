@@ -18,6 +18,7 @@ import { CarteEntreeCalendrier, jourLisible, trierEntrees, type EntreeCarte } fr
 import type { TableLibelles } from "./PastilleStatutPlan";
 import type { FormatAffiche } from "./formats-visuels";
 import { LIBELLES_ENVOI, entreeVoisine, type EntreeApercu } from "./apercu-reseau";
+import { adressePlanDuJour, estProposee } from "./entrees-proposees";
 import { useChangerDate, type ActionsChangerDate } from "./useChangerDate";
 
 /** Action de replanification (doublure en test) : même forme que `replanifierPublicationAction`. */
@@ -41,6 +42,8 @@ export interface ProprietesVueAgenda {
   formats?: Readonly<Record<string, FormatAffiche>>;
   /** Pastilles « 1er commentaire » par clé de carte, mêmes règles que la grille (calculées côté serveur). Absent : aucune pastille. */
   pastilles?: Readonly<Record<string, PastillesCommentaire>>;
+  /** Créneaux « Proposée » (déjà filtrés) : cartes en pointillé, jamais des publications ; un clic ouvre « Plan du jour ». */
+  proposees?: readonly EntreeCarte[];
   className?: string;
 }
 
@@ -57,7 +60,7 @@ export const LIBELLES_AGENDA: TableLibelles = LIBELLES_ENVOI;
 const CARTE = "min-h-11 break-words";
 
 /** La semaine en liste, jour par jour. */
-export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, actions, lienJour, suiteJour, formats, pastilles, className }: ProprietesVueAgenda): ReactNode {
+export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, actions, lienJour, suiteJour, formats, pastilles, proposees = [], className }: ProprietesVueAgenda): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
   // Même changement de date que la vue Semaine : jour et heure, aussi chez Zernio. Les jours changés ici s'affichent aussitôt.
   const { liste, retour, changerDate, changerDateHeure, effacerRetour } = useChangerDate({ entrees, aujourdhui, semaineDu, ...(actions ? { actions } : {}) });
@@ -68,6 +71,7 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, actions, l
   if (!jourLisible(repere)) return <div className={cn("w-full min-w-0 rounded-xl border border-dashed border-trait-fort bg-surface-1 p-5 text-center text-sm text-texte-doux", className)}>{PHRASE_ILLISIBLE}</div>;
   const { jours } = plageSemaine(repere);
   const triees = trierEntrees(visibles);
+  const proposeesTriees = trierEntrees(proposees);
 
   const ouvrir = (carte: EntreeCarte) => {
     if (!liste.some((e) => e.cle === carte.cle)) return;
@@ -87,7 +91,7 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, actions, l
     <>
       <div data-agenda="" className={cn("flex w-full min-w-0 flex-col gap-3 overflow-x-hidden", className)}>
         {jours.map((jour) => {
-          const duJour = triees.filter((e) => e.jour === jour);
+          const duJour = [...triees.filter((e) => e.jour === jour), ...proposeesTriees.filter((e) => e.jour === jour)];
           const masque = duJour.length === 0 && liste.some((e) => e.jour === jour);
           const estAujourdhui = jour === aujourdhui;
           const passe = jourLisible(aujourdhui) && jour < aujourdhui;
@@ -118,9 +122,9 @@ export function VueAgenda({ entrees, semaineDu, aujourdhui, criteres, actions, l
                 <ul className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
                   {duJour.map((e) => (
                     <li key={e.cle} className="min-w-0">
-                      <CarteEntreeCalendrier entree={e} avecTitre libellesEtat={LIBELLES_AGENDA} format={formats?.[e.cle]} pastilles={pastilles?.[e.cle]} onOuvrir={ouvrir} className={CARTE} />
+                      <CarteEntreeCalendrier entree={e} avecTitre libellesEtat={LIBELLES_AGENDA} format={formats?.[e.cle]} pastilles={pastilles?.[e.cle]} onOuvrir={ouvrir} {...(estProposee(e) ? { href: adressePlanDuJour(e.jour, suiteJour ?? "") } : {})} className={CARTE} />
                       {/* Le compte visé (deux LinkedIn, deux Facebook), comme sur l'ancienne liste (lot R1b). */}
-                      {e.canalNom && <p data-compte="" className="mt-0.5 min-w-0 truncate px-1.5 text-xs text-texte-faible">· {e.canalNom}</p>}
+                      {(e as EntreeApercu).canalNom && <p data-compte="" className="mt-0.5 min-w-0 truncate px-1.5 text-xs text-texte-faible">· {(e as EntreeApercu).canalNom}</p>}
                     </li>
                   ))}
                 </ul>
