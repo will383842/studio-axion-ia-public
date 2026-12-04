@@ -63,6 +63,27 @@ const texte = (max: number) =>
     .refine((s) => !contientCaractereInterdit(s), "caractère interdit")
     .refine((s) => s.isWellFormed(), "demi-caractère Unicode isolé");
 
+/**
+ * Texte d'un modèle (prompt, courriel, trame) : SEUL champ qui accepte le saut de ligne. Avant validation, `\r\n` et `\r`
+ * deviennent `\n`, les tabulations des espaces, et plus de deux `\n` consécutifs sont ramenés à deux. Tous les autres
+ * interdits (contrôles, invisibles, bidirectionnels…) restent refusés, `\n` excepté.
+ */
+export function normaliserTexteModele(s: string): string {
+  return s.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(/\n{3,}/g, "\n\n");
+}
+
+const texteModele = (max: number) =>
+  z.preprocess(
+    (v) => (typeof v === "string" ? normaliserTexteModele(v) : v),
+    z
+      .string()
+      .min(1)
+      .max(max)
+      .refine((s) => s.trim().length > 0, "texte vide")
+      .refine((s) => !contientCaractereInterdit(s.replace(/\n/g, "")), "caractère interdit")
+      .refine((s) => s.isWellFormed(), "demi-caractère Unicode isolé"),
+  );
+
 const liste = <T extends z.ZodTypeAny>(el: T, min: number, max: number) => z.array(el).min(min).max(max);
 
 export const TYPES_ENCADRE = ["exemple", "attention", "astuce", "modele"] as const;
@@ -118,7 +139,7 @@ const schemaBaseV2 = z
       B.metiersMin,
       B.metiersMax,
     ),
-    modeles: liste(z.object({ titre: texte(120), usage: texte(300), texte: texte(B.modeleCar), type: z.enum(TYPES_MODELE) }).strict(), B.modelesMin, B.modelesMax),
+    modeles: liste(z.object({ titre: texte(120), usage: texte(300), texte: texteModele(B.modeleCar), type: z.enum(TYPES_MODELE) }).strict(), B.modelesMin, B.modelesMax),
     checklist: liste(texte(B.checklistCar), B.checklistMin, B.checklistMax),
     erreurs: liste(z.object({ erreur: texte(160), correction: texte(600) }).strict(), B.erreursMin, B.erreursMax),
     plan30: liste(z.object({ objectif: texte(120), actions: liste(texte(200), B.actionsMin, B.actionsMax) }).strict(), B.semaines, B.semaines),

@@ -30,6 +30,7 @@ import { exigerSession } from "./auth";
 import { passerProgrammee } from "./buffer";
 import { synchroniserEtats } from "./generateur";
 import { creerNotification } from "./notifications";
+import { appliquerDateDiffuseur, changementDateDepuisDiffuseur, PARAM_DATE_SUIT_DIFFUSEUR, replanificationEnVol } from "./aligner-date-diffuseur";
 
 export const VARIABLE_CLE_ZERNIO = "ZERNIO_API_KEY";
 export const PARAM_COMPTES_ZERNIO = "zernio.comptes";
@@ -260,6 +261,25 @@ async function ecrireSiInchange(p: Publication, modif: Partial<Publication>): Pr
     await depots().publications.modifier(p.id, modif);
     return true;
   });
+}
+
+/** Marque de replanification du Studio (lecture seule : voir `replanifier-publication.ts`). */
+async function lireMarqueReplanification(cle: string): Promise<string | undefined> {
+  const v = (await depots().parametres.obtenir(cle))?.valeur;
+  return typeof v === "string" ? v : undefined;
+}
+
+/** Dépôts réels de l'alignement de date (importés à l'appel : aucun cycle de modules). */
+async function depsAlignementServeur() {
+  const { appliquerLot } = await import("@/donnees/memoire");
+  const d = depots();
+  return {
+    publication: (id: string) => d.publications.obtenir(id),
+    envoiDeLaPublication: async (p: Publication) => (typeof p.cleEnvoi === "string" ? ((await d.envoisPlanifies.lister((e) => e.cleDiffuseur === p.cleEnvoi))[0] ?? null) : null),
+    creneau: async (id: string) => ((await d.creneauxEditoriaux.obtenir(id)) as import("@/services/plan-editorial").CreneauPlan | null) ?? null,
+    appliquer: appliquerLot,
+    maintenant: () => new Date(maintenant()),
+  };
 }
 
 /** Préfixe des marques d'envoi du calendrier (recopié de `branchement-envoi-calendrier.ts`, qui importe ce module). */
@@ -722,10 +742,12 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
     if (etat.lien && etat.lien !== p.urlPubliee) changement.urlPubliee = etat.lien;
     if (etat.statut === "echec") changement.erreur = etat.erreur;
     if (etat.statut === "publiee" && p.erreur) changement.erreur = undefined;
-    // L0-11 : la date du Studio fait foi, la synchro ne l'écrase jamais. Celle du diffuseur est rangée dans `dateExterne`.
+    // L0-11 (amendé par ADR-0017, D3) : par défaut la date de Zernio s'applique au calendrier (réglage `zernio.date_suit_diffuseur`) ;
+    // réglage faux : la date du Studio fait foi, celle du diffuseur est rangée dans `dateExterne`. Jamais pendant une replanification du Studio.
     // RAP-2 : exception pour une rapatriée, née chez le diffuseur : sa date suit celle du diffuseur (décision du fondateur), sans cloche.
     let ecartDate: { studio: number; diffuseur: number } | null = null;
     let deplaceeChezLeDiffuseur: { avant: number; apres: number } | null = null;
+    let suivreDiffuseur: { avant: number; apres: number; date: string } | null = null;
     if (etat.statut === "programmee" || (rapatriee && etat.statut === "brouillon")) {
       const diffuseur = typeof post.scheduledFor === "string" ? Date.parse(post.scheduledFor) : NaN;
       const studio = Date.parse(p.date);
@@ -735,15 +757,32 @@ export async function synchroniserEtatsZernio(options: { force?: boolean; instan
           if (Number.isFinite(studio)) deplaceeChezLeDiffuseur = { avant: studio, apres: diffuseur };
         }
       } else if (Number.isFinite(diffuseur)) {
-        const ecarte = Number.isFinite(studio) && Math.abs(diffuseur - studio) > ECART_DATE_TOLERE_MS;
-        if (ecarte && p.dateExterne !== post.scheduledFor) {
-          changement.dateExterne = post.scheduledFor;
-          ecartDate = { studio, diffuseur };
-        } else if (!ecarte && Number.isFinite(studio) && p.dateExterne) changement.dateExterne = undefined; // écart résorbé
+        const enVol = await replanificationEnVol((cle) => lireMarqueReplanification(cle), p.id, instant);
+        const suitDiffuseur = (await lireParametre<boolean>(PARAM_DATE_SUIT_DIFFUSEUR, true)) !== false;
+        const decision = changementDateDepuisDiffuseur(p, post, { suitDiffuseur, replanificationEnVol: enVol });
+        if (decision.genre === "suivre") {
+          suivreDiffuseur = { avant: studio, apres: diffuseur, date: decision.date };
+        } else if (!enVol) {
+          const ecarte = Number.isFinite(studio) && Math.abs(diffuseur - studio) > ECART_DATE_TOLERE_MS;
+          if (ecarte && p.dateExterne !== post.scheduledFor) {
+            changement.dateExterne = post.scheduledFor;
+            ecartDate = { studio, diffuseur };
+          } else if (!ecarte && Number.isFinite(studio) && p.dateExterne) changement.dateExterne = undefined; // écart résorbé
+        }
       }
     }
     if (!(await ecrireSiInchange(p, changement))) continue;
     const nom = nomDuReseau(p.reseau);
+    if (suivreDiffuseur) {
+      // Publication, envoi planifié et créneau (ce réseau seulement) en un seul lot, sur la publication relue après l'écriture ci-dessus.
+      const fraiche = await depots().publications.obtenir(p.id);
+      // La décision a été prise sur la date `p.date` : si la publication a bougé depuis (replanification du Studio), on n'écrit rien.
+      if (fraiche && fraiche.date === p.date && (await appliquerDateDiffuseur(await depsAlignementServeur(), fraiche, suivreDiffuseur.date))) {
+        const phrase = `Déplacée chez Zernio : ${heureParis(suivreDiffuseur.avant)} → ${heureParis(suivreDiffuseur.apres)} (heure de Paris)`;
+        await journaliser("publication", phrase, entite);
+        await creerNotification({ type: "info", titre: "Date changée chez Zernio", message: `${nom} : ${phrase}. Le calendrier du Studio a suivi.`, lien, estDemo: p.estDemo }, { cloche: true });
+      }
+    }
     if (deplaceeChezLeDiffuseur) await journaliser("publication", `Déplacée chez le diffuseur : ${heureParis(deplaceeChezLeDiffuseur.avant)} → ${heureParis(deplaceeChezLeDiffuseur.apres)} (heure de Paris)`);
     if (ecartDate) {
       // Cloche seulement (jamais de push ni d'e-mail) : une fois par date relue chez le diffuseur.
