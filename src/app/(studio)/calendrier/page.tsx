@@ -104,8 +104,8 @@ function avecReseaux(base: string, actifs: readonly IdReseau[], filtres = ""): s
   return !suite ? base : base.includes("?") ? `${base}${suite}` : `${base}?${suite.slice(1)}`;
 }
 
-/** « + Ajouter » mène à la journée d'aujourd'hui, en attendant le formulaire d'ajout (CAL-26b). */
-const lienAjouter = () => `/calendrier?vue=jour&date=${cleJour(new Date())}`;
+/** « + Ajouter » ouvre le formulaire d'ajout dans la vue Jour, sans réseau coché : le jour affiché, sinon aujourd'hui. */
+const lienAjouter = (jour?: string) => `/calendrier?vue=jour&date=${jour ?? cleJour(new Date())}&ajout=1`;
 
 function moisVoisin(mois: string, delta: number): string {
   const d = new Date(`${mois}-01T12:00:00Z`);
@@ -118,7 +118,7 @@ function moisVoisin(mois: string, delta: number): string {
  * 7 colonnes au-delà, « À programmer » en bas.
  * Les publications « simulation » ne sont JAMAIS montrées comme programmées (pastille Essai).
  */
-export default async function PageCalendrier({ searchParams }: { searchParams: Promise<{ semaine?: string; vue?: string; date?: string; reseaux?: string; types?: Brut; etats?: Brut; q?: Brut; ouvrir?: string }> }) {
+export default async function PageCalendrier({ searchParams }: { searchParams: Promise<{ semaine?: string; vue?: string; date?: string; reseaux?: string; types?: Brut; etats?: Brut; q?: Brut; ouvrir?: string; ajout?: Brut }> }) {
   await exigerSession();
   const params = await searchParams;
   const dateDemandee = lireDate(params.date);
@@ -135,7 +135,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
     // Journée de Paris, de minuit à minuit (23 h ou 25 h le jour d'un changement d'heure).
     const finIso = new Date(new Date(instantParis(ajouterJoursParis(jour, 1), "00:00")).getTime() - 1).toISOString();
     const [calendrier, plan, comptes] = await Promise.all([listerCalendrier(instantParis(jour, "00:00"), finIso), chargerPlanDuJour(jour, cleJour(new Date())), comptesCibles(reseauxActifs)]);
-    return <PageJour jour={jour} reseauxActifs={reseauxActifs} filtres={filtres} calendrier={calendrier} plan={plan} comptes={comptes} ecart={ecart} maintenant={maintenant} ouvrir={params.ouvrir ?? null} />;
+    return <PageJour jour={jour} reseauxActifs={reseauxActifs} filtres={filtres} calendrier={calendrier} plan={plan} comptes={comptes} ecart={ecart} maintenant={maintenant} ouvrir={params.ouvrir ?? null} ajout={(Array.isArray(params.ajout) ? params.ajout[0] : params.ajout) || undefined} />;
   }
   if (params.vue === "mois") {
     const plage = plageMois(dateDemandee ?? cleJour(new Date()));
@@ -208,7 +208,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         lienReseau={(r) => avecReseaux(adresseSemaine, basculerReseau(reseauxActifs, r), suiteF)}
         lienTout={avecReseaux(adresseSemaine, [...RESEAUX_CALENDRIER], suiteF)}
         filtres={{ criteres: filtres, base: baseSemaine }}
-        lienAjouter={lienAjouter()}
+        lienAjouter={lienAjouter(dateDemandee ?? undefined)}
         lienBilan="#bilan-semaine"
         liens={{
           precedent: lienSemaine(-1),
@@ -280,7 +280,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
  * Vue du jour (CAL-02) : heure par heure, publications de tous les réseaux, créneaux libres.
  * Le jour est celui de Paris.
  */
-function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, ecart, maintenant, ouvrir }: { ouvrir?: string | null; ecart?: EcartCalendrier | null; maintenant: number; jour: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre; calendrier: JourCalendrier[]; plan: CreneauDuJour[]; comptes: Partial<Record<IdReseau, string>> }) {
+function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, ecart, maintenant, ouvrir, ajout }: { ajout?: string; ouvrir?: string | null; ecart?: EcartCalendrier | null; maintenant: number; jour: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre; calendrier: JourCalendrier[]; plan: CreneauDuJour[]; comptes: Partial<Record<IdReseau, string>> }) {
   const aujourdhui = cleJour(new Date());
   // Seules les publications qui tombent vraiment ce jour-là, à l'heure de Paris.
   const duJour = calendrier.flatMap((j) => j.publications).filter((p) => cleJour(p.date) === jour);
@@ -305,12 +305,12 @@ function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, eca
         reseauxActifs={reseauxActifs}
         lienReseau={(r) => adresse("jour", jour, basculerReseau(reseauxActifs, r))}
         lienTout={adresse("jour", jour, [...RESEAUX_CALENDRIER])}
-        lienAjouter={lienAjouter()}
+        lienAjouter={lienAjouter(jour)}
         filtres={{ criteres: filtres, base: `/calendrier?vue=jour&date=${jour}${suiteReseaux(reseauxActifs)}` }}
         liens={{ precedent: adresse("jour", ajouterJoursParis(jour, -1)), suivant: adresse("jour", ajouterJoursParis(jour, 1)), aujourdhui: adresse("jour", aujourdhui), semaine: adresse("semaine", jour), mois: adresse("mois", jour) }}
       />
       <VueJourAvecFiche jour={jour} aujourdhui={aujourdhui} entrees={entrees} reseaux={reseauxActifs} liens={Object.fromEntries(liens)} ouverteAuDepart={ouvrir ?? null} />
-      {jour >= aujourdhui && <AjouterDuJour jour={jour} aujourdhui={aujourdhui} reseaux={reseauxActifs} comptes={comptes} />}
+      {jour >= aujourdhui && <AjouterDuJour jour={jour} aujourdhui={aujourdhui} reseaux={reseauxActifs} comptes={comptes} ajout={ajout} />}
       <PlanDuJour creneaux={plan} aujourdhui={aujourdhui} />
     </div>
   );

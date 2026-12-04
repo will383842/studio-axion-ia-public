@@ -37,6 +37,10 @@ interface PropsAjouterEntree {
   type?: TypeImporte;
   /** Comptes à cocher par réseau (src/domaine/comptes-envoi.ts) ; aucun n'est coché par défaut. */
   comptesReseau?: ComptesEnvoi;
+  /** Aucun réseau coché à l'ouverture (le bouton « + Ajouter » du haut n'en choisit pas). */
+  aucunReseau?: boolean;
+  /** Fournie : un bouton « Annuler » et la touche Échap referment le formulaire. */
+  onFermer?: () => void;
 }
 
 const CARTE = "flex flex-col gap-3 rounded-xl border border-trait bg-surface-1 p-4";
@@ -65,9 +69,9 @@ function jourParisPlus(n: number): string {
   return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer, type = "video", comptesReseau }: PropsAjouterEntree) {
+export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer, type = "video", comptesReseau, aucunReseau = false, onFermer }: PropsAjouterEntree) {
   const cle = useRef(crypto.randomUUID());
-  const [reseaux, setReseaux] = useState<IdReseau[]>([reseau]);
+  const [reseaux, setReseaux] = useState<IdReseau[]>(aucunReseau ? [] : [reseau]);
   const [comptes, setComptes] = useState<Partial<Record<IdReseau, string[]>>>({});
   const [typeContenu, setTypeContenu] = useState<TypeContenu>(type in TYPES_CONTENU ? (type as TypeContenu) : "video");
   const [jourSaisi, setJourSaisi] = useState(jour);
@@ -247,6 +251,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       className="flex min-w-0 flex-col gap-4"
       onSubmit={(e) => { e.preventDefault(); confirme.current = { passe: false, proximite: false }; void envoyer(undefined, aDesFichiers); }}
       aria-label={`Ajouter une entrée le ${jour}`}
+      onKeyDown={onFermer ? (e) => { if (e.key === "Escape") { e.stopPropagation(); onFermer(); } } : undefined}
     >
       <div className="flex flex-col gap-1">
         <p className="text-base font-extrabold text-texte">Ajouter pour le {jourLisible(jourSaisi || jour)}</p>
@@ -359,6 +364,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" disabled={enCours || !aDesFichiers} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-orange px-5 text-sm font-extrabold text-sur-orange hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange disabled:opacity-60">Programmer</button>
           <button type="button" disabled={enCours} className={BOUTON_2} onClick={() => { confirme.current = { passe: false, proximite: false }; void envoyer(undefined, false); }}>Garder en proposé</button>
+          {onFermer && <button type="button" disabled={enCours} className={BOUTON_2} onClick={onFermer}>Annuler</button>}
           {!aDesFichiers && <span className="text-xs text-texte-doux">Déposez un fichier pour programmer.</span>}
         </div>
       </div>
