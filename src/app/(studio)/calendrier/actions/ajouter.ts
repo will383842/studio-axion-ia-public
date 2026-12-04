@@ -22,6 +22,8 @@ import { storiesActives } from "@/services/zernio";
 import { pinterestZernioActif } from "@/services/pinterest-zernio";
 import { depsEpingles } from "../importer-epingles/deps-epingles";
 import { compteCibleValide } from "../compte-cible";
+import { comptesParReseau } from "../charger-comptes";
+import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "@/domaine/cadence/verifier";
 import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
 
@@ -140,6 +142,10 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
   if (!JOUR.test(saisie.jour) || !jourExiste(saisie.jour)) return { ok: false, message: "Jour invalide (AAAA-MM-JJ attendu)." };
   if (!HEURE.test(heure)) return { ok: false, message: "Heure invalide (HH:MM attendu)." };
   if (!compteCibleValide(saisie.compteCible)) return { ok: false, message: "Compte cible invalide." };
+  // LinkedIn ou Facebook avec plusieurs comptes reliés : le compte se choisit, jamais « compte-studio » (aucune écriture).
+  if (saisie.compteCible === COMPTE_PAR_DEFAUT && (saisie.reseau === "linkedin" || saisie.reseau === "facebook") && ((await comptesParReseau([saisie.reseau]))[saisie.reseau]?.choix?.length ?? 0) >= 2) {
+    return { ok: false, message: `Choisissez le compte ${saisie.reseau === "linkedin" ? "LinkedIn" : "Facebook"} : plusieurs sont reliés, le Studio ne devine pas.` };
+  }
   if (saisie.type !== undefined && !TYPES_ACCEPTES.includes(saisie.type)) return { ok: false, message: "Type de contenu invalide." };
   if (!CLE.test(saisie.cle ?? "")) return { ok: false, message: "Clé de formulaire invalide." };
   const importe = (saisie.fichierIds?.length ?? 0) > 0;
