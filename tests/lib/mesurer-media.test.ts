@@ -11,6 +11,7 @@ let urlsCreees: string[] = [];
 let urlsLiberees: string[] = [];
 let blobCanvas: Blob | null = null;
 let qualiteVue: number | undefined;
+let toBlobSansRetour = false;
 
 class ImageDouble {
   onload: (() => void) | null = null;
@@ -47,6 +48,7 @@ beforeEach(() => {
   urlsLiberees = [];
   blobCanvas = new Blob(["jpeg"], { type: "image/jpeg" });
   qualiteVue = undefined;
+  toBlobSansRetour = false;
   vi.stubGlobal("Image", ImageDouble);
   vi.stubGlobal("document", {
     createElement: (tag: string) => {
@@ -57,6 +59,7 @@ beforeEach(() => {
         getContext: () => ({ fillStyle: "", fillRect() {}, drawImage() {} }),
         toBlob: (cb: (b: Blob | null) => void, _t: string, q: number) => {
           qualiteVue = q;
+          if (toBlobSansRetour) return;
           cb(blobCanvas);
         },
       };
@@ -143,5 +146,24 @@ describe("pngVersJpeg", () => {
   it("image illisible : null", async () => {
     scenario = "erreur";
     expect(await pngVersJpeg(new File(["x"], "p.png", { type: "image/png" }))).toBeNull();
+  });
+
+  it("toBlob qui ne rappelle jamais : null après le délai de sécurité", async () => {
+    vi.useFakeTimers();
+    toBlobSansRetour = true;
+    const p = pngVersJpeg(new File(["x"], "p.png", { type: "image/png" }), 500);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(await p).toBeNull();
+    expect(urlsLiberees).toEqual(urlsCreees);
+  });
+});
+
+describe("PDF volumineux", () => {
+  it("plus de 20 Mo : n'est pas lu en entier, pages inconnues", async () => {
+    const texte = vi.fn(async () => "/Type /Page");
+    const gros = { name: "gros.pdf", type: "application/pdf", size: 30 * 1024 * 1024, text: texte } as unknown as File;
+    const m = await mesurer(gros);
+    expect(texte).not.toHaveBeenCalled();
+    expect(m).toEqual({ mime: "application/pdf", taille: 30 * 1024 * 1024 });
   });
 });
