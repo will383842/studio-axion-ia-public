@@ -9,6 +9,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { controlerMedias, deviner, type FormatImport, type MesureFichier } from "@/domaine/calendrier/import-manuel";
+import { RESEAUX_VISUEL_CLASSIQUES, type ReseauVisuelClassique } from "@/domaine/reseaux-visuel-envoi";
 import type { Fichier, IdReseau } from "@/domaine/types";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import { creerVideoImportee, type DonneesImportVideo } from "./import-video-externe";
@@ -85,7 +86,7 @@ function mesureDe(f: Fichier, complement: Partial<MesureFichier> | undefined): M
 
 /** Réseaux du visuel : seuls LinkedIn, Instagram et Facebook sont des « réseaux de visuel ». */
 function reseauxDuVisuel(reseaux: IdReseau[]): NonNullable<Visuel["reseaux"]> {
-  return reseaux.filter((r): r is "linkedin" | "instagram" | "facebook" => r === "linkedin" || r === "instagram" || r === "facebook");
+  return reseaux.filter((r): r is ReseauVisuelClassique => (RESEAUX_VISUEL_CLASSIQUES as readonly string[]).includes(r));
 }
 
 async function creerVisuel(deps: DepsImportManuel, d: DemandeImportManuel, fichiers: Fichier[], type: "image" | "carrousel" | "carrousel-pdf"): Promise<ResultatImportManuel> {
