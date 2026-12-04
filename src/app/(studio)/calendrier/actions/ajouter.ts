@@ -54,6 +54,8 @@ export interface SaisieEntree {
   format?: FormatImport;
   /** Un texte pour malvoyants par image. */
   textesAlternatifs?: string[];
+  /** Mesures prises dans le navigateur, dans l'ordre de `fichierIds` ; bornées ici, et jamais prioritaires sur celles du fichier stocké. */
+  mesures?: { largeur?: number; hauteur?: number; dureeSec?: number }[];
   /** Détails de l'épingle (Pinterest). */
   epingle?: DetailsEpingle;
   /** Accord TikTok donné à l'import, pour cette publication seulement, et niveau de confidentialité choisi. */
@@ -90,6 +92,19 @@ function jourExiste(j: string): boolean {
   const [a, m, d] = j.split("-").map(Number);
   const t = new Date(Date.UTC(a, m - 1, d));
   return t.getUTCFullYear() === a && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
+/** Un nombre du navigateur n'est cru que fini et dans les bornes (1 à 10 000 px, 0 à 3 600 s) ; sinon il est ignoré. */
+function nombreBorne(v: unknown, min: number, max: number): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : undefined;
+}
+function mesuresBornees(m: SaisieEntree["mesures"]): { largeur?: number; hauteur?: number; dureeSec?: number }[] | undefined {
+  if (!Array.isArray(m)) return undefined;
+  return m.slice(0, 20).map((x) => {
+    const largeur = nombreBorne(x?.largeur, 1, 10_000);
+    const hauteur = nombreBorne(x?.hauteur, 1, 10_000);
+    const dureeSec = nombreBorne(x?.dureeSec, 0, 3_600);
+    return { ...(largeur !== undefined ? { largeur } : {}), ...(hauteur !== undefined ? { hauteur } : {}), ...(dureeSec !== undefined ? { dureeSec } : {}) };
+  });
 }
 const FORMATS_ACCEPTES: readonly FormatImport[] = ["fil", "reel", "short", "story"];
 const CLE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -211,6 +226,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         ...(saisi?.motsDiese?.length ? { motsDiese: saisi.motsDiese } : {}),
         ...(saisie.textesAlternatifs ? { textesAlternatifs: saisie.textesAlternatifs } : {}),
         ...(saisie.epingle ? { epingle: saisie.epingle } : {}),
+        ...(mesuresBornees(saisie.mesures) ? { mesures: mesuresBornees(saisie.mesures) } : {}),
       }, { lotEpingles: depsEpingles });
       if (r.genre === "visuel") {
         visuelId = r.visuelId;
