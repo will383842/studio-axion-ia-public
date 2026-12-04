@@ -28,7 +28,8 @@ async function lireModifiable(id: string): Promise<CreneauPlan> {
   return c;
 }
 
-export const PHRASE_HEURE_PASSEE = "L'heure est passée : déplacez la publication avant de la valider";
+/** Pas exportée : un fichier "use server" n'exporte que des fonctions asynchrones (sinon tout le module tombe en 500). */
+const PHRASE_HEURE_PASSEE = "L'heure est passée : déplacez la publication avant de la valider";
 
 /**
  * « Accepter l'idée » et « Valider et programmer » : une entrée à venir passe à « valide » (validation tracée : date et auteur).
