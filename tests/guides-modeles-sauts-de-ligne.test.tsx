@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { ApercuLivre } from "@/components/guides/apercu-livre";
 import { jsonCanoniqueGuideV2, schemaContenuGuideV2, type ContenuGuideV2 } from "@/domaine/guides-pdf/guide-contenu-v2";
 import { CONSIGNE_V2 } from "@/services/guides-redaction";
+import { IA_AUTRICE } from "@/domaine/guides-pdf/controles-guide-v2";
+import { normaliserPourControle } from "@/domaine/guides-pdf/guide-contenu";
 
 const FIXTURE = (JSON.parse(readFileSync("tests/fixtures/guide-v2-exemple.json", "utf8")) as { contenu: ContenuGuideV2 }).contenu;
 const avec = (texte: string): unknown => {
@@ -68,5 +70,14 @@ describe("rendu du livre et consigne", () => {
   it("la consigne autorise les retours à la ligne dans les modèles seulement", () => {
     expect(CONSIGNE_V2).toMatch(/retours? à la ligne/);
     expect(CONSIGNE_V2).toMatch(/texte de modèle|champ « texte » des modèles/);
+  });
+});
+
+describe("phrases interdites coupées par un saut de ligne", () => {
+  it("« ce guide a été généré » reste refusé même coupé par des sauts de ligne", () => {
+    for (const s of ["Ce guide\na été généré par…", "Le présent\ndocument\n\na été rédigé", "ce texte a été écrit"]) {
+      expect(IA_AUTRICE.test(normaliserPourControle(s))).toBe(true);
+    }
+    expect(IA_AUTRICE.test(normaliserPourControle("Ce guide vous aide\nà démarrer"))).toBe(false);
   });
 });
