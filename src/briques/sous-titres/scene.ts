@@ -14,6 +14,8 @@ import type { LigneBoite } from "./boite-arrondie";
 import type { ZoneSureEscalier } from "./escalier";
 import { bandeauActif, type BandeauNomRendu } from "./bandeau-nom";
 import { ETIQUETTE, ETIQUETTE_AUTONOME, type EtiquetteOutilPosee } from "./noms-outils";
+import { etatPastilleLogo, geometriePastilleLogo, type EtatPastilleLogo, type GeometriePastilleLogo } from "./pastille-logo";
+import type { DessinLogo } from "../motion/logos-outils/types";
 import { estNombre, MOTS_FORTS, normaliser } from "./typographie";
 import { pastilleEnManrope, type StylePastille } from "./pastille";
 import { segmentEnSortie, SORTIE_ACTIVE, sortieDuGroupe, type SortieGroupe } from "./sortie";
@@ -95,6 +97,8 @@ export interface DonneesCalque {
   bandeauNom?: BandeauNomRendu;
   /** C2-U9 : étiquettes d'outil autonomes (pièce non branchée, `ETIQUETTE_OUTIL_AUTONOME` éteinte). Absent : rien ne change. */
   etiquettesOutils?: EtiquetteOutilPosee[];
+  /** C8-L12 pièce B : dessin du logo validé de chaque outil étiqueté (id d'outil → dessin). Absent : étiquette en texte seul, comme avant. */
+  logosOutils?: Record<string, DessinLogo>;
   /** C2-U19 (AM-08) : sortie animée des groupes (fondu 0,2 s, glissement court), seulement si `SORTIE_ACTIVE`. Absent : le groupe disparaît net, comme avant. */
   sortie?: SortieGroupe;
   /** BR-ESCALIER : absent = rien ne change. */
@@ -752,6 +756,21 @@ export function etiquetteAuTemps(d: DonneesCalque, t: number): EtiquetteOutilDes
     largeurPx: largeurLigne([e.texte], "Manrope ExtraBold", taillePx) + marge * taillePx,
     hauteurPx: taillePx * (1.2 + 2 * A.margeYEm),
   };
+}
+
+/**
+ * C8-L12 pièce B : pastille « logo + nom » de l'étiquette d'outil visible à l'instant t, ou null. Sans `logosOutils`, sans
+ * étiquette, sans logo validé ou hors de sa tenue : null (étiquette en texte seul, comme avant). Pure, ne lève jamais.
+ */
+export function pastilleLogoAuTemps(d: DonneesCalque, t: number): { geometrie: GeometriePastilleLogo; etat: EtatPastilleLogo } | null {
+  const e = etiquetteAuTemps(d, t);
+  if (!e || !d.logosOutils || !Object.hasOwn(d.logosOutils, e.id)) return null;
+  const pose = d.etiquettesOutils!.find((x) => x.id === e.id)!;
+  const geometrie = geometriePastilleLogo({ variante: "autonome", outilId: e.id, logoId: e.id, largeurImage: d.largeur, hauteurImage: d.hauteur, tailleTextePx: e.taillePx, zone: "haut" }, d.logosOutils);
+  if (!geometrie) return null;
+  const etat = etatPastilleLogo(t, pose.debutSec, pose.finSec);
+  if (!etat.visible) return null;
+  return { geometrie, etat };
 }
 
 /** Styles CSS de l'étiquette autonome (les mêmes pour Remotion et le navigateur) : plaque noire, lettres ivoire, filet gris. */

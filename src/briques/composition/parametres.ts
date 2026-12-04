@@ -14,7 +14,8 @@ import { REGLES_BRUITAGES, type BruitagePlace } from "@/briques/intensite/types"
 import { baseRetenue, controlerSousTitres, donneesCalque } from "@/briques/sous-titres";
 import { lireEntreeBandeau, poserBandeauNom } from "@/briques/sous-titres/bandeau-nom";
 import { etiquettesAutonomes } from "@/briques/sous-titres/noms-outils";
-import { escalierPermis, etiquettesOutilPermises, pavePermis, selectifPermis, sortieAnimeePermise } from "./porte-texte";
+import { tableLogosOutils } from "@/briques/sous-titres/logos-des-outils";
+import { escalierPermis, etiquettesOutilPermises, logosOutilsPermis, pavePermis, selectifPermis, sortieAnimeePermise } from "./porte-texte";
 import { segmentsSelectifs } from "./selectif-calque";
 import { SORTIE_PAR_DEFAUT } from "../sous-titres/sortie";
 import { fondFlouObjets } from "../motion/habillage-commun/fond-flou-objets";
@@ -373,6 +374,8 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   const bandeauNom = entreeBandeau && avecSousTitres ? poserBandeauNom({ ...entreeBandeau, dureeVideoSec: e.dureeSec, encadreFinSec: instantsEncadre?.a, largeur, hauteur, zone: zoneDe(ratio, reseaux), basPct: positionsVerticales(ratio, reseaux).basPct }) ?? undefined : undefined;
   // BR-ETIQUETTES-OUTIL : étiquettes « HUBSPOT »… (texte seul), seulement si le réglage a permis la capacité ; sinon rien, vidéo identique.
   const etiquettesOutils = avecSousTitres && etiquettesOutilPermises(c.entrees) ? etiquettesAutonomes(segmentsImage, e.dureeSec, { actif: true, ...(bandeauNom ? { bandeau: { debutSec: bandeauNom.debutSec, finSec: bandeauNom.finSec } } : {}), ...(instantsEncadre ? { ouvertureFinSec: instantsEncadre.a } : {}) }) : [];
+  // C8-L12 pièce B : logos validés des outils étiquetés, seulement si texte.logo-outil est permis ; sinon rien, vidéo identique.
+  const logosOutils = etiquettesOutils.length && logosOutilsPermis(c.entrees) ? Object.fromEntries(Object.entries(tableLogosOutils()).filter(([id]) => etiquettesOutils.some((x) => x.id === id))) : {};
   // BR-FACECAM-TEXTE : escalier (zone = la bande des sous-titres, 24 % de l'image au plus, jamais plus haut que le centre de la ligne - 12 %) et plaque animée + marque, seulement si le profil figé les permet ; sinon rien, vidéo identique.
   const centreLignePct = styleRatio?.positionPct ?? 48;
   const largeurZonePct = largeurLibrePct(ratio, reseaux);
@@ -381,7 +384,7 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   const marque = aPlaque.length ? tirerMarqueMot(`${c.videoId}`) : null;
   const pave = aPlaque.length ? { paveAnime: true as const, plaques: Object.fromEntries(aPlaque), ...(marque ? { marques: Object.fromEntries(aPlaque.map(([id]) => [id, marque])) } : {}) } : {};
   const calque = (ouverture?: DonneesCalque["ouverture"]): DonneesCalque | undefined =>
-    avecSousTitres ? { ...pave, ...donneesCalque({ segments: segmentsImage, base, ratio, reseaux, style: styleRatio, plansPoitrine, ...(encre ? { couleurs: { texte: encre.texte, accent: encre.accent ?? encre.texte, contour: encre.page } } : {}) }), facteurOmbre: regle.facteurOmbre, ...(encre ? { encre: true } : {}), ...(sortieAnimeePermise(c.entrees) ? { sortie: SORTIE_PAR_DEFAUT } : {}), ...escalier, ouverture, ...(jonctions ? { passagesJonction: jonctions } : {}), ...(e.passagesClairs?.length ? { passagesClairs: e.passagesClairs } : {}), ...(e.echelleSousTitres !== undefined ? { echelleTexte: e.echelleSousTitres } : {}), ...(e.glissementSousTitres === false ? { glissement: false as const } : {}), ...(e.bandeFondSousTitres ? { bandeFond: e.bandeFondSousTitres } : {}), ...(bandeauNom ? { bandeauNom } : {}), ...(etiquettesOutils.length ? { etiquettesOutils } : {}) } : undefined;
+    avecSousTitres ? { ...pave, ...donneesCalque({ segments: segmentsImage, base, ratio, reseaux, style: styleRatio, plansPoitrine, ...(encre ? { couleurs: { texte: encre.texte, accent: encre.accent ?? encre.texte, contour: encre.page } } : {}) }), facteurOmbre: regle.facteurOmbre, ...(encre ? { encre: true } : {}), ...(sortieAnimeePermise(c.entrees) ? { sortie: SORTIE_PAR_DEFAUT } : {}), ...escalier, ouverture, ...(jonctions ? { passagesJonction: jonctions } : {}), ...(e.passagesClairs?.length ? { passagesClairs: e.passagesClairs } : {}), ...(e.echelleSousTitres !== undefined ? { echelleTexte: e.echelleSousTitres } : {}), ...(e.glissementSousTitres === false ? { glissement: false as const } : {}), ...(e.bandeFondSousTitres ? { bandeFond: e.bandeFondSousTitres } : {}), ...(bandeauNom ? { bandeauNom } : {}), ...(etiquettesOutils.length ? { etiquettesOutils } : {}), ...(Object.keys(logosOutils).length ? { logosOutils } : {}) } : undefined;
   let sousTitres = calque();
 
   // Encadré d'ouverture SOUS les sous-titres réellement dessinés (≥ 80 px), au-dessus de la zone protégée du bas
