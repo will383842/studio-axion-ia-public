@@ -14,7 +14,7 @@ import { RESEAUX } from "@/reseaux";
 import { estErreurSuppression } from "@/domaine/phrases-suppression";
 import { motsPourApercu, type PublicationMot } from "@/domaine/guide-reseau/registre-mots-publication";
 import type { IdReseau } from "@/domaine/types";
-import { cheminDe } from "@/domaine/calendrier/replanification";
+import { cheminDe, PHRASES_REPLANIFICATION } from "@/domaine/calendrier/replanification";
 import { controlerValidationAuto, type ControleValidationAuto } from "@/domaine/plan-editorial/validation-auto";
 
 export type GenreVisuel = "video" | "image";
@@ -398,14 +398,26 @@ export function controleAutoDePublication(p: PublicationApercu, etat: string, li
   return controle.ok ? undefined : controle;
 }
 
+/** Un chemin de replanification existe (cheminDe : local, Zernio programmé ou brouillon) et le jour (de Paris) n'est pas passé. */
+export function publicationReplanifiable(p: PublicationApercu, maintenant?: Date | string): boolean {
+  const aujourdhuiParis = cleJour(new Date(maintenant ?? Date.now()).toISOString());
+  return typeof p.statut === "string" && (["local", "zernio-programme", "zernio-brouillon"] as string[]).includes(cheminDe(p as Parameters<typeof cheminDe>[0])) && cleJour(p.date) >= aujourdhuiParis;
+}
+
+/** La raison (phrase de la table de replanification) pour laquelle la publication ne se déplace pas ; undefined si elle se déplace. */
+export function raisonNonReplanifiable(p: PublicationApercu, maintenant?: Date | string): string | undefined {
+  if (publicationReplanifiable(p, maintenant)) return undefined;
+  const chemin = cheminDe(p as Parameters<typeof cheminDe>[0]) as string;
+  const refus = chemin in PHRASES_REPLANIFICATION && !["local", "zernio-programme", "zernio-brouillon"].includes(chemin) ? chemin : "passee";
+  return PHRASES_REPLANIFICATION[refus as keyof typeof PHRASES_REPLANIFICATION];
+}
+
 /** Une publication du calendrier → l'entrée de l'aperçu. Jour et heure sont ceux de Paris. */
 export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date | string): EntreeApercu {
-  if (reprise(p)) return entreeRapatriee(p, maintenant);
+  if (reprise(p)) return { ...entreeRapatriee(p, maintenant), raisonFixe: PHRASES_REPLANIFICATION.rapatriee };
   const estVideo = Boolean(p.videoId);
   const etat = etatAffiche(p, maintenant);
-  // Lot 5 : un chemin de replanification existe (cheminDe) et le jour n'est pas passé.
-  const aujourdhuiParis = cleJour(new Date(maintenant ?? Date.now()).toISOString());
-  const replanifiable = typeof p.statut === "string" && (["local", "zernio-programme", "zernio-brouillon"] as string[]).includes(cheminDe(p as Parameters<typeof cheminDe>[0])) && cleJour(p.date) >= aujourdhuiParis;
+  const replanifiable = publicationReplanifiable(p, maintenant);
   const controleAuto = controleAutoDePublication(p, etat);
   return {
     cle: `publication:${p.id}|${p.reseau}`,
@@ -416,7 +428,7 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
     ...(controleAuto ? { controleAuto } : {}),
     envoiAbsent: p.via !== "simulation" && p.etatEnvoi === "absent" ? true : undefined,
     erreurSuppression: erreurSuppressionDe(p),
-    ...(replanifiable ? { replanifiable: true as const } : {}),
+    ...(replanifiable ? { replanifiable: true as const } : { raisonFixe: raisonNonReplanifiable(p, maintenant) }),
     envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined,
     heure: heureDeParis(p.date),
     titre: p.video?.titre,
