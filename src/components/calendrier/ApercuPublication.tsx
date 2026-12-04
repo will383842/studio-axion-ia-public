@@ -8,22 +8,20 @@
  * Disposition, mots et couleurs : la maquette validée (docs/maquettes/calendrier/calendrier-du-studio.html).
  */
 import Link from "next/link";
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { decalerEntree } from "@/app/(studio)/calendrier/actions/decaler";
-import { deplacerProgrammationAction } from "@/app/(studio)/calendrier/actions/deplacer";
-import { deplacerPublicationLocaleAction } from "@/app/(studio)/calendrier/actions/deplacer-publication-locale";
-import { replanifierPublicationAction } from "@/app/(studio)/calendrier/actions/replanifier";
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icone } from "@/components/ui/Icone";
 import { cn } from "@/lib/cn";
-import { plageSemaine } from "@/lib/calendrier-plages";
+import { adresseVueJour, plageSemaine } from "@/lib/calendrier-plages";
 import { PHRASES_REPLANIFICATION, controlerDate, instantVise } from "@/domaine/calendrier/replanification";
 import { ORDRE_RESEAUX, RESEAUX_CALENDRIER } from "./BarreFiltres";
 import { PastilleFormat } from "./PastilleFormat";
 import { nombreVisuels } from "./formats-visuels";
 import { MonogrammeReseau, dureeLisible, estBrouillonDiffuseur, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { GrilleSemaine } from "./GrilleSemaine";
-import { PHRASES_VERROU, lireCleFiche, verrouFiche } from "./FicheEntree";
-import { LIBELLES_ENVOI, PHRASE_SUPPRESSION_NON_ABOUTIE, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, PHRASE_DEPUIS_LA_VIDEO, apercuReseau, deplacerEntree, entreeVoisine, estProgrammeeDeplacable, estPublicationLocaleDeplacable, extraireHashtags, type EntreeApercu } from "./apercu-reseau";
+import { useChangerDate, type DecalerLeJour, type DeplacerLaProgrammation, type DeplacerLaPublicationLocale, type ReplanifierLaPublication } from "./useChangerDate";
+import { DupliquerEntree } from "./DupliquerEntree";
+import { lireCleFiche } from "./FicheEntree";
+import { LIBELLES_ENVOI, PHRASE_SUPPRESSION_NON_ABOUTIE, PHRASE_LECTURE_SEULE_DIFFUSEUR, adresseDiffuseurSure, apercuReseau, entreeVoisine, extraireHashtags, libelleFormatVisuel, type EntreeApercu } from "./apercu-reseau";
 import { AlerteDureeReseau } from "@/components/publication/AlerteDureeReseau";
 import { ApercuMedia } from "./ApercuMedia";
 import { AlerteReel } from "./AlerteReel";
@@ -97,8 +95,11 @@ function pretAPartirDe(entree: EntreeApercu) {
   };
 }
 
+/** Ce que « Retirer… » ouvre : chaque geste dit lui-même ce qu'il fait et demande une confirmation. */
+const PHRASE_CHOIX_RETRAIT = "Choisissez ce que vous voulez faire de cette publication. Chaque choix explique ce qui change et vous demande de confirmer : rien n'est fait avant.";
+
 const CHAMP_DE_SAISIE = new Set(["INPUT", "TEXTAREA", "SELECT"]);
-const BOUTON = "min-h-[38px] rounded-[10px] border border-trait-fort bg-surface-2 px-3 py-1.5 text-sm font-bold text-texte hover:bg-surface-3";
+const BOUTON = "min-h-11 lg:min-h-[38px] rounded-[10px] border border-trait-fort bg-surface-2 px-3 py-1.5 text-sm font-bold text-texte hover:bg-surface-3";
 
 const CHAMP = "mt-1 block w-full rounded-[9px] border border-trait-fort bg-surface-2 p-2 text-sm text-texte";
 
@@ -170,6 +171,9 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
   const chez = entree.chezDiffuseur === true;
   const retirableRapatriee = chez && lireCleFiche(entree.cle)?.origine === "publication" && !["publie", "retire_diffuseur", "essai"].includes(entree.etat);
 
+  const peutSupprimer = lireCleFiche(entree.cle)?.origine === "publication" && !["publie", "retire_diffuseur", "essai"].includes(entree.etat);
+  const aGestesDeRetrait = retirable || retirableRapatriee || peutSupprimer || retirableChezDiffuseur || retirableCarteCreneau;
+
   const lienDiffuseur = chez ? adresseDiffuseurSure(entree.lienDiffuseur) : null;
 
   const surTouche = (e: KeyboardEvent<HTMLElement>) => {
@@ -237,7 +241,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
       </h2>
       <p className="text-xs text-texte-faible">{a.dateDite}</p>
       {chez && entree.canalNom && <p data-compte-fiche className="text-xs text-texte-faible">Compte : {entree.canalNom}</p>}
-      <p className="mt-1 text-xs text-texte-faible">Cadre : {a.media.ratio}</p>
+      {a.media.ratio && <p data-format-visuel className="mt-1 text-xs text-texte-faible">{libelleFormatVisuel(a.media.ratio)}</p>}
       {entree.media?.genre === "video" && (
         <div className="mt-1">
           <AlerteDureeReseau reseaux={[entree.reseau]} dureeSec={entree.media.dureeSec} />
@@ -351,12 +355,19 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
           Ouvrir la vidéo
         </Link>
       )}
-      {retirable && <RetirerDuCalendrier key={entree.cle} cle={entree.cle} />}
-      {retirableRapatriee && <RetirerRapatriee key={entree.cle} publicationId={lireCleFiche(entree.cle)!.id} brouillon={estBrouillonDiffuseur(entree.etat) || !!entree.brouillonRepris} introuvable={entree.etat === "a_verifier"} />}
-      {lireCleFiche(entree.cle)?.origine === "publication" && !["publie", "retire_diffuseur", "essai"].includes(entree.etat) && (
-        <SupprimerEntree key={entree.cle} publicationId={lireCleFiche(entree.cle)!.id} raisonDesaccord={entree.etat === "a_verifier" ? "le diffuseur ne retrouve plus ce post, ou n'a pas confirmé sa suppression. Vérifiez-le chez le diffuseur." : entree.erreurSuppression ? PHRASE_SUPPRESSION_NON_ABOUTIE : undefined} />
+      {!chez && reseauConnu(entree.reseau) && jourLisible(entree.jour) && lireCleFiche(entree.cle) && <DupliquerEntree key={entree.cle} cle={entree.cle} reseau={entree.reseau as IdReseau} jour={entree.jour} />}
+      {aGestesDeRetrait && (
+        <details data-retirer className="mt-6 border-t border-trait pt-3">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-[10px] border border-trait-fort bg-surface-2 px-3 py-1.5 text-sm font-bold text-texte hover:bg-surface-3 lg:min-h-[38px]">Retirer…</summary>
+          <p className="mt-2 text-sm text-texte-doux">{PHRASE_CHOIX_RETRAIT}</p>
+        {retirable && <RetirerDuCalendrier key={entree.cle} cle={entree.cle} />}
+        {retirableRapatriee && <RetirerRapatriee key={entree.cle} publicationId={lireCleFiche(entree.cle)!.id} brouillon={estBrouillonDiffuseur(entree.etat) || !!entree.brouillonRepris} introuvable={entree.etat === "a_verifier"} />}
+        {peutSupprimer && (
+          <SupprimerEntree key={entree.cle} publicationId={lireCleFiche(entree.cle)!.id} raisonDesaccord={entree.etat === "a_verifier" ? "le diffuseur ne retrouve plus ce post, ou n'a pas confirmé sa suppression. Vérifiez-le chez le diffuseur." : entree.erreurSuppression ? PHRASE_SUPPRESSION_NON_ABOUTIE : undefined} />
+        )}
+        {(retirableChezDiffuseur || retirableCarteCreneau) && <RetirerProgrammation key={entree.cle} cle={entree.cle} />}
+        </details>
       )}
-      {(retirableChezDiffuseur || retirableCarteCreneau) && <RetirerProgrammation key={entree.cle} cle={entree.cle} />}
     </aside>
     </TiroirAccessible>
   );
@@ -364,16 +375,7 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 
 /* ------------------------------------------------------------------ */
 
-export type DecalerLeJour = (saisie: { id: string; nouveauJour: string; raison: string; cle: string }) => Promise<{ ok: true; donnees: unknown; avertissement?: string } | { ok: false; message: string }>;
-
-/** Action de CAL-23 pour une publication DÉJÀ programmée : elle la retire chez Zernio puis la recrée au nouveau jour. */
-export type DeplacerLaProgrammation = (cle: string, nouveauJour: string, cleFormulaire: string) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>;
-
-/** Action d'une publication LOCALE programmée : elle change seulement la date du Studio, sans aucun appel au diffuseur. */
-export type DeplacerLaPublicationLocale = (cle: string, nouveauJour: string, cleFormulaire: string) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>;
-
-/** Lot 5 · action de replanification (ADR-0017) : un réseau, jour + heure de Paris, aussi chez Zernio. Doublure en test. */
-export type ReplanifierLaPublication = (cle: string, jour: string, heure: string, cleFormulaire: string) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>;
+export type { DecalerLeJour, DeplacerLaProgrammation, DeplacerLaPublicationLocale, ReplanifierLaPublication } from "./useChangerDate";
 
 export interface ProprietesSemaineAvecApercu {
   entrees: readonly EntreeApercu[];
@@ -398,44 +400,32 @@ export interface ProprietesSemaineAvecApercu {
   cibles?: CiblesFormat;
   /** Les entrées de la semaine SANS les filtres, réduites par `entreeCompteur` : les compteurs des rangées ne bougent pas quand on filtre. Absentes : `entrees`. */
   entreesSemaine?: readonly EntreeCompteur[];
+  /**
+   * Filtres déjà écrits dans l'adresse (« &reseaux=… »), une chaîne : seule forme utilisable depuis la page serveur.
+   * Fournie : le titre de chaque jour ouvre la vue Jour et le « + » d'un jour à venir y ajoute une publication (`&ajout=<réseau>`).
+   * Absente : ni lien de jour ni « + ».
+   */
+  suiteJour?: string;
 }
 
-const RAISON = "Déplacée depuis l'aperçu du calendrier";
-const PHRASE_PAS_DEPLACABLE_D_ICI = "Cette publication ne peut pas être déplacée d'ici.";
-
-/** Retour d'un dépôt de carte : montré sous la grille (fiche fermée ou non), avec la publication concernée. */
-interface RetourDepot {
-  texte: string;
-  ton: "alerte" | "info";
-  titre: string;
-}
-const JOUR_COURT = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /** La semaine en couloirs et son panneau d'aperçu : un clic ouvre, les flèches passent, la date se voit aussitôt. */
 export function SemaineAvecApercu({
   entrees,
   semaineDu,
   aujourdhui,
-  decaler = decalerEntree as DecalerLeJour,
-  deplacerProgramme = deplacerProgrammationAction as DeplacerLaProgrammation,
-  deplacerLocale = deplacerPublicationLocaleAction as DeplacerLaPublicationLocale,
-  replanifier = replanifierPublicationAction as ReplanifierLaPublication,
+  decaler,
+  deplacerProgramme,
+  deplacerLocale,
+  replanifier,
   criteres,
   cibles,
   entreesSemaine,
+  suiteJour,
 }: ProprietesSemaineAvecApercu): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
-  const [deplacements, setDeplacements] = useState<Readonly<Record<string, { jour: string; heure?: string }>>>({});
-  const [retour, setRetour] = useState<{ cle: string; texte: string; ton: "alerte" | "info" } | null>(null);
-  const [retourDepot, setRetourDepot] = useState<RetourDepot | null>(null);
-  // Les demandes se suivent l'une après l'autre : aucune n'est jetée (un « Annuler » ou un 2e dépôt pendant l'attente passe après).
-  const file = useRef<Promise<unknown>>(Promise.resolve());
-  // Seule `mettreDeplacement` change les jours déplacés : elle tient la référence à jour en même temps que l'état
-  // (aucune recopie pendant le rendu, règle react-hooks/refs) ; les appels en file la relisent à jour.
-  const deplacementsRef = useRef<Readonly<Record<string, { jour: string; heure?: string }>>>({});
-
-  // Les jours changés ici s'appliquent par-dessus les données reçues : un nouvel envoi de la page ne les écrase pas.
-  const liste = useMemo(() => entrees.reduce<readonly EntreeApercu[]>((acc, e) => (deplacements[e.cle] ? deplacerEntree(acc, e.cle, deplacements[e.cle].jour, deplacements[e.cle].heure) : acc), entrees), [entrees, deplacements]);
+  // Le changement de date (champ, carte déposée, annulation) est partagé avec l'agenda : voir useChangerDate.ts.
+  const { liste, deplacements, retour, retourDepot, changerDate, changerDateHeure, deposer, annulerDepot, effacerRetour } = useChangerDate({ entrees, aujourdhui, semaineDu, actions: { ...(decaler ? { decaler } : {}), ...(deplacerProgramme ? { deplacerProgramme } : {}), ...(deplacerLocale ? { deplacerLocale } : {}), ...(replanifier ? { replanifier } : {}) } });
   // La liste filtrée : c'est elle que montre la grille et que parcourent les flèches.
   const visibles = useMemo(() => (criteres ? filtrerEntrees(liste, criteres) : liste), [liste, criteres]);
   // Compteurs des rangées : toute la semaine (sans filtres), avec les jours changés ici.
@@ -448,7 +438,7 @@ export function SemaineAvecApercu({
   const ouvrir = (carte: EntreeCarte) => {
     if (!liste.some((e) => e.cle === carte.cle)) return;
     setOuverte(carte.cle);
-    setRetour(null);
+    effacerRetour();
   };
   const aller = (sens: 1 | -1) => {
     if (!ouverte) return;
@@ -456,125 +446,17 @@ export function SemaineAvecApercu({
     const voisine = entreeVoisine(visibles, ouverte, sens) ?? (sens === 1 ? trierEntrees(visibles)[0] : trierEntrees(visibles).at(-1));
     if (voisine) {
       setOuverte(voisine.cle);
-      setRetour(null);
+      effacerRetour();
     }
   };
   const rangees = useMemo(() => (cibles ? rangeesDeCadence(cibles, pourCompteurs, reseaux) : undefined), [cibles, pourCompteurs, reseaux]);
   const compteParCase = useMemo(() => (rangees ? compteursParCase(rangees, pourCompteurs) : undefined), [rangees, pourCompteurs]);
   const pastilles = useMemo(() => pastillesDesEntrees(visibles), [visibles]);
   const formats = useMemo(() => formatsDesEntrees(visibles), [visibles]);
-  /** L'entrée telle qu'elle est À CET INSTANT (jours déjà changés ici compris), pas telle qu'elle était au clic. */
-  const entreeAJour = (cle: string): EntreeApercu | undefined => {
-    const base = entrees.find((e) => e.cle === cle);
-    const d = deplacementsRef.current[cle];
-    return base && d ? deplacerEntree([base], cle, d.jour, d.heure)[0] : base;
-  };
-  const mettreDeplacement = (suite: (d: Readonly<Record<string, { jour: string; heure?: string }>>) => Readonly<Record<string, { jour: string; heure?: string }>>) => {
-    deplacementsRef.current = suite(deplacementsRef.current);
-    setDeplacements(suite);
-  };
-  const enFile = <T,>(f: () => Promise<T>): Promise<T> => {
-    const p = file.current.then(f);
-    file.current = p.catch(() => undefined);
-    return p;
-  };
-
-  /**
-   * Un changement de date (champ, ou carte déposée). `heure` : celle choisie ; absente, l'heure d'origine est gardée.
-   * `retourArriere` : remise d'une carte à sa place (« Annuler »), même action, nouvelle clé de formulaire.
-   */
-  async function changer(cleEntree: string, jour: string, heureChoisie: string | undefined, origine: "fiche" | "depot"): Promise<boolean> {
-    // Relue au départ de l'appel : une demande précédente a pu changer le jour entre-temps.
-    const cible = entreeAJour(cleEntree);
-    if (!cible || !jourLisible(jour)) return true;
-    const resume = (cible.titre || cible.texte || "").trim().slice(0, 60);
-    const titre = `${apercuReseau(cible, aujourdhui).nomReseau}${resume ? ` — ${resume}` : ""}`;
-    const signaler = (texte: string, ton: "alerte" | "info") => {
-      if (origine === "depot") setRetourDepot({ texte, ton, titre });
-      else setRetour({ cle: cible.cle, texte, ton });
-    };
-    const refuser = (texte: string) => {
-      signaler(texte, "alerte");
-      return false;
-    };
-    const replanifiable = apercuReseau(cible, aujourdhui).replanifiable;
-    const heure = heureLisible(heureChoisie) ?? heureLisible(cible.heure);
-    if (jour === cible.jour && (!replanifiable || heure === heureLisible(cible.heure))) return true;
-    // Déjà programmée (entrée de créneau, à venir) : sa date se change quand même ; son texte reste verrouillé par ailleurs.
-    // Publication LOCALE programmée : même chose, mais le changement reste dans le Studio (aucun appel au diffuseur).
-    const locale = estPublicationLocaleDeplacable(cible, aujourdhui);
-    const programmee = estProgrammeeDeplacable(cible, aujourdhui);
-    if (!replanifiable && !programmee && !locale) {
-      const verrou = verrouFiche(cible, aujourdhui);
-      if (verrou) return refuser(PHRASES_VERROU[verrou]);
-    }
-    if (jour < aujourdhui) return refuser("Impossible : ce jour est passé.");
-    const cle = lireCleFiche(cible.cle);
-    if (replanifiable && !heure) return refuser("Indiquez une heure (HH:MM).");
-    const phraseNonDeplacable = cible.type === "video" ? PHRASE_DEPUIS_LA_VIDEO : PHRASE_PAS_DEPLACABLE_D_ICI;
-    if (!replanifiable && !locale && (!cle || cle.origine !== "creneau")) return refuser(phraseNonDeplacable);
-    const avant = deplacementsRef.current[cible.cle];
-    const revenir = () =>
-      mettreDeplacement((d) => Object.fromEntries([...Object.entries(d).filter(([k]) => k !== cible.cle), ...(avant ? [[cible.cle, avant]] : [])]));
-    mettreDeplacement((d) => ({ ...d, [cible.cle]: { jour, ...(replanifiable && heure ? { heure } : {}) } }));
-    setRetour(null);
-    if (origine === "depot") setRetourDepot(null);
-    // Phrase du jour hors de la grille montrée : la carte n'y sera plus, il faut le dire.
-    const autreSemaine = !plageSemaine(semaineDu).jours.includes(jour)
-      ? `Déplacée au ${JOUR_COURT.format(new Date(`${jour}T12:00:00Z`))}, dans une autre semaine : elle n'est plus dans cette grille.`
-      : null;
-    const dire = (r: { ok: true; donnees: { message?: string } } | { ok: false; message: string }): boolean => {
-      if (!r.ok) {
-        revenir();
-        return refuser(r.message);
-      }
-      const texte = [autreSemaine, r.donnees.message].filter(Boolean).join(" ");
-      if (texte) signaler(texte, "info");
-      return true;
-    };
-    try {
-      if (replanifiable && heure) {
-        // Lot 5 : le service décide du chemin (local, Zernio programmé, brouillon) et ne change rien si Zernio refuse.
-        return dire(await replanifier(cible.cle, jour, heure, crypto.randomUUID()));
-      } else if (locale) {
-        // Publication locale : le service change seulement la date du Studio. Aucun appel au diffuseur, aucun faux succès.
-        return dire(await deplacerLocale(cible.cle, jour, crypto.randomUUID()));
-      } else if (programmee) {
-        // CAL-23 : le Studio la retire chez Zernio puis la recrée au nouveau jour. Aucune écriture locale : le serveur seul décide.
-        return dire(await deplacerProgramme(cible.cle, jour, crypto.randomUUID()));
-      } else if (cle && cle.origine === "creneau") {
-        const r = await decaler({ id: cle.id, nouveauJour: jour, raison: RAISON, cle: crypto.randomUUID() });
-        if (!r.ok) {
-          revenir();
-          return refuser(r.message);
-        }
-        // Décalage réussi : rien n'est remis en place. Avertissement du serveur repris tel quel, après la phrase « autre semaine » s'il y a lieu.
-        const texte = [autreSemaine, r.avertissement].filter(Boolean).join(" ");
-        if (texte) signaler(texte, "info");
-        return true;
-      } else {
-        // Inatteignable après la garde ci-dessus ; on rend la carte à son jour plutôt que de laisser un faux déplacement.
-        revenir();
-        return refuser(phraseNonDeplacable);
-      }
-    } catch {
-      revenir();
-      return refuser("Le changement de date n'a pas pu être fait. Réessayez.");
-    }
-  }
-
-  const changerDate = (jour: string) => (courante ? enFile(() => changer(courante.cle, jour, undefined, "fiche")) : Promise.resolve(true));
-  const changerDateHeure = (jour: string, heure: string) => (courante ? enFile(() => changer(courante.cle, jour, heure, "fiche")) : Promise.resolve(true));
-  // Carte déposée sur un autre jour : l'heure d'origine est gardée (relue au départ de l'appel). `false` : le serveur a refusé, la grille retire son bandeau.
-  const deposer = (carte: EntreeCarte, jour: string) => enFile(() => changer(carte.cle, jour, entreeAJour(carte.cle)?.heure, "depot"));
-  // « Annuler » (10 s) : même action vers l'ancien jour, mise à la suite des demandes en cours (jamais jetée).
-  const annulerDepot = (carte: EntreeCarte, jourAvant: string) => {
-    void enFile(() => changer(carte.cle, jourAvant, entreeAJour(carte.cle)?.heure, "depot"));
-  };
 
   return (
     <>
-      <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} onDeplacer={deposer} onAnnulerDeplacement={annulerDepot} />
+      <GrilleSemaine {...(suiteJour !== undefined ? { lienJour: (j: string) => adresseVueJour(j, suiteJour), lienAjout: (j: string, r: IdReseau) => `${adresseVueJour(j, suiteJour)}&ajout=${r}` } : {})} semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} onDeplacer={deposer} onAnnulerDeplacement={annulerDepot} />
       {retourDepot && (
         <p role={retourDepot.ton === "alerte" ? "alert" : "status"} data-retour-depot className="mt-2 rounded-[10px] bg-surface-1 p-2 text-sm font-bold text-texte">
           <span className="text-texte-doux">{retourDepot.titre} : </span>
@@ -589,8 +471,8 @@ export function SemaineAvecApercu({
           onPrecedente={() => aller(-1)}
           onSuivante={() => aller(1)}
           onFermer={() => setOuverte(null)}
-          onChangerDate={(j) => void changerDate(j)}
-          onChangerDateHeure={(j, h) => changerDateHeure(j, h)}
+          onChangerDate={(j) => void changerDate(courante.cle, j)}
+          onChangerDateHeure={(j, h) => changerDateHeure(courante.cle, j, h)}
           message={retour && retour.cle === courante.cle ? retour.texte : null}
           tonMessage={retour?.ton}
         />
