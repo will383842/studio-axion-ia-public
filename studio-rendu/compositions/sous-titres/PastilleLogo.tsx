@@ -15,16 +15,19 @@ export interface ProprietesPastilleLogo {
   geometrie: GeometriePastilleLogo | null;
   debutSec: number;
   finSec: number;
+  /** C8-L12-c1 : instant dessiné (s), donné par le calque texte ; absent = image courante / fps, comme avant. */
+  instantSec?: number;
 }
 
-export const PastilleLogo: React.FC<ProprietesPastilleLogo> = ({ geometrie: g, debutSec, finSec }) => {
+export const PastilleLogo: React.FC<ProprietesPastilleLogo> = ({ geometrie: g, debutSec, finSec, instantSec }) => {
   chargerPolices(["Manrope Bold"]);
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   if (!g) return null;
-  const etat = etatPastilleLogo(frame / fps, debutSec, finSec);
+  const t = instantSec ?? frame / fps;
+  const etat = etatPastilleLogo(t, debutSec, finSec);
   if (!etat.visible) return null;
-  const { pastille: p, logo: l, texte: t } = g;
+  const { pastille: p, logo: l, texte: tx } = g;
   const o = PASTILLE_AXION.ombre;
   return (
     <div style={{ position: "absolute", inset: 0, opacity: etat.opacite, pointerEvents: "none" }}>
@@ -45,8 +48,8 @@ export const PastilleLogo: React.FC<ProprietesPastilleLogo> = ({ geometrie: g, d
         ) : null}
         <div
           style={{
-            position: "absolute", left: t.x, top: t.y, width: t.w, height: t.h, display: "flex", alignItems: "center",
-            color: g.couleurTexte, fontFamily: `"${FAMILLES["Manrope Bold"]}", sans-serif`, fontSize: t.taillePx, whiteSpace: "nowrap",
+            position: "absolute", left: tx.x, top: tx.y, width: tx.w, height: tx.h, display: "flex", alignItems: "center",
+            color: g.couleurTexte, fontFamily: `"${FAMILLES["Manrope Bold"]}", sans-serif`, fontSize: tx.taillePx, whiteSpace: "nowrap",
           }}
         >
           {g.nom}
