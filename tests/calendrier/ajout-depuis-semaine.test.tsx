@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: remplacer }) })
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/services/auth", () => ({ exigerSession: async () => ({ id: "s1" }) }));
 vi.mock("@/services/publications", () => ({ listerCalendrier: async () => [], listerAProgrammer: async () => [] }));
-vi.mock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [] }));
+vi.mock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [], chargerCreneauxProposes: async () => [] }));
 vi.mock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}), comptesParReseau: async () => ({}), reperesComptes: async () => [] }));
 
 import { monter, trouver } from "../aides/crochets-factices";
