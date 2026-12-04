@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { lienFiltres, type FiltresMesVideos as Filtres, type ParametresAdresse } from "@/domaine/filtres-mes-videos";
+import { FILTRES_COMPTE, lienFiltres, type FiltreCompte, type FiltresMesVideos as Filtres, type ParametresAdresse } from "@/domaine/filtres-mes-videos";
 import { ETAPES_EDITORIALES } from "@/domaine/libelles";
 import type { EtapeEditoriale, IdReseau } from "@/domaine/types";
 import { GroupeFiltres, PuceLien } from "@/components/ui/PanneauFiltres";
@@ -32,6 +32,14 @@ function Rangee({ titre, children }: { titre: string; children: React.ReactNode 
   );
 }
 
+/** Pastille de teinte du compte : terracotta pour Axion IA, moka pour la personne (sombre : sable). Jamais de bleu. */
+const TEINTE_COMPTE: Record<FiltreCompte, string> = { marque: "var(--orange)", personne: "light-dark(#2a2520, #e9dfd3)" };
+const PastilleCompte = ({ compte }: { compte: FiltreCompte }) => <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: TEINTE_COMPTE[compte] }} />;
+const nomsDuCompte = (comptes: ComptesProposes | undefined) => FILTRES_COMPTE.flatMap((c) => (comptes?.[c] ? [{ compte: c, nom: comptes[c] as string }] : []));
+
+/** Noms des comptes proposés dans la rangée « Compte » (lus dans les comptes enregistrés). */
+export type ComptesProposes = Partial<Record<FiltreCompte, string>>;
+
 export const PLURIEL: Record<EtapeEditoriale, string> = { a_relire: "À relire", validee: "Validées", programmee: "Programmées", publiee: "Publiées" };
 
 /**
@@ -43,6 +51,7 @@ export function FiltresMesVideos({
   params,
   filtres,
   reseaux,
+  comptes,
   className,
   disposition = "rangee",
 }: {
@@ -50,10 +59,14 @@ export function FiltresMesVideos({
   params: ParametresAdresse;
   filtres: Filtres;
   reseaux: { reseau: IdReseau; nombre: number }[];
+  /** D15 : noms des comptes (Axion IA, la personne). Absent ou vide : pas de rangée « Compte ». */
+  comptes?: ComptesProposes;
   className?: string;
   /** "rangee" (défaut, inchangé) ou "panneau" (GroupeFiltres + PuceLien, à placer dans un panneau ou une feuille). */
   disposition?: "rangee" | "panneau";
 }) {
+  const choixCompte = nomsDuCompte(comptes);
+  const rangeeCompte = choixCompte.length > 0 || !!filtres.compte;
   if (disposition === "panneau") {
     return (
       <>
@@ -66,6 +79,19 @@ export function FiltresMesVideos({
               <PuceLien key={reseau} href={lienFiltres(base, params, { reseau })} actif={filtres.reseau === reseau}>
                 {obtenirReseau(reseau).nom}
                 <span className="text-[11px] tabular-nums opacity-70">{nombre}</span>
+              </PuceLien>
+            ))}
+          </GroupeFiltres>
+        )}
+        {rangeeCompte && (
+          <GroupeFiltres titre="Compte" className={className}>
+            <PuceLien href={lienFiltres(base, params, { compte: undefined })} actif={!filtres.compte}>
+              Tous
+            </PuceLien>
+            {choixCompte.map(({ compte, nom }) => (
+              <PuceLien key={compte} href={lienFiltres(base, params, { compte })} actif={filtres.compte === compte}>
+                <PastilleCompte compte={compte} />
+                {nom}
               </PuceLien>
             ))}
           </GroupeFiltres>
@@ -94,6 +120,19 @@ export function FiltresMesVideos({
             <Puce key={reseau} href={lienFiltres(base, params, { reseau })} actif={filtres.reseau === reseau}>
               {obtenirReseau(reseau).nom}
               <span className="text-[11px] tabular-nums text-texte-faible">{nombre}</span>
+            </Puce>
+          ))}
+        </Rangee>
+      )}
+      {rangeeCompte && (
+        <Rangee titre="Compte">
+          <Puce href={lienFiltres(base, params, { compte: undefined })} actif={!filtres.compte}>
+            Tous
+          </Puce>
+          {choixCompte.map(({ compte, nom }) => (
+            <Puce key={compte} href={lienFiltres(base, params, { compte })} actif={filtres.compte === compte}>
+              <PastilleCompte compte={compte} />
+              {nom}
             </Puce>
           ))}
         </Rangee>
