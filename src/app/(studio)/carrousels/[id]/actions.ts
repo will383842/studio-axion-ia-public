@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import type { Reseau } from "@/briques/visuels/reseaux";
 import type { MotifRefus } from "@/domaine/visuels/visuel";
-import { comptesProposes, programmerEnUnClic } from "@/components/visuels/BoutonProgrammerVisuel";
+import { comptesProposes, comptesProposesParReseau, programmerEnUnClic, type ComptesChoisis } from "@/components/visuels/BoutonProgrammerVisuel";
 import { normaliserLegende, verifierLegende } from "@/components/visuels-texte/compteur";
 import { texteDesPages } from "@/domaine/ecriture-post/contenu-source";
 import { texteDeterministeVisuel } from "@/generateur/roles/publication-visuel";
@@ -113,6 +113,22 @@ async function compteChoisi(brut: FormDataEntryValue | null, reseaux: readonly s
   return brut;
 }
 
+/** D16 : comptes choisis réseau par réseau (champs `compte-<réseau>`) ; chacun doit être un compte relié et non déconnecté de CE réseau. */
+async function comptesChoisisParReseau(donnees: FormData, reseaux: readonly string[]): Promise<ComptesChoisis | undefined> {
+  const choix: ComptesChoisis = {};
+  let canaux: Awaited<ReturnType<typeof canauxZernioEnregistres>> | undefined;
+  for (const r of ["linkedin", "facebook"] as const) {
+    const bruts = donnees.getAll(`compte-${r}`).filter((b): b is string => typeof b === "string" && b !== "" && b !== COMPTE_PAR_DEFAUT);
+    if (bruts.length === 0) continue;
+    if (!reseaux.includes(r)) throw new ErreurVisuel("PROGRAMMER_REFUSE", "Ce compte ne correspond à aucun réseau préparé.");
+    canaux ??= await canauxZernioEnregistres();
+    const permis = comptesProposesParReseau(reseaux, canaux?.canaux ?? [])[r] ?? [];
+    if (!bruts.every((b) => permis.some((c) => c.id === b))) throw new ErreurVisuel("PROGRAMMER_REFUSE", "Ce compte n'est plus relié : choisissez-en un dans la liste.");
+    choix[r] = bruts;
+  }
+  return Object.keys(choix).length > 0 ? choix : undefined;
+}
+
 /** « Programmer » : un clic crée le créneau du plan et programme le visuel (lignes du Studio seulement, aucun envoi). */
 export async function programmerAction(donnees: FormData): Promise<void> {
   await exigerSession();
@@ -132,7 +148,8 @@ export async function programmerAction(donnees: FormData): Promise<void> {
       const textes = await legendesEnregistrees(reseaux, (r) => deps.lireParametre<unknown>(cleLegende(id, r as ReseauLegende), null));
       // Compte choisi : seulement un compte relié et non déconnecté du réseau préparé (la liste est celle gardée au dernier « Tester »).
       const compte = await compteChoisi(donnees.get("compte"), reseaux);
-      return await programmerEnUnClic(passerelle, id, typeof jour === "string" ? jour : "", maintenant(), textes, compte);
+      const comptesChoisis = await comptesChoisisParReseau(donnees, reseaux);
+      return await programmerEnUnClic(passerelle, id, typeof jour === "string" ? jour : "", maintenant(), textes, compte, comptesChoisis);
     } catch (e) {
       if (e instanceof ErreurVisuel) throw e;
       throw new ErreurVisuel("PROGRAMMER_REFUSE", e instanceof Error ? e.message : "Programmation refusée");
