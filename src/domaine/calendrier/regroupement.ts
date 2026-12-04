@@ -1,6 +1,10 @@
 import { RESEAUX_CALENDRIER } from "@/components/calendrier/BarreFiltres";
 import { TYPES_CONTENU, nomReseau, trierEntrees, type EntreeCarte, type TypeContenu } from "@/components/calendrier/CarteEntreeCalendrier";
+import type { FamilleCompte } from "@/domaine/plan-editorial/types";
 import type { IdReseau } from "@/domaine/types";
+
+/** Réseaux où l'on peut avoir plusieurs comptes : seuls eux sont touchés par le filtre de compte. */
+export const RESEAUX_MULTI_COMPTES: readonly IdReseau[] = ["linkedin", "facebook"];
 
 /** Filtres combinables du calendrier. Un groupe vide ne filtre pas ; entre groupes c'est « et », dans un groupe « ou ». */
 export interface CriteresFiltre {
@@ -11,25 +15,29 @@ export interface CriteresFiltre {
   etats: readonly string[];
   /** Mot cherché dans le titre, sans tenir compte des majuscules ni des accents. */
   motCle?: string;
+  /** Familles de compte gardées (LinkedIn et Facebook seulement). Absent ou vide : ne filtre pas. */
+  comptes?: readonly FamilleCompte[];
 }
 
 const simplifier = (texte: string) => texte.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr-FR").trim();
 
 /** Ne garde que les cartes qui passent tous les filtres. Ne modifie pas la liste reçue ; l'ordre est conservé. */
-export function filtrerEntrees<T extends Pick<EntreeCarte, "reseau" | "type" | "etat" | "titre">>(entrees: readonly T[], criteres: CriteresFiltre): T[] {
+export function filtrerEntrees<T extends Pick<EntreeCarte, "reseau" | "type" | "etat" | "titre"> & { compteFamille?: FamilleCompte }>(entrees: readonly T[], criteres: CriteresFiltre): T[] {
   const mot = simplifier(criteres.motCle ?? "");
+  const familles = criteres.comptes ?? [];
   return entrees.filter(
     (e) =>
       (criteres.reseaux === undefined || criteres.reseaux.includes(e.reseau)) &&
       (criteres.types.length === 0 || criteres.types.includes(e.type)) &&
       (criteres.etats.length === 0 || criteres.etats.includes(e.etat)) &&
+      (familles.length === 0 || !RESEAUX_MULTI_COMPTES.includes(e.reseau) || e.compteFamille === undefined || e.compteFamille === "a-choisir" || familles.includes(e.compteFamille)) &&
       (mot === "" || simplifier(e.titre ?? "").includes(mot)),
   );
 }
 
-/** Nombre de filtres actifs hors réseaux (ceux de « Effacer les filtres (N) ») : types, états, et le mot cherché. */
+/** Nombre de filtres actifs hors réseaux (ceux de « Effacer les filtres (N) ») : types, états, le mot cherché et le compte. */
 export function nombreFiltres(criteres: CriteresFiltre): number {
-  return criteres.types.length + criteres.etats.length + (simplifier(criteres.motCle ?? "") === "" ? 0 : 1);
+  return criteres.types.length + criteres.etats.length + (simplifier(criteres.motCle ?? "") === "" ? 0 : 1) + ((criteres.comptes ?? []).length === 0 ? 0 : 1);
 }
 
 /** Ajoute la valeur si elle manque, la retire sinon. Ne modifie pas la liste reçue. */

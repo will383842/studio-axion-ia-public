@@ -12,6 +12,18 @@ export type AuteurPlan = "usine" | "studio";
 /** Origine d'une entrée du calendrier : une seule définition. « vous » = le fondateur ; « usine » = proposée par l'usine (le stratège vit dans l'usine). */
 export type OrigineEntree = "vous" | "usine";
 
+/** Un compte par réseau, dans le même créneau. */
+export type ComptesParReseau = Partial<Record<IdReseau, string>>;
+
+/** Famille d'un compte : repère visuel, filtre et rangées du calendrier. */
+export type FamilleCompte = "marque" | "personne" | "a-choisir";
+
+/** Le compte visé pour CE réseau : celui du réseau s'il est posé, sinon `compteCible`. Pure, ne devine rien. */
+export function compteDuReseau(c: Pick<CreneauEditorial, "compteCible" | "comptesParReseau">, reseau: IdReseau): string {
+  const propre = c.comptesParReseau?.[reseau];
+  return typeof propre === "string" && propre.trim() !== "" ? propre : c.compteCible;
+}
+
 export interface CreneauEditorial {
   id: string;
   /** Jour visé, AAAA-MM-JJ (jour de Paris). */
@@ -20,6 +32,8 @@ export interface CreneauEditorial {
   heuresParReseau: Partial<Record<IdReseau, string>>;
   /** Compte cible (identifiant du compte de publication). */
   compteCible: string;
+  /** Un compte par réseau, dans le même créneau. Absent : `compteCible` vaut pour tous ses réseaux (comportement historique). */
+  comptesParReseau?: ComptesParReseau;
   /** Story Instagram/Facebook (un seul média image). Absent ou faux : un post. */
   story?: boolean;
   /** Repère et signature posés par l'usine (optionnels). */
