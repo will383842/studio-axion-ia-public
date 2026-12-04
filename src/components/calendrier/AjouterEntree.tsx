@@ -173,7 +173,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       return;
     }
     const importe = aDesFichiers;
-    if (programmer && messageCompte) {
+    if (messageCompte) {
       setNombre(0);
       setNonEnvoye(null);
       setRetour({ ok: false, message: messageCompte } as ResultatAjout);
@@ -388,10 +388,10 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       {retour?.ok === true && phrases.length === 0 && <p role="status" className="rounded-lg border border-orange bg-orange-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications ajoutées` : "Ajouté"} en « Proposée ». Vous le verrez dans la semaine, en pointillé. Rien ne part sans votre validation.{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" disabled={enCours || !aDesFichiers || !!messageCompte} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-orange px-5 text-sm font-extrabold text-sur-orange hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange disabled:opacity-60">Programmer</button>
-          <button type="button" disabled={enCours} className={BOUTON_2} onClick={() => { confirme.current = { passe: false, proximite: false }; void envoyer(undefined, false); }}>Garder en proposé</button>
+          <button type="button" disabled={enCours || !!messageCompte} className={BOUTON_2} onClick={() => { confirme.current = { passe: false, proximite: false }; void envoyer(undefined, false); }}>Garder en proposé</button>
           {onFermer && <button type="button" disabled={enCours} className={BOUTON_2} onClick={onFermer}>Annuler</button>}
           {!aDesFichiers && <span className="text-xs text-texte-doux">Déposez un fichier pour programmer.</span>}
-          {aDesFichiers && messageCompte && <span role="status" className="text-xs font-semibold text-texte">{messageCompte}</span>}
+          {messageCompte && <span role="status" className="text-xs font-semibold text-texte">{messageCompte}</span>}
         </div>
       </div>
     </form>

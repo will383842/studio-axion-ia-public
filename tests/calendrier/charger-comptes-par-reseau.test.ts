@@ -10,7 +10,7 @@ beforeEach(() => { lecture = () => null; });
 
 describe("comptesParReseau", () => {
   it("2 comptes LinkedIn, 2 pages Facebook, 1 tableau Pinterest", async () => {
-    lecture = async () => ({ lusLe: "x", canaux: [canal("li-1", "linkedin", "Axion IA"), canal("li-2", "linkedin", "Williams"), canal("zernio:fb:111", "facebook", "A"), canal("zernio:fb:222", "facebook", "B"), canal("pin:1", "pinterest")] });
+    lecture = async () => ({ lusLe: "x", canaux: [canal("li-1", "linkedin", "Axion IA"), canal("li-2", "linkedin", "Prénom Test"), canal("zernio:fb:111", "facebook", "A"), canal("zernio:fb:222", "facebook", "B"), canal("pin:1", "pinterest")] });
     const r = await comptesParReseau(["linkedin", "facebook", "pinterest", "tiktok"]);
     expect(r.linkedin?.choix?.map((c) => c.id)).toEqual(["li-1", "li-2"]);
     expect(r.facebook?.choix).toHaveLength(2);

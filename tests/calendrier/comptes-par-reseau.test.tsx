@@ -20,8 +20,8 @@ const { DepotMedia } = await import("@/components/calendrier/DepotMedia");
 beforeEach(() => { monter(() => null, {}).rendre(); ajouterEntree.mockClear(); });
 
 const COMPTES: ComptesEnvoi = {
-  linkedin: { choix: [{ id: "li-page", nom: "Axion IA", genre: "page" }, { id: "li-profil", nom: "Williams", genre: "profile" }] },
-  facebook: { choix: [{ id: "fb-1", nom: "Axion IA" }, { id: "fb-2", nom: "Williams" }] },
+  linkedin: { choix: [{ id: "li-page", nom: "Axion IA", genre: "page" }, { id: "li-profil", nom: "Prénom Test", genre: "profile" }] },
+  facebook: { choix: [{ id: "fb-1", nom: "Axion IA" }, { id: "fb-2", nom: "Prénom Test" }] },
 };
 const base = { jour: "2026-12-10", reseau: "linkedin" as const, compteCible: "li-page" };
 type Monte = ReturnType<typeof monter>;
@@ -89,5 +89,19 @@ describe("Pinterest", () => {
   it("un compte Pinterest relié : la case est active, plus grisée", () => {
     const html = renderToStaticMarkup(createElement(AjouterEntree, { ...base, reseau: "pinterest" as const, comptesReseau: { pinterest: { choix: [{ id: "pin:1", nom: "Axion" }] } } }) as ReactElement);
     expect(html).not.toContain("Aucun compte Pinterest relié.");
+  });
+});
+
+describe("« Garder en proposé » attend aussi le choix du compte", () => {
+  const proposer = (m: Monte) => trouver(m.rendre(), (e) => e.type === "button" && e.props.type === "button" && texteDe(e) === "Garder en proposé")[0]!;
+  it("Facebook à 2 pages, aucune cochée : bouton désactivé, 0 appel, message affiché", async () => {
+    const m = monter(AjouterEntree, { ...base, comptesReseau: COMPTES });
+    basculer(m, "facebook", true);
+    cocher(m, "linkedin", "li-page");
+    expect(proposer(m).props.disabled).toBe(true);
+    expect(texteDe(m.rendre())).toContain("Choisissez le compte Facebook");
+    (proposer(m).props.onClick as () => void)();
+    await attendre();
+    expect(ajouterEntree).not.toHaveBeenCalled();
   });
 });
