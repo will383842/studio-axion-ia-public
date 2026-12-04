@@ -133,6 +133,22 @@ describe("vidéo → Video importée", () => {
     expect(f.videos).toHaveLength(1);
   });
 
+  it("échec partiel (coche « J'ai regardé » en panne) : le renvoi reprend la même vidéo et repose textes et coches", async () => {
+    const f = faux([video()]);
+    const d = { ...BASE, fichierIds: ["f-v"], reseaux: ["instagram" as const], format: "fil" as const };
+    const cocher = f.deps.cocherRegarde;
+    f.deps.cocherRegarde = async () => {
+      throw new Error("panne");
+    };
+    await expect(importerContenuAvec(f.deps, d)).rejects.toThrow("panne");
+    expect(f.regardees).toEqual([]);
+    f.deps.cocherRegarde = cocher;
+    expect(await importerContenuAvec(f.deps, d)).toEqual({ genre: "video", videoId: "v-1" });
+    expect(f.videos).toHaveLength(1);
+    expect(f.regardees).toEqual(["v-1"]);
+    expect(f.textes).toEqual(["v-1|instagram|Un texte relu.", "v-1|instagram|Un texte relu."]);
+  });
+
   it("un Reel trop long est refusé côté serveur, sans rien créer", async () => {
     const f = faux([video({ dureeSec: 90 })]);
     await expect(importerContenuAvec(f.deps, { ...BASE, fichierIds: ["f-v"], reseaux: ["facebook"], format: "reel" })).rejects.toThrow(/60 secondes/);

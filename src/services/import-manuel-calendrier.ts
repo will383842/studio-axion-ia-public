@@ -127,13 +127,16 @@ async function creerVisuel(deps: DepsImportManuel, d: DemandeImportManuel, fichi
 
 async function creerVideo(deps: DepsImportManuel, d: DemandeImportManuel, fichier: Fichier, mesure: MesureFichier): Promise<ResultatImportManuel> {
   const cleMemo = cleMemoVideo(d.cle);
-  const connue = await deps.memo.lire(cleMemo);
-  if (connue) return { genre: "video", videoId: connue };
-  const { videoId } = await deps.creerVideo(
-    { fichierId: fichier.id, entiteId: d.entiteId, titre: d.titre, reseaux: d.reseaux, valide: true, dureeSec: mesure.dureeSec ?? 0, largeur: mesure.largeur, hauteur: mesure.hauteur },
-    fichier,
-  );
-  await deps.memo.ecrire(cleMemo, videoId);
+  // Rejeu : la vidéo déjà créée est reprise, puis textes et coches sont REPOSÉS (gestes rejouables : écriture et coche à vrai).
+  // Ainsi un échec après la création (texte du kit, coche) se répare en renvoyant le formulaire, sans doublon.
+  let videoId = await deps.memo.lire(cleMemo);
+  if (!videoId) {
+    ({ videoId } = await deps.creerVideo(
+      { fichierId: fichier.id, entiteId: d.entiteId, titre: d.titre, reseaux: d.reseaux, valide: true, dureeSec: mesure.dureeSec ?? 0, largeur: mesure.largeur, hauteur: mesure.hauteur },
+      fichier,
+    ));
+    await deps.memo.ecrire(cleMemo, videoId);
+  }
   const texte = d.texte.trim();
   if (texte) for (const reseau of d.reseaux) await deps.ecrireTexteKit(videoId, reseau, texte, d.motsDiese ?? [], d.titre.trim() || undefined);
   // Le geste d'import vaut « J'ai regardé la vidéo, tout est en règle ».
