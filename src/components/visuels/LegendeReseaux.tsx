@@ -8,11 +8,11 @@ import type { IdReseau } from "@/domaine/types";
 import { compterLegende, phraseCompteur } from "@/components/visuels-texte/compteur";
 
 type ActionFormulaire = (donnees: FormData) => Promise<void>;
-export interface LegendeStockee { texte: string; simulation?: boolean }
+export interface LegendeStockee { texte: string; simulation?: boolean; premierCommentaire?: string }
 
 const NOMS: Record<string, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook" };
 
-export function LegendeReseaux({ id, reseaux, legendes, statut, aCompleter = [], refus, erreurLegende, enregistrer, reecrire }: {
+export function LegendeReseaux({ id, reseaux, legendes, statut, aCompleter = [], refus, erreurLegende, enregistrer, reecrire, avecPremierCommentaire = false }: {
   id: string;
   reseaux: readonly IdReseau[];
   legendes: Partial<Record<IdReseau, LegendeStockee>>;
@@ -24,6 +24,8 @@ export function LegendeReseaux({ id, reseaux, legendes, statut, aCompleter = [],
   enregistrer: ActionFormulaire;
   /** « Réécrire » : texte automatique à relire (simulation). Absent : pas de bouton. */
   reecrire?: ActionFormulaire;
+  /** TC5 : champ « Premier commentaire » (Facebook, Instagram, LinkedIn). Faux par défaut : la page l'active quand elle relit la valeur enregistrée. */
+  avecPremierCommentaire?: boolean;
 }) {
   if (reseaux.length === 0) return null;
   const libelle = statut === "programme" ? "Enregistrer la légende et la valider pour l'envoi" : "Enregistrer la légende";
@@ -48,6 +50,12 @@ export function LegendeReseaux({ id, reseaux, legendes, statut, aCompleter = [],
             {manque && !auto && <p role="status" className="text-sm text-texte-doux">{nom} : légende à écrire avant tout envoi.</p>}
             <textarea id={champ} name="texte" defaultValue={l?.texte ?? ""} rows={5} className="w-full rounded-champ border border-trait bg-surface-1 p-2 text-sm text-texte" />
             <p className="text-sm text-texte-doux">{phraseCompteur(compterLegende(l?.texte ?? "", r))}</p>
+            {avecPremierCommentaire && (
+              <>
+                <label htmlFor={`${champ}-pc`} className="text-sm font-semibold text-texte">Premier commentaire (facultatif)</label>
+                <textarea id={`${champ}-pc`} name="premierCommentaire" defaultValue={l?.premierCommentaire ?? ""} rows={2} className="w-full rounded-champ border border-trait bg-surface-1 p-2 text-sm text-texte" />
+              </>
+            )}
             <div className="flex flex-wrap gap-2">
               <Bouton type="submit" variante="secondaire" className="self-start">{libelle}</Bouton>
               {reecrire && <Bouton type="submit" variante="discret" formAction={reecrire} className="self-start">Réécrire</Bouton>}

@@ -189,6 +189,9 @@ export async function enregistrerLegendeAction(donnees: FormData): Promise<void>
   const texte = typeof brut === "string" ? normaliserLegende(brut).trim() : "";
   const verdict = verifierLegende(texte, reseau);
   if (!verdict.ok) redirect(`/carrousels/${encodeURIComponent(id)}?legende=${verdict.code}&reseau=${reseau}`);
+  // TC5 : champ absent du formulaire = on garde le premier commentaire déjà enregistré ; présent (même vide) = c'est la nouvelle valeur.
+  const brutPc = donnees.get("premierCommentaire");
+  const nouveauPc = typeof brutPc === "string" ? normaliserLegende(brutPc).trim() : undefined;
   let erreur: string | undefined;
   let reportRefuse = false;
   try {
@@ -197,9 +200,11 @@ export async function enregistrerLegendeAction(donnees: FormData): Promise<void>
     await deps.verrou(async () => {
       const ancien = await deps.lireParametre<unknown>(cleLegende(id, reseau), null);
       // Rejeu du même texte : rien à écrire, rien à archiver.
-      if ((ancien as { texte?: string } | null)?.texte === texte) return;
+      const anciennePc = (ancien as { premierCommentaire?: string } | null)?.premierCommentaire;
+      const pc = nouveauPc ?? anciennePc ?? "";
+      if ((ancien as { texte?: string } | null)?.texte === texte && (anciennePc ?? "") === pc) return;
       if (ancien) await archiverAncien(deps, id, reseau, ancien);
-      await deps.ecrireParametre(cleLegende(id, reseau), { texte, le: deps.maintenant() });
+      await deps.ecrireParametre(cleLegende(id, reseau), { texte, le: deps.maintenant(), ...(pc ? { premierCommentaire: pc } : {}) });
     });
     await journaliser("legende", `Texte relu et enregistré pour ${reseau}.`, { type: "visuel", id });
     // Visuel déjà programmé : le texte relu est reporté sur son créneau (garde de l'envoi relue, rien n'est changé si elle refuse).
@@ -243,7 +248,7 @@ export async function reecrireLegendeAction(donnees: FormData): Promise<void> {
     await deps.verrou(async () => {
       const ancien = await deps.lireParametre<unknown>(cleLegende(id, reseau), null);
       if (ancien) await archiverAncien(deps, id, reseau, ancien);
-      await deps.ecrireParametre(cleLegende(id, reseau), { texte: propose.texte.trim(), le: deps.maintenant(), simulation: true });
+      await deps.ecrireParametre(cleLegende(id, reseau), { texte: propose.texte.trim(), le: deps.maintenant(), simulation: true, ...((ancien as { premierCommentaire?: string } | null)?.premierCommentaire ? { premierCommentaire: (ancien as { premierCommentaire: string }).premierCommentaire } : {}) });
     });
     await journaliser("legende", `Réécriture en simulation du texte pour ${reseau} : texte automatique, aucun appel externe.`, { type: "visuel", id });
   } catch (e) {
