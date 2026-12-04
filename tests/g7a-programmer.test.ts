@@ -304,6 +304,6 @@ describe("L3-18 : le plan lit les autres sujets (essai, aucun appel réel)", () 
 
   it("l'envoi de mesures.ts reste branché sur envoyerVersBuffer (non modifié par cette fiche)", () => {
     const src = readFileSync(join(__dirname, "..", "src/services/mesures.ts"), "utf8");
-    expect(src).toMatch(/envoyerVersBuffer\(c\.videoId, \[c\.reseau\], c\.date\)/);
+    expect(src).toMatch(/envoyerVersBuffer\(c\.videoId, \[c\.reseau\], c\.date[,)]/);
   });
 });

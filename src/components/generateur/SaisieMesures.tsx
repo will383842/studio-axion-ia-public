@@ -22,6 +22,8 @@ export interface MesureAffichee {
   titre: string;
   jour: 3 | 7;
   datePublication: string;
+  /** Nom du compte visé, pour distinguer deux comptes du même réseau. */
+  canalNom?: string;
 }
 
 export interface MesureDejaSaisie {
@@ -87,6 +89,7 @@ export function SaisieMesures({ aSaisir, saisies }: { aSaisir: MesureAffichee[];
                   <span className="block font-mono text-xs text-texte-faible">
                     {m.code} · {fmtDate(m.datePublication)}
                   </span>
+                  {m.canalNom && <span className="block truncate text-xs text-texte-doux">Compte : {m.canalNom}</span>}
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
                   <Pastille ton={m.jour === 7 ? "ambre" : "neutre"}>{m.jour === 7 ? "À 7 jours · dernier relevé" : "À 3 jours · premier relevé"}</Pastille>

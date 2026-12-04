@@ -4,8 +4,10 @@
 import { revalidatePath } from "next/cache";
 import type { SaisieMesures } from "@/domaine/mesures";
 import type { ReseauDeclinaison } from "@/domaine/types";
+import type { CompteEnvoi } from "@/domaine/comptes-envoi";
 import { essayer, type Resultat } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
+import { vueEnvoiZernio } from "@/services/comptes-envoi-zernio";
 import { controlerDecalageManuel, enregistrerMesures, programmerSujet, type ResultatProgrammation } from "@/services/mesures";
 import { cocherAvantDePublier, verificationsAvantProgrammer, type VerificationsVersion } from "@/services/publications";
 
@@ -36,10 +38,24 @@ export async function cocherVerificationAction(sujetId: string, videoId: string,
   });
 }
 
-export async function programmerSujetAction(sujetId: string, formatId?: string): Promise<Resultat<ResultatProgrammation>> {
+/** V1-I : les comptes à choisir pour LinkedIn et Facebook dans « Programmer les N » (lus en base, aucun appel réseau). */
+export async function comptesProgrammationAction(): Promise<Resultat<{ linkedin?: CompteEnvoi[]; facebook?: CompteEnvoi[] }>> {
   await exigerSession();
   return essayer(async () => {
-    const r = await programmerSujet(sujetId, { formatId });
+    const vue = await vueEnvoiZernio();
+    const sortie: { linkedin?: CompteEnvoi[]; facebook?: CompteEnvoi[] } = {};
+    for (const reseau of ["linkedin", "facebook"] as const) {
+      const choix = vue?.comptes[reseau]?.choix;
+      if (choix?.length) sortie[reseau] = choix;
+    }
+    return sortie;
+  });
+}
+
+export async function programmerSujetAction(sujetId: string, formatId?: string, comptes?: Record<string, string>): Promise<Resultat<ResultatProgrammation>> {
+  await exigerSession();
+  return essayer(async () => {
+    const r = await programmerSujet(sujetId, { formatId, comptes });
     revalidatePath(`/ecrire/sujets/${sujetId}`);
     revalidatePath("/ecrire");
     revalidatePath("/calendrier");
