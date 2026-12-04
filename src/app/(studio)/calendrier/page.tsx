@@ -36,19 +36,20 @@ import type { IdReseau } from "@/domaine/types";
 import { avecRepereCompte, entreeDepuisPublication, erreurSuppressionDe, etatAffiche } from "@/components/calendrier/apercu-reseau";
 import { cleJour } from "@/lib/dates";
 import { ajouterJoursParis, instantParis } from "@/lib/horloge-paris";
-import { adresseVueJour, adresseVueJourOuverte, plageMois, plageSemaine } from "@/lib/calendrier-plages";
+import { adresseVueJourOuverte, plageMois, plageSemaine } from "@/lib/calendrier-plages";
 import { entreesAvecMedias } from "./charger-medias";
 import { chargerPlanDuJour, type CreneauDuJour } from "./charger-plan";
 import { comptesCibles, comptesParReseau, reperesComptes } from "./charger-comptes";
 import { PlanDuJour } from "@/components/calendrier/PlanDuJour";
 import { AjouterDuJour } from "@/components/calendrier/AjouterDuJour";
 import { PanneauAjout } from "@/components/calendrier/PanneauAjout";
-import { GrilleMois } from "@/components/calendrier/GrilleMois";
 import type { EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier";
 import { listerAProgrammer, listerCalendrier, type JourCalendrier } from "@/services/publications";
 import { exigerSession } from "@/services/auth";
 import { lireReglagesCadence } from "@/services/reglages-cadence";
 import { lireCiblesFormat } from "@/services/reglages-cibles-format";
+import { MoisAvecDeplacement } from "@/components/calendrier/MoisAvecDeplacement";
+import { entreesDuMois } from "./entrees-mois";
 import { BilanParCompte, BilanSemaine } from "@/components/calendrier/BilanSemaine";
 import { BilanCompact } from "@/components/calendrier/BilanCompact";
 import { nombreDePublications, phrasePublications } from "@/components/calendrier/compteurs-publications";
@@ -158,7 +159,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   }
   if (params.vue === "mois") {
     const plage = plageMois(dateDemandee ?? cleJour(new Date()));
-    return <VueMois panneau={await panneauAjout(lireAjout(params.ajout), lireAjout(params.compte), dateDemandee, reseauxActifs)} plage={plage} repere={dateDemandee ?? cleJour(new Date())} calendrier={await listerCalendrier(plage.debutIso, plage.finIso)} suite={suite} reseauxActifs={reseauxActifs} filtres={filtres} ecart={ecart} maintenant={maintenant} />;
+    return <VueMois panneau={await panneauAjout(lireAjout(params.ajout), lireAjout(params.compte), dateDemandee, reseauxActifs)} plage={plage} repere={dateDemandee ?? cleJour(new Date())} calendrier={await listerCalendrier(plage.debutIso, plage.finIso)} canauxRepere={await reperesComptes()} suite={suite} reseauxActifs={reseauxActifs} filtres={filtres} ecart={ecart} maintenant={maintenant} />;
   }
   const aujourdhuiCle = cleJour(new Date());
   const decalageDemande = Math.max(-52, Math.min(52, Number.parseInt(params.semaine ?? "0", 10) || 0));
@@ -343,7 +344,7 @@ function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, com
 }
 
 /** Vue mois : grille de 6 semaines (lundi d'abord), jours hors mois estompés. */
-function VueMois({ panneau, plage, repere, calendrier, suite, reseauxActifs, filtres, ecart, maintenant }: { panneau?: ReactNode; ecart?: EcartCalendrier | null; maintenant: number; plage: ReturnType<typeof plageMois>; repere: string; calendrier: JourCalendrier[]; suite: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre }) {
+function VueMois({ panneau, plage, repere, calendrier, canauxRepere, suite, reseauxActifs, filtres, ecart, maintenant }: { panneau?: ReactNode; canauxRepere: Awaited<ReturnType<typeof reperesComptes>>; ecart?: EcartCalendrier | null; maintenant: number; plage: ReturnType<typeof plageMois>; repere: string; calendrier: JourCalendrier[]; suite: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre }) {
   const parJour = new Map(calendrier.map((j) => [j.jour, j.publications]));
   const aujourdhui = cleJour(new Date());
   // Une entrée par publication, rangée sous la clé du jour déjà calculée (jour de Paris), puis passée aux filtres (types, états, mot).
@@ -389,7 +390,8 @@ function VueMois({ panneau, plage, repere, calendrier, suite, reseauxActifs, fil
       {panneau}
       <p className="mb-5 text-center text-xs tabular-nums text-texte-faible">{phrasePublications(total)}</p>
       {/* CAL-05 : chaque jour (même vide, même d'un mois voisin) mène à la vue Jour ; un repère par réseau (picto, nom, nombre). Les essais ne sont pas des publications. */}
-      <GrilleMois mois={plage.mois} aujourdhui={aujourdhui} entrees={entrees} reseaux={reseauxMois} lienJour={(j) => adresseVueJour(j, suite)} />
+      {/* D8 : les publications replanifiables du mois (mêmes filtres que la grille) se glissent vers un autre jour. */}
+      <MoisAvecDeplacement mois={plage.mois} aujourdhui={aujourdhui} entrees={entrees} puces={entreesDuMois(calendrier, plage, maintenant, canauxRepere).filter((e) => gardeesCles.has(e.cle) && reseauxMois.includes(e.reseau))} reseaux={reseauxMois} suite={suite} />
       <RapatrieesDuMois aujourdhui={aujourdhui} entrees={reprises} />
       {essais > 0 && (
         <p className="mt-2 text-center text-xs tabular-nums text-texte-faible">
