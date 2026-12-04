@@ -12,6 +12,9 @@
  * `tutoriel.devisAvantDepense`, T-EXT-42 ; 41 avec `zernio.rapatriement_actif`, RAP-2 ; 42 avec `tutoriel.finCommune`, T-EXT-26a.
  * 42 à a0fc572d, réparties par INV-DOMAINES-a-v21p ; depuis, chaque domaine porte son propre compteur (`nombre`), et la somme
  * des compteurs doit égaler l'union (test « compteurs de domaine »).
+ * ALLUMER-KB-SITE-v1 (décision du propriétaire) : `kb_site.lecture.actif` passe à ALLUMÉ par défaut dans
+ * `src/services/kb-site.ts` (défaut `lireParametre(…, true)`, `=== true` gardé) ; AUCUNE clé ajoutée ni retirée :
+ * les compteurs `nombre` ne changent pas, seule la ligne `etat` du domaine site-et-visuels change (eteint → allume).
  *
  * Trois sources : (1) les tables figées des domaines ; (2) les fichiers purs importés (réglages plan de scènes, retouche chat) ;
  * (3) le texte de `src/**` (clés littérales passées à `lireParametre`). Une clé neuve absente de la table doit être éteinte
@@ -127,7 +130,7 @@ export const TABLE_A_PREFIXES: Record<Exclude<NomDomaine, "divers">, readonly st
   "tableau-de-bord": ["tableauDeBord"],
   "retouche-chat": ["retoucheChat", "retoucheSegments"],
   "cas-concret": ["casConcret", "cas-concret"],
-  "habillage-et-briques": ["habillage", "planScenes", "bibliothequeVideo", "varieteCommune", "motion", "decors", "pioche", "illustrations", "couverture", "miniature", "style", "dosageMotion"],
+  "habillage-et-briques": ["habillage", "planScenes", "bibliothequeVideo", "varieteCommune", "motion", "decors", "pioche", "illustrations", "couverture", "miniature", "style", "dosageMotion", "rythmeVideo"], // rythmeVideo : fiche 07 du plan des effets V4 (gabarit `rythmeVideo.*`, src/services/rythme-video.ts)
   formats: ["avocat", "imageVideo", "videoLongue", "tutoriel", "demoFacecam", "facecam", "double", "voix", "moteur", "formats", "afficherExemples", "alignement"],
   "publication-et-mesures": ["zernio", "publication", "buffer", "reseaux", "adaptations_reseaux", "hashtags", "republication", "aPublier", "calendrier", "sonde-publication", "push", "notifications", "cadence", "a_traiter", "mesures", "veille", "accueil", "surveillance"],
   "site-et-visuels": ["site", "siteGenerateurs", "siteAuto", "kb_site", "carrousels", "infographies", "visuels", "corbeille-visuels", "corbeille", "partages", "suivi", "cibles"],
@@ -440,9 +443,12 @@ describe("Inventaire des interrupteurs (G7-06)", () => {
     expect(Object.keys(PLAN_SCENES).sort()).toEqual(Object.values(CLES_REGLAGE_PLAN_SCENES).sort());
   });
 
-  it("retouche du chat : les clés de CLES_REGLAGE_RETOUCHE, toutes éteintes sauf la démo (AM-24 / C-7 ; ALLUMER-RETOUCHE-DEMO)", () => {
+  it("retouche du chat : les clés de CLES_REGLAGE_RETOUCHE, toutes éteintes sauf la démo et la face caméra animée (AM-24 / C-7 ; ALLUMER-RETOUCHE-DEMO, ALLUMER-PAYANTS-b-v1)", () => {
     expect(Object.values(CLES_REGLAGE_RETOUCHE).sort()).toEqual(Object.keys(RETOUCHE).sort());
-    expect(Object.entries(RETOUCHE).filter(([, e]) => e !== "eteint")).toEqual([["retoucheChat.demoFacecam", "allume"]]);
+    expect(Object.entries(RETOUCHE).filter(([, e]) => e !== "eteint").sort()).toEqual([
+      ["retoucheChat.demoFacecam", "allume"],
+      ["retoucheChat.facecamAnimee", "allume"],
+    ]);
     const texte = lire("src/services/retouche-chat/generateurs.ts");
     expect(texte).toMatch(/seulement par la valeur `true`/);
   });

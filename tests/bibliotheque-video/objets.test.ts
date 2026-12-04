@@ -101,6 +101,28 @@ const HORS_OBJET_MASTER = [
   "motion.v4-coulisse.element-barre-pictos|coulisse",
   "motion.v4-coulisse.appel-final-pile|coulisse",
   "motion.v4-coulisse.panneau-fin|coulisse",
+  // EFFETS-V4 (fiche 24) : 21 capacités `rythme.*`, une par effet du catalogue du rythme sauf les deux `pret`
+  "rythme.pastille-montante|prevu",
+  "rythme.pile-pastilles|prevu",
+  "rythme.mot-emphase|prevu",
+  "rythme.surlignage-groupe|prevu",
+  "rythme.plein-ecran-icone|prevu",
+  "rythme.zoom-impact|prevu",
+  "rythme.mouvement-continu|prevu",
+  "rythme.eventail-cartes|prevu",
+  "rythme.telephone-3d|prevu",
+  "rythme.cadre-vertical|prevu",
+  "rythme.revelation-logo|prevu",
+  "rythme.carte-logo-tournante|prevu",
+  "rythme.carrousel-logos|prevu",
+  "rythme.rangee-logos|prevu",
+  "rythme.capture-fond-flou|prevu",
+  "rythme.nuage-papiers|prevu",
+  "rythme.liste-construite|prevu",
+  "rythme.liste-cascade|prevu",
+  "rythme.noir-blanc-tampon|prevu",
+  "rythme.defile-etiquettes|prevu",
+  "rythme.fin-logo-noir|prevu",
   // X1-00 (TENDANCES-2027-CAT-v20l : 7 validés sur planche → eteint ; zoom-mot, fenetre-inclinee, mention.ia restent prevu)
   "texte.poids-variable|eteint",
   "texte.minimal-dynamique|eteint",
@@ -130,10 +152,14 @@ describe("famille objet (C9-03)", () => {
     expect(CATALOGUE_CAPACITES.filter((l) => l.id.startsWith("objet.")).map((l) => l.id).sort()).toEqual([...CAPACITES_OBJET].sort());
   });
 
-  it("aucun profil ne permet une capacité objet, sauf les 3 du tableau animé (ALLUMER-OBJETS-TABLEAU-v20g)", () => {
+  it("aucun profil ne permet une capacité objet, sauf les 3 du tableau animé et le carton magazine de la face caméra", () => {
     const TABLEAU = ["objet.chiffre", "objet.etape", "objet.marque"];
     for (const p of [...Object.values(PROFILS_DU_CODE), profilNeutre("podcast")]) {
-      for (const id of IDS_OBJET) expect(p.capacites[id]?.permis === true, `${p.id} ${id}`).toBe(p.id === "tableau-anime/1" && TABLEAU.includes(id));
+      for (const id of IDS_OBJET) {
+        // FOND-FLOU-C10-04-b-v20l (Williams 21/11) : la face caméra ouvre `objet.etiquette`, une seule pièce passe.
+        const attendu = (p.id === "tableau-anime/1" && TABLEAU.includes(id)) || (p.id === "facecam/1" && id === "objet.etiquette");
+        expect(p.capacites[id]?.permis === true, `${p.id} ${id}`).toBe(attendu);
+      }
     }
   });
 

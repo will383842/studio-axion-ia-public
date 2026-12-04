@@ -57,10 +57,13 @@ export function adresseRelaisBuffer(fichierId: string): string {
   return adresseHttps(`/api/media-buffer/${creerJetonMediaBuffer(fichierId)}/${NOM_VIDEO_RELAIS}`);
 }
 
-/** Adresse d'un média : https://<studio>/api/medias-publics/<jeton>/<nom> (nom parmi les quatre permis). */
-export function adresseRelaisMedias(fichierId: string, nom: NomRelaisMedia): string {
+/**
+ * Adresse d'un média : https://<studio>/api/medias-publics/<jeton>/<nom> (nom parmi les quatre permis).
+ * `dureeSec` (défaut : 30 jours, inchangé) et `maintenantMs` servent aux usages courts, comme l'envoi d'une image au site (15 min).
+ */
+export function adresseRelaisMedias(fichierId: string, nom: NomRelaisMedia, dureeSec?: number, maintenantMs?: number): string {
   if (!typeDuNom(nom)) throw new ErreurStudio("FICHIER_HORS_LIGNE", "Nom de média non permis.");
-  return adresseHttps(`/api/medias-publics/${creerJetonMediaBuffer(fichierId)}/${nom}`);
+  return adresseHttps(`/api/medias-publics/${creerJetonMediaBuffer(fichierId, maintenantMs, process.env, dureeSec)}/${nom}`);
 }
 
 const appels = new Map<string, number[]>();

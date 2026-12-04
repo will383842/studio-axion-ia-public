@@ -5,9 +5,9 @@
  * le chargement et l'allumage sont la fiche ALLUMER-TABLEAU-DE-BORD-v21n. Modèle : `video-longue-branchements.ts`.
  *
  * Règles d'argent :
- *  - Plafond de voix : 100 centimes d'euro par vidéo, CUMULÉ sur toutes les fabrications (dépenses de la vidéo dont l'étape commence
- *    par « Voix tableau de bord · » + réservations actives `tbvoix-`). Refus si `engagé + demande > 100`, AVANT toute réservation
- *    et toute lecture.
+ *  - AUCUN plafond en euros codé (décision de Williams, 02/12) : le coût de la voix est CALCULÉ et AFFICHÉ (demande + déjà engagé
+ *    pour la vidéo : dépenses « Voix tableau de bord · » + réservations `tbvoix-`), sans jamais bloquer. 1 € par vidéo n'est qu'une
+ *    indication d'orientation pour le budget de l'usine. La porte de crédits de l'origine reste la seule garde (solde).
  *  - Réservation par `verifierEtReserverSelonOrigine` (origine de la commande), UNE fois, avant la première lecture.
  *  - Une panne (personnage absent, voix non reliée, voix d'essai…) est un REFUS DE L'ÉTAPE, 0 € : la résolution de la voix précède
  *    toujours la réservation.
@@ -21,7 +21,7 @@ import type { ProprietesMontageDonnees } from "@/moteurs/montage-donnees/proprie
 import { COMPOSITION_DONNEES } from "@/moteurs/montage-donnees/proprietes";
 import { lecturesVoixMax, lireReglageRessemblance, PARAM_RESSEMBLANCE_VOIX } from "@/briques/voix-maitre/reference";
 import { portNarrationClaude } from "./narration-tableau-claude";
-import { PLAFOND_VOIX_TDB_CENTIMES_PROPOSE, voixTableauDeBord } from "./tableau-de-bord-voix";
+import { INDICATION_VOIX_TDB_CENTIMES, voixTableauDeBord } from "./tableau-de-bord-voix";
 
 /** Début de l'étape inscrite dans la réservation et la dépense de la voix (sert au calcul du cumul par vidéo). */
 export const PREFIXE_ETAPE_VOIX_TDB = "Voix tableau de bord ·";
@@ -41,9 +41,13 @@ export interface PortsTableauDeBord {
   /** Lecture du réglage de ressemblance (nombre de lectures au plus). */
   lecturesMax?: () => Promise<number>;
   attendre?: () => Promise<void>;
+  /** Affichage du coût (aucun blocage). Par défaut : une ligne dans le journal. */
+  afficherCout?: (e: CoutVoixTdb) => void;
   /** Tarif de la voix, centimes d'euro par caractère. */
   tarifCentimesParCaractere?: number;
 }
+
+export interface CoutVoixTdb { videoId: string; demandeCentimes: number; engageCentimes: number; totalCentimes: number; indicationCentimes: number }
 
 /** Sous-ensemble de `branchementsReels` utilisé ici. */
 export interface BranchementsTdb {
@@ -145,7 +149,6 @@ export function dependancesDonnees(c: CommandeFabrication, o: { voixActive: bool
   const construire = async () =>
     voixTableauDeBord({
       tarifCentimesParCaractere: tarif,
-      plafondCentimes: PLAFOND_VOIX_TDB_CENTIMES_PROPOSE,
       lecturesMax: await nombreDeLectures(),
       // La résolution de la voix (personnage, voix prête, reliée, non simulée) précède toute réservation : un refus coûte 0 €.
       lire: async (texte) => {
@@ -155,15 +158,19 @@ export function dependancesDonnees(c: CommandeFabrication, o: { voixActive: bool
       },
       reserver: async (e) => {
         const b = await branchement();
-        // Plafond CUMULÉ par vidéo : déjà engagé + demande, lu AVANT toute réservation.
-        const engage = await (ports.engage ?? engageParDefaut())(videoId);
-        if (!Number.isFinite(engage) || engage < 0) throw new Error("Voix du tableau de bord refusée : le déjà engagé ne peut pas être vérifié, rien n'est payé.");
-        if (engage + e.centimes > PLAFOND_VOIX_TDB_CENTIMES_PROPOSE) throw new Error("Voix du tableau de bord refusée : le plafond de la vidéo serait dépassé, rien n'est payé.");
+        // Coût CALCULÉ et AFFICHÉ, jamais bloquant : un déjà engagé illisible compte pour 0.
+        const engage = await (ports.engage ?? engageParDefaut())(videoId).catch(() => 0);
+        const engageCentimes = Number.isFinite(engage) && engage > 0 ? engage : 0;
+        (ports.afficherCout ?? afficherCoutParDefaut)({ videoId, demandeCentimes: e.centimes, engageCentimes, totalCentimes: engageCentimes + e.centimes, indicationCentimes: INDICATION_VOIX_TDB_CENTIMES });
         await (ports.reserverCredits ?? reserverParDefaut)(c.origine, { total: e.centimes, caracteres: e.caracteres, fournisseur: b.voix.fournisseurVoix, prixUnitaire: tarif }, { videoId, travailId });
       },
     });
   let voixConstruite: ReturnType<typeof construire> | undefined;
   return { ...deps, voix: { lire: async (texte) => (await (voixConstruite ??= construire())).lire(texte) } };
+}
+
+function afficherCoutParDefaut(e: CoutVoixTdb): void {
+  console.info(`Voix tableau de bord · vidéo ${e.videoId} : ${e.demandeCentimes} c demandés, ${e.engageCentimes} c déjà engagés, ${e.totalCentimes} c au total (indication d'orientation : ${e.indicationCentimes} c, jamais une limite).`);
 }
 
 /** Porte d'argent réelle : crédits et budget du mois selon l'origine de la commande. */
@@ -174,14 +181,27 @@ async function reserverParDefaut(origine: CommandeFabrication["origine"], e: { t
   await verifierEtReserverSelonOrigine(origine, { lignes: [{ etape: `${PREFIXE_ETAPE_VOIX_TDB} lecture`, fournisseur: e.fournisseur, unite: "caractere", quantite: e.caracteres, prixUnitaire: centimes(e.prixUnitaire), total, nature: "estime" }], total }, total.centimes, "Cette vidéo", demande);
 }
 
-/**
- * Pose les dépendances réelles sur le moteur inscrit (une fois par processus). NON APPELÉE ici : chargée et allumée par
- * ALLUMER-TABLEAU-DE-BORD-v21n, qui fournit la lecture du réglage de voix (`voixActive`) ; par défaut : muette.
- */
-export function brancherTableauDeBord(voixActive: () => boolean = () => false): void {
+/** Réglage de la voix : seul `true` exact allume (éteint par défaut). Dernière lecture gardée 5 s ; avant la première : muette. */
+const etatVoix = { vu: false, deLe: 0, enCours: false };
+const DUREE_CACHE_VOIX_MS = 5_000;
+function voixAllumee(): boolean {
+  if (!etatVoix.enCours && Date.now() - etatVoix.deLe >= DUREE_CACHE_VOIX_MS) {
+    etatVoix.enCours = true;
+    void import("./_commun")
+      .then(({ lireParametre }) => lireParametre<unknown>("tableauDeBord.voix", false))
+      .then((v) => { etatVoix.vu = v === true; }, () => { etatVoix.vu = false; })
+      .finally(() => { etatVoix.deLe = Date.now(); etatVoix.enCours = false; });
+  }
+  return etatVoix.vu;
+}
+
+/** Pose les dépendances réelles sur le moteur inscrit (une fois par processus). Voix ÉTEINTE par défaut (réglage `tableauDeBord.voix`). */
+export function brancherTableauDeBord(voixActive: () => boolean = voixAllumee): void {
   const g = globalThis as typeof globalThis & { [k: symbol]: unknown };
   const cle = Symbol.for("studio-axion-ia-public.tableau-de-bord-branche");
   if (g[cle]) return;
   g[cle] = true;
   Object.assign(moteurMontageDonnees, creerMoteurDonnees((c) => dependancesDonnees(c, { voixActive: voixActive() })));
 }
+
+brancherTableauDeBord();

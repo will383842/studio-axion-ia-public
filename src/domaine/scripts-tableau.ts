@@ -355,6 +355,14 @@ export const schemaVariante = z.strictObject({
 });
 export type VarianteScript = z.infer<typeof schemaVariante>;
 
+/** Une variante écartée par les contrôles (tutoiement…) : gardée à l'écran pour être corrigée à la main, jamais livrée telle quelle. */
+export interface VarianteEcartee extends VarianteScript {
+  /** Ses défauts éliminatoires (chacun cite déjà la phrase fautive). */
+  defauts: string[];
+  /** La première phrase fautive, telle qu'elle est écrite ; `null` si le défaut ne tient pas à une phrase. */
+  phrase: string | null;
+}
+
 /** Nature d'une affirmation relevée (REGLES § « Vérité ») : un fait, une consigne donnée au spectateur, ou un détail de l'exemple illustratif. */
 export const NATURES_AFFIRMATION = ["fait", "consigne", "exemple"] as const;
 
@@ -537,6 +545,8 @@ export interface VersionTrace {
   passe: "ecriture" | "relance" | "relecture";
   ecriture: EcritureScript;
   defauts: { code: string; message: string; eliminatoire: boolean }[];
+  /** Les variantes écartées de cette version (avec leurs défauts) : visibles et corrigeables à la main. Absent : aucune. */
+  variantesEcartees?: VarianteEcartee[];
 }
 
 /**

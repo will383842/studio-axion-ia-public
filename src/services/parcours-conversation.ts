@@ -23,7 +23,7 @@ import { conduiteApresReponse, corpsDemandeGuide, issueGuideDepuisCorps, DISJONC
 import { construireOrigineV3, corpsDemandeGuideV3, compteAutoriseOrigineV3, origineV3Active, prefixesComptesConfigures } from "@/domaine/guide-reseau/origine-v3";
 import { cleIdempotenceOpaque, empreintePersonne, lireClesEmpreinte, type CleEmpreinte, type EtatCles } from "@/domaine/guide-reseau/empreinte-personne";
 import { debutHeure, decider, LOT_MAX_PAR_PASSAGE_CONVERSATION, msJusquaHeureSuivante, plafondHeureCompte } from "@/domaine/guide-reseau/plafonds-conversation";
-import { DELAI_PERIME_MS, DELAI_REDUCTION_MS, FENETRE_ENVOI_MS, reductible, activiteRetenue, choisirParcoursPourMessage, dansFenetreEnvoi, doitExpirer, issueMerci, type EtatMerci, transition, GROUPE_M1_LIEN, type CodeRepliLien, type Conversation, type Sortie } from "@/domaine/guide-reseau/machine-conversation";
+import { DELAI_PERIME_MS, DELAI_REDUCTION_MS, EXPIRATION_MS, FENETRE_ENVOI_MS, reductible, activiteRetenue, choisirParcoursPourMessage, dansFenetreEnvoi, doitExpirer, issueMerci, type EtatMerci, transition, GROUPE_M1_LIEN, type CodeRepliLien, type Conversation, type Sortie } from "@/domaine/guide-reseau/machine-conversation";
 import { estRaisonRefus, formaterRaison, type RaisonRefus } from "@/domaine/guide-reseau/raison-refus";
 import { classerOpposition, exprimeUnRefus, type ClasseOpposition } from "@/domaine/guide-reseau/opposition";
 import { choisirParcoursPourOk, deciderReponseInstagram, estOkInstagram, limitePersonneIg, limiteReponsesIg, parcoursAServir, REPONSES_IG_MAX_PAR_MESSAGE, suiviDepuisPort, type EtatSuivi, type LimitePersonneIg } from "@/domaine/guide-reseau/suivi-instagram";
@@ -45,6 +45,7 @@ import { auteurEssaiPermis, auteursEssai, cibleEssaiPermise, essaiActif } from "
 import { estMotOpposition } from "@/domaine/guide-reseau/opposition";
 import { chercherRacine, douterDossier, formesDe, lireDossier, marquerDossierOppose, mettreEnFileDossier, opposerDossier, passerDossierOppose, racineDeLaPersonne, reserverParcours, textesValidesPourLeMot, validationPourEnvoi } from "./parcours-dossier";
 import { motsMultiplesActifs } from "./parcours-mots-multiples";
+import { libererPlaceReponseMot, porteReponseMotPublication, retirerPlacesExpireesReponseMot } from "./parcours-reponse-mot";
 import { appliquerReglageParcours, type EtatReglagesParcours, type ReglageParcours, type ResultatReglage } from "./parcours-reglages";
 import { instagramPublicActif, instagramSuivreActif } from "./parcours-instagram";
 import { CHEMIN_DEMANDES_GUIDE, transportDuSite } from "./parcours-mot";
@@ -570,11 +571,14 @@ const ATTENTE_CATALOGUE_MS = 60_000;
 type CibleDuMot = { genre: "ok"; code: string; titre: string; essai?: true } | { genre: "inconnue"; essaiRefuse?: "compte" | "auteur" } | { genre: "illisible" };
 
 /** Cible d'un mot. GUIDE sans catalogue (ou sans liaison pour GUIDE) : `guide-ia` + titre du serveur. Autre mot, catalogue illisible : « illisible » (reporté). */
-async function cibleDuCommentaire(mot: string, reseau: string, idCompte: string, idAuteur: string | null | undefined, d: DepsConversation, env: Env, now: number): Promise<CibleDuMot> {
+async function cibleDuCommentaire(mot: string, reseau: string, idCompte: string, idAuteur: string | null | undefined, d: DepsConversation, env: Env, now: number, guideAttendu: string | null = null): Promise<CibleDuMot> {
   const site = await lireCiblesSite({ env, maintenantMs: now });
   const titreServeur = d.titreGuide ?? "";
+  if (site === null && guideAttendu !== null) return { genre: "illisible" }; // mot d'une publication sans catalogue lisible : reporté, rien ne part
   if (site === null) return mot === MOT ? { genre: "ok", code: "guide-ia", titre: titreServeur } : { genre: "illisible" };
-  const r = cibleDuMot(mot, reseauSite(reseau) ?? "tous", site.liaisons, site.catalogue);
+  const r = cibleDuMot(mot, reseauSite(reseau) ?? "tous", site.liaisons, site.catalogue, guideAttendu);
+  // Mot d'une publication : le guide lié à la publication doit être celui de la liaison du site (introuvable ou divergent : rien ne part).
+  if (guideAttendu !== null && (r.cibleIntrouvable || r.divergent || r.element === null)) return { genre: "inconnue" };
   if (mot === MOT && r.source === null) return { genre: "ok", code: "guide-ia", titre: titreServeur };
   const el = r.element;
   if (!el || !el.actif || el.type === "adresse") return { genre: "inconnue" };
@@ -622,9 +626,23 @@ async function traiterCommentaireDossier(ev: EvenementFournisseur, d: DepsConver
     await clore(ev, "ecarte", "ig_hors_essai");
     return "traite";
   }
+  // 2 ter bis. Mot d'une publication (T10 PR3) : seule la publication visée décide. Éteint par défaut ; le silence clôt l'événement sans rien envoyer.
+  // La porte réserve la place de la personne pour cette publication : à appeler après les contrôles d'opposition, avant toute cible.
+  // Clé de la personne : la RACINE de son dossier (stable à travers les rotations de clés). Panne du registre : l'événement est reporté, rien ne part.
+  const porte = await porteReponseMotPublication({ interrupteurGlobal: parcoursConversationActif(env), charge: c, empreinteAuteur: trouvee.racine, maintenantMs: now });
+  if (porte.action === "silence" && porte.motif === "indisponible") {
+    await reporter(ev, now, ATTENTE_REGISTRE_MS, "mot_publication_indisponible");
+    return "bloque";
+  }
+  if (porte.action === "silence") {
+    await clore(ev, "ecarte", `mot_publication_${porte.motif}`);
+    return "traite";
+  }
+  // La place réservée est rendue si l'événement est clos SANS envoi privé (un report la garde : le même commentaire repasse la porte).
+  const libererPlace = (): Promise<void> => (porte.action === "repondre" ? libererPlaceReponseMot({ empreinteAuteur: trouvee.racine, publicationId: porte.publicationId, idCommentaire: texteDe(c.idCommentaire) }) : Promise.resolve());
   // 3. Cible du mot.
   const mot = String(c.motSeul).trim().toUpperCase();
-  const cible = await cibleDuCommentaire(mot, reseau, idCompte, auteur, d, env, now);
+  const cible = await cibleDuCommentaire(mot, reseau, idCompte, auteur, d, env, now, porte.action === "repondre" ? porte.guideId : null);
   if (cible.genre === "illisible") {
     await reporter(ev, now, ATTENTE_CATALOGUE_MS, "catalogue_illisible");
     return "bloque";
@@ -632,10 +650,12 @@ async function traiterCommentaireDossier(ev: EvenementFournisseur, d: DepsConver
   if (cible.genre === "inconnue") {
     if (cible.essaiRefuse !== undefined) {
       // Cible d'essai, auteur ou compte non listé : silence, sans l'alerte « liaisons » (la liaison est correcte). Aucun identifiant.
+      await libererPlace();
       await clore(ev, "ecarte", cible.essaiRefuse === "compte" ? "essai_compte_refuse" : "essai_auteur_refuse");
       return "traite";
     }
     await alerter("cible_inconnue", "Un mot est lié à une cible introuvable, désactivée ou de type adresse : le commentaire est écarté, rien n'est envoyé. Vérifiez les liaisons dans Mots.", now);
+    await libererPlace();
     await clore(ev, "ecarte", "cible_inconnue");
     return "traite";
   }
@@ -647,6 +667,7 @@ async function traiterCommentaireDossier(ev: EvenementFournisseur, d: DepsConver
   }
   if (refusEnvoi !== null) {
     await alerter(`${refusEnvoi}:${mot}`, messageRefusMot(refusEnvoi, mot), now);
+    await libererPlace();
     await clore(ev, "ecarte", refusEnvoi);
     return "leger";
   }
@@ -654,13 +675,17 @@ async function traiterCommentaireDossier(ev: EvenementFournisseur, d: DepsConver
   const bloque = await garde(d, env, idCompte, reseau, { mot, guide: cible.code, titreCible: cible.titre, ...(cible.essai ? { cibleEssai: true as const } : {}) }, now, empreintePersonne(cles.courante, ESPACE_CONVERSATION, auteur));
   if (bloque) {
     await alerter(`garde:${bloque}`, MESSAGES_GARDE[bloque] ?? "Une garde de sécurité bloque les envois.", now);
-    if (await perimeSousGarde(ev, now)) return "traite";
+    if (await perimeSousGarde(ev, now)) {
+      await libererPlace();
+      return "traite";
+    }
     await reporter(ev, now, ATTENTE_GARDE_MS, `garde_${bloque}`);
     return "bloque";
   }
   // 5. Opposition sur le DOSSIER entier (registre + états). Au moindre doute : SILENCE TOTAL (ni réponse publique, ni message privé). Hors verrou.
   const verdict = await verifierRacine(env, cles, trouvee.racine, c, now);
   if (!("jeton" in verdict)) {
+    await libererPlace();
     await clore(ev, "silence", verdict.source === "doute" ? "doute_opposition" : "opposee");
     return "traite";
   }
@@ -672,14 +697,17 @@ async function traiterCommentaireDossier(ev: EvenementFournisseur, d: DepsConver
   });
   const dec = r.decision;
   if (dec.action === "silence") {
+    await libererPlace();
     await clore(ev, "silence", dec.raison === "oppose" ? "opposee" : dec.raison);
     return "traite";
   }
   if (dec.action === "perime") {
+    await libererPlace();
     await clore(ev, "perime", "perime");
     return "traite";
   }
   if (dec.action === "public_seul") {
+    await libererPlace(); // aucun message privé ne part sur ce chemin
     // Un doute apparu entre la vérification et la décision : silence total (pas de réponse publique seule).
     if (dec.raison === "doute_opposition") {
       await clore(ev, "silence", "doute_opposition");
@@ -2229,6 +2257,8 @@ export async function expirerConversations(o: { env?: Env; maintenantMs?: number
   if (!parcoursConversationActif(o.env ?? process.env)) return 0;
   const now = o.maintenantMs ?? Date.now();
   const expirees = await expirerSousVerrou(now, o.enVol ?? processus().enVol);
+  // Registre « une réponse par personne et par publication » : mêmes 7 jours que l'expiration des conversations, au même endroit.
+  await retirerPlacesExpireesReponseMot(now, EXPIRATION_MS).catch(() => undefined);
   // Même cadence : la réduction des identifiants bruts (éteinte par défaut) suit l'expiration. Une panne ici n'empêche jamais l'expiration.
   await reduireIdentifiants({ env: o.env, maintenantMs: now }).catch(() => undefined);
   return expirees;

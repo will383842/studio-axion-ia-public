@@ -15,7 +15,7 @@ const { lireIdeesUsine, lireMetiersUsine } = await import("@/domaine/usine");
 import type { OrigineUsine } from "@/domaine/usine";
 
 /** Empreinte du jeu de la porte publié par l'usine (RC-09). À mettre à jour ICI à chaque nouveau jeu. */
-const EMPREINTE_ATTENDUE = "0f52e3423ccb45cb1633212036abc4efe818ee4da2481fc694e1bedbccff8c95";
+const EMPREINTE_ATTENDUE = "c5682b73b50e9c80b168472727817a64ec62e6a6e742f2f3f5738b2bad77d5d5";
 const DOSSIER = new URL("./fixtures/usine-porte/", import.meta.url);
 const lire = <T>(nom: string): T => JSON.parse(readFileSync(new URL(nom, DOSSIER), "utf8")) as T;
 
@@ -79,11 +79,41 @@ describe("contrat croisé · demande de sujets", () => {
       service: "Formation",
       douleur: "Les relances partent trop tard.",
       casUsage: "Relances triées · Le tri se fait seul.",
+      accroche: "Un lundi, la pile de factures attend.",
+      offre: "Un tri des relances sans y penser.",
+      motCle: "relances",
+      intention: "comment_faire",
+      reponseCitable: "Le tri se fait seul, sans y penser.",
       sujet: undefined,
       format: "Vidéo courte",
       famille: "scène vécue",
       fin: "Dites-le en commentaire.",
     });
+  });
+
+  it("cas d'usage : un seul sujet de la fixture porte les cinq champs optionnels ; les autres lignes (contrat d'avant) restent lues à l'identique", () => {
+    const lignes = sujets.reponse.lignes as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const avec = lignes.filter((l) => l.cas_usage?.mot_cle);
+    expect(avec, "un seul sujet porte les champs optionnels").toHaveLength(1);
+    for (const l of avec) {
+      expect(typeof l.cas_usage.accroche, "cas_usage.accroche").toBe("string");
+      expect(typeof l.cas_usage.offre, "cas_usage.offre").toBe("string");
+      expect(typeof l.cas_usage.mot_cle, "cas_usage.mot_cle").toBe("string");
+      expect(typeof l.cas_usage.intention, "cas_usage.intention").toBe("string");
+      expect(typeof l.cas_usage.reponse_citable, "cas_usage.reponse_citable").toBe("string");
+    }
+    const lues = lireIdeesUsine(sujets.reponse);
+    expect(lues, "aucune ligne jetée en silence").toHaveLength(lignes.length);
+    expect(lues.find((i) => i.signature === avec[0].signature)).toMatchObject({
+      accroche: "Un lundi, la pile de factures attend.",
+      offre: "Un tri des relances sans y penser.",
+      motCle: "relances",
+      intention: "comment_faire",
+      reponseCitable: "Le tri se fait seul, sans y penser.",
+    });
+    for (const i of lues.filter((x) => x.signature !== avec[0].signature)) {
+      expect([i.accroche, i.offre, i.motCle, i.intention, i.reponseCitable], `ligne ${i.signature}`).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    }
   });
 
   it("ligne « nouveauté » (douleur et cas d'usage à null) : le Studio lit actualite.titre et actualite.ce_qui_change", () => {

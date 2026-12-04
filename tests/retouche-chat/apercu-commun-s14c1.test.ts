@@ -214,7 +214,8 @@ describe("S-14-c1 aperçu commun", () => {
         const c = join(d, nom);
         return statSync(join(racine, c)).isDirectory() ? parcourir(c) : /\.tsx?$/.test(nom) ? [c] : [];
       });
-    const importeurs = parcourir("src").filter((f) => !f.endsWith("apercu-commun.ts") && readFileSync(join(racine, f), "utf8").includes("apercu-commun"));
+    // S-14-c2a : apercu-route.ts est l'unique importeur prévu (lui-même sans appelant).
+    const importeurs = parcourir("src").filter((f) => !f.endsWith("apercu-commun.ts") && !f.replace(/\\/g, "/").endsWith("services/retouche-chat/apercu-route.ts") && readFileSync(join(racine, f), "utf8").includes("apercu-commun"));
     expect(importeurs).toEqual([]);
     const chemin = "src/services/retouche-chat/apercu-commun.ts";
     expect(existsSync(join(racine, chemin))).toBe(true);

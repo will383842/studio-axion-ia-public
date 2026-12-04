@@ -1,5 +1,5 @@
 import type { LigneARelancer } from "@/services/contenus-a-relancer";
-import { obtenirReseau } from "@/reseaux";
+import { nomDuReseau } from "@/reseaux/hors-video";
 
 /** Libellés fixes de l'écran (vouvoiement, mots simples, aucun prix). */
 export const LIBELLES_A_RELANCER = {
@@ -47,11 +47,11 @@ export function ContenusARelancer({ lignes, comptes, action }: ProprietesContenu
       {lignes.map((l) => {
         const compte = comptes[l.reseau];
         return (
-          <li key={l.publicationId} className="px-4 py-3 text-sm">
+          <li key={l.publicationId} className="min-w-0 break-words px-4 py-3 text-sm [overflow-wrap:anywhere]">
             <p className="font-medium text-texte">
-              {obtenirReseau(l.reseau).nom} · {quand(l.date)}
+              {nomDuReseau(l.reseau)} · {quand(l.date)}
             </p>
-            <p className="mt-1 text-texte">{l.debutTexte}</p>
+            <p title={l.debutTexte} className="mt-1 line-clamp-3 break-words text-texte">{l.debutTexte}</p>
             <p className="text-texte-doux">{l.raison}</p>
             {l.rangDejaAtteint > 0 && <p className="text-texte-doux">{LIBELLES_A_RELANCER.dejaRelance} {l.rangDejaAtteint} {LIBELLES_A_RELANCER.fois}</p>}
             {compte ? (
@@ -62,7 +62,7 @@ export function ContenusARelancer({ lignes, comptes, action }: ProprietesContenu
                   <input type="hidden" name="compteCible" value={compte} />
                   <div>
                     <p className="font-medium text-texte">{LIBELLES_A_RELANCER.ancienTexte}</p>
-                    <p className="mt-1 rounded-xl bg-surface-2 px-3 py-2 text-texte-doux">{l.debutTexte}</p>
+                    <p className="mt-1 break-words rounded-xl bg-surface-2 px-3 py-2 text-texte-doux">{l.debutTexte}</p>
                   </div>
                   <label className="block font-medium text-texte">
                     {LIBELLES_A_RELANCER.nouveauTexte}

@@ -14,6 +14,7 @@ import { changerStatut, creerCreneau, type CreneauPlan } from "@/services/plan-e
 import { ErreurVisuel } from "@/visuels/services/carrousels";
 import { programmerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
 
+// Pinterest volontairement absent : une épingle ne naît que par l'import (PR 6), jamais par ce bouton « un clic ».
 /** Heure de publication (Paris) par réseau : fixe, le fondateur peut décaler ensuite depuis le calendrier. */
 const HEURES: Partial<Record<IdReseau, string>> = { linkedin: "08:30", instagram: "12:30", facebook: "17:30" };
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,7 +32,7 @@ export function jourParDefautParis(instant: string): string {
  * simple changement de statut). Reprend un créneau resté « propose » ou « a_valider » par un clic interrompu ; un
  * créneau déjà « valide » ou au-delà n'est pas touché (la passerelle décide).
  */
-async function validerParLeFondateur(d: DepotsPasserelle, creneauId: string, maintenant: string): Promise<void> {
+export async function validerParLeFondateur(d: DepotsPasserelle, creneauId: string, maintenant: string): Promise<void> {
   if ((await d.creneaux.obtenir(creneauId))?.statut === "propose") await changerStatut(d, creneauId, "a_valider", "studio", maintenant);
   const c = await d.creneaux.obtenir(creneauId);
   if (c?.statut !== "a_valider") return;

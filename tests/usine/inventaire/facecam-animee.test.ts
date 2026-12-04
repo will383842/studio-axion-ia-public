@@ -6,7 +6,8 @@ export const DOMAINE: Domaine = {
   nom: "facecam-animee",
   litterales: {},
   constantes: [
-    { cle: "facecamAnimee.calageAuMot", etat: "eteint", appel: "src/services/facecam-animee.ts", motif: /PARAM_CALAGE_AU_MOT_FA, false\)\) === true/ },
+    { cle: "facecamAnimee.calageAuMot", etat: "allume", appel: "src/services/facecam-animee.ts", motif: /PARAM_CALAGE_AU_MOT_FA, true\)\) === true/ }, // ALLUMER-CALAGE-AU-MOT-v1 : allumé par défaut (`false` en base éteint)
+    { cle: "facecamAnimee.ameliorerPrise", etat: "eteint", appel: "src/services/facecam-animee.ts", motif: /lireParametre<unknown>\(PARAM_AMELIORER_PRISE_FA, false\)\) === true/ },
     { cle: "facecamAnimee.finDouce", etat: "allume", appel: "src/services/facecam-animee.ts", motif: /PARAM_FIN_DOUCE_FA, true\)\) === true/ },
     { cle: "facecamAnimee.extraitsMaison", etat: "eteint", appel: "src/services/facecam-animee.ts", declare: "src/moteurs/montage-facecam-animee/realisateur/consigne-extraits-maison.ts", motif: /PARAM_EXTRAITS_MAISON_FA, false\)\) === true/ },
     { cle: "facecamAnimee.zoomGratuit", etat: "eteint", appel: "src/services/facecam-animee.ts", declare: "src/moteurs/montage-facecam-animee/zoom-gratuit-v4.ts", motif: /PARAM_ZOOM_GRATUIT_FA, false\)\) === true/ },
@@ -24,6 +25,6 @@ export const DOMAINE: Domaine = {
     "services/depense-claude-video.ts:p.parametre": { couvre: "facecamAnimee.plafondVideosUsd" },
   },
   env: [],
-  nombre: { litterales: 0, constantes: 9, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 0, parExpression: 1, env: 0 },
+  nombre: { litterales: 0, constantes: 10, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 0, parExpression: 1, env: 0 },
   retirees: [],
 };

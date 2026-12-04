@@ -117,9 +117,24 @@ describe("domaine : adresse, validation, masquage", () => {
   });
 });
 
-describe("critère 1 — réglage absent ou faux : aucune requête, « lecture du site éteinte »", () => {
+describe("critère 1 — sans réglage : allumé par défaut (ALLUMER-KB-SITE-v1) ; une valeur écrite l'éteint : aucune requête", () => {
+  it("réglage absent (rien en base) : allumé par défaut, le site est lu UNE fois", async () => {
+    const s = fauxSite();
+    const r = await chercherFaitsSite("relances", { env: ENV, fetchImpl: s.f });
+    expect(s.mock).toHaveBeenCalledTimes(1);
+    expect(r.etat).toBe("ok");
+    expect(r.faits.map((h) => h.entryId)).toEqual(["entree-1"]);
+  });
+  it("réglage absent et SITE_KB_URL absente : aucun effet, aucune erreur, zéro appel", async () => {
+    for (const env of [{}, { SITE_KB_URL: "" }, { SITE_KB_URL: "n'importe quoi" }]) {
+      const s = fauxSite();
+      const r = await chercherFaitsSite("relances", { env, fetchImpl: s.f });
+      expect(s.mock).toHaveBeenCalledTimes(0);
+      expect(r.etat).toBe("eteinte");
+      expect(r.faits).toEqual([]);
+    }
+  });
   const cas: [string, () => Promise<void>][] = [
-    ["réglage absent", async () => undefined],
     ["réglage faux", async () => ecrireParametre(REGLAGE_LECTURE_SITE, false)],
     ["réglage texte « true »", async () => ecrireParametre(REGLAGE_LECTURE_SITE, "true")],
     ["réglage 1", async () => ecrireParametre(REGLAGE_LECTURE_SITE, 1)],

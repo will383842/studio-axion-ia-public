@@ -9,6 +9,7 @@ import { metaVignette } from "./commune/vignette/socle";
 import type { ProprietesVignetteAxion } from "./commune/vignette/VignetteAxion";
 import { CompositionsMotion } from "./commune/motion";
 import { CompositionsEffets } from "./commune/effets";
+import { CompositionsEffetsV4 } from "./commune/effets-v4/Compositions";
 import { CompositionsTableau } from "./tableau/Compositions";
 import { CompositionsCasConcret } from "./cas-concret/Compositions";
 import { CompositionsInterfaceClaire } from "./interface-claire/Compositions";
@@ -150,6 +151,9 @@ export function Racine() {
       <CompositionsMotion />
       {/* Facecam lot F3 : effets spéciaux à la demande (objet 3D dans la main, vitre, pli, zoom traversant). */}
       <CompositionsEffets />
+      {/* Effets V4 (fiche 26) : un rendu de contrôle 9:16 et un 16:9 par effet, lancés à la main dans le Studio.
+          Les grilles de petits objets (C9-39, C9-40) ne s'inscrivent JAMAIS ici : elles ont leur propre entrée. */}
+      <CompositionsEffetsV4 />
       <CompositionsTableau />
       <CompositionsCasConcret />
       {/* Face caméra animé, style « interface claire » (14/10) : générateur indépendant, dossier `interface-claire/`. */}

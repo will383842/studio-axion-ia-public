@@ -3,6 +3,8 @@
  * `facecamAnimee.finDouce` (fin de la vidéo non coupée sèchement) et `tableau.styleTire` (décor tiré d'une vidéo à l'autre).
  * Chemin réel : vraie `outilsFacecamAnimee` et vrai découpage du tableau, dépôts en mémoire, doubles de Claude, 0 appel payant.
  * Une valeur écrite en base garde la priorité : `false` écrit éteint, comme avant.
+ * Depuis ALLUMER-CALAGE-AU-MOT-v1, `facecamAnimee.calageAuMot` est lui aussi allumé par défaut : les attentes de ce fichier
+ * qui le constataient éteint sont mises à jour (le garde-fou « défaut lu dans le texte » reste, avec `true`).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -82,10 +84,10 @@ beforeEach(async () => {
 const MOTS: MotHorodate[] = [{ mot: "Bonjour", debutSec: 0.2, finSec: 0.6 }, { mot: "à", debutSec: 0.6, finSec: 0.7 }, { mot: "tous", debutSec: 0.7, finSec: 1.5 }, { mot: "merci", debutSec: 1.6, finSec: 4.0 }];
 
 describe("(a) fin douce : allumée par défaut (rien en base)", () => {
-  it("(a) outilsFacecamAnimee rend finDouce === true, et calageAuMot reste ABSENT", async () => {
+  it("(a) outilsFacecamAnimee rend finDouce === true ; calageAuMot aussi, allumé depuis ALLUMER-CALAGE-AU-MOT-v1", async () => {
     const o = await outilsFA();
     expect(o.finDouce).toBe(true);
-    expect("calageAuMot" in o).toBe(false);
+    expect(o.calageAuMot).toBe(true);
   });
 
   it("(a) la fin douce prolonge le dernier passage d'au plus 0,6 s et la demande de rendu porte finDouce", async () => {
@@ -99,11 +101,11 @@ describe("(a) fin douce : allumée par défaut (rien en base)", () => {
     expect(demandeRenduV4({ ...base, finDouce: true }).parametres).toMatchObject({ finDouce: true });
   });
 
-  it("(b) `false` écrit en base : finDouce absent, outils identiques à ceux d'avant l'allumage", async () => {
+  it("(b) `false` écrit en base : finDouce absent, calageAuMot (allumé par défaut) présent, reste identique à avant l'allumage", async () => {
     await ecrireParametre(PARAM_FIN_DOUCE_FA, false);
     const o = await outilsFA();
     expect("finDouce" in o).toBe(false);
-    expect(Object.keys(o).sort()).toEqual(["appelerRealisateur", "garderMaster", "historique", "plafondClaudeAtteint", "rendre", "reperer", "transcrire", "videos"]);
+    expect(Object.keys(o).sort()).toEqual(["appelerRealisateur", "calageAuMot", "garderMaster", "historique", "plafondClaudeAtteint", "rendre", "reperer", "transcrire", "videos"]);
   });
 
   it.each([["'true'", "true"], ["1", 1]])("(b) valeur écrite %s : éteint (seul `true` exact allume)", async (_n, valeur) => {
@@ -123,9 +125,9 @@ describe("(a) fin douce : allumée par défaut (rien en base)", () => {
     expect("finDouce" in o).toBe(false);
   });
 
-  it("(e) calageAuMot (payant) est toujours lu à `false` par défaut ; la chaîne passe outils.finDouce à couperPriseV4 et à rendre", () => {
+  it("(e) calageAuMot (payant) est lu à `true` par défaut depuis ALLUMER-CALAGE-AU-MOT-v1 ; la chaîne passe outils.finDouce à couperPriseV4 et à rendre", () => {
     const service = readFileSync(join(RACINE, "src/services/facecam-animee.ts"), "utf8");
-    expect(service).toMatch(/lireParametre<unknown>\(PARAM_CALAGE_AU_MOT_FA, false\)\) === true/);
+    expect(service).toMatch(/lireParametre<unknown>\(PARAM_CALAGE_AU_MOT_FA, true\)\) === true/);
     expect(service).toMatch(/lireParametre<unknown>\(PARAM_FIN_DOUCE_FA, true\)\) === true/);
     expect(PARAM_CALAGE_AU_MOT_FA).toBe("facecamAnimee.calageAuMot");
     const chaine = readFileSync(join(RACINE, "src/moteurs/montage-facecam-animee/chaine-v4.ts"), "utf8");
@@ -219,7 +221,8 @@ describe("(d) AUDIT ARGENT : rien ne coûte plus (± 0 appel)", () => {
     const { finDouce: _f, ...resteAbsent } = absent;
     void _f;
     expect(Object.keys(resteAbsent).sort()).toEqual(Object.keys(faux).sort());
-    expect("calageAuMot" in absent).toBe(false);
-    expect("calageAuMot" in faux).toBe(false);
+    // ALLUMER-CALAGE-AU-MOT-v1 : le calage au mot est allumé par défaut, dans les deux cas (aucun `false` écrit pour lui).
+    expect(absent.calageAuMot).toBe(true);
+    expect(faux.calageAuMot).toBe(true);
   });
 });

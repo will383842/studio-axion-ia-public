@@ -103,3 +103,45 @@ describe("N-08a garde statique du fichier (13 motifs de garde.test.ts:8-22, copi
     expect(texte).not.toMatch(/drop-shadow|<mask|<filter|\bfilter\s*[=:]|cubic-bezier|Easing\.bezier|damping|stiffness|mass\s*:/);
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* PLANCHES-DEFAUTS-TENDANCES-V3 · défaut 3 : le bout de l'arc (cas #3) */
+/* ------------------------------------------------------------------ */
+
+describe("défaut 3 · anneau-donnees#3 : l'arc finit à 9 h, sans cran", () => {
+  it("« 3 sur 4 » : un seul arc, dont le bout est exactement le point de 9 h sur le cercle", () => {
+    // Avant, l'anneau était un cercle en tirets (`pathLength` + `strokeDasharray`) : sur 270°, la fin du tiret tombait
+    // sur une jonction du cercle et y laissait un petit cran, visible selon l'échelle de la planche (9:16, 4:5).
+    const m = rendre(40, EXEMPLES_ANNEAU[2]);
+    expect(m).not.toContain("stroke-dasharray");
+    const part = /<path data-role="part" data-angle="([\d.]+)" d="([^"]+)"/.exec(m);
+    expect(part, "arc de la part").not.toBeNull();
+    const angle = Number(part![1]);
+    expect(angle).toBeCloseTo(270, 1); // trois quarts de tour : l'arc finit à 9 h
+    expect(part![2]!.startsWith("M 500 130 A 200 200 0 1 1 ")).toBe(true); // départ en haut, sens horaire
+    const fin = /(-?[\d.]+) (-?[\d.]+)$/.exec(part![2]!);
+    expect(fin, "bout de l'arc").not.toBeNull();
+    const [x, y] = [Number(fin![1]), Number(fin![2])];
+    const a = ((angle - 90) * Math.PI) / 180;
+    expect(x).toBeCloseTo(500 + 200 * Math.cos(a), 1); // le bout est le point de l'angle, sans arrondi de tiret
+    expect(y).toBeCloseTo(330 + 200 * Math.sin(a), 1);
+    expect(Math.hypot(x - 500, y - 330)).toBeCloseTo(200, 1); // et il tombe SUR le cercle de l'anneau
+  });
+  it("les deux bouts du tracé : part nulle → aucun trait ; part entière → cercle, jamais un arc dégénéré", () => {
+    // Part nulle : le chemin est vide et sans trait (un `A` d'arc nul laisserait une bavure au départ).
+    const nul = rendre(40, { valeur: 0 });
+    expect(nul).toMatch(/<path data-role="part"[^>]*d="M 0 0"/);
+    expect(nul).toMatch(/<path data-role="part"[^>]*stroke="none"/);
+    // Part entière : à 360°, le bout de l'arc se confond avec son départ et la spec SVG omet alors l'arc — la part est
+    // donc tracée en cercle (sinon l'anneau disparaîtrait), et jamais en chemin.
+    for (const p of [{ valeur: 100 }, { valeur: 4, total: 4 }] as ParametresAnneauDonnees[]) {
+      const m = rendre(40, p);
+      expect(m).toMatch(/<circle data-role="part"[^>]*data-angle="360\.00"/);
+      expect(m).not.toMatch(/<path data-role="part"/);
+    }
+    // Juste sous le seuil (359,96°), l'anneau reste un arc : le tracé ne bascule pas en cercle avant le tour complet.
+    expect(rendre(40, { valeur: 99.99 })).toMatch(/<path data-role="part"[^>]*data-angle="359\.96"/);
+    // Sous le demi-tour (108°), le drapeau de grand arc reste à 0 : l'arc est le PETIT, pas le grand (qui ferait 252°).
+    expect(rendre(40, { valeur: 30 })).toMatch(/<path data-role="part"[^>]*d="M 500 130 A 200 200 0 0 1 /);
+  });
+});

@@ -27,7 +27,7 @@ export const HABILLAGE_TUTORIEL: HabillagePlan = { fond: "ivoire", accent: "terr
 
 export const DUREE_CARTE_FIN_MS = 2500;
 export const CARTE_FIN_AXION = { titre: "Axion IA", sousTitre: "axion-ia.com" } as const;
-/** T-EXT-26a : carte « Prendre rendez-vous », seulement si l'utilisateur la choisit. Titre = `LIBELLE_APPEL_RDV` (src/briques/motion/habillage-commun/sequence-appel.ts), recopié : ce fichier n'a pas d'alias « @/ » et reste lu par le rendu. */
+/** T-EXT-26a : carte « Prendre rendez-vous », seulement si l'utilisateur la choisit. Titre = `LIBELLE_APPEL_RDV` (module d'habillage commun de la séquence d'appel), recopié : ce fichier n'a pas d'alias « @/ » et reste lu par le rendu. */
 export const CARTE_FIN_RENDEZ_VOUS = { titre: "Prendre rendez-vous", sousTitre: "axion-ia.com" } as const;
 
 /** Un bloc du schéma animé du flux (T-EXT-50) : heures en secondes depuis le début du schéma. */

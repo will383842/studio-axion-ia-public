@@ -6,7 +6,7 @@ import type { EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier"
 
 const AUJ = "2026-11-11"; // mercredi
 const carte = (cle: string, o: Partial<EntreeCarte> = {}): EntreeCarte => ({ cle, jour: "2026-11-13", reseau: "linkedin", type: "video", etat: "brouillon", heure: "09:00", titre: "T", ...o });
-const future = carte("a|linkedin");
+const future = carte("a|linkedin", { replanifiable: true });
 const rendre = (p: Partial<Parameters<typeof GrilleSemaine>[0]> = {}) => renderToStaticMarkup(<GrilleSemaine semaineDu={AUJ} aujourdhui={AUJ} entrees={[future]} {...p} />);
 
 describe("CAL-11b · qui peut glisser", () => {

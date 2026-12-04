@@ -1,0 +1,551 @@
+{
+  "contenu": {
+    "schema": 2,
+    "titre": "Automatiser ses devis avec l'IA",
+    "sousTitre": "Un guide pratique pour gagner du temps sur vos devis, sans perdre le contrôle de vos prix ni de vos engagements",
+    "edition": "2026",
+    "promesse": "Ce petit livre vous montre comment préparer, rédiger, relire et relancer vos devis avec un assistant conversationnel. Vous gardez la main sur les prix et sur les engagements. L'outil prend en charge la mise en forme, les formulations et les rappels. Chaque chapitre se termine par une action à mener cette semaine.",
+    "pourQui": "Vous dirigez une petite entreprise de services, de travaux ou de conseil, et vous rédigez vos devis le soir ou le week-end. Aucune culture technique n'est nécessaire : un ordinateur et un peu de méthode suffisent.",
+    "resume": [
+      "Rassemblez d'abord vos informations : prestations, conditions et formules habituelles.",
+      "Confiez à l'assistant la rédaction, jamais le choix des prix ni des engagements.",
+      "Relisez chaque devis avec une liste de contrôle courte et toujours identique.",
+      "Relancez vos clients avec des messages simples, polis et programmés.",
+      "Installez la méthode dans l'équipe en quatre semaines, par petites étapes."
+    ],
+    "chiffres": [],
+    "diagnostic": {
+      "consigne": "Répondez par oui ou non à chaque question. Une réponse franche vaut mieux qu'une réponse flatteuse : personne d'autre ne lira vos réponses.",
+      "questions": [
+        "Rédigez-vous vos devis à partir d'une page blanche à chaque demande ?",
+        "Vos devis partent-ils parfois plusieurs jours après la demande du client ?",
+        "Vos conditions de vente sont-elles recopiées à la main d'un devis à l'autre ?",
+        "Avez-vous déjà envoyé un devis contenant une erreur de désignation ou de date ?",
+        "Oubliez-vous parfois de relancer un client qui n'a pas répondu ?",
+        "Existe-t-il une seule personne capable de rédiger vos devis dans l'entreprise ?",
+        "Vos devis se ressemblent-ils peu, selon l'humeur ou la fatigue du moment ?"
+      ],
+      "lecture": [
+        {
+          "seuil": "Moins de trois réponses oui",
+          "texte": "Votre pratique est déjà bien tenue. Visez les gains de détail : gabarits, relances et formulations plus claires."
+        },
+        {
+          "seuil": "Entre trois et cinq réponses oui",
+          "texte": "Vous perdez du temps à des endroits précis. Commencez par le chapitre sur les données, puis par celui sur la rédaction."
+        },
+        {
+          "seuil": "Plus de cinq réponses oui",
+          "texte": "Vos devis dépendent de votre énergie du moment. Suivez le plan des quatre semaines dans l'ordre, sans sauter d'étape."
+        }
+      ]
+    },
+    "chapitres": [
+      {
+        "titre": "Pourquoi vos devis prennent tant de temps",
+        "intro": "Avant d'automatiser, regardez où le temps part réellement. Il se cache rarement là où on le croit.",
+        "paragraphes": [
+          "Un devis semble simple : une désignation, une quantité, un prix, une date. Pourtant, chacun demande plusieurs allers-retours. Il faut retrouver les informations du client, relire la demande, choisir les bonnes formules, ajuster les conditions, puis vérifier le tout. Ces gestes se répètent, avec de petites variations.",
+          "Le temps se perd surtout dans la mise en forme et dans les formulations, pas dans le calcul. Vous réécrivez les mêmes phrases d'introduction, vous recopiez les mêmes conditions, vous reformulez la même description de prestation. Ce travail est répétitif, donc idéal pour un assistant conversationnel.",
+          "Le calcul du prix et la décision commerciale, eux, restent de votre côté. L'assistant ne connaît ni vos coûts, ni votre marge, ni l'histoire de votre relation avec le client. Il peut se tromper avec aplomb. Le rôle de l'outil est donc limité : rédiger, reformuler, structurer, rappeler.",
+          "Cette répartition protège votre entreprise. Vous gagnez du temps là où il n'y a aucun risque, et vous gardez la responsabilité là où une erreur coûte cher. C'est la règle qui guidera tout le livre.",
+          "Prenez l'exemple d'un dirigeant qui reçoit dix demandes par mois. Si chaque devis lui prend une heure et demie, il consacre une grande part de ses soirées à de la rédaction. Même un gain modeste sur chaque devis libère, sur l'année, plusieurs journées entières à réinvestir dans le travail de terrain ou la prospection."
+        ],
+        "etapes": [
+          {
+            "titre": "Chronométrez trois devis",
+            "texte": "Notez, pour trois devis récents, le temps passé à chercher les informations, à rédiger, à mettre en forme et à relire."
+          },
+          {
+            "titre": "Repérez les phrases répétées",
+            "texte": "Soulignez dans vos anciens devis les phrases que vous recopiez à chaque fois. Ce sont vos premiers candidats à l'automatisation."
+          },
+          {
+            "titre": "Fixez votre objectif",
+            "texte": "Choisissez un seul objectif concret, par exemple répondre à chaque demande le jour même. Il servira de repère tout au long du livre."
+          }
+        ],
+        "encadres": [
+          {
+            "type": "astuce",
+            "titre": "Un chronomètre suffit",
+            "texte": "Utilisez le chronomètre de votre téléphone. Le but n'est pas la précision, mais de rendre visible un temps que vous ne mesurez jamais."
+          },
+          {
+            "type": "attention",
+            "titre": "Le prix reste votre décision",
+            "texte": "Ne demandez jamais à l'assistant de proposer un prix. Il ne connaît pas votre marché et inventera un montant plausible mais faux."
+          }
+        ],
+        "aRetenir": [
+          "Le temps se perd dans la mise en forme et la répétition, pas dans le calcul.",
+          "L'assistant rédige ; vous décidez des prix et des engagements."
+        ]
+      },
+      {
+        "titre": "Choisir vos outils et fixer des règles",
+        "intro": "Vous n'avez pas besoin d'un outil sophistiqué. Vous avez besoin d'un outil simple, que vous utilisez avec des règles claires.",
+        "paragraphes": [
+          "Trois catégories d'outils suffisent. Un assistant conversationnel grand public rédige et reformule. Un tableur ou un logiciel de facturation calcule et conserve vos prix. Un espace de stockage rangé garde vos documents. Chaque outil a un rôle précis, et aucun ne remplace les autres.",
+          "Pour choisir l'assistant, regardez trois points. D'abord, la possibilité de désactiver la réutilisation de vos échanges pour entraîner le service. Ensuite, la clarté des conditions d'utilisation. Enfin, votre aisance personnelle : le meilleur outil est celui que vous ouvrirez réellement chaque semaine.",
+          "Fixez ensuite des règles écrites, très courtes. Qui a le droit d'utiliser l'outil ? Quelles informations ne sortent jamais de l'entreprise ? Qui relit avant l'envoi ? Quand ces réponses sont écrites, elles cessent de dépendre de la mémoire ou de l'humeur de chacun.",
+          "Pensez enfin à la sauvegarde. Gardez vos gabarits et vos consignes dans un document que vous contrôlez, pas seulement dans l'historique de l'assistant. Un historique peut disparaître, un changement de compte peut tout effacer, et vous perdriez des semaines de mise au point."
+        ],
+        "etapes": [
+          {
+            "titre": "Listez vos outils actuels",
+            "texte": "Notez le tableur, le logiciel de facturation et la messagerie que vous utilisez déjà. Ne changez rien tant que cela fonctionne."
+          },
+          {
+            "titre": "Testez deux assistants",
+            "texte": "Soumettez la même consigne à deux assistants différents et comparez la clarté des réponses. Gardez le plus simple à utiliser."
+          },
+          {
+            "titre": "Écrivez vos trois règles",
+            "texte": "Rédigez en trois phrases ce qui est permis, ce qui est interdit et qui relit. Placez-les en tête de votre document de méthode."
+          }
+        ],
+        "encadres": [
+          {
+            "type": "attention",
+            "titre": "Lisez les conditions d'utilisation",
+            "texte": "Certains services conservent vos échanges ou les réutilisent. Repérez le réglage qui limite cette réutilisation, et activez-le avant votre premier devis."
+          },
+          {
+            "type": "astuce",
+            "titre": "Un document de consignes à part",
+            "texte": "Conservez vos consignes dans un document ordinaire, rangé avec vos autres fichiers de gestion. Vous les collerez dans l'assistant à la demande."
+          }
+        ],
+        "aRetenir": [
+          "Trois outils simples suffisent : un assistant, un tableur ou logiciel de facturation, un espace de stockage.",
+          "Trois règles écrites valent mieux que de bonnes intentions."
+        ]
+      },
+      {
+        "titre": "Préparer vos informations avant tout",
+        "intro": "Un assistant rédige bien quand on lui donne de bonnes matières premières. Cinq minutes de préparation évitent une heure de corrections.",
+        "paragraphes": [
+          "Tout commence par une page de référence : la liste de vos prestations, avec pour chacune une description claire en deux ou trois phrases. Cette page devient la source unique. Vous la collez dans l'assistant à chaque demande, au lieu de la réécrire de mémoire.",
+          "Ajoutez vos conditions habituelles : délai de validité, modalités de règlement, conditions de vente. Écrivez-les une fois, relisez-les avec soin, puis ne les modifiez plus sans raison. Un texte stable est un texte que vous maîtrisez.",
+          "Pensez ensuite aux données personnelles. Le nom d'un client, son adresse ou son numéro de téléphone n'ont pas besoin d'être transmis à l'outil pour obtenir un bon texte. Remplacez-les par des repères neutres comme « [nom du client] » ou « [adresse du chantier] », puis rétablissez-les en fin de parcours.",
+          "Cette pratique s'appelle l'anonymisation. Elle réduit le risque en cas de fuite et simplifie vos échanges avec un outil dont vous ne maîtrisez pas l'hébergement. Elle ne demande aucune compétence technique, seulement de l'habitude."
+        ],
+        "etapes": [
+          {
+            "titre": "Écrivez la page de référence",
+            "texte": "Rassemblez vos prestations courantes, chacune avec une description courte, claire, sans jargon interne."
+          },
+          {
+            "titre": "Stabilisez vos conditions",
+            "texte": "Rédigez une version unique de vos conditions de vente et de règlement. Faites-la relire par une personne de confiance."
+          },
+          {
+            "titre": "Choisissez vos repères neutres",
+            "texte": "Décidez d'une liste de crochets descriptifs, par exemple « [nom du client] » ou « [date de la demande] », et gardez-la identique partout."
+          },
+          {
+            "titre": "Testez l'anonymisation",
+            "texte": "Relisez un ancien devis et barrez tout ce qui permet d'identifier une personne. Remplacez-le par un repère neutre."
+          }
+        ],
+        "encadres": [
+          {
+            "type": "modele",
+            "titre": "Page de référence d'une prestation",
+            "texte": "Prestation : [nom de la prestation]. Description : [deux phrases décrivant ce que vous faites]. Ce qui est inclus : [liste courte]. Ce qui n'est pas inclus : [liste courte]. Délai habituel : [délai]."
+          },
+          {
+            "type": "attention",
+            "titre": "Ne collez jamais de pièce confidentielle",
+            "texte": "Une pièce d'identité, un relevé bancaire ou un contrat signé n'a rien à faire dans un assistant grand public. Décrivez la situation avec vos propres mots."
+          }
+        ],
+        "aRetenir": [
+          "Une page de référence unique évite de tout réécrire à chaque demande.",
+          "Remplacez les données personnelles par des crochets descriptifs avant d'utiliser l'outil.",
+          "Des conditions de vente stables sont des conditions que vous maîtrisez."
+        ]
+      },
+      {
+        "titre": "Rédiger un premier devis avec l'assistant",
+        "intro": "Le bon réflexe consiste à donner un rôle, un contexte et une forme attendue. Une consigne précise produit un texte utilisable.",
+        "paragraphes": [
+          "Une consigne efficace tient en quatre éléments : le rôle de l'assistant, le contexte de la demande, la matière à utiliser et la forme souhaitée. Plus vous êtes précis sur ces quatre points, moins vous corrigez ensuite. Écrivez comme si vous briefiez un collaborateur débutant.",
+          "Commencez par un cas simple, que vous connaissez par cœur. Vous repérerez ainsi immédiatement ce que l'assistant invente ou déforme. Après deux ou trois essais, vous saurez quelles formulations de votre consigne fonctionnent et lesquelles méritent d'être précisées.",
+          "Demandez toujours un gabarit réutilisable plutôt qu'un texte unique. Un gabarit contient des zones à remplir, que vous complétez à chaque nouvelle demande. Vous obtenez ainsi un devis cohérent, dans le même ton, avec les mêmes sections.",
+          "N'hésitez pas à itérer. Si le texte est trop long, demandez une version plus courte. S'il est trop froid, demandez un ton plus chaleureux. Chaque échange affine le résultat sans que vous ayez à tout reprendre."
+        ],
+        "etapes": [
+          {
+            "titre": "Donnez un rôle",
+            "texte": "Commencez par « Vous êtes l'assistant administratif d'une petite entreprise de [votre secteur] ». Le rôle cadre le vocabulaire."
+          },
+          {
+            "titre": "Collez la matière",
+            "texte": "Ajoutez votre page de référence et la demande du client, en remplaçant les noms par des crochets descriptifs."
+          },
+          {
+            "titre": "Précisez la forme",
+            "texte": "Indiquez les sections voulues : introduction, description, conditions, formule de politesse. Demandez un ton clair et courtois."
+          },
+          {
+            "titre": "Demandez un gabarit",
+            "texte": "Réclamez un texte avec des zones à compléter. Vous le réutiliserez pour toutes les demandes du même type."
+          }
+        ],
+        "encadres": [
+          {
+            "type": "modele",
+            "titre": "Consigne pour un premier devis",
+            "texte": "Vous êtes l'assistant administratif d'une petite entreprise de [votre secteur]. Voici nos prestations : [collez votre page de référence]. Voici la demande : [résumé de la demande, sans nom]. Rédigez un devis avec une introduction, une description claire, nos conditions habituelles et une formule de politesse. Laissez entre crochets tout prix et toute date."
+          },
+          {
+            "type": "astuce",
+            "titre": "Faites parler les crochets",
+            "texte": "Demandez à l'assistant de lister les informations manquantes avant de rédiger. Il pose souvent les bonnes questions que vous auriez oubliées."
+          },
+          {
+            "type": "attention",
+            "titre": "Surveillez les inventions",
+            "texte": "Un assistant peut ajouter une prestation que vous ne proposez pas. Cette erreur s'appelle une hallucination : le texte paraît sûr de lui mais n'a aucun fondement."
+          }
+        ],
+        "aRetenir": [
+          "Rôle, contexte, matière et forme : quatre éléments pour une bonne consigne.",
+          "Demandez un gabarit réutilisable plutôt qu'un texte à usage unique."
+        ]
+      },
+      {
+        "titre": "Relire et chiffrer sans prendre de risque",
+        "intro": "La relecture est l'étape qui transforme un texte plausible en document sur lequel vous pouvez engager votre entreprise.",
+        "paragraphes": [
+          "Un devis signé vous engage juridiquement. Une erreur de désignation, de quantité ou de date peut vous coûter plus cher que tout le temps gagné. La relecture n'est donc jamais facultative, même quand le texte vous paraît parfait.",
+          "Pour relire vite et bien, utilisez toujours la même liste de contrôle. Elle porte sur les éléments sensibles : identité du client, désignation des prestations, quantités, prix, délais, conditions et mentions obligatoires. Une liste identique chaque fois rend la vérification presque automatique.",
+          "Vous remplissez vous-même les prix, à partir de vos tarifs réels. L'assistant peut ensuite vérifier l'orthographe, la cohérence des intitulés et la clarté des phrases. Il ne doit pas calculer les totaux ni appliquer une remise. Utilisez pour cela votre tableur ou votre logiciel de facturation.",
+          "Gardez enfin une trace. Conservez le devis envoyé tel quel, avec sa date, dans un dossier dédié. En cas de désaccord, vous pourrez montrer exactement ce que vous aviez proposé."
+        ],
+        "etapes": [
+          {
+            "titre": "Relisez à voix haute",
+            "texte": "Lire à voix haute fait ressortir les phrases bancales et les oublis. Deux minutes suffisent pour un devis court."
+          },
+          {
+            "titre": "Vérifiez les prix un par un",
+            "texte": "Comparez chaque ligne à votre grille tarifaire. Refaites le total dans votre logiciel habituel, pas dans l'assistant."
+          },
+          {
+            "titre": "Contrôlez les mentions obligatoires",
+            "texte": "Vérifiez la présence de votre identité d'entreprise, de la durée de validité et des modalités de règlement."
+          },
+          {
+            "titre": "Archivez la version envoyée",
+            "texte": "Enregistrez le fichier final au format PDF dans un dossier daté, avec le nom du client dans le titre du fichier."
+          }
+        ],
+        "encadres": [
+          {
+            "type": "exemple",
+            "titre": "Une erreur évitée de justesse",
+            "texte": "Un artisan découvre, à la relecture, que l'assistant a repris une ancienne désignation de matériau. Sans contrôle, le devis aurait engagé la fourniture d'un produit abandonné depuis longtemps."
+          },
+          {
+            "type": "modele",
+            "titre": "Consigne de relecture",
+            "texte": "Vous êtes relecteur. Voici un devis : [collez le texte]. Listez les phrases ambiguës, les fautes et les incohérences entre désignation et description. Ne modifiez ni les prix ni les dates. Répondez par une liste courte."
+          }
+        ],
+        "aRetenir": [
+          "Une liste de contrôle identique à chaque devis rend la relecture presque automatique.",
+          "Les prix et les totaux se vérifient dans votre logiciel, jamais dans l'assistant.",
+          "Archivez toujours la version envoyée."
+        ]
+      },
+      {
+        "titre": "Relancer sans harceler",
+        "intro": "Beaucoup de devis restent sans réponse faute d'un simple rappel. Une relance bien tournée est un service rendu au client.",
+        "paragraphes": [
+          "Un client qui ne répond pas n'a pas forcément refusé. Il a peut-être oublié, attendu un avis, ou perdu votre message dans sa boîte de réception. Une relance courtoise, au bon moment, relance la conversation sans la forcer.",
+          "Fixez des règles simples. Une première relance quelques jours après l'envoi, une seconde environ une semaine plus tard, puis un message de clôture aimable. Au-delà, laissez le client revenir vers vous. Un rythme prévisible vous évite d'hésiter à chaque fois.",
+          "L'assistant vous aide à varier les formulations. Il propose des messages brefs, chaleureux, jamais culpabilisants. Vous les adaptez à votre style et vous ajoutez une information utile : une disponibilité, une précision sur la prestation, une proposition d'échange téléphonique.",
+          "Tenez un tableau de suivi très simple, avec le client, la date d'envoi, la date de relance et le statut. Il peut s'agir d'un tableur partagé. L'assistant peut ensuite préparer chaque semaine la liste des relances à faire."
+        ],
+        "etapes": [
+          {
+            "titre": "Créez le tableau de suivi",
+            "texte": "Prévoyez quatre colonnes : client, date d'envoi, prochaine relance et statut. Remplissez-le dès l'envoi du devis."
+          },
+          {
+            "titre": "Écrivez trois messages types",
+            "texte": "Préparez une première relance, une seconde relance et un message de clôture. Gardez-les courts et aimables."
+          },
+          {
+            "titre": "Planifiez un rendez-vous hebdomadaire",
+            "texte": "Réservez un créneau fixe, chaque semaine, pour traiter toutes les relances d'un coup."
+          }
+        ],
+        "encadres": [
+          {
+            "type": "modele",
+            "titre": "Message de relance",
+            "texte": "Bonjour [prénom du client], je me permets de revenir vers vous au sujet du devis envoyé le [date d'envoi]. Avez-vous eu l'occasion de le consulter ? Je reste disponible pour répondre à vos questions ou ajuster la proposition. Cordialement, [votre prénom]."
+          },
+          {
+            "type": "astuce",
+            "titre": "Ajoutez une valeur",
+            "texte": "Une relance qui apporte une information, comme une disponibilité ou une précision, est mieux accueillie qu'un simple « avez-vous vu mon message ? »."
+          }
+        ],
+        "aRetenir": [
+          "Un rythme de relance fixé à l'avance vous évite d'hésiter.",
+          "Un message bref, aimable et utile obtient plus de réponses qu'une insistance."
+        ]
+      },
+      {
+        "titre": "Installer la méthode dans l'équipe",
+        "intro": "Une méthode personnelle devient un atout quand elle est partagée. Elle doit alors tenir sur une page et survivre à votre absence.",
+        "paragraphes": [
+          "Décrivez votre méthode en une page : où se trouve la page de référence, quelle consigne utiliser, quelle liste de contrôle appliquer et à quel rythme relancer. Si un collègue peut reproduire le devis sans vous poser de question, la méthode est suffisamment claire.",
+          "Désignez une personne responsable de la relecture finale. Cette personne n'est pas forcément celle qui a rédigé le devis. Un regard neuf repère mieux les erreurs, et la responsabilité est clairement attribuée.",
+          "Prévoyez aussi quelques règles de prudence : ne jamais transmettre de pièce confidentielle, ne jamais laisser l'assistant fixer un prix, toujours relire avant l'envoi. Affichez-les près de l'ordinateur, ou placez-les en tête du document de méthode.",
+          "Enfin, faites vivre la méthode. Une fois par mois, regardez ensemble ce qui a fonctionné, ce qui a généré des erreurs et ce qu'il faut préciser dans la consigne. Une amélioration par mois suffit largement."
+        ],
+        "etapes": [
+          {
+            "titre": "Rédigez la page de méthode",
+            "texte": "Une seule page, avec les liens vers la page de référence, les consignes et la liste de contrôle."
+          },
+          {
+            "titre": "Nommez un relecteur",
+            "texte": "Choisissez la personne qui valide chaque devis avant l'envoi. Précisez ce qu'elle doit vérifier."
+          },
+          {
+            "titre": "Fixez un point mensuel",
+            "texte": "Réservez un quart d'heure par mois pour ajuster les consignes à partir des erreurs rencontrées."
+          }
+        ],
+        "encadres": [
+          {
+            "type": "attention",
+            "titre": "Ne partagez pas un compte personnel",
+            "texte": "Chaque personne devrait utiliser son propre accès à l'outil. Un compte partagé mélange les historiques et complique la protection des informations."
+          },
+          {
+            "type": "astuce",
+            "titre": "Formez par l'exemple",
+            "texte": "Rédigez un devis ensemble, côte à côte, en commentant chaque geste. Vingt minutes valent mieux qu'un long document explicatif."
+          }
+        ],
+        "aRetenir": [
+          "La méthode tient sur une page et ne dépend d'aucune personne.",
+          "Un relecteur désigné rend la responsabilité claire."
+        ]
+      }
+    ],
+    "exemplesMetiers": [
+      {
+        "metier": "Plomberie et chauffage",
+        "situation": "Une entreprise de plomberie reçoit des demandes de remplacement de chaudière et de dépannage, souvent par téléphone, puis rédige ses devis le soir après les interventions.",
+        "demarche": "Le dirigeant prépare une page de référence par type d'intervention, avec ce qui est inclus et ce qui ne l'est pas. Il demande à l'assistant un gabarit de devis, puis y reporte ses prix après chaque visite. Une liste de contrôle vérifie les références du matériel.",
+        "effetObserve": "Les devis partent le lendemain de la visite au lieu de la fin de semaine. Les clients perçoivent un document plus clair, et les oublis de matériel deviennent rares."
+      },
+      {
+        "metier": "Menuiserie sur mesure",
+        "situation": "Un atelier de menuiserie reçoit des demandes très variées : placards, escaliers, agencements. Chaque devis suppose une description détaillée du projet et des essences de bois.",
+        "demarche": "L'artisan dicte à l'assistant ses notes de visite, sans nom ni adresse. L'outil les transforme en description structurée, que l'artisan corrige et complète avec les dimensions et les prix.",
+        "effetObserve": "La rédaction des descriptions, longue et peu appréciée, devient rapide. L'artisan consacre le temps gagné à la visite des chantiers et à la relation avec les clients."
+      },
+      {
+        "metier": "Agence de communication",
+        "situation": "Une petite agence propose des prestations de création graphique et de gestion de réseaux sociaux. Ses devis ressemblent à de courtes propositions commerciales.",
+        "demarche": "Le gérant construit un gabarit en trois parties : compréhension du besoin, proposition, conditions. L'assistant reformule le besoin du client à partir d'un échange de courriels. Le gérant valide chaque proposition avant l'envoi.",
+        "effetObserve": "Les propositions gagnent en clarté, et les clients retrouvent leurs propres mots dans le document. L'équipe parle d'un meilleur démarrage des projets."
+      },
+      {
+        "metier": "Entreprise de nettoyage",
+        "situation": "Une société de nettoyage de bureaux répond à des demandes régulières de petites entreprises, avec des fréquences de passage et des surfaces très différentes.",
+        "demarche": "La responsable prépare des paragraphes types pour chaque fréquence de passage et chaque type de locaux. L'assistant les assemble selon la demande. Les surfaces et les tarifs sont complétés par la responsable, à partir de sa grille.",
+        "effetObserve": "Les réponses aux demandes arrivent le jour même, ce qui plaît aux clients pressés. La relance hebdomadaire permet de retrouver des demandes qui seraient restées sans suite."
+      },
+      {
+        "metier": "Cabinet de conseil",
+        "situation": "Un petit cabinet de conseil en organisation répond à des appels d'offres et à des demandes directes de dirigeants. Chaque proposition décrit une mission, une méthode et un calendrier.",
+        "demarche": "Le consultant rédige une trame de proposition, qu'il confie à l'assistant pour reformuler les objectifs de la mission dans le vocabulaire du client. Il garde pour lui les honoraires et le calendrier, qu'il écrit toujours à la main.",
+        "effetObserve": "Les propositions suivent la même structure et se lisent plus facilement. Le consultant gagne du temps de préparation et peut répondre à davantage de demandes dans le même temps de travail."
+      }
+    ],
+    "modeles": [
+      {
+        "titre": "Générer un gabarit de devis",
+        "usage": "À utiliser une seule fois par type de prestation, pour obtenir un gabarit que vous réutiliserez ensuite.",
+        "texte": "Vous êtes l'assistant administratif d'une petite entreprise de [votre secteur]. Voici la description de notre prestation : [collez la description]. Rédigez un gabarit de devis en français courtois. Il doit comporter une introduction, une description de la prestation, nos conditions habituelles et une formule de politesse. Placez entre crochets descriptifs tout ce qui doit être complété, comme [nom du client], [prix] ou [date de validité]. N'inventez aucune prestation.",
+        "type": "prompt"
+      },
+      {
+        "titre": "Reformuler une demande client",
+        "usage": "À utiliser pour transformer des notes de visite en description claire, avant de chiffrer.",
+        "texte": "Vous êtes assistant de rédaction. Voici mes notes prises sur place : [collez vos notes sans nom ni adresse]. Reformulez-les en une description claire du besoin, en trois paragraphes courts. Signalez à la fin, sous forme de liste, les informations qui manquent pour établir un devis fiable.",
+        "type": "prompt"
+      },
+      {
+        "titre": "Courriel d'envoi du devis",
+        "usage": "À joindre au devis lors de l'envoi, pour accompagner le document d'un message court et humain.",
+        "texte": "Objet : Votre devis pour [intitulé de la prestation]. Bonjour [prénom du client], suite à notre échange du [date de l'échange], vous trouverez ci-joint notre proposition. Elle reste valable jusqu'au [date de validité]. Je reste à votre disposition pour toute question ou ajustement. Cordialement, [votre prénom] [nom de votre entreprise].",
+        "type": "courriel"
+      },
+      {
+        "titre": "Trame de suivi hebdomadaire",
+        "usage": "À remplir chaque semaine, au moment de votre rendez-vous fixe consacré aux relances.",
+        "texte": "Semaine du [date du lundi]. Devis envoyés cette semaine : [nombre et liste]. Devis à relancer : [liste avec date d'envoi]. Devis acceptés : [liste]. Devis refusés ou clos : [liste avec motif connu]. Point de vigilance de la semaine : [une phrase]. Action prioritaire de la semaine suivante : [une phrase].",
+        "type": "trame"
+      }
+    ],
+    "checklist": [
+      "L'identité du client est exacte et complète.",
+      "La désignation de chaque prestation correspond à ce que vous livrerez.",
+      "Les quantités sont vérifiées une par une.",
+      "Chaque prix a été reporté à la main depuis votre grille.",
+      "Le total a été recalculé dans votre logiciel habituel.",
+      "La date de validité du devis figure en toutes lettres.",
+      "Les conditions de règlement sont présentes et lisibles.",
+      "Aucun crochet n'est resté dans le texte final.",
+      "Le texte a été relu à voix haute.",
+      "Le devis envoyé est archivé au format PDF.",
+      "Les conditions de vente jointes sont à jour."
+    ],
+    "erreurs": [
+      {
+        "erreur": "Laisser l'assistant proposer un prix",
+        "correction": "Décidez vous-même de chaque prix à partir de vos coûts réels et de votre grille. Écrivez seulement des crochets dans le texte produit par l'outil."
+      },
+      {
+        "erreur": "Coller des informations confidentielles",
+        "correction": "Remplacez les noms, adresses et numéros par des crochets descriptifs. Décrivez la situation sans jamais transmettre de pièce d'identité ni de contrat."
+      },
+      {
+        "erreur": "Envoyer sans relire",
+        "correction": "Appliquez toujours votre liste de contrôle avant l'envoi. Une relecture à voix haute prend deux minutes et évite la plupart des erreurs embarrassantes."
+      },
+      {
+        "erreur": "Changer de consigne à chaque devis",
+        "correction": "Conservez une consigne type dans un document et modifiez-la seulement pour de bonnes raisons. Un gabarit stable rend vos devis cohérents et plus faciles à contrôler."
+      },
+      {
+        "erreur": "Oublier de relancer",
+        "correction": "Fixez un rendez-vous hebdomadaire avec votre tableau de suivi. Une relance programmée n'a pas besoin d'énergie ni de mémoire."
+      },
+      {
+        "erreur": "Croire que l'outil connaît votre métier",
+        "correction": "Fournissez toujours votre page de référence et précisez ce qui est inclus ou non. Sans cette matière, l'assistant comble les vides par des hypothèses."
+      },
+      {
+        "erreur": "Négliger la sauvegarde de vos consignes",
+        "correction": "Conservez vos gabarits et vos consignes dans un document que vous maîtrisez, en plus de l'historique de l'assistant, qui peut disparaître sans prévenir."
+      }
+    ],
+    "plan30": [
+      {
+        "objectif": "Poser les bases",
+        "actions": [
+          "Chronométrez trois devis récents et notez où part le temps.",
+          "Écrivez votre page de référence pour vos trois prestations les plus courantes.",
+          "Rédigez une version unique de vos conditions de vente."
+        ]
+      },
+      {
+        "objectif": "Rédiger votre premier gabarit",
+        "actions": [
+          "Utilisez la consigne de gabarit avec votre page de référence.",
+          "Corrigez le résultat et enregistrez la version retenue.",
+          "Rédigez un vrai devis avec ce gabarit et chronométrez-le."
+        ]
+      },
+      {
+        "objectif": "Sécuriser la relecture et le suivi",
+        "actions": [
+          "Imprimez votre liste de contrôle et appliquez-la à chaque devis.",
+          "Créez votre tableau de suivi des devis envoyés.",
+          "Écrivez trois messages de relance et réservez un créneau hebdomadaire."
+        ]
+      },
+      {
+        "objectif": "Partager la méthode",
+        "actions": [
+          "Rédigez la page de méthode en une seule page.",
+          "Désignez la personne chargée de la relecture finale.",
+          "Planifiez un point mensuel d'amélioration des consignes."
+        ]
+      }
+    ],
+    "faq": [
+      {
+        "question": "Dois-je payer un outil spécialisé pour mes devis ?",
+        "reponse": "Non, pas pour commencer. Un assistant conversationnel grand public et un tableur suffisent pour appliquer toute la méthode. Un logiciel dédié peut devenir utile plus tard, si vous traitez un grand nombre de devis. Vérifiez alors qu'il s'intègre à votre facturation."
+      },
+      {
+        "question": "L'assistant peut-il calculer mes totaux ?",
+        "reponse": "Il le peut en apparence, mais il se trompe parfois sans prévenir. Un total faux dans un devis signé est un vrai risque. Calculez toujours vos montants dans votre tableur ou votre logiciel de facturation, puis reportez-les dans le texte final."
+      },
+      {
+        "question": "Mes données de clients sont-elles en sécurité ?",
+        "reponse": "Elles le sont d'autant mieux que vous en transmettez peu. Remplacez les noms et les coordonnées par des crochets descriptifs. Lisez aussi les conditions d'utilisation de l'outil que vous choisissez, notamment sur la conservation et la réutilisation des échanges."
+      },
+      {
+        "question": "Faut-il prévenir mes clients que j'utilise un assistant ?",
+        "reponse": "Le devis reste votre document, relu et engagé par vous. Vous n'avez donc pas d'obligation particulière sur l'outil de rédaction. Soyez simplement honnête si un client pose la question, et expliquez que vous relisez chaque document."
+      },
+      {
+        "question": "Que faire si le texte produit paraît faux ?",
+        "reponse": "Ne le corrigez pas à moitié. Reformulez votre consigne en précisant ce qui est inclus ou non, ou donnez un exemple de texte attendu. Si l'erreur persiste, rédigez ce passage vous-même : certaines parties se traitent mieux à la main."
+      },
+      {
+        "question": "Combien de temps faut-il pour s'y mettre ?",
+        "reponse": "Comptez une petite heure par semaine pendant un mois. La première semaine demande le plus d'efforts, car il faut écrire la page de référence. Ensuite, chaque devis devient plus rapide et vous vous concentrez sur la relecture et la relation avec le client."
+      },
+      {
+        "question": "Puis-je utiliser la méthode pour des factures ?",
+        "reponse": "Oui, avec davantage de prudence. Une facture a une valeur comptable et des mentions obligatoires strictes. Utilisez l'assistant pour la mise en forme des textes d'accompagnement seulement, et laissez votre logiciel de facturation produire le document lui-même."
+      },
+      {
+        "question": "Et si mon client demande une modification du devis ?",
+        "reponse": "Reprenez le gabarit en ajoutant la demande de modification, puis relisez le résultat avec votre liste de contrôle. Conservez l'ancienne version et numérotez la nouvelle, afin de toujours savoir quel texte le client a vu et accepté."
+      }
+    ],
+    "glossaire": [
+      {
+        "terme": "assistant conversationnel",
+        "definition": "Programme qui répond à des questions écrites et rédige des textes à partir d'une consigne."
+      },
+      {
+        "terme": "consigne",
+        "definition": "Texte que vous écrivez à l'assistant pour lui dire quoi faire, avec quel ton et sous quelle forme."
+      },
+      {
+        "terme": "gabarit",
+        "definition": "Modèle de document avec des zones à compléter, que vous réutilisez pour chaque nouvelle demande."
+      },
+      {
+        "terme": "hallucination",
+        "definition": "Information inventée par l'assistant, présentée avec assurance alors qu'elle n'a aucun fondement."
+      },
+      {
+        "terme": "données personnelles",
+        "definition": "Toute information qui permet d'identifier une personne : nom, adresse, téléphone ou courriel."
+      },
+      {
+        "terme": "anonymisation",
+        "definition": "Remplacement des éléments identifiants par des repères neutres, avant de transmettre un texte à l'outil."
+      },
+      {
+        "terme": "relance",
+        "definition": "Message courtois envoyé à un client qui n'a pas répondu à une proposition."
+      },
+      {
+        "terme": "conditions de vente",
+        "definition": "Règles de votre entreprise sur le règlement, les délais et la validité de vos offres."
+      }
+    ],
+    "conclusion": "Automatiser ses devis ne consiste pas à confier son entreprise à un outil. Il s'agit de vous libérer des tâches répétitives pour consacrer votre énergie aux décisions qui comptent : vos prix, vos engagements, vos clients. Commencez petit, avec un seul gabarit. Relisez toujours. Améliorez un peu chaque mois. Au bout de quelques semaines, vos devis partiront plus vite, seront plus clairs et vous laisseront du temps pour l'essentiel."
+  },
+  "sha256": "9ca46c0b2c3fbc694440b47c81cc3771eb82f70440fcef5308b2636f5ba464c2"
+}

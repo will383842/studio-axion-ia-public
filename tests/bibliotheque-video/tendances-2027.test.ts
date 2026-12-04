@@ -121,6 +121,28 @@ const INSTANTANE_MASTER: string[] = [
   "motion.v4-coulisse.element-barre-pictos|coulisse||",
   "motion.v4-coulisse.appel-final-pile|coulisse||",
   "motion.v4-coulisse.panneau-fin|coulisse||",
+  // EFFETS-V4 (fiche 24) : 21 capacités `rythme.*`, une par effet du catalogue du rythme sauf les deux `pret`
+  "rythme.pastille-montante|prevu|EFFETS-V4|",
+  "rythme.pile-pastilles|prevu|EFFETS-V4|",
+  "rythme.mot-emphase|prevu|EFFETS-V4|",
+  "rythme.surlignage-groupe|prevu|EFFETS-V4|",
+  "rythme.plein-ecran-icone|prevu|EFFETS-V4|",
+  "rythme.zoom-impact|prevu|EFFETS-V4|",
+  "rythme.mouvement-continu|prevu|EFFETS-V4|",
+  "rythme.eventail-cartes|prevu|EFFETS-V4|",
+  "rythme.telephone-3d|prevu|EFFETS-V4|",
+  "rythme.cadre-vertical|prevu|EFFETS-V4|",
+  "rythme.revelation-logo|prevu|EFFETS-V4|",
+  "rythme.carte-logo-tournante|prevu|EFFETS-V4|",
+  "rythme.carrousel-logos|prevu|EFFETS-V4|",
+  "rythme.rangee-logos|prevu|EFFETS-V4|",
+  "rythme.capture-fond-flou|prevu|EFFETS-V4|",
+  "rythme.nuage-papiers|prevu|EFFETS-V4|",
+  "rythme.liste-construite|prevu|EFFETS-V4|",
+  "rythme.liste-cascade|prevu|EFFETS-V4|",
+  "rythme.noir-blanc-tampon|prevu|EFFETS-V4|",
+  "rythme.defile-etiquettes|prevu|EFFETS-V4|",
+  "rythme.fin-logo-noir|prevu|EFFETS-V4|",
 ];
 
 /** TENDANCES-2027-CAT-v20l : table EXACTE par identifiant (Williams, 21/11 00:25). */

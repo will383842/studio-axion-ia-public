@@ -49,7 +49,14 @@ const IDENTIFIANTS_PLAN = [
   "texte.marques-au-mot", "texte.selectif", "texte.mode-carte", "texte.effets", "texte.accents-role",
   // C11-C2-a-v20k
   "cadrage.camera-couverture", "ecran.carte-video-arrondie", "ecran.grilles-archive", "ecran.ecrans-composes",
-  "motion.titre-etape-montante"
+  "motion.titre-etape-montante",
+  // EFFETS-V4 (fiche 24 du plan des effets V4) : une capacité par effet du catalogue du rythme, sauf les deux `pret`
+  "rythme.pastille-montante", "rythme.pile-pastilles", "rythme.mot-emphase", "rythme.surlignage-groupe",
+  "rythme.plein-ecran-icone", "rythme.zoom-impact", "rythme.mouvement-continu", "rythme.eventail-cartes",
+  "rythme.telephone-3d", "rythme.cadre-vertical", "rythme.revelation-logo", "rythme.carte-logo-tournante",
+  "rythme.carrousel-logos", "rythme.rangee-logos", "rythme.capture-fond-flou", "rythme.nuage-papiers",
+  "rythme.liste-construite", "rythme.liste-cascade", "rythme.noir-blanc-tampon", "rythme.defile-etiquettes",
+  "rythme.fin-logo-noir"
 ];
 
 const FAMILLES_ATTENDUES = [

@@ -58,12 +58,14 @@ import {
   type ResultatScriptTableau,
   type ScriptTableau,
   type TraceScriptTableau,
+  type VarianteEcartee,
   type VersionTrace,
 } from "@/domaine/scripts-tableau";
 import {
   aDesEliminatoires,
   appliquerCorrections,
   controlerEcriture,
+  ecarterVariantesFautives,
   dureeEstimee,
   ecritureLue,
   texteDitDe,
@@ -598,17 +600,27 @@ export async function deroulerScriptTableau(saisie: DemandeScriptTableauSaisie, 
     // Mémoire commune (lot C2) : réglage coupé = rien ; script de Will = rien ; base muette = rien (l'écriture continue).
     if (options.origine === "will") await completerTrace(traceId, { origine: "will" }, contexte);
     else if (options.memoireCommune ?? (await memoireTableauAllumee())) memoire = await memoireDuTableau(contexte?.videoId);
-    let ecriture = lire(schemaEcriture, await appeler("ecriture", requeteEcriture(demande, angle, undefined, optionsControles, methode, memoire?.bloc)), "écriture");
+    // Une variante fautive (tutoiement…) est écartée seule, avec sa phrase : elle ne fait jamais refuser le script principal.
+    // Elle est GARDÉE dans la trace (`variantesEcartees`, avec ses défauts) pour être corrigée à la main à l'écran.
+    let variantesEcarteesCourantes: VarianteEcartee[] = [];
+    const sansVarianteFautive = (e: EcritureScript): EcritureScript => {
+      const r = ecarterVariantesFautives(e);
+      alertes.push(...r.ecartees);
+      variantesEcarteesCourantes = r.variantesEcartees;
+      return r.ecriture;
+    };
+    const avecEcartees = (): { variantesEcartees?: VarianteEcartee[] } => (variantesEcarteesCourantes.length ? { variantesEcartees: variantesEcarteesCourantes } : {});
+    let ecriture = sansVarianteFautive(lire(schemaEcriture, await appeler("ecriture", requeteEcriture(demande, angle, undefined, optionsControles, methode, memoire?.bloc)), "écriture"));
     ecriture.metierExemple = ecriture.metierExemple.slice(0, METIER_EXEMPLE_MAX);
     let defauts = controlerEcriture(ecriture, demande, optionsControles);
-    versions.push({ passe: "ecriture", ecriture, defauts });
+    versions.push({ passe: "ecriture", ecriture, defauts, ...avecEcartees() });
     await etapeFaite("ecriture");
     if (echoue(defauts)) {
       const relance = lire(schemaEcriture, await appeler("relance", requeteEcriture(demande, angle, { defauts: defauts.filter((x) => x.eliminatoire), precedente: ecriture }, optionsControles, methode, memoire?.bloc)), "relance de l'écriture");
-      ecriture = relance;
+      ecriture = sansVarianteFautive(relance);
       ecriture.metierExemple = ecriture.metierExemple.slice(0, METIER_EXEMPLE_MAX);
       defauts = controlerEcriture(ecriture, demande, optionsControles);
-      versions.push({ passe: "relance", ecriture, defauts });
+      versions.push({ passe: "relance", ecriture, defauts, ...avecEcartees() });
       await etapeFaite("relance");
       if (echoue(defauts)) throw new RefusScript(["Après une relance, le script échoue encore aux contrôles :", ...messages(defauts)]);
     }
@@ -618,7 +630,7 @@ export async function deroulerScriptTableau(saisie: DemandeScriptTableauSaisie, 
     const relu = lire(schemaRelecture, await appeler("relecture", requeteRelecture(demande, angle, ecriture, methode, aCorriger)), "relecture");
     const { ecriture: corrigee, ecartees } = appliquerCorrections(ecriture, relu.corrections);
     const relue: EcritureScript = { ...corrigee, affirmations: fusionnerAffirmations(corrigee.affirmations, relu.affirmations) };
-    versions.push({ passe: "relecture", ecriture: relue, defauts: controlerEcriture(relue, demande, optionsControles) });
+    versions.push({ passe: "relecture", ecriture: relue, defauts: controlerEcriture(relue, demande, optionsControles), ...avecEcartees() });
     // La dernière version qui passe tous les contrôles en code (la relue, sinon la précédente).
     const retenue = versionRetenue(versions, demande, optionsControles)!;
     const finale = retenue.ecriture;
