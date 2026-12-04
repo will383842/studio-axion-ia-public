@@ -27,8 +27,9 @@ const SYNONYMES: Record<string, string[]> = {
   "/mots": ["mots-cles", "mot-cle", "mots cles", "commentaires", "reponses"],
   "/nouvelle": ["creer", "nouveau", "generer"],
   "/videos": ["videos", "video"],
-  "/a-publier": ["publier", "buffer"],
+  "/a-publier": ["publier", "buffer", "videos validees"],
   "/contenus": ["contenus", "tout", "toutes mes videos"],
+  "/usine": ["usine", "automatique", "autonomie", "commandes"],
   "/modeles": ["modele", "gabarit", "gabarits"],
 };
 

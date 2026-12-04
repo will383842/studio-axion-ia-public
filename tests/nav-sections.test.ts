@@ -32,7 +32,7 @@ describe("structure du menu", () => {
   it("« Vidéos validées » (libellé gardé tant que la fiche AP-01 ne l'a pas renommé) et « Sur le site » ouvrent « Publier », avant « Réponses automatiques »", () => {
     const publier = rubriquesLaterales(true, true).find((r) => r.id === "publier")!;
     expect(publier.enfants!.map((e) => e.href)).toEqual(["/a-publier", "/sur-le-site", "/mots"]);
-    expect(publier.enfants![0].libelle).toBe("Vidéos validées");
+    expect(publier.enfants![0].libelle).toBe("À publier");
     expect(navigationLaterale([], false, false).some((e) => e.href === "/a-publier" || e.href === "/sur-le-site")).toBe(false);
   });
 
