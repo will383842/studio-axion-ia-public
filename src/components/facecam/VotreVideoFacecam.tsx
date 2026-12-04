@@ -84,9 +84,9 @@ export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres
     <div className="mt-4 space-y-4">
       {/* V6 P0 n° 5 : premier usage — Will valide son look une fois ; il suit ensuite toutes ses vidéos. */}
       {vue.lookAValider && possible && (
-        <section aria-label="Votre look" className="rounded-carte border border-orange-vif/40 bg-orange-doux p-4">
+        <section aria-label="Votre look" className="rounded-carte border border-accent/40 bg-accent-doux p-4">
           <h3 className="flex items-center gap-2 font-semibold text-texte">
-            <Icone nom="contraste" size={18} className="text-orange-vif" />
+            <Icone nom="contraste" size={18} className="text-accent" />
             Votre look
           </h3>
           <p className="mt-1 text-[15px] text-texte-doux">Première vidéo : regardez la lumière, les couleurs, la bonne mine et les dents. Si elles vous plaisent, validez-les une fois : toutes vos prochaines vidéos les reprendront.</p>
@@ -114,7 +114,7 @@ export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres
         onClick={() => setFeuille("coupes")}
         className="flex min-h-14 w-full items-center gap-3 rounded-carte border border-trait bg-surface-1 px-4 py-3 text-left transition-colors hover:bg-surface-2"
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-orange-doux text-orange-vif">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-doux text-accent">
           <Icone nom="ciseaux" size={18} />
         </span>
         <span className="min-w-0 flex-1">

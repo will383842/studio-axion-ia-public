@@ -37,7 +37,7 @@ export function AvantDePublier() {
               cx="24"
               cy="24"
               r={r}
-              className={cn("fill-none stroke-current", complet ? "text-sauge" : "text-orange-vif")}
+              className={cn("fill-none stroke-current", complet ? "text-sauge" : "text-accent")}
               strokeWidth="5"
               strokeLinecap="round"
               strokeDasharray={c}
@@ -70,7 +70,7 @@ export function AvantDePublier() {
                 title={verifiesAuto[x.cle] ? "Vérifié par le contrôle de qualité" : undefined}
                 className={cn(
                   "relative flex min-h-[76px] w-full flex-col items-center justify-center gap-1.5 rounded-2xl border px-1 text-center transition-colors duration-200",
-                  coche ? "border-orange bg-orange text-sur-orange" : "border-trait bg-surface-2 text-texte-doux hover:border-trait-fort hover:text-texte",
+                  coche ? "border-accent bg-orange text-sur-orange" : "border-trait bg-surface-2 text-texte-doux hover:border-trait-fort hover:text-texte",
                 )}
               >
                 <motion.span key={String(coche)} initial={{ scale: 0.7 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 22 }}>

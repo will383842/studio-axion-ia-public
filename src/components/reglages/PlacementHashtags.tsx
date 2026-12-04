@@ -82,7 +82,7 @@ function LignePlacement({ info }: { info: InfoReseauPlacement }) {
       <div className="min-w-0 flex-1">
         <div role="radiogroup" aria-label={`Placement des hashtags ${info.nom}`} className="flex flex-wrap gap-2">
           {CHOIX.map((c) => (
-            <label key={c.valeur} className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-trait px-3 text-sm text-texte has-[:checked]:border-orange">
+            <label key={c.valeur} className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-trait px-3 text-sm text-texte has-[:checked]:border-accent">
               <input type="radio" name={`placement-${info.reseau}`} value={c.valeur} checked={valeur === c.valeur} disabled={enCours} onChange={() => choisir(c.valeur)} />
               {c.libelle}
             </label>

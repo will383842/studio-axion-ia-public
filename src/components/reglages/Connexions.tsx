@@ -147,10 +147,10 @@ export function ChoixService({ connexion, valeur, onChange }: { connexion: Conne
                 onClick={() => onChange(o.id)}
                 className={cn(
                   "flex min-h-14 w-full items-start gap-3 rounded-2xl border px-4 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
-                  actif ? "border-orange bg-orange-doux" : "border-trait bg-surface-1 hover:bg-surface-2",
+                  actif ? "border-accent bg-accent-doux" : "border-trait bg-surface-1 hover:bg-surface-2",
                 )}
               >
-                <span className={cn("mt-1 grid size-5 shrink-0 place-items-center rounded-full border-2", actif ? "border-orange" : "border-trait-fort")}>
+                <span className={cn("mt-1 grid size-5 shrink-0 place-items-center rounded-full border-2", actif ? "border-accent" : "border-trait-fort")}>
                   {actif && <span className="size-2.5 rounded-full bg-orange" />}
                 </span>
                 <span className="min-w-0 flex-1">

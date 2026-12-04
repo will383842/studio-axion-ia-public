@@ -99,7 +99,7 @@ export function SuiviFabrication({
       {specifiqueSuivi && <div className="mt-4">{specifiqueSuivi}</div>}
       {pied && <div className="mt-3 flex justify-end text-xs tabular-nums text-texte-faible">{pied}</div>}
       {vue.lien && (
-        <Link href={vue.lien.href} className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-orange-vif underline-offset-2 hover:underline">
+        <Link href={vue.lien.href} className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-accent underline-offset-2 hover:underline">
           {vue.lien.libelle}
         </Link>
       )}

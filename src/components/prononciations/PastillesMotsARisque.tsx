@@ -42,7 +42,7 @@ export function PastillesMotsARisque({ texte, className }: { texte: string; clas
   return (
     <section aria-label="Mots à vérifier à l'oreille" className={cn("rounded-carte border border-trait bg-surface-1 p-3", className)}>
       <p className="mb-2 flex items-center gap-2 px-1 text-sm font-semibold text-texte-doux">
-        <Icone nom="casque" size={15} className="text-orange-vif" />
+        <Icone nom="casque" size={15} className="text-accent" />
         La voix les dira-t-elle bien ?
       </p>
       <ul className="flex flex-wrap gap-2">

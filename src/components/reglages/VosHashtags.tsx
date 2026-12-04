@@ -18,7 +18,7 @@ export function VosHashtags({ initiales }: { initiales: FamillesHashtags }) {
   return (
     <div className="mt-5 border-t border-trait pt-5">
       <p className="flex items-center gap-2 text-sm font-semibold text-texte">
-        <Icone nom="diese" size={16} className="text-orange-vif" />
+        <Icone nom="diese" size={16} className="text-accent" />
         Vos hashtags
       </p>
       <p className="mt-1 text-xs text-texte-faible">Le studio pioche seulement dedans.</p>
@@ -78,14 +78,14 @@ function LigneReseau({ reseau, nom, initiale }: { reseau: IdReseau; nom: string;
           </span>
         ))}
         <form
-          className="inline-flex min-h-9 items-center rounded-full border border-dashed border-trait-fort pl-3 pr-1 focus-within:border-orange"
+          className="inline-flex min-h-9 items-center rounded-full border border-dashed border-trait-fort pl-3 pr-1 focus-within:border-accent"
           onSubmit={(e) => {
             e.preventDefault();
             ajouter();
           }}
         >
           <input value={saisie} onChange={(e) => setSaisie(e.target.value)} placeholder="#ajouter" aria-label={`Ajouter un hashtag ${nom}`} className="w-24 bg-transparent text-sm text-texte outline-none placeholder:text-texte-faible" />
-          <button type="submit" aria-label="Ajouter" disabled={enCours} className="grid size-7 place-items-center rounded-full text-orange-vif hover:bg-orange-doux">
+          <button type="submit" aria-label="Ajouter" disabled={enCours} className="grid size-7 place-items-center rounded-full text-accent hover:bg-accent-doux">
             <Icone nom="plus" size={14} />
           </button>
         </form>

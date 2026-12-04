@@ -47,7 +47,7 @@ export function MonMonteur({ vue }: { vue: VueReglagesMonteur }) {
           <ul className="divide-y divide-trait">
             {vue.habitudes.map((h) => (
               <li key={h.id} className="flex items-center gap-3 py-2">
-                <Icone nom="repeter" size={15} className="shrink-0 text-orange-vif" />
+                <Icone nom="repeter" size={15} className="shrink-0 text-accent" />
                 <span className="min-w-0 flex-1 text-[15px] text-texte">{h.texte}</span>
                 <Bouton variante="fantome" disabled={envoi} onClick={() => lancer(() => retirerHabitudeAction(h.id), "Habitude retirée")} className="shrink-0">
                   Retirer

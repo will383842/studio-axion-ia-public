@@ -33,7 +33,7 @@ export function EncartFormatFacecam({ initial }: { initial: VueTravail }) {
 
   return (
     <section aria-label="Nouveau format" aria-live="polite" className="flex items-center gap-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-orange-doux text-orange-vif">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-doux text-accent">
         <Icone nom={echec ? "attention" : "chargement"} size={16} className={echec ? undefined : "animate-spin"} />
       </span>
       <p className="min-w-0 flex-1 text-[15px] tabular-nums text-texte">

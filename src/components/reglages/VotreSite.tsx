@@ -27,7 +27,7 @@ function depuisCourt(iso: string, maintenant = Date.now()): string {
 function Bloc({ icone, valeur, libelle, href }: { icone: NomIcone; valeur: string; libelle: string; href?: string }) {
   const contenu = (
     <>
-      <Icone nom={icone} size={16} className="text-orange-vif" />
+      <Icone nom={icone} size={16} className="text-accent" />
       <span className="mt-2 block truncate font-titre text-2xl leading-none text-texte tabular-nums" suppressHydrationWarning>
         {valeur}
       </span>

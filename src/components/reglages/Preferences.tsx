@@ -176,7 +176,7 @@ export function ReglagesNotifications({ initiales, serveur }: { initiales: Prefe
           <Icone nom="info" size={13} className="mt-0.5 shrink-0" />
           <span>
             Pour être prévenu sur le téléphone ou par e-mail, choisissez le service réel de la carte « Notifications » dans{" "}
-            <a href="#connexions" className="font-semibold text-orange-vif hover:underline">
+            <a href="#connexions" className="font-semibold text-accent hover:underline">
               Connexions
             </a>
             .

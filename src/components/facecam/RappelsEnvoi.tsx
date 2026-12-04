@@ -36,14 +36,14 @@ export function RappelsEnvoi({ aEnvoyer }: { aEnvoyer: { varianteId: string; tit
               <span className="block font-semibold">Envoi en pause à {pause.pourcentage} %</span>
               <span className="block truncate text-sm text-texte-doux">{pause.titre}</span>
             </span>
-            <span className="shrink-0 font-semibold text-orange-vif">Reprendre</span>
+            <span className="shrink-0 font-semibold text-accent">Reprendre</span>
           </Link>
         </li>
       )}
       {autres.map((a) => (
         <li key={a.varianteId}>
           <Link href={`/envoyer/${a.varianteId}`} className="flex min-h-14 items-center gap-3 rounded-2xl border border-trait bg-surface-1 px-4 py-3 text-[15px] text-texte hover:bg-surface-2">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-orange-doux text-orange-vif">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-doux text-accent">
               <Icone nom="video" size={17} />
             </span>
             <span className="min-w-0 flex-1">

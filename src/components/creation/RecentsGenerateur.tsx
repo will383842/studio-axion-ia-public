@@ -29,7 +29,7 @@ function Liste({ elements, courant, deuxColonnes }: { elements: RecentGenerateur
           <Link
             href={r.href}
             aria-current={r.id === courant ? "page" : undefined}
-            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${r.id === courant ? "border-orange-vif bg-surface-1" : "border-trait"}`}
+            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${r.id === courant ? "border-accent bg-surface-1" : "border-trait"}`}
           >
             <span className="flex min-w-0 items-center gap-2">
               {r.icone && <Icone nom={r.icone} size={16} className="shrink-0 text-texte-doux" />}

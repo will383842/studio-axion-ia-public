@@ -110,7 +110,7 @@ export function MaquetteNavigateur({ plans, audioUrl, dureeSec, sousTitres = [],
         {groupe ? (
           <p className="absolute inset-x-3 top-[48%] -translate-y-1/2 text-center text-[15px] font-bold leading-tight text-texte [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--fond)]">
             {groupe.mots.map((m, i) => (
-              <span key={i} className={m.enValeur ? "text-orange-vif" : undefined}>
+              <span key={i} className={m.enValeur ? "text-accent" : undefined}>
                 {i ? " " : ""}
                 {m.mot}
               </span>
@@ -156,7 +156,7 @@ export function MaquetteNavigateur({ plans, audioUrl, dureeSec, sousTitres = [],
               aria-label={`Plan ${p.ordre}, à ${temps(p.debutSec)}`}
               className={cn(
                 "relative flex h-24 w-14 flex-col justify-end overflow-hidden rounded-xl border bg-surface-2 p-1 text-left transition",
-                i === courant ? "border-orange-vif ring-2 ring-orange-vif/40" : "border-trait",
+                i === courant ? "border-accent ring-2 ring-orange-vif/40" : "border-trait",
               )}
             >
               {p.vignette ? <Image src={p.vignette} alt="" fill unoptimized sizes="56px" className="object-cover opacity-80" /> : null}
