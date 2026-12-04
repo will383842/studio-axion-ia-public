@@ -18,6 +18,7 @@ export function VignetteDiffuseur({ src, alt, taille = 40, grande, className }: 
       alt={alt}
       width={taille}
       height={taille}
+      draggable={false}
       loading="lazy"
       decoding="async"
       onError={() => setAbsente(true)}
