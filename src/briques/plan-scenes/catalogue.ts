@@ -10,6 +10,7 @@
 import { z } from "zod";
 import { TOILES } from "./toiles";
 import { BRIQUES_OBJETS } from "./briques/objets-inscrits";
+import { BRIQUES_ETAPE_MONTANTE } from "./briques/etape-montante-inscrite";
 import { estGardee } from "./pieces-gardees";
 import { DEFINITION_COURBE_SERIES } from "../plan-scenes-donnees/definition-courbe-series";
 import { EXEMPLES_LONGUES, NOMS_LONGUES, TOILES_LONGUES, schemaCadreCapture, schemaFluxRamifie, schemaIntercalaireChapitre } from "./pieces-longues";
@@ -408,6 +409,8 @@ export const CATALOGUE_BRIQUES = {
     exemple: { genre: "lieu", texte: "Lyon", surMot: 0, aMs: 300 },
   }),
   ...BRIQUES_OBJETS,
+  // C11-C2-b : l'effet « Étape N qui monte » du chantier 11, gardée par la porte C9-33 (famille « objet »)
+  ...BRIQUES_ETAPE_MONTANTE,
   // VL-10 : 3 pièces 16:9 de la vidéo longue, gardées par `PIECES_GARDEES` donc porte fermée (`objetsPermis`)
   "intercalaire-chapitre": brique({ id: "intercalaire-chapitre", ...NOMS_LONGUES["intercalaire-chapitre"], famille: "texte", alias: ["chapitre", "intercalaire"], toile: TOILES_LONGUES["intercalaire-chapitre"], schema: schemaIntercalaireChapitre, exemple: EXEMPLES_LONGUES["intercalaire-chapitre"] }),
   "flux-ramifie": brique({ id: "flux-ramifie", ...NOMS_LONGUES["flux-ramifie"], famille: "donnee", alias: ["ramification", "branches"], toile: TOILES_LONGUES["flux-ramifie"], schema: schemaFluxRamifie, exemple: EXEMPLES_LONGUES["flux-ramifie"] }),

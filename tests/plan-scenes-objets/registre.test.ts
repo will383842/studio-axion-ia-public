@@ -67,6 +67,8 @@ describe("registre des petits objets (C9-27b)", () => {
       "objet-dossier", "objet-chrono", "objet-barre-progression", "objet-etape-segments", "objet-appel-action", "objet-appel-mot", "objet-appel-rdv", "objet-frise-montage", "objet-pellicule", "objet-onde-motif",
       // N-05-VOLET-d-v20j
       "objet-volet-avant-apres",
+      // C11-C2-b
+      "objet-etape-qui-monte",
     ];
     for (const id of idsObjets()) expect(pieces.has(id), id).toBe(inscritsAuPlan.includes(id));
   });

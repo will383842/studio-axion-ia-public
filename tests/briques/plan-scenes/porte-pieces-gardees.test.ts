@@ -35,7 +35,9 @@ const SCHEMAS_C9_34 = ["objet-schema-flux", "objet-schema-etoile", "objet-icones
 const FIN_C9_34 = ["objet-dossier", "objet-chrono", "objet-barre-progression", "objet-etape-segments", "objet-appel-action", "objet-appel-mot", "objet-appel-rdv", "objet-frise-montage", "objet-pellicule", "objet-onde-motif"];
 // N-05-VOLET-d-v20j : le volet inscrit ensuite est exclu de la même façon (sha figé gardé).
 const VOLET_N05 = ["objet-volet-avant-apres"];
-const idsObjets = () => Object.values(CATALOGUE_BRIQUES).filter((d) => (d as any).famille === "objet" && !TRAITS_C9_34.includes(d.id) && !CADRES_C9_34.includes(d.id) && !ETIQUETTES_C9_34.includes(d.id) && !SCHEMAS_C9_34.includes(d.id) && !FIN_C9_34.includes(d.id) && !VOLET_N05.includes(d.id)).map((d) => d.id);
+// C11-C2-b : l'étape qui monte, inscrite ensuite, est exclue de la même façon (sha figé gardé).
+const ETAPE_MONTANTE_C11_C2 = ["objet-etape-qui-monte"];
+const idsObjets = () => Object.values(CATALOGUE_BRIQUES).filter((d) => (d as any).famille === "objet" && !TRAITS_C9_34.includes(d.id) && !CADRES_C9_34.includes(d.id) && !ETIQUETTES_C9_34.includes(d.id) && !SCHEMAS_C9_34.includes(d.id) && !FIN_C9_34.includes(d.id) && !VOLET_N05.includes(d.id) && !ETAPE_MONTANTE_C11_C2.includes(d.id)).map((d) => d.id);
 
 describe("G4-11-PORTE-a : éteint = identique à master", () => {
   it("la liste ne contient que les 3 pièces 16:9 de VL-10 et la courbe à plusieurs séries, et estGardee ≡ famille objet ou liste", () => {
