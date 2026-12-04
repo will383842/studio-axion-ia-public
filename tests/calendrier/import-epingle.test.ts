@@ -63,6 +63,7 @@ vi.mock("../../src/app/(studio)/calendrier/importer-epingles/deps-epingles", asy
 });
 
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
+const { lireParametre } = await import("@/services/_commun");
 const { ajouterEntree } = await import("@/app/(studio)/calendrier/actions/ajouter");
 type Saisie = import("@/app/(studio)/calendrier/actions/ajouter").SaisieEntree;
 
@@ -175,6 +176,39 @@ describe("import manuel · épingle Pinterest (lot 8b)", () => {
       expect(b.message).toMatch(/déjà une épingle du calendrier/);
       expect(await depots().creneauxEditoriaux.lister()).toEqual(avant);
       expect(await depots().visuels.lister()).toHaveLength(1);
+    });
+
+    it("épingle de A mise à la corbeille, formulaire B même compte : refus EPINGLE_DEJA_LA, mémo de B non écrit, rien de programmé", async () => {
+      const a = await ajouterEntree({ ...SAISIE, programmer: false });
+      if (!a.ok) throw new Error(JSON.stringify(a));
+      const [visuelA] = await depots().visuels.lister();
+      await depots().visuels.enregistrer({ ...visuelA, corbeilleLe: "2026-12-04T11:00:00.000Z" });
+      const avant = await depots().creneauxEditoriaux.lister();
+      const publicationsAvant = await depots().publications.lister();
+      const b = await ajouterEntree({ ...SAISIE, cle: "form-pin-B", textes: { pinterest: { texte: "Titre B\nDescription B", premierCommentaire: "" } }, programmer: true });
+      expect(b.ok).toBe(false);
+      expect(b.ok ? "" : b.message).toMatch(/déjà une épingle du calendrier/);
+      expect(await lireParametre("epingle:form-pin-B", null)).toBeNull();
+      const apres = await depots().creneauxEditoriaux.lister();
+      expect(apres).toEqual(avant);
+      expect(apres[0].statut).toBe("a_valider");
+      expect(await depots().envoisPlanifies.lister()).toHaveLength(0);
+      expect(await depots().publications.lister()).toEqual(publicationsAvant);
+    });
+
+    it("deux formulaires en concurrence sur la même image et le même lien : un seul accepté, l'autre refusé sans mémo ni écrasement des textes", async () => {
+      const [x, y] = await Promise.all([
+        ajouterEntree({ ...SAISIE, cle: "form-X", textes: { pinterest: { texte: "Titre X\nDescription X", premierCommentaire: "" } }, programmer: false }),
+        ajouterEntree({ ...SAISIE, cle: "form-Y", textes: { pinterest: { texte: "Titre Y\nDescription Y", premierCommentaire: "" } }, programmer: false }),
+      ]);
+      expect([x.ok, y.ok].filter(Boolean)).toHaveLength(1);
+      const gagnant = x.ok ? "X" : "Y";
+      const perdant = x.ok ? "Y" : "X";
+      const creneaux = await depots().creneauxEditoriaux.lister();
+      expect(creneaux).toHaveLength(1);
+      expect(creneaux[0].textes?.pinterest?.texte).toBe(`Description ${gagnant}`);
+      expect(await lireParametre(`epingle:form-${perdant}`, null)).toBeNull();
+      expect(await lireParametre(`epingle:form-${gagnant}`, null)).toBe(creneaux[0].id);
     });
 
     it("même formulaire rejoué (double clic) : même créneau, pas de doublon", async () => {
