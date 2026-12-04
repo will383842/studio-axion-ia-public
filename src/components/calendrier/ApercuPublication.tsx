@@ -8,7 +8,7 @@
  * Disposition, mots et couleurs : la maquette validée (docs/maquettes/calendrier/calendrier-du-studio.html).
  */
 import Link from "next/link";
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { decalerEntree } from "@/app/(studio)/calendrier/actions/decaler";
 import { deplacerProgrammationAction } from "@/app/(studio)/calendrier/actions/deplacer";
 import { deplacerPublicationLocaleAction } from "@/app/(studio)/calendrier/actions/deplacer-publication-locale";
@@ -431,9 +431,14 @@ export function SemaineAvecApercu({
   // Les demandes se suivent l'une après l'autre : aucune n'est jetée (un « Annuler » ou un 2e dépôt pendant l'attente passe après).
   const file = useRef<Promise<unknown>>(Promise.resolve());
   const entreesRef = useRef(entrees);
-  entreesRef.current = entrees;
+  // Les références sont recopiées après chaque rendu (jamais pendant : règle react-hooks/refs) ; les appels en file les relisent à jour.
+  useLayoutEffect(() => {
+    entreesRef.current = entrees;
+  }, [entrees]);
   const deplacementsRef = useRef<Readonly<Record<string, { jour: string; heure?: string }>>>({});
-  deplacementsRef.current = deplacements;
+  useLayoutEffect(() => {
+    deplacementsRef.current = deplacements;
+  }, [deplacements]);
 
   // Les jours changés ici s'appliquent par-dessus les données reçues : un nouvel envoi de la page ne les écrase pas.
   const liste = useMemo(() => entrees.reduce<readonly EntreeApercu[]>((acc, e) => (deplacements[e.cle] ? deplacerEntree(acc, e.cle, deplacements[e.cle].jour, deplacements[e.cle].heure) : acc), entrees), [entrees, deplacements]);
