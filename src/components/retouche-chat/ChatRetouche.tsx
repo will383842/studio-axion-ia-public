@@ -10,6 +10,7 @@ import { Bouton } from "@/components/ui/Bouton";
 import type { PlanValide } from "@/briques/plan-scenes/schema";
 import type { OperationRetouche } from "@/briques/operations";
 import { ApercuFamille } from "./ApercuFamille";
+import { BlocApercuCommun, type ApercuCommunRecu } from "./BlocApercuCommun";
 import { CollerOperations } from "./CollerOperations";
 
 export type EnvoiRetouche = (corps: Record<string, unknown>) => Promise<Record<string, unknown>>;
@@ -27,6 +28,7 @@ interface Apercu {
   /** T-EXT-53c (tutoriel) : ce qui change dans le film, étape par étape (« Étape 3 : zoom normal → plus serré »). */
   changements?: { etape: number; avant: string; apres: string }[];
   reglagesFilm?: unknown;
+  commun?: ApercuCommunRecu;
 }
 
 interface Message {
@@ -53,7 +55,7 @@ export function ChatRetouche({ videoId, versionInitialeId, generateur, envoyer =
     setSaisie("");
     try {
       const a = (await envoyer({ action: "apercu", videoId, demande, ...(generateur ? { generateur } : {}) })) as unknown as Apercu;
-      setApercu(a.operations?.length || a.changements?.length ? a : null);
+      setApercu(a.operations?.length || a.changements?.length || a.commun ? a : null);
       dire({ auteur: "studio", texte: [a.impact?.phrase, ...(a.remarques ?? [])].filter(Boolean).join(" ") });
     } catch {
       dire({ auteur: "studio", texte: "Je n'ai pas pu lire votre demande. Réessayez dans un instant." });
@@ -63,6 +65,7 @@ export function ChatRetouche({ videoId, versionInitialeId, generateur, envoyer =
   }
 
   async function appliquer() {
+    if (apercu?.commun?.appliquable === false) return;
     if (!apercu || occupe) return;
     setOccupe(true);
     try {
@@ -139,8 +142,9 @@ export function ChatRetouche({ videoId, versionInitialeId, generateur, envoyer =
               <p className="text-sm text-texte-doux">Rien n&apos;est appliqué tant que vous n&apos;avez pas cliqué « Appliquer ».</p>
             </div>
           ) : null}
-          {generateur ? <ApercuFamille generateur={generateur} operations={apercu.operations as OperationRetouche[]} impact={{ scenes: apercu.impact.scenes ?? [], total: apercu.impact.total ?? 0 }} /> : null}
-          <Bouton onClick={appliquer} chargement={occupe}>
+          {apercu.commun ? <BlocApercuCommun commun={apercu.commun} /> : null}
+          {generateur && !apercu.commun ? <ApercuFamille generateur={generateur} operations={apercu.operations as OperationRetouche[]} impact={{ scenes: apercu.impact.scenes ?? [], total: apercu.impact.total ?? 0 }} /> : null}
+          <Bouton onClick={appliquer} chargement={occupe} disabled={apercu.commun?.appliquable === false}>
             Appliquer
           </Bouton>
         </div>
