@@ -7,6 +7,7 @@
  * `incrustationsAuTemps`) et on ne fait dessiner au navigateur qu'une image par suite d'états égaux ; FFmpeg la
  * répète ensuite (`concat` + `fps`). Le rendu est identique, image pour image.
  */
+import { APPARITION_ACTIVE, etatMotApparition } from "../../../src/briques/sous-titres/apparition.js";
 import { etiquetteAuTemps, opaciteBandeFond, paveAuTemps, sceneAuTemps } from "../../../src/briques/sous-titres/scene.js";
 import { geometriePave } from "../../../src/briques/sous-titres/pave.js";
 import { bandeauAuTemps } from "../../../src/briques/sous-titres/bandeau-nom.js";
@@ -22,6 +23,18 @@ export interface InstantsTexte {
 /** Ce qui est dessiné à l'instant t, sous une forme comparable (deux images égales ⇔ même empreinte). */
 export function empreinteTexte(p: Pick<ProprietesTexteComposition, "sousTitres" | "encadre" | "incrustations" | "planScenes">, t: number): string {
   const el = p.sousTitres ? sceneAuTemps(p.sousTitres, t) : null;
+  // C11-T4-b2 : l'apparition au mot entre dans l'empreinte (même règle que CalqueSousTitres). Seuls les mots EN COURS
+  // d'entrée sont listés : les mots pas encore dits et les mots nets ne changent pas d'une image à l'autre. Éteint : rien.
+  const segApp = APPARITION_ACTIVE && el && p.sousTitres ? p.sousTitres.segments.find((s) => s.id === el.cle) : undefined;
+  const app: [number, number, number][] = [];
+  if (segApp && el) {
+    for (let i = 0; i < el.mots.length; i++) {
+      const d = segApp.mots[i]?.debutSec;
+      if (d === undefined || !Number.isFinite(d) || t < d) continue;
+      const a = etatMotApparition(t, d);
+      if (a.opacite < 1) app.push([i, +a.opacite.toFixed(4), +a.flouPx.toFixed(2)]);
+    }
+  }
   const sous = el
     ? [el.cle, el.taillePx, +el.yPx.toFixed(2), el.rotationDeg, +el.echelle.toFixed(4), +el.opacite.toFixed(4), +el.decalageYPx.toFixed(2), el.mots.map((m) => [m.texte, m.couleur, +m.opacite.toFixed(4), +m.souligne.toFixed(4), ...(m.echelle === undefined && m.monteePx === undefined ? [] : [+(m.echelle ?? 1).toFixed(4), +(m.monteePx ?? 0).toFixed(2)]), ...(m.plaque ? [1] : []), ...(m.etiquette ? [m.etiquette] : []), ...(p.sousTitres?.poidsVariable === true && m.graisse !== undefined ? [Math.round(m.graisse / 50) * 50] : [])])]
     : null;
@@ -35,7 +48,7 @@ export function empreinteTexte(p: Pick<ProprietesTexteComposition, "sousTitres" 
   const gp = pave ? geometriePave(pave.boite, pave.taillePx, t - pave.debutS) : null;
   // BR-DESSIN-FACECAM-b-v20a : l'image du plan à l'instant entre dans l'empreinte seulement si le plan est posé (sans : inchangé).
   const imagePlan = p.planScenes ? imagePlanAuTemps(p.planScenes, t) : undefined;
-  return JSON.stringify([sous, encadreVisible(p.encadre, t), inc, ...(bandeau ? [[bandeau.visible, +bandeau.opacite.toFixed(4), +bandeau.decalageXPx.toFixed(2)]] : []), ...(etiquette ? [[etiquette.id, +etiquette.opacite.toFixed(4)]] : []), ...(bande === null ? [] : [["bande", bande]]), ...(gp && pave ? [["pave", +gp.echelle.toFixed(4), +gp.opacite.toFixed(4), pave.marque ?? null]] : []), ...(imagePlan === undefined ? [] : [["plan", imagePlan]])]);
+  return JSON.stringify([sous, encadreVisible(p.encadre, t), inc, ...(bandeau ? [[bandeau.visible, +bandeau.opacite.toFixed(4), +bandeau.decalageXPx.toFixed(2)]] : []), ...(etiquette ? [[etiquette.id, +etiquette.opacite.toFixed(4)]] : []), ...(bande === null ? [] : [["bande", bande]]), ...(gp && pave ? [["pave", +gp.echelle.toFixed(4), +gp.opacite.toFixed(4), pave.marque ?? null]] : []), ...(imagePlan === undefined ? [] : [["plan", imagePlan]]), ...(app.length ? [["apparition", app]] : [])]);
 }
 
 /** Suites d'images égales : une image rendue par suite, à l'instant de sa première image. */
