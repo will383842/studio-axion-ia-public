@@ -22,7 +22,7 @@ export default async function PageMesures() {
       <EnTetePage titre="Résultats" sousTitre="Notez les chiffres de vos vidéos publiées, puis regardez ce qui marche le mieux." className="mb-4" />
       <OngletsResultats actif="saisir" aSaisir={aSaisir.length} />
       <SaisieMesures
-        aSaisir={aSaisir.map((m) => ({ publicationId: m.publicationId, code: m.code, reseau: m.reseau, titre: m.titre, jour: m.jour, datePublication: m.datePublication }))}
+        aSaisir={aSaisir.map((m) => ({ publicationId: m.publicationId, code: m.code, reseau: m.reseau, titre: m.titre, jour: m.jour, datePublication: m.datePublication, canalNom: m.canalNom }))}
         saisies={saisies.map((s) => ({ cle: `${s.publicationId}-${s.jour}-${s.le}`, code: s.code, reseau: s.reseau, jour: s.jour, tauxAbandon3s: s.tauxAbandon3s, dureeMoyenneVueSec: s.dureeMoyenneVueSec, partagesParPortee: s.partagesParPortee }))}
       />
     </ConteneurPage>

@@ -62,6 +62,8 @@ export interface MesureASaisir {
   titre: string;
   jour: JourMesure;
   datePublication: string;
+  /** Nom du compte visé (LinkedIn, Facebook : plusieurs comptes) ; absent si la publication n'en porte pas. */
+  canalNom?: string;
 }
 
 export interface MesureSaisie {
@@ -109,6 +111,7 @@ export async function listerMesuresASaisir(instant: Date = new Date()): Promise<
       titre: m?.angle?.titre ?? m?.brief.idee ?? video?.titre ?? "",
       jour,
       datePublication: p.date,
+      ...(p.canalNom ? { canalNom: p.canalNom } : {}),
     });
   }
   return r.sort((a, b) => b.jour - a.jour || a.datePublication.localeCompare(b.datePublication));
@@ -269,7 +272,7 @@ export interface ResultatProgrammation {
 }
 
 /** « Programmer les N » : un envoi par version, sur SON réseau, à la date du créneau (un toucher pour confirmer). */
-export async function programmerSujet(scriptMaitreId: Id, options: { formatId?: string; jourJ?: string } = {}): Promise<ResultatProgrammation> {
+export async function programmerSujet(scriptMaitreId: Id, options: { formatId?: string; jourJ?: string; /** Compte choisi par version (code de la version → identifiant du compte). */ comptes?: Record<string, string> } = {}): Promise<ResultatProgrammation> {
   await exigerSession();
   const plan = await planProgrammerSujet(scriptMaitreId, options);
   const r: ResultatProgrammation = { simulation: plan.envoiSimule, modeBuffer: plan.envoiSimule ? undefined : plan.modeBuffer, programmees: [], ignorees: [] };
@@ -280,7 +283,9 @@ export async function programmerSujet(scriptMaitreId: Id, options: { formatId?: 
       if (bloquant) throw new ErreurStudio("RESEAU", bloquant.message);
       // Lot R1b : sans comptes cochés, le compte mémorisé du réseau (votre dernier choix) ; aucun pour un réseau à
       // plusieurs comptes → ce réseau est mis de côté (« choisissez le compte LinkedIn une première fois »).
-      const envoi = await envoyerVersBuffer(c.videoId, [c.reseau], c.date);
+      // V1-I : le compte choisi dans la feuille pour CETTE version ; sans choix, rien de plus (dernier choix mémorisé, ou refus dit).
+      const compteChoisi = options.comptes?.[c.code]?.trim();
+      const envoi = await envoyerVersBuffer(c.videoId, [c.reseau], c.date, compteChoisi ? { comptes: { [c.reseau]: [compteChoisi] } } : {});
       // Lot R1 : seul un envoi que Buffer a confirmé compte comme programmé ; « à vérifier » est dit, à part.
       const confirmees = envoi.simulation ? envoi.publications : envoi.publications.filter((p) => p.etatEnvoi === "envoye");
       r.simulation = r.simulation || envoi.simulation;

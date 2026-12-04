@@ -18,7 +18,9 @@ import {
   validerVersionsAction,
   versionAvantAction,
 } from "@/app/(studio)/ecrire/sujets/actions";
-import { cocherVerificationAction, programmerSujetAction, verificationsAvantProgrammerAction } from "@/app/(studio)/mesures/actions";
+import { cocherVerificationAction, comptesProgrammationAction, programmerSujetAction, verificationsAvantProgrammerAction } from "@/app/(studio)/mesures/actions";
+import type { CompteEnvoi } from "@/domaine/comptes-envoi";
+import type { ResultatProgrammation } from "@/services/mesures";
 import type { VerificationsVersion } from "@/services/publications";
 import { BarreActionCollee } from "@/components/ui/BarreActionCollee";
 import { BoutonCopier } from "@/components/ui/BoutonCopier";
@@ -1018,6 +1020,16 @@ export function VerificationsDeLaVersion({ v, onCocher }: { v: VerificationsVers
   );
 }
 
+/** V1-I : une phrase par version ignorée (jamais seulement la première). */
+export function phrasesIgnorees(ignorees: ResultatProgrammation["ignorees"]): string[] {
+  return ignorees.map((x) => `${x.code} : ${messageSansMontant(x.message)}`);
+}
+
+/** V1-I : pour chaque version programmée sur un compte nommé, « code · compte ». */
+export function detailProgrammees(programmees: ResultatProgrammation["programmees"]): string {
+  return programmees.filter((x) => x.compte).map((x) => `${x.code} · ${x.compte}`).join(" ; ");
+}
+
 /**
  * « Programmer les N » (lot G7a, B.5.5) : un format à la fois, chaque version sur SON réseau, ordre J à J+4 ; un toucher
  * pour confirmer. Chaque envoi suit l'interrupteur de l'envoi (essai tant que l'envoi réel n'est pas activé).
@@ -1037,6 +1049,19 @@ function FeuilleProgrammer({ ouverte, onOuverteChange, sujetId, programmation }:
       actif = false;
     };
   }, [ouverte, sujetId]);
+  // V1-I : LinkedIn et Facebook ont plusieurs comptes ; chaque version choisit le sien (rien n'est coché d'avance).
+  const [comptesDispo, setComptesDispo] = useState<{ linkedin?: CompteEnvoi[]; facebook?: CompteEnvoi[] }>({});
+  const [choisis, setChoisis] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!ouverte) return;
+    let actif = true;
+    void comptesProgrammationAction().then((r) => {
+      if (actif && r.ok) setComptesDispo(r.donnees);
+    });
+    return () => {
+      actif = false;
+    };
+  }, [ouverte]);
   const fmt = (j: string) => formateurDate("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${j}T12:00:00Z`));
   const n = programmation.creneaux.length;
   const verifDe = (code: string) => verifs?.find((v) => v.code === code);
@@ -1051,7 +1076,7 @@ function FeuilleProgrammer({ ouverte, onOuverteChange, sujetId, programmation }:
   }
   function confirmer() {
     demarrer(async () => {
-      const r = await programmerSujetAction(sujetId);
+      const r = await programmerSujetAction(sujetId, undefined, choisis);
       if (!r.ok) {
         notifier.erreur(messageSansMontant(r.message));
         return;
@@ -1060,9 +1085,13 @@ function FeuilleProgrammer({ ouverte, onOuverteChange, sujetId, programmation }:
       if (programmees.length) {
         if (simulation) notifier.essai("rien n'a été envoyé au diffuseur");
         else if (r.donnees.modeBuffer === "brouillon") notifier.succes(`${programmees.length} brouillon${programmees.length > 1 ? "s" : ""} chez le diffuseur`, "Relisez et programmez chez le diffuseur.");
-        else notifier.succes(`${programmees.length} version${programmees.length > 1 ? "s" : ""} programmée${programmees.length > 1 ? "s" : ""}`);
+        else notifier.succes(`${programmees.length} version${programmees.length > 1 ? "s" : ""} programmée${programmees.length > 1 ? "s" : ""}`, detailProgrammees(programmees) || undefined);
       }
-      if (ignorees.length) notifier.erreur(`${ignorees[0].code} : ${messageSansMontant(ignorees[0].message)}`);
+      if (ignorees.length) {
+        const phrases = phrasesIgnorees(ignorees);
+        if (phrases.length === 1) notifier.erreur(phrases[0]);
+        else notifier.erreur(`${phrases.length} versions non programmées`, phrases.join(" ; "));
+      }
       onOuverteChange(false);
       router.refresh();
     });
@@ -1107,6 +1136,21 @@ function FeuilleProgrammer({ ouverte, onOuverteChange, sujetId, programmation }:
                   </span>
                   {c.motif && <span className="block text-xs text-texte-doux">{c.motif}</span>}
                   {c.avertissement && <span className="block text-xs text-texte-doux">{c.avertissement}</span>}
+                  {(c.reseau === "linkedin" || c.reseau === "facebook") && (comptesDispo[c.reseau]?.length ?? 0) > 0 && (
+                    <select
+                      aria-label={`Compte pour ${c.code}`}
+                      value={choisis[c.code] ?? ""}
+                      onChange={(e) => setChoisis((x) => ({ ...x, [c.code]: e.target.value }))}
+                      className="mt-1 w-full rounded-champ border border-trait-champ bg-surface-1 px-2 py-1.5 text-sm text-texte"
+                    >
+                      <option value="">Choisir le compte</option>
+                      {comptesDispo[c.reseau]!.map((k) => (
+                        <option key={k.id} value={k.id}>
+                          {k.nom}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </span>
                 {v && !v.pasPrete && !v.manquantes.length && !v.licenceBloque && (
                   <span className="shrink-0 text-sauge">
