@@ -16,6 +16,7 @@ import { replanifierPublicationAction } from "@/app/(studio)/calendrier/actions/
 import { Icone } from "@/components/ui/Icone";
 import { cn } from "@/lib/cn";
 import { plageSemaine } from "@/lib/calendrier-plages";
+import { PHRASES_REPLANIFICATION, controlerDate, instantVise } from "@/domaine/calendrier/replanification";
 import { ORDRE_RESEAUX, RESEAUX_CALENDRIER } from "./BarreFiltres";
 import { PastilleFormat } from "./PastilleFormat";
 import { nombreVisuels } from "./formats-visuels";
@@ -61,7 +62,7 @@ export interface ProprietesApercuPublication {
    * Lot 5 : un nouveau jour (AAAA-MM-JJ) ET une heure (HH:MM, Paris) ont été enregistrés (bouton « Enregistrer la date »).
    * Utilisée pour une entrée `replanifiable` ; sans elle, le champ de date seul et `onChangerDate` restent.
    */
-  onChangerDateHeure?: (jour: string, heure: string) => void;
+  onChangerDateHeure?: (jour: string, heure: string) => void | Promise<unknown>;
   /** Phrase sous le champ de date : un refus, ou une précision. */
   message?: string | null;
   tonMessage?: "alerte" | "info";
@@ -102,17 +103,32 @@ const BOUTON = "min-h-[38px] rounded-[10px] border border-trait-fort bg-surface-
 const CHAMP = "mt-1 block w-full rounded-[9px] border border-trait-fort bg-surface-2 p-2 text-sm text-texte";
 
 /** Lot 5 · jour (à partir d'aujourd'hui) et heure de Paris (pas de 5 minutes) : rien ne part avant « Enregistrer la date ». */
-export function ChampsDateHeure({ jour, heure, aujourdhui, onEnregistrer }: { jour: string; heure: string; aujourdhui: string; onEnregistrer: (jour: string, heure: string) => void }): ReactNode {
+export function ChampsDateHeure({ jour, heure, aujourdhui, onEnregistrer }: { jour: string; heure: string; aujourdhui: string; onEnregistrer: (jour: string, heure: string) => void | Promise<unknown> }): ReactNode {
   const [j, setJ] = useState(jour);
   const [h, setH] = useState(heure);
   const [erreur, setErreur] = useState<string | null>(null);
-  const enregistrer = () => {
+  const [envoi, setEnvoi] = useState(false);
+  const enregistrer = async () => {
+    if (envoi) return;
     if (!jourLisible(j)) return setErreur("Choisissez un jour.");
     if (j < aujourdhui) return setErreur("Impossible : ce jour est passé.");
     if (!heureLisible(h)) return setErreur("Indiquez une heure (HH:MM).");
+    // Aujourd'hui, une heure déjà passée (ou à moins de 30 minutes) : mêmes règles que le serveur, sans appel.
+    if (j === aujourdhui) {
+      const vise = instantVise(j, h);
+      if (!vise.ok) return setErreur(PHRASES_REPLANIFICATION[vise.refus]);
+      // Origine fictive très lointaine : seule la règle sur l'instant visé est utile ici.
+      const refus = controlerDate(vise.iso, "9999-12-31T00:00:00Z", new Date());
+      if (refus === "date-passee" || refus === "trop-proche") return setErreur(PHRASES_REPLANIFICATION[refus]);
+    }
     setErreur(null);
     if (j === jour && h === heure) return;
-    onEnregistrer(j, h);
+    setEnvoi(true);
+    try {
+      await onEnregistrer(j, h);
+    } finally {
+      setEnvoi(false);
+    }
   };
   return (
     <>
@@ -124,7 +140,7 @@ export function ChampsDateHeure({ jour, heure, aujourdhui, onEnregistrer }: { jo
         À quelle heure (heure de Paris)
       </label>
       <input id="apercu-heure" type="time" step={300} value={h} onChange={(e) => setH(e.target.value)} className={CHAMP} />
-      <button type="button" onClick={enregistrer} className={cn(BOUTON, "mt-2")}>
+      <button type="button" onClick={() => void enregistrer()} disabled={envoi} aria-busy={envoi} className={cn(BOUTON, "mt-2 disabled:opacity-60")}>
         Enregistrer la date
       </button>
       {erreur && (
@@ -139,7 +155,7 @@ export function ChampsDateHeure({ jour, heure, aujourdhui, onEnregistrer }: { jo
 /** Le panneau : sans état propre, tout vient de l'appelant. */
 export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante, onFermer, onChangerDate, onChangerDateHeure, message, tonMessage = "alerte", mots }: ProprietesApercuPublication): ReactNode {
   if (!entree) return null;
-  const a = apercuReseau(entree, aujourdhui);
+  const a = apercuReseau(entree, aujourdhui, Boolean(onChangerDateHeure));
   // T13 : le mot lié à la publication (registre des mots) arrive jusqu'au bloc ; sans mot fourni par l'appelant, on ne montre que lui.
   const motsAffiches: MotsPublication | null | undefined = mots ?? (entree.mot ? { mot: entree.mot, commentaires: null } : null);
   const nom = a.nomReseau;
@@ -385,6 +401,14 @@ export interface ProprietesSemaineAvecApercu {
 }
 
 const RAISON = "Déplacée depuis l'aperçu du calendrier";
+const PHRASE_PAS_DEPLACABLE_D_ICI = "Cette publication ne peut pas être déplacée d'ici.";
+
+/** Retour d'un dépôt de carte : montré sous la grille (fiche fermée ou non), avec la publication concernée. */
+interface RetourDepot {
+  texte: string;
+  ton: "alerte" | "info";
+  titre: string;
+}
 const JOUR_COURT = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /** La semaine en couloirs et son panneau d'aperçu : un clic ouvre, les flèches passent, la date se voit aussitôt. */
@@ -402,8 +426,14 @@ export function SemaineAvecApercu({
 }: ProprietesSemaineAvecApercu): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [deplacements, setDeplacements] = useState<Readonly<Record<string, { jour: string; heure?: string }>>>({});
-  const [retour, setRetour] = useState<{ texte: string; ton: "alerte" | "info" } | null>(null);
-  const enCours = useRef(false);
+  const [retour, setRetour] = useState<{ cle: string; texte: string; ton: "alerte" | "info" } | null>(null);
+  const [retourDepot, setRetourDepot] = useState<RetourDepot | null>(null);
+  // Les demandes se suivent l'une après l'autre : aucune n'est jetée (un « Annuler » ou un 2e dépôt pendant l'attente passe après).
+  const file = useRef<Promise<unknown>>(Promise.resolve());
+  const entreesRef = useRef(entrees);
+  entreesRef.current = entrees;
+  const deplacementsRef = useRef<Readonly<Record<string, { jour: string; heure?: string }>>>({});
+  deplacementsRef.current = deplacements;
 
   // Les jours changés ici s'appliquent par-dessus les données reçues : un nouvel envoi de la page ne les écrase pas.
   const liste = useMemo(() => entrees.reduce<readonly EntreeApercu[]>((acc, e) => (deplacements[e.cle] ? deplacerEntree(acc, e.cle, deplacements[e.cle].jour, deplacements[e.cle].heure) : acc), entrees), [entrees, deplacements]);
@@ -434,17 +464,43 @@ export function SemaineAvecApercu({
   const compteParCase = useMemo(() => (rangees ? compteursParCase(rangees, pourCompteurs) : undefined), [rangees, pourCompteurs]);
   const pastilles = useMemo(() => pastillesDesEntrees(visibles), [visibles]);
   const formats = useMemo(() => formatsDesEntrees(visibles), [visibles]);
-  const refuser = (texte: string) => setRetour({ texte, ton: "alerte" });
+  /** L'entrée telle qu'elle est À CET INSTANT (jours déjà changés ici compris), pas telle qu'elle était au clic. */
+  const entreeAJour = (cle: string): EntreeApercu | undefined => {
+    const base = entreesRef.current.find((e) => e.cle === cle);
+    const d = deplacementsRef.current[cle];
+    return base && d ? deplacerEntree([base], cle, d.jour, d.heure)[0] : base;
+  };
+  const mettreDeplacement = (suite: (d: Readonly<Record<string, { jour: string; heure?: string }>>) => Readonly<Record<string, { jour: string; heure?: string }>>) => {
+    deplacementsRef.current = suite(deplacementsRef.current);
+    setDeplacements(suite);
+  };
+  const enFile = <T,>(f: () => Promise<T>): Promise<T> => {
+    const p = file.current.then(f);
+    file.current = p.catch(() => undefined);
+    return p;
+  };
 
   /**
    * Un changement de date (champ, ou carte déposée). `heure` : celle choisie ; absente, l'heure d'origine est gardée.
    * `retourArriere` : remise d'une carte à sa place (« Annuler »), même action, nouvelle clé de formulaire.
    */
-  async function changer(cible: EntreeApercu, jour: string, heureChoisie?: string) {
-    if (!cible || !jourLisible(jour)) return;
+  async function changer(cleEntree: string, jour: string, heureChoisie: string | undefined, origine: "fiche" | "depot"): Promise<boolean> {
+    // Relue au départ de l'appel : une demande précédente a pu changer le jour entre-temps.
+    const cible = entreeAJour(cleEntree);
+    if (!cible || !jourLisible(jour)) return true;
+    const resume = (cible.titre || cible.texte || "").trim().slice(0, 60);
+    const titre = `${apercuReseau(cible, aujourdhui).nomReseau}${resume ? ` — ${resume}` : ""}`;
+    const signaler = (texte: string, ton: "alerte" | "info") => {
+      if (origine === "depot") setRetourDepot({ texte, ton, titre });
+      else setRetour({ cle: cible.cle, texte, ton });
+    };
+    const refuser = (texte: string) => {
+      signaler(texte, "alerte");
+      return false;
+    };
     const replanifiable = apercuReseau(cible, aujourdhui).replanifiable;
     const heure = heureLisible(heureChoisie) ?? heureLisible(cible.heure);
-    if (jour === cible.jour && (!replanifiable || heure === heureLisible(cible.heure))) return;
+    if (jour === cible.jour && (!replanifiable || heure === heureLisible(cible.heure))) return true;
     // Déjà programmée (entrée de créneau, à venir) : sa date se change quand même ; son texte reste verrouillé par ailleurs.
     // Publication LOCALE programmée : même chose, mais le changement reste dans le Studio (aucun appel au diffuseur).
     const locale = estPublicationLocaleDeplacable(cible, aujourdhui);
@@ -456,75 +512,76 @@ export function SemaineAvecApercu({
     if (jour < aujourdhui) return refuser("Impossible : ce jour est passé.");
     const cle = lireCleFiche(cible.cle);
     if (replanifiable && !heure) return refuser("Indiquez une heure (HH:MM).");
-    if (!replanifiable && !locale && (!cle || cle.origine !== "creneau")) return refuser(PHRASE_DEPUIS_LA_VIDEO);
-    if (enCours.current) return;
-    enCours.current = true;
-    const avant = deplacements[cible.cle];
+    const phraseNonDeplacable = cible.type === "video" ? PHRASE_DEPUIS_LA_VIDEO : PHRASE_PAS_DEPLACABLE_D_ICI;
+    if (!replanifiable && !locale && (!cle || cle.origine !== "creneau")) return refuser(phraseNonDeplacable);
+    const avant = deplacementsRef.current[cible.cle];
     const revenir = () =>
-      setDeplacements((d) => Object.fromEntries([...Object.entries(d).filter(([k]) => k !== cible.cle), ...(avant ? [[cible.cle, avant]] : [])]));
-    setDeplacements((d) => ({ ...d, [cible.cle]: { jour, ...(replanifiable && heure ? { heure } : {}) } }));
+      mettreDeplacement((d) => Object.fromEntries([...Object.entries(d).filter(([k]) => k !== cible.cle), ...(avant ? [[cible.cle, avant]] : [])]));
+    mettreDeplacement((d) => ({ ...d, [cible.cle]: { jour, ...(replanifiable && heure ? { heure } : {}) } }));
     setRetour(null);
+    if (origine === "depot") setRetourDepot(null);
     // Phrase du jour hors de la grille montrée : la carte n'y sera plus, il faut le dire.
     const autreSemaine = !plageSemaine(semaineDu).jours.includes(jour)
       ? `Déplacée au ${JOUR_COURT.format(new Date(`${jour}T12:00:00Z`))}, dans une autre semaine : elle n'est plus dans cette grille.`
       : null;
-    const dire = (r: { ok: true; donnees: { message?: string } } | { ok: false; message: string }) => {
+    const dire = (r: { ok: true; donnees: { message?: string } } | { ok: false; message: string }): boolean => {
       if (!r.ok) {
         revenir();
-        refuser(r.message);
-        return;
+        return refuser(r.message);
       }
       const texte = [autreSemaine, r.donnees.message].filter(Boolean).join(" ");
-      if (texte) setRetour({ texte, ton: "info" });
+      if (texte) signaler(texte, "info");
+      return true;
     };
     try {
       if (replanifiable && heure) {
         // Lot 5 : le service décide du chemin (local, Zernio programmé, brouillon) et ne change rien si Zernio refuse.
-        dire(await replanifier(cible.cle, jour, heure, crypto.randomUUID()));
+        return dire(await replanifier(cible.cle, jour, heure, crypto.randomUUID()));
       } else if (locale) {
         // Publication locale : le service change seulement la date du Studio. Aucun appel au diffuseur, aucun faux succès.
-        dire(await deplacerLocale(cible.cle, jour, crypto.randomUUID()));
+        return dire(await deplacerLocale(cible.cle, jour, crypto.randomUUID()));
       } else if (programmee) {
         // CAL-23 : le Studio la retire chez Zernio puis la recrée au nouveau jour. Aucune écriture locale : le serveur seul décide.
-        dire(await deplacerProgramme(cible.cle, jour, crypto.randomUUID()));
+        return dire(await deplacerProgramme(cible.cle, jour, crypto.randomUUID()));
       } else if (cle && cle.origine === "creneau") {
         const r = await decaler({ id: cle.id, nouveauJour: jour, raison: RAISON, cle: crypto.randomUUID() });
         if (!r.ok) {
           revenir();
-          refuser(r.message);
-        } else {
-          // Décalage réussi : rien n'est remis en place. Avertissement du serveur repris tel quel, après la phrase « autre semaine » s'il y a lieu.
-          const texte = [autreSemaine, r.avertissement].filter(Boolean).join(" ");
-          if (texte) setRetour({ texte, ton: "info" });
+          return refuser(r.message);
         }
+        // Décalage réussi : rien n'est remis en place. Avertissement du serveur repris tel quel, après la phrase « autre semaine » s'il y a lieu.
+        const texte = [autreSemaine, r.avertissement].filter(Boolean).join(" ");
+        if (texte) signaler(texte, "info");
+        return true;
       } else {
         // Inatteignable après la garde ci-dessus ; on rend la carte à son jour plutôt que de laisser un faux déplacement.
         revenir();
-        refuser(PHRASE_DEPUIS_LA_VIDEO);
+        return refuser(phraseNonDeplacable);
       }
     } catch {
       revenir();
-      refuser("Le changement de date n'a pas pu être fait. Réessayez.");
-    } finally {
-      enCours.current = false;
+      return refuser("Le changement de date n'a pas pu être fait. Réessayez.");
     }
   }
 
-  const changerDate = (jour: string) => (courante ? changer(courante, jour) : Promise.resolve());
-  const changerDateHeure = (jour: string, heure: string) => (courante ? changer(courante, jour, heure) : Promise.resolve());
-  // Carte déposée sur un autre jour : l'heure d'origine est gardée. « Annuler » (10 s) remet l'ancien jour par la même action.
-  const deposer = (carte: EntreeCarte, jour: string) => {
-    const e = liste.find((x) => x.cle === carte.cle);
-    if (e) void changer(e, jour, e.heure);
-  };
+  const changerDate = (jour: string) => (courante ? enFile(() => changer(courante.cle, jour, undefined, "fiche")) : Promise.resolve(true));
+  const changerDateHeure = (jour: string, heure: string) => (courante ? enFile(() => changer(courante.cle, jour, heure, "fiche")) : Promise.resolve(true));
+  // Carte déposée sur un autre jour : l'heure d'origine est gardée (relue au départ de l'appel). `false` : le serveur a refusé, la grille retire son bandeau.
+  const deposer = (carte: EntreeCarte, jour: string) => enFile(() => changer(carte.cle, jour, entreeAJour(carte.cle)?.heure, "depot"));
+  // « Annuler » (10 s) : même action vers l'ancien jour, mise à la suite des demandes en cours (jamais jetée).
   const annulerDepot = (carte: EntreeCarte, jourAvant: string) => {
-    const e = liste.find((x) => x.cle === carte.cle);
-    if (e) void changer(e, jourAvant, e.heure);
+    void enFile(() => changer(carte.cle, jourAvant, entreeAJour(carte.cle)?.heure, "depot"));
   };
 
   return (
     <>
       <GrilleSemaine semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} onDeplacer={deposer} onAnnulerDeplacement={annulerDepot} />
+      {retourDepot && (
+        <p role={retourDepot.ton === "alerte" ? "alert" : "status"} data-retour-depot className="mt-2 rounded-[10px] bg-surface-1 p-2 text-sm font-bold text-texte">
+          <span className="text-texte-doux">{retourDepot.titre} : </span>
+          {retourDepot.texte}
+        </p>
+      )}
       <SectionReels entrees={visibles.filter((e) => e.reel)} jours={plageSemaine(semaineDu).jours} />
       {courante && (
         <ApercuPublication
@@ -534,8 +591,8 @@ export function SemaineAvecApercu({
           onSuivante={() => aller(1)}
           onFermer={() => setOuverte(null)}
           onChangerDate={(j) => void changerDate(j)}
-          onChangerDateHeure={(j, h) => void changerDateHeure(j, h)}
-          message={retour?.texte ?? null}
+          onChangerDateHeure={(j, h) => changerDateHeure(j, h)}
+          message={retour && retour.cle === courante.cle ? retour.texte : null}
           tonMessage={retour?.ton}
         />
       )}

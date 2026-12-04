@@ -174,3 +174,117 @@ describe("glisser-déposer", () => {
     expect(e.entreeMontree().jour).toBe("2026-12-09");
   });
 });
+
+describe("corrections après relecture", () => {
+  const reponse = () => {
+    let fin!: (r: { ok: true; donnees: { message?: string } } | { ok: false; message: string }) => void;
+    const attente = new Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>((r) => (fin = r));
+    return { attente, fin };
+  };
+  const appelsDe = (f: unknown) => (f as ReturnType<typeof vi.fn>).mock.calls as string[][];
+
+  it("« Annuler » pendant la 1re demande n'est pas jeté : un second appel repart vers l'ancien jour", async () => {
+    const premiere = reponse();
+    const replanifier = vi.fn().mockReturnValueOnce(premiere.attente).mockResolvedValue({ ok: true, donnees: {} }) as unknown as Replanifier;
+    const e = ecran(carte("instagram"), replanifier);
+    const poser = (e.grille().props.onDeplacer as (c: Entree, j: string) => Promise<boolean>)(e.entreeMontree(), "2026-12-11");
+    await attendre();
+    expect(appelsDe(replanifier)).toHaveLength(1);
+    (e.grille().props.onAnnulerDeplacement as (c: Entree, j: string) => void)(e.entreeMontree(), "2026-12-09");
+    await attendre();
+    expect(appelsDe(replanifier)).toHaveLength(1); // en file, pas encore partie
+    premiere.fin({ ok: true, donnees: {} });
+    expect(await poser).toBe(true);
+    await attendre();
+    const appels = appelsDe(replanifier);
+    expect(appels).toHaveLength(2);
+    expect(appels[1].slice(0, 3)).toEqual(["publication:pub_instagram|instagram", "2026-12-09", "09:30"]);
+    expect(e.entreeMontree().jour).toBe("2026-12-09");
+  });
+
+  it("un 2e dépôt pendant l'attente n'est pas perdu", async () => {
+    const premiere = reponse();
+    const replanifier = vi.fn().mockReturnValueOnce(premiere.attente).mockResolvedValue({ ok: true, donnees: {} }) as unknown as Replanifier;
+    const e = ecran(carte("instagram"), replanifier);
+    const deposer = e.grille().props.onDeplacer as (c: Entree, j: string) => Promise<boolean>;
+    void deposer(e.entreeMontree(), "2026-12-10");
+    void deposer(e.entreeMontree(), "2026-12-11");
+    premiere.fin({ ok: true, donnees: {} });
+    await attendre();
+    const appels = appelsDe(replanifier);
+    expect(appels.map((a) => a[1])).toEqual(["2026-12-10", "2026-12-11"]);
+    expect(e.entreeMontree().jour).toBe("2026-12-11");
+  });
+
+  it("dépôt refusé, fiche fermée : message visible sous la grille, en alerte, avec la publication", async () => {
+    const e = ecran(carte("tiktok"), vi.fn(async () => ({ ok: false as const, message: "Zernio a refusé." })) as unknown as Replanifier);
+    const m = monter(SemaineAvecApercu as (p: unknown) => ReactNode, { entrees: [carte("tiktok")], semaineDu: "2026-12-07", aujourdhui: AUJOURDHUI, replanifier: vi.fn(async () => ({ ok: false as const, message: "Zernio a refusé." })) });
+    const g = () => trouver(m.rendre(), (x) => x.type === GrilleSemaine)[0];
+    const refus = await (g().props.onDeplacer as (c: Entree, j: string) => Promise<boolean>)(carte("tiktok"), "2026-12-11");
+    expect(refus).toBe(false);
+    const zone = trouver(m.rendre(), (x) => x.props.role === "alert");
+    expect(zone).toHaveLength(1);
+    expect(texteDe(zone[0])).toContain("Zernio a refusé.");
+    expect(texteDe(zone[0])).toContain("Texte fictif");
+    expect(trouver(m.rendre(), (x) => x.type === ApercuPublication)).toHaveLength(0);
+    expect(e.entreeMontree().jour).toBe("2026-12-09");
+  });
+
+  it("une entrée qui n'est pas une vidéo n'a pas la phrase « depuis sa vidéo »", async () => {
+    const m = monter(SemaineAvecApercu as (p: unknown) => ReactNode, { entrees: [carte("instagram", { via: "manuel", etatEnvoi: "envoye", statut: "brouillon" })], semaineDu: "2026-12-07", aujourdhui: AUJOURDHUI });
+    const g = () => trouver(m.rendre(), (x) => x.type === GrilleSemaine)[0];
+    const entree = (g().props.entrees as Entree[])[0];
+    await (g().props.onDeplacer as (c: Entree, j: string) => Promise<boolean>)(entree, "2026-12-11");
+    const zone = trouver(m.rendre(), (x) => x.props.role === "alert");
+    if (zone.length) expect(texteDe(zone[0])).not.toContain("depuis sa vidéo");
+  });
+
+  it("phrase « La date et l'heure changent… » seulement avec les deux champs", () => {
+    const e = carte("pinterest");
+    const html = (avecHeure: boolean) =>
+      renderToStaticMarkup(
+        <ApercuPublication entree={e} aujourdhui={AUJOURDHUI} onPrecedente={() => {}} onSuivante={() => {}} onFermer={() => {}} onChangerDate={() => {}} {...(avecHeure ? { onChangerDateHeure: () => {} } : {})} />,
+      ).replace(/&#x27;/g, "'");
+    expect(html(true)).toContain(PHRASE_REPLANIFIER_CHEZ_ZERNIO);
+    expect(html(false)).not.toContain(PHRASE_REPLANIFIER_CHEZ_ZERNIO);
+    expect(html(false)).not.toContain('for="apercu-heure"');
+  });
+
+  describe("champs date et heure : envoi et heure passée", () => {
+    const champs = (onEnregistrer: (j: string, h: string) => void | Promise<unknown>, jour = "2026-12-04", heure = "20:00") => {
+      const m = monter(ChampsDateHeure as (p: unknown) => ReactNode, { jour, heure, aujourdhui: AUJOURDHUI, onEnregistrer });
+      const champ = (id: string) => trouver(m.rendre(), (x) => x.props.id === id)[0];
+      const saisir = (id: string, v: string) => (champ(id).props.onChange as (e: unknown) => void)({ target: { value: v } });
+      const bouton = () => trouver(m.rendre(), (x) => x.type === "button")[0];
+      return { m, saisir, bouton };
+    };
+    it("aujourd'hui à une heure passée : message, aucun appel", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-04T12:00:00Z")); // 13:00 à Paris
+      try {
+        const cb = vi.fn();
+        const f = champs(cb);
+        f.saisir("apercu-heure", "09:00");
+        await (f.bouton().props.onClick as () => Promise<void>)();
+        expect(cb).not.toHaveBeenCalled();
+        expect(texteDe(trouver(f.m.rendre(), (x) => x.props.role === "alert")[0])).toContain("passée");
+        f.saisir("apercu-heure", "18:00");
+        await (f.bouton().props.onClick as () => Promise<void>)();
+        expect(cb).toHaveBeenCalledWith("2026-12-04", "18:00");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+    it("le bouton est désactivé et aria-busy pendant l'envoi", async () => {
+      let fin!: () => void;
+      const f = champs(() => new Promise<void>((r) => (fin = r)), "2026-12-20", "10:00");
+      f.saisir("apercu-heure", "11:00");
+      const envoi = (f.bouton().props.onClick as () => Promise<void>)();
+      expect(f.bouton().props.disabled).toBe(true);
+      expect(f.bouton().props["aria-busy"]).toBe(true);
+      fin();
+      await envoi;
+      expect(f.bouton().props.disabled).toBe(false);
+    });
+  });
+});

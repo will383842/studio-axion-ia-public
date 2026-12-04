@@ -211,7 +211,7 @@ function ratioDuReseau(reseau: string): string {
 }
 
 /** Tout ce qu'il faut pour dessiner l'aperçu d'une entrée. `aujourdhui` : jour de Paris, AAAA-MM-JJ. */
-export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuReseau {
+export function apercuReseau(entree: EntreeApercu, aujourdhui: string, avecHeure = true): ApercuReseau {
   const heure = heureLisible(entree.heure);
   const jourOk = jourLisible(entree.jour);
   const jourDit = jourOk ? JOUR_DIT.format(new Date(`${entree.jour}T12:00:00Z`)) : "";
@@ -250,10 +250,15 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
     publicationLocaleDeplacable,
     replanifiable,
     // Déjà programmée et déplaçable : on dit ce qui bouge (la date) au lieu du verrou de texte, qui ne concerne pas ce champ.
+    // « La date et l'heure changent… » seulement quand le champ d'heure est bien affiché (`avecHeure`) ; sinon la phrase du champ de date seul.
     phraseVerrou: replanifiable
-      ? entree.envoyeChezZernio === true
-        ? PHRASE_REPLANIFIER_CHEZ_ZERNIO
-        : PHRASE_REPLANIFIER_LOCAL
+      ? avecHeure
+        ? entree.envoyeChezZernio === true
+          ? PHRASE_REPLANIFIER_CHEZ_ZERNIO
+          : PHRASE_REPLANIFIER_LOCAL
+        : entree.envoyeChezZernio === true
+          ? PHRASE_DEPLACER_CHEZ_ZERNIO
+          : PHRASE_DEPLACER_LOCAL
       : publicationLocaleDeplacable
       ? PHRASE_DEPLACER_LOCAL
       : programmeeDeplacable
