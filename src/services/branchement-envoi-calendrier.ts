@@ -182,10 +182,11 @@ const jjmm = (jour: string | undefined, heure: string | undefined): string | und
 };
 
 /** Le texte de l'exclusion « occupe », selon la publication qui occupe le compte (L5-02d). Le motif et la clé d'état ne changent pas. */
-async function messageOccupe(c: CreneauEditorial, reseau: ReseauEnvoiCreneau, occupants: Publication[], etats: EtatsPromotion): Promise<string> {
+async function messageOccupe(c: CreneauEditorial, reseau: ReseauEnvoiCreneau, occupants: Publication[], etats: EtatsPromotion, videoImportee = false): Promise<string> {
   const anciennes = await depots().envoisPlanifies.lister((e) => e.creneauId === c.id && e.reseau === reseau && e.versionCreneau < c.decalages);
   const ancienne = anciennes.sort((a, b) => b.versionCreneau - a.versionCreneau).find((e) => typeof e.cleDiffuseur === "string" && occupants.some((p) => p.cleEnvoi === e.cleDiffuseur));
   if (!ancienne) {
+    if (videoImportee) return "Cette vidéo est déjà chez le diffuseur.";
     return "Ce visuel est déjà chez le diffuseur pour ce compte, en dehors de ce créneau : le calendrier ne l'envoie pas une seconde fois et ne le déplace pas. Vérifiez-le dans « À publier » ou dans l'outil de publication.";
   }
   const pub = occupants.find((p) => p.cleEnvoi === ancienne.cleDiffuseur);
@@ -277,7 +278,7 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
         // b. Média déjà chez le diffuseur pour ce compte : jamais de second brouillon, jamais de reprise silencieuse.
         const occupants = await occupantsDuCompte(c, media, reseau, c.decalages);
         if (occupants.length) {
-          await exclu("occupe", await messageOccupe(c, reseau, occupants, etats));
+          await exclu("occupe", await messageOccupe(c, reseau, occupants, etats, videoImportee));
           continue;
         }
         const texte = c.textes?.[reseau];
@@ -313,11 +314,12 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
     }
     const c = await depots().creneauxEditoriaux.obtenir(d.creneauId);
     const video = c?.videoId ? await depots().videos.obtenir(c.videoId) : null;
-    if (!c || !creneauVideoEnvoyable(c) || c.visuelId || c.videoId !== d.videoId || !c.id.startsWith("manuel-") || (typeof c.valideePar === "string" && c.valideePar.startsWith("usine:")) || !estVideoImportee(video)) {
+    if (!c || !creneauVideoEnvoyable(c) || c.visuelId || c.videoId !== d.videoId || !c.id.startsWith("manuel-") || typeof c.valideePar !== "string" || c.valideePar.trim() === "" || c.valideePar.startsWith("usine:") || !estVideoImportee(video)) {
       throw new ErreurStudio("CRENEAU_NON_VALIDE", "Ce créneau n'est pas une vidéo importée validée : rien n'est envoyé.");
     }
     if (d.reseau === "pinterest") throw new ErreurStudio("RESEAU", "Une vidéo ne part pas sur Pinterest depuis le calendrier : rien n'est envoyé.");
     const story = c.story === true || d.story === true;
+    if (story && d.reseau !== "instagram" && d.reseau !== "facebook") throw new ErreurStudio("RESEAU", "Une story ne part que sur Instagram ou Facebook : rien n'est envoyé.");
     if (story && !(await storiesAllumees(inj.lireStoriesActives ?? storiesActives))) throw new ErreurStudio("STORY_ETEINTE", "Les stories ne sont pas encore ouvertes : cette story n'est pas envoyée, rien n'est parti.");
     const tiktok = tiktokDuCreneau(c);
     let service: FournisseurPublication;
@@ -329,13 +331,14 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
     const kit = await obtenirKit(d.videoId);
     if (!kit) throw new ErreurStudio("PAS_PRETE", "La vidéo n'est pas prête.");
     const reseau = d.reseau as IdReseau;
+    if (!kit.reseaux.some((r) => r.reseau === reseau)) throw new ErreurStudio("RESEAU", "Cette vidéo n'a pas de version pour ce réseau : rien n'est parti.");
     // Le texte envoyé est celui du créneau (relu à l'import), pas celui du kit de la vidéo.
     const kitCreneau = { ...kit, reseaux: kit.reseaux.map((r) => (r.reseau === reseau ? { ...r, texte: d.texte } : r)) };
     let minuteur: ReturnType<typeof setTimeout> | undefined;
     const delai = new Promise<never>((_, rejeter) => {
       minuteur = setTimeout(() => rejeter(new Error("délai maximal de l'envoi dépassé")), inj.delaiEnvoiMs ?? DELAI_ENVOI_MAX_MS);
     });
-    const envoi = envoyerReelPublication("zernio", service, kitCreneau, [reseau], d.dateIso, c.compteCible && !estCompteParDefaut(c.compteCible) ? { [reseau]: [c.compteCible] } : {}, { [reseau]: d.premierCommentaire ?? "" }, false, {
+    const envoi = envoyerReelPublication("zernio", service, kitCreneau, [reseau], d.dateIso, c.compteCible && !estCompteParDefaut(c.compteCible) ? { [reseau]: [c.compteCible] } : {}, { [reseau]: story ? "" : d.premierCommentaire ?? "" }, false, {
       ...(reseau === "tiktok" ? { consentementTiktok: tiktok.consentementTiktok === true, ...(tiktok.niveauConfidentialiteTiktok ? { niveauConfidentialiteTiktok: tiktok.niveauConfidentialiteTiktok } : {}) } : {}),
       ...(story ? { story: true } : {}),
     });
@@ -345,6 +348,7 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
       const p = r.problemes[0]!;
       throw new ErreurStudio(p.code, p.message);
     }
+    if (!r.publications.length) throw new ErreurStudio("RESEAU", "Rien n'est parti pour ce réseau : la vidéo n'a pas été envoyée.");
     const cle = r.publications[0]?.cleEnvoi;
     return typeof cle === "string" ? { cleDiffuseur: cle } : undefined;
   }

@@ -1056,13 +1056,13 @@ async function envoyerReelInterne(outil: OutilPublication, service: FournisseurP
   for (const reseau of reseaux) {
     const r = kitVue.reseaux.find((x) => x.reseau === reseau);
     if (!r) continue;
+    if (!r.sortieConseillee) throw new ErreurStudio("RESEAU", `Aucun fichier au bon format pour ${r.nom}.`);
+    // Story vidéo : verticale (9:16) ou rien ne part, refus du Studio avant toute réservation et tout appel au réseau (liste des comptes comprise).
+    if (extras.story === true && outil !== "buffer" && r.sortieConseillee.ratio !== "9:16") throw new ErreurStudio("RESEAU", `Une story vidéo doit être verticale (9:16) : rien n'est parti sur ${r.nom}.`);
     const comptes: ComptesPourReseau | { ok: false; message: string; source?: undefined; canaux?: undefined } =
       outil === "buffer" ? await comptesBufferPour(reseau, choisis[reseau]) : await cibleZernio(service, reseau, choisis[reseau]);
     if (!comptes.ok) throw new ErreurStudio(outil === "buffer" ? "COMPTE_BUFFER" : "CIBLE_ZERNIO", comptes.message);
     if (outil === "buffer" && comptes.source === "choisi") valides[reseau] = comptes.canaux.map((c) => c.id);
-    if (!r.sortieConseillee) throw new ErreurStudio("RESEAU", `Aucun fichier au bon format pour ${r.nom}.`);
-    // Story vidéo : verticale (9:16) ou rien ne part, refus du Studio avant toute réservation et tout appel au réseau.
-    if (extras.story === true && outil !== "buffer" && r.sortieConseillee.ratio !== "9:16") throw new ErreurStudio("RESEAU", `Une story vidéo doit être verticale (9:16) : rien n'est parti sur ${r.nom}.`);
     // Contrôle précoce (vidéo d'essai, hors ligne) : refus avant toute réservation. L'adresse signée, elle, est refaite juste avant chaque téléversement (les envois se font l'un après l'autre et peuvent dépasser 1 h).
     await urlVideoPourBuffer(r.sortieConseillee.fichierId);
     const fichierId = r.sortieConseillee.fichierId;

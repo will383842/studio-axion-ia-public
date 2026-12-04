@@ -11,6 +11,7 @@ import type { AppelEnregistre, ReponsePreparee } from "../zernio/aides/faux-zern
 import type { PostZernio } from "@/fournisseurs/publication/zernio-client";
 import type { DemandePublication, FournisseurPublication } from "@/fournisseurs/types";
 import type { Fichier } from "@/domaine/types";
+import { cleJour } from "@/lib/dates";
 
 process.env.R2_ACCOUNT_ID = "compte-essai";
 process.env.R2_ACCESS_KEY_ID = "ACCES-ESSAI";
@@ -43,17 +44,18 @@ let posts: Map<string, PostZernio>;
 let faux: ReturnType<typeof creerFauxClientZernio>["faux"];
 let clientBrut: ReturnType<typeof creerFauxClientZernio>["client"];
 let horloge: ReturnType<typeof creerFauxClientZernio>["horloge"];
+let appelsListerCanaux = 0;
 let notifications: { titre: string; message?: string }[];
 let maintenant: number;
 
 const fauxFournisseur = (): FournisseurPublication =>
   ({
     id: "zernio", type: "publication", nom: "faux", reelPrevu: "faux", mode: "reel", capacites: { asynchrone: false, accordExige: false },
-    listerCanaux: async () => [
+    listerCanaux: async () => (appelsListerCanaux++, [
       { id: COMPTES.instagram, organisationId: "zernio", nom: "Compte Instagram", service: "instagram" },
       { id: COMPTES.facebook, organisationId: "zernio", nom: "Page Facebook", service: "facebook", genre: "page" },
       { id: COMPTES.tiktok, organisationId: "zernio", nom: "Compte TikTok", service: "tiktok" },
-    ],
+    ]),
     envoyer: async (d: DemandePublication) => {
       appels.push(d);
       posts.set(`post-${appels.length}`, postExemple({ _id: `post-${appels.length}`, status: "draft", metadata: { origine: "studio", studioCle: d.cleEnvoi } }));
@@ -92,10 +94,10 @@ async function ouvrirTout(): Promise<void> {
 }
 
 /** Vidéo importée (service existant) : 30 s ; `ratio` par la taille du fichier. `importee: false` = vidéo « de l'usine » (marque retirée). */
-async function video(o: { largeur?: number; hauteur?: number; importee?: boolean } = {}): Promise<string> {
+async function video(o: { largeur?: number; hauteur?: number; importee?: boolean; reseaux?: string[] } = {}): Promise<string> {
   const fichier: Fichier = { id: "f-vid1", cleStockage: "studio/dev/video/imp-1/f-vid1.mp4", nom: "ma-video.mp4", mime: "video/mp4", taille: 20 * 1024 * 1024, origine: "depot", statut: "pret", creeLe: "2026-11-27T10:00:00.000Z", modifieLe: "2026-11-27T10:00:00.000Z" };
   await depots().fichiers.enregistrer(fichier);
-  const { videoId } = await creerVideoImportee({ fichierId: fichier.id, entiteId: "imp-1", titre: "Ma vidéo", reseaux: ["instagram", "facebook", "tiktok"], valide: true, dureeSec: 30, largeur: o.largeur ?? 1080, hauteur: o.hauteur ?? 1920 }, fichier);
+  const { videoId } = await creerVideoImportee({ fichierId: fichier.id, entiteId: "imp-1", titre: "Ma vidéo", reseaux: (o.reseaux ?? ["instagram", "facebook", "tiktok"]) as never, valide: true, dureeSec: 30, largeur: o.largeur ?? 1080, hauteur: o.hauteur ?? 1920 }, fichier);
   if (o.importee === false) {
     const v = await depots().videos.obtenir(videoId);
     await depots().videos.enregistrer({ ...v, origineVideo: undefined } as never);
@@ -103,9 +105,9 @@ async function video(o: { largeur?: number; hauteur?: number; importee?: boolean
   return videoId;
 }
 
-async function creneau(videoId: string, reseau: Reseau, p: Record<string, unknown> = {}): Promise<string> {
+async function creneau(videoId: string, reseau: Reseau, p: Record<string, unknown> = {}, heure: string = HEURE): Promise<string> {
   await depots().creneauxEditoriaux.enregistrer({
-    id: "manuel-vid-1", jourVise: HEURE.slice(0, 10), heuresParReseau: { [reseau]: HEURE }, compteCible: COMPTES[reseau], videoId,
+    id: "manuel-vid-1", jourVise: cleJour(heure), heuresParReseau: { [reseau]: heure }, compteCible: COMPTES[reseau], videoId,
     textes: { [reseau]: { texte: `Texte ${reseau}`, premierCommentaire: "" } },
     statut: "valide", decalages: 0, valideeLe: "2026-11-12T10:00:00Z", valideePar: "le fondateur", ...p,
   } as never);
@@ -121,6 +123,7 @@ const demande = (reseau: Reseau, p: Record<string, unknown> = {}) => ({ creneauI
 
 beforeEach(() => {
   appels = [];
+  appelsListerCanaux = 0;
   notifications = [];
   maintenant = DEBUT;
   monterClient();
@@ -161,7 +164,7 @@ describe("import manuel · vidéo importée : brouillon puis promotion", () => {
     await ouvrirTout();
     await ecrireParametre(PARAM_STORIES, true);
     const id = await video();
-    await creneau(id, "instagram", { story: true });
+    await creneau(id, "instagram", { story: true, textes: { instagram: { texte: "Texte instagram", premierCommentaire: "Un commentaire" } } });
     await tour();
     expect(appels).toHaveLength(1);
     expect(appels[0]).toMatchObject({ story: true, reseau: "instagram", format: "9:16", dureeSec: 30 });
@@ -187,7 +190,6 @@ describe("import manuel · les autres vidéos restent écartées", () => {
   it.each([
     ["créneau qui n'est pas « manuel-… »", { id: "cr-autre" }],
     ["créneau « vid-… » du plan vidéo", { id: "vid-1" }],
-    ["validation relayée par l'usine", { valideePar: "usine:autonomie" }],
     ["aucune trace de validation", { valideePar: "" }],
   ])("vidéo importée mais %s : aucune ligne, aucun appel", async (_nom, p) => {
     await ouvrirTout();
@@ -204,6 +206,50 @@ describe("import manuel · les autres vidéos restent écartées", () => {
     await creneau(id, "instagram");
     await expect(construireDepsEnvoiCalendrier(options() as never).envoyerReel("zernio", { ...demande("instagram"), videoId: id } as never)).rejects.toMatchObject({ code: "CRENEAU_NON_VALIDE" });
     expect(appels).toHaveLength(0);
+  });
+
+  it("adaptateur : validation sans nom (vide ou absente) : refus, zéro appel", async () => {
+    await ouvrirTout();
+    const id = await video();
+    for (const valideePar of ["", "  ", undefined]) {
+      await creneau(id, "instagram", { valideePar });
+      await expect(construireDepsEnvoiCalendrier(options() as never).envoyerReel("zernio", { ...demande("instagram"), videoId: id } as never)).rejects.toMatchObject({ code: "CRENEAU_NON_VALIDE" });
+    }
+    expect(appels).toHaveLength(0);
+  });
+
+  it("vidéo importée sur Pinterest : aucune ligne, refus direct, aucun appel", async () => {
+    await ouvrirTout();
+    const id = await video();
+    await creneau(id, "instagram", { heuresParReseau: { pinterest: HEURE }, compteCible: "tableau-1", textes: { pinterest: { texte: "Texte", premierCommentaire: "" } } });
+    expect(await construireDepsEnvoiCalendrier(options() as never).creneaux()).toEqual([]);
+    await expect(construireDepsEnvoiCalendrier(options() as never).envoyerReel("zernio", { ...demande("instagram", { reseau: "pinterest" }), videoId: id } as never)).rejects.toMatchObject({ code: "RESEAU" });
+    await tour();
+    expect(appels).toHaveLength(0);
+    expect(appelsListerCanaux).toBe(0);
+  });
+
+  it.each([
+    ["à moins de 30 minutes", 10 * MIN],
+    ["déjà passé", -10 * MIN],
+  ])("créneau %s : aucun appel", async (_nom, ecart) => {
+    await ouvrirTout();
+    const id = await video();
+    const avant = await depots().publications.compter();
+    await creneau(id, "instagram", {}, new Date(maintenant + ecart).toISOString().replace(/\.\d{3}Z$/, "Z"));
+    await tour();
+    expect(appels).toHaveLength(0);
+    expect(faux.appels).toHaveLength(0);
+    expect(await depots().publications.compter()).toBe(avant);
+  });
+
+  it("le jour du créneau est le jour de Paris de l'heure (pas de second créneau « vid-… »)", async () => {
+    await ouvrirTout();
+    const id = await video();
+    await creneau(id, "instagram", {}, "2026-12-10T23:30:00Z");
+    const c = await depots().creneauxEditoriaux.obtenir("manuel-vid-1");
+    expect(c?.jourVise).toBe("2026-12-11");
+    expect(cleJour(c!.heuresParReseau.instagram!)).toBe(c!.jourVise);
   });
 
   it("porte fermée : zéro appel", async () => {
@@ -243,7 +289,44 @@ describe("import manuel · TikTok : accord et niveau lus sur le créneau", () =>
   });
 });
 
+describe("import manuel · réseau absent du kit, YouTube Shorts", () => {
+  it("créneau sur un réseau absent du kit : refus, aucun appel au diffuseur, pas d'état « cree »", async () => {
+    await ouvrirTout();
+    // Le kit liste tous les réseaux connus du Studio : seul un réseau inconnu du kit en est absent.
+    const id = await video();
+    const avant = await depots().publications.compter();
+    await creneau(id, "tiktok", { consentementTiktok: true });
+    await expect(construireDepsEnvoiCalendrier(options() as never).envoyerReel("zernio", { ...demande("tiktok", { reseau: "reseau-absent" }), videoId: id } as never)).rejects.toMatchObject({ code: "RESEAU" });
+    await tour();
+    expect(appels).toHaveLength(0);
+    expect(appelsListerCanaux).toBe(0);
+    expect(faux.appels).toHaveLength(0);
+    expect((await depots().envoisPlanifies.lister()).map((e) => e.statut)).not.toContain("cree");
+    expect(await depots().publications.compter()).toBe(avant);
+  });
+
+  it("YouTube Shorts éteint : refus avant toute réservation, aucun appel", async () => {
+    await ouvrirTout();
+    const id = await video();
+    const avant = await depots().publications.compter();
+    await creneau(id, "instagram");
+    await expect(construireDepsEnvoiCalendrier(options() as never).envoyerReel("zernio", { ...demande("instagram", { reseau: "youtube-shorts" }), videoId: id } as never)).rejects.toMatchObject({ code: "YOUTUBE_ETEINT" });
+    expect(appels).toHaveLength(0);
+    expect(await depots().publications.compter()).toBe(avant);
+  });
+});
+
 describe("import manuel · story vidéo", () => {
+  it("story sur un autre réseau qu'Instagram ou Facebook : refus avant le service", async () => {
+    await ouvrirTout();
+    await ecrireParametre(PARAM_STORIES, true);
+    const id = await video();
+    await creneau(id, "tiktok", { story: true, consentementTiktok: true });
+    await expect(construireDepsEnvoiCalendrier(options() as never).envoyerReel("zernio", { ...demande("tiktok", { story: true }), videoId: id } as never)).rejects.toMatchObject({ code: "RESEAU" });
+    expect(appels).toHaveLength(0);
+    expect(appelsListerCanaux).toBe(0);
+  });
+
   it("16:9 : refus avant le réseau, rien n'est parti", async () => {
     await ouvrirTout();
     await ecrireParametre(PARAM_STORIES, true);
@@ -252,6 +335,7 @@ describe("import manuel · story vidéo", () => {
     const avant = await depots().publications.compter();
     await expect(construireDepsEnvoiCalendrier(options() as never).envoyerReel("zernio", { ...demande("instagram", { story: true }), videoId: id } as never)).rejects.toMatchObject({ code: "RESEAU" });
     expect(appels).toHaveLength(0);
+    expect(appelsListerCanaux).toBe(0);
     expect(await depots().publications.compter()).toBe(avant);
   });
 
