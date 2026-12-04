@@ -73,7 +73,7 @@ describe("composant : ProposerTexte", () => {
     await attendre();
     expect(texteDe(m.rendre())).toMatch(/texte d'essai/i);
     const apres = champs(m);
-    expect(apres.length).toBeGreaterThanOrEqual(RESEAUX.length);
+    expect(apres.length).toBeGreaterThanOrEqual(2); // un onglet à la fois : texte + premier commentaire
     expect(String(apres[0]!.props.value).length).toBeGreaterThan(0);
     (apres[0]!.props.onChange as (e: unknown) => void)({ target: { value: "Ma version." } });
     expect(String(champs(m)[0]!.props.value)).toBe("Ma version.");
@@ -180,5 +180,139 @@ describe("correctif : le contrôle du texte saisi vit dans le domaine, sans serv
     expect(service.controlerTexteSaisi).toBe(domaine.controlerTexteSaisi);
     const echecs = domaine.controlerTexteSaisi({ reseau: "linkedin", texte: "Bonjour", description: DESCRIPTION });
     expect(Array.isArray(echecs)).toBe(true);
+  });
+});
+
+describe("lot 7 : textes par réseau (onglets, premier commentaire permis, ✨, texte alternatif, compteur)", () => {
+  const T = (m: ReturnType<typeof monter>) => texteDe(m.rendre());
+  const onglets = (m: ReturnType<typeof monter>) => trouver(m.rendre(), (e) => e.props.role === "tab");
+  const zones = (m: ReturnType<typeof monter>) => trouver(m.rendre(), (e) => e.type === "textarea");
+  const etiquettes = (m: ReturnType<typeof monter>) => trouver(m.rendre(), (e) => e.type === "textarea").map((e) => String(e.props["aria-label"] ?? ""));
+  const choisir = (m: ReturnType<typeof monter>, nom: RegExp) => (onglets(m).find((o) => nom.test(texteDe(o.props.children as never)))!.props.onClick as () => void)();
+  const saisir = (m: ReturnType<typeof monter>, v: string) => (zones(m)[0]!.props.onChange as (e: unknown) => void)({ target: { value: v } });
+  const phrase = (m: ReturnType<typeof monter>) => (trouver(m.rendre(), (e) => e.type === "input")[0]!.props.onChange as (e: unknown) => void)({ target: { value: DESCRIPTION } });
+  const comm = (m: ReturnType<typeof monter>) => etiquettes(m).some((l) => /premier commentaire/i.test(l));
+
+  it("le service accepte les types image et story", async () => {
+    for (const type of ["image", "story"] as const) {
+      const r = await proposerTexteImporte({ type, description: DESCRIPTION, reseaux: ["instagram"], simulation: true });
+      expect(r.ok, type).toBe(true);
+    }
+  });
+
+  it("un onglet par réseau, un seul panneau visible, navigation au clavier et au lecteur d'écran", () => {
+    const m = monter(ProposerTexte, { type: "video" as const, reseaux: [...RESEAUX], proposer: proposerTexteImporte });
+    expect(trouver(m.rendre(), (e) => e.props.role === "tablist")).toHaveLength(1);
+    expect(onglets(m)).toHaveLength(3);
+    expect(onglets(m).map((o) => o.props["aria-selected"])).toEqual([true, false, false]);
+    expect(trouver(m.rendre(), (e) => e.props.role === "tabpanel")).toHaveLength(1);
+    for (const o of onglets(m)) expect(String(o.props.className)).toMatch(/min-h-11/);
+    choisir(m, /Instagram/i);
+    expect(onglets(m).map((o) => o.props["aria-selected"])).toEqual([false, true, false]);
+    expect(trouver(m.rendre(), (e) => e.props.role === "tabpanel")[0]!.props["aria-labelledby"]).toBe(onglets(m)[1]!.props.id);
+  });
+
+  it("premier commentaire seulement où il est permis : jamais sur YouTube, Pinterest, TikTok, ni en story", () => {
+    for (const reseau of ["youtube", "pinterest", "tiktok"] as const) {
+      const m = monter(ProposerTexte, { type: "video" as const, reseaux: [reseau], proposer: proposerTexteImporte });
+      expect(comm(m), reseau).toBe(false);
+      expect(T(m)).toMatch(/Pas de premier commentaire/);
+    }
+    for (const reseau of ["instagram", "facebook"] as const) {
+      const m = monter(ProposerTexte, { type: "image" as const, format: "story" as const, reseaux: [reseau], proposer: proposerTexteImporte });
+      expect(comm(m), `story ${reseau}`).toBe(false);
+      expect(T(m)).toMatch(/Pas de premier commentaire sur une story/);
+    }
+    for (const reseau of ["linkedin", "instagram", "facebook"] as const) {
+      expect(comm(monter(ProposerTexte, { type: "video" as const, reseaux: [reseau], proposer: proposerTexteImporte })), reseau).toBe(true);
+    }
+  });
+
+  it("un premier commentaire saisi seul (sans texte) est gardé et remonte", async () => {
+    const recu: unknown[] = [];
+    const m = monter(ProposerTexte, { type: "video" as const, reseaux: ["linkedin" as const], proposer: proposerTexteImporte, onChange: (v: unknown) => recu.push(v) });
+    const zone = zones(m).find((z) => /premier commentaire/i.test(String(z.props["aria-label"])))!;
+    (zone.props.onChange as (e: unknown) => void)({ target: { value: "Mon commentaire." } });
+    expect(recu.at(-1)).toMatchObject({ linkedin: { premierCommentaire: "Mon commentaire." } });
+  });
+
+  it("le type image est transmis au proposeur, avec le réseau", async () => {
+    const proposer = vi.fn(proposerTexteImporte);
+    const m = monter(ProposerTexte, { type: "image" as const, reseaux: ["instagram" as const], proposer });
+    phrase(m);
+    (trouver(m.rendre(), (e) => e.type === "button" && /Proposer le texte et le premier commentaire/.test(texteDe(e.props.children as never)))[0]!.props.onClick as () => void)();
+    await attendre();
+    expect(proposer).toHaveBeenCalledWith(expect.objectContaining({ type: "image", reseaux: ["instagram"] }));
+  });
+
+  it("bouton ✨ par réseau : ne propose que ce réseau et laisse les autres onglets intacts", async () => {
+    const proposer = vi.fn(proposerTexteImporte);
+    const m = monter(ProposerTexte, { type: "video" as const, reseaux: ["linkedin", "instagram"] as const as never, proposer });
+    phrase(m);
+    saisir(m, "Mon texte LinkedIn.");
+    const etoile = trouver(m.rendre(), (e) => e.type === "button" && /✨/.test(texteDe(e.props.children as never)));
+    expect(etoile).toHaveLength(1); // le panneau visible seulement
+    expect(String(etoile[0]!.props["aria-label"] ?? texteDe(etoile[0]!.props.children as never))).toMatch(/Instagram|LinkedIn/i);
+    choisir(m, /Instagram/i);
+    (trouver(m.rendre(), (e) => e.type === "button" && /✨/.test(texteDe(e.props.children as never)))[0]!.props.onClick as () => void)();
+    await attendre();
+    expect(proposer).toHaveBeenCalledWith(expect.objectContaining({ reseaux: ["instagram"] }));
+    choisir(m, /LinkedIn/i);
+    expect(String(zones(m)[0]!.props.value)).toBe("Mon texte LinkedIn.");
+  });
+
+  it("sans phrase : un titre ou le texte des pages suffit à proposer", async () => {
+    const proposer = vi.fn(proposerTexteImporte);
+    const m = monter(ProposerTexte, { type: "carrousel" as const, reseaux: ["linkedin" as const], proposer, titre: "Trois étapes pour votre devis" });
+    (trouver(m.rendre(), (e) => e.type === "button" && /✨/.test(texteDe(e.props.children as never)))[0]!.props.onClick as () => void)();
+    await attendre();
+    const d = proposer.mock.calls[0]![0];
+    expect(`${d.description ?? ""}${d.texteDesPages ?? ""}`).toContain("Trois étapes");
+    const p = monter(ProposerTexte, { type: "carrousel" as const, reseaux: ["linkedin" as const], proposer: proposerTexteImporte, texteDesPages: "Vos devis\nTrois étapes" });
+    (trouver(p.rendre(), (e) => e.type === "button" && /✨/.test(texteDe(e.props.children as never)))[0]!.props.onClick as () => void)();
+    await attendre();
+    expect(T(p)).not.toMatch(/Écrivez d'abord une phrase/);
+  });
+
+  it("texte alternatif proposé (image), modifiable, dans un volet « Texte pour malvoyants » ; jamais de mention d'IA", async () => {
+    const recu: Record<string, { texteAlternatif?: string }>[] = [];
+    const m = monter(ProposerTexte, { type: "image" as const, reseaux: ["instagram" as const], proposer: proposerTexteImporte, onChange: (v: Record<string, { texteAlternatif?: string }>) => void recu.push(v) });
+    expect(trouver(m.rendre(), (e) => e.type === "details")).toHaveLength(1);
+    expect(T(m)).toMatch(/Texte pour malvoyants/);
+    phrase(m);
+    (trouver(m.rendre(), (e) => e.type === "button" && /✨/.test(texteDe(e.props.children as never)))[0]!.props.onClick as () => void)();
+    await attendre();
+    const alt = zones(m).find((z) => /malvoyants|alternatif/i.test(String(z.props["aria-label"])))!;
+    expect(String(alt.props.value).length).toBeGreaterThan(0);
+    expect(String(alt.props.value)).toContain("devis");
+    (alt.props.onChange as (e: unknown) => void)({ target: { value: "Ma description." } });
+    expect(recu.at(-1)!.instagram!.texteAlternatif).toBe("Ma description.");
+    expect(T(m) + String(alt.props.value)).not.toMatch(/g[ée]n[ée]r[ée]e? par (l[' ])?(IA|intelligence)|\bIA\b/i);
+    // une vidéo n'a pas de texte pour malvoyants
+    expect(trouver(monter(ProposerTexte, { type: "video" as const, reseaux: ["linkedin" as const], proposer: proposerTexteImporte }).rendre(), (e) => e.type === "details")).toHaveLength(0);
+  });
+
+  it("compteur de signes par réseau, annoncé poliment, et alerte au dépassement", () => {
+    const m = monter(ProposerTexte, { type: "video" as const, reseaux: ["linkedin", "tiktok"] as const as never, proposer: proposerTexteImporte });
+    saisir(m, "Bonjour à vous.");
+    const compteur = trouver(m.rendre(), (e) => e.props["data-compteur"] !== undefined)[0]!;
+    expect(texteDe(compteur)).toMatch(/16? ?sur .*caractères|\d+ sur [\d\s  ]+ caractères/);
+    expect(compteur.props["aria-live"]).toBe("polite");
+    choisir(m, /TikTok/i);
+    const autre = trouver(m.rendre(), (e) => e.props["data-compteur"] !== undefined)[0]!;
+    expect(texteDe(autre)).not.toBe(texteDe(compteur));
+    saisir(m, "x".repeat(5000));
+    expect(texteDe(trouver(m.rendre(), (e) => e.props["data-compteur"] !== undefined)[0]!)).toMatch(/trop long|à retirer/i);
+  });
+
+  it("panne ou refus de l'assistant : message clair, aucun blocage, aucun envoi", async () => {
+    const m = monter(ProposerTexte, { type: "image" as const, reseaux: ["instagram" as const], proposer: async () => { throw new Error("panne"); } });
+    phrase(m);
+    (trouver(m.rendre(), (e) => e.type === "button" && /✨/.test(texteDe(e.props.children as never)))[0]!.props.onClick as () => void)();
+    await attendre();
+    expect(T(m)).toMatch(/à la main/);
+    expect(zones(m)[0]!.props.disabled).not.toBe(true);
+    expect(trouver(m.rendre(), (e) => e.type === "button" && e.props.type === "submit")).toHaveLength(0);
+    expect(trouver(m.rendre(), (e) => e.type === "button" && e.props.disabled === true)).toHaveLength(0);
   });
 });
