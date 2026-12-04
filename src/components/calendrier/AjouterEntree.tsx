@@ -237,6 +237,12 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           setVersionDepot((v) => v + 1);
         }
       }
+    } catch {
+      // Une action qui lève ne doit pas rester muette : rien n'est dit « programmé », l'utilisateur peut réessayer.
+      setNombre(0);
+      setPhrases([]);
+      setNonEnvoye(null);
+      setRetour({ ok: false, message: "L'ajout n'a pas abouti. Vérifiez votre connexion puis réessayez : rien n'a été programmé." } as ResultatAjout);
     } finally {
       setEnCours(false);
     }
