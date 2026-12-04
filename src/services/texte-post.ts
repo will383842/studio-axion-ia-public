@@ -68,7 +68,7 @@ export async function ecrireTextePost(d: DonneesPublicationVisuel, options: Opti
 /* CAL-27 · texte et premier commentaire PROPOSÉS pour un contenu importé à la main                */
 /* ------------------------------------------------------------------ */
 
-export type TypeImporte = "video" | "carrousel" | "infographie";
+export type TypeImporte = "video" | "carrousel" | "infographie" | "image" | "story";
 
 export interface DemandeTexteImporte {
   type: TypeImporte;
@@ -103,6 +103,8 @@ const DEMANDE_PHRASE: Record<TypeImporte, string> = {
   video: "Écrivez d'abord une phrase qui décrit votre vidéo : le texte proposé ne repose que sur elle.",
   carrousel: "Écrivez d'abord une phrase qui décrit votre carrousel : le texte proposé ne repose que sur elle.",
   infographie: "Écrivez d'abord une phrase qui décrit votre infographie : le texte proposé ne repose que sur elle.",
+  image: "Écrivez d'abord une phrase qui décrit votre image : le texte proposé ne repose que sur elle.",
+  story: "Écrivez d'abord une phrase qui décrit votre story : le texte proposé ne repose que sur elle.",
 };
 
 /**
