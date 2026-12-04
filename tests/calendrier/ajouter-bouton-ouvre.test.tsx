@@ -13,13 +13,15 @@ vi.mock("react", async (o) => ({
   useId: () => "id-fixe",
 }));
 vi.mock("@/components/calendrier/AjouterEntreeProposant", () => ({ AjouterEntreeProposant: () => null }));
+const remplacer = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: remplacer }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/services/auth", () => ({ exigerSession: async () => ({ id: "s1" }) }));
 vi.mock("@/services/publications", () => ({ listerCalendrier: async () => [], listerAProgrammer: async () => [] }));
 vi.mock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [] }));
 vi.mock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}) }));
 
-import { monter, trouver } from "../aides/crochets-factices";
+import { monter, monterRerendable, trouver } from "../aides/crochets-factices";
 beforeEach(() => { monter(() => null, {}).rendre(); });
 
 type El = ReactElement<Record<string, unknown>>;
@@ -43,6 +45,35 @@ describe("AjouterDuJour : ouverture selon ?ajout=", () => {
   });
   it("valeur inconnue : ouvert sans réseau, sans planter", async () => {
     expect((await formulaire("n-importe-quoi"))?.props).toMatchObject({ aucunReseau: true });
+  });
+});
+
+describe("AjouterDuJour déjà monté : suit ?ajout=", () => {
+  const base = { jour: "2026-12-04", aujourdhui: "2026-12-04", reseaux, comptes: {} };
+  it("monté sans ajout, puis ajout=1 : le formulaire s'ouvre", async () => {
+    const { AjouterDuJour } = await import("@/components/calendrier/AjouterDuJour");
+    const { AjouterEntreeProposant } = await import("@/components/calendrier/AjouterEntreeProposant");
+    const m = monterRerendable(AjouterDuJour, { ...base, ajout: undefined as string | undefined });
+    expect(trouver(m.rendre() as ReactNode, (e) => e.type === AjouterEntreeProposant)).toHaveLength(0);
+    expect(trouver(m.rendre({ ...base, ajout: "1" }) as ReactNode, (e) => e.type === AjouterEntreeProposant)).toHaveLength(1);
+    // l'adresse est nettoyée : ajout disparaît, le formulaire se referme
+    expect(trouver(m.rendre({ ...base, ajout: undefined }) as ReactNode, (e) => e.type === AjouterEntreeProposant)).toHaveLength(0);
+    // nouveau clic « + Ajouter » : ajout=1 revient, le formulaire se rouvre
+    expect(trouver(m.rendre({ ...base, ajout: "1" }) as ReactNode, (e) => e.type === AjouterEntreeProposant)).toHaveLength(1);
+  });
+  it("Annuler : router.replace sans ajout, sans défilement", async () => {
+    const { AjouterDuJour } = await import("@/components/calendrier/AjouterDuJour");
+    const { AjouterEntreeProposant } = await import("@/components/calendrier/AjouterEntreeProposant");
+    vi.stubGlobal("window", { location: { href: "http://x/calendrier?vue=jour&date=2026-12-04&ajout=1" } });
+    try {
+      const m = monterRerendable(AjouterDuJour, { ...base, ajout: "1" });
+      const f = trouver(m.rendre() as ReactNode, (e) => e.type === AjouterEntreeProposant)[0] as El;
+      (f.props.onFermer as () => void)();
+      expect(remplacer).toHaveBeenCalledTimes(1);
+      const [href, opts] = remplacer.mock.calls[0];
+      expect(href).toBe("/calendrier?vue=jour&date=2026-12-04");
+      expect(opts).toMatchObject({ scroll: false });
+    } finally { vi.unstubAllGlobals(); }
   });
 });
 

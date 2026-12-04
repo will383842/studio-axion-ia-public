@@ -8,6 +8,7 @@ import type { IdReseau } from "@/domaine/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mini-moteur de crochets (le dépôt n'a ni jsdom ni testing-library) : le composant client est appelé comme une fonction.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }) }));
 vi.mock("react", async (o) => ({
   ...(await o<typeof import("react")>()),
   ...(await import("../aides/crochets-factices")).crochets,
