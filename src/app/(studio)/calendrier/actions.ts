@@ -52,6 +52,9 @@ async function enregistrerCreneau(cle: string, saisie: SaisieFiche): Promise<Fic
     if (verifiee.saisie.premierCommentaire && !premierCommentairePermis(reseau, fiche.source.creneau.story === true ? "story" : "fil")) {
       throw new ErreurStudio("FICHE_FORMAT", "Ce réseau ne transmet pas de premier commentaire : retirez-le, puis enregistrez.");
     }
+    // L5-02d : un créneau déjà confié au diffuseur ne change pas de texte en silence (le post partirait avec l'ancien).
+    const refusGarde = refusModificationCreneau(await niveauDiffuseurDuCreneau(fiche.source.creneau.id), "texte");
+    if (refusGarde) throw new ErreurStudio("FICHE_VERROUILLEE", refusGarde);
     return { creneau: fiche.source.creneau, reseau, saisie: verifiee.saisie };
   });
   const { creneau, reseau } = lecture;
@@ -69,7 +72,7 @@ async function enregistrerCreneau(cle: string, saisie: SaisieFiche): Promise<Fic
   await sousVerrou(async () => {
     // Relu sous le verrou d'écriture : un créneau devenu « validé » entre-temps n'est pas écrit par ce chemin.
     const c = await depots().creneauxEditoriaux.obtenir(creneau.id);
-    if (!c || c.statut === "valide" || c.statut === "programme" || c.statut === "publie" || c.statut === "echec") throw new ErreurStudio("FICHE_VERROUILLEE", PHRASES_VERROU.etat);
+    if (!c || c.statut === "valide" || c.statut === "programme" || c.statut === "publie") throw new ErreurStudio("FICHE_VERROUILLEE", PHRASES_VERROU.etat);
     const refusGarde = refusModificationCreneau(await niveauDiffuseurDuCreneau(c.id), "texte");
     if (refusGarde) throw new ErreurStudio("FICHE_VERROUILLEE", refusGarde);
     await depots().creneauxEditoriaux.enregistrer({ ...c, textes: { ...(c.textes ?? {}), [reseau]: { ...(c.textes?.[reseau] ?? {}), ...apres } } });
