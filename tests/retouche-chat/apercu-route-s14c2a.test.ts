@@ -99,6 +99,7 @@ describe("S-14-c2 pièce A aperçu commun de la route", () => {
     const importeurs = parcourir("src").filter(
       (f) => !f.replace(/\\/g, "/").endsWith("services/retouche-chat/apercu-route.ts") && readFileSync(join(racine, f), "utf8").includes("apercu-route"),
     );
-    expect(importeurs).toEqual([]);
+    // S-14-c2b : la route est l'unique appelant.
+    expect(importeurs.map((f) => f.replace(/\\/g, "/"))).toEqual(["src/app/api/retouche-chat/route.ts"]);
   });
 });
