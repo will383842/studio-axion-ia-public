@@ -84,6 +84,11 @@ function jourParisPlus(n: number): string {
   return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
+/** « Épingle » ne va que sur Pinterest : tout autre réseau est grisé avec cette phrase. */
+export function raisonEpingle(type: string, r: IdReseau): string | null {
+  return type === "epingle" && r !== "pinterest" ? "Une épingle ne va que sur Pinterest" : null;
+}
+
 export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer, type = "video", comptesReseau, compteCoche, aucunReseau = false, onFermer }: PropsAjouterEntree) {
   const cle = useRef(crypto.randomUUID());
   const [reseaux, setReseaux] = useState<IdReseau[]>(aucunReseau ? [] : [reseau]);
@@ -127,7 +132,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   const comptesPinterest = comptesReseau?.pinterest?.choix ?? [];
   /** Pourquoi un réseau est grisé : le contenu déposé, ou (Pinterest) l'absence de compte Pinterest relié. */
   const raisonDe = (r: IdReseau): string | null =>
-    raisonGrisee(typeDevine, formatEffectif, r) ?? (r === "pinterest" && comptesPinterest.length === 0 ? "Aucun compte Pinterest relié." : null);
+    raisonEpingle(typeContenu, r) ?? raisonGrisee(typeDevine, formatEffectif, r) ?? (r === "pinterest" && comptesPinterest.length === 0 ? "Aucun compte Pinterest relié." : null);
   const raisons: Partial<Record<IdReseau, string>> = {};
   for (const r of RESEAUX_IMPORT) { const x = raisonDe(r); if (x) raisons[r] = x; }
   const reseauxActifs = reseaux.filter((r) => !raisons[r]);
