@@ -341,6 +341,8 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
     const envoi = envoyerReelPublication("zernio", service, kitCreneau, [reseau], d.dateIso, compteDuReseau(c, reseau) && !estCompteParDefaut(compteDuReseau(c, reseau)) ? { [reseau]: [compteDuReseau(c, reseau)] } : {}, { [reseau]: story ? "" : d.premierCommentaire ?? "" }, false, {
       ...(reseau === "tiktok" ? { consentementTiktok: tiktok.consentementTiktok === true, ...(tiktok.niveauConfidentialiteTiktok ? { niveauConfidentialiteTiktok: tiktok.niveauConfidentialiteTiktok } : {}) } : {}),
       ...(story ? { story: true } : {}),
+      // Une infographie animée est une vidéo MP4 marquée : la publication créée par l'envoi garde la marque (jamais déduite d'autre chose que du type du créneau).
+      ...((c as { typeContenu?: string }).typeContenu === "infographie-animee" ? { animee: true } : {}),
     });
     envoi.catch(() => undefined);
     const r = await Promise.race([envoi, delai]).finally(() => clearTimeout(minuteur));

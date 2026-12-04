@@ -30,7 +30,7 @@ import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "
 import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
 
 /** Types de contenu acceptés (mêmes valeurs que TYPES_CONTENU, recopiées ici : ce fichier « use server » n'importe pas de composant). */
-const TYPES_ACCEPTES = ["video", "carrousel", "infographie", "image"] as const;
+const TYPES_ACCEPTES = ["video", "carrousel", "infographie", "infographie-animee", "image", "epingle"] as const;
 type TypeSaisi = (typeof TYPES_ACCEPTES)[number];
 
 export interface SaisieEntree {
@@ -43,7 +43,7 @@ export interface SaisieEntree {
   /** Une vidéo OU un visuel. */
   videoId?: string;
   visuelId?: string;
-  /** Type de contenu choisi (Vidéo, Carrousel, Infographie, Image) ; écrit sur le créneau sous `typeContenu`. */
+  /** Type de contenu choisi (Vidéo, Carrousel, Infographie, Infographie animée, Image, Épingle) ; écrit sur le créneau sous `typeContenu`. */
   type?: TypeSaisi;
   /** Texte et premier commentaire retenus par le fondateur (CAL-27) ; conservés sur l'entrée, jamais publiés d'ici. */
   textes?: Record<string, { texte: string; premierCommentaire: string; motsDiese?: string[] }>;
@@ -167,6 +167,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
     if (choix.length > 0 && saisie.compteCible !== COMPTE_PAR_DEFAUT && !choix.some((c) => c.id === saisie.compteCible)) return { ok: false, message: `Ce compte n'est pas un compte ${nom} relié.` };
   }
   if (saisie.type !== undefined && !TYPES_ACCEPTES.includes(saisie.type)) return { ok: false, message: "Type de contenu invalide." };
+  if (saisie.type === "epingle" && saisie.reseau !== "pinterest") return { ok: false, message: "Une épingle ne va que sur Pinterest." };
   if (!CLE.test(saisie.cle ?? "")) return { ok: false, message: "Clé de formulaire invalide." };
   const importe = (saisie.fichierIds?.length ?? 0) > 0;
   if (saisie.format !== undefined && !FORMATS_ACCEPTES.includes(saisie.format)) return { ok: false, message: "Format invalide." };

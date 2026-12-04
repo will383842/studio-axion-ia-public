@@ -20,6 +20,7 @@ import { ChoixReseauxImport, raisonGrisee } from "./ChoixReseauxImport";
 import { deviner, formatsPossibles, RESEAUX_IMPORT, type FormatImport, type TypeImport } from "@/domaine/calendrier/import-manuel";
 import { nomDuReseau } from "@/reseaux/hors-video";
 import { TYPES_CONTENU, type TypeContenu } from "./CarteEntreeCalendrier";
+import { FORMATS_AFFICHES } from "./formats-visuels";
 import { Icone } from "@/components/ui/Icone";
 import { dateLongue, heure as heureLisible } from "@/lib/dates";
 
@@ -54,6 +55,16 @@ const CHAMP = "min-h-11 rounded-lg border border-trait-fort bg-surface-1 px-3 te
 
 type Cible = { reseau: IdReseau; compteCible: string };
 
+/** Types proposés à l'ajout : les 4 de la carte, plus « Infographie animée » (une vidéo MP4 marquée) et « Épingle » (Pinterest seul). `TypeContenu` de la carte n'est pas modifié. */
+type TypeAjout = TypeContenu | "infographie-animee" | "epingle";
+const TYPES_AJOUT: Readonly<Record<TypeAjout, { libelle: string; icone: (typeof TYPES_CONTENU)[TypeContenu]["icone"] }>> = {
+  video: TYPES_CONTENU.video,
+  carrousel: TYPES_CONTENU.carrousel,
+  infographie: TYPES_CONTENU.infographie,
+  "infographie-animee": FORMATS_AFFICHES["infographie-animee"],
+  image: TYPES_CONTENU.image,
+  epingle: FORMATS_AFFICHES.epingle,
+};
 const CONTENU_DU_TYPE: Record<TypeImport, TypeContenu> = { image: "image", carrousel: "carrousel", "carrousel-pdf": "carrousel", video: "video" };
 const LIBELLE_FORMAT: Record<FormatImport, string> = { fil: "Publication", reel: "Reel", short: "Short", story: "Story" };
 const NIVEAUX_TIKTOK = [
@@ -81,7 +92,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
     const reseauDuCompte = compteCoche ? (Object.keys(comptesReseau ?? {}) as IdReseau[]).find((r) => comptesReseau?.[r]?.choix?.some((c) => c.id === compteCoche)) : undefined;
     return reseauDuCompte ? { [reseauDuCompte]: [compteCoche!] } : {};
   });
-  const [typeContenu, setTypeContenu] = useState<TypeContenu>(type in TYPES_CONTENU ? (type as TypeContenu) : "video");
+  const [typeContenu, setTypeContenu] = useState<TypeAjout>(type in TYPES_CONTENU ? (type as TypeContenu) : "video");
   const [jourSaisi, setJourSaisi] = useState(jour);
   const [heure, setHeure] = useState("09:00");
   const [choisi, setChoisi] = useState<FichierChoisi | null>(null);
@@ -132,7 +143,14 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
     setFichiers(liste);
     setFormat("fil");
     const t = (() => { try { return deviner(liste.map((f) => ({ mime: f.mime }))); } catch { return null; } })();
-    if (t) setTypeContenu(CONTENU_DU_TYPE[t]);
+    // Le type deviné ne défait pas un choix plus précis : une vidéo reste « Infographie animée » ou « Épingle » si c'est ce qui était choisi.
+    if (t) setTypeContenu((avant) => ((avant === "infographie-animee" && t === "video") || (avant === "epingle" && (t === "video" || t === "image")) ? avant : CONTENU_DU_TYPE[t]));
+  }
+
+  /** Choix d'un type : « Épingle » coche Pinterest seul. */
+  function choisirType(t: TypeAjout) {
+    setTypeContenu(t);
+    if (t === "epingle") setReseaux(["pinterest"]);
   }
 
   /** Une publication par réseau coché, ou par compte coché pour un réseau à plusieurs comptes. Aucun compte coché : compte par défaut. */
@@ -283,7 +301,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
 
   const reseauxAvecComptes = reseauxActifs.filter((r) => comptesReseau?.[r]?.choix?.length);
   const pdfLinkedin = typeDevine === "carrousel-pdf" && reseauxActifs.includes("linkedin");
-  const typeProposition: TypeImporte = formatEffectif === "story" ? "story" : typeContenu;
+  const typeProposition: TypeImporte = formatEffectif === "story" ? "story" : typeContenu === "infographie-animee" ? "video" : typeContenu === "epingle" ? "image" : typeContenu;
 
   return (
     <form
@@ -303,10 +321,10 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           <DepotMedia key={versionDepot} reseau={reseauxActifs[0] ?? reseaux[0] ?? reseau} reseaux={reseauxActifs.length ? reseauxActifs : undefined} onMedia={setChoisi} onFichiers={surFichiers} />
           {typeDevine && <p className="text-sm text-texte-doux">Type reconnu : {TYPES_CONTENU[CONTENU_DU_TYPE[typeDevine]].libelle}{typeDevine === "carrousel-pdf" ? " (PDF)" : ""}.</p>}
           <div role="group" aria-label="Type de contenu" className="flex flex-wrap gap-2">
-            {(Object.keys(TYPES_CONTENU) as TypeContenu[]).map((t) => (
+            {(Object.keys(TYPES_AJOUT) as TypeAjout[]).map((t) => (
               <label key={t} className={CASE}>
-                <input type="radio" name="type" value={t} checked={typeContenu === t} onChange={() => setTypeContenu(t)} className="size-5 accent-orange" />
-                <Icone nom={TYPES_CONTENU[t].icone} size={18} aria-hidden /> {TYPES_CONTENU[t].libelle}
+                <input type="radio" name="type" value={t} checked={typeContenu === t} onChange={() => choisirType(t)} className="size-5 accent-orange" />
+                <Icone nom={TYPES_AJOUT[t].icone} size={18} aria-hidden /> {TYPES_AJOUT[t].libelle}
               </label>
             ))}
           </div>

@@ -992,6 +992,8 @@ export interface ExtrasEnvoiReel {
   contenuIA?: boolean;
   /** Story Instagram/Facebook (vidéo importée depuis le créneau) : un envoi à part, vidéo verticale 9:16 exigée AVANT tout envoi. */
   story?: boolean;
+  /** Infographie animée (vidéo importée depuis un créneau « infographie-animee ») : la publication créée garde la marque `animee`. */
+  animee?: boolean;
 }
 
 /** L0-12 : garde commune à toutes les voies d'envoi (Buffer, Zernio). Lit le choix réel du fournisseur de stockage (base, puis environnement). */
@@ -1140,6 +1142,7 @@ async function envoyerReelInterne(outil: OutilPublication, service: FournisseurP
           cleEnvoi,
           envoiCommenceLe: maintenant(),
           ...(p.votreMarque ? { votreMarque: true } : {}),
+          ...(extras.animee === true ? { animee: true } : {}),
           ...horodatage(),
         };
         out.push({ p, cleEnvoi, nouvelle: await d.publications.enregistrer(nouvelle) });
