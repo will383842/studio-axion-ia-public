@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/ui/EnTetePage";
 import { EtatVide } from "@/components/ui/EtatVide";
@@ -45,12 +46,10 @@ import { exigerSession } from "@/services/auth";
 import { lireReglagesCadence } from "@/services/reglages-cadence";
 import { lireCiblesFormat } from "@/services/reglages-cibles-format";
 import { BilanSemaine } from "@/components/calendrier/BilanSemaine";
-import { ReglerCiblesFormat } from "@/components/calendrier/ReglerCiblesFormat";
 import { BilanCompact } from "@/components/calendrier/BilanCompact";
 import { nombreDePublications, phrasePublications } from "@/components/calendrier/compteurs-publications";
 import { LegendeCalendrier } from "@/components/calendrier/LegendeCalendrier";
 import { annotationsAgenda, bilanDesEntrees, entreeAvecFormat, entreeCompteur } from "@/components/calendrier/rangees-calendrier";
-import { enregistrerCiblesFormatAction } from "./actions/cibles-format";
 
 export const metadata: Metadata = { title: "Calendrier" };
 export const dynamic = "force-dynamic";
@@ -262,7 +261,11 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         <div className="max-[860px]:hidden">
           <BilanSemaine bilan={bilan} total={totalSemaine} />
         </div>
-        <ReglerCiblesFormat valeursInitiales={ciblesFormat} enregistrer={enregistrerCiblesFormatAction} />
+        <p className="mt-3 text-sm">
+          <Link href="/reglages/cadence" className="inline-flex min-h-11 items-center rounded-[10px] border border-orange px-3 font-bold text-orange-vif hover:border-orange">
+            Régler dans Cadence
+          </Link>
+        </p>
       </div>
 
       {/* Stories Instagram et Facebook : section à part des posts, lecture seule (compteur de la cadence). */}
