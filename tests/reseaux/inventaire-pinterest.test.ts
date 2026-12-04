@@ -63,6 +63,14 @@ const EXCLUSIONS: ReadonlyArray<readonly [string, string, string]> = [
   // Envoi : Pinterest ne s'envoie pas avant les PR 3 à 5 (la liste unique des réseaux d'envoi arrive en PR 2).
   ["src/domaine/reseaux-visuel-envoi.ts", "RESEAUX_VISUEL_CLASSIQUES", "les trois réseaux des carrousels et infographies : Pinterest ne reçoit que des épingles (liste séparée)"],
   ["src/domaine/visuels/depot.ts", "z.enum", "versions rendues (zod, image de rendu) : carrousels seulement, une épingle n'a pas de version rendue"],
+  // Matrice format × réseaux du calendrier : Pinterest n'est permis que pour l'épingle et l'infographie (lignes
+  // « epingle » et « infographie » de RESEAUX_PAR_FORMAT) ; les autres formats ne s'y publient pas.
+  ["src/domaine/calendrier/format-editorial.ts", "post: [", "matrice format × réseaux : le format « post » n'est pas permis sur Pinterest, qui a l'épingle"],
+  ["src/domaine/calendrier/format-editorial.ts", "carrousel: [", "matrice format × réseaux : le carrousel n'est pas permis sur Pinterest (une épingle n'a pas de carrousel)"],
+  ["src/domaine/calendrier/format-editorial.ts", '"infographie-animee": [', "matrice format × réseaux : l'infographie animée n'est pas permise sur Pinterest (seule l'infographie fixe y va)"],
+  ["src/domaine/calendrier/format-editorial.ts", "reel: [", "matrice format × réseaux : un reel n'est pas permis sur Pinterest"],
+  ["src/domaine/calendrier/format-editorial.ts", '"video-courte": [', "matrice format × réseaux : une vidéo courte n'est pas permise sur Pinterest"],
+  ["src/domaine/calendrier/format-editorial.ts", '"video-longue": [', "matrice format × réseaux : une vidéo longue n'est pas permise sur Pinterest"],
   // Anciens liens du calendrier : les quatre réseaux d'avant Pinterest, lus comme « tous » (lireReseaux).
   ["src/components/calendrier/lire-reseaux.ts", "ANCIENS_RESEAUX", "les quatre réseaux d'avant Pinterest : un ancien lien ?reseaux= est lu comme « tous »"],
   // Anciens outils et files de travail sans Pinterest.
