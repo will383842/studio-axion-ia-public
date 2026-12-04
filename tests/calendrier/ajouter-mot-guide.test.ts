@@ -73,4 +73,9 @@ describe("ajouterEntree : mot + guide", () => {
     expect((await ajouterEntree(sans)).ok).toBe(true);
     expect((await d.creneauxEditoriaux.lister())[0]).not.toHaveProperty("motsParReseau");
   });
+  it("« Programmer » avec un mot : refus serveur tant que la réponse automatique n'existe pas, 0 écriture", async () => {
+    const r = await ajouterEntree(saisie("m12", { programmer: true }));
+    expect(r).toEqual({ ok: false, message: "Le mot à commenter n'est pas encore relié à la réponse automatique : choisissez « Garder en proposé », ou retirez le mot pour programmer." });
+    await aucun();
+  });
 });

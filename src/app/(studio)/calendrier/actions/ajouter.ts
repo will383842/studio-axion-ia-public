@@ -24,6 +24,7 @@ import { exigerGuideDuCatalogue } from "@/services/guide-du-catalogue";
 import { controlerLegendeMot } from "@/domaine/guide-reseau/mot-publication";
 import { normaliserMot } from "@/domaine/guide-reseau/mot-normalise";
 import { PHRASE_MOT_ABSENT_LEGENDE, PHRASE_MOT_INVALIDE, PHRASE_MOT_REFUS_RESEAU } from "@/services/mot-publication-saisie";
+const PHRASE_MOT_PAS_PROGRAMMABLE = "Le mot à commenter n'est pas encore relié à la réponse automatique : choisissez « Garder en proposé », ou retirez le mot pour programmer.";
 import { storiesActives } from "@/services/zernio";
 import { pinterestZernioActif } from "@/services/pinterest-zernio";
 import { depsEpingles } from "../importer-epingles/deps-epingles";
@@ -204,6 +205,8 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
       } catch (e) {
         return { ok: false, message: e instanceof Error ? e.message : "Guide indisponible." };
       }
+      // Tant que la réponse automatique n'est pas livrée (TC3), un post avec mot ne part pas : seule la garde en « proposé » est permise.
+      if (saisie.programmer) return { ok: false, message: PHRASE_MOT_PAS_PROGRAMMABLE };
       motRetenu = { mot, guideId };
     }
   }

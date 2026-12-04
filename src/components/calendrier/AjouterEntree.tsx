@@ -193,6 +193,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       const nom = nomDuReseau(r);
       if (motPossible && (r === "facebook" || r === "instagram") && motSaisi && !mot.guideId) return "Mot à commenter : choisissez le guide dans la liste.";
       if (r === "pinterest" && typeDevine === "video" && !couverture) return "Pinterest : ajoutez l'image de couverture de la vidéo (verticale 9:16).";
+      if (programmer && motPossible && (r === "facebook" || r === "instagram") && motSaisi) return "Le mot à commenter n'est pas encore relié à la réponse automatique : choisissez « Garder en proposé », ou retirez le mot pour programmer.";
       if (!programmer) continue;
       if (r === "pinterest") {
         if (!epingle.url.trim()) return "Pinterest : indiquez le lien du site de l'épingle.";
