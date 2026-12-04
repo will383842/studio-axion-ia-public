@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockHeaders, mockNavigation } from "../helpers/next-mocks";
-import { CODES_REPLANIFICATION, replanifierPublicationAction } from "../../src/app/(studio)/calendrier/actions/replanifier";
+import { replanifierPublicationAction } from "../../src/app/(studio)/calendrier/actions/replanifier";
+import { CODES_REPLANIFICATION } from "../../src/domaine/calendrier/codes-replanification";
 
 const revalide = vi.hoisted(() => ({ appels: [] as string[] }));
 const service = vi.hoisted(() => ({ replanifierPublicationServeur: vi.fn() }));
