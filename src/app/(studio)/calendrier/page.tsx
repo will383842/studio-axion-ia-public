@@ -15,7 +15,7 @@ import { BoutonValiderBrouillonsPinterest } from "@/components/calendrier/Bouton
 import { validerBrouillonsPinterestAction } from "./actions/valider-brouillons-pinterest";
 import { VueVide } from "@/components/calendrier/VueVide";
 import { SemaineAvecApercu } from "@/components/calendrier/ApercuPublication";
-import { suiteFiltres } from "@/components/calendrier/Filtres";
+import { suiteFiltres } from "@/components/calendrier/filtres-suite";
 import { LIBELLES_ENVOI } from "@/components/calendrier/apercu-reseau";
 import { TYPES_CONTENU, type TypeContenu } from "@/components/calendrier/CarteEntreeCalendrier";
 import { ETATS_CALENDRIER } from "@/components/calendrier/PastilleStatutPlan";
