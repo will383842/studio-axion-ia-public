@@ -144,7 +144,7 @@ describe("COUL-01 : le contenu lit la charte figée", () => {
 });
 
 /** Usages de classes d'orange d'accent + halos, dans src/. Ce nombre ne peut que baisser (chaque lot remplace l'orange d'accent par --accent). */
-const ORANGE_MAX = 278; // 272 après R1 à R10, RA1 à RA3d, REF-R8b1, REF-CARR-PDF et COUL-01 étroit ; +6 le 04/12 : décision du propriétaire, accent du calendrier en terracotta (CAL-TERRACOTTA) ; ne peut que baisser ensuite
+const ORANGE_MAX = 336; // 272 après R1 à R10, RA1 à RA3d, REF-R8b1, REF-CARR-PDF et COUL-01 étroit ; +6 le 04/12 : décision du propriétaire, accent du calendrier en terracotta (CAL-TERRACOTTA) ; +55 le 04/12 : décision du propriétaire, accent du calendrier en terracotta (CAL-TERRACOTTA-2) ; +3 le 04/12 : page Cadence (Régler les cibles, #2142) ; ne peut que baisser ensuite
 const CLASSE_ORANGE = /(?<![\w-])(?:[a-z0-9[\]:_-]+:)?(?:bg|text|border(?:-[trblxy])?|shadow|ring|from|to|via|outline|decoration|fill|stroke|divide)-orange(?:-vif|-doux)?(?:\/\d+)?(?![\w-])|(?<![\w-])lueur(?:-forte)?(?![\w-])/g;
 
 function fichiers(dossier: string, sortie: string[] = []): string[] {

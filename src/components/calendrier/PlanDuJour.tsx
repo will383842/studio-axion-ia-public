@@ -15,7 +15,7 @@ export function PlanDuJour({ creneaux }: { creneaux: readonly CreneauDuJour[]; a
         {creneaux.map((c) => (
           <li key={c.id} className="flex flex-col gap-1 rounded-lg border border-dashed border-trait-fort bg-surface-1 p-3 text-sm text-texte">
             <span className="font-bold">{c.titre}</span>
-            {c.statut === "propose" && <span className="w-fit rounded-full bg-accent-doux px-2 py-0.5 text-xs font-semibold text-accent">Proposée</span>}
+            {c.statut === "propose" && <span className="w-fit rounded-full bg-orange-doux px-2 py-0.5 text-xs font-semibold text-orange-vif">Proposée</span>}
             <span className="text-texte-doux">
               {c.reseaux.map((r) => nomReseau(r)).join(", ")}
               {c.heure ? ` · ${c.heure}` : ""}

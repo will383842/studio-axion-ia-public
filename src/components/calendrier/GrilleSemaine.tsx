@@ -280,7 +280,7 @@ const cibleSous = (x: number, y: number): CibleDepot | null => {
 
 const JOUR_COURT = new Intl.DateTimeFormat("fr-FR", { weekday: "short", timeZone: "UTC" });
 const VIDE = "mt-2 rounded-xl border border-dashed border-trait-fort bg-surface-1 p-5 text-center text-sm text-texte-doux";
-const AJOUT = "mt-auto grid min-h-[44px] place-items-center rounded-[9px] border-[1.5px] border-dashed border-trait-fort p-1 text-center text-xs font-bold text-texte-faible hover:border-accent hover:text-accent";
+const AJOUT = "mt-auto grid min-h-[44px] place-items-center rounded-[9px] border-[1.5px] border-dashed border-trait-fort p-1 text-center text-xs font-bold text-texte-faible hover:border-orange hover:text-orange-vif";
 
 /**
  * Semaine en couloirs : une ligne par réseau, une colonne par jour (lundi d'abord), sans lignes d'heures.
@@ -425,7 +425,7 @@ function useGlisse(aujourdhui: string, onDeplacer: ProprietesGrilleSemaine["onDe
           }
         }}
         style={{ touchAction: enMain ? "none" : "pan-y" }}
-        className={cn("min-h-[44px] cursor-grab select-none", enMain && "outline outline-2 outline-accent")}
+        className={cn("min-h-[44px] cursor-grab select-none", enMain && "outline outline-2 outline-orange")}
       >
         {carte}
       </div>
@@ -548,7 +548,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
     const estAujourdhui = jour === aujourdhui;
     const nbManques = manquesParJour?.[jour] ?? 0;
     const libelle = `Ouvrir la journée du ${libelleJour(jour)}`;
-    const classes = cn("rounded-lg px-1.5 py-1 text-left text-sm font-bold capitalize", estAujourdhui ? "bg-accent text-sur-accent" : "text-texte-doux", (lienJour || onOuvrirJour) && !estAujourdhui && "hover:bg-surface-2");
+    const classes = cn("rounded-lg px-1.5 py-1 text-left text-sm font-bold capitalize", estAujourdhui ? "bg-orange text-sur-orange" : "text-texte-doux", (lienJour || onOuvrirJour) && !estAujourdhui && "hover:bg-surface-2");
     const commun = { "data-entete-jour": jour, "aria-current": estAujourdhui ? ("date" as const) : undefined, className: classes };
     const contenu = (
       <>
@@ -612,7 +612,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
   const voirPlus = (reseau: IdReseau, jour: string, cachees: readonly EntreeCarte[]) => {
     const reste = cachees.length;
     const libelle = `Voir ${reste === 1 ? "l'autre publication" : `les ${reste} autres publications`} sur ${nomReseau(reseau)}, ${libelleJour(jour)}`;
-    const classes = "block w-full rounded-[9px] border border-dashed border-trait-fort bg-surface-1 px-1.5 py-1 text-center text-xs font-bold text-texte-doux hover:border-accent hover:text-accent";
+    const classes = "block w-full rounded-[9px] border border-dashed border-trait-fort bg-surface-1 px-1.5 py-1 text-center text-xs font-bold text-texte-doux hover:border-orange hover:text-orange-vif";
     const contenu = `+ ${reste} autre${reste > 1 ? "s" : ""}`;
     if (!aUneSortie) {
       // Sans lien ni geste : la case se déplie sur place et montre toutes ses publications (elles restent dans la page).
@@ -738,9 +738,9 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                     data-passe={estPasse ? "true" : undefined}
                     data-permise={saisie ? (permise ? "true" : "false") : undefined}
                     className={cn(
-                      saisie && (permise ? "outline-dashed outline-2 -outline-offset-2 outline-accent" : "bg-surface-3"),
+                      saisie && (permise ? "outline-dashed outline-2 -outline-offset-2 outline-orange" : "bg-surface-3"),
                       "relative flex min-h-[74px] min-w-0 flex-col gap-1 rounded-[11px] border p-1",
-                      estAujourdhui ? "border-accent/40 bg-accent-doux" : "border-trait bg-surface-1",
+                      estAujourdhui ? "border-orange/40 bg-orange-doux" : "border-trait bg-surface-1",
                       estPasse && "bg-[repeating-linear-gradient(135deg,var(--surface-3),var(--surface-3)_6px,var(--fond)_6px,var(--fond)_12px)]",
                     )}
                   >

@@ -66,7 +66,7 @@ export function EnTeteCalendrier({ vue, periode, liens, reseauxActifs, lienResea
             </div>
           </details>
         )}
-        <Link href={lienAjouter} className="inline-flex min-h-11 lg:min-h-[38px] items-center justify-center rounded-[10px] bg-accent px-3 text-sm font-bold text-sur-accent">
+        <Link href={lienAjouter} className="inline-flex min-h-11 lg:min-h-[38px] items-center justify-center rounded-[10px] bg-orange px-3 text-sm font-bold text-sur-orange">
           + Ajouter
         </Link>
       </BarreVue>

@@ -63,7 +63,7 @@ export function DecalerEntree({ id, jourActuel }: { id: string; jourActuel: stri
 
 export const HEURE_PLACEMENT = "09:00";
 export const MESSAGE_RIEN_A_PLACER = "Rien à placer. Ajoutez une publication ou importez un fichier.";
-const BOUTON = "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:border-accent";
+const BOUTON = "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm font-bold text-texte hover:border-orange";
 
 /** Anti double clic du bouton « Placer » : un contenu déjà confié à l'appelant n'est pas placé deux fois, jusqu'à ce qu'on annule. */
 export function creerGardePlacement() {

@@ -77,7 +77,7 @@ export function SectionStories({ entrees, jours, reglages, className }: Propriet
                       key={j.jour}
                       data-stories-jour={j.jour}
                       data-fait={fait ? "oui" : "non"}
-                      className={cn("flex size-6 items-center justify-center rounded-md border text-[11px] font-bold tabular-nums", fait ? "border-accent bg-accent text-sur-accent" : j.objectif === 0 ? "border-dashed border-trait text-texte-faible" : "border-trait-fort text-texte-doux")}
+                      className={cn("flex size-6 items-center justify-center rounded-md border text-[11px] font-bold tabular-nums", fait ? "border-orange bg-orange text-sur-orange" : j.objectif === 0 ? "border-dashed border-trait text-texte-faible" : "border-trait-fort text-texte-doux")}
                     >
                       <span className="sr-only">{`${libelleJour(j.jour)} ${j.prevues} sur ${j.objectif}`}</span>
                       <span aria-hidden="true">{fait ? "✓" : libelleJour(j.jour).charAt(0).toUpperCase()}</span>
