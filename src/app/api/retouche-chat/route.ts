@@ -11,6 +11,7 @@ import { sansGenerateurActif, versionDeLaVideo, videoEnDiffusion } from "@/servi
 import { historiqueVersions, versionARetablir } from "@/services/retouche-chat/historique";
 import { apercevoirRetoucheTutoriel, appliquerRetoucheTutoriel, etapeIdsDuFilm, type PortsFilm } from "@/services/retouche-chat/tutoriel-retouche-film";
 import { depots, lireParametre } from "@/services/_commun";
+import { avecApercuCommun } from "@/services/retouche-chat/apercu-route";
 
 /**
  * CHAT DE RETOUCHE (lot R1) : `apercu` (comprend la phrase, dit l'impact, n'écrit rien), `appliquer` (re-rend les seules
@@ -20,7 +21,7 @@ import { depots, lireParametre } from "@/services/_commun";
 export const dynamic = "force-dynamic";
 
 const schemaCorps = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("apercu"), generateur: z.string().max(40).optional(), videoId: z.string().min(1).max(80), demande: z.string().max(1000) }),
+  z.strictObject({ action: z.literal("apercu"), generateur: z.string().max(40).optional(), videoId: z.string().min(1).max(80), demande: z.string().max(1000), instantMs: z.unknown().optional() }),
   z.strictObject({ action: z.literal("appliquer"), generateur: z.string().max(40).optional(), videoId: z.string().min(1).max(80), demande: z.string().max(1000), operations: z.array(z.unknown()).max(40), reglagesFilm: z.unknown().optional() }),
   z.strictObject({ action: z.literal("revenir"), generateur: z.string().max(40).optional(), videoId: z.string().min(1).max(80), versionId: z.string().min(1).max(80) }),
   // G14-04 : liste des versions lue en base (lecture seule) et « rétablir » (refaire) ; rien n'est écrit ni effacé.
@@ -83,12 +84,13 @@ export async function POST(requete: NextRequest) {
     const [{ appliquerRetoucheDemo }, { lancerRetoucheDemo }, { depsLancerDemoStudio }] = await Promise.all([import("@/services/retouche-chat/appliquer-demo"), import("@/services/retouche-chat/lancer-demo"), import("@/services/retouche-chat/deps-demo-studio")]);
     return NextResponse.json(await appliquerRetoucheDemo(c.videoId, { demande: c.demande, operations: c.operations }, ports, (d) => lancerRetoucheDemo(d, depsLancerDemoStudio(d.videoId, d.versionId))));
   }
+  const avecCommun = (r: Awaited<ReturnType<typeof apercevoirRetouche>>) => c.action === "apercu" ? avecApercuCommun(r, { generateur: c.generateur, videoId: c.videoId, instantMs: c.instantMs }, { lire: (id, defaut) => lireParametre<unknown>(id, defaut), lireVersionChoisie: (v) => ports.lireVersionChoisie(v) }) : Promise.resolve(r);
   // S-05-b : l'aperçu d'un générateur à clé de lecteur passe par le lecteur commun (clé éteinte : les MÊMES ports).
   if (c.action === "apercu" && c.generateur !== undefined && Object.hasOwn(CLES_REGLAGE_LECTEUR, c.generateur)) {
     const { avecLecteurStudio } = await import("@/services/retouche-chat/lecteur-studio");
-    return NextResponse.json(await apercevoirRetouche(c.videoId, c.demande, await avecLecteurStudio(c.generateur, c.videoId, ports)));
+    return NextResponse.json(await avecCommun(await apercevoirRetouche(c.videoId, c.demande, await avecLecteurStudio(c.generateur, c.videoId, ports))));
   }
-  if (c.action === "apercu") return NextResponse.json(await apercevoirRetouche(c.videoId, c.demande, ports));
+  if (c.action === "apercu") return NextResponse.json(await avecCommun(await apercevoirRetouche(c.videoId, c.demande, ports)));
   if (c.action === "appliquer") return NextResponse.json(await appliquerRetouche(c.videoId, { demande: c.demande, operations: c.operations }, ports));
   if (c.action === "retablir" && cible !== null) {
     await revenirAVersion(c.videoId, cible, ports);

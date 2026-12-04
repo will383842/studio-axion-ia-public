@@ -24,6 +24,7 @@ export const DOMAINE: Domaine = {
   constantes: [
     { cle: "aPublier.page", etat: "allume", appel: "src/services/a-publier.ts", motif: /lireParametre<unknown>\(PARAM_PAGE_A_PUBLIER, true\)\) !== false/ },
     { cle: "zernio.envoi_autorise", etat: "allume", appel: "src/services/zernio.ts", motif: /PARAM_ARRET_ZERNIO, true\)\) !== false/ },
+    { cle: "zernio.date_suit_diffuseur", etat: "allume", appel: "src/services/zernio.ts", declare: "src/services/aligner-date-diffuseur.ts", motif: /PARAM_DATE_SUIT_DIFFUSEUR, true\)\) !== false/ }, // L0-11 (ADR-0017, D3) : par défaut la date du diffuseur s'applique ; seul `false` écrit laisse la date du Studio faire foi
     { cle: "publication.editoriale_active", etat: "eteint", appel: "src/services/zernio.ts", motif: /PARAM_EDITORIALE_ACTIVE, false\)\) === true/ },
     { cle: "zernio.youtube_actif", etat: "eteint", appel: "src/services/youtube-zernio.ts", declare: "src/fournisseurs/publication/zernio-youtube.ts", motif: /lireParametre<unknown>\(CLE_YOUTUBE_ACTIF, false\)/ },
     { cle: "publication.seo_geo_actif", etat: "eteint", appel: "src/fournisseurs/publication/zernio.ts", declare: "src/fournisseurs/publication/zernio-seo.ts", motif: /lireParametre<unknown>\(CLE_SEO_GEO_ACTIF, false\)/ },
@@ -106,6 +107,6 @@ export const DOMAINE: Domaine = {
     INTERRUPTEURS_PRODUCTION: 4,
     INTERRUPTEURS_PUBLICATION: ["publication.controle_epingle_actif", "publication.editoriale_active", "publication.infographies_site_actif", "publication.premier_commentaire_coupe", "publication.validation_auto_active"],
   },
-  nombre: { litterales: 15, constantes: 19, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 23, parExpression: 13, env: 0 },
+  nombre: { litterales: 15, constantes: 20, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 23, parExpression: 13, env: 0 },
   retirees: [],
 };

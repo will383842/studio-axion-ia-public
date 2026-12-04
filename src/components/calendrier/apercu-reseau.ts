@@ -489,3 +489,11 @@ export function etatAffiche(p: Pick<PublicationApercu, "statut" | "via" | "etatE
   if ((p.via === "buffer" || rapatriee) && p.statut === "brouillon") return "brouillon_buffer";
   return base;
 }
+
+/** Le cadre du visuel en mots lisibles (« Format vertical (9:16) »). Un rapport inconnu est montré tel quel, jamais inventé. */
+const NOMS_FORMAT_VISUEL: Readonly<Record<string, string>> = { "9:16": "Format vertical", "1:1": "Format carré", "4:5": "Format portrait", "16:9": "Format paysage", "2:3": "Format portrait épingle" };
+export function libelleFormatVisuel(ratio: string): string {
+  const r = ratio.trim();
+  const nom = NOMS_FORMAT_VISUEL[r];
+  return nom ? `${nom} (${r})` : `Format ${r}`;
+}

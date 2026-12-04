@@ -1,6 +1,6 @@
 // S-14-c3 pièce A : bloc d'affichage de l'aperçu commun du chat. Rendu statique, aucun navigateur, aucun appel.
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -119,7 +119,10 @@ describe("S-14-c3a bloc d'aperçu commun", () => {
         const chemin = join(dossier, nom);
         return statSync(chemin).isDirectory() ? parcourir(chemin) : extension.test(nom) ? [chemin] : [];
       });
-    const appelants = parcourir(racine).filter((chemin) => !chemin.endsWith("BlocApercuCommun.tsx") && readFileSync(chemin, "utf8").includes("BlocApercuCommun"));
-    expect(appelants).toEqual([]);
+    const appelants = parcourir(racine)
+      .filter((chemin) => !chemin.endsWith("BlocApercuCommun.tsx") && readFileSync(chemin, "utf8").includes("BlocApercuCommun"))
+      .map((chemin) => relative(process.cwd(), chemin).split(sep).join("/"));
+    // S-14-c3b : ChatRetouche est l'unique appelant (affiche seulement si la route renvoie commun).
+    expect(appelants).toEqual(["src/components/retouche-chat/ChatRetouche.tsx"]);
   });
 });

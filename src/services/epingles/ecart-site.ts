@@ -4,6 +4,7 @@
  * ou un `retirer` en file pour chaque écart, et ALERTE (cloche du Studio ; e-mail « technique » au-delà de 5 écarts). Elle n'envoie
  * rien elle-même : seul le tour de la file parle au site. Une épingle dont le texte est refusé (prix, mot interdit) n'est pas remise en
  * file : l'émetteur alerte avec la raison. Site illisible : aucune file touchée.
+ * Les épingles du réglage `epingles.sujetFaible` ne sont pas remises en file par la comparaison (retraits inchangés).
  * « Tout renvoyer » remet toutes les épingles éligibles en file (reconstruction du volume du site depuis le Studio).
  */
 import "server-only";
@@ -12,6 +13,7 @@ import { epinglesSiteDepuisEnv, type ClientEtatEpingles } from "@/fournisseurs/s
 import { depots } from "../_commun";
 import { alerter, lireEnvoiEpingle, mettreRetraitEnFile, type OptionsTourEpingles } from "../envois-epingles-site";
 import { brancherChangement, evaluerEpingleSite, interrupteurAllume } from "./branchements-site";
+import { lireSujetFaible } from "./sujet-faible";
 
 export const SEUIL_ALERTE_TECHNIQUE = 5;
 /** Plafond de sécurité : au-delà de ce nombre de retraits, ou de cette part de la liste du site, aucun retrait n'est mis en file. */
@@ -46,7 +48,11 @@ export async function comparerAvecLeSite(o: OptionsEcart = {}): Promise<Resultat
     await alerter(o, { titre: "Épingles : comparaison avec le site impossible", message: liste.motif });
     return { saute: "site-illisible" };
   }
-  const { aPublier, aRetirer } = calculerEcart(liste.images, await eligiblesDuStudio());
+  const ecart = calculerEcart(liste.images, await eligiblesDuStudio());
+  const aRetirer = ecart.aRetirer;
+  // Sujet faible (comme le rattrapage) : seul l'ajout en file est filtré ; rien de ce qui est en ligne ou déclaré n'est touché.
+  const faibles = await lireSujetFaible();
+  const aPublier = ecart.aPublier.filter((e) => !faibles.aVerifier.has(e.visuelId) && !faibles.gardees.has(e.visuelId));
   for (const e of aPublier) await brancherChangement(e.visuelId, { notifier: o.notifier, maintenantMs: o.maintenantMs, forcer: true });
   const retraitsBloques = aRetirer.length > PLAFOND_RETRAITS || aRetirer.length > liste.images.length * PLAFOND_RETRAITS_PART;
   if (retraitsBloques) {
