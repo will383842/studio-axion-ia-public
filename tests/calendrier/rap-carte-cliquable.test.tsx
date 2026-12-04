@@ -48,7 +48,7 @@ describe("RAP · carte rapatriée cliquable", () => {
     const m = monter(VueJourAvecFiche, { jour: "2026-11-25", aujourdhui: AUJOURDHUI, entrees: [rapatriee], liens: {} });
     const racine = m.rendre();
     const vue = trouver(racine, (e) => e.type === VueJour)[0];
-    expect(vue.props.onOuvrirRapatriee).toBeTypeOf("function");
+    expect(vue.props.onOuvrir).toBeTypeOf("function");
     const rendu = VueJour(vue.props as never) as ReactElement;
     const carte = cartes(trouver(rendu, () => true))[0];
     const marque = renderToStaticMarkup(carte);
@@ -60,9 +60,9 @@ describe("RAP · carte rapatriée cliquable", () => {
     verifierFiche(ouverte[0].props.entree as Entree);
   });
 
-  it("vue jour : une carte du Studio sans lien reste un groupe (rien ne change pour elle)", () => {
+  it("vue jour sans rendu client (aucune ouverture fournie) : une carte du Studio sans lien reste un groupe", () => {
     const studio: Entree = { cle: "creneau:c1|linkedin", jour: "2026-11-25", reseau: "linkedin", type: "video", etat: "a_valider", heure: "09:00", titre: "T", texte: "t" };
-    const rendu = VueJour({ jour: "2026-11-25", aujourdhui: AUJOURDHUI, entrees: [studio], onOuvrirRapatriee: () => 0 }) as ReactElement;
+    const rendu = VueJour({ jour: "2026-11-25", aujourdhui: AUJOURDHUI, entrees: [studio] }) as ReactElement;
     expect(renderToStaticMarkup(cartes(trouver(rendu, () => true))[0])).toContain('role="group"');
   });
 
@@ -90,18 +90,22 @@ describe("RAP · carte rapatriée cliquable", () => {
     verifierFiche(ouverte[0].props.entree as Entree);
   });
 
-  it("vue jour : les flèches de la fiche d'une reprise ne parcourent que les reprises", () => {
+  it("vue jour : les flèches de la fiche parcourent toutes les publications du jour (CAL-UX-C)", () => {
     const studio: Entree = { cle: "creneau:c1|linkedin", jour: "2026-11-25", reseau: "linkedin", type: "video", etat: "a_valider", heure: "09:00", titre: "T", texte: "t" };
     const autre = { ...rapatriee, cle: `${rapatriee.cle}-bis`, heure: "10:30" } as Entree;
     const m = monter(VueJourAvecFiche, { jour: "2026-11-25", aujourdhui: AUJOURDHUI, entrees: [studio, rapatriee, autre], liens: {} });
     const vue = trouver(m.rendre(), (e) => e.type === VueJour)[0];
-    (vue.props.onOuvrirRapatriee as (e: Entree) => void)(rapatriee);
+    (vue.props.onOuvrir as (e: Entree) => void)(rapatriee);
     const cle = () => (trouver(m.rendre(), (e) => e.type === ApercuPublication)[0].props.entree as Entree).cle;
     const props = () => trouver(m.rendre(), (e) => e.type === ApercuPublication)[0].props;
-    for (const sens of ["onSuivante", "onPrecedente", "onSuivante", "onSuivante"]) {
+    expect(cle()).toBe(rapatriee.cle);
+    const vues: string[] = [];
+    for (const sens of ["onPrecedente", "onSuivante", "onSuivante"]) {
       (props()[sens] as () => void)();
-      expect(cle()).not.toBe(studio.cle);
+      vues.push(cle());
     }
+    expect(vues).toContain(studio.cle);
+    expect(vues).toContain(autre.cle);
   });
 
   it("fiche : une adresse « javascript: » ne rend aucun lien, et le texte est échappé", () => {
