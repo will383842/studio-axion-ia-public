@@ -95,3 +95,20 @@ describe("CAL-UX-C · Échap", () => {
     expect((carte as unknown as { focus: ReturnType<typeof vi.fn> }).focus).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("CAL-UX-C · refus serveur du changement de date", () => {
+  it("le message du refus s'affiche dans le tiroir et disparaît à la fermeture", async () => {
+    const m = monter(VueJourAvecFiche, { jour: JOUR, aujourdhui: AUJOURDHUI, entrees: TOUTES, liens: {}, ouverteAuDepart: epingle.cle });
+    expect(fiches(m)[0].props.message ?? null).toBeNull();
+    await (fiches(m)[0].props.onChangerDate as (j: string) => Promise<void> | void)("2026-11-26");
+    await new Promise((r) => setTimeout(r, 0));
+    const f = fiches(m)[0];
+    expect(typeof f.props.message).toBe("string");
+    expect(f.props.message).toBeTruthy();
+    expect(f.props.tonMessage).toBe("alerte");
+    (f.props.onFermer as () => void)();
+    expect(fiches(m)).toHaveLength(0);
+    ouvrirParCarte(m, epingle);
+    expect(fiches(m)[0].props.message ?? null).toBeNull();
+  });
+});

@@ -23,15 +23,19 @@ function useFiche(entrees: readonly EntreeApercu[], ouverteAuDepart?: string | n
     const voisine = entreeVoisine(entrees, ouverte, sens);
     if (voisine) setOuverte(voisine.cle);
   };
-  const fiche = (aujourdhui: string, dates?: Pick<ReturnType<typeof useChangerDate>, "changerDate" | "changerDateHeure">): ReactNode =>
+  const fiche = (aujourdhui: string, dates?: Pick<ReturnType<typeof useChangerDate>, "changerDate" | "changerDateHeure" | "retour" | "effacerRetour">): ReactNode =>
     courante ? (
       <ApercuPublication
         entree={courante}
         aujourdhui={aujourdhui}
         onPrecedente={() => aller(-1)}
         onSuivante={() => aller(1)}
-        onFermer={() => setOuverte(null)}
+        onFermer={() => {
+          dates?.effacerRetour();
+          setOuverte(null);
+        }}
         onChangerDate={dates ? (j) => void dates.changerDate(courante.cle, j) : () => undefined}
+        {...(dates ? { message: dates.retour && dates.retour.cle === courante.cle ? dates.retour.texte : null, tonMessage: dates.retour?.ton } : {})}
         {...(dates ? { onChangerDateHeure: (j: string, h: string) => dates.changerDateHeure(courante.cle, j, h) } : {})}
       />
     ) : null;
@@ -45,12 +49,12 @@ function useFiche(entrees: readonly EntreeApercu[], ouverteAuDepart?: string | n
  * le tiroir, qui porte lui-même « Ouvrir la vidéo ».
  */
 export function VueJourAvecFiche({ jour, aujourdhui, entrees, reseaux, ouverteAuDepart }: { jour: string; aujourdhui: string; entrees: readonly EntreeApercu[]; reseaux?: readonly IdReseau[]; liens?: Readonly<Record<string, string | null | undefined>>; ouverteAuDepart?: string | null }) {
-  const { liste, changerDate, changerDateHeure } = useChangerDate({ entrees, aujourdhui, semaineDu: jour });
+  const { liste, changerDate, changerDateHeure, retour, effacerRetour } = useChangerDate({ entrees, aujourdhui, semaineDu: jour });
   const { ouvrir, fiche } = useFiche(liste, ouverteAuDepart);
   return (
     <>
       <VueJour jour={jour} aujourdhui={aujourdhui} entrees={liste} reseaux={reseaux} onOuvrir={ouvrir} />
-      {fiche(aujourdhui, { changerDate, changerDateHeure })}
+      {fiche(aujourdhui, { changerDate, changerDateHeure, retour, effacerRetour })}
     </>
   );
 }
