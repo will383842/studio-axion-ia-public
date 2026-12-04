@@ -17,6 +17,7 @@ import { compteursMesVideos, videosAutres, videosDeToutes } from "@/domaine/mes-
 import { obtenirReseau } from "@/reseaux";
 import { listerFormats } from "@/formats";
 import { listerCorbeille } from "@/services/corbeille";
+import { lireComptesDesVideos } from "@/services/comptes-des-videos";
 import { listerSeries, listerVideos } from "@/services/videos";
 import { exigerSession } from "@/services/auth";
 
@@ -30,11 +31,11 @@ type Vue = "toutes" | "brouillons" | "autres" | "archivees" | "corbeille";
  * Onglets : Toutes · Brouillons · un par format (registre) · Archivées · Corbeille.
  * Recherche, filtres (état, publication, format d'image, série), tri, sélection multiple.
  */
-export default async function PageVideos({ searchParams }: { searchParams: Promise<{ vue?: string; etape?: string; format?: string; reseau?: string; type?: string }> }) {
+export default async function PageVideos({ searchParams }: { searchParams: Promise<{ vue?: string; etape?: string; format?: string; reseau?: string; type?: string; compte?: string }> }) {
   await exigerSession();
   const sp = await searchParams;
   const vue: Vue = sp.vue === "brouillons" || sp.vue === "autres" || sp.vue === "archivees" || sp.vue === "corbeille" ? sp.vue : "toutes";
-  const [toutes, series, enCorbeille] = await Promise.all([listerVideos({ inclureArchivees: true }), listerSeries(), listerCorbeille()]);
+  const [toutes, series, enCorbeille, comptesVideos] = await Promise.all([listerVideos({ inclureArchivees: true }), listerSeries(), listerCorbeille(), lireComptesDesVideos().catch(() => null)]);
 
   const brouillons = toutes.filter((v) => v.statut === "brouillon");
   // Archivées : toutes, ou celles d'un seul format (lien « Archivées de ce format » de la page du format).
@@ -47,7 +48,9 @@ export default async function PageVideos({ searchParams }: { searchParams: Promi
   // Lot M : ?reseau= et ?etape= classent la liste (côté serveur) ; une valeur inconnue est ignorée.
   const filtres = lireFiltres(sp);
   const etape = filtres.etape;
-  const sansReseau = filtrerCartes(liste, { etape, format: filtres.format });
+  // D15 : le compte de chaque vidéo (lu en base, une lecture par page) ; une vidéo sans publication sur un compte connu n'en a pas.
+  const avecComptes = liste.map((v) => ({ ...v, comptes: comptesVideos?.parVideo.get(v.id) ?? [] }));
+  const sansReseau = filtrerCartes(avecComptes, { etape, format: filtres.format, compte: filtres.compte });
   const reseaux = compterParReseau(sansReseau);
   const filtreCiblage = lireFiltreCiblage(sp);
   const affichees0 = filtres.reseau ? filtrerCartes(sansReseau, { reseau: filtres.reseau }) : sansReseau;
@@ -62,10 +65,11 @@ export default async function PageVideos({ searchParams }: { searchParams: Promi
 
   // Filtres d'adresse (Réseau, Étape, Type) : un seul bouton « Filtres (n) » dans la barre de la galerie, des puces retirables.
   const resteAdresse = new URLSearchParams();
-  for (const [cle, valeur] of Object.entries(sp)) if (valeur && !["reseau", "etape", "typeAuto"].includes(cle)) resteAdresse.set(cle, valeur);
+  for (const [cle, valeur] of Object.entries(sp)) if (valeur && !["reseau", "etape", "typeAuto", "compte"].includes(cle)) resteAdresse.set(cle, valeur);
   const effacerHref = resteAdresse.size ? `/videos?${resteAdresse.toString()}` : "/videos";
   const puces = [
     ...(filtres.reseau ? [{ libelle: obtenirReseau(filtres.reseau).nom, href: lienFiltres("/videos", sp, { reseau: undefined }) }] : []),
+    ...(filtres.compte ? [{ libelle: comptesVideos?.noms[filtres.compte] ?? (filtres.compte === "marque" ? "Axion IA" : "Autre compte"), href: lienFiltres("/videos", sp, { compte: undefined }) }] : []),
     ...(etape ? [{ libelle: PLURIEL[etape], href: lienFiltres("/videos", sp, { etape: undefined }) }] : []),
     ...(filtreCiblage.type
       ? [{ libelle: filtreCiblage.type === "a-classer" ? "À classer" : (TYPES_AUTOMATISATION.find((t) => t.id === filtreCiblage.type)?.libelle ?? "Type"), href: lienCiblage("/videos", sp, { typeAuto: undefined }) }]
@@ -74,7 +78,7 @@ export default async function PageVideos({ searchParams }: { searchParams: Promi
   const filtresAdresse = {
     contenu: (
       <>
-        <FiltresMesVideos base="/videos" params={sp} filtres={filtres} reseaux={reseaux} disposition="panneau" />
+        <FiltresMesVideos base="/videos" params={sp} filtres={filtres} reseaux={reseaux} comptes={comptesVideos?.noms} disposition="panneau" />
         <FiltresCiblage base="/videos" params={sp} filtre={{ anciens: false, type: filtreCiblage.type }} nbAnciens={0} disposition="panneau" />
       </>
     ),
@@ -102,7 +106,7 @@ export default async function PageVideos({ searchParams }: { searchParams: Promi
       />
       <OngletsMesVideos actif={vue} compteParFormat={compteurs.parFormat} nbToutes={compteurs.toutes} nbBrouillons={compteurs.brouillons} nbArchivees={vue === "archivees" ? archivees.length : compteurs.archivees} nbCorbeille={compteurs.corbeille} nbAutres={compteurs.autres} className="mb-5" />
       <GalerieVideos
-        key={`${vue}-${sp.format ?? ""}-${etape ?? ""}-${filtres.reseau ?? ""}-${filtreCiblage.type ?? ""}`}
+        key={`${vue}-${sp.format ?? ""}-${etape ?? ""}-${filtres.reseau ?? ""}-${filtres.compte ?? ""}-${filtreCiblage.type ?? ""}`}
         videos={affichees}
         filtresInitiaux={etape ? { etape } : undefined}
         filtresAdresse={filtresAdresse}
