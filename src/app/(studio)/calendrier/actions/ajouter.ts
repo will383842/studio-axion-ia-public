@@ -20,6 +20,11 @@ import { FENETRE_CREATION_MS } from "@/domaine/fenetre-creation-envoi";
 import type { FormatImport } from "@/domaine/calendrier/import-manuel";
 import { importerContenuManuel, type DetailsEpingle } from "@/services/import-manuel-calendrier";
 import { fichiersEnvoyes } from "@/services/fichiers";
+import { exigerGuideDuCatalogue } from "@/services/guide-du-catalogue";
+import { controlerLegendeMot } from "@/domaine/guide-reseau/mot-publication";
+import { normaliserMot } from "@/domaine/guide-reseau/mot-normalise";
+import { PHRASE_MOT_ABSENT_LEGENDE, PHRASE_MOT_INVALIDE, PHRASE_MOT_REFUS_RESEAU } from "@/services/mot-publication-saisie";
+const PHRASE_MOT_PAS_PROGRAMMABLE = "Le mot à commenter n'est pas encore relié à la réponse automatique : choisissez « Garder en proposé », ou retirez le mot pour programmer.";
 import { storiesActives } from "@/services/zernio";
 import { pinterestZernioActif } from "@/services/pinterest-zernio";
 import { depsEpingles } from "../importer-epingles/deps-epingles";
@@ -61,6 +66,8 @@ export interface SaisieEntree {
   epingle?: Omit<DetailsEpingle, "vignetteCle"> & { vignetteFichierId?: string };
   /** Accord TikTok donné à l'import, pour cette publication seulement, et niveau de confidentialité choisi. */
   tiktok?: { consentement: boolean; confidentialite?: string };
+  /** Mot à commenter et guide qui répond (Facebook ou Instagram, jamais une story) : contrôlés ici, gardés sur le créneau (`motsParReseau`). */
+  mot?: { mot: string; guideId: string };
   /** Vrai : « Programmer » (ajout + validation du fondateur). Faux ou absent : « Garder en proposé ». */
   programmer?: boolean;
   /** Clé stable du formulaire ouvert (idempotence). */
@@ -151,6 +158,7 @@ type CreneauAvecType = CreneauPlan & {
   textesAlternatifs?: string[];
   consentementTiktok?: boolean;
   niveauConfidentialiteTiktok?: string;
+  motsParReseau?: Partial<Record<"facebook" | "instagram", { mot: string; guideId: string }>>;
 };
 
 function depotsPlan(): DepotsPlan {
@@ -179,6 +187,29 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
   if (saisie.format !== undefined && !FORMATS_ACCEPTES.includes(saisie.format)) return { ok: false, message: "Format invalide." };
   if (saisie.format === "story" && saisie.reseau !== "instagram" && saisie.reseau !== "facebook") return { ok: false, message: "Une story n'existe que sur Instagram et Facebook." };
   if (importe && (saisie.videoId || saisie.visuelId)) return { ok: false, message: "Déposez des fichiers OU choisissez un contenu existant, pas les deux." };
+  // Mot à commenter : tout est contrôlé AVANT la moindre écriture (réseau, mot, légende, guide du catalogue).
+  let motRetenu: { mot: string; guideId: string } | undefined;
+  if (saisie.mot !== undefined) {
+    const brut = typeof saisie.mot.mot === "string" ? saisie.mot.mot.trim() : "";
+    if (brut !== "") {
+      if ((saisie.reseau !== "facebook" && saisie.reseau !== "instagram") || saisie.format === "story") return { ok: false, message: PHRASE_MOT_REFUS_RESEAU };
+      const mot = normaliserMot(brut);
+      if (mot === null) return { ok: false, message: PHRASE_MOT_INVALIDE };
+      const guideId = typeof saisie.mot.guideId === "string" ? saisie.mot.guideId.trim() : "";
+      if (!guideId || guideId.length > 80) return { ok: false, message: "Choisissez le guide dans la liste pour ce mot." };
+      const t = saisie.textes?.[saisie.reseau];
+      const controle = controlerLegendeMot({ reseau: saisie.reseau, story: false, motCommentaire: mot, guideId }, t?.texte ?? "", t?.premierCommentaire ?? "");
+      if (!controle.ok) return { ok: false, message: controle.raisons.some((r) => r.includes("n'apparaît pas")) ? PHRASE_MOT_ABSENT_LEGENDE : controle.raisons.join(" ") };
+      try {
+        await exigerGuideDuCatalogue(guideId);
+      } catch (e) {
+        return { ok: false, message: e instanceof Error ? e.message : "Guide indisponible." };
+      }
+      // Tant que la réponse automatique n'est pas livrée (TC3), un post avec mot ne part pas : seule la garde en « proposé » est permise.
+      if (saisie.programmer) return { ok: false, message: PHRASE_MOT_PAS_PROGRAMMABLE };
+      motRetenu = { mot, guideId };
+    }
+  }
   const { instant, avertissement } = resoudreHeureParis(saisie.jour, heure);
   try {
     const id = `manuel-${saisie.cle}`;
@@ -301,6 +332,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         ? { consentementTiktok: true, niveauConfidentialiteTiktok: saisie.tiktok.confidentialite }
         : {}),
       ...(textesImport ? { textes: { [reseauDuCreneau(saisie)]: textesImport } } : {}),
+      ...(motRetenu && (saisie.reseau === "facebook" || saisie.reseau === "instagram") ? { motsParReseau: { [saisie.reseau]: motRetenu } } : {}),
     } as Parameters<typeof creerCreneau>[1], maintenant());
     // Le rafraîchissement est secondaire : l'écriture a eu lieu, un échec ici ne doit pas la faire passer pour ratée.
     try { revalidatePath("/calendrier"); } catch { /* muet */ }

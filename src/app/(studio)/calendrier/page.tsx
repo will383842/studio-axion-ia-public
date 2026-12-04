@@ -40,6 +40,7 @@ import { adresseVueJourOuverte, plageMois, plageSemaine } from "@/lib/calendrier
 import { entreesAvecMedias } from "./charger-medias";
 import { chargerPlanDuJour, type CreneauDuJour } from "./charger-plan";
 import { comptesCibles, comptesParReseau, reperesComptes } from "./charger-comptes";
+import { catalogueDesGuides } from "@/services/guide-du-catalogue";
 import { PlanDuJour } from "@/components/calendrier/PlanDuJour";
 import { AjouterDuJour } from "@/components/calendrier/AjouterDuJour";
 import { PanneauAjout } from "@/components/calendrier/PanneauAjout";
@@ -122,9 +123,9 @@ const lireAjout = (v: Brut | undefined) => (Array.isArray(v) ? v[0] : v) || unde
 async function panneauAjout(ajout: string | undefined, compte: string | undefined, dateDemandee: string | null, reseauxActifs: IdReseau[]) {
   if (!ajout) return null;
   const aujourdhui = cleJour(new Date());
-  const [comptes, comptesReseau] = await Promise.all([comptesCibles(reseauxActifs), comptesParReseau(reseauxActifs)]);
+  const [comptes, comptesReseau, guides] = await Promise.all([comptesCibles(reseauxActifs), comptesParReseau(reseauxActifs), catalogueDesGuides()]);
   const jour = dateDemandee && dateDemandee >= aujourdhui ? dateDemandee : aujourdhui;
-  return <PanneauAjout jour={jour} reseaux={reseauxActifs} comptes={comptes} comptesReseau={comptesReseau} compte={compte} ajout={ajout} />;
+  return <PanneauAjout jour={jour} reseaux={reseauxActifs} comptes={comptes} comptesReseau={comptesReseau} guides={guides} compte={compte} ajout={ajout} />;
 }
 
 function moisVoisin(mois: string, delta: number): string {
@@ -154,8 +155,8 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
     const jour = dateDemandee ?? cleJour(new Date());
     // Journée de Paris, de minuit à minuit (23 h ou 25 h le jour d'un changement d'heure).
     const finIso = new Date(new Date(instantParis(ajouterJoursParis(jour, 1), "00:00")).getTime() - 1).toISOString();
-    const [calendrier, plan, comptes, comptesReseau, canauxRepere] = await Promise.all([listerCalendrier(instantParis(jour, "00:00"), finIso), chargerPlanDuJour(jour, cleJour(new Date())), comptesCibles(reseauxActifs), comptesParReseau(reseauxActifs), reperesComptes()]);
-    return <PageJour jour={jour} reseauxActifs={reseauxActifs} filtres={filtres} calendrier={calendrier} plan={plan} comptes={comptes} comptesReseau={comptesReseau} compte={lireAjout(params.compte)} canauxRepere={canauxRepere} ecart={ecart} maintenant={maintenant} ouvrir={params.ouvrir ?? null} ajout={lireAjout(params.ajout)} />;
+    const [calendrier, plan, comptes, comptesReseau, guides, canauxRepere] = await Promise.all([listerCalendrier(instantParis(jour, "00:00"), finIso), chargerPlanDuJour(jour, cleJour(new Date())), comptesCibles(reseauxActifs), comptesParReseau(reseauxActifs), lireAjout(params.ajout) ? catalogueDesGuides() : Promise.resolve([]), reperesComptes()]);
+    return <PageJour jour={jour} reseauxActifs={reseauxActifs} filtres={filtres} calendrier={calendrier} plan={plan} comptes={comptes} comptesReseau={comptesReseau} guides={guides} canauxRepere={canauxRepere} compte={lireAjout(params.compte)} ecart={ecart} maintenant={maintenant} ouvrir={params.ouvrir ?? null} ajout={lireAjout(params.ajout)} />;
   }
   if (params.vue === "mois") {
     const plage = plageMois(dateDemandee ?? cleJour(new Date()));
@@ -307,7 +308,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
  * Vue du jour (CAL-02) : heure par heure, publications de tous les réseaux, créneaux libres.
  * Le jour est celui de Paris.
  */
-function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, comptesReseau, compte, canauxRepere, ecart, maintenant, ouvrir, ajout }: { canauxRepere: Awaited<ReturnType<typeof reperesComptes>>; compte?: string; comptesReseau: Awaited<ReturnType<typeof comptesParReseau>>; ajout?: string; ouvrir?: string | null; ecart?: EcartCalendrier | null; maintenant: number; jour: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre; calendrier: JourCalendrier[]; plan: CreneauDuJour[]; comptes: Partial<Record<IdReseau, string>> }) {
+function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, comptesReseau, guides, compte, canauxRepere, ecart, maintenant, ouvrir, ajout }: { canauxRepere: Awaited<ReturnType<typeof reperesComptes>>; compte?: string; comptesReseau: Awaited<ReturnType<typeof comptesParReseau>>; guides?: Awaited<ReturnType<typeof catalogueDesGuides>>; ajout?: string; ouvrir?: string | null; ecart?: EcartCalendrier | null; maintenant: number; jour: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre; calendrier: JourCalendrier[]; plan: CreneauDuJour[]; comptes: Partial<Record<IdReseau, string>> }) {
   const aujourdhui = cleJour(new Date());
   // Seules les publications qui tombent vraiment ce jour-là, à l'heure de Paris.
   const duJour = calendrier.flatMap((j) => j.publications).filter((p) => cleJour(p.date) === jour);
@@ -337,7 +338,7 @@ function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, com
         liens={{ precedent: adresse("jour", ajouterJoursParis(jour, -1)), suivant: adresse("jour", ajouterJoursParis(jour, 1)), aujourdhui: adresse("jour", aujourdhui), semaine: adresse("semaine", jour), mois: adresse("mois", jour) }}
       />
       <VueJourAvecFiche jour={jour} aujourdhui={aujourdhui} entrees={entrees} reseaux={reseauxActifs} liens={Object.fromEntries(liens)} ouverteAuDepart={ouvrir ?? null} />
-      {jour >= aujourdhui && <AjouterDuJour jour={jour} aujourdhui={aujourdhui} reseaux={reseauxActifs} comptes={comptes} comptesReseau={comptesReseau} compte={compte} ajout={ajout} />}
+      {jour >= aujourdhui && <AjouterDuJour jour={jour} aujourdhui={aujourdhui} reseaux={reseauxActifs} comptes={comptes} comptesReseau={comptesReseau} guides={guides} compte={compte} ajout={ajout} />}
       <PlanDuJour creneaux={plan} aujourdhui={aujourdhui} />
     </div>
   );

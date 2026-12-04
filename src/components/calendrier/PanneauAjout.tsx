@@ -11,7 +11,7 @@ import { AjouterEntreeProposant } from "./AjouterEntreeProposant";
  * `ajout` = « 1 » (aucun réseau coché) ou un réseau (coché d'avance) ; le jour est modifiable dans le formulaire.
  * « Fermer » (comme Échap ou Annuler) retire `ajout` de l'adresse.
  */
-export function PanneauAjout({ jour, reseaux, comptes, comptesReseau, compte, ajout }: { jour: string; reseaux: IdReseau[]; comptes: Partial<Record<IdReseau, string>>; comptesReseau?: Parameters<typeof AjouterEntreeProposant>[0]["comptesReseau"]; compte?: string; ajout?: string }) {
+export function PanneauAjout({ jour, reseaux, comptes, comptesReseau, guides, compte, ajout }: { jour: string; reseaux: IdReseau[]; comptes: Partial<Record<IdReseau, string>>; comptesReseau?: Parameters<typeof AjouterEntreeProposant>[0]["comptesReseau"]; guides?: Parameters<typeof AjouterEntreeProposant>[0]["guides"]; compte?: string; ajout?: string }) {
   const routeur = useRouter();
   const titre = useRef<HTMLHeadingElement | null>(null);
   // Le focus va sur le titre à l'ouverture : le clavier et le lecteur d'écran arrivent sur le formulaire.
@@ -31,7 +31,7 @@ export function PanneauAjout({ jour, reseaux, comptes, comptesReseau, compte, aj
         <h2 ref={titre} tabIndex={-1} className="text-base font-extrabold text-texte outline-none">Ajouter une publication</h2>
         <button type="button" data-fermer onClick={fermer} className="inline-flex min-h-11 items-center rounded-lg border border-trait-fort bg-surface-1 px-4 text-sm font-semibold text-texte hover:border-orange">Fermer</button>
       </div>
-      <AjouterEntreeProposant jour={jour} compteCible={comptes[reseau] ?? COMPTE_PAR_DEFAUT} reseau={reseau} comptesReseau={comptesReseau} compteCoche={compte} aucunReseau={!demande} onFermer={fermer} />
+      <AjouterEntreeProposant jour={jour} compteCible={comptes[reseau] ?? COMPTE_PAR_DEFAUT} reseau={reseau} comptesReseau={comptesReseau} guides={guides} compteCoche={compte} aucunReseau={!demande} onFermer={fermer} />
     </section>
   );
 }

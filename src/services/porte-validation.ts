@@ -60,7 +60,9 @@ function canonique(v: unknown): string {
 export function empreinteCreneau(c: CreneauPlan): string {
   const { id, jourVise, heuresParReseau, compteCible, videoId, visuelId, textes, decalages } = c;
   // D2 : `comptesParReseau` n'entre dans l'empreinte QUE s'il est présent (sinon `canonique` écrirait `null` et changerait l'empreinte de tous les créneaux existants).
-  return createHash("sha256").update(canonique({ id, jourVise, heuresParReseau, compteCible, videoId, visuelId, textes, decalages, ...(c.comptesParReseau ? { comptesParReseau: c.comptesParReseau } : {}) })).digest("hex");
+  // TC2 : le mot à commenter fait partie de ce que l'Usine a vu, avec la même règle (présent seulement s'il existe).
+  const mots = (c as { motsParReseau?: unknown }).motsParReseau;
+  return createHash("sha256").update(canonique({ id, jourVise, heuresParReseau, compteCible, videoId, visuelId, textes, decalages, ...(c.comptesParReseau ? { comptesParReseau: c.comptesParReseau } : {}), ...(mots ? { motsParReseau: mots } : {}) })).digest("hex");
 }
 
 function etatDe(c: CreneauPlan): EtatCommande | null {
