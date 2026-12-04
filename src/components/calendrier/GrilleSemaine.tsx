@@ -155,7 +155,7 @@ export interface ProprietesGrilleSemaine {
    * CAL-11b : rend les publications futures déplaçables (glisser, appui long, Alt + flèches). Appelée UNE fois par déplacement
    * avec le nouveau jour ; l'appelant enregistre (action de report) puis renvoie les entrées à jour. Absente : rendu d'avant.
    */
-  onDeplacer?: (entree: EntreeCarte, jour: string) => void;
+  onDeplacer?: (entree: EntreeCarte, jour: string) => void | Promise<boolean | void>;
   /** CAL-11b : appelée par « Annuler » (bandeau de 10 secondes) avec la carte et son ancien jour ; l'appelant remet la date. */
   onAnnulerDeplacement?: (entree: EntreeCarte, jourAvant: string) => void;
   /**
@@ -292,6 +292,7 @@ function useGlisse(aujourdhui: string, onDeplacer: ProprietesGrilleSemaine["onDe
     rangeesRef.current = rangees;
   });
   const saisieRef = useRef<EntreeCarte | null>(null);
+  const suite = useRef<void | Promise<boolean | void>>(undefined);
 
   const terminer = (cible: CibleDepot | null) => {
     const g = geste.current;
@@ -299,16 +300,24 @@ function useGlisse(aujourdhui: string, onDeplacer: ProprietesGrilleSemaine["onDe
     setSaisie(null);
     if (!g) return;
     const entree = saisieRef.current;
+    suite.current = undefined;
     const d = g.lacher(cible);
     if (d.ok && entree) {
       compteur.current += 1;
-      setDernier({ entree, avant: entree.jour, vers: d.jour, n: compteur.current });
+      const n = compteur.current;
+      setDernier({ entree, avant: entree.jour, vers: d.jour, n });
+      // Le serveur a refusé (réponse `false`) : le bandeau « Déplacée … / Annuler » ne doit plus rester.
+      void Promise.resolve(suite.current as void | Promise<boolean | void>).then((ok: boolean | void) => {
+        if (ok !== false) return;
+        setDernier((x) => (x && x.n === n ? null : x));
+        setAnnonce("Déplacement refusé : la publication est restée à sa place.");
+      }, () => undefined);
       setAnnonce(`Déplacée au ${libelleJour(d.jour)}, ${heureLisible(entree.heure) ?? ""}.`.replace(", .", "."));
     } else if (!d.ok && d.message) setAnnonce(d.message);
     else if (!d.ok && cible) setAnnonce("Publication laissée à sa place.");
   };
   const prendre = (entree: EntreeCarte) => {
-    geste.current = new GesteDeplacement(aujourdhuiRef.current, (e, jour) => deplacerRef.current?.(e, jour), rangeesRef.current);
+    geste.current = new GesteDeplacement(aujourdhuiRef.current, (e, jour) => { suite.current = deplacerRef.current?.(e, jour); }, rangeesRef.current);
     geste.current.saisir(entree);
     saisieRef.current = entree;
     setSaisie(entree);
