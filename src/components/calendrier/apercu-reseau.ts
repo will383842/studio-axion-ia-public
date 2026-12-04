@@ -14,6 +14,7 @@ import { RESEAUX } from "@/reseaux";
 import { estErreurSuppression } from "@/domaine/phrases-suppression";
 import { motsPourApercu, type PublicationMot } from "@/domaine/guide-reseau/registre-mots-publication";
 import type { IdReseau } from "@/domaine/types";
+import { cheminDe } from "@/domaine/calendrier/replanification";
 import { controlerValidationAuto, type ControleValidationAuto } from "@/domaine/plan-editorial/validation-auto";
 
 export type GenreVisuel = "video" | "image";
@@ -64,6 +65,11 @@ export interface EntreeApercu extends EntreeFiche {
   essai?: boolean;
   /** Essai borné échu (fenêtre de retrait seulement) : la pastille dit « Essai (expiré) ». */
   essaiExpire?: boolean;
+  /**
+   * Lot 5 (ADR-0017) : la date ET l'heure de cette publication se changent d'ici, par l'action de replanification
+   * (local, Zernio programmé ou brouillon Zernio). Posé seulement par `entreeDepuisPublication`.
+   */
+  replanifiable?: true;
 }
 
 /** Un essai (rien n'est envoyé) n'est jamais montré comme programmé : il a son propre état et son propre mot. */
@@ -122,6 +128,8 @@ export interface ApercuReseau {
    * d'ici, en local, sans aucun appel réseau ; son texte reste verrouillé comme pour toute entrée programmée.
    */
   publicationLocaleDeplacable: boolean;
+  /** Vrai : la date et l'heure se changent d'ici par la replanification (deux champs et « Enregistrer la date »). */
+  replanifiable: boolean;
   phraseVerrou: string | null;
 }
 
@@ -135,6 +143,12 @@ export const PHRASE_DEPLACER_CHEZ_ZERNIO = "L'heure ne change pas. Le déplaceme
  * Sous le champ de date d'une publication locale programmée : rien n'est parti, le changement ne quitte pas le Studio.
  */
 export const PHRASE_DEPLACER_LOCAL = "L'heure ne change pas. Cette publication n'est pas encore partie : seul le calendrier du Studio change.";
+
+/** Sous les champs date et heure d'une publication déjà confiée à Zernio : la date et l'heure sont aussi changées chez lui. */
+export const PHRASE_REPLANIFIER_CHEZ_ZERNIO = "La date et l'heure changent aussi chez Zernio.";
+
+/** Sous les champs date et heure d'une publication encore dans le Studio : rien n'est parti. */
+export const PHRASE_REPLANIFIER_LOCAL = "Rien n'est encore parti : seul le calendrier du Studio change.";
 
 /**
  * Vrai pour une publication DÉJÀ programmée qui se déplace depuis le calendrier : entrée de créneau, jour à venir (ou aujourd'hui),
@@ -156,10 +170,12 @@ export function estProgrammeeDeplacable(entree: Pick<EntreeFiche, "cle" | "jour"
  * jamais une reprise du diffuseur, jamais une vidéo (elle garde son propre chemin). Le service serveur relit l'envoi avant
  * d'écrire : cette règle n'ouvre le champ que pour les cas visibles ici.
  */
-export function estPublicationLocaleDeplacable(entree: Pick<EntreeFiche, "cle" | "jour" | "etat" | "chezDiffuseur" | "type">, aujourdhui: string): boolean {
+export function estPublicationLocaleDeplacable(entree: Pick<EntreeFiche, "cle" | "jour" | "etat" | "chezDiffuseur" | "type"> & { envoyeChezZernio?: boolean }, aujourdhui: string): boolean {
   return (
     entree.etat === "programme" &&
     entree.chezDiffuseur !== true &&
+    // Déjà confiée à Zernio : le service local refuserait (« déjà chez le diffuseur »). Elle passe par la replanification.
+    entree.envoyeChezZernio !== true &&
     entree.type !== "video" &&
     lireCleFiche(entree.cle)?.origine === "publication" &&
     jourLisible(entree.jour) &&
@@ -205,6 +221,7 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
   const deplacable = origine === "creneau" && !entree.chezDiffuseur;
   const programmeeDeplacable = estProgrammeeDeplacable(entree, aujourdhui);
   const publicationLocaleDeplacable = estPublicationLocaleDeplacable(entree, aujourdhui);
+  const replanifiable = entree.replanifiable === true && origine === "publication" && jourLisible(entree.jour) && jourLisible(aujourdhui) && entree.jour >= aujourdhui;
   // Une vidéo garde son propre chemin : même programmée, elle ne se déplace pas d'ici, elle se déplace depuis sa vidéo.
   const depuisLaVideo = origine === "publication" && entree.type === "video" && entree.chezDiffuseur !== true;
   const texte = typeof entree.texte === "string" ? entree.texte : "";
@@ -231,8 +248,13 @@ export function apercuReseau(entree: EntreeApercu, aujourdhui: string): ApercuRe
     deplacable,
     programmeeDeplacable,
     publicationLocaleDeplacable,
+    replanifiable,
     // Déjà programmée et déplaçable : on dit ce qui bouge (la date) au lieu du verrou de texte, qui ne concerne pas ce champ.
-    phraseVerrou: publicationLocaleDeplacable
+    phraseVerrou: replanifiable
+      ? entree.envoyeChezZernio === true
+        ? PHRASE_REPLANIFIER_CHEZ_ZERNIO
+        : PHRASE_REPLANIFIER_LOCAL
+      : publicationLocaleDeplacable
       ? PHRASE_DEPLACER_LOCAL
       : programmeeDeplacable
         ? PHRASE_DEPLACER_CHEZ_ZERNIO
@@ -259,11 +281,12 @@ export function entreeVoisine<T extends EntreeApercu>(entrees: readonly T[], cle
 }
 
 /** Même liste, avec le jour d'une entrée changé. Clé inconnue, jour illisible ou inchangé : la liste reçue, telle quelle. */
-export function deplacerEntree<T extends EntreeApercu>(entrees: readonly T[], cle: string, jour: string): readonly T[] {
+export function deplacerEntree<T extends EntreeApercu>(entrees: readonly T[], cle: string, jour: string, heure?: string): readonly T[] {
   if (!jourLisible(jour)) return entrees;
   const i = entrees.findIndex((e) => e.cle === cle);
-  if (i < 0 || entrees[i].jour === jour) return entrees;
-  return entrees.map((e, k) => (k === i ? { ...e, jour } : e));
+  const nouvelleHeure = heureLisible(heure);
+  if (i < 0 || (entrees[i].jour === jour && (!nouvelleHeure || entrees[i].heure === nouvelleHeure))) return entrees;
+  return entrees.map((e, k) => (k === i ? { ...e, jour, ...(nouvelleHeure ? { heure: nouvelleHeure } : {}) } : e));
 }
 
 /** Ce qu'il faut savoir d'une publication du calendrier (forme des données de la page, sans importer le service). */
@@ -375,6 +398,9 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
   if (reprise(p)) return entreeRapatriee(p, maintenant);
   const estVideo = Boolean(p.videoId);
   const etat = etatAffiche(p, maintenant);
+  // Lot 5 : un chemin de replanification existe (cheminDe) et le jour n'est pas passé.
+  const aujourdhuiParis = cleJour(new Date(maintenant ?? Date.now()).toISOString());
+  const replanifiable = typeof p.statut === "string" && (["local", "zernio-programme", "zernio-brouillon"] as string[]).includes(cheminDe(p as Parameters<typeof cheminDe>[0])) && cleJour(p.date) >= aujourdhuiParis;
   const controleAuto = controleAutoDePublication(p, etat);
   return {
     cle: `publication:${p.id}|${p.reseau}`,
@@ -385,6 +411,7 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
     ...(controleAuto ? { controleAuto } : {}),
     envoiAbsent: p.via !== "simulation" && p.etatEnvoi === "absent" ? true : undefined,
     erreurSuppression: erreurSuppressionDe(p),
+    ...(replanifiable ? { replanifiable: true as const } : {}),
     envoyeChezZernio: p.via === "zernio" && p.etatEnvoi === "envoye" && !!p.idExterne ? true : undefined,
     heure: heureDeParis(p.date),
     titre: p.video?.titre,
