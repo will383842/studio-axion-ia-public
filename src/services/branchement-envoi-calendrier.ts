@@ -24,7 +24,7 @@ import type { EnvoiPlanifie } from "@/domaine/envoi-planifie";
 import { cleEnvoi } from "@/domaine/envoi-planifie";
 import { creneauEnvoyable } from "@/domaine/plan-editorial/envoyable";
 import { heureAffichageParis } from "@/domaine/plan-editorial/statuts";
-import type { CreneauEditorial } from "@/domaine/plan-editorial/types";
+import { compteDuReseau, type CreneauEditorial } from "@/domaine/plan-editorial/types";
 import type { Publication } from "@/domaine/types";
 import { fournisseurParId } from "@/fournisseurs";
 import { CODES_AVANT_RESEAU, estErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
@@ -170,7 +170,7 @@ async function notifierUneFois(etats: EtatsPromotion, notifier: (n: Notification
 async function occupantsDuCompte(c: CreneauEditorial, media: string, reseau: ReseauEnvoiCreneau, version: number): Promise<Publication[]> {
   const siennes = (await depots().envoisPlanifies.lister((e) => e.creneauId === c.id && e.reseau === reseau && e.versionCreneau === version)).map((e) => e.cleDiffuseur).filter((k): k is string => typeof k === "string");
   const occupantes = await depots().publications.lister(
-    (p) => (p.videoId === media || p.visuelId === media) && p.reseau === reseau && (estCompteParDefaut(c.compteCible) || !p.canalId || p.canalId === c.compteCible) && occupeBuffer(p),
+    (p) => (p.videoId === media || p.visuelId === media) && p.reseau === reseau && (estCompteParDefaut(compteDuReseau(c, reseau)) || !p.canalId || p.canalId === compteDuReseau(c, reseau)) && occupeBuffer(p),
   );
   return occupantes.filter((p) => !(typeof p.cleEnvoi === "string" && siennes.includes(p.cleEnvoi)));
 }
@@ -338,7 +338,7 @@ export function construireDepsEnvoiCalendrier(inj: InjectionsEnvoiCalendrier = {
     const delai = new Promise<never>((_, rejeter) => {
       minuteur = setTimeout(() => rejeter(new Error("délai maximal de l'envoi dépassé")), inj.delaiEnvoiMs ?? DELAI_ENVOI_MAX_MS);
     });
-    const envoi = envoyerReelPublication("zernio", service, kitCreneau, [reseau], d.dateIso, c.compteCible && !estCompteParDefaut(c.compteCible) ? { [reseau]: [c.compteCible] } : {}, { [reseau]: story ? "" : d.premierCommentaire ?? "" }, false, {
+    const envoi = envoyerReelPublication("zernio", service, kitCreneau, [reseau], d.dateIso, compteDuReseau(c, reseau) && !estCompteParDefaut(compteDuReseau(c, reseau)) ? { [reseau]: [compteDuReseau(c, reseau)] } : {}, { [reseau]: story ? "" : d.premierCommentaire ?? "" }, false, {
       ...(reseau === "tiktok" ? { consentementTiktok: tiktok.consentementTiktok === true, ...(tiktok.niveauConfidentialiteTiktok ? { niveauConfidentialiteTiktok: tiktok.niveauConfidentialiteTiktok } : {}) } : {}),
       ...(story ? { story: true } : {}),
     });

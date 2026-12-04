@@ -11,6 +11,7 @@ import { useRef, useState } from "react";
 import { ajouterEntree, type ResultatAjout } from "@/app/(studio)/calendrier/actions/ajouter";
 import { casesEnvoi, type ComptesEnvoi } from "@/domaine/comptes-envoi";
 import type { IdReseau } from "@/domaine/types";
+import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 import { ProposerTexte, type PropsProposerTexte, type TexteReseau } from "./ProposerTexte";
 import type { TypeImporte } from "@/services/texte-post";
 import { DepotMedia, envoyerFichierChoisi, envoyerFichiersUneFois, type FichierChoisi, type ResultatEnvoiChoisi } from "./DepotMedia";
@@ -37,6 +38,8 @@ interface PropsAjouterEntree {
   type?: TypeImporte;
   /** Comptes à cocher par réseau (src/domaine/comptes-envoi.ts) ; aucun n'est coché par défaut. */
   comptesReseau?: ComptesEnvoi;
+  /** Identifiant d'un compte coché d'avance (`?compte=` : la rangée d'un compte de la grille) ; sans effet s'il n'est pas dans `comptesReseau`. */
+  compteCoche?: string;
   /** Aucun réseau coché à l'ouverture (le bouton « + Ajouter » du haut n'en choisit pas). */
   aucunReseau?: boolean;
   /** Fournie : un bouton « Annuler » et la touche Échap referment le formulaire. */
@@ -69,10 +72,14 @@ function jourParisPlus(n: number): string {
   return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer, type = "video", comptesReseau, aucunReseau = false, onFermer }: PropsAjouterEntree) {
+export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer, type = "video", comptesReseau, compteCoche, aucunReseau = false, onFermer }: PropsAjouterEntree) {
   const cle = useRef(crypto.randomUUID());
   const [reseaux, setReseaux] = useState<IdReseau[]>(aucunReseau ? [] : [reseau]);
-  const [comptes, setComptes] = useState<Partial<Record<IdReseau, string[]>>>({});
+  const [comptes, setComptes] = useState<Partial<Record<IdReseau, string[]>>>(() => {
+    // Le compte de `?compte=` est coché d'avance, sur le réseau qui le porte.
+    const reseauDuCompte = compteCoche ? (Object.keys(comptesReseau ?? {}) as IdReseau[]).find((r) => comptesReseau?.[r]?.choix?.some((c) => c.id === compteCoche)) : undefined;
+    return reseauDuCompte ? { [reseauDuCompte]: [compteCoche!] } : {};
+  });
   const [typeContenu, setTypeContenu] = useState<TypeContenu>(type in TYPES_CONTENU ? (type as TypeContenu) : "video");
   const [jourSaisi, setJourSaisi] = useState(jour);
   const [heure, setHeure] = useState("09:00");
@@ -110,6 +117,9 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   for (const r of RESEAUX_IMPORT) { const x = raisonDe(r); if (x) raisons[r] = x; }
   const reseauxActifs = reseaux.filter((r) => !raisons[r]);
   const aDesFichiers = fichiers.some((f) => !!f.fichier);
+  /** Un réseau à plusieurs comptes (LinkedIn, Facebook) sans compte coché : « Programmer » attend ce choix. */
+  const reseauSansCompte = reseauxActifs.find((r) => r !== "pinterest" && (comptesReseau?.[r]?.choix?.length ?? 0) >= 2 && !(comptesReseau?.[r]?.choix ?? []).some((c) => comptes[r]?.includes(c.id)));
+  const messageCompte = reseauSansCompte ? `Choisissez le compte ${nomDuReseau(reseauSansCompte)}.` : null;
 
   const basculerReseau = (r: IdReseau, coche: boolean) => setReseaux((l) => (coche ? (l.includes(r) ? l : [...l, r]) : l.filter((x) => x !== r)));
   const basculerCompte = (r: IdReseau, id: string, coche: boolean) => setComptes((c) => ({ ...c, [r]: coche ? [...(c[r] ?? []).filter((x) => x !== id), id] : (c[r] ?? []).filter((x) => x !== id) }));
@@ -128,7 +138,10 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       if (cochesDuReseau.length) return cochesDuReseau.map((c) => ({ reseau: r, compteCible: c.id }));
       // Pinterest : le compte vient toujours d'un compte Pinterest relié, jamais du compte d'un autre réseau.
       if (r === "pinterest") return [{ reseau: r, compteCible: comptesPinterest.find((c) => c.id === compteCible)?.id ?? comptesPinterest[0]!.id }];
-      return [{ reseau: r, compteCible }];
+      // Jamais le compte d'un autre réseau : le seul compte relié du réseau, sinon `compteCible` pour le réseau d'ouverture, sinon le compte par défaut.
+      const choix = comptesReseau?.[r]?.choix ?? [];
+      if (choix.length === 1) return [{ reseau: r, compteCible: choix[0]!.id }];
+      return [{ reseau: r, compteCible: r === reseau ? compteCible : COMPTE_PAR_DEFAUT }];
     });
   }
 
@@ -160,6 +173,12 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       return;
     }
     const importe = aDesFichiers;
+    if (messageCompte) {
+      setNombre(0);
+      setNonEnvoye(null);
+      setRetour({ ok: false, message: messageCompte } as ResultatAjout);
+      return;
+    }
     const aPrevoir = importe ? manque(liste, programmer) : null;
     if (aPrevoir) {
       setNombre(0);
@@ -197,6 +216,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           r = await ajouterEntree({
             jour: jourSaisi, heure, compteCible: cible.compteCible, reseau: cible.reseau, type: typeContenu, cle: cleCible,
             ...(aLesFichiers ? { fichierIds: envoiFichiers.fichierIds, entiteId: cle.current, format: formatEffectif } : {}),
+            ...(aLesFichiers ? { mesures: fichiers.filter((f) => !!f.fichier).map((f) => ({ ...(f.mesure?.largeur ? { largeur: f.mesure.largeur } : {}), ...(f.mesure?.hauteur ? { hauteur: f.mesure.hauteur } : {}), ...(f.mesure?.dureeSec !== undefined ? { dureeSec: f.mesure.dureeSec } : {}) })) } : {}),
             ...(aLesFichiers && alt && images.length > 0 ? { textesAlternatifs: images.map(() => alt) } : {}),
             ...(aLesFichiers && cible.reseau === "pinterest" ? { epingle: { compte: cible.compteCible, jourDepart: jourSaisi, url: epingle.url.trim(), tableau: epingle.tableau.trim(), texteAlternatif: epingle.texteAlternatif.trim(), contenuIA: epingle.contenuIA } } : {}),
             ...(aLesFichiers && cible.reseau === "tiktok" && tiktok.accord && tiktok.confidentialite ? { tiktok: { consentement: true, confidentialite: tiktok.confidentialite } } : {}),
@@ -368,10 +388,11 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       {retour?.ok === true && phrases.length > 0 && <p role="status" className="rounded-lg border border-orange bg-orange-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications programmées. ` : "Programmé. "}{[...new Set(phrases)].join(" ")}{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
       {retour?.ok === true && phrases.length === 0 && <p role="status" className="rounded-lg border border-orange bg-orange-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications ajoutées` : "Ajouté"} en « Proposée ». Vous le verrez dans la semaine, en pointillé. Rien ne part sans votre validation.{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
         <div className="flex flex-wrap items-center gap-2">
-          <button type="submit" disabled={enCours || !aDesFichiers} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-orange px-5 text-sm font-extrabold text-sur-orange hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange disabled:opacity-60">Programmer</button>
-          <button type="button" disabled={enCours} className={BOUTON_2} onClick={() => { confirme.current = { passe: false, proximite: false }; void envoyer(undefined, false); }}>Garder en proposé</button>
+          <button type="submit" disabled={enCours || !aDesFichiers || !!messageCompte} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-orange px-5 text-sm font-extrabold text-sur-orange hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange disabled:opacity-60">Programmer</button>
+          <button type="button" disabled={enCours || !!messageCompte} className={BOUTON_2} onClick={() => { confirme.current = { passe: false, proximite: false }; void envoyer(undefined, false); }}>Garder en proposé</button>
           {onFermer && <button type="button" disabled={enCours} className={BOUTON_2} onClick={onFermer}>Annuler</button>}
           {!aDesFichiers && <span className="text-xs text-texte-doux">Déposez un fichier pour programmer.</span>}
+          {messageCompte && <span role="status" className="text-xs font-semibold text-texte">{messageCompte}</span>}
         </div>
       </div>
     </form>

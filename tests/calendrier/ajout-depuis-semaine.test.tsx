@@ -19,7 +19,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/services/auth", () => ({ exigerSession: async () => ({ id: "s1" }) }));
 vi.mock("@/services/publications", () => ({ listerCalendrier: async () => [], listerAProgrammer: async () => [] }));
 vi.mock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [] }));
-vi.mock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}), comptesReseauAjout: async () => ({}), reperesComptes: async () => [] }));
+vi.mock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}), comptesParReseau: async () => ({}), reperesComptes: async () => [] }));
 
 import { monter, trouver } from "../aides/crochets-factices";
 beforeEach(() => { monter(() => null, {}).rendre(); remplacer.mockReset(); });
@@ -29,7 +29,7 @@ type El = ReactElement<Record<string, unknown>>;
 describe("page Calendrier : le panneau d'ajout s'ouvre dans la vue courante", () => {
   async function rendre(searchParams: Record<string, string>) {
     vi.resetModules();
-    vi.doMock("@/components/calendrier/PanneauAjout", () => ({ PanneauAjout: (p: { jour: string; ajout?: string }) => <p data-marqueur="panneau" data-jour={p.jour} data-ajout={p.ajout ?? "aucun"} /> }));
+    vi.doMock("@/components/calendrier/PanneauAjout", () => ({ PanneauAjout: (p: { jour: string; ajout?: string; compte?: string }) => <p data-marqueur="panneau" data-jour={p.jour} data-ajout={p.ajout ?? "aucun"} data-compte={p.compte ?? "aucun"} /> }));
     vi.useFakeTimers({ now: new Date("2026-12-04T10:00:00Z"), toFake: ["Date"] });
     const { default: Page } = await import("../../src/app/(studio)/calendrier/page");
     return renderToStaticMarkup(await Page({ searchParams: Promise.resolve(searchParams) }));
@@ -44,6 +44,9 @@ describe("page Calendrier : le panneau d'ajout s'ouvre dans la vue courante", ()
     const html = await rendre({ vue: "semaine", ajout: "facebook", date: "2026-12-10" });
     expect(html).toContain('data-jour="2026-12-10"');
     expect(html).toContain('data-ajout="facebook"');
+  });
+  it("?compte= est transmis au panneau (compte coché d'avance)", async () => {
+    expect(await rendre({ vue: "semaine", ajout: "facebook", compte: "fb-2" })).toContain('data-compte="fb-2"');
   });
   it("Mois + ajout=1 : le panneau est là aussi", async () => {
     expect(await rendre({ vue: "mois", ajout: "1" })).toContain('data-marqueur="panneau"');

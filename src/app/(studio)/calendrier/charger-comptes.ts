@@ -36,15 +36,15 @@ export async function comptesCibles(reseaux: IdReseau[]): Promise<Partial<Record
 }
 
 /**
- * Comptes à cocher dans le formulaire d'ajout (pour l'instant : les tableaux Pinterest). Lecture seule, aucun appel fournisseur.
- * Ne lève jamais : sans lecture ou en cas de panne, objet vide (le formulaire dit « Aucun compte Pinterest relié. »).
+ * Comptes à cocher par réseau dans le formulaire d'ajout (pages LinkedIn et Facebook, tableaux Pinterest) : `comptesACocherZernio`, qui écarte déjà
+ * les comptes déconnectés et la page interdite. Un réseau à un seul compte (hors Facebook et Pinterest) n'a rien à choisir. Lecture seule, aucun appel fournisseur.
+ * Ne lève jamais : sans lecture ou en cas de panne, objet vide.
  */
-export async function comptesReseauAjout(reseaux: IdReseau[]): Promise<Partial<Record<IdReseau, ComptesReseauEnvoi>>> {
+export async function comptesParReseau(reseaux: IdReseau[]): Promise<Partial<Record<IdReseau, ComptesReseauEnvoi>>> {
   try {
     const canaux = (await canauxZernioEnregistres())?.canaux;
     const resultat: Partial<Record<IdReseau, ComptesReseauEnvoi>> = {};
     for (const r of reseaux) {
-      if (r !== "pinterest") continue;
       const aCocher = comptesACocherZernio(r, canaux);
       if (aCocher) resultat[r] = aCocher;
     }

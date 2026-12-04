@@ -8,6 +8,7 @@
  * - Idempotent : la clé du formulaire donne l'identifiant, un double clic ne crée qu'un créneau.
  */
 import { revalidatePath } from "next/cache";
+import { compteDuReseau } from "@/domaine/plan-editorial/types";
 import type { IdReseau } from "@/domaine/types";
 import { exigerSession } from "@/services/auth";
 import { depots, essayer, maintenant, type Resultat } from "@/services/_commun";
@@ -22,6 +23,8 @@ import { storiesActives } from "@/services/zernio";
 import { pinterestZernioActif } from "@/services/pinterest-zernio";
 import { depsEpingles } from "../importer-epingles/deps-epingles";
 import { compteCibleValide } from "../compte-cible";
+import { comptesParReseau } from "../charger-comptes";
+import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "@/domaine/cadence/verifier";
 import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
 
@@ -51,6 +54,8 @@ export interface SaisieEntree {
   format?: FormatImport;
   /** Un texte pour malvoyants par image. */
   textesAlternatifs?: string[];
+  /** Mesures prises dans le navigateur, dans l'ordre de `fichierIds` ; bornées ici, et jamais prioritaires sur celles du fichier stocké. */
+  mesures?: { largeur?: number; hauteur?: number; dureeSec?: number }[];
   /** Détails de l'épingle (Pinterest). */
   epingle?: DetailsEpingle;
   /** Accord TikTok donné à l'import, pour cette publication seulement, et niveau de confidentialité choisi. */
@@ -88,6 +93,19 @@ function jourExiste(j: string): boolean {
   const t = new Date(Date.UTC(a, m - 1, d));
   return t.getUTCFullYear() === a && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 }
+/** Un nombre du navigateur n'est cru que fini et dans les bornes (1 à 10 000 px, 0 à 3 600 s) ; sinon il est ignoré. */
+function nombreBorne(v: unknown, min: number, max: number): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : undefined;
+}
+function mesuresBornees(m: SaisieEntree["mesures"]): { largeur?: number; hauteur?: number; dureeSec?: number }[] | undefined {
+  if (!Array.isArray(m)) return undefined;
+  return m.slice(0, 20).map((x) => {
+    const largeur = nombreBorne(x?.largeur, 1, 10_000);
+    const hauteur = nombreBorne(x?.hauteur, 1, 10_000);
+    const dureeSec = nombreBorne(x?.dureeSec, 0, 3_600);
+    return { ...(largeur !== undefined ? { largeur } : {}), ...(hauteur !== undefined ? { hauteur } : {}), ...(dureeSec !== undefined ? { dureeSec } : {}) };
+  });
+}
 const FORMATS_ACCEPTES: readonly FormatImport[] = ["fil", "reel", "short", "story"];
 const CLE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -111,7 +129,7 @@ async function verifierVoisinage(saisie: SaisieEntree, instant: string): Promise
     if (c.statut === "archive" || c.statut === "echec") continue;
     const p = enParis(inst);
     // Pilier distinct du nouveau : seules l'écart et le quota nous intéressent ici (pas la répétition pilier+cible).
-    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau: saisie.reseau, ...p, pilier: c.id, cible: c.compteCible });
+    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau: saisie.reseau, ...p, pilier: c.id, cible: compteDuReseau(c, saisie.reseau) });
   }
   const constats = verifierEspacementParCompte(posts, REGLAGES_CADENCE_DEFAUT, reglesDuReseau(saisie.reseau)).filter((x) => x.posts.includes("nouveau"));
   const ecart = constats.find((x) => x.code === "ecart");
@@ -140,6 +158,13 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
   if (!JOUR.test(saisie.jour) || !jourExiste(saisie.jour)) return { ok: false, message: "Jour invalide (AAAA-MM-JJ attendu)." };
   if (!HEURE.test(heure)) return { ok: false, message: "Heure invalide (HH:MM attendu)." };
   if (!compteCibleValide(saisie.compteCible)) return { ok: false, message: "Compte cible invalide." };
+  // LinkedIn ou Facebook : le compte se choisit parmi les comptes reliés du réseau, jamais « compte-studio » s'il y en a 2 ou plus.
+  if (saisie.reseau === "linkedin" || saisie.reseau === "facebook") {
+    const nom = saisie.reseau === "linkedin" ? "LinkedIn" : "Facebook";
+    const choix = (await comptesParReseau([saisie.reseau]))[saisie.reseau]?.choix ?? [];
+    if (saisie.compteCible === COMPTE_PAR_DEFAUT && choix.length >= 2) return { ok: false, message: `Choisissez le compte ${nom} : plusieurs sont reliés, le Studio ne devine pas.` };
+    if (choix.length > 0 && saisie.compteCible !== COMPTE_PAR_DEFAUT && !choix.some((c) => c.id === saisie.compteCible)) return { ok: false, message: `Ce compte n'est pas un compte ${nom} relié.` };
+  }
   if (saisie.type !== undefined && !TYPES_ACCEPTES.includes(saisie.type)) return { ok: false, message: "Type de contenu invalide." };
   if (!CLE.test(saisie.cle ?? "")) return { ok: false, message: "Clé de formulaire invalide." };
   const importe = (saisie.fichierIds?.length ?? 0) > 0;
@@ -201,6 +226,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         ...(saisi?.motsDiese?.length ? { motsDiese: saisi.motsDiese } : {}),
         ...(saisie.textesAlternatifs ? { textesAlternatifs: saisie.textesAlternatifs } : {}),
         ...(saisie.epingle ? { epingle: saisie.epingle } : {}),
+        ...(mesuresBornees(saisie.mesures) ? { mesures: mesuresBornees(saisie.mesures) } : {}),
       }, { lotEpingles: depsEpingles });
       if (r.genre === "visuel") {
         visuelId = r.visuelId;
@@ -241,6 +267,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
       jourVise: saisie.jour,
       heuresParReseau: { [saisie.reseau]: instant },
       compteCible: saisie.compteCible,
+      ...(saisie.compteCible !== COMPTE_PAR_DEFAUT ? { comptesParReseau: { [saisie.reseau]: saisie.compteCible } } : {}),
       ...(videoId ? { videoId } : {}),
       ...(visuelId ? { visuelId } : {}),
       ...(saisie.format === "story" ? { story: true } : {}),

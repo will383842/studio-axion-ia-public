@@ -14,6 +14,7 @@ import { revalidatePath } from "next/cache";
 import { lireCleFiche } from "@/components/calendrier/FicheEntree";
 import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "@/domaine/cadence/verifier";
 import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
+import { compteDuReseau } from "@/domaine/plan-editorial/types";
 import type { IdReseau } from "@/domaine/types";
 import { ajouterJoursParis, resoudreHeureParis } from "@/lib/horloge-paris";
 import { exigerSession } from "@/services/auth";
@@ -227,7 +228,7 @@ async function avertir(lignes: readonly LigneImport[], ignorerPrefixe?: string, 
     for (const [reseau, instant] of Object.entries(c.heuresParReseau) as [IdReseau, string][]) {
       if (!posts.has(reseau) || !instant) continue;
       const p = enParis(instant);
-      if (jours.has(p.jour)) posts.get(reseau)!.push({ id: c.id, reseau, ...p, pilier: c.id, cible: cible(reseau, c.compteCible) });
+      if (jours.has(p.jour)) posts.get(reseau)!.push({ id: c.id, reseau, ...p, pilier: c.id, cible: cible(reseau, compteDuReseau(c, reseau)) });
     }
   }
   const type = { ecart: "proximite", quota: "quota", weekend: "weekend" } as const;

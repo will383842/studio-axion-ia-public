@@ -25,6 +25,7 @@ import { adresseCreationFormat, libelleDuree, listerFormats, nomCourtFormat, tro
 import { obtenirReseau } from "@/reseaux";
 import { statsFormat } from "@/services/C-videos-publication-complements";
 import { obtenirFicheFormat } from "@/services/formats";
+import { lireComptesDesVideos } from "@/services/comptes-des-videos";
 import { listerSeries, listerVideos } from "@/services/videos";
 import { exigerSession } from "@/services/auth";
 
@@ -46,7 +47,7 @@ export default async function PageFormat({ params, searchParams }: { params: Pro
   await exigerSession();
   const { id } = await params;
   const sp = await searchParams;
-  const [fiche, toutes, stats, series] = await Promise.all([obtenirFicheFormat(id), listerVideos({ inclureArchivees: true }), statsFormat(id), listerSeries()]);
+  const [fiche, toutes, stats, series, comptesVideos] = await Promise.all([obtenirFicheFormat(id), listerVideos({ inclureArchivees: true }), statsFormat(id), listerSeries(), lireComptesDesVideos().catch(() => null)]);
   if (!fiche) notFound();
   const f = fiche.format;
   const actif = f.statut === "actif";
@@ -57,7 +58,9 @@ export default async function PageFormat({ params, searchParams }: { params: Pro
   const masque = bientot && f.statut === "masque";
   // Lot M : mêmes rangées Réseau et Étape que Mes vidéos (le format est déjà celui de la page).
   const filtres = lireFiltres({ ...sp, format: undefined });
-  const sansReseau = filtrerCartes(fiche.videos, { etape: filtres.etape });
+  // D15 : le compte de chaque vidéo (lu en base, une lecture par page).
+  const avecComptes = fiche.videos.map((v) => ({ ...v, comptes: comptesVideos?.parVideo.get(v.id) ?? [] }));
+  const sansReseau = filtrerCartes(avecComptes, { etape: filtres.etape, compte: filtres.compte });
   const reseaux = compterParReseau(sansReseau);
   const affichees = filtres.reseau ? filtrerCartes(sansReseau, { reseau: filtres.reseau }) : sansReseau;
   const compteurs = compteursMesVideos(toutes, listerFormats({ inclureMasques: true, inclureReservesAWill: true }).map((x) => x.id));
@@ -66,11 +69,12 @@ export default async function PageFormat({ params, searchParams }: { params: Pro
   const base = `/formats/${id}`;
   const puces = [
     ...(filtres.reseau ? [{ libelle: obtenirReseau(filtres.reseau).nom, href: lienFiltres(base, sp, { reseau: undefined }) }] : []),
+    ...(filtres.compte ? [{ libelle: comptesVideos?.noms[filtres.compte] ?? (filtres.compte === "marque" ? "Axion IA" : "Autre compte"), href: lienFiltres(base, sp, { compte: undefined }) }] : []),
     ...(filtres.etape ? [{ libelle: PLURIEL[filtres.etape], href: lienFiltres(base, sp, { etape: undefined }) }] : []),
   ];
-  const effacerHref = lienFiltres(base, sp, { reseau: undefined, etape: undefined });
+  const effacerHref = lienFiltres(base, sp, { reseau: undefined, etape: undefined, compte: undefined });
   const filtresAdresse = {
-    contenu: <FiltresMesVideos base={base} params={sp} filtres={filtres} reseaux={reseaux} disposition="panneau" />,
+    contenu: <FiltresMesVideos base={base} params={sp} filtres={filtres} reseaux={reseaux} comptes={comptesVideos?.noms} disposition="panneau" />,
     puces: <PucesActives puces={puces} effacerHref={effacerHref} sansEffacer />,
     nombre: puces.length,
     effacerHref,
@@ -198,7 +202,7 @@ export default async function PageFormat({ params, searchParams }: { params: Pro
           <NettoyerNonTerminees formatId={f.id} />
         </div>
         <GalerieVideos
-          key={`${filtres.etape ?? ""}-${filtres.reseau ?? ""}`}
+          key={`${filtres.etape ?? ""}-${filtres.reseau ?? ""}-${filtres.compte ?? ""}`}
           videos={affichees}
           series={series.map((s) => ({ id: s.id, nom: s.nom }))}
           filtresAdresse={filtresAdresse}

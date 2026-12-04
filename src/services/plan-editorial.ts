@@ -9,6 +9,7 @@ import type { Depot, DepotAjoutSeul, JournalDecalage } from "@/domaine/depots";
 import { cleEnvoi } from "@/domaine/envoi-planifie";
 import { transitionner, validerCreneau, heureAffichageParis } from "@/domaine/plan-editorial/statuts";
 import type { AuteurPlan, CreneauEditorial, StatutPlan } from "@/domaine/plan-editorial/types";
+import { compteCibleValide } from "@/app/(studio)/calendrier/compte-cible";
 import type { ReseauEnvoiCreneau } from "@/domaine/reseaux-visuel-envoi";
 import { instantParis } from "@/lib/horloge-paris";
 
@@ -43,6 +44,11 @@ async function lire(d: DepotsPlan, id: string): Promise<CreneauPlan> {
 export async function creerCreneau(d: DepotsPlan, donnees: DonneesCreneau, _maintenant: string): Promise<CreneauPlan> {
   const existant = await d.creneaux.obtenir(donnees.id);
   if (existant) return existant;
+  // D2 : un compte par réseau ne vaut que pour un réseau du créneau, et doit avoir la forme d'un identifiant de compte. Refus avant toute écriture.
+  for (const [reseau, compte] of Object.entries(donnees.comptesParReseau ?? {})) {
+    if (!donnees.heuresParReseau?.[reseau as keyof CreneauEditorial["heuresParReseau"]]) throw new Error(`Compte refusé : le réseau « ${reseau} » n'est pas dans ce créneau.`);
+    if (!compteCibleValide(compte)) throw new Error(`Compte refusé pour « ${reseau} » : cet identifiant de compte n'est pas reconnu.`);
+  }
   const c: CreneauPlan = { ...donnees, statut: "propose", decalages: 0 };
   const erreurs = validerCreneau(c);
   if (erreurs.length) throw new Error(erreurs.join(" "));
