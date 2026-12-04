@@ -32,7 +32,7 @@ export interface ProprietesMoisAvecDeplacement {
 }
 
 export function MoisAvecDeplacement({ mois, aujourdhui, entrees, puces, reseaux, suite = "", actions }: ProprietesMoisAvecDeplacement) {
-  const { liste, deplacements, retourDepot, deposer, annulerDepot } = useChangerDate({ entrees: puces, aujourdhui, semaineDu: `${mois}-01`, actions });
+  const { liste, deplacements, retourDepot, deposer, annulerDepot } = useChangerDate({ entrees: puces, aujourdhui, semaineDu: `${mois}-01`, grille: "mois", actions });
   const g = useGlisse(aujourdhui, (e, jour) => deposer(e as EntreeApercu, jour), (e, avant) => annulerDepot(e as EntreeApercu, avant));
   const glissables = liste.filter((e) => e.replanifiable === true);
   // Les repères du jour suivent un dépôt : la publication déplacée y change de jour tout de suite.

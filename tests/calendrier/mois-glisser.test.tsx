@@ -83,4 +83,53 @@ describe("le dépôt passe par useChangerDate (aucun nouveau chemin)", () => {
     expect(replanifier.mock.calls[0]).toEqual([rep.cle, "2026-12-12", "09:30", expect.any(String)]);
     vi.doUnmock("react");
   });
+
+  const sonder = async (grille: "mois" | "semaine" | undefined, replanifier: (...a: string[]) => Promise<{ ok: true; donnees: { message?: string } } | { ok: false; message: string }>, jour: string, entree: Entree = rep) => {
+    vi.resetModules();
+    vi.doMock("react", async (o) => ({ ...(await o<typeof import("react")>()), ...(await import("../aides/crochets-factices")).crochets }));
+    const { monter, attendre } = await import("../aides/crochets-factices");
+    const { useChangerDate } = await import("@/components/calendrier/useChangerDate");
+    let sonde!: ReturnType<typeof useChangerDate>;
+    const Sonde = () => {
+      sonde = useChangerDate({ entrees: [entree], aujourdhui: AUJ, semaineDu: "2026-12-01", ...(grille ? { grille } : {}), actions: { replanifier } });
+      return null;
+    };
+    const m = monter(Sonde as never, {});
+    m.rendre();
+    await sonde.deposer(entree, jour);
+    await attendre();
+    m.rendre();
+    vi.doUnmock("react");
+    return sonde;
+  };
+  const ok = vi.fn(async (..._a: string[]) => ({ ok: true as const, donnees: { message: "Déplacée." } }));
+
+  it("vue Mois : un dépôt sur un jour de la 3e semaine n'affiche pas « autre semaine »", async () => {
+    const s = await sonder("mois", ok, "2026-12-17");
+    expect(s.retourDepot?.texte).toBe("Déplacée.");
+    expect(s.retourDepot?.texte).not.toContain("autre semaine");
+  });
+  it("vue Mois : un dépôt sur un jour d'un mois voisin affiché (2027-01-02) passe aussi, sans la phrase", async () => {
+    const s = await sonder("mois", ok, "2027-01-02");
+    expect(ok).toHaveBeenLastCalledWith(rep.cle, "2027-01-02", "09:30", expect.any(String));
+    expect(s.retourDepot?.texte).not.toContain("autre semaine");
+  });
+  it("vue Semaine : la phrase « autre semaine » reste donnée", async () => {
+    const s = await sonder(undefined, ok, "2026-12-17");
+    expect(s.retourDepot?.texte).toContain("autre semaine");
+  });
+  it("vue Mois : 02:30 le 2027-03-28 (heure inexistante à Paris) est refusé avec sa phrase, la puce revient", async () => {
+    const refus = vi.fn(async (..._a: string[]) => ({ ok: false as const, message: "Cette heure n'existe pas à Paris ce jour-là (changement d'heure) : choisissez une autre heure." }));
+    const e: Entree = { ...rep, heure: "02:30" };
+    const s = await sonder("mois", refus, "2027-03-28", e);
+    expect(refus).toHaveBeenCalledWith(e.cle, "2027-03-28", "02:30", expect.any(String));
+    expect(s.retourDepot?.ton).toBe("alerte");
+    expect(s.retourDepot?.texte).toContain("n'existe pas à Paris");
+    expect(s.deplacements[e.cle]).toBeUndefined();
+  });
+  it("vue Mois : 09:30 vers le 2027-03-28 (changement d'heure) garde l'heure d'origine", async () => {
+    const s = await sonder("mois", ok, "2027-03-28");
+    expect(ok).toHaveBeenLastCalledWith(rep.cle, "2027-03-28", "09:30", expect.any(String));
+    expect(s.deplacements[rep.cle]).toEqual({ jour: "2027-03-28", heure: "09:30" });
+  });
 });
