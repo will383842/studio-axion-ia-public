@@ -45,7 +45,7 @@ import { TiroirAccessible } from "./TiroirAccessible";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import type { IdReseau } from "@/domaine/types";
 import type { CiblesFormat } from "@/domaine/cadence/cibles-format";
-import { compteursParCase, entreeCompteur, formatAfficheDeEntree, formatsDesEntrees, pastillesDesEntrees, rangeesDeCadence, type EntreeCompteur } from "./rangees-calendrier";
+import { compteursParCase, entreeCompteur, formatAfficheDeEntree, formatsDesEntrees, pastillesDesEntrees, rangeesDeCadence, type CompteRangee, type EntreeCompteur } from "./rangees-calendrier";
 
 export interface ProprietesApercuPublication {
   /** L'entrée à montrer ; absente (panneau fermé ou entrée disparue) : rien n'est rendu. */
@@ -384,6 +384,8 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 export type { DecalerLeJour, DeplacerLaProgrammation, DeplacerLaPublicationLocale, ReplanifierLaPublication } from "./useChangerDate";
 
 export interface ProprietesSemaineAvecApercu {
+  /** D5 : comptes LinkedIn et Facebook de la semaine (sous-groupes de la grille). Absent : rangées d'avant. */
+  comptes?: readonly CompteRangee[];
   entrees: readonly EntreeApercu[];
   /** N'importe quel jour de Paris de la semaine à montrer. */
   semaineDu: string;
@@ -417,6 +419,7 @@ export interface ProprietesSemaineAvecApercu {
 
 /** La semaine en couloirs et son panneau d'aperçu : un clic ouvre, les flèches passent, la date se voit aussitôt. */
 export function SemaineAvecApercu({
+  comptes,
   entrees,
   semaineDu,
   aujourdhui,
@@ -455,14 +458,14 @@ export function SemaineAvecApercu({
       effacerRetour();
     }
   };
-  const rangees = useMemo(() => (cibles ? rangeesDeCadence(cibles, pourCompteurs, reseaux) : undefined), [cibles, pourCompteurs, reseaux]);
+  const rangees = useMemo(() => (cibles ? rangeesDeCadence(cibles, pourCompteurs, reseaux, comptes) : undefined), [cibles, pourCompteurs, reseaux, comptes]);
   const compteParCase = useMemo(() => (rangees ? compteursParCase(rangees, pourCompteurs) : undefined), [rangees, pourCompteurs]);
   const pastilles = useMemo(() => pastillesDesEntrees(visibles), [visibles]);
   const formats = useMemo(() => formatsDesEntrees(visibles), [visibles]);
 
   return (
     <>
-      <GrilleSemaine {...(suiteJour !== undefined ? { lienJour: (j: string) => adresseVueJour(j, suiteJour), lienAjout: (j: string, r: IdReseau) => `${adresseVueJour(j, suiteJour)}&ajout=${r}` } : {})} semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} onDeplacer={deposer} onAnnulerDeplacement={annulerDepot} />
+      <GrilleSemaine {...(suiteJour !== undefined ? { lienJour: (j: string) => adresseVueJour(j, suiteJour), lienAjout: (j: string, r: IdReseau, c?: string) => `${adresseVueJour(j, suiteJour)}&ajout=${r}${c ? `&compte=${encodeURIComponent(c)}` : ""}` } : {})} semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} onDeplacer={deposer} onAnnulerDeplacement={annulerDepot} />
       {retourDepot && (
         <p role={retourDepot.ton === "alerte" ? "alert" : "status"} data-retour-depot className="mt-2 rounded-[10px] bg-surface-1 p-2 text-sm font-bold text-texte">
           <span className="text-texte-doux">{retourDepot.titre} : </span>
