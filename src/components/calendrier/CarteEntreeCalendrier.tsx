@@ -52,6 +52,8 @@ export function dureeLisible(dureeSec: number | null | undefined): string | null
 export interface EntreeCarte {
   /** Unique dans la vue. */
   cle: string;
+  /** Une publication qu'on peut encore replanifier (chemin connu, jour non passé) : seule elle se glisse dans la grille. */
+  replanifiable?: true;
   /** Jour de Paris, AAAA-MM-JJ. */
   jour: string;
   reseau: IdReseau;

@@ -203,10 +203,14 @@ export type DecisionDepot = { ok: true; jour: string } | { ok: false; message?: 
 const rangeeDe = (e: EntreeCarte, rangees?: readonly RangeeGrille[]) => rangees?.find((r) => r.reseau === e.reseau && r.accepte(e));
 
 /** Une publication future et non publiée se déplace ; une passée ou publiée reste en place. */
-export function peutGlisser(entree: Pick<EntreeCarte, "etat" | "jour"> & { chezDiffuseur?: boolean }, aujourdhui: string): boolean {
+export function peutGlisser(entree: Pick<EntreeCarte, "etat" | "jour"> & Partial<Pick<EntreeCarte, "cle" | "replanifiable">> & { chezDiffuseur?: boolean }, aujourdhui: string): boolean {
   // RAP-3 : une publication reprise du diffuseur se déplace chez lui, jamais d'ici.
-  return !entree.chezDiffuseur && !estVerrouillee(entree, aujourdhui);
+  // Lot 7 : une publication ne se glisse que si elle est replanifiable ; une carte de créneau (« creneau: ») se glisse toujours.
+  const deplacable = entree.replanifiable === true || Boolean(entree.cle?.startsWith("creneau:"));
+  return deplacable && !entree.chezDiffuseur && !estVerrouillee(entree, aujourdhui);
 }
+
+export const MESSAGE_FIXE = "Déjà publiée : elle ne peut plus changer de date.";
 
 /** Même réseau, jour non passé, jour différent. Un autre réseau est refusé avec le message « Dupliquer ». */
 export function decisionDepot(entree: EntreeCarte, cible: CibleDepot, aujourdhui: string, rangees?: readonly RangeeGrille[]): DecisionDepot {
@@ -420,7 +424,18 @@ function useGlisse(aujourdhui: string, onDeplacer: ProprietesGrilleSemaine["onDe
       </div>
     );
   };
-  return { saisie, annonce, dernier, envelopper, annuler: () => {
+  /** Carte qui ne peut pas bouger : ni poignée ni aria-grabbed ; Alt + flèche en dit la raison. */
+  const fixe = (e: EntreeCarte, carte: ReactNode) => (
+    <div key={e.cle} onKeyDown={(ev) => {
+      if (ev.altKey && (ev.key === "ArrowLeft" || ev.key === "ArrowRight") && ev.target === ev.currentTarget.firstElementChild) {
+        ev.preventDefault();
+        setAnnonce(MESSAGE_FIXE);
+      }
+    }}>
+      {carte}
+    </div>
+  );
+  return { saisie, annonce, dernier, envelopper, fixe, annuler: () => {
     if (dernier) onAnnulerDeplacement?.(dernier.entree, dernier.avant);
     setAnnonce("Déplacement annulé : la publication est remise à sa place.");
     setDernier(null);
@@ -585,7 +600,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
     <CarteEntreeCalendrier key={e.cle} entree={e} avecNomReseau={false} format={formats?.get(e.cle)} avecTitre={avecTitre} libellesEtat={libellesEtat} verrouillee={estVerrouillee(e, aujourdhui)} pasChezZernio={raisonPasChezZernio(e, aujourdhui)} tropProche={tropProches?.has(e.cle)} alerte={alertes?.get(e.cle)} pastilles={pastilles?.get(e.cle)} href={lienEntree?.(e)} onOuvrir={onOuvrirEntree} />
   );
 
-  const carteDe = (e: EntreeCarte) => (g && peutGlisser(e, aujourdhui) ? g.envelopper(e, jours, carteSeule(e)) : carteSeule(e));
+  const carteDe = (e: EntreeCarte) => (g ? (peutGlisser(e, aujourdhui) ? g.envelopper(e, jours, carteSeule(e)) : g.fixe(e, carteSeule(e))) : carteSeule(e));
 
   const voirPlus = (reseau: IdReseau, jour: string, cachees: readonly EntreeCarte[]) => {
     const reste = cachees.length;
