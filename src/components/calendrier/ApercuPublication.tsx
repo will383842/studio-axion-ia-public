@@ -18,6 +18,7 @@ import { PastilleFormat } from "./PastilleFormat";
 import { nombreVisuels } from "./formats-visuels";
 import { MonogrammeReseau, dureeLisible, estBrouillonDiffuseur, trierEntrees, heureLisible, jourLisible, reseauConnu, styleReseau, type EntreeCarte } from "./CarteEntreeCalendrier";
 import { GrilleSemaine } from "./GrilleSemaine";
+import { adressePlanDuJour, estProposee } from "./entrees-proposees";
 import { useChangerDate, type DecalerLeJour, type DeplacerLaProgrammation, type DeplacerLaPublicationLocale, type ReplanifierLaPublication } from "./useChangerDate";
 import { DupliquerEntree } from "./DupliquerEntree";
 import { lireCleFiche, verrouFiche } from "./FicheEntree";
@@ -45,7 +46,7 @@ import { TiroirAccessible } from "./TiroirAccessible";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import type { IdReseau } from "@/domaine/types";
 import type { CiblesFormat } from "@/domaine/cadence/cibles-format";
-import { compteursParCase, entreeCompteur, formatAfficheDeEntree, formatsDesEntrees, pastillesDesEntrees, rangeesDeCadence, type EntreeCompteur } from "./rangees-calendrier";
+import { compteursParCase, entreeCompteur, formatAfficheDeEntree, formatsDesEntrees, pastillesDesEntrees, rangeesDeCadence, type CompteRangee, type EntreeCompteur } from "./rangees-calendrier";
 
 export interface ProprietesApercuPublication {
   /** L'entrée à montrer ; absente (panneau fermé ou entrée disparue) : rien n'est rendu. */
@@ -320,7 +321,12 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 
       {chez ? (
         <div className="mt-3 rounded-[10px] bg-surface-1 p-2 text-sm font-bold text-texte">
-          <p data-lecture-seule>{PHRASE_LECTURE_SEULE_DIFFUSEUR}</p>
+          {/* D7 : une rapatriée replanifiable (programmée par le Studio) se déplace d'ici ; sinon lecture seule. */}
+          {a.replanifiable && onChangerDateHeure ? (
+            <ChampsDateHeure key={`${entree.cle}|${entree.jour}|${entree.heure ?? ""}`} jour={entree.jour} heure={heureLisible(entree.heure) ?? ""} aujourdhui={aujourdhui} onEnregistrer={onChangerDateHeure} />
+          ) : (
+            <p data-lecture-seule>{PHRASE_LECTURE_SEULE_DIFFUSEUR}</p>
+          )}
           {lienDiffuseur && (
             <a href={lienDiffuseur} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center rounded-[10px] border border-trait-fort px-3 font-bold text-texte hover:bg-surface-3">
               Ouvrir chez le diffuseur
@@ -384,6 +390,8 @@ export function ApercuPublication({ entree, aujourdhui, onPrecedente, onSuivante
 export type { DecalerLeJour, DeplacerLaProgrammation, DeplacerLaPublicationLocale, ReplanifierLaPublication } from "./useChangerDate";
 
 export interface ProprietesSemaineAvecApercu {
+  /** D5 : comptes LinkedIn et Facebook de la semaine (sous-groupes de la grille). Absent : rangées d'avant. */
+  comptes?: readonly CompteRangee[];
   entrees: readonly EntreeApercu[];
   /** N'importe quel jour de Paris de la semaine à montrer. */
   semaineDu: string;
@@ -412,11 +420,14 @@ export interface ProprietesSemaineAvecApercu {
    * Absente : ni lien de jour ni « + ».
    */
   suiteJour?: string;
+  /** Créneaux « Proposée » (cartes en pointillé, déjà filtrés) : montrés dans la grille, jamais des publications (ni aperçu, ni glisser) ; un clic ouvre « Plan du jour ». */
+  proposees?: readonly EntreeCarte[];
 }
 
 
 /** La semaine en couloirs et son panneau d'aperçu : un clic ouvre, les flèches passent, la date se voit aussitôt. */
 export function SemaineAvecApercu({
+  comptes,
   entrees,
   semaineDu,
   aujourdhui,
@@ -428,6 +439,7 @@ export function SemaineAvecApercu({
   cibles,
   entreesSemaine,
   suiteJour,
+  proposees = [],
 }: ProprietesSemaineAvecApercu): ReactNode {
   const [ouverte, setOuverte] = useState<string | null>(null);
   // Le changement de date (champ, carte déposée, annulation) est partagé avec l'agenda : voir useChangerDate.ts.
@@ -439,7 +451,7 @@ export function SemaineAvecApercu({
   const courante = ouverte ? liste.find((e) => e.cle === ouverte) : undefined;
   // Un réseau hors des quatre du calendrier garde son couloir : rien n'est caché.
   // Les réseaux filtrés disparaissent (aucune rangée vide) ; l'ordre est celui du calendrier.
-  const reseaux: IdReseau[] = useMemo(() => ORDRE_RESEAUX.filter((r) => (RESEAUX_CALENDRIER.includes(r) || liste.some((e) => e.reseau === r)) && (!criteres?.reseaux || criteres.reseaux.includes(r))), [liste, criteres]);
+  const reseaux: IdReseau[] = useMemo(() => ORDRE_RESEAUX.filter((r) => (RESEAUX_CALENDRIER.includes(r) || liste.some((e) => e.reseau === r) || proposees.some((e) => e.reseau === r)) && (!criteres?.reseaux || criteres.reseaux.includes(r))), [liste, criteres, proposees]);
 
   const ouvrir = (carte: EntreeCarte) => {
     if (!liste.some((e) => e.cle === carte.cle)) return;
@@ -455,14 +467,14 @@ export function SemaineAvecApercu({
       effacerRetour();
     }
   };
-  const rangees = useMemo(() => (cibles ? rangeesDeCadence(cibles, pourCompteurs, reseaux) : undefined), [cibles, pourCompteurs, reseaux]);
+  const rangees = useMemo(() => (cibles ? rangeesDeCadence(cibles, pourCompteurs, reseaux, comptes) : undefined), [cibles, pourCompteurs, reseaux, comptes]);
   const compteParCase = useMemo(() => (rangees ? compteursParCase(rangees, pourCompteurs) : undefined), [rangees, pourCompteurs]);
   const pastilles = useMemo(() => pastillesDesEntrees(visibles), [visibles]);
   const formats = useMemo(() => formatsDesEntrees(visibles), [visibles]);
 
   return (
     <>
-      <GrilleSemaine {...(suiteJour !== undefined ? { lienJour: (j: string) => adresseVueJour(j, suiteJour), lienAjout: (j: string, r: IdReseau) => `${adresseVueJour(j, suiteJour)}&ajout=${r}` } : {})} semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={visibles} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} onDeplacer={deposer} onAnnulerDeplacement={annulerDepot} />
+      <GrilleSemaine {...(suiteJour !== undefined ? { lienJour: (j: string) => adresseVueJour(j, suiteJour), lienAjout: (j: string, r: IdReseau, c?: string) => `${adresseVueJour(j, suiteJour)}&ajout=${r}${c ? `&compte=${encodeURIComponent(c)}` : ""}` } : {})} semaineDu={semaineDu} aujourdhui={aujourdhui} entrees={proposees.length ? [...visibles, ...proposees] : visibles} {...(proposees.length ? { lienEntree: (e: EntreeCarte) => (estProposee(e) ? adressePlanDuJour(e.jour, suiteJour ?? "") : undefined) } : {})} reseaux={reseaux} {...(rangees ? { rangees } : {})} {...(compteParCase ? { compteParCase } : {})} pastilles={pastilles} formats={formats} libellesEtat={LIBELLES_ENVOI} onOuvrirEntree={ouvrir} onDeplacer={deposer} onAnnulerDeplacement={annulerDepot} />
       {retourDepot && (
         <p role={retourDepot.ton === "alerte" ? "alert" : "status"} data-retour-depot className="mt-2 rounded-[10px] bg-surface-1 p-2 text-sm font-bold text-texte">
           <span className="text-texte-doux">{retourDepot.titre} : </span>

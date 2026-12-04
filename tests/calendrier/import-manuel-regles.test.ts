@@ -176,6 +176,14 @@ describe("controlerMedias : bornes exactes", () => {
     const ig = controlerMedias("instagram", "reel", [vid(30, { largeur: 1920, hauteur: 1080 })]);
     expect(ig.ok === false && ig.raisons).toEqual(["Il faut un format vertical 9:16."]);
   });
+  it("D12 / TC6 : TikTok vidéo seulement ; YouTube n'accepte que des vidéos (phrases exactes)", () => {
+    expect(faisabilite("image", "fil", "tiktok")).toEqual({ ok: false, raison: "TikTok : vidéo seulement (ni photo ni carrousel)." });
+    expect(faisabilite("carrousel", "fil", "tiktok")).toEqual({ ok: false, raison: "TikTok : vidéo seulement (ni photo ni carrousel)." });
+    for (const t of ["image", "carrousel", "carrousel-pdf"] as const) expect(faisabilite(t, "fil", "youtube")).toEqual({ ok: false, raison: "YouTube n'accepte que des vidéos." });
+    expect(faisabilite("image", "fil", "youtube-shorts")).toEqual({ ok: false, raison: "YouTube n'accepte que des vidéos." });
+    // Une vidéo ordinaire (non Short) garde sa phrase.
+    expect(faisabilite("video", "fil", "youtube")).toMatchObject({ ok: false, raison: expect.stringContaining("seulement les Shorts") });
+  });
   it("MOV accepté pour une story, pas pour un Reel", () => {
     expect(ok(controlerMedias("instagram", "story", [vid(10, { mime: "video/quicktime" })]))).toBe(true);
     expect(ok(controlerMedias("instagram", "reel", [vid(10, { mime: "video/quicktime" })]))).toBe(false);

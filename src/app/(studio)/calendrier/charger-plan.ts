@@ -7,6 +7,7 @@ import type { StatutPlan } from "@/domaine/plan-editorial/types";
 import type { IdReseau } from "@/domaine/types";
 import { cleJour } from "@/lib/dates";
 import { typeContenuDuVisuel } from "@/domaine/visuels/reseaux-visuel";
+import { PREFIXE_PROPOSEE } from "@/components/calendrier/entrees-proposees";
 import { nomReseau, TYPES_CONTENU, type EntreeCarte, type TypeContenu } from "@/components/calendrier/CarteEntreeCalendrier";
 
 /** Un créneau du plan éditorial d'un jour, montré à part dans la vue Jour. */
@@ -83,7 +84,7 @@ export async function chargerCreneauxProposes(debut: string, fin: string): Promi
       for (const r of reseaux) {
         const instant = c.heuresParReseau[r]!;
         const heure = heureAffichageParis(instant);
-        cartes.push({ cle: `${c.id}:${r}`, jour: c.jourVise, reseau: r, type, etat, heure, titre: await titreLisible(c, [r], heure), mediaId: c.videoId ?? c.visuelId ?? null, ...(animee ? { animee: true } : {}) });
+        cartes.push({ cle: `${PREFIXE_PROPOSEE}${c.id}:${r}`, jour: c.jourVise, reseau: r, type, etat, heure, titre: await titreLisible(c, [r], heure), mediaId: c.videoId ?? c.visuelId ?? null, ...(animee ? { animee: true } : {}) });
       }
     }
     return cartes;

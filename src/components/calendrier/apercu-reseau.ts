@@ -314,6 +314,10 @@ export interface PublicationApercu {
   etatEnvoi?: string;
   /** Identifiant du post chez Zernio, une fois l'envoi accepté. */
   idExterne?: string;
+  /** D7 · empreinte de l'envoi : sa présence dit que le post est « à nous » (envoyé par le Studio). */
+  cleEnvoi?: string;
+  /** D7 · `metadata.origine` lu chez Zernio : « studio » ou « import-buffer » = post à nous ; « externe » = créé dans Zernio. */
+  origineDiffuseur?: "import-buffer" | "studio" | "externe";
   /** Dernier message d'erreur de la publication ; après un refus de suppression par le diffuseur, c'est le seul signal posé. */
   erreur?: string;
   /** RAP-3 · publication reprise du diffuseur (née chez lui, pas au Studio). */
@@ -435,7 +439,8 @@ function compteIdDe(p: PublicationApercu): string | undefined {
 }
 
 function entreeBase(p: PublicationApercu, maintenant?: Date | string): EntreeApercu {
-  if (reprise(p)) return { ...entreeRapatriee(p, maintenant), raisonFixe: PHRASES_REPLANIFICATION.rapatriee };
+  // D7 : une rapatriée replanifiable (programmée par le Studio) garde son affichage « chez Zernio » mais se déplace.
+  if (reprise(p)) return publicationReplanifiable(p, maintenant) ? { ...entreeRapatriee(p, maintenant), replanifiable: true as const } : { ...entreeRapatriee(p, maintenant), raisonFixe: PHRASES_REPLANIFICATION.rapatriee };
   const estVideo = Boolean(p.videoId);
   const etat = etatAffiche(p, maintenant);
   const replanifiable = publicationReplanifiable(p, maintenant);

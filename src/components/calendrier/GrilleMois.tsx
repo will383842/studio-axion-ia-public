@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { IdReseau } from "@/domaine/types";
 import { cn } from "@/lib/cn";
 import { plageMois } from "@/lib/calendrier-plages";
@@ -18,6 +19,10 @@ export interface ProprietesGrilleMois {
   /** Ouvrir un jour : par lien (rendu serveur) ou par geste (rendu client). */
   lienJour?: (jour: string) => string;
   onOuvrirJour?: (jour: string) => void;
+  /** D8 : contenu sous le repère d'un jour (les puces de publications déplaçables). */
+  souslesJours?: (jour: string) => ReactNode;
+  /** D8 : attributs de la case d'un jour (zone de dépôt : `data-case`). */
+  attributsJour?: (jour: string) => Record<string, string | undefined>;
   className?: string;
 }
 
@@ -28,7 +33,7 @@ const MOIS = /^\d{4}-(0[1-9]|1[0-2])$/;
  * Mois en 6 lignes de 7 jours, lundi d'abord. Aujourd'hui est marqué, les jours des mois voisins sont estompés.
  * Chaque jour porte un repère par réseau : picto, nombre de publications (mêmes publications comptées que partout : ni idée, ni essai, ni manquée).
  */
-export function GrilleMois({ mois, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienJour, onOuvrirJour, className }: ProprietesGrilleMois) {
+export function GrilleMois({ mois, aujourdhui, entrees, reseaux = RESEAUX_CALENDRIER, lienJour, onOuvrirJour, souslesJours, attributsJour, className }: ProprietesGrilleMois) {
   const cle = MOIS.test(mois) ? mois : jourLisible(aujourdhui) ? aujourdhui.slice(0, 7) : null;
   if (!cle) return <div className={cn("rounded-xl border border-dashed border-trait-fort bg-surface-1 p-5 text-center text-sm text-texte-doux", className)}>Mois illisible. Revenez à aujourd&apos;hui.</div>;
   const plage = plageMois(`${cle}-01`);
@@ -97,8 +102,9 @@ export function GrilleMois({ mois, aujourdhui, entrees, reseaux = RESEAUX_CALEND
         {plage.semaines.map((semaine) => (
           <div key={semaine[0]} role="row" data-semaine={semaine[0]} className="contents">
             {semaine.map((jour) => (
-              <div key={jour} role="cell" className="min-w-0">
+              <div key={jour} role="cell" className="min-w-0" {...attributsJour?.(jour)}>
                 {jourDe(jour)}
+                {souslesJours?.(jour)}
               </div>
             ))}
           </div>

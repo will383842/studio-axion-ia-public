@@ -12,7 +12,7 @@ import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
  * Ajout d'un créneau dans la vue Jour : bouton « + Ajouter ce jour-là » puis le formulaire, où les réseaux se cochent (celui de `?ajout=` est déjà coché).
  * Le créneau naît « Proposée » : rien ne part d'ici. Le bouton n'est pas orange plein (un seul principal par écran).
  */
-export function AjouterDuJour({ jour, aujourdhui, reseaux, comptes, comptesReseau, compte, ajout }: { jour: string; aujourdhui: string; reseaux: IdReseau[]; comptes: Partial<Record<IdReseau, string>>; comptesReseau?: Parameters<typeof AjouterEntreeProposant>[0]["comptesReseau"]; compte?: string; ajout?: string }) {
+export function AjouterDuJour({ jour, aujourdhui, reseaux, comptes, comptesReseau, guides, compte, ajout }: { jour: string; aujourdhui: string; reseaux: IdReseau[]; comptes: Partial<Record<IdReseau, string>>; comptesReseau?: Parameters<typeof AjouterEntreeProposant>[0]["comptesReseau"]; guides?: Parameters<typeof AjouterEntreeProposant>[0]["guides"]; compte?: string; ajout?: string }) {
   const demande = reseaux.find((r) => r === ajout);
   // `?ajout=<réseau>` : le formulaire s'ouvre tout de suite, le réseau déjà coché. Toute autre valeur (`?ajout=1`, inconnue) l'ouvre sans réseau coché.
   const [ouvertMemo, setOuvert] = useState(Boolean(ajout));
@@ -39,7 +39,7 @@ export function AjouterDuJour({ jour, aujourdhui, reseaux, comptes, comptesResea
       </Bouton>
       {ouvert && (
         <div id={idZone} className="mt-3">
-          <AjouterEntreeProposant jour={jour} compteCible={comptes[reseau] ?? COMPTE_PAR_DEFAUT} reseau={reseau} comptesReseau={comptesReseau} compteCoche={compte} aucunReseau={!demande} onFermer={fermer} />
+          <AjouterEntreeProposant jour={jour} compteCible={comptes[reseau] ?? COMPTE_PAR_DEFAUT} reseau={reseau} comptesReseau={comptesReseau} guides={guides} compteCoche={compte} aucunReseau={!demande} onFermer={fermer} />
         </div>
       )}
     </section>

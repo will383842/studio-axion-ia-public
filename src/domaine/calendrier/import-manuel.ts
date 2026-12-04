@@ -40,9 +40,9 @@ function raisonRefus(type: TypeImport, format: FormatImport, reseau: IdReseau): 
   const nom = nomDuReseau(reseau);
   if (!FAISABLE[cle(type, format)]) return "Ce format ne va pas avec ce type de contenu.";
   if (type === "carrousel-pdf" && (reseau === "instagram" || reseau === "facebook")) return `${nom} veut des images : déposez les pages en JPG.`;
-  if ((type === "image" || type === "carrousel") && format === "fil" && reseau === "tiktok") return "Les photos TikTok ne sont pas encore possibles.";
+  if ((type === "image" || type === "carrousel") && format === "fil" && reseau === "tiktok") return "TikTok : vidéo seulement (ni photo ni carrousel).";
   if (type === "video" && format === "fil" && (reseau === "youtube" || reseau === "youtube-shorts")) return "YouTube : seulement les Shorts (vertical, 3 minutes au plus) pour l'instant.";
-  if (reseau === "youtube" || reseau === "youtube-shorts") return "YouTube : seulement les Shorts pour l'instant.";
+  if (reseau === "youtube" || reseau === "youtube-shorts") return type === "video" ? "YouTube : seulement les Shorts pour l'instant." : "YouTube n'accepte que des vidéos.";
   if (type === "carrousel" && reseau === "pinterest") return "Pinterest : une image par épingle.";
   if (format === "story") return `Les stories ne sont possibles que sur Instagram et Facebook (pas sur ${nom}).`;
   if (format === "reel") return `Les Reels ne sont possibles que sur Instagram et Facebook (pas sur ${nom}).`;

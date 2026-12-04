@@ -48,12 +48,17 @@ export async function validerEntree(deps: DepsValiderEntree, id: string, par: st
   return { ...r, controle, libelle: `${r.libelle} À noter : ${controle.avertissements.map((c) => c.message).join(" ")}` };
 }
 
+const PHRASE_MOT_PAS_VALIDABLE = "Le mot à commenter n'est pas encore relié à la réponse automatique : cette entrée reste « proposée ». Retirez le mot pour la valider, ou attendez la réponse automatique.";
+
 async function validerEntreeSansAvertissements(deps: DepsValiderEntree, id: string, par: string, maintenant: Date): Promise<ResultatValidation> {
   const c = typeof id === "string" && id ? await deps.obtenir(id) : null;
   if (!c) return { ok: false, message: "Cette entrée est introuvable." };
   const instants = Object.values(c.heuresParReseau ?? {}).filter((h): h is string => typeof h === "string").map((h) => Date.parse(h));
   const premier = instants.length ? Math.min(...instants) : NaN;
   const dejaValide = c.statut === "valide";
+  // Tant que la réponse automatique n'est pas livrée (TC3), un créneau portant un mot à commenter ne se valide pas : rien n'est écrit.
+  const mots = (c as { motsParReseau?: unknown }).motsParReseau;
+  if (!dejaValide && typeof mots === "object" && mots !== null && Object.keys(mots).length > 0) return { ok: false, message: PHRASE_MOT_PAS_VALIDABLE };
 
   if (!dejaValide && instants.length && (instants.some(Number.isNaN) || premier < maintenant.getTime())) {
     return { ok: false, message: PHRASE_HEURE_PASSEE_VALIDATION };

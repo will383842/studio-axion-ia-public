@@ -52,11 +52,13 @@ export interface ProprietesChangerDate {
   aujourdhui: string;
   /** N'importe quel jour de Paris de la semaine montrée. */
   semaineDu: string;
+  /** « mois » : la grille montre tout le mois, la phrase « autre semaine » n'a pas lieu d'être. Par défaut : la semaine. */
+  grille?: "semaine" | "mois";
   actions?: ActionsChangerDate;
 }
 
 /** Les entrées avec les jours changés ici par-dessus les données reçues, et les gestes de changement de date. */
-export function useChangerDate({ entrees, aujourdhui, semaineDu, actions = {} }: ProprietesChangerDate) {
+export function useChangerDate({ entrees, aujourdhui, semaineDu, grille = "semaine", actions = {} }: ProprietesChangerDate) {
   const {
     decaler = decalerEntree as DecalerLeJour,
     deplacerProgramme = deplacerProgrammationAction as DeplacerLaProgrammation,
@@ -133,7 +135,7 @@ export function useChangerDate({ entrees, aujourdhui, semaineDu, actions = {} }:
     setRetour(null);
     if (origine === "depot") setRetourDepot(null);
     // Phrase du jour hors de la grille montrée : la carte n'y sera plus, il faut le dire.
-    const autreSemaine = !plageSemaine(semaineDu).jours.includes(jour)
+    const autreSemaine = grille === "semaine" && !plageSemaine(semaineDu).jours.includes(jour)
       ? `Déplacée au ${JOUR_COURT.format(new Date(`${jour}T12:00:00Z`))}, dans une autre semaine : elle n'est plus dans cette grille.`
       : null;
     const dire = (r: { ok: true; donnees: { message?: string } } | { ok: false; message: string }): boolean => {

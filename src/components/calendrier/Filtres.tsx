@@ -76,7 +76,7 @@ export function Filtres({ criteres, onChanger, libellesEtat, className, enPlus, 
   const groupes = [...GROUPES_ETATS, { cle: "autres", titre: "Autres", etats: etats.filter((e) => !ETATS_GROUPES.includes(e)) }].filter((g) => g.etats.length > 0);
   const nombre = nombreFiltres(criteres);
   const libelleEffacer = `Effacer les filtres (${nombre})`;
-  const effacer = () => onChanger({ ...criteres, types: [], etats: [], motCle: "" });
+  const effacer = () => onChanger({ ...criteres, types: [], etats: [], motCle: "", comptes: [] });
   const boutonEffacer = (
     <button type="button" aria-label={libelleEffacer} onClick={effacer} className={BOUTON}>
       {libelleEffacer}
