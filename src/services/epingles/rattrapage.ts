@@ -12,10 +12,11 @@
  * Les listes de sujet faible viennent du réglage `epingles.sujetFaible` (liste tenue hors dépôt) : `{ aVerifier: string[], gardees: string[] }`.
  */
 import "server-only";
-import { depots, lireParametre } from "../_commun";
+import { depots } from "../_commun";
+import { lireSujetFaible, PARAM_SUJET_FAIBLE } from "./sujet-faible";
 import { brancherChangement, declarationDuSite, evaluerEpingleSite, interrupteurAllume, type OptionsBranchement } from "./branchements-site";
 
-export const PARAM_SUJET_FAIBLE = "epingles.sujetFaible";
+export { PARAM_SUJET_FAIBLE };
 
 export interface LigneRattrapage {
   visuelId: string;
@@ -45,16 +46,9 @@ export interface OptionsRattrapage extends Pick<OptionsBranchement, "notifier" |
 
 const vide = (): ListesRattrapage => ({ eligibles: [], photoWilliams: [], tiersAvecCredit: [], tiersSansCredit: [], sujetFaibleAVerifier: [], sujetFaibleGardee: [], sansEmplacement: [], sansImage: [], autres: [] });
 
-/** Pas de `.catch` : si la lecture du réglage échoue, l'erreur remonte et rien ne part (sinon « à vérifier » et « gardées » partiraient comme éligibles). */
-async function sujetFaible(): Promise<{ aVerifier: Set<string>; gardees: Set<string> }> {
-  const v = await lireParametre<{ aVerifier?: unknown; gardees?: unknown } | null>(PARAM_SUJET_FAIBLE, null);
-  const liste = (x: unknown) => new Set(Array.isArray(x) ? x.filter((i): i is string => typeof i === "string") : []);
-  return { aVerifier: liste(v?.aVerifier), gardees: liste(v?.gardees) };
-}
-
 export async function rattraperEpinglesSurSite(o: OptionsRattrapage = {}): Promise<ResultatRattrapage> {
   const listes = vide();
-  const faibles = await sujetFaible();
+  const faibles = await lireSujetFaible();
   const visuels = await depots().visuels.lister((v) => v.famille === "epingle" && !!v.epingle && !v.corbeilleLe);
   for (const v of visuels) {
     const ligne = (motifs: string[]): LigneRattrapage => ({ visuelId: v.id, titre: v.epingle!.titre, lien: v.epingle!.lien, motifs });
