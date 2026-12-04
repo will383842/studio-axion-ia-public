@@ -26,6 +26,7 @@ import type { MotHorodate } from "@/domaine/types";
 import { reprisesAbsorbees } from "./absorbees";
 import { reperesConsignes, type ConsigneReperee } from "./consignes";
 import { corrigerLexique } from "./lexique";
+import { choisirMeilleurEssai } from "./meilleure-prise";
 import { estHesitation, estMotInacheve, finitPhrase, jetonsDits, memeMot, normaliser, occurrences, phrasesDuTexte, tokens, type Occurrence } from "./texte";
 
 export { reperesConsignes, versConsignesFacecam, type ConsigneReperee } from "./consignes";
@@ -57,6 +58,8 @@ export interface ReglesCoupes {
   diteAutrementAuxBords: boolean;
   /** GV2-27 : vidéo libre, le bavardage et les reprises ne retirent plus une phrase réellement dite. */
   bavardageStrict: boolean;
+  /** COUPES-MEILLEURE-PRISE : entre plusieurs essais COMPLETS d'une phrase, garder le meilleur (meilleure-prise.ts) au lieu du dernier. Éteint par défaut. */
+  meilleurePrise: boolean;
 }
 
 export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
@@ -72,6 +75,7 @@ export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
   phrasesParLigne: false,
   diteAutrementAuxBords: false,
   bavardageStrict: false,
+  meilleurePrise: false,
 };
 
 export interface EntreeCoupes {
@@ -152,19 +156,36 @@ interface ChoixTexte {
   phrases: PhraseRetrouvee[];
   /** Pour chaque phrase retrouvée : premier et dernier mot (index de la transcription). */
   bornes: ({ premier: number; dernier: number } | null)[];
+  /**
+   * COUPES-MEILLEURE-PRISE : index (dans `mots`) des mots des essais COMPLETS non choisis situés APRÈS l'essai choisi de
+   * la même phrase. Vide si la règle est éteinte, ou si l'essai choisi est le dernier.
+   */
+  ecartes: number[];
 }
 
-function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<number>, parLigne = false): ChoixTexte {
+function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<number>, parLigne = false, meilleurePrise = false): ChoixTexte {
   const phrasesTexte = parLigne ? phrasesDuTexte(texte, { parLigne: true }) : phrasesDuTexte(texte);
   const dits = jetonsDits(mots, (i) => !exclus.has(i) && !estHesitation(mots[i].mot));
   const occ = phrasesTexte.map((p) => occurrences(tokens(p), dits));
   const choix: (Occurrence | null)[] = phrasesTexte.map(() => null);
+  const ecartes: number[] = [];
   // À rebours : la dernière phrase prend sa dernière occurrence complète, chaque phrase précédente la dernière qui
   // finit avant le départ de la suivante. On garde ainsi le dernier essai complet de chaque phrase.
   let limite = dits.length;
   for (let j = phrasesTexte.length - 1; j >= 0; j--) {
     const possibles = occ[j].filter((o) => o.fin < limite);
-    const complete = possibles.filter((o) => o.complete).sort((a, b) => b.debut - a.debut)[0];
+    const completes = possibles.filter((o) => o.complete).sort((a, b) => b.debut - a.debut);
+    let complete = completes[0];
+    if (meilleurePrise && completes.length > 1) {
+      // Ordre chronologique : à égalité totale, choisirMeilleurEssai rend le dernier = comportement actuel.
+      const ordre = [...completes].reverse();
+      const k = choisirMeilleurEssai(ordre.map((o) => ({ debutSec: mots[dits[o.debut].mot].debutSec, finSec: mots[dits[o.fin].mot].finSec, couverture: o.couverture })), mots, true);
+      if (k >= 0) complete = ordre[k];
+      for (let e = k + 1; e < ordre.length; e++) {
+        const o = ordre[e];
+        for (let i = dits[o.debut].mot; i <= dits[o.fin].mot; i++) ecartes.push(i);
+      }
+    }
     const meilleure = complete ?? possibles.filter((o) => o.couverture >= 0.5).sort((a, b) => b.couverture - a.couverture || b.debut - a.debut)[0];
     if (!meilleure) continue;
     choix[j] = meilleure;
@@ -182,6 +203,7 @@ function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<numb
       };
     }),
     bornes: choix.map((o) => (o ? { premier: dits[o.debut].mot, dernier: dits[o.fin].mot } : null)),
+    ecartes,
   };
 }
 
@@ -710,7 +732,7 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   const absorbees: { debutSec: number; finSec: number; idx: number[] }[] = [];
   let bornes: ChoixTexte["bornes"] = [];
   if (e.texteValide?.trim()) {
-    const choix = choisirOccurrences(mots, e.texteValide, exclus, r.phrasesParLigne);
+    const choix = choisirOccurrences(mots, e.texteValide, exclus, r.phrasesParLigne, r.meilleurePrise);
     if (r.garderBordsMalEntendus) etendreBordsMalEntendus(mots, e.texteValide, exclus, choix.bornes, r.phrasesParLigne);
     bornes = choix.bornes;
     const trouvees = choix.bornes.filter(Boolean).length;
@@ -728,6 +750,8 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
         statut[i] = i < premier ? "debut" : i > dernier ? "fin" : "reprise";
       });
       garderCeQuiNEstPasRedit(mots, statut, exclus);
+      // COUPES-MEILLEURE-PRISE : un essai plus tardif non choisi reste coupé (sinon il serait regardé comme non redit, puis l'essai choisi serait coupé comme doublon).
+      for (const i of choix.ecartes) if (!gardesTexte.has(i) && !exclus.has(i)) statut[i] = "reprise";
       debutsPhrases = choix.bornes.flatMap((b, index) => (b ? [{ mot: b.premier, texte: choix.phrases[index].texte, index }] : []));
       // 2 bis. Reprises absorbées par l'alignement forcé : mots recalés sur la prise complète (copies, jamais l'entrée).
       const gardesTexte2 = statut.map((st, i) => (st === "garde" && !exclus.has(i) ? i : -1)).filter((i) => i >= 0);
