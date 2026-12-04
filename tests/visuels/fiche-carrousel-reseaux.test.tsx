@@ -19,7 +19,7 @@ vi.mock("@/visuels/services/vues", async (orig) => {
 });
 vi.mock("@/app/(studio)/carrousels/[id]/actions", () => {
   const f = async () => undefined;
-  return { corbeilleAction: f, enregistrerLegendeAction: f, preparerReseauxAction: f, programmerAction: f, refaireAction: f, refuserAction: f, relancerRenduAction: f, restaurerAction: f, retirerDuCalendrierAction: f, validerAction: f };
+  return { corbeilleAction: f, enregistrerLegendeAction: f, preparerReseauxAction: f, programmerAction: f, reecrireLegendeAction: f, refaireAction: f, refuserAction: f, relancerRenduAction: f, restaurerAction: f, retirerDuCalendrierAction: f, validerAction: f };
 });
 
 const LE = "2026-11-10T08:00:00.000Z";

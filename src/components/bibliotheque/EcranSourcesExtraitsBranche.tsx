@@ -24,6 +24,8 @@ interface Proprietes {
   inscriptionActive: boolean;
   politique: PolitiqueSources;
   cochees: string[];
+  /** Adresse signée (durée courte) du fichier de chaque vidéo, par identifiant : calculée côté serveur par la page. */
+  apercus?: Record<string, string>;
   note?: { seuils?: SeuilsNoteInteret; generateurs?: Record<string, string>; reseaux?: Record<string, string> };
 }
 
@@ -38,6 +40,12 @@ export function EcranSourcesExtraitsBranche(p: Proprietes) {
       const r = await geste();
       setRefus(r.ok ? null : (r.message ?? "Le geste n'a pas pu être fait."));
     });
+  // Aperçu d'un passage : le fichier signé de la vidéo, positionné sur la plage (#t=début,fin). Sans adresse pour cette vidéo : pas d'aperçu.
+  const adresseApercu = (videoId: string, plageId: string): string | null => {
+    const url = p.apercus?.[videoId];
+    const plage = p.fiches.find((f) => f.videoId === videoId)?.plages.find((x) => x.id === plageId);
+    return url && plage ? `${url}#t=${Math.floor(plage.debutSec)},${Math.ceil(plage.finSec)}` : null;
+  };
   return (
     <>
       <EcranSourcesExtraits
@@ -46,6 +54,7 @@ export function EcranSourcesExtraitsBranche(p: Proprietes) {
         inscriptionActive={p.inscriptionActive}
         politique={p.politique}
         cochees={p.cochees}
+        adresseApercu={p.apercus && Object.keys(p.apercus).length > 0 ? adresseApercu : undefined}
         surEcarter={(v, id) => lancer(() => ecarterPlageAction(v, id))}
         surRetablir={(v, id) => lancer(() => retablirPlageAction(v, id))}
         surValider={(v, id) => lancer(() => validerPlageAction(v, id))}

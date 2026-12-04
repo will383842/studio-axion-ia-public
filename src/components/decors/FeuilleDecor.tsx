@@ -20,12 +20,19 @@ export function FeuilleDecor({ decor, silhouette, onFermer }: { decor: VueDecor 
   // Estimation gardée avec l'identifiant du décor : un autre décor ouvert ne montre jamais un coût périmé.
   const [estimation, setEstimation] = useState<{ id: string; look: EstimationLook } | null>(null);
   const look = decor && estimation?.id === decor.id ? estimation.look : null;
+  // Échec (estimation ou geste) : écrit dans la feuille, avec l'identifiant du décor pour ne jamais montrer l'erreur d'un autre.
+  const [erreur, setErreur] = useState<{ id: string; message: string } | null>(null);
+  const erreurIci = decor && erreur?.id === decor.id ? erreur.message : null;
 
   useEffect(() => {
     if (!decor || decor.etat !== "look-a-creer") return;
     let actif = true;
     void estimerLookAction(decor.id).then((r) => {
-      if (actif && r.ok) setEstimation({ id: decor.id, look: r.donnees });
+      if (!actif) return;
+      if (r.ok) setEstimation({ id: decor.id, look: r.donnees });
+      else setErreur({ id: decor.id, message: r.message || "Le coût n'a pas pu être estimé. Réessayez dans un instant." });
+    }).catch(() => {
+      if (actif) setErreur({ id: decor.id, message: "Le coût n'a pas pu être estimé. Réessayez dans un instant." });
     });
     return () => {
       actif = false;
@@ -35,7 +42,11 @@ export function FeuilleDecor({ decor, silhouette, onFermer }: { decor: VueDecor 
   function agir(f: () => Promise<{ ok: boolean; message?: string }>, succes: string) {
     demarrer(async () => {
       const r = await f();
-      if (!r.ok) return void notifier.erreur(r.message ?? "Échec.");
+      if (!r.ok) {
+        const message = r.message ?? "Échec.";
+        if (decor) setErreur({ id: decor.id, message });
+        return void notifier.erreur(message);
+      }
       notifier.succes(succes);
       onFermer();
       router.refresh();
@@ -57,7 +68,13 @@ export function FeuilleDecor({ decor, silhouette, onFermer }: { decor: VueDecor 
             {d.clair && <Pastille>Clair</Pastille>}
           </div>
 
-          {d.etat === "look-a-creer" && (
+          {erreurIci && (
+            <p role="alert" className="rounded-xl border border-brique bg-brique-doux px-3 py-3 text-sm font-semibold text-brique">
+              {erreurIci}
+            </p>
+          )}
+
+          {d.etat === "look-a-creer" && !erreurIci && (
             <div className="rounded-xl bg-surface-2 px-3 py-3 text-sm text-texte-doux">
               {look?.bloque ? (
                 look.bloque
@@ -66,7 +83,7 @@ export function FeuilleDecor({ decor, silhouette, onFermer }: { decor: VueDecor 
                   Fabriqué avec votre double, dans la pièce ({look.angles.map((a) => ANGLES[a]).join(" et ")}). Puis réutilisé gratuitement.
                   {look.essai && <span className="mt-1 block font-semibold text-texte">Essai</span>}
                 </>
-              ) : (
+              ) : erreurIci ? null : (
                 "Préparation…"
               )}
             </div>

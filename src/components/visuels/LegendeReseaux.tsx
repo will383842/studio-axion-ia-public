@@ -12,14 +12,18 @@ export interface LegendeStockee { texte: string; simulation?: boolean }
 
 const NOMS: Record<string, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook" };
 
-export function LegendeReseaux({ id, reseaux, legendes, statut, aCompleter = [], refus, enregistrer }: {
+export function LegendeReseaux({ id, reseaux, legendes, statut, aCompleter = [], refus, erreurLegende, enregistrer, reecrire }: {
   id: string;
   reseaux: readonly IdReseau[];
   legendes: Partial<Record<IdReseau, LegendeStockee>>;
   statut: "valide" | "programme";
   aCompleter?: readonly string[];
   refus?: string;
+  /** Erreur de la dernière tentative d'enregistrement (`?legende=` de l'adresse), pour le réseau concerné. */
+  erreurLegende?: { reseau: string; phrase: string };
   enregistrer: ActionFormulaire;
+  /** « Réécrire » : texte automatique à relire (simulation). Absent : pas de bouton. */
+  reecrire?: ActionFormulaire;
 }) {
   if (reseaux.length === 0) return null;
   const libelle = statut === "programme" ? "Enregistrer la légende et la valider pour l'envoi" : "Enregistrer la légende";
@@ -39,11 +43,15 @@ export function LegendeReseaux({ id, reseaux, legendes, statut, aCompleter = [],
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="reseau" value={r} />
             <label htmlFor={champ} className="text-sm font-semibold text-texte">{nom}</label>
+            {erreurLegende?.reseau === r && <p role="alert" className="text-sm text-brique">{erreurLegende.phrase}</p>}
             {auto && <p role="status" className="text-sm text-texte-doux">Texte automatique : relisez-le, puis enregistrez.</p>}
             {manque && !auto && <p role="status" className="text-sm text-texte-doux">{nom} : légende à écrire avant tout envoi.</p>}
             <textarea id={champ} name="texte" defaultValue={l?.texte ?? ""} rows={5} className="w-full rounded-champ border border-trait bg-surface-1 p-2 text-sm text-texte" />
             <p className="text-sm text-texte-doux">{phraseCompteur(compterLegende(l?.texte ?? "", r))}</p>
-            <Bouton type="submit" variante="secondaire" className="self-start">{libelle}</Bouton>
+            <div className="flex flex-wrap gap-2">
+              <Bouton type="submit" variante="secondaire" className="self-start">{libelle}</Bouton>
+              {reecrire && <Bouton type="submit" variante="discret" formAction={reecrire} className="self-start">Réécrire</Bouton>}
+            </div>
           </form>
         );
       })}

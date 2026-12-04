@@ -8,8 +8,12 @@ import { Bouton } from "@/components/ui/Bouton";
 import type { IdReseau } from "@/domaine/types";
 import { ajouterJoursParis, instantParis } from "@/lib/horloge-paris";
 import { cleJour } from "@/lib/dates";
+import { compteCibleValide } from "@/app/(studio)/calendrier/compte-cible";
 import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 import { validerProposition } from "@/domaine/plan-editorial/statuts";
+import { plateformeZernio } from "@/fournisseurs/publication/zernio-corps";
+import { pageInterdite } from "@/fournisseurs/publication/zernio-pages-interdites";
+import type { CanalPublication } from "@/fournisseurs/types";
 import { changerStatut, creerCreneau, type CreneauPlan } from "@/services/plan-editorial";
 import { ErreurVisuel } from "@/visuels/services/carrousels";
 import { programmerVisuel, type DepotsPasserelle } from "@/services/plan-vers-publication";
@@ -62,11 +66,13 @@ export async function idCreneauDuVisuel(d: DepotsPasserelle, visuelId: string): 
  */
 export type TextesCreneau = Partial<Record<IdReseau, { texte: string; premierCommentaire: string }>>;
 
-export async function programmerEnUnClic(d: DepotsPasserelle, visuelId: string, jour: string, maintenant: string, textes?: TextesCreneau): Promise<{ creneauId: string; aCompleter: IdReseau[] }> {
+export async function programmerEnUnClic(d: DepotsPasserelle, visuelId: string, jour: string, maintenant: string, textes?: TextesCreneau, compte?: string): Promise<{ creneauId: string; aCompleter: IdReseau[] }> {
   const v = await d.visuels.obtenir(visuelId);
   if (!v) throw new ErreurVisuel("INTROUVABLE", `Visuel introuvable : ${visuelId}`);
   if (v.statut !== "valide" && v.statut !== "programme") throw new ErreurVisuel("PROGRAMMER_REFUSE", `Visuel non validé (statut « ${v.statut} ») : il ne peut pas être programmé.`);
   if (!v.reseaux || v.reseaux.length === 0) throw new ErreurVisuel("PROGRAMMER_SANS_RESEAU", "Aucun réseau préparé : utiliser d'abord « Préparer pour les réseaux ».");
+  // Compte choisi (Facebook ou LinkedIn) : de la forme d'un identifiant de compte, sinon refusé avant toute écriture. Sans choix : « compte-studio ».
+  if (compte !== undefined && compte !== COMPTE_PAR_DEFAUT && !compteCibleValide(compte)) throw new ErreurVisuel("PROGRAMMER_REFUSE", "Ce compte n'est pas reconnu : choisissez-en un dans la liste.");
   const creneauId = await idCreneauDuVisuel(d, v.id);
   const existant = await d.creneaux.obtenir(creneauId);
   if (existant) {
@@ -86,7 +92,7 @@ export async function programmerEnUnClic(d: DepotsPasserelle, visuelId: string, 
       const t = textes?.[r];
       if (t && t.texte.trim()) gardes[r] = { texte: t.texte, premierCommentaire: t.premierCommentaire ?? "" };
     }
-    await creerCreneau(d, { id: creneauId, jourVise: jour, heuresParReseau, compteCible: COMPTE_PAR_DEFAUT, visuelId: v.id, ...(Object.keys(gardes).length > 0 ? { textes: gardes } : {}) }, maintenant);
+    await creerCreneau(d, { id: creneauId, jourVise: jour, heuresParReseau, compteCible: compte ?? COMPTE_PAR_DEFAUT, visuelId: v.id, ...(Object.keys(gardes).length > 0 ? { textes: gardes } : {}) }, maintenant);
   }
   await validerParLeFondateur(d, creneauId, maintenant);
   await programmerVisuel(d, creneauId, maintenant);
@@ -96,8 +102,21 @@ export async function programmerEnUnClic(d: DepotsPasserelle, visuelId: string, 
   return { creneauId, aCompleter };
 }
 
+/**
+ * Comptes proposés dans « Programmer » : seulement quand UN seul réseau est préparé et que c'est Facebook ou LinkedIn
+ * (un créneau n'a qu'un compte cible : avec plusieurs réseaux, le choix reste automatique). Comptes reliés et non déconnectés
+ * de ce réseau, hors pages interdites. Lecture seule de la liste gardée au dernier « Tester ».
+ */
+export function comptesProposes(reseaux: readonly string[], canaux: readonly CanalPublication[]): { id: string; nom: string }[] {
+  if (reseaux.length !== 1 || (reseaux[0] !== "facebook" && reseaux[0] !== "linkedin")) return [];
+  const plateforme = plateformeZernio(reseaux[0]);
+  return canaux
+    .filter((c) => c.service === plateforme && !c.deconnecte && !(c.service === "facebook" && pageInterdite(c.id.includes(":fb:") ? c.id.split(":fb:")[1] : undefined, c.nom)))
+    .map((c) => ({ id: c.id, nom: c.nom }));
+}
+
 /** Formulaire d'un clic : l'identifiant du visuel et le jour visé (modifiable). L'action est passée en props. */
-export function BoutonProgrammerVisuel({ id, action, jourParDefaut }: { id: string; action: (fd: FormData) => Promise<void>; jourParDefaut: string }) {
+export function BoutonProgrammerVisuel({ id, action, jourParDefaut, comptes }: { id: string; action: (fd: FormData) => Promise<void>; jourParDefaut: string; comptes?: { id: string; nom: string }[] }) {
   return (
     <form action={action} aria-label="Programmer" className="mb-6 flex flex-wrap items-end gap-3 rounded-champ border border-trait bg-surface-1 px-3.5 py-3">
       <input type="hidden" name="id" value={id} />
@@ -105,6 +124,17 @@ export function BoutonProgrammerVisuel({ id, action, jourParDefaut }: { id: stri
         Jour visé
         <input id={`jour-${id}`} type="date" name="jour" required defaultValue={jourParDefaut} className="min-h-11 rounded-champ border border-trait bg-surface-1 px-3 text-[15px] font-normal text-texte" />
       </label>
+      {comptes && comptes.length > 0 && (
+        <label className="flex flex-col gap-1 text-sm font-semibold text-texte-doux" htmlFor={`compte-${id}`}>
+          Compte
+          <select id={`compte-${id}`} name="compte" defaultValue={COMPTE_PAR_DEFAUT} className="min-h-11 rounded-champ border border-trait bg-surface-1 px-3 text-[15px] font-normal text-texte">
+            <option value={COMPTE_PAR_DEFAUT}>Choix automatique</option>
+            {comptes.map((c) => (
+              <option key={c.id} value={c.id}>{c.nom}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <Bouton type="submit" variante="principal" icone="calendrier">
         Programmer
       </Bouton>
