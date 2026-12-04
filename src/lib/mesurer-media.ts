@@ -94,8 +94,12 @@ function mesurerParBalise(
   });
 }
 
-/** Compte les pages d'un PDF (au mieux, par lecture des objets /Type /Page). */
+/** Au-delà, un PDF n'est pas lu en entier pour compter ses pages (mémoire du navigateur) : pages inconnues. */
+export const PDF_LECTURE_MAX_OCTETS = 20 * 1024 * 1024;
+
+/** Compte les pages d'un PDF (au mieux, par lecture des objets /Type /Page). Indicatif : jamais une raison de bloquer. */
 async function compterPagesPdf(file: File): Promise<number | undefined> {
+  if (typeof file.size === "number" && file.size > PDF_LECTURE_MAX_OCTETS) return undefined;
   try {
     const texte = await file.text();
     const n = (texte.match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length;
@@ -169,9 +173,23 @@ export async function pngVersJpeg(
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, largeur, hauteur);
     ctx.drawImage(img, 0, 0);
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), "image/jpeg", QUALITE_JPEG),
-    );
+    // toBlob peut ne jamais rappeler (navigateur, mémoire) : délai de sécurité.
+    const blob = await new Promise<Blob | null>((resolve) => {
+      const minuteur = setTimeout(() => resolve(null), delaiMs);
+      try {
+        canvas.toBlob(
+          (b) => {
+            clearTimeout(minuteur);
+            resolve(b);
+          },
+          "image/jpeg",
+          QUALITE_JPEG,
+        );
+      } catch {
+        clearTimeout(minuteur);
+        resolve(null);
+      }
+    });
     if (!blob) return null;
     const nom = (file.name || "image").replace(/\.png$/i, "") + ".jpg";
     return new File([blob], nom, { type: "image/jpeg", lastModified: file.lastModified });
