@@ -139,13 +139,13 @@ describe("CAL-26 : libellés fixes", () => {
 });
 
 describe("CAL-26 : « À faire » ouvre toute publication", () => {
-  it("une publication sans vidéo (visuel, carrousel) mène à son jour dans le calendrier", async () => {
+  it("une publication sans vidéo (visuel, carrousel) mène à son jour, carte ouverte (ouvrir=<clé>)", async () => {
     const auj = new Date().toISOString();
     listerCalendrier.mockResolvedValue([{ jour: auj.slice(0, 10), publications: [{ id: "p2", videoId: null, via: "buffer", reseau: "instagram", statut: "a_valider", date: auj, texte: "Un visuel", video: null }] }]);
     const h = await rendre({ date: auj.slice(0, 10) });
     const aside = h.slice(h.indexOf('<aside aria-label="À faire"'), h.indexOf("</aside>"));
     expect(aside).toContain("Un visuel");
-    expect(aside).toMatch(/<a [^>]*href="\/calendrier\?vue=jour&amp;date=\d{4}-\d{2}-\d{2}"[^>]*>[^<]*Un visuel/);
+    expect(aside).toMatch(/<a [^>]*href="\/calendrier\?vue=jour&amp;date=\d{4}-\d{2}-\d{2}&amp;ouvrir=[^"]+"[^>]*>[^<]*Un visuel/);
   });
 });
 
