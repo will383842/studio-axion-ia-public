@@ -60,7 +60,7 @@ export default async function PageEcrire({ searchParams }: { searchParams: Promi
   const contexte = await lireContexte();
   const [vues, idees, scripts, valeurs, matieres, preuves, jauge, rappel, fiche, textes, expressions, avisVues, interdits, tournures, regles, file] = await Promise.all([
     listerSujets(),
-    listerIdees(),
+    listerIdees({ inclureArchivees: true }),
     listerScripts({ reference: false }),
     valeursFiltresGenerateur(),
     listerMatieres(),
@@ -152,7 +152,7 @@ export default async function PageEcrire({ searchParams }: { searchParams: Promi
               </Suspense>
             ),
           },
-          { valeur: "idees", libelle: "Idées", icone: "idee", compteur: idees.length || undefined, contenu: <OngletIdees idees={idees} formats={formatsEcrivables()} suivi={await suiviSerie()} usine={usineActive()} /> },
+          { valeur: "idees", libelle: "Idées", icone: "idee", compteur: idees.filter((i) => i.etat !== "archivee").length || undefined, contenu: <OngletIdees idees={idees} formats={formatsEcrivables()} suivi={await suiviSerie()} usine={usineActive()} /> },
           {
             valeur: "matieres",
             libelle: "Matières",

@@ -31,8 +31,22 @@ function formatPourVideo(i: Idee): string | null {
   return listerFormatsActifs()[0]?.id ?? null;
 }
 
+/** Remet une idée archivée parmi les idées : le résultat de l'action est lu et dit. */
+export async function restaurerIdee(id: string): Promise<boolean> {
+  const r = await restaurerIdeeAction(id);
+  if (!r.ok) {
+    notifier.erreur(r.message);
+    return false;
+  }
+  notifier.succes("Idée restaurée");
+  return true;
+}
+
 /** Onglet « Idées » : ajout en une ligne, format suggéré, « En vidéo » / « En script » en un geste. */
-export function OngletIdees({ idees, formats = [], suivi = null, usine = false }: { idees: Idee[]; formats?: FormatEcrivable[]; suivi?: Suivi | null; usine?: boolean }) {
+export function OngletIdees({ idees: toutes, formats = [], suivi = null, usine = false }: { idees: Idee[]; formats?: FormatEcrivable[]; suivi?: Suivi | null; usine?: boolean }) {
+  // Les idées archivées sont montrées à part, avec « Restaurer » bien visible.
+  const idees = toutes.filter((i) => i.etat !== "archivee");
+  const archivees = toutes.filter((i) => i.etat === "archivee");
   const id = useId();
   const router = useRouter();
   const [texte, setTexte] = useState("");
@@ -161,9 +175,7 @@ export function OngletIdees({ idees, formats = [], suivi = null, usine = false }
                         : { libelle: "En faire un script", icone: "ecrire" as const, onSelect: () => router.push(`/ecrire/atelier?idee=${i.id}`) },
                       elementMettreEnStock(i.texte, `idee-${i.id}`),
                       "separateur",
-                      i.etat === "archivee"
-                        ? { libelle: "Restaurer", icone: "actualiser" as const, onSelect: () => void restaurerIdeeAction(i.id) }
-                        : { libelle: "Archiver", icone: "archive" as const, onSelect: () => void archiver(i) },
+                      { libelle: "Archiver", icone: "archive" as const, onSelect: () => void archiver(i) },
                     ]}
                   />
                 </motion.li>
@@ -174,6 +186,25 @@ export function OngletIdees({ idees, formats = [], suivi = null, usine = false }
       )}
       </div>
       </Section>
+      {archivees.length > 0 && (
+        <Section id="idees-archivees" titre="Idées archivées" sousTitre="Rangées de côté : rien n'est perdu, vous pouvez les remettre." sansCarte>
+          <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+            {archivees.map((i) => (
+              <li key={i.id} className="flex items-center gap-2 rounded-carte border border-trait bg-surface-1 py-2 pl-4 pr-2">
+                <p className="min-w-0 flex-1 text-[15px] text-texte-doux">{i.texte}</p>
+                <button
+                  type="button"
+                  onClick={() => void restaurerIdee(i.id).then((ok) => ok && router.refresh())}
+                  aria-label={`Restaurer : ${i.texte.length > 60 ? `${i.texte.slice(0, 60)}…` : i.texte}`}
+                  className="min-h-11 shrink-0 rounded-full border border-trait px-4 text-sm font-semibold text-texte hover:border-trait-fort"
+                >
+                  Restaurer
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       <BarreSerieIdees idees={idees.filter((i) => choisies.includes(i.id) && ideeEcrivable(i))} formats={formats} onFini={() => setChoisies([])} />
     </div>
   );
