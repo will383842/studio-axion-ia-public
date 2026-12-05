@@ -14,6 +14,7 @@ import { VignetteDiffuseur } from "./VignetteDiffuseur";
 import { SURCHARGES_RESEAUX, SUR_COULEUR_RESEAU, couleurReseau, repliReseau } from "./couleurs-reseaux";
 import { PastilleFormat } from "./PastilleFormat";
 import { FORMATS_AFFICHES, bouge, formatAfficheSimple, nombreVisuels, type FormatAffiche } from "./formats-visuels";
+import { libellesPourEntree } from "./entrees-proposees";
 import { PastilleStatutPlan, etatDepuisStatut, statutConnu, libelleEtat, type EtatAffiche, type TableLibelles, type TableStatuts } from "./PastilleStatutPlan";
 
 export type TypeContenu = "video" | "carrousel" | "infographie" | "image";
@@ -302,7 +303,8 @@ export function PastilleCompte({ famille, initiales }: { famille: Exclude<Famill
  * Carte courte d'une publication, en trois lignes : (1) picto du réseau, heure et compte, (2) type, (3) état.
  * Le liseré de gauche prend la couleur du réseau (`--c`) ; l'état d'idée est en pointillé.
  */
-export function CarteEntreeCalendrier({ entree, libellesEtat, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, pastilles, format, avecNomReseau = true, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
+export function CarteEntreeCalendrier({ entree, libellesEtat: libellesTable, avecTitre, verrouillee, tropProche, alerte, pasChezZernio, pastilles, format, avecNomReseau = true, href, onOuvrir, className }: ProprietesCarteEntreeCalendrier) {
+  const libellesEtat = libellesPourEntree(entree, libellesTable);
   const f = format ?? formatAfficheSimple(entree);
   const heure = heureLisible(entree.heure);
   const duree = bouge(f, entree.type) ? dureeLisible(entree.dureeSec) : null;
