@@ -2,6 +2,7 @@ import { Icone } from "@/components/ui/Icone";
 import { ORDRE_RESEAUX } from "./BarreFiltres";
 import { MonogrammeReseau, PastilleCompte, nomReseau, styleReseau } from "./CarteEntreeCalendrier";
 import { ORDRE_FORMATS_AFFICHES } from "./formats-visuels";
+import { LIBELLE_PROPOSEE } from "./entrees-proposees";
 import { PastilleFormat } from "./PastilleFormat";
 import { repereDe, type CanalRepere } from "./comptes-calendrier";
 import { Pastille } from "@/components/ui/Pastille";
@@ -49,6 +50,10 @@ export function LegendeCalendrier({ canaux }: { canaux?: readonly CanalRepere[] 
         </p>
         <p data-legende-etats className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <b className="text-texte">Repères</b>
+          <span data-legende-proposee className="inline-flex items-center gap-1">
+            <Pastille ton="pointille">{LIBELLE_PROPOSEE}</Pastille>
+            idée à valider, rien ne part
+          </span>
           <span data-legende-bouge className="inline-flex items-center gap-1">
             <span aria-hidden="true">▶</span> animé
           </span>
