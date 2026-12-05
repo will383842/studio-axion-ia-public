@@ -16,7 +16,7 @@ import { depots } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
 import { canauxZernioEnregistres } from "@/services/comptes-envoi-zernio";
 import { phraseDuCodeLegende } from "@/components/visuels-texte/compteur";
-import { phraseDuCodeReport, reseauxACompleter } from "@/services/legende-vers-creneau";
+import { legendeStockee, phraseDuCodeReport, reseauxACompleter } from "@/services/legende-vers-creneau";
 import type { DepotsPasserelle } from "@/services/plan-vers-publication";
 import { ErreurVisuel } from "@/visuels/services/carrousels";
 import { dependancesCarrousels, phraseDuCode } from "@/visuels/services/production";
@@ -55,8 +55,9 @@ export default async function PageFicheCarrousel({ params, searchParams }: { par
   if (fiche.statut === "valide" || fiche.statut === "programme") {
     const deps = dependancesCarrousels();
     for (const r of reseauxPrepares) {
-      const l = await deps.lireParametre<{ texte?: unknown; simulation?: unknown } | null>(`visuels.legende.${id}.${r}`, null);
-      if (l && typeof l.texte === "string") legendes[r] = { texte: l.texte, ...(l.simulation === true ? { simulation: true } : {}) };
+      const l = await deps.lireParametre<unknown>(`visuels.legende.${id}.${r}`, null);
+      const lue = legendeStockee(l);
+      if (lue) legendes[r] = lue;
     }
   }
   const dansLUrl = (sp.completer ?? "").split(",").filter(Boolean);
@@ -109,7 +110,7 @@ export default async function PageFicheCarrousel({ params, searchParams }: { par
         </form>
       )}
       {(fiche.statut === "valide" || fiche.statut === "programme") && (
-        <LegendeReseaux id={fiche.id} reseaux={reseauxPrepares} legendes={legendes} statut={fiche.statut} aCompleter={aCompleter} {...(refus ? { refus } : {})} {...(erreurLegende ? { erreurLegende } : {})} enregistrer={enregistrerLegendeAction} reecrire={reecrireLegendeAction} />
+        <LegendeReseaux id={fiche.id} reseaux={reseauxPrepares} legendes={legendes} statut={fiche.statut} aCompleter={aCompleter} {...(refus ? { refus } : {})} {...(erreurLegende ? { erreurLegende } : {})} enregistrer={enregistrerLegendeAction} avecPremierCommentaire reecrire={reecrireLegendeAction} />
       )}
       {fiche.statut === "valide" && <BoutonProgrammerVisuel id={fiche.id} action={programmerAction} jourParDefaut={jourParDefautParis(new Date().toISOString())} comptes={comptes} comptesParReseau={comptesParReseau} />}
       {fiche.statut === "programme" && (
