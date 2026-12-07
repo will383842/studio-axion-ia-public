@@ -3,6 +3,7 @@
  * Fonction pure : aucun réseau, aucune horloge système.
  */
 import { describe, expect, it } from "vitest";
+import { ajouterJoursParis } from "@/lib/horloge-paris";
 import { prochainePlaceSemaine, lundiDeLaSemaine, type OccupeCollab } from "@/domaine/cadence/place-collaborateur";
 
 // 2026-12-07 est un lundi.
@@ -66,7 +67,7 @@ describe("G2 · prochainePlaceSemaine", () => {
   });
 
   it("rend le nombre de semaines d'attente (pour l'alerte de file)", () => {
-    const occ = [0, 1, 2, 3, 4].map((i) => occupe("instagram", `2026-12-${String(8 + 7 * i).padStart(2, "0")}`, `collab-${String(i).padStart(16, "0")}-instagram`));
+    const occ = [0, 1, 2, 3, 4].map((i) => occupe("instagram", ajouterJoursParis("2026-12-08", 7 * i), `collab-${String(i).padStart(16, "0")}-instagram`));
     expect(prochainePlaceSemaine("instagram", occ, options).semainesDAttente).toBe(5);
     expect(prochainePlaceSemaine("instagram", [], options).semainesDAttente).toBe(0);
   });

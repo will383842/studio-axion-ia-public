@@ -41,7 +41,7 @@ function deps(o: { collabs?: CollaborateurDuSite[]; lecture?: ResultatLectureCol
     lireCollaborateurs: vi.fn(async () => o.lecture ?? { ok: true as const, enLigne: o.collabs ?? [collab(CLE_A)] }),
     canaux: vi.fn(async () => o.canaux ?? CANAUX),
     visuel: vi.fn(async (c, reseau) => (o.visuelNull ? null : { visuelId: `vis-${c.cle}-${reseau}` })),
-    texte: vi.fn(async (c, reseau) => ({ texte: `Texte fictif ${reseau}`, premierCommentaire: "" , ...(c ? {} : {}) })),
+    texte: vi.fn(async (_c, reseau) => ({ texte: `Texte fictif ${reseau}`, premierCommentaire: "" })),
     envoyerEtats,
   };
 }

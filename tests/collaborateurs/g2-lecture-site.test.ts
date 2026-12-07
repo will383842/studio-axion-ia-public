@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CHEMIN_COLLABORATEURS_PAGES, envoyerEtatsPosts, lireCollaborateursDuSite } from "@/services/collaborateurs/collaborateurs-du-site";
 
 const SECRET = "x".repeat(40);
-const ENV = { GUIDES_RESEAU_HMAC_SECRET: SECRET, SITE_GUIDES_RESEAU_SECRET: SECRET, SITE_VIDEOS_URL: "https://exemple.test" };
+const ENV = { SITE_GUIDES_RESEAU_SECRET: SECRET, SITE_VIDEOS_URL: "https://exemple.test" };
 const rep = (statut: number, corps: unknown) => vi.fn(async () => new Response(JSON.stringify(corps), { status: statut, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
 const ligne = { cle: "aaaaaaaaaaaaaaaa", prenom: "Prénom-test", genre: "f", lieu: "en Isère", urlPage: "https://exemple.test/fr/equipe/x", urlPhoto: "https://exemple.test/p.webp", secteurs: ["Test"], publieLe: "2026-12-01T09:00:00.000Z" };
 
