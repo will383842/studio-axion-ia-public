@@ -6,6 +6,8 @@ import { EnTetePage } from "@/components/ui/EnTetePage";
 import { EtatVide } from "@/components/ui/EtatVide";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import { AlerteCadence } from "@/components/calendrier/AlerteCadence";
+import { phraseAlerteFileCollaborateurs } from "@/domaine/cadence/alerte-file-collaborateurs";
+import { lireParametre } from "@/services/_commun";
 import { SectionStories } from "@/components/calendrier/SectionStories";
 import { entreeSemaineDepuisPublication } from "@/domaine/cadence/semaine";
 import { AlerteProximite } from "@/components/calendrier/AlerteProximite";
@@ -173,6 +175,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   // Avec ?date=, la navigation reste portée par ?date= (pas de saut si la date dépasse ±52 semaines).
   const lienSemaine = (delta: number) => avecReseaux(dateDemandee ? `/calendrier?vue=semaine&date=${ajouterJoursParis(lundiCle, delta * 7)}` : `/calendrier?semaine=${decalageDemande + delta}`, reseauxActifs, suiteF);
   const jours = plage.jours.map((j) => new Date(`${j}T12:00:00Z`));
+  const alerteFileCollab = phraseAlerteFileCollaborateurs(await lireParametre<unknown>("collaborateurs.postsAuto.alerte", null).catch(() => null));
   // Les réglages de cadence (heures proposées, quota par jour, objectifs) servent aux avertissements affichés sous l'alerte de proximité (C2b2) : lecture seule, jamais bloquante.
   const [calendrier, aProgrammer, reglagesCadence, ciblesFormat, canauxRepere, proposeesBrutes] = await Promise.all([listerCalendrier(plage.debutIso, plage.finIso), listerAProgrammer(), lireReglagesCadence(), lireCiblesFormat(), reperesComptes(), chargerCreneauxProposes(plage.jours[0], plage.jours[6])]);
   const parJour = new Map(calendrier.map((j) => [j.jour, j.publications]));
@@ -256,6 +259,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         {jours.some((j) => cleJour(j) === aujourdhui) && <BandeauAujourdhui entrees={visiblesReelles} aujourdhui={aujourdhui} />}
         <BoutonValiderBrouillonsPinterest valider={validerBrouillonsPinterestAction} nombre={brouillonsPinterest} />
         <AlerteCadence entrees={visiblesReelles} reglages={reglagesCadence} />
+        {alerteFileCollab && <p data-alerte-file-collaborateurs className="min-w-0 text-xs text-ambre">{alerteFileCollab}</p>}
         <p className="min-w-0 truncate text-xs tabular-nums text-texte-faible">
           {phrasePublications(total)} cette semaine
           {essais > 0 && ` · ${essais} essai${essais > 1 ? "s" : ""}`}
