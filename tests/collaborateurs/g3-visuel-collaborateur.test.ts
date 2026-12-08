@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { cleVisuelCollaborateur, fabriquerVisuelCollaborateur, idFichierVisuelCollaborateur, type DepsVisuelCollaborateur } from "@/services/collaborateurs/visuel-collaborateur";
 import type { Fichier } from "@/domaine/types";
@@ -12,7 +11,6 @@ const jpeg = (l: number, h: number) => {
   b.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, l >> 8, l & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
   return b;
 };
-void deflateSync;
 
 function faux(opts: { photo?: Uint8Array; octetsRendu?: Uint8Array } = {}) {
   const fichiers = new Map<string, Fichier>();
@@ -28,7 +26,7 @@ function faux(opts: { photo?: Uint8Array; octetsRendu?: Uint8Array } = {}) {
     },
     deposerOctets: async (url, octets) => void deposes.set(url.replace("depot://", ""), octets),
     rendreJpeg: async ({ ratio, cle }) => void rendus.push({ ratio, format: "jpeg", cle }),
-    fichiers: { obtenir: async (id) => fichiers.get(id), enregistrer: async (f) => (fichiers.set(f.id, f), f) } as never,
+    fichiers: { obtenir: async (id: string) => fichiers.get(id), enregistrer: async (f: Fichier) => (fichiers.set(f.id, f), f) } as never,
     maintenant: () => "2026-12-02T08:00:00.000Z",
     segment: "dev",
   };
