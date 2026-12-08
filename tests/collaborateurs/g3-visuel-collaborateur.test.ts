@@ -60,12 +60,20 @@ describe("G3 · visuel du post de collaborateur", () => {
     const rb = await fabriquerVisuelCollaborateur(collab, "linkedin", b.deps);
     expect(ra!.visuelId).not.toBe(rb!.visuelId);
   });
-  it("refus sans rendu : prénom vide, prix, mot interdit (« Grenoble ») dans le lieu", async () => {
-    for (const mauvais of [{ ...collab, prenom: " " }, { ...collab, lieu: "à 49 €" }, { ...collab, lieu: "Grenoble" }]) {
+  it("refus sans rendu : prénom vide, prix, mot interdit dans le lieu", async () => {
+    for (const mauvais of [{ ...collab, prenom: " " }, { ...collab, lieu: "à 49 €" }, { ...collab, lieu: "Aucun gain garanti" }]) {
       const f = faux();
       expect(await fabriquerVisuelCollaborateur(mauvais, "linkedin", f.deps)).toBeNull();
       expect(f.rendus).toHaveLength(0);
     }
+  });
+  it("Grenoble s'écrit « en Isère » sur l'image (la garde d'envoi refuse le mot)", async () => {
+    const f = faux();
+    const propsVues: string[] = [];
+    const rendre = f.deps.rendreJpeg;
+    f.deps.rendreJpeg = async (a) => (propsVues.push(a.proprietes.lieu), rendre(a));
+    expect(await fabriquerVisuelCollaborateur({ ...collab, lieu: "Grenoble" }, "linkedin", f.deps)).not.toBeNull();
+    expect(propsVues).toEqual(["en Isère", "en Isère"]);
   });
   it("rendu qui n'est pas un JPEG ⇒ null, rien d'enregistré", async () => {
     const f = faux({ octetsRendu: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]) });

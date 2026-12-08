@@ -88,3 +88,14 @@ describe("G4 · texte écrit par un appel injecté (validé avant usage)", () =>
     expect((await ecrireTexteCollaborateur(c(), "facebook", { appeler: async () => null })).texte).toContain("Axion-IA.com");
   });
 });
+
+describe("G4 · extrait de la présentation (facultatif)", () => {
+  it("la lecture du site accepte un extrait, et le texte le reprend", async () => {
+    const { lireCollaborateursDuSite } = await import("@/services/collaborateurs/collaborateurs-du-site");
+    const ligne = { ...c(), extrait: "Une phrase fictive de présentation." };
+    const f = vi.fn(async () => new Response(JSON.stringify({ schemaVersion: 1, luLe: "2026-12-07T10:00:00.000Z", enLigne: [ligne] }), { status: 200, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+    const r = await lireCollaborateursDuSite({ env: { SITE_GUIDES_RESEAU_SECRET: "x".repeat(40), SITE_VIDEOS_URL: "https://exemple.test" }, fetch: f });
+    expect(r.ok && r.enLigne[0].extrait).toBe("Une phrase fictive de présentation.");
+    expect((await ecrireTexteCollaborateur(ligne, "linkedin")).texte).toContain("Une phrase fictive de présentation.");
+  });
+});

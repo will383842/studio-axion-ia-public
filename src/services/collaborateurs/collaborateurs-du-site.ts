@@ -29,6 +29,8 @@ export interface CollaborateurDuSite {
   urlPhoto: string;
   secteurs: string[];
   publieLe: string;
+  /** Début (200 signes) de la présentation publiée, quand le site le donne (G1, version de schéma 2) ; sinon absent. */
+  extrait?: string;
 }
 
 // Pas de .strict() : un champ ajouté plus tard par le site est ignoré, sans casser le Studio.
@@ -46,6 +48,7 @@ const schemaReponse = z.object({
         urlPhoto: z.string().regex(/^https:\/\//i),
         secteurs: z.array(z.string()),
         publieLe: z.string().datetime(),
+        extrait: z.string().max(400).optional(),
       }),
     )
     .max(COLLABORATEURS_MAX),

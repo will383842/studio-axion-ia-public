@@ -4,8 +4,8 @@
  * par semaine (`prochainePlaceSemaine`). Les créneaux naissent « a_valider » : le fondateur clique dans le calendrier, jamais
  * de validation automatique. L'interrupteur `collaborateurs.postsAuto` est ÉTEINT par défaut.
  *
- * Le visuel (G3) et le texte (G4) sont des dépendances injectées : tant qu'elles ne sont pas branchées, aucun créneau n'est créé
- * et la page reste à faire. Aucun appel Zernio ici ; rien du secret, d'une signature ni d'une donnée de personne n'est journalisé.
+ * Le visuel (G3) et le texte (G4) sont des dépendances remplaçables (par défaut : les services réels) ; si l'un des deux n'est pas
+ * prêt, aucun créneau n'est créé pour ce réseau et la page reste à faire. Aucun appel Zernio ici ; rien du secret, d'une signature ni d'une donnée de personne n'est journalisé.
  */
 import "server-only";
 import { ajouterJoursParis, instantParis } from "@/lib/horloge-paris";
@@ -17,6 +17,7 @@ import { depots, ecrireParametre, journaliser, lireParametre } from "../_commun"
 import { canauxZernioEnregistres } from "../comptes-envoi-zernio";
 import { creneauxOccupes } from "../cadence";
 import { changerStatut, creerCreneau, type CreneauPlan } from "../plan-editorial";
+import { ecrireTexteCollaborateur } from "./texte-collaborateur";
 import { depsVisuelCollaborateurReelles, fabriquerVisuelCollaborateur } from "./visuel-collaborateur";
 import { envoyerEtatsPosts, lireCollaborateursDuSite, type CollaborateurDuSite, type EtatPostSite, type PostEtat, type ResultatLectureCollaborateurs } from "./collaborateurs-du-site";
 
@@ -144,6 +145,7 @@ export async function tourCollaborateurs(dep: DependancesCollaborateurs = {}): P
       .filter((o) => o.creneauId.startsWith(PREFIXE_CRENEAU_COLLAB))
       .map((o) => ({ creneauId: o.creneauId, reseau: o.reseau, jour: o.jour }));
 
+    const fabriquerTexte = dep.texte ?? (async (c: CollaborateurDuSite, reseau: ReseauCollaborateur) => ecrireTexteCollaborateur(c, reseau));
     const fabriquerVisuel = dep.visuel ?? (async (c: CollaborateurDuSite, reseau: ReseauCollaborateur) => fabriquerVisuelCollaborateur(c, reseau, await depsVisuelCollaborateurReelles()));
     const faits = new Set(await lireParametre<string[]>(PARAM_FAITS, []));
     const aTraiter = lecture.enLigne
@@ -159,7 +161,7 @@ export async function tourCollaborateurs(dep: DependancesCollaborateurs = {}): P
         const id = idCreneauCollab(c.cle, reseau);
         if (await depot.obtenir(id)) continue; // déjà créé (reprise après un tour partiel)
         const visuel = await fabriquerVisuel(c, reseau);
-        const texte = visuel ? await (dep.texte ?? (async () => null))(c, reseau) : null;
+        const texte = visuel ? await fabriquerTexte(c, reseau) : null;
         if (!visuel || !texte) {
           complet = false;
           await noter(`visuel ou texte pas prêt (${reseau}), reprise au tour suivant`);
