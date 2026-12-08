@@ -14,6 +14,22 @@ const c = (o: Partial<CollaborateurDuSite & { extrait: string }> = {}): Collabor
 });
 const occurrences = (t: string, sous: string) => t.split(sous).length - 1;
 
+describe("G4 · repli contrôlé", () => {
+  it("secteur et extrait piégés : retirés du texte, lien présent une seule fois", async () => {
+    const piege = c({ secteurs: ["Commercial LinkedIn Qualiopi 12 rue X www.piege.com"], extrait: "Apporteur à Grenoble pour 500 € https://piege.test" });
+    for (const reseau of ["linkedin", "instagram", "facebook"] as const) {
+      const { texte } = await ecrireTexteCollaborateur(piege, reseau);
+      expect(texte).not.toMatch(/linkedin|commercial|apporteur|qualiopi|grenoble|piege|500/i);
+      expect(motsInterditsCollaborateur(texte)).toEqual([]);
+      expect(occurrences(texte, "axion-ia.com/fr/equipe/prenom-test")).toBe(1);
+    }
+  });
+  it("la longueur réserve la place du lien", async () => {
+    const r = await ecrireTexteCollaborateur(c({ secteurs: Array.from({ length: 80 }, (_, i) => `Secteur ${i}`) }), "instagram");
+    expect(r.texte.length).toBeLessThanOrEqual(2200);
+  });
+});
+
 describe("G4 · texte sans appel (repli déterministe)", () => {
   it.each(["linkedin", "facebook"] as const)("%s : lien https ajouté UNE fois, à la fin", async (reseau) => {
     const r = await ecrireTexteCollaborateur(c(), reseau);
