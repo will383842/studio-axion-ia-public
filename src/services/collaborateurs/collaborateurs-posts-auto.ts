@@ -17,6 +17,7 @@ import { depots, ecrireParametre, journaliser, lireParametre } from "../_commun"
 import { canauxZernioEnregistres } from "../comptes-envoi-zernio";
 import { creneauxOccupes } from "../cadence";
 import { changerStatut, creerCreneau, type CreneauPlan } from "../plan-editorial";
+import { depsVisuelCollaborateurReelles, fabriquerVisuelCollaborateur } from "./visuel-collaborateur";
 import { envoyerEtatsPosts, lireCollaborateursDuSite, type CollaborateurDuSite, type EtatPostSite, type PostEtat, type ResultatLectureCollaborateurs } from "./collaborateurs-du-site";
 
 /** Interrupteur de la tâche : ÉTEINT par défaut (à la différence des épingles). */
@@ -25,6 +26,8 @@ export const PARAM_DERNIERE = "collaborateurs.postsAuto.derniere";
 /** Clés (dérivées, jamais un identifiant interne) des pages dont les trois créneaux existent. */
 export const PARAM_FAITS = "collaborateurs.postsAuto.faits";
 /** `{ depuisLe, semaines }` quand la file dépasse 4 semaines ; absent sinon. Lu par l'alerte du calendrier. */
+/** `{ [cle]: urlPhoto }` : l'adresse de photo avec laquelle le visuel a été fabriqué (G3 : photo changée ⇒ visuel refait). */
+export const PARAM_PHOTOS = "collaborateurs.postsAuto.photos";
 export const PARAM_ALERTE = "collaborateurs.postsAuto.alerte";
 
 export const INTERVALLE_TOUR_MS = 24 * 60 * 60_000;
@@ -141,6 +144,7 @@ export async function tourCollaborateurs(dep: DependancesCollaborateurs = {}): P
       .filter((o) => o.creneauId.startsWith(PREFIXE_CRENEAU_COLLAB))
       .map((o) => ({ creneauId: o.creneauId, reseau: o.reseau, jour: o.jour }));
 
+    const fabriquerVisuel = dep.visuel ?? (async (c: CollaborateurDuSite, reseau: ReseauCollaborateur) => fabriquerVisuelCollaborateur(c, reseau, await depsVisuelCollaborateurReelles()));
     const faits = new Set(await lireParametre<string[]>(PARAM_FAITS, []));
     const aTraiter = lecture.enLigne
       .filter((c) => !faits.has(c.cle))
@@ -154,7 +158,7 @@ export async function tourCollaborateurs(dep: DependancesCollaborateurs = {}): P
       for (const reseau of RESEAUX_COLLAB) {
         const id = idCreneauCollab(c.cle, reseau);
         if (await depot.obtenir(id)) continue; // déjà créé (reprise après un tour partiel)
-        const visuel = await (dep.visuel ?? (async () => null))(c, reseau);
+        const visuel = await fabriquerVisuel(c, reseau);
         const texte = visuel ? await (dep.texte ?? (async () => null))(c, reseau) : null;
         if (!visuel || !texte) {
           complet = false;
@@ -181,6 +185,33 @@ export async function tourCollaborateurs(dep: DependancesCollaborateurs = {}): P
       }
       if (complet) faitsAAjouter.push(c.cle);
     }
+
+    // Photo changée sur le site (adresse différente) : le visuel est refait tant que le post n'est pas parti.
+    const photos = await lireParametre<Record<string, string>>(PARAM_PHOTOS, {});
+    let photosChangees = false;
+    for (const c of lecture.enLigne) {
+      if (!faits.has(c.cle) || !photos[c.cle] || photos[c.cle] === c.urlPhoto) continue;
+      let tout = true;
+      for (const reseau of RESEAUX_COLLAB) {
+        const existant = await depot.obtenir(idCreneauCollab(c.cle, reseau));
+        if (!existant || (existant.statut !== "propose" && existant.statut !== "a_valider")) continue;
+        const visuel = await fabriquerVisuel(c, reseau);
+        if (!visuel) tout = false;
+        else if (visuel.visuelId !== existant.visuelId) await depot.enregistrer({ ...existant, visuelId: visuel.visuelId });
+      }
+      if (tout) {
+        photos[c.cle] = c.urlPhoto;
+        photosChangees = true;
+      }
+    }
+    for (const cle of faitsAAjouter) {
+      const c = aTraiter.find((x) => x.cle === cle);
+      if (c) {
+        photos[cle] = c.urlPhoto;
+        photosChangees = true;
+      }
+    }
+    if (photosChangees) await ecrireParametre(PARAM_PHOTOS, photos);
 
     if (faitsAAjouter.length) {
       const tous = [...new Set([...(await lireParametre<string[]>(PARAM_FAITS, [])), ...faitsAAjouter])];
