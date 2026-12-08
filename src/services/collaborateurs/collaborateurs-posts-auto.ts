@@ -17,6 +17,7 @@ import { depots, ecrireParametre, journaliser, lireParametre } from "../_commun"
 import { canauxZernioEnregistres } from "../comptes-envoi-zernio";
 import { creneauxOccupes } from "../cadence";
 import { changerStatut, creerCreneau, type CreneauPlan } from "../plan-editorial";
+import { clesConnues, depsRetraitReelles, PARAM_RETIREES, retirerPagesRetirees, type DepsRetrait } from "./retrait-collaborateurs";
 import { ecrireTexteCollaborateur } from "./texte-collaborateur";
 import { depsVisuelCollaborateurReelles, fabriquerVisuelCollaborateur } from "./visuel-collaborateur";
 import { envoyerEtatsPosts, lireCollaborateursDuSite, type CollaborateurDuSite, type EtatPostSite, type PostEtat, type ResultatLectureCollaborateurs } from "./collaborateurs-du-site";
@@ -84,6 +85,8 @@ export interface DependancesCollaborateurs {
   /** Envoi de l'état des créneaux `collab-*` au site (G6). */
   envoyerEtats?: (posts: PostEtat[]) => Promise<{ ok: boolean }>;
   journaliser?: (type: string, message: string) => Promise<void>;
+  /** G5 : retrait des pages qui ne sont plus en ligne (par défaut : `supprimerEntree` et le stockage réels). */
+  retrait?: DepsRetrait;
 }
 
 const JOUR_COURT = /^\d{4}-\d{2}-\d{2}$/;
@@ -96,14 +99,14 @@ const ETAT_SITE: Record<string, EtatPostSite> = { propose: "a_valider", a_valide
 const RE_ID = /^collab-([0-9a-f]{16})-(linkedin|instagram|facebook)$/;
 
 /** Les créneaux `collab-*` vus du site : cle, réseau, état, heure prévue ; jamais un texte. */
-export function etatsPourLeSite(creneaux: readonly CreneauPlan[]): PostEtat[] {
+export function etatsPourLeSite(creneaux: readonly CreneauPlan[], retirees: ReadonlySet<string> = new Set()): PostEtat[] {
   const posts: PostEtat[] = [];
   for (const c of creneaux) {
     const m = RE_ID.exec(c.id);
     if (!m) continue;
     const reseau = m[2] as ReseauCollaborateur;
     const prevu = c.heuresParReseau[reseau];
-    posts.push({ cle: m[1], reseau, cleStudio: c.id, etat: ETAT_SITE[c.statut] ?? "a_valider", ...(prevu ? { prevuLe: prevu } : {}) });
+    posts.push({ cle: m[1], reseau, cleStudio: c.id, etat: c.statut === "archive" && retirees.has(m[1]) ? "retire_studio" : (ETAT_SITE[c.statut] ?? "a_valider"), ...(prevu ? { prevuLe: prevu } : {}) });
   }
   return posts;
 }
@@ -128,17 +131,22 @@ export async function tourCollaborateurs(dep: DependancesCollaborateurs = {}): P
       await noter(lecture.raison);
       return;
     }
+    const aujourdhui = jourParis(quand);
+    const reglagesCadence = normaliserReglagesCadence(await lireParametre<unknown>(CLE_REGLAGES_CADENCE, null));
+    const depot = depots().creneauxEditoriaux as unknown as Parameters<typeof creneauxOccupes>[0] & { obtenir: (id: string) => Promise<CreneauPlan | undefined | null>; enregistrer: (c: CreneauPlan) => Promise<CreneauPlan>; lister: (f: (c: CreneauPlan) => boolean) => Promise<CreneauPlan[]> };
+    const depotsPlan = { creneaux: depot as never, journal: depots().journalDecalages as never };
+
+    // G5 : les pages qui ne sont plus en ligne (avant les comptes : un compte manquant ne bloque pas un retrait).
+    const faitsAvant = await lireParametre<string[]>(PARAM_FAITS, []);
+    const dejaLa = await depot.lister((x) => x.id.startsWith(PREFIXE_CRENEAU_COLLAB));
+    await retirerPagesRetirees({ connues: clesConnues(faitsAvant, dejaLa), enLigne: lecture.enLigne, deps: dep.retrait ?? (await depsRetraitReelles()) });
+
     const canaux = await (dep.canaux ?? (async () => (await canauxZernioEnregistres())?.canaux ?? []))();
     const comptes = choisirComptes(canaux);
     if (!comptes.ok) {
       await noter(`comptes introuvables (${comptes.raison})`);
       return;
     }
-
-    const aujourdhui = jourParis(quand);
-    const reglagesCadence = normaliserReglagesCadence(await lireParametre<unknown>(CLE_REGLAGES_CADENCE, null));
-    const depot = depots().creneauxEditoriaux as unknown as Parameters<typeof creneauxOccupes>[0] & { obtenir: (id: string) => Promise<CreneauPlan | undefined | null>; enregistrer: (c: CreneauPlan) => Promise<CreneauPlan>; lister: (f: (c: CreneauPlan) => boolean) => Promise<CreneauPlan[]> };
-    const depotsPlan = { creneaux: depot as never, journal: depots().journalDecalages as never };
 
     // Occupation lue UNE fois (de la semaine en cours à ~2 ans), complétée au fil des créneaux créés dans ce tour.
     const occupes: OccupeCollab[] = (await creneauxOccupes(depot, ajouterJoursParis(aujourdhui, -7), ajouterJoursParis(aujourdhui, 800)))
@@ -229,7 +237,7 @@ export async function tourCollaborateurs(dep: DependancesCollaborateurs = {}): P
     await ecrireParametre(PARAM_DERNIERE, quand.toISOString());
 
     // État des créneaux `collab-*` renvoyé au site (G6). Un échec ne change rien : prochain passage.
-    const posts = etatsPourLeSite(await depot.lister((x) => x.id.startsWith(PREFIXE_CRENEAU_COLLAB)));
+    const posts = etatsPourLeSite(await depot.lister((x) => x.id.startsWith(PREFIXE_CRENEAU_COLLAB)), new Set(await lireParametre<string[]>(PARAM_RETIREES, [])));
     if (posts.length) {
       const envoi = await (dep.envoyerEtats ?? ((p: PostEtat[]) => envoyerEtatsPosts(p, {})))(posts);
       if (!envoi.ok) await noter("état des posts non envoyé au site");
