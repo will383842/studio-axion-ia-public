@@ -45,6 +45,9 @@ export function motsInterditsCollaborateur(texte: string): string[] {
 const roleDe = (c: SourceTexte) => `${c.genre === "f" ? "collaboratrice" : "collaborateur"} du réseau Axion-IA.com`;
 const sansProtocole = (url: string) => url.replace(/^https?:\/\//i, "");
 
+/** Place prise par le lien ajouté ensuite : séparation (2) + adresse. */
+const longueurLien = (urlPage: string, reseau: IdReseau) => 2 + (reseau === "instagram" ? sansProtocole(urlPage) : urlPage).length;
+
 /** Liste de problèmes (vide = le corps est utilisable). */
 export function controlerCorps(corps: string, c: SourceTexte, reseau: IdReseau): string[] {
   const t = corps.trim();
@@ -61,7 +64,7 @@ export function controlerCorps(corps: string, c: SourceTexte, reseau: IdReseau):
   pb.push(...motsInterditsEnvoiZernio(t).map((m) => `mot interdit à l'envoi : ${m}`), ...expressionsBannieDans(t).map((m) => `expression bannie : ${m}`));
   pb.push(...motsInterditsCollaborateur(t).map((m) => `interdit du plan : ${m}`));
   if (contientPrix(t)) pb.push("aucun prix");
-  if (t.length > obtenirReseau(reseau).legende.longueurMax) pb.push("trop long pour le réseau");
+  if (t.length + longueurLien(c.urlPage, reseau) > obtenirReseau(reseau).legende.longueurMax) pb.push("trop long pour le réseau (place du lien réservée)");
   return pb;
 }
 
@@ -72,7 +75,7 @@ export function corpsDeterministe(c: SourceTexte, reseau: IdReseau): string {
   if (c.secteurs.length) lignes.push(`Secteurs : ${c.secteurs.join(", ")}.`);
   if (c.extrait?.trim()) lignes.push(c.extrait.trim());
   lignes.push(`Découvrez la page de ${c.prenom.trim()} sur Axion-IA.com.`);
-  const max = obtenirReseau(reseau).legende.longueurMax - 200;
+  const max = obtenirReseau(reseau).legende.longueurMax - Math.max(200, longueurLien(c.urlPage, reseau));
   let corps = lignes[0];
   for (const l of lignes.slice(1)) {
     if (`${corps}\n\n${l}`.length > max) break;
@@ -102,6 +105,11 @@ export async function ecrireTexteCollaborateur(c: SourceTexte, reseau: IdReseau,
       }
     }
   }
-  const retenu = corps ?? corpsDeterministe(c, reseau);
+  let retenu = corps;
+  if (retenu === null) {
+    // Le repli est contrôlé comme le reste ; sans source autorisée pour les chiffres (secteurs/extrait ne passent pas).
+    retenu = corpsDeterministe(c, reseau);
+    if (controlerCorps(retenu, { ...c, secteurs: [], extrait: undefined }, reseau).length > 0) retenu = corpsDeterministe({ ...c, secteurs: [], extrait: undefined }, reseau);
+  }
   return { texte: avecLien(retenu, c.urlPage, reseau), premierCommentaire: "" };
 }
