@@ -7,6 +7,7 @@
  */
 import "server-only";
 import { createHash } from "node:crypto";
+import { lieuPublic } from "@/domaine/collaborateurs/lieu";
 import type { Depot } from "@/domaine/depots";
 import { lireEnteteImage } from "@/domaine/epingles/image";
 import { contientPrix } from "@/domaine/epingles/prix";
@@ -56,7 +57,7 @@ function clePhoto(segment: "prod" | "dev", cle: string, shaPhoto: string, ext: s
 
 /** Contrôle du texte visible : aucun prix, aucun mot interdit à l'envoi. */
 function texteAcceptable(c: CollaborateurDuSite): boolean {
-  const textes = [c.prenom, c.lieu];
+  const textes = [c.prenom, lieuPublic(c.lieu)];
   return textes.every((t) => !contientPrix(t) && motsInterditsEnvoiZernio(t).length === 0);
 }
 
@@ -64,13 +65,13 @@ function texteAcceptable(c: CollaborateurDuSite): boolean {
 export async function fabriquerVisuelCollaborateur(c: CollaborateurDuSite, reseau: string, deps: DepsVisuelCollaborateur): Promise<{ visuelId: string } | null> {
   try {
     if (!texteAcceptable(c)) return null;
-    proprietesPortrait({ prenom: c.prenom, genre: c.genre, lieu: c.lieu, photo: "", ratio: "1:1" }); // refuse un prénom vide
+    proprietesPortrait({ prenom: c.prenom, genre: c.genre, lieu: lieuPublic(c.lieu), photo: "", ratio: "1:1" }); // refuse un prénom vide
 
     const photo = await deps.telechargerPhoto(c.urlPhoto);
     const ext = photo ? EXTENSION_PHOTO[photo.mime] : undefined;
     if (!photo || !ext || photo.octets.length === 0 || photo.octets.length > PHOTO_OCTETS_MAX) return null;
     const shaPhoto = sha(photo.octets);
-    const emp = sha(VERSION_PORTRAIT_COLLABORATEUR, "\n", c.prenom.trim(), "\n", c.genre, "\n", c.lieu.trim(), "\n", shaPhoto);
+    const emp = sha(VERSION_PORTRAIT_COLLABORATEUR, "\n", c.prenom.trim(), "\n", c.genre, "\n", lieuPublic(c.lieu), "\n", shaPhoto);
 
     // Rejeu : si les deux fiches existent déjà prêtes, rien à refaire.
     const existantes = await Promise.all(RATIOS.map((r) => deps.fichiers.obtenir(idFichierVisuelCollaborateur(emp, r))));
@@ -85,7 +86,7 @@ export async function fabriquerVisuelCollaborateur(c: CollaborateurDuSite, resea
         const id = idFichierVisuelCollaborateur(emp, ratio);
         if ((await deps.fichiers.obtenir(id))?.statut === "pret") continue;
         const cle = cleVisuelCollaborateur(deps.segment, c.cle, emp, ratio);
-        const proprietes = proprietesPortrait({ prenom: c.prenom, genre: c.genre, lieu: c.lieu, photo: urlPhoto, ratio });
+        const proprietes = proprietesPortrait({ prenom: c.prenom, genre: c.genre, lieu: lieuPublic(c.lieu), photo: urlPhoto, ratio });
         await deps.rendreJpeg({ ratio, proprietes, cle, urlDepot: await deps.stockage.urlDepotDuree(cle, 3600, "image/jpeg"), idRendu: identifiantSur(`portrait-${emp.slice(0, 24)}-${tag(ratio)}`) });
         const conf = await deps.stockage.confirmerDepot(cle);
         const taille = conf.taille ?? 0;
