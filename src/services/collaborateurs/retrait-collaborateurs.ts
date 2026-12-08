@@ -5,7 +5,9 @@
  * ou à moins de 30 min, et le créneau reste alors programmé, repris au tour suivant) ; ceux déjà publiés ne bougent pas (Zernio
  * ne sait pas retirer : le site les liste, état « publie ») ; la photo est effacée du stockage. Jamais en masse par l'écran.
  * GARDE : liste du site VIDE alors que le Studio connaît au moins une page ⇒ aucun retrait, journal « liste vide suspecte »
- * (la dernière page retirée se traite à la main dans le calendrier). Aucune donnée de personne n'est journalisée. Ne lève jamais.
+ * (la dernière page retirée se traite à la main dans le calendrier). PLAFOND : plus de `MAX_RETRAITS_PAR_TOUR` pages à retirer d'un
+ * coup ⇒ aucun retrait, journal « retraits en masse suspects » (liste du site tronquée). LIMITE CONNUE : une page retirée puis
+ * revenue en ligne reste dans `PARAM_RETIREES` ; ses créneaux archivés restent « retire_studio » (reprise à la main). Aucune donnée de personne n'est journalisée. Ne lève jamais.
  */
 import "server-only";
 import type { DepotsPlan } from "../plan-editorial";
@@ -16,6 +18,8 @@ import type { CollaborateurDuSite } from "./collaborateurs-du-site";
 
 /** Clés des pages dont le retrait est terminé (lues pour dire « retire_studio » au site et ne pas recommencer). */
 export const PARAM_RETIREES = "collaborateurs.postsAuto.retirees";
+/** Au-delà, la liste du site est jugée tronquée : aucun retrait ce tour-ci. */
+export const MAX_RETRAITS_PAR_TOUR = 5;
 const RESEAUX = ["linkedin", "instagram", "facebook"] as const;
 
 export interface DepsRetrait {
@@ -48,6 +52,11 @@ export async function retirerPagesRetirees(a: { connues: readonly string[]; enLi
     const dejaRetirees = new Set(await lireParametre<string[]>(PARAM_RETIREES, []));
     const depot = depots().creneauxEditoriaux as unknown as DepotsPlan["creneaux"] & { obtenir: (id: string) => Promise<CreneauPlan | undefined | null> };
     const plan: DepotsPlan = { creneaux: depot, journal: depots().journalDecalages as never };
+    const aRetirer = a.connues.filter((k) => !enLigne.has(k) && !dejaRetirees.has(k));
+    if (aRetirer.length > MAX_RETRAITS_PAR_TOUR) {
+      await note("retraits en masse suspects, aucun retrait");
+      return { retirees };
+    }
     for (const cle of a.connues) {
       if (enLigne.has(cle) || dejaRetirees.has(cle)) continue;
       let fini = true;
@@ -83,7 +92,12 @@ export async function retirerPagesRetirees(a: { connues: readonly string[]; enLi
         await note("un post programmé n'a pas pu être retiré, reprise au prochain passage");
         continue;
       }
-      await deps.effacerFichiers(cle, !parti);
+      try {
+        await deps.effacerFichiers(cle, !parti);
+      } catch {
+        await note("fichiers non effacés, page non marquée retirée, reprise au prochain passage");
+        continue;
+      }
       retirees.push(cle);
     }
     if (retirees.length) await ecrireParametre(PARAM_RETIREES, [...new Set([...dejaRetirees, ...retirees])]);
@@ -117,7 +131,7 @@ export async function depsRetraitReelles(): Promise<DepsRetrait> {
     },
     effacerFichiers: async (cle, portraits) => {
       const stockage = await fournisseur("stockage");
-      if (!stockage.listerPrefixe || !stockage.supprimer) return;
+      if (!stockage.listerPrefixe || !stockage.supprimer) throw new Error("stockage sans effacement");
       const prefixe = `studio/${segmentStockage()}/collaborateurs/${cle}/`;
       for (const k of await stockage.listerPrefixe(prefixe)) {
         const nom = k.slice(prefixe.length);

@@ -7,7 +7,7 @@ import { ecrireParametre, lireParametre } from "@/services/_commun";
 import type { CanalPublication } from "@/fournisseurs/types";
 import type { CollaborateurDuSite } from "@/services/collaborateurs/collaborateurs-du-site";
 import { PARAM_DERNIERE, PARAM_FAITS, PARAM_REGLAGES, tourCollaborateurs, etatsPourLeSite, idCreneauCollab } from "@/services/collaborateurs/collaborateurs-posts-auto";
-import { retirerPagesRetirees, PARAM_RETIREES, type DepsRetrait } from "@/services/collaborateurs/retrait-collaborateurs";
+import { retirerPagesRetirees, MAX_RETRAITS_PAR_TOUR, PARAM_RETIREES, type DepsRetrait } from "@/services/collaborateurs/retrait-collaborateurs";
 import type { CreneauPlan } from "@/services/plan-editorial";
 
 const A = "aaaaaaaaaaaaaaaa";
@@ -85,6 +85,22 @@ describe("G5 · retrait d'une page qui n'est plus en ligne", () => {
     expect(r.retirees).toEqual([A]);
   });
 
+  it("effacement des fichiers impossible : la page n'est pas marquée retirée (reprise au tour suivant)", async () => {
+    await poser(A, { linkedin: "a_valider" });
+    const f = faux();
+    f.deps.effacerFichiers = vi.fn(async () => { throw new Error("stockage sans effacement"); });
+    const r = await retirerPagesRetirees({ connues: [A, B], enLigne: en(B), deps: f.deps });
+    expect(r.retirees).toEqual([]);
+    expect(await lireParametre<string[]>(PARAM_RETIREES, [])).toEqual([]);
+  });
+  it("retraits en masse (au-delà du plafond) : aucun retrait, journal « retraits en masse suspects »", async () => {
+    const cles = Array.from({ length: MAX_RETRAITS_PAR_TOUR + 1 }, (_, i) => `${i}`.padStart(16, "0"));
+    const f = faux();
+    const r = await retirerPagesRetirees({ connues: [...cles, B], enLigne: en(B), deps: f.deps });
+    expect(r.retirees).toEqual([]);
+    expect(f.effaces).toEqual([]);
+    expect(f.journal.join(" ")).toContain("retraits en masse suspects");
+  });
   it("liste vide alors que le Studio connaît une page : aucun retrait, journal « liste vide suspecte »", async () => {
     await poser(A, { linkedin: "a_valider", instagram: "a_valider", facebook: "a_valider" });
     const f = faux();
