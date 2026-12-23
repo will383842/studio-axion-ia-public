@@ -1221,7 +1221,7 @@ function corps(p: Pose, b: RectV2): void {
       }
       const by = c.y + c.hauteur - pad - boutonH;
       p.forme({ id: `${src}#bouton`, sorte: "pastille", x: ix, y: by, largeur: iw, hauteur: boutonH, rayon: boutonH / 2, remplissage: COULEURS_V2.encre, source: src, entree: "pop" });
-      p.libelle({ id: `${src}#boutont`, texte: "Appel de diagnostic", boite: { x: ix + 30 * k, y: by + 8 * k, largeur: iw - 60 * k, hauteur: boutonH - 16 * k }, police: "titre", max: 44 * k, min: 28 * k, rangees: 1, couleur: COULEURS_V2.ivoire, fond: COULEURS_V2.encre, source: src, entree: "pop", centre: true, vertical: "milieu" });
+      p.libelle({ id: `${src}#boutont`, texte: "Premier échange gratuit", boite: { x: ix + 30 * k, y: by + 8 * k, largeur: iw - 60 * k, hauteur: boutonH - 16 * k }, police: "titre", max: 44 * k, min: 28 * k, rangees: 1, couleur: COULEURS_V2.ivoire, fond: COULEURS_V2.encre, source: src, entree: "pop", centre: true, vertical: "milieu" });
       return;
     }
     case "appel-site": {
