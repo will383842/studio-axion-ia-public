@@ -153,7 +153,7 @@ const ordreEcriture = (s: SceneTableau) =>
     .map((x) => x.e);
 const cleTexte = (t: string) => t.split(/\s+/).map(cleMot).filter(Boolean).join(" ");
 /** L'appel à réserver (il devient le bouton de la page d'appel). */
-export const estBouton = (t: string) => /r[ée]serv/iu.test(t) && /appel/iu.test(t);
+export const estBouton = (t: string) => /r[ée]serv/iu.test(t) && /appel|premier\s+[ée]change/iu.test(t);
 /** Le texte du bouton : les mots de l'utilisateur (point final retiré) ; la constante s'ils sont vides ou au-delà de 48 caractères. */
 export const texteDuBouton = (t: string): string => {
   const m = t.trim().replace(/[.\s]+$/u, "");
