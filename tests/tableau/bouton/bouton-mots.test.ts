@@ -47,7 +47,8 @@ const textes = (f: FicheTableau) => pageAppel(f).elements.flatMap((e) => e.ligne
 describe("texteDuBouton (fonction pure)", () => {
   it("reprend les mots, point final retiré ; repli au-delà de 48 caractères", () => {
     expect(texteDuBouton("Réservez votre appel gratuit de 15 minutes.")).toBe("Réservez votre appel gratuit de 15 minutes");
-    expect(texteDuBouton("Réservez un appel de diagnostic")).toBe(BOUTON_APPEL_3);
+    expect(texteDuBouton("Réservez un appel de diagnostic")).toBe("Réservez un appel de diagnostic");
+    expect(BOUTON_APPEL_3).toBe("Réservez un premier échange gratuit");
     expect(texteDuBouton("Réservez votre appel gratuit de quinze minutes avec nous dès ce soir")).toBe(BOUTON_APPEL_3);
     expect(texteDuBouton("   ")).toBe(BOUTON_APPEL_3);
   });
@@ -76,7 +77,7 @@ describe("la page d'appel, par la vraie mise en page", () => {
   });
 
   it("(c) la ligne est déjà « Réservez un appel de diagnostic » : page identique à master", () => {
-    expect(bouton(temoin)!.lignes.map((l) => l.texte).join(" ")).toBe(BOUTON_APPEL_3);
+    expect(bouton(temoin)!.lignes.map((l) => l.texte).join(" ")).toBe("Réservez un appel de diagnostic");
     expect(JSON.stringify(mettreEnPage(avecLigneAppel("Réservez un appel de diagnostic"), {}).pages)).toBe(JSON.stringify(mettreEnPage(temoin, {}).pages));
   });
 });

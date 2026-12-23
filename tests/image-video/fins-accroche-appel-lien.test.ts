@@ -71,10 +71,10 @@ describe("banque : les phrases proposées", () => {
 
   it("les appels diagnostic (quatre) et accompagnement (trois)", () => {
     expect(APPELS_DIAGNOSTIC_IV.map((c) => appelDeLaBanque(c)!.dit)).toEqual([
-      "Réservez un appel : on identifie ensemble ce qu'on peut automatiser chez vous.",
-      "Réservez un appel : un diagnostic de ce qu'on peut automatiser chez vous.",
-      "Réservez un appel gratuit : on regarde ensemble par où commencer.",
-      "Réservez un appel : on fait le point sur ce que l'IA peut faire chez vous.",
+      "Réservez un premier échange gratuit : voyons ce qu'on peut automatiser chez vous.",
+      "Réservez un premier échange gratuit.",
+      "Réservez un premier échange gratuit : on regarde ensemble par où commencer.",
+      "Réservez un premier échange gratuit : on fait le point sur ce que l'IA peut faire chez vous.",
     ]);
     expect(APPELS_ACCOMPAGNEMENT_IV.map((c) => appelDeLaBanque(c)!.dit)).toEqual([
       "Réservez un appel : on vous accompagne, de l'idée à la mise en place.",
@@ -170,9 +170,9 @@ describe("choix de la fin par numéro de version (pur)", () => {
         expect((c.sorte === "diagnostic" ? APPELS_DIAGNOSTIC_IV : APPELS_ACCOMPAGNEMENT_IV)).toContain(c.appel);
       }
     }
-    // Toutes les lignes tournent, sauf celles qu'aucune paire ne garde sous 29 mots (accroche 11 : 13 mots, 30 au minimum avec un appel et le lien).
+    // Toutes les lignes tournent, y compris l'accroche 11 (13 mots) depuis que l'appel le plus court tient sous les 29 mots.
     const gardees = new Set([APPELS_DIAGNOSTIC_IV, APPELS_ACCOMPAGNEMENT_IV].flatMap((a) => pairesAppelIV(a).flatMap((x) => [x.accroche, ...x.appels])));
-    expect(ACCROCHES_APPEL_IV.filter((c) => !gardees.has(c))).toEqual(["fin-iv-accroche-11"]);
+    expect(ACCROCHES_APPEL_IV.filter((c) => !gardees.has(c))).toEqual([]);
     for (const c of [...ACCROCHES_APPEL_IV, ...APPELS_DIAGNOSTIC_IV, ...APPELS_ACCOMPAGNEMENT_IV].filter((c) => gardees.has(c)).concat(ACCROCHES_TOUR_IV, INVITATIONS_TOUR_IV)) expect(vues.has(c), c).toBe(true);
   });
 });
@@ -245,11 +245,11 @@ describe("plan des fins du 26/10/2026", () => {
 });
 
 describe("liens suivis : la fin Tour pointe vers la page du Tour, jamais le diagnostic", () => {
-  it("les fins d'appel gardent la page du diagnostic, un lien par réseau avec son utm_source", () => {
+  it("les fins d'appel mènent à la prise de rendez-vous, un lien par réseau avec son utm_source", () => {
     const liens = liensSuivisIV(RESEAUX_IV, 6);
     for (const r of RESEAUX_IV) {
       const u = new URL(liens[r]);
-      expect(u.pathname).toBe("/fr/diagnostic");
+      expect(u.pathname).toBe("/fr/appel");
       expect(u.searchParams.get("utm_source")).toBe(r);
       expect(u.searchParams.get("utm_campaign")).toMatch(/^0006-IV-/);
     }
@@ -384,8 +384,8 @@ describe("plafonds de durée avec la fin (accroche + appel + lien)", () => {
     }
   });
 
-  it("Facebook ne livre jamais une version longue au-delà de sa limite dure (90 s) fin comprise", () => {
-    expect(verdictReseau("facebook", 82 + 9).version).not.toBe("longue");
+  it("Facebook ne livre jamais une version longue au-delà de sa limite dure (180 s) fin comprise", () => {
+    expect(verdictReseau("facebook", 172 + 9).version).not.toBe("longue");
   });
 });
 

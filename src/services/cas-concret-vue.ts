@@ -19,6 +19,7 @@
  */
 import "server-only";
 import { TABLE_FINS_DIAGNOSTIC } from "@/briques/fins/table-diagnostic";
+import { DIT_FIN_PREMIER_ECHANGE } from "@/moteurs/montage-cas-concret/fin-choisie";
 import type { Fichier, Id, Travail } from "@/domaine/types";
 import type { ReseauCas } from "@/formats/cas-concret";
 import { formaterMontant } from "@/lib/montants";
@@ -92,12 +93,12 @@ function listeFrancaise(t: readonly string[]): string {
 }
 
 /** Phrase de la fin d'après les types de lignes de la suite (PUR). */
-export function phraseDeFin(types: readonly string[]): string {
+export function phraseDeFin(types: readonly string[], premierEchange = false): string {
   if (types.length === 0) return FIN_AUCUNE; // 17/11 : fin vide, rien n'est dit ni écrit après la question.
   const dans = new Set(types);
   // Une fin au mot promet toujours l'envoi : en ligne à part, ou dans la même phrase (Instagram, X7).
   if (dans.has("commentaire")) dans.add("cadeau");
-  const dites = ["commentaire", "cadeau", "rendez-vous", "lien"].filter((t) => dans.has(t)).map((t) => MOT_DE_LIGNE[t]);
+  const dites = ["commentaire", "cadeau", "rendez-vous", "lien"].filter((t) => dans.has(t)).map((t) => (premierEchange && t === "rendez-vous" ? "premier échange" : MOT_DE_LIGNE[t]));
   return `Fin : ${listeFrancaise(dites)}`;
 }
 
@@ -135,8 +136,8 @@ async function urlDeCleReelle(cle: string): Promise<string | null> {
 }
 
 /** Fins rejouées : pour chaque réseau, les types de lignes de sa fin et la raison d'une suite réduite. */
-function finsRejouees(entrees: ReturnType<typeof lireEntreesCasConcret>): Map<ReseauCas, { types: string[]; raison?: string }> {
-  const parReseau = new Map<ReseauCas, { types: string[]; raison?: string }>();
+function finsRejouees(entrees: ReturnType<typeof lireEntreesCasConcret>): Map<ReseauCas, { types: string[]; echange: boolean; raison?: string }> {
+  const parReseau = new Map<ReseauCas, { types: string[]; echange: boolean; raison?: string }>();
   // P2S : le cas d'une vidéo de la porte B est gardé avec elle (jamais au catalogue).
   const cas = casDesEntrees(entrees);
   if (!cas || !entrees.reseaux.length) return parReseau;
@@ -145,7 +146,7 @@ function finsRejouees(entrees: ReturnType<typeof lireEntreesCasConcret>): Map<Re
     for (const fin of plan.fins) {
       const reduite = plan.reduites.find((r) => fin.reseaux.some((x) => r.reseaux.includes(x)));
       const raison = reduite ? (reduite.raison || RAISON_SUITE_REDUITE) : undefined;
-      for (const reseau of fin.reseaux) parReseau.set(reseau, { types: fin.appels.map((a) => a.type), ...(raison ? { raison } : {}) });
+      for (const reseau of fin.reseaux) parReseau.set(reseau, { types: fin.appels.map((a) => a.type), echange: fin.appels.some((a) => a.dit === DIT_FIN_PREMIER_ECHANGE), ...(raison ? { raison } : {}) });
     }
   } catch {
     // Plan impossible à rejouer (cas retiré du catalogue, mot absent) : aucune phrase de fin, jamais une erreur.
@@ -204,7 +205,7 @@ export async function vueCasConcret(videoId: Id, dependances: DependancesVueCasC
       ...(url ? { url } : {}),
       dureeSec: fin.dureeSec,
       ...(dimensions ? { dimensions } : {}),
-      ...(fait ? { phraseFin: phraseDeFin(fait.types) } : {}),
+      ...(fait ? { phraseFin: phraseDeFin(fait.types, fait.echange) } : {}),
       ...(fait?.raison ? { raisonFin: fait.raison } : {}),
       ...(!essai && texteNonVide(publication?.texte) ? { texte: publication.texte } : {}),
       ...(!essai && lien ? { lien } : {}),

@@ -309,7 +309,7 @@ export function controlerExemple(brut: ScriptTableau, demande: Pick<DemandeScrip
 /** Familles d'appel à l'action (une seule famille permise dans tout le texte dit). */
 export const ACTIONS: { famille: string; motif: RegExp }[] = [
   { famille: "commentaire", motif: /\bcommentez\b|\ben commentaires?\b|\bdans les commentaires\b/ },
-  { famille: "diagnostic", motif: /\br[ée]servez\b|\bappel de diagnostic\b|\bprenez rendez-vous\b/ },
+  { famille: "diagnostic", motif: /\br[ée]servez\b|\bappel de diagnostic\b|\bpremier [ée]change gratuit\b|\bprenez rendez-vous\b/ },
   { famille: "abonnement", motif: /\babonnez[- ]vous\b|\babonnez\b/ },
   { famille: "partage", motif: /\bpartagez\b/ },
   { famille: "mention", motif: /\blikez\b|\baimez (cette|la) vid[ée]o\b|\bmettez un (j'aime|like|pouce)\b/ },

@@ -140,7 +140,8 @@ export function diagnosticPageDePlus(fiche: FicheTableau, page: number): { type:
       if (scene.gabarit?.role === "appel") {
         // La plaque porte la LIGNE ÉCRITE d'appel (pas tout le texte dit) : elle seule compte, et seulement si elle est trop longue.
         const elAppel = scene.elements.find((e) => e.type === "ligne" && e.bloc === "appel");
-        const ligne = elAppel && elAppel.type === "ligne" ? elAppel.texte.trim() : undefined;
+        // Le point final ne compte pas (« Réservez un premier échange gratuit » tient tout juste : 35 caractères).
+        const ligne = elAppel && elAppel.type === "ligne" ? elAppel.texte.trim().replace(/[.\s]+$/u, "") : undefined;
         if (ligne && (ligne.length > 35 || ligne.split(/\s+/).length > 6)) return { type: "appel-long", texte: `la phrase d'appel « ${ligne} » est trop longue pour la plaque : 35 caractères au plus, ou choisissez une phrase de fin` };
       }
       if (fiche.scenes.length >= bornes.scenesMax) return { type: "scenes-max", texte: `${bornes.scenesMax} scènes au plus : la scène ne peut plus être coupée en deux` };

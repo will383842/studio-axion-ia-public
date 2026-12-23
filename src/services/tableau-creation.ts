@@ -329,11 +329,12 @@ export interface FinProposee {
 
 /**
  * Libellé affiché d'une fin (PUR). Règle de la maison : jamais de réservation directe à l'écran du studio ; la fin
- * « Réservez votre appel de diagnostic » s'affiche « Un appel de diagnostic ». Le texte de la fin lui-même (table des
+ * « Réservez un premier échange gratuit » s'affiche « Un premier échange gratuit » (l'ancien appel de diagnostic garde son libellé). Le texte de la fin lui-même (table des
  * fins) n'est pas changé ici.
  */
 export function libelleFin(ecran: string): string {
   if (/^r[ée]servez votre appel de diagnostic$/i.test(ecran.trim())) return "Un appel de diagnostic";
+  if (/^r[ée]servez un premier [ée]change gratuit$/i.test(ecran.trim())) return "Un premier échange gratuit";
   return ecran.replace("{MOT}", "…");
 }
 
@@ -1500,7 +1501,7 @@ export function finsProposees(table: readonly (typeof TABLE_FINS)[number][] = TA
   });
 }
 
-/** Fins du générateur → fin de la table (la phrase validée du mot à commenter ; l'appel de diagnostic, à valider). */
+/** Fins du générateur → fin de la table (la phrase validée du mot à commenter ; le premier échange, à valider). */
 export const FIN_DU_GENERATEUR = { commentaire: "fin-if-mot-envoi", diagnostic: "fin-if-diagnostic" } as const;
 
 /** Réseau principal du générateur → case « réseaux » de l'écran (donc format de sortie). */
@@ -1635,8 +1636,8 @@ export function lireDemandeEcriture(brut: unknown): { ok: true; demande: Demande
   if (!nettoyer(b.public, 200)) return { ok: false, phrase: "Dites à qui parle la vidéo." };
   if (!RESEAUX_SCRIPT.includes(b.reseau as never)) return { ok: false, phrase: "Choisissez le réseau principal." };
   const fin = (b.fin && typeof b.fin === "object" ? b.fin : {}) as Record<string, unknown>;
-  if (fin.type !== "commentaire" && fin.type !== "diagnostic") return { ok: false, phrase: "Choisissez la fin : un mot à commenter, ou un appel de diagnostic." };
-  if (!nettoyer(b.envoi, 300)) return { ok: false, phrase: fin.type === "commentaire" ? "Dites ce que vous envoyez à ceux qui commentent." : "Dites ce que l'appel de diagnostic apporte." };
+  if (fin.type !== "commentaire" && fin.type !== "diagnostic") return { ok: false, phrase: "Choisissez la fin : un mot à commenter, ou un premier échange gratuit." };
+  if (!nettoyer(b.envoi, 300)) return { ok: false, phrase: fin.type === "commentaire" ? "Dites ce que vous envoyez à ceux qui commentent." : "Dites ce que le premier échange apporte." };
   const vrai = b.vraiCas && typeof b.vraiCas === "object" ? (b.vraiCas as Record<string, unknown>) : null;
   const vraiCas = vrai && ["metier", "tache", "avant", "apres", "date"].some((k) => nettoyer(vrai[k], 400)) ? vrai : null;
   const r = schemaDemandeScript.safeParse({

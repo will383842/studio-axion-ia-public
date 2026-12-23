@@ -220,7 +220,7 @@ export function EcrireScriptTableau({ ecran, onUtiliser, onCorriger, occupe = fa
           libelle="La fin"
           options={[
             { valeur: "commentaire", libelle: "Un mot à commenter" },
-            { valeur: "diagnostic", libelle: "Un appel de diagnostic" },
+            { valeur: "diagnostic", libelle: "Un premier échange gratuit" },
           ]}
           valeur={saisie.fin || undefined}
           onChange={(v) => changer({ fin: v as Saisie["fin"] })}

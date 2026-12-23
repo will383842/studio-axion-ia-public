@@ -107,8 +107,8 @@ export const TOUR_UN_SUR = 4;
  * l'ajouter à `PAGES_LIEN` (`domaine/mesures.ts`), seul endroit où un lien suivi peut viser une page.
  */
 export const PAGE_TOUR_DE_FRANCE_IA: (typeof PAGES_LIEN)[number] | null = null;
-/** Page des fins « appel » (inchangée : le diagnostic). */
-export const PAGE_FIN_APPEL_IV = "/fr/diagnostic" as const;
+/** Page des fins « appel » : la prise de rendez-vous, comme la fin « premier échange » du cas concret. */
+export const PAGE_FIN_APPEL_IV = "/fr/appel" as const;
 
 /** Vrai quand les fins « Tour » peuvent être tirées : la page du Tour est connue ET permise pour un lien suivi. */
 export const finsTourActivesIV = (): boolean => PAGE_TOUR_DE_FRANCE_IA !== null && (PAGES_LIEN as readonly string[]).includes(PAGE_TOUR_DE_FRANCE_IA);

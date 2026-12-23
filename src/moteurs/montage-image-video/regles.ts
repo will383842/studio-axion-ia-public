@@ -86,7 +86,7 @@ const MOTS_SEULEMENT_ALERTE: readonly string[] = ["machine", "machines"];
 /** Faux client : un client présenté comme réel (« un client a… », « notre client »). */
 const FAUX_CLIENT = /(?:^|[^a-z])(?:un|une|notre|nos|mon|ma|mes|ce|cette) (?:de nos )?client(?:e)?s? (?:a|ont|nous a|m a|nous ont|est|sont)(?=$|[^a-z])|(?:^|[^a-z])(?:notre|nos) client(?:e)?s?(?=$|[^a-z])/;
 /** Phrases d'appel refusées dans le corps (la fin vient de la banque). */
-export const TOURNURES_APPEL_CORPS: readonly string[] = ["en commentaire", "commentez", "premier commentaire", "dans la bio", "dans mon profil", "diagnostic gratuit", "abonnez-vous", "le lien"];
+export const TOURNURES_APPEL_CORPS: readonly string[] = ["en commentaire", "commentez", "premier commentaire", "dans la bio", "dans mon profil", "diagnostic gratuit", "premier échange gratuit", "abonnez-vous", "le lien"];
 /** Renvois en arrière interdits après un chapitre détachable. */
 export const RENVOIS: readonly string[] = ["comme on l a vu", "on l a vu", "comme vu", "plus haut", "ci-dessus", "la branche precedente", "le chapitre precedent", "cette branche"];
 /** Remplacements proposés pour un mot interdit. */
