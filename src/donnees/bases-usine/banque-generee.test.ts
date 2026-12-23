@@ -25,7 +25,7 @@ describe("banque-base7.generee.ts ⇄ base 7", () => {
 
   it("une phrase modifiée à la main dans le fichier est détectée", () => {
     const fichier = readFileSync(join(racine, CHEMIN_BANQUE_GENEREE), "utf8");
-    const modifie = fichier.replace("Réservez votre diagnostic gratuit.", "Réservez votre diagnostic.");
+    const modifie = fichier.replace("Réservez votre premier échange gratuit.", "Réservez votre premier échange.");
     expect(modifie).not.toBe(fichier);
     expect(modifie).not.toBe(attendu());
   });
