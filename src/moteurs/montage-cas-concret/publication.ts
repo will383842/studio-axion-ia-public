@@ -28,6 +28,10 @@ export interface OptionsPublication {
 
 /** Premier commentaire : « Votre diagnostic gratuit, en quelques minutes : <lien> ». */
 export const premierCommentaireDiagnostic = (lien: string): string => `Votre diagnostic gratuit, en quelques minutes : ${lien}`;
+/** Premier commentaire de la fin « premier échange gratuit ». */
+export const premierCommentaireEchange = (lien: string): string => `Réservez un premier échange gratuit : ${lien}`;
+/** Le premier commentaire suit la demande dite : l'ancienne phrase reste pour les anciennes fins. */
+export const premierCommentaireSelon = (dit: string, lien: string): string => (/premier [ée]change/iu.test(dit) ? premierCommentaireEchange(lien) : premierCommentaireDiagnostic(lien));
 /** Indication propre à Facebook. */
 export const INDICATION_FACEBOOK = "À poser à la main : Buffer ne pose pas de premier commentaire sous un Reel Facebook.";
 export const CONSIGNE_PREMIER_COMMENTAIRE = "Poser ce lien en premier commentaire, juste après la publication.";
@@ -97,7 +101,7 @@ export function textesDePublication(fiche: Pick<FicheEcrans, "ecrans">, plan: Pl
       res.push({
         reseau,
         texte: lignes.join("\n\n"),
-        ...(ou === "premier-commentaire" ? { premierCommentaire: premierCommentaireDiagnostic(lien) } : {}),
+        ...(ou === "premier-commentaire" ? { premierCommentaire: premierCommentaireSelon(diagnostic.dit, lien) } : {}),
         ouPoserLeLien: ou,
         consigneLien: reseau === "facebook" && ou === "premier-commentaire" ? `${consigne} ${INDICATION_FACEBOOK}` : consigne,
       });

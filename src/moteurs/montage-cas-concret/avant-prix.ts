@@ -17,6 +17,7 @@ import { empreinteCas, verifierCas, type CasConcret } from "@/formats/cas-concre
 import type { ReseauCas } from "@/formats/cas-concret";
 import { refusEcransFournis, type EcranFourni } from "./captures";
 import { motValide, planDesFins } from "./fins";
+import type { FinDemandee } from "./fin-choisie";
 import { faitsAConfirmer, reglesHonnetete, verifierDescription } from "./honnetete";
 import { annonceConformite } from "./regles";
 
@@ -79,7 +80,7 @@ export interface DemandeAvantPrix {
   /** P2C : images déposées par Will pour les écrans derrière une connexion ; absent : non contrôlé. */
   ecransFournis?: readonly EcranFourni[];
   /** FIX-CC-FIN-CHOIX-b1 · « La phrase de fin » choisie ; absent : aucune fin. */
-  finDemandee?: "rendez-vous";
+  finDemandee?: FinDemandee;
 }
 
 /** Textes du cas que la vidéo peut dire. */

@@ -13,6 +13,7 @@ import {
   MOTS_INTERDITS_FORMAT,
   appelDeLaBanque,
   premierCommentaireDiagnostic,
+  premierCommentaireSelon,
   textesDePublication,
   type OuPoserLeLien,
   type PlanDesFins,
@@ -89,11 +90,12 @@ function lienDeSecours(plan: PlanDesFinsIV, reseau: ReseauIV, lien: string | und
   const indication = reseau === "facebook" ? ` ${INDICATION_FACEBOOK}` : "";
   // 19/10 : la fin de secours d'Instagram et de Shorts garde le lien dans le PROFIL : publication normale du réseau.
   if (fin.secours && FINS_DE_SECOURS_IV[reseau]?.lien === "profil") return {};
-  if (fin.secours) return { premierCommentaire: premierCommentaireDiagnostic(lien), ouPoserLeLien: "premier-commentaire", consigneLien: `${CONSIGNE_PREMIER_COMMENTAIRE}${indication}` };
+  const demande = fin.appels.find((a) => a.type === "rendez-vous")?.dit ?? "";
+  if (fin.secours) return { premierCommentaire: premierCommentaireSelon(demande, lien), ouPoserLeLien: "premier-commentaire", consigneLien: `${CONSIGNE_PREMIER_COMMENTAIRE}${indication}` };
   if (!fin.repli) return {};
   const dit = fin.appels.find((a) => a.type === "lien")?.dit ?? "";
   return {
-    premierCommentaire: premierCommentaireDiagnostic(lien),
+    premierCommentaire: premierCommentaireSelon(demande, lien),
     consigneLien: `${consigne} ${phraseDeRepliIV(fin.reseaux, fin.repli)} La vidéo dit « ${dit} » : vous pouvez aussi poser ce lien en premier commentaire (texte prêt).${indication}`,
   };
 }

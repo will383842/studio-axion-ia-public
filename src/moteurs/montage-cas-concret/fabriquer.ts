@@ -1388,7 +1388,7 @@ export async function fabriquerCasConcret(o: OptionsFabricationCasConcret): Prom
   }
   suivi.etapes.push({ etape: "controle", statut: "faite", dureeMs: horloge() - t8 });
 
-  const liens = liensSuivis(reseaux, o.numeroVersion, activiteDuPublic(cas.cible));
+  const liens = liensSuivis(reseaux, o.numeroVersion, activiteDuPublic(cas.cible), entrees.finDemandee);
   return {
     videoId: o.videoId,
     version: VERSION_FABRICATION_CAS_CONCRET,
