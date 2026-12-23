@@ -55,10 +55,10 @@ export function violationsReglesWill(texte: string): { id: string; texte: string
 export type ObjectifEquipe = "notoriete" | "conversation" | "diagnostic";
 export type TailleCible = "TPE" | "PME" | "ETI" | "GE";
 
-/** Objectif de la vidéo, déduit du brief : un diagnostic demandé, la notoriété, sinon la conversation (défaut). */
+/** Objectif de la vidéo, déduit du brief : un diagnostic ou un premier échange demandé, la notoriété, sinon la conversation (défaut). */
 export function objectifEquipe(sujet: Pick<DonneesGeneration["sujet"], "objectif" | "idee" | "phraseWill">): ObjectifEquipe {
   const texte = normaliser(`${sujet.idee} ${sujet.phraseWill ?? ""}`);
-  if (sujet.objectif === "rendez-vous" || /\b(diagnostic|audit|rendez vous|rdv)\b/.test(texte)) return "diagnostic";
+  if (sujet.objectif === "rendez-vous" || /\b(diagnostic|audit|rendez vous|rdv|premier echange)\b/.test(texte)) return "diagnostic";
   if (sujet.objectif === "notoriete" || sujet.objectif === "sauvegarde") return "notoriete";
   return "conversation";
 }

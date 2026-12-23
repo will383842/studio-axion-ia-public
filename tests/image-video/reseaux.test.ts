@@ -248,11 +248,11 @@ describe("plafonds de durée par réseau", () => {
     expect(verdictReseau("tiktok", 74)).toMatchObject({ verdict: "version-courte", version: "courte", bloquant: false });
   });
 
-  it("91 s Facebook → jamais livrée telle quelle", () => {
-    const v = verdictReseau("facebook", 91);
+  it("181 s Facebook → jamais livrée telle quelle", () => {
+    const v = verdictReseau("facebook", 181);
     expect(v.verdict).toBe("version-courte");
     expect(v.version).toBe("courte");
-    expect(verdictReseau("facebook", 91, null)).toMatchObject({ verdict: "non-livree", version: "aucune", bloquant: true });
+    expect(verdictReseau("facebook", 181, null)).toMatchObject({ verdict: "non-livree", version: "aucune", bloquant: true });
   });
 
   it("74 s → Shorts, LinkedIn en courte ; Instagram et Facebook en longue", () => {
@@ -267,9 +267,9 @@ describe("plafonds de durée par réseau", () => {
   });
 
   it("jamais une version longue au-delà de la limite dure de Facebook", () => {
-    for (let d = 40; d <= 140; d++) {
+    for (let d = 40; d <= 220; d++) {
       const v = verdictReseau("facebook", d);
-      if (v.version === "longue") expect(v.dureeSec).toBeLessThanOrEqual(90);
+      if (v.version === "longue") expect(v.dureeSec).toBeLessThanOrEqual(180);
     }
   });
 

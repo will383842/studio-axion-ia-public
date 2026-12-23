@@ -245,11 +245,11 @@ describe("plan des fins du 26/10/2026", () => {
 });
 
 describe("liens suivis : la fin Tour pointe vers la page du Tour, jamais le diagnostic", () => {
-  it("les fins d'appel gardent la page du diagnostic, un lien par réseau avec son utm_source", () => {
+  it("les fins d'appel mènent à la prise de rendez-vous, un lien par réseau avec son utm_source", () => {
     const liens = liensSuivisIV(RESEAUX_IV, 6);
     for (const r of RESEAUX_IV) {
       const u = new URL(liens[r]);
-      expect(u.pathname).toBe("/fr/diagnostic");
+      expect(u.pathname).toBe("/fr/appel");
       expect(u.searchParams.get("utm_source")).toBe(r);
       expect(u.searchParams.get("utm_campaign")).toMatch(/^0006-IV-/);
     }
@@ -384,8 +384,8 @@ describe("plafonds de durée avec la fin (accroche + appel + lien)", () => {
     }
   });
 
-  it("Facebook ne livre jamais une version longue au-delà de sa limite dure (90 s) fin comprise", () => {
-    expect(verdictReseau("facebook", 82 + 9).version).not.toBe("longue");
+  it("Facebook ne livre jamais une version longue au-delà de sa limite dure (180 s) fin comprise", () => {
+    expect(verdictReseau("facebook", 172 + 9).version).not.toBe("longue");
   });
 });
 
