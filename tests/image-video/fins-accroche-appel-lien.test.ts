@@ -284,7 +284,8 @@ describe("publication", () => {
     const li = textesDePublicationIV({ ...contenu, questionCommentaire: "Et chez vous, quelle tâche revient tous les jours ?" }, ancien, liens).textes.find((t) => t.reseau === "linkedin")!;
     expect(li.texte).toContain("Et chez vous, quelle tâche revient tous les jours ?");
     expect(li.texte).toContain(appelDeLaBanque("fin-li-rdv-texte")!.legende);
-    expect(li.premierCommentaire).toContain(liens.linkedin);
+    expect(li.texte).toContain("Le lien du premier échange gratuit est en premier commentaire.");
+    expect(li.premierCommentaire).toBe(`Réservez un premier échange gratuit : ${liens.linkedin}`);
   });
 
   it("la fin Tour a son premier commentaire (jamais « Votre diagnostic gratuit »)", () => {

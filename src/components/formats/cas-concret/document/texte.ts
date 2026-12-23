@@ -16,7 +16,7 @@ export const PHRASES_DOCUMENT = Object.freeze({
   prix: "Un document promis ne donne aucun prix : retirez-le.",
   chiffre: "Un chiffre n'a pas de source dans le premier jet : retirez-le.",
   nom: "Un nom propre n'est pas dans le premier jet : retirez-le (aucun client nommé).",
-  reservation: "Le document propose le diagnostic gratuit : ne dites pas « réservez », reformulez.",
+  reservation: "Le document propose le premier échange gratuit : ne dites pas « réservez », reformulez.",
 });
 
 const MOTIF_PRIX = /€|\beuros?\b|\bprix\b|\btarifs?\b|\bHT\b|\bTTC\b/i;
