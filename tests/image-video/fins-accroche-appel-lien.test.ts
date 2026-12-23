@@ -71,10 +71,10 @@ describe("banque : les phrases proposées", () => {
 
   it("les appels diagnostic (quatre) et accompagnement (trois)", () => {
     expect(APPELS_DIAGNOSTIC_IV.map((c) => appelDeLaBanque(c)!.dit)).toEqual([
-      "Réservez un appel : on identifie ensemble ce qu'on peut automatiser chez vous.",
-      "Réservez un appel : un diagnostic de ce qu'on peut automatiser chez vous.",
-      "Réservez un appel gratuit : on regarde ensemble par où commencer.",
-      "Réservez un appel : on fait le point sur ce que l'IA peut faire chez vous.",
+      "Réservez un premier échange gratuit : voyons ce qu'on peut automatiser chez vous.",
+      "Réservez un premier échange gratuit.",
+      "Réservez un premier échange gratuit : on regarde ensemble par où commencer.",
+      "Réservez un premier échange gratuit : on fait le point sur ce que l'IA peut faire chez vous.",
     ]);
     expect(APPELS_ACCOMPAGNEMENT_IV.map((c) => appelDeLaBanque(c)!.dit)).toEqual([
       "Réservez un appel : on vous accompagne, de l'idée à la mise en place.",
@@ -170,9 +170,9 @@ describe("choix de la fin par numéro de version (pur)", () => {
         expect((c.sorte === "diagnostic" ? APPELS_DIAGNOSTIC_IV : APPELS_ACCOMPAGNEMENT_IV)).toContain(c.appel);
       }
     }
-    // Toutes les lignes tournent, sauf celles qu'aucune paire ne garde sous 29 mots (accroche 11 : 13 mots, 30 au minimum avec un appel et le lien).
+    // Toutes les lignes tournent, y compris l'accroche 11 (13 mots) depuis que l'appel le plus court tient sous les 29 mots.
     const gardees = new Set([APPELS_DIAGNOSTIC_IV, APPELS_ACCOMPAGNEMENT_IV].flatMap((a) => pairesAppelIV(a).flatMap((x) => [x.accroche, ...x.appels])));
-    expect(ACCROCHES_APPEL_IV.filter((c) => !gardees.has(c))).toEqual(["fin-iv-accroche-11"]);
+    expect(ACCROCHES_APPEL_IV.filter((c) => !gardees.has(c))).toEqual([]);
     for (const c of [...ACCROCHES_APPEL_IV, ...APPELS_DIAGNOSTIC_IV, ...APPELS_ACCOMPAGNEMENT_IV].filter((c) => gardees.has(c)).concat(ACCROCHES_TOUR_IV, INVITATIONS_TOUR_IV)) expect(vues.has(c), c).toBe(true);
   });
 });

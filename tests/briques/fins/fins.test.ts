@@ -40,9 +40,9 @@ describe("table provisoire", () => {
     }
   });
 
-  it("ton sobre : vouvoiement, ni promesse de gain, ni prix, ni lieu, ni « demain »", () => {
+  it("ton sobre : vouvoiement, ni promesse de gain, ni prix, ni lieu, ni « demain » (« gratuit » : « premier échange gratuit » seulement)", () => {
     for (const f of TABLE_FINS) {
-      const t = `${f.dit} ${f.ecran}`.toLowerCase();
+      const t = `${f.dit} ${f.ecran}`.toLowerCase().replaceAll("premier échange gratuit", "premier échange");
       expect(t, f.id).not.toMatch(/\b(tu|toi|ton|ta|tes|t')\b|villeexemple|demain|gagn|gratuit|offert|€|euro|\d/);
       expect(t, f.id).not.toMatch(/\b(garanti|rentab|économis|explos)/);
     }

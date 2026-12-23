@@ -262,7 +262,7 @@ export function demandeEnTexte(d: DemandeScriptTableau): string {
     `Durée visée : ${dureeVisee(d)} s (${MOTS_SCRIPT[dureeVisee(d)].min} à ${MOTS_SCRIPT[dureeVisee(d)].max} mots ; ${dureeVisee(d) === 30 ? "2 ou 3 constats « ce qui change »" : `${ETAPES_MIN} à ${ETAPES_MAX} constats « ce qui change », 3 par défaut`})`,
     d.fin.type === "commentaire"
       ? `Fin : le spectateur écrit le mot « ${d.fin.mot} » en commentaire (une seule action).`
-      : `Fin : le spectateur réserve un premier échange gratuit (une seule action, aucun prix, aucune durée de prestation). La demande se dit « Réservez un premier échange gratuit. » : « gratuit » ne sert que dans cette phrase ; jamais « offert », « sans engagement » ni « diagnostic » dans la demande.`,
+      : `Fin : le spectateur réserve un premier échange gratuit (une seule action, aucun prix, aucune durée de prestation).`,
     `Ce qui sera envoyé : ${d.envoi}`,
     d.vraiCas
       ? `Vrai cas à utiliser dans l'exemple (ne rien inventer au-delà) : métier ${d.vraiCas.metier} ; tâche ${d.vraiCas.tache} ; avant : ${d.vraiCas.avant} ; après : ${d.vraiCas.apres} ; date : ${d.vraiCas.date}.`
