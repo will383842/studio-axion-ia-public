@@ -21,6 +21,8 @@ export const PHRASES_DOCUMENT = Object.freeze({
 
 const MOTIF_PRIX = /€|\beuros?\b|\bprix\b|\btarifs?\b|\bHT\b|\bTTC\b/i;
 const MOTIF_RESERVATION = /r[ée]servez/i;
+/** Titre d'appel des documents enregistrés avant le 23/12/2026 : son « Faites » n'est pas un nom propre, ils doivent rester enregistrables. */
+const ANCIEN_TITRE_APPEL = "Faites votre diagnostic gratuit en quelques minutes";
 
 const nombres = (t: string): string[] => t.match(/\d+(?:[.,]\d+)?/g) ?? [];
 const minuscules = (t: string): string => t.toLowerCase();
@@ -38,7 +40,7 @@ export function controlerTexteDocument(texte: string, source: string): string[] 
   if (interdit) phrases.push("Un mot n'a pas sa place dans un document client : retirez-le.");
   if (MOTIF_RESERVATION.test(t) && !MOTIF_RESERVATION.test(source)) phrases.push(PHRASES_DOCUMENT.reservation);
   const noms = new Set(nomsPropres(source).map(minuscules));
-  if (nomsPropres(t).some((n) => !noms.has(minuscules(n)))) phrases.push(PHRASES_DOCUMENT.nom);
+  if (nomsPropres(t.replace(ANCIEN_TITRE_APPEL, "")).some((n) => !noms.has(minuscules(n)))) phrases.push(PHRASES_DOCUMENT.nom);
   return phrases;
 }
 
