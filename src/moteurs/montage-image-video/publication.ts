@@ -12,7 +12,6 @@ import {
   INDICATION_FACEBOOK,
   MOTS_INTERDITS_FORMAT,
   appelDeLaBanque,
-  premierCommentaireDiagnostic,
   premierCommentaireSelon,
   textesDePublication,
   type OuPoserLeLien,
@@ -28,7 +27,7 @@ export const TITRE_SHORTS_MAX = 60;
 // du diagnostic) ne sont pas encore prévus pour le Tour.
 /** Premier commentaire de la fin « Tour de France IA » (le lien suivi mène à la page du Tour). */
 export const premierCommentaireTour = (lien: string): string => `Le Tour de France IA : ${lien}`;
-const PHRASE_LIEN_LINKEDIN_REPLI = "Le lien du diagnostic gratuit est en premier commentaire.";
+const PHRASE_LIEN_LINKEDIN_REPLI = "Le lien du premier échange gratuit est en premier commentaire.";
 
 export interface ContenuPublicationIV {
   accroche: string;
@@ -161,7 +160,7 @@ export function textesDePublicationIV(
     textes.push({
       reseau: "linkedin",
       texte: lignes.join("\n\n"),
-      premierCommentaire: premierCommentaireDiagnostic(liens.linkedin),
+      premierCommentaire: premierCommentaireSelon({ dit: phraseLien }, liens.linkedin),
       ouPoserLeLien: "premier-commentaire",
       consigneLien: CONSIGNE_PREMIER_COMMENTAIRE,
     });

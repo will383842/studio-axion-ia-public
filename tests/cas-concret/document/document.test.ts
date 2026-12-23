@@ -9,10 +9,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockHeaders, mockNavigation, reinitialiserRequete } from "../../helpers/next-mocks";
+import { PAGE_DIAGNOSTIC } from "../../../src/formats/cas-concret";
 import { DocumentPromis } from "../../../src/components/formats/cas-concret/document/DocumentPromis";
 import { CATALOGUE, trouverCas } from "../../../src/formats/cas-concret/catalogue";
-import { codeDocument, documentDuCas, etatDocument, lienDuDocument, mentionDocument, texteSource } from "../../../src/formats/cas-concret/document";
-import { PAGE_DIAGNOSTIC } from "../../../src/formats/cas-concret";
+import { PAGE_APPEL_DOCUMENT, codeDocument, documentDuCas, etatDocument, lienDuDocument, mentionDocument, texteSource } from "../../../src/formats/cas-concret/document";
 
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
@@ -85,9 +85,9 @@ describe("documentDuCas (pur)", () => {
     }
   });
 
-  it("l'appel est le diagnostic gratuit, avec un lien suivi, sans réservation ni rendez-vous", () => {
-    expect(doc.appel.titre).toBe("Faites votre diagnostic gratuit en quelques minutes");
-    expect(doc.appel.bouton).toBe("Faire mon diagnostic");
+  it("l'appel est le premier échange gratuit, vers la page d'appel sans suivi, sans réservation ni rendez-vous", () => {
+    expect(doc.appel.titre).toBe("Un premier échange gratuit pour parler de votre entreprise");
+    expect(doc.appel.bouton).toBe("Demander un premier échange");
     for (const c of CATALOGUE) {
       const d = documentDuCas(c);
       const fixes = aplati([d.introduction, d.limites, d.miseEnPlace, d.etapes.map((e) => e.besoin), d.appel, d.signature]).join("\n");
@@ -95,8 +95,8 @@ describe("documentDuCas (pur)", () => {
     }
     // #167 attendait `${PAGE_DIAGNOSTIC}?utm_source=document&utm_campaign=cc-recrutement-apporteurs-abc123` (lien écrit à la main) ;
     // sur master, la garde T4 (`lien-suivi-unique`) l'interdit : le lien du document est simple, sans suivi.
-    expect(doc.appel.lien).toBe(PAGE_DIAGNOSTIC);
-    expect(lienDuDocument()).toBe(PAGE_DIAGNOSTIC);
+    expect(doc.appel.lien).toBe(PAGE_APPEL_DOCUMENT);
+    expect(lienDuDocument()).toBe("https://axion-ia.com/fr/appel");
   });
 
   it("code stable structure-<code du cas>, état brouillon puis valide", () => {
@@ -151,7 +151,7 @@ describe("page imprimable", () => {
     const t = texteDe(html);
     expect(html).toContain("210mm");
     expect(html).toContain("print:shadow-none");
-    expect(t).toContain("Faites votre diagnostic gratuit en quelques minutes");
+    expect(t).toContain("Un premier échange gratuit pour parler de votre entreprise");
     expect(html).toContain("@page");
     expect(t).toContain(doc.titre);
     expect(html).not.toContain("<button");
@@ -173,7 +173,7 @@ describe("service du document", () => {
     expect(v.etat).toBe("brouillon");
     expect(v.valideLe).toBeUndefined();
     // #167 : le lien portait le code de suivi de la vidéo ; master : lien simple (garde T4).
-    expect(v.document.appel.lien).toBe(PAGE_DIAGNOSTIC);
+    expect(v.document.appel.lien).toBe(PAGE_APPEL_DOCUMENT);
   });
 
   it("la validation pose { valideLe } datée dans entrees.casConcret.document et garde le reste", async () => {
@@ -194,6 +194,16 @@ describe("service du document", () => {
     const vue = await service.lireDocument(VIDEO);
     expect(vue.etat).toBe("brouillon");
     expect(vue.valideLe).toBeUndefined();
+  });
+
+  it("un document enregistré avec l'ancien appel s'ouvre et s'enregistre encore, texte inchangé", async () => {
+    const doc = documentDuCas(trouverCas("recrutement-apporteurs")!);
+    const ancien = texteSource({ ...doc, appel: { titre: "Faites votre diagnostic gratuit en quelques minutes", bouton: "Faire mon diagnostic", lien: PAGE_DIAGNOSTIC } });
+    await videoCas({ document: { code: doc.code, texte: ancien, valideLe: "2026-10-12T08:00:00.000Z" } });
+    const vue = await service.lireDocument(VIDEO);
+    expect(vue).toMatchObject({ corrige: true, etat: "valide", texte: ancien });
+    await expect(service.corrigerDocument(VIDEO, ancien)).resolves.toEqual({ etat: "brouillon" });
+    expect((await service.lireDocument(VIDEO)).texte).toBe(ancien.trim());
   });
 
   it("refuse une vidéo d'un autre format ou un cas disparu", async () => {

@@ -2,9 +2,8 @@
  * DOCUMENT PROMIS (tâche P2-03, plan cas concret § 4-d) : ce que le public reçoit en message privé quand il écrit le mot.
  * PUR : `documentDuCas(cas)` ne lit que le cas. Chaque phrase vient d'un champ du cas (titre, étapes, reste humain, faits,
  * « avant »), d'une phrase fixe sans chiffre, ou du besoin générique d'un objet de la banque fermée. Aucun nombre ne
- * s'écrit sans fait. Ni prix ni nom d'outil : le document montre la structure, le diagnostic sert à la mettre en place.
+ * s'écrit sans fait. Ni prix ni nom d'outil : le document montre la structure, le premier échange sert à parler de sa mise en place.
  */
-import { PAGE_DIAGNOSTIC } from "./index";
 import type { CasConcret, ObjetCas } from "./cas";
 
 /** Ce qu'il faut pour mettre en place une étape, selon l'objet qui la montre (phrases sans chiffre ni nom d'outil). */
@@ -58,8 +57,10 @@ export interface DocumentCasConcret {
   signature: string;
 }
 
-export const TITRE_APPEL = "Faites votre diagnostic gratuit en quelques minutes";
-export const BOUTON_APPEL = "Faire mon diagnostic";
+export const TITRE_APPEL = "Un premier échange gratuit pour parler de votre entreprise";
+export const BOUTON_APPEL = "Demander un premier échange";
+/** Page d'appel visée par le bouton du document, sans suivi. */
+export const PAGE_APPEL_DOCUMENT = "https://axion-ia.com/fr/appel";
 
 /** États du document : le studio écrit le brouillon, Will le corrige puis le valide. Rien n'est jamais envoyé. */
 export const ETATS_DOCUMENT = ["brouillon", "valide"] as const;
@@ -78,13 +79,13 @@ export interface OptionsDocument {
 }
 
 /**
- * Lien du bouton : la page de diagnostic, SANS suivi. Portage phase 2 : #167 y posait `utm_source=document&utm_campaign=<code>`,
+ * Lien du bouton : la page d'appel, SANS suivi. Portage phase 2 : #167 y posait `utm_source=document&utm_campaign=<code>`,
  * un lien écrit à la main avec l'ancien code « cc-<cas>-<id> » ; master n'a qu'un constructeur de liens suivis
  * (`construireLienSuivi`, un code de version par réseau, L2-07) et sa garde (T4) refuse tout autre. Un lien suivi propre au
  * document demande une décision de Will (nouvelle source de suivi) : en attendant, le lien est simple.
  */
 export function lienDuDocument(): string {
-  return PAGE_DIAGNOSTIC;
+  return PAGE_APPEL_DOCUMENT;
 }
 
 /** L'introduction suit l'offre : « automatisation » ne se dit que d'une intégration (nature automatisation). */
