@@ -68,8 +68,9 @@ describe("fin choisie", () => {
       for (const lien of Object.values(liensSuivis(TOUS, 42, "clients", fin))) expect(new URL(lien).pathname).toBe("/fr/diagnostic");
   });
 
-  it("premier commentaire : suit la phrase dite", () => {
-    expect(premierCommentaireSelon(DIT_FIN_PREMIER_ECHANGE, "L")).toBe("Réservez un premier échange gratuit : L");
-    expect(premierCommentaireSelon(DIT_FIN_RENDEZ_VOUS, "L")).toBe("Votre diagnostic gratuit, en quelques minutes : L");
+  it("premier commentaire : suit la demande de la fin", () => {
+    expect(premierCommentaireSelon({ dit: DIT_FIN_PREMIER_ECHANGE }, "L")).toBe("Réservez un premier échange gratuit : L");
+    expect(premierCommentaireSelon({ id: "fin-if-rdv-45", dit: DIT_FIN_RENDEZ_VOUS }, "L")).toBe("Votre diagnostic gratuit, en quelques minutes : L");
+    expect(premierCommentaireSelon({ id: "fin-iv-appel-accompagnement-01", dit: "Réservez un appel." }, "L")).toBe("Réservez un premier échange gratuit : L");
   });
 });

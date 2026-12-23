@@ -90,7 +90,7 @@ function lienDeSecours(plan: PlanDesFinsIV, reseau: ReseauIV, lien: string | und
   const indication = reseau === "facebook" ? ` ${INDICATION_FACEBOOK}` : "";
   // 19/10 : la fin de secours d'Instagram et de Shorts garde le lien dans le PROFIL : publication normale du réseau.
   if (fin.secours && FINS_DE_SECOURS_IV[reseau]?.lien === "profil") return {};
-  const demande = fin.appels.find((a) => a.type === "rendez-vous")?.dit ?? "";
+  const demande = fin.appels.find((a) => a.type === "rendez-vous");
   if (fin.secours) return { premierCommentaire: premierCommentaireSelon(demande, lien), ouPoserLeLien: "premier-commentaire", consigneLien: `${CONSIGNE_PREMIER_COMMENTAIRE}${indication}` };
   if (!fin.repli) return {};
   const dit = fin.appels.find((a) => a.type === "lien")?.dit ?? "";
