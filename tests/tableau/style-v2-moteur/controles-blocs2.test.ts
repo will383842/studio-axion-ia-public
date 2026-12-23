@@ -32,8 +32,12 @@ describe("écran d'appel tiré de la fin retenue", () => {
     expect(d.motCommentaire).toBe("GUIDE");
     expect(() => mettreEnPage(f, { appel: { mot: "GUIDE" } })).not.toThrow();
   });
-  it("une fin « diagnostic » montre l'écran « Appel de diagnostic »", () => {
+  it("une fin « diagnostic » montre l'écran « Premier échange gratuit », sur une seule ligne lisible", () => {
     expect(descriptionsEcrans(f, { diagnostic: true }).at(-1)!.gabarit).toBe("appel-diagnostic");
+    const ecran = mettreEnPage(f, { appel: { diagnostic: true } }).styleV2!.ecrans.at(-1)!;
+    const bouton = ecran.textes.filter((t) => t.id.includes("#boutont"));
+    expect(bouton.map((t) => t.texte)).toEqual(["Premier échange gratuit"]);
+    expect(ecran.textes.some((t) => /diagnostic/i.test(t.texte))).toBe(false);
   });
   it("la fin retenue donne le mot (capitales) ou le diagnostic", () => {
     const fin = finEtAppelDuTableau("instagram", "fin-if-mot-envoi", undefined, { mot: "guide" });
