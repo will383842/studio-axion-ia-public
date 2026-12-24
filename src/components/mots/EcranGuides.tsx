@@ -7,6 +7,7 @@ import { useId, useState, useTransition } from "react";
 import { Bouton } from "@/components/ui/Bouton";
 import { CaseACocher } from "@/components/ui/CaseACocher";
 import { notifier } from "@/components/ui/Toast";
+import { ApercuLivreConnecte } from "@/components/guides/apercu-livre-connecte";
 import { depuisEditable, etapeAtteinte, TEXTES_GUIDES as T, versEditable, type ContenuEditable } from "./guides-logique";
 import type { ResultatGeste, VueGuideMot } from "@/services/guides-fabrique";
 
@@ -80,6 +81,7 @@ export function EcranGuides({ mots, services, onChange }: { mots: readonly strin
   const etape = etapeAtteinte(vue);
   const derniere = vue?.derniere ?? null;
   const aRelire = derniere !== null && derniere.statut !== "Validé";
+  const livre = vue?.livre ?? null;
   const fabrique = vue?.fabrique ?? null;
   // Le texte montré et le rattachement ne valent que pour la version fabriquée = la dernière (validée) ; sinon le serveur répond « pas_fabrique ».
   const fabriqueALaDerniere = fabrique !== null && derniere !== null && fabrique.version === derniere.version;
@@ -147,7 +149,15 @@ export function EcranGuides({ mots, services, onChange }: { mots: readonly strin
             {!derniere && <p className="text-sm text-texte-doux">{T.aucunBrouillon}</p>}
           </div>
 
-          {aRelire && edition && derniere && (
+          {/* Brouillon au format livre (v2) : aperçu en lecture seule, validé par son empreinte. Jamais l'éditeur v1 : il renverrait
+              la projection v1 du livre (trop de paragraphes par partie), que le serveur refuse toujours (« texte_invalide »). */}
+          {aRelire && livre && (
+            <div className="border-t border-trait pt-4">
+              <ApercuLivreConnecte key={livre.empreinte} mot={mot} onChange={() => { void relire(mot).catch(() => {}); onChange?.(); }} />
+            </div>
+          )}
+
+          {aRelire && !livre && edition && derniere && (
             <div className="space-y-4 border-t border-trait pt-4">
               <p role="status" className="text-sm font-semibold text-ambre">
                 Brouillon n° {derniere.version} : à relire, à corriger si besoin, puis à valider.
