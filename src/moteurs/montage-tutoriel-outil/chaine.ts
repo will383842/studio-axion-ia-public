@@ -23,6 +23,10 @@ import { fnv1a64, jsonCanonique, scenesARerendre } from "@/briques/plan-scenes/e
 import type { MotMinute, PlanValide, SceneValide } from "@/briques/plan-scenes/schema";
 import { validerPlan, type Remarque } from "@/briques/plan-scenes/validateur";
 import { planNiveau1, planNu } from "@/briques/plan-scenes/plan-nu";
+import { controlerComposition } from "@/briques/plan-scenes/tutoriel/controle-composition";
+import { imageSansVoixA } from "@/briques/plan-scenes/tutoriel/sans-voix/geometrie";
+import { zonesSansVoix } from "@/briques/plan-scenes/tutoriel/sans-voix/grammaire";
+import type { PlanComposeSansVoix, ResultatControleComposition } from "@/briques/plan-scenes/tutoriel/sans-voix/types";
 import { baseRetenue, donneesCalque, fabriquerSousTitres } from "@/briques/sous-titres";
 import { avancerVoixMaitre, type EtatVoixMaitre, type OutilsVoixMaitre } from "@/briques/voix-maitre/machine";
 import { exigerVoixMaitre, VOIX_MAITRE_HEYGEN_ID } from "@/briques/voix-maitre/voix-epinglee";
@@ -37,6 +41,8 @@ import { ErreurRendu, suivreRendu } from "@/fournisseurs/rendu/client";
 import type { DemandeRendu, ServiceRendu } from "@/fournisseurs/types";
 import { hautBandeSousTitresPct } from "../../briques/plan-scenes/tutoriel/motion-film";
 import { planCacheLeFilm, plagesFixesSortie, type NavigationFilmee } from "../../briques/plan-scenes/tutoriel/navigation-filmee";
+import { couleursSousTitresDe, rectsSousTitresA } from "./geometrie-plan-valide";
+import { composerPlanSansVoix } from "./plan-sans-voix";
 import type { InstantRegard, LectureRegard, VerdictRegard } from "@/briques/regardeur";
 import type { RapportControleImage } from "@/briques/controle-image";
 import { instantsTutoriel, textesPermisDuRegistre, verdictRegardTutoriel } from "./equipe/regardeur";
@@ -286,6 +292,16 @@ export interface EtatTutoriel {
   sousTitres?: SegmentSousTitres[];
   motsPlan?: MotMinute[];
   plan?: PlanRetenu;
+  /**
+   * QUAL-5 : plan composé du tutoriel sans voix, déduit du script (0 €, aucun appel d'IA). Le rendu le dessine à la place
+   * du plan nu ; absent : rendu d'aujourd'hui.
+   */
+  compositionSansVoix?: PlanComposeSansVoix;
+  /**
+   * QUAL-5 : contrôle objectif de la composition (QUAL-4) du plan composé sans voix, rangé au pas du plan. Absent : le
+   * résultat et la grille le comptent « non vérifié », jamais réussi.
+   */
+  composition?: ResultatControleComposition;
   /** Formats à rendre, dans l'ordre (le premier est le maître). */
   ratios: Ratio[];
   rendus: RenduTutoriel[];
@@ -653,6 +669,8 @@ async function pasPlanSansFilm(etat: EtatTutoriel, commande: CommandeFabrication
   const mots = etat.motsPlan!;
   const format = formatDuRatio(etat.ratios[0] as "4:5");
   const empreinteEntree = fnv1a64(jsonCanonique({ texte, mots, format }));
+  // QUAL-5 : sans voix, le plan vient du script (composition déterministe, 0 €), jamais de l'IA.
+  if (estSansVoix(commande.entrees)) return pasPlanSansVoix(etat, commande, outils, { texte, mots, format, empreinteEntree });
   // X3-06 : cran du dosage figé dans la commande. Absent (dosage éteint) = chemin d'avant, inchangé.
   const cran = commande.dosageMotion?.cran;
   if (cran === "aucun") {
@@ -665,6 +683,72 @@ async function pasPlanSansFilm(etat: EtatTutoriel, commande: CommandeFabrication
   const plan = suite.etat.plan;
   const niveau1 = planNiveau1(plan.plan);
   return { ...suite, etat: { ...suite.etat, plan: { ...plan, plan: niveau1, scenesTouchees: plan.scenesTouchees.filter((id) => niveau1.scenes.some((s) => s.id === id)) } } };
+}
+
+/**
+ * QUAL-5 · La marque et le site de la carte de fin, portés par la scène d'appel du plan composé : le rendu n'ajoute plus
+ * de carte séparée, donc c'est le plan lui-même qui garde « Axion IA » / « axion-ia.com » (ou « Prendre rendez-vous »).
+ */
+function avecFinComposee(plan: PlanComposeSansVoix, laFin: FinDuTutoriel): PlanComposeSansVoix {
+  if (!laFin.fin) return plan;
+  const idx = plan.scenes.map((s) => s.genre).lastIndexOf("appel");
+  const scene = plan.scenes[idx];
+  if (!scene || scene.genre !== "appel") return plan;
+  const scenes = plan.scenes.slice();
+  scenes[idx] = { ...scene, marque: laFin.fin.titre, site: laFin.fin.sousTitre };
+  return { ...plan, scenes };
+}
+
+/**
+ * QUAL-5 · Le plan d'un tutoriel SANS VOIX : la composition déduite du script (`composerPlanSansVoix`), 0 appel Claude,
+ * 0 €. Le plan de scènes retenu reste nu (aucune pièce) : c'est la composition qui est dessinée à sa place. La composition
+ * couvre la voix ET la durée de la fin (le rendu n'ajoute pas de carte séparée), et ses éléments laissent LIBRE la bande
+ * des sous-titres lue dans le calque du ratio maître. Le contrôle de composition (QUAL-4) est rangé avec elle.
+ */
+function pasPlanSansVoix(etat: EtatTutoriel, commande: CommandeFabrication, outils: OutilsTutoriel, e: { texte: string; mots: MotMinute[]; format: ReturnType<typeof formatDuRatio>; empreinteEntree: string }): PasTutoriel {
+  const entrees = lireEntreesTutoriel(commande.entrees);
+  const st = outils.sousTitres;
+  const ratio = etat.ratios[0] as Ratio;
+  const avecSousTitres = commande.briques["sous-titres"] !== false;
+  // Même calque que `proprietesTutoriel` : c'est lui qui dit où sont les sous-titres, donc où est leur bande réservée.
+  const calque = avecSousTitres ? donneesCalque({ segments: etat.sousTitres ?? [], base: baseRetenue(st?.base, st?.style ?? null), ratio, ...(st?.style ? { style: st.style } : {}) }) : undefined;
+  const basPct = calque?.positions.basPct ?? 87;
+  const laFin = finRetenue(etat, commande, outils);
+  const dureeAudioMs = Math.round((etat.audio?.dureeSec ?? (e.mots.at(-1)?.finMs ?? 0) / 1000) * 1000);
+  // Comme le plan de repli, au moins 3 s : la composition et le plan nu partent de la même durée de voix.
+  const dureeVoixMs = Math.max(3000, dureeAudioMs);
+  const dureeMs = dureeVoixMs + laFin.finMs;
+  const phrase = entrees.depot?.mode === "phrase" ? entrees.depot.phrase : entrees.idee;
+  const compose = composerPlanSansVoix({
+    texte: e.texte,
+    mots: e.mots,
+    format: e.format,
+    basPct,
+    ...(phrase ? { phraseTitre: phrase } : {}),
+    ...(entrees.fin ? { fin: entrees.fin } : {}),
+    ...(dureeMs > 0 ? { dureeMs } : {}),
+  });
+  const compositionSansVoix = avecFinComposee(compose.plan, laFin);
+  // Le plan nu est le gabarit (format, mots, durée) ; vide, il ne dessine rien et ne paie rien.
+  const plan = planNu({ mots: e.mots, format: e.format, facecam: false, dureeMs: dureeVoixMs });
+  const composition = controlerComposition({
+    format: e.format,
+    dureeMs: compositionSansVoix.dureeMs,
+    imagesA: (tMs) => imageSansVoixA(compositionSansVoix, tMs),
+    sousTitresA: calque ? rectsSousTitresA(calque) : () => [],
+    ...(calque ? { couleursSousTitres: couleursSousTitresDe(calque) } : {}),
+    fond: "ivoire",
+    bande: zonesSansVoix(e.format, basPct).bande,
+  });
+  return {
+    statut: "faite",
+    etat: {
+      ...etat,
+      plan: { plan, remarques: [], source: "repli", empreinteEntree: e.empreinteEntree, scenesTouchees: [] },
+      compositionSansVoix,
+      composition,
+    },
+  };
 }
 
 async function pasPlanClassique(etat: EtatTutoriel, outils: OutilsTutoriel, e: { texte: string; mots: MotMinute[]; format: ReturnType<typeof formatDuRatio>; empreinteEntree: string; faitLe: string }): Promise<PasTutoriel> {
@@ -710,7 +794,12 @@ export function proprietesTutoriel(etat: EtatTutoriel, ratio: Ratio, avecSousTit
   // T-EXT-44 : la caméra garde la zone visée au-dessus de la bande des sous-titres (lue dans les sous-titres déjà calculés).
   const haut = sousTitres ? hautBandeSousTitresPct(sousTitres.positions.basPct) : undefined;
   const navigationFinale = navigation ? { ...sansFilm, ...(haut !== undefined ? { hautSousTitresPct: haut } : {}), ...(etat.reglagesFilm !== undefined ? { reglagesFilm: etat.reglagesFilm } : {}) } : undefined;
-  return { plan: planPourRatio(etat.plan!.plan, ratio), ...(sousTitres ? { sousTitres } : {}), ...(laFin.fin ? { fin: { ...laFin.fin } } : {}), finMs: laFin.finMs, ...(navigationFinale ? { navigation: navigationFinale } : {}), ...(etat.reglagesFilm !== undefined ? { reglagesFilm: etat.reglagesFilm } : {}) };
+  // QUAL-5 : le plan composé suit le format et la bande des sous-titres du ratio rendu (le même plan pour tous les formats
+  // garderait les positions du 4:5 et les sous-titres sortiraient de leur bande).
+  const compositionSansVoix = etat.compositionSansVoix
+    ? { ...etat.compositionSansVoix, format: formatDuRatio(ratio), basPct: sousTitres?.positions.basPct ?? etat.compositionSansVoix.basPct }
+    : undefined;
+  return { plan: planPourRatio(etat.plan!.plan, ratio), ...(sousTitres ? { sousTitres } : {}), ...(laFin.fin ? { fin: { ...laFin.fin } } : {}), finMs: laFin.finMs, ...(navigationFinale ? { navigation: navigationFinale } : {}), ...(etat.reglagesFilm !== undefined ? { reglagesFilm: etat.reglagesFilm } : {}), ...(compositionSansVoix ? { compositionSansVoix } : {}) };
 }
 
 const nomRatio = (r: Ratio) => r.replace(":", "x");
@@ -1216,7 +1305,8 @@ async function pasRegarder(pas: PasTutoriel, outils: OutilsTutoriel): Promise<Pa
   if (!lecture) suite = { ...suite, reserves: [...suite.reserves, "À vérifier · Les images n'ont pas pu être relues."] };
   // Grille chiffrée : seulement si le contrôle de l'image et le verdict du contrôleur sont déjà dans l'état ; sinon pas de grille (rapport de master).
   const porte = suite as EtatTutoriel & { controleImage?: RapportControleImage; controleur?: VerdictControleur };
-  if (porte.controleImage && porte.controleur) suite = { ...suite, grille: noterTutoriel({ controleImage: porte.controleImage, controleur: porte.controleur, regardeur: verdict, dureeSec: maitre.sortie.dureeSec }) };
+  // QUAL-5 : le contrôle de composition du plan sans voix entre dans la grille (il y est « non fait » s'il n'existe pas).
+  if (porte.controleImage && porte.controleur) suite = { ...suite, grille: noterTutoriel({ controleImage: porte.controleImage, controleur: porte.controleur, regardeur: verdict, dureeSec: maitre.sortie.dureeSec, composition: suite.composition }) };
   return { ...pas, etat: suite };
 }
 

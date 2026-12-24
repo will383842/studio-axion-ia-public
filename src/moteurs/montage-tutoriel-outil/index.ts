@@ -155,8 +155,8 @@ function nouveauTravail(defs: DefinitionEtapeMoteur[], ctx: ContexteLancement, c
 }
 
 /** Ce que la version d'avant offre (projet de montage) : son plan et sa voix, repris sans être refaits ni repayés. */
-export function lireProjetTutoriel(projetMontage: Record<string, unknown> | undefined): (Pick<EtatTutoriel, "script" | "audio" | "sousTitres" | "motsPlan" | "plan" | "empreintesFormats" | "film" | "navigationFilm" | "reglagesFilm" | "equipe"> & { sortiesFormats?: Partial<Record<Ratio, SortieFormatTutoriel>> }) | null {
-  const p = projetMontage?.tutoriel as (Pick<EtatTutoriel, "script" | "audio" | "sousTitres" | "motsPlan" | "plan" | "empreintesFormats" | "film" | "navigationFilm" | "reglagesFilm" | "equipe"> & { sortiesFormats?: Partial<Record<Ratio, SortieFormatTutoriel>> }) | undefined;
+export function lireProjetTutoriel(projetMontage: Record<string, unknown> | undefined): (Pick<EtatTutoriel, "script" | "audio" | "sousTitres" | "motsPlan" | "plan" | "compositionSansVoix" | "composition" | "empreintesFormats" | "film" | "navigationFilm" | "reglagesFilm" | "equipe"> & { sortiesFormats?: Partial<Record<Ratio, SortieFormatTutoriel>> }) | null {
+  const p = projetMontage?.tutoriel as (Pick<EtatTutoriel, "script" | "audio" | "sousTitres" | "motsPlan" | "plan" | "compositionSansVoix" | "composition" | "empreintesFormats" | "film" | "navigationFilm" | "reglagesFilm" | "equipe"> & { sortiesFormats?: Partial<Record<Ratio, SortieFormatTutoriel>> }) | undefined;
   return p && typeof p === "object" && p.plan?.plan ? p : null;
 }
 
@@ -284,6 +284,9 @@ function resultatDe(etat: EtatTutoriel, commande: CommandeFabrication): Resultat
         sousTitres: etat.sousTitres,
         motsPlan: etat.motsPlan,
         plan: etat.plan,
+        // QUAL-5 : la composition sans voix et son contrôle suivent la version (réexport sans tout recalculer).
+        ...(etat.compositionSansVoix ? { compositionSansVoix: etat.compositionSansVoix } : {}),
+        ...(etat.composition ? { composition: etat.composition } : {}),
         // T-EXT-53c : réglages du film (retouche par chat), gardés pour la version suivante ; absents : comme avant.
         ...(etat.reglagesFilm !== undefined ? { reglagesFilm: etat.reglagesFilm } : {}),
         // T-EXT-55 : l'équipe reste dans le projet (la retouche et le regardeur en ont besoin).
@@ -567,7 +570,7 @@ export function creerMoteurTutorielOutil(deps: DependancesMoteurTutoriel = {}): 
       const p = lireProjetTutoriel(parent?.projetMontage);
       // Rien à reprendre : toute la chaîne, pour ce seul format.
       if (!p?.script || !p.audio || !p.sousTitres || !p.motsPlan || !p.plan) return nouveauTravail(etapesDe(commande, [ratio]), ctx, commande, { ...etatInitial(commande), ratios: [ratio] });
-      const etat: EtatTutoriel = { ratios: [ratio], rendus: [], reserves: [], script: p.script, audio: p.audio, sousTitres: p.sousTitres, motsPlan: p.motsPlan, plan: { ...p.plan, source: "repris", scenesTouchees: [] } };
+      const etat: EtatTutoriel = { ratios: [ratio], rendus: [], reserves: [], script: p.script, audio: p.audio, sousTitres: p.sousTitres, motsPlan: p.motsPlan, plan: { ...p.plan, source: "repris", scenesTouchees: [] }, ...(p.compositionSansVoix ? { compositionSansVoix: p.compositionSansVoix } : {}), ...(p.composition ? { composition: p.composition } : {}) };
       return nouveauTravail(etapesDe(commande, [ratio], true), ctx, commande, etat);
     },
     // Pas de maquette : la durée attendue est celle du script.
