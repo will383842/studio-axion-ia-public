@@ -108,6 +108,8 @@ export const MONTRE_PAR_PIECE: Record<IdPiece, Montre> = {
   "objet-onde-motif": "demarche",
   // N-05-VOLET-d-v20j : voisins écran (fenêtre d'application, pellicule)
   "objet-volet-avant-apres": "interface",
+  // C11-C2-b : voisin de l'étape (démarche) ; la pièce reste gardée, porte fermée.
+  "objet-etape-qui-monte": "demarche",
 };
 
 const DUREE_MAX_SEC = 6;
