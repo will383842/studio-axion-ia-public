@@ -1,8 +1,12 @@
 /**
- * RÉGLAGES DE LA PHASE 2 DU CAS CONCRET (portage de #167). Sept réglages du studio, tous ÉTEINTS par défaut : aucun code
- * ne les allume, Will le fait lui-même. Éteint = l'écran et le comportement de master, inchangés.
+ * RÉGLAGES DE LA PHASE 2 DU CAS CONCRET (portage de #167). Sept réglages du studio : ÉTEINTS sans rien en base, SAUF
+ * `porteB`, ALLUMÉ par le code (ALLUMER-PORTE-B-v1, décision du propriétaire : le travail est fini et vérifié). Will
+ * garde la main : un `false` écrit en base l'éteint. Éteint = l'écran et le comportement de master, inchangés ; seule la
+ * porte B change l'écran tant qu'elle est allumée (le bouton « Faire la vidéo de ce cas »).
  *   - catalogueEtendu : les cas de la phase 2 s'ajoutent au catalogue ;
- *   - porteB : case de texte libre (appel Claude payant) ;
+ *   - porteB : case de texte libre (appel Claude payant), ALLUMÉ sans rien en base ; un `false` en base l'éteint. Coût par
+ *     vidéo que le code permet : au plus 2 appels Claude (`APPELS_DESCRIPTION_MAX` de `montage-cas-concret/description.ts`),
+ *     bornés par le plafond propre du format — 1 $ par vidéo (`casConcret.plafondEcritureUsd`, défaut 1, INCHANGÉ) ;
  *   - retouches : retouche par opérations / par discussion (sinon « Demander une modification » garde la réponse commune) ;
  *   - documentPromis : brouillon, page imprimable, validation (ne part JAMAIS tout seul) ;
  *   - ecranFourni : dépôt d'une image masquée à la place d'une capture ;
@@ -27,8 +31,13 @@ export const REGLAGES_CAS_CONCRET = {
 
 export type IdReglageCasConcret = (typeof REGLAGES_CAS_CONCRET)[keyof typeof REGLAGES_CAS_CONCRET];
 
-/** Allumé seulement si le réglage vaut exactement `true` ; toute autre valeur (ou rien) = éteint. */
+/**
+ * Allumé seulement si le réglage vaut exactement `true` ; toute autre valeur (ou rien) = éteint. `reglageAllume` est COMMUN
+ * aux sept réglages : SANS rien en base, seule la porte B est allumée (ALLUMER-PORTE-B-v1) — un `false` écrit l'éteint ;
+ * tous les autres restent éteints sans rien en base.
+ */
 export async function reglageAllume(id: IdReglageCasConcret): Promise<boolean> {
+  if (id === REGLAGES_CAS_CONCRET.porteB) return (await lireParametre<unknown>(id, true)) === true;
   return (await lireParametre<unknown>(id, false)) === true;
 }
 
