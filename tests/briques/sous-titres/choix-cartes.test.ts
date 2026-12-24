@@ -95,6 +95,8 @@ describe("choisirGroupesCarte (K2-T7-a)", () => {
     for (const racine of ["src", "studio-rendu/src", "studio-rendu/compositions"]) {
       for (const f of fichiers(racine)) {
         if (f.endsWith("choix-cartes.ts")) continue;
+        // seul appelant prévu, derrière la porte texte.mode-carte (C11-C1 pièce B)
+        if (f.replace(/\\/g, "/").endsWith("briques/composition/parametres.ts")) continue;
         expect(readFileSync(f, "utf8"), f).not.toMatch(/(?:from|import)\s*\(?\s*["'][^"']*choix-cartes["']/);
       }
     }

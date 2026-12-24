@@ -99,6 +99,8 @@ export interface DonneesCalque {
   etiquettesOutils?: EtiquetteOutilPosee[];
   /** C8-L12 pièce B : dessin du logo validé de chaque outil étiqueté (id d'outil → dessin). Absent : étiquette en texte seul, comme avant. */
   logosOutils?: Record<string, DessinLogo>;
+  /** C11-C1 (K2-T7-b) : groupes dessinés en carte plein cadre (id du segment → fond). Absent : aucun changement. */
+  cartes?: Record<string, "ivoire" | "noir" | "terracotta">;
   /** C2-U19 (AM-08) : sortie animée des groupes (fondu 0,2 s, glissement court), seulement si `SORTIE_ACTIVE`. Absent : le groupe disparaît net, comme avant. */
   sortie?: SortieGroupe;
   /** BR-ESCALIER : absent = rien ne change. */
