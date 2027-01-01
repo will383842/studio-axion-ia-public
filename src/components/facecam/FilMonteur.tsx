@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * « DISCUTER AVEC MON MONTEUR » (plan facecam v4, précision du 09/10 ; lot D). Un vrai fil de discussion, au clavier ou
- * au micro, sur « Votre vidéo ». Il remplace « Une remarque ici » et « Vos demandes ».
+ * « DISCUTER AVEC MON MONTEUR » (plan facecam v4, précision du 09/10 ; lot D). Un vrai fil de discussion, au clavier,
+ * sur « Votre vidéo ». Il remplace « Une remarque ici » et « Vos demandes ».
  * - Lot J : une option PAYANTE demandée (décor IA, 3 caméras, ultra réaliste) n'est pas faite : le monteur répond avec
  * la carte « Option payante » (Confirmer / Annuler). Le reste s'applique sans confirmation.
  * - Chaque message s'applique SANS confirmation (format sans prix) : une nouvelle version part, l'ancienne reste visible
@@ -16,7 +16,6 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { discuterAvecMonteurAction, garderAnimationAction } from "@/app/(studio)/videos/actions-facecam";
-import { ajouterDicte, BoutonMicro, useDictee } from "@/components/matieres/Dictee";
 import { CarteConfirmation } from "@/components/options-payantes/CarteOptionPayante";
 import { Bouton } from "@/components/ui/Bouton";
 import { CaseACocher } from "@/components/ui/CaseACocher";
@@ -47,17 +46,12 @@ export function FilMonteur({
   const router = useRouter();
   const [fil, setFil] = useState(initial);
   const [texte, setTexte] = useState("");
-  const [dicte, setDicte] = useState(false);
   const [garder, setGarder] = useState(false);
   const [idees, setIdees] = useState(false);
   const [gardees, setGardees] = useState<Set<string>>(new Set());
   const [envoi, demarrer] = useTransition();
   const champ = useRef<HTMLTextAreaElement>(null);
   const bas = useRef<HTMLDivElement>(null);
-  const { ecoute, basculer } = useDictee((m) => {
-    setDicte(true);
-    setTexte((t) => ajouterDicte(t, m));
-  }, champ);
 
   // Nouveau fil reçu du serveur (après `router.refresh()`) : il remplace le fil affiché, pendant le rendu.
   const [filRecu, setFilRecu] = useState(initial);
@@ -72,10 +66,10 @@ export function FilMonteur({
     bas.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [fil.length, envoi]);
 
-  function envoyer(t = texte, reglages = { dicte, garder }) {
+  function envoyer(t = texte, reglages = { garder }) {
     const message = t.trim();
     if (!message || envoi) return;
-    const provisoire: EchangeMonteur = { id: `attente-${++provisoires.current}`, le: new Date().toISOString(), de: "will", texte: message, ...(reglages.dicte ? { dicte: true } : {}) };
+    const provisoire: EchangeMonteur = { id: `attente-${++provisoires.current}`, le: new Date().toISOString(), de: "will", texte: message };
     setFil((f) => [...f, provisoire]);
     setTexte("");
     setIdees(false);
@@ -85,7 +79,7 @@ export function FilMonteur({
       const fin = marquerEnvoi(cleSaisie(`monteur:${videoId}`), message, reglages);
       let r: Awaited<ReturnType<typeof discuterAvecMonteurAction>>;
       try {
-        r = await discuterAvecMonteurAction(videoId, message, { dicte: reglages.dicte, garderPourLesProchaines: reglages.garder });
+        r = await discuterAvecMonteurAction(videoId, message, { garderPourLesProchaines: reglages.garder });
       } finally {
         fin();
       }
@@ -96,7 +90,6 @@ export function FilMonteur({
         return;
       }
       setFil((f) => [...f.filter((x) => x.id !== provisoire.id), r.donnees.will, r.donnees.monteur]);
-      setDicte(false);
       setGarder(false);
       if (reglages.garder) notifier.succes("Gardée pour les prochaines vidéos", "Retrouvez-la dans Réglages › Mes habitudes.");
       router.refresh();
@@ -110,7 +103,7 @@ export function FilMonteur({
     `monteur:${videoId}`,
     () => "",
     (t, gardee) => {
-      if (gardee.renvoyer && possible) envoyer(t, { dicte: gardee.options?.dicte === true, garder: gardee.options?.garder === true });
+      if (gardee.renvoyer && possible) envoyer(t, { garder: gardee.options?.garder === true });
       else setTexte(t);
     },
   );
@@ -261,7 +254,6 @@ export function FilMonteur({
               longueurMax={1000}
               className="flex-1"
             />
-            <BoutonMicro ecoute={ecoute} onClick={basculer} taille="md" libelle="" />
           </div>
           <CaseACocher coche={garder} onChange={setGarder} libelle="Appliquer aux prochaines vidéos" />
           <Bouton type="submit" icone="envoyer" pleineLargeur chargement={envoi} disabled={!texte.trim()}>
