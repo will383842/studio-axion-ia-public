@@ -90,7 +90,7 @@ const ligneSauts: LigneCompteRendu = (x) => {
   return {
     pasPuFaire: sauts.flatMap((s) => {
       if (typeof s?.brique !== "string" || typeof s.message !== "string") return [];
-      if ((s.brique === "Une carte" && nommees.has("carte")) || (s.brique === "Un effet spécial" && nommees.has("effet"))) return [];
+      if ((s.brique === "Une carte" && nommees.has("carte")) || ((s.brique === "Un effet spécial" || s.brique === "Un effet réaliste") && nommees.has("effet"))) return [];
       // Un code sans phrase reste au journal.
       const phrase = /\s/.test(s.message.trim());
       if (!phrase) console.warn("[studio] compte rendu : panne sans phrase", s.message);
