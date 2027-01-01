@@ -23,6 +23,23 @@ export function dossierPropreValide(prefixe: string): boolean {
   return GARDE.test(prefixe);
 }
 
+/**
+ * Face caméra (X-18a) : les clés ne portent ni `studio/` ni l'environnement, d'où une garde à part. `facecam/cartes/`
+ * est refusé : un ancien chemin de secours y range des cartes de plusieurs vidéos.
+ */
+const GARDE_FACECAM = /^facecam\/[A-Za-z0-9_-]+\/$/;
+
+export function dossierFacecamValide(prefixe: string): boolean {
+  return GARDE_FACECAM.test(prefixe) && prefixe !== "facecam/cartes/";
+}
+
+/** `facecam/<vidéo>/` ; lève si l'identifiant sort de la convention (alors rien n'est effacé). */
+export function prefixeFacecam(videoId: string): string {
+  const prefixe = `facecam/${videoId}/`;
+  if (!dossierFacecamValide(prefixe)) throw new Error(`Dossier refusé pour la vidéo ${JSON.stringify(videoId)}.`);
+  return prefixe;
+}
+
 /** Les dossiers d'une vidéo pour un environnement (5, ou 6 avec `{ scenes: true }`) ; lève si l'id sort de la convention (alors rien n'est effacé). */
 export function prefixesDeVideo(env: "prod" | "dev", videoId: string, options?: OptionsDossiers): string[] {
   const prefixes = dossiersVises(options).map((d) => `studio/${env}/${d}/${videoId}/`);
