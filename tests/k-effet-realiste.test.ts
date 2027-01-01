@@ -44,7 +44,6 @@ const { piloterMonteur, reglagesMonteurVides, effetDuPassage, partiesARefaireEff
 })();
 const { avecAccord } = await import("@/briques/options-payantes");
 const { creerHiggsfieldSimule } = await import("@/fournisseurs/higgsfield/simulation");
-import type { EffetRealistePrepare } from "@/briques/effet-realiste";
 import type { MotHorodate } from "@/domaine/types";
 
 const MDP = "essai-effet-realiste";
