@@ -84,7 +84,7 @@ const CHEMINS = [
 
 const IPV4 = /(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\w-]|\.\d)/g;
 // Ce qui précède un numéro de version à quatre nombres (et non une adresse).
-const AVANT_VERSION = /(?:\bversions?\b["'\s:=]*|[^~]|[<>]=?\s*|[a-z]\/)$/i;
+const AVANT_VERSION = /(?:\bversions?\b["'\s:=]*|[~^]|[<>]=?\s*|[a-z]\/)$/i;
 function estPrivee([a, b, c]) {
   return a === 0 || a === 10 || a === 127 || a >= 224
     || (a === 100 && b >= 64 && b <= 127)
