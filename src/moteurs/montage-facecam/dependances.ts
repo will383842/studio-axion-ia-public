@@ -31,6 +31,8 @@ export interface ServicesFacecam {
   poidsVariable?: () => Promise<boolean>;
   /** A-13 : un seul contrôle de fin (`facecam.controleCommun`, éteint par défaut). Absent : comme avant. */
   controleCommun?: () => Promise<boolean>;
+  /** B-06 : une mise en texte ratée arrête le montage (`facecam.arretClair`, éteint par défaut). Absent : comme avant. */
+  arretClair?: () => Promise<boolean>;
   /** Agent monteur (lot D, `monteurPourFabrication`). `travailId` (lot G) : le plafond du monteur court depuis son début. */
   monteur?: (c: CommandeFabrication, travailId?: string) => DependancesChaine["monteur"];
   /** Décor IA (lot E1, `passeDecorFacecam`) ; appelé seulement si la commande l'a demandé. */
@@ -119,6 +121,7 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
     facecam,
     ...(services.poidsVariable ? { poidsVariable: services.poidsVariable } : {}),
     ...(services.controleCommun ? { controleCommun: services.controleCommun } : {}),
+    ...(services.arretClair ? { arretClair: services.arretClair } : {}),
     urlLecture,
     urlDepot: async (cle, mime) => {
       if (!stockage.urlDepotDuree) throw new Error("Stockage sans dépôt signé : le face caméra réel exige R2.");
