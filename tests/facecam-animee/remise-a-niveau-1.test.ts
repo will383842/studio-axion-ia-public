@@ -174,3 +174,16 @@ describe("D-07 · le mouvement n'est pas réinventé", () => {
     expect(ficheV4("BadgeProfil")?.actif).toBe(true);
   });
 });
+
+describe.skipIf(!AVEC_RENDU)("D-07 · la coupe d'un texte trop long", () => {
+  // Place de 14 lettres à 40 px.
+  it.each([
+    ["LA RELANCE DE VOS CLIENTS", "LA RELANCE"],
+    ["RÉPONDEZ À CHAQUE DEMANDE", "RÉPONDEZ"],
+    ["DU TEMPS POUR LES DEVIS", "DU TEMPS"],
+  ])("« %s » : entre deux mots, jamais après un mot de liaison", async (phrase, attendu) => {
+    const { ajuster } = await import("../../studio-rendu/compositions/interface-claire/motion-v4/lot1/EtiquetteTete");
+    expect(ajuster(phrase, 14 * 40 * 0.79 + 1, 72)).toMatchObject({ texte: attendu });
+    expect(ajuster(phrase, 14 * 40 * 0.79 + 1, 72).corps).toBeGreaterThanOrEqual(40);
+  });
+});
