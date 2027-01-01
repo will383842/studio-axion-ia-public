@@ -4,7 +4,7 @@
  * La phrase d'état du montage, la file d'attente et les boutons d'un arrêt (X-10). Rien quand l'état de la vidéo suffit.
  * `onGeste` : à ne donner qu'à un seul des deux (cet écran ou « Votre prise ») quand ils sont posés ensemble.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LIBELLES_ETAT_FACECAM } from "@/domaine/facecam";
 import { constatsDeLaPrise, etatDuTravail, phraseAttente } from "@/domaine/facecam-constats";
 import { heurePrete } from "@/domaine/facecam-parcours";
@@ -21,8 +21,13 @@ export function EtatMontage({
   maintenantMs?: number;
   onGeste?: (geste: GestePrise) => Promise<IssueGeste>;
 }) {
-  const [montage] = useState(() => Date.now());
-  const maintenant = maintenantMs ?? montage;
+  const [horloge, setHorloge] = useState(() => Date.now());
+  // Une page laissée ouverte doit finir par dire « Elle attend depuis N heures ».
+  useEffect(() => {
+    const minuterie = setInterval(() => setHorloge(Date.now()), 60_000);
+    return () => clearInterval(minuterie);
+  }, []);
+  const maintenant = maintenantMs ?? horloge;
   const etat = etatDuTravail(travail);
   if (!etat) return null;
   const attente = phraseAttente(travail, maintenant);

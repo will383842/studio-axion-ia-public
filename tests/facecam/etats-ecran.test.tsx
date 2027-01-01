@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Mini-rendu : les composants sont appelés à la main pour pouvoir cliquer (jsdom n'est pas installé). */
-const h = vi.hoisted(() => ({ actif: null as null | { cases: unknown[]; i: number } }));
+const h = vi.hoisted(() => ({ actif: null as null | { cases: unknown[]; i: number; effets?: (() => void | (() => void))[] } }));
 vi.mock("react", async (original) => {
   const vrai = await original<typeof import("react")>();
   const useState = (init: unknown) => {
@@ -23,7 +23,8 @@ vi.mock("react", async (original) => {
     if (i >= a.cases.length) a.cases.push({ current: init });
     return a.cases[i];
   };
-  return { ...vrai, default: vrai, useState, useRef };
+  const useEffect = (effet: () => void | (() => void), deps?: unknown[]) => (h.actif ? void h.actif.effets?.push(effet) : vrai.useEffect(effet, deps));
+  return { ...vrai, default: vrai, useState, useRef, useEffect };
 });
 
 import { EtatMontage } from "@/components/facecam/parcours/EtatMontage";
@@ -280,6 +281,30 @@ describe("EtatMontage", () => {
     expect(t).toContain("n° 2 en file");
     expect(t).toContain("Vous pouvez fermer cette page.");
     expect(t).toContain("Prête vers 14 h 20");
+  });
+
+  it("sur une page laissée ouverte, l'horloge avance chaque minute puis s'arrête au démontage", () => {
+    vi.useFakeTimers({ now: MAINTENANT });
+    try {
+      const etat = { cases: [] as unknown[], i: 0, effets: [] as (() => void | (() => void))[] };
+      const rendu = () => {
+        Object.assign(etat, { i: 0, effets: [] });
+        h.actif = etat;
+        try {
+          return texte(renderToStaticMarkup(EtatMontage({ travail: avecJeton(120) }) as ReactElement));
+        } finally {
+          h.actif = null;
+        }
+      };
+      expect(rendu()).not.toContain("Elle attend depuis");
+      const demontages = etat.effets.map((effet) => effet());
+      vi.advanceTimersByTime(60_000);
+      expect(rendu()).toContain("Elle attend depuis 2 heures.");
+      for (const demonter of demontages) if (demonter) demonter();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("un arrêt montre ses boutons quand l'action est branchée", () => {
