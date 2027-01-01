@@ -1,0 +1,19 @@
+{
+  "fichiers": [
+    "src/services/mode-budget.ts",
+    "src/services/fabrication.ts",
+    "src/services/travaux.ts",
+    "src/services/monteur-facecam.ts",
+    "src/services/facecam-animee.ts",
+    "src/services/depense-claude-video.ts",
+    "src/moteurs/montage-facecam-animee/videos-v4-studio.ts",
+    "tests/facecam/budget-avertit.test.ts",
+    "tests/facecam-plafond-monteur.test.ts",
+    "tests/budget-indicatif-claude-video.test.ts",
+    "tests/facecam-animee/videos-v4-depense.test.ts",
+    "tests/facecam-animee/videos-v4-studio.test.ts",
+    "tests/budget-correctifs-audit-606.test.ts",
+    "tests/services/depense-claude-contenu-reel.test.ts"
+  ],
+  "accords": []
+}
