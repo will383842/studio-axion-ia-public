@@ -9,6 +9,7 @@ import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
 import type { AlerteQualite, CodeAlerteQualite } from "@/domaine/types";
 import type { ControlesMontage, EtatChaine, EtatHabillage } from "./chaine";
+import { lignesQualiteImage } from "./qualite-image";
 
 /** Numéro propre au contrôle de fin, sans lien avec `VERSION_CONTROLES` (contrôles du studio-aligneur). */
 export const VERSION_CONTROLE_FIN = 1;
@@ -44,7 +45,7 @@ export interface AttenduLivraison {
 
 /** Contrôle ajouté par une autre partie du studio : ses lignes rejoignent le bilan. */
 export type ControleSupplementaire = (etat: EtatChaine) => LigneControle[];
-export const controlesSupplementaires: ControleSupplementaire[] = [];
+export const controlesSupplementaires: ControleSupplementaire[] = [lignesQualiteImage];
 
 const DUREE_ECART_SEC = { reussi: 0.1, averti: 0.5 } as const;
 const NIVEAU = { lufs: -14, tolerance: 0.5, creteMaxDbtp: -1 } as const;
