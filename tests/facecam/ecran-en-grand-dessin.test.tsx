@@ -31,7 +31,9 @@ describe("X-23a · EcranEnGrand", () => {
     expect(h.replace(/<[^>]*>/g, "")).toBe("");
   });
   it("la légende donnée est affichée telle quelle", () => {
-    expect(html({ legende: { texte: "vos devis", x: 54, y: 192, l: 608, h: 405 } })).toContain("vos devis");
+    const h = html({ legende: { texte: "vos devis", x: 54, y: 192, l: 608, h: 405 } });
+    expect(h).toContain("vos devis");
+    expect(h).toContain("font-family:Axion Manrope");
   });
   it("sans image : le composant lève (jamais un cadre vide)", () => {
     expect(() => html({ src: "" })).toThrow();

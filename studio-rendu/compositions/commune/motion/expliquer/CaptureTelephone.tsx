@@ -4,6 +4,7 @@
  */
 import { AbsoluteFill, Img, useCurrentFrame } from "remotion";
 import { CHARTE_2027 } from "../../../../../src/briques/charte/charte-2027";
+import { POLICE_MOTION } from "../../../../../src/briques/motion/jetons";
 import type { ProprietesCaptureTelephone } from "../../../../../src/briques/motion/expliquer";
 import { chargerPolicesMotion } from "../polices";
 
@@ -20,7 +21,7 @@ export function CaptureTelephone({ src, telephone: t, coupeY, bord, rayon, encoc
   return (
     <AbsoluteFill style={{ backgroundColor: ivoire }}>
       {legende && (
-        <div style={{ position: "absolute", left: legende.x, top: legende.y, width: legende.l, height: legende.h, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: encre, fontFamily: CHARTE_2027.polices.principale, fontWeight: CHARTE_2027.polices.graisses.titre, fontSize: legende.taille, lineHeight: 1.2, ...entree }}>
+        <div style={{ position: "absolute", left: legende.x, top: legende.y, width: legende.l, height: legende.h, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: encre, fontFamily: POLICE_MOTION, fontWeight: CHARTE_2027.polices.graisses.titre, fontSize: legende.taille, lineHeight: 1.2, ...entree }}>
           {legende.texte}
         </div>
       )}
