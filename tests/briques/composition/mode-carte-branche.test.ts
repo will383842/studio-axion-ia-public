@@ -44,7 +44,7 @@ function commande(entrees: Record<string, unknown>): CommandeFabrication {
     accessoires: [{ id: "acc-micro-podcast", nom: "Micro", valeur: ACCESSOIRE_MICRO }],
     profilRealisme: formatAvocat.profilRendu?.realisme, profilRendu: formatAvocat.profilRendu, recetteMontage: RECETTE_MONTAGE_AVOCAT,
     construiteLe: MAINTENANT, sousTitres: { base: "karaoke", intensite: "equilibre" },
-    medias: { "decor-n1-halo-orange": { cle: "/demo/decors/fond-1-halo-orange.jpg", mime: "image/jpeg" } },
+    medias: { "decor-n1-halo-orange": { cle: "/demo/decors/fond-1-halo-orange.jpg", mime: "image/jpeg" }, "illu-essai": { cle: "/demo/illustrations/essai.jpg", mime: "image/jpeg" } },
   } as CommandeFabrication;
 }
 
@@ -62,7 +62,7 @@ const SEGMENTS_DEUX: SegmentSousTitres[] = [
   { id: "g2", debutSec: 5, finSec: 6, style: "impact", mots: [mot("45", 5.1), mot("jours", 5.6)] },
 ];
 const plan = (sourceImage: "double" | "illustration", finSec: number) => [
-  { ordre: 1, debutSec: 0, finSec, texte: "t", segmentId: "s1", sourceImage, motsEnValeur: [], cadrage: { pointInteret: { x: 0.5, y: 0.38 }, zoom: 1, valeur: "large" as const }, transition: "coupe" as const, angle: "trois-quarts" as const },
+  { ordre: 1, debutSec: 0, finSec, texte: "t", segmentId: "s1", sourceImage, ...(sourceImage === "illustration" ? { illustration: { elementId: "illu-essai" } } : {}), motsEnValeur: [], cadrage: { pointInteret: { x: 0.5, y: 0.38 }, zoom: 1, valeur: "large" as const }, transition: "coupe" as const, angle: "trois-quarts" as const },
 ];
 const PLAN_ILLU = plan("illustration", 6);
 const PLAN_DOUBLE = plan("double", 6);
@@ -122,6 +122,23 @@ describe("(b) porte ouverte à la main", () => {
   it("(b) même groupe dans un plan double : aucune clé cartes", async () => {
     const entrees = await entreesOuvertes(ID.texteModeCarte);
     const p = composer(commande(entrees), PLAN_DOUBLE, SEGMENTS_UN);
+    expect("cartes" in p.texte.sousTitres!).toBe(false);
+  });
+
+  it("(b) illustration sans fichier (le double la remplace) : aucune clé cartes", async () => {
+    const entrees = await entreesOuvertes(ID.texteModeCarte);
+    const c = commande(entrees);
+    delete c.medias!["illu-essai"];
+    const p = composer(c, PLAN_ILLU, SEGMENTS_UN);
+    expect(p.image.plans.map((x) => x.type)).toEqual(["double"]);
+    expect("cartes" in p.texte.sousTitres!).toBe(false);
+  });
+
+  it("(b) plan « motion » sans carte posée (le double reste à l'écran) : aucune clé cartes", async () => {
+    const entrees = await entreesOuvertes(ID.texteModeCarte);
+    const plans = PLAN_DOUBLE.map((x) => ({ ...x, sourceImage: "motion" as const }));
+    const p = composer(commande(entrees), plans as unknown as typeof PLAN_DOUBLE, SEGMENTS_UN);
+    expect(p.image.plans.map((x) => x.type)).toEqual(["double"]);
     expect("cartes" in p.texte.sousTitres!).toBe(false);
   });
 

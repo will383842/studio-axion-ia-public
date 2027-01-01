@@ -379,7 +379,7 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   // C8-L12 pièce B : logos validés des outils étiquetés, seulement si texte.logo-outil est permis ; sinon rien, vidéo identique.
   const logosOutils = etiquettesOutils.length && logosOutilsPermis(c.entrees) ? Object.fromEntries(Object.entries(tableLogosOutils()).filter(([id]) => etiquettesOutils.some((x) => x.id === id))) : {};
   // C11-C1 : cartes plein cadre, seulement si texte.mode-carte est permis, jamais sur un visage (plans « double » ou « rush », écrans partagés, mises en page, multicaméra) ; sinon rien, vidéo identique.
-  const cartes = avecSousTitres && !e.multicamera && modeCartePermis(c.entrees) ? choisirGroupesCarte({ segments: segmentsImage, plansSansVisage: plansSansVisage(e.plans.map((p) => ({ debutSec: p.debutSec, finSec: p.finSec, type: p.sourceImage === "illustration" || p.sourceImage === "motion" ? ("illustration" as const) : ("double" as const) })), [...(e.ecransPartages ?? []), ...(e.misesEnPage ?? [])].map((x) => ({ debutSec: x.debutSec, finSec: x.finSec }))) }) : {};
+  const cartes = avecSousTitres && !e.multicamera && modeCartePermis(c.entrees) ? choisirGroupesCarte({ segments: segmentsImage, plansSansVisage: plansSansVisage(plans, [...(e.ecransPartages ?? []), ...(e.misesEnPage ?? [])].map((x) => ({ debutSec: x.debutSec, finSec: x.finSec }))) }) : {};
   // BR-FACECAM-TEXTE : escalier (zone = la bande des sous-titres, 24 % de l'image au plus, jamais plus haut que le centre de la ligne - 12 %) et plaque animée + marque, seulement si le profil figé les permet ; sinon rien, vidéo identique.
   const centreLignePct = styleRatio?.positionPct ?? 48;
   const largeurZonePct = largeurLibrePct(ratio, reseaux);
