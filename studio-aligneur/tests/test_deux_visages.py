@@ -138,6 +138,22 @@ class ChoisirPersonne(unittest.TestCase):
             with self.subTest(trou=trou):
                 self.assertEqual(choisies[0]["trouve"], [True] * 20 + [False] * trou + [True] * (20 - trou))
 
+    def test_une_inconnue_apparue_a_cote_apres_un_trou_n_est_jamais_suivie(self):
+        # A manque une ou deux images et B, jamais vue, apparaît à côté, à la portée élargie.
+        for trou in (1, 2):
+            for x in (0.46, 0.52):
+                un = [[visage(*GRAND)] for _ in range(20)]
+                un[5] = [visage(*GRAND), visage(0.90, 0.20, 0.08)]
+                partie = [[]] * trou
+                deux = [[visage(x, 0.40, 0.23)] for _ in range(10)]
+                choisies, _ = visages.choisir_personne([tranche(un + partie + deux)])
+                with self.subTest(trou=trou, x=x):
+                    self.assertEqual(choisies[0]["trouve"], [True] * 20 + [False] * (trou + 10))
+                # Et A revenue à sa place reste suivie.
+                choisies, _ = visages.choisir_personne([tranche(un + partie + un)])
+                with self.subTest(trou=trou, retour=True):
+                    self.assertEqual(choisies[0]["trouve"], [True] * 20 + [False] * trou + [True] * 20)
+
     def test_deux_personnes_un_trou_de_la_premiere_elle_reste_suivie(self):
         for trou in (1, 2):
             images = [[visage(*GRAND), visage(*PETIT)] for _ in range(40)]

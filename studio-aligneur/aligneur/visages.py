@@ -218,7 +218,13 @@ def _suites_de_visages(images: list[list[dict]]) -> list[dict[int, dict]]:
                 # Reprise tardive : pas si une suite vue depuis a disparu, ce peut être elle.
                 recentes = [i for i in possibles if all(vues[o] <= vues[i] or o in prises for o in range(len(suites)) if o != i)]
                 recentes = sorted(recentes, key=lambda i: math.dist(derniers[i]["centre"], vus[j]["centre"]))[:1]
-            if len(recentes) == 1 and recentes[0] not in prises and sum(recentes[0] in c for c in candidates.values()) == 1:
+            # La portée élargie sert à douter, jamais à reprendre : seulement à une demi-largeur de visage au plus.
+            if (
+                len(recentes) == 1
+                and recentes[0] not in prises
+                and sum(recentes[0] in c for c in candidates.values()) == 1
+                and math.dist(derniers[recentes[0]]["centre"], vus[j]["centre"]) <= derniers[recentes[0]]["largeur"] / 2
+            ):
                 prises.add(recentes[0])
                 placees[j] = recentes[0]
         for j, v in enumerate(vus):
