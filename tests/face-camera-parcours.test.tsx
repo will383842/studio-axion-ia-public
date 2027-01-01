@@ -48,6 +48,21 @@ describe("etapeCourante", () => {
     [EtatFacecam.ConsigneNonComprise]: "ma-video",
     [EtatFacecam.Prete]: "ma-video",
     [EtatFacecam.Publiee]: "ma-video",
+    [EtatFacecam.MiseEnTexteRatee]: "montage",
+    [EtatFacecam.AucuneVoix]: "montage",
+    [EtatFacecam.PriseIllisible]: "montage",
+    [EtatFacecam.SousTitresManquants]: "ma-video",
+    [EtatFacecam.EnFile]: "montage",
+    [EtatFacecam.Annulee]: "montage",
+    [EtatFacecam.EnvoiRefuse]: "envoi",
+    [EtatFacecam.ControleNonFait]: "ma-video",
+    [EtatFacecam.PriseSignalee]: "ma-video",
+    [EtatFacecam.AVerifier]: "ma-video",
+    [EtatFacecam.LogConverti]: "ma-video",
+    [EtatFacecam.ReecouteEnCours]: "montage",
+    [EtatFacecam.AnimationsEnCours]: "montage",
+    [EtatFacecam.AnimationRepliee]: "ma-video",
+    [EtatFacecam.ApercuPret]: "ma-video",
   };
 
   it.each(Object.entries(PAR_ETAT))("%s mène à %s, texte validé ou non", (etat, etape) => {
