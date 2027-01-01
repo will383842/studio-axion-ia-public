@@ -120,7 +120,9 @@ describe("enveloppe du fournisseur", () => {
   });
 
   it("sans annulation chez le fournisseur, aucune n'est inventée", () => {
-    expect(facecamAvecSonLeger(creerFacecamSimule(), { allume: true, urlDepot })).not.toHaveProperty("annuler");
+    // Le fournisseur simulé sait annuler (X-07) : on lui retire la méthode.
+    const { id, mode, soumettre, suivre } = creerFacecamSimule();
+    expect(facecamAvecSonLeger({ id, mode, soumettre, suivre }, { allume: true, urlDepot })).not.toHaveProperty("annuler");
   });
 });
 
