@@ -12,6 +12,8 @@ Banc : `studio-aligneur/etudes/banc_calage.py` (hors production). Témoin : le m
 - **Choix : aucun tant que les mesures manquent.**
 - **Secours : `whisper-silences`** (temps de Whisper recalés sur les silences du son), licence claire, aucun modèle de
   plus. Sa précision reste à mesurer.
+- **Si `whisper-silences` devient le choix, il n'y a pas de secours sous licence claire** : aucun des trois autres outils
+  n'est permis aujourd'hui. Aucun secours n'est désigné dans ce cas ; le pilote tranchera pour B-04.
 - **Le modèle en service ne permet pas l'usage commercial** (poids CC BY-NC 4.0). Il ne sert que de témoin.
 
 ### Résultats
@@ -19,27 +21,33 @@ Banc : `studio-aligneur/etudes/banc_calage.py` (hors production). Témoin : le m
 Débuts et fins : écart à la vérité, après retrait du décalage appris sur une prise sur deux et vérifié sur les autres.
 Seuils : mémoire ≤ 4,5 Go ; ≤ 120 s de calcul par minute de son ; ≥ 95 % des débuts à moins de 40 ms.
 
-| Outil | Débuts méd. / p95 (ms) | Fins méd. / p95 (ms) | Débuts < 40 ms | Décalage début / fin (ms) | Calcul (s / min) | Mémoire (Go) | Disque (Mo) |
-|---|---|---|---|---|---|---|---|
-| `actuel-voxpopuli` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
-| `bofenghuang` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
-| `jonatasgrosman` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
-| `whisper-silences` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
+Un mot **non placé** est un mot que l'outil n'a pas trouvé : son temps est pris entre ses voisins. Les premières colonnes
+et le choix comptent tous les mots ; les deux dernières, les seuls mots placés.
+
+| Outil | Débuts méd. / p95 (ms) | Fins méd. / p95 (ms) | Débuts < 40 ms | Décalage début / fin (ms) | Calcul (s / min) | Mémoire (Go) | Disque (Mo) | Mots non placés | Débuts méd. / p95, mots placés (ms) | Débuts < 40 ms, mots placés |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `actuel-voxpopuli` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
+| `bofenghuang` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
+| `jonatasgrosman` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
+| `whisper-silences` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
 
 ### Licences
 
-Relevé du 01/01/2027. « Commercial » vaut `None` tant que code, poids et données ne sont pas tous clairs. Ceci n'est
-pas un avis juridique.
+Relevé du 01/01/2027. « Commercial » vaut `None` tant que code, poids et données ne sont pas tous clairs. Une exception,
+`whisper-silences` : il est permis bien que ses données ne soient pas détaillées, parce que son auteur publie
+expressément le code **et les poids** sous MIT (« Whisper's code and model weights are released under the MIT License »)
+et qu'aucun jeu sans usage commercial n'y est nommé. Les données restent des sons d'Internet à la licence non dite : un
+risque demeure. Ceci n'est pas un avis juridique.
 
 | Outil | Version | Code | Poids | Données d'apprentissage | Commercial |
 |---|---|---|---|---|---|
 | `actuel-voxpopuli` | torchaudio 2.8.0 | BSD 2 clauses | CC BY-NC 4.0 | VoxPopuli : CC0, avec renvoi à l'avis légal du Parlement européen pour le son brut | `False` |
-| `bofenghuang` | révision `46bbc508` | non relevée à part (chargé ici par `transformers`) | Apache 2.0 | dont Multilingual TEDx, publié en CC BY-NC-ND 4.0 | `False` (par prudence) |
-| `jonatasgrosman` | révision `7c79e105` | dépôt d'entraînement : MIT | Apache 2.0 | Common Voice 6.1 ; modèle de départ XLSR-53 (MLS, Common Voice, BABEL : licences non lues) | `None` |
-| `whisper-silences` | faster-whisper 1.1.1, Whisper `small` | MIT | MIT | 680 000 heures de sons d'Internet, licence non dite | `True` |
+| `bofenghuang` | révision `46bbc5088ec8a5921a501a2458fe27c789be0167` | non relevée à part (chargé ici par `transformers`) | Apache 2.0 | dont Multilingual TEDx, publié en CC BY-NC-ND 4.0 | `False` (par prudence) |
+| `jonatasgrosman` | révision `7c79e105a6525d38e1e69f640b974b4a679723cc` | dépôt d'entraînement : MIT | Apache 2.0 | Common Voice 6.1 ; modèle de départ XLSR-53 (MLS, Common Voice, BABEL : licences non lues) | `None` |
+| `whisper-silences` | faster-whisper 1.1.1, Whisper `small` (copie `Systran/faster-whisper-small`, révision `536b0662742c02347bc0e980a01041f333bce120`) | MIT | MIT | 680 000 heures de sons d'Internet, licence non dite | `True` |
 
-La colonne « Commercial » suit le relevé pour `whisper-silences` : licence MIT du code et des poids, données non
-détaillées par leur auteur.
+La copie `Systran/faster-whisper-small` est sous licence MIT selon le relevé. La route de transcription ne fixe pas
+encore cette révision : elle télécharge `small` sans la nommer.
 
 Pages, toutes au 01/01/2027 :
 
@@ -47,7 +55,9 @@ Pages, toutes au 01/01/2027 :
   <https://github.com/pytorch/audio/blob/6e1c7fe9ff6d82b8665d0a46d859d3357d2ebaaa/src/torchaudio/pipelines/_wav2vec2/impl.py#L1172-L1183>
 - VoxPopuli : <https://github.com/facebookresearch/voxpopuli/blob/f7a3bb98d664e1d031763ec4f7639c4a530c64e9/README.md#license>
 - <https://huggingface.co/bofenghuang/asr-wav2vec2-ctc-french> et <https://openslr.org/100>
-- <https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-french>
+- <https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-french> (poids : Apache 2.0) et licence MIT de son dépôt
+  d'entraînement : <https://github.com/jonatasgrosman/wav2vec2-sprint/blob/eb0b8d647db1cf1aecc7a028fa0b96786d54e381/LICENSE>
+- <https://huggingface.co/Systran/faster-whisper-small>
 - <https://github.com/facebookresearch/fairseq/blob/3d262bb25690e4eb2e7d3c1309b1e9c406ca4b99/examples/wav2vec/README.md>
 - <https://github.com/SYSTRAN/faster-whisper/blob/9e657b47cb71ed7aa32ce115ef0dca953ca39ae5/LICENSE>
 - <https://github.com/openai/whisper/blob/86098128c0b4f24f0e2aa2994de830614b474227/README.md#license>
@@ -76,8 +86,8 @@ de production.**
       -v "$PWD":/depot:ro -v /tmp/banc:/sortie -w /depot/studio-aligneur aligneur-banc \
       sh -c 'pip install --user -q transformers==4.56.2 && python etudes/banc_calage.py --sortie /sortie'
 
-`/tmp/banc/banc_calage.json` contient les chiffres, le choix, le secours et les raisons ; le tableau ci-dessus est
-affiché à l'écran. Un outil qui ne se charge pas reste « non mesuré » et son erreur est affichée.
+`/tmp/banc/banc_calage.json` contient les chiffres (dont `motsNonPlaces`, `mesurePlaces` et `parPrise`), le choix, le
+secours et les raisons ; le tableau ci-dessus est affiché à l'écran, suivi d'un détail par prise. Un outil qui ne se charge pas reste « non mesuré » et son erreur est affichée.
 
 ### Comment lire le banc
 

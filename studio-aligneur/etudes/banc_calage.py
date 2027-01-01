@@ -157,7 +157,12 @@ def _ranger(mots, horodates, audio, accrocher):
     ranges = [None] * len(mots)
     for i, (d, f) in zip(places, fins):
         ranges[i] = {"debutSec": d, "finSec": min(f, duree)}
-    return [{k: m[k] for k in ("mot", "debutSec", "finSec")} for m in completer(mots, ranges, duree)[0]]
+    return _forme(completer(mots, ranges, duree)[0])
+
+
+def _forme(mots):
+    """La forme de l'adaptateur ; `aligne: False` reste sur les mots non placés (temps pris entre les voisins)."""
+    return [{k: m[k] for k in ("mot", "debutSec", "finSec", "aligne") if k in m} for m in mots]
 
 
 def _actuel():
@@ -169,7 +174,7 @@ def _actuel():
 
         r = calage.caler(chemin_son, " ".join(mots), latence=0.0, accrocher=False)
         fichiers[:] = glob.glob(os.path.join(torch.hub.get_dir(), "checkpoints", "*voxpopuli*fr*"))
-        return [{k: m[k] for k in ("mot", "debutSec", "finSec")} for m in r["mots"]]
+        return _forme(r["mots"])
 
     return {"nom": "actuel-voxpopuli", "commercial": False, "sans": False, "caler": caler, "fichiers": lambda: fichiers,
             "licence": "poids CC BY-NC 4.0 (torchaudio, lu le 01/01/2027)"}
@@ -208,7 +213,7 @@ def _wav2vec2(nom, depot_modele, revision, commercial, licence):
         return _ranger(mots, placer(logp, pas, mots, dictionnaire, blanc), audio, accrocher=False)
 
     return {"nom": nom, "commercial": commercial, "sans": False, "caler": caler, "fichiers": lambda: fichiers,
-            "licence": licence}
+            "licence": licence, "revision": revision}
 
 
 def _whisper_silences():
@@ -231,12 +236,13 @@ def _whisper_silences():
 
 
 def adaptateurs():
-    """{ nom, licence, commercial: True | False | None, sans, caler(chemin_son, mots), fichiers() }."""
+    """{ nom, licence, commercial: True | False | None, sans, caler(chemin_son, mots), fichiers() }, et `revision`
+    pour les modèles téléchargés par le banc."""
     return [
         _actuel(),
-        _wav2vec2("bofenghuang", "bofenghuang/asr-wav2vec2-ctc-french", "46bbc508", False,
+        _wav2vec2("bofenghuang", "bofenghuang/asr-wav2vec2-ctc-french", "46bbc5088ec8a5921a501a2458fe27c789be0167", False,
                   "poids Apache 2.0, données dont une en CC BY-NC-ND 4.0 : écarté par prudence (01/01/2027)"),
-        _wav2vec2("jonatasgrosman", "jonatasgrosman/wav2vec2-large-xlsr-53-french", "7c79e105", None,
+        _wav2vec2("jonatasgrosman", "jonatasgrosman/wav2vec2-large-xlsr-53-french", "7c79e105a6525d38e1e69f640b974b4a679723cc", None,
                   "poids Apache 2.0, données du modèle de départ non relues (01/01/2027)"),
         _whisper_silences(),
     ]
@@ -264,7 +270,8 @@ def memoire_max_go():
 
 
 def mesurer(outil, dossier=PRISES_PAR_DEFAUT, passages=3):
-    """Toutes les prises, `passages` fois. Le décalage est appris sur une prise sur deux et vérifié sur les autres."""
+    """Toutes les prises, `passages` fois. Le décalage est appris sur une prise sur deux et vérifié sur les autres.
+    `mesure` compte tous les mots ; `mesurePlaces`, les seuls mots que l'outil a placés."""
     verites = sorted(glob.glob(os.path.join(dossier, "*.verite.json")))
     if not verites:
         raise ValueError("aucune prise")
@@ -278,7 +285,7 @@ def mesurer(outil, dossier=PRISES_PAR_DEFAUT, passages=3):
     outil["caler"](prises[0][0], [m["texte"] for m in prises[0][1]])  # chargement du modèle, hors du calcul compté
     chargement = time.perf_counter() - t0
 
-    ecarts, calcul, stable = [None] * len(prises), 0.0, True
+    ecarts, places, calcul, stable = [None] * len(prises), [None] * len(prises), 0.0, True
     for passage in range(passages):
         for i, (son, vrais, duree) in enumerate(prises):
             mots = [m["texte"] for m in vrais]
@@ -287,17 +294,27 @@ def mesurer(outil, dossier=PRISES_PAR_DEFAUT, passages=3):
             calcul += time.perf_counter() - t0
             verifier_calage(cales, duree, attendus=len(mots))
             e = [(c["debutSec"] - v["debutSec"], c["finSec"] - v["finSec"]) for c, v in zip(cales, vrais)]
-            stable = stable and (passage == 0 or e == ecarts[i])
-            ecarts[i] = e
+            p = [c.get("aligne") is not False for c in cales]
+            stable = stable and (passage == 0 or (e, p) == (ecarts[i], places[i]))
+            ecarts[i], places[i] = e, p
 
     appris = [e for prise in ecarts[0::2] for e in prise]
     verif = [e for prise in ecarts[1::2] for e in prise]
     decalage = apprendre_decalage(appris)
     minutes = passages * sum(p[2] for p in prises) / 60
+    seuls = [[e for e, place in zip(ecarts[i], places[i]) if place] for i in range(len(prises))]
+    par_prise = [{
+        "prise": os.path.basename(son)[: -len(".flac")], "apprentissage": i % 2 == 0,
+        "mots": len(places[i]), "motsNonPlaces": places[i].count(False),
+        "mesure": resumer(retirer_decalage(ecarts[i], decalage)),
+        "mesurePlaces": resumer(retirer_decalage(seuls[i], decalage)),
+    } for i, (son, _, _) in enumerate(prises)]
     return {
         "nom": outil["nom"], "licence": outil["licence"], "commercial": outil["commercial"], "sans": outil["sans"],
         "prises": len(prises), "passages": passages, "identiqueAChaquePassage": stable,
         "sansDecalage": resumer(verif), "mesure": resumer(retirer_decalage(verif, decalage)),
+        "mesurePlaces": resumer(retirer_decalage([e for prise in seuls[1::2] for e in prise], decalage)),
+        "motsNonPlaces": sum(p["motsNonPlaces"] for p in par_prise), "parPrise": par_prise,
         "decalageDebutMs": round(decalage[0] * 1000, 3), "decalageFinMs": round(decalage[1] * 1000, 3),
         "calculSecParMin": round(calcul / minutes, 1), "chargementSec": round(chargement, 1),
         "memoireGo": memoire_max_go(), "tailleMo": taille_mo(outil["fichiers"]()),
@@ -305,20 +322,29 @@ def mesurer(outil, dossier=PRISES_PAR_DEFAUT, passages=3):
 
 
 def tableau(resultats):
-    """Le tableau Markdown du document."""
+    """Le tableau Markdown du document, puis le détail par prise."""
     def n(x, f="{:.0f}"):
         return "non mesuré" if x is None else f.format(x)
 
     lignes = ["| Outil | Débuts méd. / p95 (ms) | Fins méd. / p95 (ms) | Débuts < 40 ms | Décalage début / fin (ms) "
-              "| Calcul (s / min) | Mémoire (Go) | Disque (Mo) |", "|---|---|---|---|---|---|---|---|"]
+              "| Calcul (s / min) | Mémoire (Go) | Disque (Mo) | Mots non placés | Débuts méd. / p95, mots placés (ms) "
+              "| Débuts < 40 ms, mots placés |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in resultats:
-        m = r.get("mesure") or {}
-        part = m.get("partDebutsSous40ms")
+        m, mp = r.get("mesure") or {}, r.get("mesurePlaces") or {}
+        part, part_places = m.get("partDebutsSous40ms"), mp.get("partDebutsSous40ms")
         lignes.append(
             f"| `{r['nom']}` | {n(m.get('debutMedianMs'))} / {n(m.get('debutP95Ms'))} | {n(m.get('finMedianMs'))} / "
             f"{n(m.get('finP95Ms'))} | {n(None if part is None else part * 100, '{:.0f} %')} | "
             f"{n(r.get('decalageDebutMs'))} / {n(r.get('decalageFinMs'))} | {n(r.get('calculSecParMin'))} | "
-            f"{n(r.get('memoireGo'), '{:.2f}')} | {n(r.get('tailleMo'))} |")
+            f"{n(r.get('memoireGo'), '{:.2f}')} | {n(r.get('tailleMo'))} | {n(r.get('motsNonPlaces'))} | "
+            f"{n(mp.get('debutMedianMs'))} / {n(mp.get('debutP95Ms'))} | "
+            f"{n(None if part_places is None else part_places * 100, '{:.0f} %')} |")
+    lignes += ["", "| Outil | Prise | Mots non placés | Débuts méd. (ms) | Débuts méd., mots placés (ms) |",
+               "|---|---|---|---|---|"]
+    for r in resultats:
+        lignes += [f"| `{r['nom']}` | {p['prise']} | {p['motsNonPlaces']} / {p['mots']} | "
+                   f"{n(p['mesure']['debutMedianMs'])} | {n(p['mesurePlaces']['debutMedianMs'])} |"
+                   for p in r.get("parPrise", [])]
     return "\n".join(lignes)
 
 
