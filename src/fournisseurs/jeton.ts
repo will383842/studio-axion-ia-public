@@ -50,15 +50,19 @@ interface Memoire {
   titulaires: Set<string>;
   /** Calculs partis sans jeton (quelques secondes) : leur suivi ne le prend jamais. */
   courts: Set<string>;
+  /** Envois en cours vers le studio-aligneur ; `arret` : « Arrêter » est arrivé avant la réponse. */
+  envois: Map<string, { arret: boolean }>;
 }
 
 const cle = Symbol.for("studio-axion-ia.jeton-calcul");
 type AvecJeton = typeof globalThis & { [cle]?: Memoire };
-const neuve = (porte: PorteJeton | null): Memoire => ({ porte, file: new Map(), titulaires: new Set(), courts: new Set() });
+const neuve = (porte: PorteJeton | null): Memoire => ({ porte, file: new Map(), titulaires: new Set(), courts: new Set(), envois: new Map() });
 const memoire = (): Memoire => ((globalThis as AvecJeton)[cle] ??= neuve(null));
 
+/** Un second branchement ne remplace que la porte : la file est gardée. `null` débranche tout. */
 export function brancherJeton(p: PorteJeton | null): void {
-  (globalThis as AvecJeton)[cle] = neuve(p);
+  if (p) memoire().porte = p;
+  else (globalThis as AvecJeton)[cle] = neuve(null);
 }
 
 export function fileEnAttente(): { id: string; depuis: string }[] {
@@ -125,20 +129,34 @@ function rangFacecam(route: RouteFacecam, demande: DemandeFacecam): RangJeton | 
 
 export function facecamAvecJeton(f: FournisseurFacecam): FournisseurFacecam {
   const enFile = <R extends RouteFacecam>(id: string): EtatTravailFacecam<R> => {
-    const e = memoire().file.get(id)!;
-    return { statut: "en_file", attente: { depuis: new Date(e.depuis).toISOString(), rang: e.rang, raison: "autre-calcul" } };
+    const e = memoire().file.get(id);
+    return e ? { statut: "en_file", attente: { depuis: new Date(e.depuis).toISOString(), rang: e.rang, raison: "autre-calcul" } } : { statut: "en_file" };
   };
 
-  async function partir<R extends RouteFacecam>(route: R, demande: DemandeFacecam): Promise<EtatTravailFacecam<R>> {
+  /** Arrête le calcul ; le bail n'est rendu que si le conteneur confirme qu'il ne tourne plus. */
+  async function arreter(route: RouteFacecam, id: string): Promise<boolean> {
+    const confirme = f.annuler ? (await f.annuler(route, id)) !== false : false;
+    if (confirme && (memoire().titulaires.has(id) || (await allume()))) await rendre(id);
+    else if (!confirme) memoire().titulaires.add(id);
+    return confirme;
+  }
+
+  async function partir<R extends RouteFacecam>(route: R, demande: DemandeFacecam, envoi: { arret: boolean }): Promise<EtatTravailFacecam<R>> {
     const id = demande.idTravail;
     const r = await f.soumettre<R>(route, { ...demande, parametres: { ...demande.parametres, mesurerCalcul: true } });
-    // Conteneur muet : la demande reste dans la file, le jeton ne l'attend pas. Il a pu l'accepter avant de se taire :
-    // on demande l'arrêt AVANT de libérer le bail, sinon deux calculs tourneraient.
-    if (r.statut === "echec" && r.erreur.injoignable) {
+    const muet = r.statut === "echec" && !!r.erreur.injoignable;
+    if (envoi.arret) {
+      memoire().file.delete(id);
+      if (r.statut === "echec" && !muet) await rendre(id);
+      else await arreter(route, id);
+      return r;
+    }
+    // Conteneur muet : la demande reste dans la file. Il a pu l'accepter avant de se taire : on demande l'arrêt, et
+    // sans confirmation le bail reste à ce travail, sinon deux calculs tourneraient.
+    if (muet) {
       const entree = memoire().file.get(id);
       if (entree) entree.incertain = true;
-      await f.annuler?.(route, id);
-      await rendre(id);
+      await arreter(route, id);
       return r;
     }
     memoire().file.delete(id);
@@ -147,10 +165,32 @@ export function facecamAvecJeton(f: FournisseurFacecam): FournisseurFacecam {
     return r;
   }
 
-  async function essayer<R extends RouteFacecam>(route: R, demande: DemandeFacecam, rang: RangJeton): Promise<EtatTravailFacecam<R>> {
-    const tour = await accorder({ ...nouvelle(demande.idTravail, rang), route, demandeFacecam: demande });
-    if (tour === "non") return enFile<R>(demande.idTravail);
-    return tour === "panne" ? f.soumettre<R>(route, demande) : partir<R>(route, demande);
+  async function essayer<R extends RouteFacecam>(route: R, demande: DemandeFacecam, rang: RangJeton, envoi: { arret: boolean }): Promise<EtatTravailFacecam<R>> {
+    const id = demande.idTravail;
+    if (envoi.arret) return enFile<R>(id);
+    const tour = await accorder({ ...nouvelle(id, rang), route, demandeFacecam: demande });
+    if (envoi.arret) {
+      // Arrêté pendant la prise du jeton : rien ne part.
+      memoire().file.delete(id);
+      if (tour === "oui") await rendre(id);
+      return enFile<R>(id);
+    }
+    if (tour === "non") return enFile<R>(id);
+    if (tour === "oui") return partir<R>(route, demande, envoi);
+    const r = await f.soumettre<R>(route, demande);
+    if (envoi.arret) await f.annuler?.(route, id);
+    return r;
+  }
+
+  /** Marque l'envoi en cours : un seul à la fois par travail, et « Arrêter » l'attend. */
+  async function envoyer<T>(id: string, pendant: (envoi: { arret: boolean }) => Promise<T>): Promise<T> {
+    const envoi = { arret: false };
+    memoire().envois.set(id, envoi);
+    try {
+      return await pendant(envoi);
+    } finally {
+      if (memoire().envois.get(id) === envoi) memoire().envois.delete(id);
+    }
   }
 
   return {
@@ -158,22 +198,29 @@ export function facecamAvecJeton(f: FournisseurFacecam): FournisseurFacecam {
     mode: f.mode,
     async soumettre(route, demande) {
       const m = memoire();
-      if (!(await allume())) {
-        m.file.delete(demande.idTravail);
-        return f.soumettre(route, demande);
-      }
+      const id = demande.idTravail;
       const rang = rangFacecam(route, demande);
+      if (m.envois.has(id)) return enFile(id);
+      // Calcul court : aucun jeton, rien à marquer (« Arrêter » va droit au conteneur).
       if (rang === null) {
-        m.courts.add(demande.idTravail);
+        if (await allume()) m.courts.add(id);
+        else m.file.delete(id);
         return f.soumettre(route, demande);
       }
-      return essayer(route, demande, rang);
+      return envoyer(id, async (envoi) => {
+        if (!(await allume())) {
+          m.file.delete(id);
+          return f.soumettre(route, demande);
+        }
+        return essayer(route, demande, rang, envoi);
+      });
     },
     async suivre(route, id) {
       const actif = await allume();
       const attente = memoire().file.get(id);
       if (attente && "demandeFacecam" in attente) {
-        if (actif) return essayer(route, attente.demandeFacecam, attente.rang);
+        if (memoire().envois.has(id)) return enFile(id);
+        if (actif) return envoyer(id, (envoi) => essayer(route, attente.demandeFacecam, attente.rang, envoi));
         memoire().file.delete(id);
         return f.soumettre(route, attente.demandeFacecam);
       }
@@ -187,12 +234,19 @@ export function facecamAvecJeton(f: FournisseurFacecam): FournisseurFacecam {
       return r;
     },
     async annuler(route, id) {
+      const envoi = memoire().envois.get(id);
+      if (envoi && (await allume())) {
+        // Envoi en cours : le conteneur ne connaît pas encore ce travail. L'arrêt suivra sa réponse.
+        envoi.arret = true;
+        memoire().file.delete(id);
+        return false;
+      }
       // Jamais parti : rien à arrêter dans le conteneur. Envoi resté sans réponse : il l'a peut-être reçu.
       const attente = memoire().file.get(id);
       memoire().file.delete(id);
-      if (attente && !attente.incertain) return;
-      await f.annuler?.(route, id);
-      if (memoire().titulaires.has(id) || (await allume())) await rendre(id);
+      if (attente && !attente.incertain) return true;
+      if (!(await allume()) && !memoire().titulaires.has(id)) return f.annuler?.(route, id);
+      return arreter(route, id);
     },
   };
 }
@@ -205,7 +259,10 @@ export function renduAvecJeton(s: ServiceRendu): ServiceRendu {
     try {
       await s.soumettre(demande);
     } catch (e) {
-      await rendre(demande.idRendu);
+      // Panne passagère : la réponse a pu se perdre après l'acceptation. Le bail reste à ce rendu.
+      const erreur = erreurDe(e);
+      if (erreur && !erreur.reessayable) await rendre(demande.idRendu);
+      else memoire().titulaires.add(demande.idRendu);
       throw e;
     }
     memoire().file.delete(demande.idRendu);

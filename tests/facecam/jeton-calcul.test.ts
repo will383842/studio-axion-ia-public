@@ -3,9 +3,10 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DemandeFacecam, EtatTravailFacecam, FournisseurFacecam, RouteFacecam } from "@/fournisseurs/facecam/client";
+import { creerFacecamHttp } from "@/fournisseurs/facecam/client";
 import { fournisseurFacecam } from "@/fournisseurs/facecam";
 import { brancherJeton, choisirSuivant, facecamAvecJeton, fileEnAttente, renduAvecJeton, type PorteJeton } from "@/fournisseurs/jeton";
-import { creerServiceRenduHttp, suivreRendu } from "@/fournisseurs/rendu/client";
+import { creerServiceRenduHttp, ErreurRendu, suivreRendu } from "@/fournisseurs/rendu/client";
 import { lireRenduGarde, type VeilleRendu } from "@/fournisseurs/rendu/garde";
 import type { DemandeRendu, EtatRendu, ServiceRendu } from "@/fournisseurs/types";
 import { sansVeille, suiviSansEssai } from "@/moteurs/montage-facecam/reprise";
@@ -196,7 +197,8 @@ describe("aligneur sous jeton", () => {
     const f = facecamAvecJeton(a.f);
     await f.soumettre("son", demande("un"));
     await f.soumettre("son", demande("deux"));
-    brancherJeton(p); // mémoire du processus effacée
+    brancherJeton(null); // mémoire du processus effacée
+    brancherJeton(p);
     expect(fileEnAttente()).toEqual([]);
     etat.t += 14 * MIN;
     await f.suivre("son", "un"); // le titulaire prolonge
@@ -343,6 +345,170 @@ describe("aligneur sous jeton", () => {
   it("l'enveloppe ne s'applique qu'au client réel", () => {
     expect(fournisseurFacecam({ reel: true }, {}).mode).toBe("simulation");
     expect(fournisseurFacecam({ reel: true }, { STUDIO_ALIGNEUR_URL: "http://aligneur.invalid" }).id).toBe("studio-aligneur");
+  });
+});
+
+describe("après relecture : jamais deux calculs", () => {
+  const muetAligneur = { statut: "echec", erreur: { code: "indisponible", reessayable: true, message: "muet", injoignable: true } } as const;
+
+  it("envoi sans réponse et arrêt non confirmé : le bail est gardé, le suivant attend", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    let muet = true;
+    const f = facecamAvecJeton({
+      ...a.f,
+      soumettre: async (r, d) => {
+        const recu = await a.f.soumettre(r, d);
+        return muet ? muetAligneur : recu;
+      },
+      annuler: async () => false,
+    });
+    await f.soumettre("son", demande("un"));
+    expect(etat.bail?.titulaire).toBe("un");
+    muet = false;
+    await f.soumettre("son", demande("deux"));
+    expect(a.soumis()).toEqual(["un"]);
+    await f.suivre("son", "un"); // « un » repart sous son identifiant, sans attendre son propre bail
+    expect(a.soumis()).toEqual(["un", "un"]);
+  });
+
+  it("annuler un calcul parti, arrêt non confirmé : le bail est gardé", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    const f = facecamAvecJeton({ ...a.f, annuler: async () => false });
+    await f.soumettre("son", demande("un"));
+    expect(await f.annuler!("son", "un")).toBe(false);
+    expect(etat.bail?.titulaire).toBe("un");
+  });
+
+  it("« Arrêter » pendant l'envoi : le conteneur est arrêté après sa réponse, puis le bail rendu", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    let repondre!: () => void;
+    const reponse = new Promise<void>((r) => (repondre = r));
+    const f = facecamAvecJeton({
+      ...a.f,
+      soumettre: async (r, d) => {
+        await reponse;
+        return a.f.soumettre(r, d);
+      },
+    });
+    const envoi = f.soumettre("son", demande("un"));
+    await new Promise((r) => setTimeout(r, 0));
+    await f.annuler!("son", "un");
+    expect(a.appels).toEqual([]);
+    expect(etat.bail?.titulaire).toBe("un");
+    repondre();
+    await envoi;
+    expect(a.appels.map((x) => x.verbe)).toEqual(["soumettre", "annuler"]);
+    expect(a.enCours()).toEqual([]);
+    expect(etat.bail).toBeNull();
+    expect(fileEnAttente()).toEqual([]);
+  });
+
+  it("« Arrêter » pendant la prise du jeton : rien ne part", async () => {
+    const { p, etat } = porte();
+    let accorder!: () => void;
+    const accord = new Promise<void>((r) => (accorder = r));
+    brancherJeton({ ...p, prendre: async (id) => (await accord, p.prendre(id)) });
+    const a = aligneur();
+    const f = facecamAvecJeton(a.f);
+    const envoi = f.soumettre("son", demande("un"));
+    await new Promise((r) => setTimeout(r, 0));
+    await f.annuler!("son", "un");
+    accorder();
+    await envoi;
+    expect(a.soumis()).toEqual([]);
+    expect(etat.bail).toBeNull();
+  });
+
+  it("« Arrêter » pendant l'envoi d'un calcul court ou d'une base muette : le conteneur est quand même rappelé", async () => {
+    for (const [route, etape, panne] of [["image", "images", false], ["son", undefined, true]] as const) {
+      const { p, etat } = porte();
+      brancherJeton(null);
+      brancherJeton(p);
+      etat.panne = panne;
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const a = aligneur();
+      let repondre!: () => void;
+      const reponse = new Promise<void>((r) => (repondre = r));
+      const f = facecamAvecJeton({
+        ...a.f,
+        soumettre: async (r, d) => {
+          await a.f.soumettre(r, d);
+          await reponse;
+          return { statut: "en_file" };
+        },
+      });
+      const envoi = f.soumettre(route, demande("un", etape));
+      await new Promise((r) => setTimeout(r, 0));
+      await f.annuler!(route, "un");
+      repondre();
+      await envoi;
+      expect(a.enCours()).toEqual([]);
+    }
+  });
+
+  it("client réel : l'arrêt n'est confirmé que si le conteneur n'a plus ce calcul", async () => {
+    const essai = async (suppression: Response | "coupe", lecture: Response | "coupe") => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const f = creerFacecamHttp("http://aligneur.invalid", {
+        fetch: (async (_: string, init?: RequestInit) => {
+          const r = init?.method === "DELETE" ? suppression : lecture;
+          if (r === "coupe") throw new Error("coupé");
+          return r.clone();
+        }) as unknown as typeof fetch,
+      });
+      return f.annuler!("son", "un");
+    };
+    const json = (corps: unknown, status = 200) => new Response(JSON.stringify(corps), { status });
+    const enCours = json({ statut: "en_cours", progression: 3 });
+    expect(await essai(json({ annule: true }), "coupe")).toBe(true);
+    expect(await essai("coupe", "coupe")).toBe(false);
+    expect(await essai(json({ annule: false }), enCours)).toBe(false); // calcul en fil
+    expect(await essai(json({ annule: false }), json({}, 404))).toBe(true); // absent
+    expect(await essai(json({}, 404), enCours)).toBe(false); // ancien conteneur
+    expect(await essai(json({ annule: false }), "coupe")).toBe(false);
+  });
+
+  it("rendu accepté mais réponse perdue : le bail est gardé", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const r = rendu();
+    const a = aligneur();
+    const perdu = { code: "indisponible", reessayable: true, message: "muet" } as const;
+    let muet = true;
+    const s = renduAvecJeton({
+      ...r.s,
+      soumettre: async (d) => {
+        await r.s.soumettre(d);
+        if (muet) throw new ErreurRendu(perdu);
+        return { idRendu: d.idRendu };
+      },
+    });
+    await expect(s.soumettre(demandeRendu("montage"))).rejects.toThrow();
+    expect(etat.bail?.titulaire).toBe("montage");
+    await facecamAvecJeton(a.f).soumettre("son", demande("son"));
+    expect(a.soumis()).toEqual([]);
+    muet = false;
+    expect(await s.etat("montage")).toMatchObject({ statut: "en_cours" });
+    r.finir("montage");
+    await s.etat("montage");
+    expect(etat.bail).toBeNull();
+  });
+
+  it("un second branchement garde la file et ne remplace que la porte", async () => {
+    const { p } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    const f = facecamAvecJeton(a.f);
+    await f.soumettre("son", demande("un"));
+    await f.soumettre("son", demande("deux"));
+    brancherJeton({ ...p });
+    expect(fileEnAttente().map((e) => e.id)).toEqual(["deux"]);
   });
 });
 

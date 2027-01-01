@@ -76,7 +76,8 @@ export interface FournisseurFacecam {
   soumettre<R extends RouteFacecam>(route: R, demande: DemandeFacecam): Promise<EtatTravailFacecam<R>>;
   suivre<R extends RouteFacecam>(route: R, idTravail: string): Promise<EtatTravailFacecam<R>>;
   /** Arrête un travail en file ou en cours. Ne lève jamais ; absente : rien à faire. */
-  annuler?(route: RouteFacecam, idTravail: string): Promise<void>;
+  /** `false` : l'arrêt n'est pas confirmé, le calcul tourne peut-être encore. */
+  annuler?(route: RouteFacecam, idTravail: string): Promise<boolean | void>;
 }
 
 const echec = (code: CodeErreurFacecam, message: string, reessayable = true) => ({ statut: "echec" as const, erreur: { code, reessayable, message } });
@@ -132,9 +133,16 @@ export function creerFacecamHttp(adresse: string, options: { fetch?: typeof fetc
       return lire(await requete(`/${route}/${encodeURIComponent(idTravail)}`), route);
     },
     async annuler(route, idTravail) {
-      const r = await requete(`/${route}/${encodeURIComponent(idTravail)}`, { method: "DELETE" }, DELAI_ANNULATION_MS);
+      const chemin = `/${route}/${encodeURIComponent(idTravail)}`;
+      const r = await requete(chemin, { method: "DELETE" }, DELAI_ANNULATION_MS);
+      if (r?.ok && ((await r.json().catch(() => null)) as { annule?: unknown } | null)?.annule === true) return true;
       // 404 ou 501 : un studio-aligneur d'avant, qui ne sait pas annuler.
-      if (!r || (!r.ok && r.status !== 404 && r.status !== 501)) console.warn("Face caméra : annulation non confirmée par le serveur de montage.");
+      const repondu = !!r && (r.ok || r.status === 404 || r.status === 501);
+      if (!repondu) console.warn("Face caméra : annulation non confirmée par le serveur de montage.");
+      if (!repondu) return false;
+      // « Rien annulé » vaut pour un travail absent ou fini comme pour un calcul impossible à arrêter : on relit.
+      const etat = await lire(await requete(chemin), route);
+      return etat.statut === "termine" || (etat.statut === "echec" && !etat.erreur.injoignable);
     },
   };
 }
