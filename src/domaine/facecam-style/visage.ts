@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { StyleVerrouille } from "../facecam-style";
+import { jsonStable } from "./coupes";
 
 export const schemaVisage = z.strictObject({
   retouche: z.enum(["aucun", "naturel", "soigne"]),
@@ -18,3 +20,11 @@ export const VISAGE_NEUTRE: z.infer<typeof schemaVisage> = {
   stabiliserLumiere: false,
   demanderValidation: false,
 };
+
+/** Sans `demanderValidation` : demander l'accord ne change pas la vidéo. */
+export function empreinte(partie: StyleVerrouille["visage"] | undefined): string | undefined {
+  if (!partie) return undefined;
+  const { demanderValidation: _demande, ...reste } = partie;
+  void _demande;
+  return jsonStable(reste);
+}

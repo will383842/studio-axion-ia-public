@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { CHARTE_2027, type CouleurCharte2027, type PoliceCharte2027 } from "@/briques/charte/charte-2027";
+import type { StyleVerrouille } from "../facecam-style";
+import { jsonStable } from "./coupes";
 
 // `Record` : la liste des polices suit exactement le type de la charte.
 const POLICES: Record<PoliceCharte2027, true> = { Manrope: true, Fraunces: true };
@@ -13,3 +15,7 @@ export const schemaTexte = z.strictObject({
   couleurs: z.strictObject({ accent: couleur, clair: couleur, sombre: couleur }),
 });
 // Pas de neutre : `texte` absent = polices et couleurs d'aujourd'hui.
+
+export function empreinte(partie: StyleVerrouille["texte"] | undefined): string | undefined {
+  return jsonStable(partie);
+}

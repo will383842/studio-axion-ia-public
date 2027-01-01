@@ -1,0 +1,17 @@
+{
+  "fichiers": [
+    "src/domaine/exploitation-facecam.ts",
+    "src/services/exploitation-facecam.ts",
+    "outils/releve-facecam/relever.mjs",
+    "deploiement/repeter-restauration.sh",
+    "tests/facecam/exploitation.test.ts",
+    "tests/facecam/releve-facecam.test.ts",
+    "tests/deploiement-exploitation.test.ts",
+    "src/services/sante.ts",
+    "deploiement/surveiller.sh",
+    "deploiement/copier-r2.mjs",
+    "tests/helpers/faux-docker.sh",
+    "deploiement/README.md"
+  ],
+  "accords": []
+}

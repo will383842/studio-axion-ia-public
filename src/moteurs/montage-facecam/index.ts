@@ -344,7 +344,7 @@ export function creerMoteurMontageFacecam(dependances: DependancesMoteurFacecam 
       // consigne touche ; la nouvelle version est une vraie vidéo, l'ancienne reste visible pendant le recalcul.
       if (chaineDe(commande)) {
         const reprise = lireReprise(parent?.projetMontage);
-        const apres = signatureMontage(commande.entrees);
+        const apres = signatureMontage(commande.entrees, commande.styles?.styleVerrouille);
         const parties = partiesARefaire(reprise?.signature, apres);
         const cartes = cartesDesPassages(lireEntreesFacecam(commande.entrees).passages as PassageMonteur[]);
         const etat = reprise ? etatPourRetouche(reprise, commande, parties, cartes) : { ...etatChaineInitial(), monteur: { statut: "fait" as const, cartes, ...effetsDesEntrees(commande.entrees) } };
