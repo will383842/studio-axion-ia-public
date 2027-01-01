@@ -41,7 +41,7 @@ type Bornes = { debutSec: number; finSec: number };
 /** Un pas sur un bord. Un pas qui inverserait les bornes est ignoré. */
 export function decaler(p: Bornes, bord: "debut" | "fin", sens: -1 | 1): Bornes {
   const valeur = Math.max(0, centiemes((bord === "debut" ? p.debutSec : p.finSec) + sens * PAS_DECALAGE_SEC));
-  const suivant = { debutSec: p.debutSec, finSec: p.finSec, ...(bord === "debut" ? { debutSec: valeur } : { finSec: valeur }) };
+  const suivant = { debutSec: bord === "debut" ? valeur : p.debutSec, finSec: bord === "fin" ? valeur : p.finSec };
   return suivant.finSec > suivant.debutSec ? suivant : { debutSec: p.debutSec, finSec: p.finSec };
 }
 

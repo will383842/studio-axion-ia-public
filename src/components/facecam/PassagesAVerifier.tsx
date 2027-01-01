@@ -32,6 +32,7 @@ type Adresse = { url: string; expireLe: string; dureeSec: number };
 type Sens = "avant" | "apres";
 
 const MARGE_EXPIRATION_MS = 60_000;
+const encoreValable = (a: Adresse) => Date.parse(a.expireLe) - Date.now() >= MARGE_EXPIRATION_MS;
 
 const BOUTON =
   "inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border px-4 text-sm font-semibold disabled:opacity-60 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-charte-orange";
@@ -189,7 +190,7 @@ export function PassagesAVerifier({
     arreter.current();
     setEcoute("");
     const gardee = adresse.current;
-    if (gardee && Date.parse(gardee.expireLe) - Date.now() >= MARGE_EXPIRATION_MS) return jouer(son, gardee, p, sens, moi);
+    if (gardee && encoreValable(gardee)) return jouer(son, gardee, p, sens, moi);
     void demander().then((a) => {
       if (a && moi === tour.current) jouer(son, a, p, sens, moi);
     });
