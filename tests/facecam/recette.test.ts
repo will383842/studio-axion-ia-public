@@ -155,7 +155,7 @@ describe("X-09 · une prise du banc, de la chaîne simulée au tableau", () => {
     expect(etat.fini).toBe(true);
     const travaux = [{ id: "t", type: "fabrication", versionId: "ver-banc", debuteLe: "2026-03-01T10:00:00.000Z", termineLe: "2026-03-01T10:05:00.000Z", parametres: { chaine: etat } }];
     const versions = [{ id: "ver-banc", videoId: "vid-banc", numero: 1, commande, coutReel: { centimes: 3, devise: "EUR" }, projetMontage: { controleFin: { lignes: [{ etat: "reussi" }] } } }];
-    const lus = relever(travaux, versions).map((r) => ({ ...r, prete: true }));
+    const lus = (relever(travaux, versions) as Parameters<typeof tableauRecette>[0]).map((r) => ({ ...r, prete: true }));
     const t = tableauRecette(lus, [{ nom: NOMS_PRISES[0], version: "ver-banc", dureePriseSec: prise.dureeSec }], montre);
     for (const l of t.lignes) expect(l.valeurs[0], l.ligne).not.toMatch(/non (mesuré|connu)/);
     expect(t.pret).toBe(false); // les deux autres prises manquent
