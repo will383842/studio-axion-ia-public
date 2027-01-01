@@ -1,0 +1,20 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/monteur/apprentissage.ts",
+    "src/services/apprentissage-facecam.ts",
+    "src/components/facecam/parcours/CarteRegles.tsx",
+    "tests/facecam/apprentissage.test.ts",
+    "tests/facecam/apprentissage-service.test.ts",
+    "tests/facecam/carte-regles.test.tsx",
+    "src/services/monteur-facecam.ts",
+    "src/moteurs/montage-facecam/monteur/ordres-montage.ts",
+    "tests/facecam/ordres-montage.test.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "src/components/facecam/parcours/MonStyle.tsx",
+    "tests/facecam/mon-style.test.tsx",
+    "tests/face-camera-parcours.test.tsx",
+    "tests/facecam/chat-montage.test.ts"
+  ],
+  "accords": []
+}
