@@ -264,3 +264,34 @@ class TestPasseCadenceAppliquee(unittest.TestCase):
                 resultat = image.executer_passe(demande, dossier, lambda _p: None)
         self.assertEqual(resultat["parametresAppliques"]["imagesParSec"], 25)
         self.assertEqual(encodeurs[0]["cadence"], 25)
+
+
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class TestPasseSourceDite(unittest.TestCase):
+    """La passe dit ce que la sonde a lu de la PRISE (conversion, Dolby Vision, rotation), sans rien changer d'autre."""
+
+    CLES = {"fichierCle", "hdr", "bande", "imagesParSec", "reglages", "mesures", "parametresAppliques", "source"}
+
+    def _passe(self, **sonde):
+        from unittest import mock
+
+        from tests import test_p03a_options as doubles
+
+        with mock.patch.dict(doubles.SONDE_PASSE, sonde):
+            return doubles._executer_passe_simulee({})[0]
+
+    def test_sdr_hlg_pq_dolby_vision_et_prise_tournee(self):
+        cas = [
+            ({}, {"conversion": "", "dolbyVision": 0, "rotation": 0}),
+            ({"conversion": "hlg", "hdr": True, "dolbyVision": 8}, {"conversion": "hlg", "dolbyVision": 8, "rotation": 0}),
+            ({"conversion": "pq", "hdr": True}, {"conversion": "pq", "dolbyVision": 0, "rotation": 0}),
+            ({"dolbyVision": 5}, {"conversion": "", "dolbyVision": 5, "rotation": 0}),
+            ({"rotation": 90, "largeur": 1080, "hauteur": 1920}, {"conversion": "", "dolbyVision": 0, "rotation": 90}),
+        ]
+        for sonde, attendu in cas:
+            with self.subTest(sonde=sonde):
+                resultat = self._passe(**sonde)
+                self.assertEqual(resultat["source"], attendu)
+                self.assertEqual(set(resultat), self.CLES)
+                self.assertEqual(resultat["hdr"], sonde.get("hdr", False))
+
