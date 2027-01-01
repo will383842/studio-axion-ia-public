@@ -26,8 +26,11 @@ function yeuxDu(plan: PlanCamera, source: { largeur: number; hauteur: number }):
   return { yeuxX: (c.x + c.largeur / 2) / source.largeur, yeuxY: (c.y + plan.yeuxHauteur * c.hauteur) / source.hauteur };
 }
 
-/** Plans avec les zooms demandés posés (plans d'origine inchangés hors des zooms). Aucun zoom : la liste telle quelle. */
-export function appliquerZooms(plans: PlanCamera[], zooms: ZoomDemande[], source: { largeur: number; hauteur: number }, ratio = 9 / 16): PlanCamera[] {
+/**
+ * Plans avec les zooms demandés posés (plans d'origine inchangés hors des zooms). Aucun zoom : la liste telle quelle.
+ * `taille` : celle du plan demandé, 115 sauf si le style et la prise permettent 130 (C-11, `tailleMaxPermise`).
+ */
+export function appliquerZooms(plans: PlanCamera[], zooms: ZoomDemande[], source: { largeur: number; hauteur: number }, ratio = 9 / 16, taille: TaillePlan = ZOOM_TAILLE): PlanCamera[] {
   if (!zooms.length || !plans.length) return plans;
   const fin = plans[plans.length - 1].finSec;
   const plages = zooms
@@ -57,8 +60,8 @@ export function appliquerZooms(plans: PlanCamera[], zooms: ZoomDemande[], source
     }
     const yeux = yeuxDu(p, source);
     for (const m of fusion) {
-      const taille: TaillePlan = m.zoom ? ZOOM_TAILLE : p.taille;
-      const { cadre, yeuxHauteur } = taille === p.taille ? { cadre: p.cadre, yeuxHauteur: p.yeuxHauteur } : cadrePour(taille, yeux, source, ratio);
+      const voulue: TaillePlan = m.zoom ? taille : p.taille;
+      const { cadre, yeuxHauteur } = voulue === p.taille ? { cadre: p.cadre, yeuxHauteur: p.yeuxHauteur } : cadrePour(voulue, yeux, source, ratio);
       const enTete = m.debut <= p.debutSec + 1e-6;
       sortie.push({
         ...p,
@@ -66,7 +69,7 @@ export function appliquerZooms(plans: PlanCamera[], zooms: ZoomDemande[], source
         finSec: arrondi(m.fin),
         priseDebutSec: arrondi(p.priseDebutSec + (m.debut - p.debutSec)),
         priseFinSec: arrondi(p.priseDebutSec + (m.fin - p.debutSec)),
-        taille,
+        taille: voulue,
         cadre,
         yeuxHauteur,
         ouverture: enTete ? p.ouverture : "punch-in",
@@ -87,7 +90,7 @@ export function appliquerZooms(plans: PlanCamera[], zooms: ZoomDemande[], source
   for (let k = 0; k < fusionnes.length; k++) {
     const x = fusionnes[k];
     const voisinZoom = fusionnes[k - 1]?.zoomDemande || fusionnes[k + 1]?.zoomDemande;
-    if (x.zoomDemande || !voisinZoom || x.taille !== ZOOM_TAILLE) continue;
+    if (x.zoomDemande || !voisinZoom || x.taille !== taille) continue;
     const { cadre, yeuxHauteur } = cadrePour(100, yeuxDu(x, source), source, ratio);
     fusionnes[k] = { ...x, taille: 100, cadre, yeuxHauteur };
   }

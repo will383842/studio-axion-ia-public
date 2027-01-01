@@ -5,7 +5,8 @@
  *  - cadre FIXE par plan (médiane du visage sur le plan, jamais de suivi qui flotte), recentré seulement aux coupes,
  *    avec une zone morte : un visage qui a bougé de moins de 3 % garde le cadre précédent de la même taille ;
  *  - yeux à 30-38 % de la hauteur de l'image (cible 34 %) ;
- *  - 2 tailles : 100 et 115 % (plafond du pilote du 25/11 ; 130 reste dans le type, jamais produit) ;
+ *  - 2 tailles : 100 et 115 % (plafond du pilote du 25/11) ; 130 seulement si le style le demande et que la prise le
+ *    permet (C-11, `choix-taille.ts`) ;
  *  - chaque coupe de nettoyage change la taille d'au moins 12 % (alternance 100 / 115) ; même cadre toléré une fois
  *    sur 4, si le plan précédent est très court et que la tête bouge de moins de 3 % ;
  *  - rythme (Équilibré par défaut) : un changement toutes les 2 à 3 s, jamais plus de 6 s sans changement ; entre deux
@@ -15,9 +16,11 @@
  */
 import type { MotHorodate } from "@/domaine/types";
 import { estMotOutil, estNombre } from "@/briques/sous-titres/typographie";
+import { choisirTaille, serrePossible, tailleMaxPermise } from "./choix-taille";
 import { ecartTaillePct, GRAMMAIRE_MONTAGE, verifierGrammaire, type EcartGrammaire, type Raccord } from "./grammaire";
 import { echantillonsEntre, mediane, visageA, type PisteVisage } from "./piste";
 
+export * from "./choix-taille";
 export * from "./grammaire";
 export * from "./piste";
 export * from "./zooms";
@@ -58,6 +61,8 @@ export interface EntreeRealisation {
   rythme?: Rythme;
   /** Grain mesuré fort : 115 % au plus. */
   grainFort?: boolean;
+  /** Style `plans.agrandissementMaxPct`. Absent, 100 ou 115 : plans alternés 100 / 115 %. */
+  agrandissementMaxPct?: TaillePlan;
 }
 
 export interface CadreSource {
@@ -171,7 +176,9 @@ function tailleSuivante(precedente: TaillePlan, ch: Changement, maxi: TaillePlan
 export function realiser(e: EntreeRealisation): PlanRealisation {
   const rythme = e.rythme ?? "equilibre";
   const ratio = e.ratioSortie ?? 9 / 16;
-  const maxi: TaillePlan = 115; // ZOOM-PLAFOND-115-v21u : plafond du pilote (25/11), grain fort ou non
+  // ZOOM-PLAFOND-115-v21u : 115 au plus, sauf demande du style ET prise assez grande (C-11).
+  const sortie = { largeur: 1080, hauteur: Math.round(1080 / ratio) };
+  const maxi: TaillePlan = e.grainFort ? 115 : tailleMaxPermise(e.agrandissementMaxPct ?? 115, e.source, sortie);
   const gardes = e.gardes.filter((g) => g.finSec > g.debutSec);
   // Temps du montage de chaque passage gardé.
   const segments: { prise: Intervalle; montage: Intervalle }[] = [];
@@ -201,6 +208,16 @@ export function realiser(e: EntreeRealisation): PlanRealisation {
     if (!ech.length) return { yeuxX: 0.5, yeuxY: YEUX_HAUTEUR.vise };
     return { yeuxX: mediane(ech.map((x) => x.yeuxX)), yeuxY: mediane(ech.map((x) => x.yeuxY)) };
   };
+  // Plan serré : contrôlé sur TOUT ce que le plan montre (visage, mains) ; sans piste, jamais.
+  const serreSur = (cadre: CadreSource, priseDebut: number, priseFin: number) => {
+    const dedans = (x: { t: number }) => x.t >= priseDebut - 1e-6 && x.t <= priseFin + 1e-6;
+    return serrePossible({ cadre, source: e.source, visage: e.piste?.echantillons.filter(dedans), mains: e.piste?.mains?.filter(dedans) });
+  };
+  // Le premier mot d'un plan ouvre une phrase : rien avant lui, ou une ponctuation forte.
+  const ouvrePhrase = (t: number) => {
+    const i = motsMontes.findIndex((m) => m.debutSec >= t - 1e-3);
+    return i === 0 || (i > 0 && /[.!?…]["»”]?$/.test(motsMontes[i - 1].mot));
+  };
   const derniersCentres = new Map<TaillePlan, { yeuxX: number; yeuxY: number }>();
   const bornesPlans = [0, ...changements.map((c) => c.t), duree];
   const plans: PlanCamera[] = [];
@@ -215,12 +232,27 @@ export function realiser(e: EntreeRealisation): PlanRealisation {
     const priseDebut = versPrise(debut + 1e-6) - 1e-6;
     const priseFin = versPrise(fin);
     let visage = visageSur(priseDebut, priseFin);
+    // Zone morte : un visage qui a peu bougé garde le cadre précédent de la même taille.
+    const centrePour = (t: TaillePlan) => {
+      const dernier = derniersCentres.get(t);
+      return dernier && Math.abs(dernier.yeuxX - visage.yeuxX) < ZONE_MORTE && Math.abs(dernier.yeuxY - visage.yeuxY) < ZONE_MORTE ? dernier : visage;
+    };
     let taille: TaillePlan = 100;
     if (precedent && ch) {
-      taille = tailleSuivante(precedent.taille, ch, maxi);
+      taille =
+        maxi === 130
+          ? choisirTaille({
+              passees: plans.map((p) => p.taille),
+              type: ch.type,
+              important: !!ch.important,
+              debutPhrase: ouvrePhrase(debut),
+              maxi,
+              serreOk: serreSur(cadrePour(130, centrePour(130), e.source, ratio).cadre, priseDebut, priseFin),
+            })
+          : tailleSuivante(precedent.taille, ch, maxi);
       // Même cadre toléré une fois sur 4 pour une coupe, si le plan précédent est très court et la tête quasi immobile.
       const fusionMax = Math.min(RYTHMES[rythme].max, FENETRE_HAUTE[rythme] + 1);
-      if (ch.type === "coupe" && memeCadreDepuis >= GRAMMAIRE_MONTAGE.memeCadreUneFoisSur && precedent.finSec - precedent.debutSec < 1.2 && fin - precedent.debutSec <= fusionMax && e.piste) {
+      if (ch.type === "coupe" && memeCadreDepuis >= GRAMMAIRE_MONTAGE.memeCadreUneFoisSur && precedent.finSec - precedent.debutSec < 1.2 && fin - precedent.debutSec <= fusionMax && e.piste && (precedent.taille !== 130 || serreSur(precedent.cadre, priseDebut, priseFin))) {
         const avant = visageA(e.piste, precedent.priseFinSec);
         const apres = visageA(e.piste, priseDebut);
         if (avant && apres && Math.hypot(apres.yeuxX - avant.yeuxX, apres.yeuxY - avant.yeuxY) * 100 < GRAMMAIRE_MONTAGE.memeCadreMouvementTetePctMax) {
@@ -232,10 +264,8 @@ export function realiser(e: EntreeRealisation): PlanRealisation {
       }
       memeCadreDepuis++;
     }
-    // Zone morte : un visage qui a peu bougé garde le cadre précédent de la même taille.
-    const dernier = derniersCentres.get(taille);
-    if (dernier && Math.abs(dernier.yeuxX - visage.yeuxX) < ZONE_MORTE && Math.abs(dernier.yeuxY - visage.yeuxY) < ZONE_MORTE) visage = dernier;
-    else derniersCentres.set(taille, visage);
+    visage = centrePour(taille);
+    derniersCentres.set(taille, visage);
     const { cadre, yeuxHauteur } = cadrePour(taille, visage, e.source, ratio);
     plans.push({
       debutSec: arrondi(debut),
