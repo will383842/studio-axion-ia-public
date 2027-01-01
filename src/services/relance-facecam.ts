@@ -4,10 +4,11 @@
  */
 import "server-only";
 import { CODES_SANS_RELANCE, DUREE_RELANCE_MAX_H, phraseRelance, prochainEssai, type AttenteMontage } from "@/domaine/relance-facecam";
-import type { Id, PrisesVideo, Video } from "@/domaine/types";
+import type { Id, Video } from "@/domaine/types";
 import { bailTenu } from "@/donnees/memoire";
 import { depots, ecrireParametre, ErreurStudio, fournisseurSimule, journaliser, maintenant, sousVerrou } from "./_commun";
 import { lireReglageFacecam } from "./reglages-facecam";
+import type { PrisesVideo } from "./tournage";
 
 const CLE = "facecam.attentesMontage";
 /** Un passage par minute au plus : la boucle tourne toutes les 5 secondes. */
