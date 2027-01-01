@@ -1,0 +1,17 @@
+{
+  "fichiers": [
+    "src/domaine/formats-masques.ts",
+    "src/services/formats-masques.ts",
+    "tests/formats-masques.test.ts",
+    "tests/formats-masques-ecrans.test.tsx",
+    "src/services/formats.ts",
+    "src/services/idees.ts",
+    "src/components/videos/OngletsMesVideos.tsx",
+    "src/components/ecrire/OngletIdees.tsx",
+    "src/app/(studio)/nouvelle/page.tsx",
+    "src/app/(studio)/videos/page.tsx",
+    "src/app/(studio)/formats/[id]/page.tsx",
+    "src/app/(studio)/ecrire/page.tsx"
+  ],
+  "accords": []
+}

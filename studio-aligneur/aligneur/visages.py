@@ -304,4 +304,6 @@ def executer_visages(demande: dict, dossier: str, progression: Callable[[int], N
         "largeurSource": sonde["largeur"],
         "hauteurSource": sonde["hauteur"],
         "hdr": sonde["hdr"],
+        # Cadence du FILM ; la piste, elle, reste échantillonnée à 25 (`imagesParSec` de la piste).
+        **{k: sonde[k] for k in ("cadenceMoyenne", "cadenceNominale", "cadenceVariable")},
     }

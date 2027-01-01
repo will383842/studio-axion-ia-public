@@ -56,9 +56,9 @@ function brancherClaude() {
   return appels;
 }
 
-async function video(): Promise<Video> {
+async function video(formatId = "facecam"): Promise<Video> {
   const modele = (await depots().videos.obtenir("v-04"))!;
-  const v: Video = { ...modele, id: "v-bi-fc", estDemo: false, formatId: "facecam" };
+  const v: Video = { ...modele, id: "v-bi-fc", estDemo: false, formatId };
   await depots().videos.enregistrer(v);
   return v;
 }
@@ -116,11 +116,21 @@ describe("plafond du monteur face caméra en mode indicatif", () => {
   it("commande de l'Usine : le plafond du monteur reste BLOQUANT même en indicatif", async () => {
     await ecrireParametre("budget.mode", "indicatif");
     const appels = brancherClaude();
-    const v = await video();
+    const v = await video("avocat");
     await depenseMonteur(v.id, 140, new Date(Date.now() - 30_000).toISOString());
     const r = await dcv.executerRolePourVideo(v.id, roleRelectureFacecam, entree, { ...options(), origine: "usine" });
     expect(r).toMatchObject({ ok: false, arret: "plafond-video" });
     expect(appels).toHaveLength(0);
+  });
+
+  it("face caméra commandée par l'Usine : le monteur continue, le fondateur est prévenu", async () => {
+    const appels = brancherClaude();
+    const v = await video();
+    await depenseMonteur(v.id, 140, new Date(Date.now() - 30_000).toISOString());
+    const r = await dcv.executerRolePourVideo(v.id, roleRelectureFacecam, entree, { ...options(), origine: "usine" });
+    expect(r.ok).toBe(true);
+    expect(appels).toHaveLength(1);
+    expect((await depots().notifications.lister()).filter((x) => x.type === "credit" && /Prix annoncé/.test(x.titre))).toHaveLength(1);
   });
 
   it("réglage « bloquant » sans effet : plafond atteint → le monteur continue, Will est seulement prévenu", async () => {

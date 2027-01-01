@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "src/components/facecam/parcours/AvantDeFilmer.tsx",
+    "src/services/mon-materiel.ts",
+    "tests/facecam/avant-de-filmer.test.tsx",
+    "tests/facecam/envoi-reprise.test.tsx",
+    "src/domaine/avant-de-filmer.ts",
+    "src/components/facecam/EnvoiIphone.tsx",
+    "src/app/(studio)/face-camera/page.tsx",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "face-camera/page.tsx"
+  ],
+  "accords": []
+}

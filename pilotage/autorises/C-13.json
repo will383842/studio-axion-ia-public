@@ -1,0 +1,18 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/avis-prise.ts",
+    "tests/facecam/avis-prise.test.ts",
+    "tests/facecam/avis-prise-envoi.test.tsx",
+    "studio-aligneur/tests/test_avis_prise.py",
+    "studio-aligneur/aligneur/visages.py",
+    "src/domaine/facecam-parcours.ts",
+    "src/components/facecam/EnvoiIphone.tsx",
+    "src/services/envoi-facecam.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/moteurs/montage-facecam/controle-fin.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/facecam-branchements.ts",
+    "tests/facecam/accroches-chaine.test.ts"
+  ],
+  "accords": []
+}

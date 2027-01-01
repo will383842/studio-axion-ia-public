@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "src/briques/coupes/raccord-reprise.ts",
+    "tests/briques/coupes/raccord-reprise.test.ts",
+    "tests/facecam/reprises-avec-texte.test.ts",
+    "src/briques/coupes/index.ts",
+    "src/moteurs/montage-facecam/chaine.ts"
+  ],
+  "accords": []
+}

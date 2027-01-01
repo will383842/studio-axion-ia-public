@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "outils/mesure-apercu/mesurer.py",
+    "outils/mesure-apercu/composer.mts",
+    "outils/mesure-apercu/decider.mjs",
+    "docs/facecam/MESURE-APERCU.md",
+    "tests/facecam/mesure-apercu.test.ts"
+  ],
+  "accords": []
+}
