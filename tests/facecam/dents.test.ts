@@ -101,6 +101,6 @@ describe("C-06 : la demande à l'aligneur", () => {
     const avec = await passes(style("naturelle", true));
     expect(avec).toHaveLength(sans.length);
     for (const p of avec) expect(p.dents).toEqual(NATURELLE);
-    expect(avec.map(({ dents: _d, ...reste }) => reste)).toEqual(sans);
+    expect(avec.map((p) => Object.fromEntries(Object.entries(p).filter(([cle]) => cle !== "dents")))).toEqual(sans);
   });
 });
