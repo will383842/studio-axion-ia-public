@@ -269,6 +269,8 @@ async function appliquerResultat(travail: Travail, resultat: ResultatFabrication
     versionChoisieId: plusRecente?.id ?? travail.versionId,
     terminee: maintenant(),
   });
+  // Seuil de dépense : après l'écriture de « prête », la cloche annonce une vidéo finie. Jamais bloquant.
+  if (projetFacecam?.moteur === "montage-facecam") await (await import("./cout-reel-video")).alerterSiSeuilDepasse(video.id).catch(() => undefined);
   // Générateur (G1a, branche `generateur/prepare-moteur`) : vidéo d'une version par réseau, l'état de la version fait foi.
   if (video.varianteId) await synchroniserApresFabrication(video.id);
   if (travail.type === "retouche") {

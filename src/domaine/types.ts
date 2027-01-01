@@ -1525,6 +1525,8 @@ export interface LigneCout {
    * des crédits. Faute de crédit le moment venu, son propre chemin garde la version d'essai.
    */
   facultative?: boolean;
+  /** Le modèle qui a répondu n'a pas de tarif enregistré : le montant est un repère prudent, pas le coût réel. */
+  tarifInconnu?: true;
 }
 
 export interface DepenseEnregistree extends EntiteBase {
