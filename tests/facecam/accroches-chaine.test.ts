@@ -49,9 +49,9 @@ describe("X-02 · sortie de référence", () => {
 describe("X-02 · passerAccroches", () => {
   const contexte = () => ({ etat: etatChaineInitial() }) as unknown as ContexteAccroche;
 
-  it("les sept emplacements existent ; vides sauf la place sur le disque (X-27b) et « avantControle » (X-01b, A-13)", () => {
+  it("les sept emplacements existent ; posées : la place sur le disque (X-27b) et l'arrêt clair (B-06), la coupe trop courte (B-06) et « avantControle » (X-01b, A-13)", () => {
     expect(NOMS).toEqual(["apresMiseEnTexte", "apresCoupes", "apresSon", "apresImage", "apresCadrage", "apresHabillage", "avantControle"]);
-    for (const n of NOMS) expect(LIVREES[n]).toHaveLength(n === "avantControle" ? 2 : n === "apresMiseEnTexte" ? 1 : 0);
+    for (const n of NOMS) expect(LIVREES[n]).toHaveLength(n === "avantControle" || n === "apresMiseEnTexte" ? 2 : n === "apresCoupes" ? 1 : 0);
   });
 
   it("liste vide : « continuer », rien n'est modifié", async () => {

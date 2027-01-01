@@ -76,6 +76,11 @@ brancherServicesFacecam({
   controleCommun: () => lireReglageFacecam<boolean>("facecam.controleCommun"),
 });
 
+// B-06 : une mise en texte ratée ne livre plus la prise brute (`facecam.arretClair`, ÉTEINT par défaut).
+brancherServicesFacecam({
+  arretClair: () => lireReglageFacecam<boolean>("facecam.arretClair"),
+});
+
 brancherServicesFacecam({
   planScenes: async () => {
     const [{ planScenesActif }, { dessinFacecamReglage }, { lireParametre }] = await Promise.all([import("@/briques/plan-scenes-generateurs/reglage"), import("@/briques/plan-scenes-generateurs/dessin-facecam-porte"), import("./_commun")]);

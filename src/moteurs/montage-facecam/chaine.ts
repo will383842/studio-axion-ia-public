@@ -66,7 +66,8 @@ import { piecesPermisesDesEntrees } from "@/briques/plan-scenes-objets/pieces-pe
 import { dessinFacecamPermis, planFacecamPourSupplements } from "@/briques/plan-scenes-generateurs/dessin-facecam-porte";
 import { bandeSousTitres } from "@/briques/plan-scenes-generateurs/dessin-facecam";
 import { couleursBloquent, MESSAGE_COULEURS, pairesCouleurs } from "./garde-couleurs";
-import { etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
+import { arretClairAllume, etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
+import { BRIQUE_SANS_SOUS_TITRES, PHRASE_SOUS_TITRES_MANQUANTS, type MotifArret } from "./arret-clair";
 import type { BilanFin } from "./controle-fin";
 
 export const VERSION_CHAINE_FACECAM = "chaine-facecam-1";
@@ -170,7 +171,7 @@ export interface EtatChaine {
   controleFin?: BilanFin;
   /** Échec bloquant (son ou montage final), réessayable. */
   /** 10/10 : `export` = composition finale refusée par le garde-fou des couleurs (jamais livrée). */
-  echec?: { brique: CleTravailChaine | "export"; message: string; reessayable: boolean };
+  echec?: { brique: CleTravailChaine | "export"; message: string; reessayable: boolean; /** B-06 : arrêt clair de la mise en texte. */ motif?: MotifArret };
   /** Lot G (retouche) : vérifier, une fois les plans refaits, que la passe image reprise couvre encore les cadres. */
   verifierBande?: boolean;
   /** Lot G (retouche) : cartes déjà rendues par une version d'avant (empreinte des paramètres → clé R2), reprises. */
@@ -188,8 +189,12 @@ export interface EtatChaine {
   declinaisons?: EtatDeclinaisons;
   /** Vérif V2 : tours de suite où `studio-rendu` n'a pas répondu (redémarrage) ; absent dès qu'il répond. */
   renduInjoignable?: number;
-  /** GV2-33 : tours d'attente (6 au plus) quand le travail « visages » a réussi mais que la piste du visage n'a pas pu être lue. */
-  attentePiste?: { plans?: number; effets?: number };
+  /** GV2-33 : tours d'attente (6 au plus) quand le travail « visages » a réussi mais que la piste du visage n'a pas pu être lue. `texte` (B-06) : de même pour les mots de la mise en texte. */
+  attentePiste?: { plans?: number; effets?: number; texte?: number };
+  /** B-06 : la personne filmée a choisi de livrer sans montage. */
+  sansMontage?: true;
+  /** B-06 : l'habillage en panne a déjà été retenté une fois. */
+  relanceHabillage?: true;
   /** X-01b : éléments qui cachent le visage ; remplacé à chaque passage avant la relecture. */
   visageCache?: { elementId: string }[];
 }
@@ -272,6 +277,8 @@ export interface DependancesChaine {
   poidsVariable?: () => Promise<boolean>;
   /** A-13 : réglage `facecam.controleCommun`, éteint par défaut. Absent, faux ou en échec : anciennes coches. */
   controleCommun?: () => Promise<boolean>;
+  /** B-06 : réglage `facecam.arretClair`, éteint par défaut. Absent, faux ou en échec : comportement d'avant. */
+  arretClair?: () => Promise<boolean>;
   /** GV-MD-05b : historique des cartes des dernières vidéos, lu une fois au premier habillage puis figé dans l'état ; absent : choix d'avant. */
   memoireCartes?: () => Promise<MemoireCartesAuto>;
   /** Adresse signée de lecture d'une clé R2 (réel) ; ignorée en simulation. */
@@ -843,8 +850,16 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         if (!(e instanceof ErreurRendu)) throw e;
         // Panne passagère (studio-rendu qui redémarre) : on reprend au tour suivant ; définitive : livrée sans habillage.
         if (!renduPassager(etat, e)) {
+          // B-06 : un second essai, sous un identifiant neuf (`-relance`), avant de livrer sans sous-titres.
+          if (!etat.relanceHabillage && (await arretClairAllume(deps))) {
+            etat.relanceHabillage = true;
+            delete etat.renduInjoignable;
+            delete etat.habillage?.composition;
+            delete etat.habillage?.sortie;
+            return etat;
+          }
           etat.habillage = { ...(etat.habillage ?? { cartes: [], base: baseVide() }), abandonne: true };
-          sauter("Les sous-titres et cartes", "L'habillage n'a pas abouti : la vidéo est livrée sans sous-titres ni cartes.");
+          sauter(BRIQUE_SANS_SOUS_TITRES, etat.relanceHabillage ? PHRASE_SOUS_TITRES_MANQUANTS : "L'habillage n'a pas abouti : la vidéo est livrée sans sous-titres ni cartes.");
         }
       }
     }
@@ -1136,7 +1151,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     if (hab.effets?.length && (await avancerEffetsChaine(hab, outils, sauter))) return;
     if (hab.cartes.some((x) => x.statut === "soumise")) return;
     // Composition finale (une seule, 9:16) : mêmes reprises que l'avocat (séries d'essais, échec définitif).
-    hab.composition = await avancerCompositions(hab.composition ?? {}, commandeAvecVerre(c, hab.base), ["9:16"], hab.base, "complet", `${ctx.travailId}-facecam${hab.remesureCouleurs ? "-remesure" : ""}`, outils);
+    hab.composition = await avancerCompositions(hab.composition ?? {}, commandeAvecVerre(c, hab.base), ["9:16"], hab.base, "complet", `${ctx.travailId}-facecam${hab.remesureCouleurs ? "-remesure" : ""}${etat.relanceHabillage ? "-relance" : ""}`, outils);
     const faite = hab.composition["9:16"];
     if (faite?.phase === "faite") hab.sortie = { fichierCle: faite.sortieCle, ...(faite.masterCle ? { masterCle: faite.masterCle } : {}), vignetteCle: faite.vignetteCle, alertes: faite.alertes, ...(faite.mesures ? { mesures: faite.mesures } : {}) };
   }
