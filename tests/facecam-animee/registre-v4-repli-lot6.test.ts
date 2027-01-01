@@ -78,9 +78,11 @@ describe("N-17 · T1 · empreinte du registre (preuve que les 26 habillages ne c
   it("sans ces 2 lignes, le fichier a l'empreinte de origin/master : aucune autre retouche, même d'un espace", () => {
     // D-09 : sa table de géométrie (6 lignes marquées) est retirée, et la lecture de géométrie remise telle qu'avant.
     expect(lignes.filter((l) => l.includes("// D-09"))).toHaveLength(6);
+    // D-10 : une ligne de géométrie de plus (la capture), retirée de même.
+    expect(lignes.filter((l) => l.includes("// D-10"))).toHaveLength(1);
     expect(lignes).toContain("const geometrie = (e: ElementV4Plan) => GEOMETRIE_V4[e.id] ?? GEOMETRIE_LOT7[e.id]; // D-09 : géométrie");
     const avant = lignes.map((l) => (l.startsWith("const geometrie = ") ? "const geometrie = (e: ElementV4Plan) => GEOMETRIE_V4[e.id];" : l));
-    const reste = avant.filter((l) => !l.includes("// N-17") && !l.includes("// D-09")).join("\n");
+    const reste = avant.filter((l) => !l.includes("// N-17") && !l.includes("// D-09") && !l.includes("// D-10")).join("\n");
     expect(sha(reste)).toBe("9f36a5574cdad4890e50256255b1156e0685bf6949b4ef04addcf2391b679f5a");
   });
   it("NEUF : aucune ligne import/from du registre ne contient lot6 (le registre n'importe rien du lot 6)", () => {
