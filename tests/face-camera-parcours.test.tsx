@@ -372,7 +372,7 @@ describe("après l'envoi", () => {
   ])("DejaFilme (préfixe %s) mène à %s", async (prefixeEnvoi, attendu) => {
     const { DejaFilme } = await import("@/components/facecam/DejaFilme");
     monde.ouvrir = true;
-    renderToStaticMarkup(createElement(DejaFilme, { prefixeEnvoi }));
+    renderToStaticMarkup(createElement(DejaFilme as (p: { prefixeEnvoi?: string }) => ReactElement, { prefixeEnvoi }));
     await monde.clics.at(-1)!();
     expect(monde.pousses).toEqual([attendu]);
   });
