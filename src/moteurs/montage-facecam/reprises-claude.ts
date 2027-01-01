@@ -19,6 +19,8 @@ const PHRASES_MAX = 400;
 const ECART_MAX_SEC = 60;
 const PART_RETIREE_MAX = 0.4;
 const PART_TEXTE_MIN = 0.8;
+/** Un doute déjà noté ne confirme un passage proposé que s'il en couvre au moins cette part. */
+const PART_DOUTE_MIN = 0.8;
 const EPS = 1e-6;
 const RAISON = "relecture-claude";
 
@@ -110,6 +112,8 @@ export interface ResultatReprises {
   ajoutes: CoupeFacecam[];
   /** Identifiants des doutes « reprise » déjà notés que Claude confirme. */
   confirmes: string[];
+  /** Identifiants des doutes trop courts : le passage proposé, ajouté entier, prend leur place. */
+  remplaces: string[];
   refus: RefusReprise[];
 }
 
@@ -166,7 +170,7 @@ export function appliquerReprises(x: {
   }
 
   const total = retenues.reduce((s, r) => s + r.plage.finSec - r.plage.debutSec, 0);
-  if (total > PART_RETIREE_MAX * x.dureeSec + EPS) return { ajoutes: [], confirmes: [], refus: [...refus, { motif: "trop" }] };
+  if (total > PART_RETIREE_MAX * x.dureeSec + EPS) return { ajoutes: [], confirmes: [], remplaces: [], refus: [...refus, { motif: "trop" }] };
 
   const formes = (retires: ReadonlySet<number>) => x.phrases.filter((p) => !retires.has(p.n)).flatMap((p) => tokens(p.texte));
   const avant = formes(new Set());
@@ -175,6 +179,7 @@ export function appliquerReprises(x: {
   const retires = new Set<number>();
   const ajoutes: CoupeFacecam[] = [];
   const confirmes = new Set<string>();
+  const remplaces = new Set<string>();
   for (const { numeros, plage } of retenues) {
     const reste = formes(new Set([...retires, ...numeros]));
     if (protegees.some((p) => !estDite(p, reste))) {
@@ -182,18 +187,23 @@ export function appliquerReprises(x: {
       continue;
     }
     numeros.forEach((n) => retires.add(n));
-    const connus = (x.doutes ?? []).filter((d) => d.type === "reprise" && contient(plage, d));
-    if (connus.length) connus.forEach((d) => confirmes.add(d.id));
     // Même identifiant que B-10 : type et début en centièmes.
-    else ajoutes.push({ id: `reprise-${Math.round(plage.debutSec * 100)}`, type: "reprise", ...plage, niveau: "probable", raisons: [RAISON] });
+    const id = `reprise-${Math.round(plage.debutSec * 100)}`;
+    const connus = (x.doutes ?? []).filter((d) => d.type === "reprise" && (d.id === id || contient(plage, d)));
+    const couvrants = connus.filter((d) => Math.min(d.finSec, plage.finSec) - Math.max(d.debutSec, plage.debutSec) >= PART_DOUTE_MIN * (plage.finSec - plage.debutSec) - EPS);
+    if (couvrants.length) couvrants.forEach((d) => confirmes.add(d.id));
+    else {
+      connus.forEach((d) => remplaces.add(d.id));
+      ajoutes.push({ id, type: "reprise", ...plage, niveau: "probable", raisons: [RAISON] });
+    }
   }
-  return { ajoutes, confirmes: [...confirmes], refus };
+  return { ajoutes, confirmes: [...confirmes], remplaces: [...remplaces].filter((id) => !confirmes.has(id)), refus };
 }
 
-/** Les doutes après l'avis : confirmés passés à « probable », neufs ajoutés, triés par début. Les coupes ne changent pas. */
-export function doutesAvecAvis(doutes: readonly CoupeFacecam[], avis: Pick<ResultatReprises, "ajoutes" | "confirmes">): CoupeFacecam[] {
+/** Les doutes après l'avis : confirmés passés à « probable », trop courts remplacés, neufs ajoutés, triés par début. Les coupes ne changent pas. */
+export function doutesAvecAvis(doutes: readonly CoupeFacecam[], avis: Pick<ResultatReprises, "ajoutes" | "confirmes" | "remplaces">): CoupeFacecam[] {
   return [
-    ...doutes.map((d) => (avis.confirmes.includes(d.id) ? { ...d, niveau: "probable" as const, raisons: [...new Set([...(d.raisons ?? []), RAISON])] } : d)),
+    ...doutes.filter((d) => !avis.remplaces.includes(d.id)).map((d) => (avis.confirmes.includes(d.id) ? { ...d, niveau: "probable" as const, raisons: [...new Set([...(d.raisons ?? []), RAISON])] } : d)),
     ...avis.ajoutes,
   ].sort((a, b) => a.debutSec - b.debutSec);
 }

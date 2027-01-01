@@ -98,6 +98,7 @@ describe("appliquerReprises : les règles ont le dernier mot", () => {
     expect(s).toEqual({
       ajoutes: [{ id: `reprise-${Math.round(p[1].debutSec * 100)}`, type: "reprise", debutSec: p[1].debutSec, finSec: p[1].finSec, niveau: "probable", raisons: ["relecture-claude"] }],
       confirmes: [],
+      remplaces: [],
       refus: [],
     });
   });
@@ -136,9 +137,9 @@ describe("appliquerReprises : les règles ont le dernier mot", () => {
 
   it("au-delà de 40 % retiré : tout est refusé", () => {
     const s = appliquer(LONGUES, [r([1, 2, 3, 4], [5])]);
-    expect(s).toEqual({ ajoutes: [], confirmes: [], refus: [{ motif: "trop" }] });
+    expect(s).toEqual({ ajoutes: [], confirmes: [], remplaces: [], refus: [{ motif: "trop" }] });
     // Chacune passerait seule ; ensemble elles dépassent.
-    expect(appliquer(LONGUES, [r([1], [2]), r([4], [5])])).toEqual({ ajoutes: [], confirmes: [], refus: [{ motif: "trop" }] });
+    expect(appliquer(LONGUES, [r([1], [2]), r([4], [5])])).toEqual({ ajoutes: [], confirmes: [], remplaces: [], refus: [{ motif: "trop" }] });
   });
 
   it("un doute déjà noté puis confirmé : un seul passage, « probable », avec la raison", () => {
@@ -148,6 +149,38 @@ describe("appliquerReprises : les règles ont le dernier mot", () => {
     const s = appliquer(LONGUES, [r([2], [3])], { doutes });
     expect(s).toMatchObject({ ajoutes: [], confirmes: ["reprise-b10"] });
     expect(doutesAvecAvis(doutes, s)).toEqual([{ ...doute, niveau: "probable", raisons: ["sans-preuve", "relecture-claude"] }]);
+  });
+
+  const doutePhrase2 = (debut: number, fin: number): CoupeFacecam => ({ id: `reprise-${Math.round(debut * 100)}`, type: "reprise", debutSec: debut, finSec: fin, niveau: "doute", raisons: ["sans-preuve"] });
+
+  it("un doute de même identifiant, plus long que la proposition, est confirmé : jamais deux passages du même nom", () => {
+    const p = phrases(LONGUES);
+    // Même début, fin loin après : le milieu du doute est hors de la phrase proposée.
+    const long = doutePhrase2(p[1].debutSec, p[3].finSec);
+    const s = appliquer(LONGUES, [r([2], [3])], { doutes: [long] });
+    expect(s).toMatchObject({ ajoutes: [], confirmes: [long.id] });
+    expect(doutesAvecAvis([long], s)).toEqual([{ ...long, niveau: "probable", raisons: ["sans-preuve", "relecture-claude"] }]);
+  });
+
+  it.each([
+    ["au début de la phrase (même identifiant)", 0, 0.5],
+    ["au milieu de la phrase", 0.25, 0.75],
+    ["juste sous 80 %", 0.1, 0.89],
+  ])("un petit doute %s ne confirme pas : la phrase proposée prend sa place, entière", (_nom, de, a) => {
+    const p = phrases(LONGUES);
+    const en = (part: number) => p[1].debutSec + part * (p[1].finSec - p[1].debutSec);
+    const petit = doutePhrase2(en(de), en(a));
+    const s = appliquer(LONGUES, [r([2], [3])], { doutes: [petit] });
+    expect(s.confirmes).toEqual([]);
+    expect(doutesAvecAvis([petit], s)).toEqual([
+      { id: `reprise-${Math.round(p[1].debutSec * 100)}`, type: "reprise", debutSec: p[1].debutSec, finSec: p[1].finSec, niveau: "probable", raisons: ["relecture-claude"] },
+    ]);
+  });
+
+  it("un doute qui couvre 80 % de la phrase la confirme", () => {
+    const p = phrases(LONGUES);
+    const presque = doutePhrase2(p[1].debutSec, p[1].debutSec + 0.81 * (p[1].finSec - p[1].debutSec));
+    expect(appliquer(LONGUES, [r([2], [3])], { doutes: [presque] })).toMatchObject({ ajoutes: [], confirmes: [presque.id] });
   });
 
   it("un blanc en doute au même endroit n'est pas confirmé ; le passage neuf est rangé à sa place", () => {
