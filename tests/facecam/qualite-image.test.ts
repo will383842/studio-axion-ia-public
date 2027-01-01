@@ -1,7 +1,7 @@
 /** Fiche C-16 : la netteté de la vidéo finie, dite au bilan. Rien n'est refait, rien n'arrête. Tout simulé. */
 import { describe, expect, it } from "vitest";
 import { SEUIL_VMAF } from "@/briques/composition/controles";
-import { bilanDeLaChaine, controlesSupplementaires } from "@/moteurs/montage-facecam/controle-fin";
+import { alertesAvecBilan, bilanDeLaChaine, controlesSupplementaires } from "@/moteurs/montage-facecam/controle-fin";
 import { lignesQualiteImage, NOTE_BASSE_MIN, NOTE_MIN, type EtatQualite } from "@/moteurs/montage-facecam/qualite-image";
 
 const habille = (mesures: Record<string, number> | undefined) => ({ cartes: [], alertesControle: [], base: { plans: [], segments: [], dureeSec: 30 }, sortie: { fichierCle: "f.mp4", vignetteCle: "v", alertes: [], ...(mesures ? { mesures } : {}) } });
@@ -57,4 +57,18 @@ describe("C-16 · ligne « netteté »", () => {
     const bilan = bilanDeLaChaine(etat({ vmaf: 94, vmafP5: 82 }), { sousTitresDemandes: true });
     expect(bilan.lignes.filter((l) => l.cle === "nettete")).toHaveLength(1);
   });
+  it("un format ajouté seul : le 9:16, déjà jugé, n'a pas de ligne", () => {
+    const declinaisons = { ratios: ["1:1"], cadrages: { "1:1": { statut: "termine" } }, habillages: { "1:1": habille({ vmaf: 97, vmafP5: 95 }) } };
+    const bilan = bilanDeLaChaine(etat(undefined, { declinaisons }), { sousTitresDemandes: true, ratios: ["1:1"] });
+    expect(bilan.lignes.filter((l) => l.cle === "nettete").map((l) => l.ratio)).toEqual(["1:1"]);
+    expect(new Set(bilan.lignes.map((l) => l.ratio))).toEqual(new Set(["1:1"]));
+  });
+  it("une note basse ne donne qu'une alerte, celle de l'export", () => {
+    const basse = { code: "export" as const, gravite: "attention" as const, message: "Note de qualité basse." };
+    const bilan = bilanDeLaChaine(etat({ vmaf: 60, vmafP5: 40 }), { sousTitresDemandes: true });
+    const nettete = { ...bilan, lignes: bilan.lignes.filter((l) => l.cle === "nettete") };
+    expect(alertesAvecBilan(nettete, "9:16", [basse])).toEqual([basse]);
+    expect(alertesAvecBilan(nettete, "9:16", []).map((a) => a.code)).toEqual(["export"]);
+  });
+
 });

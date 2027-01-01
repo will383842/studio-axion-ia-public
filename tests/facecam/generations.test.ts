@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { DIMENSIONS_FACECAM } from "@/briques/formats-facecam/ratios";
 import type { ParametresCouleurs, ParametresExport, ProprietesImageComposition } from "@/briques/composition/scene";
 import { argumentsImageFfmpeg } from "../../studio-rendu/src/composition/image-ffmpeg";
 import { reglagesVideo } from "../../studio-rendu/src/composition/ffmpeg";
@@ -16,16 +17,17 @@ const apres = (args: string[], option: string) => args[args.indexOf(option) + 1]
 const liste = etapes({ cadrage: { largeur: 1080, hauteur: 1920, x: 0, y: 0 }, cadence: 25, sortie: { largeur: 1080, hauteur: 1920 } });
 
 describe("C-16 · le chemin pris par la face caméra", () => {
-  it("9:16 et carré : 10 bits CRF 8 avant le texte, aq-mode=3 à l'export", async () => {
+  it("les quatre formats : 10 bits CRF 8 avant le texte, aq-mode=3 à l'export", async () => {
     let demandes: [string, { parametres?: { image?: ProprietesImageComposition; export?: ParametresExport; couleurs?: ParametresCouleurs } }][] = [];
     await passerCommande(() => {
       const m = scenarioComplet();
+      m.commande.entrees = { ...m.commande.entrees, facecamFormats: { version: 1, ratios: ["4:5", "1:1", "16:9"] } };
       demandes = m.demandes as typeof demandes;
       return m;
     });
     const compositions = demandes.filter((d) => d[0] === "rendu").map((d) => d[1].parametres!).filter((p) => p?.image && p.export);
     const tailles = new Set(compositions.map((p) => `${p.image!.largeur}x${p.image!.hauteur}`));
-    expect([...tailles].sort()).toEqual(["1080x1080", "1080x1920"]);
+    expect([...tailles].sort()).toEqual(Object.values(DIMENSIONS_FACECAM).map((d) => `${d.largeur}x${d.hauteur}`).sort());
     for (const p of compositions) {
       expect([p.image!.source10bits, p.export!.source10bits]).toEqual([true, true]);
       const cadrage = { valeur: "large" as const, zoom: 1, zoomFin: 1, pointX: 0.5, pointY: 0.38 };

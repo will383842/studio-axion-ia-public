@@ -203,7 +203,8 @@ export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes:
     );
     sousTitres[ratio] = !!sortie && !!habillage.base.segments.length && options.sousTitresDemandes;
   }
-  for (const controle of controlesSupplementaires) lignes.push(...controle(etat));
+  // Un contrôle ajouté ne parle que des formats jugés ici (un format ajouté seul ne redit rien du 9:16).
+  for (const controle of controlesSupplementaires) lignes.push(...controle(etat).filter((l) => ratios.includes(l.ratio)));
   return { version: VERSION_CONTROLE_FIN, lignes, sousTitres };
 }
 
@@ -228,6 +229,8 @@ const CODES: Record<string, CodeAlerteQualite> = {
   "image-noire": "image-noire",
   "son-coupe": "niveau-sonore",
   "niveau-sonore": "niveau-sonore",
+  // Même code que la note VMAF de l'export : une note basse ne donne qu'une alerte.
+  nettete: "export",
 };
 
 /**
