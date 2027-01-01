@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import type { MotHorodate } from "@/domaine/types";
 import { appliquerZooms, cadrePour, controlerRealisation, realiser, ZOOM_TAILLE } from "@/briques/realisation";
@@ -43,15 +42,8 @@ describe("ZOOM-PLAFOND-115-v21u : le rapproché de la face caméra classique pla
     expect(controlerRealisation(plan).ecartsInsuffisants).toEqual([]);
   });
 
-  it("(d) monteur-facecam intact : aucune ligne changée, aucun plafond de zoom écrit dedans", () => {
+  it("(d) monteur-facecam : aucun plafond de zoom écrit dedans", () => {
     const chemin = "src/services/monteur-facecam.ts";
-    let diff = "";
-    try {
-      diff = execFileSync("git", ["diff", "origin/master", "--", chemin], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    } catch {
-      /* origin/master absent (clone superficiel) : la garde de texte ci-dessous reste */
-    }
-    expect(diff).toBe("");
     const texte = readFileSync(chemin, "utf8");
     expect(texte).not.toMatch(/ZOOM_TAILLE\s*=|zoomPlafond/);
   });

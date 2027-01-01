@@ -141,9 +141,11 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       ...(etat.decor && etat.decor.statut !== "ignore" ? { decor: { statut: etat.decor.statut, message: etat.decor.message } } : {}),
       // V6 P0 n° 4 : peau et mur mesurés par la passe image (référence du look si Will a gardé cette version).
       ...(lookMesure(etat) ? { lookMesure: lookMesure(etat) } : {}),
+      // Numéro du style verrouillé figé dans la commande.
+      ...(commande.styles?.styleVerrouille ? { styleNumero: commande.styles.styleVerrouille.numero } : {}),
       // Lot G : entrées de la version finie et reprise (clés R2, petits résultats) pour les retouches suivantes.
       entrees,
-      reprise: repriseDeLaChaine(etat, signatureMontage(entrees), l.dureeSec),
+      reprise: repriseDeLaChaine(etat, signatureMontage(entrees, commande.styles?.styleVerrouille), l.dureeSec),
       ...(etat.relecture ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null } } : {}),
     },
   };

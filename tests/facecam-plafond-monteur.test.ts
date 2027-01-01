@@ -55,9 +55,9 @@ function brancherClaude() {
   return appels;
 }
 
-async function video(): Promise<Video> {
+async function video(formatId = "facecam"): Promise<Video> {
   const modele = (await depots().videos.obtenir("v-04"))!;
-  const v: Video = { ...modele, id: "v-fcp", estDemo: false, formatId: "facecam" };
+  const v: Video = { ...modele, id: "v-fcp", estDemo: false, formatId };
   await depots().videos.enregistrer(v);
   return v;
 }
@@ -106,13 +106,26 @@ describe("lot G · plafond du monteur face caméra", () => {
 
   it("plafond de la version atteint, commande d'origine usine → refus entier, aucun appel, arrêt « plafond-video » sans montant", async () => {
     const appels = brancherClaude();
-    const v = await video();
+    const v = await video("avocat");
     const avant = new Date(Date.now() - 60_000).toISOString();
     await depenseMonteur(v.id, 140, new Date(Date.now() - 30_000).toISOString());
     const r = await dcv.executerRolePourVideo(v.id, roleRelectureFacecam, entree, { etape: "Monteur · relecture des images", facecam: { depuis: avant }, origine: "usine" });
     expect(r).toMatchObject({ ok: false, arret: "plafond-video" });
     expect(!r.ok && r.message).not.toMatch(/€|\$|\d/);
     expect(appels).toHaveLength(0);
+  });
+
+  it("face caméra d'origine usine, plafond de la version atteint → elle passe, alerte sans montant (le budget avertit)", async () => {
+    const appels = brancherClaude();
+    const v = await video();
+    const avant = new Date(Date.now() - 60_000).toISOString();
+    await depenseMonteur(v.id, 140, new Date(Date.now() - 30_000).toISOString());
+    const r = await dcv.executerRolePourVideo(v.id, roleRelectureFacecam, entree, { etape: "Monteur · relecture des images", facecam: { depuis: avant }, origine: "usine" });
+    expect(r.ok).toBe(true);
+    expect(appels).toHaveLength(1);
+    const alertes = (await depots().notifications.lister((n) => n.titre.startsWith("Prix annoncé dépassé"))).flatMap((x) => [x.titre, x.message]);
+    expect(alertes.length).toBeGreaterThan(0);
+    expect(alertes.join(" ")).not.toMatch(/€|\$|\d/);
   });
 
   it("réglable en base (`facecam.plafondVersionUsd`), 1,50 $ par défaut", async () => {
