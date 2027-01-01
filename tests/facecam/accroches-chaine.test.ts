@@ -89,7 +89,7 @@ const visagesAvecLeSon: Scenario = () => {
   const m = scenarioComplet();
   const { facecam } = m.deps;
   const sonSoumis = () => m.demandes.some((d) => (d as string[])[0] === "facecam" && (d as string[])[1] === "son");
-  const suivre: typeof facecam.suivre = async (route, id) => (route === "visages" && !sonSoumis() ? { statut: "en_file" } : facecam.suivre(route, id)) as ReturnType<typeof facecam.suivre>;
+  const suivre = (async (route: Parameters<typeof facecam.suivre>[0], id: string) => (route === "visages" && !sonSoumis() ? { statut: "en_file" as const } : facecam.suivre(route, id))) as typeof facecam.suivre;
   return { ...m, deps: { ...m.deps, facecam: { ...facecam, suivre } } };
 };
 

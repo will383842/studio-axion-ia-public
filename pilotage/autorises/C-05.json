@@ -1,0 +1,15 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/gardes_visage.py",
+    "studio-aligneur/tests/test_gardes_visage.py",
+    "src/moteurs/montage-facecam/gardes-visage.ts",
+    "tests/facecam/gardes-visage.test.ts",
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/aligneur/peau.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/facecam-branchements.ts",
+    "studio-aligneur/tests/test_capacites.py"
+  ],
+  "accords": []
+}
