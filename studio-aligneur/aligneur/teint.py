@@ -7,10 +7,20 @@ from .couleurs import bruit, lab, luminance
 from .peau import masques_visage, zone_visage
 from .visages import OVALE
 
-CIBLE_VISAGE_Y = 118.0
+# Clarté visée sur la peau, en luminance BT.709 : l'ancienne cible BT.601 (118) × Y709 / Y601 de la peau de référence.
+CIBLE_VISAGE_Y = 115.9
 GAIN_GLOBAL_MAX = 1.3
 GAIN_GLOBAL_MIN = 0.85
-ASSOMBRI_FOND = 0.12
+ASSOMBRI_FOND = 0.0  # le fond n'est jamais assombri ; non réglable
+# Lumière : cou large de 0,6 visage, descendu 0,35 visage sous le menton ; fondu vers l'intérieur de 0,15 visage.
+COU_LARGEUR = 0.6
+COU_SOUS_MENTON = 0.35
+FONDU_LUMIERE = 0.15
+# À l'agrandissement, le point k de la carte au 1/8 tombe au pixel 8k + 3,5 : le masque est dessiné en conséquence.
+DECALAGE_CARTE = 0.4375
+# L'agrandissement cubique porte à 2 points de carte par axe (plus en diagonale) : le fondu part d'un point et demi à
+# l'intérieur du remplissage, sinon la lumière déborde de plus de 16 pixels.
+RETRAIT_CARTE = 1.5
 # Cibles par défaut (sans Look Will de référence) : mur neutre à peine chaud, peau sur la ligne des tons chair.
 MUR_AB_DEFAUT = (0.5, 3.0)
 TEINTE_PEAU_DEG = 55.0
@@ -96,9 +106,28 @@ def reglages_video(mesures: list[dict], crans: dict, reference: dict | None, tei
     return {"gain": round(gain, 4), "balance": [round(x, 4) for x in balance], "decalagePeau": [round(da, 3), round(db, 3)], "peauY": round(peau_y, 1)}
 
 
+def masque_visage_cou(forme, ovale):
+    """Masque [0, 1] de l'ovale réuni au cou : 0 hors de la forme, bord doux vers l'intérieur. `ovale` : en pixels."""
+    import cv2
+    import numpy as np
+
+    cx, cy = ovale[:, 0].mean(), ovale[:, 1].mean()
+    fw = float(ovale[:, 0].max() - ovale[:, 0].min())
+    fh = float(ovale[:, 1].max() - ovale[:, 1].min())
+    m = np.zeros(forme, np.uint8)
+    demi = COU_LARGEUR * fw / 2
+    bas = float(ovale[:, 1].max()) + COU_SOUS_MENTON * fh
+    cou = np.array([[cx - demi, cy], [cx + demi, cy], [cx + demi, bas], [cx - demi, bas]], np.float32)
+    # Sommets au seizième de pixel de la carte (`shift=4`) : un pixel de la carte en vaut huit de l'image.
+    for forme_pleine in (ovale, cou):
+        cv2.fillPoly(m, [np.round(forme_pleine * 16).astype(np.int32)], 1, cv2.LINE_8, 4)
+    d = np.maximum(cv2.distanceTransform(m, cv2.DIST_L2, cv2.DIST_MASK_PRECISE) - RETRAIT_CARTE, 0)
+    t = np.clip(d / max(FONDU_LUMIERE * fh, 1e-6), 0, 1).astype(np.float32)
+    return t * t * (3 - 2 * t)
+
+
 def carte_gain(h: int, w: int, gain_global: float, ovale, cran: float):
     """Gain de la lumière au 1/8 de l'image (h, w). `ovale` : points du visage en pixels de l'image, ou None."""
-    import cv2
     import numpy as np
 
     petit = (max(8, w // 8), max(8, h // 8))
@@ -112,8 +141,5 @@ def carte_gain(h: int, w: int, gain_global: float, ovale, cran: float):
         lx, ly, r = cx - 0.35 * fw, cy - 0.25 * fw, fw * 1.6
         cle_lum = np.exp(-(((xx - lx) ** 2 + (yy - ly) ** 2) / (2 * r * r)))
         visage = np.exp(-(((xx - cx) / (0.9 * fw)) ** 2 + ((yy - cy) / (0.9 * fh)) ** 2))
-        # Sujet : tête et épaules (ovale très doux sous le visage) ; le fond est hors de cet ovale.
-        sujet = np.maximum(visage, np.exp(-(((xx - cx) / (2.2 * fw)) ** 2 + ((yy - (cy + 1.6 * fh)) / (2.0 * fh)) ** 2)))
-        sujet = cv2.GaussianBlur(sujet, (0, 0), 2.0)
-        gain = gain * (1 + 0.22 * cran * cle_lum * visage) * (1 - ASSOMBRI_FOND * (1 - sujet))
+        gain = gain * (1 + 0.22 * cran * cle_lum * visage * masque_visage_cou(gain.shape, ovale - DECALAGE_CARTE))
     return gain

@@ -6,9 +6,8 @@ avec la marge des zooms), dans le temps de la prise (rétablir une coupe ne la r
   0. préparation par FFmpeg : rotation, HLG/PQ → SDR BT.709 (`zscale` + tonemap `hable`), 25 i/s, découpe de la bande ;
   1. ANTI-GRAIN AVANT tout éclaircissement : moyenne temporelle adaptative au mouvement sur toute l'image, renforcée
      dans la boîte du visage (n° 34) ;
-  2. lumière virtuelle douce sur le visage (prototype `lumiere-prototype.py`) et fond assombri de 12 % (jamais flouté,
-     aucun détourage : un ovale très doux autour de la tête et des épaules), gain global FIXE pour toute la vidéo
-     (aucun pompage), plafonné ;
+  2. lumière virtuelle douce sur le visage et le cou seuls (prototype `lumiere-prototype.py`), fond jamais assombri ni
+     flouté (aucun détourage), gain global FIXE pour toute la vidéo (aucun pompage), plafonné ;
   3. bonne mine (prototype `bonne-mine-prototype.py`) dans le seul masque de la peau : teint plus lumineux et plus
      chaud, cernes éclaircies, peau lissée en gardant 75 % du grain, effet réduit du côté déjà éclairé (la tache orangée
      du prototype) ; yeux à peine plus clairs et seule netteté de l'image (jamais sur la peau) ;
@@ -66,7 +65,7 @@ from .visages import BOUCHE, IRIS, LEVRES_INT, OEIL_D, OEIL_G, OVALE, SOURCIL_D,
 
 # Découpe en petits modules : tout ce qui est parti reste accessible par `aligneur.image`.
 from .apercu import boite_visage_a  # noqa: E402
-from .couleurs import bruit, delta_e00, lab, luminance  # noqa: E402
+from .couleurs import LUMA, bruit, delta_e00, lab, luminance  # noqa: E402
 from .dents import fondu_dents, retoucher_dents  # noqa: E402
 from .peau import (  # noqa: E402
     LISSAGE_PEAU_DEFAUT,
@@ -170,7 +169,7 @@ class Passe:
         self.precedente, self.y_precedente = sortie, cv2.cvtColor(sortie, cv2.COLOR_RGB2GRAY)
         return sortie
 
-    # 2. Lumière virtuelle et fond assombri (cartes basse définition, lissées, agrandies : aucun bord). Le gain est
+    # 2. Lumière virtuelle sur le visage et le cou (carte au 1/8, à bord doux, agrandie). Le gain est
     # appliqué en valeurs codées (gamma) ; la balance des blancs, calculée en lumière linéaire, y est ramenée (^1/2,2).
     def lumiere(self, f, pts):
         import cv2
@@ -827,7 +826,7 @@ def mesurer_visage_montage(chemin: str, plans: list[dict], piste: dict, sortie_p
         zone = np.concatenate(pixels).astype(np.float32) / 65535.0
         if len(zone) < 50:
             continue
-        lumas.append(float(np.median(zone @ np.array([0.2126, 0.7152, 0.0722], np.float32))) * 255.0)
+        lumas.append(float(np.median(zone @ np.array(LUMA, np.float32))) * 255.0)
         lab_z = lab(zone.reshape(-1, 1, 3)).reshape(-1, 3)
         l_s.append(float(np.median(lab_z[:, 0])))
         a_s.append(float(np.median(lab_z[:, 1])))

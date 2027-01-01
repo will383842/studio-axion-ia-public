@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import math
 
+# Luminance BT.709, la matrice de toute la chaîne (préparation, encodage, contrôles).
+LUMA = (0.2126, 0.7152, 0.0722)
+
 
 def lab(rgb01):
     """RGB [0, 1] (float32, ordre R, G, B) → Lab (L 0-100)."""
@@ -60,4 +63,4 @@ def bruit(y, masque) -> float:
 
 
 def luminance(rgb01):
-    return rgb01[..., 0] * 0.299 + rgb01[..., 1] * 0.587 + rgb01[..., 2] * 0.114
+    return rgb01[..., 0] * LUMA[0] + rgb01[..., 1] * LUMA[1] + rgb01[..., 2] * LUMA[2]
