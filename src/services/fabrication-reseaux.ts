@@ -46,6 +46,7 @@ import { creerNotification } from "./notifications";
 import { decisionJeLis, moteurAuLancement } from "./reglages";
 import { accordPropre, type AccordPrix } from "@/domaine/accord";
 import { trouverMoi } from "./moi";
+import { estApercu } from "./apercu-facecam";
 import { appliquerCascade, modeEconomique, optionsDuFormat } from "./illustrations";
 import { capacitesRatios } from "./formats-voulus";
 
@@ -120,7 +121,7 @@ const cleDebit = (formatId: string) => `debit.${formatId}.avatar`;
 async function mereDe(videoId: Id): Promise<MereVariante | null> {
   const d = depots();
   const video = await d.videos.obtenir(videoId);
-  if (!video || video.statut !== "prete" || !video.versionChoisieId) return null;
+  if (!video || video.statut !== "prete" || !video.versionChoisieId || (await estApercu(video.versionChoisieId))) return null;
   const version = await d.versions.obtenir(video.versionChoisieId);
   if (!version?.commande) return null;
   const moteur = moteurDeCommande(version.commande);
@@ -942,7 +943,7 @@ export async function apresFabricationGenerateur(videoId: Id): Promise<void> {
     // Relecture du script : une phrase écrite ou modifiée par Will est jugée au barème « will », jamais « machine ».
     const reel = horodatageDesSegments(ordre, mere.segments);
     const r = controlerSelonAuteurs(entree, (e) => recontrolerSurHorodatageReel(e, reel));
-    const version = video.versionChoisieId ? await d.versions.obtenir(video.versionChoisieId) : null;
+    const version = video.versionChoisieId && !(await estApercu(video.versionChoisieId)) ? await d.versions.obtenir(video.versionChoisieId) : null;
     const c = version?.commande;
     const image = v.caracteristiques && !v.caracteristiques.image && c ? { doubleId: c.distribution[0]?.visageId ?? c.distribution[0]?.personnageId, fond: c.styles.decor?.id, cadrage: "large · poitrine", encadreStyle: c.styles.habillage?.id, musique: c.styles.musique?.id ?? "aucune" } : undefined;
     await d.variantes.modifier(v.id, {

@@ -1,0 +1,8 @@
+{
+  "fichiers": [
+    "src/domaine/facecam-allumage.ts",
+    "docs/facecam/allumage.md",
+    "tests/facecam/allumage.test.ts"
+  ],
+  "accords": []
+}

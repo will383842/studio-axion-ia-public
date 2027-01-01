@@ -33,7 +33,7 @@ import { depots, ecrireParametre, ErreurStudio, horodatage, journaliser, lirePar
 import { libererReservation, MARGE_CREDITS, signalerAttenteCredit, verifierEtReserverSelonOrigine } from "./credits";
 import { jugerPlafond, signalerDepassementIndicatif, type OrigineLancement } from "./budget-mensuel";
 import { formatSansPrix } from "@/formats";
-import { budgetIndicatifPour, origineDeLaVideo, sujetDeCloche } from "./mode-budget";
+import { budgetIndicatifPour, budgetJamaisBloquant, origineDeLaVideo, sujetDeCloche } from "./mode-budget";
 import { appelerAvecRotation, attendre, messageSansCompte, attenteSurcharge, claudeActif, coutReelUsd, envClaude, peutEcrire, engageClaudeDuMoisCentimes, ESSAIS_SURCHARGE, ligne, MESSAGE_CLE_REFUSEE, MESSAGE_MODELE_CHANGE, PARAM_MODELE_BLOQUE, plafondMensuelClaudeUsd, sousVerrouMois, taux } from "./generation-claude";
 
 /** Plafond Claude PAR VIDÉO pour ses textes de publication (≈ 0,05 $ attendus pour 4 réseaux). */
@@ -292,9 +292,10 @@ export async function executerRolePourVideo<S extends z.ZodType>(videoId: Id, ro
   const origineEffective = options.origine ?? (options.parWill ? "studio" : await origineDeLaVideo(videoId));
   const sansPrix = formatSansPrix(video.formatId);
   // L3-02 : `quotaSeul` (porte contenu) — plafond de la vidéo, limite du mois et budget usine ne font que prévenir ; seul le quota d'appels (porte) arrête.
-  // Raison du « studio » en dur : en `quotaSeul`, la garde de budget ne doit jamais refuser (le Studio n'est jamais bloqué par l'argent) ; seul le quota d'appels arrête.
-  const origineGarde: OrigineLancement = options.quotaSeul ? "studio" : origineEffective;
-  const indicatif = options.quotaSeul ? true : await budgetIndicatifPour(origineEffective);
+  // Raison du « studio » en dur : en `quotaSeul` et pour un format face caméra, la garde de budget ne doit jamais refuser ; le quota d'appels et le crédit réel arrêtent seuls.
+  const sansRefus = options.quotaSeul || budgetJamaisBloquant(video.formatId);
+  const origineGarde: OrigineLancement = sansRefus ? "studio" : origineEffective;
+  const indicatif = sansRefus ? true : await budgetIndicatifPour(origineEffective);
   const sujet = await sujetDeCloche(videoId);
   let reserve = false;
   try {
@@ -312,7 +313,7 @@ export async function executerRolePourVideo<S extends z.ZodType>(videoId: Id, ro
       if (propre) {
         // Tableau animé : plafond propre de cette vidéo (découpage ou écriture), dit en euros comme le prix du bouton.
         const plafond = await valeurPlafondPropre(propre);
-        const sur = await jugerPlafond((await engagePlafondPropreCentimes(videoId, propre)) + demande, plafond, indicatif, `${libelle} (cette vidéo)`, sujet, options.quotaSeul || sansPrix ? { sansPrix: true } : { tauxUsdEur: t });
+        const sur = await jugerPlafond((await engagePlafondPropreCentimes(videoId, propre)) + demande, plafond, indicatif, `${libelle} (cette vidéo)`, sujet, sansRefus || sansPrix ? { sansPrix: true } : { tauxUsdEur: t });
         if (sur === "bloque") {
           await journaliser("video", `${libelle} : plafond de cette vidéo atteint, rien n'est parti`, { type: "video", id: videoId });
           return { ok: false, arret: "plafond-video", message: `Plafond de cette vidéo atteint : rien n'a été payé.` };
@@ -320,7 +321,7 @@ export async function executerRolePourVideo<S extends z.ZodType>(videoId: Id, ro
       }
       const plafondVideo = await plafondKitUsd();
       if (!options.facecam && !propre) {
-        const sur = await jugerPlafond((await engageClaudeVideoCentimes(videoId)) + demande, plafondVideo, indicatif, `${libelle} (textes de la vidéo)`, sujet, options.quotaSeul ? { sansPrix: true } : { tauxUsdEur: t });
+        const sur = await jugerPlafond((await engageClaudeVideoCentimes(videoId)) + demande, plafondVideo, indicatif, `${libelle} (textes de la vidéo)`, sujet, sansRefus ? { sansPrix: true } : { tauxUsdEur: t });
         if (sur === "bloque") {
           // Une seule monnaie à l'écran : le plafond (réglé en dollars) est dit en euros, comme le prix du bouton.
           await journaliser("publication", `${libelle} : plafond de la vidéo atteint, le texte n'est pas écrit`, { type: "video", id: videoId });
@@ -342,7 +343,8 @@ export async function executerRolePourVideo<S extends z.ZodType>(videoId: Id, ro
         // CORRECTEUR 1 — B6 : aucune confirmation en dur. Un texte est borné par les plafonds Claude (vidéo, mois) : il ne
         // dépasse jamais le seuil de confirmation ; s'il le dépassait, il serait refusé (personne ne l'a confirmé).
         // L3-0 : contrôle, réservation ET engagement sur le budget du mois d'un seul tenant (verrou des crédits) ; « usine » passe par `reserverPourUsine`.
-        await verifierEtReserverSelonOrigine(origineGarde, { lignes, total: lignes[0].total }, false, "Ce texte", { videoId, travailId: appelId });
+        // Face caméra : le seuil de confirmation n'arrête pas non plus. La garde relit l'origine sur la vidéo : le montant vaut accord.
+        await verifierEtReserverSelonOrigine(origineGarde, { lignes, total: lignes[0].total }, budgetJamaisBloquant(video.formatId) ? Math.ceil(lignes[0].total.centimes) : false, "Ce texte", { videoId, travailId: appelId });
       } catch (e) {
         // L3-0 : dépense commandée par l'Usine sans budget reçu (ou budget atteint) : refus net, rien n'est payé.
         if (e instanceof ErreurStudio && (e.code === "BUDGET_USINE_ABSENT" || e.code === "BUDGET_MENSUEL_ATTEINT")) {

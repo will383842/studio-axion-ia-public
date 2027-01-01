@@ -14,6 +14,7 @@ import { creerZip } from "@/lib/zip";
 import { obtenirReseau } from "@/reseaux";
 import { meilleureSortie } from "@/reseaux/sorties";
 import { depots, ErreurStudio, filtreExemples, fournisseur, lireParametre, maintenant } from "./_commun";
+import { estApercu } from "./apercu-facecam";
 import { exigerSession } from "./auth";
 import { sousTitresDuReseau } from "./sous-titres-par-reseau";
 import { sousTitresDepuisTexte, sousTitresUtilisables } from "./telechargements-sous-titres";
@@ -146,7 +147,8 @@ async function livraisonDe(video: Video): Promise<Record<string, unknown>[] | nu
 export async function reseauxDeVideoStockee(video: Video, parDefaut: readonly IdReseau[]): Promise<{ reseaux: IdReseau[]; precis: boolean; telechargementSeul: boolean }> {
   const d = depots();
   const livraison = await livraisonDe(video);
-  const sorties = video.versionChoisieId ? await d.sorties.lister((s) => s.versionId === video.versionChoisieId) : [];
+  // X-22b : les fichiers d'un aperçu ne comptent pas.
+  const sorties = video.versionChoisieId && !(await estApercu(video.versionChoisieId)) ? await d.sorties.lister((s) => s.versionId === video.versionChoisieId) : [];
   const { reseaux, precis } = reseauxDeLaVideo({
     reseau: video.reseau,
     entreesIV: objet(video.entrees?.imageVideo)?.reseaux,
@@ -183,6 +185,8 @@ export async function contenuArchiveValidees(reseau: IdReseau): Promise<ContenuA
     entrees.push({ nom: final, ...e });
   };
   for (const video of validees) {
+    // X-22b : un aperçu ne se télécharge pas ; les autres vidéos restent.
+    if (await estApercu(video.versionChoisieId)) continue;
     if (!(await reseauxDeVideoStockee(video, parDefaut)).reseaux.includes(reseau)) continue;
     const base = nomTelechargement(video.titre, reseau).replace(/\.mp4$/, "");
     const livraison = await livraisonDe(video);

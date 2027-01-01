@@ -1,0 +1,365 @@
+{
+ "version": 1,
+ "nom": "cas-08",
+ "dureeSec": 25.92,
+ "voix": "eSpeak NG, voix « fr-fr » (synthèse par formants)",
+ "licenceVoix": "Programme et données : GPL-3.0-ou-ultérieure ; sons produits : voir outils/banc-coupes/LISEZMOI.md",
+ "graine": 20270108,
+ "mots": [
+  {
+   "texte": "voyons",
+   "debutSec": 0.3,
+   "finSec": 0.746,
+   "role": "voulu"
+  },
+  {
+   "texte": "les",
+   "debutSec": 0.828,
+   "finSec": 0.995,
+   "role": "voulu"
+  },
+  {
+   "texte": "derniers",
+   "debutSec": 1.095,
+   "finSec": 1.554,
+   "role": "voulu"
+  },
+  {
+   "texte": "services",
+   "debutSec": 1.653,
+   "finSec": 2.264,
+   "role": "voulu"
+  },
+  {
+   "texte": "le",
+   "debutSec": 3.214,
+   "finSec": 3.412,
+   "role": "voulu"
+  },
+  {
+   "texte": "premier",
+   "debutSec": 3.509,
+   "finSec": 3.978,
+   "role": "voulu"
+  },
+  {
+   "texte": "reste",
+   "debutSec": 4.039,
+   "finSec": 4.413,
+   "role": "voulu"
+  },
+  {
+   "texte": "très",
+   "debutSec": 4.47,
+   "finSec": 4.742,
+   "role": "voulu"
+  },
+  {
+   "texte": "actif",
+   "debutSec": 4.84,
+   "finSec": 5.344,
+   "role": "voulu"
+  },
+  {
+   "texte": "nous",
+   "debutSec": 6.344,
+   "finSec": 6.599,
+   "role": "voulu"
+  },
+  {
+   "texte": "en",
+   "debutSec": 6.676,
+   "finSec": 6.854,
+   "role": "voulu"
+  },
+  {
+   "texte": "avons",
+   "debutSec": 6.916,
+   "finSec": 7.279,
+   "role": "voulu"
+  },
+  {
+   "texte": "compté",
+   "debutSec": 7.366,
+   "finSec": 7.713,
+   "role": "voulu"
+  },
+  {
+   "texte": "six",
+   "debutSec": 7.78,
+   "finSec": 8.135,
+   "role": "voulu"
+  },
+  {
+   "texte": "le",
+   "debutSec": 9.035,
+   "finSec": 9.234,
+   "role": "voulu"
+  },
+  {
+   "texte": "dernier",
+   "debutSec": 9.327,
+   "finSec": 9.786,
+   "role": "voulu"
+  },
+  {
+   "texte": "est",
+   "debutSec": 9.843,
+   "finSec": 10.011,
+   "role": "voulu"
+  },
+  {
+   "texte": "encore",
+   "debutSec": 10.064,
+   "finSec": 10.487,
+   "role": "voulu"
+  },
+  {
+   "texte": "neuf",
+   "debutSec": 10.546,
+   "finSec": 10.908,
+   "role": "voulu"
+  },
+  {
+   "texte": "chacun",
+   "debutSec": 11.908,
+   "finSec": 12.367,
+   "role": "voulu"
+  },
+  {
+   "texte": "répond",
+   "debutSec": 12.421,
+   "finSec": 12.803,
+   "role": "voulu"
+  },
+  {
+   "texte": "à",
+   "debutSec": 12.86,
+   "finSec": 13.028,
+   "role": "voulu"
+  },
+  {
+   "texte": "un",
+   "debutSec": 13.11,
+   "finSec": 13.302,
+   "role": "voulu"
+  },
+  {
+   "texte": "besoin",
+   "debutSec": 13.394,
+   "finSec": 13.853,
+   "role": "voulu"
+  },
+  {
+   "texte": "précis",
+   "debutSec": 13.933,
+   "finSec": 14.346,
+   "role": "voulu"
+  },
+  {
+   "texte": "choisissez",
+   "debutSec": 15.246,
+   "finSec": 15.864,
+   "role": "voulu"
+  },
+  {
+   "texte": "selon",
+   "debutSec": 15.932,
+   "finSec": 16.297,
+   "role": "voulu"
+  },
+  {
+   "texte": "votre",
+   "debutSec": 16.36,
+   "finSec": 16.729,
+   "role": "voulu"
+  },
+  {
+   "texte": "tarif",
+   "debutSec": 16.831,
+   "finSec": 17.309,
+   "role": "voulu"
+  },
+  {
+   "texte": "la",
+   "debutSec": 18.209,
+   "finSec": 18.388,
+   "role": "voulu"
+  },
+  {
+   "texte": "liste",
+   "debutSec": 18.483,
+   "finSec": 18.815,
+   "role": "voulu"
+  },
+  {
+   "texte": "est",
+   "debutSec": 18.876,
+   "finSec": 19.044,
+   "role": "voulu"
+  },
+  {
+   "texte": "sur",
+   "debutSec": 19.118,
+   "finSec": 19.441,
+   "role": "voulu"
+  },
+  {
+   "texte": "la",
+   "debutSec": 19.509,
+   "finSec": 19.688,
+   "role": "voulu"
+  },
+  {
+   "texte": "page",
+   "debutSec": 19.744,
+   "finSec": 20.032,
+   "role": "voulu"
+  },
+  {
+   "texte": "prenez",
+   "debutSec": 21.132,
+   "finSec": 21.528,
+   "role": "voulu"
+  },
+  {
+   "texte": "le",
+   "debutSec": 21.615,
+   "finSec": 21.813,
+   "role": "voulu"
+  },
+  {
+   "texte": "temps",
+   "debutSec": 21.922,
+   "finSec": 22.125,
+   "role": "voulu"
+  },
+  {
+   "texte": "de",
+   "debutSec": 22.212,
+   "finSec": 22.368,
+   "role": "voulu"
+  },
+  {
+   "texte": "la",
+   "debutSec": 22.452,
+   "finSec": 22.631,
+   "role": "voulu"
+  },
+  {
+   "texte": "lire",
+   "debutSec": 22.719,
+   "finSec": 23.021,
+   "role": "voulu"
+  },
+  {
+   "texte": "en",
+   "debutSec": 23.125,
+   "finSec": 23.304,
+   "role": "voulu"
+  },
+  {
+   "texte": "détail",
+   "debutSec": 23.398,
+   "finSec": 23.825,
+   "role": "voulu"
+  },
+  {
+   "texte": "à",
+   "debutSec": 24.625,
+   "finSec": 24.793,
+   "role": "voulu"
+  },
+  {
+   "texte": "bientôt",
+   "debutSec": 24.903,
+   "finSec": 25.32,
+   "role": "voulu"
+  }
+ ],
+ "silences": [
+  {
+   "debutSec": 0.0,
+   "finSec": 0.3
+  },
+  {
+   "debutSec": 2.264,
+   "finSec": 3.214
+  },
+  {
+   "debutSec": 5.344,
+   "finSec": 6.344
+  },
+  {
+   "debutSec": 8.135,
+   "finSec": 9.035
+  },
+  {
+   "debutSec": 10.908,
+   "finSec": 11.908
+  },
+  {
+   "debutSec": 14.346,
+   "finSec": 15.246
+  },
+  {
+   "debutSec": 17.309,
+   "finSec": 18.209
+  },
+  {
+   "debutSec": 20.032,
+   "finSec": 21.132
+  },
+  {
+   "debutSec": 23.825,
+   "finSec": 24.625
+  },
+  {
+   "debutSec": 25.32,
+   "finSec": 25.92
+  }
+ ],
+ "reprises": [],
+ "coupesAttendues": [
+  {
+   "debutSec": 2.264,
+   "finSec": 3.214,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 5.344,
+   "finSec": 6.344,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 8.135,
+   "finSec": 9.035,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 10.908,
+   "finSec": 11.908,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 14.346,
+   "finSec": 15.246,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 17.309,
+   "finSec": 18.209,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 20.032,
+   "finSec": 21.132,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 23.825,
+   "finSec": 24.625,
+   "raison": "blanc"
+  }
+ ]
+}
