@@ -82,6 +82,8 @@ function lirePartie(partie: string): OrdreMontage | null {
 /** `null` : Claude décide. Une seule partie non comprise suffit. `x.mots` : réservé aux ordres sur les coupes et les plans. */
 export function ordresMontage(demande: string, x: { mots: readonly MotMonteur[] }): OrdreMontage[] | null {
   void x;
+  // Une question n'est jamais un ordre : elle referait la vidéo.
+  if (/\?[\s!.]*$/.test(demande)) return null;
   const ordres = normaliser(demande).split(" et ").map(lirePartie);
   return ordres.every((o): o is OrdreMontage => o !== null) ? ordres : null;
 }

@@ -16,9 +16,15 @@ describe("D-24 · questions au monteur", () => {
   it.each(["coupe le début", "image grise en intro", "ajoute une carte qui dit combien ça coûte", "plus de rythme"])("« %s » n'est pas une question", (d) => expect(questionPosee(d)).toBeNull());
 
   it("une question et un ordre : la question, et le reste à part", () => {
-    expect(separerQuestion("Qu'as-tu coupé ? Voix plus nette.")).toEqual({ question: "coupe", reste: "Voix plus nette." });
-    expect(separerQuestion("voix plus nette et qu'as-tu coupé ?")).toEqual({ question: "coupe", reste: "voix plus nette" });
-    expect(separerQuestion("voix plus nette et enlève le carré")).toEqual({ question: null, reste: "voix plus nette et enlève le carré" });
+    expect(separerQuestion("Qu'as-tu coupé ? Voix plus nette.")).toEqual({ questions: ["coupe"], reste: "Voix plus nette." });
+    expect(separerQuestion("voix plus nette et qu'as-tu coupé ?")).toEqual({ questions: ["coupe"], reste: "voix plus nette" });
+    expect(separerQuestion("voix plus nette et enlève le carré")).toEqual({ questions: [], reste: "voix plus nette et enlève le carré" });
+  });
+
+  it("toutes les questions de la phrase sont retirées, dans l'ordre, une fois chacune", () => {
+    expect(separerQuestion("Qu'as-tu coupé ? Combien ça a coûté ?")).toEqual({ questions: ["coupe", "cout"], reste: "" });
+    expect(separerQuestion("qu'as-tu coupé et voix plus nette et combien ça a coûté")).toEqual({ questions: ["coupe", "cout"], reste: "voix plus nette" });
+    expect(separerQuestion("Voix plus nette. Où en est ma vidéo ? Qu'as-tu coupé ? Qu'as-tu coupé ?")).toEqual({ questions: ["etat", "coupe"], reste: "Voix plus nette." });
   });
 
   it("une donnée absente est dite absente, sans aucun chiffre", () => {

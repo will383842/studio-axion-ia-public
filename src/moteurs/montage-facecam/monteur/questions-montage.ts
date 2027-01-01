@@ -33,19 +33,22 @@ const QUESTIONS: readonly [QuestionMontage, RegExp][] = [
 
 const reconnue = (partie: string) => QUESTIONS.find(([, motif]) => motif.test(normaliser(partie)))?.[0] ?? null;
 
-/** La première question posée, et le reste du message (les ordres), à traiter après la réponse. */
-export function separerQuestion(demande: string): { question: QuestionMontage | null; reste: string } {
+/** Les questions posées, dans l'ordre et une fois chacune, et le reste du message (les ordres), à traiter après. */
+export function separerQuestion(demande: string): { questions: QuestionMontage[]; reste: string } {
   // Les séparateurs sont gardés : sans question, le message revient tel quel.
   const morceaux = demande.split(/((?<=[.!?;])\s+|\s+et\s+|\n+)/i);
-  const rang = morceaux.findIndex((m, i) => i % 2 === 0 && reconnue(m) !== null);
-  if (rang < 0) return { question: null, reste: demande };
-  const question = reconnue(morceaux[rang]);
-  morceaux.splice(rang === 0 ? 0 : rang - 1, 2);
-  return { question, reste: morceaux.join("").trim() };
+  const questions: QuestionMontage[] = [];
+  let reste = "";
+  for (let i = 0; i < morceaux.length; i += 2) {
+    const question = reconnue(morceaux[i]);
+    if (question === null) reste += (reste ? morceaux[i - 1] : "") + morceaux[i];
+    else if (!questions.includes(question)) questions.push(question);
+  }
+  return { questions, reste: questions.length ? reste.trim() : demande };
 }
 
 export function questionPosee(demande: string): QuestionMontage | null {
-  return separerQuestion(demande).question;
+  return separerQuestion(demande).questions[0] ?? null;
 }
 
 const LIGNES_IMAGE = ["peau", "nettete-visage", "visage-present", "texte-visage"];

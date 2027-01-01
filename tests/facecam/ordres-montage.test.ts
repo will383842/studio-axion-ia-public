@@ -48,6 +48,8 @@ describe("D-24 · ordres de montage", () => {
     (demande) => expect(dire(demande)).toBeNull(),
   );
 
+  it.each(["coupes plus serrées ?", "voix plus nette?", "tu peux enlever le carré ?", "enlève le carré ?!", "reviens à la version 3 ? "])("« %s » est une question, jamais un ordre", (demande) => expect(dire(demande)).toBeNull());
+
   it("chacun des treize champs a un exemple compris ou un renvoi", () => {
     expect(CHAMPS).toHaveLength(13);
     for (const { cle } of CHAMPS) {
