@@ -72,6 +72,19 @@ describe("A-02 · lecture et écriture du réglage", () => {
     expect(enBase.historique.map((s) => s.numero)).toEqual([1, 0]);
   });
 
+  it("style courant illisible : l'historique et la valeur brute sont gardés, le numéro continue", async () => {
+    await ecrireStyle(style({ nomAffiche: "Un" }), 0);
+    await ecrireStyle(style({ nomAffiche: "Deux" }), 1);
+    const avant = await lireParametre<{ courant: StyleVerrouille; historique: StyleVerrouille[] }>(CLE, null as never);
+    const brut = { ...avant.courant, version: 99 };
+    await ecrireParametre(CLE, { ...avant, courant: brut });
+    expect(await lireStyleCourant()).toEqual(STYLE_NEUTRE);
+    const suivant = await ecrireStyle(style({ nomAffiche: "Trois" }), 0);
+    expect(suivant.numero).toBe(3);
+    const apres = await lireParametre<{ historique: unknown[] }>(CLE, { historique: [] });
+    expect(apres.historique).toEqual([brut, ...avant.historique]);
+  });
+
   it("l'historique garde 50 versions au plus", async () => {
     for (let i = 0; i < 55; i++) await ecrireStyle(style(), i);
     const enBase = await lireParametre<{ historique: StyleVerrouille[] }>(CLE, { historique: [] });
@@ -147,6 +160,13 @@ describe("A-02 · une demande comprise et différente fait une version", () => {
     const avant = (cas.avant ?? depart)();
     const apres = appliquer([cas.op(avant)], structuredClone(avant));
     expect(changementDeMontage(avant, apres)).toBe(cas.version);
+  });
+
+  it("la même demande faite deux fois ne fait pas de seconde version", () => {
+    const une = appliquer([CAS.couleurs.op(depart())], depart());
+    const deux = appliquer([CAS.couleurs.op(une)], structuredClone(une));
+    expect(deux.reglages.traces).toHaveLength(une.reglages.traces.length + 1);
+    expect(changementDeMontage(une, deux)).toBe(false);
   });
 
   it("une consigne seule ne fait pas de version ; un champ de l'état rangé ailleurs en fait une", () => {
