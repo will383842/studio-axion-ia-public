@@ -52,14 +52,19 @@ const ROUTE_ANNULATION: Record<CleTravailChaine, RouteFacecam> = { transcrire: "
 
 /** Arrête les calculs en cours au serveur de montage. Un échec n'empêche jamais l'annulation. */
 async function arreterLesCalculs(travail: Travail, injecte?: FournisseurFacecam): Promise<void> {
-  const travaux = (travail.parametres?.chaine as EtatChaine | undefined)?.travaux;
-  const enCours = (Object.keys(travaux ?? {}) as CleTravailChaine[]).filter((cle) => travaux?.[cle]?.statut === "soumis");
+  const chaine = travail.parametres?.chaine as EtatChaine | undefined;
+  const d = chaine?.declinaisons;
+  const enCours = [
+    ...(Object.keys(chaine?.travaux ?? {}) as CleTravailChaine[]).map((cle) => ({ route: ROUTE_ANNULATION[cle], suivi: chaine!.travaux[cle] })),
+    // Les autres formats (passe élargie et cadrages) sont aussi des travaux d'image.
+    ...[d?.passeLarge, ...Object.values(d?.cadrages ?? {})].map((suivi) => ({ route: "image" as const, suivi })),
+  ].flatMap(({ route, suivi }) => (suivi?.statut === "soumis" ? [{ route, id: suivi.id }] : []));
   if (!enCours.length) return;
   const facecam = injecte ?? fournisseurFacecam({ reel: true });
   await Promise.all(
-    enCours.map(async (cle) => {
+    enCours.map(async ({ route, id }) => {
       try {
-        await facecam.annuler?.(ROUTE_ANNULATION[cle], travaux![cle]!.id);
+        await facecam.annuler?.(route, id);
       } catch {
         console.warn("Face caméra : annulation non confirmée par le serveur de montage.");
       }

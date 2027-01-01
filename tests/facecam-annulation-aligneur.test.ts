@@ -2,12 +2,28 @@
  * X-07a · « Arrêter » libère vraiment la place : le site demande au studio-aligneur d'arrêter les calculs en cours.
  * Aucun réseau : `fetch` injecté et double de simulation.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { hash } from "@node-rs/argon2";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { mockHeaders, mockNavigation, reinitialiserRequete } from "./helpers/next-mocks";
 import { creerFacecamHttp, creerFacecamSimule, type FournisseurFacecam } from "@/fournisseurs/facecam";
 import { lireEtat } from "@/fournisseurs/facecam/client";
 import { creerMoteurMontageFacecam } from "@/moteurs/montage-facecam";
 import type { Travail } from "@/domaine/types";
 
+vi.mock("next/headers", () => mockHeaders);
+vi.mock("next/navigation", () => mockNavigation);
+
+const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
+const auth = await import("@/services/auth");
+const travaux = await import("@/services/travaux");
+
+const MDP = "essai-annulation-aligneur";
+
+beforeAll(async () => {
+  process.env.SESSION_SECRET = "x".repeat(48);
+  const empreinte = await hash(MDP, { algorithm: 2, memoryCost: 19456, timeCost: 2, parallelism: 1 });
+  process.env.STUDIO_PASSWORD_HASH_B64 = Buffer.from(empreinte).toString("base64");
+});
 afterEach(() => vi.restoreAllMocks());
 
 function travail(travaux: Record<string, { statut: string; id: string }>, statut = "en_cours"): Travail {
@@ -46,6 +62,20 @@ describe("annuler : le moteur arrête les travaux en cours", () => {
     expect(rendu.etapes[0].statut).toBe("ignoree");
   });
 
+  it("les travaux d'image des autres formats aussi (passe élargie et cadrages)", async () => {
+    const facecam = creerFacecamSimule();
+    const t = travail({});
+    (t.parametres!.chaine as Record<string, unknown>).declinaisons = {
+      passeLarge: { statut: "soumis", id: "large" },
+      cadrages: { "1:1": { statut: "soumis", id: "carre" }, "4:5": { statut: "termine", id: "fini" } },
+    };
+    await creerMoteurMontageFacecam({ facecam }).annuler!(t);
+    expect(facecam.annulees).toEqual([
+      { route: "image", idTravail: "large" },
+      { route: "image", idTravail: "carre" },
+    ]);
+  });
+
   it("ni les travaux finis ni un travail déjà annulé ne sont rappelés", async () => {
     const facecam = creerFacecamSimule();
     const moteur = creerMoteurMontageFacecam({ facecam });
@@ -62,6 +92,40 @@ describe("annuler : le moteur arrête les travaux en cours", () => {
     const enPanne = { ...sansAnnuler, annuler: async () => Promise.reject(new Error("panne")) };
     expect((await creerMoteurMontageFacecam({ facecam: enPanne }).annuler!(travail({ son: TOUS.son }))).statut).toBe("annule");
     expect(journal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("« Arrêter » pendant que la boucle avance", () => {
+  /** Arrête un travail ; `pendant` joue ce que la boucle écrit pendant le premier appel au serveur de montage. */
+  async function arreter(pendant?: Travail["parametres"]) {
+    reinitialiserDepots();
+    reinitialiserRequete();
+    await auth.seConnecter(MDP, false);
+    const depart = { ...travail({ son: TOUS.son }), id: "t-arret", cibleId: "v-03", titre: "Essai", tentatives: 0 } as Travail;
+    await depots().travaux.enregistrer(depart);
+    const facecam = creerFacecamSimule();
+    const annuler = facecam.annuler!;
+    let ecrit = false;
+    facecam.annuler = async (route, id) => {
+      if (pendant && !ecrit) {
+        ecrit = true;
+        await depots().travaux.enregistrer({ ...depart, parametres: pendant, modifieLe: "2027-01-01T00:00:00.000Z" });
+      }
+      await annuler(route, id);
+    };
+    const moteur = creerMoteurMontageFacecam({ facecam });
+    await travaux.annulerTravail("t-arret", () => moteur);
+    expect((await depots().travaux.obtenir("t-arret"))!.statut).toBe("annule");
+    return facecam.annulees.map((a) => `${a.route}:${a.idTravail}`);
+  }
+
+  it("un calcul soumis pendant l'arrêt est arrêté à son tour", async () => {
+    const vus = await arreter(travail({ son: { statut: "termine", id: "c" }, cadrage: { statut: "soumis", id: "neuf" } }).parametres);
+    expect(vus).toEqual(["son:c", "image:neuf"]);
+  });
+
+  it("rien n'a bougé : pas de second appel", async () => {
+    expect(await arreter()).toEqual(["son:c"]);
   });
 });
 

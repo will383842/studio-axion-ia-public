@@ -1132,10 +1132,12 @@ export async function annulerTravail(id: string, choisir: ChoixMoteur = moteurDe
   } catch {
     annule = annulationLocale(lu.t, Date.now());
   }
-  return sousVerrou(async () => {
+  let relu: Travail | undefined;
+  const fait = await sousVerrou(async () => {
     const d = depots();
     const actuel = await d.travaux.obtenir(id);
     if (!actuel || actuel.statut === "termine" || actuel.statut === "annule") return null;
+    relu = actuel;
     // Une étape terminée par la boucle pendant l'annulation reste terminée et payée.
     const etapes = annule.etapes.map((e) => {
       const a = actuel.etapes.find((x) => x.cle === e.cle);
@@ -1160,6 +1162,13 @@ export async function annulerTravail(id: string, choisir: ChoixMoteur = moteurDe
     await journaliser("fabrication", total.centimes > 0 ? "Fabrication arrêtée (étapes faites payées)" : "Fabrication arrêtée", { type: "video", id: actuel.cibleId });
     return { depense: total };
   });
+  // X-07a : la boucle a pu soumettre des calculs pendant l'arrêt. Le travail relu est annulé à son tour (HORS verrou ;
+  // redemander un calcul déjà arrêté est sans effet). Seuls les moteurs à chaîne (`parametres.chaine`) sont concernés.
+  const chaine = relu?.parametres?.chaine;
+  if (fait && relu && chaine && lu.moteur.annuler && JSON.stringify(chaine) !== JSON.stringify(lu.t.parametres?.chaine)) {
+    await avecDelai(lu.moteur.annuler(relu), DELAI_ANNULATION_MS).catch(() => undefined);
+  }
+  return fait;
 }
 
 /** Rejette si `promesse` dépasse `ms` (erreur réessayable). */
