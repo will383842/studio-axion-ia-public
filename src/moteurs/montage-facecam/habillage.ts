@@ -21,7 +21,7 @@ import type { EntreeComposition, RecetteComposition } from "@/briques/compositio
 import { TAILLE_SOUS_TITRES_REFERENCE_PX } from "@/briques/composition";
 import { dispositionQuiTient, type MemoireCartesAuto, ligneSousTitresEcranPartage, positionSousTitresFacecam, SOUS_TITRES_FACECAM, sourceYMoitieBasse, textesAffichesDesCartes, type PhraseHorodatee } from "@/briques/habillage-facecam";
 import { calerCarteTous, miseEnPage, preparerCarteTous, type CarteMotionTous, type CodeSurMesure, type ParametresRenduCarte, type StyleMotion } from "@/briques/motion";
-import { grouperSousTitresFacecam, type SousTitresMaison } from "@/briques/habillage-facecam/sous-titres";
+import { grouperSousTitresFacecam, marqueDansLeTexte, type SousTitresMaison } from "@/briques/habillage-facecam/sous-titres";
 import { reseauxDeCommande } from "@/briques/declinaison";
 import { MODELE_FACE_CAMERA_2027 } from "@/briques/sous-titres/face-camera-2027";
 import { recalerSurCoupes } from "@/briques/sous-titres/groupement";
@@ -242,6 +242,11 @@ export function emphaseDuScript(c: Pick<CommandeFabrication, "script" | "plans">
   return duScript.length ? duScript : dedoublonner((c.plans ?? []).flatMap((p) => p.motsEnValeur ?? []));
 }
 
+/** D-03 : sous-titres maison allumés, l'emphase suit la règle de marque des mots affichés ; sinon telle quelle. */
+export function emphaseAffichee(e: Pick<EntreeHabillageFacecam, "emphase" | "sousTitresMaison">): string[] | undefined {
+  return e.sousTitresMaison ? e.emphase?.map(marqueDansLeTexte) : e.emphase;
+}
+
 /**
  * GV-ST-10 : marque les mots importants avec l'emphase du script ; si elle n'en marque AUCUN (mots jamais dits),
  * repli sur les mots forts de la transcription. La source rendue dit ce qui a vraiment servi.
@@ -293,7 +298,7 @@ export function habillageFacecam(e: EntreeHabillageFacecam): HabillageFacecam {
   // 2. Sous-titres : 1 à 4 mots coupés par le sens, calés sur les raccords à moins de 0,2 s.
   const groupes = grouperSousTitresFacecam(e.mots, ratio, e.sousTitresMaison);
   // Mots importants : une règle unique avec repli (emphase du script, sinon mots forts de la transcription), dans le style choisi.
-  const { segments, source: sourceMotsImportants } = marquerMotsDuScript(e.coupesSec?.length ? recalerSurCoupes(groupes, e.coupesSec, { fenetreSec: SOUS_TITRES_FACECAM.fenetreCoupeSec }) : groupes, e.emphase);
+  const { segments, source: sourceMotsImportants } = marquerMotsDuScript(e.coupesSec?.length ? recalerSurCoupes(groupes, e.coupesSec, { fenetreSec: SOUS_TITRES_FACECAM.fenetreCoupeSec }) : groupes, emphaseAffichee(e));
   // Un titre affiché (appel à l'action, carte plein écran) n'est pas répété en sous-titre pendant la carte.
   const textesAffiches = textesAffichesDesCartes(affichees);
   // 3. Entrée de la composition : piste pré-cadrée 10 bits, cartes, ligne des sous-titres, Look sur les B-roll.

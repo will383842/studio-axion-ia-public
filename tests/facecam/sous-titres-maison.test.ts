@@ -10,6 +10,8 @@ import { habillageFacecamRatio } from "@/moteurs/montage-facecam/declinaisons";
 import { habillageFacecam, recetteFacecam, RECETTE_COMPOSITION_FACECAM, sousTitresMaisonDe, type EntreeHabillageFacecam } from "@/moteurs/montage-facecam/habillage";
 import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
 import { preparerMotDePasse } from "../helpers/g1a";
+import { passerCommande, scenarioComplet, type Scenario } from "./aide-chaine";
+import type { SegmentSousTitres } from "@/domaine/types";
 
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
@@ -112,6 +114,13 @@ describe("D-03 · l'habillage et la composition", () => {
     expect(habillageFacecam(entree()).segments.flatMap((s) => s.mots.map((m) => m.mot))).toContain("Axion-IA,");
   });
 
+  it.each(["9:16", "1:1"] as const)("format %s : l'emphase « Axion-IA » garde son corail sur la marque écrite en entier", (ratio) => {
+    const e = entree({ sousTitresMaison: { reseaux: ["tiktok"], motsMax: 4 }, emphase: ["Axion-IA", "automatisons"] });
+    const h = ratio === "9:16" ? habillageFacecam(e) : habillageFacecamRatio(e, ratio);
+    const marque = h.entree.segments.flatMap((s) => s.mots).find((m) => m.mot === "Axion-IA.com,");
+    expect(marque?.enValeur).toBe(true);
+  });
+
   it.each(["4:5", "1:1", "16:9"] as const)("format %s : le même groupement maison", (ratio) => {
     const maison = { reseaux: ["tiktok" as const], motsMax: 4 };
     const h = habillageFacecamRatio(entree({ sousTitresMaison: maison }), ratio);
@@ -130,5 +139,23 @@ describe("D-03 · l'habillage et la composition", () => {
     for (const champ of ["pastille", "plaques", "marques", "motsOutils", "surlignage", "boite", "escalier", "poidsVariable", "etiquettesOutils", "logosOutils", "bandeauNom", "bandeFond", "sortie"]) expect(d).not.toHaveProperty(champ);
     expect(d.positions.milieuPct).toBe(h.entree.positionSousTitresPct);
     expect(p.alertes.some((a) => a.code === "sous-titres-incomplets")).toBe(false);
+  });
+});
+
+const TEXTE_CHAINE = "Chez Axion IA, nous automatisons vos relances chaque matin. Le matin tout repart sans perdre une minute.";
+
+const commandeMaison: Scenario = () => {
+  const m = scenarioComplet();
+  const styleVerrouille = { ...STYLE_NEUTRE, sousTitres: { ...STYLE_NEUTRE.sousTitres, modeleId: MODELE_FACE_CAMERA_2027 } };
+  return { ...m, commande: { ...m.commande, script: { blocs: [], texteComplet: TEXTE_CHAINE }, styles: { ...m.commande.styles, styleVerrouille } } };
+};
+const textes = (segments: SegmentSousTitres[] | undefined) => (segments ?? []).flatMap((s) => s.mots.map((x) => x.mot)).join(" ");
+
+describe("D-03 · la chaîne", () => {
+  it("commande figée maison : les groupes du 9:16 et d'un autre format portent la marque entière", async () => {
+    const { etat } = await passerCommande(commandeMaison);
+    expect(etat.echec).toBeFalsy();
+    expect(textes(etat.habillage?.base.segments)).toContain("Axion-IA.com");
+    expect(textes(etat.declinaisons?.habillages?.["1:1"]?.base?.segments)).toContain("Axion-IA.com");
   });
 });

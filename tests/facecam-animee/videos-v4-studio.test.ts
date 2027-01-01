@@ -183,13 +183,14 @@ describe("vidéos d'illustration v4 · outil du studio (banques et Claude simul�
     expect(CONTROLES_MAX_PAR_REQUETE).toBe(2);
   });
 
-  it("le plafond de 0,60 $ par vidéo finale n'est jamais dépassé (compteur rendu), puis plus aucun contrôle", async () => {
+  it("au-delà de 0,60 $ par vidéo finale, les contrôles continuent (dépense comptée et rendue) : le budget avertit, il n'arrête pas", async () => {
     const b = banc({ verdict: () => "hors sujet", cout: 0.25 });
     const plan = planDe([el("AvantApres", 4, { recherches: ["homme qui tape à la main"] }), el("AvantApres", 12, { recherches: ["facture envoyée"] }), el("AvantApres", 20, { recherches: ["signature d'un contrat"] })]);
     const r = await fournirVideosV4({ videoId: "v-1", plan, mots: MOTS }, b.dep);
     expect(PLAFOND_VIDEOS_USD).toBe(0.6);
-    expect(r.depenseUsd!).toBeLessThanOrEqual(PLAFOND_VIDEOS_USD);
-    expect(b.controles.length).toBe(2); // 2 x 0,25 = 0,50 ; un 3e (0,75 > 0,60) est refusé d'avance
+    expect(r.depenseUsd!).toBeGreaterThan(PLAFOND_VIDEOS_USD);
+    expect(b.controles.length).toBeGreaterThan(2);
+    expect(r.depenseUsd).toBeCloseTo(b.controles.length * 0.25, 5);
     expect(plaquettesSansVideo(r.plan)).toEqual([0, 1, 2]);
   });
 

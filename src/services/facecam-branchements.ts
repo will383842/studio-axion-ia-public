@@ -6,10 +6,12 @@
  *     réglages) sont gardées sur la vidéo ; ses cartes partent à l'habillage (lot C) ;
  *   - Décor IA (lot E1) : `passeDecorFacecam`, seulement si l'option était allumée au lancement (coupée par défaut) ;
  *   - relecture Claude des images de contrôle (lot D) : `relireImagesControle` sur la vignette de la vidéo finie.
+ *     X-01a : en mode « aucune » (défaut de `facecam.imagesClaude`), aucune image n'est même lue.
  * Aucun de ces raccords ne bloque la livraison (règle de panne, v4 n° 24).
  */
 import "server-only";
 import { brancherServicesFacecam } from "@/moteurs/montage-facecam/dependances";
+import { modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import type { PassageMonteur } from "@/moteurs/montage-facecam/monteur";
 import type { ImageRvb } from "@/moteurs/montage-facecam/effets-chaine";
@@ -23,6 +25,11 @@ import { memoireCartesCommune } from "./variete-commune/memoire-cartes-commune";
 async function debutDuTravail(travailId?: string): Promise<string> {
   const t = travailId ? await depots().travaux.obtenir(travailId) : null;
   return t?.creeLe ?? maintenant();
+}
+
+/** Réglage « aucune » (absent ou illisible compris) : on ne lit aucune image, rien ne partira. */
+async function aucuneImagePourClaude(): Promise<boolean> {
+  return modeImagesClaude(await lireReglageFacecam("facecam.imagesClaude").catch(() => undefined)) === "aucune";
 }
 
 /** Lit une image de R2 en base64 (vignette de la vidéo finie) ; absente ou illisible : null. */
@@ -162,10 +169,11 @@ brancherServicesFacecam({
   lireImageRvb: async (cle) => imageRvb(cle),
   // Lot G : relecture CIBLÉE (images extraites de la vidéo finie), UN appel, 1 correction convertie en entrées.
   relecture: (c, travailId) => async ({ images, entrees }) => {
-    if (c.plafondClaudeAtteint) return null;
+    if (c.plafondClaudeAtteint || (await aucuneImagePourClaude())) return null;
     const lues = (await Promise.all(images.map(async (i) => {
       const image = await imageBase64(i.cle);
-      return image ? { elementId: i.elementId, legende: i.legende, ...image } : null;
+      // La marque de masquage suit l'image quand elle est là ; elle n'est jamais posée ici.
+      return image ? { elementId: i.elementId, legende: i.legende, ...image, ...("masquee" in i && i.masquee === true ? { masquee: true } : {}) } : null;
     }))).filter((x): x is NonNullable<typeof x> => !!x);
     if (!lues.length) return null;
     const { relireImagesControle, motsDeLaPrise } = await import("./monteur-facecam");
@@ -180,7 +188,7 @@ brancherServicesFacecam({
   },
 
   relire: async (c, contexte) => {
-    if (!contexte?.vignetteCle || c.plafondClaudeAtteint) return;
+    if (!contexte?.vignetteCle || c.plafondClaudeAtteint || (await aucuneImagePourClaude())) return;
     const image = await imageBase64(contexte.vignetteCle);
     if (!image) return;
     // Lot I : une image au milieu de chaque effet spécial (le visage ne doit jamais être caché).
