@@ -8,6 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { ConsigneFacecam } from "@/domaine/facecam";
 import { entreesFacecamVides } from "@/domaine/facecam";
 import { verifierSurMesure } from "@/briques/motion/sur-mesure";
+import { miseEnPage, preparerCarteTous } from "@/briques/motion";
+import { cartePosee, cartesDesPassages, demandeRenduCarte } from "@/moteurs/montage-facecam/raccords";
 import {
   erreursDesCartes,
   piloterMonteur,
@@ -62,7 +64,7 @@ describe("erreursDesCartes", () => {
   });
 
   it("Poppins écrit entre guillemets ou dans le JavaScript est refusé aussi, pour une carte neuve", () => {
-    for (const html of [code('"Poppins"'), { ...BONNE, timeline: `${BONNE.timeline}\ngsap.set(".t", { fontFamily: "Poppins" });` }]) {
+    for (const html of [code('"Poppins"'), { ...BONNE, timeline: `${BONNE.timeline}\ndocument.querySelector(".t").style.fontFamily = "Poppins";` }, { ...BONNE, timeline: `${BONNE.timeline}\ngsap.set(".t", { fontFamily: "Poppins" });` }]) {
       expect(erreursDesCartes({ reponse: "", consignes: [], operations: [carte(html)] as never })).toHaveLength(1);
     }
   });
@@ -109,6 +111,23 @@ describe("le renvoi", () => {
     expect(r.alertes).toContain(SIMPLIFIEE);
   });
 
+  it("le second essai a moins de cartes : il est refusé, la première réponse reste", async () => {
+    const d = deps([reponse([carte(POPPINS), carte(BONNE, 30)]), reponse([carte(BONNE)])], true);
+    const r = await piloterMonteur(entree(), d);
+    expect(d.appeler).toHaveBeenCalledTimes(2);
+    expect(r.etat.facecam.passages).toHaveLength(2);
+    expect(r.alertes).toContain(SIMPLIFIEE);
+  });
+
+  it("une carte simplifiée est dite une seule fois : pas d'« animation à composer » en plus", async () => {
+    const r = await piloterMonteur(entree(), deps([reponse([carte(POPPINS)])], true));
+    expect(r.alertes).toContain(SIMPLIFIEE);
+    expect(r.alertes.join(" | ")).not.toContain("animation à composer");
+    // Une carte arrivée sans code, elle, reste dite à composer.
+    const sansCode = await piloterMonteur(entree(), deps([reponse([carte(null)])], true));
+    expect(sansCode.alertes.join(" | ")).toContain("animation à composer");
+  });
+
   it("crédit épuisé au second appel : la première réponse sert, la vidéo sort", async () => {
     const d = deps([reponse([carte(POPPINS)]), { ok: false, arret: "en-attente-credit", message: "Limite atteinte." }], true);
     const r = await piloterMonteur(entree(), d);
@@ -138,6 +157,22 @@ describe("éteint : rien ne change", () => {
 
   it("une ancienne carte en Poppins est toujours acceptée au rendu et à la retouche", () => {
     expect(verifierSurMesure({ html: POPPINS.html, css: POPPINS.css, js: POPPINS.timeline }, 5).ok).toBe(true);
+  });
+
+  it("ancienne carte en Poppins, puis retouche : même demande de rendu", async () => {
+    const ancienne = await piloterMonteur(entree(), deps([reponse([carte(POPPINS)])]));
+    const retouche = await piloterMonteur({ ...entree(), etat: ancienne.etat }, deps([reponse([carte(BONNE, 30)])], true));
+    /** La demande de rendu de la carte la plus ancienne, comme la chaîne la prépare. */
+    const demande = (etat: EtatMonteur) => {
+      const m = cartesDesPassages(etat.facecam.passages)[0];
+      const posee = cartePosee(m, POPPINS)!;
+      const r = preparerCarteTous(posee, miseEnPage("9:16", posee.disposition, posee.finSec - posee.debutSec));
+      expect(r.repli).toBe(false);
+      return demandeRenduCarte({ id: m.id, cle: "cartes/ancienne.mp4", parametres: r.parametres!, repli: r.repli, erreurs: r.erreurs }, "");
+    };
+    expect(retouche.etat.facecam.passages).toHaveLength(2);
+    expect(demande(retouche.etat)).toEqual(demande(ancienne.etat));
+    expect(JSON.stringify(demande(retouche.etat).parametres)).toContain("Poppins");
   });
 });
 

@@ -67,6 +67,7 @@ export function erreursDesCartes(r: ReponseMonteur): string[] {
     .map((c) => c.erreur);
 }
 
+const nbCartes = (l: ReponseMonteur) => l.operations.filter((o) => o.type === "ajouterCarte").length;
 const nbEcartees = (r: ReponseAppel) => (r.ok ? (r.ecartees?.length ?? 0) : 0);
 
 export interface DependancesMonteur {
@@ -191,6 +192,8 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
   let appelsClaude = 0;
   let reponse: ReponseMonteur | null = null;
   let alertes: string[] = [];
+  // Cartes dites « simplifiées » : l'application ne les redit pas « à composer ».
+  const cartesSimplifiees = new Set<OperationFacecam>();
   let mention: string | undefined;
   let panne: string | undefined;
 
@@ -224,7 +227,8 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
       const r2 = await appeler(variableAvecErreurs(variable, erreurs, cartes));
       const lu2 = lire(r2);
       const fautes = (x: ReponseAppel, l: NonNullable<typeof lu2>) => nbEcartees(x) + l.ecartees.length + (deps.renvoyerCartes ? cartesRefusees(l).length : 0);
-      if (lu2 && (!lu || fautes(r2, lu2) < fautes(r, lu))) {
+      // Moins de fautes en rendant moins de cartes n'est pas mieux : une carte demandée serait perdue.
+      if (lu2 && (!lu || (fautes(r2, lu2) < fautes(r, lu) && (!deps.renvoyerCartes || nbCartes(lu2) >= nbCartes(lu))))) {
         r = r2;
         lu = lu2;
       }
@@ -232,7 +236,12 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     if (lu) {
       // Carte encore refusée : son code est retiré, la carte simple de repli la remplace.
       const refusees = deps.renvoyerCartes && r.ok && !r.simule ? new Set(cartesRefusees(lu).map((c) => c.operation)) : new Set<OperationFacecam>();
-      const operations = lu.operations.map((op) => (refusees.has(op) && op.type === "ajouterCarte" ? { ...op, html: null } : op));
+      const operations = lu.operations.map((op) => {
+        if (!refusees.has(op) || op.type !== "ajouterCarte") return op;
+        const simple = { ...op, html: null };
+        cartesSimplifiees.add(simple);
+        return simple;
+      });
       reponse = { reponse: lu.reponse, operations, consignes: lu.consignes };
       if (refusees.size) alertes.push(refusees.size > 1 ? `${refusees.size} cartes ont été simplifiées.` : "1 carte a été simplifiée.");
       const n = nbEcartees(r) + lu.ecartees.length;
@@ -288,7 +297,7 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     let comprise = !!lue?.comprise && ops.length > 0;
     let honnete: string | undefined;
     if (comprise) {
-      const res = appliquerOperations(etat, ops, { mots, dureePriseSec: entree.dureePriseSec, origine: "demande", consigneId: c.id, nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, ...extras });
+      const res = appliquerOperations(etat, ops, { mots, dureePriseSec: entree.dureePriseSec, origine: "demande", consigneId: c.id, nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, cartesSimplifiees, ...extras });
       etat = res.etat;
       noterRemises(res.appliquees);
       aDeposer.push(...res.aDeposer);
@@ -314,7 +323,7 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
   // Opérations décidées seules par Claude (sans consigne : « auto ») : garde-fous plus stricts (pas de détourage).
   const libres = reponse.operations.filter((_, i) => !dejaAppliquees.has(i));
   if (libres.length && version === "complete") {
-    const res = appliquerOperations(etat, libres, { mots, dureePriseSec: entree.dureePriseSec, origine: "auto", nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, cartesAutoConnues });
+    const res = appliquerOperations(etat, libres, { mots, dureePriseSec: entree.dureePriseSec, origine: "auto", nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, cartesAutoConnues, cartesSimplifiees });
     etat = res.etat;
     noterRemises(res.appliquees);
     aDeposer.push(...res.aDeposer);

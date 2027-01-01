@@ -96,7 +96,7 @@ export function verifierSurMesure(code: CodeSurMesure, dureeSec: number, hauteur
   }
   // Carte neuve seulement : Poppins reste acceptée au rendu, pour ne pas changer une vidéo ou une animation gardée.
   const police = "police : Manrope seulement (font-family: var(--axion-police))";
-  if (options.policeStricte && /(?:font-family|fontFamily|\bfont)\s*:\s*[^;}\n]*poppins/i.test(tout) && !erreurs.includes(police)) erreurs.push(police);
+  if (options.policeStricte && /(?:font-family|fontFamily|\bfont)\s*[:=]\s*[^;}\n]*poppins/i.test(tout) && !erreurs.includes(police)) erreurs.push(police);
   const plancher = Math.ceil(TAILLE_TEXTE_MIN * hauteurVideo);
   for (const m of tout.matchAll(/font-size\s*:\s*(\d+(?:\.\d+)?)px/gi)) {
     if (Number(m[1]) < plancher) {
