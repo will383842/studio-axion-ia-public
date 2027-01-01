@@ -1,4 +1,5 @@
 """Routes face caméra (lot A) : 501 propre sans exécutant, même clé, travaux sur disque repris — sans modèle ni torch."""
+import errno
 import json
 import os
 import signal
@@ -9,10 +10,12 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 from aligneur import facecam as facecam_module
-from aligneur.facecam import ROUTES_FACECAM, TravauxFacecam, verifier_demande_facecam
+from aligneur.facecam import ROUTES_FACECAM, TravauxFacecam, taille_distante, verifier_demande_facecam
+from aligneur.media import ErreurTravail
 from aligneur.serveur import FileAlignement, creer_serveur
 
 DEMANDE = {"idTravail": "t-1-transcrire", "source": "https://r2.exemple/prise.mov?sig=x"}
@@ -420,6 +423,244 @@ class TestReglageEteint(unittest.TestCase):
         finally:
             lacher.set()
         self.assertTrue(_attendre(lambda: t.etat("son", "cours")["statut"] == "termine"))
+
+
+# --- X-27b : assez de place avant de commencer ----------------------------------------------------------------------
+
+PLEIN = {"statut": "echec", "erreur": {"code": "disque_plein", "reessayable": False, "message": "Le serveur n'a plus assez de place pour ce montage."}}
+GO = 1_000_000_000
+
+
+def executant_disque_plein(demande, dossier, progression):
+    raise OSError(errno.ENOSPC, "No space left on device")
+
+
+def executant_ffmpeg_plein(demande, dossier, progression):
+    raise ErreurTravail("inconnu", "FFmpeg a échoué (ffmpeg) : out.mp4: No space left on device")
+
+
+def fabrique_pleine():
+    return {"son": executant_disque_plein, "image": executant_ffmpeg_plein}
+
+
+def _fin(t, route, ident):
+    _attendre(lambda: (t.etat(route, ident) or {}).get("statut") in ("termine", "echec"), 30)
+    return t.etat(route, ident)
+
+
+class TestPlace(unittest.TestCase):
+    def setUp(self):
+        self.dossier = tempfile.mkdtemp(prefix="facecam-place-")
+        self._regler("2")
+        self.calculs = []
+        self.tailles = []
+
+    def _regler(self, valeur, **autres):
+        reglage = mock.patch.dict(os.environ, {"STUDIO_ALIGNEUR_COEFFICIENT_PLACE": valeur, **autres})
+        reglage.start()
+        self.addCleanup(reglage.stop)
+
+    def _service(self, libre=100 * GO, taille=5 * GO, executant=None, **options):
+        def calculer(demande, dossier, progression):
+            self.calculs.append(demande["idTravail"])
+            return {"sonCle": "s"}
+
+        def taille_source(adresse):
+            self.tailles.append(adresse)
+            return taille
+
+        executants = {r: executant or calculer for r in ("transcrire", "visages", "son", "image")}
+        return TravauxFacecam(self.dossier, executants, place_libre=lambda d: libre, taille_source=taille_source, **options)
+
+    def _jouer(self, t, ident, route="son", etape=None):
+        demande = {"idTravail": ident, "source": "https://a", **({"parametres": {"etape": etape}} if etape else {})}
+        t.soumettre(route, demande)
+        return _fin(t, route, ident)
+
+    def test_trop_peu_de_place_rien_d_ecrit_que_l_etat_et_le_suivant_est_examine(self):
+        t = self._service(libre=GO)
+        self.assertEqual(self._jouer(t, "a"), PLEIN)
+        self.assertEqual(self._jouer(t, "b"), PLEIN)
+        self.assertEqual(os.listdir(os.path.join(self.dossier, "son", "a")), ["etat.json"])
+        self.assertEqual(self.calculs, [])
+
+    def test_ne_prend_pas_le_verrou_lourd(self):
+        verrou = threading.Lock()
+        verrou.acquire()
+        self.assertEqual(self._jouer(self._service(libre=GO, verrou_lourd=verrou), "v"), PLEIN)
+
+    def test_besoin_selon_le_travail(self):
+        # Prise entière : taille × coefficient + 2 Go = 12 Go ; cadrage : taille + 2 Go = 7 Go ; autres images : 2 Go.
+        cas = [("transcrire", None, 12), ("visages", None, 12), ("son", None, 12), ("image", "passe", 12), ("image", None, 12), ("image", "cadrage", 7), ("image", "images", 2)]
+        for rang, (route, etape, besoin) in enumerate(cas):
+            with self.subTest(route=route, etape=etape):
+                self.assertEqual(self._jouer(self._service(libre=besoin * GO - 1), f"peu{rang}", route, etape), PLEIN)
+                self.assertEqual(self._jouer(self._service(libre=besoin * GO), f"assez{rang}", route, etape)["statut"], "termine")
+
+    def test_taille_inconnue_le_calcul_part(self):
+        self.assertEqual(self._jouer(self._service(libre=GO, taille=None), "i")["statut"], "termine")
+
+    def test_eteint_aucune_requete_de_taille(self):
+        for valeur in ("", "abc", "0", "-1", "nan", "inf"):
+            with self.subTest(valeur=valeur):
+                self._regler(valeur)
+                t = self._service(libre=0)
+                self.assertEqual(self._jouer(t, f"e-{len(valeur)}-{valeur.strip('-')}")["statut"], "termine")
+                self.assertIsNone(t.place()["coefficientPlace"])
+        self.assertEqual(self.tailles, [])
+
+    def test_place(self):
+        self.assertEqual(self._service(libre=12_340_000_000).place(), {"placeLibreGo": 12.3, "coefficientPlace": 2.0})
+
+        def illisible(d):
+            raise OSError("illisible")
+
+        self.assertIsNone(TravauxFacecam(self.dossier, place_libre=illisible).place()["placeLibreGo"])
+
+    def test_panne_pendant_le_calcul(self):
+        for ident, executant in (("os", executant_disque_plein), ("ff", executant_ffmpeg_plein)):
+            with self.subTest(ident):
+                self.assertEqual(self._jouer(self._service(executant=executant), ident), PLEIN)
+
+    def test_panne_enveloppee(self):
+        def executant(demande, dossier, progression):
+            try:
+                raise OSError(errno.ENOSPC, "plein")
+            except OSError as e:
+                raise ErreurTravail("fichier-inaccessible", "Lecture impossible (source).") from e
+
+        self.assertEqual(self._jouer(self._service(executant=executant), "env"), PLEIN)
+
+    def test_encodage_coupe_par_un_disque_plein(self):
+        # L'encodeur meurt, l'écriture vers lui lève BrokenPipeError : rien ne dit « plus de place », la mesure le dit.
+        cas = ((0, "disque_plein"), (199_999_999, "disque_plein"), (200_000_000, "inconnu"), (None, "inconnu"))
+        for rang, (reste, code) in enumerate(cas):
+            with self.subTest(reste=reste):
+                libre = [100 * GO]
+
+                def executant(demande, dossier, progression):
+                    libre[0] = reste
+                    raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+                def place(chemin):
+                    if libre[0] is None:
+                        raise OSError("illisible")
+                    return libre[0]
+
+                t = TravauxFacecam(self.dossier, {"image": executant}, place_libre=place, taille_source=lambda a: GO)
+                self.assertEqual(self._jouer(t, f"tube{rang}", "image")["erreur"]["code"], code)
+
+    def test_eteint_disque_presque_plein_la_panne_garde_son_code(self):
+        self._regler("")
+
+        def executant(demande, dossier, progression):
+            raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+        self.assertEqual(self._jouer(self._service(libre=0, executant=executant), "y")["erreur"]["code"], "inconnu")
+
+    def test_eteint_la_panne_garde_son_code(self):
+        self._regler("")
+        self.assertEqual(self._jouer(self._service(executant=executant_disque_plein), "x")["erreur"]["code"], "inconnu")
+
+    def test_ecriture_de_l_etat_impossible_le_fil_continue(self):
+        for echecs in (1, 2):
+            with self.subTest(echecs=echecs):
+                t = self._service(libre=GO)
+                vrai = t._ecrire
+                reste = [echecs]
+
+                def ecrire(route, ident, etat):
+                    if etat["statut"] == "echec" and ident == f"w{echecs}" and reste[0]:
+                        reste[0] -= 1
+                        raise OSError(errno.ENOSPC, "plein")
+                    vrai(route, ident, etat)
+
+                t._ecrire = ecrire
+                t.soumettre("son", {"idTravail": f"w{echecs}", "source": "https://a"})
+                self.assertEqual(self._jouer(t, f"apres{echecs}"), PLEIN)
+                self.assertEqual(reste, [0])
+                attendu = PLEIN["statut"] if echecs == 1 else "en_file"
+                self.assertEqual(t.etat("son", f"w{echecs}")["statut"], attendu)
+
+    def test_ecriture_impossible_au_depart(self):
+        t = self._service()
+        vrai = t._ecrire
+
+        def ecrire(route, ident, etat):
+            if etat["statut"] == "en_cours" and ident == "d":
+                raise OSError(errno.ENOSPC, "plein")
+            vrai(route, ident, etat)
+
+        t._ecrire = ecrire
+        self.assertEqual(self._jouer(t, "d"), PLEIN)
+        self.assertEqual(self._jouer(t, "d2")["statut"], "termine")
+
+    def test_demarrage_efface_les_dossiers_sans_etat(self):
+        def creer(*chemin, etat=None):
+            d = os.path.join(self.dossier, *chemin)
+            os.makedirs(d)
+            with open(os.path.join(d, "reste.mp4"), "w") as f:
+                f.write("x")
+            if etat is not None:
+                with open(os.path.join(d, "etat.json"), "w") as f:
+                    f.write(etat)
+            return d
+
+        orphelin = creer("son", "orphelin")
+        casse = creer("image", "casse", etat="{")
+        lisible = creer("son", "lisible", etat=json.dumps({"statut": "termine", "depuis": time.time()}))
+        ailleurs = creer("autre", "x")
+        mal_nomme = creer("son", "mal.nomme")
+        dehors = creer("dehors")
+        lien = os.path.join(self.dossier, "son", "lien")
+        os.symlink(dehors, lien)
+        self._regler("")
+        self._service()
+        self.assertTrue(os.path.isdir(orphelin) and os.path.isdir(casse))
+        self._regler("2")
+        self._service()
+        self.assertFalse(os.path.exists(orphelin))
+        self.assertFalse(os.path.exists(casse))
+        for garde in (lisible, ailleurs, mal_nomme, dehors):
+            self.assertTrue(os.path.exists(os.path.join(garde, "reste.mp4")), garde)
+        self.assertTrue(os.path.islink(lien))
+
+    @unittest.skipUnless(hasattr(os, "setsid") and os.path.isdir("/proc"), "groupes de processus : Linux seulement")
+    def test_calcul_separe(self):
+        self._regler("2", STUDIO_ALIGNEUR_EXECUTION_SEPAREE="1")
+        t = TravauxFacecam(self.dossier, fabrique_pleine(), fabrique=fabrique_pleine, place_libre=lambda d: 100 * GO, taille_source=lambda a: GO)
+        for ident, route in (("sos", "son"), ("sff", "image")):
+            self.assertEqual(self._jouer(t, ident, route), PLEIN)
+
+
+class TestTailleDistante(unittest.TestCase):
+    def _servir(self, entetes, statut=206):
+        recus = []
+
+        class Gestionnaire(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                recus.append(self.headers.get("range"))
+                self.send_response(statut)
+                for nom, valeur in entetes.items():
+                    self.send_header(nom, valeur)
+                self.end_headers()
+
+        serveur = ThreadingHTTPServer(("127.0.0.1", 0), Gestionnaire)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        self.addCleanup(serveur.shutdown)
+        return taille_distante(f"http://127.0.0.1:{serveur.server_address[1]}/p?sig=x"), recus
+
+    def test_content_range(self):
+        self.assertEqual(self._servir({"Content-Range": "bytes 0-0/12345"}), (12345, ["bytes=0-0"]))
+
+    def test_inconnue(self):
+        self.assertIsNone(self._servir({}, 200)[0])
+        self.assertIsNone(self._servir({"Content-Range": "bytes 0-0/*"})[0])
+        self.assertIsNone(self._servir({}, 403)[0])
+        self.assertIsNone(taille_distante("http://127.0.0.1:1/x"))
 
 
 if __name__ == "__main__":

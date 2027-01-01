@@ -4,6 +4,7 @@
  * Mesure absente : « non mesuré » → points proportionnels (la moitié), jamais bloquant, mais le verdict ne dépasse pas « retouche ».
  */
 import { CHARTE_CARROUSEL, texteLisible } from "../../briques/visuels/charte-carrousel";
+import { TEXTES_FIXES_L9 } from "../../briques/visuels/textes-fixes";
 import type { ContextePorte } from "../visuels/contrats";
 import { TYPES_SOMBRES } from "../visuels/familles-pages";
 import { controlerCarrousel } from "./porte";
@@ -136,8 +137,8 @@ export function noterCarrousel(spec: unknown, mesures?: MesuresRendu, options: O
   fautes.push(...duRapport("SORTANT").filter((c) => c.page !== derniere).map((c) => c.phrase));
   for (let i = 0; i < n; i++) {
     const t = normaliser(textes.filter((x) => x.page === i + 1).map((x) => x.texte).join(" "));
-    // Le cas concret T26 porte l'étiquette « Scénario type · exemple illustratif », posée par le code.
-    if (t.includes("cas concret") && !t.includes("scenario type") && pages[i]?.type !== "T26") fautes.push(`Page ${i + 1} : un cas concret sans l'étiquette « Scénario type ».`);
+    // Le cas concret T26 porte l'étiquette du cas inventé, posée par le code.
+    if (t.includes("cas concret") && !t.includes(normaliser(TEXTES_FIXES_L9.t26Etiquette)) && !t.includes("scenario type") && pages[i]?.type !== "T26") fautes.push(`Page ${i + 1} : un cas concret sans l'étiquette « ${TEXTES_FIXES_L9.t26Etiquette} ».`);
   }
   // Toute autre faute rouge de la porte (anglais, mot trop long, rythme…) est reprise ici : la note ne peut pas être plus indulgente que la porte.
   // L'exception du SORTANT de la dernière page (lignes 125 et 132) est redondante avec la porte rouge : un SORTANT rouge ailleurs que sur la dernière page est déjà repris plus haut, et sur la dernière page l'appel à l'action le permet.

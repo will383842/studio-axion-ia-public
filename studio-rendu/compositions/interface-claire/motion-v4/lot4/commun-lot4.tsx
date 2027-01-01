@@ -6,11 +6,12 @@ import React from "react";
  *
  * Tout est piloté par des IMAGES (30 i/s) locales à l'élément : `f = 0` est l'image où le mot déclencheur commence (i0).
  */
-import { Audio, Easing, interpolate, OffthreadVideo, Sequence, spring } from "remotion";
+import { Audio, OffthreadVideo, Sequence } from "remotion";
 import type { CSSProperties, ReactNode } from "react";
 import { continueRender, delayRender } from "remotion";
 import { GAIN_BRUITAGES, mediaV4 } from "../communs/medias-v4";
 import { placerDansZoneSure, Y_ST_MAX, Y_ST_MIN } from "../communs/zone-sure-v4";
+import { aspire, avancementSortie, courbe, freinCubique, mouvementUni, remonteeDouce, ressort, RESSORTS, sortieRetrecit, tailleDepart, type NomRessort } from "../communs/mouvement";
 import montserratBlack from "./polices/Montserrat-Black.ttf";
 
 export const FPS = 30;
@@ -42,27 +43,14 @@ export function chargerMontserratBlack(): void {
 }
 
 /* ------------------------------------------------------------------ Ressorts (§ D.1) ------------------------------------------------------------------ */
-export const RESSORTS = {
-  POP: { damping: 14, stiffness: 300, mass: 0.6 },
-  CHUTE: { damping: 18, stiffness: 320, mass: 0.8 },
-  CLAQUE: { damping: 20, stiffness: 500, mass: 0.5 },
-  DESCENTE: { damping: 20, stiffness: 300, mass: 0.7 },
-  GLISSE: { damping: 28, stiffness: 400, mass: 0.6 },
-} as const;
-export type NomRessort = keyof typeof RESSORTS;
+export { aspire, RESSORTS };
+export type { NomRessort };
 /** Ressort 0 → 1 (dépasse ≈ 1 selon le nom) `f - delai` images après son départ ; avant : 0. */
-export function ress(nom: NomRessort, f: number, delai = 0): number {
-  const k = f - delai;
-  if (k <= 0) return 0;
-  return spring({ frame: k, fps: FPS, config: RESSORTS[nom] });
-}
+export const ress = (nom: NomRessort, f: number, delai = 0): number => ressort(nom, f - delai);
 export const lerp = (a: number, b: number, p: number): number => a + (b - a) * p;
 export const borne = (v: number, a = 0, b = 1): number => Math.min(b, Math.max(a, v));
 /** Progression 0 → 1 en `n` images à partir de `f0` (avec un easing). */
-export function prog(f: number, f0: number, n: number, easing: (x: number) => number = (x) => x): number {
-  return interpolate(f, [f0, f0 + n], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing });
-}
-export const aspire = Easing.in(Easing.cubic);
+export const prog = courbe;
 /** Secousse amortie de l'ÉLÉMENT (jamais de la prise) : A · e^(−k/3) · sin(2πk/3), k images après l'arrêt. */
 export function secousse(k: number, amplitude: number): number {
   if (k < 0 || k > 12) return 0;
@@ -70,9 +58,8 @@ export function secousse(k: number, amplitude: number): number {
 }
 /** Sortie « S-RETRECIT » : échelle 1 → 0 en `n` images, Easing.in(back(1.6)). Renvoie null quand c'est fini (aucun reste). */
 export function retrecit(f: number, f0: number, n = 3): number | null {
-  if (f < f0) return 1;
   if (f >= f0 + n) return null;
-  return 1 - interpolate(f, [f0, f0 + n], [0, 1], { easing: Easing.in(Easing.back(1.6)) });
+  return 1 - avancementSortie(f, f0, n, sortieRetrecit);
 }
 
 /* ------------------------------------------------------------------ Bruitages ------------------------------------------------------------------ */
@@ -171,8 +158,8 @@ export function EtiquetteBord(p: { f: number; debut: number; fin?: number; x: nu
   if (k < 0) return null;
   const sortie = p.fin === undefined ? 1 : retrecit(p.f, p.fin, 3);
   if (sortie === null) return null;
-  const pulse = 1 + (p.pulses ?? []).reduce((a, pf) => a + 0.08 * Math.sin(Math.PI * borne((p.f - pf) / 6)), 0);
-  const e = lerp(0.3, 1, ress("POP", p.f, p.debut)) * sortie * pulse;
+  const pulse = 1 + (mouvementUni() ? [] : p.pulses ?? []).reduce((a, pf) => a + 0.08 * Math.sin(Math.PI * borne((p.f - pf) / 6)), 0);
+  const e = lerp(tailleDepart(0.3), 1, ress("POP", p.f, p.debut)) * sortie * pulse;
   const rot = p.inclinaison + lerp(-6, 0, borne(ress("POP", p.f, p.debut)));
   return (
     <Ancre x={p.x} y={p.y} transform={`${p.transformPlus ?? ""} scale(${e.toFixed(3)}) rotate(${rot.toFixed(2)}deg)`} style={{ opacity: borne(k / 2) }}>
@@ -185,7 +172,7 @@ export function EtiquetteBord(p: { f: number; debut: number; fin?: number; x: nu
 export function Impact({ f, f0, x, y, angles, r0 = 40 }: { f: number; f0: number; x: number; y: number; angles: number[]; r0?: number }) {
   const k = f - f0;
   if (k < 0 || k > 6) return null;
-  const p = prog(k, 0, 4, Easing.out(Easing.cubic));
+  const p = prog(k, 0, 4, freinCubique);
   const long = 0.05 * L * (1 - 0.35 * borne((k - 4) / 2));
   return (
     <>
@@ -236,7 +223,7 @@ export function valeurDescente(f: number, segs: SegDescente[]): number {
     if (f < s.de) break;
     const suivant = segs[i + 1]?.de ?? Infinity;
     const k = Math.min(f, suivant) - s.de;
-    const p = s.D >= from ? ress("DESCENTE", k) : prog(k, 0, 4, Easing.out(Easing.back(1.3)));
+    const p = s.D >= from ? ress("DESCENTE", k) : prog(k, 0, 4, remonteeDouce);
     const v = from + (s.D - from) * p;
     if (f < suivant) return v;
     from = v;
