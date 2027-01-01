@@ -86,6 +86,11 @@ describe("D-10 · le dessin", () => {
     expect(await html({ zone: ZONE })).toContain("data-zone");
     expect((await html({ zone: ZONE })).replace(/<[^>]*>/g, "").trim()).toBe("");
   });
+  it("taille d'image inconnue avec une zone : aucun filet, jamais autour de l'image entière", async () => {
+    const h = await html({ largeur: 1, hauteur: 1, zone: ZONE });
+    expect(h).toContain("<img");
+    expect(h).not.toContain("data-zone");
+  });
   it("immobile une fois posée, puis elle part", async () => {
     const pose = await html({}, 20);
     for (let i = 21; i <= 80; i++) expect(await html({}, i)).toBe(pose);

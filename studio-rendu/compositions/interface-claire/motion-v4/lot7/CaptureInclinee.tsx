@@ -66,7 +66,8 @@ export function CaptureInclinee({ src, largeur, hauteur, zone, duree }: { src?: 
       <div style={{ boxSizing: "border-box", width: large, height: haut, padding: MARGE_IVOIRE, background: COULEURS.IVOIRE, border: `${TRAIT.FIN}px solid ${COULEURS.ENCRE}`, borderRadius: RAYON.CARTE, boxShadow: ombre("S"), transform: `rotate(-${INCLINAISON_DEG}deg) scale(${echelle.toFixed(4)})` }}>
         <div style={{ position: "relative", width: c.largeur, height: c.hauteur, overflow: "hidden", borderRadius: RAYON.PLAQUE }}>
           <Img src={src} style={{ position: "absolute", left: (-f.x * c.largeur) / f.l, top: (-f.y * c.hauteur) / f.h, width: c.largeur / f.l, height: c.hauteur / f.h, maxWidth: "none", objectFit: "contain" }} />
-          {zone ? <div data-zone="true" style={{ position: "absolute", inset: 0, border: `${TRAIT.FORT}px solid ${COULEURS.ORANGE_MARQUE}`, borderRadius: RAYON.PLAQUE }} /> : null}
+          {/* Taille inconnue : la fenêtre est l'image entière, aucun filet. */}
+          {c.fenetre === zone ? <div data-zone="true" style={{ position: "absolute", inset: 0, border: `${TRAIT.FORT}px solid ${COULEURS.ORANGE_MARQUE}`, borderRadius: RAYON.PLAQUE }} /> : null}
         </div>
       </div>
     </Anim>
