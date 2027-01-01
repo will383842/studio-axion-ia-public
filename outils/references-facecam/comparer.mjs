@@ -100,7 +100,8 @@ export function comparer(reference, mesure) {
 
 const changements = (a, b) => paires(a, b).filter((p) => !identiques(p.avant, p.apres)).map(({ prise, mesure, avant, apres }) => ({ prise, mesure, avant, apres }));
 
-const cle = (l) => JSON.stringify([l.prise, l.mesure, l.avant, l.apres, l.raison]);
+// Sans la raison : reformuler celle d'une ancienne acceptation ne la fait pas resservir.
+const cle = (l) => JSON.stringify([l.prise, l.mesure, l.avant, l.apres]);
 
 /** Les acceptations ajoutées par la demande : celles de l'ancien relevé ne servent pas une seconde fois. */
 function lignesNeuves(ancien, nouveau) {

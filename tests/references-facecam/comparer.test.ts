@@ -102,6 +102,11 @@ describe("acceptations", () => {
     expect(changementsNonAcceptes(releve(), accepte({}))).toEqual([]);
   });
 
+  it("une ancienne acceptation dont la raison est reformulée ne ressert pas", () => {
+    const base = avec((r) => void r.acceptes.push({ ...ligne }));
+    expect(changementsNonAcceptes(base, accepte({ raison: "voix remontée" }))).toHaveLength(1);
+  });
+
   it("une vieille acceptation ne ressert pas", () => {
     expect(changementsNonAcceptes(releve(), accepte({ avant: -15 }))).toHaveLength(1);
     expect(changementsNonAcceptes(releve(), accepte({ apres: -11 }))).toHaveLength(1);
