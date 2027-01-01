@@ -24,6 +24,7 @@
  */
 import type { AlerteQualite, CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/domaine/types";
 import { lireEntreesFacecam, type CoupeFacecam, type EntreesFacecam } from "@/domaine/facecam";
+import { CADENCE_CHAINE_FACECAM, parametresCadence } from "@/domaine/facecam-style/sortie";
 import type { DemandeFacecam, EtatTravailFacecam, FournisseurFacecam, RouteFacecam } from "@/fournisseurs/facecam/client";
 import { appliquerRecalages, calculerCoupes, controlerCoupes, motsDuMontage, recalerCoupesDemandees, resumeCoupes, versConsignesFacecam, type ConsigneReperee, type Intervalle, type PhraseRetrouvee, type RecalageMot } from "@/briques/coupes";
 import { appliquerZooms, controlerRealisation, realiser, type PisteVisage, type PlanCamera } from "@/briques/realisation";
@@ -724,6 +725,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       depots: { image: await deposer(cle("image-10bits.mp4"), "video/mp4") },
       parametres: {
         etape: "passe",
+        ...parametresCadence(CADENCE_CHAINE_FACECAM),
         bande: bandeAvecDeclinaisons(etat, sourceDim) ?? bandeDesPlans(etat.plans, sourceDim),
         image: entrees.image,
         ...(termine("visages") && visages?.pointsCle ? { points: await lire(visages.pointsCle), ...(visages.pisteVisageCle ? { piste: await lire(visages.pisteVisageCle) } : {}) } : {}),
@@ -789,6 +791,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       depots: { montage: await deposer(cle("montage.mov"), "video/quicktime"), vignette: await deposer(cle("vignette.jpg"), "image/jpeg") },
       parametres: {
         etape: "cadrage",
+        ...parametresCadence(CADENCE_CHAINE_FACECAM),
         ...(avecImage ? { bande: passe!.bande ?? { x: 0 } } : { preparer: true, bande: { x: 0 } }),
         plans: etat.plans.map((p) => ({ debutSec: p.debutSec, finSec: p.finSec, priseDebutSec: p.priseDebutSec, priseFinSec: p.priseFinSec, cadre: p.cadre })),
         son: await lire(sonCle),
@@ -900,8 +903,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       return true;
     }
     // Correction : appliquée par la retouche (seules les étapes touchées sont refaites), dans ce même travail.
-    const avant = signatureMontage(c.entrees);
-    const parties = partiesARefaire(avant, signatureMontage(r.entrees));
+    const avant = signatureMontage(c.entrees, c.styles?.styleVerrouille);
+    const parties = partiesARefaire(avant, signatureMontage(r.entrees, c.styles?.styleVerrouille));
     const reprise = repriseDeLaChaine(etat, avant, Number(montage?.dureeSec) || 0);
     const cartesCorrigees = cartesDe(lireEntreesFacecam(r.entrees).passages as PassageMonteur[]);
     const suite = etatPourRetouche(reprise, { entrees: r.entrees }, parties, cartesCorrigees);
