@@ -12,6 +12,7 @@
  * Tout ce qui vient de l'extérieur est injecté (aucun appel, aucune base, aucune date lue ici). Les phrases sont en
  * français, sans sigle. N'importe AUCUN autre moteur.
  */
+import { BOUTON_APPEL_3 } from "@/briques/tableau-scene/reference/charte";
 import { controlerImageFinale, controlerMiseEnPage, SEUILS_CONTROLE_IMAGE, zoneSureDe, type MesuresExport, type SeuilsControleImage } from "@/briques/controle-image";
 import { contraste, contrasteExige } from "@/briques/tableau-scene/v2/charte";
 import { cadresVidesV2, controleRemplissageV2, etiquettesIncoherentesV2, pictogrammesFautifsV2, textesCoupesV2, textesEnDoubleV2 } from "@/briques/tableau-scene/v2/remplissage";
@@ -554,7 +555,8 @@ function lignesPhraseNonChoisie(fiche: FicheTableau, sorties: readonly SortieRel
     const mot = new Set(jetons(appel?.mot ?? ""));
     // Un mot écrit est aussi admis comme DÉBUT d'un mot permis d'au moins 5 lettres (abréviation « MIN » pour « minutes »), jamais l'inverse ; le mot choisi : à l'identique seulement.
     const admis = (j: string) => !/[a-z]/.test(j) || base.has(j) || mot.has(j) || (j.length >= 3 && [...base].some((m) => m.length >= 5 && m.startsWith(j)));
-    for (const pg of a.pages) for (const l of pg.lignes) if (jetons(l.texte).some((j) => !admis(j))) fautes.push(`« ${cite(l.texte)} » (écrite page ${pg.numero}, fichier ${a.libelle})`);
+    // Le bouton de repli de la mise en page, à l'identique seulement (ses mots ne sont pas permis ailleurs).
+    for (const pg of a.pages) for (const l of pg.lignes) if (l.texte !== BOUTON_APPEL_3 && jetons(l.texte).some((j) => !admis(j))) fautes.push(`« ${cite(l.texte)} » (écrite page ${pg.numero}, fichier ${a.libelle})`);
   }
   const uniques = [...new Set(fautes)];
   // Aucune ligne « réussi » : une vidéo saine garde exactement le rapport d'avant (éteint = identique).

@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "src/domaine/passages-a-verifier.ts",
+    "src/components/facecam/PassagesAVerifier.tsx",
+    "tests/facecam/passages-a-verifier.test.ts",
+    "tests/facecam/passages-a-verifier-ecran.test.tsx",
+    "tests/facecam/garde-contrat-ecran.ts"
+  ],
+  "accords": []
+}

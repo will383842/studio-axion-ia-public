@@ -244,6 +244,8 @@ export function demarrerVeille(): boolean {
     void tourVeille();
     void tourSite();
     void tourEpinglesArticles();
+    // G2 : pages des collaborateurs → créneaux « à valider » (éteint par défaut : réglage `collaborateurs.postsAuto`) ; jamais bloquant.
+    void import("./collaborateurs/collaborateurs-posts-auto").then((m) => m.tourCollaborateurs()).catch(() => console.error("[collaborateurs-posts] tour non fait"));
     // St-3 : comparaison quotidienne avec les images du site (éteinte par défaut : réglage `epingles.surSite`) ; jamais bloquante.
     void import("./epingles/ecart-site").then((m) => m.comparerAvecLeSite()).catch(() => console.error("[epingles-site] comparaison non faite"));
   };

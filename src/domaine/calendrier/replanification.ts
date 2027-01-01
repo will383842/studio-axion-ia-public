@@ -67,12 +67,18 @@ export function controlerDate(isoVise: string, isoActuel: string, maintenant: Da
 
 /** Par où passe le changement de date : un chemin, ou le motif du refus. Aucune lecture hors de la publication. */
 export function cheminDe(
-  p: Pick<Publication, "statut" | "via" | "etatEnvoi" | "idExterne" | "rapatrieeLe" | "retireeLe"> & { envoiCommenceLe?: string },
+  p: Pick<Publication, "statut" | "via" | "etatEnvoi" | "idExterne" | "rapatrieeLe" | "retireeLe"> & { envoiCommenceLe?: string; cleEnvoi?: string; origineDiffuseur?: "import-buffer" | "studio" | "externe" },
 ): CheminReplanification | RefusReplanification {
   if (p.statut === "publiee") return "publiee";
   if (p.via === "simulation") return "simulation";
   if (p.retireeLe) return "retiree";
-  if (p.rapatrieeLe) return "rapatriee";
+  if (p.rapatrieeLe) {
+    // D7 : un post PROGRAMMÉ par le Studio (ou venu de l'ancien outil), dont la clé d'envoi est connue, se déplace comme les autres :
+    // le client Zernio l'accepte (post à nous). Un post créé directement dans Zernio, ou un brouillon rapatrié, reste fixe.
+    const aNous = p.origineDiffuseur === "studio" || p.origineDiffuseur === "import-buffer";
+    if (p.via === "zernio" && p.statut === "programmee" && p.etatEnvoi === "envoye" && !!p.idExterne && !!p.cleEnvoi && aNous) return "zernio-programme";
+    return "rapatriee";
+  }
   if (p.statut === "echec") return "a-verifier";
   if (p.etatEnvoi === "en-cours") return "en-cours";
   if (p.etatEnvoi === "a-verifier") return "a-verifier";
@@ -82,7 +88,8 @@ export function cheminDe(
     if (p.statut === "programmee" && p.etatEnvoi === "envoye") return "zernio-programme";
     return "a-verifier";
   }
-  if (p.via === "manuel" && p.statut === "programmee" && !p.idExterne && !p.envoiCommenceLe && (p.etatEnvoi === undefined || p.etatEnvoi === "absent")) return "local";
+  // D7 : un brouillon local (rien envoyé, aucune trace chez Zernio) se déplace aussi dans le Studio.
+  if (p.via === "manuel" && (p.statut === "programmee" || p.statut === "brouillon") && !p.idExterne && !p.envoiCommenceLe && (p.etatEnvoi === undefined || p.etatEnvoi === "absent")) return "local";
   return "a-verifier";
 }
 
@@ -104,7 +111,7 @@ export const PHRASES_REPLANIFICATION: Readonly<Record<RefusReplanification | "co
   "jour-illisible": "Ce jour est illisible : choisissez une date à venir.",
   "heure-illisible": "Cette heure est illisible : indiquez une heure au format HH:MM.",
   "heure-inexistante": "Cette heure n'existe pas à Paris ce jour-là (changement d'heure) : choisissez une autre heure.",
-  rapatriee: "Cette publication vient de Zernio : elle se déplace chez Zernio, le Studio suit ensuite.",
+  rapatriee: "Cette publication a été créée directement dans Zernio (ou y est en brouillon) : déplacez-la dans Zernio, le Studio suivra.",
   "en-cours": "Un envoi est en cours pour cette publication : elle ne se déplace pas tant qu'il n'est pas fini.",
   "a-verifier": "Le Studio ne sait pas où en est cette publication : elle ne se déplace pas pour le moment. Rien n'a été changé.",
   retiree: "Cette publication a été retirée : elle ne se déplace pas.",

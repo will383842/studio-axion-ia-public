@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "outils/banc-facecam/fabriquer.mjs",
+    "outils/banc-facecam/mesurer.mjs",
+    "outils/banc-facecam/prises.mjs",
+    "tests/banc-facecam/banc.test.ts",
+    "tests/banc-facecam/chaine.test.ts"
+  ],
+  "accords": []
+}

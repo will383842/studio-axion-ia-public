@@ -8,6 +8,7 @@
  * - Idempotent : la clé du formulaire donne l'identifiant, un double clic ne crée qu'un créneau.
  */
 import { revalidatePath } from "next/cache";
+import { compteDuReseau } from "@/domaine/plan-editorial/types";
 import type { IdReseau } from "@/domaine/types";
 import { exigerSession } from "@/services/auth";
 import { depots, essayer, maintenant, type Resultat } from "@/services/_commun";
@@ -18,15 +19,23 @@ import { ajouterJoursParis, resoudreHeureParis } from "@/lib/horloge-paris";
 import { FENETRE_CREATION_MS } from "@/domaine/fenetre-creation-envoi";
 import type { FormatImport } from "@/domaine/calendrier/import-manuel";
 import { importerContenuManuel, type DetailsEpingle } from "@/services/import-manuel-calendrier";
+import { fichiersEnvoyes } from "@/services/fichiers";
+import { exigerGuideDuCatalogue } from "@/services/guide-du-catalogue";
+import { controlerLegendeMot } from "@/domaine/guide-reseau/mot-publication";
+import { normaliserMot } from "@/domaine/guide-reseau/mot-normalise";
+import { PHRASE_MOT_ABSENT_LEGENDE, PHRASE_MOT_INVALIDE, PHRASE_MOT_REFUS_RESEAU } from "@/services/mot-publication-saisie";
+const PHRASE_MOT_PAS_PROGRAMMABLE = "Le mot à commenter n'est pas encore relié à la réponse automatique : choisissez « Garder en proposé », ou retirez le mot pour programmer.";
 import { storiesActives } from "@/services/zernio";
 import { pinterestZernioActif } from "@/services/pinterest-zernio";
 import { depsEpingles } from "../importer-epingles/deps-epingles";
 import { compteCibleValide } from "../compte-cible";
+import { comptesParReseau } from "../charger-comptes";
+import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "@/domaine/cadence/verifier";
 import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
 
 /** Types de contenu acceptés (mêmes valeurs que TYPES_CONTENU, recopiées ici : ce fichier « use server » n'importe pas de composant). */
-const TYPES_ACCEPTES = ["video", "carrousel", "infographie", "image"] as const;
+const TYPES_ACCEPTES = ["video", "carrousel", "infographie", "infographie-animee", "image", "epingle"] as const;
 type TypeSaisi = (typeof TYPES_ACCEPTES)[number];
 
 export interface SaisieEntree {
@@ -39,7 +48,7 @@ export interface SaisieEntree {
   /** Une vidéo OU un visuel. */
   videoId?: string;
   visuelId?: string;
-  /** Type de contenu choisi (Vidéo, Carrousel, Infographie, Image) ; écrit sur le créneau sous `typeContenu`. */
+  /** Type de contenu choisi (Vidéo, Carrousel, Infographie, Infographie animée, Image, Épingle) ; écrit sur le créneau sous `typeContenu`. */
   type?: TypeSaisi;
   /** Texte et premier commentaire retenus par le fondateur (CAL-27) ; conservés sur l'entrée, jamais publiés d'ici. */
   textes?: Record<string, { texte: string; premierCommentaire: string; motsDiese?: string[] }>;
@@ -51,10 +60,14 @@ export interface SaisieEntree {
   format?: FormatImport;
   /** Un texte pour malvoyants par image. */
   textesAlternatifs?: string[];
-  /** Détails de l'épingle (Pinterest). */
-  epingle?: DetailsEpingle;
+  /** Mesures prises dans le navigateur, dans l'ordre de `fichierIds` ; bornées ici, et jamais prioritaires sur celles du fichier stocké. */
+  mesures?: { largeur?: number; hauteur?: number; dureeSec?: number }[];
+  /** Détails de l'épingle (Pinterest). Pour une vidéo : `vignetteFichierId` = fichier déjà envoyé de l'image de couverture (la clé de stockage est relue ici). */
+  epingle?: Omit<DetailsEpingle, "vignetteCle"> & { vignetteFichierId?: string };
   /** Accord TikTok donné à l'import, pour cette publication seulement, et niveau de confidentialité choisi. */
   tiktok?: { consentement: boolean; confidentialite?: string };
+  /** Mot à commenter et guide qui répond (Facebook ou Instagram, jamais une story) : contrôlés ici, gardés sur le créneau (`motsParReseau`). */
+  mot?: { mot: string; guideId: string };
   /** Vrai : « Programmer » (ajout + validation du fondateur). Faux ou absent : « Garder en proposé ». */
   programmer?: boolean;
   /** Clé stable du formulaire ouvert (idempotence). */
@@ -88,6 +101,23 @@ function jourExiste(j: string): boolean {
   const t = new Date(Date.UTC(a, m - 1, d));
   return t.getUTCFullYear() === a && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 }
+/** Un nombre du navigateur n'est cru que fini et dans les bornes (1 à 10 000 px, 0 à 3 600 s) ; sinon il est ignoré. */
+function nombreBorne(v: unknown, min: number, max: number): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : undefined;
+}
+function mesuresBornees(m: SaisieEntree["mesures"]): { largeur?: number; hauteur?: number; dureeSec?: number }[] | undefined {
+  if (!Array.isArray(m)) return undefined;
+  return m.slice(0, 20).map((x) => {
+    const largeur = nombreBorne(x?.largeur, 1, 10_000);
+    const hauteur = nombreBorne(x?.hauteur, 1, 10_000);
+    const dureeSec = nombreBorne(x?.dureeSec, 0, 3_600);
+    return { ...(largeur !== undefined ? { largeur } : {}), ...(hauteur !== undefined ? { hauteur } : {}), ...(dureeSec !== undefined ? { dureeSec } : {}) };
+  });
+}
+/** Clé du réseau sur le créneau : un Short YouTube porte « youtube-shorts » (la seule plateforme YouTube que le fournisseur sait envoyer). L'écran garde « YouTube ». */
+function reseauDuCreneau(saisie: Pick<SaisieEntree, "reseau" | "format">): IdReseau {
+  return saisie.reseau === "youtube" && saisie.format === "short" ? "youtube-shorts" : saisie.reseau;
+}
 const FORMATS_ACCEPTES: readonly FormatImport[] = ["fil", "reel", "short", "story"];
 const CLE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -103,15 +133,16 @@ async function verifierVoisinage(saisie: SaisieEntree, instant: string): Promise
   const nouveau = enParis(instant);
   const fenetre = new Set([ajouterJoursParis(saisie.jour, -1), saisie.jour, ajouterJoursParis(saisie.jour, 1)]);
   // La cible porte le COMPTE : les règles d'écart et de quota sont celles du compte, pas celles du réseau.
+  const cle = reseauDuCreneau(saisie);
   const posts: PostPlanifie[] = [{ id: "nouveau", reseau: saisie.reseau, ...nouveau, pilier: "nouveau", cible: saisie.compteCible }];
   for (const c of await depotsPlan().creneaux.lister()) {
-    const inst = c.heuresParReseau[saisie.reseau];
+    const inst = c.heuresParReseau[cle];
     if (!inst) continue;
     // Un créneau archivé ou en échec n'occupe plus la place : pas d'avertissement.
     if (c.statut === "archive" || c.statut === "echec") continue;
     const p = enParis(inst);
     // Pilier distinct du nouveau : seules l'écart et le quota nous intéressent ici (pas la répétition pilier+cible).
-    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau: saisie.reseau, ...p, pilier: c.id, cible: c.compteCible });
+    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau: saisie.reseau, ...p, pilier: c.id, cible: compteDuReseau(c, saisie.reseau) });
   }
   const constats = verifierEspacementParCompte(posts, REGLAGES_CADENCE_DEFAUT, reglesDuReseau(saisie.reseau)).filter((x) => x.posts.includes("nouveau"));
   const ecart = constats.find((x) => x.code === "ecart");
@@ -127,6 +158,7 @@ type CreneauAvecType = CreneauPlan & {
   textesAlternatifs?: string[];
   consentementTiktok?: boolean;
   niveauConfidentialiteTiktok?: string;
+  motsParReseau?: Partial<Record<"facebook" | "instagram", { mot: string; guideId: string }>>;
 };
 
 function depotsPlan(): DepotsPlan {
@@ -140,12 +172,44 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
   if (!JOUR.test(saisie.jour) || !jourExiste(saisie.jour)) return { ok: false, message: "Jour invalide (AAAA-MM-JJ attendu)." };
   if (!HEURE.test(heure)) return { ok: false, message: "Heure invalide (HH:MM attendu)." };
   if (!compteCibleValide(saisie.compteCible)) return { ok: false, message: "Compte cible invalide." };
+  // LinkedIn ou Facebook : le compte se choisit parmi les comptes reliés du réseau, jamais « compte-studio » s'il y en a 2 ou plus.
+  if (saisie.reseau === "linkedin" || saisie.reseau === "facebook") {
+    const nom = saisie.reseau === "linkedin" ? "LinkedIn" : "Facebook";
+    const choix = (await comptesParReseau([saisie.reseau]))[saisie.reseau]?.choix ?? [];
+    if (saisie.compteCible === COMPTE_PAR_DEFAUT && choix.length >= 2) return { ok: false, message: `Choisissez le compte ${nom} : plusieurs sont reliés, le Studio ne devine pas.` };
+    if (choix.length > 0 && saisie.compteCible !== COMPTE_PAR_DEFAUT && !choix.some((c) => c.id === saisie.compteCible)) return { ok: false, message: `Ce compte n'est pas un compte ${nom} relié.` };
+  }
   if (saisie.type !== undefined && !TYPES_ACCEPTES.includes(saisie.type)) return { ok: false, message: "Type de contenu invalide." };
+  if (saisie.type === "epingle" && saisie.reseau !== "pinterest") return { ok: false, message: "Une épingle ne va que sur Pinterest." };
+  if (saisie.type === "infographie-animee" && saisie.visuelId) return { ok: false, message: "Une infographie animée est une vidéo : choisissez une vidéo, pas une image." };
   if (!CLE.test(saisie.cle ?? "")) return { ok: false, message: "Clé de formulaire invalide." };
   const importe = (saisie.fichierIds?.length ?? 0) > 0;
   if (saisie.format !== undefined && !FORMATS_ACCEPTES.includes(saisie.format)) return { ok: false, message: "Format invalide." };
   if (saisie.format === "story" && saisie.reseau !== "instagram" && saisie.reseau !== "facebook") return { ok: false, message: "Une story n'existe que sur Instagram et Facebook." };
   if (importe && (saisie.videoId || saisie.visuelId)) return { ok: false, message: "Déposez des fichiers OU choisissez un contenu existant, pas les deux." };
+  // Mot à commenter : tout est contrôlé AVANT la moindre écriture (réseau, mot, légende, guide du catalogue).
+  let motRetenu: { mot: string; guideId: string } | undefined;
+  if (saisie.mot !== undefined) {
+    const brut = typeof saisie.mot.mot === "string" ? saisie.mot.mot.trim() : "";
+    if (brut !== "") {
+      if ((saisie.reseau !== "facebook" && saisie.reseau !== "instagram") || saisie.format === "story") return { ok: false, message: PHRASE_MOT_REFUS_RESEAU };
+      const mot = normaliserMot(brut);
+      if (mot === null) return { ok: false, message: PHRASE_MOT_INVALIDE };
+      const guideId = typeof saisie.mot.guideId === "string" ? saisie.mot.guideId.trim() : "";
+      if (!guideId || guideId.length > 80) return { ok: false, message: "Choisissez le guide dans la liste pour ce mot." };
+      const t = saisie.textes?.[saisie.reseau];
+      const controle = controlerLegendeMot({ reseau: saisie.reseau, story: false, motCommentaire: mot, guideId }, t?.texte ?? "", t?.premierCommentaire ?? "");
+      if (!controle.ok) return { ok: false, message: controle.raisons.some((r) => r.includes("n'apparaît pas")) ? PHRASE_MOT_ABSENT_LEGENDE : controle.raisons.join(" ") };
+      try {
+        await exigerGuideDuCatalogue(guideId);
+      } catch (e) {
+        return { ok: false, message: e instanceof Error ? e.message : "Guide indisponible." };
+      }
+      // Tant que la réponse automatique n'est pas livrée (TC3), un post avec mot ne part pas : seule la garde en « proposé » est permise.
+      if (saisie.programmer) return { ok: false, message: PHRASE_MOT_PAS_PROGRAMMABLE };
+      motRetenu = { mot, guideId };
+    }
+  }
   const { instant, avertissement } = resoudreHeureParis(saisie.jour, heure);
   try {
     const id = `manuel-${saisie.cle}`;
@@ -154,7 +218,7 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
       const memeContenu =
         existant.jourVise === saisie.jour &&
         existant.compteCible === saisie.compteCible &&
-        existant.heuresParReseau[saisie.reseau] === instant &&
+        existant.heuresParReseau[reseauDuCreneau(saisie)] === instant &&
         Object.keys(existant.heuresParReseau).length === 1 &&
         // Un import crée son contenu lui-même : le contenu n'est pas comparable à la saisie, la clé suffit.
         (importe || ((existant.videoId ?? undefined) === (saisie.videoId || undefined) && (existant.visuelId ?? undefined) === (saisie.visuelId || undefined))) &&
@@ -189,18 +253,35 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
         // Pinterest fermé : on le dit avant de rien créer (ni fichier lu, ni épingle, ni créneau).
         return { ok: false, message: "Pinterest n'est pas ouvert dans le Studio : activez-le dans les réglages d'envoi avant d'importer une épingle." };
       }
+      // Couverture d'une épingle vidéo : relue par la voie commune (destination « entree »), jamais une clé donnée par le navigateur.
+      let epingle: DetailsEpingle | undefined;
+      if (saisie.epingle) {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- une clé envoyée par le navigateur est écartée
+        const { vignetteFichierId, vignetteCle: _ignoree, ...details } = saisie.epingle as typeof saisie.epingle & { vignetteCle?: string };
+        epingle = details;
+        if (vignetteFichierId) {
+          const [couv] = await fichiersEnvoyes([vignetteFichierId], "entree", saisie.entiteId ?? saisie.cle).catch(() => []);
+          if (!couv || !couv.mime.startsWith("image/")) return { ok: false, message: "Pinterest : l'image de couverture n'est pas lisible (une image verticale 9:16 est attendue)." };
+          epingle = { ...details, vignetteCle: couv.cleStockage };
+        }
+      }
+      if (saisie.type === "infographie-animee") {
+        const deposes = await fichiersEnvoyes(saisie.fichierIds!, "entree", saisie.entiteId ?? saisie.cle).catch(() => []);
+        if (deposes.length === 0 || deposes.some((f) => !f.mime.startsWith("video/"))) return { ok: false, message: "Une infographie animée est une vidéo : déposez un fichier vidéo." };
+      }
       const r = await importerContenuManuel({
         cle: saisie.cle,
         entiteId: saisie.entiteId ?? saisie.cle,
         fichierIds: saisie.fichierIds!,
-        reseaux: [saisie.reseau],
+        reseaux: [reseauDuCreneau(saisie)],
         format: saisie.format ?? "fil",
         titre: (saisi?.texte ?? "").trim().split("\n")[0]?.slice(0, 120) || "Contenu importé",
         // Épingle : le titre est déjà la 1re ligne, la description ne la répète pas (repli : tout le texte s'il n'y a qu'une ligne).
         texte: saisie.reseau === "pinterest" ? (saisi?.texte ?? "").trim().split("\n").slice(1).join("\n").trim() || (saisi?.texte ?? "") : (saisi?.texte ?? ""),
         ...(saisi?.motsDiese?.length ? { motsDiese: saisi.motsDiese } : {}),
         ...(saisie.textesAlternatifs ? { textesAlternatifs: saisie.textesAlternatifs } : {}),
-        ...(saisie.epingle ? { epingle: saisie.epingle } : {}),
+        ...(epingle ? { epingle } : {}),
+        ...(mesuresBornees(saisie.mesures) ? { mesures: mesuresBornees(saisie.mesures) } : {}),
       }, { lotEpingles: depsEpingles });
       if (r.genre === "visuel") {
         visuelId = r.visuelId;
@@ -239,8 +320,9 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
     const c = await creerCreneau(depotsPlan(), {
       id,
       jourVise: saisie.jour,
-      heuresParReseau: { [saisie.reseau]: instant },
+      heuresParReseau: { [reseauDuCreneau(saisie)]: instant },
       compteCible: saisie.compteCible,
+      ...(saisie.compteCible !== COMPTE_PAR_DEFAUT ? { comptesParReseau: { [reseauDuCreneau(saisie)]: saisie.compteCible } } : {}),
       ...(videoId ? { videoId } : {}),
       ...(visuelId ? { visuelId } : {}),
       ...(saisie.format === "story" ? { story: true } : {}),
@@ -249,7 +331,8 @@ export async function ajouterEntree(saisie: SaisieEntree): Promise<ResultatAjout
       ...(saisie.reseau === "tiktok" && saisie.tiktok?.consentement === true && saisie.tiktok.confidentialite
         ? { consentementTiktok: true, niveauConfidentialiteTiktok: saisie.tiktok.confidentialite }
         : {}),
-      ...(textesImport ? { textes: { [saisie.reseau]: textesImport } } : {}),
+      ...(textesImport ? { textes: { [reseauDuCreneau(saisie)]: textesImport } } : {}),
+      ...(motRetenu && (saisie.reseau === "facebook" || saisie.reseau === "instagram") ? { motsParReseau: { [saisie.reseau]: motRetenu } } : {}),
     } as Parameters<typeof creerCreneau>[1], maintenant());
     // Le rafraîchissement est secondaire : l'écriture a eu lieu, un échec ici ne doit pas la faire passer pour ratée.
     try { revalidatePath("/calendrier"); } catch { /* muet */ }

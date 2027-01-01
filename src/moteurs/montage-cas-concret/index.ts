@@ -52,6 +52,7 @@ import { etapesCasConcret, lireEntreesCasConcret, regrouperFins, type EntreesCas
 import { empreinte, ErreurFabricationCasConcret, fabriquerCasConcret, marquerRepriseEcriture, MOTEUR_CAS_CONCRET, relancerRendusCasConcret, VERSION_FABRICATION_CAS_CONCRET, type CompteRenduCasConcret, type JournalCasConcret } from "./fabriquer";
 import { texteDuCorps, texteDuCorpsPourVoix, validerSchemaFiche, type FicheEcrans } from "./fiche";
 import { planDesFins } from "./fins";
+import type { FinDemandee } from "./fin-choisie";
 import { LECTURES_CORPS_MAX, LECTURES_FIN_MAX } from "./voix";
 import { ETAPES_CAS_CONCRET, type ContexteFabricationCasConcret, type EtapeCasConcret, type OutilsFabricationCasConcret } from "./outils";
 import { apercuRetoucheCasConcret, estOperationRetoucheCasConcret, lireOperationRetoucheCasConcret, texteDeFin, type ApercuRetoucheCasConcret, type ContexteRetoucheCasConcret, type ReglagesFins } from "./retouches";
@@ -228,7 +229,7 @@ interface DemandeEstimation {
   /** Socle de Will donné à l'écriture (compté dans son prix pire cas) ; absent : aucun. */
   socle?: EntreeRole["contexte"];
   /** FIX-CC-FIN-CHOIX : « La phrase de fin » choisie ; absente : aucune fin. */
-  finDemandee?: "rendez-vous";
+  finDemandee?: FinDemandee;
 }
 
 /** V4-3 : le script validé du catalogue pour ce cas (l'estimation n'a pas les outils des services). */
@@ -319,7 +320,7 @@ const casDe = (commande: Pick<CommandeFabrication, "entrees">, outils?: Pick<Out
  * Estimation d'un cas avant toute commande (écran du format) : même calcul que `estimer`. `voix` : le fournisseur de la
  * voix désignée (absent : tarif de la simulation) ; `null` : sans voix.
  */
-export function estimerDepuisCas(cas: CasConcret, reseaux: readonly ReseauCas[], avecMot: boolean, options: { voix?: { fournisseur?: string } | null; tauxUsdEur?: number; motSur?: readonly ReseauCas[]; lecturesVoixMax?: number; socle?: EntreeRole["contexte"]; nouveauScript?: boolean; finDemandee?: "rendez-vous" } = {}): Estimation {
+export function estimerDepuisCas(cas: CasConcret, reseaux: readonly ReseauCas[], avecMot: boolean, options: { voix?: { fournisseur?: string } | null; tauxUsdEur?: number; motSur?: readonly ReseauCas[]; lecturesVoixMax?: number; socle?: EntreeRole["contexte"]; nouveauScript?: boolean; finDemandee?: FinDemandee } = {}): Estimation {
   const lignes = lignesEstimees({ cas, reseaux, avecMot, ...(options.finDemandee ? { finDemandee: options.finDemandee } : {}), ...(options.nouveauScript ? { nouveauScript: true } : {}),...(options.motSur ? { motSur: options.motSur } : {}), ecriture: true, voix: options.voix === undefined ? {} : options.voix, tauxUsdEur: options.tauxUsdEur ?? TAUX_USD_EUR_PAR_DEFAUT, ...(options.lecturesVoixMax ? { lecturesVoixMax: options.lecturesVoixMax } : {}), ...(options.socle ? { socle: options.socle } : {}) });
   return estimation(lignes, dureeDe({ reseaux: [...reseaux] }));
 }

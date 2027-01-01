@@ -3,7 +3,7 @@ import { hash } from "@node-rs/argon2";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
 
-const etat = vi.hoisted(() => ({ actif: true, choix: [] as string[] }));
+const etat = vi.hoisted(() => ({ actif: true, choix: [] as string[], panne: null as Error | null }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
@@ -12,7 +12,10 @@ const ports = () => ({
   appeler: async () => ({ texte: '{"operations":[]}' }),
   lireVersionChoisie: async () => null,
   enregistrerVersion: async () => ({ versionId: "x" }),
-  choisirVersion: async (_v: string, id: string) => void etat.choix.push(id),
+  choisirVersion: async (_v: string, id: string) => {
+    if (etat.panne) throw etat.panne;
+    etat.choix.push(id);
+  },
 });
 vi.mock("@/services/retouche-chat/generateurs-studio", () => ({
   retoucheChatActifServeur: async () => etat.actif,
@@ -22,7 +25,7 @@ vi.mock("@/services/retouche-chat/studio", () => ({ portsStudio: () => ports() }
 
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
-const { ecrireParametre } = await import("@/services/_commun");
+const { ecrireParametre, ErreurStudio } = await import("@/services/_commun");
 const { POST } = await import("@/app/api/retouche-chat/route");
 const { CLE_REGLAGE_SANS_GENERATEUR } = await import("@/services/retouche-chat/garde-acces");
 
@@ -43,6 +46,7 @@ beforeEach(async () => {
   reinitialiserRequete();
   etat.actif = true;
   etat.choix = [];
+  etat.panne = null;
   await auth.seConnecter(MDP, false);
   await ecrireParametre(CLE_REGLAGE_SANS_GENERATEUR, true);
   for (const [id, etape] of [["a_relire", "a_relire"], ["programmee", "programmee"], ["publiee", "publiee"]] as const) {
@@ -97,6 +101,19 @@ describe("historique et retablir", () => {
     expect(r.status).toBe(409);
     expect(await r.json()).toEqual({ erreur: "Rien à rétablir." });
     expect(etat.choix).toEqual([]);
+  });
+  it.each([["revenir", "a_relire1"], ["retablir", undefined]])("%s sur une version refusée : 409 avec la phrase", async (action, versionId) => {
+    etat.panne = new ErreurStudio("VERSION_NON_PRETE", "Cette version n'a pas été terminée.");
+    const r = await POST(requete({ action, videoId: "a_relire", ...(versionId ? { versionId } : {}) }));
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ erreur: "Cette version n'a pas été terminée." });
+    expect(etat.choix).toEqual([]);
+  });
+  it.each([["revenir", "a_relire1"], ["retablir", undefined]])("%s : toute autre erreur remonte", async (action, versionId) => {
+    for (const panne of [new Error("panne"), new ErreurStudio("INTROUVABLE", "autre refus")]) {
+      etat.panne = panne;
+      await expect(POST(requete({ action, videoId: "a_relire", ...(versionId ? { versionId } : {}) }))).rejects.toBe(panne);
+    }
   });
   it("retablir ignore les versions d'une autre vidéo", async () => {
     await depots().versions.enregistrer(version("autre9", "programmee", 9, "a_relire2", false));

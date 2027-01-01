@@ -1,0 +1,9 @@
+{
+  "fichiers": [
+    "tests/usine/inventaire/divers.test.ts",
+    "tests/usine/inventaire/site-et-visuels.test.ts",
+    "tests/usine/inventaire/publication-et-mesures.test.ts",
+    "tests/usine/inventaire/parcours-et-ecriture.test.ts"
+  ],
+  "accords": []
+}

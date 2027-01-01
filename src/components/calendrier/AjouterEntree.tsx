@@ -11,13 +11,19 @@ import { useRef, useState } from "react";
 import { ajouterEntree, type ResultatAjout } from "@/app/(studio)/calendrier/actions/ajouter";
 import { casesEnvoi, type ComptesEnvoi } from "@/domaine/comptes-envoi";
 import type { IdReseau } from "@/domaine/types";
+import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
 import { ProposerTexte, type PropsProposerTexte, type TexteReseau } from "./ProposerTexte";
 import type { TypeImporte } from "@/services/texte-post";
+import { envoyerFichier } from "@/lib/envoi-multipart";
+import { ChoixCibleMot } from "@/components/mots/ChoixCibleMot";
+import { controlerLegendeMot } from "@/domaine/guide-reseau/mot-publication";
+import type { ElementCatalogue } from "@/domaine/guide-reseau/cibles-contrat";
 import { DepotMedia, envoyerFichierChoisi, envoyerFichiersUneFois, type FichierChoisi, type ResultatEnvoiChoisi } from "./DepotMedia";
 import { ChoixReseauxImport, raisonGrisee } from "./ChoixReseauxImport";
 import { deviner, formatsPossibles, RESEAUX_IMPORT, type FormatImport, type TypeImport } from "@/domaine/calendrier/import-manuel";
 import { nomDuReseau } from "@/reseaux/hors-video";
 import { TYPES_CONTENU, type TypeContenu } from "./CarteEntreeCalendrier";
+import { FORMATS_AFFICHES } from "./formats-visuels";
 import { Icone } from "@/components/ui/Icone";
 import { dateLongue, heure as heureLisible } from "@/lib/dates";
 
@@ -37,6 +43,10 @@ interface PropsAjouterEntree {
   type?: TypeImporte;
   /** Comptes à cocher par réseau (src/domaine/comptes-envoi.ts) ; aucun n'est coché par défaut. */
   comptesReseau?: ComptesEnvoi;
+  /** Guides actifs du catalogue du site (liste du volet « Mot à commenter ») ; absent ou vide : rien à choisir. */
+  guides?: readonly ElementCatalogue[];
+  /** Identifiant d'un compte coché d'avance (`?compte=` : la rangée d'un compte de la grille) ; sans effet s'il n'est pas dans `comptesReseau`. */
+  compteCoche?: string;
   /** Aucun réseau coché à l'ouverture (le bouton « + Ajouter » du haut n'en choisit pas). */
   aucunReseau?: boolean;
   /** Fournie : un bouton « Annuler » et la touche Échap referment le formulaire. */
@@ -50,6 +60,16 @@ const CHAMP = "min-h-11 rounded-lg border border-trait-fort bg-surface-1 px-3 te
 
 type Cible = { reseau: IdReseau; compteCible: string };
 
+/** Types proposés à l'ajout : les 4 de la carte, plus « Infographie animée » (une vidéo MP4 marquée) et « Épingle » (Pinterest seul). `TypeContenu` de la carte n'est pas modifié. */
+type TypeAjout = TypeContenu | "infographie-animee" | "epingle";
+const TYPES_AJOUT: Readonly<Record<TypeAjout, { libelle: string; icone: (typeof TYPES_CONTENU)[TypeContenu]["icone"] }>> = {
+  video: TYPES_CONTENU.video,
+  carrousel: TYPES_CONTENU.carrousel,
+  infographie: TYPES_CONTENU.infographie,
+  "infographie-animee": FORMATS_AFFICHES["infographie-animee"],
+  image: TYPES_CONTENU.image,
+  epingle: FORMATS_AFFICHES.epingle,
+};
 const CONTENU_DU_TYPE: Record<TypeImport, TypeContenu> = { image: "image", carrousel: "carrousel", "carrousel-pdf": "carrousel", video: "video" };
 const LIBELLE_FORMAT: Record<FormatImport, string> = { fil: "Publication", reel: "Reel", short: "Short", story: "Story" };
 const NIVEAUX_TIKTOK = [
@@ -69,11 +89,20 @@ function jourParisPlus(n: number): string {
   return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer, type = "video", comptesReseau, aucunReseau = false, onFermer }: PropsAjouterEntree) {
+/** « Épingle » ne va que sur Pinterest : tout autre réseau est grisé avec cette phrase. */
+export function raisonEpingle(type: string, r: IdReseau): string | null {
+  return type === "epingle" && r !== "pinterest" ? "Une épingle ne va que sur Pinterest" : null;
+}
+
+export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer, type = "video", comptesReseau, guides = [], compteCoche, aucunReseau = false, onFermer }: PropsAjouterEntree) {
   const cle = useRef(crypto.randomUUID());
   const [reseaux, setReseaux] = useState<IdReseau[]>(aucunReseau ? [] : [reseau]);
-  const [comptes, setComptes] = useState<Partial<Record<IdReseau, string[]>>>({});
-  const [typeContenu, setTypeContenu] = useState<TypeContenu>(type in TYPES_CONTENU ? (type as TypeContenu) : "video");
+  const [comptes, setComptes] = useState<Partial<Record<IdReseau, string[]>>>(() => {
+    // Le compte de `?compte=` est coché d'avance, sur le réseau qui le porte.
+    const reseauDuCompte = compteCoche ? (Object.keys(comptesReseau ?? {}) as IdReseau[]).find((r) => comptesReseau?.[r]?.choix?.some((c) => c.id === compteCoche)) : undefined;
+    return reseauDuCompte ? { [reseauDuCompte]: [compteCoche!] } : {};
+  });
+  const [typeContenu, setTypeContenu] = useState<TypeAjout>(type in TYPES_CONTENU ? (type as TypeContenu) : "video");
   const [jourSaisi, setJourSaisi] = useState(jour);
   const [heure, setHeure] = useState("09:00");
   const [choisi, setChoisi] = useState<FichierChoisi | null>(null);
@@ -82,6 +111,10 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   const [textes, setTextes] = useState<Record<string, TexteReseau>>({});
   const [tiktok, setTiktok] = useState({ accord: false, confidentialite: "" });
   const [epingle, setEpingle] = useState({ url: "", tableau: "", texteAlternatif: "", contenuIA: false });
+  // Épingle vidéo (Pinterest) : image de couverture déposée à part, envoyée une seule fois même si on rappelle.
+  const [couverture, setCouverture] = useState<File | null>(null);
+  const couvertureEnvoyee = useRef<{ fichier: File; id: string } | null>(null);
+  const [mot, setMot] = useState({ mot: "", guideId: "" });
   const [enCours, setEnCours] = useState(false);
   const [nonEnvoye, setNonEnvoye] = useState<string | null>(null);
   const [retour, setRetour] = useState<ResultatAjout | null>(null);
@@ -105,11 +138,22 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
   const comptesPinterest = comptesReseau?.pinterest?.choix ?? [];
   /** Pourquoi un réseau est grisé : le contenu déposé, ou (Pinterest) l'absence de compte Pinterest relié. */
   const raisonDe = (r: IdReseau): string | null =>
-    raisonGrisee(typeDevine, formatEffectif, r) ?? (r === "pinterest" && comptesPinterest.length === 0 ? "Aucun compte Pinterest relié." : null);
+    raisonEpingle(typeContenu, r) ?? raisonGrisee(typeDevine, formatEffectif, r) ?? (r === "pinterest" && comptesPinterest.length === 0 ? "Aucun compte Pinterest relié." : null);
   const raisons: Partial<Record<IdReseau, string>> = {};
   for (const r of RESEAUX_IMPORT) { const x = raisonDe(r); if (x) raisons[r] = x; }
   const reseauxActifs = reseaux.filter((r) => !raisons[r]);
   const aDesFichiers = fichiers.some((f) => !!f.fichier);
+  // Mot à commenter : Facebook ou Instagram cochés, jamais pour une story.
+  const reseauMot = reseauxActifs.find((r) => r === "facebook" || r === "instagram");
+  const motPossible = reseauMot !== undefined && formatEffectif !== "story";
+  const motSaisi = mot.mot.trim();
+  /** Avertissement en direct : mot absent du texte, ou texte / premier commentaire qui dit « comment… ». */
+  const avertissementsMot: string[] = motPossible && motSaisi
+    ? controlerLegendeMot({ reseau: reseauMot, story: false, motCommentaire: motSaisi, guideId: mot.guideId || undefined }, textes[reseauMot]?.texte ?? "", textes[reseauMot]?.premierCommentaire ?? "").raisons
+    : [];
+  /** Un réseau à plusieurs comptes (LinkedIn, Facebook) sans compte coché : « Programmer » attend ce choix. */
+  const reseauSansCompte = reseauxActifs.find((r) => r !== "pinterest" && (comptesReseau?.[r]?.choix?.length ?? 0) >= 2 && !(comptesReseau?.[r]?.choix ?? []).some((c) => comptes[r]?.includes(c.id)));
+  const messageCompte = reseauSansCompte ? `Choisissez le compte ${nomDuReseau(reseauSansCompte)}.` : null;
 
   const basculerReseau = (r: IdReseau, coche: boolean) => setReseaux((l) => (coche ? (l.includes(r) ? l : [...l, r]) : l.filter((x) => x !== r)));
   const basculerCompte = (r: IdReseau, id: string, coche: boolean) => setComptes((c) => ({ ...c, [r]: coche ? [...(c[r] ?? []).filter((x) => x !== id), id] : (c[r] ?? []).filter((x) => x !== id) }));
@@ -118,7 +162,14 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
     setFichiers(liste);
     setFormat("fil");
     const t = (() => { try { return deviner(liste.map((f) => ({ mime: f.mime }))); } catch { return null; } })();
-    if (t) setTypeContenu(CONTENU_DU_TYPE[t]);
+    // Le type deviné ne défait pas un choix plus précis : une vidéo reste « Infographie animée » ou « Épingle » si c'est ce qui était choisi.
+    if (t) setTypeContenu((avant) => ((avant === "infographie-animee" && t === "video") || (avant === "epingle" && (t === "video" || t === "image")) ? avant : CONTENU_DU_TYPE[t]));
+  }
+
+  /** Choix d'un type : « Épingle » coche Pinterest seul. */
+  function choisirType(t: TypeAjout) {
+    setTypeContenu(t);
+    if (t === "epingle") setReseaux(["pinterest"]);
   }
 
   /** Une publication par réseau coché, ou par compte coché pour un réseau à plusieurs comptes. Aucun compte coché : compte par défaut. */
@@ -128,7 +179,10 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       if (cochesDuReseau.length) return cochesDuReseau.map((c) => ({ reseau: r, compteCible: c.id }));
       // Pinterest : le compte vient toujours d'un compte Pinterest relié, jamais du compte d'un autre réseau.
       if (r === "pinterest") return [{ reseau: r, compteCible: comptesPinterest.find((c) => c.id === compteCible)?.id ?? comptesPinterest[0]!.id }];
-      return [{ reseau: r, compteCible }];
+      // Jamais le compte d'un autre réseau : le seul compte relié du réseau, sinon `compteCible` pour le réseau d'ouverture, sinon le compte par défaut.
+      const choix = comptesReseau?.[r]?.choix ?? [];
+      if (choix.length === 1) return [{ reseau: r, compteCible: choix[0]!.id }];
+      return [{ reseau: r, compteCible: r === reseau ? compteCible : COMPTE_PAR_DEFAUT }];
     });
   }
 
@@ -137,6 +191,9 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
     const images = fichiers.filter((f) => f.mime.startsWith("image/"));
     for (const { reseau: r } of liste) {
       const nom = nomDuReseau(r);
+      if (motPossible && (r === "facebook" || r === "instagram") && motSaisi && !mot.guideId) return "Mot à commenter : choisissez le guide dans la liste.";
+      if (r === "pinterest" && typeDevine === "video" && !couverture) return "Pinterest : ajoutez l'image de couverture de la vidéo (verticale 9:16).";
+      if (programmer && motPossible && (r === "facebook" || r === "instagram") && motSaisi) return "Le mot à commenter n'est pas encore relié à la réponse automatique : choisissez « Garder en proposé », ou retirez le mot pour programmer.";
       if (!programmer) continue;
       if (r === "pinterest") {
         if (!epingle.url.trim()) return "Pinterest : indiquez le lien du site de l'épingle.";
@@ -160,6 +217,12 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       return;
     }
     const importe = aDesFichiers;
+    if (messageCompte) {
+      setNombre(0);
+      setNonEnvoye(null);
+      setRetour({ ok: false, message: messageCompte } as ResultatAjout);
+      return;
+    }
     const aPrevoir = importe ? manque(liste, programmer) : null;
     if (aPrevoir) {
       setNombre(0);
@@ -181,6 +244,14 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       let crees = 0;
       // Import : chaque fichier part UNE fois au stockage, puis se rattache à chaque réseau accepté.
       const envoiFichiers = importe ? await envoyerFichiersUneFois(fichiers, [...new Set(liste.map((c) => c.reseau))], cle.current) : null;
+      // Couverture de l'épingle vidéo : un dépôt séparé (hors liste des fichiers), envoyé une fois ; l'identifiant part avec la saisie.
+      let couvertureId: string | undefined;
+      if (importe && typeDevine === "video" && couverture && liste.some((c) => c.reseau === "pinterest")) {
+        try {
+          if (couvertureEnvoyee.current?.fichier !== couverture) couvertureEnvoyee.current = { fichier: couverture, id: (await envoyerFichier(couverture, { typeEntite: "entree", entiteId: cle.current })).fichierId };
+          couvertureId = couvertureEnvoyee.current.id;
+        } catch { messages.push("Pinterest : l'image de couverture n'a pas pu être envoyée, réessayez."); }
+      }
       if (envoiFichiers?.nonEnvoye) messages.push(envoiFichiers.nonEnvoye);
       for (const [i, cible] of liste.entries()) {
         const cleCible = liste.length > 1 ? `${cle.current}-${i}` : cle.current;
@@ -197,10 +268,12 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           r = await ajouterEntree({
             jour: jourSaisi, heure, compteCible: cible.compteCible, reseau: cible.reseau, type: typeContenu, cle: cleCible,
             ...(aLesFichiers ? { fichierIds: envoiFichiers.fichierIds, entiteId: cle.current, format: formatEffectif } : {}),
+            ...(aLesFichiers ? { mesures: fichiers.filter((f) => !!f.fichier).map((f) => ({ ...(f.mesure?.largeur ? { largeur: f.mesure.largeur } : {}), ...(f.mesure?.hauteur ? { hauteur: f.mesure.hauteur } : {}), ...(f.mesure?.dureeSec !== undefined ? { dureeSec: f.mesure.dureeSec } : {}) })) } : {}),
             ...(aLesFichiers && alt && images.length > 0 ? { textesAlternatifs: images.map(() => alt) } : {}),
-            ...(aLesFichiers && cible.reseau === "pinterest" ? { epingle: { compte: cible.compteCible, jourDepart: jourSaisi, url: epingle.url.trim(), tableau: epingle.tableau.trim(), texteAlternatif: epingle.texteAlternatif.trim(), contenuIA: epingle.contenuIA } } : {}),
+            ...(aLesFichiers && cible.reseau === "pinterest" ? { epingle: { compte: cible.compteCible, jourDepart: jourSaisi, url: epingle.url.trim(), tableau: epingle.tableau.trim(), texteAlternatif: epingle.texteAlternatif.trim(), contenuIA: epingle.contenuIA, ...(couvertureId ? { vignetteFichierId: couvertureId } : {}) } } : {}),
             ...(aLesFichiers && cible.reseau === "tiktok" && tiktok.accord && tiktok.confidentialite ? { tiktok: { consentement: true, confidentialite: tiktok.confidentialite } } : {}),
             ...(Object.values(textes).some((t) => t.texte.trim() || t.premierCommentaire.trim()) ? { textes } : {}),
+            ...(motPossible && motSaisi && mot.guideId && (cible.reseau === "facebook" || cible.reseau === "instagram") ? { mot: { mot: motSaisi, guideId: mot.guideId } } : {}),
             ...(aLesFichiers && programmer ? { programmer: true } : {}),
             confirmerPasse: confirme.current.passe, confirmerProximite: confirme.current.proximite,
           });
@@ -210,7 +283,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           const envoi = fichier && memo?.fichier === fichier ? memo.envoi : await envoyerFichierChoisi(fichier, cible.reseau, `manuel-${cleCible}`);
           if (envoi.ok && fichier && !envoi.nonEnvoye) dejaEnvoye.current[cleCible] = { fichier, envoi };
           if (envoi.nonEnvoye && !messages.includes(envoi.nonEnvoye)) messages.push(envoi.nonEnvoye);
-          r = await ajouterEntree({ jour: jourSaisi, heure, compteCible: cible.compteCible, reseau: cible.reseau, type: typeContenu, videoId: envoi.videoId, ...(envoi.visuelId ? { visuelId: envoi.visuelId } : {}), ...(texteCible?.texte.trim() ? { textes } : {}), cle: cleCible, confirmerPasse: confirme.current.passe, confirmerProximite: confirme.current.proximite });
+          r = await ajouterEntree({ jour: jourSaisi, heure, compteCible: cible.compteCible, reseau: cible.reseau, type: typeContenu, videoId: envoi.videoId, ...(envoi.visuelId ? { visuelId: envoi.visuelId } : {}), ...(Object.values(textes).some((t) => t.texte.trim() || t.premierCommentaire.trim()) ? { textes } : {}), ...(motPossible && motSaisi && mot.guideId && (cible.reseau === "facebook" || cible.reseau === "instagram") ? { mot: { mot: motSaisi, guideId: mot.guideId } } : {}), cle: cleCible, confirmerPasse: confirme.current.passe, confirmerProximite: confirme.current.proximite });
         }
         if (r.ok) {
           crees += 1;
@@ -237,6 +310,12 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           setVersionDepot((v) => v + 1);
         }
       }
+    } catch {
+      // Une action qui lève ne doit pas rester muette : rien n'est dit « programmé », l'utilisateur peut réessayer.
+      setNombre(0);
+      setPhrases([]);
+      setNonEnvoye(null);
+      setRetour({ ok: false, message: "L'ajout n'a pas abouti. Vérifiez votre connexion puis réessayez : rien n'a été programmé." } as ResultatAjout);
     } finally {
       setEnCours(false);
     }
@@ -244,7 +323,7 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
 
   const reseauxAvecComptes = reseauxActifs.filter((r) => comptesReseau?.[r]?.choix?.length);
   const pdfLinkedin = typeDevine === "carrousel-pdf" && reseauxActifs.includes("linkedin");
-  const typeProposition: TypeImporte = formatEffectif === "story" ? "story" : typeContenu;
+  const typeProposition: TypeImporte = formatEffectif === "story" ? "story" : typeContenu === "infographie-animee" ? "video" : typeContenu === "epingle" ? "image" : typeContenu;
 
   return (
     <form
@@ -264,10 +343,10 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
           <DepotMedia key={versionDepot} reseau={reseauxActifs[0] ?? reseaux[0] ?? reseau} reseaux={reseauxActifs.length ? reseauxActifs : undefined} onMedia={setChoisi} onFichiers={surFichiers} />
           {typeDevine && <p className="text-sm text-texte-doux">Type reconnu : {TYPES_CONTENU[CONTENU_DU_TYPE[typeDevine]].libelle}{typeDevine === "carrousel-pdf" ? " (PDF)" : ""}.</p>}
           <div role="group" aria-label="Type de contenu" className="flex flex-wrap gap-2">
-            {(Object.keys(TYPES_CONTENU) as TypeContenu[]).map((t) => (
+            {(Object.keys(TYPES_AJOUT) as TypeAjout[]).map((t) => (
               <label key={t} className={CASE}>
-                <input type="radio" name="type" value={t} checked={typeContenu === t} onChange={() => setTypeContenu(t)} className="size-5 accent-orange" />
-                <Icone nom={TYPES_CONTENU[t].icone} size={18} aria-hidden /> {TYPES_CONTENU[t].libelle}
+                <input type="radio" name="type" value={t} checked={typeContenu === t} onChange={() => choisirType(t)} className="size-5 accent-orange" />
+                <Icone nom={TYPES_AJOUT[t].icone} size={18} aria-hidden /> {TYPES_AJOUT[t].libelle}
               </label>
             ))}
           </div>
@@ -314,6 +393,20 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
         <fieldset className={`${CARTE} min-w-0 lg:col-span-2`}>
           <legend className={LEGENDE}>3. Texte</legend>
           {proposer && <ProposerTexte key={versionDepot} type={typeProposition} format={formatEffectif} reseaux={reseauxActifs.length ? reseauxActifs : [reseau]} proposer={proposer} onChange={setTextes} />}
+          {motPossible && (
+            <details className={VOLET} data-volet="mot" open>
+              <summary className={RESUME}>Mot à commenter et guide (Facebook, Instagram)</summary>
+              <div className="flex flex-col gap-3 pt-2">
+                <label className="flex flex-col gap-1 text-sm text-texte-doux">Mot à commenter <input type="text" name="mot-commentaire" value={mot.mot} onChange={(e) => setMot((p) => ({ ...p, mot: e.target.value }))} className={CHAMP} /></label>
+                <p className="-mt-2 text-xs text-texte-doux">Un seul mot. Il doit être écrit dans le texte du post, sans le mot « commenter ».</p>
+                {guides.length > 0
+                  ? <ChoixCibleMot catalogue={guides} valeur={mot.guideId || null} onChoisir={(code) => setMot((p) => ({ ...p, guideId: code }))} />
+                  : <p className="text-sm text-texte-doux">Aucun guide n&apos;est disponible pour le moment.</p>}
+                {motSaisi && !mot.guideId && <p className="text-sm text-texte-doux" role="status">Choisissez le guide qui répond à ce mot.</p>}
+                {avertissementsMot.length > 0 && <p className="text-sm font-semibold text-texte" role="status">{avertissementsMot.join(" ")}</p>}
+              </div>
+            </details>
+          )}
           {reseauxActifs.includes("tiktok") && (
             <details className={VOLET} data-volet="tiktok" open>
               <summary className={RESUME}>TikTok : accord et confidentialité</summary>
@@ -338,6 +431,12 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
                 <label className="flex flex-col gap-1 text-sm text-texte-doux">Tableau <input type="text" name="epingle-tableau" value={epingle.tableau} onChange={(e) => setEpingle((p) => ({ ...p, tableau: e.target.value }))} className={CHAMP} /></label>
                 <label className="flex flex-col gap-1 text-sm text-texte-doux">Texte pour malvoyants <input type="text" name="epingle-alt" value={epingle.texteAlternatif} onChange={(e) => setEpingle((p) => ({ ...p, texteAlternatif: e.target.value }))} className={CHAMP} /></label>
                 <p className="-mt-2 text-xs text-texte-doux">Cette description vaut pour toutes les images.</p>
+                {typeDevine === "video" && (
+                  <label className="flex flex-col gap-1 text-sm text-texte-doux">
+                    Image de couverture (verticale 9:16)
+                    <input type="file" name="epingle-couverture" accept="image/jpeg,image/png,image/webp" onChange={(e) => setCouverture(e.target.files?.[0] ?? null)} className={CHAMP} />
+                  </label>
+                )}
                 <label className={CASE}>
                   <input type="checkbox" name="epingle-ia" checked={epingle.contenuIA} onChange={(e) => setEpingle((p) => ({ ...p, contenuIA: e.target.checked }))} className="size-5 accent-orange" /> Image modifiée par un outil automatique
                 </label>
@@ -362,10 +461,11 @@ export function AjouterEntree({ jour, compteCible, reseau = "linkedin", proposer
       {retour?.ok === true && phrases.length > 0 && <p role="status" className="rounded-lg border border-orange bg-orange-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications programmées. ` : "Programmé. "}{[...new Set(phrases)].join(" ")}{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
       {retour?.ok === true && phrases.length === 0 && <p role="status" className="rounded-lg border border-orange bg-orange-doux p-3 text-sm text-texte">{nombre > 1 ? `${nombre} publications ajoutées` : "Ajouté"} en « Proposée ». Vous le verrez dans la semaine, en pointillé. Rien ne part sans votre validation.{retour.avertissement ? ` ${retour.avertissement}` : ""}{nonEnvoye ? ` ${nonEnvoye}` : ""}</p>}
         <div className="flex flex-wrap items-center gap-2">
-          <button type="submit" disabled={enCours || !aDesFichiers} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-orange px-5 text-sm font-extrabold text-sur-orange hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange disabled:opacity-60">Programmer</button>
-          <button type="button" disabled={enCours} className={BOUTON_2} onClick={() => { confirme.current = { passe: false, proximite: false }; void envoyer(undefined, false); }}>Garder en proposé</button>
+          <button type="submit" disabled={enCours || !aDesFichiers || !!messageCompte} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-orange px-5 text-sm font-extrabold text-sur-orange hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange disabled:opacity-60">Programmer</button>
+          <button type="button" disabled={enCours || !!messageCompte} className={BOUTON_2} onClick={() => { confirme.current = { passe: false, proximite: false }; void envoyer(undefined, false); }}>Garder en proposé</button>
           {onFermer && <button type="button" disabled={enCours} className={BOUTON_2} onClick={onFermer}>Annuler</button>}
           {!aDesFichiers && <span className="text-xs text-texte-doux">Déposez un fichier pour programmer.</span>}
+          {messageCompte && <span role="status" className="text-xs font-semibold text-texte">{messageCompte}</span>}
         </div>
       </div>
     </form>

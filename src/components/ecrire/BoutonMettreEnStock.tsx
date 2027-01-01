@@ -20,25 +20,33 @@ export function empreinteTexte(texte: string): string {
 // Pinterest volontairement absent : une épingle ne naît que par l'import.
 const RESEAUX_STOCK = RESEAUX_TAXONOMIE.filter((r) => r !== "pinterest");
 
-export async function mettreEnStock(texte: string, source: string) {
-  return creerEntreeStockAction({ texte, reseaux: RESEAUX_STOCK, priorite: "normale", cle: `${source}-${empreinteTexte(texte)}` });
+/** `comptes` (D14, facultatif) : comptes LinkedIn / Facebook visés. Sans eux, le geste est celui d'avant ; avec eux, la clé de rejeu en tient compte. */
+export async function mettreEnStock(texte: string, source: string, comptes?: string[]) {
+  const avecComptes = comptes?.length ? comptes : undefined;
+  return creerEntreeStockAction({
+    texte,
+    reseaux: RESEAUX_STOCK,
+    priorite: "normale",
+    ...(avecComptes ? { comptes: avecComptes } : {}),
+    cle: `${source}-${empreinteTexte(avecComptes ? `${texte}|${[...avecComptes].sort().join(",")}` : texte)}`,
+  });
 }
 
-async function lancer(texte: string, cle: string) {
-  const r = await mettreEnStock(texte, cle);
+async function lancer(texte: string, cle: string, comptes?: string[]) {
+  const r = await mettreEnStock(texte, cle, comptes);
   if (r.ok) notifier.succes("Ajouté à Mes textes");
   else notifier.erreur(r.message);
 }
 
 /** Entrée de menu « Mettre en stock » (menu d'une idée, menu d'un script). */
-export function elementMettreEnStock(texte: string, cle: string): ElementMenu {
-  return { libelle: "Mettre en stock", icone: "archive", onSelect: () => void lancer(texte, cle) };
+export function elementMettreEnStock(texte: string, cle: string, comptes?: string[]): ElementMenu {
+  return { libelle: "Mettre en stock", icone: "archive", onSelect: () => void lancer(texte, cle, comptes) };
 }
 
 /** Bouton « Mettre en stock » pour un emplacement hors menu. */
-export function BoutonMettreEnStock({ texte, cle }: { texte: string; cle: string }) {
+export function BoutonMettreEnStock({ texte, cle, comptes }: { texte: string; cle: string; comptes?: string[] }) {
   return (
-    <Bouton variante="secondaire" icone="archive" onClick={() => void lancer(texte, cle)}>
+    <Bouton variante="secondaire" icone="archive" onClick={() => void lancer(texte, cle, comptes)}>
       Mettre en stock
     </Bouton>
   );

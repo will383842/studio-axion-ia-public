@@ -1,0 +1,7 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/animation-replis.ts",
+    "tests/facecam/animation-replis.test.ts"
+  ],
+  "accords": []
+}

@@ -1,9 +1,13 @@
+import type { ReactNode } from "react";
+import "@/components/calendrier/reperes-comptes.css";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/ui/EnTetePage";
 import { EtatVide } from "@/components/ui/EtatVide";
 import { filtrerEntrees, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import { AlerteCadence } from "@/components/calendrier/AlerteCadence";
+import { phraseAlerteFileCollaborateurs } from "@/domaine/cadence/alerte-file-collaborateurs";
+import { lireParametre } from "@/services/_commun";
 import { SectionStories } from "@/components/calendrier/SectionStories";
 import { entreeSemaineDepuisPublication } from "@/domaine/cadence/semaine";
 import { AlerteProximite } from "@/components/calendrier/AlerteProximite";
@@ -23,6 +27,7 @@ import { TYPES_CONTENU, type TypeContenu } from "@/components/calendrier/CarteEn
 import { ETATS_CALENDRIER } from "@/components/calendrier/PastilleStatutPlan";
 import { RESEAUX_CALENDRIER, basculerReseau } from "@/components/calendrier/BarreFiltres";
 import { lireReseaux } from "@/components/calendrier/lire-reseaux";
+import { lireComptes, nomsDesComptes } from "@/components/calendrier/lire-comptes";
 import { libellePeriode } from "@/components/calendrier/BarreVue";
 import { EnTeteCalendrier } from "@/components/calendrier/EnTeteCalendrier";
 import { BandeauDepart, PanneauAFaire } from "@/components/calendrier/PanneauAFaire";
@@ -30,26 +35,29 @@ import { ReserveAPlacer } from "@/components/calendrier/ReserveAPlacer";
 import { debutDeTexte } from "@/components/calendrier/VueJour";
 import { VueJourAvecFiche, RapatrieesDuMois } from "@/components/calendrier/FicheRapatriees";
 import type { IdReseau } from "@/domaine/types";
-import { entreeDepuisPublication, erreurSuppressionDe, etatAffiche } from "@/components/calendrier/apercu-reseau";
+import { avecRepereCompte, entreeDepuisPublication, erreurSuppressionDe, etatAffiche } from "@/components/calendrier/apercu-reseau";
 import { cleJour } from "@/lib/dates";
 import { ajouterJoursParis, instantParis } from "@/lib/horloge-paris";
-import { adresseVueJour, adresseVueJourOuverte, plageMois, plageSemaine } from "@/lib/calendrier-plages";
+import { adresseVueJourOuverte, plageMois, plageSemaine } from "@/lib/calendrier-plages";
 import { entreesAvecMedias } from "./charger-medias";
-import { chargerPlanDuJour, type CreneauDuJour } from "./charger-plan";
-import { comptesCibles, comptesReseauAjout } from "./charger-comptes";
+import { chargerCreneauxProposes, chargerPlanDuJour, type CreneauDuJour } from "./charger-plan";
+import { comptesCibles, comptesParReseau, reperesComptes } from "./charger-comptes";
+import { catalogueDesGuides } from "@/services/guide-du-catalogue";
 import { PlanDuJour } from "@/components/calendrier/PlanDuJour";
 import { AjouterDuJour } from "@/components/calendrier/AjouterDuJour";
-import { GrilleMois } from "@/components/calendrier/GrilleMois";
+import { PanneauAjout } from "@/components/calendrier/PanneauAjout";
 import type { EntreeCarte } from "@/components/calendrier/CarteEntreeCalendrier";
 import { listerAProgrammer, listerCalendrier, type JourCalendrier } from "@/services/publications";
 import { exigerSession } from "@/services/auth";
 import { lireReglagesCadence } from "@/services/reglages-cadence";
 import { lireCiblesFormat } from "@/services/reglages-cibles-format";
-import { BilanSemaine } from "@/components/calendrier/BilanSemaine";
+import { MoisAvecDeplacement } from "@/components/calendrier/MoisAvecDeplacement";
+import { entreesDuMois } from "./entrees-mois";
+import { BilanParCompte, BilanSemaine } from "@/components/calendrier/BilanSemaine";
 import { BilanCompact } from "@/components/calendrier/BilanCompact";
 import { nombreDePublications, phrasePublications } from "@/components/calendrier/compteurs-publications";
 import { LegendeCalendrier } from "@/components/calendrier/LegendeCalendrier";
-import { annotationsAgenda, bilanDesEntrees, entreeAvecFormat, entreeCompteur } from "@/components/calendrier/rangees-calendrier";
+import { annotationsAgenda, bilanDesEntrees, entreeAvecFormat, entreeCompteur, comptesPourSemaine } from "@/components/calendrier/rangees-calendrier";
 
 export const metadata: Metadata = { title: "Calendrier" };
 export const dynamic = "force-dynamic";
@@ -74,11 +82,11 @@ type Brut = string | string[] | undefined;
 const liste = (brut: Brut) => (brut === undefined ? [] : (Array.isArray(brut) ? brut.join(",") : brut).split(",").map((v) => v.trim()));
 
 /** Filtres d'après ?types=a,b&etats=a,b&q=mot : valeurs inconnues ignorées, ordre de la maquette, mot borné. Sans réseaux (voir `lireReseaux`). */
-function lireFiltres(p: { types?: Brut; etats?: Brut; q?: Brut }): CriteresFiltre {
+function lireFiltres(p: { types?: Brut; etats?: Brut; q?: Brut; comptes?: Brut }): CriteresFiltre {
   const types = new Set(liste(p.types));
   const etats = new Set(liste(p.etats));
   const q = (Array.isArray(p.q) ? p.q[0] : p.q) ?? "";
-  return { types: TYPES_CONNUS.filter((t) => types.has(t)), etats: ETATS_CONNUS.filter((e) => etats.has(e)), motCle: q.trim().slice(0, MOT_MAX) };
+  return { types: TYPES_CONNUS.filter((t) => types.has(t)), etats: ETATS_CONNUS.filter((e) => etats.has(e)), motCle: q.trim().slice(0, MOT_MAX), comptes: lireComptes(p.comptes) };
 }
 
 /** Le texte sur lequel le mot cherché porte, le même dans toutes les vues : titre de la vidéo et texte de la publication. */
@@ -104,8 +112,23 @@ function avecReseaux(base: string, actifs: readonly IdReseau[], filtres = ""): s
   return !suite ? base : base.includes("?") ? `${base}${suite}` : `${base}?${suite.slice(1)}`;
 }
 
-/** « + Ajouter » ouvre le formulaire d'ajout dans la vue Jour, sans réseau coché : le jour affiché, sinon aujourd'hui. */
-const lienAjouter = (jour?: string) => `/calendrier?vue=jour&date=${jour ?? cleJour(new Date())}&ajout=1`;
+/** « + Ajouter » ouvre le formulaire d'ajout dans la vue regardée (Semaine, Mois ou Jour), sans la quitter : `date` = le jour proposé, sinon aujourd'hui. */
+const lienAjouter = (vue: "semaine" | "mois" | "jour", jour?: string, reseaux?: readonly IdReseau[]) => avecReseaux(`/calendrier?vue=${vue}&date=${jour ?? cleJour(new Date())}&ajout=1`, reseaux ?? RESEAUX_CALENDRIER);
+
+/** `?ajout=` : une seule valeur, ou rien. */
+const lireAjout = (v: Brut | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
+
+/**
+ * Le formulaire d'ajout des vues Semaine et Mois, au-dessus de la grille (rien sans `?ajout=`). Le jour proposé est `?date=` ou aujourd'hui,
+ * jamais un jour passé ; les comptes sont lus en base seulement quand le panneau s'ouvre.
+ */
+async function panneauAjout(ajout: string | undefined, compte: string | undefined, dateDemandee: string | null, reseauxActifs: IdReseau[]) {
+  if (!ajout) return null;
+  const aujourdhui = cleJour(new Date());
+  const [comptes, comptesReseau, guides] = await Promise.all([comptesCibles(reseauxActifs), comptesParReseau(reseauxActifs), catalogueDesGuides()]);
+  const jour = dateDemandee && dateDemandee >= aujourdhui ? dateDemandee : aujourdhui;
+  return <PanneauAjout jour={jour} reseaux={reseauxActifs} comptes={comptes} comptesReseau={comptesReseau} guides={guides} compte={compte} ajout={ajout} />;
+}
 
 function moisVoisin(mois: string, delta: number): string {
   const d = new Date(`${mois}-01T12:00:00Z`);
@@ -118,7 +141,7 @@ function moisVoisin(mois: string, delta: number): string {
  * 7 colonnes au-delà, « À programmer » en bas.
  * Les publications « simulation » ne sont JAMAIS montrées comme programmées (pastille Essai).
  */
-export default async function PageCalendrier({ searchParams }: { searchParams: Promise<{ semaine?: string; vue?: string; date?: string; reseaux?: string; types?: Brut; etats?: Brut; q?: Brut; ouvrir?: string; ajout?: Brut }> }) {
+export default async function PageCalendrier({ searchParams }: { searchParams: Promise<{ semaine?: string; vue?: string; date?: string; reseaux?: string; types?: Brut; etats?: Brut; q?: Brut; comptes?: Brut; ouvrir?: string; ajout?: Brut; compte?: Brut }> }) {
   await exigerSession();
   const params = await searchParams;
   const dateDemandee = lireDate(params.date);
@@ -134,12 +157,13 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
     const jour = dateDemandee ?? cleJour(new Date());
     // Journée de Paris, de minuit à minuit (23 h ou 25 h le jour d'un changement d'heure).
     const finIso = new Date(new Date(instantParis(ajouterJoursParis(jour, 1), "00:00")).getTime() - 1).toISOString();
-    const [calendrier, plan, comptes, comptesReseau] = await Promise.all([listerCalendrier(instantParis(jour, "00:00"), finIso), chargerPlanDuJour(jour, cleJour(new Date())), comptesCibles(reseauxActifs), comptesReseauAjout(reseauxActifs)]);
-    return <PageJour jour={jour} reseauxActifs={reseauxActifs} filtres={filtres} calendrier={calendrier} plan={plan} comptes={comptes} comptesReseau={comptesReseau} ecart={ecart} maintenant={maintenant} ouvrir={params.ouvrir ?? null} ajout={(Array.isArray(params.ajout) ? params.ajout[0] : params.ajout) || undefined} />;
+    const [calendrier, plan, proposees, comptes, comptesReseau, guides, canauxRepere] = await Promise.all([listerCalendrier(instantParis(jour, "00:00"), finIso), chargerPlanDuJour(jour, cleJour(new Date())), chargerCreneauxProposes(jour, jour), comptesCibles(reseauxActifs), comptesParReseau(reseauxActifs), lireAjout(params.ajout) ? catalogueDesGuides() : Promise.resolve([]), reperesComptes()]);
+    return <PageJour jour={jour} reseauxActifs={reseauxActifs} filtres={filtres} calendrier={calendrier} plan={plan} proposees={proposees} comptes={comptes} comptesReseau={comptesReseau} guides={guides} canauxRepere={canauxRepere} compte={lireAjout(params.compte)} ecart={ecart} maintenant={maintenant} ouvrir={params.ouvrir ?? null} ajout={lireAjout(params.ajout)} />;
   }
   if (params.vue === "mois") {
     const plage = plageMois(dateDemandee ?? cleJour(new Date()));
-    return <VueMois plage={plage} repere={dateDemandee ?? cleJour(new Date())} calendrier={await listerCalendrier(plage.debutIso, plage.finIso)} suite={suite} reseauxActifs={reseauxActifs} filtres={filtres} ecart={ecart} maintenant={maintenant} />;
+    const proposees = await chargerCreneauxProposes(plage.jours[0], plage.jours[plage.jours.length - 1]);
+    return <VueMois proposees={proposees} panneau={await panneauAjout(lireAjout(params.ajout), lireAjout(params.compte), dateDemandee, reseauxActifs)} plage={plage} repere={dateDemandee ?? cleJour(new Date())} calendrier={await listerCalendrier(plage.debutIso, plage.finIso)} canauxRepere={await reperesComptes()} suite={suite} reseauxActifs={reseauxActifs} filtres={filtres} ecart={ecart} maintenant={maintenant} />;
   }
   const aujourdhuiCle = cleJour(new Date());
   const decalageDemande = Math.max(-52, Math.min(52, Number.parseInt(params.semaine ?? "0", 10) || 0));
@@ -151,8 +175,9 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   // Avec ?date=, la navigation reste portée par ?date= (pas de saut si la date dépasse ±52 semaines).
   const lienSemaine = (delta: number) => avecReseaux(dateDemandee ? `/calendrier?vue=semaine&date=${ajouterJoursParis(lundiCle, delta * 7)}` : `/calendrier?semaine=${decalageDemande + delta}`, reseauxActifs, suiteF);
   const jours = plage.jours.map((j) => new Date(`${j}T12:00:00Z`));
+  const alerteFileCollab = phraseAlerteFileCollaborateurs(await lireParametre<unknown>("collaborateurs.postsAuto.alerte", null).catch(() => null));
   // Les réglages de cadence (heures proposées, quota par jour, objectifs) servent aux avertissements affichés sous l'alerte de proximité (C2b2) : lecture seule, jamais bloquante.
-  const [calendrier, aProgrammer, reglagesCadence, ciblesFormat] = await Promise.all([listerCalendrier(plage.debutIso, plage.finIso), listerAProgrammer(), lireReglagesCadence(), lireCiblesFormat()]);
+  const [calendrier, aProgrammer, reglagesCadence, ciblesFormat, canauxRepere, proposeesBrutes] = await Promise.all([listerCalendrier(plage.debutIso, plage.finIso), listerAProgrammer(), lireReglagesCadence(), lireCiblesFormat(), reperesComptes(), chargerCreneauxProposes(plage.jours[0], plage.jours[6])]);
   const parJour = new Map(calendrier.map((j) => [j.jour, j.publications]));
   const aujourdhui = aujourdhuiCle;
   // Brouillons Pinterest des 7 prochains jours (la fenêtre du bouton, pas la semaine affichée) : le bouton se masque à 0 et dit le nombre.
@@ -170,13 +195,15 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   });
   // Entrées de la semaine et filtres RC-37 : pour l'instant les réseaux allumés (?reseaux=), partagés par la grille et l'agenda.
   // Même état affiché sur ordinateur et sur téléphone : un envoi refusé, à vérifier ou en cours n'est plus « Programmé ».
-  const entreesBrutes = (await entreesAvecMedias(semaine, new Date(maintenant))).map(entreeAvecFormat);
+  const entreesBrutes = (await entreesAvecMedias(semaine, new Date(maintenant))).map((e) => avecRepereCompte(e, canauxRepere)).map(entreeAvecFormat);
   // Tous les réseaux de la barre allumés : aucun filtre (YouTube et les autres réseaux restent visibles).
   const criteresComplets: CriteresFiltre = { ...filtres, reseaux: reseauxActifs.length === RESEAUX_CALENDRIER.length ? undefined : reseauxActifs };
   // Le mot est déjà appliqué ici (sur titre + texte) : la grille et l'Agenda reçoivent des critères SANS mot, sinon ils refiltreraient sur le titre seul.
   const criteres: CriteresFiltre = { ...criteresComplets, motCle: "" };
   const entreesSemaine = filtrerParTexte(entreesBrutes, semaine.map(texteRecherche), criteresComplets);
   const visibles = entreesSemaine;
+  // Créneaux « Proposée » : mêmes filtres que la grille (réseaux, type, état, mot sur le titre), montrés à part des publications. Ils n'entrent dans AUCUN compte, bilan ni cadence.
+  const proposees = filtrerEntrees(proposeesBrutes, criteresComplets);
   // Les essais (rien n'a été envoyé) ne comptent pas comme des publications, ni pour le bandeau, ni pour l'alerte.
   const visiblesReelles = visibles.filter((e) => e.etat !== "essai");
   // UN SEUL compte (`nombreDePublications`) pour la ligne de période, le bandeau Aujourd'hui, le bilan et les en-têtes de réseau,
@@ -187,6 +214,8 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   // Bilan par format et réseau : toute la semaine, SANS les filtres (les cibles ne dépendent pas de ce qu'on regarde).
   const bilan = bilanDesEntrees(entreesBrutes, ciblesFormat, aujourdhui, lundiCle);
   const entreesCompteurs = entreesBrutes.map(entreeCompteur);
+  // D5 : comptes LinkedIn et Facebook avec leur compteur de la semaine (lecture seule, `compterSemaineParCompte`).
+  const comptesSemaine = comptesPourSemaine(canauxRepere, entreesCompteurs, { du: plage.jours[0], au: plage.jours[6], reglages: reglagesCadence });
   const essais = entreesBrutes.filter((e) => e.etat === "essai").length;
   const semainePassee = plage.jours[6] < aujourdhui;
   const lienAujourdhui = `/calendrier${suite ? `?${suite.slice(1)}` : ""}`;
@@ -194,6 +223,8 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
   // Une seule mention de la période : le nom relatif et les dates sont dans la barre, pas répétés dessous.
   const datesSemaine = `${moisAnnee.format(jours[0])} – ${moisAnnee.format(jours[6])}`;
   const libelleSemaine = decalage === 0 ? `Cette semaine · ${datesSemaine}` : decalage === 1 ? `Semaine prochaine · ${datesSemaine}` : decalage === -1 ? `Semaine dernière · ${datesSemaine}` : datesSemaine;
+
+  const panneau = await panneauAjout(lireAjout(params.ajout), lireAjout(params.compte), dateDemandee, reseauxActifs);
 
   return (
     <div data-pleine-largeur>
@@ -207,8 +238,8 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         reseauxActifs={reseauxActifs}
         lienReseau={(r) => avecReseaux(adresseSemaine, basculerReseau(reseauxActifs, r), suiteF)}
         lienTout={avecReseaux(adresseSemaine, [...RESEAUX_CALENDRIER], suiteF)}
-        filtres={{ criteres: filtres, base: baseSemaine }}
-        lienAjouter={lienAjouter(dateDemandee ?? undefined)}
+        filtres={{ criteres: filtres, base: baseSemaine, noms: nomsDesComptes(canauxRepere) }}
+        lienAjouter={lienAjouter("semaine", dateDemandee ?? (plage.jours.includes(aujourdhui) ? aujourdhui : lundiCle), reseauxActifs)}
         lienBilan="#bilan-semaine"
         liens={{
           precedent: lienSemaine(-1),
@@ -216,10 +247,11 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
           aujourdhui: `/calendrier${suite ? `?${suite.slice(1)}` : ""}`,
           // « Semaine » garde la date d'une vue datée ; sans date, il reste /calendrier.
           semaine: dateDemandee ? `/calendrier?vue=semaine&date=${dateDemandee}${suite}` : `/calendrier${suite ? `?${suite.slice(1)}` : ""}`,
-          // « Mois » garde la semaine regardée : le mois du lundi affiché, jamais le mois en cours par défaut.
-          mois: `/calendrier?vue=mois&date=${lundiCle}${suite}`,
+          // « Mois » : le mois d'aujourd'hui si aujourd'hui est dans la semaine regardée, sinon le mois du lundi affiché.
+          mois: `/calendrier?vue=mois&date=${plage.jours.includes(aujourdhui) ? aujourdhui : lundiCle}${suite}`,
         }}
       />
+      {panneau}
       <PanneauAFaire entrees={aFaire} />
       <AlerteProximite entrees={visiblesReelles} className="mb-3" />
       {/* Une seule rangée compacte : aujourd'hui, validation Pinterest, pastille Cadence, compteur de la semaine. */}
@@ -227,6 +259,7 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         {jours.some((j) => cleJour(j) === aujourdhui) && <BandeauAujourdhui entrees={visiblesReelles} aujourdhui={aujourdhui} />}
         <BoutonValiderBrouillonsPinterest valider={validerBrouillonsPinterestAction} nombre={brouillonsPinterest} />
         <AlerteCadence entrees={visiblesReelles} reglages={reglagesCadence} />
+        {alerteFileCollab && <p data-alerte-file-collaborateurs className="min-w-0 text-xs text-ambre">{alerteFileCollab}</p>}
         <p className="min-w-0 truncate text-xs tabular-nums text-texte-faible">
           {phrasePublications(total)} cette semaine
           {essais > 0 && ` · ${essais} essai${essais > 1 ? "s" : ""}`}
@@ -235,21 +268,21 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
 
       {/* Mobile (860 px et moins) : mode Agenda, la semaine en liste jour par jour (CAL-12b) ; un appui ouvre le tiroir. */}
       <div className="min-[861px]:hidden">
-        <LegendeCalendrier />
-        <VueAgenda entrees={entreesSemaine} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} suiteJour={suite} {...annotationsAgenda(entreesSemaine)} />
+        <LegendeCalendrier canaux={canauxRepere} />
+        <VueAgenda entrees={entreesSemaine} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} suiteJour={suite} proposees={proposees} {...annotationsAgenda(entreesSemaine)} />
       </div>
       {/* « Libre » seulement quand rien n'est listé, essais compris (E2E-1 n° 16). Sur téléphone l'Agenda le dit déjà jour par jour : ordinateur seulement. */}
-      {semaine.length === 0 && (
+      {semaine.length === 0 && proposeesBrutes.length === 0 && (
         <div className="hidden min-[861px]:block">{semainePassee ? <VueVide etat="semaine-passee" lienAujourdhui={lienAujourdhui} /> : <EtatVide compact icone="calendrier" titre="Semaine libre" phrase="Rien de prévu cette semaine." />}</div>
       )}
       {/* Des publications existent mais les filtres les masquent toutes. */}
-      {semaine.length > 0 && visibles.length === 0 && <VueVide etat="filtre-vide" lienTout={adresseSemaine} />}
+      {(semaine.length > 0 || proposeesBrutes.length > 0) && visibles.length + proposees.length === 0 && <VueVide etat="filtre-vide" lienTout={adresseSemaine} />}
 
       {/* Ordinateur : la semaine en couloirs ; un clic sur une carte ouvre l'aperçu à droite, sans quitter le calendrier (RC-36). */}
       {/* La page dit déjà « semaine libre » ou « rien avec ces filtres » : la grille ne répète pas son propre message vide. */}
-      <div className={`hidden min-[861px]:block${semaine.length === 0 || visibles.length === 0 ? " [&_[data-message-vide-grille]]:hidden" : ""}`}>
-        <LegendeCalendrier />
-        <SemaineAvecApercu entrees={entreesSemaine} suiteJour={suite} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} cibles={ciblesFormat} entreesSemaine={entreesCompteurs} />
+      <div className={`hidden min-[861px]:block${(semaine.length === 0 && proposeesBrutes.length === 0) || visibles.length + proposees.length === 0 ? " [&_[data-message-vide-grille]]:hidden" : ""}`}>
+        <LegendeCalendrier canaux={canauxRepere} />
+        <SemaineAvecApercu comptes={comptesSemaine} entrees={entreesSemaine} suiteJour={suite} semaineDu={lundiCle} aujourdhui={aujourdhui} criteres={criteres} cibles={ciblesFormat} entreesSemaine={entreesCompteurs} proposees={proposees} />
       </div>
 
       {/* Bilan de la semaine par format et réseau (cibles réglables) : ordinateur et téléphone. */}
@@ -257,9 +290,11 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
         {/* Téléphone : bilan compact en lignes (pas de tableau à faire défiler) ; ordinateur : le tableau complet. */}
         <div className="min-[861px]:hidden">
           <BilanCompact bilan={bilan} total={totalSemaine} />
+          <BilanParCompte comptes={comptesSemaine} />
         </div>
         <div className="max-[860px]:hidden">
           <BilanSemaine bilan={bilan} total={totalSemaine} />
+          <BilanParCompte comptes={comptesSemaine} />
         </div>
         <p className="mt-3 text-sm">
           <Link href="/reglages/cadence" className="inline-flex min-h-11 items-center rounded-[10px] border border-orange px-3 font-bold text-orange-vif hover:border-orange">
@@ -280,13 +315,13 @@ export default async function PageCalendrier({ searchParams }: { searchParams: P
  * Vue du jour (CAL-02) : heure par heure, publications de tous les réseaux, créneaux libres.
  * Le jour est celui de Paris.
  */
-function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, comptesReseau, ecart, maintenant, ouvrir, ajout }: { comptesReseau: Awaited<ReturnType<typeof comptesReseauAjout>>; ajout?: string; ouvrir?: string | null; ecart?: EcartCalendrier | null; maintenant: number; jour: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre; calendrier: JourCalendrier[]; plan: CreneauDuJour[]; comptes: Partial<Record<IdReseau, string>> }) {
+function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, proposees, comptes, comptesReseau, guides, compte, canauxRepere, ecart, maintenant, ouvrir, ajout }: { canauxRepere: Awaited<ReturnType<typeof reperesComptes>>; compte?: string; comptesReseau: Awaited<ReturnType<typeof comptesParReseau>>; guides?: Awaited<ReturnType<typeof catalogueDesGuides>>; ajout?: string; ouvrir?: string | null; ecart?: EcartCalendrier | null; maintenant: number; jour: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre; calendrier: JourCalendrier[]; plan: CreneauDuJour[]; proposees: EntreeCarte[]; comptes: Partial<Record<IdReseau, string>> }) {
   const aujourdhui = cleJour(new Date());
   // Seules les publications qui tombent vraiment ce jour-là, à l'heure de Paris.
   const duJour = calendrier.flatMap((j) => j.publications).filter((p) => cleJour(p.date) === jour);
   const entrees = filtrerParTexte(
     duJour.map((p) => {
-      const e = entreeDepuisPublication(p, new Date(maintenant));
+      const e = entreeDepuisPublication(p, new Date(maintenant), canauxRepere);
       return { ...e, titre: debutDeTexte(p.texte) || e.titre };
     }),
     duJour.map(texteRecherche),
@@ -305,19 +340,19 @@ function PageJour({ jour, reseauxActifs, filtres, calendrier, plan, comptes, com
         reseauxActifs={reseauxActifs}
         lienReseau={(r) => adresse("jour", jour, basculerReseau(reseauxActifs, r))}
         lienTout={adresse("jour", jour, [...RESEAUX_CALENDRIER])}
-        lienAjouter={lienAjouter(jour)}
-        filtres={{ criteres: filtres, base: `/calendrier?vue=jour&date=${jour}${suiteReseaux(reseauxActifs)}` }}
+        lienAjouter={lienAjouter("jour", jour, reseauxActifs)}
+        filtres={{ criteres: filtres, base: `/calendrier?vue=jour&date=${jour}${suiteReseaux(reseauxActifs)}`, noms: nomsDesComptes(canauxRepere) }}
         liens={{ precedent: adresse("jour", ajouterJoursParis(jour, -1)), suivant: adresse("jour", ajouterJoursParis(jour, 1)), aujourdhui: adresse("jour", aujourdhui), semaine: adresse("semaine", jour), mois: adresse("mois", jour) }}
       />
-      <VueJourAvecFiche jour={jour} aujourdhui={aujourdhui} entrees={entrees} reseaux={reseauxActifs} liens={Object.fromEntries(liens)} ouverteAuDepart={ouvrir ?? null} />
-      {jour >= aujourdhui && <AjouterDuJour jour={jour} aujourdhui={aujourdhui} reseaux={reseauxActifs} comptes={comptes} comptesReseau={comptesReseau} ajout={ajout} />}
+      <VueJourAvecFiche jour={jour} aujourdhui={aujourdhui} entrees={entrees} proposees={filtrerEntrees(proposees, filtres)} suite={suiteReseaux(reseauxActifs) + suiteF} reseaux={reseauxActifs} liens={Object.fromEntries(liens)} ouverteAuDepart={ouvrir ?? null} />
+      {jour >= aujourdhui && <AjouterDuJour jour={jour} aujourdhui={aujourdhui} reseaux={reseauxActifs} comptes={comptes} comptesReseau={comptesReseau} guides={guides} compte={compte} ajout={ajout} />}
       <PlanDuJour creneaux={plan} aujourdhui={aujourdhui} />
     </div>
   );
 }
 
 /** Vue mois : grille de 6 semaines (lundi d'abord), jours hors mois estompés. */
-function VueMois({ plage, repere, calendrier, suite, reseauxActifs, filtres, ecart, maintenant }: { ecart?: EcartCalendrier | null; maintenant: number; plage: ReturnType<typeof plageMois>; repere: string; calendrier: JourCalendrier[]; suite: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre }) {
+function VueMois({ proposees, panneau, plage, repere, calendrier, canauxRepere, suite, reseauxActifs, filtres, ecart, maintenant }: { proposees: EntreeCarte[]; panneau?: ReactNode; canauxRepere: Awaited<ReturnType<typeof reperesComptes>>; ecart?: EcartCalendrier | null; maintenant: number; plage: ReturnType<typeof plageMois>; repere: string; calendrier: JourCalendrier[]; suite: string; reseauxActifs: IdReseau[]; filtres: CriteresFiltre }) {
   const parJour = new Map(calendrier.map((j) => [j.jour, j.publications]));
   const aujourdhui = cleJour(new Date());
   // Une entrée par publication, rangée sous la clé du jour déjà calculée (jour de Paris), puis passée aux filtres (types, états, mot).
@@ -350,7 +385,7 @@ function VueMois({ plage, repere, calendrier, suite, reseauxActifs, filtres, eca
         lienReseau={(r) => `/calendrier?vue=mois&date=${plage.mois}${suiteReseaux(basculerReseau(reseauxActifs, r))}${suiteFiltres(filtres)}`}
         lienTout={`/calendrier?vue=mois&date=${plage.mois}${suiteFiltres(filtres)}`}
         filtres={{ criteres: filtres, base: `/calendrier?vue=mois&date=${plage.mois}${suiteReseaux(reseauxActifs)}` }}
-        lienAjouter={lienAjouter()}
+        lienAjouter={lienAjouter("mois", plage.jours.includes(aujourdhui) ? aujourdhui : repere, reseauxActifs)}
         liens={{
           precedent: lienMois(-1),
           suivant: lienMois(1),
@@ -360,9 +395,11 @@ function VueMois({ plage, repere, calendrier, suite, reseauxActifs, filtres, eca
           mois: `/calendrier?vue=mois&date=${plage.mois}${suite}`,
         }}
       />
+      {panneau}
       <p className="mb-5 text-center text-xs tabular-nums text-texte-faible">{phrasePublications(total)}</p>
       {/* CAL-05 : chaque jour (même vide, même d'un mois voisin) mène à la vue Jour ; un repère par réseau (picto, nom, nombre). Les essais ne sont pas des publications. */}
-      <GrilleMois mois={plage.mois} aujourdhui={aujourdhui} entrees={entrees} reseaux={reseauxMois} lienJour={(j) => adresseVueJour(j, suite)} />
+      {/* D8 : les publications replanifiables du mois (mêmes filtres que la grille) se glissent vers un autre jour. */}
+      <MoisAvecDeplacement mois={plage.mois} aujourdhui={aujourdhui} entrees={entrees} puces={entreesDuMois(calendrier, plage, maintenant, canauxRepere).filter((e) => gardeesCles.has(e.cle) && reseauxMois.includes(e.reseau))} reseaux={reseauxMois} suite={suite} proposees={filtrerEntrees(proposees, criteresMois).filter((e) => reseauxMois.includes(e.reseau))} />
       <RapatrieesDuMois aujourdhui={aujourdhui} entrees={reprises} />
       {essais > 0 && (
         <p className="mt-2 text-center text-xs tabular-nums text-texte-faible">

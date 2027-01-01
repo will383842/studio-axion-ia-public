@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { ajouterEntree } from "@/app/(studio)/calendrier/actions/ajouter";
-import { archiverEntreeStockAction, planifierEntreeStockAction } from "@/app/(studio)/ecrire/stock/actions";
+import { archiverEntreeStockAction, listerComptesStockAction, planifierEntreeStockAction } from "@/app/(studio)/ecrire/stock/actions";
+import { repereDe, type CanalRepere } from "@/components/calendrier/comptes-calendrier";
+import { empreinteTexte } from "./BoutonMettreEnStock";
 import { notifier } from "@/components/ui/Toast";
 import { COMPTE_PAR_DEFAUT } from "@/domaine/plan-editorial/compte-par-defaut";
-import { filtrerStock, etatDe, reseauxDe, type EtatStock, type MessageStock } from "@/domaine/stock-messages";
+import { comptesDe, filtrerStock, etatDe, reseauxDe, type EtatStock, type MessageStock } from "@/domaine/stock-messages";
 import { RESEAUX_TAXONOMIE } from "@/domaine/taxonomie-contenu";
 import type { IdReseau } from "@/domaine/types";
 import { nomDuReseau } from "@/reseaux/hors-video";
@@ -20,29 +22,42 @@ const ETATS: { valeur: EtatStock; libelle: string }[] = [
 const RESEAUX = RESEAUX_TAXONOMIE;
 const nom = (r: IdReseau) => nomDuReseau(r);
 
-/** Le stock ne garde que le réseau, pas le compte : on le dit à chaque placement. */
+/** Sans compte stocké ni coché, le texte est placé sur le compte par défaut du réseau : on le dit à chaque placement. */
 export const AVERTISSEMENT_COMPTE_PAR_DEFAUT = "Ce texte est placé sur le compte par défaut du réseau. Vérifiez le compte dans le calendrier.";
 
 export type ResultatPlacement = { ok: true; avertissement: string } | { ok: false; message: string; aConfirmer?: "passe" | "proximite" | "quota" };
 
+const RESEAUX_A_COMPTES: readonly IdReseau[] = ["linkedin", "facebook"];
+/** Marque d'un identifiant Zernio : un compte Facebook ne sert jamais à un placement LinkedIn, et inversement. */
+const MARQUE_AUTRE_RESEAU: Partial<Record<IdReseau, string>> = { linkedin: ":fb:", facebook: ":li:" };
+
 /**
- * Place un texte du stock au calendrier : crée l'entrée « proposée » (rien ne part), puis lie le texte à ce créneau.
- * Le compte est le compte par défaut (le stock n'en connaît pas d'autre) ; une date passée ou voisine se confirme d'un clic.
+ * Place un texte du stock au calendrier : crée une entrée « proposée » (rien ne part) PAR compte, puis lie le texte au premier créneau.
+ * Comptes : ceux de `choix.comptes`, sinon ceux du message (LinkedIn, Facebook) ; aucun : le compte par défaut, avec l'avertissement.
+ * Deux comptes sur un même réseau = deux créneaux frères ; chacun a sa clé de rejeu, donc un nouvel essai ne double rien.
+ * Une date passée ou voisine se confirme d'un clic : au premier refus, rien n'est lié au texte.
  */
-export async function placerTexteDansCalendrier(m: MessageStock, choix: { jour: string; heure: string; reseau: IdReseau; confirmer?: boolean }, cle: string): Promise<ResultatPlacement> {
-  const ajout = await ajouterEntree({
-    jour: choix.jour,
-    heure: choix.heure,
-    compteCible: COMPTE_PAR_DEFAUT,
-    reseau: choix.reseau,
-    textes: { [choix.reseau]: { texte: m.texte, premierCommentaire: "" } },
-    cle,
-    ...(choix.confirmer ? { confirmerPasse: true, confirmerProximite: true } : {}),
-  });
-  if (!ajout.ok) return { ok: false, message: ajout.avertissement ?? ajout.message, ...(ajout.aConfirmer ? { aConfirmer: ajout.aConfirmer } : {}) };
-  const lien = await planifierEntreeStockAction(m.id, ajout.donnees.id);
+export async function placerTexteDansCalendrier(m: MessageStock, choix: { jour: string; heure: string; reseau: IdReseau; confirmer?: boolean; comptes?: string[] }, cle: string): Promise<ResultatPlacement> {
+  const autre = MARQUE_AUTRE_RESEAU[choix.reseau];
+  const comptes = RESEAUX_A_COMPTES.includes(choix.reseau) ? (choix.comptes ?? comptesDe(m).filter((c) => !autre || !c.includes(autre))) : [];
+  const cibles = comptes.length ? comptes : [COMPTE_PAR_DEFAUT];
+  let premier: string | undefined;
+  for (const compte of cibles) {
+    const ajout = await ajouterEntree({
+      jour: choix.jour,
+      heure: choix.heure,
+      compteCible: compte,
+      reseau: choix.reseau,
+      textes: { [choix.reseau]: { texte: m.texte, premierCommentaire: "" } },
+      cle: comptes.length ? `${cle}-${empreinteTexte(compte)}` : cle,
+      ...(choix.confirmer ? { confirmerPasse: true, confirmerProximite: true } : {}),
+    });
+    if (!ajout.ok) return { ok: false, message: ajout.avertissement ?? ajout.message, ...(ajout.aConfirmer ? { aConfirmer: ajout.aConfirmer } : {}) };
+    premier ??= ajout.donnees.id;
+  }
+  const lien = await planifierEntreeStockAction(m.id, premier!);
   if (!lien.ok) return { ok: false, message: lien.message };
-  return { ok: true, avertissement: AVERTISSEMENT_COMPTE_PAR_DEFAUT };
+  return { ok: true, avertissement: comptes.length ? "" : AVERTISSEMENT_COMPTE_PAR_DEFAUT };
 }
 
 /** Archive un texte du stock (rien n'est supprimé) et rend le résultat de l'action. */
@@ -52,7 +67,7 @@ export async function archiverTexteStock(id: string): Promise<{ ok: true } | { o
 }
 
 /** Une ligne « à placer » : deux gestes, « Placer dans le calendrier » (date, heure, réseau) et « Archiver ». */
-function GestesTexte({ m }: { m: MessageStock }) {
+function GestesTexte({ m, canaux }: { m: MessageStock; canaux: CanalRepere[] }) {
   const router = useRouter();
   const idForm = useId();
   const reseaux = reseauxDe(m);
@@ -61,15 +76,21 @@ function GestesTexte({ m }: { m: MessageStock }) {
   const [heure, setHeure] = useState("09:00");
   const [reseau, setReseau] = useState<IdReseau | "">(reseaux[0] ?? "");
   const [aConfirmer, setAConfirmer] = useState<string | null>(null);
+  // D14 · cases de compte (LinkedIn, Facebook) : ceux du message sont cochés d'avance ; décocher tout = compte par défaut.
+  const stockes = comptesDe(m);
+  const [decoches, setDecoches] = useState<string[]>([]);
+  const duReseau = canaux.filter((c) => c.service === reseau);
+  const coches = duReseau.filter((c) => stockes.includes(c.id) ? !decoches.includes(c.id) : decoches.includes(`+${c.id}`)).map((c) => c.id);
+  const basculer = (id: string) => setDecoches((d) => (stockes.includes(id) ? (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]) : d.includes(`+${id}`) ? d.filter((x) => x !== `+${id}`) : [...d, `+${id}`]));
   const [cle] = useState(() => `stk-${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`);
   const [enCours, demarrer] = useTransition();
 
   function placer(confirmer: boolean) {
     if (!jour || !reseau) return notifier.erreur("Choisissez un jour et un réseau.");
     demarrer(async () => {
-      const r = await placerTexteDansCalendrier(m, { jour, heure, reseau, confirmer }, cle);
+      const r = await placerTexteDansCalendrier(m, { jour, heure, reseau, confirmer, ...(duReseau.length ? { comptes: coches } : {}) }, cle);
       if (r.ok) {
-        notifier.succes("Texte placé dans le calendrier", r.avertissement);
+        notifier.succes("Texte placé dans le calendrier", r.avertissement || undefined);
         setOuvert(false);
         router.refresh();
       } else if (r.aConfirmer) setAConfirmer(r.message);
@@ -98,7 +119,18 @@ function GestesTexte({ m }: { m: MessageStock }) {
       </div>
       {ouvert && (
         <div id={idForm} className="mt-2 space-y-2 rounded-carte border border-trait bg-surface-2 p-3">
-          <p className="text-sm text-texte-doux">{AVERTISSEMENT_COMPTE_PAR_DEFAUT}</p>
+          {coches.length === 0 && <p className="text-sm text-texte-doux">{AVERTISSEMENT_COMPTE_PAR_DEFAUT}</p>}
+          {duReseau.length > 0 && (
+            <fieldset data-comptes-placement className="text-sm">
+              <legend className="font-semibold">Compte{duReseau.length > 1 ? "s" : ""}</legend>
+              {duReseau.map((c) => (
+                <label key={c.id} className="mr-3 inline-flex min-h-11 items-center gap-1">
+                  <input type="checkbox" checked={coches.includes(c.id)} onChange={() => basculer(c.id)} className="size-5" />
+                  {c.nom}
+                </label>
+              ))}
+            </fieldset>
+          )}
           <div className="flex flex-wrap items-end gap-3 text-sm">
             <label>
               Jour <input type="date" value={jour} onChange={(ev) => { setJour(ev.target.value); setAConfirmer(null); }} />
@@ -138,7 +170,15 @@ export function ListeStock({ entrees }: { entrees: MessageStock[] }) {
   const [reseau, setReseau] = useState<IdReseau | "">("");
   const [etat, setEtat] = useState<EtatStock | "">("en-stock");
   const [avant, setAvant] = useState("");
-  const liste = filtrerStock(entrees, { reseau: reseau || undefined, etat: etat || undefined, echeanceAvant: avant || undefined });
+  const [compte, setCompte] = useState("");
+  // D14 · les comptes enregistrés, lus une fois (lecture seule). Sans eux, aucun filtre ni pastille : l'écran reste celui d'avant.
+  const [canaux, setCanaux] = useState<CanalRepere[]>([]);
+  useEffect(() => {
+    let vivant = true;
+    listerComptesStockAction().then((c) => vivant && setCanaux(c), () => undefined);
+    return () => { vivant = false; };
+  }, []);
+  const liste = filtrerStock(entrees, { reseau: reseau || undefined, etat: etat || undefined, echeanceAvant: avant || undefined, ...(compte ? { compte } : {}) });
   return (
     <section aria-label="Mes textes">
       <div className="flex flex-wrap gap-3">
@@ -160,6 +200,17 @@ export function ListeStock({ entrees }: { entrees: MessageStock[] }) {
             ))}
           </select>
         </label>
+        {canaux.length > 0 && (
+          <label>
+            Compte{" "}
+            <select value={compte} onChange={(ev) => setCompte(ev.target.value)}>
+              <option value="">Tous</option>
+              {canaux.map((c) => (
+                <option key={c.id} value={c.id}>{c.nom} · {nom(c.service as IdReseau)}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Échéance avant le <input type="date" value={avant} onChange={(ev) => setAvant(ev.target.value)} />
         </label>
@@ -175,7 +226,19 @@ export function ListeStock({ entrees }: { entrees: MessageStock[] }) {
                 {reseauxDe(m).map(nom).join(", ")} · priorité {m.priorite ?? "normale"}
                 {m.echeance ? ` · à faire avant le ${m.echeance}` : ""} · {ETATS.find((x) => x.valeur === etatDe(m))?.libelle}
               </p>
-              {etatDe(m) === "en-stock" && <GestesTexte m={m} />}
+              {canaux.length > 0 && comptesDe(m).length > 0 && (
+                <p data-comptes-texte className="flex flex-wrap items-center gap-x-3 text-sm">
+                  {comptesDe(m).map((id) => {
+                    const r = repereDe(id, canaux);
+                    return r && r.famille !== "a-choisir" ? (
+                      <span key={id} data-compte-famille={r.famille} title={r.nomCourt} className="font-semibold">
+                        {r.nomComplet}
+                      </span>
+                    ) : null;
+                  })}
+                </p>
+              )}
+              {etatDe(m) === "en-stock" && <GestesTexte m={m} canaux={canaux} />}
               {etatDe(m) === "planifie" && m.creneauId && (
                 <p className="mt-1 text-sm">
                   <Link href="/calendrier" className="font-semibold text-orange-vif hover:underline">Voir au calendrier</Link>

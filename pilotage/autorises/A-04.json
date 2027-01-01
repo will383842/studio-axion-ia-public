@@ -1,0 +1,16 @@
+{
+  "fichiers": [
+    "src/domaine/facecam-style/sortie.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/enveloppes-rythme.ts",
+    "src/fournisseurs/facecam/client.ts",
+    "src/services/essai-retouche-prise.ts",
+    "studio-aligneur/aligneur/media.py",
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/aligneur/visages.py",
+    "tests/facecam-cadence.test.ts",
+    "studio-aligneur/tests/test_passe_image.py",
+    "studio-aligneur/tests/test_cadrage.py"
+  ],
+  "accords": []
+}

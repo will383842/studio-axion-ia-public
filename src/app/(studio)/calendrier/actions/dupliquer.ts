@@ -11,6 +11,7 @@
 import { revalidatePath } from "next/cache";
 import { lireCleFiche, type EntreeFiche } from "@/components/calendrier/FicheEntree";
 import { PHRASES_DUPLICATION, cleAAdapter, cleLienCopie, idCopie } from "@/domaine/calendrier/lien-reseau";
+import { compteDuReseau } from "@/domaine/plan-editorial/types";
 import type { IdReseau } from "@/domaine/types";
 import { reglesDuReseau, verifierEspacementParCompte, type PostPlanifie } from "@/domaine/cadence/verifier";
 import { REGLAGES_CADENCE_DEFAUT } from "@/domaine/cadence/reglages";
@@ -86,7 +87,7 @@ async function verifierVoisinage(reseau: IdReseau, compte: string, jour: string,
     if (!inst || c.statut === "archive" || c.statut === "echec") continue;
     const p = enParis(inst);
     // Pilier distinct du nouveau : seules l'écart et le quota nous intéressent ici (pas la répétition pilier+cible).
-    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau, ...p, pilier: c.id, cible: c.compteCible });
+    if (fenetre.has(p.jour)) posts.push({ id: c.id, reseau, ...p, pilier: c.id, cible: compteDuReseau(c, reseau) });
   }
   const constats = verifierEspacementParCompte(posts, REGLAGES_CADENCE_DEFAUT, reglesDuReseau(reseau)).filter((x) => x.posts.includes("nouveau"));
   const ecart = constats.find((x) => x.code === "ecart");
@@ -103,7 +104,7 @@ function depotsPlan(): DepotsPlan {
 
 /** Compte du réseau de la copie : celui de l'original s'il est sur le même réseau, sinon le compte relié de ce réseau (lecture seule). */
 async function compteDeLaCopie(reseau: IdReseau, original: CreneauPlan | null, reseauOriginal: IdReseau): Promise<string> {
-  if (original && reseau === reseauOriginal && compteCibleValide(original.compteCible)) return original.compteCible;
+  if (original && reseau === reseauOriginal && compteCibleValide(compteDuReseau(original, reseauOriginal))) return compteDuReseau(original, reseauOriginal);
   try {
     const { comptesCibles } = await import("../charger-comptes");
     const trouve = (await comptesCibles([reseau]))[reseau];

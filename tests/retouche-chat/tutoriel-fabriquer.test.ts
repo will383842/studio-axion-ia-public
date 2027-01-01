@@ -400,6 +400,7 @@ describe("46b · route `fabriquer` (dépôts en mémoire, `lancerRetouche` doubl
     expect((await depots().versions.obtenir("tuto-v2"))?.parentVersionId).toBe("tuto-v1");
     expect((await depots().versions.obtenir("tuto-v1"))?.projetMontage).toEqual({ tutoriel: { plan: { plan }, audio: { empreinte: "voix-1" } } });
     // La fabrication finie, la nouvelle version est choisie (doublé ici) ; Williams revient à la première.
+    await depots().versions.modifier("tuto-v2", { statut: "prete" });
     await choisirVersion("tuto", "tuto-v2");
     expect((await depots().videos.obtenir("tuto"))?.versionChoisieId).toBe("tuto-v2");
     const r = await POST(requete({ action: "revenir", generateur: ID, videoId: "tuto", versionId: "tuto-v1" }));

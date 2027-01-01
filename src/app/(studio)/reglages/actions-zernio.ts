@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { OUTILS, type OutilPublication } from "@/domaine/outil-publication";
+import { compteDuReseau } from "@/domaine/plan-editorial/types";
 import type { IdReseau, ModeEnvoiPublication } from "@/domaine/types";
 import { serviceBuffer } from "@/domaine/buffer";
 import { cleZernioPresente, comptesZernioEnregistres, editorialeActive, PARAM_ARRET_ZERNIO, PARAM_EDITORIALE_ACTIVE, PHRASE_EDITORIALE, PARAM_ENVOI_CALENDRIER, testerZernio } from "@/services/zernio";
@@ -334,7 +335,7 @@ export async function poserEssaiZernioAction(demande: { creneauId: string; duree
       const reseau = Object.keys(c.heuresParReseau)[0];
       const poseLe = new Date(maintenantMs).toISOString();
       // Créneau programmé en un clic (« rien de choisi ») : l'essai garde la cible RÉELLE que l'envoi prendra (mêmes règles, lecture seule), jamais le marqueur.
-      let compte = c.compteCible;
+      let compte = compteDuReseau(c, reseau as IdReseau);
       if (estCompteParDefaut(compte)) {
         const cibles = await (async () => ciblesZernioPour(fournisseurParId("publication", "zernio"), reseau as IdReseau))().catch(() => {
           throw new ErreurStudio("ESSAI_NON_ELIGIBLE", "La liste des comptes de l'outil de publication n'a pas pu être lue : l'essai n'est pas posé.");

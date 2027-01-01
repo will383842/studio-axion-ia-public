@@ -6,7 +6,7 @@ En cas de conflit entre deux textes, la décision la plus récente du fondateur 
 - Rien ne part sans la validation du fondateur.
 - Aucune publication ni essai réel sans son geste.
 - Aucune réponse automatique LinkedIn ou TikTok.
-- Aucun prix affiché ni bloquant.
+- Aucun prix affiché ni bloquant. Seule exception : le coût réel d'une vidéo face caméra terminée, dans son compte rendu seulement ; en euros à partir d'un euro, en centimes en dessous ; jamais avant ni pendant la fabrication. Le seuil d'alerte réglé à la main n'est pas un prix.
 - Aucun paiement GitHub : ce qui peut être public l'est ; un dépôt privé ne sert qu'à ranger des fichiers, sans contrôle automatique.
 - Seule la session de mise en ligne met le Studio en ligne.
 

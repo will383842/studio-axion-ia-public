@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { compterParReseau, filtrerCartes, lienFiltres, lireFiltres } from "@/domaine/filtres-mes-videos";
 import { FiltresMesVideos } from "@/components/videos/FiltresMesVideos";
 import type { IdReseau } from "@/domaine/types";
+import type { FamilleCompte } from "@/domaine/plan-editorial/types";
 
 const c = (id: string, reseaux: IdReseau[], etapeEditoriale?: "a_relire" | "validee" | "programmee" | "publiee", format = "facecam") => ({ id, reseaux, etapeEditoriale, format: { id: format } });
 const CARTES = [
@@ -76,5 +77,70 @@ describe("FiltresMesVideos", () => {
   it("défilement horizontal sans barre sur mobile", () => {
     expect(rendu({})).toContain("overflow-x-auto");
     expect(rendu({})).toContain("sans-barre");
+  });
+});
+
+/* D15 : filtre « Compte » (marque / personne), lu dans l'adresse. */
+const cc = (id: string, comptes?: FamilleCompte[]) => ({ id, reseaux: ["linkedin"] as IdReseau[], format: { id: "facecam" }, ...(comptes ? { comptes } : {}) });
+const CARTES_COMPTE = [cc("m", ["marque"]), cc("p", ["personne"]), cc("mp", ["marque", "personne"]), cc("x", ["a-choisir"]), cc("n")];
+
+describe("D15 · lireFiltres : compte", () => {
+  it("lit marque et personne ; ignore toute autre valeur (dont « a-choisir »)", () => {
+    expect(lireFiltres({ compte: "marque" })).toEqual({ compte: "marque" });
+    expect(lireFiltres({ compte: "personne", reseau: "linkedin" })).toEqual({ compte: "personne", reseau: "linkedin" });
+    expect(lireFiltres({ compte: "a-choisir" })).toEqual({});
+    expect(lireFiltres({ compte: "nimporte" })).toEqual({});
+    expect(lireFiltres({ compte: ["marque", "personne"] })).toEqual({ compte: "marque" });
+  });
+});
+
+describe("D15 · filtrerCartes : compte", () => {
+  it("garde une vidéo qui a au moins une publication sur ce compte", () => {
+    expect(filtrerCartes(CARTES_COMPTE, { compte: "marque" }).map((x) => x.id)).toEqual(["m", "mp"]);
+    expect(filtrerCartes(CARTES_COMPTE, { compte: "personne" }).map((x) => x.id)).toEqual(["p", "mp"]);
+  });
+  it("une vidéo sans publication connue ne passe pas le filtre ; sans filtre, tout passe", () => {
+    expect(filtrerCartes(CARTES_COMPTE, { compte: "marque" }).map((x) => x.id)).not.toContain("n");
+    expect(filtrerCartes(CARTES_COMPTE, {})).toHaveLength(5);
+  });
+  it("se cumule avec réseau et étape", () => {
+    const l = [{ ...cc("a", ["marque"]), etapeEditoriale: "validee" as const }, { ...cc("b", ["marque"]), etapeEditoriale: "publiee" as const }];
+    expect(filtrerCartes(l, { compte: "marque", etape: "validee" }).map((x) => x.id)).toEqual(["a"]);
+    expect(filtrerCartes(l, { compte: "marque", reseau: "instagram" })).toEqual([]);
+  });
+});
+
+describe("D15 · lienFiltres : compte", () => {
+  it("garde reseau et etape ; « Tous » retire compte", () => {
+    expect(lienFiltres("/videos", { reseau: "linkedin", etape: "validee" }, { compte: "marque" })).toBe("/videos?reseau=linkedin&etape=validee&compte=marque");
+    expect(lienFiltres("/videos", { compte: "marque", reseau: "linkedin", etape: "validee" }, { compte: undefined })).toBe("/videos?reseau=linkedin&etape=validee");
+    expect(lienFiltres("/videos", { compte: "marque" }, { reseau: "tiktok" })).toBe("/videos?compte=marque&reseau=tiktok");
+  });
+});
+
+describe("D15 · FiltresMesVideos : rangée Compte", () => {
+  const noms = { marque: "Axion IA", personne: "Prénom Test" };
+  const rendu = (filtres: Parameters<typeof FiltresMesVideos>[0]["filtres"], disposition?: "panneau") =>
+    renderToStaticMarkup(createElement(FiltresMesVideos, { base: "/videos", params: {}, filtres, reseaux: [], comptes: noms, ...(disposition ? { disposition } : {}) }));
+
+  it.each([undefined, "panneau" as const])("puces Tous · Axion IA · Prénom Test (disposition %s)", (d) => {
+    const h = rendu({}, d);
+    for (const t of ["Compte", "Tous", "Axion IA", "Prénom Test"]) expect(h).toContain(t);
+    expect(h).toContain('href="/videos?compte=marque"');
+    expect(h).toContain('href="/videos?compte=personne"');
+  });
+  it("la puce du compte choisi est marquée ; « Tous » la retire", () => {
+    const h = rendu({ compte: "marque" });
+    expect(h).toMatch(/aria-current="true"[^>]*>[^<]*(<[^>]+>)*[^<]*Axion IA/);
+  });
+  it("sans noms connus : pas de rangée Compte", () => {
+    const h = renderToStaticMarkup(createElement(FiltresMesVideos, { base: "/videos", params: {}, filtres: {}, reseaux: [] }));
+    expect(h).not.toContain("Compte");
+  });
+  it("teinte : terracotta pour la marque, moka pour la personne, jamais de bleu", () => {
+    const h = rendu({});
+    expect(h).toContain("var(--orange)");
+    expect(h).toContain("#2a2520");
+    expect(h).not.toMatch(/blue|bleu|#0[0-9a-f]{2}[0-9a-f]{3}[f]/i);
   });
 });

@@ -22,7 +22,7 @@ import type { ReseauCas } from "@/formats/cas-concret";
 import type { FaitCas } from "@/formats/cas-concret/cas";
 import type { EvenementCale } from "./calage";
 import { cleMot, motsDe, motsLus, type Ecran, type EcranCorps, type FicheEcrans, type FinPlanifiee, type Origine, type PlanDesFins } from "./fiche";
-import { lireFinDemandee } from "./fin-choisie";
+import { lireFinDemandee, type FinDemandee } from "./fin-choisie";
 import { ETAPES_CAS_CONCRET, type EtapeCasConcret } from "./outils";
 import { lireCameraPlus } from "./variete";
 
@@ -76,7 +76,7 @@ export interface EntreesCasConcret {
   habillageTransitions?: true;
   boucleEffet?: true; // BOUCLE-EFFET-b : fin en boucle permise (seul `true`) ; absent : fin propre habituelle
   /** FIX-CC-FIN-CHOIX-b1 · « La phrase de fin » choisie (D1) ; absent : aucune fin. */
-  finDemandee?: "rendez-vous";
+  finDemandee?: FinDemandee;
   /**
    * CC-SV · MODE SANS VOIX : même vidéo (images, captures, animations, sous-titres, texte à l'écran), silence total, aucune
    * musique, aucun appel à la voix (0 HeyGen, 0 € de voix). Absent : avec voix (défaut).
@@ -113,7 +113,7 @@ export function lireEntreesCasConcret(entrees: CommandeFabrication["entrees"] | 
     ...(lireCameraPlus(b.cameraPlus) !== undefined ? { cameraPlus: lireCameraPlus(b.cameraPlus) } : {}),
     ...(b.habillageTransitions === true ? { habillageTransitions: true as const } : {}),
     ...(b.boucleEffet === true ? { boucleEffet: true as const } : {}),
-    ...(lireFinDemandee(b.finDemandee) ? { finDemandee: "rendez-vous" as const } : {}),
+    ...(lireFinDemandee(b.finDemandee) ? { finDemandee: lireFinDemandee(b.finDemandee) } : {}),
     ...(b.sansVoix === true ? { sansVoix: true as const } : {}),
   };
 }

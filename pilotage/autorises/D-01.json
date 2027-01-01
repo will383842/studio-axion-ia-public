@@ -1,0 +1,8 @@
+{
+  "fichiers": [
+    "src/briques/charte/charte-2027.ts",
+    "tests/charte-2027.test.ts",
+    "tests/charte/garde-charte.ts"
+  ],
+  "accords": []
+}

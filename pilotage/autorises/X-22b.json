@@ -1,0 +1,12 @@
+{
+  "fichiers": [
+    "src/services/apercu-facecam.ts",
+    "src/services/partages.ts",
+    "src/services/telechargements.ts",
+    "src/services/publications.ts",
+    "src/services/fabrication-reseaux.ts",
+    "src/services/site-videos.ts",
+    "tests/apercu-jamais-livre.test.ts"
+  ],
+  "accords": []
+}

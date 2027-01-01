@@ -1,0 +1,15 @@
+{
+  "fichiers": [
+    "src/domaine/facecam-verrous.ts",
+    "tests/facecam/verrous.test.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/moteurs/montage-facecam/index.ts",
+    "src/briques/rythme-video/effets/par-generateur.ts",
+    "tests/facecam/accroches-chaine.test.ts",
+    "tests/facecam-decor-g.test.ts",
+    "tests/facecam-integration.test.ts",
+    "tests/briques/rythme-video/par-generateur.test.ts",
+    "tests/briques/rythme-video/banc-reference.test.ts"
+  ],
+  "accords": []
+}

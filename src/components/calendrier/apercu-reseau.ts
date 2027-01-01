@@ -14,6 +14,7 @@ import { RESEAUX } from "@/reseaux";
 import { estErreurSuppression } from "@/domaine/phrases-suppression";
 import { motsPourApercu, type PublicationMot } from "@/domaine/guide-reseau/registre-mots-publication";
 import type { IdReseau } from "@/domaine/types";
+import { repereDe, type CanalRepere } from "./comptes-calendrier";
 import { cheminDe, PHRASES_REPLANIFICATION } from "@/domaine/calendrier/replanification";
 import { controlerValidationAuto, type ControleValidationAuto } from "@/domaine/plan-editorial/validation-auto";
 
@@ -313,6 +314,10 @@ export interface PublicationApercu {
   etatEnvoi?: string;
   /** Identifiant du post chez Zernio, une fois l'envoi accepté. */
   idExterne?: string;
+  /** D7 · empreinte de l'envoi : sa présence dit que le post est « à nous » (envoyé par le Studio). */
+  cleEnvoi?: string;
+  /** D7 · `metadata.origine` lu chez Zernio : « studio » ou « import-buffer » = post à nous ; « externe » = créé dans Zernio. */
+  origineDiffuseur?: "import-buffer" | "studio" | "externe";
   /** Dernier message d'erreur de la publication ; après un refus de suppression par le diffuseur, c'est le seul signal posé. */
   erreur?: string;
   /** RAP-3 · publication reprise du diffuseur (née chez lui, pas au Studio). */
@@ -412,9 +417,30 @@ export function raisonNonReplanifiable(p: PublicationApercu, maintenant?: Date |
   return PHRASES_REPLANIFICATION[refus as keyof typeof PHRASES_REPLANIFICATION];
 }
 
-/** Une publication du calendrier → l'entrée de l'aperçu. Jour et heure sont ceux de Paris. */
-export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date | string): EntreeApercu {
-  if (reprise(p)) return { ...entreeRapatriee(p, maintenant), raisonFixe: PHRASES_REPLANIFICATION.rapatriee };
+/**
+ * D3 · le repère de compte d'une entrée (pastille, nom court, famille), lu dans les canaux enregistrés (lus une fois par page).
+ * Seuls LinkedIn et Facebook en reçoivent un. Sans canaux, l'entrée est rendue telle quelle : rien n'est deviné.
+ */
+export function avecRepereCompte<T extends EntreeApercu>(e: T, canaux: readonly CanalRepere[] | undefined): T {
+  if (!canaux) return e;
+  const r = repereDe(e.compteId, canaux, e.reseau);
+  if (!r) return e;
+  return { ...e, compte: r.nomCourt, compteFamille: r.famille, compteInitiales: r.initiales, compteNomComplet: r.nomComplet };
+}
+
+/** Une publication du calendrier → l'entrée de l'aperçu. Jour et heure sont ceux de Paris. `canaux` : repère de compte (D3). */
+export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date | string, canaux?: readonly CanalRepere[]): EntreeApercu {
+  return avecRepereCompte(entreeBase(p, maintenant), canaux);
+}
+
+/** Identifiant du compte, seulement pour LinkedIn et Facebook (D3) : un tableau Pinterest garde son nom, jamais son identifiant brut. */
+function compteIdDe(p: PublicationApercu): string | undefined {
+  return (p.reseau === "linkedin" || p.reseau === "facebook") && p.canalId ? p.canalId : undefined;
+}
+
+function entreeBase(p: PublicationApercu, maintenant?: Date | string): EntreeApercu {
+  // D7 : une rapatriée replanifiable (programmée par le Studio) garde son affichage « chez Zernio » mais se déplace.
+  if (reprise(p)) return publicationReplanifiable(p, maintenant) ? { ...entreeRapatriee(p, maintenant), replanifiable: true as const } : { ...entreeRapatriee(p, maintenant), raisonFixe: PHRASES_REPLANIFICATION.rapatriee };
   const estVideo = Boolean(p.videoId);
   const etat = etatAffiche(p, maintenant);
   const replanifiable = publicationReplanifiable(p, maintenant);
@@ -436,6 +462,7 @@ export function entreeDepuisPublication(p: PublicationApercu, maintenant?: Date 
     media: estVideo ? { genre: "video", url: p.video?.video ?? null, poster: p.video?.vignette ?? null } : { genre: "image", url: p.video?.vignette ?? null },
     lienSource: estVideo ? `/videos/${p.videoId}` : undefined,
     canalNom: p.canalNom || undefined,
+    compteId: compteIdDe(p),
     story: p.story === true ? true : undefined,
     animee: p.animee === true ? true : undefined,
     mot: motDePublication(p),
@@ -468,6 +495,7 @@ function entreeRapatriee(p: PublicationApercu, maintenant?: Date | string): Entr
     vignette,
     chezDiffuseur: true,
     canalNom: p.canalNom || undefined,
+    compteId: compteIdDe(p),
     brouillonRepris: p.statut === "brouillon" ? true : undefined,
   };
 }

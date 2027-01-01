@@ -8,12 +8,15 @@
  * (`tests/facecam-monteur-honnete.test.ts`) vérifie chaque entrée : un rendu prouvé, ou un refus clair.
  */
 import type { DeclencheurBruitage } from "@/domaine/types";
+import { INTERDITS_FACECAM, interditOperation, reponseInterdit, type IdInterdit } from "./interdits";
 import type { OperationFacecam, TypeOperationFacecam } from "./operations";
 
 export type Disponibilite = { rendu: true; par: string } | { rendu: false; phrase: string };
 
-/** Début commun des refus : Will lit « Pas encore possible », jamais « C'est fait ». */
+/** Début commun des refus : Will lit « Pas encore possible », jamais « C'est fait ». Un interdit (`interdits.ts`) a sa propre phrase. */
 export const PAS_ENCORE_POSSIBLE = "Pas encore possible";
+
+const refusInterdit = (id: IdInterdit) => reponseInterdit(INTERDITS_FACECAM.find((i) => i.id === id)!);
 
 export const DISPONIBILITE_OPERATIONS: Record<TypeOperationFacecam, Disponibilite> = {
   ajouterCarte: { rendu: true, par: "habillage : carte rendue (Remotion) puis posée par la composition" },
@@ -35,13 +38,13 @@ export const DISPONIBILITE_OPERATIONS: Record<TypeOperationFacecam, Disponibilit
   objetMain: { rendu: true, par: "effets spéciaux (lot I) : rendu Remotion posé en plein écran" },
   vitreBrisee: { rendu: true, par: "effets spéciaux (lot I) : rendu Remotion posé en plein écran" },
   transitionEcran: { rendu: true, par: "effets spéciaux (lot I) : rendu Remotion posé en plein écran" },
-  effetRealisteIA: { rendu: true, par: "effet réaliste (lot K) : morceau rendu, posé au cadrage, après « Confirmer »" },
+  effetRealisteIA: { rendu: false, phrase: refusInterdit("effet-realiste") },
   changerTitreCouverture: { rendu: true, par: "miniature choisie : image de couverture refaite avec le nouveau titre (service miniatures), sans nouvelle version de la vidéo" },
   modifierCarte: { rendu: true, par: "passages : carte changée de modèle (même id, ancre, textes), habillage refait" },
 };
 
-/** Musique : aucune musique dans la banque du studio et aucun mixage musical branché dans la composition. */
-export const PHRASE_MUSIQUE_INDISPONIBLE = `${PAS_ENCORE_POSSIBLE} : il n'y a pas encore de musique dans la vidéo (aucune musique branchée au mixage).`;
+/** Musique : interdite en face caméra (`interdits.ts`). */
+export const PHRASE_MUSIQUE_INDISPONIBLE = refusInterdit("musique");
 
 /**
  * Bruitages de la banque du studio (`public/bruitages`, CC0) : nom dit par Will → famille de la banque. Un nom qui
@@ -56,6 +59,12 @@ const BRUITAGES_BANQUE: { declencheur: DeclencheurBruitage | "verre"; mots: RegE
   { declencheur: "verre", mots: /verre|vitre/ },
 ];
 
+/**
+ * D-11 : mots de la palette des animations dont le son n'est pas encore rangé ni branché au mixage. Reconnus pour le
+ * dire clairement ; ils entreront dans la banque ci-dessus quand la chaîne saura les jouer.
+ */
+const BRUITAGES_PAS_RANGES = /\bding\b|\bgoutte\b|\bfeutre\b|\bcoche\b/;
+
 /** Famille de la banque d'un bruitage demandé ; null : pas dans la banque. Sans nom : le « whoosh » (souffle court). */
 export function bruitageDeLaBanque(nom: string | null | undefined): DeclencheurBruitage | "verre" | null {
   const t = (nom ?? "").trim().toLowerCase();
@@ -63,12 +72,16 @@ export function bruitageDeLaBanque(nom: string | null | undefined): DeclencheurB
   return BRUITAGES_BANQUE.find((b) => b.mots.test(t))?.declencheur ?? null;
 }
 
-/** Disponibilité d'UNE opération (le type, puis les cas fins : musique, bruitage hors banque). */
+/** Disponibilité d'UNE opération (les interdits d'abord, puis le type, puis le bruitage hors banque). */
 export function disponibiliteOperation(op: OperationFacecam): Disponibilite {
+  const i = interditOperation(op);
+  if (i) return { rendu: false, phrase: reponseInterdit(i) };
   const base = DISPONIBILITE_OPERATIONS[op.type];
   if (!base?.rendu) return base ?? { rendu: false, phrase: `${PAS_ENCORE_POSSIBLE} : cette demande n'est pas encore branchée dans la vidéo.` };
-  if (op.type === "son" && op.action === "musique") return { rendu: false, phrase: PHRASE_MUSIQUE_INDISPONIBLE };
   if (op.type === "son" && op.action === "bruitage" && !bruitageDeLaBanque(op.precision)) {
+    if (BRUITAGES_PAS_RANGES.test(op.precision?.toLowerCase() ?? "")) {
+      return { rendu: false, phrase: `${PAS_ENCORE_POSSIBLE} : le son « ${op.precision?.trim().slice(0, 40)} » n'est pas encore rangé dans la banque du studio.` };
+    }
     return { rendu: false, phrase: `${PAS_ENCORE_POSSIBLE} : le bruitage « ${op.precision?.trim().slice(0, 40)} » n'est pas dans la banque du studio (disponibles : whoosh, pop, tic, papier, vibration, verre).` };
   }
   return base;

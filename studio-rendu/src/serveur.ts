@@ -2,7 +2,7 @@
  * Serveur HTTP de `studio-rendu` (réseau `interne` du compose, jamais exposé) :
  *   POST /rendus        → { idRendu }  (202, réponse immédiate ; idempotent)
  *   GET  /rendus/{id}   → EtatRendu    (404 : inconnu, par exemple après un redémarrage)
- *   GET  /sante         → { ok, files }
+ *   GET  /sante         → { ok, files, version, capacites }
  * Clé partagée `STUDIO_RENDU_CLE` (en-tête `x-studio-rendu-cle`), en plus du réseau interne : OBLIGATOIRE en
  * production (relecture sécurité R45 n° 3, `cleDeDemarrage`). Chaque adresse d'une demande (entrées, dépôt) doit venir du
  * stockage du studio (`adressePermise`, n° 4) : sinon refus 400, rien n'est lancé. Seule exception : la page de
@@ -10,6 +10,7 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
+import { capacitesRendu, VERSION } from "./capacites.js";
 import { verifierDemande, type DemandeRendu } from "./contrat.js";
 import type { FilesRendu } from "./files.js";
 import { adresseAutorisee } from "./operations/capture-site.js";
@@ -81,11 +82,11 @@ function cleValide(req: IncomingMessage, cle?: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function creerServeur(files: FilesRendu, options: { cle?: string } = {}): Server {
+export function creerServeur(files: FilesRendu, options: { cle?: string; operations?: string[] } = {}): Server {
   const serveur = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://studio-rendu");
-      if (req.method === "GET" && url.pathname === "/sante") return repondre(res, 200, { ok: true, files: files.resume() });
+      if (req.method === "GET" && url.pathname === "/sante") return repondre(res, 200, { ok: true, files: files.resume(), version: VERSION, capacites: capacitesRendu(options.operations ?? []) });
       if (!cleValide(req, options.cle)) return repondre(res, 401, { erreur: "clé invalide" });
 
       if (req.method === "POST" && url.pathname === "/rendus") {

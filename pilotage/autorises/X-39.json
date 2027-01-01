@@ -1,0 +1,8 @@
+{
+  "fichiers": [
+    ".github/workflows/gv-tests-moteurs.yml",
+    "studio-aligneur/tests/test_imports_legers.py",
+    "studio-aligneur/tests/test_regles_legeres.py"
+  ],
+  "accords": []
+}

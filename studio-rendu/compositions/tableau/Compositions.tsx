@@ -8,6 +8,9 @@ import { Composition } from "remotion";
 import { EPINGLE_ARTICLE_EXEMPLE } from "../commune/epingle-article/exemple";
 import { EpingleArticle } from "../commune/epingle-article/EpingleArticle";
 import { DIMENSIONS_EPINGLE_ARTICLE } from "../commune/epingle-article/plan";
+import { PORTRAIT_EXEMPLE } from "../commune/portrait-collaborateur/exemple";
+import { PortraitCollaborateur } from "../commune/portrait-collaborateur/PortraitCollaborateur";
+import { DIMENSIONS_PORTRAIT } from "../commune/portrait-collaborateur/plan";
 import { FIN_EXEMPLE } from "../commune/fin/exemple";
 import { Fin } from "../commune/fin/Fin";
 import { imagesFin, type ProprietesFin } from "../commune/fin/plan";
@@ -27,6 +30,7 @@ export const COMPOSITIONS_TABLEAU = Object.freeze({
   fin: "TableauFin",
   couverture: "TableauCouvertureSerie",
   epingle: "TableauEpingleArticle",
+  portrait: "TableauPortraitCollaborateur",
 });
 
 export const meta = ({ props }: { props: ProprietesTableauScene }) => ({ width: props.largeur, height: props.hauteur, fps: props.fps, durationInFrames: imagesScene(props) });
@@ -54,6 +58,8 @@ export function CompositionsTableau() {
       <Composition id={COMPOSITIONS_TABLEAU.couverture} component={MiniatureSerie} durationInFrames={1} fps={25} width={dimensionsCouverture(COUVERTURE_EXEMPLE.ratio).largeur} height={dimensionsCouverture(COUVERTURE_EXEMPLE.ratio).hauteur} defaultProps={COUVERTURE_EXEMPLE} calculateMetadata={metaCouverture} />
       {/* Image d'épingle d'article (S2s-1) : image fixe 1000 × 1500 (2:3). */}
       <Composition id={COMPOSITIONS_TABLEAU.epingle} component={EpingleArticle} durationInFrames={1} fps={25} width={DIMENSIONS_EPINGLE_ARTICLE.largeur} height={DIMENSIONS_EPINGLE_ARTICLE.hauteur} defaultProps={EPINGLE_ARTICLE_EXEMPLE} />
+      {/* Portrait de collaborateur (G3) : image fixe 1:1 ou 4:5 selon la propriété `ratio`. */}
+      <Composition id={COMPOSITIONS_TABLEAU.portrait} component={PortraitCollaborateur} durationInFrames={1} fps={25} width={DIMENSIONS_PORTRAIT["1:1"].largeur} height={DIMENSIONS_PORTRAIT["1:1"].hauteur} defaultProps={PORTRAIT_EXEMPLE} calculateMetadata={({ props }: { props: typeof PORTRAIT_EXEMPLE }) => ({ width: DIMENSIONS_PORTRAIT[props.ratio].largeur, height: DIMENSIONS_PORTRAIT[props.ratio].hauteur })} />
     </>
   );
 }

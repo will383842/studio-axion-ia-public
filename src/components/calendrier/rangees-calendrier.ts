@@ -12,7 +12,10 @@
 import type { CiblesFormat, CleCibleFormat } from "@/domaine/cadence/cibles-format";
 import { bilanSemaine, formatDe, joursAttendus, type BilanSemaine, type CibleFormat, type EntreeFormat, type FormatEditorial } from "@/domaine/calendrier/format-editorial";
 import { pastillesCommentaire, type PastillesCommentaire } from "@/domaine/calendrier/pastilles";
+import { objectifSemainePour, REGLAGES_CADENCE_DEFAUT, type ReglagesCadence } from "@/domaine/cadence/reglages";
+import { compterSemaineParCompte, type EntreeSemaine } from "@/domaine/cadence/semaine";
 import type { IdReseau } from "@/domaine/types";
+import { repereDe, type CanalRepere } from "./comptes-calendrier";
 import type { EntreeCarte } from "./CarteEntreeCalendrier";
 import type { RangeeGrille } from "./GrilleSemaine";
 import { formatAfficheDepuisEditorial, formatAfficheSimple, nombreVisuels, type FormatAffiche } from "./formats-visuels";
@@ -27,7 +30,7 @@ export type EntreeLue = EntreeCarte & { texte?: string; premierCommentaire?: str
  * Ce que les compteurs lisent d'une carte, sans média ni adresses signées (léger à envoyer au navigateur) : voir `entreeCompteur`.
  * Même forme que `EntreeLue`, donc utilisable partout où une carte l'est.
  */
-export type EntreeCompteur = Pick<EntreeCarte, "cle" | "jour" | "reseau" | "type" | "etat" | "story" | "animee" | "article" | "reel"> & { premierCommentaire?: string; media?: { ratio?: string; dureeSec?: number } };
+export type EntreeCompteur = Pick<EntreeCarte, "cle" | "jour" | "reseau" | "type" | "etat" | "story" | "animee" | "article" | "reel" | "compteId" | "compteFamille"> & { premierCommentaire?: string; media?: { ratio?: string; dureeSec?: number } };
 
 /** Réduit une carte à ce que lisent les compteurs ; les champs absents restent absents. */
 export function entreeCompteur(e: EntreeLue): EntreeCompteur {
@@ -42,6 +45,8 @@ export function entreeCompteur(e: EntreeLue): EntreeCompteur {
     ...(e.animee ? { animee: true } : {}),
     ...(e.article ? { article: true } : {}),
     ...(e.reel ? { reel: true } : {}),
+    ...(e.compteId !== undefined ? { compteId: e.compteId } : {}),
+    ...(e.compteFamille !== undefined ? { compteFamille: e.compteFamille } : {}),
     ...(typeof e.premierCommentaire === "string" ? { premierCommentaire: e.premierCommentaire } : {}),
     ...(media ? { media } : {}),
   };
@@ -174,16 +179,52 @@ export const RANGEES_PAR_RESEAU: Readonly<Record<string, readonly ModeleRangee[]
   ],
 };
 
+/** D5 : un compte LinkedIn ou Facebook de la semaine, avec ce qui est programmé et l'objectif (lecture seule, cadence). */
+export interface CompteRangee {
+  compteId: string;
+  service: "linkedin" | "facebook";
+  famille: "marque" | "personne";
+  nom: string;
+  initiales: string;
+  /** Publications comptées cette semaine sur ce compte. */
+  programme: number;
+  /** Objectif minimal par semaine (réglages de cadence). */
+  objectif: number;
+}
+
+const ORDRE_FAMILLE: Record<"marque" | "personne", number> = { marque: 0, personne: 1 };
+
+/**
+ * Les comptes LinkedIn et Facebook enregistrés, marque d'abord, avec leur compteur de la semaine : `compterSemaineParCompte` (lecture
+ * seule) sur les cartes ayant un compte. Un compte sans carte reste là, à 0 : on voit ce qui manque.
+ */
+export function comptesPourSemaine(canaux: readonly CanalRepere[], entrees: readonly EntreeCompteur[], options: { du: string; au: string; reglages?: ReglagesCadence }): CompteRangee[] {
+  const reglages = options.reglages ?? REGLAGES_CADENCE_DEFAUT;
+  const semaine: EntreeSemaine[] = entrees
+    .filter((e) => typeof e.compteId === "string" && e.compteId !== "" && compte(e))
+    .map((e) => ({ id: e.cle, cible: e.compteId as string, reseau: e.reseau, jour: e.jour, ...(e.story ? { story: true } : {}) }));
+  const comptes = compterSemaineParCompte(semaine, { du: options.du, au: options.au, reglages });
+  const sortie: CompteRangee[] = [];
+  for (const c of canaux) {
+    if (c.service !== "linkedin" && c.service !== "facebook") continue;
+    const r = repereDe(c.id, canaux, c.service);
+    if (!r || (r.famille !== "marque" && r.famille !== "personne")) continue;
+    sortie.push({ compteId: c.id, service: c.service, famille: r.famille, nom: r.nomComplet, initiales: r.initiales, programme: comptes.find((x) => x.cible === c.id)?.posts ?? 0, objectif: objectifSemainePour(reglages, c.id, c.service).minParSemaine });
+  }
+  return sortie.sort((a, b) => ORDRE_FAMILLE[a.famille] - ORDRE_FAMILLE[b.famille]);
+}
+
 /**
  * Rangées de la grille pour les réseaux donnés (dans l'ordre donné) : une par format suivi, plus « Publications » pour ce qui reste.
  * Chaque rangée porte sa cible, ce qui est programmé cette semaine, ce qui manque et ses jours attendus (la grille en tire les cases
  * « Manque »). `entrees` : les cartes de la semaine, hors filtres, pour que les compteurs ne bougent pas quand on filtre.
  * Une carte n'est que dans UNE rangée : les rangées propres (visibles, avec formats) d'abord, « Publications » prend le reste.
  */
-export function rangeesDeCadence(cibles: CiblesFormat, entrees: readonly EntreeLue[], reseaux: readonly IdReseau[]): RangeeGrille[] {
+export function rangeesDeCadence(cibles: CiblesFormat, entrees: readonly EntreeLue[], reseaux: readonly IdReseau[], comptes?: readonly CompteRangee[]): RangeeGrille[] {
   const reelles = entrees.filter(compte);
   const rangees: RangeeGrille[] = [];
   for (const reseau of reseaux) {
+    const duReseau: RangeeGrille[] = [];
     const modeles = RANGEES_PAR_RESEAU[reseau] ?? [];
     const formatsDuReseau = new Set(entrees.filter((e) => e.reseau === reseau).map((e) => formatDeEntree(e)));
     const cibleDe = (m: ModeleRangee): number => (m.cles ?? []).reduce((somme, cle) => somme + cibles[cle], 0);
@@ -201,7 +242,7 @@ export function rangeesDeCadence(cibles: CiblesFormat, entrees: readonly EntreeL
       const programme = acceptees.length;
       const base: RangeeGrille = { id: `${reseau}-${m.suffixe}`, reseau, libelle: m.libelle, format: m.icone, accepte };
       if (cible <= 0) {
-        rangees.push(base);
+        duReseau.push(base);
         continue;
       }
       // Rangée multi-format : le manque est la somme des manques de chaque format (un format en trop ne comble pas l'autre).
@@ -210,10 +251,43 @@ export function rangeesDeCadence(cibles: CiblesFormat, entrees: readonly EntreeL
         ? (Object.fromEntries(Object.entries(ciblesParFormat).map(([f, c]) => [f, Math.max(0, (c ?? 0) - acceptees.filter((e) => formatDeEntree(e as EntreeLue) === f).length)])) as Partial<Record<FormatEditorial, number>>)
         : undefined;
       const manque = manqueParFormat ? Object.values(manqueParFormat).reduce((somme, n) => somme + (n ?? 0), 0) : Math.max(0, cible - programme);
-      rangees.push({ ...base, cible, programme, manque, joursAttendus: joursAttendus(cible), ...(ciblesParFormat ? { ciblesParFormat } : {}), ...(manqueParFormat ? { manqueParFormat } : {}) });
+      duReseau.push({ ...base, cible, programme, manque, joursAttendus: joursAttendus(cible), ...(ciblesParFormat ? { ciblesParFormat } : {}), ...(manqueParFormat ? { manqueParFormat } : {}) });
     }
+    rangees.push(...(comptes ? parComptes(duReseau, reseau, entrees, comptes) : duReseau));
   }
   return rangees;
+}
+
+/**
+ * D5 : LinkedIn et Facebook se rangent par compte quand au moins 2 comptes du réseau sont connus : un sous-groupe par compte (marque puis
+ * personne) qui garde ses rangées de format (« Publications » toujours ; les autres seulement s'il y a une carte), puis « Compte à choisir »
+ * s'il y a des cartes sans compte. La cible de format est celle du réseau entier : elle ne se coupe pas par compte, l'objectif par compte
+ * est dans l'en-tête du sous-groupe. Une carte n'est que dans UNE rangée. Autre réseau, ou 1 seul compte : rangées inchangées.
+ */
+function parComptes(rangees: readonly RangeeGrille[], reseau: IdReseau, entrees: readonly EntreeLue[], comptes: readonly CompteRangee[]): RangeeGrille[] {
+  const duReseau = comptes.filter((c) => c.service === reseau);
+  if ((reseau !== "linkedin" && reseau !== "facebook") || duReseau.length < 2) return [...rangees];
+  const coupe = (c: { id: string; famille: "marque" | "personne" | "a-choisir"; nom: string; initiales: string; resume?: { programme: number; objectif: number }; accepte: (e: EntreeCarte) => boolean }): RangeeGrille[] =>
+    rangees
+      .filter((b) => b.id.endsWith("-publications") || entrees.some((e) => e.reseau === reseau && b.accepte(e) && c.accepte(e)))
+      .map((b) => ({
+        id: `${b.id}|${c.id}`,
+        reseau,
+        libelle: b.libelle,
+        ...(b.format ? { format: b.format } : {}),
+        accepte: (e: EntreeCarte) => b.accepte(e) && c.accepte(e),
+        compteFamille: c.famille,
+        compteCle: c.id,
+        compteNom: c.nom,
+        compteInitiales: c.initiales,
+        ...(c.resume ? { compteResume: c.resume } : {}),
+      }));
+  const sorties = duReseau.flatMap((c) => coupe({ id: c.compteId, famille: c.famille, nom: c.nom, initiales: c.initiales, resume: { programme: c.programme, objectif: c.objectif }, accepte: (e) => e.compteId === c.compteId }));
+  const connus = new Set(duReseau.map((c) => c.compteId));
+  const sansCompte = coupe({ id: "a-choisir", famille: "a-choisir", nom: "Compte à choisir", initiales: "", accepte: (e) => e.compteFamille === "a-choisir" && !(e.compteId && connus.has(e.compteId)) });
+  // « Compte à choisir » : seulement s'il y a au moins une carte (la rangée « Publications » vide ne suffit pas).
+  const aDesCartes = entrees.some((e) => e.reseau === reseau && e.compteFamille === "a-choisir" && !(e.compteId && connus.has(e.compteId)));
+  return [...sorties, ...(aDesCartes ? sansCompte : [])];
 }
 
 /**

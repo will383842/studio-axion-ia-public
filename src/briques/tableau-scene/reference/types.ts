@@ -53,7 +53,7 @@ export type DecorGabarit =
   | { sorte: "idee"; cadre: RectDecor; signe: RectDecor; texte: TexteDecor; couleur: string }
   /** Page d'appel (même fond que les autres) : la phrase finale en grand, sa dernière ligne en orange. */
   | { sorte: "appel-plein"; fond: string; accent?: number }
-  /** Bouton plein de la page d'appel (« Réservez un appel de diagnostic ») : il bat doucement. */
+  /** Bouton plein de la page d'appel (« Réservez un premier échange gratuit ») : il bat doucement. */
   | { sorte: "bouton"; cadre: RectDecor; rayon: number; fond: string }
   /*
    * Visuels dessinés et peps (maquette validée par Will le 15/10, PR #260), sur une page dont la fiche les choisit :

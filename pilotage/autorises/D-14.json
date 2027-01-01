@@ -1,0 +1,16 @@
+{
+  "fichiers": [
+    "src/briques/motion/sur-mesure.ts",
+    "src/moteurs/montage-facecam/monteur/agent.ts",
+    "src/services/monteur-facecam.ts",
+    "tests/briques/motion/sur-mesure-fonctions-v20f.test.ts",
+    "src/moteurs/montage-facecam/choix-animations-exemples.ts",
+    "tests/facecam/choix-animations-exemples.test.ts",
+    "src/moteurs/montage-facecam/choix-animations-consigne.ts",
+    "src/services/animation-facecam.ts",
+    "tests/facecam/choix-animations.test.ts",
+    "src/moteurs/montage-facecam/monteur/appliquer.ts",
+    "tests/facecam/carte-sur-mesure-renvoi.test.ts"
+  ],
+  "accords": []
+}

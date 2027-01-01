@@ -13,7 +13,7 @@ import { RESEAUX_VISUEL_CLASSIQUES, type ReseauVisuelClassique } from "@/domaine
 import type { Fichier, IdReseau } from "@/domaine/types";
 import type { Visuel } from "@/domaine/visuels/visuel";
 import { creerVideoImportee, type DonneesImportVideo } from "./import-video-externe";
-import { analyserLot, idCreneauEpingle, importerLot, type DepsLot, type ImageDeposee, type ResultatImport, type SaisieLot } from "./epingles/import-lot";
+import { analyserLot, idCreneauEpingle, importerLot, type DepsLot, type ImageDeposee, type MediaLigneVideo, type ResultatImport, type SaisieLot } from "./epingles/import-lot";
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant } from "./_commun";
 import { EPINGLE_OCTETS_ENTETE } from "@/domaine/epingles/image";
 import { exigerSession } from "./auth";
@@ -28,6 +28,8 @@ export interface DetailsEpingle {
   tableau: string;
   texteAlternatif: string;
   contenuIA: boolean;
+  /** Épingle VIDÉO : clé de stockage de l'image de couverture (9:16), déjà déposée. Le serveur la relit ; absente : la vidéo est refusée. */
+  vignetteCle?: string;
 }
 
 export interface DemandeImportManuel {
@@ -152,7 +154,7 @@ async function creerVideo(deps: DepsImportManuel, d: DemandeImportManuel, fichie
   return { genre: "video", videoId };
 }
 
-async function creerEpingle(deps: DepsImportManuel, d: DemandeImportManuel, fichier: Fichier): Promise<ResultatImportManuel> {
+async function creerEpingle(deps: DepsImportManuel, d: DemandeImportManuel, fichier: Fichier, media?: MediaLigneVideo): Promise<ResultatImportManuel> {
   const e = d.epingle;
   if (!e || !deps.lotEpingles) throw refus("EPINGLE_INCOMPLETE", "Pour une épingle Pinterest, il faut le lien, le tableau et le texte pour malvoyants.");
   const ligne = { titre: d.titre.trim(), description: d.texte.trim(), url: e.url, tableau: e.tableau, texteAlternatif: e.texteAlternatif, contenuIA: e.contenuIA, image: fichier.nom };
@@ -160,7 +162,7 @@ async function creerEpingle(deps: DepsImportManuel, d: DemandeImportManuel, fich
   const base = await deps.lotEpingles();
   const debut = deps.debutFichier;
   // L'image est celle que la personne vient de déposer : relue par sa clé de stockage, jamais par un nom cherché dans les dépôts du lot.
-  const lot: DepsLot = debut && fichier.sha256
+  const lot: DepsLot = !media && debut && fichier.sha256
     ? {
         ...base,
         image: async (nom): Promise<ImageDeposee | null> => {
@@ -170,7 +172,7 @@ async function creerEpingle(deps: DepsImportManuel, d: DemandeImportManuel, fich
         },
       }
     : base;
-  const saisieLot: SaisieLot = { json: JSON.stringify({ version: 1, epingles: [{ ...ligne, cle }] }), compte: e.compte, jourDepart: e.jourDepart };
+  const saisieLot: SaisieLot = { json: JSON.stringify({ version: 1, epingles: [{ ...ligne, cle }] }), compte: e.compte, jourDepart: e.jourDepart, ...(media ? { videos: { 1: media } } : {}) };
   // Garde anti-collision : la clé du lot (lien + image) ne dit ni compte, ni tableau, ni formulaire. Une épingle « déjà là »
   // n'est reprise que si CE formulaire l'a créée (mémo) ET sur ce compte ; sinon refus AVANT toute écriture (l'existante reste intacte).
   const cleMemo = `epingle:${d.cle}`;
@@ -203,6 +205,25 @@ async function creerEpingle(deps: DepsImportManuel, d: DemandeImportManuel, fich
   }
   await deps.memo.ecrire(cleMemo, creneauIds[0]);
   return { genre: "epingle", creneauIds, resultat };
+}
+
+/** Vidéo + Pinterest : la vidéo est créée (rejouable), puis l'ÉPINGLE vidéo par le lot d'épingles. Sans couverture, rien n'est créé. */
+async function creerEpingleVideo(deps: DepsImportManuel, d: DemandeImportManuel, fichier: Fichier, mesure: MesureFichier): Promise<ResultatImportManuel> {
+  const vignetteCle = d.epingle?.vignetteCle?.trim();
+  if (!d.epingle || !deps.lotEpingles) throw refus("EPINGLE_INCOMPLETE", "Pour une épingle Pinterest, il faut le lien, le tableau et le texte pour malvoyants.");
+  if (!vignetteCle) throw refus("EPINGLE_COUVERTURE", "Pinterest : ajoutez l'image de couverture de la vidéo (verticale 9:16).");
+  if (fichier.mime !== "video/mp4" || !fichier.sha256 || !mesure.largeur || !mesure.hauteur || mesure.dureeSec === undefined) throw refus("EPINGLE_VIDEO", "Pinterest : la vidéo doit être un MP4 dont les mesures sont lues.");
+  const cleMemo = cleMemoVideo(d.cle);
+  let videoId = await deps.memo.lire(cleMemo);
+  if (!videoId) {
+    ({ videoId } = await deps.creerVideo({ fichierId: fichier.id, entiteId: d.entiteId, titre: d.titre, reseaux: d.reseaux, valide: true, dureeSec: mesure.dureeSec, largeur: mesure.largeur, hauteur: mesure.hauteur }, fichier));
+    await deps.memo.ecrire(cleMemo, videoId);
+  }
+  const media: MediaLigneVideo = {
+    video: { cle: fichier.cleStockage, mime: "video/mp4", largeur: mesure.largeur, hauteur: mesure.hauteur, dureeSec: mesure.dureeSec, taille: fichier.taille, sha256: fichier.sha256, videoId },
+    vignetteCle,
+  };
+  return creerEpingle(deps, d, fichier, media);
 }
 
 /** Cœur testable : tout passe par `deps`. */
@@ -238,6 +259,10 @@ async function importerSansFile(deps: DepsImportManuel, d: DemandeImportManuel):
   if (raisons.size) throw refus("IMPORT_REFUSE", [...raisons].join(" "));
   const pinterest = d.reseaux.includes("pinterest");
   if (type !== "video" && pinterest && d.reseaux.length > 1) throw refus("PINTEREST_A_PART", "Pinterest se programme à part : une épingle n'est pas un carrousel. Choisissez Pinterest seul.");
+  if (type === "video" && pinterest) {
+    if (d.reseaux.length > 1) throw refus("PINTEREST_A_PART", "Pinterest se programme à part : une épingle n'est pas un post pour les autres réseaux. Choisissez Pinterest seul.");
+    return creerEpingleVideo(deps, d, fichiers[0], mesures[0]);
+  }
   if (type === "video") return creerVideo(deps, d, fichiers[0], mesures[0]);
   if (pinterest) return creerEpingle(deps, d, fichiers[0]);
   return creerVisuel(deps, d, fichiers, type);

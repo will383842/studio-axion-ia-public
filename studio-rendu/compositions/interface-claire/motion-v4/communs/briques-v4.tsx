@@ -7,9 +7,10 @@ import React from "react";
  * Aplats francs, contours encre, ombres dures. Tout est une fonction PURE de l'image courante (30 i/s). Jamais de zoom ni de recadrage de la prise.
  */
 
-import { AbsoluteFill, Audio, Easing, interpolate, OffthreadVideo, Sequence, spring } from "remotion";
+import { AbsoluteFill, Audio, OffthreadVideo, Sequence } from "remotion";
 import { continueRender, delayRender } from "remotion";
 import { GAIN_BRUITAGES, mediaV4, rendu4DeProduction } from "./medias-v4";
+import { aspire, avancementSortie, courbe, debutSortie, freinCubique, mouvementUni, remonteeDouce, ressort, RESSORTS, sortieRetrecit, tailleDepart, COULEURS_2027, type NomRessort } from "./mouvement";
 import { bordGaucheSousTitres, largeurMaxSousTitres, ZONE_SURE_916 } from "./zone-sure-v4";
 
 /**
@@ -63,7 +64,14 @@ export const COULEURS = {
 /** Palette unique (standard § L) : accent 1 = terracotta #B23F16 (fond de plaque, texte #FFFFFF 5,81 ; l'orange #D97757 reste réservé au noir) ; accent 2 (chiffres, états) = blanc sur contour encre. Le paramètre est conservé (ignoré) pour les appels existants. */
 export type Palette = "B";
 /** Deux rôles d'accent : `ACCENT_1` (= `ACCENT_CLAIR`, terracotta) pour les fonds de plaque (texte BLANC) ; `ACCENT_SOMBRE` (orange #D97757) pour le NOIR seulement (barres, textes à contour). */
-export const accents = (_p?: Palette) => ({ ACCENT_1: COULEURS.ORANGE_MARQUE, ACCENT_CLAIR: COULEURS.ORANGE_MARQUE, ACCENT_SOMBRE: COULEURS.ORANGE_VIF, ACCENT_2: COULEURS.BLANC });
+export const accents = (_p?: Palette) => {
+  // Lu au moment du dessin. Mode uni : les couleurs de la charte 2027 (recopie contrôlée, `communs/mouvement`).
+  if (mouvementUni()) {
+    const { orangeBrique, corail, texteClair } = COULEURS_2027;
+    return { ACCENT_1: orangeBrique, ACCENT_CLAIR: orangeBrique, ACCENT_SOMBRE: corail, ACCENT_2: texteClair };
+  }
+  return { ACCENT_1: COULEURS.ORANGE_MARQUE, ACCENT_CLAIR: COULEURS.ORANGE_MARQUE, ACCENT_SOMBRE: COULEURS.ORANGE_VIF, ACCENT_2: COULEURS.BLANC };
+};
 export const TRAIT = { FORT: 7, MOYEN: 5, FIN: 3 };
 export const OMBRE = { S: [5, 6], M: [8, 9], L: [11, 12] };
 export const RAYON = { PLAQUE: 10, CHAMP: 12, TUILE: 14, CARTE: 18, FENETRE: 22, PILULE: 999 };
@@ -79,28 +87,11 @@ export const ombreTexte = (t: "S" | "M" | "L") => `drop-shadow(${OMBRE[t][0]}px 
 
 /* ------------------------------------------------------------------ Ressorts nommés (§ D.1) ------------------------------------------------------------------ */
 
-export const RESSORTS = {
-  POP: { damping: 14, stiffness: 300, mass: 0.6 },
-  CHUTE: { damping: 18, stiffness: 320, mass: 0.8 },
-  CLAQUE: { damping: 20, stiffness: 500, mass: 0.5 },
-  DESCENTE: { damping: 20, stiffness: 300, mass: 0.7 },
-  GLISSE: { damping: 28, stiffness: 400, mass: 0.6 },
-} as const;
-export type NomRessort = keyof typeof RESSORTS;
-
-/** Ressort 0 → 1, `k` images après son départ (peut être décimal). Avant : 0. */
-export function ressort(nom: NomRessort, k: number): number {
-  if (k <= 0) return 0;
-  return spring({ frame: k, fps: FPS, config: { ...RESSORTS[nom] } });
-}
+export { courbe, freinCubique, ressort, RESSORTS };
+export type { NomRessort };
+export const sortieRapide = aspire;
 export const borne = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const lerp = (a: number, b: number, p: number) => a + (b - a) * p;
-/** Progression 0 → 1 de l'image `i0` à `i0 + n`. */
-export function courbe(i: number, i0: number, n: number, easing: (x: number) => number = (x) => x): number {
-  return interpolate(i, [i0, i0 + n], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing });
-}
-export const sortieRapide = Easing.in(Easing.cubic);
-export const freinCubique = Easing.out(Easing.cubic);
 /** Secousse amortie de l'ÉLÉMENT (jamais de la prise), `k` images après l'impact. */
 export function secousse(k: number, amplitude: number): number {
   if (k < 0 || k > 12) return 0;
@@ -112,7 +103,7 @@ export function secousse(k: number, amplitude: number): number {
  */
 export function tick(i: number, i0 = 8, decale = 0, amp = 0.05, periode = 12): number {
   const k = i - i0 - decale;
-  if (k < 0) return 1;
+  if (k < 0 || mouvementUni()) return 1; // mode uni : plus de pulsation permanente
   const ph = k % periode;
   return ph < 6 ? 1 + amp * Math.sin((Math.PI * ph) / 6) : 1;
 }
@@ -213,7 +204,7 @@ export function descenteA(f: number, plan: ChangementD[]): number {
     const avant = m > 0 ? plan[m - 1].D : 0;
     const depart = m > 0 ? valeur(m - 1, plan[m].i) : 0;
     if (t - plan[m].i >= 40) return cible;
-    const p = cible >= avant ? ressort("DESCENTE", t - plan[m].i) : courbe(t, plan[m].i, 4, Easing.out(Easing.back(1.3)));
+    const p = cible >= avant ? ressort("DESCENTE", t - plan[m].i) : courbe(t, plan[m].i, 4, remonteeDouce);
     return lerp(depart, cible, p);
   };
   return valeur(k, f);
@@ -349,17 +340,18 @@ export function EtiquetteTete({ frame, debut, fin, texte, palette, alterne = 0, 
   const { ACCENT_1 } = accents(palette);
   const i = frame - debut;
   if (i < 0 || frame >= fin) return null;
-  const kS = frame - (fin - 3);
-  const e = kS >= 0 ? 1 - courbe(kS + 1, 0, 3, Easing.in(Easing.back(1.6))) : 0.3 + 0.7 * ressort("POP", i);
+  const enSortie = frame >= debutSortie(fin - 3, 3);
+  const depart = tailleDepart(0.3);
+  const e = enSortie ? 1 - avancementSortie(frame + 1, fin - 3, 3, sortieRetrecit) : depart + (1 - depart) * ressort("POP", i);
   const incl = alterne % 2 === 0 ? -3 : 2.5;
   const fond = alterne % 2 === 0 ? ACCENT_1 : COULEURS.BLANC;
-  const rot = incl + (kS >= 0 ? 0 : -6 * (1 - ressort("POP", i)));
+  const rot = incl + (enSortie ? 0 : -6 * (1 - ressort("POP", i)));
   return (
-    <Pose x={W / 2 + (alterne % 2 ? 40 : -30)} y={0.1 * H} rotation={rot} echelle={Math.max(0, e) * (kS >= 0 ? 1 : tick(i, 8))} opacite={borne(i / 2)} z={50}>
+    <Pose x={W / 2 + (alterne % 2 ? 40 : -30)} y={0.1 * H} rotation={rot} echelle={Math.max(0, e) * (enSortie ? 1 : tick(i, 8))} opacite={borne(i / 2)} z={50}>
       <div style={{ position: "relative" }}>
         <Plaque texte={texte} fond={fond} corps={corps} />
         {surEtiquette ? (
-          <div style={{ position: "absolute", left: 0.04 * W, top: -corps * 0.62, transform: `scale(${0.3 + 0.7 * ressort("POP", i - 4)}) rotate(-1.5deg)`, transformOrigin: "left bottom" }}>
+          <div style={{ position: "absolute", left: 0.04 * W, top: -corps * 0.62, transform: `scale(${depart + (1 - depart) * ressort("POP", i - 4)}) rotate(-1.5deg)`, transformOrigin: "left bottom" }}>
             <Plaque texte={surEtiquette} fond={ENCRE} couleurTexte={COULEURS.BLANC} corps={38} />
           </div>
         ) : null}

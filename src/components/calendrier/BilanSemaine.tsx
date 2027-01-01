@@ -4,6 +4,8 @@
  */
 import type { BilanSemaine as Bilan } from "@/domaine/calendrier/format-editorial";
 import { regrouperBilan } from "./bilan-par-reseau";
+import type { CompteRangee } from "./rangees-calendrier";
+import { PastilleCompte } from "./CarteEntreeCalendrier";
 import { BadgeDepassement, BarreProgression, CarteBilanReseau, etatBilan } from "./CarteBilanReseau";
 
 export { jourLisible, nomReseau } from "./CarteBilanReseau";
@@ -59,6 +61,32 @@ export function BilanSemaine({ bilan, total }: { bilan: Bilan; total?: number })
           {bilan.inconnus} {bilan.inconnus > 1 ? "publications de format non reconnu ne sont pas comptées" : "publication de format non reconnu n'est pas comptée"} dans le bilan.
         </p>
       )}
+    </section>
+  );
+}
+
+/**
+ * D5 : une ligne par compte LinkedIn et Facebook (« 3/7 »), seulement s'il y a au moins 2 comptes sur un même réseau.
+ * Un compte sous son objectif : « il manque N » en `--brique` (texte, pas de rouge vif). Lecture seule : tout vient de `comptesPourSemaine`.
+ */
+export function BilanParCompte({ comptes }: { comptes: readonly CompteRangee[] }) {
+  const reseaux = (["linkedin", "facebook"] as const).filter((r) => comptes.filter((c) => c.service === r).length >= 2);
+  if (reseaux.length === 0) return null;
+  return (
+    <section aria-label="Bilan par compte" data-bilan-par-compte="" className="mt-3 min-w-0">
+      <h3 className="mb-1 text-sm font-bold text-texte">Par compte</h3>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-texte">
+        {comptes
+          .filter((c) => reseaux.includes(c.service))
+          .map((c) => (
+            <li key={c.compteId} data-compte-ligne={c.compteId} className="flex flex-wrap items-center gap-x-2">
+              <PastilleCompte famille={c.famille} initiales={c.initiales} />
+              <span className="font-bold">{c.nom}</span>
+              <span className="tabular-nums text-texte-doux">{c.service === "linkedin" ? "LinkedIn" : "Facebook"} {c.programme}/{c.objectif}</span>
+              {c.programme < c.objectif && <span style={{ color: "var(--brique)" }}>il manque {c.objectif - c.programme}</span>}
+            </li>
+          ))}
+      </ul>
     </section>
   );
 }

@@ -44,6 +44,7 @@ import { estCasTraite, PHRASE_CAS_TRAITE } from "./cas-concret-traites";
 import { lireCasRetires, PHRASE_CAS_RETIRE } from "./cas-concret-retires";
 import { estCasAjoute, lireCasAjoutes } from "./cas-concret-ajoutes-lecture";
 import { refusDoublonAvecCatalogue } from "@/moteurs/montage-cas-concret/cas-ajoutes";
+import { lireFinDemandee, type FinDemandee } from "@/moteurs/montage-cas-concret/fin-choisie";
 
 
 /**
@@ -198,7 +199,7 @@ export interface ChoixAvantPrix {
   /** LOT F · « Nouveau script (autre structure) » : le prix compte l'écriture d'un script neuf (cas à script validé). */
   nouveauScript?: boolean;
   /** FIX-CC-FIN-CHOIX : « La phrase de fin » choisie dans la feuille ; absente : aucune fin. */
-  finDemandee?: "rendez-vous";
+  finDemandee?: FinDemandee;
   /** Lot L3 : le choix de Will devant un cas déjà traité (confirmation : choix + jeton reçus du refus). */
   sujet?: Confirmation;
   /** CC-SV · « Sans voix (sous-titres et texte à l'écran) » : aucune voix requise ni lue, 0 € de voix ; absent : avec voix (défaut). */
@@ -350,7 +351,7 @@ export interface DemandeCasConcret {
    */
   nouveauScript?: boolean;
   /** FIX-CC-FIN-CHOIX : « La phrase de fin » choisie ; absente : aucune fin. Figée dans les entrées au lancement. */
-  finDemandee?: "rendez-vous";
+  finDemandee?: FinDemandee;
   /** CC-SV · mode sans voix (silence total, sous-titres et texte à l'écran, 0 € de voix) ; figé dans les entrées au lancement. Absent : avec voix. */
   sansVoix?: boolean;
   /**
@@ -484,7 +485,7 @@ async function preparerSousVerrou(demande: DemandeCasConcret, dependances: Depen
     avecMot: demande.avecMot,
     motSur,
     ...(sansVoix ? { sansVoix: true as const } : {}),
-    ...(demande.finDemandee === "rendez-vous" ? { finDemandee: "rendez-vous" as const } : {}),
+    ...(lireFinDemandee(demande.finDemandee) ? { finDemandee: lireFinDemandee(demande.finDemandee) } : {}),
     reseaux,
     essai,
     ...(demande.empreinteScriptRelu && !ecarte ? { scriptRelu: demande.empreinteScriptRelu } : {}),

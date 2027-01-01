@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type ReactNode, type KeyboardEvent, type PointerEvent as EvtPointeur } from "react";
 import { BandeauAnnuler } from "@/components/ui/BandeauAnnuler";
 import type { IdReseau } from "@/domaine/types";
+import type { FamilleCompte } from "@/domaine/plan-editorial/types";
 import { cn } from "@/lib/cn";
 import { plageSemaine } from "@/lib/calendrier-plages";
 import { ORDRE_RESEAUX, RESEAUX_CALENDRIER } from "./BarreFiltres";
@@ -18,7 +19,7 @@ import { nombreDePublications, phrasePublications } from "./compteurs-publicatio
 import type { TableLibelles } from "./PastilleStatutPlan";
 import { libelleJour } from "./BarreVue";
 import { decisionDepot, peutGlisser, raisonFixe, useGlisse } from "./useGlisse";
-import { CarteEntreeCalendrier, MonogrammeReseau, estVerrouillee, raisonPasChezZernio, heureLisible, jourLisible, nomReseau, styleReseau, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
+import { CarteEntreeCalendrier, MonogrammeReseau, PastilleCompte, estVerrouillee, raisonPasChezZernio, heureLisible, jourLisible, nomReseau, styleReseau, trierEntrees, type EntreeCarte } from "./CarteEntreeCalendrier";
 
 export type DensiteSemaine = "compact" | "visuel";
 
@@ -49,6 +50,13 @@ export interface RangeeGrille {
   joursAttendus?: number[];
   /** Format affiché dans l'en-tête de la rangée (icône et libellé) ; absent : rien de plus que le libellé. */
   format?: FormatAffiche;
+  /** D5 : rangée d'un sous-groupe de compte (LinkedIn, Facebook). Absent : rangée du réseau entier. */
+  compteFamille?: FamilleCompte;
+  compteCle?: string;
+  compteNom?: string;
+  compteInitiales?: string;
+  /** Programmé / objectif de la semaine pour ce compte, affiché dans l'en-tête du sous-groupe. */
+  compteResume?: { programme: number; objectif: number };
 }
 
 const NOMS_FORMAT_MANQUE: Partial<Record<FormatEditorial, [string, string]>> = {
@@ -119,8 +127,8 @@ export interface ProprietesGrilleSemaine {
   lienJour?: (jour: string) => string;
   onOuvrirJour?: (jour: string) => void;
   /** « + » d'une case d'aujourd'hui ou à venir. Sans lien ni geste, aucun « + » n'est affiché. */
-  lienAjout?: (jour: string, reseau: IdReseau) => string;
-  onAjouter?: (jour: string, reseau: IdReseau) => void;
+  lienAjout?: (jour: string, reseau: IdReseau, compteId?: string) => string;
+  onAjouter?: (jour: string, reseau: IdReseau, compteId?: string) => void;
   /**
    * Densité (point d'extension de RC-37 et CAL-09) : nombre de cartes montrées par case, entier de 1 au moins.
    * Au-delà, la case garde les premières (par heure) et ajoute « + N autres », nommé, qui ouvre `lienPlus` ou
@@ -227,8 +235,10 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
   const rangees: readonly RangeeGrille[] | undefined = rangeesDonnees ? [...rangeesDonnees, ...rangeesOrphelines(rangeesDonnees, entrees, jours)].sort((a, b) => rangReseau(a.reseau) - rangReseau(b.reseau)) : undefined;
   const visibles = trierEntrees(entrees.filter((e) => (rangees ? rangees.some((r) => r.reseau === e.reseau && r.accepte(e)) : reseaux.includes(e.reseau)) && jours.includes(e.jour) && (!aCompleter || Boolean(alertes?.has(e.cle)))));
   // Le « + » d'un réseau (jour, réseau) ne se montre qu'une fois : dans la première rangée de ce réseau.
-  const rangeeDuPlus = new Map<IdReseau, string>();
-  for (const r of rangees ?? []) if (!rangeeDuPlus.has(r.reseau)) rangeeDuPlus.set(r.reseau, r.id);
+  // D5 : un « + » par sous-groupe de compte, qui passe le compte ; ailleurs, un seul par réseau.
+  const cleDuPlus = (r: RangeeGrille) => `${r.reseau}|${r.compteCle ?? ""}`;
+  const rangeeDuPlus = new Map<string, string>();
+  for (const r of rangees ?? []) if (!rangeeDuPlus.has(cleDuPlus(r))) rangeeDuPlus.set(cleDuPlus(r), r.id);
   const passe = (jour: string) => jourLisible(aujourdhui) && jour < aujourdhui;
   const peutAjouter = Boolean(lienAjout || onAjouter);
   const reglage = densite ? DENSITES_SEMAINE[densite] : undefined;
@@ -330,7 +340,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
     );
   };
 
-  const ajout = (jour: string, reseau: IdReseau, creneauVide: boolean) => {
+  const ajout = (jour: string, reseau: IdReseau, creneauVide: boolean, compteId?: string) => {
     const libelle = `Ajouter sur ${nomReseau(reseau)}, ${libelleJour(jour)}`;
     const classes = cn(AJOUT, creneauVide && "min-h-14 border-dashed border-[color:var(--c)] text-texte-doux");
     const contenu = creneauVide ? (
@@ -342,11 +352,11 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
       "+"
     );
     return lienAjout ? (
-      <Link href={lienAjout(jour, reseau)} aria-label={libelle} data-creneau-vide={creneauVide ? `${reseau}|${jour}` : undefined} className={classes}>
+      <Link href={compteId ? lienAjout(jour, reseau, compteId) : lienAjout(jour, reseau)} aria-label={libelle} data-creneau-vide={creneauVide ? `${reseau}|${jour}` : undefined} className={classes}>
         {contenu}
       </Link>
     ) : (
-      <button type="button" aria-label={libelle} data-creneau-vide={creneauVide ? `${reseau}|${jour}` : undefined} onClick={() => onAjouter?.(jour, reseau)} className={classes}>
+      <button type="button" aria-label={libelle} data-creneau-vide={creneauVide ? `${reseau}|${jour}` : undefined} onClick={() => (compteId ? onAjouter?.(jour, reseau, compteId) : onAjouter?.(jour, reseau))} className={classes}>
         {contenu}
       </button>
     );
@@ -415,6 +425,11 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
             const precedent = index > 0 ? lignes[index - 1] : undefined;
             const premiereDuReseau = !precedent || (typeof precedent === "string" ? precedent : precedent.reseau) !== reseau;
             const resume = premiereDuReseau && rangees ? resumeDuReseau(reseau) : undefined;
+            // D5 : en-tête de sous-groupe de compte, et teinte douce de toute la rangée (jeton du compte, jamais de bleu).
+            const premiereDuCompte = r?.compteFamille !== undefined && (!precedent || typeof precedent === "string" || precedent.reseau !== reseau || precedent.compteCle !== r.compteCle);
+            const aTeinte = r?.compteFamille === "marque" || r?.compteFamille === "personne";
+            const teinteFond = aTeinte ? { backgroundImage: `linear-gradient(var(--compte-${r?.compteFamille}-doux), var(--compte-${r?.compteFamille}-doux))` } : undefined;
+            const liseretCompte = aTeinte ? { borderLeftColor: `var(--compte-${r?.compteFamille})` } : undefined;
             const etiquette = r
               ? [nomReseau(reseau), r.libelle, r.cible !== undefined && `cible ${r.cible}`, r.programme !== undefined && `programmés ${r.programme}`, r.manque !== undefined && `manque ${texteManqueRangee(r)}`].filter(Boolean).join(", ")
               : undefined;
@@ -449,8 +464,22 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                 </div>
               </div>
             )}
+            {premiereDuCompte && r && (
+              <div role="row" data-sous-groupe-compte={r.compteFamille} className="contents">
+                <div role="rowheader" aria-colspan={8} className={cn("col-span-8 mt-1 flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-bold text-texte", r.compteFamille === "a-choisir" ? "border border-dashed border-trait-fort" : "border-l-[3px]")} style={{ ...teinteFond, ...liseretCompte }}>
+                  {aTeinte && <PastilleCompte famille={r.compteFamille as "marque" | "personne"} initiales={r.compteInitiales ?? ""} />}
+                  <span>{r.compteNom}</span>
+                  {r.compteResume && (
+                    <span data-cadence-compte={r.compteCle} className="text-xs tabular-nums text-texte-doux">
+                      {r.compteResume.programme}/{r.compteResume.objectif} cette semaine
+                      {r.compteResume.programme < r.compteResume.objectif && <span style={{ color: "var(--brique)" }}> · il manque {r.compteResume.objectif - r.compteResume.programme}</span>}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
             <div role="row" {...(r ? { "data-rangee": r.id } : { "data-couloir": reseau })} style={styleReseau(reseau)} className="contents">
-              <div role="rowheader" aria-label={etiquette} className="sticky left-0 z-[1] flex items-center gap-1.5 border-l-[3px] border-l-[color:var(--c)] bg-fond py-2 pl-2 pr-1 text-sm font-extrabold text-texte">
+              <div role="rowheader" aria-label={etiquette} style={{ ...teinteFond, ...liseretCompte }} className="sticky left-0 z-[1] flex items-center gap-1.5 border-l-[3px] border-l-[color:var(--c)] bg-fond py-2 pl-2 pr-1 text-sm font-extrabold text-texte">
                 {r ? (
                   <>
                     {r.format && <Icone nom={FORMATS_AFFICHES[r.format].icone} size={14} aria-hidden="true" className="shrink-0" />}
@@ -481,6 +510,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                   <div
                     key={jour}
                     role="cell"
+                    style={teinteFond && !estAujourdhui && !estPasse && !saisie ? teinteFond : undefined}
                     data-case={`${reseau}|${jour}`}
                     data-rangee-case={r?.id}
                     data-aujourdhui={estAujourdhui ? "true" : undefined}
@@ -499,7 +529,7 @@ function corpsGrille( { rangees: rangeesProp, semaineDu, aujourdhui, entrees, re
                     {propositions
                       ?.filter((p) => p.entree.reseau === reseau && p.entree.jour === jour && (!r || r.accepte(p.entree)))
                       .map((p) => <CarteProposition key={p.entree.cle} entree={p.entree} pourquoi={p.pourquoi} ressembleA={p.ressembleA} debut={semaineDu} {...(p.sujet ? { sujet: p.sujet } : {})} />)}
-                    {!estPasse && peutAjouter && (!r || rangeeDuPlus.get(reseau) === r.id) && ajout(jour, reseau, creneauVide)}
+                    {!estPasse && peutAjouter && (!r || rangeeDuPlus.get(cleDuPlus(r)) === r.id) && ajout(jour, reseau, creneauVide, r?.compteCle && r.compteFamille !== "a-choisir" ? r.compteCle : undefined)}
                   </div>
                 );
               })}

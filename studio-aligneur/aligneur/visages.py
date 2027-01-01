@@ -12,7 +12,9 @@ Résultat : { pisteVisageCle, pointsCle, visageTrouvePct, luminanceMoyenne, larg
 """
 from __future__ import annotations
 
+import bisect
 import json
+import math
 import os
 from typing import Callable
 
@@ -156,6 +158,152 @@ def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut
         "luminances": lum,
         "mains": mains_sortie,
     }
+
+
+# X-27 : écart de taille au plus entre deux vues d'une même personne (part de la plus grande largeur).
+ECART_TAILLE_MAX = 0.3
+# Trou du détecteur (images lues) après lequel un visage se cherche encore autour de lui.
+TROU_MAX = 2
+# Images lues (environ 1 s) en dessous desquelles un autre visage ne départage rien.
+IMAGES_RIVALE = 12
+
+
+def _mesurer_visage(points) -> dict:
+    """Centre, largeur et aire de l'ovale d'un visage (coordonnées de la bande)."""
+    ovale = [points[INDICES_POINTS.index(i)] for i in OVALE]
+    xs, ys = [p[0] for p in ovale], [p[1] for p in ovale]
+    largeur = max(xs) - min(xs)
+    return {"centre": (sum(xs) / len(xs), sum(ys) / len(ys)), "largeur": largeur, "aire": largeur * (max(ys) - min(ys))}
+
+
+def _meme_taille(a: float, b: float) -> bool:
+    return abs(a - b) <= ECART_TAILLE_MAX * max(a, b)
+
+
+def _suites_de_visages(images: list[list[dict]]) -> list[dict[int, dict]]:
+    """Relie les visages d'une image à l'autre (centre proche, taille voisine), d'abord aux suites vues à l'image
+    précédente, au plus près de la position prévue. Après un trou, une suite n'est reprise que sans doute possible : une autre suite perdue depuis peu, ou
+    vue plus récemment et disparue, peut être ce visage. Dans le doute, il ouvre une autre suite.
+    Chaque suite : {rang de l'image : visage}."""
+    suites: list[dict[int, dict]] = []
+    derniers: list[dict] = []
+    vues: list[int] = []  # rang de la dernière image où chaque suite est vue
+    pas: list[tuple[float, float]] = []  # dernier déplacement de chaque suite, par image
+    for k, vus in enumerate(images):
+        prises, placees = set(), {}
+
+        def portee(i: int) -> float:
+            # Perdue une ou deux images : le visage a pu avancer d'autant.
+            ecoule = k - vues[i]
+            return derniers[i]["largeur"] / 2 * (ecoule if ecoule <= TROU_MAX + 1 else 1)
+
+        # Le tri suit la position prévue : au croisement, le visage qui passe ne va pas à la suite qu'il traverse.
+        paires = sorted(
+            (math.dist((derniers[i]["centre"][0] + pas[i][0], derniers[i]["centre"][1] + pas[i][1]), v["centre"]), i, j)
+            for i in range(len(suites))
+            if vues[i] == k - 1
+            for j, v in enumerate(vus)
+        )
+        for _, i, j in paires:
+            ecart = math.dist(derniers[i]["centre"], vus[j]["centre"])
+            if i not in prises and j not in placees and ecart <= portee(i) and _meme_taille(derniers[i]["largeur"], vus[j]["largeur"]):
+                prises.add(i)
+                placees[j] = i
+        perdues = [i for i in range(len(suites)) if vues[i] < k - 1]
+        candidates = {
+            j: [i for i in perdues if math.dist(derniers[i]["centre"], v["centre"]) <= portee(i) and _meme_taille(derniers[i]["largeur"], v["largeur"])]
+            for j, v in enumerate(vus)
+            if j not in placees
+        }
+        for j, possibles in candidates.items():
+            recentes = [i for i in possibles if k - vues[i] <= TROU_MAX + 1]
+            if not recentes:
+                # Reprise tardive : pas si une suite vue depuis a disparu, ce peut être elle.
+                recentes = [i for i in possibles if all(vues[o] <= vues[i] or o in prises for o in range(len(suites)) if o != i)]
+                recentes = sorted(recentes, key=lambda i: math.dist(derniers[i]["centre"], vus[j]["centre"]))[:1]
+            # La portée élargie sert à douter, jamais à reprendre : seulement à une demi-largeur de visage au plus.
+            if (
+                len(recentes) == 1
+                and recentes[0] not in prises
+                and sum(recentes[0] in c for c in candidates.values()) == 1
+                and math.dist(derniers[recentes[0]]["centre"], vus[j]["centre"]) <= derniers[recentes[0]]["largeur"] / 2
+            ):
+                prises.add(recentes[0])
+                placees[j] = recentes[0]
+        for j, v in enumerate(vus):
+            if j in placees:
+                i = placees[j]
+                pas[i] = tuple((a - b) / (k - vues[i]) for a, b in zip(v["centre"], derniers[i]["centre"]))
+                suites[i][k] = derniers[i] = v
+                vues[i] = k
+            else:
+                suites.append({k: v})
+                derniers.append(v)
+                vues.append(k)
+                pas.append((0.0, 0.0))
+    return suites
+
+
+def _largeur_moyenne(suite: dict[int, dict]) -> float:
+    return sum(v["largeur"] for v in suite.values()) / len(suite)
+
+
+def _plus_proche(rangs: list[int], k: int) -> int:
+    i = bisect.bisect_left(rangs, k)
+    return min(rangs[max(0, i - 1) : i + 1], key=lambda r: abs(r - k))
+
+
+def _personne_principale(images: list[list[dict]]) -> dict[int, dict]:
+    """La personne la plus présente et la plus grande (somme des aires), image par image. Aucune reconnaissance : des
+    positions et des tailles seulement. Dans le doute, l'image reste SANS visage : jamais l'autre personne."""
+    # Jamais deux visages à la fois : personne à départager.
+    if all(len(vus) <= 1 for vus in images):
+        return {k: vus[0] for k, vus in enumerate(images) if vus}
+    suites = sorted(_suites_de_visages(images), key=lambda s: -sum(v["aire"] for v in s.values()))
+    principale, reste = suites[0], suites[1:]
+    largeur = sorted(v["largeur"] for v in principale.values())[len(principale) // 2]
+    personne = dict(principale)
+    # Un passant bien plus petit ou plus grand ne départage rien.
+    rivales = [s for s in reste if s.keys() & principale.keys() and _meme_taille(largeur, _largeur_moyenne(s))]
+    rangs_rivales = [sorted(s) for s in rivales]
+    # Vue trop peu d'images, une rivale peut écarter une suite, jamais en faire accepter une.
+    solides = [s for s in rivales if len(s) >= IMAGES_RIVALE]
+    for suite in reste:
+        if suite.keys() & personne.keys() or not _meme_taille(largeur, _largeur_moyenne(suite)):
+            continue
+        # La personne revenue ailleurs : plus près d'elle que de toute autre, au moment le plus voisin.
+        rangs = sorted(personne)
+        k = min(suite, key=lambda r: abs(r - _plus_proche(rangs, r)))
+        ici = suite[k]["centre"]
+        ecart = math.dist(ici, personne[_plus_proche(rangs, k)]["centre"])
+        # Sans rivale, rien ne départage : seule une suite proche de la dernière position est encore elle. Avec une
+        # rivale, la suite doit être vue en même temps que la principale d'entre elles : ce n'est donc pas elle.
+        if (not suite.keys() & solides[0].keys()) if solides else ecart > largeur / 2:
+            continue
+        if all(ecart < math.dist(ici, s[_plus_proche(r, k)]["centre"]) for s, r in zip(rivales, rangs_rivales)):
+            personne.update(suite)
+    return personne
+
+
+def choisir_personne(tranches_lues: list[dict]) -> tuple[list[dict], float]:
+    """X-27 : des tranches où chaque image porte TOUS ses visages (`visages` : [{points, luminance}]) vers les tranches
+    d'aujourd'hui (`points`, `trouve`, `luminances`) d'une seule personne, choisie sur toute la vidéo. Rend aussi la
+    part (%) des images où une autre personne est vue. PURE."""
+    images = [[{**_mesurer_visage(v["points"]), "source": v} for v in vus] for tr in tranches_lues for vus in tr["visages"]]
+    personne = _personne_principale(images)
+    autres = sum(1 for k, vus in enumerate(images) if any(v is not personne.get(k) for v in vus))
+    sortie, k = [], 0
+    for tr in tranches_lues:
+        points, trouve, lum = [], [], []
+        for _ in tr["visages"]:
+            v = personne.get(k)
+            k += 1
+            trouve.append(v is not None)
+            points.append(v["source"]["points"] if v else [[0.0, 0.0]] * len(INDICES_POINTS))
+            if v and v["source"].get("luminance") is not None:
+                lum.append(v["source"]["luminance"])
+        sortie.append({**{c: x for c, x in tr.items() if c != "visages"}, "points": points, "trouve": trouve, "luminances": lum})
+    return sortie, round(100.0 * autres / len(images), 1) if images else 0.0
 
 
 def bande_analyse(sonde: dict, demandee: dict | None) -> dict:
@@ -304,4 +452,6 @@ def executer_visages(demande: dict, dossier: str, progression: Callable[[int], N
         "largeurSource": sonde["largeur"],
         "hauteurSource": sonde["hauteur"],
         "hdr": sonde["hdr"],
+        # Cadence du FILM ; la piste, elle, reste échantillonnée à 25 (`imagesParSec` de la piste).
+        **{k: sonde[k] for k in ("cadenceMoyenne", "cadenceNominale", "cadenceVariable")},
     }

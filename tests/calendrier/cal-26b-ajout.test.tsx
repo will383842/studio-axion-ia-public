@@ -100,12 +100,11 @@ describe("formulaire d'ajout : quatre questions", () => {
     expect(ajouterEntree.mock.calls.map((c) => c[0]!.compteCible).sort()).toEqual(["li-page", "li-profil"]);
   });
 
-  it("aucun compte coché : l'ajout n'est pas bloqué, il part sur le compte par défaut", async () => {
+  it("2 comptes, aucun coché : le compte se choisit avant tout ajout, rien n'est envoyé", async () => {
     ajouterEntree.mockClear();
     const m = monter(AjouterEntree, { ...base, reseau: "linkedin" as const, comptesReseau: COMPTES });
     await soumettre(m);
-    expect(ajouterEntree).toHaveBeenCalledTimes(1);
-    expect(ajouterEntree.mock.calls[0]![0]).toMatchObject({ compteCible: "compte-fictif" });
+    expect(ajouterEntree).not.toHaveBeenCalled();
   });
 
   it("aucun réseau coché : rien n'est soumis, pas de succès, message au vouvoiement", async () => {

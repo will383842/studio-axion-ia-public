@@ -18,8 +18,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: remplacer }) })
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/services/auth", () => ({ exigerSession: async () => ({ id: "s1" }) }));
 vi.mock("@/services/publications", () => ({ listerCalendrier: async () => [], listerAProgrammer: async () => [] }));
-vi.mock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [] }));
-vi.mock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}), comptesReseauAjout: async () => ({}) }));
+vi.mock("@/app/(studio)/calendrier/charger-plan", () => ({ chargerPlanDuJour: async () => [], chargerCreneauxProposes: async () => [] }));
+vi.mock("@/app/(studio)/calendrier/charger-comptes", () => ({ comptesCibles: async () => ({}), comptesParReseau: async () => ({}), reperesComptes: async () => [] }));
 
 import { monter, monterRerendable, trouver } from "../aides/crochets-factices";
 beforeEach(() => { monter(() => null, {}).rendre(); });
@@ -89,8 +89,8 @@ describe("page Calendrier : transmet ?ajout= et pointe « + Ajouter » vers le f
     expect(await rendre({ vue: "jour", date: "2026-12-04", ajout: "linkedin" })).toContain('data-ajout="linkedin"');
     expect(await rendre({ vue: "jour", date: "2026-12-04" })).toContain('data-ajout="aucun"');
   });
-  it("« + Ajouter » du haut : jour affiché (ou aujourd'hui) avec ajout=1", async () => {
-    expect(await rendre({ vue: "semaine" })).toContain("/calendrier?vue=jour&amp;date=2026-12-04&amp;ajout=1");
+  it("« + Ajouter » du haut : la vue regardée, le jour affiché (ou aujourd'hui), avec ajout=1", async () => {
+    expect(await rendre({ vue: "semaine" })).toContain("/calendrier?vue=semaine&amp;date=2026-12-04&amp;ajout=1");
     expect(await rendre({ vue: "jour", date: "2026-12-09" })).toContain("/calendrier?vue=jour&amp;date=2026-12-09&amp;ajout=1");
   });
 });

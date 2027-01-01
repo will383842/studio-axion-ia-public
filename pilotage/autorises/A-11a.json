@@ -1,0 +1,20 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/retouche.ts",
+    "src/domaine/facecam-style/coupes.ts",
+    "src/domaine/facecam-style/son.ts",
+    "src/domaine/facecam-style/texte.ts",
+    "src/domaine/facecam-style/visage.ts",
+    "src/domaine/facecam-style/couleurs.ts",
+    "src/domaine/facecam-style/plans.ts",
+    "src/domaine/facecam-style/sous-titres.ts",
+    "src/domaine/facecam-style/bruitages.ts",
+    "src/domaine/facecam-style/animation.ts",
+    "src/domaine/facecam-style/sortie.ts",
+    "src/moteurs/montage-facecam/index.ts",
+    "src/moteurs/montage-facecam/etapes-chaine.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "tests/facecam-empreinte-style.test.ts"
+  ],
+  "accords": []
+}

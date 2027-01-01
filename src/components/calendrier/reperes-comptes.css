@@ -1,0 +1,19 @@
+/* Repère de compte (D3) : terracotta pour Axion IA, moka pour la personne. Jamais de bleu.
+   Propre au calendrier : importé par la page du calendrier, pas par globals.css (fichier partagé). */
+:root {
+  --compte-marque: var(--orange);
+  --compte-marque-doux: color-mix(in srgb, var(--orange) 8%, transparent);
+  --compte-personne: #2a2520;
+  --compte-personne-doux: color-mix(in srgb, #2a2520 6%, transparent);
+  --sur-compte: #ffffff;
+  --sur-compte-personne: #ffffff;
+}
+
+.theme-sombre {
+  --compte-marque: var(--orange);
+  --compte-marque-doux: color-mix(in srgb, var(--orange) 14%, transparent);
+  --compte-personne: #e9dfd3;
+  --compte-personne-doux: color-mix(in srgb, #e9dfd3 10%, transparent);
+  --sur-compte: #fff6ec;
+  --sur-compte-personne: #2a2520;
+}

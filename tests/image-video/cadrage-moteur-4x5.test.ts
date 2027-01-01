@@ -357,7 +357,8 @@ describe("9:16 : rien ne change", () => {
         empreinte.update(JSON.stringify(ligne.blocs.map((b) => (b.sorte === "toile" ? [b.proprietes, b.trajectoire, b.cadrage] : null))));
       }
     }
-    expect(empreinte.digest("hex")).toBe("d1639f0cddecd2b233a1133015d81bc9ed7a21d7bb45564133dcd8e0cdd24ae0");
+    // Empreinte refaite avec les fins « premier échange gratuit » : la durée dite de la fin change, rien d'autre.
+    expect(empreinte.digest("hex")).toBe("ca03503d8020713391d79594edc6e1dcfb19cd01c656abe8426bad41ea3809fd");
   });
 
   function entree9(nom: keyof typeof IMAGES): EntreeMiseEnSceneIV {

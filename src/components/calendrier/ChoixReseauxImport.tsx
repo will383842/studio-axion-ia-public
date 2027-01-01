@@ -16,7 +16,7 @@ export function raisonGrisee(type: TypeImport | null, format: FormatImport, rese
 }
 
 const PASTILLE =
-  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm text-texte has-[:checked]:border-orange has-[:checked]:bg-orange-doux has-[:checked]:font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-orange has-[[aria-disabled=true]]:cursor-not-allowed has-[[aria-disabled=true]]:opacity-60";
+  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-trait-fort bg-surface-1 px-3 text-sm text-texte has-[:checked]:border-accent has-[:checked]:bg-accent-doux has-[:checked]:font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent has-[[aria-disabled=true]]:cursor-not-allowed has-[[aria-disabled=true]]:opacity-60";
 
 export interface PropsChoixReseauxImport {
   reseaux: readonly IdReseau[];

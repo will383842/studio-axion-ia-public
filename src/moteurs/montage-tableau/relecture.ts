@@ -68,7 +68,7 @@ export function finDeLaSortie(id: IdSortie, fin: FinRetenue | undefined, fiche?:
 export function appelDeLaFin(fin: FinRetenue | undefined): AppelFinV2 | undefined {
   if (!fin || !("ecran" in fin)) return undefined;
   if (fin.mot?.trim()) return { mot: fin.mot.trim().toUpperCase() };
-  if (/diagnostic/i.test(fin.id) || /diagnostic/i.test(fin.ecran)) return { diagnostic: true };
+  if (/diagnostic/i.test(fin.id) || /diagnostic|premier [ée]change/i.test(fin.ecran)) return { diagnostic: true };
   return undefined;
 }
 

@@ -36,7 +36,7 @@ export interface ApercuFichiersProps {
   onConvertir: () => void;
 }
 
-const BOUTON = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-2 text-sm font-semibold text-texte hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-orange disabled:opacity-40";
+const BOUTON = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-trait-fort bg-surface-1 px-2 text-sm font-semibold text-texte hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40";
 const LIBELLE_TYPE = { image: "Image", video: "Vidéo", pdf: "PDF" } as const;
 
 function poids(octets: number): string {
@@ -91,7 +91,7 @@ export function ApercuFichiers({ fichiers, controles, annonce, occupe = false, o
                 aria-label={`${f.nom}, ${type ? LIBELLE_TYPE[type] : "fichier"}, ${i + 1} sur ${n}. Flèches haut et bas pour changer l'ordre.`}
                 aria-describedby={`detail-${f.id ?? i}`}
                 onKeyDown={touche(i)}
-                className="flex flex-wrap items-center gap-2 rounded-lg border border-trait bg-surface-1 p-2 focus-visible:outline-2 focus-visible:outline-orange sm:flex-nowrap"
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-trait bg-surface-1 p-2 focus-visible:outline-2 focus-visible:outline-accent sm:flex-nowrap"
               >
                 <span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-2 text-xs font-bold text-texte-doux" aria-hidden="true">
                   {f.vignette ? (
@@ -120,7 +120,7 @@ export function ApercuFichiers({ fichiers, controles, annonce, occupe = false, o
             const bon = c.ok && !c.aConvertir;
             const phrases = [...(c.aConvertir ? ["PNG à convertir en JPG."] : []), ...c.raisons, ...c.avertissements];
             return (
-              <div key={c.reseau} data-reseau={c.reseau} data-etat={bon ? "bon" : "a-corriger"} className={`rounded-lg border px-3 py-1.5 text-sm text-texte ${bon ? "border-sauge bg-sauge-doux" : "border-orange bg-orange-doux"}`}>
+              <div key={c.reseau} data-reseau={c.reseau} data-etat={bon ? "bon" : "a-corriger"} className={`rounded-lg border px-3 py-1.5 text-sm text-texte ${bon ? "border-sauge bg-sauge-doux" : "border-accent bg-accent-doux"}`}>
                 <span className="font-bold"><span aria-hidden="true">{bon ? "✓" : "!"}</span> {nomDuReseau(c.reseau)}</span>
                 <span className="sr-only">{bon ? " : prêt" : " : à corriger"}</span>
                 {phrases.length > 0 && <span> : {phrases.join(" ")}</span>}
@@ -130,7 +130,7 @@ export function ApercuFichiers({ fichiers, controles, annonce, occupe = false, o
         </div>
       )}
       {controles.some((c) => c.aConvertir) && (
-        <button type="button" disabled={occupe} className={`${BOUTON} self-start border-orange text-orange-vif`} onClick={onConvertir}>Convertir en JPG</button>
+        <button type="button" disabled={occupe} className={`${BOUTON} self-start border-accent text-accent`} onClick={onConvertir}>Convertir en JPG</button>
       )}
     </div>
   );

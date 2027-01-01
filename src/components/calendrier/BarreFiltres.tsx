@@ -4,6 +4,7 @@ import type { IdReseau } from "@/domaine/types";
 import { cn } from "@/lib/cn";
 import { nomReseau, styleReseau } from "./CarteEntreeCalendrier";
 import { PictoReseau } from "./PictoReseau";
+import type { FamilleFiltrable } from "./lire-comptes";
 
 /** Les réseaux du calendrier, dans l'ordre de la maquette. Les Shorts suivent YouTube : ils n'ont pas de pastille à eux (voir `PASTILLES_CALENDRIER`). */
 export const RESEAUX_CALENDRIER: readonly IdReseau[] = ["linkedin", "instagram", "facebook", "tiktok", "youtube", "youtube-shorts", "pinterest"];
@@ -93,6 +94,42 @@ export function BarreFiltres({ reseaux = PASTILLES_CALENDRIER, actifs, onBascule
             {libelleEffacer}
           </button>
         ) : null)}
+    </div>
+  );
+}
+
+export interface ProprietesGroupeCompte {
+  /** Noms lus dans les canaux ; une famille sans nom n'a pas de puce. */
+  noms: Partial<Record<FamilleFiltrable, string>>;
+  /** Familles allumées (vide : « Tous »). */
+  actifs: readonly FamilleFiltrable[];
+  /** L'adresse de la vue avec ce seul compte (`undefined` : tous). Elle garde vue, date, réseaux et autres filtres. */
+  lien: (famille: FamilleFiltrable | undefined) => string;
+}
+
+/** Puces « Tous · <marque> · <personne> ». Terracotta pour la marque, moka pour la personne, par jetons (jamais de bleu). */
+export function GroupeCompte({ noms, actifs, lien }: ProprietesGroupeCompte) {
+  const puces: { cle: FamilleFiltrable | undefined; nom: string; couleur?: string }[] = [
+    { cle: undefined, nom: "Tous" },
+    ...(["marque", "personne"] as const).flatMap((f) => (noms[f] ? [{ cle: f, nom: noms[f] as string, couleur: `var(--compte-${f})` }] : [])),
+  ];
+  return (
+    <div role="group" aria-label="Compte affiché" className="mb-2.5 mt-1.5 flex flex-wrap gap-1.5">
+      {puces.map((p) => {
+        const actif = p.cle === undefined ? actifs.length === 0 : actifs.includes(p.cle);
+        return (
+          <Link
+            key={p.cle ?? "tous"}
+            href={lien(p.cle)}
+            data-compte-puce={p.cle ?? "tous"}
+            aria-pressed={actif}
+            style={p.couleur ? { borderColor: p.couleur } : undefined}
+            className={cn("inline-flex min-h-11 lg:min-h-[34px] items-center rounded-full border-[1.5px] border-trait-fort px-3 text-sm font-bold", actif ? "bg-surface-1 text-texte" : "border-dashed bg-surface-2 text-texte-doux")}
+          >
+            {p.nom}
+          </Link>
+        );
+      })}
     </div>
   );
 }

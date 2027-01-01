@@ -1,0 +1,8 @@
+{
+  "fichiers": [
+    "outils/gardes/rien-de-prive.mjs",
+    "tests/outils/rien-de-prive.test.ts",
+    ".github/workflows/rien-de-prive.yml"
+  ],
+  "accords": []
+}
