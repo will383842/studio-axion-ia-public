@@ -56,6 +56,16 @@ describe("vueBilan", () => {
     expect(vueBilan(projet([], { sauts: [], version: "partielle", habillage: { sortieCle: "k" } }))!.lignes).toEqual([]);
   });
 
+  it("un montant cité entre guillemets n'efface pas l'alerte", () => {
+    const cite = "passage entendu deux fois : « notre offre à 20 euros… »";
+    const coupe = "un mot a peut-être été coupé : « à 20 €";
+    const v = vueBilan(projet([ligne("coupes-prudence", "averti", cite)]), [alerte(coupe)])!;
+    expect(v.lignes.map((l) => l.message)).toEqual([cite, coupe]);
+    expect(v.phrase).toBe("2 points à regarder avant de publier.");
+    // Un montant hors citation reste écarté.
+    expect(vueBilan(projet([ligne("debit", "averti", "« essai » : 12 centimes")]))!.lignes).toEqual([]);
+  });
+
   it("les cases à cocher sont celles qui manquent à cause du bilan, jamais droits ni mention", () => {
     expect(vueBilan(projet(toutBon))!.casesACocher).toEqual([]);
     const image = toutBon.map((l) => (l.cle === "taille" ? ligne("taille", "rate") : l));

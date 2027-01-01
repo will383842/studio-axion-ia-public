@@ -41,7 +41,7 @@ const TITRES = new Map<string, string>([
 /** Les contrôles qui valent une case « Avant de publier », sur la vidéo verticale. */
 const DE_LA_CASE = { image: ["duree", "taille", "cadence", "format", "image-noire"], son: ["son-coupe", "niveau-sonore"] } as const;
 
-/** Le coût n'a sa place que dans le compte rendu : une ligne qui porte un montant est écartée. */
+/** Le coût n'a sa place que dans le compte rendu : une ligne qui porte un montant, hors propos cités entre « », est écartée. */
 const MONTANT = /\d\s*(?:centimes?|euros?|€)/i;
 const LONGUEUR_MAX = 200;
 
@@ -70,7 +70,7 @@ export function vueBilan(projetMontage: unknown, alertes: readonly AlerteQualite
   const dites = new Set<string>();
   const ajouter = (cle: string, etat: EtatLigneBilan, message: string, titre?: string, format?: string) => {
     dites.add(message);
-    if (MONTANT.test(message)) return;
+    if (MONTANT.test(message.replace(/«[^»]*»?/g, ""))) return;
     const court = message.slice(0, LONGUEUR_MAX);
     lignes.push({ cle, etat, titre: titre ?? court, message: court, ...(format ? { format } : {}) });
   };
