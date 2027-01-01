@@ -24,6 +24,7 @@
 import type { CoupeFacecam } from "@/domaine/facecam";
 import type { MotHorodate } from "@/domaine/types";
 import { reprisesAbsorbees } from "./absorbees";
+import { recalerCoupesAuCreux, type MesureSon } from "./au-creux";
 import { trierCoupes } from "./confiance";
 import { reperesConsignes, type ConsigneReperee } from "./consignes";
 import { corrigerLexique } from "./lexique";
@@ -66,6 +67,8 @@ export interface ReglesCoupes {
   motsMalPrononces: boolean;
   /** B-10 : seule une coupe sûre est faite, les autres deviennent des doutes (confiance.ts). Absent : éteint. */
   niveauxDeConfiance?: boolean;
+  /** B-07 : chaque coupe est posée au creux du son (au-creux.ts), avec `mesureSon`. Absent : éteint. */
+  coupeAuCreux?: boolean;
 }
 
 export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
@@ -98,6 +101,8 @@ export interface EntreeCoupes {
    * elle situe exactement le départ d'une reprise absorbée. Absente : départ estimé au débit de la personne.
    */
   motsLibres?: MotHorodate[];
+  /** Mesure du son écrite par l'aligneur ; lue seulement si `coupeAuCreux` est allumé. */
+  mesureSon?: MesureSon;
   regles?: Partial<ReglesCoupes>;
 }
 
@@ -900,9 +905,12 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   const dernier = gardes[gardes.length - 1];
   retirerZone(mots[dernier].finSec + r.margeFinSec, duree, range(dernier + 1, mots.length), "fin");
 
+  // B-07 : avant les passages gardés, chaque coupe est recalée sur le creux du son ; un bord incertain devient un doute.
+  const creux = r.coupeAuCreux === true ? recalerCoupesAuCreux({ coupes, mesureSon: e.mesureSon, motsGardes: gardes.map((i) => mots[i]), dureeSec: duree, imagesParSec: r.imagesParSec }) : { coupes, doutes: [] };
   // B-10 : le tri passe en TOUT DERNIER ; un passage douteux n'est pas retiré, il est signalé.
-  const tri = r.niveauxDeConfiance === true ? trierCoupes(coupes, { mots, mode, essaisPhrases }) : { coupes, doutes: [] };
-  const doutes = [...tri.doutes].sort((a, b) => a.debutSec - b.debutSec);
+  const tri = r.niveauxDeConfiance === true ? trierCoupes(creux.coupes, { mots, mode, essaisPhrases, mesureSon: e.mesureSon }) : { coupes: creux.coupes, doutes: [] };
+  const incertaines: CoupeFacecam[] = creux.doutes.map((c) => ({ ...c, niveau: "doute", raisons: ["parole-probable"] }));
+  const doutes = [...incertaines, ...tri.doutes].sort((a, b) => a.debutSec - b.debutSec);
   const gardesSec = complement(tri.coupes, duree);
   // COUPES-MOTS-MAL-PRONONCES : signal phrase par phrase, jamais une coupe.
   const liste: { phrase: number; mots: MotSuspect[] }[] = [];

@@ -65,6 +65,7 @@ import { planPourVideo, type MemoPlanVideo } from "@/briques/plan-scenes-generat
 import { piecesPermisesDesEntrees } from "@/briques/plan-scenes-objets/pieces-permises";
 import { dessinFacecamPermis, planFacecamPourSupplements } from "@/briques/plan-scenes-generateurs/dessin-facecam-porte";
 import { bandeSousTitres } from "@/briques/plan-scenes-generateurs/dessin-facecam";
+import { lireMesureSon } from "@/briques/coupes/au-creux";
 import { lireReglagesCoupesSon } from "./reglages-coupes-son";
 import { couleursBloquent, MESSAGE_COULEURS, pairesCouleurs } from "./garde-couleurs";
 import { etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
@@ -602,17 +603,20 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     const lignes = (c.script.blocs ?? []).flatMap((b) => b.segments.map((x) => x.texte.trim())).filter(Boolean);
     const texte = lignes.length ? lignes.join("\n") : c.script.texteComplet?.trim();
     // GV2-33 : fin posée (marge 0,45 s, face caméra seulement : la face caméra animée garde 0,28 s) et options de coupes allumées.
-    // B-10 : réglage allumé seulement, les mots complets (probabilité, origine) sont relus du fichier de la transcription.
+    // B-07, B-10 : réglage allumé seulement, le fichier de la transcription est relu (une fois) pour la mesure du son et
+    // les mots complets (probabilité, origine) ; illisible : ni mesure, ni probabilité.
     const style = lireReglagesCoupesSon(c.styles?.styleVerrouille).coupes;
-    const cleFichier = style.niveauxDeConfiance ? (etat.travaux.transcrire?.resultat as { transcriptionCle?: string } | undefined)?.transcriptionCle : undefined;
-    const fichier = cleFichier && deps.lireJsonGz ? ((await deps.lireJsonGz(cleFichier).catch(() => null)) as { mots?: MotHorodate[] } | null) : null;
-    const motsComplets = Array.isArray(fichier?.mots) && fichier.mots.length ? fichier.mots : m;
+    const cleFichier = style.niveauxDeConfiance || style.coupeAuCreux ? (etat.travaux.transcrire?.resultat as { transcriptionCle?: string } | undefined)?.transcriptionCle : undefined;
+    const fichier = cleFichier && deps.lireJsonGz ? ((await deps.lireJsonGz(cleFichier).catch(() => null)) as { mots?: MotHorodate[]; mesureSon?: unknown } | null) : null;
+    const motsComplets = style.niveauxDeConfiance && Array.isArray(fichier?.mots) && fichier.mots.length ? fichier.mots : m;
+    const mesureSon = style.coupeAuCreux ? lireMesureSon(fichier?.mesureSon) : undefined;
     const plan = calculerCoupes({
       mots: motsComplets,
       dureeSec: duree,
       ...(texte ? { texteValide: texte } : {}),
       ...(motsLibres?.length ? { motsLibres } : {}),
-      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true, ...(style.niveauxDeConfiance ? { niveauxDeConfiance: true } : {}) },
+      ...(mesureSon ? { mesureSon } : {}),
+      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true, ...(style.niveauxDeConfiance ? { niveauxDeConfiance: true } : {}), ...(mesureSon ? { coupeAuCreux: true } : {}) },
     });
     // Les coupes déjà rétablies par Will (retouche) restent rétablies ; celles qu'il a demandées (« coupe ce passage »)
     // s'ajoutent (lot G : avant, elles étaient ignorées par la chaîne).
