@@ -107,6 +107,23 @@ describe("A-07 · la plaquette suit son mot", () => {
     expect(retiree.retirees.map((p) => p.id)).toEqual(["p2"]);
   });
 
+  it("repoussée puis coupe remise : le report ne reste pas, la seconde revient à sa place", () => {
+    const entiere = monter(prise(DIX));
+    const coupee = monter(prise(DIX), [3]);
+    const bloc = depuisElements([plaquette(1, 2.5), plaquette(2.5, 4.4)], entiere, X);
+    bloc.plaquettes[0] = { ...bloc.plaquettes[0], motFin: 2, decalageFinSec: 1.1 };
+    const aller = recaler(bloc, entiere, coupee);
+    expect(versTemps(aller.bloc, coupee)[1].debut).toBe(2.5);
+    expect(aller.bloc.plaquettes[1]).toMatchObject({ decalageDebutSec: bloc.plaquettes[1].decalageDebutSec, reportDebutSec: 0.5 });
+    // Le report survit à l'enregistrement, et un recalage sur place le recalcule sans l'empiler.
+    const lu = lireBlocAnimation(JSON.parse(JSON.stringify(aller.bloc)))!;
+    expect(versTemps(lu, coupee)[1].debut).toBe(2.5);
+    expect(recaler(lu, coupee, coupee).bloc).toEqual(aller.bloc);
+    const retour = recaler(lu, coupee, entiere);
+    expect(versTemps(retour.bloc, entiere)[1].debut).toBe(2.5);
+    expect(retour.bloc.plaquettes[1].reportDebutSec).toBeUndefined();
+  });
+
   it("au-delà de 4 000 mots sans instant de prise : bloc vide, tout est dit", () => {
     const long = suite(Array.from({ length: 4001 }, () => "mot").join(" "));
     const bloc = depuisElements([plaquette(0, 1)], long, X);
