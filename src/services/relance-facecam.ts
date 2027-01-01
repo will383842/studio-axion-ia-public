@@ -114,8 +114,8 @@ export async function relancerVideosEnAttente(maintenantMs: number = Date.now())
       const suite: AttenteMontage = { ...a, essais, ...(refus ? { code: refus.code, raison: refus.message } : {}) };
       suite.prochain = CODES_SANS_RELANCE.includes(suite.code) ? null : prochainEssai(suite, maintenantMs);
       if (!refus) console.error("[studio] relance du montage face caméra en échec", e instanceof Error ? e.name : "");
-      if (suite.prochain === null) await abandonner(videoId, suite, video);
-      else await ecrireAttente(videoId, suite, a.depuis);
+      // Refus définitif : gardé sans prochain essai, sans notification (elle ne part qu'au bout des 48 h).
+      await ecrireAttente(videoId, suite, a.depuis);
     }
   }
   return { relancees };

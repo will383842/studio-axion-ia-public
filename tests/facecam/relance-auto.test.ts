@@ -186,6 +186,18 @@ describe("relance : refus au lancement, puis levée", () => {
     expect(await r.travaux()).toEqual([]);
   });
 
+  it("refus définitif à la relance : noté sans prochain essai, aucune notification avant les 48 h", async () => {
+    const r = await charger();
+    const recu = await r.recevoir();
+    const video = (await r.depots().videos.obtenir(recu.videoId))!;
+    await r.depots().videos.modifier(recu.videoId, { entrees: { ...video.entrees, prises: [] } } as never);
+    lever();
+    await r.relance.relancerVideosEnAttente(Date.now() + 6 * MIN);
+    expect((await r.attentes())[recu.videoId]).toMatchObject({ code: "SANS_PRISE", essais: 1, prochain: null });
+    expect(await r.notifications()).toEqual([]);
+    expect(await r.travaux()).toEqual([]);
+  });
+
   it("moteur d'essai et stockage réel : aucune relance, la prise n'est pas remplacée, l'attente garde sa raison", async () => {
     const r = await charger();
     const recu = await r.recevoir();
