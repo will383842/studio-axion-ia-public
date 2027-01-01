@@ -17,7 +17,8 @@ import type { CommandeFabrication, EtapeTravail, LigneCout, Ratio, Travail } fro
 import { MENTION_PLAFOND_FACECAM } from "@/domaine/facecam";
 import { ZERO } from "@/lib/montants";
 import type { ContexteLancement, DefinitionEtapeMoteur, Estimation, MoteurVideo, ResultatFabrication, SortieProduite } from "../types";
-import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine } from "./chaine";
+import { avancerChaine, etatChaineInitial, type CleTravailChaine, type DependancesChaine, type EtatChaine } from "./chaine";
+import { fournisseurFacecam, type FournisseurFacecam, type RouteFacecam } from "@/fournisseurs/facecam";
 import { dependancesChaineParDefaut, servicesFacecam, type ContexteRelecture } from "./dependances";
 import { imagesControleEffets } from "./effets-chaine"; // Lot I
 import { etapesSelonChaine, resultatChaine } from "./etapes-chaine";
@@ -42,6 +43,28 @@ export interface DependancesMoteurFacecam {
    * n'est pris que si la commande le demande (`entrees.facecamAligneurReel`) et que `STUDIO_ALIGNEUR_URL` existe.
    */
   chaine?: (commande: CommandeFabrication) => DependancesChaine | null;
+  /** Serveur de montage à prévenir quand on arrête. Absent : le vrai s'il est relié, sinon la simulation. */
+  facecam?: FournisseurFacecam;
+}
+
+/** Route de chaque travail de la chaîne (même table que `ROUTE` de `chaine.ts`, non exportée). */
+const ROUTE_ANNULATION: Record<CleTravailChaine, RouteFacecam> = { transcrire: "transcrire", visages: "visages", son: "son", passe: "image", cadrage: "image", controle: "image" };
+
+/** Arrête les calculs en cours au serveur de montage. Un échec n'empêche jamais l'annulation. */
+async function arreterLesCalculs(travail: Travail, injecte?: FournisseurFacecam): Promise<void> {
+  const travaux = (travail.parametres?.chaine as EtatChaine | undefined)?.travaux;
+  const enCours = (Object.keys(travaux ?? {}) as CleTravailChaine[]).filter((cle) => travaux?.[cle]?.statut === "soumis");
+  if (!enCours.length) return;
+  const facecam = injecte ?? fournisseurFacecam({ reel: true });
+  await Promise.all(
+    enCours.map(async (cle) => {
+      try {
+        await facecam.annuler?.(ROUTE_ANNULATION[cle], travaux![cle]!.id);
+      } catch {
+        console.warn("Face caméra : annulation non confirmée par le serveur de montage.");
+      }
+    }),
+  );
 }
 
 /** Version fabriquée : complète, ou simple quand le plafond Claude du mois est atteint (règles et modèles fixes). */
@@ -393,6 +416,7 @@ export function creerMoteurMontageFacecam(dependances: DependancesMoteurFacecam 
 
     async annuler(travail, maintenant = Date.now()) {
       if (travail.statut === "termine" || travail.statut === "annule") return travail;
+      await arreterLesCalculs(travail, dependances.facecam);
       const iso = new Date(maintenant).toISOString();
       return {
         ...travail,
