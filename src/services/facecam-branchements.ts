@@ -15,6 +15,7 @@ import type { PassageMonteur } from "@/moteurs/montage-facecam/monteur";
 import type { ImageRvb } from "@/moteurs/montage-facecam/effets-chaine";
 import { depots, fournisseur, lireParametre, maintenant } from "./_commun";
 import { lirePoidsVariable } from "./poids-variable-reglage";
+import { lireReglageFacecam } from "./reglages-facecam";
 import { lireVarieteCommune } from "./variete-commune/lire-reglage";
 import { memoireCartesCommune } from "./variete-commune/memoire-cartes-commune";
 
@@ -61,6 +62,11 @@ async function imageRvb(cle: string): Promise<ImageRvb | null> {
 // X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, ÉTEINT par défaut ; seul `true` exact allume).
 brancherServicesFacecam({
   poidsVariable: () => lirePoidsVariable("facecam", lireParametre),
+});
+
+// A-13 : un seul contrôle de fin (`facecam.controleCommun`, ÉTEINT par défaut).
+brancherServicesFacecam({
+  controleCommun: () => lireReglageFacecam<boolean>("facecam.controleCommun"),
 });
 
 brancherServicesFacecam({

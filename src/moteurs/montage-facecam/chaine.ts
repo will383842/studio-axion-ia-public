@@ -66,6 +66,7 @@ import { dessinFacecamPermis, planFacecamPourSupplements } from "@/briques/plan-
 import { bandeSousTitres } from "@/briques/plan-scenes-generateurs/dessin-facecam";
 import { couleursBloquent, MESSAGE_COULEURS, pairesCouleurs } from "./garde-couleurs";
 import { etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
+import type { BilanFin } from "./controle-fin";
 
 export const VERSION_CHAINE_FACECAM = "chaine-facecam-1";
 /** Format du plan de scènes de la vidéo maître (9:16, 25 i/s). */
@@ -164,6 +165,8 @@ export interface EtatChaine {
   /** Briques ratées, livrées sans elles (« 1 élément non fait — Réessayer »). */
   sauts: { brique: string; message: string }[];
   fini?: boolean;
+  /** A-13 : bilan du contrôle de fin (réglage `facecam.controleCommun`). Absent : coches d'avant. */
+  controleFin?: BilanFin;
   /** Échec bloquant (son ou montage final), réessayable. */
   /** 10/10 : `export` = composition finale refusée par le garde-fou des couleurs (jamais livrée). */
   echec?: { brique: CleTravailChaine | "export"; message: string; reessayable: boolean };
@@ -264,6 +267,8 @@ export interface DependancesChaine {
    * commande de la composition est exactement celle d'avant.
    */
   poidsVariable?: () => Promise<boolean>;
+  /** A-13 : réglage `facecam.controleCommun`, éteint par défaut. Absent, faux ou en échec : anciennes coches. */
+  controleCommun?: () => Promise<boolean>;
   /** GV-MD-05b : historique des cartes des dernières vidéos, lu une fois au premier habillage puis figé dans l'état ; absent : choix d'avant. */
   memoireCartes?: () => Promise<MemoireCartesAuto>;
   /** Adresse signée de lecture d'une clé R2 (réel) ; ignorée en simulation. */
