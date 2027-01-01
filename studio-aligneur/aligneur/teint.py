@@ -112,6 +112,7 @@ DECALAGE_MAX = 6.0
 TOURS_CIBLE = 4  # corrections au plus, donc cinq rendus d'essai
 TOURS_D_OFFICE = 2  # corrections faites même cible atteinte ; au-delà, seulement tant qu'elle ne l'est pas
 DELTA_E_ATTEINT = 3.0
+CLARTE_ATTEINTE = 0.04  # part de la clarté visée à laquelle la boucle doit aussi arriver pour s'arrêter
 BRULE_MAX = 0.05  # part de la peau à 0,98 ou plus dans la prise au-delà de laquelle le blanc est dit brûlé
 GAIN_PLANCHER_BRULE = 0.9  # en dessous, une peau brûlée sortirait grise
 # Pixel brûlé : un canal à 0,98 ou plus ET une peau presque blanche. Un rouge seul en butée sur une peau encore
@@ -140,6 +141,11 @@ def part_brulee(pixels) -> float:
     return float(((pixels.max(1) >= SEUIL_BRULE) & (luminance(pixels) >= CLARTE_BRULE)).mean())
 
 
+def _tient(essai: tuple, cible: tuple) -> bool:
+    """Un essai (ΔE00, réglages, Lab) tient la cible : écart de couleur ET clarté."""
+    return essai[0] <= DELTA_E_ATTEINT and abs(essai[2][0] - cible[0]) <= CLARTE_ATTEINTE * cible[0]
+
+
 def regler_vers_cible(mesurer, depart: dict, cible: tuple, sauter_si_juste: bool = False) -> tuple[dict, dict]:
     """Réglages qui amènent la peau sur `cible` (L, a, b), et le compte rendu. PUR.
 
@@ -149,8 +155,8 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple, sauter_si_juste: bool
     transmises à `mesurer` ni rendues. Les corrections au-delà de `TOURS_D_OFFICE` ne servent qu'à une cible pas encore
     atteinte : une prise déjà bonne ne coûte rien de plus. Le meilleur des essais est gardé ; la balance n'est pas touchée.
 
-    `sauter_si_juste` : un essai de plus, sans correction (gain 1, aucun décalage, balance de départ). À `DELTA_E_ATTEINT`
-    ou moins, ces réglages neutres sont gardés et le compte rendu porte `corrige: False` ; au-delà, le calcul habituel.
+    `sauter_si_juste` : un essai de plus, sans correction (gain 1, aucun décalage, balance de départ). S'il tient la
+    cible (couleur à `DELTA_E_ATTEINT` ou moins ET clarté), ces réglages neutres sont gardés et le compte rendu porte `corrige: False` ; au-delà, le calcul habituel.
 
     Raison d'une cible approchée : « trop-clair », « trop-sombre », « couleur » (la clarté y est, la teinte bute),
     « retouche-coupee » ou « peau-illisible »."""
@@ -166,7 +172,7 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple, sauter_si_juste: bool
         neutre = {**reglages, "gain": 1.0, "decalagePeau": [0.0, 0.0]}
         lu = mesurer(neutre)
         ecart = None if lu is None else delta_e00(tuple(lu), tuple(cible))
-        if ecart is not None and ecart <= DELTA_E_ATTEINT:
+        if ecart is not None and _tient((ecart, neutre, lu), cible):
             raison = "retouche-coupee" if coupee else "trop-clair" if brulee else None
             return neutre, {"cible": "approchee" if raison else "atteinte", "raison": raison, "deltaE00": round(ecart, 2), "tours": 0, "corrige": False}
 
@@ -177,7 +183,8 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple, sauter_si_juste: bool
         if lu is None:
             break
         essais.append((delta_e00(tuple(lu), tuple(cible)), suivant, lu))
-        atteint = tour >= TOURS_D_OFFICE and min(e[0] for e in essais) <= DELTA_E_ATTEINT
+        # La clarté compte aussi : un écart de teinte faible peut cacher une peau encore trop sombre ou trop claire.
+        atteint = tour >= TOURS_D_OFFICE and any(_tient(e, cible) for e in essais)
         if tour == TOURS_CIBLE or essais[-1][0] == 0 or atteint:
             break
         gain = borne(suivant["gain"] * _luma(cible[0]) / max(_luma(lu[0]), 1e-3), bas, GAIN_CIBLE[1])
@@ -188,14 +195,16 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple, sauter_si_juste: bool
 
     if not essais:
         return reglages, {"cible": "approchee", "raison": "peau-illisible", "deltaE00": None, "tours": 0}
-    ecart, meilleur, lu = min(essais, key=lambda e: e[0])
-    atteinte = ecart <= DELTA_E_ATTEINT and not coupee and not brulee
+    ecart, meilleur, lu = min(essais, key=lambda e: (not _tient(e, cible), e[0]))  # les deux tenus passent devant
+    atteinte = _tient((ecart, meilleur, lu), cible) and not coupee and not brulee
     if atteinte:
         raison = None
     elif coupee:
         raison = "retouche-coupee"
     elif brulee:
         raison = "trop-clair"
+    elif ecart <= DELTA_E_ATTEINT:  # la couleur tient : c'est la clarté qui manque
+        raison = "trop-clair" if lu[0] > cible[0] else "trop-sombre"
     elif delta_e00((lu[0], cible[1], cible[2]), tuple(cible)) <= DELTA_E_ATTEINT:  # la clarté seule est bonne
         raison = "couleur"
     elif meilleur["gain"] <= bas:
