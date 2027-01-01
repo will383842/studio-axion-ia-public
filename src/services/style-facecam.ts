@@ -89,6 +89,7 @@ export async function peutGarderLeTeint(): Promise<boolean> {
 /** Les choix d'un style, dits avec les mots de l'écran. */
 function choixEnPhrase(s: StyleVerrouille): string {
   const volume = CRANS_VOLUME.find((c) => c === s.bruitages.volume);
+  const ambiance = ambianceDeLut(s.couleurs.lutId);
   const v: ReglagesEcran = {
     niveauAnimation: s.animation.niveauParDefaut,
     retouche: s.visage.retouche,
@@ -97,8 +98,10 @@ function choixEnPhrase(s: StyleVerrouille): string {
     rythmeCoupes: s.coupes.rythmeCoupes,
     profilSon: s.son.profilSon,
     rythmePlans: s.plans.plusieurs ? s.plans.densite : "un-seul",
+    ...(ambiance && ambiance !== "avancee" ? { look: ambiance } : {}),
     cadence: s.sortie.cadence,
     lumiereStable: s.visage.stabiliserLumiere,
+    montrerVisage: s.visage.demanderValidation,
     ...(s.visage.dentsActives === true ? { dents: s.visage.dents } : {}),
     ...(volume !== undefined ? { volumeBruitages: volume } : {}),
   };
@@ -108,11 +111,15 @@ function choixEnPhrase(s: StyleVerrouille): string {
 /** Dix au plus, les plus récents d'abord ; les illisibles sont sautés. */
 export async function stylesPrecedents(): Promise<{ courant: StyleVerrouille; precedents: { numero: number; phrase: string }[] }> {
   const { courant, historique } = await lireEnregistre();
-  const precedents = historique.flatMap((v) => {
+  const lisibles = historique.flatMap((v) => {
     const lu = schemaStyleVerrouille.safeParse(v);
-    return lu.success ? [{ numero: lu.data.numero, phrase: choixEnPhrase(lu.data) }] : [];
+    return lu.success ? [lu.data] : [];
   });
-  return { courant, precedents: precedents.slice(0, 10) };
+  // Le n° 0 n'a rien choisi : il est décrit avec les défauts du studio, ceux que « revenir » applique.
+  const precedents = await Promise.all(
+    lisibles.slice(0, 10).map(async (s) => ({ numero: s.numero, phrase: choixEnPhrase(s.numero === STYLE_NEUTRE.numero ? await avecDefautsDuStudio(s) : s) })),
+  );
+  return { courant, precedents };
 }
 
 /** « dents claires » : les mots de l'écran pour UN champ, dans le fil d'une phrase. */

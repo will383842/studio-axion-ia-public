@@ -188,6 +188,31 @@ describe("D-20d · revenir à un style d'avant", () => {
     expect((await stylesPrecedents()).precedents.map((p) => p.numero)).toEqual([5, 4, 3, 2, 1, 0]);
   });
 
+  it("la ligne d'un style dit les couleurs et « visage avant / après »", async () => {
+    await poserStyle((s) => (s.couleurs = { lutId: "lut-axion-doux", intensite: 40 }));
+    await poserStyle((s) => ((s.couleurs = { lutId: "lut-axion-naturel", intensite: 40 }), (s.visage.demanderValidation = true)));
+    await poserStyle(() => {});
+    const [naturel, doux] = (await stylesPrecedents()).precedents.map((p) => p.phrase);
+    expect(doux).toContain("couleurs : intérieur");
+    expect(doux).toContain("visage avant / après : non montré");
+    expect(naturel).toContain("couleurs : extérieur");
+    expect(naturel).toContain("visage avant / après : montré");
+  });
+
+  it("le n° 0 dit les défauts du studio, ceux que « revenir » applique", async () => {
+    await ecrireParametre("dosageMotion.defauts", { facecam: "sobre" });
+    await ecrireParametre("facecam.bruitagesVolume", -3);
+    await poserStyle(() => {});
+    const zero = (await stylesPrecedents()).precedents.find((p) => p.numero === 0)!.phrase;
+    expect(zero).toContain("Animations : posé");
+    expect(zero).toContain("bruitages : ");
+    expect(zero).toBe((await stylesPrecedents()).precedents.find((p) => p.numero === 0)!.phrase);
+    await preparerVersion();
+    await reglerVideoFacecam(VIDEO, { reprendreStyle: 0, numeroLu: 1 });
+    await poserStyle(() => {});
+    expect((await stylesPrecedents()).precedents[0].phrase).toBe(zero);
+  });
+
   it("un style illisible ne bloque pas la liste, dix au plus", async () => {
     for (let i = 0; i < 12; i++) await poserStyle(() => {});
     const brut = (await enregistre()) as { courant: unknown; historique: unknown[] };
