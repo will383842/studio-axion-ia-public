@@ -91,8 +91,7 @@ describe("A-02 · le style est figé dans la commande", () => {
     const c = await construireCommande(VIDEO);
     const projet = (x: CommandeFabrication) => resultatChaine(x, etatChaineInitial(), false).projetMontage as Record<string, unknown>;
     expect(projet(c).styleNumero).toBe(1);
-    const { styleVerrouille: _, ...styles } = c.styles;
-    expect(projet({ ...c, styles })).not.toHaveProperty("styleNumero");
+    expect(projet({ ...c, styles: { ...c.styles, styleVerrouille: undefined } })).not.toHaveProperty("styleNumero");
   });
 
   it("une retouche garde l'ancien style", async () => {
