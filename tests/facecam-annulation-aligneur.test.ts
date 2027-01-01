@@ -32,7 +32,7 @@ const TOUS = {
 describe("annuler : le moteur arrête les travaux en cours", () => {
   it("un appel par travail soumis, sur la bonne route ; le travail rendu ne change pas", async () => {
     const facecam = creerFacecamSimule();
-    const rendu = await creerMoteurMontageFacecam({ facecam }).annuler(travail(TOUS), 0);
+    const rendu = await creerMoteurMontageFacecam({ facecam }).annuler!(travail(TOUS), 0);
     expect(facecam.annulees).toEqual([
       { route: "transcrire", idTravail: "a" },
       { route: "visages", idTravail: "b" },
@@ -41,7 +41,7 @@ describe("annuler : le moteur arrête les travaux en cours", () => {
       { route: "image", idTravail: "e" },
       { route: "image", idTravail: "f" },
     ]);
-    expect(rendu).toEqual(await creerMoteurMontageFacecam({ facecam: creerFacecamSimule() }).annuler(travail(TOUS), 0));
+    expect(rendu).toEqual(await creerMoteurMontageFacecam({ facecam: creerFacecamSimule() }).annuler!(travail(TOUS), 0));
     expect(rendu.statut).toBe("annule");
     expect(rendu.etapes[0].statut).toBe("ignoree");
   });
@@ -49,8 +49,8 @@ describe("annuler : le moteur arrête les travaux en cours", () => {
   it("ni les travaux finis ni un travail déjà annulé ne sont rappelés", async () => {
     const facecam = creerFacecamSimule();
     const moteur = creerMoteurMontageFacecam({ facecam });
-    await moteur.annuler(travail({ transcrire: { statut: "termine", id: "a" }, son: { statut: "echec", id: "c" } }));
-    await moteur.annuler(travail(TOUS, "annule"));
+    await moteur.annuler!(travail({ transcrire: { statut: "termine", id: "a" }, son: { statut: "echec", id: "c" } }));
+    await moteur.annuler!(travail(TOUS, "annule"));
     expect(facecam.annulees).toEqual([]);
   });
 
@@ -58,9 +58,9 @@ describe("annuler : le moteur arrête les travaux en cours", () => {
     const journal = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const base = creerFacecamSimule();
     const sansAnnuler: FournisseurFacecam = { id: "simulation", mode: "simulation", soumettre: base.soumettre, suivre: base.suivre };
-    expect((await creerMoteurMontageFacecam({ facecam: sansAnnuler }).annuler(travail(TOUS))).statut).toBe("annule");
+    expect((await creerMoteurMontageFacecam({ facecam: sansAnnuler }).annuler!(travail(TOUS))).statut).toBe("annule");
     const enPanne = { ...sansAnnuler, annuler: async () => Promise.reject(new Error("panne")) };
-    expect((await creerMoteurMontageFacecam({ facecam: enPanne }).annuler(travail({ son: TOUS.son }))).statut).toBe("annule");
+    expect((await creerMoteurMontageFacecam({ facecam: enPanne }).annuler!(travail({ son: TOUS.son }))).statut).toBe("annule");
     expect(journal).toHaveBeenCalledTimes(1);
   });
 });
