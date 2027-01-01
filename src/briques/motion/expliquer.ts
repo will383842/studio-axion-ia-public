@@ -1,12 +1,15 @@
 /**
- * X-23 · les cartes « expliquer ». PUR : tout est calculé ici et reçu en propriétés par la composition, qui n'importe que
- * les types. L'image ne voyage que par sa référence `capture:<id>` : l'adresse est posée à l'envoi au rendu, jamais gardée.
+ * X-23 · les cartes « expliquer ». PUR : tout est calculé ici et reçu en propriétés par la composition, qui ne lit que
+ * `expliquer-rendu.ts`. L'image ne voyage que par sa référence `capture:<id>` : l'adresse est posée à l'envoi au rendu, jamais gardée.
  */
 import type { Cadre01 } from "@/domaine/captures-facecam";
 import { cadreCapture } from "../../moteurs/montage-facecam/captures-animation";
 import { geometrieVignette } from "../habillage-facecam/mise-en-page";
 import type { ParametresRenduCarte } from "./demande";
 import type { MiseEnPageCarte } from "./types";
+import { COMPOSITION_CAPTURE_TELEPHONE, COMPOSITION_ECRAN_EN_GRAND } from "./expliquer-rendu";
+import type { Place, ProprietesCaptureTelephone, ProprietesEcranEnGrand } from "./expliquer-rendu";
+export * from "./expliquer-rendu";
 
 export type CarteExpliquer =
   | { sorte: "ecran-en-grand"; captureId: string; largeur: number; hauteur: number; zone?: Cadre01; cote: "gauche" | "droite"; legende?: string }
@@ -15,42 +18,10 @@ type CarteEcran = Extract<CarteExpliquer, { sorte: "ecran-en-grand" }>;
 type CarteTelephone = Extract<CarteExpliquer, { sorte: "capture-telephone" }>;
 
 export const REFERENCE_CAPTURE = "capture:";
-export const COMPOSITION_ECRAN_EN_GRAND = "EcranEnGrand";
-
-export const COMPOSITION_CAPTURE_TELEPHONE = "CaptureTelephone";
 /** Proportions recopiées de `TelephoneVideo` (lot 6), égalité tenue par un essai ; hauteur = 2 × largeur. */
 export const TELEPHONE = Object.freeze({ largeur: 760, cadrePct: 0.03, rayonPct: 0.12, encocheLargeurPct: 0.22, encocheHauteurPct: 0.04, rapportMin: 1.6, dureeSec: 4 });
 
 export const ECRAN_EN_GRAND = Object.freeze({ largeurMax: 1000, hauteurMax: 630, ecartPx: 40, basMaxPx: 1267, gardeSousTitresPx: 110 });
-
-export interface Place {
-  x: number;
-  y: number;
-  l: number;
-  h: number;
-}
-
-export type ProprietesEcranEnGrand = MiseEnPageCarte & {
-  src: string;
-  /** La fenêtre visible, dans la carte. */
-  cadre: Place;
-  /** L'image entière, dans la fenêtre (positions négatives : la partie cachée). */
-  image: Place;
-  legende?: Place & { texte: string; taille: number };
-};
-
-export type ProprietesCaptureTelephone = MiseEnPageCarte & {
-  src: string;
-  telephone: Place;
-  /** Rien du téléphone n'est dessiné sous cette ligne : les sous-titres y passent. */
-  coupeY: number;
-  bord: number;
-  rayon: number;
-  encoche: { l: number; h: number; rayon: number };
-  /** L'image à la largeur de l'écran, posée en haut : plus longue, on n'en voit que le haut. */
-  image: { l: number; h: number };
-  legende?: Place & { texte: string; taille: number };
-};
 
 /** La ligne sous laquelle la carte ne dessine rien (sous-titres). */
 const basUtile = (mp: MiseEnPageCarte, ligneSousTitresPct: number) => Math.floor((ligneSousTitresPct / 100) * mp.hauteur) - ECRAN_EN_GRAND.gardeSousTitresPx;
