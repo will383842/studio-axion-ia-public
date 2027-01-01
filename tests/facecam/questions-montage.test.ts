@@ -38,7 +38,7 @@ describe("D-24 · questions au monteur", () => {
   });
 
   it("les coupes mesurées sont dites", () => {
-    const entrees = { facecam: { coupes: { auto: [{ id: "a", debutSec: 1, finSec: 3, type: "blanc" }], retablies: [] } } };
+    const entrees = { facecam: { coupes: { auto: [{ id: "a", debutSec: 1, finSec: 3, type: "silence" }], retablies: [] } } };
     expect(repondre("coupe", { compteRendu: { entrees, projet: undefined, effetsRates: [], phraseCout: null } })).toMatch(/^1 passage coupé, 2 s gagnées : /);
   });
 
