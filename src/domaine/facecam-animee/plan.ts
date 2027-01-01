@@ -375,6 +375,8 @@ export const schemaPlanFacecamAnimee = z.object({
   elementsV3: z.array(schemaElementV3).optional(),
   /** Éléments « v4 » (17/10, FACULTATIF) : les 26 plaquettes de `catalogue-v4.ts`. Ils remplacent les éléments v3 (écartés). */
   elementsV4: z.array(schemaElementV4).optional(),
+  /** D-02 (FACULTATIF) : un seul mouvement et les accents 2027, lus par les plaquettes v4 (réglage `facecam.mouvementUni`, éteint). */
+  mouvementUni: z.boolean().optional(),
   /** Lot R2 (FACULTATIF, réglage éteint par défaut) : plan de scènes validé posé par-dessus la mise en scène. Voir `briques/plan-scenes`. */
   planScenes: z.unknown().optional(),
   fin: z.object({ debut: instant, marque: z.string(), adresse: z.string(), motCle: z.string(), tuiles: z.array(z.string()).max(5), appel: z.string().max(32).optional() }),
