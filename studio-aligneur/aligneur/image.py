@@ -544,7 +544,7 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
     resultat["parametresAppliques"] = {
         "imagesParSec": cadence,
         "bandeX": bande["x"],
-        "bandeLargeur": w,
+        "bandeLargeur": bande["largeur"],
         "lut": chemin_lut is not None,
         **({"intensiteLut": round(intensite_lut, 3)} if chemin_lut is not None else {}),
         **({"lissagePeau": lissage} if lissage is not None else {}),

@@ -50,6 +50,8 @@ class EchelleDemandee(unittest.TestCase):
         bande = resultat["bande"]
         self.assertEqual(bande, reference["bande"])
         self.assertEqual(resultat["echelle"], 0.65)
+        # Comme `bandeX` : en pixels de la prise, pas à la taille de travail.
+        self.assertEqual(resultat["parametresAppliques"]["bandeLargeur"], bande["largeur"])
         l2 = 2 * round(bande["largeur"] * 0.65 / 2)
         self.assertTrue(lectures[0]["filtre"].endswith(f"crop={bande['largeur']}:3840:{bande['x']}:0,scale={l2}:2496:flags=area"), lectures[0]["filtre"])
         cmd = encodeurs[0]["commande"]
