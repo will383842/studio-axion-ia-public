@@ -158,3 +158,53 @@ describe("D-13 · avec la vidéo", () => {
     expect(plan.fichiers.map((f) => f.id).sort()).toEqual(["fcapture-gardee", "fcapture-retiree"]);
   });
 });
+
+describe("D-13 · une retouche enregistrée en même temps n'est pas perdue", () => {
+  /** Comme une retouche : relit la vidéo et écrit ses entrées, sous le verrou de la vidéo. */
+  const retoucher = async (attendre?: Promise<void>) => {
+    const { sousVerrouVideo } = await import("@/services/fabrication");
+    return sousVerrouVideo("vid-1", async () => {
+      const v = (await depots().videos.obtenir("vid-1"))!;
+      await attendre;
+      await depots().videos.modifier("vid-1", { entrees: { ...v.entrees, retouche: "faite" } });
+    });
+  };
+  const entrees = async () => (await depots().videos.obtenir("vid-1"))!.entrees as Record<string, unknown>;
+
+  beforeEach(async () => {
+    await video();
+    await variante("var-1", { videoId: "vid-1" });
+  });
+
+  it("pendant le contrôle du fichier", { timeout: 30_000 }, async () => {
+    stockage.lireDebut = async () => {
+      await retoucher();
+      return Uint8Array.from(PNG);
+    };
+    await ajouter("f1");
+    expect(await entrees()).toMatchObject({ retouche: "faite", facecamCaptures: [expect.objectContaining({ fichierId: "f1" })] });
+  });
+
+  it.each([
+    ["ajouter", async () => void (await ajouter("f2"))],
+    ["retirer", async () => void (await service.retirerCapture("var-1", (await service.listerCaptures("var-1"))[0].id))],
+    ["rattacher", async () => void (await service.rattacherCaptures("vid-1", "var-1"))],
+  ])("%s attend la retouche en cours : les deux écritures restent", { timeout: 30_000 }, async (geste, agir) => {
+    // Une capture déjà là : dans la vidéo, ou encore en attente pour « rattacher ».
+    if (geste === "rattacher") await variante("var-1");
+    await ajouter("f1");
+    await variante("var-1", { videoId: "vid-1" });
+    let liberer = () => {};
+    const retouche = retoucher(new Promise<void>((r) => (liberer = r)));
+    const capture = agir();
+    await new Promise((r) => setTimeout(r, 50));
+    liberer();
+    await Promise.all([retouche, capture]);
+    const e = await entrees();
+    expect(e.retouche).toBe("faite");
+    const liste = e.facecamCaptures as { fichierId: string; retireLe?: string }[];
+    if (geste === "ajouter") expect(liste.map((c) => c.fichierId)).toEqual(["f1", "f2"]);
+    else if (geste === "retirer") expect(liste[0].retireLe).toBeTruthy();
+    else expect(liste.map((c) => c.fichierId)).toEqual(["f1"]);
+  });
+});

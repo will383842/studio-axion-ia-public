@@ -15,6 +15,7 @@ import type { Fichier, Id, VarianteReseau, Video } from "@/domaine/types";
 import { nouvelId } from "@/lib/ids";
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant, sousVerrou } from "./_commun";
 import { exigerSession } from "./auth";
+import { sousVerrouVideo } from "./fabrication";
 import { ID_FORMAT_FACECAM } from "./monteur-facecam";
 import { lireReglageFacecam } from "./reglages-facecam";
 
@@ -41,6 +42,12 @@ async function ouvrir(varianteId: Id): Promise<{ variante: VarianteReseau; video
 }
 
 const toutes = async (varianteId: Id, video: Video | null) => unir(deLaVideo(video), await attente(varianteId));
+
+/**
+ * Écriture des captures : sous le verrou de la vidéo (celui des retouches), puis le verrou général, toujours dans cet
+ * ordre. La vidéo est relue dedans.
+ */
+const sousVerrous = <T>(videoId: Id | undefined, f: () => Promise<T>): Promise<T> => (videoId ? sousVerrouVideo(videoId, () => sousVerrou(f)) : sousVerrou(f));
 
 export async function listerCaptures(varianteId: Id): Promise<CaptureFacecam[]> {
   const { video } = await ouvrir(varianteId);
@@ -73,24 +80,33 @@ export async function ajouterCapture(
   varianteId: Id,
   x: { fichierId: Id; nom: string; phrase: string; rienACacher: boolean; zonesCachees: number; largeur?: number; hauteur?: number },
 ): Promise<CaptureFacecam[]> {
-  await ouvrir(varianteId);
+  const avant = await ouvrir(varianteId);
   const fichier = await depots().fichiers.obtenir(x.fichierId);
   // Rangé sous l'entité de CETTE version : sinon on refuse SANS rien effacer (le fichier appartient à autre chose).
   const sousCetteVersion = !!fichier && new RegExp(`^studio/(dev|prod)/element/${varianteId.replace(/[^A-Za-z0-9_-]/g, "")}/[^/]+$`).test(fichier.cleStockage);
   if (!fichier || !sousCetteVersion || fichier.statut !== "pret") throw new ErreurStudio("FICHIER", "Cette image n'a pas été reçue. Envoyez-la à nouveau.");
 
-  const resultat = await sousVerrou(async () => {
+  const phrase = x.phrase.replace(/\s+/g, " ").trim();
+  const zonesCachees = Number.isInteger(x.zonesCachees) && x.zonesCachees > 0 ? x.zonesCachees : 0;
+  const validee = estValidee({ rienACacher: x.rienACacher, zonesCachees, valideLe: maintenant() });
+
+  // Le fichier d'abord, hors verrou (lecture au stockage) : une demande rejouée n'est pas recontrôlée.
+  let taille = fichier.taille;
+  let image = true;
+  if (!(await toutes(varianteId, avant.video)).some((c) => c.fichierId === fichier.id)) {
+    const stockage = await fournisseur("stockage");
+    taille = Math.max(fichier.taille, (await stockage.tailleObjet?.(fichier.cleStockage)) ?? 0);
+    if (validee && phrase.length <= PHRASE_CAPTURE_MAX && taille <= TAILLE_MAX) image = await estUneImage(fichier.cleStockage);
+  }
+
+  const resultat = await sousVerrous(avant.variante.videoId, async () => {
     const { video } = await ouvrir(varianteId);
     const liste = await toutes(varianteId, video);
     // Demande rejouée : rien de neuf, rien d'effacé.
     if (liste.some((c) => c.fichierId === fichier.id)) return { captures: lireCaptures(liste) };
     const valideLe = maintenant();
-    const phrase = x.phrase.replace(/\s+/g, " ").trim();
-    const zonesCachees = Number.isInteger(x.zonesCachees) && x.zonesCachees > 0 ? x.zonesCachees : 0;
     const actives = lireCaptures(liste).length;
-    const stockage = await fournisseur("stockage");
-    const taille = Math.max(fichier.taille, (await stockage.tailleObjet?.(fichier.cleStockage)) ?? 0);
-    const raison = !estValidee({ rienACacher: x.rienACacher, zonesCachees, valideLe })
+    const raison = !validee
       ? "Cachez une zone, ou touchez « Rien à cacher sur cette image »."
       : phrase.length > PHRASE_CAPTURE_MAX
         ? `La phrase dépasse ${PHRASE_CAPTURE_MAX} caractères.`
@@ -98,7 +114,7 @@ export async function ajouterCapture(
           ? `${CAPTURES_MAX} captures au plus.`
           : taille > TAILLE_MAX
             ? "Cette image dépasse 10 Mo."
-            : !(await estUneImage(fichier.cleStockage))
+            : !image
               ? "Ce fichier n'est pas une image PNG ou JPEG."
               : null;
     if (raison) {
@@ -132,8 +148,8 @@ export async function ajouterCapture(
 }
 
 export async function retirerCapture(varianteId: Id, captureId: string): Promise<CaptureFacecam[]> {
-  await ouvrir(varianteId);
-  return sousVerrou(async () => {
+  const { variante } = await ouvrir(varianteId);
+  return sousVerrous(variante.videoId, async () => {
     const { video } = await ouvrir(varianteId);
     const liste = (await toutes(varianteId, video)).map((c) => (c.id === captureId ? { ...c, retireLe: maintenant() } : c));
     if (video) {
@@ -148,7 +164,7 @@ export async function retirerCapture(varianteId: Id, captureId: string): Promise
 export async function rattacherCaptures(videoId: Id, varianteId: Id): Promise<number> {
   await exigerSession();
   if (!(await allume())) return 0;
-  return sousVerrou(async () => {
+  return sousVerrous(videoId, async () => {
     const enAttente = await attente(varianteId);
     const video = enAttente.length ? await depots().videos.obtenir(videoId) : null;
     if (!video) return 0;
