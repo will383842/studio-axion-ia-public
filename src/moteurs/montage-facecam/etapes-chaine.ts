@@ -81,7 +81,10 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
   const l = livraisonChaine(etat);
   // Habillage fait (lot C) : la vidéo finale composée (sous-titres, cartes, export 8 bits) remplace la piste montée.
   const habille = etat.habillage?.sortie;
-  const posees = [...l.alertes, ...(habille?.alertes ?? []), ...(simple ? [{ code: "montant" as const, gravite: "info" as const, message: MENTION_PLAFOND_FACECAM }] : [])];
+  // D-15 : un élément demandé par la personne et retiré à la relecture est toujours dit.
+  const bilanRelu = etat.relecture?.bilan;
+  const demandees = bilanRelu?.demandeesRetirees ? [{ code: "defaut-visuel" as const, gravite: "attention" as const, message: `Élément que vous aviez demandé, retiré après relecture (${bilanRelu.demandeesRetirees}) : il restait un défaut à l'image.` }] : [];
+  const posees = [...l.alertes, ...demandees, ...(habille?.alertes ?? []), ...(simple ? [{ code: "montant" as const, gravite: "info" as const, message: MENTION_PLAFOND_FACECAM }] : [])];
   // A-13 : avec un bilan, les coches et le niveau viennent des mesures ; sans lui, rien ne change.
   const bilan = etat.controleFin;
   const alertes = bilan ? alertesAvecBilan(bilan, "9:16", posees) : posees;
@@ -151,7 +154,9 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       entrees,
       reprise: repriseDeLaChaine(etat, signatureMontage(entrees, commande.styles?.styleVerrouille), l.dureeSec),
       ...(bilan ? { controleFin: bilan } : {}),
-      ...(etat.relecture ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null } } : {}),
+      ...(etat.relecture
+        ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null, ...(bilanRelu ? { passes: bilanRelu.passes, relues: bilanRelu.relues, corriges: bilanRelu.corriges, retires: bilanRelu.retires, ...(bilanRelu.raison ? { raison: bilanRelu.raison } : {}) } : {}) } }
+        : {}),
     },
   };
 }
