@@ -347,10 +347,7 @@ export function creerMoteurMontageFacecam(dependances: DependancesMoteurFacecam 
       if (deps) {
         const reprise = lireReprise(parent?.projetMontage);
         const apres = signatureMontage(commande.entrees, commande.styles?.styleVerrouille);
-        // A-11c : réglage éteint, absent ou illisible : les parties sont exactement celles d'avant.
-        const recalculCoupes = (await deps.recalculCoupes?.().catch(() => false)) === true;
-        const avant = reprise && recalculCoupes ? signatureComparable(reprise.signature, apres) : reprise?.signature;
-        const parties = partiesARefaire(avant, apres, { recalculCoupes });
+        const parties = partiesARefaire(reprise?.signature, apres);
         const cartes = cartesDesPassages(lireEntreesFacecam(commande.entrees).passages as PassageMonteur[]);
         const etat = reprise ? etatPourRetouche(reprise, commande, parties, cartes) : { ...etatChaineInitial(), monteur: { statut: "fait" as const, cartes, ...effetsDesEntrees(commande.entrees) } };
         const aRendre = Math.max(0, cartes.length - (reprise?.cartes.length ?? 0)) + (reprise && reprise.signature.habillage !== apres.habillage && cartes.length ? 1 : 0);

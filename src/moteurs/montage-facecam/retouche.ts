@@ -177,8 +177,6 @@ export function partiesARefaire(avant: SignatureMontage | undefined, apres: Sign
   for (const [partie, refaites] of Object.entries(REFAIT_PAR_PARTIE)) {
     if (avant.style?.[partie] !== apres.style?.[partie]) refaites.forEach((p) => r.add(p));
   }
-  // A-11c : réglage allumé seulement, la liste des coupes est recalculée (en plus de l'assemblage).
-  if (options?.recalculCoupes && avant.style?.coupes !== apres.style?.coupes) r.add("coupes");
   return r;
 }
 
