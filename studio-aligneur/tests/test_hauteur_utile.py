@@ -158,7 +158,7 @@ class PasseReelle(unittest.TestCase):
             self.passer(self.petite, {"points": self.points_petite, "echelle": 0.5})
         centres = []
         for P, forme in vus:
-            y, x = np.nonzero(image.masques_visage(forme, P, P.a(0.0))["peau"] > 0.5)
+            y, x = np.nonzero(image.masques_visage(forme, P, P.a(0.0), (0, 0))["peau"] > 0.5)
             centres.append((x.mean() / forme[1], y.mean() / forme[0]))
         # Centre du masque, en parts de l'image : à 1 % près de celui de la pleine taille.
         self.assertAlmostEqual(centres[0][0], centres[1][0], delta=0.01)
