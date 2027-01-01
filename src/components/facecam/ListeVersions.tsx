@@ -27,11 +27,19 @@ function quand(iso: string): string {
 
 export function ListeVersions({ videoId, vue }: { videoId: string; vue: VueVersions }) {
   const [courante, setCourante] = useState(vue);
+  const [recue, setRecue] = useState(vue);
   const [regardee, setRegardee] = useState<{ numero: number; adresse: string } | null>(null);
   const [aConfirmer, setAConfirmer] = useState<string | null>(null);
   const [tout, setTout] = useState(false);
   const [occupe, setOccupe] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Une vue rafraîchie par le serveur remplace la précédente. Elle ne détaille que les premières lignes : liste repliée.
+  if (vue !== recue) {
+    setRecue(vue);
+    setCourante(vue);
+    setTout(false);
+  }
 
   const { lignes, enFabrication, publiee } = courante;
   const choisie = lignes.find((l) => l.choisie);

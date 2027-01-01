@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { monter, texteDe, trouver } from "../aides/crochets-factices";
+import { monter, monterRerendable, texteDe, trouver } from "../aides/crochets-factices";
 import { controlerEcran, ECRANS_SUIVIS } from "./garde-contrat-ecran";
 import type { LigneVersion, VueVersions } from "@/services/versions-facecam";
 
@@ -43,6 +43,21 @@ beforeEach(() => {
 });
 
 describe("ListeVersions", () => {
+  it("une vue rafraîchie remplace la précédente : la version finie apparaît, la fabrication n'est plus annoncée", async () => {
+    const m = monterRerendable(ListeVersions, { videoId: "vid", vue: vue({ enFabrication: true }) });
+    m.rendre();
+    const neuve = { videoId: "vid", vue: vue({ lignes: [ligne(5, { choisie: true }), ligne(4)] }) };
+    m.rendre(neuve);
+    let a = m.rendre(neuve);
+    expect(ecran(a)).toContain("2 versions");
+    await cliquer(bouton(a, "Revenir à la version 4")[0]!);
+    a = m.rendre(neuve);
+    expect(ecran(a)).toContain("Vos prochaines modifications partiront de la version 4.");
+    await cliquer(bouton(a, "Oui, revenir à la version 4")[0]!);
+    // La même vue reçue ne défait pas le retour qui vient d'être fait.
+    a = m.rendre(neuve);
+    expect(bouton(a, "Revenir à la version 5")).toHaveLength(1);
+  });
   it("repliée en un nombre ; la choisie est dite ; aucune suppression ni masquage", () => {
     const h = renderToStaticMarkup(<ListeVersions videoId="vid" vue={vue()} />);
     expect(h).toContain("<details");
