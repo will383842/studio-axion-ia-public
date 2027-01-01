@@ -19,7 +19,7 @@ import type { PlanFacecamAnimee } from "@/domaine/facecam-animee/plan";
 import type { CommandeFabrication, Distribution, Fichier, Id, MotHorodate, Travail } from "@/domaine/types";
 import type { ServiceRendu, StockageFichiers } from "@/fournisseurs/types";
 import type { DefinitionRole, EntreeRole } from "@/generateur/roles/types";
-import { PARAM_PLAFOND_VIDEOS_FA, PREFIXE_ETAPE_VIDEOS_FA, plafondRestantVideosFa, plafondVideosFa } from "./depense-claude-video";
+import { PARAM_PLAFOND_VIDEOS_FA, PREFIXE_ETAPE_VIDEOS_FA, plafondVideosFa } from "./depense-claude-video";
 import { roleControleVideoV4, sousVerrouLocalV4, type DependancesVideosV4 } from "@/moteurs/montage-facecam-animee/videos-v4-studio";
 import { brancherServicesFacecamAnimee, ID_MOTEUR_FACECAM_ANIMEE, lireEntreesFacecamAnimee } from "@/moteurs/montage-facecam-animee";
 import { EnCoursChaineV4, ErreurChaineV4, lireEtatV4, PRISE_MONTEE_V4, SORTIE_V4, type ChoixVideoV4, type FichierVideoV4, type GardeV4, type OutilsChaineV4, type RecadrageV4 } from "@/moteurs/montage-facecam-animee/chaine-v4";
@@ -325,7 +325,8 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
       : {}),
     async plafondClaudeAtteint() {
       const { plafondClaudeDuMoisAtteint } = await import("./plafond-claude");
-      return plafondClaudeDuMoisAtteint(dep.origine ?? (await (await import("./mode-budget")).origineDeLaVideo(dep.videoId)));
+      const { origineDuBudget } = await import("./mode-budget");
+      return plafondClaudeDuMoisAtteint(origineDuBudget("facecam-animee", dep.origine));
     },
     async appelerRealisateur(requete: RequeteRealisateur): Promise<ReponseRealisateur> {
       const { roleRealisateurV4, entreeRoleRealisateurV4 } = await import("@/moteurs/montage-facecam-animee/realisateur/role-v4");
@@ -382,9 +383,6 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
       if (!cles.pexels && !cles.pixabay) return fusion({ plan: tel?.plan ?? plan, fichiers: [], manques: ["Les banques de vidéos (Pexels, Pixabay) ne sont pas reliées au studio : aucune vidéo d'illustration."], depenseUsd: 0 });
       /** Début de la version courante : création du travail de fabrication. */
       const debutVersion = async () => (await depots().travaux.obtenir(dep.travailId))?.creeLe;
-      // Le compteur local lit le même réglage que le chemin de dépense (jamais une constante).
-      // ... moins ce qui est déjà dépensé depuis le début de la version (pas de téléchargements inutiles quand le plafond est presque atteint).
-      const plafondUsd = await plafondRestantVideosFa(dep.videoId, await debutVersion());
       const controler: DependancesVideosV4["controler"] =
         dep.controleVideo ??
         (async ({ image, consigne }) => {
@@ -411,7 +409,7 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
         const outilsSousCleFA = { ...preparation, deposer: (fichier: string, cle: string) => preparation.deposer(fichier, sousCleFA(cle)), ...(preparation.retirer ? { retirer: (cle: string) => preparation.retirer!(sousCleFA(cle)) } : {}) };
         approvisionner = avecExtraitsMaisonV4(approvisionnerFenetresStudio, portsAxionV4({ videoId: dep.videoId, signerLecture, outils: outilsSousCleFA, extraitPour: extraitMaisonPourRecherche })) as typeof approvisionnerFenetresStudio; // seul cast : le repli ne traite que le `Plan` du studio (le type générique `P` est ce même `Plan` ici)
       }
-      return fusion(await fournirVideosV4({ videoId: dep.videoId, plan: tel?.plan ?? plan, mots }, { chercherVideos: chercherVideosServeur(cles), preparation, cleClip: (nom) => cleFA(`videos/${nom}`), controler, plafondUsd, ...(approvisionner ? { approvisionner } : {}) }));
+      return fusion(await fournirVideosV4({ videoId: dep.videoId, plan: tel?.plan ?? plan, mots }, { chercherVideos: chercherVideosServeur(cles), preparation, cleClip: (nom) => cleFA(`videos/${nom}`), controler, ...(approvisionner ? { approvisionner } : {}) }));
     },
     async rendre({ idRendu, priseCle, plan, gardes, recadrage, videos, finDouce, garderMaster: master, zoomsPrise }) {
       const sortieCle = cleFA(`${idRendu}.mp4`);
