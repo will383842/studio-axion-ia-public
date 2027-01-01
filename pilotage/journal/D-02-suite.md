@@ -14,5 +14,5 @@
 
 ## Suite (geste de vie)
 - `registre-v4.tsx`, `GesteVisible` : aucun geste quand `mouvementUni()` est vrai, rien ne change sinon ; essai sur `rendreElementV4`.
-- `version-compositions.json` régénéré. `registre-v4.tsx` n'est pas dans la liste des fichiers de D-02 : à ajouter côté pilotage.
+- `version-compositions.json` régénéré. `registre-v4.tsx` : voir la liste des fichiers de D-02 sur `master`.
 - `registre-v4-repli-lot6.test.ts` : les 2 lignes marquées `// D-02-suite` sont remises comme avant dans l'essai ; empreinte attendue inchangée.

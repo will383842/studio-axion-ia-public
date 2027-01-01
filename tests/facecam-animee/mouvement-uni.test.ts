@@ -253,7 +253,7 @@ describe("D-02 · suite : sortie et contrastes, allumé", () => {
     const html = renderToStaticMarkup(
       createElement(SousTitresV4, {
         mots: [{ mot: "CHAQUE", debut: 0, fin: 0.2 }, { mot: "SEMAINE", debut: 0.2, fin: 2 }],
-        palette: "B", cles: [{ i: 0, y: 0.82 }], prise: [], items: [{ nom: "EclatChiffre", debut: 30, duree: 42, props: {} }],
+        palette: "B", cles: [{ i: 0, y: 0.82 }], prise: [], items: [{ nom: "EclatChiffre", debut: 30, duree: 42 }],
       }),
     );
     return [...html.matchAll(/[;"]color:(#[0-9A-Fa-f]{6})/g)].map((c) => c[1]);
