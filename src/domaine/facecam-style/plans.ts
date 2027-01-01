@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { StyleVerrouille } from "../facecam-style";
+import { jsonStable } from "./coupes";
 
 export const schemaPlans = z.strictObject({
   plusieurs: z.boolean(),
@@ -12,3 +14,7 @@ export const PLANS_NEUTRES: z.infer<typeof schemaPlans> = {
   densite: "normal",
   agrandissementMaxPct: 115,
 };
+
+export function empreinte(partie: StyleVerrouille["plans"] | undefined): string | undefined {
+  return jsonStable(partie);
+}
