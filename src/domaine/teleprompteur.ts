@@ -79,3 +79,72 @@ export const LIEN_FERMETURE_LECTURE = "/nouvelle/facecam";
 export function fermetureLecture(longueurHistorique: number): "retour" | "assistant" {
   return longueurHistorique > 1 ? "retour" : "assistant";
 }
+
+/**
+ * Texte « Je lis » d'une version (« 1. a / b », une phrase par ligne) mis en forme pour le prompteur : sans numéro,
+ * sans « / » de coupure (« 24/24 » reste), sans marque de gras, deux phrases par paragraphe.
+ */
+export function texteDepuisPrompteur(prompteur: string): string {
+  const phrases = prompteur
+    .split("\n")
+    .map((l) =>
+      l
+        .trim()
+        .replace(/^\d+\.(?!\d)/, "")
+        .replace(/\*\*/g, "")
+        .split(/\s+/)
+        .filter((m) => m && m !== "/")
+        .join(" "),
+    )
+    .filter(Boolean);
+  const paragraphes: string[] = [];
+  for (let i = 0; i < phrases.length; i += PHRASES_PAR_PARAGRAPHE) paragraphes.push(phrases.slice(i, i + PHRASES_PAR_PARAGRAPHE).join(" "));
+  return paragraphes.join("\n\n");
+}
+
+export const TAILLE_MIN = 28;
+export const TAILLE_MAX = 96;
+export const TAILLE_DEFAUT = 56;
+
+export interface ReglagesLecture {
+  vitesse: number;
+  taille: number;
+  miroir: boolean;
+}
+
+/** Relit les réglages gardés sur l'appareil : tolérant et borné ; illisible : les valeurs par défaut. */
+export function lireReglagesLecture(brut: string | null): ReglagesLecture {
+  let lu: Partial<Record<keyof ReglagesLecture, unknown>> = {};
+  try {
+    const v: unknown = JSON.parse(brut ?? "null");
+    if (v && typeof v === "object") lu = v as typeof lu;
+  } catch {
+    // Réglages abîmés : on repart des valeurs par défaut.
+  }
+  const taille = typeof lu.taille === "number" && Number.isFinite(lu.taille) ? lu.taille : TAILLE_DEFAUT;
+  return {
+    vitesse: vitesseBornee(typeof lu.vitesse === "number" ? lu.vitesse : VITESSE_DEFAUT),
+    taille: Math.min(TAILLE_MAX, Math.max(TAILLE_MIN, Math.round(taille))),
+    miroir: lu.miroir === true,
+  };
+}
+
+export type GesteLecture = "bascule" | "reculer" | "avancer" | "plus-lent" | "plus-vite";
+
+/** Touches d'un clavier ou d'une télécommande de présentation. */
+const GESTES: Readonly<Record<string, GesteLecture>> = {
+  " ": "bascule",
+  Enter: "bascule",
+  ArrowUp: "reculer",
+  PageUp: "reculer",
+  ArrowDown: "avancer",
+  PageDown: "avancer",
+  ArrowLeft: "plus-lent",
+  ArrowRight: "plus-vite",
+};
+
+/** Une touche tenue ne bascule pas en boucle ; les autres gestes se répètent. */
+export function gesteDeLaTouche(e: { key: string; repeat: boolean }): GesteLecture | null {
+  const geste = Object.hasOwn(GESTES, e.key) ? GESTES[e.key] : null;
+  return geste === "bascule" && e.repeat ? null : geste;
+}

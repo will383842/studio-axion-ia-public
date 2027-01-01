@@ -20,6 +20,8 @@ import { depots, ErreurStudio, horodatage, journaliser, maintenant, sousVerrou }
 import { exigerSession } from "./auth";
 import { attribuerNumero, creerSujet, validerVariante } from "./generateur";
 import { ID_FORMAT_FACECAM } from "./monteur-facecam";
+import { lirePlaceAligneur } from "./place-aligneur";
+import { lireReglageFacecam } from "./reglages-facecam";
 import { creerSeance, enregistrerPrise } from "./tournage";
 
 export interface VueEnvoi {
@@ -29,6 +31,8 @@ export interface VueEnvoi {
   /** La version a déjà une vidéo : un nouvel envoi ajoute une prise. */
   dejaRecue: boolean;
   videoId?: Id;
+  /** X-27b : la plus grosse prise que le serveur peut monter maintenant (octets) ; absent : pas de mesure. */
+  placeMontageOctets?: number;
 }
 
 export async function vueEnvoiFacecam(varianteId: Id): Promise<VueEnvoi | null> {
@@ -37,7 +41,16 @@ export async function vueEnvoiFacecam(varianteId: Id): Promise<VueEnvoi | null> 
   const v = await d.variantes.obtenir(varianteId);
   if (!v || v.archiveLe || v.formatId !== ID_FORMAT_FACECAM) return null;
   const m = await d.scriptsMaitres.obtenir(v.scriptMaitreId);
-  return { varianteId: v.id, code: v.code, titre: m?.angle?.titre ?? m?.brief.idee ?? v.code, dejaRecue: !!v.videoId, ...(v.videoId ? { videoId: v.videoId } : {}) };
+  // X-27b : réglage `facecam.controlePlace`, éteint par défaut (aucun appel). Il ne commande que le conseil avant l'envoi.
+  const place = (await lireReglageFacecam<boolean>("facecam.controlePlace")) ? await lirePlaceAligneur() : null;
+  return {
+    varianteId: v.id,
+    code: v.code,
+    titre: m?.angle?.titre ?? m?.brief.idee ?? v.code,
+    dejaRecue: !!v.videoId,
+    ...(v.videoId ? { videoId: v.videoId } : {}),
+    ...(place ? { placeMontageOctets: Math.max(0, Math.floor(((place.placeLibreGo - 2) * 1_000_000_000) / place.coefficientPlace)) } : {}),
+  };
 }
 
 /** Titre d'une vidéo déjà filmée sans texte ni titre (Will le renomme ensuite). */
