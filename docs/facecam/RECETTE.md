@@ -44,9 +44,21 @@ intervention. Jamais de phrase libre : seulement les mots prévus.
 
 ## Après
 
-1. Extraire `travaux.json` et `versions.json`, hors du dépôt, avec les commandes de « Lire le relevé »
-   (`deploiement/README.md`).
-2. Écrire `prises.json`, hors du dépôt :
+1. Extraire `travaux.json` et `versions.json` dans `~/recette/`, hors du dépôt. Les commandes de « Lire le relevé »
+   (`deploiement/README.md`) effacent leurs fichiers : prendre celles-ci, qui les gardent.
+
+```bash
+(
+umask 077                       # lisible par ce seul compte
+mkdir -p ~/recette
+for c in travaux versions; do
+  docker exec studio-axion-ia-base-1 psql -At -U studio -d studio \
+    -c "SELECT coalesce(json_agg(data), '[]') FROM documents WHERE collection = '$c'" > ~/recette/$c.json
+done
+)
+```
+
+2. Écrire `prises.json` dans le même dossier :
 
 ```json
 [{ "nom": "interieur-hdr", "version": "identifiant-de-la-version", "dureePriseSec": 180 }]
@@ -57,12 +69,14 @@ intervention. Jamais de phrase libre : seulement les mots prévus.
 3. Sortir le tableau :
 
 ```bash
-node outils/releve-facecam/recette.mjs --travaux travaux.json --versions versions.json --prises prises.json --montre montre.json
+node outils/releve-facecam/recette.mjs --travaux ~/recette/travaux.json --versions ~/recette/versions.json --prises ~/recette/prises.json --montre ~/recette/montre.json
 ```
 
-4. Sur les mêmes prises, les mesures d'image et de son : `pnpm exec tsx outils/mesures-facecam/avant-apres.mjs`.
+4. Sur les mêmes prises, les mesures d'image et de son (adresses et réglages : `docs/facecam/MESURE-PRISE-PARFAITE.md`) :
+   `pnpm exec tsx outils/mesures-facecam/avant-apres.mjs interieur.mov exterieur.mp4 difficile.mp4 --sortie ~/recette/mesures --reel --adresses ~/recette/adresses.json`
    Les mesures comparées à un relevé de référence s'ajoutent quand cet outil est en place.
-5. Ranger le tableau hors de ce dépôt : il porte des coûts réels.
+5. Ranger le tableau hors de ce dépôt : il porte des coûts réels. Puis effacer `~/recette/travaux.json` et
+   `~/recette/versions.json` : ils contiennent le texte dit.
 
 Le tableau dit « non mesuré » quand une valeur n'est pas enregistrée, jamais 0. Une vidéo montée avant que les temps par
 étape soient enregistrés se refait : on n'estime rien. « Prêt » veut dire que le propriétaire peut regarder, jamais que

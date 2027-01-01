@@ -27,21 +27,32 @@ const LIMITE_COUT = "Le coût d'écriture du sujet n'est pas rattaché à la vid
 
 const nombre = (v) => (Number.isFinite(v) ? String(v) : NON);
 const paires = (o) => (o && typeof o === "object" ? Object.entries(o).map(([nom, n]) => `${nom} ${n}`).join(", ") : NON);
+const cles = (o) => (o && typeof o === "object" ? Object.keys(o) : []);
 const constatsTexte = (l) => (l.length ? l.map((c) => `${c.quoi} à ${c.instantSec} s`).join(", ") : "aucun");
 
 /** Une colonne par prise, dans l'ordre des trois noms. @param {Releve[]} releves @param {Prise[]} prises @param {Montre[]} [montre] @returns {Tableau} */
 export function tableauRecette(releves, prises, montre = []) {
   const manques = [];
+  // Les étapes essayées comptent aussi : une étape sans temps ne disparaît pas du tableau.
+  const vues = releves.filter((r) => prises.some((p) => p.version === r.version));
+  const etapes = [...new Set(vues.flatMap((r) => [...cles(r.dureeParEtape), ...cles(r.essais)]))];
   const colonnes = NOMS_PRISES.map((nom) => {
     const prise = prises.find((p) => p.nom === nom);
     const releve = prise && releves.find((r) => r.version === prise.version);
-    const vu = montre.find((m) => m.nom === nom);
+    const vus = montre.filter((m) => m.nom === nom);
+    const vu = vus[0];
+    if (vus.length > 1) manques.push(`${nom} : parcours noté plusieurs fois`);
     if (!prise) manques.push(`${nom} : prise manquante`);
     else if (!releve) manques.push(`${nom} : aucun relevé pour cette version`);
     else {
       if (!releve.prete) manques.push(`${nom} : vidéo non livrée`);
       if (!Number.isFinite(releve.dureeSec)) manques.push(`${nom} : temps total ${NON}`);
       if (typeof releve.dureeParEtape !== "object") manques.push(`${nom} : temps par étape ${NON}`);
+      else
+        for (const n of etapes) {
+          const t = releve.dureeParEtape?.[n];
+          if (!Number.isFinite(t?.calculSec) || !Number.isFinite(t?.attenteSec)) manques.push(`${nom} : temps de l'étape ${n} ${NON}`);
+        }
       if (typeof releve.cout !== "object") manques.push(`${nom} : coût non connu`);
     }
     if (!Number.isFinite(vu?.interventions)) manques.push(`${nom} : parcours non noté (interventions inconnues)`);
@@ -54,7 +65,6 @@ export function tableauRecette(releves, prises, montre = []) {
   if (new Set(versions).size !== versions.length) manques.push("la même version est donnée pour plusieurs prises");
 
   const ligne = (titre, valeur) => ({ ligne: titre, valeurs: colonnes.map((c) => valeur(c)) });
-  const etapes = [...new Set(colonnes.flatMap((c) => (typeof c.releve?.dureeParEtape === "object" ? Object.keys(c.releve.dureeParEtape) : [])))];
   const etape = (titre, nom, champ) => ligne(`${titre} · ${nom} (s)`, (c) => nombre(c.releve?.dureeParEtape?.[nom]?.[champ]));
   const lignes = [
     ligne("vidéo livrée sans intervention", (c) => (!c.releve || !Number.isFinite(c.vu?.interventions) ? NON : c.releve.prete && c.vu.interventions === 0 ? "oui" : "non")),
@@ -105,6 +115,7 @@ function verifierMontre(montre) {
   const bonne = montre.every(
     (m) => NOMS_PRISES.includes(m?.nom) && [m.envoiSec, m.interventions].every((x) => x === undefined || Number.isFinite(x)) && (m.constats === undefined || (Array.isArray(m.constats) && m.constats.every(constat))),
   );
+  if (new Set(montre.map((m) => m?.nom)).size !== montre.length) throw new Refus("montre : une seule ligne par prise");
   if (!bonne) throw new Refus(`montre : noms des prises, nombres, et « quoi » parmi ${QUOI.join(", ")} ; aucune phrase libre`);
   return montre;
 }

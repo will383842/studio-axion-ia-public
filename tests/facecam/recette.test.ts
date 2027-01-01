@@ -1,12 +1,13 @@
 /** X-09 : le tableau de recette (`outils/releve-facecam/recette.mjs`) et son mode d'emploi, sur des données FABRIQUÉES. */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { CommandeFabrication } from "@/domaine/types";
 import { creerFacecamSimule } from "@/fournisseurs/facecam";
 import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { lireOptions } from "../../outils/mesures-facecam/avant-apres.mjs";
 import { PRISES } from "../../outils/banc-facecam/prises.mjs";
 import { enMarkdown, NOMS_PRISES, tableauRecette } from "../../outils/releve-facecam/recette.mjs";
 import { relever } from "../../outils/releve-facecam/relever.mjs";
@@ -18,7 +19,7 @@ afterAll(() => rmSync(dossier, { recursive: true, force: true }));
 
 const releve = (nom: string, extra: Record<string, unknown> = {}) => ({
   video: `vid-${nom}`, version: `ver-${nom}`, numero: 1, dureeSec: 600, prete: true,
-  essais: { son: 1, cadrage: 2 }, dureeParEtape: { son: { calculSec: 120, attenteSec: 600 } }, picMemoire: 1500,
+  essais: { son: 1, cadrage: 2 }, dureeParEtape: { son: { calculSec: 120, attenteSec: 600 }, cadrage: { calculSec: 60, attenteSec: 5 } }, picMemoire: 1500,
   controles: { reussi: 5, averti: 1, rate: 0, "non-fait": 0 }, style: 4, chaine: "chaine-facecam-1", versionCode: "non mesuré",
   cout: { centimes: 8, devise: "EUR" }, ...extra,
 });
@@ -49,6 +50,27 @@ describe("X-09 · tableau de recette", () => {
       expect(enMarkdown(t)).toContain("non mesuré");
       expect(t.manques.join(" "), champ).toContain(NOMS_PRISES[1]);
     }
+  });
+
+  it("une étape sans temps de calcul ou sans attente : un manque par étape, pas prêt", () => {
+    const son = { calculSec: 120, attenteSec: 600 };
+    const cas = [{ son }, { son, cadrage: { calculSec: 60, attenteSec: "non mesuré" } }];
+    for (const dureeParEtape of cas) {
+      const t = tableauRecette(avec(1, { dureeParEtape }), prises, montre);
+      expect(t.pret).toBe(false);
+      expect(t.manques).toEqual([`${NOMS_PRISES[1]} : temps de l'étape cadrage non mesuré`]);
+    }
+    // Étape sans temps sur les trois vidéos : elle apparaît quand même, grâce à ses essais.
+    const partout = tableauRecette(releves.map((r) => ({ ...r, dureeParEtape: { son } })), prises, montre);
+    expect(partout.pret).toBe(false);
+    expect(ligne(partout, "calcul · cadrage (s)")).toEqual(["non mesuré", "non mesuré", "non mesuré"]);
+  });
+
+  it("deux lignes de parcours pour la même prise : pas prêt, même si la première est sans défaut", () => {
+    const double = [...montre, { ...montre[0], constats: [{ instantSec: 3, quoi: "son", grave: true }] }];
+    const t = tableauRecette(releves, prises, double);
+    expect(t.pret).toBe(false);
+    expect(t.manques.join(" ")).toContain(`${NOMS_PRISES[0]} : parcours noté plusieurs fois`);
   });
 
   it("coût inconnu : « coût non connu », pas prêt", () => {
@@ -103,7 +125,7 @@ describe("X-09 · en ligne de commande", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain("Prêt à être regardé : oui");
     expect(r.stdout + r.stderr).not.toMatch(/SECRET|exemple\.invalid/);
-    expect(readdirSync(dossier).sort()).toEqual(["montre.json", "prises.json", "travaux.json", "versions.json"]);
+    expect(readdirSync(dossier).filter((f) => f !== "maison").sort()).toEqual(["montre.json", "prises.json", "travaux.json", "versions.json"]);
   });
 
   it("nom de prise inconnu, absent ou répété : sortie 1, sans recopier le contenu", () => {
@@ -121,6 +143,12 @@ describe("X-09 · en ligne de commande", () => {
     const casse = lancer(prises, montre, join(dossier, "casse.json"));
     expect(casse.status).toBe(1);
     expect(phrase.stdout + phrase.stderr + casse.stdout + casse.stderr).not.toMatch(/SECRET/);
+  });
+
+  it("un nom de prise répété dans montre.json : sortie 1, rien ne sort", () => {
+    const r = lancer(prises, [...montre, { ...montre[0], constats: [{ instantSec: 3, quoi: "son", grave: true }] }]);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
   });
 
   it("arguments manquants : sortie 2", () => {
@@ -163,6 +191,27 @@ describe("X-09 · une prise du banc, de la chaîne simulée au tableau", () => {
 });
 
 describe("X-09 · mode d'emploi", () => {
+  const mode = () => readFileSync(join(RACINE, "docs/facecam/RECETTE.md"), "utf8");
+
+  it("la commande des mesures d'image et de son porte les trois prises et un dossier de sortie", () => {
+    const commande = /pnpm exec tsx outils\/mesures-facecam\/avant-apres\.mjs([^\n`]*)/.exec(mode())![1];
+    const options = lireOptions(commande.trim().split(/\s+/));
+    expect(options.videos).toHaveLength(3);
+    expect(options.sortie).toBeTruthy();
+    expect(options.reel).toBe(true); // sans « --reel », le rapport est factice
+  });
+
+  it("l'extraction citée laisse travaux.json et versions.json sur le disque", () => {
+    const bloc = [...mode().matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]).find((b) => b.includes("docker exec"))!;
+    expect(bloc).toBeDefined();
+    const maison = join(dossier, "maison");
+    mkdirSync(join(maison, "bin"), { recursive: true });
+    writeFileSync(join(maison, "bin/docker"), "#!/bin/sh\necho '[]'\n", { mode: 0o755 });
+    const r = spawnSync("bash", ["-euc", bloc], { env: { ...process.env, HOME: maison, PATH: `${join(maison, "bin")}:${process.env.PATH}` }, encoding: "utf8" });
+    expect(r.status, r.stderr).toBe(0);
+    for (const nom of ["travaux", "versions"]) expect(readFileSync(join(maison, "recette", `${nom}.json`), "utf8").trim()).toBe("[]");
+  });
+
   it("aucun prix, aucune adresse, et chaque commande citée existe dans le dépôt", () => {
     const texte = readFileSync(join(RACINE, "docs/facecam/RECETTE.md"), "utf8");
     expect(texte).not.toMatch(/\d\s*(€|\$|euros?\b|dollars?\b)|https?:\/\/|\b\d{1,3}(\.\d{1,3}){3}\b|@/i);
