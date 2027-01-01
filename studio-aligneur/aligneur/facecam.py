@@ -180,7 +180,8 @@ class TravauxFacecam:
         etat = {k: v for k, v in etat.items() if k != "reprises"}
         if reprises:
             etat["reprises"] = reprises
-        provisoire = os.path.join(dossier, "etat.json.tmp")
+        # Un nom par fil : au redémarrage, l'ancien service peut encore écrire l'état du même travail.
+        provisoire = os.path.join(dossier, f"etat.json.{os.getpid()}-{threading.get_ident()}.tmp")
         with open(provisoire, "w", encoding="utf-8") as f:
             json.dump({**etat, "depuis": self._horloge()}, f, ensure_ascii=False)
         os.replace(provisoire, os.path.join(dossier, "etat.json"))

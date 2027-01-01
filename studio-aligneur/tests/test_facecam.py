@@ -376,6 +376,26 @@ class TestExecutionSeparee(unittest.TestCase):
         self.assertEqual(self._fini(t, "r")["statut"], "termine")
         self.assertNotIn("reprises", self._sur_disque("r"))
 
+    def test_deux_ecritures_du_meme_etat_se_croisent(self):
+        """L'ancien service écrit encore pendant que le nouveau démarre : aucune des deux écritures n'échoue."""
+        ancien, nouveau = self._service(), self._service()
+        vrai = os.replace
+        croise = []
+
+        def remplacer(source, cible):
+            if not croise:
+                croise.append(True)
+                fil = threading.Thread(target=ancien._ecrire, args=("son", "croise", {"statut": "en_cours"}))
+                fil.start()
+                fil.join(10)
+            vrai(source, cible)
+
+        with mock.patch.object(facecam_module.os, "replace", remplacer):
+            nouveau._ecrire("son", "croise", {"statut": "en_file"})
+        self.assertTrue(croise)
+        self.assertEqual(self._sur_disque("croise")["statut"], "en_file")
+        self.assertEqual(os.listdir(os.path.join(self.dossier, "son", "croise")), ["etat.json"])
+
     def test_mort_puis_redemarrage_garde_le_compte(self):
         etat = os.path.join(self.dossier, "son", "mr")
         os.makedirs(etat)
