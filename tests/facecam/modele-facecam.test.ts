@@ -8,6 +8,10 @@ const journal: { type: string; message: string; entite?: { type: string; id: str
 let journalEnPanne = false;
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/services/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/auth")>()),
+  exigerSession: async () => ({ id: "s-1" }),
+}));
 vi.mock("@/services/_commun", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/_commun")>()),
   lireParametre: async (id: string, defaut: unknown) => {
@@ -39,7 +43,8 @@ const { construireRequete } = await import("@/generateur/roles/types");
 const { roleRealisateurV4, entreeRoleRealisateurV4 } = await import("@/moteurs/montage-facecam-animee/realisateur/role-v4");
 const { roleMonteurFacecam } = await import("@/moteurs/montage-facecam/monteur");
 const { outilsFacecamAnimee } = await import("@/services/facecam-animee");
-const { monteurPourFabrication } = await import("@/services/monteur-facecam");
+const { discuterAvecMonteur, monteurPourFabrication } = await import("@/services/monteur-facecam");
+const { ID_FORMAT_FACECAM } = await import("@/services/monteur-facecam");
 const { depots, reinitialiserDepots } = await import("@/donnees/memoire");
 
 const NOUVEAU = "claude-opus-5-6";
@@ -80,8 +85,14 @@ describe("modèle et effort d'un rôle", () => {
     expect(journal).toEqual([]);
   });
 
-  it("modèles permis : ceux de la table des tarifs, plus le nouveau", () => {
-    expect([...MODELES_PERMIS].sort()).toEqual([...Object.keys(TARIFS_CLAUDE), NOUVEAU].sort());
+  it("modèles permis : ceux de la table des tarifs sauf Haiku 4.5, plus le nouveau", () => {
+    expect([...MODELES_PERMIS].sort()).toEqual([...Object.keys(TARIFS_CLAUDE).filter((m) => m !== "claude-haiku-4-5"), NOUVEAU].sort());
+  });
+
+  it.each([["claude-haiku-4-5"], ["claude-haiku-4-5-20251001"]])("%s refuse le paramètre effort : valeur d'aujourd'hui et alerte", async (modele) => {
+    base.set("facecam.modele.monteur", modele);
+    expect(await modelePour("monteur")).toBe(MODELE_ECRITURE);
+    expect(alertes()).toHaveLength(1);
   });
 
   it.each([["modele-inconnu"], [42], [{ nom: NOUVEAU }], [false], [""]])("modèle hors liste ou illisible (%j) : valeur d'aujourd'hui et alerte sans la valeur reçue", async (valeur) => {
@@ -168,7 +179,27 @@ describe("monteur branché", () => {
   const commande = { entrees: { facecam: { consignes: [{ id: "k1", origine: "ecrite", texte: "ajoute un zoom sur mot2", etat: "comprise" }] } } };
   const options = { titre: "Essai", mots: Array.from({ length: 20 }, (_, i) => ({ mot: `mot${i}`, debutSec: i, finSec: i + 0.5 })), dureePriseSec: 20 };
 
-  it("consignes : un réglage posé change le modèle de l'appel, et le coût est surveillé", async () => {
+  /** Réponse valide et chère : le tour aboutit sans rien changer au montage. */
+  const chere = (consigneId: string) => reussi({ coutUsd: 2, donnees: { reponse: "Pouvez-vous préciser ?", operations: [], consignes: [{ consigneId, comprise: false, operations: [], resume: "Pouvez-vous préciser ?" }] } });
+
+  it("consignes : le coût de l'appel est surveillé", async () => {
+    reponse = chere("k1");
+    const { resultat } = await monteurPourFabrication("v-1", commande, options);
+    expect(resultat.version).toBe("complete");
+    expect(appels.map((a) => a.etape)).toEqual(["Monteur · consignes"]);
+    expect(alertes().map((a) => a.entite)).toEqual([{ type: "video", id: "v-1" }]);
+  });
+
+  it("discussion : le coût de l'appel est surveillé", async () => {
+    await depots().videos.enregistrer({ id: "v-1", titre: "Essai", dureeCibleSec: 20, versionChoisieId: "ver-1" } as never);
+    await depots().versions.enregistrer({ id: "ver-1", videoId: "v-1", numero: 1, statut: "prete", commande: { formatId: ID_FORMAT_FACECAM, entrees: {} } } as never);
+    reponse = chere("fil");
+    await discuterAvecMonteur("v-1", "ajoute un zoom sur mot2");
+    expect(appels.map((a) => a.etape)).toEqual(["Monteur · discussion"]);
+    expect(alertes().map((a) => a.entite)).toEqual([{ type: "video", id: "v-1" }]);
+  });
+
+  it("consignes : un réglage posé change le modèle de l'appel", async () => {
     base.set("facecam.modele.monteur", NOUVEAU);
     base.set("facecam.effort.monteur", "low");
     reponse = { ok: false, arret: "indisponible", message: "panne" };
@@ -192,14 +223,18 @@ describe("surveillance du coût", () => {
     expect(journal).toEqual([]);
   });
 
-  it("au-dessus : une ligne, en centimes d'euro au taux du studio, avec le seuil réglé", async () => {
+  it("au-dessus : une ligne sans montant ; le chiffre, au taux du studio, reste en console", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
     base.set("taux.usdEur", 0.5);
     base.set("facecam.seuilAlerteCentimes", 20);
     await surveillerCout("monteur", "v-1", reussi({ coutUsd: 0.4 }));
     expect(journal).toEqual([]);
     await surveillerCout("monteur", "v-1", reussi({ coutUsd: 0.5 }));
     expect(alertes()).toHaveLength(1);
-    expect(alertes()[0].message).toContain("25 centimes");
+    expect(alertes()[0].message).toContain("un appel a dépassé le seuil d'alerte");
+    expect(alertes()[0].message).not.toMatch(/\d|centime|€|\$/);
+    expect(info).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("25 centimes"));
+    info.mockRestore();
   });
 
   it.each([["dix"], [-1]])("seuil illisible (%j) : le défaut et une alerte", async (seuil) => {

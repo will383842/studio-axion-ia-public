@@ -335,10 +335,10 @@ async function nouvelleVersionOuRefus(videoId: Id, entrees: Record<string, unkno
 
 /**
  * Toute demande comprise qui change l'état du montage fait une version : l'état ENTIER est comparé, hors consignes (leur
- * seule trace ne change rien à la vidéo).
+ * seule trace ne change rien à la vidéo) et hors traces d'annulation (la même demande redite ne change rien).
  */
 export function changementDeMontage(avant: EtatMonteur, apres: EtatMonteur): boolean {
-  const sansConsignes = (e: EtatMonteur) => JSON.stringify({ ...e, facecam: { ...e.facecam, consignes: [] } });
+  const sansConsignes = (e: EtatMonteur) => JSON.stringify({ ...e, facecam: { ...e.facecam, consignes: [] }, reglages: { ...e.reglages, traces: [] } });
   return sansConsignes(avant) !== sansConsignes(apres);
 }
 
