@@ -8,10 +8,12 @@
  * Champ absent : « non mesuré », jamais 0.
  */
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const NON = "non mesuré";
 
-function documents(chemin) {
+export function documents(chemin) {
   const brut = JSON.parse(readFileSync(chemin, "utf8"));
   if (!Array.isArray(brut)) throw new Error(`${chemin} : un tableau JSON est attendu`);
   return brut.map((d) => d?.data ?? d);
@@ -24,6 +26,21 @@ const nombre = (v) => (Number.isFinite(v) ? v : NON);
 function essaisParEtape(travail) {
   const etapes = Object.entries(travail?.parametres?.chaine?.travaux ?? {}).filter(([nom, s]) => jeton(nom) !== NON && Number.isFinite(s?.essais));
   return etapes.length ? Object.fromEntries(etapes.map(([nom, s]) => [nom, s.essais])) : NON;
+}
+
+/** X-09 : `resultat.calcul` de chaque étape (même lecture que `tempsParEtape`) : calcul et attente, toujours à part. */
+function calculs(travail) {
+  return Object.entries(travail?.parametres?.chaine?.travaux ?? {}).flatMap(([nom, s]) => (jeton(nom) !== NON && s?.resultat?.calcul ? [[nom, s.resultat.calcul]] : []));
+}
+
+function dureesParEtape(travail) {
+  const etapes = calculs(travail).filter(([, c]) => Number.isFinite(c.dureeSec));
+  return etapes.length ? Object.fromEntries(etapes.map(([nom, c]) => [nom, { calculSec: c.dureeSec, attenteSec: nombre(c.attenteSec) }])) : NON;
+}
+
+function picMemoire(travail) {
+  const pics = calculs(travail).map(([, c]) => c.picMo).filter((x) => Number.isFinite(x));
+  return pics.length ? Math.max(...pics) : NON;
 }
 
 function controles(bilan) {
@@ -55,9 +72,9 @@ export function relever(travaux, versions) {
         numero: nombre(v.numero),
         dureeSec: duree(travail),
         essais: essaisParEtape(travail),
-        // Mesurés par une fiche à venir : la colonne existe, vide.
-        dureeParEtape: NON,
-        picMemoire: NON,
+        // « non mesuré » tant que le travail ne porte pas de `calcul`.
+        dureeParEtape: dureesParEtape(travail),
+        picMemoire: picMemoire(travail),
         controles: controles(montage?.controleFin),
         style: nombre(montage?.styleNumero),
         chaine: jeton(montage?.chaine),
@@ -67,21 +84,26 @@ export function relever(travaux, versions) {
     });
 }
 
-const args = process.argv.slice(2);
-const option = (nom) => {
-  const i = args.indexOf(nom);
-  return i === -1 ? undefined : args[i + 1];
-};
-const fichierTravaux = option("--travaux");
-const fichierVersions = option("--versions");
-if (!fichierTravaux || !fichierVersions) {
-  console.error("usage : node relever.mjs --travaux <fichier.json> --versions <fichier.json>");
-  process.exit(2);
+function principal() {
+  const args = process.argv.slice(2);
+  const option = (nom) => {
+    const i = args.indexOf(nom);
+    return i === -1 ? undefined : args[i + 1];
+  };
+  const fichierTravaux = option("--travaux");
+  const fichierVersions = option("--versions");
+  if (!fichierTravaux || !fichierVersions) {
+    console.error("usage : node relever.mjs --travaux <fichier.json> --versions <fichier.json>");
+    process.exit(2);
+  }
+  try {
+    for (const ligne of relever(documents(fichierTravaux), documents(fichierVersions))) console.log(JSON.stringify(ligne));
+  } catch (e) {
+    // Jamais le contenu du fichier (texte dit possible) : seulement la nature de l'erreur.
+    console.error(`ÉCHEC : fichier illisible (${e?.code ?? e?.name ?? "erreur"})`);
+    process.exit(1);
+  }
 }
-try {
-  for (const ligne of relever(documents(fichierTravaux), documents(fichierVersions))) console.log(JSON.stringify(ligne));
-} catch (e) {
-  // Jamais le contenu du fichier (texte dit possible) : seulement la nature de l'erreur.
-  console.error(`ÉCHEC : fichier illisible (${e?.code ?? e?.name ?? "erreur"})`);
-  process.exit(1);
-}
+
+// Lancé directement seulement : `recette.mjs` importe `relever` sans lancer la commande.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) principal();
