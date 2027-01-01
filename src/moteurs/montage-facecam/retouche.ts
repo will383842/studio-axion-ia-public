@@ -16,6 +16,17 @@
  * entrées) : la version suivante repart de là.
  */
 import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
+import type { StyleVerrouille } from "@/domaine/facecam-style";
+import { empreinte as empreinteAnimation } from "@/domaine/facecam-style/animation";
+import { empreinte as empreinteBruitages } from "@/domaine/facecam-style/bruitages";
+import { empreinte as empreinteCouleurs } from "@/domaine/facecam-style/couleurs";
+import { empreinte as empreinteCoupes } from "@/domaine/facecam-style/coupes";
+import { empreinte as empreintePlans } from "@/domaine/facecam-style/plans";
+import { empreinte as empreinteSon } from "@/domaine/facecam-style/son";
+import { empreinteSortieFichier, empreinteSortieImage } from "@/domaine/facecam-style/sortie";
+import { empreinte as empreinteSousTitres } from "@/domaine/facecam-style/sous-titres";
+import { empreinte as empreinteTexte } from "@/domaine/facecam-style/texte";
+import { empreinte as empreinteVisage } from "@/domaine/facecam-style/visage";
 import { appliquerRecalages, recalerCoupesDemandees, texteSousTitresGardes } from "@/briques/coupes";
 import { lireEntreesFacecam, type EntreesFacecam, type ImageFacecam } from "@/domaine/facecam";
 import type { DefinitionEtapeMoteur } from "../types";
@@ -42,6 +53,8 @@ export interface SignatureMontage {
   effetsRealistes?: string;
   /** V6 : empreinte des zooms demandés (plans serrés posés par la réalisation) ; absente : aucun. */
   zooms?: string;
+  /** Style verrouillé : une empreinte par partie présente ; absent : commande sans style. */
+  style?: Record<string, string>;
 }
 
 /** Ce qu'une version garde pour que la suivante reparte de là (petit : clés R2 et petits résultats). */
@@ -89,7 +102,39 @@ export function empreinte(texte: string): string {
   return `${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}-${texte.length}`;
 }
 
-export function signatureMontage(entrees: Record<string, unknown> | undefined): SignatureMontage {
+/** Empreinte hachée de chaque partie présente du style. */
+function signatureStyle(style: StyleVerrouille): Record<string, string> {
+  const parties = {
+    coupes: empreinteCoupes(style.coupes),
+    son: empreinteSon(style.son),
+    visage: empreinteVisage(style.visage),
+    couleurs: empreinteCouleurs(style.couleurs),
+    plans: empreintePlans(style.plans),
+    animation: empreinteAnimation(style.animation),
+    texte: empreinteTexte(style.texte),
+    sousTitres: empreinteSousTitres(style.sousTitres),
+    bruitages: empreinteBruitages(style.bruitages),
+    sortieImage: empreinteSortieImage(style.sortie),
+    sortieFichier: empreinteSortieFichier(style.sortie),
+  };
+  return Object.fromEntries(Object.entries(parties).flatMap(([partie, texte]) => (texte ? [[partie, empreinte(texte)]] : [])));
+}
+
+/**
+ * Ce que chaque partie du style fait refaire, en plus de l'habillage (toujours refait). Les parties absentes d'ici
+ * (texte, sous-titres, bruitages, fichiers de sortie) ne demandent que lui.
+ */
+const REFAIT_PAR_PARTIE: Record<string, PartieRefaite[]> = {
+  coupes: ["assemblage"],
+  son: ["son"],
+  visage: ["image"],
+  couleurs: ["image"],
+  plans: ["plans"],
+  animation: ["plans"],
+  sortieImage: ["image", "plans"],
+};
+
+export function signatureMontage(entrees: Record<string, unknown> | undefined, style?: StyleVerrouille): SignatureMontage {
   const facecam: EntreesFacecam = lireEntreesFacecam(entrees ?? {});
   const reglages = lireReglagesMonteur(entrees ?? {});
   const passages = facecam.passages.map((p) => {
@@ -110,6 +155,7 @@ export function signatureMontage(entrees: Record<string, unknown> | undefined): 
     // Vérif V1 (retraits et corrections du chat) et 10/10 (gestes sur les cartes automatiques depuis la fiche) : absents,
     // empreinte inchangée pour les versions d'avant.
     habillage: empreinte(JSON.stringify({ passages, bruitages: reglages.son.bruitages, ...(reglages.cartesAutoRetirees.length ? { cartesAutoRetirees: reglages.cartesAutoRetirees } : {}), ...(reglages.correctionsSousTitres.length ? { correctionsSousTitres: reglages.correctionsSousTitres } : {}), ...(reglages.cartesAuto.length ? { cartesAuto: reglages.cartesAuto } : {}) })),
+    ...(style ? { style: signatureStyle(style) } : {}),
   };
 }
 
@@ -127,6 +173,10 @@ export function partiesARefaire(avant: SignatureMontage | undefined, apres: Sign
   if (!memes(avant.son, apres.son)) r.add("son");
   if ((avant.effetsRealistes ?? "") !== (apres.effetsRealistes ?? "")) r.add("effets");
   if ((avant.zooms ?? "") !== (apres.zooms ?? "")) r.add("plans");
+  // Style : une partie absente d'un côté compte comme changée.
+  for (const [partie, refaites] of Object.entries(REFAIT_PAR_PARTIE)) {
+    if (avant.style?.[partie] !== apres.style?.[partie]) refaites.forEach((p) => r.add(p));
+  }
   return r;
 }
 
