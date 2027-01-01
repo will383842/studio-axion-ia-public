@@ -5,7 +5,9 @@
     "src/moteurs/montage-facecam/qualite-image.ts",
     "tests/facecam/generations.test.ts",
     "tests/facecam/qualite-image.test.ts",
-    "src/moteurs/montage-facecam/controle-fin.ts"
+    "src/moteurs/montage-facecam/controle-fin.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts"
   ],
   "accords": []
 }
