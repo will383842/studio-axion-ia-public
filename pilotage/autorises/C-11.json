@@ -1,0 +1,12 @@
+{
+  "fichiers": [
+    "src/briques/realisation/choix-taille.ts",
+    "tests/briques/realisation/choix-taille.test.ts",
+    "tests/facecam/plans-serres-chaine.test.ts",
+    "src/briques/realisation/index.ts",
+    "src/briques/realisation/zooms.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/monteur/disponibilite.ts"
+  ],
+  "accords": []
+}

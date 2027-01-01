@@ -11,6 +11,7 @@
  * Chaque appel réseau a un délai maximal (30 s) ; aucun n'est fait sous le verrou des services.
  */
 import { createHash } from "node:crypto";
+import { dossierFacecamValide } from "../../domaine/dossiers-video";
 import type { EnvoiMultipart, StockageFichiers } from "../types";
 import { signerAdresse, type IdentifiantsS3 } from "./signature";
 
@@ -182,7 +183,8 @@ export function creerStockageR2(config: ConfigR2, dependances: { fetch?: Fetch; 
     },
     async listerPrefixe(prefixe) {
       // Défense en profondeur : la garde stricte du dossier d'une vidéo est dans `domaine/dossiers-video.ts`.
-      if (!prefixe.startsWith("studio/") || prefixe.split("/").includes("..") || prefixe.includes("//")) throw new Error(`R2 : préfixe refusé ${JSON.stringify(prefixe)}`);
+      // Seule exception hors de « studio/ » : le dossier face caméra d'UNE vidéo (jamais la racine `facecam/`).
+      if (!(prefixe.startsWith("studio/") || dossierFacecamValide(prefixe)) || prefixe.split("/").includes("..") || prefixe.includes("//")) throw new Error(`R2 : préfixe refusé ${JSON.stringify(prefixe)}`);
       const cles: string[] = [];
       let jeton: string | undefined;
       for (let page = 0; page < PAGES_MAX_LISTE; page++) {
