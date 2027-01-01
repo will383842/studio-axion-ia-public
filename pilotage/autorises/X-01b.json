@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/masquage.py",
+    "studio-aligneur/tests/test_masquage.py",
+    "studio-aligneur/aligneur/image.py",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "tests/facecam/accroches-chaine.test.ts"
+  ],
+  "accords": []
+}
