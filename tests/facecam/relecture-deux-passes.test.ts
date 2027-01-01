@@ -41,6 +41,23 @@ describe("D-15 · jugement", () => {
     expect(r.relues).toBe(1);
   });
 
+  it("une affiche du décor, vue aussi hors de l'élément : aucune carte retirée", () => {
+    const elements = [element(0), element(1)];
+    const instants = [
+      { ...instant("i01", null), instantSec: 0.5 },
+      { ...instant("i02", "e0"), instantSec: 3.5 },
+      { ...instant("i03", "e1"), instantSec: 8.5 },
+    ];
+    const affiche = "Soldes sur tous les canapés";
+    const lecture: LectureRegard = { images: [image("i01", [affiche]), image("i02", [affiche]), image("i03", [affiche, "Gagnez le gros lot aujourd'hui"])] };
+    const r = juger({ instants, lecture, mesures: [], textesPermis: ["Un titre"], elements });
+    expect(r.fautifs).toEqual(["e1"]);
+    expect(r.defauts.filter((d) => d.elementId === "e0")).toEqual([]);
+    // Seconde passe : seul e0 est relu, le décor reconnu à la première reste ignoré.
+    const seconde = juger({ instants: [instants[1]!], lecture: { images: [image("i02", [affiche])] }, mesures: [], textesPermis: ["Un titre"], elements, decor: r.decor });
+    expect(seconde.fautifs).toEqual([]);
+  });
+
   it("lecture trop courte : signalée, jamais fautive", () => {
     const r = juger({ instants: [], lecture: null, mesures: [{ elementId: "a", defaut: "lecture-trop-courte", instantSec: 1 }], textesPermis: [] });
     expect(r.fautifs).toEqual([]);

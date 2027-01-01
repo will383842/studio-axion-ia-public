@@ -5,7 +5,7 @@
  * reste fautif à la seconde est retiré.
  */
 import type { ControleFormat } from "@/briques/formats-facecam/controle";
-import { jugerRegard, type InstantRegard, type LectureRegard } from "@/briques/regardeur";
+import { jugerRegard, normaliser, type InstantRegard, type LectureRegard } from "@/briques/regardeur";
 import { PLAFOND_IMAGES_MASQUEES } from "@/briques/regardeur/porte-visage";
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import type { EtatChaine } from "./chaine";
@@ -34,8 +34,8 @@ export interface BilanRelecture {
   relues: number;
   corriges: number;
   retires: number;
-  /** Aucune image relue : pourquoi. */
-  raison?: "sans-image" | "sans-reponse";
+  /** Aucune image relue : pourquoi (« non-revue » : la seconde passe n'a rien relu). */
+  raison?: "sans-image" | "sans-reponse" | "non-revue";
   /** Éléments demandés par la personne et retirés : jamais en silence. */
   demandeesRetirees?: number;
 }
@@ -77,14 +77,38 @@ export function instantsRelus(x: { elements: readonly ElementRelu[]; raccordsSec
   return choisis.sort((a, b) => a.instantSec - b.instantSec).map((i, n) => ({ nom: `i${String(n + 1).padStart(2, "0")}`, ...i }));
 }
 
-export function juger(x: { instants: readonly InstantRegard[]; lecture: LectureRegard | null; mesures: ReturnType<typeof mesurer>; textesPermis: readonly string[] }): { defauts: DefautRelu[]; fautifs: string[]; relues: number } {
+/** Les textes lus à un instant où l'élément n'est pas à l'écran : ils sont dans le décor, pas dans l'élément. */
+function textesHors(x: { instants: readonly InstantRegard[]; lecture: LectureRegard | null; elements?: readonly ElementRelu[] }, elementId: string): string[] {
+  const e = x.elements?.find((y) => y.id === elementId);
+  const hors = new Set(x.instants.filter((i) => i.partieId !== elementId && (!e || i.instantSec < e.debutSec - 1e-3 || i.instantSec > e.finSec + 1e-3)).map((i) => i.nom));
+  return (x.lecture?.images ?? []).filter((i) => hors.has(i.nom)).flatMap((i) => i.textes.map((t) => normaliser(t.texte)));
+}
+
+export function juger(x: {
+  instants: readonly InstantRegard[];
+  lecture: LectureRegard | null;
+  mesures: ReturnType<typeof mesurer>;
+  textesPermis: readonly string[];
+  elements?: readonly ElementRelu[];
+  /** Textes déjà reconnus comme du décor à la passe d'avant. */
+  decor?: readonly string[];
+}): { defauts: DefautRelu[]; fautifs: string[]; relues: number; decor: string[] } {
   const verdict = x.lecture ? jugerRegard({ instants: [...x.instants], lecture: x.lecture, textesPermis: [...x.textesPermis] }) : null;
   const illisibles = verdict?.defauts.filter((d) => d.code === "illisible").length ?? 0;
   // Une image illisible ou non rendue n'est la preuve d'aucun défaut.
-  const vus = (verdict?.defauts ?? []).filter((d) => d.code !== "non-relue" && d.code !== "illisible").map((d): DefautRelu => ({ elementId: d.partieId, defaut: d.code, detail: d.detail }));
+  const decor = new Set(x.decor ?? []);
+  const duDecor = (d: { code: string; nom: string; partieId: string | null; detail: string }): boolean => {
+    if (d.code !== "phrase-non-choisie" || d.partieId === null) return false;
+    const lu = x.lecture!.images.find((i) => i.nom === d.nom)!.textes.find((t) => d.detail.endsWith(`« ${t.texte} »`));
+    const texte = lu ? normaliser(lu.texte) : "";
+    if (!texte || !(decor.has(texte) || textesHors(x, d.partieId).some((h) => ` ${h} `.includes(` ${texte} `)))) return false;
+    decor.add(texte);
+    return true;
+  };
+  const vus = (verdict?.defauts ?? []).filter((d) => d.code !== "non-relue" && d.code !== "illisible" && !duDecor(d)).map((d): DefautRelu => ({ elementId: d.partieId, defaut: d.code, detail: d.detail }));
   const defauts = [...vus, ...x.mesures.map((m): DefautRelu => ({ elementId: m.elementId, defaut: m.defaut, detail: "Mesuré par le studio." }))];
   const fautifs = [...new Set(defauts.filter((d) => d.elementId !== null && d.defaut !== "lecture-trop-courte").map((d) => d.elementId!))];
-  return { defauts, fautifs, relues: (verdict?.relues ?? 0) - illisibles };
+  return { defauts, fautifs, relues: (verdict?.relues ?? 0) - illisibles, decor: [...decor] };
 }
 
 export function suiteDeLaPasse(x: { passe: 1 | 2; fautifs: readonly string[]; corrections: readonly OperationFacecam[] }): { type: "fini" } | { type: "corriger"; operations: OperationFacecam[]; aRevoir: string[] } | { type: "retirer"; ids: string[] } {
@@ -202,7 +226,7 @@ export function conclurePasse(x: {
   const reponse = avant.reponse;
   const { elements, autos, demandes } = elementsDeLaChaine(x.etat, x.entrees);
   const mesures = mesurer({ elements, visageCache: x.etat.visageCache ?? [], format: x.format });
-  const j = juger({ instants: avant.regard ?? [], lecture: reponse?.lecture ?? null, mesures, textesPermis: textesPermis(x.etat, x.entrees, elements) });
+  const j = juger({ instants: avant.regard ?? [], lecture: reponse?.lecture ?? null, mesures, textesPermis: textesPermis(x.etat, x.entrees, elements), elements, ...(avant.decor ? { decor: avant.decor } : {}) });
   const retirables = new Set(elements.map((e) => e.id));
   const visageCouvert = new Set(mesures.filter((m) => m.defaut === "visage-couvert").map((m) => m.elementId));
   const suite = suiteDeLaPasse({
@@ -231,10 +255,15 @@ export function conclurePasse(x: {
         relues,
         corriges,
         retires,
-        ...(relues ? {} : { raison: reponse && !reponse.sansImage ? ("sans-reponse" as const) : ("sans-image" as const) }),
+        ...(passe === 2 && !j.relues
+          ? { raison: "non-revue" as const }
+          : relues
+            ? {}
+            : { raison: reponse && !reponse.sansImage ? ("sans-reponse" as const) : ("sans-image" as const) }),
         ...(demandeesRetirees ? { demandeesRetirees } : {}),
       },
       defauts: [...(avant.defauts ?? []), ...j.defauts],
+      ...(j.decor.length ? { decor: j.decor } : {}),
       correction: phrase ? `Après relecture : ${phrase}` : null,
       ...(change ? { entrees: r.entrees } : avant.entrees ? { entrees: avant.entrees } : {}),
     },

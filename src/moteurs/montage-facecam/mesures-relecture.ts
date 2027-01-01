@@ -1,5 +1,8 @@
 /** D-15 : les défauts que le CODE mesure sans lire de pixels. PUR. */
-import type { ControleFormat, TypeDefautFormat } from "@/briques/formats-facecam/controle";
+import { visageDuPlan, type PlanFormat } from "@/briques/formats-facecam/cadrage";
+import { controlerFormat, type ControleFormat, type TypeDefautFormat } from "@/briques/formats-facecam/controle";
+import { echantillonsEntre, type PisteVisage } from "@/briques/realisation";
+import type { EtatChaine } from "./chaine";
 import type { ElementRelu } from "./relecture-deux-passes";
 
 export type DefautMesure = "visage-couvert" | "sous-titres-sur-visage" | "hors-cadre" | "lecture-trop-courte";
@@ -35,4 +38,49 @@ export function mesurer(x: { elements: readonly ElementRelu[]; visageCache: read
     if (e.finSec - e.debutSec + 1e-3 < LECTURE_SEC_PAR_MOT * nombreDeMots(e.textes)) r.push({ elementId: e.id, defaut: "lecture-trop-courte", instantSec: milieu(e) });
   }
   return r;
+}
+
+/**
+ * Le contrôle de format du 9:16 habillé : les plans avec le visage mesuré, découpés aux bords des cartes pour qu'un
+ * écart vise la bonne. Habillage absent, multicaméra ou piste illisible : rien (aucune preuve). Les mises en page
+ * (côté, vignette) déplacent le visage exprès : leurs moments sont exclus.
+ */
+export function controleVertical(etat: EtatChaine, piste: PisteVisage | null | undefined, o: { sousTitres: boolean }): ControleFormat | null {
+  const hab = etat.habillage;
+  if (!hab || hab.abandonne || etat.multicamera?.piste || !piste?.largeurSource || !piste.hauteurSource) return null;
+  const source = { largeur: piste.largeurSource, hauteur: piste.hauteurSource };
+  const sup = hab.base.supplements;
+  const partages = sup?.ecransPartages ?? [];
+  const pleins = sup?.cartesPleinEcran ?? [];
+  const enPage = hab.base.supplementsMiseEnPage?.misesEnPage ?? [];
+  const bords = [...partages, ...pleins, ...enPage].flatMap((x) => [x.debutSec, x.finSec]);
+  const plans = (etat.plans ?? []).flatMap((p): PlanFormat[] => {
+    if (!echantillonsEntre(piste, p.priseDebutSec, p.priseFinSec).length) return [];
+    const { boite, yeuxX, yeuxY } = visageDuPlan(p, source, piste);
+    const [gauche, haut, largeur, hauteur] = boite;
+    const { cadre } = p;
+    const x = (v: number) => (v * source.largeur - cadre.x) / cadre.largeur;
+    const y = (v: number) => (v * source.hauteur - cadre.y) / cadre.hauteur;
+    const format: PlanFormat = {
+      ...p,
+      ratio: "9:16",
+      yeuxLargeur: x(yeuxX),
+      yeuxHauteur: y(yeuxY),
+      visage: [x(gauche), y(haut), (largeur * source.largeur) / cadre.largeur, (hauteur * source.hauteur) / cadre.hauteur],
+      agrandissement: 1,
+    };
+    const instants = [p.debutSec, ...bords.filter((t) => t > p.debutSec + 1e-3 && t < p.finSec - 1e-3).sort((a, b) => a - b), p.finSec];
+    return instants.slice(1).map((finSec, i) => ({ ...format, debutSec: instants[i]!, finSec }));
+  });
+  const visibles = plans.filter((p) => !enPage.some((m) => p.debutSec >= m.debutSec - 1e-3 && p.finSec <= m.finSec + 1e-3));
+  if (!visibles.length) return null;
+  return controlerFormat({
+    ratio: "9:16",
+    plans: visibles,
+    ...(o.sousTitres && sup?.positionSousTitresPct !== undefined
+      ? { sousTitres: { centrePct: sup.positionSousTitresPct, jonctions: partages.flatMap((x) => (x.ligne ? [{ debutSec: x.debutSec, finSec: x.finSec, centrePct: x.ligne.centrePct }] : [])) } }
+      : {}),
+    ecransPartages: partages.map((x) => ({ debutSec: x.debutSec, finSec: x.finSec, placement: { sourceY: "sourceY" in x ? x.sourceY : 0 } })),
+    cartesPleinEcran: pleins,
+  });
 }

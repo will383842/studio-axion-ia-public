@@ -1,7 +1,8 @@
 /** D-15 : les mesures du code, sans aucune image. */
 import { describe, expect, it } from "vitest";
 import type { ControleFormat } from "@/briques/formats-facecam/controle";
-import { LECTURE_SEC_PAR_MOT, mesurer } from "@/moteurs/montage-facecam/mesures-relecture";
+import type { EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { controleVertical, LECTURE_SEC_PAR_MOT, mesurer } from "@/moteurs/montage-facecam/mesures-relecture";
 import type { ElementRelu } from "@/moteurs/montage-facecam/relecture-deux-passes";
 
 const carte = (id: string, debutSec: number, finSec: number, textes: string[] = ["Trois idées"]): ElementRelu => ({ id, sorte: "carte", debutSec, finSec, textes, pleinEcran: true });
@@ -39,5 +40,27 @@ describe("D-15 · mesures", () => {
       ["a", "hors-cadre"],
       ["a", "visage-couvert"],
     ]);
+  });
+});
+
+describe("D-15 · les cartes posées du 9:16 sont mesurées", () => {
+  it("une carte d'écran partagé qui couvre le visage : c'est elle qui est visée, pas la carte d'avant", () => {
+    const etat = {
+      plans: [{ debutSec: 0, finSec: 20, priseDebutSec: 0, priseFinSec: 20, cadre: { x: 0, y: 0, largeur: 2160, hauteur: 3840 }, yeuxHauteur: 0.34, taille: 1 }],
+      habillage: {
+        base: {
+          supplements: {
+            cartesPleinEcran: [{ debutSec: 2, finSec: 5, carteCle: "a" }],
+            // Visage placé trop haut : sa tête passe sous la carte du haut.
+            ecransPartages: [{ debutSec: 10, finSec: 14, carteCle: "b", sourceY: 900, ligne: { centrePct: 80 } }],
+          },
+        },
+      },
+    } as unknown as EtatChaine;
+    const echantillons = Array.from({ length: 100 }, (_, i) => ({ t: i / 5, yeuxX: 0.5, yeuxY: 0.34, boite: [0.35, 0.27, 0.3, 0.2], confiance: 1 }));
+    const format = controleVertical(etat, { largeurSource: 2160, hauteurSource: 3840, echantillons } as never, { sousTitres: true });
+    const r = mesurer({ elements: [carte("a", 2, 5), { ...carte("b", 10, 14), pleinEcran: false }], visageCache: [], format });
+    expect(r.filter((x) => x.defaut === "visage-couvert").map((x) => x.elementId)).toEqual(["b"]);
+    expect(controleVertical(etat, null, { sousTitres: true })).toBeNull();
   });
 });

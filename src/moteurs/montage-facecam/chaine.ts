@@ -55,6 +55,7 @@ import { aSoumettre, apresSoumission, delaiSansProgresMs, lireCarteGardee, proch
 import { empreinte, etatPourRetouche, gardesDepuisCoupes, partiesARefaire, repriseDeLaChaine, signatureMontage, texteMonteDesGardes, VERSION_CONTROLES } from "./retouche";
 import { instantsDeControle, type InstantControle } from "./relecture";
 import { conclurePasse, deuxPassesDemandees, preparerPasse, type BilanRelecture, type DefautRelu } from "./relecture-deux-passes";
+import { controleVertical } from "./mesures-relecture";
 import type { InstantRegard, LectureRegard } from "@/briques/regardeur";
 import type { OperationFacecam } from "./monteur/operations";
 import { cartesDesPassages as cartesDe } from "./raccords";
@@ -194,6 +195,8 @@ export interface EtatChaine {
     reponse?: { lecture?: LectureRegard; corrections?: OperationFacecam[]; sansImage?: boolean };
     aRevoir?: string[];
     bilan?: BilanRelecture;
+    /** D-15 : textes lus hors de l'élément (décor) ; jamais journalisés. */
+    decor?: string[];
   };
   /** Lot G : tour de la chaîne (une correction de la relecture refait des étapes : nouveaux identifiants de travail). */
   tour?: number;
@@ -918,7 +921,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // Rien à montrer à Claude : les mesures seules, tout de suite.
       if (prete && (!appelPermis || !prete.regard?.length)) {
         etat.relecture = prete;
-        return passeConclue(dureeSec);
+        return await passeConclue(dureeSec);
       }
       const idsEffets = new Set((etat.habillage?.effets ?? []).map((x) => x.id));
       const instants = prete ? prete.regard!.map((i) => ({ nom: `p${prete.passe}-${i.nom}`, instantSec: i.instantSec, legende: i.nom, elementId: i.partieId })) : instantsDeControle({ dureeSec, raccordsSec: raccords, cartes }).map((i) => (i.elementId && idsEffets.has(i.elementId) ? { ...i, legende: `${i.legende.replace(/^Carte/, "Effet spécial")} — le visage doit rester visible` } : i));
@@ -934,7 +937,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     }
     // La relecture est facultative : une extraction ratée (même réessayable) n'est pas refaite, la vidéo est livrée.
     if (etat.travaux.controle?.statut === "echec") {
-      if (deux) return passeConclue(Number(montage?.dureeSec) || 0);
+      if (deux) return await passeConclue(Number(montage?.dureeSec) || 0);
       etat.relecture = { statut: "ignoree" };
       sauter("La relecture", "Les images de contrôle n'ont pas pu être extraites : la vidéo est livrée sans relecture.");
       return true;
@@ -955,7 +958,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         etat.relecture.reponse = recu ? { ...(recu.lecture ? { lecture: recu.lecture } : {}), ...(recu.corrections ? { corrections: recu.corrections } : {}), ...(recu.sansImage ? { sansImage: true } : {}) } : {};
         return false;
       }
-      return passeConclue(Number(montage?.dureeSec) || 0);
+      return await passeConclue(Number(montage?.dureeSec) || 0);
     }
     const r = images.length ? await deps.relire!({ images, entrees: c.entrees ?? {} }).catch(() => null) : null;
     if (!r?.entrees) {
@@ -966,9 +969,13 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   }
 
   /** D-15 : juge la passe ; rend vrai quand plus rien n'est à refaire. */
-  function passeConclue(dureeSec: number): boolean {
+  async function passeConclue(dureeSec: number): Promise<boolean> {
     let n = 0;
-    const suite = conclurePasse({ etat, entrees: c.entrees ?? {}, format: null, dureePriseSec: etat.coupes?.dureeSourceSec ?? dureeSec, nouvelId: (p) => `${p}-relu-${etat.tour ?? 0}-${n++}` });
+    // Le 9:16 est mesuré comme les autres formats ; piste absente ou illisible : aucune mesure de format.
+    const clePiste = (etat.travaux.visages?.resultat as { pisteVisageCle?: string } | undefined)?.pisteVisageCle;
+    const piste = clePiste ? ((await deps.lireJsonGz?.(clePiste).catch(() => null)) as PisteVisage | null | undefined) : null;
+    const format = controleVertical(etat, piste, { sousTitres: c.briques["sous-titres"] !== false });
+    const suite = conclurePasse({ etat, entrees: c.entrees ?? {}, format, dureePriseSec: etat.coupes?.dureeSourceSec ?? dureeSec, nouvelId: (p) => `${p}-relu-${etat.tour ?? 0}-${n++}` });
     // Journal : les codes seulement, jamais un texte lu à l'image.
     const codes = [...new Set((suite.relecture.defauts ?? []).map((d) => d.defaut))];
     if (codes.length) console.warn(`[facecam] relecture ${suite.relecture.passe}/2 de ${c.videoId} : ${codes.join(", ")}`);

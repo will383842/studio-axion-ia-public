@@ -163,6 +163,24 @@ describe("D-15 · chaîne", () => {
     }
   });
 
+  it("seconde passe sans réponse : « non revue »", async () => {
+    const m = montage({ repondre: (d, n) => (n === 1 ? { defauts: [], lecture: lire(d, "c0"), corrections: corrigerC0 } : null) as Reponse });
+    const r = await passerCommande(m.scenario);
+    expect(m.appels).toHaveLength(2);
+    expect(r.etat.relecture?.bilan).toMatchObject({ passes: 2, corriges: 1, raison: "non-revue" });
+  });
+
+  it("le 9:16 est mesuré : sous-titres et cartes posées sur le visage", async () => {
+    const m = montage();
+    const s = m.scenario();
+    // Le visage mesuré descend très bas : la ligne des sous-titres le couvre, et la carte d'un écran partagé aussi.
+    const echantillons = Array.from({ length: 600 }, (_, i) => ({ t: i / 5, yeuxX: 0.5, yeuxY: 0.6, boite: [0.3, 0.35, 0.4, 0.55] as [number, number, number, number], confiance: 1 }));
+    const lirePiste = s.deps.lireJsonGz?.bind(s.deps);
+    s.deps.lireJsonGz = async (cle) => (cle.includes("visage.json") ? { largeurSource: 2160, hauteurSource: 3840, echantillons } : ((await lirePiste?.(cle)) ?? null));
+    const r = await passerCommande(() => s);
+    expect((r.etat.relecture?.defauts ?? []).map((d) => d.defaut)).toContain("sous-titres-sur-visage");
+  });
+
   it("réglage « aucune » : vidéo livrée, mesurée sans image", async () => {
     const r = await passerCommande(montage({ repondre: () => ({ defauts: [], sansImage: true }) }).scenario);
     expect(r.etat.fini).toBe(true);
