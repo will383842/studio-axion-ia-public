@@ -7,9 +7,10 @@ import React from "react";
  * Convention : tout est piloté par `i` (images à 30 i/s depuis le début de l'élément) ; « i0 » = image où Will dit le mot déclencheur.
  * Tous les px sont à 1080 × 1920 (les extraits se rendent avec `scale: 0.5`).
  */
-import { Audio, continueRender, delayRender, Easing, interpolate, OffthreadVideo, Sequence, spring } from "remotion";
+import { Audio, continueRender, delayRender, OffthreadVideo, Sequence } from "remotion";
 import { GAIN_BRUITAGES, mediaV4 } from "../communs/medias-v4";
 import type { CSSProperties, ReactNode } from "react";
+import { aspire, avancementSortie, courbe, freinCubique, mouvementUni, remonteeDouce, ressort, RESSORTS, sortieRetrecit, tailleDepart, type NomRessort } from "../communs/mouvement";
 import interBold from "../../../commune/polices/Inter-Bold.ttf";
 import montserratExtraBold from "../../../commune/polices/Montserrat-ExtraBold.ttf";
 import montserratBlack from "./polices/Montserrat-Black.ttf";
@@ -55,24 +56,8 @@ export function chargerPolicesV4(): void {
 
 /* ------------------------------------------------------------------ Ressorts nommés (D.1) ------------------------------------------------------------------ */
 
-export const RESSORTS = {
-  POP: { damping: 14, stiffness: 300, mass: 0.6 },
-  CHUTE: { damping: 18, stiffness: 320, mass: 0.8 },
-  CLAQUE: { damping: 20, stiffness: 500, mass: 0.5 },
-  DESCENTE: { damping: 20, stiffness: 300, mass: 0.7 },
-  GLISSE: { damping: 28, stiffness: 400, mass: 0.6 },
-} as const;
-export type NomRessort = keyof typeof RESSORTS;
-
-/** Ressort 0 → 1 `i` images après son départ (avant : 0). */
-export function ressort(nom: NomRessort, i: number): number {
-  if (i <= 0) return 0;
-  return spring({ frame: i, fps: FPS, config: RESSORTS[nom] });
-}
-/** Progression 0 → 1 en `n` images à partir de l'image `i0`. */
-export function courbe(i: number, i0: number, n: number, easing: (x: number) => number = (x) => x): number {
-  return interpolate(i, [i0, i0 + n], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing });
-}
+export { courbe, ressort, RESSORTS };
+export type { NomRessort };
 export const lerp = (a: number, b: number, p: number): number => a + (b - a) * p;
 export const borne01 = (v: number): number => Math.min(1, Math.max(0, v));
 /** Secousse amortie : A · e^(−k/3) · sin(2πk/3), `k` images après l'arrêt. */
@@ -85,7 +70,7 @@ export function bosse(i: number, i0: number, n = 6): number {
   return i >= i0 && i < i0 + n ? Math.sin((Math.PI * (i - i0)) / n) : 0;
 }
 /** Échelle de pulsation : somme des bosses aux images `frames`. */
-export const pulsation = (i: number, frames: number[], amp = 0.06, n = 6): number => 1 + amp * frames.reduce((a, f) => Math.max(a, bosse(i, f, n)), 0);
+export const pulsation = (i: number, frames: number[], amp = 0.06, n = 6): number => mouvementUni() ? 1 : 1 + amp * frames.reduce((a, f) => Math.max(a, bosse(i, f, n)), 0);
 /**
  * Gestes de vie (aucun objet figé > 0,75 s) : entre deux événements, une pulsation 6 images après le premier, puis toutes les 9 images, et
  * jusqu'à la sortie. `evenements` : images locales des événements graphiques de l'élément.
@@ -112,7 +97,8 @@ export function melange(a: string, b: string, p: number): string {
 /** E-POP : échelle 0,3 → 1 (`POP`), rotation (finale − 6°) → finale, opacité 0 → 1 en 2 i. */
 export function entreePop(i: number, rotation: number, nom: NomRessort = "POP", depart = 0.3) {
   const p = ressort(nom, i);
-  return { scale: depart + (1 - depart) * p, rotation: lerp(rotation - 6, rotation, p), opacite: i <= 0 ? 0 : courbe(i, 0, 2) };
+  const d = tailleDepart(depart);
+  return { scale: d + (1 - d) * p, rotation: lerp(rotation - 6, rotation, p), opacite: i <= 0 ? 0 : courbe(i, 0, 2) };
 }
 
 /* ------------------------------------------------------------------ Bruitages ------------------------------------------------------------------ */
@@ -195,7 +181,7 @@ export function Pop({ i, i0 = 0, x, y, rotation = 0, sortie, nom = "POP", depart
   const k = i - i0;
   if (k <= 0) return null;
   const e = entreePop(k, rotation, nom, depart);
-  const s = sortie === undefined ? 0 : courbe(i, sortie, 3, Easing.in(Easing.back(1.6)));
+  const s = sortie === undefined ? 0 : avancementSortie(i, sortie, 3, sortieRetrecit);
   if (s >= 1) return null;
   return (
     <div style={{ position: "absolute", left: x, top: y, zIndex: z, transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) rotate(${e.rotation}deg) scale(${e.scale * (1 - s)})`, opacity: e.opacite }}>{children}</div>
@@ -265,7 +251,7 @@ export function PastilleRonde({ taille, fond, children, contour = TRAIT.MOYEN, s
 /** Case à cocher (D.3 « Coche ») : remplissage ACCENT_1 en 2 i, puis la coche ENCRE se trace en 4 i. `i0` = image de la coche. */
 export function Case({ i, i0, taille = 52, fond }: { i: number; i0: number; taille?: number; fond: string }) {
   const rempli = courbe(i, i0, 2);
-  const trace = courbe(i, i0 + 2, 4, Easing.out(Easing.cubic));
+  const trace = courbe(i, i0 + 2, 4, freinCubique);
   return (
     <div style={{ boxSizing: "border-box", width: taille, height: taille, borderRadius: 10, border: `${TRAIT.FIN}px solid ${ENCRE}`, background: rempli >= 1 ? fond : BLANC, flex: "none", position: "relative" }}>
       <svg width="100%" height="100%" viewBox="0 0 24 24" style={{ position: "absolute", inset: 0 }} fill="none" stroke={ENCRE} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round">
@@ -298,8 +284,8 @@ export function Rouleau({ valeurs, frames, i, hauteur, style }: { valeurs: strin
   return (
     <div style={{ position: "relative", display: "inline-block", overflow: "hidden", height: hauteur, lineHeight: `${hauteur}px`, ...style }}>
       <span style={{ visibility: "hidden" }}>{plusLong}</span>
-      {k > 0 && depuis < 3 && couche(valeurs[k - 1], -100 * courbe(depuis, 0, 3, Easing.in(Easing.cubic)), "ancien")}
-      {couche(valeurs[k], k > 0 ? 100 * (1 - courbe(depuis, 0, 4, Easing.out(Easing.cubic))) : 0, "nouveau")}
+      {k > 0 && depuis < 3 && couche(valeurs[k - 1], -100 * courbe(depuis, 0, 3, aspire), "ancien")}
+      {couche(valeurs[k], k > 0 ? 100 * (1 - courbe(depuis, 0, 4, freinCubique)) : 0, "nouveau")}
     </div>
   );
 }
@@ -311,7 +297,7 @@ export const CARTE = { x: 0.07 * L, haut: 0.035 * H, largeur: 0.86 * L, hauteurM
 /** E-CHUTE (translateY −0,40 H → 0, rotateZ −5° → 0, `CHUTE`) puis S-REMONTE (0 → −0,45 H en 3 i, cubique). `duree` : image où la carte a disparu. */
 export function mouvementCarte(i: number, duree: number) {
   const e = ressort("CHUTE", i);
-  const s = courbe(i, duree - 3, 3, Easing.in(Easing.cubic));
+  const s = avancementSortie(i, duree - 3, 3, aspire);
   return { ty: -0.4 * H * (1 - e) - 0.45 * H * s, rot: -5 * (1 - e), visible: i >= 0 && i < duree };
 }
 
@@ -350,7 +336,7 @@ export const CORPS_L = CARTE.largeur - 2 * TRAIT.FORT;
 export const corpsH = (haute?: boolean): number => (haute ? CARTE.hauteurM3 : CARTE.hauteurM2) - 2 * TRAIT.FORT - CARTE.entete;
 
 /** Ligne ajoutée (D.3) : hauteur 0 → h en 3 i (`GLISSE`) ; `p` 0 → 1. */
-export const hauteurLigne = (i: number, i0: number, h: number): number => h * courbe(i, i0, 3, Easing.out(Easing.cubic));
+export const hauteurLigne = (i: number, i0: number, h: number): number => h * courbe(i, i0, 3, freinCubique);
 
 /* ------------------------------------------------------------------ Prise : descente / remontée (D.4) ------------------------------------------------------------------ */
 
@@ -380,7 +366,7 @@ export function changementsDescente(items: ItemD[]): ChangementD[] {
   });
   return res;
 }
-const remonte = (i: number): number => courbe(i, 0, 4, Easing.out(Easing.back(1.3)));
+const remonte = (i: number): number => courbe(i, 0, 4, remonteeDouce);
 function evaluerD(de: number, vers: number, i: number): number {
   if (i <= 0) return de;
   return vers > de ? de + (vers - de) * ressort("DESCENTE", i) : de + (vers - de) * remonte(i);
@@ -506,7 +492,7 @@ export function SousTitresV4({ mots, frame, palette, y }: { mots: Mot[]; frame: 
         if (fort) {
           const fond = m.chiffre ? ACCENT_2 : ACCENT_1;
           const encreOuBlanc = fond === ACCENT_1 ? BLANC : ENCRE;
-          const etire = 0.35 + 0.65 * courbe(j, 0, 3, Easing.out(Easing.cubic));
+          const etire = 0.35 + 0.65 * courbe(j, 0, 3, freinCubique);
           return (
             <div key={k} style={{ ...commun, opacity: demarre ? 1 : 0, boxSizing: "border-box", background: fond, color: encreOuBlanc, border: `${TRAIT.MOYEN}px solid ${ENCRE}`, borderRadius: RAYON.PLAQUE, boxShadow: ombre("S"), padding: `${(corps * 0.1).toFixed(1)}px ${(corps * 0.24).toFixed(1)}px`, transform: `rotate(${rotPlaque}deg) scaleX(${etire})`, transformOrigin: "0% 50%" }}>
               <span style={{ display: "inline-block", transform: `scale(${0.5 + 0.5 * ressort("POP", j)})` }}>{m.mot}</span>
@@ -568,7 +554,8 @@ export function EtiquetteTete(p: { palette: Palette; textes: string[]; changes?:
   if (p.i < 0 || p.i >= p.duree) return null;
   const rot = p.inclinaison ?? -3;
   const e = entreePop(p.i, rot);
-  const s = courbe(p.i, p.duree - 3, 3, Easing.in(Easing.back(1.6)));
+  const s = avancementSortie(p.i, p.duree - 3, 3, sortieRetrecit);
+  const depart = tailleDepart(0.3);
   return (
     <>
       <div style={{ position: "absolute", left: L / 2, top: 0.108 * H, transform: `translate(-50%, -50%) rotate(${e.rotation}deg) scale(${e.scale * (1 - s)})`, opacity: e.opacite, zIndex: 20 }}>
@@ -576,7 +563,7 @@ export function EtiquetteTete(p: { palette: Palette; textes: string[]; changes?:
           <Rouleau valeurs={p.textes} frames={p.changes ?? [0]} i={p.i} hauteur={68} />
         </Plaque>
         {p.sur && p.i >= 4 && (
-          <div style={{ position: "absolute", left: 0.04 * L, top: -34, transform: `rotate(-1.5deg) scale(${0.3 + 0.7 * ressort("POP", p.i - 4)})`, transformOrigin: "0% 100%" }}>
+          <div style={{ position: "absolute", left: 0.04 * L, top: -34, transform: `rotate(-1.5deg) scale(${depart + (1 - depart) * ressort("POP", p.i - 4)})`, transformOrigin: "0% 100%" }}>
             <Plaque fond={ENCRE} couleur={BLANC} corps={38}>
               {p.sur}
             </Plaque>
