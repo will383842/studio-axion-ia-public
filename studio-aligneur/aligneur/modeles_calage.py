@@ -85,14 +85,16 @@ def caler_sur_silences(audio, reference: list[dict], latence: float = LATENCE_WH
                        supplement: float = FIN_WHISPER_SEC) -> list[dict]:
     """
     Les mots de la RÉFÉRENCE (même découpe, même ordre), posés sur le son. Temps croissants, bornés à la durée.
-    Recette de `ctc.affiner` : un début posé dans un blanc est ramené à la reprise de la voix ; à supplément 0, une fin
-    posée dans un blanc n'est PAS raccourcie.
+    Une fin posée dans un blanc est ramenée au début de ce blanc AVANT `ctc.affiner`, qui ne le fait pas à supplément 0
+    et qui a besoin de fins justes pour ramener le début du mot suivant à la reprise de la voix.
     """
     if not all(isinstance(m.get("mot"), str) for m in reference):
         raise ValueError("référence illisible")
     duree = len(audio) / FREQ
-    temps = affiner([_temps(m.get("debutSec")) for m in reference], [_temps(m.get("finSec")) for m in reference],
-                    silences(audio), duree, latence, supplement)
+    blancs = silences(audio)
+    fins = [min(_temps(m.get("finSec")), duree) for m in reference]
+    fins = [next((a for a, b in blancs if a < f <= b), f) for f in fins]
+    temps = affiner([_temps(m.get("debutSec")) for m in reference], fins, blancs, duree, latence, supplement)
     sortie = []
     for m, (d, f) in zip(reference, temps):
         d = min(d, duree)

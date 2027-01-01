@@ -3,6 +3,7 @@
  * `actuel` (défaut) = la demande d'aujourd'hui, sans champ de plus. `libre` et `sans` ne partent que si le conteneur
  * annonce savoir les lire : un ancien conteneur ignorerait le champ et chargerait le modèle en service en silence.
  */
+import { styleDeLaCommande } from "@/domaine/facecam-style";
 import type { CommandeFabrication } from "@/domaine/types";
 import type { DemandeAlignement, FournisseurAlignement } from "@/fournisseurs/types";
 
@@ -16,12 +17,9 @@ export interface ServicesCalage {
   disponible: () => Promise<boolean>;
 }
 
-// Champ `coupes.aligneur` du style figé. Forme locale tant que `StylesResolus` ne porte pas le style verrouillé.
-type StylesAvecCalage = { styleVerrouille?: { coupes?: { aligneur?: unknown } } };
-
 /** Parcours unifié : `actuel` devient `sans` (le modèle en service n'autorise pas l'usage commercial). */
 export function modeleDemande(c: Pick<CommandeFabrication, "styles">, unifie: boolean): ModeleCalage {
-  const choisi = (c.styles as StylesAvecCalage | undefined)?.styleVerrouille?.coupes?.aligneur;
+  const choisi = styleDeLaCommande(c).coupes.aligneur;
   if (choisi === "libre" || choisi === "sans") return choisi;
   return unifie ? "sans" : "actuel";
 }

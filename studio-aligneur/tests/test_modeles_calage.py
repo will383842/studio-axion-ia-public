@@ -102,8 +102,15 @@ class TestSurSilences(unittest.TestCase):
         audio = son(3.0, [(0.2, 0.8), (1.5, 2.2)])
         r = mc.caler_sur_silences(audio, [mot("un", 0.2, 0.8), mot("deux", 1.1, 2.9)])
         self.assertAlmostEqual(r[1]["debutSec"], 1.5, delta=0.02)
-        # `affiner` sans supplément ne raccourcit pas une fin posée dans un blanc : la fin de la référence est gardée.
-        self.assertAlmostEqual(r[1]["finSec"], 2.9, delta=0.001)
+        # Une fin posée dans un blanc est ramenée au début de ce blanc.
+        self.assertAlmostEqual(r[1]["finSec"], 2.2, delta=0.02)
+
+    def test_fin_qui_deborde_dans_un_blanc_ramenee_a_son_debut(self):
+        audio = son(3.0, [(0.2, 0.8), (1.5, 2.2)])
+        r = mc.caler_sur_silences(audio, [mot("un", 0.2, 1.1), mot("deux", 1.1, 2.2)])
+        for m, (debut, fin) in zip(r, [(0.2, 0.8), (1.5, 2.2)]):
+            self.assertAlmostEqual(m["debutSec"], debut, delta=0.02)
+            self.assertAlmostEqual(m["finSec"], fin, delta=0.02)
 
     def test_memes_mots_meme_ordre(self):
         reference = [mot("l'", 0.1, 0.2), mot("OPCO", 0.2, 0.6), mot("2027", 0.7, 1.0), mot("€", 1.0, 1.1)]

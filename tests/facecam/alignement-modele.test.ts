@@ -1,10 +1,14 @@
 /** B-04 : choix du modèle de calage de la face caméra, et garde contre un conteneur qui ne sait pas le lire. */
-import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { demandeAlignement } from "@/briques/calage/alignement";
+import { avancerVoixMaitre, type EtatVoixMaitre, type OutilsVoixMaitre } from "@/briques/voix-maitre/machine";
 import type { CommandeFabrication } from "@/domaine/types";
-import type { DemandeAlignement, FournisseurAlignement } from "@/fournisseurs/types";
+import type { DemandeAlignement, FournisseurAlignement, StockageFichiers } from "@/fournisseurs/types";
+import { creerMoteurMontageAvocat } from "@/moteurs/montage-avocat";
 import { aligneurAvecModele, alignementFacecam, modeleDemande } from "@/moteurs/montage-facecam/alignement-modele";
+import { avancerChaineDemo, etatDemoInitial, type DependancesDemo } from "@/moteurs/montage-demo-facecam/chaine";
+
+vi.mock("server-only", () => ({}));
 
 const commande = (aligneur?: unknown) =>
   ({ styles: aligneur === undefined ? {} : { styleVerrouille: { coupes: { aligneur } } } }) as unknown as CommandeFabrication;
@@ -90,9 +94,42 @@ describe("prêt à brancher", () => {
   });
 });
 
-describe("les autres générateurs ne changent pas", () => {
-  it.each(["src/briques/voix-maitre/machine.ts", "src/moteurs/montage-avocat/index.ts", "src/moteurs/montage-demo-facecam/chaine.ts"])("%s ne choisit aucun modèle", (chemin) => {
-    expect(readFileSync(chemin, "utf-8")).not.toMatch(/alignement-modele|modele: "(actuel|libre|sans)"/);
+describe("les autres générateurs ne changent pas : la demande qu'ils envoient", () => {
+  const MOTS = [{ mot: "un", debutSec: 0.1, finSec: 0.4 }, { mot: "deux", debutSec: 0.5, finSec: 0.9 }];
+  const stockage = { mode: "reel", urlLecture: async (cle: string) => `https://exemple.invalide/${cle}` } as unknown as StockageFichiers;
+  const sansModele = (soumettre: ReturnType<typeof aligneur>["soumettre"]) => {
+    expect(soumettre).toHaveBeenCalledTimes(1);
+    expect("modele" in soumettre.mock.calls[0][0]).toBe(false);
+  };
+
+  it("voix maîtresse", async () => {
+    const { f, soumettre } = aligneur();
+    const outils = { stockage: () => stockage, aligneur: () => f, idBase: "t-voix" } as unknown as OutilsVoixMaitre;
+    await avancerVoixMaitre({ phase: "a-aligner", brut: { fichierCle: "son.mp3", dureeSec: 1, mots: MOTS }, texte: "un deux" } as unknown as EtatVoixMaitre, outils);
+    sansModele(soumettre);
+  });
+
+  it("avocat, prises filmées", async () => {
+    const { f, soumettre } = aligneur();
+    const moteur = creerMoteurMontageAvocat({ stockage: () => stockage, alignement: () => ({ ...f, mode: "reel" }) });
+    const commande = {
+      videoId: "v-essai", formatId: "avocat", moteurId: "montage-avocat", ratios: ["9:16"], dureeCibleSec: 2,
+      script: { blocs: [{ id: "b1", blocRecette: "coeur", segments: [{ id: "s1", texte: "un deux" }] }], texteComplet: "un deux" },
+      distribution: [{ role: "Avocat", source: "rush", modeAngles: "un-angle" }],
+      prises: [{ id: "p1", partie: "version", cle: "prises/essai.mp4", mime: "video/mp4", dureeSec: 2, segmentIds: ["s1"] }],
+      briques: {}, styles: {}, entrees: {}, reglages: {}, plans: [], prononciations: [],
+    } as unknown as CommandeFabrication;
+    let travail = await moteur.lancer(commande, { travailId: "t-avocat", versionId: "ver", titre: "Essai", maintenant: 0 });
+    for (let ms = 0; ms < 60_000 && !soumettre.mock.calls.length; ms += 500) travail = (await moteur.avancer(travail, commande, ms)).travail;
+    sansModele(soumettre);
+  });
+
+  it("démo face caméra", async () => {
+    const { f, soumettre } = aligneur();
+    const commande = { videoId: "v-essai", ratios: ["4:5"], entrees: { demoFacecam: { facecam: { cle: "prises/essai.mp4", dureeSec: 2 } } } } as unknown as CommandeFabrication;
+    const etat = { ...etatDemoInitial(), travaux: { "transcrire-facecam": { id: "tr", essais: 1, statut: "termine" as const, resultat: { mots: MOTS, dureeSec: 1 } } } };
+    await avancerChaineDemo(etat, commande, { travailId: "t-demo", versionId: "ver" }, { alignement: f, urlLecture: stockage.urlLecture } as unknown as DependancesDemo);
+    sansModele(soumettre);
   });
 
   it("la demande commune ne porte pas la clé modele", () => {
