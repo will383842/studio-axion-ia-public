@@ -9,7 +9,7 @@ import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
 import type { AlerteQualite, CodeAlerteQualite } from "@/domaine/types";
 import type { ControlesMontage, EtatChaine, EtatHabillage } from "./chaine";
-import { lignesQualiteImage } from "./qualite-image";
+import { lignesQualiteImage, NOTE_MIN } from "./qualite-image";
 
 /** Numéro propre au contrôle de fin, sans lien avec `VERSION_CONTROLES` (contrôles du studio-aligneur). */
 export const VERSION_CONTROLE_FIN = 1;
@@ -241,7 +241,8 @@ export function alertesAvecBilan(bilan: BilanFin, ratio: RatioFacecam, alertes: 
   const presents = new Set(alertes.filter((a) => a.gravite !== "info").map((a) => a.code));
   const ajouts = bilan.lignes
     .filter((l) => l.ratio === ratio && (l.etat === "averti" || l.etat === "rate"))
-    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel"))
+    // La netteté n'est doublée par l'alerte de l'export que sous sa note moyenne : un passage flou seul reste dit.
+    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel") || (l.cle === "nettete" && !(typeof l.mesure === "number" && l.mesure < NOTE_MIN)))
     .map((l): AlerteQualite => ({ code: CODES[l.cle] ?? "defaut-visuel", gravite: "attention", message: l.message }));
   return [...alertes, ...ajouts];
 }

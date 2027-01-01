@@ -70,5 +70,11 @@ describe("C-16 · ligne « netteté »", () => {
     expect(alertesAvecBilan(nettete, "9:16", [basse])).toEqual([basse]);
     expect(alertesAvecBilan(nettete, "9:16", []).map((a) => a.code)).toEqual(["export"]);
   });
+  it("moyenne à 93 ou plus : une autre alerte « export » ne cache pas celle de la netteté", () => {
+    const debit = { code: "export" as const, gravite: "attention" as const, message: "Débit hors cible." };
+    const bilan = bilanDeLaChaine(etat({ vmaf: 94, vmafP5: 82 }), { sousTitresDemandes: true });
+    const nettete = { ...bilan, lignes: bilan.lignes.filter((l) => l.cle === "nettete") };
+    expect(alertesAvecBilan(nettete, "9:16", [debit]).map((a) => a.message)).toEqual([debit.message, nettete.lignes[0].message]);
+  });
 
 });
