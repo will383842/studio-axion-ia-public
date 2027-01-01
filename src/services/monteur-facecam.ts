@@ -64,6 +64,7 @@ import { executerRolePourVideo } from "./depense-claude-video";
 import { lancerRetouche } from "./fabrication";
 import { engageClaudeDuMoisCentimes, PARAM_PLAFOND_MENSUEL, plafondMensuelClaudeUsd, taux } from "./generation-claude";
 import { roleRegle, surveillerCout } from "./modele-facecam";
+import { origineDuBudget } from "./mode-budget";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 import { choisirMiniature, choisirVersion, renommerVideo } from "./videos";
 import { appliquerDemandeFormats, arreterFormatsRepris, comprendreDemandeFormats, reprendreFormatsEnCours, vueFormatsFacecam, type VueFormatsFacecam } from "./formats-facecam";
@@ -356,7 +357,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   const entrees = courante.commande.entrees ?? {};
   let etat = etatDe(entrees);
   const fil = await filMonteur(videoId);
-  const [mots, plafondAtteint, habitudes, animations] = await Promise.all([transcription(etat.facecam.transcriptionCle), plafondClaudeDuMoisAtteint(courante.commande.origine), listerHabitudes(), listerAnimations()]);
+  const [mots, plafondAtteint, habitudes, animations] = await Promise.all([transcription(etat.facecam.transcriptionCle), plafondClaudeDuMoisAtteint(origineDuBudget(courante.commande.formatId, courante.commande.origine)), listerHabitudes(), listerAnimations()]);
   const will: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "will", texte: demande, ...(options.dicte ? { dicte: true } : {}) };
   // Lot F1 : « fais-moi aussi une version carrée » : le format part tout de suite, sans appel Claude.
   const formats = comprendreDemandeFormats(demande);

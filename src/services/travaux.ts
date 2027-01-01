@@ -32,6 +32,7 @@ import { urlFichier } from "./fichiers";
 import { rangDeLaVideo } from "./illustrations";
 import { creerNotification } from "./notifications";
 import { consignerEchec } from "./journal-echecs";
+import { origineDuBudget } from "./mode-budget";
 import { synchroniserApresFabrication } from "./generateur";
 import type { VueTravail } from "./vues";
 import type { AccordPrix } from "@/domaine/accord";
@@ -1078,7 +1079,7 @@ export async function reessayerTravail(id: string, options: { confirme?: AccordP
   const reservationActive = enAttenteDeValidation(avant) && (await depots().reservations.compter((r) => r.travailId === id && r.statut === "active")) > 0;
   const relance = reservationActive
     ? await lancer(() => reactiverReservations(id), true)
-    : await reactiverSelonOrigine(versionAvant?.commande.origine, id, restant, options.confirme, "Cette relance", { doubleDejaConfirme: true }, lancer);
+    : await reactiverSelonOrigine(origineDuBudget(versionAvant?.commande.formatId, versionAvant?.commande.origine), id, restant, options.confirme, "Cette relance", { doubleDejaConfirme: true }, lancer);
   return versVue(relance);
 }
 
