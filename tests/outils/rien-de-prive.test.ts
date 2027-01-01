@@ -168,7 +168,7 @@ describe("le script, sur un vrai dépôt git jetable", () => {
     const resume = path.join(dossier, ".git", `resume-${tete}.md`);
     const r = spawnSync("node", [path.resolve("outils/gardes/rien-de-prive.mjs"), "--base", base, "--tete", tete], {
       cwd: dossier, encoding: "utf8",
-      env: { PATH: process.env.PATH ?? "", MOTS_CLIENTS: `autre,\n ${client} `, MOTS_FONDATEUR: prenom, GITHUB_STEP_SUMMARY: resume, ...env },
+      env: { NODE_ENV: "test", PATH: process.env.PATH ?? "", MOTS_CLIENTS: `autre,\n ${client} `, MOTS_FONDATEUR: prenom, GITHUB_STEP_SUMMARY: resume, ...env },
     });
     return { code: r.status, sortie: r.stdout + r.stderr, resume: fs.existsSync(resume) ? fs.readFileSync(resume, "utf8") : "" };
   };
