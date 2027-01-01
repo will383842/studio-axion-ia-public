@@ -100,20 +100,47 @@ export function respirationEntiere(coupe: Intervalle, souffles: Intervalle[], bo
 
 /**
  * Vrai si le silence RÉEL entre le « euh » et un de ses voisins gardés fait moins de 150 ms. `avant` : fin du mot gardé
- * (0 : début de prise) ; `apres` : début du suivant (durée de la prise : fin). Les heures des mots situent la jonction,
- * elles ne mesurent jamais le silence.
+ * (0 : début de prise) ; `apres` : début du suivant (`dureeSec` : fin de prise, même si le son est plus long). Les heures
+ * des mots situent la jonction, elles ne mesurent jamais le silence : un silence fini avant le milieu du mot précédent
+ * (`milieux.avant`) ou commencé après celui du suivant (`milieux.apres`) n'est pas entre ce mot et le « euh ».
  */
-export function euhColle(m: MesureSon, euh: Intervalle, avant: number, apres: number): boolean {
+export function euhColle(
+  m: MesureSon,
+  euh: Intervalle,
+  avant: number,
+  apres: number,
+  dureeSec: number = m.energieDb.length * m.pasSec,
+  milieux: { avant?: number; apres?: number } = {},
+): boolean {
   const silence = (de: number, a: number, cote: -1 | 1) =>
     Math.max(
       0,
       ...m.silences
         .filter((s) => (milieu(s) - milieu(euh)) * cote > 0 && s.finSec >= de - EUH_COLLE_SEC - EPS && s.debutSec <= a + EUH_COLLE_SEC + EPS)
+        .filter((s) => (cote < 0 ? s.finSec > (milieux.avant ?? -Infinity) : s.debutSec < (milieux.apres ?? Infinity)))
         .map((s) => s.finSec - s.debutSec),
     );
-  const dureeSec = m.energieDb.length * m.pasSec;
   if (avant > EPS && silence(avant, euh.debutSec, -1) < EUH_COLLE_SEC - EPS) return true;
   return apres < dureeSec - m.pasSec && silence(euh.finSec, apres, 1) < EUH_COLLE_SEC - EPS;
+}
+
+/** Les « euh » collés à un son qu'on garde : un mot, ou un autre « euh » déjà reconnu collé. */
+function euhsColles(m: MesureSon, euhs: Intervalle[], mots: Intervalle[], dureeSec: number): Intervalle[] {
+  const colles: Intervalle[] = [];
+  for (let encore = true; encore; ) {
+    encore = false;
+    for (const h of euhs) {
+      if (colles.includes(h)) continue;
+      const gardes = [...mots, ...colles].sort((a, b) => a.debutSec - b.debutSec);
+      const avant = gardes.filter((g) => milieu(g) < milieu(h)).at(-1);
+      const apres = gardes.find((g) => milieu(g) > milieu(h));
+      const milieux = { avant: avant && milieu(avant), apres: apres && milieu(apres) };
+      if (!euhColle(m, h, avant?.finSec ?? 0, apres?.debutSec ?? dureeSec, dureeSec, milieux)) continue;
+      colles.push(h);
+      encore = true;
+    }
+  }
+  return colles;
 }
 
 /**
@@ -172,36 +199,41 @@ export function finirAuRythme(e: {
   const image = 1 / imagesParSec;
   const versLeHaut = (x: number) => arrondi(Math.ceil(x / image - 1e-4) * image);
   const versLeBas = (x: number) => (x >= dureeSec - EPS ? arrondi(dureeSec) : arrondi(Math.floor(x / image + 1e-4) * image));
-  const avantDe = (t: number) => motsGardes.filter((m) => milieu(m) < t).at(-1);
-  const apresDe = (t: number) => motsGardes.find((m) => milieu(m) > t);
-  const doutes: CoupeFacecam[] = [];
-  let coupes = e.coupes;
   /** Les mots à ne jamais entamer : les mots gardés, et les « euh » collés qu'on laisse. */
   let intacts: Intervalle[] = motsGardes;
+  const avantDe = (t: number) => intacts.filter((m) => milieu(m) < t).at(-1);
+  const apresDe = (t: number) => intacts.find((m) => milieu(m) > t);
+  const doutes: CoupeFacecam[] = [];
+  let coupes = e.coupes;
 
   if (mesure) {
     const laisses: Intervalle[] = [];
     coupes = coupes.flatMap((c) => {
       if (c.type !== "hesitation") return [c];
-      const colle = (e.euhs ?? []).find(
-        (h) => milieu(h) > c.debutSec && milieu(h) < c.finSec && euhColle(mesure, h, avantDe(milieu(h))?.finSec ?? 0, apresDe(milieu(h))?.debutSec ?? dureeSec),
-      );
-      if (!colle) return [c];
-      laisses.push(colle);
+      const dedans = (e.euhs ?? []).filter((h) => milieu(h) > c.debutSec && milieu(h) < c.finSec).sort((a, b) => a.debutSec - b.debutSec);
+      const colles = euhsColles(mesure, dedans, motsGardes, dureeSec);
+      if (!colles.length) return [c];
+      laisses.push(...colles);
       doutes.push({ ...c, niveau: "doute", raisons: ["euh-colle"] });
-      // Le « euh » reste ; un long blanc à côté de lui est tout de même raccourci.
-      return [
-        { finAvant: avantDe(milieu(colle))?.finSec, debutApres: colle.debutSec },
-        { finAvant: colle.finSec, debutApres: apresDe(milieu(colle))?.debutSec },
-      ].flatMap(({ finAvant, debutApres }) => {
-        if (finAvant === undefined || debutApres === undefined || debutApres - finAvant <= BLANC_A_RACCOURCIR_SEC) return [];
-        const debutSec = arrondi(Math.max(c.debutSec, finAvant + MARGES_MOT.apresSec));
-        const finSec = arrondi(Math.min(c.finSec, debutApres - MARGES_MOT.avantSec));
+      // Les « euh » collés restent entiers. Entre deux sons gardés : un « euh » isolé part, un long blanc est raccourci.
+      const gardes = [...motsGardes, ...colles].sort((a, b) => a.debutSec - b.debutSec);
+      return [undefined, ...gardes].flatMap((avant, i) => {
+        const apres = gardes[i];
+        const retires = dedans.filter((h) => !colles.includes(h) && (!avant || milieu(h) > milieu(avant)) && (!apres || milieu(h) < milieu(apres)));
+        if (!retires.length && (!avant || !apres || apres.debutSec - avant.finSec <= BLANC_A_RACCOURCIR_SEC)) return [];
+        const blanc =
+          avant && apres
+            ? coupeDuBlanc({ finAvant: avant.finSec, debutApres: apres.debutSec, retires, cibleSec: MARGE_TOTALE_SEC, seuilSilenceSec: BLANC_A_RACCOURCIR_SEC, imagesParSec })
+            : { debutSec: avant ? avant.finSec + MARGES_MOT.apresSec : c.debutSec, finSec: apres ? apres.debutSec - MARGES_MOT.avantSec : c.finSec };
+        if (!blanc) return [];
+        const debutSec = arrondi(Math.max(c.debutSec, blanc.debutSec));
+        const finSec = arrondi(Math.min(c.finSec, blanc.finSec));
         if (finSec - debutSec < image) return [];
-        return [{ id: `silence-${Math.round(debutSec * 100)}`, type: "silence" as const, debutSec, finSec }];
+        const type = retires.length ? ("hesitation" as const) : ("silence" as const);
+        return [{ id: `${type}-${Math.round(debutSec * 100)}`, type, debutSec, finSec }];
       });
     });
-    intacts = [...motsGardes, ...laisses];
+    intacts = [...motsGardes, ...laisses].sort((a, b) => a.debutSec - b.debutSec);
 
     /** Chaque blanc entre deux mots : aucune respiration coupée en deux. */
     const entieres = (liste: CoupeFacecam[]) =>
@@ -210,7 +242,8 @@ export function finirAuRythme(e: {
           const avant = avantDe(milieu(c));
           const apres = apresDe(milieu(c));
           // Marges de début et de fin de prise inchangées ; la pause d'une chute aussi.
-          if (!avant || !apres || (e.chutes ?? []).some((h) => Math.abs(h.finSec - apres.debutSec) < image)) return c;
+          const motSuivant = motsGardes.find((m) => milieu(m) > milieu(c));
+          if (!avant || !apres || (motSuivant && (e.chutes ?? []).some((h) => Math.abs(h.finSec - motSuivant.debutSec) < image))) return c;
           const souffles = respirations(mesure, avant.finSec, apres.debutSec).map((s) => ({ debutSec: versLeBas(s.debutSec), finSec: versLeHaut(s.finSec) }));
           const r = respirationEntiere(c, souffles, {
             min: Math.min(c.debutSec, versLeHaut(avant.finSec + MARGES_MOT.apresSec)),

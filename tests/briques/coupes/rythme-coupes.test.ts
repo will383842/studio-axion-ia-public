@@ -202,6 +202,75 @@ describe("respirations", () => {
   });
 });
 
+describe("plusieurs « euh » dans une même coupe", () => {
+  const passer = (mots: ReturnType<typeof mot>[], euhs: Plage[], silences: Plage[], depart: CoupeFacecam, dureeSec = 4) =>
+    finirAuRythme({ coupes: [depart], motsGardes: mots, euhs, mesureSon: mesure(dureeSec, silences), dureeSec, imagesParSec: 25 });
+  const entame = (c: Plage, h: Plage) => Math.min(c.finSec, h.finSec) - Math.max(c.debutSec, h.debutSec) > 1e-6;
+
+  it("« euh euh » collés chacun à un mot : tous deux intacts, seul le blanc entre eux est raccourci", () => {
+    const euhs = [plage(1, 1.4), plage(2.2, 2.9)];
+    const r = passer([mot("alors", 0.5, 1), mot("puis", 2.9, 3.5)], euhs, [plage(1.4, 2.2)], coupe("hesitation", 1, 2.9));
+    for (const c of r.coupes) for (const h of euhs) expect(entame(c, h)).toBe(false);
+    expect(r.coupes.map((c) => [c.type, c.debutSec, c.finSec])).toEqual([["silence", 1.52, 2.12]]);
+    expect(r.doutes.map((d) => d.raisons)).toEqual([["euh-colle"]]);
+  });
+
+  it("un « euh » collé à un « euh » gardé reste aussi", () => {
+    const euhs = [plage(1, 1.3), plage(1.3, 1.6)];
+    const r = passer([mot("alors", 0.5, 1), mot("puis", 2.4, 3)], euhs, [plage(1.6, 2.4)], coupe("hesitation", 1, 2.34));
+    for (const c of r.coupes) for (const h of euhs) expect(entame(c, h)).toBe(false);
+    expect(r.coupes.map((c) => c.type)).toEqual(["silence"]);
+  });
+
+  it("le « euh » isolé part, le « euh » collé qui le suit reste", () => {
+    const r = passer([mot("alors", 0.5, 1), mot("puis", 2.7, 3.3)], [plage(1.5, 1.8), plage(2.3, 2.7)], [plage(1, 1.5), plage(1.8, 2.3)], coupe("hesitation", 1.08, 2.64));
+    expect(r.coupes.map((c) => c.type)).toEqual(["hesitation"]);
+    expect(r.coupes[0].debutSec).toBeLessThanOrEqual(1.5);
+    expect(r.coupes[0].finSec).toBeGreaterThanOrEqual(1.8);
+    expect(r.coupes[0].finSec).toBeLessThanOrEqual(2.3);
+    expect(r.doutes).toHaveLength(1);
+  });
+});
+
+describe("le silence d'un « euh » se cherche entre lui et son voisin", () => {
+  it.each([
+    ["avant", [mot("alors", 0.4, 1), mot("et", 1.5, 1.62), mot("puis", 2.4, 3)], plage(1.62, 2), [plage(1, 1.5), plage(2, 2.4)], coupe("hesitation", 1.7, 2.34)],
+    ["après", [mot("alors", 0.4, 1), mot("et", 2, 2.12), mot("puis", 2.62, 3)], plage(1.6, 2), [plage(1, 1.6), plage(2.12, 2.62)], coupe("hesitation", 1.08, 1.94)],
+  ] as const)("une pause au-delà du mot voisin (%s) ne décolle pas le « euh »", (_cote, mots, euh, silences, depart) => {
+    const r = finirAuRythme({ coupes: [depart], motsGardes: [...mots], euhs: [euh], mesureSon: mesure(4, [...silences]), dureeSec: 4, imagesParSec: 25 });
+    expect(r.coupes.filter((c) => c.debutSec < euh.finSec && c.finSec > euh.debutSec)).toEqual([]);
+    expect(r.doutes.map((d) => d.raisons)).toEqual([["euh-colle"]]);
+  });
+
+  it("son plus long que la prise : le « euh » final isolé n'est pas jugé collé", () => {
+    const r = finirAuRythme({ coupes: [coupe("hesitation", 2.28, 3)], motsGardes: [mot("alors", 0.5, 2.2)], euhs: [plage(2.6, 3)], mesureSon: mesure(5, [plage(2.2, 2.6)]), dureeSec: 3, imagesParSec: 25 });
+    expect(r.doutes).toEqual([]);
+    expect(r.coupes).toHaveLength(1);
+  });
+});
+
+describe("les passes de fin, à travers finirAuRythme", () => {
+  const mots = [mot("les", 0.5, 1), mot("puis", 3, 3.5)];
+  const passer = (depart: CoupeFacecam, silences: Plage[], anciennes?: CoupeFacecam[]) =>
+    finirAuRythme({ coupes: [depart], motsGardes: mots, mesureSon: mesure(4, silences), dureeSec: 4, imagesParSec: 25, coupesDAujourdhui: anciennes });
+
+  it("passe au creux : la borne va au silence voisin", () => {
+    expect(passer(coupe("silence", 1.2, 2.48), [plage(1.25, 2.9)]).coupes.map((c) => [c.debutSec, c.finSec])).toEqual([[1.28, 2.44]]);
+  });
+
+  it("passe au creux : un blanc dont les bornes tombent dans la voix devient un doute", () => {
+    const r = passer(coupe("silence", 1.48, 2.48), []);
+    expect(r.coupes).toEqual([]);
+    expect(r.doutes.map((d) => d.id)).toEqual(["silence-148"]);
+  });
+
+  it("identifiants d'aujourd'hui repris, sur les coupes et sur les doutes", () => {
+    const anciennes = [coupe("silence", 1.36, 2.56)];
+    expect(passer(coupe("silence", 1.48, 2.48), [plage(1, 3)], anciennes).coupes.map((c) => c.id)).toEqual(["silence-136"]);
+    expect(passer(coupe("silence", 1.48, 2.48), [], anciennes).doutes.map((d) => d.id)).toEqual(["silence-136"]);
+  });
+});
+
 describe("plans éclairs", () => {
   it("retire la plus courte de deux coupes à moins de 0,4 s", () => {
     const longue = coupe("silence", 1, 2);
