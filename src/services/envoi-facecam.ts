@@ -21,6 +21,9 @@ import { exigerSession } from "./auth";
 import { attribuerNumero, creerSujet, validerVariante } from "./generateur";
 import { ID_FORMAT_FACECAM } from "./monteur-facecam";
 import { creerSeance, enregistrerPrise } from "./tournage";
+import { entreesAvecFormats } from "@/briques/formats-facecam/ratios";
+import { lireReglages, seulement } from "@/domaine/reglages-facecam-ecran";
+import { ouvertureDesReglages } from "./style-facecam";
 
 export interface VueEnvoi {
   varianteId: Id;
@@ -154,7 +157,27 @@ export interface ResultatReception {
   enAttente?: string;
 }
 
-export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeSec: number, demande?: string): Promise<ResultatReception> {
+/** D-20a : les réglages choisis avant l'envoi, rangés sur la vidéo. Ils ne font jamais échouer une réception. */
+async function rangerReglages(videoId: Id, choisis: unknown): Promise<void> {
+  const d = depots();
+  try {
+    const { valeurs, erreurs } = lireReglages(choisis);
+    if (Object.keys(erreurs).length) await journaliser("tournage", "Réglages choisis avant l'envoi : une partie n'est pas lisible, elle est ignorée", { type: "video", id: videoId });
+    const retenues = seulement(valeurs, (await ouvertureDesReglages()).ouverts);
+    const video = await d.videos.obtenir(videoId);
+    if (!video || !Object.keys(retenues).length) return;
+    const entrees = { ...video.entrees, facecamReglages: retenues } as Record<string, unknown>;
+    await d.videos.modifier(videoId, {
+      entrees: retenues.formats ? entreesAvecFormats(entrees, retenues.formats) : entrees,
+      ...(retenues.niveauAnimation ? { styles: { ...video.styles, dosageMotion: retenues.niveauAnimation } } : {}),
+      ...(retenues.formats ? { ratios: retenues.formats } : {}),
+    });
+  } catch {
+    console.warn("Face caméra : réglages d'avant l'envoi non rangés.");
+  }
+}
+
+export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeSec: number, demande?: string, reglages?: unknown): Promise<ResultatReception> {
   await exigerSession();
   const d = depots();
   const v = await d.variantes.obtenir(varianteId);
@@ -174,6 +197,7 @@ export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeS
     const consigne: ConsigneFacecam = { id: nouvelId("csg"), origine: "ecrite", texte, etat: "comprise", le: maintenant() };
     await d.videos.modifier(videoId, { entrees: { ...entrees, facecam: { ...facecam, consignes: [...facecam.consignes, consigne] } } });
   }
+  if (reglages !== undefined) await rangerReglages(videoId, reglages);
   await journaliser("tournage", "Vidéo face caméra reçue depuis l'iPhone", { type: "video", id: videoId });
 
   try {

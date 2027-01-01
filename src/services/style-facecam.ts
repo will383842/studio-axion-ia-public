@@ -5,6 +5,7 @@
 import "server-only";
 import { declinaisonsDemandees, formatsDemandes, lireFormatsFacecam } from "@/briques/formats-facecam/ratios";
 import { schemaStyleVerrouille, STYLE_NEUTRE, type OrigineStyle, type StyleVerrouille } from "@/domaine/facecam-style";
+import { appliquerReglages, champsOuverts, lireReglages, seulement, type CleReglage } from "@/domaine/reglages-facecam-ecran";
 import type { Video } from "@/domaine/types";
 import { ecrireParametre, ErreurStudio, sousVerrou } from "./_commun";
 import { lireReglageFacecam } from "./reglages-facecam";
@@ -57,6 +58,16 @@ export async function ecrireStyle(nouveau: StyleVerrouille, numeroLu: number): P
   });
 }
 
+/** Les réglages simples ouverts aujourd'hui, et le style courant qui en décide. */
+export async function ouvertureDesReglages(): Promise<{ courant: StyleVerrouille; ouverts: CleReglage[] }> {
+  const courant = await lireStyleCourant();
+  const reglages = {
+    "dosageMotion.actif": await lireReglageFacecam("dosageMotion.actif"),
+    "facecam.sousTitresMaison": await lireReglageFacecam("facecam.sousTitresMaison"),
+  };
+  return { courant, ouverts: champsOuverts({ style: courant, reglages }) };
+}
+
 /** Les champs du style qu'une vidéo peut choisir elle-même (seulement ceux qu'elle a réellement choisis). */
 function choixDeLaVideo(video: Video): Record<string, unknown> {
   const s = video.styles;
@@ -88,5 +99,12 @@ export async function figerStylePourVideo(video: Video): Promise<{ styleVerrouil
     (copie[partie] as Record<string, unknown>)[champ] = valeur;
     styleOrigine[chemin] = "video";
   }
-  return { styleVerrouille: copie as unknown as StyleVerrouille, styleOrigine };
+  const fige = { styleVerrouille: copie as unknown as StyleVerrouille, styleOrigine };
+  // D-20a : les choix faits avant l'envoi passent en dernier. Champ fermé ou illisible : ignoré.
+  const choisis = (video.entrees as { facecamReglages?: unknown } | undefined)?.facecamReglages;
+  if (!choisis) return fige;
+  const { ouverts } = await ouvertureDesReglages();
+  const valeurs = seulement(lireReglages(choisis).valeurs, ouverts);
+  const { styleVerrouille, styleOrigine: origine } = appliquerReglages({ styles: fige, valeurs, courant });
+  return { styleVerrouille: styleVerrouille!, styleOrigine: origine! };
 }
