@@ -282,10 +282,11 @@ describe("Usine : réservation sur le budget de l'Usine, actions de Will, format
   it("relireImagesControle reçoit l'origine : Usine = 0 appel, Will = 1 appel", async () => {
     const { relireImagesControle } = await import("@/services/monteur-facecam");
     await ecrireParametre("budget.mode", "indicatif");
+    await ecrireParametre("facecam.imagesClaude", "masquees");
     const appels = brancherClaude();
     const v = await video("avocat");
     const etat = { facecam: { passages: [] } } as never;
-    const images = [{ type: "image/jpeg", base64: "AAAA", legende: "x", elementId: null }] as never;
+    const images = [{ type: "image/jpeg", base64: "AAAA", legende: "x", elementId: null, masquee: true }] as never;
     await relireImagesControle(v.id, etat, images, { origine: "usine" });
     expect(appels).toHaveLength(0);
     await relireImagesControle(v.id, etat, images, { origine: "studio" });
@@ -294,10 +295,11 @@ describe("Usine : réservation sur le budget de l'Usine, actions de Will, format
   it("relireImagesControle sur une face caméra d'origine Usine : l'appel part", async () => {
     const { relireImagesControle } = await import("@/services/monteur-facecam");
     await ecrireParametre("budget.mode", "indicatif");
+    await ecrireParametre("facecam.imagesClaude", "masquees");
     const appels = brancherClaude();
     const v = await video();
     const etat = { facecam: { passages: [] } } as never;
-    const images = [{ type: "image/jpeg", base64: "AAAA", legende: "x", elementId: null }] as never;
+    const images = [{ type: "image/jpeg", base64: "AAAA", legende: "x", elementId: null, masquee: true }] as never;
     await relireImagesControle(v.id, etat, images, { origine: "usine" });
     expect(appels).toHaveLength(1);
   }, 30_000);

@@ -61,9 +61,11 @@ import {
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant } from "./_commun";
 import { exigerSession } from "./auth";
 import { executerRolePourVideo } from "./depense-claude-video";
+import { imagesPermises, modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { lancerRetouche } from "./fabrication";
 import { engageClaudeDuMoisCentimes, PARAM_PLAFOND_MENSUEL, plafondMensuelClaudeUsd, taux } from "./generation-claude";
 import { roleRegle, surveillerCout } from "./modele-facecam";
+import { lireReglageFacecam } from "./reglages-facecam";
 import { origineDuBudget } from "./mode-budget";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 import { choisirMiniature, choisirVersion, renommerVideo } from "./videos";
@@ -1022,21 +1024,29 @@ export interface ImageControle {
   legende: string;
   type: "image/jpeg" | "image/png";
   base64: string;
+  /** Preuve que le visage est masqué ; absente : l'image ne part pas (`porte-visage.ts`). */
+  masquee?: boolean;
 }
 
 /**
  * Relecture des images de contrôle par Claude (UN appel, par le chemin de dépense existant). Ne lève jamais : une
  * relecture impossible rend null et la vidéo est livrée (règle de panne, B.24). À brancher dans
  * `creerMoteurMontageFacecam({ relire })` par la chaîne vidéo, et dans `piloterMonteur({ relire })`.
+ * X-01a : toute image passe d'abord par la porte (`facecam.imagesClaude`) ; aucune image permise : aucun appel, null.
  */
 export async function relireImagesControle(videoId: Id, etat: EtatMonteur, images: ImageControle[], options: { depuis?: string; origine?: "studio" | "usine" } = {}): Promise<SortieRelecture | null> {
   if (!images.length) return null;
   try {
+    const mode = modeImagesClaude(await lireReglageFacecam("facecam.imagesClaude").catch(() => undefined));
+    const { images: permises, refusees } = imagesPermises(images, mode);
+    // Journal : combien et pourquoi, jamais une légende ni une adresse.
+    if (refusees.length) console.warn(`[studio] relecture des images : ${refusees.length} refusée(s) (${[...new Set(refusees.map((r) => r.raison))].join(", ")})`);
+    if (!permises.length) return null;
     const variable = [
       `<elements>\n${etat.facecam.passages.map((p) => `${p.id} · ${p.type}${(p as PassageMonteur).detourage ? " · détourage" : ""} · ${p.texte ?? ""}`).join("\n")}\n</elements>`,
       "Les images suivent, chacune précédée de sa légende (élément et instant).",
     ].join("\n");
-    const r = await executerRolePourVideo(videoId, roleRelectureFacecam, { contexte: {}, variable, images: images.slice(0, 40).map((i) => ({ type: i.type, base64: i.base64, legende: `${i.elementId ? `[${i.elementId}] ` : ""}${i.legende}` })) }, { etape: "Monteur · relecture des images", facecam: { depuis: options.depuis ?? maintenant() }, ...(options.origine ? { origine: options.origine } : {}) });
+    const r = await executerRolePourVideo(videoId, roleRelectureFacecam, { contexte: {}, variable, images: permises.map((i) => ({ type: i.type, base64: i.base64, legende: `${i.elementId ? `[${i.elementId}] ` : ""}${i.legende}` })) }, { etape: "Monteur · relecture des images", facecam: { depuis: options.depuis ?? maintenant() }, ...(options.origine ? { origine: options.origine } : {}) });
     // Panne du 10/10 : les corrections illisibles sont écartées (motif exact au journal du serveur), le reste sert.
     if (r.ok && (r.ecartees?.length || r.invalide)) console.warn(`[studio] relecture des images : ${[...(r.ecartees ?? []), r.invalide].filter(Boolean).join(" | ").slice(0, 500)}`);
     return r.ok && r.donnees ? r.donnees : null;
