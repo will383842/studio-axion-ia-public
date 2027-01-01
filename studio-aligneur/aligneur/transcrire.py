@@ -14,23 +14,26 @@ brique `coupes` ne voyait ni les « euh » ni les mots redits. Deux remèdes :
 le « réciterait » et masquerait les reprises. Les horodatages fins viennent ensuite de l'aligneur existant, sur le son
 monté (texte validé) : `/alignements`.
 
-Demande : { idTravail, source, depots: { transcription }, parametres: { glossaire?: [str], cles? } }
+Demande : { idTravail, source, depots: { transcription, sonLeger? }, parametres: { glossaire?: [str], cles? } }
+`depots.sonLeger` (B-11a, facultatif) : un petit fichier son est déposé en plus ; `sonLegerCle` n'est rendu que s'il l'a été.
 Résultat : { transcriptionCle, dureeSec, largeurSource, hauteurSource, mots: [{ mot, debutSec, finSec, proba }] } (mots
 inline : quelques dizaines de Ko pour une vidéo de 2 min ; le json.gz complet, segments compris, part sur R2). Les
 dimensions de la prise après rotation servent au cadrage quand `/visages` échoue (Vérif V2, 10/10).
 """
 from __future__ import annotations
 
+import logging
 import os
 from typing import Callable
 
 from .hesitations import avec_pauses_remplies
-from .media import ErreurTravail, cle, depot, deposer_json_gz, extraire_son, nettoyer_dossier, parametre, sonder
+from .media import ErreurTravail, cle, depot, deposer_fichier, deposer_json_gz, executer, extraire_son, nettoyer_dossier, parametre, sonder
 from .profil_son import mesurer
 
 MODELE_WHISPER = os.environ.get("STUDIO_WHISPER_MODELE", "small")
 DOSSIER_MODELES = os.environ.get("STUDIO_WHISPER_DOSSIER", "/app/modeles/whisper")
 MOTS_INLINE_MAX = 6000
+JOURNAL = logging.getLogger("aligneur.transcrire")
 
 _modele = None
 
@@ -173,6 +176,23 @@ def transcrire_fichier(chemin_son: str, glossaire: list[str], progression: Calla
     return resultat
 
 
+def deposer_son_leger(demande: dict, chemin_son: str, dossier: str) -> str | None:
+    """B-11a : si la demande porte `depots.sonLeger`, le WAV déjà calé sur le début de la vidéo (ses secondes sont celles
+    des mots) part en AAC mono 64 kb/s, 16 kHz. Rend la clé, ou None : la transcription ne rate jamais pour lui."""
+    adresse = (demande.get("depots") or {}).get("sonLeger")
+    if not adresse:
+        return None
+    try:
+        leger = os.path.join(dossier, "son-leger.m4a")
+        executer(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", chemin_son, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", leger])
+        deposer_fichier(adresse, leger, "audio/mp4")
+        return cle(demande, "sonLeger")
+    except Exception as e:  # noqa: BLE001
+        # Le TYPE seulement : ni adresse signée, ni chemin.
+        JOURNAL.warning("son léger non déposé : %s", type(e).__name__)
+        return None
+
+
 def executer_transcription(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
     # La source peut être une piste sonore seule (voix seule d'Image → vidéo) : pas d'image exigée ici.
     sonde = sonder(demande["source"], exiger_image=False)
@@ -184,8 +204,11 @@ def executer_transcription(demande: dict, dossier: str, progression: Callable[[i
     glossaire = [g for g in (parametre(demande, "glossaire") or []) if isinstance(g, str)][:80]
     resultat = transcrire_fichier(chemin, glossaire, progression, sonde["duree"])
     deposer_json_gz(depot(demande, "transcription"), {"version": 1, "modele": f"faster-whisper:{MODELE_WHISPER}:int8", **resultat}, dossier, "transcription")
+    son_leger = deposer_son_leger(demande, chemin, dossier)
     nettoyer_dossier(dossier)
     sortie = {"transcriptionCle": cle(demande, "transcription"), "dureeSec": resultat["dureeSec"] or round(sonde["duree"], 3), "largeurSource": sonde["largeur"], "hauteurSource": sonde["hauteur"], "hesitationsAcoustiques": resultat["hesitationsAcoustiques"]}
+    if son_leger:
+        sortie["sonLegerCle"] = son_leger
     if len(resultat["mots"]) <= MOTS_INLINE_MAX:
         sortie["mots"] = [{k: m[k] for k in ("mot", "debutSec", "finSec")} for m in resultat["mots"]]
     return sortie

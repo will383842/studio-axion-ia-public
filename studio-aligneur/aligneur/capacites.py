@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any, Iterable
 
 # À augmenter quand la liste des capacités change.
-VERSION = "1"
+VERSION = "2"
 
 TEXTE_MAX = 40
 EXCLUS = ("source", "idTravail")
@@ -16,7 +16,11 @@ EXCLUS = ("source", "idTravail")
 
 def capacites_aligneur(routes_branchees: Iterable[str]) -> list[str]:
     """Le calage (`aligner`, toujours là) et les routes face caméra qui ont un exécutant. Triée, sans doublon."""
-    return sorted({"aligner", *routes_branchees})
+    routes = set(routes_branchees)
+    # B-11a : `/transcrire` sait déposer un son léger de la prise.
+    if "transcrire" in routes:
+        routes.add("transcrire.son-leger")
+    return sorted({"aligner", *routes})
 
 
 def _est_un_reglage(valeur: Any) -> bool:

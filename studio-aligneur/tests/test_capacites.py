@@ -55,6 +55,11 @@ class TestCapacites(unittest.TestCase):
     def test_sante_sans_travaux_face_camera(self):
         self.assertEqual(self._sante(None)[1]["capacites"], ["aligner"])
 
+    def test_le_son_leger_est_annonce_avec_la_transcription(self):
+        self.assertEqual(capacites_aligneur(["transcrire"]), ["aligner", "transcrire", "transcrire.son-leger"])
+        self.assertNotIn("transcrire.son-leger", capacites_aligneur(["son"]))
+        self.assertEqual(VERSION, "2")
+
 
 class TestParametresRecus(unittest.TestCase):
     def test_garde_nombres_oui_non_et_textes_courts(self):
