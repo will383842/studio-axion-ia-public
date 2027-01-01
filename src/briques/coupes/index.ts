@@ -30,6 +30,7 @@ import { reperesConsignes, type ConsigneReperee } from "./consignes";
 import { corrigerLexique } from "./lexique";
 import { motsSuspects, type MotSuspect } from "./mal-prononces";
 import { choisirMeilleurEssai } from "./meilleure-prise";
+import { passagesImprovises, reprisesPartielles } from "./raccord-reprise";
 import { estRepetitionVoulue, jugerMarqueur, jugerMotDHesitation } from "./repetitions-voulues";
 import { coupeDuBlanc, finirAuRythme, RYTHMES_COUPES, type RythmeCoupes } from "./rythme-coupes";
 import { estHesitation, estMotInacheve, finitPhrase, jetonsDits, memeMot, normaliser, occurrences, phrasesDuTexte, tokens, type Occurrence } from "./texte";
@@ -75,6 +76,8 @@ export interface ReglesCoupes {
   rythmeCoupes?: RythmeCoupes;
   /** B-09a : ne plus couper les mots voulus (repetitions-voulues.ts) ; dans le doute, signaler. Absent : éteint. */
   fauxPositifs?: boolean;
+  /** B-09b : meilleure prise, raccord d'une reprise partielle, phrase improvisée gardée (raccord-reprise.ts). Absent : éteint. */
+  reprisesAvecTexte?: boolean;
 }
 
 export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
@@ -793,7 +796,7 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   if (e.texteValide?.trim()) {
     // B-09a : un « ben » écrit dans le texte reste un mot dit, sinon la phrase qui commence par lui le perd.
     const voulus = new Set(faux ? mots.flatMap((_, i) => (jugerMotDHesitation(mots, i, { texteValide: e.texteValide, silenceSec: r.seuilSilenceSec }) === "garde" ? [i] : [])) : []);
-    const choix = choisirOccurrences(mots, e.texteValide, exclus, r.phrasesParLigne, r.meilleurePrise, voulus);
+    const choix = choisirOccurrences(mots, e.texteValide, exclus, r.phrasesParLigne, r.meilleurePrise || r.reprisesAvecTexte === true, voulus);
     if (r.garderBordsMalEntendus) etendreBordsMalEntendus(mots, e.texteValide, exclus, choix.bornes, r.phrasesParLigne);
     bornes = choix.bornes;
     const trouvees = choix.bornes.filter(Boolean).length;
@@ -814,6 +817,21 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
       garderCeQuiNEstPasRedit(mots, statut, exclus);
       // COUPES-MEILLEURE-PRISE : un essai plus tardif non choisi reste coupé (sinon il serait regardé comme non redit, puis l'essai choisi serait coupé comme doublon).
       for (const i of choix.ecartes) if (!gardesTexte.has(i) && !exclus.has(i)) statut[i] = "reprise";
+      // B-09b : une phrase improvisée qu'on allait couper comme reprise reste, et se signale. Un essai écarté reste coupé.
+      if (r.reprisesAvecTexte === true) {
+        const ecartes = new Set(choix.ecartes);
+        const passages: number[][] = [];
+        statut.forEach((st, i) => {
+          if (st !== "reprise" || ecartes.has(i) || exclus.has(i)) return;
+          const dernier = passages[passages.length - 1];
+          if (dernier && dernier[dernier.length - 1] === i - 1) dernier.push(i);
+          else passages.push([i]);
+        });
+        for (const idx of passagesImprovises(mots, passages, statut.flatMap((st, i) => (st === "garde" ? [i] : [])))) {
+          for (const i of idx) statut[i] = "garde";
+          doutesDeMots.push({ type: "reprise", idx, raison: "dite-autrement" });
+        }
+      }
       debutsPhrases = choix.bornes.flatMap((b, index) => (b ? [{ mot: b.premier, texte: choix.phrases[index].texte, index }] : []));
       // 2 bis. Reprises absorbées par l'alignement forcé : mots recalés sur la prise complète (copies, jamais l'entrée).
       const gardesTexte2 = statut.map((st, i) => (st === "garde" && !exclus.has(i) ? i : -1)).filter((i) => i >= 0);
@@ -848,6 +866,16 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   // 4. Hésitations dans ce qui est gardé.
   // Le texte ne juge les mots voulus que s'il a été retrouvé.
   marquerHesitations(mots, statut, faux ? { texteValide: mode === "texte" ? e.texteValide : undefined, silenceSec: r.seuilSilenceSec, doutes: doutesDeMots } : undefined);
+  // B-09b : une fin de phrase redite après un blanc ne s'entend qu'une fois.
+  if (r.reprisesAvecTexte === true) {
+    const partielles = reprisesPartielles(mots, statut.flatMap((st, i) => (st === "garde" ? [i] : [])), mode === "texte" ? e.texteValide : undefined);
+    for (const idx of partielles.retirer) {
+      for (const i of idx) statut[i] = "reprise";
+      // Pour B-10 : avec un texte, la première fois est un essai prouvé (sinon une reprise courte serait « probable »).
+      if (mode === "texte") essaisPhrases.push({ debutSec: mots[idx[0]].debutSec, finSec: mots[idx[idx.length - 1]].finSec });
+    }
+    for (const idx of partielles.doutes) doutesDeMots.push({ type: "reprise", idx, raison: "reprise-partielle" });
+  }
   // 4 bis. (V6) Aucune phrase en double : la première fois est coupée (on garde le dernier essai, comme en mode texte).
   for (const d of doublesParmi(mots, statut.map((st, i) => (st === "garde" ? i : -1)).filter((i) => i >= 0), e.texteValide)) {
     for (const i of d.premier) statut[i] = "reprise";
