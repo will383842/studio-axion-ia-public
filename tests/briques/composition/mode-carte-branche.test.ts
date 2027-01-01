@@ -62,7 +62,7 @@ const SEGMENTS_DEUX: SegmentSousTitres[] = [
   { id: "g2", debutSec: 5, finSec: 6, style: "impact", mots: [mot("45", 5.1), mot("jours", 5.6)] },
 ];
 const plan = (sourceImage: "double" | "illustration", finSec: number) => [
-  { ordre: 1, debutSec: 0, finSec, texte: "t", segmentId: "s1", sourceImage, ...(sourceImage === "illustration" ? { illustration: { elementId: "illu-essai" } } : {}), motsEnValeur: [], cadrage: { pointInteret: { x: 0.5, y: 0.38 }, zoom: 1, valeur: "large" as const }, transition: "coupe" as const, angle: "trois-quarts" as const },
+  { ordre: 1, debutSec: 0, finSec, texte: "t", segmentId: "s1", sourceImage, illustration: sourceImage === "illustration" ? { source: "bibliotheque" as const, elementId: "illu-essai", verrouille: false, candidats: [] } : undefined, motsEnValeur: [], cadrage: { pointInteret: { x: 0.5, y: 0.38 }, zoom: 1, valeur: "large" as const }, transition: "coupe" as const, angle: "trois-quarts" as const },
 ];
 const PLAN_ILLU = plan("illustration", 6);
 const PLAN_DOUBLE = plan("double", 6);
