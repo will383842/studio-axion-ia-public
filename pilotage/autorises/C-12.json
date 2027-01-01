@@ -1,0 +1,18 @@
+{
+  "fichiers": [
+    "src/briques/realisation/mots-forts.ts",
+    "src/briques/realisation/plans-imposes.ts",
+    "tests/briques/realisation/mots-forts.test.ts",
+    "tests/briques/realisation/plans-imposes.test.ts",
+    "tests/facecam/plans-densite.test.ts",
+    "src/briques/realisation/index.ts",
+    "src/moteurs/montage-facecam/rythme.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/domaine/facecam-style.ts",
+    "src/domaine/facecam-style/plans.ts",
+    "tests/facecam/style-verrouille.test.ts",
+    "realisation/index.ts",
+    "tests/facecam-empreinte-style.test.ts"
+  ],
+  "accords": []
+}
