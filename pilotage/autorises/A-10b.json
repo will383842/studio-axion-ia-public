@@ -1,0 +1,23 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/geometrie-animation.ts",
+    "studio-rendu/compositions/interface-claire/motion-v4/communs/geometrie-formats.ts",
+    "tests/facecam/geometrie-animation.test.ts",
+    "tests/facecam/animation-formats.test.ts",
+    "src/moteurs/montage-facecam/animation.ts",
+    "src/moteurs/montage-facecam/animation-pure.ts",
+    "src/moteurs/montage-facecam/demande-animation.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "studio-rendu/src/operations/facecam-animation.ts",
+    "studio-rendu/src/capacites.ts",
+    "studio-rendu/compositions/interface-claire/VideoAnimeeV4.tsx",
+    "studio-rendu/compositions/interface-claire/motion-v4/registre-v4.tsx",
+    "tests/facecam/animation-pure.test.ts",
+    "tests/facecam/demande-animation.test.ts",
+    "tests/facecam/rendu-animation.test.ts",
+    "tests/capacites-conteneurs.test.ts",
+    "tests/segments-rendu/version-compositions.json"
+  ],
+  "accords": []
+}

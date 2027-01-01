@@ -1,0 +1,17 @@
+{
+  "fichiers": [
+    "src/lib/code-a-scanner.ts",
+    "src/components/tournage/CodeAScanner.tsx",
+    "tests/code-a-scanner.test.ts",
+    "tests/lecture-prompteur.test.tsx",
+    "tests/facecam/je-lis.test.tsx",
+    "src/domaine/teleprompteur.ts",
+    "src/components/tournage/LecturePrompteur.tsx",
+    "src/app/(studio)/ecrire/sujets/[id]/lire/[varianteId]/page.tsx",
+    "tests/teleprompteur-export.test.ts",
+    "src/app/(studio)/face-camera/page.tsx",
+    "src/domaine/facecam-parcours.ts",
+    "tests/facecam/garde-contrat-ecran.ts"
+  ],
+  "accords": []
+}
