@@ -40,6 +40,7 @@ import { ErreurRendu } from "@/fournisseurs/rendu/client";
 import type { VeilleRendu } from "@/fournisseurs/rendu/garde";
 import type { DemandeRendu } from "@/fournisseurs/types";
 import { multicameraPourComposition, type PisteMulticamera } from "@/briques/multicamera";
+import { estCarteDeFin, finDeChaine, sansFin } from "./fin-de-marque";
 import { corrigerMots, intensiteLutCommande, emphaseDuScript, habillageFacecam, type CartePosee, type HabillageFacecam } from "./habillage";
 import { ajustementsAuMontage, priseVersMonteeGardes, type AjustementCarteAutoMonte, type CarteAutoVue } from "./cartes-video";
 import { retireesAvecDosage } from "./dosage";
@@ -897,7 +898,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         ...(etat.habillage?.base.supplementsMiseEnPage?.misesEnPage ?? []).map((x) => ({ id: parCle.get(x.carteCle) ?? x.carteCle, debutSec: x.debutSec, finSec: x.finSec, ecranPartage: true })),
       ];
       const idsEffets = new Set((etat.habillage?.effets ?? []).map((x) => x.id));
-      const instants = instantsDeControle({ dureeSec, raccordsSec: raccords, cartes }).map((i) => (i.elementId && idsEffets.has(i.elementId) ? { ...i, legende: `${i.legende.replace(/^Carte/, "Effet spécial")} — le visage doit rester visible` } : i));
+      const instants = instantsDeControle({ dureeSec, raccordsSec: raccords, cartes: cartes.filter((x) => x.debutSec < dureeSec) }).map((i) => (i.elementId && idsEffets.has(i.elementId) ? { ...i, legende: `${i.legende.replace(/^Carte/, "Effet spécial")} — le visage doit rester visible` } : i));
       const depots: Record<string, string> = {};
       const cles: Record<string, string> = {};
       for (const i of instants) {
@@ -1029,7 +1030,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // X3-05 : retraits du cran de dosage, ajoutés à ceux de Williams (sans cran : la même liste, rien de calculé).
       const retireesTotal = retireesAvecDosage(c.dosageMotion?.cran, retirees, { mots, dureeSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}) });
       const cartesAutoRetirees = retireesTotal.length ? { cartesAutoRetirees: retireesTotal } : {};
-      const h: HabillageFacecam = habillageFacecam({
+      const h: HabillageFacecam = finDeChaine(habillageFacecam({
         pisteMonteeCle: montage?.fichierCle ?? cle("montage.mov"),
         dureeSec,
         mots,
@@ -1043,7 +1044,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         versionSimple: !!c.plafondClaudeAtteint,
         ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(c.styles.lut) / 100 } : {}),
         prefixeCartes: cle("cartes"),
-      });
+      }), c.entrees, cle("cartes"), sauter);
       const demandes: EtatHabillage["cartes"] = [];
       const e = h.entree;
       // Lot R2 : plan de scènes (option éteinte par défaut : sans `deps.planScenes`, rien n'est composé ni ajouté) ; 9:16 seulement.
@@ -1084,7 +1085,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // BR-DESSIN-FACECAM-a : éteint (option sans `dessin`, ou entrée bibliothèque qui ne permet pas `plan-scenes.facecam`) = plan tel quel (même objet).
       const dessine = dessinFacecamPermis({ planScenesFacecam: true, dessin: optionPlan?.dessin, entrees: c.entrees }) ? planFacecamPourSupplements(etat.planScenes?.plan ?? undefined, { permis: true, bande: bandeSousTitres("9:16", FORMAT_PLAN_FACECAM, e.positionSousTitresPct), occupes: [...(e.cartesPleinEcran ?? []), ...(fx?.cartesPleinEcran ?? []), ...(e.ecransPartages ?? [])] }) : undefined;
       if (dessine?.retirees.length) etat.planScenesRetirees = dessine.retirees;
-      if (etat.declinaisons) await preparerHabillagesFormats(etat, { dureeSec, mots, coupesSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...cartesAutoRetirees, ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}), ...(emphase.length ? { emphase } : {}), versionSimple: !!c.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(c.styles.lut) / 100 } : {}), prefixeCartes: cle("cartes") }, outils);
+      if (etat.declinaisons) await preparerHabillagesFormats(etat, { dureeSec, mots, coupesSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...cartesAutoRetirees, ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}), ...(emphase.length ? { emphase } : {}), versionSimple: !!c.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(c.styles.lut) / 100 } : {}), prefixeCartes: cle("cartes"), ...(h.cartes.some((x) => estCarteDeFin(x.cle)) ? { fin: true } : {}) }, outils);
       etat.habillage = {
         ...(fx?.effets.length ? { effets: fx.effets } : {}),
         ...(h.cartesAuto.length ? { cartesAuto: h.cartesAuto } : {}),
@@ -1124,6 +1125,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         } else {
           carte.statut = "echec";
           const cleCarte = carte.demande.sortie.cle;
+          if (estCarteDeFin(cleCarte)) hab.base = sansFin(hab.base);
           const sup = hab.base.supplements ?? {};
           hab.base.supplements = { ...sup, ecransPartages: sup.ecransPartages?.filter((x) => x.carteCle !== cleCarte), cartesPleinEcran: sup.cartesPleinEcran?.filter((x) => x.carteCle !== cleCarte) };
           if (hab.base.supplementsMiseEnPage?.misesEnPage) hab.base.supplementsMiseEnPage = { misesEnPage: hab.base.supplementsMiseEnPage.misesEnPage.filter((x) => x.carteCle !== cleCarte) };

@@ -330,7 +330,18 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   // Mission H : multicaméra du face caméra (réglage caché `facecam.multicamera`, coupé par défaut).
   const { lireReglageMulticameraFormat } = await import("./multicamera");
   const multicamera = (await lireReglageMulticameraFormat("facecam")).actif === true;
-  return { ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}) };
+  return { ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(await finDeMarqueDuLancement()) };
+}
+
+/**
+ * X-17 : la fin de marque (réglage `habillage.finDeMarque`, éteint), figée au lancement. Marque 1 : le rendu sait la
+ * dessiner ; 0 : voulue mais impossible (la chaîne le dit et livre la vidéo sans elle).
+ */
+async function finDeMarqueDuLancement(): Promise<{ facecamFin?: { marque: 0 | 1 } }> {
+  const { lireReglageFacecam } = await import("./reglages-facecam");
+  if ((await lireReglageFacecam<boolean>("habillage.finDeMarque")) !== true) return {};
+  const { capaciteDisponible } = await import("./capacites-conteneurs");
+  return { facecamFin: { marque: (await capaciteDisponible("composition.fin-facecam", "rendu")).etat === "disponible" ? 1 : 0 } };
 }
 
 /** Construit la commande de fabrication versionnée (AV2.2-1, contrat v2). */

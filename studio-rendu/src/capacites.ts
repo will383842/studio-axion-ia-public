@@ -4,9 +4,11 @@
  */
 
 /** À augmenter quand la liste des capacités change. */
-export const VERSION = "1";
+export const VERSION = "2";
 
 /** Liste triée, sans doublon. PUR. */
 export function capacitesRendu(operations: readonly string[]): string[] {
-  return [...new Set(operations)].sort();
+  // X-17 : la composition sait dessiner la fin de marque du face caméra (slogan, quatre formats).
+  const plus = operations.includes("composition") ? ["composition.fin-facecam"] : [];
+  return [...new Set([...operations, ...plus])].sort();
 }

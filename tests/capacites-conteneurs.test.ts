@@ -94,7 +94,7 @@ describe("/sante de studio-rendu", () => {
   it("ajoute la version et les capacités, triées et sans doublon, aux champs d'avant", async () => {
     const { statut, corps } = await sante({ operations: ["mixage", "composition", "mixage"] });
     expect(statut).toBe(200);
-    expect(corps).toMatchObject({ ok: true, files: expect.anything(), version: VERSION, capacites: ["composition", "mixage"] });
+    expect(corps).toMatchObject({ ok: true, files: expect.anything(), version: VERSION, capacites: ["composition", "composition.fin-facecam", "mixage"] });
   });
 
   it("option absente : liste vide", async () => {
