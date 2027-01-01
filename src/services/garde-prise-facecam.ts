@@ -190,7 +190,7 @@ export async function repondreEffacementPrise(videoId: Id, reponse: "oui" | "non
     // Un second oui (double toucher, deux onglets) rend l'état déjà écrit.
     if (etat.statut === "a-effacer" || etat.statut === "effacee") return etat;
     if (etat.statut === "echec") {
-      return (await permisDEffacer()) ? ecrireEtat(videoId, { statut: "a-effacer", ouiLe: etat.ouiLe, cles: etat.cles, restes: etat.restes, entamees: etat.entamees, essais: 0 }) : etat;
+      return (await permisDEffacer()) ? ecrireEtat(videoId, { statut: "a-effacer", ouiLe: maintenant(), cles: etat.cles, restes: etat.restes, entamees: etat.entamees, essais: 0 }) : etat;
     }
     if (etat.statut !== "demandee") throw new ErreurStudio("PAS_DE_QUESTION", "Aucune question n'est posée pour cette prise.");
     if ((await finieLe(video)) === null || !(await videoFinieLa(video))) throw new ErreurStudio("VIDEO_PAS_PRETE", "La vidéo finie n'est pas disponible : la prise est gardée.");
@@ -247,11 +247,15 @@ const gardee = async (videoId: Id) => {
   return ecrireEtat(videoId, { statut: "gardee", jusquAu: new Date(Date.parse(maintenant()) + jours * JOUR_MS).toISOString() });
 };
 
-/** Mode coupé, durée vidée, secours absent : le oui tombe. Une nouvelle question précède tout effacement. */
+/** Un oui ne vaut que 7 jours : coupé puis rallumé studio arrêté, un vieux oui ne s'exécute jamais. */
+const OUI_VALABLE_MS = 7 * JOUR_MS;
+const ouiPerime = (ouiLe: string) => Date.parse(maintenant()) - Date.parse(ouiLe) > OUI_VALABLE_MS;
+
+/** Mode coupé, durée vidée, secours absent, oui trop vieux : le oui tombe. Une nouvelle question précède tout effacement. */
 async function reposerLaQuestion(videoId: Id): Promise<void> {
   await sousVerrouDeLaVideo(videoId, async () => {
     const etat = await lireEtat(videoId);
-    if (etat?.statut !== "a-effacer" || (await permisDEffacer())) return;
+    if (etat?.statut !== "a-effacer" || (!ouiPerime(etat.ouiLe) && (await permisDEffacer()))) return;
     await ecrireEtat(videoId, { statut: "demandee", le: maintenant() });
     const video = await depots().videos.obtenir(videoId);
     await creerNotification({ type: "info", titre: "Effacer la prise ?", message: `L'effacement de la prise de « ${video?.titre ?? ""} » est arrêté. Rien d'autre ne partira sans un nouveau oui.`, lien: `/videos/${videoId}` });
@@ -322,7 +326,7 @@ async function effacerVideo(videoId: Id): Promise<boolean> {
   return sousVerrouDeLaVideo(videoId, async () => {
     const etat = await lireEtat(videoId);
     const video = await depots().videos.obtenir(videoId);
-    if (etat?.statut !== "a-effacer" || !video || !(await permisDEffacer())) return false;
+    if (etat?.statut !== "a-effacer" || !video || ouiPerime(etat.ouiLe) || !(await permisDEffacer())) return false;
     if ((await finieLe(video)) === null || !(await videoFinieLa(video))) return false;
     let cles = etat.cles;
     let restes = etat.restes ?? etat.cles;
@@ -399,7 +403,11 @@ export async function avancerGardePrises(): Promise<void> {
       }
     };
     // Avant tout le reste, durée vidée comprise : un oui qu'on ne peut plus exécuter ne reste pas en attente.
-    if (!(await permisDEffacer())) for (const v of videos) if ((await lireEtat(v.id))?.statut === "a-effacer") await sansArret(v.id, () => reposerLaQuestion(v.id));
+    const permis = !!(await permisDEffacer());
+    for (const v of videos) {
+      const etat = await lireEtat(v.id);
+      if (etat?.statut === "a-effacer" && (!permis || ouiPerime(etat.ouiLe))) await sansArret(v.id, () => reposerLaQuestion(v.id));
+    }
     const jours = await joursRegles();
     if (jours === null) return;
     const dernier = await lireParametre<string | null>(CLE_PASSAGE, null);

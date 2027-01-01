@@ -515,6 +515,19 @@ describe("mode réel : après un oui seulement", () => {
     expect(journal).not.toContain("https:");
   });
 
+  it("studio arrêté plus de 7 jours après le oui : rien ne part, la question est reposée", async () => {
+    await direOui();
+    avancer(8);
+    await tour();
+    expect(deletes()).toEqual([]);
+    expect(await etat("v-a")).toMatchObject({ statut: "demandee" });
+    // Un oui neuf, lui, s'exécute.
+    await connecter();
+    await service.repondreEffacementPrise("v-a", "oui");
+    await tour();
+    expect((await etat("v-a"))?.statut).toBe("effacee");
+  });
+
   it("partagée entre le oui et l'effacement : gardée, et dit", async () => {
     await poser("v-b12");
     await direOui();
