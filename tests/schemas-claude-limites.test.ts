@@ -326,7 +326,7 @@ describe("bout en bout : « Monteur · discussion » avec un double de Claude", 
     expect(JSON.stringify(schema)).not.toContain('"anyOf"');
   });
 
-  it("chaque famille appliquée : carte (modèle L), objetMain (F3), effet réaliste (K, à confirmer), couper, rétablir ; multicaméra hors vocabulaire écartée (garde J)", async () => {
+  it("chaque famille appliquée : carte (modèle L), objetMain (F3), effet réaliste (K, interdit : refusé), couper, rétablir ; multicaméra hors vocabulaire écartée (garde J)", async () => {
     const reponse = {
       reponse: "C'est fait.",
       operations: [
@@ -349,9 +349,9 @@ describe("bout en bout : « Monteur · discussion » avec un double de Claude", 
     const passages = r.etat.facecam.passages as PassageMonteur[];
     expect(passages.find((p) => p.type === "carte")?.modele).toBe("check-list");
     expect(passages.some((p) => (p.operation as { type?: string }).type === "objetMain")).toBe(true);
-    // K : l'effet réaliste est préparé, PAS posé (payant, « Confirmer »).
-    expect(r.aConfirmer).toHaveLength(1);
-    expect(r.aConfirmer[0].effet.objet).toBe("telephone");
+    // D-22 : l'effet réaliste est interdit : ni préparé, ni posé, aucune carte.
+    expect(r.aConfirmer).toEqual([]);
+    expect(r.alertes.join(" ")).toContain("Pas d'effet réaliste fabriqué par une IA dans vos vidéos.");
     expect(passages.some((p) => (p.operation as { type?: string }).type === "effetRealisteIA")).toBe(false);
     expect(r.etat.facecam.coupes.retablies).toContain("c-rep");
     expect(r.etat.reglages.coupesDemandees.length).toBeGreaterThan(0);

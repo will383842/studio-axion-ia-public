@@ -273,6 +273,20 @@ const pasDeSouci = (texte: string) => expect(texte).not.toMatch(/souci/i);
 /* Scénarios                                                            */
 /* ------------------------------------------------------------------ */
 
+const REFUS_EFFET = "Pas d'effet réaliste fabriqué par une IA dans vos vidéos. Je peux poser l'objet en 3D à la place.";
+
+/** Carte d'effet créée AVANT l'interdit D-22 (la version n'était pas encore refusée) : elle peut encore être affichée. */
+async function carteAncienne() {
+  const versionId = (await depots().videos.obtenir(VIDEO))!.versionChoisieId!;
+  const version = (await depots().versions.obtenir(versionId))!;
+  await depots().versions.modifier(versionId, { commande: { ...version.commande, formatId: "avant-interdit" } });
+  const effet = { id: "pas-ancien", debutMot: 20, dureeSec: 5, objet: "telephone", consigne: "téléphone jeté", consigneVideo: "A phone is thrown." };
+  const r = await op.demanderOptionPayante("effet-realiste-ia", { videoId: VIDEO, versionId, dureeSec: 5, passagesSec: [5] }, "monteur", "téléphone jeté", { details: { effet } });
+  await depots().versions.modifier(versionId, { commande: version.commande });
+  if (r.statut !== "a-confirmer") throw new Error("carte attendue");
+  return r.carte;
+}
+
 describe("V1 · ajouter et modifier des cartes après la création", () => {
   it("le monteur voit la vidéo telle qu'elle est : transcription montée ET cartes automatiques posées", async () => {
     await dire("rien", () => ({ reponse: "Rien à changer.", operations: [], consignes: [fil("Rien", [], false)] }));
@@ -336,11 +350,10 @@ describe("V1 · ajouter et modifier des cartes après la création", () => {
   });
 
   it("« deplace la carte … a 0:45 » n'est JAMAIS pris pour l'effet réaliste en attente de confirmation", async () => {
-    await dire("Mets un téléphone dans ma main et jette-le sur l'écran", (vu) => ({
-      reponse: "Je le propose quand vous parlez du temps.",
-      operations: [env("effetRealisteIA", { consigne: "téléphone jeté sur l'écran", ancre: "bon-endroit", debutMot: motA(vu, 20), instantSec: null, dureeSec: 5, consigneVideo: "A black smartphone appears in the open hand and is thrown toward the lens.", objet: "telephone", imageReference: null, finitSurEcran: true, sonSuggere: "verre", raisonMoment: "Il parle du temps qui s'échappe." })],
-      consignes: [fil("Effet préparé", [0])],
-    }));
+    const refuse = await dire("Mets un téléphone dans ma main et jette-le sur l'écran");
+    expect(refuse.texte).toBe(REFUS_EFFET);
+    expect(await op.demandeOuverte("effet-realiste-ia", VIDEO)).toBeNull();
+    await carteAncienne();
     expect(await op.demandeOuverte("effet-realiste-ia", VIDEO)).toBeTruthy();
     const m = await dire("deplace la carte des 3 etapes plutot a 0:45", (vu) => ({ reponse: "Carte posée à 0:45.", operations: [carte(motA(vu, 45), motA(vu, 45) + 14, "ligne-de-temps", ["A", "B", "C"], "Les 3 étapes")], consignes: [fil("Carte à 0:45", [0])] }));
     expect(m.confirmation).toBeUndefined();
@@ -741,7 +754,7 @@ describe("V1 · options payantes : carte de confirmation, Annuler = rien de pay�
   it("« change le decor » : Décor IA retiré (vérif V4) → aucune carte, rien de payé, aucune version", async () => {
     const m = await dire("change le decor, mets un bureau moderne");
     expect(m.confirmation).toBeUndefined();
-    expect(m.texte).toMatch(/Décor IA n'est plus proposé/);
+    expect(m.texte).toBe("Votre vrai décor est gardé : pas de décor inventé.");
     expect(retouches).toHaveLength(0);
     expect(appelsReseau).toHaveLength(0);
   });
@@ -756,16 +769,14 @@ describe("V1 · options payantes : carte de confirmation, Annuler = rien de pay�
     expect(appelsReseau).toHaveLength(0);
   });
 
-  it("effet réaliste (« jette mon telephone sur l'ecran en vrai ») → carte ; Annuler → rien", async () => {
-    const m = await dire("jette mon telephone sur l'ecran en vrai", (vu) => ({
-      reponse: "Je le propose ici.",
-      operations: [env("effetRealisteIA", { consigne: "téléphone jeté", ancre: "bon-endroit", debutMot: motA(vu, 20), instantSec: null, dureeSec: 5, consigneVideo: "A phone is thrown toward the lens.", objet: "telephone", imageReference: null, finitSurEcran: true, sonSuggere: "verre", raisonMoment: "Moment calme." })],
-      consignes: [fil("Effet préparé", [0])],
-    }));
-    expect(m.confirmation?.optionId).toBe("effet-realiste-ia");
+  it("effet réaliste (« jette mon telephone sur l'ecran en vrai ») → refus clair, aucune carte, rien de payé", async () => {
+    const m = await dire("jette mon telephone sur l'ecran en vrai");
+    expect(m.texte).toBe(REFUS_EFFET);
+    expect(m.confirmation).toBeUndefined();
+    expect(await op.demandeOuverte("effet-realiste-ia", VIDEO)).toBeNull();
+    expect(vus).toHaveLength(0);
     expect(retouches).toHaveLength(0);
-    await op.annulerOptionPayante(m.confirmation!.jeton);
-    expect(retouches).toHaveLength(0);
+    expect(appelsReseau).toHaveLength(0);
   });
 
   it("demande mêlée : « fais-le en 3 caméras et a 0:32 montre les 3 etapes » → carte payante ET la carte gratuite est faite", async () => {

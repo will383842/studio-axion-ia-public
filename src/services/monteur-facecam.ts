@@ -37,6 +37,8 @@ import {
   exemplesDemandes,
   exemplesEffets,
   horloge,
+  reponseInterdit,
+  trierDemande,
   monteeVersPrise,
   motsPourMonteur,
   priseVersMontee,
@@ -348,11 +350,21 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   const fil = await filMonteur(videoId);
   const [mots, plafondAtteint, habitudes, animations] = await Promise.all([transcription(etat.facecam.transcriptionCle), plafondClaudeDuMoisAtteint(courante.commande.origine), listerHabitudes(), listerAnimations()]);
   const will: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "will", texte: demande, ...(options.dicte ? { dicte: true } : {}) };
+  // D-22, contrôle 1 (groupé, avant tout appel) : les points interdits sont dits et sortent de la demande. Plus rien de
+  // permis : réponse immédiate, aucun appel Claude, aucune carte payante. `will.texte`, journal et libellés : `demande`.
+  const tri = trierDemande(demande);
+  const dits = [...tri.refus, ...tri.ajustes].map(reponseInterdit);
+  if (tri.permis === null) {
+    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: dits.join(" ") };
+    await ajouterAuFil(videoId, will, monteur);
+    return { will, monteur };
+  }
+  const demandePermise = tri.permis;
   // Lot F1 : « fais-moi aussi une version carrée » : le format part tout de suite, sans appel Claude.
-  const formats = comprendreDemandeFormats(demande);
+  const formats = comprendreDemandeFormats(demandePermise);
   if (formats) {
     const f = await appliquerDemandeFormats(videoId, formats);
-    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: f.reponse, ...(f.travailId ? { travailId: f.travailId } : {}) };
+    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: [...dits, f.reponse].join(" "), ...(f.travailId ? { travailId: f.travailId } : {}) };
     await ajouterAuFil(videoId, will, monteur);
     return { will, monteur };
   }
@@ -360,9 +372,9 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   // Test en prod du 11/10 : renommer la vidéo (son nom dans le studio) ou retirer un texte que Will voit sur la
   // COUVERTURE seulement : fait tout de suite, sans Claude et sans montage (aucune nouvelle version de la vidéo).
   const couverture = await couvertureDe(video.miniatureChoisieId);
-  const direct = await demandeHorsMontage(videoId, demande, { couverture, nomVideo: video.titre, precedentWill: fil.filter((m) => m.de === "will").at(-1)?.texte, textesVideo: textesDeLaVideo(etat, mots) });
+  const direct = await demandeHorsMontage(videoId, demandePermise, { couverture, nomVideo: video.titre, precedentWill: fil.filter((m) => m.de === "will").at(-1)?.texte, textesVideo: textesDeLaVideo(etat, mots) });
   if (direct) {
-    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: direct };
+    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: [...dits, direct].join(" ") };
     await ajouterAuFil(videoId, will, monteur);
     return { will, monteur };
   }
@@ -372,9 +384,10 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   // Lot K : « plutôt à 0:42 » pendant qu'un effet réaliste attend sa confirmation → la carte est refaite à ce moment.
   // Vérif V1 : une demande à plusieurs points garde ses points gratuits (la carte payante part, le reste est fait), et
   // les sous-titres se corrigent ici, sans Claude (recalque gratuit).
-  const separe = separerDemande(demande);
+  const separe = separerDemande(demandePermise);
   let message = separe.reste;
   const avant: { texte: string; confirmation?: VueCarteConfirmation }[] = [];
+  avant.push(...dits.map((texte) => ({ texte })));
   const coupesVues = coupesActives(etat.facecam, etat.reglages.coupesDemandees);
   let corrections: ReglagesMonteur["correctionsSousTitres"] | undefined;
   if (separe.sousTitres.length) {
