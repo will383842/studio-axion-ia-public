@@ -1012,6 +1012,11 @@ async function estimationRestante(t: Travail): Promise<{ lignes: LigneCout[]; to
  */
 export async function reessayerTravail(id: string, options: { confirme?: AccordPrix } = {}): Promise<VueTravail> {
   await exigerSession();
+  return reessayerTravailSansSession(id, options);
+}
+
+/** X-06 : le même geste pour la boucle de fond, qui n'a pas de session. Jamais importé par `src/app/` (essai). */
+export async function reessayerTravailSansSession(id: string, options: { confirme?: AccordPrix } = {}): Promise<VueTravail> {
   const avant = await depots().travaux.obtenir(id);
   if (!avant) throw new ErreurStudio("INTROUVABLE", "Ce travail n'existe plus.");
   if (avant.statut !== "echec") throw new ErreurStudio("PAS_EN_ECHEC", "Ce travail n'est pas en échec.");

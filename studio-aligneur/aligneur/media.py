@@ -353,6 +353,11 @@ def extraire_son(source: str, chemin: str, frequence: int = 16000, canaux: int =
 # Dépôts sur R2 (adresses signées reçues dans la demande) — jamais de données lourdes dans l'état du travail
 # --------------------------------------------------------------------------------------------------------------------
 
+def _adresse_perimee() -> ErreurTravail:
+    """403 sur une adresse signée : elle a expiré (longue file) ; le site en refait une et soumet à nouveau."""
+    return ErreurTravail("adresse_perimee", "Adresse de dépôt périmée.", True)
+
+
 def deposer_fichier(adresse: str, chemin: str, type_contenu: str = "application/octet-stream") -> None:
     """PUT de l'adresse signée, en flux (le fichier n'est jamais chargé en mémoire)."""
     if not adresse.startswith(("http://", "https://")):
@@ -368,6 +373,8 @@ def deposer_fichier(adresse: str, chemin: str, type_contenu: str = "application/
                 if r.status >= 300:
                     raise ErreurTravail("indisponible", f"Dépôt refusé ({r.status}).")
         except urllib.error.HTTPError as e:
+            if e.code == 403:
+                raise _adresse_perimee() from e
             raise ErreurTravail("indisponible", f"Dépôt refusé ({e.code}).") from e
         except OSError as e:
             raise ErreurTravail("indisponible", "Dépôt impossible (réseau).") from e
@@ -389,6 +396,8 @@ def lire_json_gz(adresse: str, dossier: str, nom: str) -> Any:
             with urllib.request.urlopen(adresse, timeout=120) as r, open(chemin, "wb") as f:
                 shutil.copyfileobj(r, f)
         except OSError as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code == 403:
+                raise _adresse_perimee() from e
             raise ErreurTravail("fichier-inaccessible", f"Lecture impossible ({nom}).") from e
     with gzip.open(chemin, "rt", encoding="utf-8") as f:
         return json.load(f)
