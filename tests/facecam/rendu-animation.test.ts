@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { dureeDemandeeSec } from "../../studio-rendu/src/files";
 import { OPERATIONS, ErreurRendu, verifierDemande, type DemandeRendu } from "../../studio-rendu/src/contrat";
 import { facecamAnimation, lireParametresAnimation, PISTE_MONTEE, VOIE_RETENUE } from "../../studio-rendu/src/operations/facecam-animation";
 
@@ -54,6 +55,10 @@ describe("A-09a · lecture des paramètres", () => {
     expect(lireParametresAnimation({ ...PARAMETRES, crf: 0 }).crf).toBe(0);
     expect(lireParametresAnimation({ ...PARAMETRES, dureeSec: 600 }).dureeSec).toBe(600);
     expect(PISTE_MONTEE).toBe("piste-montee");
+  });
+
+  it("le délai du rendu lit la durée de la demande (`dureeDemandeeSec` lit `dureeSec`)", () => {
+    expect(dureeDemandeeSec(demande(PARAMETRES))).toBe(PARAMETRES.dureeSec);
   });
 
   it("refuse clairement, sans nouvel essai", () => {
