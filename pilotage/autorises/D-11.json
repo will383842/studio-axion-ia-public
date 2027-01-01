@@ -1,0 +1,17 @@
+{
+  "fichiers": [
+    "src/briques/bruitages/palette.ts",
+    "src/briques/bruitages/choisir.ts",
+    "tests/briques/bruitages/palette.test.ts",
+    "tests/briques/bruitages/choisir.test.ts",
+    "tests/facecam/bruitages-animation.test.ts",
+    "src/moteurs/montage-facecam/monteur/disponibilite.ts",
+    "src/moteurs/montage-facecam/effets-chaine.ts",
+    "src/moteurs/montage-facecam/animation.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/services/fabrication.ts",
+    "tests/facecam-monteur-honnete.test.ts"
+  ],
+  "accords": []
+}

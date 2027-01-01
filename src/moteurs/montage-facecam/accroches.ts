@@ -1,7 +1,7 @@
 /**
  * ACCROCHES de la chaîne face caméra (X-02) : des emplacements où brancher une étape sans réécrire `chaine.ts`. Une
  * étape s'écrit dans son propre fichier, puis se branche ici par une ligne d'import et une ligne dans `ACCROCHES`.
- * Une liste vide : la chaîne est inchangée à cet emplacement.
+ * Toutes les listes vides, ou des accroches dont le réglage est éteint : la chaîne est inchangée.
  *
  * La chaîne est rappelée à chaque tour de la boucle de fond : une accroche est rappelée tant que la condition de son
  * emplacement est vraie (et peut l'être de nouveau après une relecture ou une retouche). Elle DOIT être sans effet la
@@ -16,6 +16,8 @@ import { ZONES } from "@/briques/plan-scenes/zones";
 import { echantillonsEntre, type PisteVisage } from "@/briques/realisation";
 import { visageCache } from "@/briques/regardeur/porte-visage";
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
+import { bilanDeLaChaine } from "./controle-fin";
+import { arreterSiDisquePlein } from "./place-disque";
 
 export type NomAccroche = "apresMiseEnTexte" | "apresCoupes" | "apresSon" | "apresImage" | "apresCadrage" | "apresHabillage" | "avantControle";
 
@@ -32,7 +34,7 @@ export type Accroche = (x: ContexteAccroche) => Promise<"continuer" | "attendre"
 
 export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
   /** La transcription est terminée ou ratée ; avant les coupes. */
-  apresMiseEnTexte: [],
+  apresMiseEnTexte: [arreterSiDisquePlein],
   /** Les coupes sont posées ; avant le monteur. */
   apresCoupes: [],
   /** Le son est terminé. */
@@ -44,7 +46,7 @@ export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
   /** L'habillage est réglé (fait, abandonné, ou non branché) ; avant les autres formats. */
   apresHabillage: [],
   /** L'habillage et les autres formats sont réglés ; juste avant la relecture. */
-  avantControle: [controlerVisageCache],
+  avantControle: [controlerVisageCache, controleDeFin],
 };
 
 /** Un élément posé à un endroit connu de l'image finie (1080 × 1920), dans le temps du montage. */
@@ -102,6 +104,21 @@ async function elementsSurLeVisage({ etat, deps }: ContexteAccroche): Promise<{ 
 /** X-01b : « visage caché », jugé par le code. Jamais un blocage, jamais un appel à Claude ; remplacé à chaque passage. */
 async function controlerVisageCache(x: ContexteAccroche): Promise<"continuer"> {
   x.etat.visageCache = await elementsSurLeVisage(x).catch(() => []);
+  return "continuer";
+}
+
+/**
+ * A-13 : contrôle de fin, réglage `facecam.controleCommun` éteint par défaut. Recalculé à chaque passage ; un réglage
+ * ou un calcul en erreur ne retient jamais la vidéo (pas de bilan, les coches d'avant).
+ */
+async function controleDeFin({ etat, commande, deps }: ContexteAccroche): Promise<"continuer"> {
+  // Un bilan d'un passage précédent ne fixe jamais les coches : réglage coupé ou illisible, il n'y en a plus.
+  delete etat.controleFin;
+  try {
+    if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false });
+  } catch (e) {
+    console.warn("[facecam] contrôle de fin impossible :", e instanceof Error ? e.message : e);
+  }
   return "continuer";
 }
 

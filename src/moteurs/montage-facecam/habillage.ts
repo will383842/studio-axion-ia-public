@@ -27,6 +27,7 @@ import { recollerElisionsHorodatees } from "@/briques/sous-titres/recollage";
 import { cartesAutoDeLaVideo, texteCarteMotion, type AjustementCarteAutoMonte, type CarteAutoVue } from "./cartes-video";
 import { geometrieCote, geometrieVignette, type CoteWill, type ModeMiseEnPage } from "@/briques/habillage-facecam/mise-en-page";
 import type { CarteAutoFacecam } from "@/domaine/facecam";
+import { retoucheDeLaCommande } from "@/domaine/retouche-visage";
 import type { CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/domaine/types";
 import type { PlanProduit } from "@/moteurs/types";
 
@@ -45,6 +46,13 @@ export const RECETTE_COMPOSITION_FACECAM: RecetteComposition = {
   realisme: { grainPct: 2, grainTaillePx: 1.5, vignettePct: 0 },
   lutIntensiteParDefaut: 100, // jamais lu pour la face caméra : la commande donne toujours l'intensité
 };
+
+/** La recette de la vidéo : sans grain quand la retouche est allumée au niveau « Aucun ». */
+export function recetteFacecam(c: Pick<CommandeFabrication, "styles">): RecetteComposition {
+  const retouche = retoucheDeLaCommande(c);
+  if (!retouche || Object.values(retouche).some(Boolean)) return RECETTE_COMPOSITION_FACECAM;
+  return { ...RECETTE_COMPOSITION_FACECAM, realisme: { ...RECETTE_COMPOSITION_FACECAM.realisme, grainPct: 0 } };
+}
 
 /** Une carte posée par le monteur (lot D) ou choisie d'office. */
 export interface CartePosee {

@@ -12,7 +12,7 @@ vi.mock("@/moteurs/montage-facecam/accroches", async (importOriginal) => {
 
 const NOMS = Object.keys(ACCROCHES) as NomAccroche[];
 const brancher = (nom: NomAccroche, ...liste: Accroche[]) => void (ACCROCHES[nom] = liste);
-/** X-01b : ce qui est branché à la livraison (le contrôle « visage caché » avant la relecture). */
+/** X-01b : ce qui est branché à la livraison (« visage caché », puis le contrôle de fin d'A-13, avant la relecture). */
 const LIVREES = { ...ACCROCHES };
 const vider = () => NOMS.forEach((n) => brancher(n));
 beforeEach(vider);
@@ -49,9 +49,9 @@ describe("X-02 · sortie de référence", () => {
 describe("X-02 · passerAccroches", () => {
   const contexte = () => ({ etat: etatChaineInitial() }) as unknown as ContexteAccroche;
 
-  it("les sept emplacements existent ; seul « avantControle » porte une étape (X-01b)", () => {
+  it("les sept emplacements existent ; vides sauf la place sur le disque (X-27b) et « avantControle » (X-01b, A-13)", () => {
     expect(NOMS).toEqual(["apresMiseEnTexte", "apresCoupes", "apresSon", "apresImage", "apresCadrage", "apresHabillage", "avantControle"]);
-    for (const n of NOMS) expect(LIVREES[n]).toHaveLength(n === "avantControle" ? 1 : 0);
+    for (const n of NOMS) expect(LIVREES[n]).toHaveLength(n === "avantControle" ? 2 : n === "apresMiseEnTexte" ? 1 : 0);
   });
 
   it("liste vide : « continuer », rien n'est modifié", async () => {

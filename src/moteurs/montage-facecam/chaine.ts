@@ -25,6 +25,7 @@
 import type { AlerteQualite, CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/domaine/types";
 import { lireEntreesFacecam, type CoupeFacecam, type EntreesFacecam } from "@/domaine/facecam";
 import { CADENCE_CHAINE_FACECAM, parametresCadence } from "@/domaine/facecam-style/sortie";
+import { demandeRetouche } from "@/domaine/retouche-visage";
 import type { DemandeFacecam, EtatTravailFacecam, FournisseurFacecam, RouteFacecam } from "@/fournisseurs/facecam/client";
 import { appliquerRecalages, calculerCoupes, controlerCoupes, motsDuMontage, recalerCoupesDemandees, resumeCoupes, versConsignesFacecam, type ConsigneReperee, type Intervalle, type PhraseRetrouvee, type RecalageMot } from "@/briques/coupes";
 import { appliquerZooms, controlerRealisation, realiser, type PisteVisage, type PlanCamera } from "@/briques/realisation";
@@ -66,6 +67,7 @@ import { dessinFacecamPermis, planFacecamPourSupplements } from "@/briques/plan-
 import { bandeSousTitres } from "@/briques/plan-scenes-generateurs/dessin-facecam";
 import { couleursBloquent, MESSAGE_COULEURS, pairesCouleurs } from "./garde-couleurs";
 import { etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
+import type { BilanFin } from "./controle-fin";
 
 export const VERSION_CHAINE_FACECAM = "chaine-facecam-1";
 /** Format du plan de scènes de la vidéo maître (9:16, 25 i/s). */
@@ -164,6 +166,8 @@ export interface EtatChaine {
   /** Briques ratées, livrées sans elles (« 1 élément non fait — Réessayer »). */
   sauts: { brique: string; message: string }[];
   fini?: boolean;
+  /** A-13 : bilan du contrôle de fin (réglage `facecam.controleCommun`). Absent : coches d'avant. */
+  controleFin?: BilanFin;
   /** Échec bloquant (son ou montage final), réessayable. */
   /** 10/10 : `export` = composition finale refusée par le garde-fou des couleurs (jamais livrée). */
   echec?: { brique: CleTravailChaine | "export"; message: string; reessayable: boolean };
@@ -266,6 +270,8 @@ export interface DependancesChaine {
    * commande de la composition est exactement celle d'avant.
    */
   poidsVariable?: () => Promise<boolean>;
+  /** A-13 : réglage `facecam.controleCommun`, éteint par défaut. Absent, faux ou en échec : anciennes coches. */
+  controleCommun?: () => Promise<boolean>;
   /** GV-MD-05b : historique des cartes des dernières vidéos, lu une fois au premier habillage puis figé dans l'état ; absent : choix d'avant. */
   memoireCartes?: () => Promise<MemoireCartesAuto>;
   /** Adresse signée de lecture d'une clé R2 (réel) ; ignorée en simulation. */
@@ -738,6 +744,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         ...parametresCadence(CADENCE_CHAINE_FACECAM),
         bande: bandeAvecDeclinaisons(etat, sourceDim) ?? bandeDesPlans(etat.plans, sourceDim),
         image: entrees.image,
+        ...demandeRetouche(c),
         ...(termine("visages") && visages?.pointsCle ? { points: await lire(visages.pointsCle), ...(visages.pisteVisageCle ? { piste: await lire(visages.pisteVisageCle) } : {}) } : {}),
         ...(lut ? { lut: { adresse: await lire(lut.cle), intensite: intensiteLutCommande(c.styles.lut) } } : {}),
         ...(look?.peauLab ? { lookWill: look } : {}),
