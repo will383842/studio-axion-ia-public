@@ -1,7 +1,7 @@
 /**
  * ACCROCHES de la chaîne face caméra (X-02) : des emplacements où brancher une étape sans réécrire `chaine.ts`. Une
  * étape s'écrit dans son propre fichier, puis se branche ici par une ligne d'import et une ligne dans `ACCROCHES`.
- * Toutes les listes vides : la chaîne est inchangée.
+ * Une accroche qui n'a rien à faire rend `continuer` sans toucher à l'état : la chaîne est inchangée.
  *
  * La chaîne est rappelée à chaque tour de la boucle de fond : une accroche est rappelée tant que la condition de son
  * emplacement est vraie (et peut l'être de nouveau après une relecture ou une retouche). Elle DOIT être sans effet la
@@ -10,6 +10,7 @@
  */
 import type { CommandeFabrication } from "@/domaine/types";
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
+import { preparerRecalcul } from "./recalcul-coupes";
 
 export type NomAccroche = "apresMiseEnTexte" | "apresCoupes" | "apresSon" | "apresImage" | "apresCadrage" | "apresHabillage" | "avantControle";
 
@@ -26,7 +27,7 @@ export type Accroche = (x: ContexteAccroche) => Promise<"continuer" | "attendre"
 
 export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
   /** La transcription est terminée ou ratée ; avant les coupes. */
-  apresMiseEnTexte: [],
+  apresMiseEnTexte: [preparerRecalcul],
   /** Les coupes sont posées ; avant le monteur. */
   apresCoupes: [],
   /** Le son est terminé. */

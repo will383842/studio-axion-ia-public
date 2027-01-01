@@ -22,6 +22,7 @@ import { dependancesChaineParDefaut, servicesFacecam, type ContexteRelecture } f
 import { imagesControleEffets } from "./effets-chaine"; // Lot I
 import { etapesSelonChaine, resultatChaine } from "./etapes-chaine";
 import { cartesDesPassages } from "./raccords";
+import { signatureComparable } from "./recalcul-coupes";
 import { effetsDesEntrees, etapesRetouche, etatPourRetouche, lireReprise, partiesARefaire, signatureMontage } from "./retouche";
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import { RETOUCHE_PAS_DISPONIBLE } from "@/domaine/voix-phrases";
@@ -342,10 +343,14 @@ export function creerMoteurMontageFacecam(dependances: DependancesMoteurFacecam 
     async retoucher({ commande, contexte, planIds, parent }) {
       // Lot G : retouche RÉELLE — on repart de la version d'avant (`projetMontage.reprise`) et on ne refait que ce que la
       // consigne touche ; la nouvelle version est une vraie vidéo, l'ancienne reste visible pendant le recalcul.
-      if (chaineDe(commande)) {
+      const deps = chaineDe(commande);
+      if (deps) {
         const reprise = lireReprise(parent?.projetMontage);
         const apres = signatureMontage(commande.entrees, commande.styles?.styleVerrouille);
-        const parties = partiesARefaire(reprise?.signature, apres);
+        // A-11c : réglage éteint, absent ou illisible : les parties sont exactement celles d'avant.
+        const recalculCoupes = (await deps.recalculCoupes?.().catch(() => false)) === true;
+        const avant = reprise && recalculCoupes ? signatureComparable(reprise.signature, apres) : reprise?.signature;
+        const parties = partiesARefaire(avant, apres, { recalculCoupes });
         const cartes = cartesDesPassages(lireEntreesFacecam(commande.entrees).passages as PassageMonteur[]);
         const etat = reprise ? etatPourRetouche(reprise, commande, parties, cartes) : { ...etatChaineInitial(), monteur: { statut: "fait" as const, cartes, ...effetsDesEntrees(commande.entrees) } };
         const aRendre = Math.max(0, cartes.length - (reprise?.cartes.length ?? 0)) + (reprise && reprise.signature.habillage !== apres.habillage && cartes.length ? 1 : 0);

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ACCROCHES, etapesOptionnellesPermises, passerAccroches, type Accroche, type ContexteAccroche, type NomAccroche } from "@/moteurs/montage-facecam/accroches";
 import { avancerChaine, etatChaineInitial, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { preparerRecalcul } from "@/moteurs/montage-facecam/recalcul-coupes";
 import { passerCommande, scenarioComplet, scenarioNu, TOURS_MAX, type Scenario } from "./aide-chaine";
 
 vi.mock("@/moteurs/montage-facecam/accroches", async (importOriginal) => {
@@ -11,7 +12,8 @@ vi.mock("@/moteurs/montage-facecam/accroches", async (importOriginal) => {
 
 const NOMS = Object.keys(ACCROCHES) as NomAccroche[];
 const brancher = (nom: NomAccroche, ...liste: Accroche[]) => void (ACCROCHES[nom] = liste);
-afterEach(() => NOMS.forEach((n) => brancher(n)));
+const DEPART = { ...ACCROCHES };
+afterEach(() => NOMS.forEach((n) => brancher(n, ...DEPART[n])));
 
 const travaux = (sortie: string) =>
   (JSON.parse(sortie).demandes as [string, string, { parametres?: { etape?: string } }][]).filter((d) => d[0] === "facecam").map((d) => `${d[1]}${d[2].parametres?.etape ? `:${d[2].parametres.etape}` : ""}`);
@@ -41,9 +43,9 @@ describe("X-02 · sortie de référence", () => {
 describe("X-02 · passerAccroches", () => {
   const contexte = () => ({ etat: etatChaineInitial() }) as unknown as ContexteAccroche;
 
-  it("les sept emplacements existent, vides", () => {
+  it("les sept emplacements existent ; seul le recalcul des coupes (A-11c) est branché", () => {
     expect(NOMS).toEqual(["apresMiseEnTexte", "apresCoupes", "apresSon", "apresImage", "apresCadrage", "apresHabillage", "avantControle"]);
-    for (const n of NOMS) expect(ACCROCHES[n]).toEqual([]);
+    for (const n of NOMS) expect(ACCROCHES[n]).toEqual(n === "apresMiseEnTexte" ? [preparerRecalcul] : []);
   });
 
   it("liste vide : « continuer », rien n'est modifié", async () => {
