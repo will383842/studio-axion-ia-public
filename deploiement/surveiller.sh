@@ -72,6 +72,59 @@ if [ -f "$dernier_succes" ]; then
   fi
 fi
 
+# X-40 : exploitation du face caméra. SECONDE lecture de /api/sante : « sansProgres fileLongue echecsDeSuite ».
+# Champ absent (réglage éteint, ancien studio), réponse illisible ou délai dépassé : sortie vide, donc aucune alerte.
+lire_facecam() {
+  timeout 30 docker compose --env-file "$ENV_FICHIER" exec -T studio node -e "fetch('http://127.0.0.1:3000/api/sante').then(r=>r.json()).then(j=>{const f=j.facecam;const n=f&&[f.sansProgres,f.fileLongue,f.echecsDeSuite];if(n&&n.every(Number.isInteger))console.log(n.join(' '))}).catch(()=>{})" 2>/dev/null
+}
+# juger_facecam <cause> <nombre> <seuil> <titre> <message>
+juger_facecam() {
+  if [ "$2" -ge "$3" ]; then
+    journal "FACE CAMÉRA : $4 ($2)"
+    alerter_une_fois "$DOSSIER" "$1" "Studio Axion-IA : face caméra, $4" "$5"
+    code=2
+  elif [ -f "$DOSSIER/alerte-$1" ]; then
+    journal "face caméra : fin de l'alerte « $4 »"
+    lever_alerte "$DOSSIER" "$1"
+  fi
+}
+facecam="$(lire_facecam || true)"
+if [[ "$facecam" =~ ^([0-9]+)\ ([0-9]+)\ ([0-9]+)$ ]]; then
+  sans_progres="${BASH_REMATCH[1]}" file_longue="${BASH_REMATCH[2]}" echecs="${BASH_REMATCH[3]}"
+  juger_facecam facecam-sans-progres "$sans_progres" 1 "calcul sans progrès" \
+    "$sans_progres vidéo(s) face caméra n'avancent plus depuis plus de 20 minutes."
+  juger_facecam facecam-file "$file_longue" 1 "attente longue" \
+    "$file_longue vidéo(s) face caméra attendent leur tour depuis plus d'une heure."
+  juger_facecam facecam-echecs "$echecs" 2 "pannes de suite" \
+    "Les $echecs dernières fabrications face caméra terminées ont échoué."
+fi
+
+# X-40 : conteneur qui redémarre en boucle. `RestartCount` est un total depuis la création du conteneur : une ligne
+# « heure nom total » par passage (24 h gardées), comparée à la plus ancienne de moins d'une heure. Total qui baisse
+# (conteneur recréé) : on repart de là.
+REDEMARRAGES="$DOSSIER/redemarrages.log"
+maintenant="$(date +%s)"
+if [ -f "$REDEMARRAGES" ]; then
+  awk -v limite=$((maintenant - 86400)) '$1 >= limite' "$REDEMARRAGES" >"$REDEMARRAGES.tmp" && mv "$REDEMARRAGES.tmp" "$REDEMARRAGES"
+fi
+while read -r nom; do
+  case "$nom" in studio-axion-ia-*) ;; *) continue ;; esac
+  total="$(docker inspect -f '{{.RestartCount}}' "$nom" 2>/dev/null)" || continue
+  [[ "$total" =~ ^[0-9]+$ ]] || continue
+  printf '%s %s %s\n' "$maintenant" "$nom" "$total" >>"$REDEMARRAGES"
+  delta="$(awk -v nom="$nom" -v limite=$((maintenant - 3600)) \
+    '$2 == nom && $1 > limite { if (!vu || $3 + 0 < precedent) { reference = $3 + 0; vu = 1 } precedent = $3 + 0 } END { print precedent - reference }' "$REDEMARRAGES")"
+  if [ "$delta" -gt 2 ]; then
+    journal "REDÉMARRAGES $nom : $delta en moins d'une heure"
+    alerter_une_fois "$DOSSIER" "redemarrages-$nom" "Studio Axion-IA : $nom redémarre en boucle" \
+      "Le conteneur $nom a redémarré $delta fois en moins d'une heure. Voir : docker logs --tail 100 $nom."
+    code=2
+  elif [ -f "$DOSSIER/alerte-redemarrages-$nom" ]; then
+    journal "$nom ne redémarre plus en boucle"
+    lever_alerte "$DOSSIER" "redemarrages-$nom"
+  fi
+done < <(docker ps -a --format '{{.Names}}' 2>/dev/null)
+
 if ! stats="$(docker stats --no-stream --format '{{.Name}};{{.MemPerc}};{{.MemUsage}}' 2>&1)"; then
   journal "ÉCHEC : docker stats impossible ($stats)"
   alerter_une_fois "$DOSSIER" docker-stats "Studio Axion-IA : surveillance impossible" "docker stats a échoué sur le serveur : $stats"

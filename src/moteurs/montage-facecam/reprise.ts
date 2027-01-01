@@ -5,7 +5,8 @@
  *    soumission est retentée sous le même identifiant ; AUCUN essai n'est consommé pendant 30 min au plus. Au-delà,
  *    l'échec ordinaire (réessayable, 2 essais) reprend la main : jamais d'attente sans fin ;
  *  - travail INCONNU (404 : conteneur recréé sans ses travaux) : resoumis sous le MÊME identifiant, 3 fois au plus,
- *    sans consommer d'essai. Le conteneur reprend alors depuis ses tranches s'il les a gardées.
+ *    sans consommer d'essai. Le conteneur reprend alors depuis ses tranches s'il les a gardées ;
+ *  - adresse de dépôt PÉRIMÉE (longue file) : même traitement ; la nouvelle soumission porte des adresses neuves.
  * Avant (master 85655d2) : chaque tour sans réponse consommait un essai ; 3 tours (≈ 15 s) suffisaient à rater le son.
  */
 import type { EtatTravailFacecam } from "@/fournisseurs/facecam/client";
@@ -51,6 +52,7 @@ export function sansVeille(t: SuiviTravail): SuiviTravail {
   const reste = sansReprise(t);
   delete reste.derniereProgression;
   delete reste.progresDepuis;
+  delete (reste as { attente?: unknown }).attente;
   return reste;
 }
 
@@ -83,7 +85,7 @@ export function suiviSansEssai(t: SuiviTravail, r: EtatTravailFacecam, maintenan
     const depuis = t.injoignableDepuis ?? maintenant;
     return maintenant - depuis < ATTENTE_INJOIGNABLE_MS ? { ...t, injoignableDepuis: depuis } : null;
   }
-  if (r.erreur.travailInconnu && (t.relances ?? 0) < RELANCES_MEME_ID_MAX) {
+  if ((r.erreur.travailInconnu || r.erreur.code === "adresse_perimee") && (t.relances ?? 0) < RELANCES_MEME_ID_MAX) {
     return { ...sansReprise(t), statut: "echec", erreur: { code: r.erreur.code, message: r.erreur.message, reessayable: true }, memeId: true, relances: (t.relances ?? 0) + 1 };
   }
   return null;

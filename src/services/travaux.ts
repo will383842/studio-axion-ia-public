@@ -269,6 +269,8 @@ async function appliquerResultat(travail: Travail, resultat: ResultatFabrication
     versionChoisieId: plusRecente?.id ?? travail.versionId,
     terminee: maintenant(),
   });
+  // Seuil de dépense : après l'écriture de « prête », la cloche annonce une vidéo finie. Jamais bloquant.
+  if (projetFacecam?.moteur === "montage-facecam") await (await import("./cout-reel-video")).alerterSiSeuilDepasse(video.id).catch(() => undefined);
   // Générateur (G1a, branche `generateur/prepare-moteur`) : vidéo d'une version par réseau, l'état de la version fait foi.
   if (video.varianteId) await synchroniserApresFabrication(video.id);
   if (travail.type === "retouche") {
@@ -1010,6 +1012,11 @@ async function estimationRestante(t: Travail): Promise<{ lignes: LigneCout[]; to
  */
 export async function reessayerTravail(id: string, options: { confirme?: AccordPrix } = {}): Promise<VueTravail> {
   await exigerSession();
+  return reessayerTravailSansSession(id, options);
+}
+
+/** X-06 : le même geste pour la boucle de fond, qui n'a pas de session. Jamais importé par `src/app/` (essai). */
+export async function reessayerTravailSansSession(id: string, options: { confirme?: AccordPrix } = {}): Promise<VueTravail> {
   const avant = await depots().travaux.obtenir(id);
   if (!avant) throw new ErreurStudio("INTROUVABLE", "Ce travail n'existe plus.");
   if (avant.statut !== "echec") throw new ErreurStudio("PAS_EN_ECHEC", "Ce travail n'est pas en échec.");
