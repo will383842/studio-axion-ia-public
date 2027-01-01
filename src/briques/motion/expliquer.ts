@@ -1,35 +1,20 @@
 /**
- * X-23 · les cartes « expliquer ». PUR : tout est calculé ici et reçu en propriétés par la composition, qui n'importe que
- * les types. L'image ne voyage que par sa référence `capture:<id>` : l'adresse est posée à l'envoi au rendu, jamais gardée.
+ * X-23 · les cartes « expliquer ». PUR : tout est calculé ici et reçu en propriétés par la composition, qui ne lit que
+ * `expliquer-rendu.ts`. L'image ne voyage que par sa référence `capture:<id>` : l'adresse est posée à l'envoi au rendu, jamais gardée.
  */
 import type { Cadre01 } from "@/domaine/captures-facecam";
 import { cadreCapture } from "../../moteurs/montage-facecam/captures-animation";
 import { geometrieVignette } from "../habillage-facecam/mise-en-page";
 import type { ParametresRenduCarte } from "./demande";
 import type { MiseEnPageCarte } from "./types";
+import { COMPOSITION_ECRAN_EN_GRAND } from "./expliquer-rendu";
+import type { Place, ProprietesEcranEnGrand } from "./expliquer-rendu";
+export * from "./expliquer-rendu";
 
 export type CarteExpliquer = { sorte: "ecran-en-grand"; captureId: string; largeur: number; hauteur: number; zone?: Cadre01; cote: "gauche" | "droite"; legende?: string };
 
 export const REFERENCE_CAPTURE = "capture:";
-export const COMPOSITION_ECRAN_EN_GRAND = "EcranEnGrand";
-
 export const ECRAN_EN_GRAND = Object.freeze({ largeurMax: 1000, hauteurMax: 630, ecartPx: 40, basMaxPx: 1267, gardeSousTitresPx: 110 });
-
-export interface Place {
-  x: number;
-  y: number;
-  l: number;
-  h: number;
-}
-
-export type ProprietesEcranEnGrand = MiseEnPageCarte & {
-  src: string;
-  /** La fenêtre visible, dans la carte. */
-  cadre: Place;
-  /** L'image entière, dans la fenêtre (positions négatives : la partie cachée). */
-  image: Place;
-  legende?: Place & { texte: string; taille: number };
-};
 
 function legendeDans(texte: string, p: Place): NonNullable<ProprietesEcranEnGrand["legende"]> {
   const plusLong = Math.max(1, ...texte.split(/\s+/).map((m) => m.length));

@@ -5,7 +5,7 @@
 import { AbsoluteFill, Img, useCurrentFrame } from "remotion";
 import { CHARTE_2027 } from "../../../../../src/briques/charte/charte-2027";
 import { POLICE_MOTION } from "../../../../../src/briques/motion/jetons";
-import type { ProprietesEcranEnGrand } from "../../../../../src/briques/motion/expliquer";
+import type { ProprietesEcranEnGrand } from "../../../../../src/briques/motion/expliquer-rendu";
 import { chargerPolicesMotion } from "../polices";
 
 const ENTREE_IMAGES = 9;
