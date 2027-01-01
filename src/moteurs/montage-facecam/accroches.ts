@@ -8,6 +8,7 @@
  * seconde fois (marque dans l'état, travail déjà soumis…). Elle reçoit l'état du tour et peut le modifier ; tout champ
  * ajouté à `EtatChaine` reste facultatif. Une erreur levée remonte telle quelle, comme celle d'une étape de la chaîne.
  */
+import { resumeCoupes } from "@/briques/coupes";
 import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
 import { gardesSiTropCourt, motifArret, PHRASES_ARRET, priseEntiere } from "./arret-clair";
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
@@ -82,7 +83,9 @@ async function arretSiRienDit({ etat, commande, deps }: ContexteAccroche): Promi
   if (mots === undefined) return "continuer";
   // Import de TYPES seulement depuis `chaine.ts` (elle importe ce fichier) : la durée de la prise est relue ici.
   const prise = commande.prises?.find((p) => p.partie === "version") ?? commande.prises?.[0];
-  let motif = motifArret({ transcription, mots, dureeSec: Number(transcription.resultat?.dureeSec) || prise?.dureeSec || 0 });
+  // Cette accroche n'est appelée sur un échec que s'il est définitif : le dernier refus a pu être noté « réessayable ».
+  const definitive = transcription.erreur ? { ...transcription, erreur: { ...transcription.erreur, reessayable: false } } : transcription;
+  let motif = motifArret({ transcription: definitive, mots, dureeSec: Number(transcription.resultat?.dureeSec) || prise?.dureeSec || 0 });
   if (mots === null) {
     const tours = (etat.attentePiste?.texte ?? 0) + 1;
     etat.attentePiste = { ...etat.attentePiste, texte: tours };
@@ -98,11 +101,12 @@ async function arretSiRienDit({ etat, commande, deps }: ContexteAccroche): Promi
 /** B-06 : des coupes qui ne laissent presque rien sont abandonnées ; « sans montage » garde la prise entière. */
 async function resteAssez({ etat, deps }: ContexteAccroche): Promise<"continuer"> {
   const coupes = etat.coupes;
-  if (!coupes) return "continuer";
-  // Après le monteur, les coupes demandées à la main font foi : « sans montage » ne les reprend pas.
-  const remplacement = etat.sansMontage ? (etat.monteur ? null : priseEntiere(coupes.dureeSourceSec)) : (await arretClairAllume(deps)) ? gardesSiTropCourt(coupes) : null;
+  // Après le monteur (retouche comprise), les coupes demandées à la main font foi : son et plans les suivent déjà.
+  if (!coupes || etat.monteur) return "continuer";
+  const remplacement = etat.sansMontage ? priseEntiere(coupes.dureeSourceSec) : (await arretClairAllume(deps)) ? gardesSiTropCourt(coupes) : null;
   if (!remplacement) return "continuer";
   Object.assign(coupes, remplacement);
+  coupes.resume = resumeCoupes({ coupes: coupes.liste, dureeSourceSec: coupes.dureeSourceSec });
   if (coupes.mode === "texte") coupes.texteMonte = texteMonteDesGardes(coupes, coupes.gardes);
   if (!etat.sansMontage && !etat.sauts.some((s) => s.brique === SAUT_COUPES)) etat.sauts.push({ brique: SAUT_COUPES, message: "Il restait moins de 5 secondes après les coupes : votre prise est gardée entière." });
   return "continuer";

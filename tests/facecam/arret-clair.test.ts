@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { EtatTravailFacecam } from "@/fournisseurs/facecam/client";
 import { creerFacecamSimule } from "@/fournisseurs/facecam";
+import { resumeCoupes } from "@/briques/coupes";
 import type { MotHorodate } from "@/domaine/types";
 import { BRIQUE_SANS_SOUS_TITRES, gardesSiTropCourt, motifArret, PHRASE_SOUS_TITRES_MANQUANTS, PHRASES_ARRET } from "@/moteurs/montage-facecam/arret-clair";
 import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine, type SuiviTravail } from "@/moteurs/montage-facecam/chaine";
@@ -94,6 +95,49 @@ describe("B-06 · les trois arrêts", () => {
   });
 });
 
+describe("B-06 · refus réessayable jusqu'au dernier essai", () => {
+  it("la prise brute n'est pas livrée : arrêt « mise en texte »", async () => {
+    const m = montage(undefined);
+    const vrai = m.deps.facecam;
+    m.deps.facecam = { ...vrai, soumettre: (async (route, d) => (route === "transcrire" ? echec("Aligneur occupé.", "indisponible", true) : vrai.soumettre(route, d))) as typeof vrai.soumettre };
+    const { etat } = await jusquAuBout(m);
+    expect(etat.fini).toBeUndefined();
+    expect(etat.echec?.motif).toBe("mise-en-texte");
+  });
+});
+
+describe("B-06 · les coupes du monteur font foi", () => {
+  const phrase = Array.from({ length: 74 }, (_, i) => `mot${i}`).join(" ");
+  const demandees = { facecamMonteur: { coupesDemandees: [{ id: "cpd-1", debutSec: 2, finSec: 29 }] } };
+  const sons = (m: Montage) => {
+    const gardes: unknown[] = [];
+    const vrai = m.deps.facecam;
+    m.deps.facecam = { ...vrai, soumettre: ((route, d) => (route === "son" && gardes.push(d.parametres!.gardes), vrai.soumettre(route, d))) as typeof vrai.soumettre };
+    return gardes;
+  };
+
+  it("monteur qui coupe presque tout : les coupes restent celles du son", async () => {
+    const m = montage(trente(phrase), { monteur: async () => ({ cartes: [], entrees: demandees }) });
+    const gardes = sons(m);
+    const { etat } = await jusquAuBout(m);
+    expect(etat.coupes!.dureeSortieSec).toBeLessThan(5);
+    expect(etat.coupes!.gardes).toEqual(gardes.at(-1));
+    expect(etat.sauts.map((s) => s.brique)).not.toContain("Les coupes");
+  });
+
+  it("retouche : la coupe faite à la main n'est pas annulée", async () => {
+    const m = montage(trente(phrase));
+    const { etat } = await jusquAuBout(m);
+    const entrees = { ...entreesFinales(m.commande, etat), ...demandees };
+    const reprise = repriseDeLaChaine(etat, signatureMontage(entreesFinales(m.commande, etat)), 30);
+    const retouche = etatPourRetouche(reprise, { ...m.commande, entrees }, new Set(["assemblage"] as const), []);
+    const gardes = sons(m);
+    const { etat: fin } = await jusquAuBout({ ...m, commande: { ...m.commande, entrees } }, retouche);
+    expect(fin.coupes!.dureeSortieSec).toBeLessThan(5);
+    expect(fin.coupes!.gardes).toEqual(gardes.at(-1) ?? retouche.coupes!.gardes);
+  });
+});
+
 describe("B-06 · livrer sans montage", () => {
   it("la vidéo entière sort, la mise en texte n'est pas relancée", async () => {
     const m = montage(echec("Modèle en panne."));
@@ -140,6 +184,8 @@ describe("B-06 · moins de 5 secondes restantes", () => {
     const { etat } = await jusquAuBout(m);
     expect(etat.coupes?.dureeSortieSec).toBeGreaterThanOrEqual(5);
     expect(etat.coupes?.liste.filter((c) => c.type !== "consigne")).toEqual([]);
+    // Le résumé n'annonce plus les coupes abandonnées.
+    expect(etat.coupes?.resume).toBe(resumeCoupes({ coupes: etat.coupes!.liste, dureeSourceSec: 30 }));
     expect(etat.sauts).toContainEqual({ brique: "Les coupes", message: "Il restait moins de 5 secondes après les coupes : votre prise est gardée entière." });
   });
 });
@@ -158,11 +204,11 @@ describe("B-06 · la coupe abandonnée ne revient pas à la retouche", () => {
 
 describe("B-06 · habillage en panne", () => {
   /** La composition finale échoue ; `pannes` : combien de fois de suite. */
-  function enPanne(pannes: number, allume = true) {
+  function enPanne(pannes: number, allume: boolean | "absent" = true) {
     const m = scenarioComplet();
     const rendu = m.deps.habillage!.rendu();
     const compositions: string[] = [];
-    m.deps.arretClair = async () => allume;
+    m.deps.arretClair = allume === "absent" ? undefined : async () => allume;
     m.deps.habillage = {
       ...m.deps.habillage!,
       rendu: () => ({
@@ -198,6 +244,7 @@ describe("B-06 · habillage en panne", () => {
     const { etat } = await jusquAuBout(m);
     expect(etat.relanceHabillage).toBeUndefined();
     expect(etat.sauts).toContainEqual({ brique: BRIQUE_SANS_SOUS_TITRES, message: "L'habillage n'a pas abouti : la vidéo est livrée sans sous-titres ni cartes." });
+    expect(etat).toEqual((await jusquAuBout(enPanne(2, "absent").m)).etat);
   });
 });
 
