@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "src/services/modele-facecam.ts",
+    "tests/facecam/modele-facecam.test.ts",
+    "src/fournisseurs/claude/tarifs.ts",
+    "src/services/facecam-animee.ts",
+    "src/services/monteur-facecam.ts"
+  ],
+  "accords": []
+}
