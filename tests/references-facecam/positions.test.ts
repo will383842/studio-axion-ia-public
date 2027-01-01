@@ -1,7 +1,8 @@
 /**
  * X-41 : position et taille des sous-titres de chaque prise du banc, sans rendu. La chaîne simulée prépare la demande
  * de rendu ; `sceneAuTemps` dit où chaque groupe serait dessiné. Comparé à `releve.json` quand il existe.
- * Avec `REFERENCES_SORTIE=<dossier>`, écrit aussi `positions.json`, lu par `relever.mjs --positions`.
+ * Avec `REFERENCES_SORTIE=<dossier>`, écrit aussi `positions.json`, lu par `relever.mjs --positions`, et ne compare
+ * pas ici : c'est `relever.mjs` qui compare, acceptations comprises.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -117,7 +118,8 @@ describe("sous-titres des prises du banc", () => {
     for (const e of ecarts) expect(e.mesure).toMatch(/^sousTitres\[\d+\]\.yPx$/);
   });
 
-  it.skipIf(!existsSync(RELEVE))(`positions égales à releve.json${existsSync(RELEVE) ? "" : " (SAUTÉ : relevé pas encore pris)"}`, () => {
+  const saute = !existsSync(RELEVE) ? " (SAUTÉ : relevé pas encore pris)" : process.env.REFERENCES_SORTIE ? " (SAUTÉ : comparé par relever.mjs)" : "";
+  it.skipIf(!existsSync(RELEVE) || process.env.REFERENCES_SORTIE)(`positions égales à releve.json${saute}`, () => {
     const releve = JSON.parse(readFileSync(RELEVE, "utf8")) as { sousTitres: Record<string, ReturnType<typeof positions>> };
     expect(comparer(seuls(releve.sousTitres), seuls(toutes))).toEqual([]);
   });

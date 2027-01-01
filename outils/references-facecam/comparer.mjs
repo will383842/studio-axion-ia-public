@@ -100,17 +100,35 @@ export function comparer(reference, mesure) {
 
 const changements = (a, b) => paires(a, b).filter((p) => !identiques(p.avant, p.apres)).map(({ prise, mesure, avant, apres }) => ({ prise, mesure, avant, apres }));
 
-const memeLigne = (l, c) => l.prise === c.prise && l.mesure === c.mesure && identiques(l.avant, c.avant) && identiques(l.apres, c.apres) && typeof l.raison === "string" && l.raison.trim() !== "";
+const cle = (l) => JSON.stringify([l.prise, l.mesure, l.avant, l.apres, l.raison]);
+
+/** Les acceptations ajoutées par la demande : celles de l'ancien relevé ne servent pas une seconde fois. */
+function lignesNeuves(ancien, nouveau) {
+  const deja = new Map();
+  for (const l of ancien.acceptes ?? []) deja.set(cle(l), (deja.get(cle(l)) ?? 0) + 1);
+  return (nouveau.acceptes ?? []).filter((l) => {
+    const reste = deja.get(cle(l)) ?? 0;
+    deja.set(cle(l), reste - 1);
+    return reste <= 0 && typeof l.raison === "string" && l.raison.trim() !== "";
+  });
+}
+
+/** Vrai si les lignes, prises dans l'ordre d'écriture, mènent de l'ancienne valeur à la nouvelle. */
+function accepte(lignes, c) {
+  const atteintes = new Set([JSON.stringify(c.avant)]);
+  for (const l of lignes) if (l.prise === c.prise && l.mesure === c.mesure && atteintes.has(JSON.stringify(l.avant))) atteintes.add(JSON.stringify(l.apres));
+  return atteintes.has(JSON.stringify(c.apres));
+}
 
 /**
- * Valeurs du relevé changées par la demande et non acceptées. Une acceptation déjà présente dans l'ancien relevé ne
- * sert pas une seconde fois : il faut une ligne de plus.
+ * Valeurs du relevé changées par la demande et non acceptées. Plusieurs lignes neuves qui se suivent (-14 vers -12,
+ * puis -12 vers -11) acceptent le changement total.
  * @param {Releve} ancien
  * @param {Releve} nouveau
  */
 export function changementsNonAcceptes(ancien, nouveau) {
-  const combien = (releve, c) => (releve.acceptes ?? []).filter((l) => memeLigne(l, c)).length;
-  return changements(ancien, nouveau).filter((c) => combien(nouveau, c) <= combien(ancien, c));
+  const lignes = lignesNeuves(ancien, nouveau);
+  return changements(ancien, nouveau).filter((c) => !accepte(lignes, c));
 }
 
 /**

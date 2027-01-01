@@ -136,6 +136,36 @@ describe("acceptations", () => {
   });
 });
 
+describe("acceptations à la chaîne", () => {
+  const ligne = (avant: number, apres: number, raison = "voulu") => ({ prise: "verticale", mesure: "niveauLufs", avant, apres, raison });
+  const a = (lufs: number, ...acceptes: ReturnType<typeof ligne>[]) => avec((r) => {
+    r.prises.verticale.niveauLufs = lufs;
+    r.acceptes = acceptes;
+  });
+  const refuses = (ancien: Releve, nouveau: Releve) => changementsNonAcceptes(ancien, nouveau).map((c) => c.mesure);
+
+  it("deux écarts acceptés l'un après l'autre couvrent le changement total", () => {
+    expect(refuses(a(-14), a(-11, ligne(-14, -12), ligne(-12, -11)))).toEqual([]);
+  });
+
+  it("chaîne produite par deux réécritures du relevé", () => {
+    const premier = nouveauReleve(a(-14), a(-12), "voulu");
+    const second = nouveauReleve(premier, a(-11), "voulu aussi");
+    expect(refuses(a(-14), second)).toEqual([]);
+  });
+
+  it("chaîne rompue, maillon sans raison ou qui s'arrête avant la valeur : refusé", () => {
+    for (const nouveau of [a(-11, ligne(-14, -12), ligne(-13, -11)), a(-11, ligne(-14, -12), ligne(-12, -11, " ")), a(-11, ligne(-14, -12))]) {
+      expect(refuses(a(-14), nouveau)).toEqual(["niveauLufs"]);
+    }
+  });
+
+  it("une chaîne déjà présente dans l'ancien relevé ne sert pas une seconde fois", () => {
+    const lignes = [ligne(-14, -12), ligne(-12, -11)];
+    expect(refuses(a(-14, ...lignes), a(-11, ...lignes))).toEqual(["niveauLufs"]);
+  });
+});
+
 describe("relever : garde-fous", () => {
   const dossier = mkdtempSync(join(tmpdir(), "references-facecam-"));
   afterAll(() => rm(dossier, { recursive: true }));
@@ -182,6 +212,12 @@ describe("workflow references-facecam", () => {
     expect(code).toContain("runs-on: ubuntu-24.04");
     expect(code).not.toContain("secrets.");
     expect(code).toMatch(/permissions:\n\s+contents: read\n/);
+  });
+
+  it("pendant le contrôle, des sous-titres déplacés exprès n'arrêtent pas avant le relevé", () => {
+    // Avec REFERENCES_SORTIE, la comparaison est laissée à `relever.mjs`, qui connaît les acceptations.
+    const essai = readFileSync(resolve(__dirname, "positions.test.ts"), "utf8");
+    expect(essai).toMatch(/it\.skipIf\([^\n]*process\.env\.REFERENCES_SORTIE[^\n]*positions égales à releve\.json/);
   });
 
   it("une partie réelle sautée est rouge, et seul le relevé est déposé", () => {
