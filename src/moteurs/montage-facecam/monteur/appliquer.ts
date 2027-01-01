@@ -14,6 +14,7 @@
  */
 import type { ConsigneFacecam, CranImage, EntreesFacecam, ImageFacecam, PassageFacecam } from "@/domaine/facecam";
 import type { CodeCarte, OperationFacecam } from "./operations";
+import type { Intervalle } from "@/domaine/facecam";
 import { coupesActives, priseVersMontee, type CoupeDemandee, type MotMonteur } from "./temps";
 import { appliquerEffetSpecial, estEffetSpecial } from "./effets";
 import { preparerEffetRealiste, type EffetAConfirmer } from "./effet-realiste";
@@ -63,6 +64,30 @@ export interface ReglagesMonteur {
   traces: TraceConsigne[];
   /** 10/10 : gestes de Will sur les cartes AUTOMATIQUES (retirée, déplacée, texte changé), repérées par leur clé. */
   cartesAuto: AjustementCarteAuto[];
+  /** D-23 : ordres de sous-titres pour CETTE vidéo (absent : rien de changé). `retires` : secondes de la PRISE. */
+  sousTitres?: OrdresSousTitres;
+}
+
+export interface OrdresSousTitres {
+  taillePct?: number;
+  accent?: "corail" | "aucun";
+  retires?: Intervalle[];
+}
+
+/** Bornes de la taille des sous-titres, en pour cent. */
+export const TAILLE = Object.freeze({ min: 85, max: 120, pas: 10, defaut: 100 });
+
+/** Lecture tolérante ; rien à garder : `undefined` (la signature d'une ancienne vidéo ne change pas). */
+export function lireOrdresSousTitres(brut: unknown): OrdresSousTitres | undefined {
+  const x = (brut && typeof brut === "object" ? brut : {}) as OrdresSousTitres;
+  const taille = typeof x.taillePct === "number" && Number.isFinite(x.taillePct) ? Math.min(TAILLE.max, Math.max(TAILLE.min, x.taillePct)) : TAILLE.defaut;
+  const retires = Array.isArray(x.retires) ? x.retires.filter((r) => Number.isFinite(r?.debutSec) && Number.isFinite(r?.finSec) && r.finSec > r.debutSec) : [];
+  const ordres: OrdresSousTitres = {
+    ...(taille !== TAILLE.defaut ? { taillePct: taille } : {}),
+    ...(x.accent === "aucun" || x.accent === "corail" ? { accent: x.accent } : {}),
+    ...(retires.length ? { retires } : {}),
+  };
+  return Object.keys(ordres).length ? ordres : undefined;
 }
 
 export interface CorrectionSousTitres {
@@ -96,7 +121,9 @@ export function lireReglagesMonteur(entrees: Record<string, unknown> | null | un
   const v = reglagesMonteurVides();
   const b = (entrees?.facecamMonteur ?? {}) as Partial<ReglagesMonteur>;
   const son = (b.son ?? {}) as Partial<ReglagesMonteur["son"]>;
+  const sousTitres = lireOrdresSousTitres(b.sousTitres);
   return {
+    ...(sousTitres ? { sousTitres } : {}),
     teinte: b.teinte === "plus-chaud" || b.teinte === "plus-froid" ? b.teinte : "neutre",
     son: {
       nettoyer: son.nettoyer !== false,
