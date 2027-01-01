@@ -4,6 +4,7 @@
  * rend jamais « raté », n'arrête rien et ne redemande aucun export.
  */
 import type { RatioFacecam } from "@/briques/formats-facecam/ratios";
+import type { CommandeFabrication } from "@/domaine/types";
 import type { EtatChaine } from "./chaine";
 import type { LigneControle } from "./controle-fin";
 
@@ -12,6 +13,12 @@ export const NOTE_BASSE_MIN = 90;
 
 /** `exportSoigne` : réglage de style `sortie.exportSoigne`, recopié dans l'état. Absent : éteint. */
 export type EtatQualite = EtatChaine & { exportSoigne?: boolean };
+
+/** À appeler juste avant le bilan : l'état ne porte pas le style, la commande si. Éteint, l'état reste sans le champ. */
+export function noterExportSoigne(etat: EtatQualite, commande: CommandeFabrication): void {
+  if (commande.styles?.styleVerrouille?.sortie?.exportSoigne === true) etat.exportSoigne = true;
+  else delete etat.exportSoigne;
+}
 
 const MESSAGES = { reussi: "Image nette.", averti: "Image un peu moins nette par endroits.", "non-fait": "Netteté non vérifiée." } as const;
 
