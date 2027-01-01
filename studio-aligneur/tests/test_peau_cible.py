@@ -88,6 +88,12 @@ class TestCiblePure(unittest.TestCase):
         self.assertTrue(all(r["gain"] >= 0.9 for r in recus))
         self.assertTrue(all("partBrulee" not in r for r in recus))
 
+    def test_peau_brulee_le_plancher_vaut_aussi_pour_le_premier_essai(self):
+        mesurer, recus = _mesures([60.0, 14.0, 20.0])
+        reglages, _ = regler_vers_cible(mesurer, {**DEPART, "gain": 0.85, "partBrulee": 0.2}, (60.0, 14.0, 20.0))
+        self.assertEqual(recus[0]["gain"], 0.9)
+        self.assertEqual(reglages["gain"], 0.9)
+
     def test_retouche_coupee_seule_l_exposition_suit(self):
         mesurer, recus = _mesures([50.0, 5.0, 5.0])
         reglages, compte = regler_vers_cible(mesurer, {**DEPART, "decalagePeau": [0.0, 0.0], "retoucheCoupee": True}, (60.0, 14.0, 20.0))

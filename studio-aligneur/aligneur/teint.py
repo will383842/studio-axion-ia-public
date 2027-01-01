@@ -151,6 +151,8 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
     brulee = depart.get("partBrulee", 0.0) > BRULE_MAX
     bas = max(GAIN_CIBLE[0], GAIN_PLANCHER_BRULE) if brulee else GAIN_CIBLE[0]
     borne = lambda x, mini, maxi: float(min(maxi, max(mini, x)))  # noqa: E731
+    if brulee:  # le plancher vaut dès le premier essai : il peut être le meilleur, donc celui qu'on garde
+        reglages["gain"] = max(reglages["gain"], bas)
 
     essais = []  # (ΔE00, réglages, Lab mesuré)
     suivant = reglages
