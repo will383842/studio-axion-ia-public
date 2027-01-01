@@ -11,6 +11,10 @@ Route `/son` (plan facecam v4, lot B ; n° 20) : le son de la vidéo face camér
      puis −14 LUFS et −1,5 dBTP en deux passes (`loudnorm` mesuré puis linéaire).
 Résultat : { fichierCle, niveauLufs, cretedBTP, plageLU, dureeSec, debruitage: "deepfilternet" | "afftdn" }.
 
+`parametres.controleRaccords` (B-17, avec des `gardes` ; absent = rien de plus) : clic, saut de volume et trou sont
+cherchés à chaque raccord et réparés en UNE passe, un retard de la voix est rattrapé sans changer la longueur
+(`raccords_son.py`). Le résultat porte en plus `raccords` (défauts restants), `raccordsCorriges`, `decalageCorrigeMs`.
+
 `parametres.profil` (absent = tout ce qui précède, inchangé) : "clair", "naturel" ou "aucun" (`profils_son.py`).
 « clair » : bon canal d'une prise à deux canaux, nettoyage
 dosé selon l'écart voix / fond, morceaux gardés ramenés au même niveau, puis mise au niveau qui reste LINÉAIRE
@@ -25,8 +29,10 @@ import json
 import os
 import re
 import subprocess
+import sys
 from typing import Callable
 
+from . import raccords_son
 from .media import FILTRE_SON_ALIGNE, ErreurTravail, cle, depot, deposer_fichier, entree, executer, nettoyer_dossier, parametre, sonder
 from .profils_son import PROFILS_ENVOYES, dose_du_profil, filtres_voix
 
@@ -334,9 +340,11 @@ def boucle(ton, longueur: int):
     return sortie[:longueur]
 
 
-def monter(signal, gardes: list[dict], ton=None, fondu_fin_sec: float = FONDU_FIN_SEC, gains: list[float] | None = None):
+def monter(signal, gardes: list[dict], ton=None, fondu_fin_sec: float = FONDU_FIN_SEC, gains: list[float] | None = None,
+           fondus: dict[int, float] | None = None):
     """Assemble les passages gardés : fondu de 15 ms de part et d'autre de chaque coupe, ton de pièce dans le creux.
-    `gains` (dB, un par passage) : gain constant sur le morceau, le ton de pièce n'en reçoit pas."""
+    `gains` (dB, un par passage) : gain constant sur le morceau, le ton de pièce n'en reçoit pas.
+    `fondus` (B-17, rang du raccord → durée en s) : fondu plus long à ce raccord ; la longueur ne change pas."""
     import numpy as np
 
     f = int(FONDU_COUPE_SEC * FREQUENCE)
@@ -350,10 +358,13 @@ def monter(signal, gardes: list[dict], ton=None, fondu_fin_sec: float = FONDU_FI
         if gains and gains[k]:
             m *= 10 ** (gains[k] / 20)
         env = np.ones(b - a, dtype=np.float32)
-        if k > 0 and len(m) > 2 * f:
-            env[:f] = np.linspace(0, 1, f, dtype=np.float32)
-        if k < len(gardes) - 1 and len(m) > 2 * f:
-            env[-f:] = np.minimum(env[-f:], np.linspace(1, 0, f, dtype=np.float32))
+        # Rang du raccord d'avant et d'après ; passage plus court que deux fois le fondu demandé : 15 ms.
+        avant, apres = (int((fondus or {}).get(r, 0) * FREQUENCE) for r in (len(morceaux) - 1, len(morceaux)))
+        avant, apres = (n if n > 0 and len(m) > 2 * n else f for n in (avant, apres))
+        if k > 0 and len(m) > 2 * avant:
+            env[:avant] = np.linspace(0, 1, avant, dtype=np.float32)
+        if k < len(gardes) - 1 and len(m) > 2 * apres:
+            env[-apres:] = np.minimum(env[-apres:], np.linspace(1, 0, apres, dtype=np.float32))
         morceaux.append(m * env)
         enveloppes.append(env)
     if not morceaux:
@@ -367,6 +378,56 @@ def monter(signal, gardes: list[dict], ton=None, fondu_fin_sec: float = FONDU_FI
     if ff > 0:
         voix[-ff:] *= np.linspace(1, 0, ff, dtype=np.float32)
     return voix
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Contrôle des raccords (B-17, `parametres.controleRaccords`)
+# --------------------------------------------------------------------------------------------------------------------
+
+DEFAUTS_REPARABLES = {"clic", "saut", "trou"}
+
+
+def _journal(motif: str) -> None:
+    print(f"[son] contrôle des raccords : {motif}", file=sys.stderr, flush=True)
+
+
+def corriger_raccords(brut, propre, passages: list[dict], ton, fondu_fin_sec: float, gains: list[float], monte):
+    """Une seule passe sur le son monté `monte`. Rend (son, instants, défauts avant, décalage corrigé en s).
+    Ne touche jamais aux `gardes` : les mots, les sous-titres et l'image suivent ces bornes."""
+    instants = raccords_son.instants_raccords(passages, len(propre), FREQUENCE)
+    avant = raccords_son.controler_raccords(monte, instants, FREQUENCE)
+    son = monte
+    reparables = [r for r in avant if DEFAUTS_REPARABLES & set(r["defauts"])]
+    if reparables:
+        rangs = {round(t, 3): k for k, t in enumerate(instants)}
+        larges = {rangs[r["instantSec"]]: raccords_son.FONDU_LARGE_SEC for r in reparables if "clic" in r["defauts"]}
+        son = monter(propre, passages, ton, fondu_fin_sec, gains, larges)
+        dessous = boucle(ton, len(son))
+        for r in reparables:
+            if "trou" in r["defauts"]:
+                for a, b in raccords_son.plages_muettes(son, r["instantSec"], FREQUENCE):
+                    son[a:b] += dessous[a:b]
+        son = raccords_son.adoucir_sauts(son, instants, FREQUENCE)
+    decalage = raccords_son.decalage_sec(son, monter(brut, passages, None, fondu_fin_sec), FREQUENCE)
+    if decalage is None or abs(decalage) <= raccords_son.DECALAGE_MIN_SEC:
+        decalage = 0.0
+    else:
+        son = raccords_son.recaler(son, decalage, FREQUENCE, boucle(ton, int(round(abs(decalage) * FREQUENCE))))
+    if len(son) != len(monte):  # l'image et le son se sépareraient
+        _journal("longueur")
+        return monte, instants, avant, 0.0
+    return son, instants, avant, decalage
+
+
+def raccords_restants(chemin: str, instants: list[float], avant: list[dict], decalage: float) -> dict:
+    """Les défauts qui RESTENT sur le fichier final, aux instants du montage (le son recalé est lu à sa place)."""
+    lus = [max(0.0, t - decalage) for t in instants]
+    restants = raccords_son.controler_raccords(lire_son(chemin), lus, FREQUENCE)
+    montage = {round(x, 3): round(t, 3) for x, t in zip(lus, instants)}
+    restants = [{**r, "instantSec": montage[r["instantSec"]]} for r in restants]
+    apres = {r["instantSec"]: set(r["defauts"]) for r in restants}
+    corriges = sum(1 for r in avant if DEFAUTS_REPARABLES & set(r["defauts"]) and not DEFAUTS_REPARABLES & set(r["defauts"]) & apres.get(r["instantSec"], set()))
+    return {"raccords": restants, "raccordsCorriges": corriges, **({"decalageCorrigeMs": round(decalage * 1000)} if decalage else {})}
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -561,6 +622,7 @@ def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]
     progression(62)
     gardes = parametre(demande, "gardes")
     gains: list[float] = []
+    raccords: tuple | None = None
     if isinstance(gardes, list) and gardes:
         plaque = parametre(demande, "plaqueSec")
         ton = ton_de_piece(propre, tuple(plaque) if isinstance(plaque, list) and len(plaque) == 2 else None)
@@ -568,7 +630,13 @@ def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]
         fondu = float(fondu) if isinstance(fondu, (int, float)) and not isinstance(fondu, bool) and 0 <= fondu <= 1 else FONDU_FIN_SEC
         passages = [g for g in gardes if isinstance(g, dict)]
         gains = gains_morceaux(propre, passages) if profil and profil != "aucun" else []
-        propre = monter(propre, passages, ton, fondu, gains)
+        monte_sans_controle = monter(propre, passages, ton, fondu, gains)
+        if parametre(demande, "controleRaccords") is True:
+            try:
+                monte_sans_controle, *raccords = corriger_raccords(signal, propre, passages, ton, fondu, gains, monte_sans_controle)
+            except Exception as e:  # noqa: BLE001 — le contrôle n'empêche jamais la vidéo
+                _journal(type(e).__name__)
+        propre = monte_sans_controle
     if len(propre) < FREQUENCE // 10:
         raise ErreurTravail("refuse", "Son trop court après les coupes.", False)
     monte = ecrire_wav(os.path.join(dossier, "monte.wav"), propre)
@@ -593,6 +661,11 @@ def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]
             **ajouts,
             "gainsMorceaux": {"min": round(min(gains, default=0.0), 1), "max": round(max(gains, default=0.0), 1)},
         }
+    if raccords:
+        try:
+            ajouts = {**ajouts, **raccords_restants(final, *raccords)}
+        except Exception as e:  # noqa: BLE001
+            _journal(type(e).__name__)
     progression(92)
     deposer_fichier(depot(demande, "son"), final, "audio/flac")
     duree = len(propre) / FREQUENCE
