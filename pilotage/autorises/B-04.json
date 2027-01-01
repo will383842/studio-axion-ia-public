@@ -1,0 +1,19 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/modeles_calage.py",
+    "studio-aligneur/tests/test_modeles_calage.py",
+    "src/moteurs/montage-facecam/alignement-modele.ts",
+    "tests/facecam/alignement-modele.test.ts",
+    "studio-aligneur/aligneur/calage.py",
+    "studio-aligneur/aligneur/serveur.py",
+    "studio-aligneur/aligneur/__main__.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "deploiement/docker-compose.yml",
+    "src/fournisseurs/types.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/facecam-branchements.ts",
+    "NOTICE.md"
+  ],
+  "accords": []
+}
