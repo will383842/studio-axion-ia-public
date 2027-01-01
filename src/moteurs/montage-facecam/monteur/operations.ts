@@ -252,6 +252,15 @@ export const schemaVolumeBruitages = z.object({ type: z.literal("volumeBruitages
 export const SCHEMAS_HABILLAGE = [schemaStyleSousTitres, schemaNiveauAnimation, schemaAnimationDemandee, schemaVolumeBruitages] as const;
 export type OperationHabillage = z.infer<(typeof SCHEMAS_HABILLAGE)[number]>;
 
+/** D-24b : coupes et plans. À PART pour la même raison : la consigne de Claude est bâtie sur `SCHEMAS_OPERATION`. */
+export const schemaDecalerCoupe = z.object({ type: z.literal("decalerCoupe"), coupeId: z.string(), bord: z.enum(["debut", "fin"]), secondes: z.number().min(-0.5).max(0.5) });
+export const schemaAutrePrise = z.object({ type: z.literal("autrePrise"), coupeId: z.string() });
+export const schemaLaisserRespirer = z.object({ type: z.literal("laisserRespirer"), coupeId: z.string() });
+export const schemaImposerPlan = z.object({ type: z.literal("imposerPlan"), debutMot: mot, plan: z.enum(["large", "serre"]) });
+export const schemaRetirerChangement = z.object({ type: z.literal("retirerChangement"), debutMot: mot });
+export const SCHEMAS_MONTAGE = [schemaDecalerCoupe, schemaAutrePrise, schemaLaisserRespirer, schemaImposerPlan, schemaRetirerChangement] as const;
+export type OperationMontage = z.infer<(typeof SCHEMAS_MONTAGE)[number]>;
+
 export const schemaOperationFacecam = z.union(SCHEMAS_OPERATION);
 export type OperationFacecam = z.infer<typeof schemaOperationFacecam>;
 export type TypeOperationFacecam = OperationFacecam["type"];
