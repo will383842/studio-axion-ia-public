@@ -16,7 +16,8 @@
     "studio-rendu/src/operations/composition.ts",
     "studio-rendu/src/capacites.ts",
     "tests/facecam/accroches-chaine.test.ts",
-    "tests/capacites-conteneurs.test.ts"
+    "tests/capacites-conteneurs.test.ts",
+    "tests/facecam/controle-fin-branchement.test.ts"
   ],
   "accords": []
 }
