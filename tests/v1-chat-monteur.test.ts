@@ -82,6 +82,8 @@ const { ecrireParametre, ErreurStudio } = await import("@/services/_commun");
 classeErreur = ErreurStudio as never;
 const { creerLecteurAnthropic } = await import("@/fournisseurs/credits/suivis");
 const op = await import("@/services/options-payantes");
+const { lireParametre } = await import("@/services/_commun");
+const lireDemandesPayantes = () => lireParametre<unknown[]>(op.PARAM_DEMANDES, []);
 const service = await import("@/services/monteur-facecam");
 const { discuterAvecMonteur, filMonteur, deposerJsonGz, retirerPassage, vueVotreVideo } = service;
 const { corrigerMots, habillageFacecam } = await import("@/moteurs/montage-facecam/habillage");
@@ -273,6 +275,20 @@ const pasDeSouci = (texte: string) => expect(texte).not.toMatch(/souci/i);
 /* Scénarios                                                            */
 /* ------------------------------------------------------------------ */
 
+const REFUS_EFFET = "Pas d'effet réaliste fabriqué par une IA dans vos vidéos. Je peux poser l'objet en 3D à la place.";
+
+/** Carte d'effet créée AVANT l'interdit D-22 (la version n'était pas encore refusée) : elle peut encore être affichée. */
+async function carteAncienne() {
+  const versionId = (await depots().videos.obtenir(VIDEO))!.versionChoisieId!;
+  const version = (await depots().versions.obtenir(versionId))!;
+  await depots().versions.modifier(versionId, { commande: { ...version.commande, formatId: "avant-interdit" } });
+  const effet = { id: "pas-ancien", debutMot: 20, dureeSec: 5, objet: "telephone", consigne: "téléphone jeté", consigneVideo: "A phone is thrown." };
+  const r = await op.demanderOptionPayante("effet-realiste-ia", { videoId: VIDEO, versionId, dureeSec: 5, passagesSec: [5] }, "monteur", "téléphone jeté", { details: { effet } });
+  await depots().versions.modifier(versionId, { commande: version.commande });
+  if (r.statut !== "a-confirmer") throw new Error("carte attendue");
+  return r.carte;
+}
+
 describe("V1 · ajouter et modifier des cartes après la création", () => {
   it("le monteur voit la vidéo telle qu'elle est : transcription montée ET cartes automatiques posées", async () => {
     await dire("rien", () => ({ reponse: "Rien à changer.", operations: [], consignes: [fil("Rien", [], false)] }));
@@ -336,11 +352,10 @@ describe("V1 · ajouter et modifier des cartes après la création", () => {
   });
 
   it("« deplace la carte … a 0:45 » n'est JAMAIS pris pour l'effet réaliste en attente de confirmation", async () => {
-    await dire("Mets un téléphone dans ma main et jette-le sur l'écran", (vu) => ({
-      reponse: "Je le propose quand vous parlez du temps.",
-      operations: [env("effetRealisteIA", { consigne: "téléphone jeté sur l'écran", ancre: "bon-endroit", debutMot: motA(vu, 20), instantSec: null, dureeSec: 5, consigneVideo: "A black smartphone appears in the open hand and is thrown toward the lens.", objet: "telephone", imageReference: null, finitSurEcran: true, sonSuggere: "verre", raisonMoment: "Il parle du temps qui s'échappe." })],
-      consignes: [fil("Effet préparé", [0])],
-    }));
+    const refuse = await dire("Mets un téléphone dans ma main et jette-le sur l'écran");
+    expect(refuse.texte).toBe(REFUS_EFFET);
+    expect(await op.demandeOuverte("effet-realiste-ia", VIDEO)).toBeNull();
+    await carteAncienne();
     expect(await op.demandeOuverte("effet-realiste-ia", VIDEO)).toBeTruthy();
     const m = await dire("deplace la carte des 3 etapes plutot a 0:45", (vu) => ({ reponse: "Carte posée à 0:45.", operations: [carte(motA(vu, 45), motA(vu, 45) + 14, "ligne-de-temps", ["A", "B", "C"], "Les 3 étapes")], consignes: [fil("Carte à 0:45", [0])] }));
     expect(m.confirmation).toBeUndefined();
@@ -741,7 +756,7 @@ describe("V1 · options payantes : carte de confirmation, Annuler = rien de pay�
   it("« change le decor » : Décor IA retiré (vérif V4) → aucune carte, rien de payé, aucune version", async () => {
     const m = await dire("change le decor, mets un bureau moderne");
     expect(m.confirmation).toBeUndefined();
-    expect(m.texte).toMatch(/Décor IA n'est plus proposé/);
+    expect(m.texte).toBe("Votre vrai décor est gardé : pas de décor inventé.");
     expect(retouches).toHaveLength(0);
     expect(appelsReseau).toHaveLength(0);
   });
@@ -756,16 +771,14 @@ describe("V1 · options payantes : carte de confirmation, Annuler = rien de pay�
     expect(appelsReseau).toHaveLength(0);
   });
 
-  it("effet réaliste (« jette mon telephone sur l'ecran en vrai ») → carte ; Annuler → rien", async () => {
-    const m = await dire("jette mon telephone sur l'ecran en vrai", (vu) => ({
-      reponse: "Je le propose ici.",
-      operations: [env("effetRealisteIA", { consigne: "téléphone jeté", ancre: "bon-endroit", debutMot: motA(vu, 20), instantSec: null, dureeSec: 5, consigneVideo: "A phone is thrown toward the lens.", objet: "telephone", imageReference: null, finitSurEcran: true, sonSuggere: "verre", raisonMoment: "Moment calme." })],
-      consignes: [fil("Effet préparé", [0])],
-    }));
-    expect(m.confirmation?.optionId).toBe("effet-realiste-ia");
+  it("effet réaliste (« jette mon telephone sur l'ecran en vrai ») → refus clair, aucune carte, rien de payé", async () => {
+    const m = await dire("jette mon telephone sur l'ecran en vrai");
+    expect(m.texte).toBe(REFUS_EFFET);
+    expect(m.confirmation).toBeUndefined();
+    expect(await op.demandeOuverte("effet-realiste-ia", VIDEO)).toBeNull();
+    expect(vus).toHaveLength(0);
     expect(retouches).toHaveLength(0);
-    await op.annulerOptionPayante(m.confirmation!.jeton);
-    expect(retouches).toHaveLength(0);
+    expect(appelsReseau).toHaveLength(0);
   });
 
   it("demande mêlée : « fais-le en 3 caméras et a 0:32 montre les 3 etapes » → carte payante ET la carte gratuite est faite", async () => {
@@ -1060,5 +1073,54 @@ describe("11/10 · le monteur connaît la couverture (miniature) et le nom de la
     expect((await depots().videos.obtenir(VIDEO))!.titre).toBe(NOM_PROD);
     expect(retouches).toHaveLength(0);
     expect(vus).toHaveLength(0);
+  });
+});
+
+describe("D-22 · demande mêlée : refus en tête, point interdit jamais envoyé, le reste fait", () => {
+  const REFUS_MUSIQUE = "Pas de musique dans vos vidéos. Je peux ajouter un bruitage court à la place.";
+
+  it("« mets de la musique et zoome ici » : Claude ne lit que le zoom, qui est posé", async () => {
+    const m = await dire("mets de la musique et zoome ici", (vu) => ({
+      reponse: "Zoom posé.",
+      operations: [env("zoom", { debutMot: motA(vu, 4), finMot: motA(vu, 6), style: "punch-in", cible: "visage" })],
+      consignes: [fil("Zoom", [0])],
+    }));
+    expect(vus).toHaveLength(1);
+    expect(vus[0].variable).toContain("zoome ici");
+    expect(vus[0].variable).not.toMatch(/musique/i);
+    expect(m.texte.startsWith(`${REFUS_MUSIQUE} Zoom posé.`), m.texte).toBe(true);
+    expect(retouches).toHaveLength(1);
+  });
+
+  it("retour direct « formats » : le format cité par le point refusé n'est pas lancé", async () => {
+    const m = await dire("mets de la musique pour youtube. fais-moi aussi une version carrée");
+    expect(m.texte.startsWith(`${REFUS_MUSIQUE} `), m.texte).toBe(true);
+    expect(m.texte).toContain("carrée (1:1)");
+    expect(m.texte).not.toContain("16:9");
+    expect(vus).toHaveLength(0);
+  });
+
+  it("retour direct « hors montage » : la vidéo est renommée sans le point refusé", async () => {
+    const m = await dire("renomme la vidéo en Essai calme. mets de la musique");
+    expect(m.texte.startsWith(`${REFUS_MUSIQUE} `), m.texte).toBe(true);
+    expect((await depots().videos.obtenir(VIDEO))!.titre).toBe("Essai calme");
+    expect(vus).toHaveLength(0);
+  });
+});
+
+describe("D-22 · effet réaliste dit au tournage", () => {
+  it("monteurPourFabrication : rien à confirmer, aucune carte", async () => {
+    cerveaux.push((vu) => ({
+      reponse: "Fait.",
+      operations: [env("effetRealisteIA", { consigne: "téléphone dans ma main, jeté sur l'écran", ancre: "bon-endroit", debutMot: motA(vu, 20), instantSec: null, dureeSec: 5, consigneVideo: "A black smartphone appears in the person's open hand; he throws it toward the camera.", objet: "telephone", imageReference: null, finitSurEcran: true, sonSuggere: "verre", raisonMoment: "Téléphone montré" })],
+      consignes: [{ consigneId: "c-1", comprise: true, resume: "Effet réaliste", operations: [0] }],
+    }));
+    const entrees = entreesVersion1();
+    (entrees.facecam as { consignes: unknown[] }).consignes = [{ id: "c-1", texte: "Mets un téléphone dans ma main et jette-le sur l'écran", origine: "voix", etat: "comprise" }];
+    const { resultat } = await service.monteurPourFabrication(VIDEO, { entrees }, { titre: "Votre temps fuit", mots: MOTS, dureePriseSec: DUREE_PRISE });
+    expect(vus).toHaveLength(1);
+    expect(resultat.aConfirmer).toEqual([]);
+    expect((await filMonteur(VIDEO)).filter((x) => x.confirmation)).toEqual([]);
+    expect(await lireDemandesPayantes()).toEqual([]);
   });
 });
