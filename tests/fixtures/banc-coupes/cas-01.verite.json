@@ -1,0 +1,321 @@
+{
+ "version": 1,
+ "nom": "cas-01",
+ "dureeSec": 21.839,
+ "voix": "eSpeak NG, voix « fr-fr » (synthèse par formants)",
+ "licenceVoix": "Programme et données : GPL-3.0-ou-ultérieure ; sons produits : voir outils/banc-coupes/LISEZMOI.md",
+ "graine": 20270101,
+ "mots": [
+  {
+   "texte": "bonjour",
+   "debutSec": 0.3,
+   "finSec": 0.75,
+   "role": "voulu"
+  },
+  {
+   "texte": "à",
+   "debutSec": 0.851,
+   "finSec": 1.019,
+   "role": "voulu"
+  },
+  {
+   "texte": "tous",
+   "debutSec": 1.07,
+   "finSec": 1.36,
+   "role": "voulu"
+  },
+  {
+   "texte": "et",
+   "debutSec": 1.46,
+   "finSec": 1.627,
+   "role": "voulu"
+  },
+  {
+   "texte": "bienvenue",
+   "debutSec": 1.716,
+   "finSec": 2.183,
+   "role": "voulu"
+  },
+  {
+   "texte": "euh",
+   "debutSec": 3.183,
+   "finSec": 3.978,
+   "role": "euh"
+  },
+  {
+   "texte": "aujourd'hui",
+   "debutSec": 4.328,
+   "finSec": 4.874,
+   "role": "voulu"
+  },
+  {
+   "texte": "nous",
+   "debutSec": 4.955,
+   "finSec": 5.21,
+   "role": "voulu"
+  },
+  {
+   "texte": "parlons",
+   "debutSec": 5.316,
+   "finSec": 5.712,
+   "role": "voulu"
+  },
+  {
+   "texte": "de",
+   "debutSec": 5.815,
+   "finSec": 5.971,
+   "role": "voulu"
+  },
+  {
+   "texte": "votre",
+   "debutSec": 6.063,
+   "finSec": 6.432,
+   "role": "voulu"
+  },
+  {
+   "texte": "temps",
+   "debutSec": 6.515,
+   "finSec": 6.718,
+   "role": "voulu"
+  },
+  {
+   "texte": "chaque",
+   "debutSec": 7.618,
+   "finSec": 7.962,
+   "role": "voulu"
+  },
+  {
+   "texte": "semaine",
+   "debutSec": 8.07,
+   "finSec": 8.576,
+   "role": "voulu"
+  },
+  {
+   "texte": "des",
+   "debutSec": 8.635,
+   "finSec": 8.79,
+   "role": "voulu"
+  },
+  {
+   "texte": "heures",
+   "debutSec": 8.848,
+   "finSec": 9.15,
+   "role": "voulu"
+  },
+  {
+   "texte": "partent",
+   "debutSec": 9.227,
+   "finSec": 9.551,
+   "role": "voulu"
+  },
+  {
+   "texte": "euh",
+   "debutSec": 9.901,
+   "finSec": 10.002,
+   "role": "euh"
+  },
+  {
+   "texte": "dans",
+   "debutSec": 10.352,
+   "finSec": 10.552,
+   "role": "voulu"
+  },
+  {
+   "texte": "des",
+   "debutSec": 10.642,
+   "finSec": 10.797,
+   "role": "voulu"
+  },
+  {
+   "texte": "tâches",
+   "debutSec": 10.867,
+   "finSec": 11.192,
+   "role": "voulu"
+  },
+  {
+   "texte": "répétées",
+   "debutSec": 11.3,
+   "finSec": 11.804,
+   "role": "voulu"
+  },
+  {
+   "texte": "nous",
+   "debutSec": 13.004,
+   "finSec": 13.26,
+   "role": "voulu"
+  },
+  {
+   "texte": "allons",
+   "debutSec": 13.341,
+   "finSec": 13.64,
+   "role": "voulu"
+  },
+  {
+   "texte": "voir",
+   "debutSec": 13.725,
+   "finSec": 14.127,
+   "role": "voulu"
+  },
+  {
+   "texte": "comment",
+   "debutSec": 14.233,
+   "finSec": 14.594,
+   "role": "voulu"
+  },
+  {
+   "texte": "les",
+   "debutSec": 14.651,
+   "finSec": 14.818,
+   "role": "voulu"
+  },
+  {
+   "texte": "reprendre",
+   "debutSec": 14.895,
+   "finSec": 15.491,
+   "role": "voulu"
+  },
+  {
+   "texte": "euh",
+   "debutSec": 16.491,
+   "finSec": 16.75,
+   "role": "euh"
+  },
+  {
+   "texte": "avec",
+   "debutSec": 17.1,
+   "finSec": 17.506,
+   "role": "voulu"
+  },
+  {
+   "texte": "une",
+   "debutSec": 17.6,
+   "finSec": 17.891,
+   "role": "voulu"
+  },
+  {
+   "texte": "méthode",
+   "debutSec": 17.991,
+   "finSec": 18.435,
+   "role": "voulu"
+  },
+  {
+   "texte": "simple",
+   "debutSec": 18.52,
+   "finSec": 18.904,
+   "role": "voulu"
+  },
+  {
+   "texte": "commençons",
+   "debutSec": 19.704,
+   "finSec": 20.212,
+   "role": "voulu"
+  },
+  {
+   "texte": "par",
+   "debutSec": 20.277,
+   "finSec": 20.552,
+   "role": "voulu"
+  },
+  {
+   "texte": "le",
+   "debutSec": 20.618,
+   "finSec": 20.817,
+   "role": "voulu"
+  },
+  {
+   "texte": "début",
+   "debutSec": 20.887,
+   "finSec": 21.239,
+   "role": "voulu"
+  }
+ ],
+ "silences": [
+  {
+   "debutSec": 0.0,
+   "finSec": 0.3
+  },
+  {
+   "debutSec": 2.183,
+   "finSec": 3.183
+  },
+  {
+   "debutSec": 3.978,
+   "finSec": 4.328
+  },
+  {
+   "debutSec": 6.718,
+   "finSec": 7.618
+  },
+  {
+   "debutSec": 9.551,
+   "finSec": 9.901
+  },
+  {
+   "debutSec": 10.002,
+   "finSec": 10.352
+  },
+  {
+   "debutSec": 11.804,
+   "finSec": 13.004
+  },
+  {
+   "debutSec": 15.491,
+   "finSec": 16.491
+  },
+  {
+   "debutSec": 16.75,
+   "finSec": 17.1
+  },
+  {
+   "debutSec": 18.904,
+   "finSec": 19.704
+  },
+  {
+   "debutSec": 21.239,
+   "finSec": 21.839
+  }
+ ],
+ "reprises": [],
+ "coupesAttendues": [
+  {
+   "debutSec": 2.183,
+   "finSec": 3.183,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 3.183,
+   "finSec": 3.978,
+   "raison": "euh"
+  },
+  {
+   "debutSec": 6.718,
+   "finSec": 7.618,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 9.901,
+   "finSec": 10.002,
+   "raison": "euh"
+  },
+  {
+   "debutSec": 11.804,
+   "finSec": 13.004,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 15.491,
+   "finSec": 16.491,
+   "raison": "blanc"
+  },
+  {
+   "debutSec": 16.491,
+   "finSec": 16.75,
+   "raison": "euh"
+  },
+  {
+   "debutSec": 18.904,
+   "finSec": 19.704,
+   "raison": "blanc"
+  }
+ ]
+}

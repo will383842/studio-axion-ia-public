@@ -45,6 +45,11 @@ export function tarifDe(modele: string | undefined | null): TarifModele {
   return TARIFS_CLAUDE[modele] ?? TARIFS_CLAUDE[modele.replace(/-\d{8}$/, "")] ?? TARIF_PRUDENT;
 }
 
+/** Le modèle a-t-il son tarif dans la table ? Faux : `tarifDe` rend le tarif prudent, et le coût réel n'est pas connu. */
+export function tarifConnu(modele: string): boolean {
+  return Object.hasOwn(TARIFS_CLAUDE, modele) || Object.hasOwn(TARIFS_CLAUDE, modele.replace(/-\d{8}$/, ""));
+}
+
 /** Jetons renvoyés par l'API (`usage`). `entree` n'inclut PAS les jetons lus ou écrits en cache (forme de l'API). */
 export interface JetonsClaude {
   entree: number;
