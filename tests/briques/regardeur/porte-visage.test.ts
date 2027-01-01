@@ -139,8 +139,10 @@ describe("les deux points de passage", () => {
     vi.stubGlobal("fetch", fetch);
     const commande = { videoId: "v-1", entrees: {} } as never;
     const images = [{ cle: "controle/a.jpg", legende: "x", elementId: null }];
-    expect(await servicesFacecam().relecture!(commande, "t-1")({ images, entrees: {} })).toBeNull();
-    await servicesFacecam().relire!(commande, { vignetteCle: "vignette.jpg", travailId: "t-1" } as never);
+    const relecture = servicesFacecam().relecture;
+    expect(relecture && servicesFacecam().relire).toBeTruthy();
+    expect(await relecture?.(commande, "t-1")?.({ images, entrees: {} })).toBeNull();
+    await servicesFacecam().relire?.(commande, { vignetteCle: "vignette.jpg", travailId: "t-1" } as never);
     expect(fetch).not.toHaveBeenCalled();
     expect(appels).toHaveLength(0);
   }, 30_000);
