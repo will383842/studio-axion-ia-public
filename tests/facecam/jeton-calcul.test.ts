@@ -322,22 +322,22 @@ describe("aligneur sous jeton", () => {
     expect(bailALArret).toEqual(["un"]);
     expect(etat.bail).toBeNull();
     muet.actif = false;
-    await f.soumettre("son", demande("deux"));
+    await f.soumettre("son", demande("deux")); // « un » attend toujours, devant
     await f.suivre("son", "un");
-    expect(a.enCours()).toEqual(["deux"]);
+    expect(a.enCours()).toEqual(["un"]);
+    expect(etat.bail?.titulaire).toBe("un");
   });
 
   it("annuler un envoi resté sans réponse, même remis en attente : le conteneur est rappelé", async () => {
     const { a, f, etat, muet } = sansReponse();
     muet.actif = true;
     await f.soumettre("son", demande("un"));
-    muet.actif = false;
-    await f.soumettre("son", demande("deux")); // prend le jeton
+    etat.bail = { titulaire: "autre", expire: etat.t + 15 * MIN };
     await f.soumettre("son", demande("un")); // « un » repasse en attente
     await f.annuler!("son", "un");
     expect(a.appels.filter((x) => x.verbe === "annuler" && x.id === "un")).toHaveLength(2);
     expect(fileEnAttente()).toEqual([]);
-    expect(etat.bail?.titulaire).toBe("deux");
+    expect(etat.bail?.titulaire).toBe("autre");
   });
 
   it("l'enveloppe ne s'applique qu'au client réel", () => {
