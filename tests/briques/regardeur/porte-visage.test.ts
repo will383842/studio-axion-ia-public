@@ -1,6 +1,7 @@
 /** X-01a : la porte des images de la personne filmée. Refus par défaut ; aucun autre chemin vers Claude. */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { imagesPermises, modeImagesClaude, PLAFOND_IMAGES_MASQUEES, visageCache } from "@/briques/regardeur/porte-visage";
 
@@ -11,6 +12,12 @@ vi.mock("@/services/depense-claude-video", () => ({
     return { ok: true, donnees: { ok: true, defauts: [], corrections: [] } };
   },
 }));
+// Le stockage en mémoire rend une adresse non HTTP : rien ne serait lu. Ici, une adresse « https » d'essai.
+vi.mock("@/services/_commun", async (original) => {
+  const vrai = await original<typeof import("@/services/_commun")>();
+  const fournisseur = async (nom: string) => (nom === "stockage" ? { urlLecture: async (cle: string) => `https://stockage.invalid/${cle}` } : vrai.fournisseur(nom as never));
+  return { ...vrai, fournisseur };
+});
 const { reinitialiserDepots } = await import("@/donnees/memoire");
 const { ecrireParametre } = await import("@/services/_commun");
 
@@ -80,6 +87,38 @@ describe("aucun autre chemin vers Claude pour les images de la face caméra", ()
    */
   const EXCEPTION = { fichier: "services/facecam-animee.ts", marque: "Planche de trois images du passage retenu" };
 
+  /** Le nom au début d'une expression : `permises` dans `permises.map(…)`. */
+  function racineDe(e: ts.Expression): string | undefined {
+    if (ts.isIdentifier(e)) return e.text;
+    if (ts.isCallExpression(e) || ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e) || ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e)) return racineDe(e.expression);
+    return undefined;
+  }
+
+  /** Tout objet qui porte `variable` (une entrée de rôle) et des `images` venues d'ailleurs que la porte ou l'exception. */
+  function entreesHorsPorte(nom: string, texte: string): string[] {
+    const fautifs: string[] = [];
+    const visiter = (n: ts.Node) => {
+      if (ts.isObjectLiteralExpression(n)) {
+        const propriete = (cle: string) => n.properties.find((p) => p.name?.getText() === cle);
+        const images = propriete("images");
+        if (images && propriete("variable") && !(nom === EXCEPTION.fichier && n.getText().includes(EXCEPTION.marque))) {
+          const source = ts.isShorthandPropertyAssignment(images) ? "images" : ts.isPropertyAssignment(images) ? racineDe(images.initializer) : undefined;
+          if (!source || !new RegExp(`images(:\\s*${source})?\\s*[,}][^;]*=\\s*imagesPermises\\(`).test(texte)) fautifs.push(`${nom} (entrée hors porte)`);
+        }
+      }
+      ts.forEachChild(n, visiter);
+    };
+    visiter(ts.createSourceFile(nom, texte, ts.ScriptTarget.Latest, true));
+    return fautifs;
+  }
+
+  it("la garde voit une entrée préparée avant l'appel", () => {
+    const appel = "await executerRolePourVideo(videoId, role, entree, {});";
+    expect(entreesHorsPorte("x.ts", `const entree = { variable, images: jointes };\n${appel}`)).toHaveLength(1);
+    expect(entreesHorsPorte("x.ts", `const entree = { contexte: {}, variable: v, images };\n${appel}`)).toHaveLength(1);
+    expect(entreesHorsPorte("x.ts", `const { images: permises } = imagesPermises(jointes, mode);\nconst entree = { variable, images: permises.map((i) => i) };\n${appel}`)).toEqual([]);
+  });
+
   it("tout `images:` passé à un rôle vient de la porte", () => {
     const fautifs: string[] = [];
     let passages = 0;
@@ -94,10 +133,8 @@ describe("aucun autre chemin vers Claude pour les images de la face caméra", ()
         if (source && new RegExp(`images:\\s*${source}\\b[^;]*\\}\\s*=\\s*imagesPermises\\(`).test(texte)) continue;
         fautifs.push(nom);
       }
-      // Une entrée de rôle préparée hors de l'appel échapperait à la lecture ci-dessus.
-      for (const m of texte.matchAll(/\bimages:\s*\[\s*\{\s*type\b/g)) {
-        if (!appelsDeRole(texte).some((a) => a.includes(texte.slice(m.index, m.index + 40)))) fautifs.push(`${nom} (entrée préparée à part)`);
-      }
+      // Une entrée préparée à part, puis passée au rôle, échapperait à la lecture ci-dessus.
+      fautifs.push(...entreesHorsPorte(nom, texte));
     }
     expect(fautifs).toEqual([]);
     expect(passages).toBe(2); // la relecture par la porte, et l'exception
@@ -132,18 +169,40 @@ describe("les deux points de passage", () => {
     expect(appels[0].images).toHaveLength(12);
   }, 30_000);
 
-  it("« aucune » : les branchements ne lisent aucune image", async () => {
+  /** Les deux branchements, sur une vignette et une image d'effet ; `fetch` rend des octets. */
+  async function branchements() {
     await import("@/services/facecam-branchements");
     const { servicesFacecam } = await import("@/moteurs/montage-facecam/dependances");
-    const fetch = vi.fn();
+    const fetch = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
     vi.stubGlobal("fetch", fetch);
     const commande = { videoId: "v-1", entrees: {} } as never;
-    const images = [{ cle: "controle/a.jpg", legende: "x", elementId: null }];
-    const relecture = servicesFacecam().relecture;
-    expect(relecture && servicesFacecam().relire).toBeTruthy();
-    expect(await relecture?.(commande, "t-1")?.({ images, entrees: {} })).toBeNull();
-    await servicesFacecam().relire?.(commande, { vignetteCle: "vignette.jpg", travailId: "t-1" } as never);
-    expect(fetch).not.toHaveBeenCalled();
+    const { relecture, relire } = servicesFacecam();
+    expect(relecture && relire).toBeTruthy();
+    return {
+      fetch,
+      relecture: (masquee?: boolean) => relecture!(commande, "t-1")!({ images: [{ cle: "controle/a.jpg", legende: "x", elementId: null, ...(masquee ? { masquee } : {}) }], entrees: {} }),
+      relire: () => relire!(commande, { vignetteCle: "vignette.jpg", travailId: "t-1", imagesEffets: [{ cle: "effet.jpg", elementId: "e-1", legende: "effet" }] } as never),
+    };
+  }
+
+  it("« aucune » : les branchements ne lisent aucune image", async () => {
+    const b = await branchements();
+    expect(await b.relecture()).toBeNull();
+    await b.relire();
+    expect(b.fetch).not.toHaveBeenCalled();
     expect(appels).toHaveLength(0);
+  }, 30_000);
+
+  it("« masquees » : les images lues sans marque ne partent pas à Claude", async () => {
+    await ecrireParametre("facecam.imagesClaude", "masquees");
+    const b = await branchements();
+    await b.relecture();
+    expect(b.fetch).toHaveBeenCalledTimes(1);
+    await b.relire();
+    expect(b.fetch).toHaveBeenCalledTimes(3); // vignette et image d'effet
+    expect(appels).toHaveLength(0);
+    // Témoin : la même image, marquée par la chaîne, part bien (sans quoi l'essai ne prouverait rien).
+    await b.relecture(true);
+    expect(appels).toHaveLength(1);
   }, 30_000);
 });
