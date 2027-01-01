@@ -61,6 +61,7 @@ import { urlsFichiers } from "./fichiers";
 import { versCarte } from "./presentation";
 import { creditsVideo, obtenirVideo } from "./videos";
 import { synchroniserEtats, versionDeVideo } from "./generateur";
+import { estApercu, exigerVersionFinale } from "./apercu-facecam";
 import { versionsCourantes } from "@/domaine/derivations-generateur";
 import type { VueKit, VueKitReseau, VueVideoCarte } from "./vues";
 import { lireFamilles } from "./hashtags";
@@ -433,6 +434,8 @@ export async function obtenirKit(videoId: string): Promise<VueKit | null> {
     // tous les essais (la reprise ciblée d'une réponse refusée comprise), chacun au pire cas.
     if (parClaude) prix[r.id] = usdVersEur(centimesUsd(ESSAIS_TEXTE_PUBLICATION * pireCasRole(rolePublication, entreePublication(donneesDe(source, r.id, regles)))), t);
   }
+  // X-22b : aucun fichier n'est proposé à l'envoi quand la version choisie est un aperçu.
+  const sortiesEnvoyables = (await estApercu(detail.video.versionChoisieId)) ? [] : detail.sorties;
   // Durée RÉELLE de la vidéo montée (version choisie) pour les limites des réseaux, pas l'estimation du script.
   const dureeSec = dureeDeLaVideo(detail.video.dureeCibleSec, detail.sorties.find((s) => s.ratio === detail.video.ratios[0]) ?? detail.sorties[0]).sec;
   // Vidéos sur le site (lot S4) : lien de la page et chapitres dans la description YouTube, réglage éteint par défaut.
@@ -445,7 +448,7 @@ export async function obtenirKit(videoId: string): Promise<VueKit | null> {
       const t = kit.textes[r.id] ?? { texte: "", motsDiese: [] };
       // Formats par réseau T4 : le fichier de CE réseau (fait pour lui, sinon son format préféré, jamais une fin au mot
       // là où elle est interdite). Sorties d'avant, sans réseaux ni fin : le format préféré, comme avant.
-      const sortie = meilleureSortie(r.id, detail.sorties) ?? undefined;
+      const sortie = meilleureSortie(r.id, sortiesEnvoyables) ?? undefined;
       return {
         reseau: r.id,
         nom: r.nom,
@@ -733,6 +736,12 @@ export async function envoyerVersBuffer(
   }
 }
 
+/** X-22b : la version choisie d'une vidéo à publier ne peut pas être un aperçu. */
+async function refuserSiApercu(videoId: Id): Promise<void> {
+  const choisie = (await depots().videos.obtenir(videoId))?.versionChoisieId;
+  if (choisie) await exigerVersionFinale(choisie);
+}
+
 /** KIT-CC-IV : cas concret et image → vidéo n'envoient que les textes rangés dans leur version, jamais un texte d'essai. Garde commune à TOUTES les voies d'envoi (Buffer, Zernio). */
 async function refuserSiTextesManquants(videoId: Id, kitVue: VueKit, reseaux: IdReseau[]): Promise<void> {
   if (!(await formatSansRedacteur(videoId))) return;
@@ -759,6 +768,7 @@ async function envoyerVersBufferInterne(
   await exigerSession();
   // L0-12 : stockage simulé en production = rien n'est prêt à publier (message clair, aucune valeur de secret).
   await refuserSiStockageSimule();
+  await refuserSiApercu(videoId);
   const kitVue = await obtenirKit(videoId);
   if (!kitVue) throw new ErreurStudio("PAS_PRETE", "La vidéo n'est pas prête.");
   // Générateur (G1b, B.5.5) : une vidéo issue d'une version part sur SON réseau ; ailleurs, seulement après confirmation.
@@ -1035,6 +1045,8 @@ async function envoyerReelInterne(outil: OutilPublication, service: FournisseurP
   const d = depots();
   const videoId = kitVue.videoId;
   // KIT-CC-IV : le refus « textes manquants » couvre aussi l'envoi direct (Zernio) : rien ne part sans le texte de la version.
+  // X-22b : même refus sur l'envoi direct (page « À publier », calendrier).
+  await refuserSiApercu(videoId);
   await refuserSiTextesManquants(videoId, kitVue, reseaux);
   // L0-13a : Buffer ne peut plus envoyer. Refus avant toute préparation ou écriture, même par appel direct.
   if (!(OUTILS_ENVOI as readonly string[]).includes(outil)) throw new ErreurStudio("OUTIL_RETIRE", "Buffer n'est plus utilisable pour envoyer : l'envoi passe par Zernio. Rien n'est parti.");
@@ -1653,6 +1665,7 @@ export async function resultatsVideo(videoId: string) {
 export async function telechargementsVideo(videoId: string) {
   const detail = await obtenirVideo(videoId);
   if (!detail) return null;
+  await refuserSiApercu(videoId);
   const urls = await urlsFichiers(detail.sorties.map((s) => s.fichierId));
   return {
     sorties: detail.sorties.map((s) => ({ ratio: s.ratio, resolution: s.resolution, url: urls[s.fichierId] ?? s.url, taille: s.taille })),
