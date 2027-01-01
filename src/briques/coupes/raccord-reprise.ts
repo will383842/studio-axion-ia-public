@@ -41,6 +41,10 @@ export function reprisesPartielles(mots: readonly MotHorodate[], gardes: readonl
     return x.length === y.length && x.every((f, k) => memeMot(f, y[k]));
   };
   const passage = (idx: number[]) => gardes.slice(gardes.indexOf(idx[0]), gardes.indexOf(idx[idx.length - 1]) + 1);
+  const douter = (idx: number[]) => {
+    const nouveau = passage(idx);
+    if (!doutes.some((d) => d.join() === nouveau.join())) doutes.push(nouveau);
+  };
 
   for (let p = 1; p < dits.length; p++) {
     if (mots[dits[p]].debutSec - mots[dits[p - 1]].finSec < RACCORD_BLANC_SEC - EPS) continue;
@@ -50,16 +54,17 @@ export function reprisesPartielles(mots: readonly MotHorodate[], gardes: readonl
     const premiere = dits.slice(p - n, p);
     if (texte && ecriteDeuxFois(premiere.flatMap(formes), texte)) continue;
     if (n === 1 && !texte) {
-      if (estRepetitionVoulue(dits.map((i) => mots[i]), p - 1) !== "voulue") doutes.push(passage(premiere));
+      if (estRepetitionVoulue(dits.map((i) => mots[i]), p - 1) !== "voulue") douter(premiere);
       continue;
     }
     if (finitPhrase(mots[dits[p - 1]].mot) && n < MOTS_APRES_FIN_DE_PHRASE) {
-      doutes.push(passage(premiere));
+      douter(premiere);
       continue;
     }
     retirer.push(passage(premiere));
     dits.splice(p - n, n);
-    p -= n;
+    // On revient sur le nouveau raccord : l'essai d'avant peut encore y être redit.
+    p = Math.max(0, p - n - 1);
   }
   return { retirer, doutes };
 }

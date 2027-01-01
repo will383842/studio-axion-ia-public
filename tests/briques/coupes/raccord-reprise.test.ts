@@ -58,6 +58,36 @@ describe("reprisesPartielles", () => {
     expect(juger("Les devis partent en retard | partent en retard | partent en retard chaque mois.").retirer).toEqual(["partent en retard", "partent en retard"]);
   });
 
+  it("un essai court entre deux essais complets : « partent en retard » ne s'entend qu'une fois", () => {
+    for (const texte of [TEXTE, undefined]) {
+      const phrase = "partent en retard | partent en | partent en retard chaque mois.";
+      const r = juger(phrase, texte);
+      expect(r.retirer).toEqual(["partent en", "partent en retard"]);
+      const retires = new Set(r.indices.retirer.flat());
+      expect(dire(phrase).filter((_, i) => !retires.has(i)).map((m) => m.mot).join(" ")).toBe("partent en retard chaque mois.");
+    }
+  });
+
+  it("la relecture du raccord ne note pas deux fois le même doute", () => {
+    const r = juger("de | de la maison | de la maison neuve.");
+    expect([r.retirer, r.doutes]).toEqual([["de la maison"], ["de"]]);
+  });
+
+  it("trois essais identiques : seul le dernier reste", () => {
+    const essai = "Vos factures partent en retard chaque mois.";
+    const r = juger(`${essai} | ${essai} | ${essai}`, essai);
+    expect(r.retirer).toEqual([essai, essai]);
+    expect(r.indices.retirer.flat()).toEqual(Array.from({ length: 14 }, (_, i) => i));
+  });
+
+  it("une phrase écrite deux fois dans le texte, dite deux fois : gardée deux fois", () => {
+    const phrase = "Vos factures partent en retard chaque mois.";
+    const r = juger(`${phrase} | ${phrase}`, `${phrase} ${phrase}`);
+    expect([r.retirer, r.doutes]).toEqual([[], []]);
+    const mots = dire(`${phrase} | ${phrase}`);
+    expect(calculerCoupes({ mots, dureeSec: 10, texteValide: `${phrase} ${phrase}`, regles: { meilleurePrise: true } }).coupes.filter((c) => c.type === "reprise")).toEqual([]);
+  });
+
   it("sans blanc, rien n'est touché", () => {
     expect(juger("Vos factures partent en retard en retard chaque mois.").retirer).toEqual([]);
   });
@@ -131,6 +161,16 @@ describe("meilleure prise (règle existante, à allumer au branchement)", () => 
     const deuxieme = mots.map((_, i) => i).slice(10, 19);
     expect(deuxieme.every(garde)).toBe(true);
     expect(mots.map((_, i) => i).filter((i) => !deuxieme.includes(i)).some(garde)).toBe(false);
+  });
+});
+
+describe("trois essais identiques, par la meilleure prise", () => {
+  it("à égalité, le 3e est gardé", () => {
+    const essai = "Vos devis vous prennent trop de temps chaque semaine.";
+    const mots = dire(`${essai} | | ${essai} | | ${essai}`);
+    const plan = calculerCoupes({ mots, dureeSec: 20, texteValide: essai, regles: { meilleurePrise: true } });
+    const garde = (i: number) => plan.gardes.some((g) => g.debutSec <= mots[i].debutSec && g.finSec >= mots[i].finSec);
+    expect(mots.map((_, i) => i).filter(garde)).toEqual([18, 19, 20, 21, 22, 23, 24, 25, 26]);
   });
 });
 
