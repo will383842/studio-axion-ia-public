@@ -24,8 +24,10 @@
 import type { CoupeFacecam } from "@/domaine/facecam";
 import type { MotHorodate } from "@/domaine/types";
 import { reprisesAbsorbees } from "./absorbees";
+import { trierCoupes } from "./confiance";
 import { reperesConsignes, type ConsigneReperee } from "./consignes";
 import { corrigerLexique } from "./lexique";
+import { motsSuspects, type MotSuspect } from "./mal-prononces";
 import { choisirMeilleurEssai } from "./meilleure-prise";
 import { estHesitation, estMotInacheve, finitPhrase, jetonsDits, memeMot, normaliser, occurrences, phrasesDuTexte, tokens, type Occurrence } from "./texte";
 
@@ -60,6 +62,10 @@ export interface ReglesCoupes {
   bavardageStrict: boolean;
   /** COUPES-MEILLEURE-PRISE : entre plusieurs essais COMPLETS d'une phrase, garder le meilleur (meilleure-prise.ts) au lieu du dernier. Éteint par défaut. */
   meilleurePrise: boolean;
+  /** COUPES-MOTS-MAL-PRONONCES : signaler, phrase par phrase, les mots du texte que la transcription libre n'a pas entendus tels quels. Éteint par défaut. */
+  motsMalPrononces: boolean;
+  /** B-10 : seule une coupe sûre est faite, les autres deviennent des doutes (confiance.ts). Absent : éteint. */
+  niveauxDeConfiance?: boolean;
 }
 
 export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
@@ -76,6 +82,7 @@ export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
   diteAutrementAuxBords: false,
   bavardageStrict: false,
   meilleurePrise: false,
+  motsMalPrononces: false,
 };
 
 export interface EntreeCoupes {
@@ -140,6 +147,10 @@ export interface PlanCoupes {
   chutes: Intervalle[];
   /** Mode texte : mots recalés après une reprise absorbée (à appliquer aux mots de la prise : `appliquerRecalages`). */
   recalages: RecalageMot[];
+  /** Mots à réécouter (signal, jamais une coupe). Absent : règle éteinte, pas de transcription libre, ou rien à signaler. */
+  motsSuspects?: { phrase: number; mots: MotSuspect[] }[];
+  /** Passages signalés, jamais retirés (niveau et raisons). Absent : aucun. */
+  doutes?: CoupeFacecam[];
   dureeSourceSec: number;
   dureeSortieSec: number;
 }
@@ -161,6 +172,8 @@ interface ChoixTexte {
    * la même phrase. Vide si la règle est éteinte, ou si l'essai choisi est le dernier.
    */
   ecartes: number[];
+  /** B-10 : les essais non choisis d'une phrase entendue au moins deux fois (temps de la prise). */
+  essais: Intervalle[];
 }
 
 function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<number>, parLigne = false, meilleurePrise = false): ChoixTexte {
@@ -191,6 +204,11 @@ function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<numb
     choix[j] = meilleure;
     limite = meilleure.debut;
   }
+  const essais = occ.flatMap((liste, j) => {
+    const o = choix[j];
+    if (!o || liste.length < 2) return [];
+    return liste.filter((x) => x.fin < o.debut || x.debut > o.fin).map((x) => ({ debutSec: mots[dits[x.debut].mot].debutSec, finSec: mots[dits[x.fin].mot].finSec }));
+  });
   return {
     phrases: phrasesTexte.map((texteP, index) => {
       const o = choix[index];
@@ -204,6 +222,7 @@ function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<numb
     }),
     bornes: choix.map((o) => (o ? { premier: dits[o.debut].mot, dernier: dits[o.fin].mot } : null)),
     ecartes,
+    essais,
   };
 }
 
@@ -731,6 +750,7 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   /** Reprises absorbées : première tentative retirée, mots recalés sur la prise complète. */
   const absorbees: { debutSec: number; finSec: number; idx: number[] }[] = [];
   let bornes: ChoixTexte["bornes"] = [];
+  let essaisPhrases: Intervalle[] = [];
   if (e.texteValide?.trim()) {
     const choix = choisirOccurrences(mots, e.texteValide, exclus, r.phrasesParLigne, r.meilleurePrise);
     if (r.garderBordsMalEntendus) etendreBordsMalEntendus(mots, e.texteValide, exclus, choix.bornes, r.phrasesParLigne);
@@ -739,6 +759,7 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
     if (choix.phrases.length && trouvees / choix.phrases.length >= r.phrasesTrouveesMin) {
       mode = "texte";
       phrases = choix.phrases;
+      essaisPhrases = choix.essais;
       const gardesTexte = new Set<number>();
       choix.bornes.forEach((b) => {
         if (b) for (let i = b.premier; i <= b.dernier; i++) gardesTexte.add(i);
@@ -879,17 +900,38 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   const dernier = gardes[gardes.length - 1];
   retirerZone(mots[dernier].finSec + r.margeFinSec, duree, range(dernier + 1, mots.length), "fin");
 
-  const gardesSec = complement(coupes, duree);
+  // B-10 : le tri passe en TOUT DERNIER ; un passage douteux n'est pas retiré, il est signalé.
+  const tri = r.niveauxDeConfiance === true ? trierCoupes(coupes, { mots, mode, essaisPhrases }) : { coupes, doutes: [] };
+  const doutes = [...tri.doutes].sort((a, b) => a.debutSec - b.debutSec);
+  const gardesSec = complement(tri.coupes, duree);
+  // COUPES-MOTS-MAL-PRONONCES : signal phrase par phrase, jamais une coupe.
+  const liste: { phrase: number; mots: MotSuspect[] }[] = [];
+  const libresTous = e.motsLibres;
+  if (r.motsMalPrononces === true && mode === "texte" && libresTous?.length) {
+    for (const p of phrases) {
+      const { debutSec, finSec } = p;
+      if (typeof debutSec !== "number" || typeof finSec !== "number" || !Number.isFinite(debutSec) || !Number.isFinite(finSec)) continue;
+      // La fenêtre va jusqu'à la phrase suivante (la dernière : jusqu'au bout) : un dernier mot mal prononcé, souvent
+      // plus long à la transcription libre, dépasse de plus de 0,3 s la fin alignée.
+      const suivante = phrases.find((x) => x.index > p.index && typeof x.debutSec === "number" && x.debutSec >= finSec);
+      const limite = Math.max(finSec + 0.3, suivante?.debutSec ?? duree);
+      const libres = libresTous.filter((m) => m.debutSec >= debutSec - 0.3 && m.finSec <= limite);
+      const s = motsSuspects(p.texte, libres);
+      if (s.length > 0) liste.push({ phrase: p.index, mots: s });
+    }
+  }
   return {
     version: VERSION_BRIQUE_COUPES,
     mode,
     texteNonRetrouve,
-    coupes,
+    coupes: tri.coupes,
     gardes: gardesSec,
     consignes,
     phrases,
     chutes,
     recalages,
+    ...(liste.length ? { motsSuspects: liste } : {}),
+    ...(doutes.length ? { doutes } : {}),
     dureeSourceSec: arrondi(duree),
     dureeSortieSec: arrondi(gardesSec.reduce((s, g) => s + g.finSec - g.debutSec, 0)),
   };
