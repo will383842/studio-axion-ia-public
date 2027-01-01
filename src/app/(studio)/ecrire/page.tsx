@@ -30,6 +30,7 @@ import { EtatVide } from "@/components/ui/EtatVide";
 import { Onglets } from "@/components/ui/Onglets";
 import { listerSujets, valeursFiltresGenerateur } from "@/services/generateur";
 import { listerIdees } from "@/services/idees";
+import { formatsMasquesParReglage } from "@/services/formats-masques";
 import { listerScripts } from "@/services/scripts";
 import { depots } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
@@ -76,6 +77,7 @@ export default async function PageEcrire({ searchParams }: { searchParams: Promi
     listerReglesDatees(),
     fileAValider(),
   ]);
+  const masques = await formatsMasquesParReglage();
   // Équipe 7 : séries reconnaissables (bandeau au-dessus des sujets).
   const series = await listerSeries();
   const mesTextes = await depots().stockMessages.lister((m) => !m.archiveLe);
@@ -152,7 +154,7 @@ export default async function PageEcrire({ searchParams }: { searchParams: Promi
               </Suspense>
             ),
           },
-          { valeur: "idees", libelle: "Idées", icone: "idee", compteur: idees.filter((i) => i.etat !== "archivee").length || undefined, contenu: <OngletIdees idees={idees} formats={formatsEcrivables()} suivi={await suiviSerie()} usine={usineActive()} /> },
+          { valeur: "idees", libelle: "Idées", icone: "idee", compteur: idees.filter((i) => i.etat !== "archivee").length || undefined, contenu: <OngletIdees idees={idees} formats={formatsEcrivables()} suivi={await suiviSerie()} usine={usineActive()} masques={masques} /> },
           {
             valeur: "matieres",
             libelle: "Matières",

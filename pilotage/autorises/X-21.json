@@ -8,7 +8,8 @@
     "tests/facecam/liste-versions.test.tsx",
     "src/app/(studio)/videos/actions-facecam.ts",
     "tests/facecam/garde-contrat-ecran.ts",
-    "src/app/(studio)/face-camera/[videoId]/page.tsx"
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/face-camera-parcours.test.tsx"
   ],
   "accords": []
 }
