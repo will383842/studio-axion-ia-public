@@ -140,7 +140,7 @@ def part_brulee(pixels) -> float:
     return float(((pixels.max(1) >= SEUIL_BRULE) & (luminance(pixels) >= CLARTE_BRULE)).mean())
 
 
-def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
+def regler_vers_cible(mesurer, depart: dict, cible: tuple, sauter_si_juste: bool = False) -> tuple[dict, dict]:
     """Réglages qui amènent la peau sur `cible` (L, a, b), et le compte rendu. PUR.
 
     `mesurer(reglages)` rend le Lab de la peau du rendu d'essai, ou None (peau illisible). `depart` : les réglages de
@@ -148,6 +148,9 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
     `retoucheCoupee` (le décalage de teinte n'est pas appliqué : seule l'exposition suit). Ces deux clés ne sont ni
     transmises à `mesurer` ni rendues. Les corrections au-delà de `TOURS_D_OFFICE` ne servent qu'à une cible pas encore
     atteinte : une prise déjà bonne ne coûte rien de plus. Le meilleur des essais est gardé ; la balance n'est pas touchée.
+
+    `sauter_si_juste` : un essai de plus, sans correction (gain 1, aucun décalage, balance de départ). À `DELTA_E_ATTEINT`
+    ou moins, ces réglages neutres sont gardés et le compte rendu porte `corrige: False` ; au-delà, le calcul habituel.
 
     Raison d'une cible approchée : « trop-clair », « trop-sombre », « couleur » (la clarté y est, la teinte bute),
     « retouche-coupee » ou « peau-illisible »."""
@@ -158,6 +161,14 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
     borne = lambda x, mini, maxi: float(min(maxi, max(mini, x)))  # noqa: E731
     if brulee:  # le plancher vaut dès le premier essai : il peut être le meilleur, donc celui qu'on garde
         reglages["gain"] = max(reglages["gain"], bas)
+
+    if sauter_si_juste:
+        neutre = {**reglages, "gain": 1.0, "decalagePeau": [0.0, 0.0]}
+        lu = mesurer(neutre)
+        ecart = None if lu is None else delta_e00(tuple(lu), tuple(cible))
+        if ecart is not None and ecart <= DELTA_E_ATTEINT:
+            raison = "retouche-coupee" if coupee else "trop-clair" if brulee else None
+            return neutre, {"cible": "approchee" if raison else "atteinte", "raison": raison, "deltaE00": round(ecart, 2), "tours": 0, "corrige": False}
 
     essais = []  # (ΔE00, réglages, Lab mesuré)
     suivant = reglages
