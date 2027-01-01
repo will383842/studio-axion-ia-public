@@ -89,6 +89,22 @@ class TestCiblePure(unittest.TestCase):
         self.assertEqual(len(recus), 3)
         self.assertEqual(compte["cible"], "atteinte")
 
+    def test_la_clarte_trop_loin_ne_suffit_pas_a_s_arreter(self):
+        # Écart sous 3 mais clarté à plus de 4 % de la cible : on continue.
+        cible = (30.0, 14.0, 20.0)
+        self.assertLess(delta_e00((31.5, 14.0, 20.0), cible), 3.0)
+        mesurer, recus = _mesures([31.5, 14.0, 20.0])
+        regler_vers_cible(mesurer, DEPART, cible)
+        self.assertEqual(len(recus), 5)
+
+    def test_un_essai_deja_bon_arrete_la_boucle_meme_si_le_dernier_ne_l_est_pas(self):
+        # Le premier rendu est sous la cible, les suivants non : le meilleur compte, pas le dernier.
+        mesurer, recus = _mesures([59.0, 14.0, 20.0], [55.0, 14.0, 20.0], [54.0, 14.0, 20.0])
+        reglages, compte = regler_vers_cible(mesurer, DEPART, (60.0, 14.0, 20.0))
+        self.assertEqual(len(recus), 3)
+        self.assertEqual(reglages, recus[0])
+        self.assertEqual(compte["cible"], "atteinte")
+
     def test_la_teinte_qui_bute_est_dite_couleur(self):
         # La clarté est à la cible, seule la teinte reste loin : ni « trop-clair » ni « trop-sombre ».
         for clarte in (59.5, 60.5):
@@ -306,6 +322,15 @@ class TestPrisesDessinees(unittest.TestCase):
                         lu, _, compte, _ = self._regler(self._prise(carnation, **defaut), cible)
                         self._assert_proche(lu, cible)
                         self.assertEqual(compte["cible"], "atteinte")
+
+    def test_tres_claire_sous_exposee_de_vingt_pour_cent(self):
+        from tests.visage_essai import PEAUX
+
+        with mock.patch.dict(PEAUX, {"tres-claire": [87, 8, 14]}):
+            cible = self._cible("tres-claire")
+            lu, _, compte, _ = self._regler(self._prise("tres-claire", exposition=-0.20), cible)
+            self._assert_proche(lu, cible)
+            self.assertEqual(compte["cible"], "atteinte")
 
     def test_chaque_carnation_garde_sa_cible(self):
         sorties = {}

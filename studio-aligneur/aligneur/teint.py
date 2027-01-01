@@ -112,6 +112,7 @@ DECALAGE_MAX = 6.0
 TOURS_CIBLE = 4  # corrections au plus, donc cinq rendus d'essai
 TOURS_D_OFFICE = 2  # corrections faites même cible atteinte ; au-delà, seulement tant qu'elle ne l'est pas
 DELTA_E_ATTEINT = 3.0
+CLARTE_ATTEINTE = 0.04  # part de la clarté visée à laquelle la boucle doit aussi arriver pour s'arrêter
 BRULE_MAX = 0.05  # part de la peau à 0,98 ou plus dans la prise au-delà de laquelle le blanc est dit brûlé
 GAIN_PLANCHER_BRULE = 0.9  # en dessous, une peau brûlée sortirait grise
 # Pixel brûlé : un canal à 0,98 ou plus ET une peau presque blanche. Un rouge seul en butée sur une peau encore
@@ -166,7 +167,8 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
         if lu is None:
             break
         essais.append((delta_e00(tuple(lu), tuple(cible)), suivant, lu))
-        atteint = tour >= TOURS_D_OFFICE and min(e[0] for e in essais) <= DELTA_E_ATTEINT
+        # La clarté compte aussi : un écart de teinte faible peut cacher une peau encore trop sombre ou trop claire.
+        atteint = tour >= TOURS_D_OFFICE and any(e[0] <= DELTA_E_ATTEINT and abs(e[2][0] - cible[0]) <= CLARTE_ATTEINTE * cible[0] for e in essais)
         if tour == TOURS_CIBLE or essais[-1][0] == 0 or atteint:
             break
         gain = borne(suivant["gain"] * _luma(cible[0]) / max(_luma(lu[0]), 1e-3), bas, GAIN_CIBLE[1])
