@@ -60,7 +60,7 @@ function Montage({ plan, palette, fond = "prise", audit = false }: { plan: Plan;
           </Sequence>
         );
       })}
-      <SousTitresV4 mots={plan.mots} palette={palette} cles={plan.st} prise={plan.cles} muets={plan.muets} />
+      <SousTitresV4 mots={plan.mots} palette={palette} cles={plan.st} prise={plan.cles} muets={plan.muets} items={plan.items} />
       <BarreProgression palette={palette} p={frame / plan.total} />
       {audit ? <Audit D={D} /> : null}
     </div>

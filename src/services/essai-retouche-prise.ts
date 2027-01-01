@@ -14,6 +14,7 @@
  */
 import "server-only";
 import { createHash } from "node:crypto";
+import { CADENCE_CHAINE_FACECAM, parametresCadence } from "@/domaine/facecam-style/sortie";
 import { fournisseurFacecam } from "@/fournisseurs/facecam";
 import type { FournisseurFacecam } from "@/fournisseurs/facecam";
 import type { StockageFichiers } from "@/fournisseurs/types";
@@ -90,7 +91,7 @@ async function resoudreSigners(dep: DependancesEssaiRetouche): Promise<{ lecture
 
 /**
  * État de l'essai de retouche d'une prise. Suit le travail stable de la prise ; s'il est inconnu du conteneur, le
- * soumet UNE fois (route `image`, 30 images par seconde, dépôt de la sortie) ; ne relance jamais un travail en cours.
+ * soumet UNE fois (route `image`, cadence de la chaîne, dépôt de la sortie) ; ne relance jamais un travail en cours.
  * En file, en cours ou conteneur injoignable : `en_cours` (Will rappellera). Autre échec : `echec` en français simple.
  * Ne lève jamais.
  */
@@ -109,7 +110,8 @@ export async function suivreEssaiRetouche(priseCle: string, dep: DependancesEssa
         source: await signers.lecture(priseCle),
         depots: { image: await signers.depot(cleSortie, "video/mp4") },
         imagesParSec: 30,
-        parametres: { cles: { image: cleSortie } },
+        // La cadence lue par le conteneur est ici (la racine est ignorée) : même valeur effective que la chaîne.
+        parametres: { cles: { image: cleSortie }, ...parametresCadence(CADENCE_CHAINE_FACECAM) },
       });
     }
     // En file, en cours, ou conteneur injoignable (redémarrage, chargement des modèles) : le travail continue, on rappellera.

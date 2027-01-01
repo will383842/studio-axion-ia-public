@@ -1,0 +1,17 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/arret-clair.ts",
+    "src/services/arret-clair-facecam.ts",
+    "tests/facecam/arret-clair.test.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/index.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/facecam-branchements.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "tests/facecam/accroches-chaine.test.ts",
+    "tests/facecam/arret-clair-gestes.test.ts",
+    "tests/face-camera-parcours.test.tsx"
+  ],
+  "accords": []
+}

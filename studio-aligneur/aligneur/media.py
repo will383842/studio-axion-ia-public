@@ -73,6 +73,29 @@ def entree(source: str) -> list[str]:
     return (ENTREE_RESEAU if source.startswith(("http://", "https://")) else []) + ["-i", source]
 
 
+def images_par_seconde(fraction: Any) -> float:
+    """Fraction de ffprobe (« 30000/1001 ») en images par seconde ; 0 si illisible."""
+    try:
+        haut, _, bas = str(fraction).partition("/")
+        valeur = float(haut) / float(bas or 1)
+    except (ValueError, ZeroDivisionError):
+        return 0.0
+    return valeur if math.isfinite(valeur) and valeur > 0 else 0.0
+
+
+def cadences(video: dict) -> dict:
+    """Cadence du film : moyenne (`avg_frame_rate`), nominale arrondie (`r_frame_rate`), variable ou non ; 0 = inconnue.
+
+    Quand les images ne tombent pas régulièrement, `r_frame_rate` peut être un multiple commun (120 pour un mélange de
+    30 et de 24) : au-delà d'une fois et demie la moyenne, la nominale est tirée de la moyenne.
+    """
+    moyenne = images_par_seconde(video.get("avg_frame_rate"))
+    reguliere = images_par_seconde(video.get("r_frame_rate"))
+    nominale = reguliere if reguliere and (not moyenne or reguliere <= 1.5 * moyenne) else moyenne
+    variable = bool(moyenne and reguliere and abs(reguliere - moyenne) > 0.005 * reguliere)
+    return {"cadenceMoyenne": round(moyenne, 3), "cadenceNominale": int(round(nominale)), "cadenceVariable": variable}
+
+
 def sonder(source: str, exiger_image: bool = True) -> dict:
     """ffprobe : définition, durée, rotation, transfert (HDR), cadence, présence du son.
 
@@ -86,7 +109,7 @@ def sonder(source: str, exiger_image: bool = True) -> dict:
     if not video and not exiger_image and son_present:
         audio = next(s for s in info["streams"] if s.get("codec_type") == "audio")
         duree = float(info.get("format", {}).get("duration") or audio.get("duration") or 0)
-        return {"largeur": 0, "hauteur": 0, "duree": duree, "rotation": 0, "transfert": "", "primaires": "", "matrice": "", "plage": "", "hdr": False, "dolbyVision": 0, "maxCll": 0, "codec": "", "son": True, "conversion": ""}
+        return {"largeur": 0, "hauteur": 0, "duree": duree, "rotation": 0, "transfert": "", "primaires": "", "matrice": "", "plage": "", "hdr": False, "dolbyVision": 0, "maxCll": 0, "codec": "", "son": True, "conversion": "", **cadences({})}
     if not video:
         raise ErreurTravail("refuse", "La prise ne contient pas d'image.", False)
     rotation = 0
@@ -118,6 +141,7 @@ def sonder(source: str, exiger_image: bool = True) -> dict:
         "maxCll": max_cll(video),
         "codec": video.get("codec_name", ""),
         "son": any(s.get("codec_type") == "audio" for s in info.get("streams", [])),
+        **cadences(video),
     }
     sonde["conversion"] = nature_couleurs(sonde)
     return sonde

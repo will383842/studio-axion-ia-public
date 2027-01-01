@@ -94,6 +94,8 @@ export interface EvaluationPublication {
 
 /** Tout ce que le modèle écrit et qui sera publié (mots-dièse compris : un lien ou un nombre peut s'y cacher). */
 const ecrits = (s: SortiePublication) => [s.premiereLigne, s.texte, ...(s.titres ?? []), ...s.motsDiese];
+/** La marque écrite « Axion-IA.com », SEULE (jamais à l'intérieur d'une adresse, e-mail ou port compris), n'est pas un lien ajouté. */
+const MARQUE_ECRITE = /(?<![\p{L}\p{N}_.@\/-])Axion-IA\.com(?![\/\p{L}\p{N}_@-]|\.[.@-]*[\p{L}\p{N}_]|[?#:][.@:/?#=-]*[\p{L}\p{N}_])/gu;
 /** Forme d'un mot-dièse publiable : « # » puis lettres, chiffres ou « _ » seulement. */
 export const FORME_MOT_DIESE = /^#[\p{L}\p{N}_]+$/u;
 const bas = (t: string) => t.toLowerCase().replace(/[’']/g, "'");
@@ -109,7 +111,8 @@ function nombresPermis(d: DonneesPublication): number[] {
 const FAUX_TEMOIGNAGE = [/est venue? nous voir/, /un de nos clients/, /une de nos clientes/, /\bnos clients\b/, /\bmon client\b/, /\bma cliente\b/, /\bnous lui avons\b/, /\bon lui a\b/];
 /** Fin réservée au code (mention, crédits), sous quelque forme que ce soit. */
 const FIN_RESERVEE = [/r[ée]alis[ée]e? avec l'ia/, /g[ée]n[ée]r[ée]e? (par|avec) (l'|une )?ia/, /cr[ée][ée]e? avec (l'|une )?ia/, /contenu (g[ée]n[ée]r[ée]|synth[ée]tique)/, /\bcr[ée]dits? ?:/];
-const LIENS = /(https?:\/\/\S+|www\.\S+|\b[\w-]+\.(com|fr|io|net|org|eu)\b)/gi;
+/** L'adresse est relevée EN ENTIER (sous-domaine, e-mail, port, paramètre) : la vidéo qui dit un domaine ne permet pas ses variantes. */
+const LIENS = /(https?:\/\/\S+|www\.\S+|[\p{L}\p{N}_.@-]{0,253}[\p{L}\p{N}_-]\.(com|fr|io|net|org|eu)(?![\p{L}\p{N}_])(?:[.@-]+[\p{L}\p{N}_]+)*(?:[\/?#:][\p{L}\p{N}_\/?#=&%.:@-]*[\p{L}\p{N}_\/=])?)/giu;
 const TUTOIEMENT = /(^|[^\p{L}])((tu|te|toi|ton|ta|tes)(?=[^\p{L}]|$)|t'(?=\p{L}))/iu;
 const VOUVOIEMENT = /(^|[^\p{L}])(vous|votre|vos)(?=[^\p{L}]|$)/iu;
 const TOURNURES_BLOQUANTES = TOURNURES_CALIBREES.filter((t) => t.niveau === "bloquant").map((t) => ({ id: t.id, motif: t.motif, re: new RegExp(t.regex, DRAPEAUX_TOURNURES) }));
@@ -179,7 +182,7 @@ export const EVALUATIONS_PUBLICATION: readonly EvaluationPublication[] = [
     texte: "aucun lien ni adresse de site que la vidéo ne donne pas",
     verifier: (s, d) => {
       const source = bas(`${d.titre}\n${d.texteValide}`);
-      return ecrits(s).flatMap((t) => [...t.matchAll(LIENS)].map((m) => m[0]).filter((l) => !source.includes(bas(l))).map((l) => `lien « ${l} »`));
+      return ecrits(s).flatMap((t) => [...t.replace(MARQUE_ECRITE, "Axion-IA").matchAll(LIENS)].map((m) => m[0]).filter((l) => !source.includes(bas(l))).map((l) => `lien « ${l} »`));
     },
   },
   {

@@ -1,0 +1,9 @@
+{
+  "fichiers": [
+    "studio-aligneur/etudes/banc_texte.py",
+    "studio-aligneur/tests/test_banc_texte.py",
+    "docs/facecam/BANC-TEXTE-CALAGE.md",
+    "studio-aligneur/etudes/LISEZMOI.md"
+  ],
+  "accords": []
+}

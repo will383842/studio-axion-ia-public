@@ -13,11 +13,13 @@
  * Le chemin de l'avocat n'est pas touché : ce moteur n'est désigné que par `format.moteur` du format `facecam`.
  * Fonctions pures, hors la relecture injectée : aucun dépôt, aucun réseau.
  */
+import { etapesOptionnellesPermises } from "./accroches";
 import type { CommandeFabrication, EtapeTravail, LigneCout, Ratio, Travail } from "@/domaine/types";
 import { MENTION_PLAFOND_FACECAM } from "@/domaine/facecam";
 import { ZERO } from "@/lib/montants";
 import type { ContexteLancement, DefinitionEtapeMoteur, Estimation, MoteurVideo, ResultatFabrication, SortieProduite } from "../types";
-import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine } from "./chaine";
+import { avancerChaine, etatChaineInitial, type CleTravailChaine, type DependancesChaine, type EtatChaine } from "./chaine";
+import { fournisseurFacecam, type FournisseurFacecam, type RouteFacecam } from "@/fournisseurs/facecam";
 import { dependancesChaineParDefaut, servicesFacecam, type ContexteRelecture } from "./dependances";
 import { imagesControleEffets } from "./effets-chaine"; // Lot I
 import { etapesSelonChaine, resultatChaine } from "./etapes-chaine";
@@ -42,6 +44,33 @@ export interface DependancesMoteurFacecam {
    * n'est pris que si la commande le demande (`entrees.facecamAligneurReel`) et que `STUDIO_ALIGNEUR_URL` existe.
    */
   chaine?: (commande: CommandeFabrication) => DependancesChaine | null;
+  /** Serveur de montage à prévenir quand on arrête. Absent : le vrai s'il est relié, sinon la simulation. */
+  facecam?: FournisseurFacecam;
+}
+
+/** Route de chaque travail de la chaîne (même table que `ROUTE` de `chaine.ts`, non exportée). */
+const ROUTE_ANNULATION: Record<CleTravailChaine, RouteFacecam> = { transcrire: "transcrire", visages: "visages", son: "son", passe: "image", cadrage: "image", controle: "image" };
+
+/** Arrête les calculs en cours au serveur de montage. Un échec n'empêche jamais l'annulation. */
+async function arreterLesCalculs(travail: Travail, injecte?: FournisseurFacecam): Promise<void> {
+  const chaine = travail.parametres?.chaine as EtatChaine | undefined;
+  const d = chaine?.declinaisons;
+  const enCours = [
+    ...(Object.keys(chaine?.travaux ?? {}) as CleTravailChaine[]).map((cle) => ({ route: ROUTE_ANNULATION[cle], suivi: chaine!.travaux[cle] })),
+    // Les autres formats (passe élargie et cadrages) sont aussi des travaux d'image.
+    ...[d?.passeLarge, ...Object.values(d?.cadrages ?? {})].map((suivi) => ({ route: "image" as const, suivi })),
+  ].flatMap(({ route, suivi }) => (suivi?.statut === "soumis" ? [{ route, id: suivi.id }] : []));
+  if (!enCours.length) return;
+  const facecam = injecte ?? fournisseurFacecam({ reel: true });
+  await Promise.all(
+    enCours.map(async ({ route, id }) => {
+      try {
+        await facecam.annuler?.(route, id);
+      } catch {
+        console.warn("Face caméra : annulation non confirmée par le serveur de montage.");
+      }
+    }),
+  );
 }
 
 /** Version fabriquée : complète, ou simple quand le plafond Claude du mois est atteint (règles et modèles fixes). */
@@ -69,7 +98,8 @@ function etapesFabrication(commande: CommandeFabrication): DefinitionEtapeMoteur
   e.push({ cle: "coupes", nom: "Les coupes", icone: "ciseaux", dependDe: ["reception"], dureeEstimeeSec: 4 });
   if (b.etalonnage) e.push({ cle: "etalonnage", nom: "L'image", icone: "contraste", dependDe: ["reception"], dureeEstimeeSec: 4 });
   // Lot E1 (raccord du lot E) : « Le décor », seulement quand l'option Décor IA est allumée (coupée par défaut).
-  if (decorIaDemande(commande)) e.push({ cle: "decor", nom: "Le décor", icone: "image", dependDe: [b.etalonnage ? "etalonnage" : "reception"], dureeEstimeeSec: 4 });
+  // X-16 : décor verrouillé = pas d'étape annoncée (un travail déjà lancé finit les siennes, `etapesSelonChaine`).
+  if (decorIaDemande(commande) && etapesOptionnellesPermises().decor) e.push({ cle: "decor", nom: "Le décor", icone: "image", dependDe: [b.etalonnage ? "etalonnage" : "reception"], dureeEstimeeSec: 4 });
   const avantMontage = e.filter((x) => x.cle !== "reception").map((x) => x.cle);
   e.push({ cle: "montage", nom: "Le montage", icone: "ciseaux", dependDe: avantMontage, dureeEstimeeSec: 3 });
   if (b["sous-titres"]) e.push({ cle: "sous-titres", nom: "Les sous-titres et cartes", icone: "sous-titres", dependDe: ["montage"], dureeEstimeeSec: 3 });
@@ -344,7 +374,7 @@ export function creerMoteurMontageFacecam(dependances: DependancesMoteurFacecam 
       // consigne touche ; la nouvelle version est une vraie vidéo, l'ancienne reste visible pendant le recalcul.
       if (chaineDe(commande)) {
         const reprise = lireReprise(parent?.projetMontage);
-        const apres = signatureMontage(commande.entrees);
+        const apres = signatureMontage(commande.entrees, commande.styles?.styleVerrouille);
         const parties = partiesARefaire(reprise?.signature, apres);
         const cartes = cartesDesPassages(lireEntreesFacecam(commande.entrees).passages as PassageMonteur[]);
         const etat = reprise ? etatPourRetouche(reprise, commande, parties, cartes) : { ...etatChaineInitial(), monteur: { statut: "fait" as const, cartes, ...effetsDesEntrees(commande.entrees) } };
@@ -393,6 +423,7 @@ export function creerMoteurMontageFacecam(dependances: DependancesMoteurFacecam 
 
     async annuler(travail, maintenant = Date.now()) {
       if (travail.statut === "termine" || travail.statut === "annule") return travail;
+      await arreterLesCalculs(travail, dependances.facecam);
       const iso = new Date(maintenant).toISOString();
       return {
         ...travail,

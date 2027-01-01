@@ -1,0 +1,21 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/raccords_son.py",
+    "studio-aligneur/tests/test_raccords_son.py",
+    "src/moteurs/montage-facecam/synchro-livree.ts",
+    "tests/facecam/synchro-livree.test.ts",
+    "tests/facecam/raccords-son.test.ts",
+    "studio-aligneur/aligneur/son.py",
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/index.ts",
+    "src/moteurs/montage-facecam/retouche.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/moteurs/montage-facecam/controle-fin.ts",
+    "tests/facecam/accroches-chaine.test.ts",
+    "tests/facecam-controles-qualite.test.ts"
+  ],
+  "accords": []
+}
