@@ -82,7 +82,9 @@ export function cartesDesPassages(passages: PassageMonteur[]): CarteMonteur[] {
       textes: op.textes,
       description: op.description,
       ...(p.contenuCle ? { codeCle: p.contenuCle } : {}),
-      ...(expliquer ? { expliquer, miseEnPage: { mode: "vignette" as const, cote: expliquer.cote } } : {}),
+      ...(expliquer ? { expliquer } : {}),
+      // La personne n'est gardée en vignette que derrière la capture en grand.
+      ...(expliquer?.sorte === "ecran-en-grand" ? { miseEnPage: { mode: "vignette" as const, cote: expliquer.cote } } : {}),
     });
   }
   for (const p of passages) {
