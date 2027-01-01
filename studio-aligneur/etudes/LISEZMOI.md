@@ -38,3 +38,8 @@ Depuis la racine : `python studio-aligneur/etudes/mesure_cadence.py --prise PRIS
 Rend 20 s de la prise à 25 puis à 30 et compare images sautées ou doublées, temps de calcul (valable pour la seule machine qui mesure) et poids ; rien n'est changé dans le service.
 Le temps mesuré exclut la retouche d'image : ce n'est donc pas le coût complet d'une sortie.
 Les deux rendus (`rendu-25.mp4`, `rendu-30.mp4`) sont en H.264 10 bits, comme l'intermédiaire du service : à repasser en 8 bits pour les lire sur un téléphone.
+
+# Banc de mise en texte (B-03b)
+
+Depuis `studio-aligneur/` : `python etudes/banc_texte.py --sortie /tmp/banc` (`--sortie` hors du dépôt ; `--aide` ne télécharge rien).
+Compare quatre outils de transcription au témoin Whisper `small`. Commande complète, prises privées et lecture : `docs/facecam/BANC-TEXTE-CALAGE.md`, « Mise en texte (B-03b) ».

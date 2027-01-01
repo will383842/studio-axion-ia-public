@@ -23,6 +23,7 @@
 import type { AlerteQualite, CommandeFabrication, Travail } from "@/domaine/types";
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import { parametresCadence } from "@/domaine/facecam-style/sortie";
+import { demandeRetouche } from "@/domaine/retouche-visage";
 import type { EntreeComposition } from "@/briques/composition";
 import { avancerCompositions, type BaseComposition, type EtatMontage, type OutilsMontage } from "@/briques/composition/montage";
 import { ErreurRendu, suivreRendu } from "@/fournisseurs/rendu/client";
@@ -62,6 +63,7 @@ import type { DemandeFacecam } from "@/fournisseurs/facecam/client";
 import { ZERO } from "@/lib/montants";
 import type { ResultatFabrication, SortieProduite } from "../types";
 import { cadenceDeLaReprise, commandeALaCadence, type EtatCadence } from "./cadence";
+import { alertesAvecBilan, bilanDeLaChaine, cochesDuBilan, niveauDuBilan, type BilanFin } from "./controle-fin";
 import { aSoumettre, apresSoumission, delaiSansProgresMs, lireCarteGardee, prochaineSoumission, sansReprise, sansVeille, suiviFige, suiviSansEssai, veilleProgres } from "./reprise";
 import { alertesControles, bandeDesPlans, cleResultat, dimensionsSource, ESSAIS_MAX, renduPassager, priseDe, type ContexteChaine, type ControlesMontage, type DependancesChaine, type EtatChaine, type EtatHabillage, type SuiviTravail } from "./chaine";
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
@@ -241,6 +243,7 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
         ...parametresCadence(cadence),
         bande,
         image: entrees.image,
+        ...demandeRetouche(c),
         ...(fini(t.visages) && visages?.pointsCle ? { points: await lire(visages.pointsCle), ...(visages.pisteVisageCle ? { piste: await lire(visages.pisteVisageCle) } : {}) } : {}),
         ...(lut ? { lut: { adresse: await lire(lut.cle), intensite: intensiteLutCommande(c.styles.lut) } } : {}),
         ...(look?.peauLab ? { lookWill: look } : {}),
@@ -330,7 +333,7 @@ export function bouchePctDesPlans(plans: PlanFormat[]): number | undefined {
   }));
 }
 
-function sortieDuFormat(r: RatioDeclinaison, d: EtatDeclinaisons, simple: boolean): SortieProduite | null {
+function sortieDuFormat(r: RatioDeclinaison, d: EtatDeclinaisons, simple: boolean, bilan?: BilanFin): SortieProduite | null {
   const t = d.cadrages[r];
   if (t?.statut !== "termine") return null;
   const res = t.resultat as { fichierCle?: string; vignetteCle?: string; dureeSec?: number; controles?: ControlesMontage } | undefined;
@@ -338,7 +341,8 @@ function sortieDuFormat(r: RatioDeclinaison, d: EtatDeclinaisons, simple: boolea
   const hab = d.habillages?.[r];
   // Contrôle machine : celui de l'habillage (visage, sous-titres, cartes) s'il a été fait, sinon celui des plans.
   const ctrl = hab ? hab.alertesControle : d.plans[r] ? controlePlans(r, d.plans[r]!).alertes : [];
-  const alertes: AlerteQualite[] = [...alertesControles(res.controles, undefined, undefined, 0), ...ctrl, ...(hab?.sortie?.alertes ?? [])];
+  const posees: AlerteQualite[] = [...alertesControles(res.controles, undefined, undefined, 0), ...ctrl, ...(hab?.sortie?.alertes ?? [])];
+  const alertes = bilan ? alertesAvecBilan(bilan, r, posees) : posees;
   const bloquantes = alertes.filter((a) => a.gravite === "bloquant").length;
   const note = Math.max(40, (simple ? 80 : 88) - 10 * bloquantes - 3 * (alertes.length - bloquantes));
   const { largeur, hauteur } = DIMENSIONS_FACECAM[r];
@@ -351,9 +355,9 @@ function sortieDuFormat(r: RatioDeclinaison, d: EtatDeclinaisons, simple: boolea
     taille: 0,
     rapportQualite: {
       note,
-      verifie: { image: true, son: true, sousTitres: !!hab?.sortie, mentionIA: false, droits: false },
+      verifie: { image: true, son: true, sousTitres: !!hab?.sortie, mentionIA: false, droits: false, ...(bilan ? cochesDuBilan(bilan, r) : {}) },
       alertes,
-      niveauSonoreLufs: Number(res.controles?.niveauLufs ?? -14),
+      niveauSonoreLufs: (bilan && niveauDuBilan(bilan, r)) ?? Number(res.controles?.niveauLufs ?? -14),
     },
   };
 }
@@ -379,7 +383,7 @@ export function completerAvecDeclinaisons(resultat: ResultatFabrication, etat: E
   const projetMontage = { ...resultat.projetMontage, repriseFormats: reprise };
   if (!d) return { ...resultat, projetMontage };
   const simple = (resultat.projetMontage as { version?: string }).version === "simple";
-  const sorties = d.ratios.map((r) => sortieDuFormat(r, d, simple)).filter((s): s is SortieProduite => !!s);
+  const sorties = d.ratios.map((r) => sortieDuFormat(r, d, simple, etat.controleFin)).filter((s): s is SortieProduite => !!s);
   const autresMasters = d.ratios.flatMap((r) => {
     const masterCle = sorties.some((x) => x.ratio === r) ? d.habillages?.[r]?.sortie?.masterCle : undefined;
     return masterCle ? [{ type: "master-sans-texte" as const, fournisseur: "studio-rendu", fichierCle: masterCle, ratio: r, cout: ZERO }] : [];
@@ -572,7 +576,14 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
   };
   if (!fini || tousRates) return { travail: suivant };
   const simple = commande.plafondClaudeAtteint === true;
-  const sorties = d.ratios.map((r) => sortieDuFormat(r, d, simple)).filter((s): s is SortieProduite => !!s);
+  // A-13 : un format ajouté ne passe pas par les accroches ; son bilan ne juge que lui (le 9:16 n'est pas refait).
+  delete etat.controleFin;
+  try {
+    if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false, ratios: d.ratios });
+  } catch (e) {
+    console.warn("[facecam] contrôle de fin impossible :", e instanceof Error ? e.message : e);
+  }
+  const sorties = d.ratios.map((r) => sortieDuFormat(r, d, simple, etat.controleFin)).filter((s): s is SortieProduite => !!s);
   const alertes = sorties.flatMap((s) => s.rapportQualite.alertes);
   const note = sorties.length ? Math.min(...sorties.map((s) => s.rapportQualite.note)) : 0;
   return {

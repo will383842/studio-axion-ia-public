@@ -1,0 +1,20 @@
+{
+  "fichiers": [
+    "src/briques/charte/slogan.ts",
+    "src/moteurs/montage-facecam/fin-de-marque.ts",
+    "tests/charte/slogan.test.ts",
+    "tests/facecam/fin-de-marque.test.ts",
+    "src/briques/charte/carte-fin.ts",
+    "studio-rendu/compositions/commune/fin/CarteFinAxion.tsx",
+    "studio-rendu/src/capacites.ts",
+    "src/moteurs/montage-facecam/habillage.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/etapes-chaine.ts",
+    "src/services/fabrication.ts",
+    "tests/charte/jetons-charte.test.ts",
+    "tests/capacites-conteneurs.test.ts",
+    "tests/segments-rendu/version-compositions.json"
+  ],
+  "accords": []
+}
