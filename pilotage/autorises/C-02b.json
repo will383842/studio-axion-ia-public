@@ -1,0 +1,25 @@
+{
+  "fichiers": [
+    "src/domaine/retouche-visage.ts",
+    "src/components/facecam/NiveauRetouche.tsx",
+    "tests/facecam/niveaux-retouche.test.ts",
+    "tests/facecam/niveau-retouche-composant.test.tsx",
+    "studio-aligneur/tests/test_niveaux_retouche.py",
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/aligneur/peau.py",
+    "studio-aligneur/aligneur/dents.py",
+    "studio-aligneur/aligneur/teint.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "src/domaine/facecam-style.ts",
+    "src/domaine/facecam-style/visage.ts",
+    "tests/facecam/style-verrouille.test.ts",
+    "tests/facecam-empreinte-style.test.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/habillage.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/monteur-facecam.ts"
+  ],
+  "accords": []
+}

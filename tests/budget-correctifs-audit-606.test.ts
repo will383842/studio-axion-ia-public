@@ -58,9 +58,9 @@ function brancherClaude() {
   return appels;
 }
 
-async function video(): Promise<Video> {
+async function video(formatId = "facecam"): Promise<Video> {
   const modele = (await depots().videos.obtenir("v-04"))!;
-  const v: Video = { ...modele, id: "v-bi-fc", estDemo: false, formatId: "facecam" };
+  const v: Video = { ...modele, id: "v-bi-fc", estDemo: false, formatId };
   await depots().videos.enregistrer(v);
   return v;
 }
@@ -83,12 +83,21 @@ describe("origine « usine » : les plafonds par vidéo restent bloquants sans q
   it("vidéo dont la dernière version vient de l'Usine : bloquée au-dessus du plafond", async () => {
     await ecrireParametre("budget.mode", "indicatif");
     const appels = brancherClaude();
-    const v = await video();
+    const v = await video("avocat");
     await versionDe(v.id, "usine");
     await depenseMonteur(v.id, 140, new Date(Date.now() - 30_000).toISOString());
     const r = await dcv.executerRolePourVideo(v.id, roleRelectureFacecam, entree, options());
     expect(r).toMatchObject({ ok: false, arret: "plafond-video" });
     expect(appels).toHaveLength(0);
+  });
+  it("face caméra dont la dernière version vient de l'Usine : passe au-dessus du plafond", async () => {
+    const appels = brancherClaude();
+    const v = await video();
+    await versionDe(v.id, "usine");
+    await depenseMonteur(v.id, 140, new Date(Date.now() - 30_000).toISOString());
+    const r = await dcv.executerRolePourVideo(v.id, roleRelectureFacecam, entree, options());
+    expect(r.ok).toBe(true);
+    expect(appels).toHaveLength(1);
   });
   it("même dépense, commande de Will : passe en indicatif", async () => {
     await ecrireParametre("budget.mode", "indicatif");
@@ -220,10 +229,13 @@ describe("transmission de l'origine", () => {
     await ecrireParametre("claude.plafondMensuelUsd", 0.0001);
     await depenseMonteur((await video()).id, 140);
     const v = await video();
-    expect((await construireCommande(v.id, { origine: "usine" })).plafondClaudeAtteint).toBe(true);
+    // Le plafond du mois reste lu pour l'Usine ; pour le face caméra, la commande ne sort jamais en version simple pour lui.
+    const { plafondClaudeDuMoisAtteint } = await import("@/services/plafond-claude");
+    expect(await plafondClaudeDuMoisAtteint("usine")).toBe(true);
+    expect((await construireCommande(v.id, { origine: "usine" })).plafondClaudeAtteint).toBe(false);
     expect((await construireCommande(v.id)).plafondClaudeAtteint).toBe(false);
   }, 30_000);
-  it("outilsFacecamAnimee : lit l'origine de la commande (ou celle de la vidéo) pour le plafond Claude", async () => {
+  it("outilsFacecamAnimee : commande ou vidéo de l'Usine, le plafond Claude du mois n'arrête plus la face caméra animée", async () => {
     const { outilsFacecamAnimee } = await import("@/services/facecam-animee");
     await ecrireParametre("budget.mode", "indicatif");
     await ecrireParametre("claude.plafondMensuelUsd", 0.0001);
@@ -233,9 +245,9 @@ describe("transmission de l'origine", () => {
     const sansOrigine = await outilsFacecamAnimee(base);
     expect(await sansOrigine.plafondClaudeAtteint()).toBe(false);
     const usine = await outilsFacecamAnimee({ ...(base as object), origine: "usine" } as never);
-    expect(await usine.plafondClaudeAtteint()).toBe(true);
+    expect(await usine.plafondClaudeAtteint()).toBe(false);
     await versionDe(v.id, "usine");
-    expect(await (await outilsFacecamAnimee(base)).plafondClaudeAtteint()).toBe(true);
+    expect(await (await outilsFacecamAnimee(base)).plafondClaudeAtteint()).toBe(false);
   }, 30_000);
 });
 
@@ -243,11 +255,19 @@ describe("Usine : réservation sur le budget de l'Usine, actions de Will, format
   it("vidéo d'origine Usine SOUS le plafond, sans budget reçu de l'Usine : budget-usine, 0 appel", async () => {
     await ecrireParametre("budget.mode", "indicatif");
     const appels = brancherClaude();
-    const v = await video();
+    const v = await video("avocat");
     await versionDe(v.id, "usine");
     const r = await dcv.executerRolePourVideo(v.id, roleRelectureFacecam, entree, options());
     expect(r).toMatchObject({ ok: false, arret: "budget-usine" });
     expect(appels).toHaveLength(0);
+  });
+  it("face caméra d'origine Usine sans budget reçu : l'appel part (le budget avertit)", async () => {
+    const appels = brancherClaude();
+    const v = await video();
+    await versionDe(v.id, "usine");
+    const r = await dcv.executerRolePourVideo(v.id, roleRelectureFacecam, entree, options());
+    expect(r.ok).toBe(true);
+    expect(appels).toHaveLength(1);
   });
   it("même vidéo, action de Will (parWill) au-dessus du plafond : indicatif, pas de budget-usine", async () => {
     await ecrireParametre("budget.mode", "indicatif");
@@ -263,7 +283,7 @@ describe("Usine : réservation sur le budget de l'Usine, actions de Will, format
     const { relireImagesControle } = await import("@/services/monteur-facecam");
     await ecrireParametre("budget.mode", "indicatif");
     const appels = brancherClaude();
-    const v = await video();
+    const v = await video("avocat");
     const etat = { facecam: { passages: [] } } as never;
     const images = [{ type: "image/jpeg", base64: "AAAA", legende: "x", elementId: null }] as never;
     await relireImagesControle(v.id, etat, images, { origine: "usine" });
@@ -271,7 +291,29 @@ describe("Usine : réservation sur le budget de l'Usine, actions de Will, format
     await relireImagesControle(v.id, etat, images, { origine: "studio" });
     expect(appels).toHaveLength(1);
   }, 30_000);
+  it("relireImagesControle sur une face caméra d'origine Usine : l'appel part", async () => {
+    const { relireImagesControle } = await import("@/services/monteur-facecam");
+    await ecrireParametre("budget.mode", "indicatif");
+    const appels = brancherClaude();
+    const v = await video();
+    const etat = { facecam: { passages: [] } } as never;
+    const images = [{ type: "image/jpeg", base64: "AAAA", legende: "x", elementId: null }] as never;
+    await relireImagesControle(v.id, etat, images, { origine: "usine" });
+    expect(appels).toHaveLength(1);
+  }, 30_000);
   it("monteurPourFabrication reçoit l'origine : Usine = 0 appel Claude, Will = au moins 1", async () => {
+    const { monteurPourFabrication } = await import("@/services/monteur-facecam");
+    await ecrireParametre("budget.mode", "indicatif");
+    const appels = brancherClaude();
+    const v = await video("avocat");
+    const entrees = { facecam: { consignes: [{ id: "c1", texte: "mets un titre au début", origine: "voix", etat: "comprise", dansPriseSec: 0 }] } };
+    const opts = { titre: "t", mots: [{ mot: "bonjour", debutSec: 0, finSec: 1 }], dureePriseSec: 10 } as never;
+    await monteurPourFabrication(v.id, { entrees, origine: "usine" }, opts);
+    expect(appels).toHaveLength(0);
+    await monteurPourFabrication(v.id, { entrees, origine: "studio" }, opts);
+    expect(appels.length).toBeGreaterThanOrEqual(1);
+  }, 30_000);
+  it("monteurPourFabrication sur une face caméra d'origine Usine : l'appel part", async () => {
     const { monteurPourFabrication } = await import("@/services/monteur-facecam");
     await ecrireParametre("budget.mode", "indicatif");
     const appels = brancherClaude();
@@ -279,8 +321,6 @@ describe("Usine : réservation sur le budget de l'Usine, actions de Will, format
     const entrees = { facecam: { consignes: [{ id: "c1", texte: "mets un titre au début", origine: "voix", etat: "comprise", dansPriseSec: 0 }] } };
     const opts = { titre: "t", mots: [{ mot: "bonjour", debutSec: 0, finSec: 1 }], dureePriseSec: 10 } as never;
     await monteurPourFabrication(v.id, { entrees, origine: "usine" }, opts);
-    expect(appels).toHaveLength(0);
-    await monteurPourFabrication(v.id, { entrees, origine: "studio" }, opts);
     expect(appels.length).toBeGreaterThanOrEqual(1);
   }, 30_000);
   it("format sans prix (face caméra animée) : la cloche ne montre aucun montant ; plus d'arrêt, même avec le réglage « bloquant »", async () => {

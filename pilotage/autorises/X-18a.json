@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "tests/suppression-video-facecam.test.ts",
+    "outils/restes-facecam/relever.mjs",
+    "src/domaine/dossiers-video.ts",
+    "src/services/suppression-video.ts",
+    "src/fournisseurs/r2/stockage.ts",
+    "src/fournisseurs/simulation/autres.ts"
+  ],
+  "accords": []
+}

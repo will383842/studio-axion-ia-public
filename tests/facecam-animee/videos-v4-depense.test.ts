@@ -54,9 +54,9 @@ function brancherClaude() {
   return appels;
 }
 
-async function video(): Promise<Video> {
+async function video(formatId = "facecam-animee"): Promise<Video> {
   const modele = (await depots().videos.obtenir("v-04"))!;
-  const v: Video = { ...modele, id: "v-fa-videos", estDemo: false, formatId: "facecam-animee" };
+  const v: Video = { ...modele, id: "v-fa-videos", estDemo: false, formatId };
   await depots().videos.enregistrer(v);
   return v;
 }
@@ -117,13 +117,25 @@ describe("contrôle des vidéos d'illustration v4 · plafond propre « favid »"
   });
 
   it("plafond atteint, commande d'origine usine → refus entier : rien ne part, arrêt « plafond-video » sans montant", async () => {
-    const v = await video();
+    const v = await video("avocat");
     const appels = brancherClaude();
     await depense(v.id, ETAPE, 200, "2026-10-01T10:00:00.000Z");
     const bloque = await dcv.executerRolePourVideo(v.id, roleControleVideoV4(), entree, { etape: ETAPE, plafondPropre: dcv.plafondVideosFa(), origine: "usine" });
     expect(bloque).toMatchObject({ ok: false, arret: "plafond-video" });
     expect(!bloque.ok && bloque.message).not.toMatch(/€|\$|\d/);
     expect(appels).toHaveLength(0);
+  });
+
+  it("face caméra animée d'origine usine, plafond atteint → le contrôle part, alerte sans montant", async () => {
+    const v = await video();
+    const appels = brancherClaude();
+    await depense(v.id, ETAPE, 200, "2026-10-01T10:00:00.000Z");
+    const r = await dcv.executerRolePourVideo(v.id, roleControleVideoV4(), entree, { etape: ETAPE, plafondPropre: dcv.plafondVideosFa(), origine: "usine" });
+    expect(r.ok).toBe(true);
+    expect(appels).toHaveLength(1);
+    const alertes = (await depots().notifications.lister((n) => n.titre.startsWith("Prix annoncé dépassé"))).flatMap((x) => [x.titre, x.message]);
+    expect(alertes.length).toBeGreaterThan(0);
+    expect(alertes.join(" ")).not.toMatch(/€|\$|\d/);
   });
 
   it("préfixes DISJOINTS : une dépense « favid » ne réduit pas le plafond du réalisateur (« faclaude »), et inversement", async () => {
