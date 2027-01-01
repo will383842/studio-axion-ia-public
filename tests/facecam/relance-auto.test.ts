@@ -64,7 +64,7 @@ async function charger(options: { eteint?: boolean } = {}) {
     miennes.add(recu.videoId);
     return { varianteId, ...recu };
   };
-  const attentes = async () => commun.lireParametre<Record<string, { essais: number; prochain: string | null; raison: string; code: string; depuis: string }>>("facecam.attentesMontage", {});
+  const attentes = async () => commun.lireParametre<Record<string, { essais: number; prochain: string | null; raison: string; code: string; depuis: string; prevenu?: true }>>("facecam.attentesMontage", {});
   // La mémoire porte des données de démonstration : seules les vidéos de l'essai comptent.
   const travaux = async () => depots().travaux.lister((t) => miennes.has(t.cibleId));
   const notifications = async () => depots().notifications.lister((x) => [...miennes].some((id) => x.lien === `/videos/${id}`));
@@ -195,6 +195,22 @@ describe("relance : refus au lancement, puis levée", () => {
     await r.relance.relancerVideosEnAttente(Date.now() + 6 * MIN);
     expect((await r.attentes())[recu.videoId]).toMatchObject({ code: "SANS_PRISE", essais: 1, prochain: null });
     expect(await r.notifications()).toEqual([]);
+    expect(await r.travaux()).toEqual([]);
+  });
+
+  it("refus définitif puis 48 h passées : une seule notification, à 49 h comme à 50 h", async () => {
+    const r = await charger();
+    const recu = await r.recevoir();
+    const t0 = Date.parse((await r.attentes())[recu.videoId]!.depuis);
+    const video = (await r.depots().videos.obtenir(recu.videoId))!;
+    await r.depots().videos.modifier(recu.videoId, { entrees: { ...video.entrees, prises: [] } } as never);
+    lever();
+    await r.relance.relancerVideosEnAttente(t0 + 6 * MIN);
+    expect(await r.notifications()).toEqual([]);
+    await r.relance.relancerVideosEnAttente(t0 + 49 * H);
+    await r.relance.relancerVideosEnAttente(t0 + 50 * H);
+    expect(await r.notifications()).toHaveLength(1);
+    expect((await r.attentes())[recu.videoId]).toMatchObject({ prochain: null, prevenu: true });
     expect(await r.travaux()).toEqual([]);
   });
 

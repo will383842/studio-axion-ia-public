@@ -69,7 +69,7 @@ async function lancer(videoId: Id, video: Video): Promise<void> {
 
 /** Plus de relance seule : une notification, une seule fois. */
 async function abandonner(videoId: Id, a: AttenteMontage, video: Video): Promise<void> {
-  const fin: AttenteMontage = { ...a, prochain: null };
+  const fin: AttenteMontage = { ...a, prochain: null, prevenu: true };
   if (!(await ecrireAttente(videoId, fin, a.depuis))) return;
   const { creerNotification } = await import("./notifications");
   await creerNotification({ type: "echec", titre: "Votre vidéo attend son montage", message: phraseRelance(fin), lien: `/videos/${videoId}`, estDemo: video.estDemo });
@@ -95,12 +95,12 @@ export async function relancerVideosEnAttente(maintenantMs: number = Date.now())
       await ecrireAttente(videoId, null, a.depuis);
       continue;
     }
-    if (a.genre !== "refus" || a.prochain === null) continue;
+    if (a.genre !== "refus" || a.prevenu) continue;
     if (maintenantMs - Date.parse(a.depuis) >= DUREE_RELANCE_MAX_H * 3_600_000) {
       await abandonner(videoId, a, video);
       continue;
     }
-    if (tentee || Date.parse(a.prochain) > maintenantMs) continue;
+    if (a.prochain === null || tentee || Date.parse(a.prochain) > maintenantMs) continue;
     tentee = true;
     const essais = a.essais + 1;
     try {

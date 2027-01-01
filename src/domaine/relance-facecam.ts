@@ -13,6 +13,8 @@ export interface AttenteMontage {
   essais: number;
   /** `null` : plus de relance seule. */
   prochain: string | null;
+  /** La notification de fin est partie : elle ne repart pas. */
+  prevenu?: true;
 }
 
 /** Minutes avant le prochain essai, puis le dernier délai à chaque fois. */
