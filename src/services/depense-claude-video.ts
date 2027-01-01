@@ -382,7 +382,8 @@ export async function executerRolePourVideo<S extends z.ZodType>(videoId: Id, ro
         const lignesReelles: LigneCout[] = [{ ...ligne(options.etape, cout, t, "reel"), ...(tarifConnu(r.reponse.modele) && tarifConnu(r.reponse.modeleDemande) ? {} : { tarifInconnu: true as const }) }];
         const depense: DepenseEnregistree = { id: nouvelId("dep"), videoId, lignes: lignesReelles, total: lignesReelles[0].total, date: maintenant(), estDemo: video.estDemo, sourceClaude: actif.source, appelId, ...horodatage() };
         await d.depenses.enregistrer(depense);
-        if (!incertain) await libererReservation(appelId, "consommee");
+        // Sans raison d'arrêt, le flux s'est fermé avant son décompte final : le coût enregistré peut être trop bas.
+        if (!incertain && r.reponse.stopReason) await libererReservation(appelId, "consommee");
         if (r.reponse.replis.length) {
           // Détail technique (modèles) au journal du serveur seulement ; le studio dit l'essentiel.
           console.info(`[studio] textes de publication : « ${options.etape} » servi par ${r.reponse.modele} (repli après ${r.reponse.replis.join(", ")})`);

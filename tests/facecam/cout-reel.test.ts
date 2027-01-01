@@ -226,6 +226,14 @@ describe("un coût inconnu ne se dit jamais « rien coûté »", () => {
     expect(await appeler(erreurFlux("overloaded_error"), refus(529))).toMatchObject({ ok: false, actives: 1, phrase: "Coût non connu." });
   }, 30_000);
 
+  it("flux fermé après message_start, sans message_delta : le coût n'est pas connu en entier", async () => {
+    const sansFin = () => reponseFlux(fluxReussi({ texte: JSON.stringify({ ok: true, defauts: [], corrections: [] }), modele: "claude-sonnet-5-5" }).filter(([nom]) => nom !== "message_delta" && nom !== "message_stop"));
+    const r = await appeler(sansFin);
+    expect(r).toMatchObject({ ok: true, actives: 1 });
+    expect(r.cout.complet).toBe(false);
+    expect(r.phrase).toMatch(/^Coût non connu en entier : au moins /);
+  }, 30_000);
+
   it("refus avant le flux puis succès : coût complet", async () => {
     const r = await appeler(refus(529), reussite);
     expect(r).toMatchObject({ ok: true, actives: 0 });
