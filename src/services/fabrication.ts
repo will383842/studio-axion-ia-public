@@ -442,7 +442,8 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
     styles,
     briques,
     // Lot M5 : mode « économique » (banques seulement, rien n'est fabriqué) lu par le moteur.
-    entrees: {
+    // D-12 : logos des outils cités, éteints par défaut ; seul `facecamLogos` change, jamais les réglages figés.
+    entrees: await (format.id === "facecam" ? avecLogosFacecam : async (e: Record<string, unknown>) => e)({
       ...video.entrees,
       ...((await modeEconomique(videoId)) ? { illustrationsEconomique: true } : {}),
       // Le fournisseur d'illustrations choisi dans Réglages (le moteur ne lit pas les réglages).
@@ -453,8 +454,6 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
       ...(calerVoixSynthese ? { calerVoixSynthese: true } : {}),
       // Facecam lot E : réglages figés au lancement (le moteur ne lit pas les réglages), face caméra seulement.
       ...(format.id === "facecam" ? await entreesFacecamDuLancement() : {}),
-      // D-12 : logos des outils cités, éteints par défaut.
-      ...(format.id === "facecam" ? await avecLogosFacecam((video.entrees ?? {}) as Record<string, unknown>) : {}),
       // V6 P0 n° 4 : le look gardé (crans, teinte, référence de la peau et du mur) s'applique à chaque nouvelle vidéo.
       ...(format.id === "facecam" ? entreesDuLook(video.entrees, await (await import("./monteur-facecam")).lookGarde()) : {}),
       // Mission H : réglages cachés de l'avocat figés au lancement (tous coupés par défaut : rien n'est ajouté).
@@ -464,7 +463,7 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
       // ET montage final.
       ...(format.id === "tableau-anime" || format.id === "cas-concret" || format.id === "avocat" ? { [ENTREE_RESSEMBLANCE_VOIX]: await reglageRessemblanceVoix() } : {}),
       ...(await entreeBibliothequeDuLancement(video, { estimation: !!options.sansPlans })),
-    },
+    }),
     reglages: reglages.reglages,
     plans: plans.map((p) => ({
       id: p.id,

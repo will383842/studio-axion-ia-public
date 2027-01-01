@@ -8,11 +8,14 @@ import { dessinLogoOutil, LOGO_DES_OUTILS } from "@/briques/sous-titres/logos-de
 import { NOMS_OUTILS } from "@/briques/sous-titres/noms-outils";
 import { lireReglageFacecam } from "./reglages-facecam";
 
-/** Réglage `logosOutils.actif` éteint, ou panne : `{}` (aucun logo, jamais un blocage). */
+/** Réglage `logosOutils.actif` éteint, décisions illisibles ou panne : `{}` (aucun logo, jamais un blocage). */
 export async function tableLogosPermis(): Promise<Record<string, DessinLogo>> {
   try {
     if ((await lireReglageFacecam<boolean>("logosOutils.actif")) !== true) return {};
-    const decisions = lireDecisions(await lireReglageFacecam("logosOutils.decisions"));
+    const brut = await lireReglageFacecam("logosOutils.decisions");
+    // Une décision illisible peut être un « non » : aucun logo plutôt qu'un logo refusé.
+    if (!Array.isArray(brut) || brut.some((x) => !lireDecisions([x]).length)) return {};
+    const decisions = lireDecisions(brut);
     const dejaAcceptes = Object.keys(LOGO_DES_OUTILS);
     const table: Record<string, DessinLogo> = {};
     for (const { id } of NOMS_OUTILS) {

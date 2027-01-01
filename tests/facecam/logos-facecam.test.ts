@@ -57,8 +57,11 @@ describe("D-12 · la table des logos permis", () => {
   it("allumé : l'outil accepté et relevé ; un « non » le retire ; panne ou décisions illisibles : rien de bloqué", async () => {
     await ecrireParametre("logosOutils.actif", true);
     expect(await tableLogosPermis()).toEqual({ notion: DESSIN });
-    await ecrireParametre("logosOutils.decisions", "illisible");
-    expect(await tableLogosPermis()).toEqual({ notion: DESSIN });
+    // Décisions illisibles : l'une d'elles peut être un « non », aucun logo ne sort.
+    for (const illisible of ["illisible", [{ outil: "notion", decision: "non" }]]) {
+      await ecrireParametre("logosOutils.decisions", illisible);
+      expect(await tableLogosPermis()).toEqual({});
+    }
     await ecrireParametre("logosOutils.decisions", [{ outil: "notion", empreinte: ENTREE.empreinteSha256, decision: "non", le: "2027-01-01", auteur: "proprietaire" }]);
     expect(await tableLogosPermis()).toEqual({});
     await ecrireParametre("logosOutils.decisions", []);
@@ -88,6 +91,16 @@ describe("D-12 · figé au lancement et à chaque retouche", () => {
     expect((await construireCommande(id)).entrees).not.toHaveProperty("facecamLogos");
     await ecrireParametre("logosOutils.actif", true);
     expect((await construireCommande(id)).entrees).toMatchObject({ facecamLogos: { table: { notion: DESSIN } } });
+  });
+
+  it("les logos n'écrasent pas les réglages figés au lancement", async () => {
+    const id = await video();
+    const v = (await depots().videos.obtenir(id))!;
+    await depots().videos.enregistrer({ ...v, entrees: { ...v.entrees, fournisseurIllustration: "ancien", facecamLogos: { table: { notion: DESSIN } } } });
+    await ecrireParametre("fournisseur.illustration", "nouveau");
+    const entrees = (await construireCommande(id)).entrees!;
+    expect(entrees.fournisseurIllustration).toBe("nouveau");
+    expect(entrees).not.toHaveProperty("facecamLogos");
   });
 
   it("un logo retiré ne revient pas ; le choix « aucun » est gardé", async () => {
