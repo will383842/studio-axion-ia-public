@@ -316,7 +316,9 @@ describe("les neuf générateurs : poses ⊆ effetsPermis, neutre ne pose rien",
   }
 
   it("les générateurs filmés qui permettent « etape-fond-flou » posent au moins un effet sur la référence", () => {
-    for (const generateur of ["facecam", "demo-facecam", "avocat"] as const) {
+    // X-16 : la face caméra ne permet plus « etape-fond-flou » (fond jamais modifié).
+    expect(effetsPermis("facecam", "dynamique")).not.toContain("etape-fond-flou");
+    for (const generateur of ["demo-facecam", "avocat"] as const) {
       const niveauEffets = niveauEffetsParDefaut(generateur);
       const niveauPlan: NiveauRythme = niveauEffets === "aucun" ? "sobre" : niveauEffets;
       const mots = tronquer(DUREE_REFERENCE_S);
