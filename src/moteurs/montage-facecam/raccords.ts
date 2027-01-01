@@ -172,7 +172,7 @@ export function entreesAvecLivraison(entrees: Record<string, unknown> | undefine
     ...(livraison.pisteVisageCle ? { pisteVisageCle: livraison.pisteVisageCle } : {}),
     ...(livraison.masquesCle ? { masquesCle: livraison.masquesCle } : {}),
     ...(livraison.transcriptionCle ? { transcriptionCle: livraison.transcriptionCle } : {}),
-    coupes: { auto: livraison.coupes?.auto ?? avant.coupes.auto, retablies: avant.coupes.retablies },
+    coupes: { auto: livraison.coupes?.auto ?? avant.coupes.auto, retablies: avant.coupes.retablies, ...((livraison.coupes?.doutes ?? avant.coupes.doutes) ? { doutes: livraison.coupes?.doutes ?? avant.coupes.doutes } : {}) },
     consignes: [...avant.consignes, ...nouvelles],
     // Lot I : passages d'effets livrés (drapeaux « Réessayer ») recopiés sur ceux de même identifiant, rien d'ajouté.
     ...(livraison.passages?.length ? { passages: avant.passages.map((p) => livraison.passages!.find((x) => x.id === p.id) ?? p) } : {}),
