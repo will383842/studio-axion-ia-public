@@ -1,6 +1,8 @@
 /** D-15 : les défauts que le CODE mesure sans lire de pixels. PUR. */
-import { visageDuPlan, type PlanFormat } from "@/briques/formats-facecam/cadrage";
+import { visageDuPlan, visagePx, type PlanFormat } from "@/briques/formats-facecam/cadrage";
 import { controlerFormat, type ControleFormat, type TypeDefautFormat } from "@/briques/formats-facecam/controle";
+import { rectanglesEcranPartage, versImageFinale } from "@/briques/formats-facecam/ecran-partage";
+import { seRecouvrent } from "@/briques/formats-facecam/zones";
 import { echantillonsEntre, type PisteVisage } from "@/briques/realisation";
 import type { EtatChaine } from "./chaine";
 import type { ElementRelu } from "./relecture-deux-passes";
@@ -74,7 +76,7 @@ export function controleVertical(etat: EtatChaine, piste: PisteVisage | null | u
   });
   const visibles = plans.filter((p) => !enPage.some((m) => p.debutSec >= m.debutSec - 1e-3 && p.finSec <= m.finSec + 1e-3));
   if (!visibles.length) return null;
-  return controlerFormat({
+  const controle = controlerFormat({
     ratio: "9:16",
     plans: visibles,
     ...(o.sousTitres && sup?.positionSousTitresPct !== undefined
@@ -83,4 +85,16 @@ export function controleVertical(etat: EtatChaine, piste: PisteVisage | null | u
     ecransPartages: partages.map((x) => ({ debutSec: x.debutSec, finSec: x.finSec, placement: { sourceY: "sourceY" in x ? x.sourceY : 0 } })),
     cartesPleinEcran: pleins,
   });
+  // « Carte sur le visage » : le contrôle compte la marge des cheveux ; ici seul le visage lui-même fait retirer.
+  const { carte } = rectanglesEcranPartage("9:16");
+  const chevauche = (a: { debutSec: number; finSec: number }, b: { debutSec: number; finSec: number }) => Math.min(a.finSec, b.finSec) - Math.max(a.debutSec, b.debutSec) > 1e-3;
+  const surLeVisage = (d: { debutSec: number; finSec: number }) =>
+    visibles.some((p) => {
+      const partage = partages.find((x) => chevauche(x, p));
+      if (!partage || Math.abs(p.debutSec - d.debutSec) > 1e-3 || Math.abs(p.finSec - d.finSec) > 1e-3) return false;
+      const v = visagePx(p);
+      const coin = versImageFinale("9:16", { sourceY: "sourceY" in partage ? partage.sourceY : 0 }, v);
+      return seRecouvrent({ ...coin, largeur: v.largeur, hauteur: v.hauteur }, carte);
+    });
+  return { ...controle, defauts: controle.defauts.filter((d) => d.type !== "carte-sur-visage" || surLeVisage(d)) };
 }

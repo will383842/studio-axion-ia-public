@@ -77,10 +77,10 @@ export function instantsRelus(x: { elements: readonly ElementRelu[]; raccordsSec
   return choisis.sort((a, b) => a.instantSec - b.instantSec).map((i, n) => ({ nom: `i${String(n + 1).padStart(2, "0")}`, ...i }));
 }
 
-/** Les textes lus à un instant où l'élément n'est pas à l'écran : ils sont dans le décor, pas dans l'élément. */
+/** Les textes lus à un instant où aucun élément n'est à l'écran : ils sont dans le décor. */
 function textesHors(x: { instants: readonly InstantRegard[]; lecture: LectureRegard | null; elements?: readonly ElementRelu[] }, elementId: string): string[] {
-  const e = x.elements?.find((y) => y.id === elementId);
-  const hors = new Set(x.instants.filter((i) => i.partieId !== elementId && (!e || i.instantSec < e.debutSec - 1e-3 || i.instantSec > e.finSec + 1e-3)).map((i) => i.nom));
+  const aLEcran = (t: number) => (x.elements ?? []).some((y) => t >= y.debutSec - 1e-3 && t <= y.finSec + 1e-3);
+  const hors = new Set(x.instants.filter((i) => i.partieId !== elementId && !(x.elements ? aLEcran(i.instantSec) : i.partieId !== null)).map((i) => i.nom));
   return (x.lecture?.images ?? []).filter((i) => hors.has(i.nom)).flatMap((i) => i.textes.map((t) => normaliser(t.texte)));
 }
 
@@ -98,9 +98,12 @@ export function juger(x: {
   // Une image illisible ou non rendue n'est la preuve d'aucun défaut.
   const decor = new Set(x.decor ?? []);
   const duDecor = (d: { code: string; nom: string; partieId: string | null; detail: string }): boolean => {
-    if (d.code !== "phrase-non-choisie" || d.partieId === null) return false;
+    const coupure = d.code === "texte-coupe" || d.code === "hors-cadre";
+    if ((d.code !== "phrase-non-choisie" && !coupure) || d.partieId === null) return false;
     const lu = x.lecture!.images.find((i) => i.nom === d.nom)!.textes.find((t) => d.detail.endsWith(`« ${t.texte} »`));
     const texte = lu ? normaliser(lu.texte) : "";
+    // Un texte choisi, coupé ou débordant, est le nôtre : jamais du décor.
+    if (coupure && x.textesPermis.some((p) => ` ${normaliser(p)} `.includes(` ${texte} `))) return false;
     if (!texte || !(decor.has(texte) || textesHors(x, d.partieId).some((h) => ` ${h} `.includes(` ${texte} `)))) return false;
     decor.add(texte);
     return true;

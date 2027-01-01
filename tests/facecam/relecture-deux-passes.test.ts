@@ -58,6 +58,26 @@ describe("D-15 · jugement", () => {
     expect(seconde.fautifs).toEqual([]);
   });
 
+  it("une affiche du décor lue coupée ou hors cadre : aucune carte retirée ; un texte choisi coupé reste un défaut", () => {
+    const elements = [element(0)];
+    const instants = [{ ...instant("i01", null), instantSec: 0.5 }, { ...instant("i02", "e0"), instantSec: 3.5 }];
+    const lu = (texte: string, plus: { coupe?: boolean; horsCadre?: boolean }) => ({ texte, coupe: false, horsCadre: false, ...plus });
+    for (const plus of [{ coupe: true }, { horsCadre: true }]) {
+      const lecture: LectureRegard = { images: [{ ...image("i01", []), textes: [lu("Soldes canapés", plus)] }, { ...image("i02", []), textes: [lu("Soldes canapés", plus)] }] };
+      expect(juger({ instants, lecture, mesures: [], textesPermis: ["Un titre"], elements }).fautifs).toEqual([]);
+      const choisi: LectureRegard = { images: [image("i01", ["Un titre"]), { ...image("i02", []), textes: [lu("Un titre", plus)] }] };
+      expect(juger({ instants, lecture: choisi, mesures: [], textesPermis: ["Un titre"], elements }).fautifs).toEqual(["e0"]);
+    }
+  });
+
+  it("le même texte faux sur deux cartes n'est pas du décor : il n'est vu sur aucune image sans élément", () => {
+    const elements = [element(0), element(1)];
+    const instants = [{ ...instant("i01", "e0"), instantSec: 3.5 }, { ...instant("i02", "e1"), instantSec: 8.5 }, { ...instant("i03", null), instantSec: 4 }];
+    const faux = "Gagnez le gros lot aujourd'hui";
+    const lecture: LectureRegard = { images: [image("i01", [faux]), image("i02", [faux]), image("i03", [faux])] };
+    expect(juger({ instants, lecture, mesures: [], textesPermis: ["Un titre"], elements }).fautifs).toEqual(["e0", "e1"]);
+  });
+
   it("lecture trop courte : signalée, jamais fautive", () => {
     const r = juger({ instants: [], lecture: null, mesures: [{ elementId: "a", defaut: "lecture-trop-courte", instantSec: 1 }], textesPermis: [] });
     expect(r.fautifs).toEqual([]);

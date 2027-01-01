@@ -63,4 +63,18 @@ describe("D-15 · les cartes posées du 9:16 sont mesurées", () => {
     expect(r.filter((x) => x.defaut === "visage-couvert").map((x) => x.elementId)).toEqual(["b"]);
     expect(controleVertical(etat, null, { sousTitres: true })).toBeNull();
   });
+
+  it("la marge des cheveux seule sous la carte : le visage n'est pas couvert", () => {
+    const etat = (sourceY: number) =>
+      ({
+        plans: [{ debutSec: 0, finSec: 20, priseDebutSec: 0, priseFinSec: 20, cadre: { x: 0, y: 0, largeur: 2160, hauteur: 3840 }, yeuxHauteur: 0.34, taille: 1 }],
+        habillage: { base: { supplements: { ecransPartages: [{ debutSec: 10, finSec: 14, carteCle: "b", sourceY, ligne: { centrePct: 80 } }] } } },
+      }) as unknown as EtatChaine;
+    const echantillons = Array.from({ length: 100 }, (_, i) => ({ t: i / 5, yeuxX: 0.5, yeuxY: 0.34, boite: [0.35, 0.27, 0.3, 0.2], confiance: 1 }));
+    const piste = { largeurSource: 2160, hauteurSource: 3840, echantillons } as never;
+    const surVisage = (sourceY: number) => controleVertical(etat(sourceY), piste, { sousTitres: false })!.defauts.filter((d) => d.type === "carte-sur-visage").length;
+    // Front à 18 px sous la carte, marge des cheveux à 28 px dessus.
+    expect(surVisage(500)).toBe(0);
+    expect(surVisage(560)).toBe(1);
+  });
 });
