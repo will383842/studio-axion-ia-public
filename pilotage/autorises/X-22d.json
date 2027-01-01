@@ -1,0 +1,16 @@
+{
+  "fichiers": [
+    "src/domaine/barre-lancer.ts",
+    "src/components/facecam/parcours/BarreLancer.tsx",
+    "tests/facecam/barre-lancer.test.tsx",
+    "tests/facecam/apercu-actions.test.ts",
+    "src/services/monteur-facecam.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "tests/facecam/regler-video.test.ts",
+    "src/components/facecam/parcours/ReglagesSimples.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/facecam/reglages-simples.test.tsx",
+    "tests/facecam/garde-contrat-ecran.ts"
+  ],
+  "accords": []
+}

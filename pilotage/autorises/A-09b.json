@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "studio-rendu/src/operations/encodage-unique.ts",
+    "tests/facecam/encodage-unique.test.ts",
+    "studio-rendu/src/operations/facecam-animation.ts",
+    "src/moteurs/montage-facecam/demande-animation.ts",
+    "tests/facecam/rendu-animation.test.ts",
+    "tests/facecam/demande-animation.test.ts"
+  ],
+  "accords": []
+}

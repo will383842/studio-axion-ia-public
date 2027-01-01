@@ -168,6 +168,8 @@ const HORS_PALIER: readonly LigneAllumage[] = [
   ...REGLAGES_FACECAM.filter((r) => r.existant).map((r, i) =>
     ligne("hors-palier", 7 + i, r.cle, "inchangé", { retour: "remettre la valeur d'avant" }),
   ),
+  // X-06 : à la suite des réglages existants, pour ne renuméroter personne.
+  ligne("hors-palier", 7 + REGLAGES_FACECAM.filter((r) => r.existant).length, "facecam.attentesMontage", "mémoire tenue par le studio, jamais réglée à la main", { retour: "éteindre facecam.relanceAuto : elle n'est plus lue" }),
 ];
 
 export const ALLUMAGE: readonly LigneAllumage[] = [...ESSAIS, ...PUBLIABLE, ...PALIER_2, ...PALIER_3, ...PALIER_4, ...HORS_PALIER];

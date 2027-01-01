@@ -8,6 +8,7 @@
 #   arrete-<service>      le conteneur existe mais est arrêté : visible par `ps -a` seulement
 #   ps-ko                 `compose ps` échoue (démon docker injoignable…)
 #   sante-<service>       état de santé du conteneur (défaut : healthy)
+#   redemarrages-<nom>    total lu par `inspect -f {{.RestartCount}}` (défaut : 0)
 #   sante-ko              /api/sante ne répond pas 200
 #   fabrications          vidéos en cours lues par psql, une ligne par lecture (« ko » : lecture en échec ;
 #                         « bloque » : psql ne répond jamais ; « N|C » : N en cours dont C en attente de crédit)
@@ -146,6 +147,11 @@ case "${1:-}" in
     ;;
   inspect)
     id="${*: -1}"
+    # X-40 : total de redémarrages d'un conteneur (fichier redemarrages-<nom>, 0 sinon).
+    if [[ "$*" == *RestartCount* ]]; then
+      cat "$F/redemarrages-$id" 2>/dev/null || echo 0
+      exit 0
+    fi
     cat "$F/sante-${id#id-}" 2>/dev/null || echo healthy
     ;;
   exec)

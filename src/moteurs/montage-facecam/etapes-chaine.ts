@@ -6,6 +6,7 @@ import type { CommandeFabrication, EtapeTravail } from "@/domaine/types";
 import { MENTION_PLAFOND_FACECAM } from "@/domaine/facecam";
 import { ZERO } from "@/lib/montants";
 import type { ResultatFabrication } from "../types";
+import { alertesAvecBilan, cochesDuBilan, niveauDuBilan } from "./controle-fin";
 import { livraisonChaine, VERSION_CHAINE_FACECAM, type CleTravailChaine, type EtatChaine } from "./chaine";
 import { entreesAvecLivraison } from "./raccords";
 import { repriseDeLaChaine, signatureMontage, type SignatureMontage } from "./retouche";
@@ -90,7 +91,10 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
   const l = livraisonChaine(etat);
   // Habillage fait (lot C) : la vidéo finale composée (sous-titres, cartes, export 8 bits) remplace la piste montée.
   const habille = etat.habillage?.sortie;
-  const alertes = [...l.alertes, ...(habille?.alertes ?? []), ...(simple ? [{ code: "montant" as const, gravite: "info" as const, message: MENTION_PLAFOND_FACECAM }] : [])];
+  const posees = [...l.alertes, ...(habille?.alertes ?? []), ...(simple ? [{ code: "montant" as const, gravite: "info" as const, message: MENTION_PLAFOND_FACECAM }] : [])];
+  // A-13 : avec un bilan, les coches et le niveau viennent des mesures ; sans lui, rien ne change.
+  const bilan = etat.controleFin;
+  const alertes = bilan ? alertesAvecBilan(bilan, "9:16", posees) : posees;
   const bloquantes = alertes.filter((a) => a.gravite === "bloquant").length;
   const note = Math.max(40, (simple ? 80 : 88) - 10 * bloquantes - 3 * (alertes.length - bloquantes));
   // GV-ST-10 : la source des mots colorés est dite dans le rapport (info) ; ajoutée APRÈS la note, qui ne change pas.
@@ -123,9 +127,9 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
         taille: 0,
         rapportQualite: {
           note,
-          verifie: { image: true, son: true, sousTitres: !!habille && !!commande.briques["sous-titres"], mentionIA: !!commande.briques["mention-ia"], droits: false },
+          verifie: { image: true, son: true, sousTitres: !!habille && !!commande.briques["sous-titres"], mentionIA: !!commande.briques["mention-ia"], droits: false, ...(bilan ? cochesDuBilan(bilan, "9:16") : {}) },
           alertes: alertesVues,
-          niveauSonoreLufs: Number((etat.travaux.cadrage?.resultat as { controles?: { niveauLufs?: number } } | undefined)?.controles?.niveauLufs ?? -14),
+          niveauSonoreLufs: (bilan && niveauDuBilan(bilan, "9:16")) ?? Number((etat.travaux.cadrage?.resultat as { controles?: { niveauLufs?: number } } | undefined)?.controles?.niveauLufs ?? -14),
         },
       },
     ],
@@ -156,6 +160,7 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       // Lot G : entrées de la version finie et reprise (clés R2, petits résultats) pour les retouches suivantes.
       entrees,
       reprise: repriseDeLaChaine(etat, signatureRangee(signatureMontage(entrees, commande.styles?.styleVerrouille), etat.recalcul), l.dureeSec),
+      ...(bilan ? { controleFin: bilan } : {}),
       ...(etat.relecture ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null } } : {}),
     },
   };

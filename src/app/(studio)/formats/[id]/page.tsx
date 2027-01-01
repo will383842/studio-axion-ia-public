@@ -26,6 +26,7 @@ import { obtenirReseau } from "@/reseaux";
 import { statsFormat } from "@/services/C-videos-publication-complements";
 import { obtenirFicheFormat } from "@/services/formats";
 import { lireComptesDesVideos } from "@/services/comptes-des-videos";
+import { formatsMasquesParReglage } from "@/services/formats-masques";
 import { listerSeries, listerVideos } from "@/services/videos";
 import { exigerSession } from "@/services/auth";
 
@@ -47,7 +48,7 @@ export default async function PageFormat({ params, searchParams }: { params: Pro
   await exigerSession();
   const { id } = await params;
   const sp = await searchParams;
-  const [fiche, toutes, stats, series, comptesVideos] = await Promise.all([obtenirFicheFormat(id), listerVideos({ inclureArchivees: true }), statsFormat(id), listerSeries(), lireComptesDesVideos().catch(() => null)]);
+  const [fiche, toutes, stats, series, comptesVideos, masques] = await Promise.all([obtenirFicheFormat(id), listerVideos({ inclureArchivees: true }), statsFormat(id), listerSeries(), lireComptesDesVideos().catch(() => null), formatsMasquesParReglage()]);
   if (!fiche) notFound();
   const f = fiche.format;
   const actif = f.statut === "actif";
@@ -98,6 +99,7 @@ export default async function PageFormat({ params, searchParams }: { params: Pro
         nbArchivees={compteurs.archivees}
         nbAutres={compteurs.autres}
         className="mb-5"
+        masques={masques}
       />
 
       {/* Fiche du format : icône, durées, formats d'image, éléments à fournir */}
