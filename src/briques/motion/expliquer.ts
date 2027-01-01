@@ -10,7 +10,9 @@ import type { MiseEnPageCarte } from "./types";
 
 export type CarteExpliquer =
   | { sorte: "ecran-en-grand"; captureId: string; largeur: number; hauteur: number; zone?: Cadre01; cote: "gauche" | "droite"; legende?: string }
-  | { sorte: "capture-telephone"; captureId: string; largeur: number; hauteur: number; legende?: string };
+  | { sorte: "capture-telephone"; captureId: string; largeur: number; hauteur: number; legende?: string }
+  | { sorte: "jauge-chiffre"; valeur: number; maximum: number; unite: string; titre?: string; source: string };
+type CarteJauge = Extract<CarteExpliquer, { sorte: "jauge-chiffre" }>;
 type CarteEcran = Extract<CarteExpliquer, { sorte: "ecran-en-grand" }>;
 type CarteTelephone = Extract<CarteExpliquer, { sorte: "capture-telephone" }>;
 
@@ -20,6 +22,9 @@ export const COMPOSITION_ECRAN_EN_GRAND = "EcranEnGrand";
 export const COMPOSITION_CAPTURE_TELEPHONE = "CaptureTelephone";
 /** Proportions recopiées de `TelephoneVideo` (lot 6), égalité tenue par un essai ; hauteur = 2 × largeur. */
 export const TELEPHONE = Object.freeze({ largeur: 760, cadrePct: 0.03, rayonPct: 0.12, encocheLargeurPct: 0.22, encocheHauteurPct: 0.04, rapportMin: 1.6, dureeSec: 4 });
+
+export const COMPOSITION_JAUGE_CHIFFRE = "JaugeChiffre";
+export const JAUGE_CHIFFRE = Object.freeze({ dureeSec: 4, monteeImages: 12, cransMax: 10, sourceMinPx: 28 });
 
 export const ECRAN_EN_GRAND = Object.freeze({ largeurMax: 1000, hauteurMax: 630, ecartPx: 40, basMaxPx: 1267, gardeSousTitresPx: 110 });
 
@@ -85,6 +90,53 @@ export function captureCoupee(c: { largeur: number; hauteur: number }): boolean 
   return ((TELEPHONE.largeur - 2 * bord) * c.hauteur) / c.largeur > ECRAN_EN_GRAND.basMaxPx - 192 - bord;
 }
 
+type Ligne = { y: number; h: number; taille: number; texte: string };
+
+export type ProprietesJaugeChiffre = MiseEnPageCarte & {
+  titreLigne?: Ligne;
+  nombre: Ligne;
+  jauge:
+    | { type: "arc"; cx: number; cy: number; rayon: number; epaisseur: number; part: number }
+    | { type: "crans"; x: number; y: number; l: number; h: number; total: number; pleins: number }
+    | { type: "barre"; x: number; y: number; l: number; h: number; part: number };
+  sourceLigne: Ligne;
+};
+
+/** Le nombre tel qu'il a été dit : virgule, milliers séparés par une espace fine, aucun arrondi. */
+function ecrire(n: number): string {
+  const [entier, decimales] = String(n).split(".");
+  return `${entier.replace(/\B(?=(\d{3})+(?!\d))/g, "\u202F")}${decimales ? `,${decimales}` : ""}`;
+}
+
+function texteDuChiffre(c: CarteJauge): string {
+  if (c.unite === "%") return `${ecrire(c.valeur)}\u202F%`;
+  return `${ecrire(c.valeur)} sur ${ecrire(c.maximum)}${c.unite === "sur" ? "" : ` ${c.unite}`}`;
+}
+
+function jauge(c: CarteJauge, mp: MiseEnPageCarte): ProprietesJaugeChiffre {
+  const L = mp.largeur;
+  const H = mp.hauteur;
+  // En moitié haute de 9:16, le haut de l'image appartient à l'interface des réseaux.
+  const haut = Math.round(mp.ratio === "9:16" ? mp.hauteurVideo * 0.1 : H * 0.06);
+  const libre = H - haut - Math.round(H * 0.04);
+  const ligne = (de: number, part: number, texte: string, tailleMax: number, min = 12): Ligne => {
+    const h = Math.round(libre * part);
+    return { y: haut + Math.round(libre * de), h, texte, taille: Math.max(min, Math.floor(Math.min(tailleMax, h * 0.8, (L * 0.9) / (Math.max(1, texte.length) * 0.58)))) };
+  };
+  const part = c.valeur / c.maximum;
+  const source = ligne(0.86, 0.14, `Source : ${c.source}`, 40, JAUGE_CHIFFRE.sourceMinPx);
+  const commun = { ...mp, ...(c.titre ? { titreLigne: ligne(0, 0.14, c.titre, 60) } : {}), sourceLigne: source };
+  if (c.unite === "%") {
+    const rayon = Math.floor(Math.min(L * 0.36, libre * 0.5));
+    const cy = haut + Math.round(libre * 0.16) + rayon;
+    const nombre = { ...ligne(0.46, 0.3, texteDuChiffre(c), 180), y: cy - Math.round(libre * 0.24), h: Math.round(libre * 0.26) };
+    return { ...commun, nombre: { ...nombre, taille: Math.floor(Math.min(nombre.taille, rayon * 0.5)) }, jauge: { type: "arc", cx: L / 2, cy, rayon, epaisseur: Math.round(rayon * 0.14), part } };
+  }
+  const boite = { x: Math.round(L * 0.1), y: haut + Math.round(libre * 0.62), l: Math.round(L * 0.8), h: Math.round(libre * 0.12) };
+  const crans = c.maximum <= JAUGE_CHIFFRE.cransMax && Number.isInteger(c.maximum) && Number.isInteger(c.valeur);
+  return { ...commun, nombre: ligne(0.18, 0.38, texteDuChiffre(c), 180), jauge: crans ? { type: "crans", ...boite, total: c.maximum, pleins: c.valeur } : { type: "barre", ...boite, part } };
+}
+
 function legendeDans(texte: string, p: Place): NonNullable<ProprietesEcranEnGrand["legende"]> {
   const plusLong = Math.max(1, ...texte.split(/\s+/).map((m) => m.length));
   return { ...p, texte, taille: Math.max(12, Math.floor(Math.min(64, p.h / 3, p.l / (plusLong * 0.65)))) };
@@ -115,6 +167,10 @@ export function preparerExpliquer(c: CarteExpliquer, mp: MiseEnPageCarte, x: { l
   if (c.sorte === "capture-telephone") {
     const proprietes = telephone(c, mp, x.ligneSousTitresPct) as unknown as ParametresRenduCarte["proprietes"];
     return { parametres: { composition: COMPOSITION_CAPTURE_TELEPHONE, proprietes }, repli: false, erreurs: [] };
+  }
+  if (c.sorte === "jauge-chiffre") {
+    const proprietes = jauge(c, mp) as unknown as ParametresRenduCarte["proprietes"];
+    return { parametres: { composition: COMPOSITION_JAUGE_CHIFFRE, proprietes }, repli: false, erreurs: [] };
   }
   const { boite, legende } = places(c, mp, x.ligneSousTitresPct);
   if (!(boite.l >= 2 && boite.h >= 2)) return { parametres: null, repli: false, erreurs: ["pas de place pour la capture"] };

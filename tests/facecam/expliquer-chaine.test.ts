@@ -89,3 +89,23 @@ describe("X-23a · la chaîne", () => {
     expect((vu[0] as { parametres: { proprietes: { src: string } } }).parametres.proprietes.src).toBe("");
   });
 });
+
+describe("X-23c · la jauge dans la chaîne", () => {
+  const jauge: PassageMonteur = { ...passage(), type: "ecran-partage", operation: { ...passage().operation, disposition: "ecran-partage" } as PassageMonteur["operation"], expliquer: { sorte: "jauge-chiffre", valeur: 40, maximum: 100, unite: "%", source: "test" } };
+  const avec = async (texte: string) => {
+    const m = scenarioComplet();
+    m.commande = { ...commandeEssai(), script: { blocs: [], texteComplet: texte } } as typeof m.commande;
+    m.deps = { facecam: m.deps.facecam, maintenant: () => 0, habillage: m.deps.habillage, monteur: async () => ({ cartes: cartesDesPassages([jauge]), passages: [jauge] }) };
+    let etat = etatChaineInitial();
+    for (let i = 0; i < TOURS_MAX && !etat.fini && !etat.echec; i++) etat = await avancerChaine(etat, m.commande, m.ctx, m.deps);
+    return { etat, rendus: JSON.stringify(etat.habillage?.cartes ?? []) };
+  };
+  it("chiffre dit : carte en moitié haute ; chiffre absent du montage : aucune carte, la vidéo sort", async () => {
+    const dit = await avec("Bonjour à tous. Nous avons mesuré 40 % de temps gagné cette année avec notre méthode. Voilà.");
+    expect(dit.rendus).toContain("JaugeChiffre");
+    expect(JSON.stringify(dit.etat.habillage!.base.supplements?.ecransPartages)).toContain("pas-1");
+    const absent = await avec("Bonjour à tous. Nous avons gagné beaucoup de temps cette année avec notre méthode. Voilà.");
+    expect(absent.etat.fini).toBe(true);
+    expect(absent.rendus).not.toContain("JaugeChiffre");
+  });
+});

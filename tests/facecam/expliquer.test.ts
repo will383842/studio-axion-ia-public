@@ -36,7 +36,7 @@ describe("X-23a · poser", () => {
     expect(r).toMatchObject({ ordre: { type: "poser", debutMot: 4, carte: { sorte: "ecran-en-grand", captureId: "a", cote: "droite" } } });
     const p = etatDe(poser("montre ma capture en grand")).etat.facecam.passages[0] as PassageMonteur;
     expect(p).toMatchObject({ debutSec: 4, finSec: 9, operation: { type: "ajouterCarte", modele: null, html: null, textes: [], disposition: "plein-ecran", description: "Écran en grand : capture « Capture a »" } });
-    expect(p.expliquer?.captureId).toBe("a");
+    expect(p.expliquer).toMatchObject({ captureId: "a" });
   });
   it("« quand je dis » et « à 0:12 »", () => {
     expect(ordres("montre ma capture en grand quand je dis « devis »")).toMatchObject({ ordre: { debutMot: 14 } });
@@ -50,7 +50,7 @@ describe("X-23a · poser", () => {
     expect(ordres("montre la capture b en grand", { captures: deux })).toMatchObject({ ordre: { carte: { captureId: "b" } } });
   });
   it("la légende ne vient que des guillemets, six mots au plus ; jamais inventée", () => {
-    expect((ordres("montre ma capture en grand") as { ordre: { carte: CarteExpliquer } }).ordre.carte.legende).toBeUndefined();
+    expect(ordres("montre ma capture en grand")).not.toHaveProperty("ordre.carte.legende");
     expect(ordres("montre ma capture en grand avec la légende « vos devis en un clic »")).toMatchObject({ ordre: { carte: { legende: "vos devis en un clic" } } });
     expect(ordres("montre ma capture en grand quand je dis « devis »")).not.toHaveProperty("ordre.carte.legende");
   });

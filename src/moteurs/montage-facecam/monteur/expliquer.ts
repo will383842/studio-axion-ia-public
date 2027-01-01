@@ -4,8 +4,11 @@
  */
 import { placerCaptures, type Cadre01, type CaptureFacecam } from "@/domaine/captures-facecam";
 import type { MotHorodate } from "@/domaine/types";
+import { nombresDits } from "@/moteurs/montage-facecam-animee/realisateur/mots";
 import { cadreCapture } from "../captures-animation";
-import { captureCoupee, ECRAN_EN_GRAND, TELEPHONE, type CarteExpliquer } from "@/briques/motion/expliquer";
+import { champsJauge, jaugePermise, lireJauge, PHRASE_SOURCE, type JaugeLue } from "./jauge-chiffre";
+import type { MessageFil } from "./role";
+import { captureCoupee, ECRAN_EN_GRAND, JAUGE_CHIFFRE, TELEPHONE, type CarteExpliquer } from "@/briques/motion/expliquer";
 import { REGLES_ECRAN_PARTAGE } from "@/briques/habillage-facecam/ecran-partage";
 import type { EtatMonteur, PassageMonteur } from "./appliquer";
 import { coupesActives, horloge, monteeVersPrise, priseVersMontee, type MotMonteur } from "./temps";
@@ -38,6 +41,8 @@ export function zoneDite(t: string): Cadre01 | null {
 
 const enHauteur = (c: { largeur: number; hauteur: number }) => c.hauteur / c.largeur >= TELEPHONE.rapportMin;
 
+const captureDe = (c: CarteExpliquer | undefined) => (c && "captureId" in c ? c.captureId : undefined);
+
 const passagesExpliquer = (passages: readonly PassageMonteur[]) => passages.filter((p) => !!p.expliquer);
 
 /** Premier mot monté de la phrase dite. */
@@ -51,10 +56,11 @@ function motDe(mots: readonly MotMonteur[], phrase: string): MotMonteur | undefi
 }
 
 function regler(s: string, x: { passages: readonly PassageMonteur[] }): { ordre: OrdreExpliquer } | { dire: string } | null {
-  const poses = passagesExpliquer(x.passages);
+  const nommee = /\bjauge\b/.test(s) ? true : /\b(capture|ecran)\b/.test(s) ? false : null;
+  const poses = passagesExpliquer(x.passages).filter((p) => nommee === null || (p.expliquer!.sorte === "jauge-chiffre") === nommee);
   if (!poses.length) return null;
-  const retrait = /^(enleve|retire|supprime)( (la|ca|la capture|cette capture|ma capture|l ecran))?( en grand)?$/.test(s);
-  const duree = /^((laisse|garde|montre)( la| la capture)? )?(plus|moins) longtemps$/.exec(s);
+  const retrait = /^(enleve|retire|supprime)( (la|ca|la capture|cette capture|ma capture|l ecran|la jauge|cette jauge))?( en grand)?$/.test(s);
+  const duree = /^((laisse|garde|montre)( la| la capture)? )?(plus|moins) longtemps( la jauge)?$/.exec(s);
   const cote = /^((mets|place) (moi|toi|la vignette) )?a (gauche|droite)$/.exec(s);
   const zone = /^(montre|agrandis)( moi)? ((le|la partie|la zone|en|au) )/.test(s) && !/\ben grand\b/.test(s) ? zoneDite(s) : null;
   if (!retrait && !duree && !cote && !zone) return null;
@@ -66,10 +72,41 @@ function regler(s: string, x: { passages: readonly PassageMonteur[] }): { ordre:
   return { ordre: { type: "regler", passageId, cote: cote![4] as "gauche" | "droite" } };
 }
 
+/** La réponse à une question de la jauge : la demande d'avant, complétée. Aucune question juste avant : `null`. */
+function reponseJauge(demande: string, fil: readonly MessageFil[]): JaugeLue | null {
+  const question = /^(Quel chiffre \?|Sur combien \?|Vous le dites .+ fois : )/;
+  const posee = (t: string) => t === PHRASE_SOURCE || question.test(t);
+  let i = fil.length - 1;
+  if (i < 1 || fil[i].de !== "monteur" || !posee(fil[i].texte)) return null;
+  // Seuls ces débuts comptent : un « oui » ou un autre ordre ne devient jamais une source.
+  const attendu = fil[i].texte;
+  const source = /^\s*(?:c['’]est|d['’]après|selon|ça vient de)\s+(.+?)[\s.!]*$/i.exec(demande)?.[1];
+  const marque = /^\s*(source\b|sur\s+\d|à\s+\d|\d)/i.test(demande);
+  if (!marque && !source) return null;
+  if (!marque && attendu !== PHRASE_SOURCE) return null;
+  const reponses = [source && !/^(mon chiffre|moi)$/i.test(source) ? { source: source.slice(0, 60) } : champsJauge(demande)];
+  for (; i >= 1 && fil[i].de === "monteur" && posee(fil[i].texte); i -= 2) {
+    const avant = fil[i - 1];
+    if (avant.de !== "will") return null;
+    const lue = lireJauge(avant.texte);
+    if (lue) return Object.assign(lue, ...reponses);
+    reponses.unshift(champsJauge(avant.texte));
+  }
+  return null;
+}
+
+function poserJauge(lue: JaugeLue, x: { mots: readonly MotMonteur[]; possibles: ReadonlySet<CarteExpliquer["sorte"]> }): { ordre: OrdreExpliquer } | { dire: string } {
+  if (!x.possibles.has("jauge-chiffre")) return { dire: `Pas encore possible : la jauge ${PROCHAINE_FOIS}` };
+  const r = jaugePermise({ lue, mots: x.mots });
+  return r.ok ? { ordre: { type: "poser", carte: r.carte, debutMot: r.debutMot, finMot: r.finMot } } : { dire: r.dire };
+}
+
 export function ordresExpliquer(
   demande: string,
-  x: { mots: readonly MotMonteur[]; captures: readonly CaptureFacecam[]; passages: readonly PassageMonteur[]; possibles: ReadonlySet<CarteExpliquer["sorte"]> },
+  x: { mots: readonly MotMonteur[]; captures: readonly CaptureFacecam[]; passages: readonly PassageMonteur[]; possibles: ReadonlySet<CarteExpliquer["sorte"]>; fil?: readonly MessageFil[] },
 ): { ordre: OrdreExpliquer } | { dire: string } | null {
+  const lue = lireJauge(demande) ?? reponseJauge(demande, x.fil ?? []);
+  if (lue) return poserJauge(lue, x);
   // Les mots entre guillemets sont à la personne : moment ou légende, jamais lus comme un ordre.
   const cites = [...demande.matchAll(GUILLEMETS)].map((m) => ({ texte: (m[1] ?? m[2] ?? m[3] ?? "").trim(), avant: plat(demande.slice(0, m.index)) }));
   const s = plat(demande.replace(GUILLEMETS, " "));
@@ -87,7 +124,7 @@ export function ordresExpliquer(
   const posees = passagesExpliquer(x.passages).filter((p) => p.expliquer!.sorte === "ecran-en-grand");
   const remplacee = telephone && !momentDit && !nommes.length && posees.length === 1 ? posees[0] : undefined;
   const parGuillemets = x.captures.filter((c) => cites.some((q) => plat(q.texte) === plat(c.nom)));
-  const choix = remplacee ? x.captures.filter((c) => c.id === remplacee.expliquer!.captureId) : parGuillemets.length ? parGuillemets : nommes.length ? [...nommes].sort((a, b) => b.nom.length - a.nom.length).slice(0, 1) : x.captures;
+  const choix = remplacee ? x.captures.filter((c) => c.id === captureDe(remplacee.expliquer)) : parGuillemets.length ? parGuillemets : nommes.length ? [...nommes].sort((a, b) => b.nom.length - a.nom.length).slice(0, 1) : x.captures;
   if (choix.length !== 1) return { dire: `Laquelle ? ${x.captures.map((c) => `« ${c.nom} »`).join(", ")}.` };
   const capture = choix[0];
   if (telephone && !(capture.largeur > 1 && capture.hauteur > 1)) return { dire: "Je ne connais pas la taille de cette image : ajoutez-la à nouveau." };
@@ -124,7 +161,10 @@ export function ordresExpliquer(
   return { ordre: { type: "poser", carte, debutMot: mot.index, finMot: finMot.index, nom: capture.nom, ...(remplacee ? { remplace: remplacee.id } : {}), ...(proposer ? { proposerTelephone: true as const } : {}) } };
 }
 
-const description = (sorte: CarteExpliquer["sorte"], nom: string) => `${sorte === "capture-telephone" ? "Téléphone" : "Écran en grand"} : capture « ${nom} »`;
+function description(c: CarteExpliquer, nom = "sans nom"): string {
+  if (c.sorte === "jauge-chiffre") return `Jauge : ${String(c.valeur).replace(".", ",")}${c.unite === "%" ? " %" : ` sur ${c.maximum}`}, source : ${c.source}`;
+  return `${c.sorte === "capture-telephone" ? "Téléphone" : "Écran en grand"} : capture « ${nom} »`;
+}
 
 export function appliquerExpliquer(
   etat: EtatMonteur,
@@ -143,24 +183,26 @@ export function appliquerExpliquer(
     if (!mot || mot.monteeSec === null) return { refus: "Ce moment a été coupé : choisissez-en un autre." };
     const debutSec = priseVersMontee(mot.debutPriseSec, coupes);
     const telephone = o.carte.sorte === "capture-telephone";
-    const finPriseSec = monteeVersPrise(debutSec + (telephone ? TELEPHONE.dureeSec : DUREE_SEC), coupes);
+    const jauge = o.carte.sorte === "jauge-chiffre";
+    const finPriseSec = monteeVersPrise(debutSec + (telephone ? TELEPHONE.dureeSec : jauge ? JAUGE_CHIFFRE.dureeSec : DUREE_SEC), coupes);
     const finSec = priseVersMontee(finPriseSec, coupes);
     const dejaLa = pris(debutSec, finSec, o.remplace);
     if (dejaLa) return refusPris(dejaLa);
-    const texte = description(o.carte.sorte, o.nom ?? "sans nom");
+    const texte = description(o.carte, o.nom);
     const passage: PassageMonteur = {
       id: x.nouvelId("pas"),
-      type: "carte",
+      type: jauge ? "ecran-partage" : "carte",
       debutSec,
       finSec,
       modele: "sur-mesure",
       texte,
       origine: "demande",
       ancre: { debutPriseSec: mot.debutPriseSec, finPriseSec },
-      operation: { type: "ajouterCarte", debutMot: o.debutMot, finMot: o.finMot, modele: null, textes: [], html: null, disposition: "plein-ecran", description: texte, animationGardeeId: null },
+      operation: { type: "ajouterCarte", debutMot: o.debutMot, finMot: o.finMot, modele: null, textes: [], html: null, disposition: jauge ? "ecran-partage" : "plein-ecran", description: texte, animationGardeeId: null },
       expliquer: o.carte,
     };
     const liste = [...passages.filter((q) => q.id !== o.remplace), passage];
+    if (o.carte.sorte === "jauge-chiffre") return { etat: avec(liste), phrase: `Je pose la jauge à ${horloge(debutSec)}, avec « Source : ${o.carte.source} ».` };
     if (o.carte.sorte === "capture-telephone") {
       const haut = captureCoupee(o.carte) ? " Je montre le haut de la capture." : "";
       return { etat: avec(liste), phrase: `Je mets votre capture dans un téléphone à ${horloge(debutSec)}.${haut}` };
@@ -173,8 +215,9 @@ export function appliquerExpliquer(
 
   const p = passages.find((q) => q.id === o.passageId && q.expliquer);
   if (!p?.expliquer) return { refus: "Je ne retrouve pas cette capture dans la vidéo." };
-  if (o.type === "retirer") return { etat: avec(passages.filter((q) => q.id !== p.id)), phrase: `J'enlève la capture de ${horloge(p.debutSec)}.` };
+  if (o.type === "retirer") return { etat: avec(passages.filter((q) => q.id !== p.id)), phrase: `J'enlève la ${p.expliquer.sorte === "jauge-chiffre" ? "jauge" : "capture"} de ${horloge(p.debutSec)}.` };
 
+  if (p.expliquer.sorte === "jauge-chiffre" && (o.cote || o.zone)) return { refus: "La jauge reste en haut de l'image." };
   if (p.expliquer.sorte === "capture-telephone" && (o.cote || o.zone)) return { refus: o.cote ? "Le téléphone reste au milieu." : "Le téléphone montre le haut de la capture." };
   let { finSec, ancre } = p;
   if (o.dureeSec) {
@@ -185,12 +228,21 @@ export function appliquerExpliquer(
     if (dejaLa) return refusPris(dejaLa);
   }
   const carte = { ...p.expliquer, ...(o.cote ? { cote: o.cote } : {}), ...(o.zone ? { zone: o.zone } : {}) } as CarteExpliquer;
-  const phrase = o.dureeSec ? `La capture reste ${Math.round(finSec - p.debutSec)} secondes.` : o.cote ? `Vous êtes maintenant à ${o.cote}.` : "Je montre cette partie de la capture.";
+  const phrase = o.dureeSec ? `La ${p.expliquer.sorte === "jauge-chiffre" ? "jauge" : "capture"} reste ${Math.round(finSec - p.debutSec)} secondes.` : o.cote ? `Vous êtes maintenant à ${o.cote}.` : "Je montre cette partie de la capture.";
   return { etat: avec(passages.map((q) => (q.id === p.id ? { ...p, finSec, ancre, expliquer: carte } : q))), phrase };
 }
 
-/** Au montage : une carte dont la capture n'est plus lisible (retirée, autre vidéo, lecture en panne) ne sort pas. */
+/**
+ * Au montage : une capture retirée (ou d'une autre vidéo, ou lecture en panne) ne sort pas ; une jauge dont le chiffre
+ * n'est plus dit après une coupe part avec lui.
+ */
 export function expliquerEncorePermis<C extends { expliquer?: CarteExpliquer }>(cartes: C[] | undefined, x: { captures?: readonly { id: string }[]; mots: readonly MotHorodate[] }): C[] | undefined {
   if (!cartes?.some((c) => c.expliquer)) return cartes;
-  return cartes.filter((c) => !c.expliquer || !!x.captures?.some((v) => v.id === c.expliquer!.captureId));
+  const dits = nombresDits(x.mots.map((m) => ({ w: m.mot, a: m.debutSec, f: m.finSec })));
+  return cartes.filter((c) => {
+    const e = c.expliquer;
+    if (!e) return true;
+    if (e.sorte === "jauge-chiffre") return dits.has(Math.abs(e.valeur)) && (e.unite === "%" || dits.has(e.maximum));
+    return !!x.captures?.some((v) => v.id === captureDe(e));
+  });
 }
