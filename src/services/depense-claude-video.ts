@@ -22,9 +22,10 @@
 import "server-only";
 import type { z } from "zod";
 import { depenseDuFournisseur, eurVersUsd, totalReserve } from "@/domaine/credits";
-import type { DepenseEnregistree, Id } from "@/domaine/types";
+import type { DepenseEnregistree, Id, LigneCout } from "@/domaine/types";
 import { ErreurClaude, type ReponseClaude } from "@/fournisseurs/claude/client";
 import { masquerSecretsClaude } from "@/fournisseurs/claude/secret";
+import { tarifConnu } from "@/fournisseurs/claude/tarifs";
 import { pireCasRole, type DefinitionRole, type EntreeRole, type MarqueurArret } from "@/generateur/roles/types";
 import { cleMois } from "@/lib/dates";
 import { nouvelId } from "@/lib/ids";
@@ -376,7 +377,7 @@ export async function executerRolePourVideo<S extends z.ZodType>(videoId: Id, ro
       try {
         const r = await appelerAvecRotation(actif, role, entree, { type: "video", id: videoId });
         const cout = coutReelUsd(r.reponse);
-        const lignesReelles = [ligne(options.etape, cout, t, "reel")];
+        const lignesReelles: LigneCout[] = [{ ...ligne(options.etape, cout, t, "reel"), ...(tarifConnu(r.reponse.modele) ? {} : { tarifInconnu: true as const }) }];
         const depense: DepenseEnregistree = { id: nouvelId("dep"), videoId, lignes: lignesReelles, total: lignesReelles[0].total, date: maintenant(), estDemo: video.estDemo, sourceClaude: actif.source, appelId, ...horodatage() };
         await d.depenses.enregistrer(depense);
         await libererReservation(appelId, "consommee");

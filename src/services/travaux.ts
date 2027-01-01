@@ -250,6 +250,7 @@ async function appliquerResultat(travail: Travail, resultat: ResultatFabrication
   if (projetFacecam?.moteur === "montage-facecam") {
     const { memoriserMesureLook } = await import("./monteur-facecam");
     await memoriserMesureLook(travail.versionId, resultat.projetMontage as Record<string, unknown>).catch(() => false);
+    await (await import("./cout-reel-video")).alerterSiSeuilDepasse(video.id).catch(() => undefined);
   }
   // Lot « intensité » (02/10) : le rapport de l'orchestrateur suit la version (courbe de l'Aperçu, alerte qualité).
   await d.versions.modifier(travail.versionId, { statut: "prete", coutReel, projetMontage: resultat.projetMontage, ...(resultat.rapportIntensite ? { rapportIntensite: resultat.rapportIntensite } : {}) });

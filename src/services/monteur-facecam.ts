@@ -25,7 +25,8 @@ import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import { lireReprise } from "@/moteurs/montage-facecam/retouche";
 import { lireLook, lookAGarder, lookAValider, lookMesure, type LookWill, type MesuresLook } from "@/moteurs/montage-facecam/look";
 import { EtatFacecam, lireEntreesFacecam, type CranImage, type ImageFacecam } from "@/domaine/facecam";
-import type { Id, Montant, MotHorodate } from "@/domaine/types";
+import type { Id, Montant, MotHorodate, StatutVersion } from "@/domaine/types";
+import { phraseCout } from "@/domaine/phrase-cout";
 import { usdVersEur } from "@/lib/montants";
 import { nouvelId } from "@/lib/ids";
 import {
@@ -60,6 +61,7 @@ import {
 } from "@/moteurs/montage-facecam/monteur";
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant } from "./_commun";
 import { exigerSession } from "./auth";
+import { coutReelVideo } from "./cout-reel-video";
 import { executerRolePourVideo } from "./depense-claude-video";
 import { imagesPermises, modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { lancerRetouche } from "./fabrication";
@@ -926,6 +928,8 @@ export interface VueVotreVideo {
   lookAValider: boolean;
   /** Lot F1 : la ligne de pastilles des formats (9:16, 4:5, carré, horizontal). */
   formats?: VueFormatsFacecam;
+  /** Le coût réel, en mots, à afficher tel quel ; absent : rien à dire ou réglage éteint. */
+  phraseCout?: string;
 }
 
 const LIBELLES_COUPE: Record<string, string> = { debut: "Début à jeter", fin: "Fin à jeter", reprise: "Phrase reprise", silence: "Silence", hesitation: "Hésitation", consigne: "Consigne au monteur" };
@@ -973,7 +977,17 @@ export async function vueVotreVideo(videoId: Id): Promise<VueVotreVideo | null> 
       return { look, lookAValider: lookAValider(look) };
     })()),
     formats: await vueFormatsFacecam(videoId).catch(() => undefined),
+    ...(await phraseDuCout(videoId, courante.statut)),
   };
+}
+
+/** Réglage allumé seulement ; dite quand la version choisie est prête et qu'aucune autre n'est en fabrication. */
+async function phraseDuCout(videoId: Id, statutChoisie: StatutVersion): Promise<{ phraseCout?: string }> {
+  if (!(await lireReglageFacecam<boolean>("facecam.coutNonBloquant"))) return {};
+  const versions = await depots().versions.lister((v) => v.videoId === videoId);
+  const finie = statutChoisie === "prete" && !versions.some((v) => v.statut === "en_fabrication");
+  const phrase = phraseCout({ finie, ...(await coutReelVideo(videoId)), plusieursVersions: versions.filter((v) => v.statut === "prete").length > 1 });
+  return phrase ? { phraseCout: phrase } : {};
 }
 
 /* ------------------------------------------------------------------ */
