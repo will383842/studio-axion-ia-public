@@ -74,7 +74,7 @@ vi.mock("@/services/monteur-facecam", async (original) => ({ ...(await original<
 vi.mock("@/services/envoi-facecam", async (original) => ({
   ...(await original<object>()),
   vueEnvoiFacecam: async () => monde.vue,
-  versionsFacecamAEnvoyer: async () => monde.aFilmer,
+  versionsFacecamAEnvoyer: async (limite = 3) => monde.aFilmer.slice(0, limite),
   recevoirVideoFacecam: async () => undefined,
   creerVersionFacecamDepuisTexte: async () => undefined,
 }));
@@ -275,6 +275,12 @@ describe("les écrans", () => {
     expect(await pageListe()).toContain('href="/face-camera?variante=var1"');
   });
 
+  it("quatre vidéos à filmer : les quatre sont proposées", async () => {
+    monde.aFilmer = [1, 2, 3, 4].map((n) => ({ varianteId: `var${n}`, titre: `Titre ${n}` }));
+    const html = await pageListe();
+    for (const { varianteId } of monde.aFilmer) expect(html).toContain(`href="/face-camera?variante=${varianteId}"`);
+  });
+
   it("avec une version : « Avant de filmer » pose le départ et le prompteur", async () => {
     for (const recherche of [{ variante: "var1" }, { variante: "var1", etape: "n'importe" }] as Record<string, string>[]) {
       const html = await pageListeAvecPrompteur(recherche);
@@ -318,6 +324,29 @@ describe("les écrans", () => {
       expect(etapeMarquee(html)).toBe("Montage");
       expect(poses(html)).toEqual(["AttenteFacecam"]);
     }
+  });
+
+  it("montage en échec : un lien mène à la fiche", async () => {
+    monde.video = video({ statut: "echec" }, { id: "t", statut: "echec" });
+    expect(await pageVideo()).toContain('href="/videos/v1"');
+  });
+
+  it("montage en échec avec une version prête : lecteur et téléchargement, et le lien vers la fiche", async () => {
+    const prete = { id: "ver1", numero: 1, choisie: true, statut: "prete" };
+    monde.video = { ...video({ statut: "echec" }, { id: "t", statut: "echec" }), versions: [prete, { id: "ver2", numero: 2, statut: "echec" }], versionCourante: prete };
+    const html = await pageVideo();
+    expect(etapeMarquee(html)).toBe("Montage");
+    expect(poses(html)).toEqual(["AttenteFacecam", "LecteurVersions"]);
+    expect(html).toMatch(/href="\/f\/s1.mp4" download/);
+    expect(html).toContain('href="/videos/v1"');
+  });
+
+  it("montage en échec sans version prête : ni lecteur ni téléchargement", async () => {
+    const ratee = { id: "ver1", numero: 1, choisie: false, statut: "echec" };
+    monde.video = { ...video({ statut: "echec" }, { id: "t", statut: "echec" }), versions: [ratee], versionCourante: ratee };
+    const html = await pageVideo();
+    expect(poses(html)).toEqual(["AttenteFacecam"]);
+    expect(html).not.toContain("download");
   });
 
   it("montage arrêté sans travail : « Réessayer » mène à la fiche", async () => {

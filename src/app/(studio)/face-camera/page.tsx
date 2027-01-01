@@ -70,7 +70,7 @@ async function Lecture({ vue, envoi, avecConseils }: { vue: VueEnvoi; envoi: str
 
 /** Étape « Texte » : commencer, reprendre une version à filmer, ou « J'ai déjà filmé » (droit à l'envoi). */
 async function EtapeTexte({ nom }: { nom: string }) {
-  const aFilmer = await versionsFacecamAEnvoyer();
+  const aFilmer = await versionsFacecamAEnvoyer(50);
   return (
     <>
       <FriseParcours nom={nom} courante="texte" />
