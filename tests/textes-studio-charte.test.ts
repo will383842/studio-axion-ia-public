@@ -86,7 +86,7 @@ describe("X-45 : la marque seule, jamais à l'intérieur d'une adresse", () => {
   const controle = EVALUATIONS_PUBLICATION.find((e) => e.id === "PUB-07")!;
   const verifier = (texte: string, texteValide = "Vos relances partent à l'heure.") =>
     controle.verifier({ premiereLigne: "", texte, motsDiese: [] } as unknown as Parameters<typeof controle.verifier>[0], { titre: "Les relances", texteValide } as Parameters<typeof controle.verifier>[1]);
-  const PIEGES = ["evil.Axion-IA.com", "faux-Axion-IA.com", "éAxion-IA.com", "contact@Axion-IA.com", "Axion-IA.com?x=1", "Axion-IA.com:8080", "Axion-IA.com#a", "Axion-IA.com.evil.xyz", "Axion-IA.com-evil.xyz", "Axion-IA.com@evil.xyz", "Axion-IA.com..evil.xyz", "Axion-IA.com.-evil.xyz"];
+  const PIEGES = ["evil.Axion-IA.com", "faux-Axion-IA.com", "éAxion-IA.com", "contact@Axion-IA.com", "Axion-IA.com?x=1", "Axion-IA.com:8080", "Axion-IA.com#a", "Axion-IA.com.evil.xyz", "Axion-IA.com-evil.xyz", "Axion-IA.com@evil.xyz", "Axion-IA.com..evil.xyz", "Axion-IA.com.-evil.xyz", "Axion-IA.com:@evil.xyz", "Axion-IA.com#@evil.xyz", "Axion-IA.com?.evil.xyz", "Axion-IA.com??x"];
 
   it.each(PIEGES)("refuse « %s » quand la vidéo ne le contient pas", (adresse) => {
     expect(verifier(`Voir ${adresse} ici.`)).not.toEqual([]);
@@ -96,8 +96,14 @@ describe("X-45 : la marque seule, jamais à l'intérieur d'une adresse", () => {
     expect(verifier(`Voir ${adresse} ici.`, "Rendez-vous sur Axion-IA.com.")).not.toEqual([]);
   });
 
-  it.each(["Axion-IA.com", "C'est Axion-IA.com.", "Notre équipe (Axion-IA.com) vous répond.", "Axion-IA.com : les relances à l'heure.", "Qui ? Axion-IA.com ?"])("accepte la marque seule : « %s »", (texte) => {
+  it.each(["Axion-IA.com", "C'est Axion-IA.com.", "Notre équipe (Axion-IA.com) vous répond.", "Axion-IA.com : les relances à l'heure.", "Qui ? Axion-IA.com ?", "Axion-IA.com, à votre écoute.", "Écrivez « Axion-IA.com » et voyez."])("accepte la marque seule : « %s »", (texte) => {
     expect(verifier(texte)).toEqual([]);
+  });
+
+  it("reste rapide sur un très long texte sans espace", () => {
+    const debut = performance.now();
+    expect(verifier("a".repeat(60_000))).toEqual([]);
+    expect(performance.now() - debut).toBeLessThan(1_500);
   });
 
   it("accepte une adresse que la vidéo donne vraiment", () => {
