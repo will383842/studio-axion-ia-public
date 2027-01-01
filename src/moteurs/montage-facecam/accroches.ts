@@ -47,6 +47,8 @@ export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
  * ou un calcul en erreur ne retient jamais la vidéo (pas de bilan, les coches d'avant).
  */
 async function controleDeFin({ etat, commande, deps }: ContexteAccroche): Promise<"continuer"> {
+  // Un bilan d'un passage précédent ne fixe jamais les coches : réglage coupé ou illisible, il n'y en a plus.
+  delete etat.controleFin;
   try {
     if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false });
   } catch (e) {

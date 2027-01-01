@@ -567,6 +567,7 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
   if (!fini || tousRates) return { travail: suivant };
   const simple = commande.plafondClaudeAtteint === true;
   // A-13 : un format ajouté ne passe pas par les accroches ; son bilan ne juge que lui (le 9:16 n'est pas refait).
+  delete etat.controleFin;
   try {
     if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false, ratios: d.ratios });
   } catch (e) {
