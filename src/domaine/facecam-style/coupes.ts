@@ -30,6 +30,19 @@ export const COUPES_NEUTRES: z.infer<typeof schemaCoupes> = {
   controleRaccords: false,
 };
 
+/** Lecture tolérante d'une partie du style : champ absent ou inconnu → valeur neutre. Ne lève jamais, rend une copie. */
+export function lirePartie<P extends object>(champs: Record<keyof P, z.ZodType>, neutre: P, brut: unknown): P {
+  const lu = (brut ?? {}) as Partial<Record<keyof P, unknown>>;
+  return Object.fromEntries((Object.keys(champs) as (keyof P)[]).map((cle) => {
+    const r = champs[cle].safeParse(lu[cle]);
+    return [cle, r.success ? r.data : neutre[cle]];
+  })) as P;
+}
+
+export function lire(partie: unknown): StyleVerrouille["coupes"] {
+  return lirePartie<StyleVerrouille["coupes"]>(schemaCoupes.shape, COUPES_NEUTRES, partie);
+}
+
 /**
  * Forme commune des empreintes de partie : JSON à clés triées (à toute profondeur), champs absents omis ; partie absente
  * ou vide : rien. Aucune valeur par défaut posée.
