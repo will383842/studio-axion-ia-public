@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "src/domaine/ambiance-image.ts",
+    "tests/facecam/ambiance-image.test.ts",
+    "studio-aligneur/tests/test_ambiance.py",
+    "src/services/fabrication.ts",
+    "studio-aligneur/aligneur/teint.py",
+    "tests/facecam/style-commande.test.ts"
+  ],
+  "accords": []
+}

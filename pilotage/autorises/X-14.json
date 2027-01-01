@@ -1,0 +1,15 @@
+{
+  "fichiers": [
+    "src/domaine/adresses-facecam.ts",
+    "docs/facecam/ANCIENS-ECRANS.md",
+    "tests/facecam/adresses-facecam.test.ts",
+    "tests/facecam/adresses-pages.test.tsx",
+    "src/domaine/retour-video.ts",
+    "src/app/(studio)/nouvelle/[format]/page.tsx",
+    "src/app/(studio)/envoyer/[varianteId]/page.tsx",
+    "src/app/(studio)/videos/[id]/page.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "src/app/(studio)/aide-chat/page.tsx"
+  ],
+  "accords": []
+}

@@ -27,7 +27,7 @@ function phraseA(mots: readonly MotMonteur[], sec: number): { debutMot: number; 
   return { debutMot: debut, finMot: fin };
 }
 
-function lirePartie(p: string, mots: readonly MotMonteur[]): OperationHabillage | null {
+function lirePartie(p: string, mots: readonly MotMonteur[], instantSec?: number): OperationHabillage | null {
   let m: RegExpExecArray | null;
   if (dit("(?:plus (?:gros|grands?)|enormes?)").test(p)) return { type: "styleSousTitres", taille: "plus" };
   if (dit("plus petits?").test(p)) return { type: "styleSousTitres", taille: "moins" };
@@ -36,8 +36,10 @@ function lirePartie(p: string, mots: readonly MotMonteur[]): OperationHabillage 
   if (dit("sans couleur").test(p)) return { type: "styleSousTitres", couleur: "sans" };
   if (dit("(?:en|avec la) (?:couleur|corail)").test(p)) return { type: "styleSousTitres", couleur: "corail" };
   if (/^remets (?:les|les sous titres)$/.test(p)) return { type: "styleSousTitres", remettre: true };
-  if ((m = /^(?:retire|enleve|supprime) les( sous titres)?(?: (partout|a (\d+):([0-5]\d)))?$/.exec(p)) && (m[1] || m[2]) && mots.length) {
-    const passage = m[3] ? phraseA(mots, Number(m[3]) * 60 + Number(m[4])) : { debutMot: 0, finMot: mots.length - 1 };
+  if ((m = /^(?:retire|enleve|supprime) les( sous titres)?(?: (partout|ici|a (\d+):([0-5]\d)))?$/.exec(p)) && (m[1] || m[2]) && mots.length) {
+    const vise = m[3] ? Number(m[3]) * 60 + Number(m[4]) : m[2] === "ici" ? instantSec : null;
+    if (vise === undefined) return null;
+    const passage = vise === null ? { debutMot: 0, finMot: mots.length - 1 } : phraseA(mots, vise);
     return passage && { type: "styleSousTitres", retirer: passage };
   }
   if ((m = /^(moins|plus) d animations?$/.exec(p))) return { type: "niveauAnimation", sens: m[1] as "moins" | "plus" };
@@ -48,10 +50,10 @@ function lirePartie(p: string, mots: readonly MotMonteur[]): OperationHabillage 
   return null;
 }
 
-/** `null` : Claude décide. `mots` : ceux de la prise, pour « à 0:12 » et « partout ». */
-export function ordresSimples(demande: string, x: { mots?: readonly MotMonteur[] } = {}): OperationHabillage[] | null {
+/** `null` : Claude décide. `mots` : ceux de la prise, pour « à 0:12 » et « partout ». `instantSec` : la lecture en cours, pour « ici ». */
+export function ordresSimples(demande: string, x: { mots?: readonly MotMonteur[]; instantSec?: number } = {}): OperationHabillage[] | null {
   const parties = normaliser(demande).split(" et ");
-  const ops = parties.map((p) => lirePartie(p, x.mots ?? []));
+  const ops = parties.map((p) => lirePartie(p, x.mots ?? [], x.instantSec));
   return ops.every((o): o is OperationHabillage => o !== null) ? ops : null;
 }
 

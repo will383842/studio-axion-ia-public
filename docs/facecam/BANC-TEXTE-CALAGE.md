@@ -102,3 +102,75 @@ secours et les raisons ; le tableau ci-dessus est affiché à l'écran, suivi d'
 - La mémoire est la plus haute du processus, chargement du modèle compris. Le chargement est hors du temps de calcul.
 
 ## Mise en texte (B-03b)
+
+Banc : `studio-aligneur/etudes/banc_texte.py` (hors production). Témoin et secours : `whisper-small`, le modèle en service.
+
+### État au 01/01/2027
+
+- **Aucune mesure n'est faite : tout est « non mesuré ».** Le réseau de la session qui a écrit le banc refuse
+  `huggingface.co` (réponse 403), d'où viennent les modèles.
+- **Choix : `whisper-small` reste** tant que les mesures manquent.
+- **À fixer avant de mesurer** : l'empreinte entière (40 caractères) de `whisper-medium`, de `whisper-large-v3-turbo`
+  et de `cohere-transcribe-nano`. Sans elle, l'outil refuse de charger (« révision à fixer »).
+- **Cohere** : son mode d'emploi n'a pas été lu à la source. L'appel n'est pas écrit (ni la version de sa bibliothèque,
+  ni la façon dont il rend l'heure des mots, ni la recherche des « euh » à ajouter après lui) : il reste à faire.
+
+### Résultats
+
+Seuils pour préférer un outil au témoin : licence commerciale claire ; mémoire ≤ 4,5 Go ; ≤ 120 s de calcul par minute
+de son ; au moins un tiers d'erreurs en moins ; pas un « euh » trouvé de moins.
+
+| Outil | Erreurs de mots | Remplacés / oubliés / ajoutés | « Euh » trouvés (modèle + son) | « Euh » inventés | Calcul (s / min) | Mémoire (Go) | Disque (Mo) | Décalage médian des débuts (ms) |
+|---|---|---|---|---|---|---|---|---|
+| `whisper-small` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
+| `whisper-medium` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
+| `whisper-large-v3-turbo` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
+| `cohere-transcribe-nano` | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré | non mesuré |
+
+### Licences
+
+Relevé du 01/01/2027, non relu par la session du banc (`huggingface.co` hors de son réseau). Ceci n'est pas un avis
+juridique.
+
+| Outil | Dépôt | Révision | Commercial |
+|---|---|---|---|
+| `whisper-small` | `Systran/faster-whisper-small` | `536b0662742c02347bc0e980a01041f333bce120` | `True` (MIT) |
+| `whisper-medium` | `Systran/faster-whisper-medium` | commence par `08e178d4`, à fixer | `True` (MIT) |
+| `whisper-large-v3-turbo` | `dropbox-dash/faster-whisper-large-v3-turbo` | commence par `0a363e91`, à fixer | `True` (MIT) |
+| `cohere-transcribe-nano` | `CohereLabs/cohere-transcribe-2.0-nano` | à relever | `None` : données d'apprentissage non lues à la source |
+
+### Écartés
+
+| Outil | Raison |
+|---|---|
+| `whisper-medium` | non mesuré |
+| `whisper-large-v3-turbo` | non mesuré |
+| `cohere-transcribe-nano` | licence commerciale pas claire ; non mesuré |
+
+### Lancer la mesure (hors production)
+
+Depuis la racine du dépôt, sur une machine qui a Docker et accès à `huggingface.co` et à l'hôte vers lequel il redirige
+ses fichiers. **Jamais sur le conteneur de production.**
+
+    docker build -f deploiement/studio-aligneur/Dockerfile -t aligneur-banc .
+    mkdir -p /tmp/banc
+    docker run --rm --cpus 2 --memory 6g --user "$(id -u)" \
+      -e HOME=/tmp -e PYTHONUSERBASE=/tmp/u -e HF_HOME=/tmp/hf \
+      -v "$PWD":/depot:ro -v /tmp/banc:/sortie -w /depot/studio-aligneur aligneur-banc \
+      python etudes/banc_texte.py --sortie /sortie
+
+Sur une vraie voix, ajouter `-v /chemin/des/prises:/prises:ro` et `--prises-privees /prises` (dossier hors du dépôt,
+mêmes `*.verite.json` et `*.flac` que les prises de synthèse). Les fichiers écrits ne portent alors ni mot ni nom de
+prise, seulement son rang.
+
+`/tmp/banc/banc_texte.json` contient les chiffres, le choix, le secours et les raisons ; le tableau est affiché à
+l'écran.
+
+### Comment lire le banc
+
+- 12 prises (306 s), 3 passages par outil, un processus par outil. Les erreurs sont celles du premier passage.
+- **La voix des 12 prises est une synthèse** : elle compare les outils entre eux, elle ne dit pas la qualité sur une
+  voix humaine, et elle peut avantager ou gêner un modèle.
+- Les « euh » sont comptés à part : un « euh » effacé n'est pas compté une seconde fois comme mot oublié.
+- Les mots sont comparés sans accent, ponctuation ni majuscule, les nombres en lettres.
+- Le décalage des débuts n'est qu'un repère : le calage est l'affaire de la première partie de ce document.

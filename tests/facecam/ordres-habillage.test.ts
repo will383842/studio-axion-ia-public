@@ -4,12 +4,15 @@
  */
 import { describe, expect, it } from "vitest";
 import { parametresComposition } from "@/briques/composition";
+import { controlerSousTitres, elementDe } from "@/briques/sous-titres";
 import { MODELE_FACE_CAMERA_2027, COULEURS_FACE_CAMERA_2027 } from "@/briques/sous-titres/face-camera-2027";
 import { STYLE_NEUTRE } from "@/domaine/facecam-style";
 import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
 import { habillageFacecamRatio } from "@/moteurs/montage-facecam/declinaisons";
 import { habillageFacecam, recetteFacecam, sousTitresMaisonDe, type EntreeHabillageFacecam } from "@/moteurs/montage-facecam/habillage";
 import { lireReglagesMonteur, reglagesMonteurVides, type EtatMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
+import { avancerChaine, etatChaineInitial, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { scenarioComplet, TOURS_MAX } from "./aide-chaine";
 import { appliquerHabillage, ordresSimples, TAILLE, type ContexteHabillage } from "@/moteurs/montage-facecam/monteur/ordres-habillage";
 import { motsPourMonteur } from "@/moteurs/montage-facecam/monteur/temps";
 import { partiesARefaire, signatureMontage } from "@/moteurs/montage-facecam/retouche";
@@ -127,6 +130,44 @@ function commande(sousTitres?: EtatMonteur["reglages"]["sousTitres"], maison = t
 const entree = (c: CommandeFabrication, x: Partial<EntreeHabillageFacecam> = {}): EntreeHabillageFacecam => ({ pisteMonteeCle: "montage.mov", dureeSec: 10, mots: MOTS, prefixeCartes: "cartes", ...sousTitresMaisonDe(c), ...x });
 const image = (c: CommandeFabrication, e = habillageFacecam(entree(c)).entree) => parametresComposition(c, e, recetteFacecam(c)).texte.sousTitres!;
 const vus = (d: { segments: { mots: { mot: string }[] }[] }) => d.segments.flatMap((s) => s.mots.map((m) => m.mot)).join(" ");
+
+describe("D-23 · « retire-les ici »", () => {
+  it("avec l'instant courant : la phrase dite à cet instant ; sans instant : Claude décide", () => {
+    expect(ordresSimples("retire-les ici", { mots, instantSec: 3 })).toEqual(simples("retire-les à 0:03"));
+    expect(ordresSimples("retire les sous-titres ici", { mots, instantSec: 3 })).toEqual(simples("retire-les à 0:03"));
+    expect(ordresSimples("retire-les ici", { mots })).toBeNull();
+  });
+});
+
+describe("D-23 · sous-titres corrigés à la main", () => {
+  it("le passage retiré reste caché, et une ancienne marque ne survit pas", async () => {
+    const m = scenarioComplet();
+    const commandeRetiree = { ...m.commande, entrees: { ...m.commande.entrees, facecamMonteur: { sousTitres: { retires: [{ debutSec: 5, finSec: 6 }] } } } };
+    const groupe = (debutSec: number, mot: string) => ({ debutSec, finSec: debutSec + 1, mots: [{ mot, debutSec, finSec: debutSec + 1 }] });
+    // Corrigés à la main : le premier garde la marque d'un ordre annulé depuis, le second a perdu la sienne.
+    let etat: EtatChaine = { ...etatChaineInitial(), sousTitres: [{ ...groupe(1, "avant"), masque: true } as never, groupe(5, "retiré")] };
+    for (let i = 0; i < TOURS_MAX && !etat.fini && !etat.echec; i++) etat = JSON.parse(JSON.stringify(await avancerChaine(etat, commandeRetiree, m.ctx, m.deps))) as EtatChaine;
+    expect(etat.fini).toBe(true);
+    const vus = etat.habillage!.base.segments as { mots: { mot: string }[]; masque?: boolean }[];
+    expect(vus.map((s) => [s.mots[0].mot, s.masque ?? false])).toEqual([["avant", false], ["retiré", true]]);
+  });
+});
+
+describe("D-23 · la largeur des lignes", () => {
+  const LONGS = dire("Extraordinairement, l'automatisation personnalisée transformera professionnellement vos communications administratives hebdomadaires.", 0.6);
+  it("à la plus grande taille, aucun groupe ne dépasse la zone libre ni ne rapetisse, dans aucun format", () => {
+    const c = commande({ taillePct: TAILLE.max });
+    const e = entree(c, { mots: LONGS });
+    for (const h of [habillageFacecam(e), ...(["4:5", "1:1", "16:9"] as const).map((r) => habillageFacecamRatio(e, r))]) {
+      const donnees = image(c, h.entree);
+      expect(controlerSousTitres(donnees).map((a) => a.code), h.entree.ratio).not.toContain("debordement-sous-titres");
+      // Le dessin rétrécit une ligne trop large : le groupement doit l'avoir évité. La référence est un mot court.
+      const groupes = donnees.segments.filter((s) => s.mots.length > 1);
+      const pleine = elementDe(donnees, { ...donnees.segments[0], mots: [{ mot: "a", debutSec: 0, finSec: 1 }] }, 1).taillePx;
+      for (const s of groupes) expect(elementDe(donnees, s, s.finSec).taillePx, `${h.entree.ratio} ${s.mots.map((m) => m.mot).join(" ")}`).toBeCloseTo(pleine, 1);
+    }
+  });
+});
 
 describe("D-23 · à l'image", () => {
   it("sans ordre : rien de neuf", () => {
