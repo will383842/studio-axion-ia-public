@@ -9,6 +9,7 @@ import { EtatVide } from "@/components/ui/EtatVide";
 import { Icone } from "@/components/ui/Icone";
 import { libelleDuree, nomCourtFormat } from "@/formats";
 import { listerFormatsAvecCompteurs } from "@/services/formats";
+import { formatsMasquesParReglage } from "@/services/formats-masques";
 import { listerModeles } from "@/services/modeles";
 import { exigerSession } from "@/services/auth";
 
@@ -25,7 +26,9 @@ const AFFICHAGE_FORMAT: Record<string, { accrocheAffichee: string }> = {
 
 export default async function PageNouvelle() {
   await exigerSession();
-  const [formats, modeles] = await Promise.all([listerFormatsAvecCompteurs(), listerModeles()]);
+  const [formats, tousLesModeles, masques] = await Promise.all([listerFormatsAvecCompteurs(), listerModeles(), formatsMasquesParReglage()]);
+  // Fiche A-14a : un modèle d'un format masqué n'est plus proposé ici ; « Mes modèles » les garde tous.
+  const modeles = tousLesModeles.filter((m) => !masques.includes(m.formatId));
   // 08/11 (Williams, remplace la décision du 17/10) : un format sans générateur n'apparaît plus, même grisé — « ça évite
   // d'avoir du bruit pour rien ». Il réapparaît seul quand son statut passe à « actif ».
   const actifs = formats.filter((f): f is typeof f & { statut: "actif" } => f.statut === "actif").map((f) => ({ ...f, ...AFFICHAGE_FORMAT[f.id] }));

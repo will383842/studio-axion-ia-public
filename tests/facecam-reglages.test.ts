@@ -39,6 +39,7 @@ const INTERRUPTEURS = [...NEUFS, ...NEUFS_SANS_PREFIXE];
 
 const DONNEES: [string, unknown, string][] = [
   ["facecam.styleVerrouille", null, "A-02"],
+  ["facecam.attentesMontage", {}, "X-06"],
   ["facecam.seuilAlerteCentimes", 10, "A-05"],
   ["facecam.imagesClaude", "aucune", "X-01a"],
   ["facecam.bruitagesVolume", 0, "D-11"],

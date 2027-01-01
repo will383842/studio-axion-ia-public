@@ -1,10 +1,11 @@
 /** CARNET D'IDÉES (B.8 #16, AV2.1 « Écrire »). */
 import "server-only";
 import type { Id, Idee } from "@/domaine/types";
-import { listerFormatsActifs, trouverFormat } from "@/formats";
+import { formatPourIdee } from "@/domaine/formats-masques";
 import { nouvelId } from "@/lib/ids";
 import { depots, ErreurStudio, filtreExemples, horodatage } from "./_commun";
 import { exigerSession } from "./auth";
+import { formatsMasquesParReglage } from "./formats-masques";
 import { creerBrouillon } from "./videos";
 
 export async function listerIdees(options: { inclureArchivees?: boolean } = {}): Promise<Idee[]> {
@@ -44,6 +45,6 @@ export async function transformerIdeeEnVideo(id: Id): Promise<Id> {
   await exigerSession();
   const idee = await depots().idees.obtenir(id);
   if (!idee) throw new ErreurStudio("INTROUVABLE", "Cette idée n'existe plus.");
-  const format = trouverFormat(idee.formatSuggere ?? "")?.statut === "actif" ? idee.formatSuggere! : listerFormatsActifs()[0].id;
+  const format = formatPourIdee(idee.formatSuggere, await formatsMasquesParReglage());
   return creerBrouillon(format, { ideeId: id });
 }
