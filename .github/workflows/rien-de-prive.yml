@@ -28,6 +28,7 @@ jobs:
         with:
           node-version: 22
       - name: Garde rien de privé
+        # Références écrites en entier : une étiquette nommée « origin/master » primerait sur le nom court.
         # Titre et texte de la demande : le script les lit dans le fichier d'événement. Rien d'eux dans `env:`, que GitHub
         # affiche au journal, ni dans la commande.
         # Listes de mots : SECRETS masqués, un mot par ligne ; absents (non créés, demande d'un fork), la garde le dit.
@@ -38,10 +39,10 @@ jobs:
           MOTS_FONDATEUR: ${{ secrets.MOTS_FONDATEUR }}
         run: |
           GARDE=outils/gardes/rien-de-prive.mjs
-          git rev-parse --verify --quiet origin/master > /dev/null
-          if ! git cat-file -e "origin/master:$GARDE" 2> /dev/null; then
+          git show-ref --verify --quiet refs/remotes/origin/master
+          if ! git cat-file -e "refs/remotes/origin/master:$GARDE" 2> /dev/null; then
             echo "Garde absente de la branche principale : cette demande n'est PAS contrôlée." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          git show "origin/master:$GARDE" > "$RUNNER_TEMP/rien-de-prive.mjs"
-          node "$RUNNER_TEMP/rien-de-prive.mjs" --base "origin/$BASE_REF" --tete "$TETE"
+          git show "refs/remotes/origin/master:$GARDE" > "$RUNNER_TEMP/rien-de-prive.mjs"
+          node "$RUNNER_TEMP/rien-de-prive.mjs" --base "refs/remotes/origin/$BASE_REF" --tete "$TETE"

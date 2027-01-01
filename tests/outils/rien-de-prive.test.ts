@@ -9,7 +9,7 @@ import {
   chercherFuites, rediger, DOSSIERS_MEDIAS_PERMIS, EXCEPTIONS_NOMMEES, PLAFOND_BANC_COUPES_OCTETS,
 } from "../../outils/gardes/rien-de-prive.mjs";
 
-type Fichier = { chemin: string; ajout: boolean; octets: number | null; lignesAjoutees: { numero: number; texte: string }[] | null; contenu?: string };
+type Fichier = { chemin: string; ajout: boolean; octets: number | null; lignesAjoutees: { numero: number; texte: string }[] | null; contenu?: string; octetNul?: boolean };
 type Fuite = { motif: string; gravite: string; fichier: string; ligne: number | null };
 type Demande = { fichiers?: Fichier[]; textePr?: string; motsClients?: string[] | null; motsFondateur?: string[] | null };
 
@@ -106,10 +106,33 @@ describe("dix demandes saines : toutes vertes", () => {
 });
 
 describe("listes, avertissements et plafond", () => {
-  it("les listes sont figées", () => {
+  it("les listes sont figées, entrée par entrée : les élargir se voit ici", () => {
     expect(Object.isFrozen(DOSSIERS_MEDIAS_PERMIS)).toBe(true);
     expect(Object.isFrozen(EXCEPTIONS_NOMMEES)).toBe(true);
-    expect(DOSSIERS_MEDIAS_PERMIS).toHaveLength(19);
+    const docs = ["formats", "captures", "facecam", "facecam-animee-v2", "facecam-animee-v3", "facecam-animee-v4", "vignettes"];
+    expect(DOSSIERS_MEDIAS_PERMIS).toEqual([
+      ...docs.map((d) => `docs/${d}/`),
+      "tests/cas-concret/temoin/", "tests/cas-concret/fidelite-v4/", "tests/image-video/sons/",
+      "studio-rendu/compositions/", "studio-rendu/essais-visuels/",
+      "public/demo/", "public/bruitages/", "public/icones/",
+      "src/briques/motion/", "src/briques/sous-titres/",
+      "outils/maquettes-variete/sortie/", "tests/fixtures/banc-coupes/",
+    ]);
+    const app = "src/app/(studio)/";
+    const composants = "src/components/";
+    const rendu = "studio-rendu/compositions/interface-claire/";
+    expect(EXCEPTIONS_NOMMEES).toEqual([
+      "src/fournisseurs/claude/tarifs.ts",
+      ...["ecrire/sujets/[id]/page.tsx", "ecrire/sujets/actions.ts", "reglages/actions-credit-claude.ts",
+        "reglages/actions.ts", "reglages/page.tsx", "styleguide/Vitrine.tsx"].map((c) => app + c),
+      ...["fabrication/EncartCout.tsx", "formats/cas-concret/document/texte.ts", "formats/image-video/vue.ts",
+        "generateur/FicheSujet.tsx", "personnages/OngletVoix.tsx", "prononciations/useEcoute.ts",
+        "reglages/montants-euros.ts", "ui/JaugeBudget.tsx", "ui/index.ts"].map((c) => composants + c),
+      `${rendu}motion-v4/communs/prise-complete-IMG7747.mp4`,
+      `${rendu}motion-v4/communs/prise-commune-1080x1920.png`,
+      `${rendu}demo-v2/prise-commune-1080x1920.png`,
+      "docs/facecam-animee-v2/prise-commune-1080x1920.png",
+    ]);
     for (const c of EXCEPTIONS_NOMMEES as string[]) expect(fs.existsSync(c), c).toBe(true);
     expect((EXCEPTIONS_NOMMEES as string[]).filter((c) => c.includes("/prise-"))).toHaveLength(4);
   });
@@ -384,7 +407,7 @@ describe("le workflow", () => {
     expect(y).toContain("types: [opened, synchronize, reopened, edited]");
     expect(y).toContain("contents: read");
     expect(y).toContain("fetch-depth: 0");
-    expect(y).toContain("git show \"origin/master:$GARDE\"");
+    expect(y).toContain("git show \"refs/remotes/origin/master:$GARDE\"");
     expect(y).not.toContain("pull_request_target");
     expect(commandes).not.toContain("${{");
   });
@@ -392,6 +415,51 @@ describe("le workflow", () => {
     const expressions = y.match(/\$\{\{[\s\S]*?\}\}/g) ?? [];
     expect(expressions.length).toBeGreaterThan(0);
     for (const e of expressions) expect(e).not.toMatch(/pull_request\s*\.\s*(?:body|title)|toJSON\(|event\.\*/i);
+  });
+  // Le workflow entier, commentaires ôtés. Déclencheurs, variables, shell, tube, condition, sortie forcée : tout
+  // changement passe par cet essai, donc par une relecture.
+  it("est figé ligne à ligne", () => {
+    const e = (x: string) => ["$", "{{ ", x, " }}"].join("");
+    const ref = "refs/remotes/origin/";
+    expect(sansCommentaires.split("\n").filter((l) => l.trim())).toEqual([
+      "name: rien de privé",
+      "on:",
+      "  pull_request:",
+      "    types: [opened, synchronize, reopened, edited]",
+      "permissions:",
+      "  contents: read",
+      "concurrency:",
+      `  group: rien-de-prive-${e("github.ref")}`,
+      "  cancel-in-progress: true",
+      "jobs:",
+      "  rien-de-prive:",
+      "    name: rien de privé",
+      "    runs-on: ubuntu-latest",
+      "    timeout-minutes: 10",
+      "    steps:",
+      "      - uses: actions/checkout@v4",
+      "        with:",
+      "          fetch-depth: 0",
+      `          ref: ${e("github.event.pull_request.head.sha")}`,
+      "      - uses: actions/setup-node@v4",
+      "        with:",
+      "          node-version: 22",
+      "      - name: Garde rien de privé",
+      "        env:",
+      `          BASE_REF: ${e("github.event.pull_request.base.ref")}`,
+      `          TETE: ${e("github.event.pull_request.head.sha")}`,
+      `          MOTS_CLIENTS: ${e("secrets.MOTS_CLIENTS")}`,
+      `          MOTS_FONDATEUR: ${e("secrets.MOTS_FONDATEUR")}`,
+      "        run: |",
+      "          GARDE=outils/gardes/rien-de-prive.mjs",
+      `          git show-ref --verify --quiet ${ref}master`,
+      `          if ! git cat-file -e "${ref}master:$GARDE" 2> /dev/null; then`,
+      `            echo "Garde absente de la branche principale : cette demande n'est PAS contrôlée." | tee -a "$GITHUB_STEP_SUMMARY"`,
+      "            exit 0",
+      "          fi",
+      `          git show "${ref}master:$GARDE" > "$RUNNER_TEMP/rien-de-prive.mjs"`,
+      `          node "$RUNNER_TEMP/rien-de-prive.mjs" --base "${ref}$BASE_REF" --tete "$TETE"`,
+    ]);
   });
   it("aucun droit d'écriture, aucune étape facultative ou conditionnelle", () => {
     expect(sansCommentaires.match(/permissions\s*:/g)).toHaveLength(1);
@@ -437,7 +505,11 @@ describe("le workflow", () => {
     const script = lignes.slice(0, fin < 0 ? lignes.length : fin).map((l) => l.slice(10)).join("\n");
     const fichier = path.join(dossier, "evenement.json");
     fs.writeFileSync(fichier, evenement);
-    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
+    // Comme GitHub : `bash -e {0}` sans `shell:` ; `pipefail` seulement si le workflow écrit `shell: bash`.
+    const options = /^\s*shell:\s*bash\s*$/m.test(sansCommentaires) ? ["--noprofile", "--norc", "-eo", "pipefail"] : ["-e"];
+    const commande = path.join(dossier, "etape.sh");
+    fs.writeFileSync(commande, script);
+    const r = spawnSync("bash", [...options, commande], {
       cwd: depot, encoding: "utf8",
       env: {
         NODE_ENV: "test", PATH: process.env.PATH ?? "", BASE_REF: "master", TETE: tete, MOTS_CLIENTS: `autre\n${client}\n`, MOTS_FONDATEUR: prenom,
@@ -456,6 +528,17 @@ describe("le workflow", () => {
     expect(r.sortie).toContain("prix-ecrit : texte de la demande:3");
     for (const valeur of [cle(), client, montant(EUR)]) expect(r.sortie).not.toContain(valeur);
   });
+  it("une étiquette nommée comme la branche ne fait pas lire une garde désarmée", () => {
+    // `tete` porte une garde qui sort en vert : l'étiquette la ferait passer pour celle de la branche principale.
+    git("tag", "origin/master", tete);
+    try {
+      const r = jouer(evenement("Titre", null));
+      expect(r.code).toBe(1);
+      expect(r.sortie).toContain("cle : src/a.ts:1");
+    } finally {
+      git("tag", "-d", "origin/master");
+    }
+  });
   it("un texte très long est lu jusqu'au bout", () => {
     const r = jouer(evenement("Titre", "mot ".repeat(100_000) + `\n${client}`));
     expect(r.code).toBe(1);
@@ -466,5 +549,116 @@ describe("le workflow", () => {
     const r = jouer(`{ "pull_request": ${client} `);
     expect(r.code).not.toBe(0);
     expect(r.sortie).not.toContain(client);
+  });
+});
+
+describe("chemins Windows vus de Linux", () => {
+  it("disque monté : rouge", () => {
+    for (const racine of ["mnt", "cygdrive"]) {
+      const c = ["", racine, "c", "Users", "personne-inventee", "x"].join("/");
+      expect(rougesLigne(c), c).toEqual(["chemin-personnel"]);
+    }
+  });
+});
+
+describe("noms de fichiers dans le journal et contrôlés", () => {
+  it("mot écrit en lettres décomposées, collé ou séparé autrement : jamais affiché", () => {
+    const mot = ["Zo", "\u00e9", "blax Prod"].join("");
+    for (const ecrit of [mot.normalize("NFD"), `${mot.replace(" ", "-")}2`]) {
+      const fuites = chercher({ motsClients: [mot], fichiers: [f(`ailleurs/${ecrit}.png`, null)] });
+      const journal = (rediger(fuites) as string).normalize("NFC").toLowerCase();
+      expect(journal).toContain("media-hors-dossier");
+      expect(journal).not.toContain(["zo", "\u00e9"].join(""));
+    }
+  });
+  it("adresse, clé ou prix dans un nom de fichier neuf : rouge, sans recopier la valeur", () => {
+    const cas: [string, string, string][] = [
+      ["adresse-ip", `docs/serveur-${ipPublique()}.md`, ipPublique()],
+      ["cle", `docs/${cle()}.md`, cle()],
+      ["prix-ecrit", `docs/offre-${montant(EUR)}.md`, montant(EUR)],
+      ["prix-ecrit", "docs/offre-42-euros.md", "42"],
+    ];
+    for (const [motif, chemin, valeur] of cas) {
+      const demande = { fichiers: [f(chemin)] };
+      expect(rouges(demande), motif).toEqual([motif]);
+      expect(rediger(chercher(demande)) as string, motif).not.toContain(valeur);
+    }
+  });
+});
+
+describe("jetons et en-têtes de plus", () => {
+  const basic = (clair: string) => ["Authorization: Ba", "sic ", Buffer.from(clair).toString("base64")].join("");
+  it("Telegram, SendGrid sans guillemets, en-tête Basic : rouge", () => {
+    const telegram = ["123456789", ":", "AA", jeton(33)].join("");
+    const sendgrid = ["S", "G.", jeton(22), ".", jeton(43)].join("");
+    for (const l of [telegram, `https://api.telegram.test/bot${telegram}/getMe`, `SENDGRID=${sendgrid}`,
+      basic(["studio", "Zq8vRt2mLp"].join(":")), basic(`${jeton(24)}:`)]) {
+      expect(rougesLigne(l), l).toEqual(["cle"]);
+    }
+  });
+  it("mots ordinaires et exemples passent", () => {
+    vertes(["Basic understanding of the configuration", basic(["user", "password"].join(":")), "Authorization: Basic <jeton>"]);
+  });
+});
+
+describe("prix : gras, doubles espaces, millions, seuil d'affichage", () => {
+  it("rouges", () => {
+    for (const v of [`**42** ${EUR}`, `42 **${EUR}**`, "__42__ euros", `42  ${EUR}`, `3 M${EUR}`, `3${"\u00a0"}Md${EUR}`,
+      `à partir de 1 ${EUR}`, "en euros dès 12 euros", `seuil de 1${" "}000 ${EUR}`]) {
+      expect(rougesLigne(v), v).toEqual(["prix-ecrit"]);
+    }
+  });
+  it("« 1 euro » comme seuil d'affichage passe", () => {
+    vertes(["en euros dès 1 euro, en centimes en dessous", `en centimes en dessous de 1 ${EUR}`, `seuil d'affichage : 1 ${EUR}`]);
+  });
+});
+
+describe("ce qui n'est pas une adresse", () => {
+  it("version épinglée et tracé SVG passent ; la même suite ailleurs rougit", () => {
+    const v = [4, 11, 0, 86].join(".");
+    const points = [1, 106, 12, 44].join(".");
+    vertes([`opencv-python==${v}`, `"paquet~=${v}",`, `<path d="M10 2 L${" "}${points} 8z" />`, `d: 'm0 0c ${points} 5 5'`]);
+    for (const l of [`hote == "${ipPublique()}"`, `"M ${ipPublique()}"`, `d="Machine ${ipPublique()}"`]) {
+      expect(rougesLigne(l), l).toEqual(["adresse-ip"]);
+    }
+  });
+});
+
+describe("octet nul", () => {
+  it("dans un fichier texte : avertissement, pas un rouge", () => {
+    expect(chercher({ fichiers: [f("src/a.ts", null, { octetNul: true })] }))
+      .toEqual([{ motif: "octet-nul", gravite: "avertissement", fichier: "src/a.ts", ligne: null }]);
+  });
+  it("repéré par le script, même loin dans le fichier", () => {
+    const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "rien-de-prive-nul-"));
+    const git = (...a: string[]) =>
+      execFileSync("git", ["-C", dossier, "-c", "user.name=essai", "-c", "user.email=essai@exemple.test", "-c", "commit.gpgsign=false", ...a], { encoding: "utf8" }).trim();
+    try {
+      git("init", "-q");
+      git("commit", "-q", "--allow-empty", "-m", "base");
+      const base = git("rev-parse", "HEAD");
+      fs.writeFileSync(path.join(dossier, "a.ts"), Buffer.concat([Buffer.from("//\n".repeat(5000)), Buffer.from([0])]));
+      fs.writeFileSync(path.join(dossier, "police.woff2"), Buffer.from([1, 0, 2]));
+      git("add", "-A");
+      git("commit", "-q", "-m", "essai");
+      const r = spawnSync("node", [path.resolve("outils/gardes/rien-de-prive.mjs"), "--base", base, "--tete", git("rev-parse", "HEAD")], {
+        cwd: dossier, encoding: "utf8", env: { NODE_ENV: "test", PATH: process.env.PATH ?? "" },
+      });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("octet-nul : a.ts");
+      expect(r.stdout).not.toContain("police.woff2");
+    } finally {
+      fs.rmSync(dossier, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("160 000 caractères en moins d'une seconde", () => {
+  const motifs = ["1 000 ", "100 ", "1.", "a=", "pwd=", "sk-", "version 52.14.200.7 ", "d='M", "password", "KEY: "];
+  it.each(motifs)("« %s » répété", (m) => {
+    const ligne = m.repeat(Math.ceil(160_000 / m.length)) + "(";
+    const debut = Date.now();
+    chercher({ fichiers: [f("src/a.ts", [ligne])] });
+    expect(Date.now() - debut).toBeLessThan(1000);
   });
 });
