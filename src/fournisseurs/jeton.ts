@@ -42,7 +42,8 @@ export function choisirSuivant(file: readonly EnAttente[], maintenant: number): 
   return ordre[0]?.id ?? null;
 }
 
-type Entree = EnAttente & ({ demandeFacecam: DemandeFacecam; route: RouteFacecam } | { demandeRendu: DemandeRendu });
+/** `incertain` : un envoi est resté sans réponse, le conteneur a pu l'accepter. */
+type Entree = EnAttente & { incertain?: boolean } & ({ demandeFacecam: DemandeFacecam; route: RouteFacecam } | { demandeRendu: DemandeRendu });
 interface Memoire {
   porte: PorteJeton | null;
   file: Map<string, Entree>;
@@ -102,7 +103,7 @@ async function accorder(entree: Entree): Promise<"oui" | "non" | "panne"> {
   const maintenant = porte.maintenant();
   for (const e of m.file.values()) if (!vivante(e, maintenant)) m.file.delete(e.id);
   const ancienne = m.file.get(entree.id);
-  m.file.set(entree.id, { ...entree, depuis: ancienne?.depuis ?? maintenant, vuLe: maintenant });
+  m.file.set(entree.id, { ...entree, depuis: ancienne?.depuis ?? maintenant, vuLe: maintenant, incertain: ancienne?.incertain });
   if (!m.titulaires.has(entree.id) && choisirSuivant([...m.file.values()], maintenant) !== entree.id) return "non";
   try {
     return (await porte.prendre(entree.id)) ? "oui" : "non";
@@ -131,8 +132,12 @@ export function facecamAvecJeton(f: FournisseurFacecam): FournisseurFacecam {
   async function partir<R extends RouteFacecam>(route: R, demande: DemandeFacecam): Promise<EtatTravailFacecam<R>> {
     const id = demande.idTravail;
     const r = await f.soumettre<R>(route, { ...demande, parametres: { ...demande.parametres, mesurerCalcul: true } });
-    // Conteneur muet : la demande reste dans la file, le jeton ne l'attend pas.
+    // Conteneur muet : la demande reste dans la file, le jeton ne l'attend pas. Il a pu l'accepter avant de se taire :
+    // on demande l'arrêt AVANT de libérer le bail, sinon deux calculs tourneraient.
     if (r.statut === "echec" && r.erreur.injoignable) {
+      const entree = memoire().file.get(id);
+      if (entree) entree.incertain = true;
+      await f.annuler?.(route, id);
       await rendre(id);
       return r;
     }
@@ -182,8 +187,10 @@ export function facecamAvecJeton(f: FournisseurFacecam): FournisseurFacecam {
       return r;
     },
     async annuler(route, id) {
-      // Jamais parti : rien à arrêter dans le conteneur.
-      if (memoire().file.delete(id)) return;
+      // Jamais parti : rien à arrêter dans le conteneur. Envoi resté sans réponse : il l'a peut-être reçu.
+      const attente = memoire().file.get(id);
+      memoire().file.delete(id);
+      if (attente && !attente.incertain) return;
       await f.annuler?.(route, id);
       if (memoire().titulaires.has(id) || (await allume())) await rendre(id);
     },

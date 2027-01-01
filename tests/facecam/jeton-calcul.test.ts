@@ -294,6 +294,52 @@ describe("aligneur sous jeton", () => {
     expect(a.soumis()).toContain("deux");
   });
 
+  /** Le conteneur prend la demande, mais sa réponse n'arrive jamais. */
+  function sansReponse() {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    const muet = { actif: false };
+    const bailALArret: (string | undefined)[] = [];
+    const f = facecamAvecJeton({
+      ...a.f,
+      soumettre: async (r, d) => {
+        const recu = await a.f.soumettre(r, d);
+        return muet.actif ? { statut: "echec", erreur: { code: "indisponible", reessayable: true, message: "muet", injoignable: true } } : recu;
+      },
+      annuler: async (r, id) => {
+        bailALArret.push(etat.bail?.titulaire);
+        await a.f.annuler!(r, id);
+      },
+    });
+    return { a, f, etat, muet, bailALArret };
+  }
+
+  it("envoi sans réponse : arrêt demandé avant de rendre le bail, jamais deux calculs", async () => {
+    const { a, f, etat, muet, bailALArret } = sansReponse();
+    muet.actif = true;
+    await f.soumettre("son", demande("un"));
+    expect(bailALArret).toEqual(["un"]);
+    expect(etat.bail).toBeNull();
+    muet.actif = false;
+    await f.soumettre("son", demande("deux"));
+    await f.suivre("son", "un");
+    expect(a.enCours()).toEqual(["deux"]);
+  });
+
+  it("annuler un envoi resté sans réponse, même remis en attente : le conteneur est rappelé", async () => {
+    const { a, f, etat, muet } = sansReponse();
+    muet.actif = true;
+    await f.soumettre("son", demande("un"));
+    muet.actif = false;
+    await f.soumettre("son", demande("deux")); // prend le jeton
+    await f.soumettre("son", demande("un")); // « un » repasse en attente
+    await f.annuler!("son", "un");
+    expect(a.appels.filter((x) => x.verbe === "annuler" && x.id === "un")).toHaveLength(2);
+    expect(fileEnAttente()).toEqual([]);
+    expect(etat.bail?.titulaire).toBe("deux");
+  });
+
   it("l'enveloppe ne s'applique qu'au client réel", () => {
     expect(fournisseurFacecam({ reel: true }, {}).mode).toBe("simulation");
     expect(fournisseurFacecam({ reel: true }, { STUDIO_ALIGNEUR_URL: "http://aligneur.invalid" }).id).toBe("studio-aligneur");
