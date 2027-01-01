@@ -112,7 +112,7 @@ const FAUX_TEMOIGNAGE = [/est venue? nous voir/, /un de nos clients/, /une de no
 /** Fin réservée au code (mention, crédits), sous quelque forme que ce soit. */
 const FIN_RESERVEE = [/r[ée]alis[ée]e? avec l'ia/, /g[ée]n[ée]r[ée]e? (par|avec) (l'|une )?ia/, /cr[ée][ée]e? avec (l'|une )?ia/, /contenu (g[ée]n[ée]r[ée]|synth[ée]tique)/, /\bcr[ée]dits? ?:/];
 /** L'adresse est relevée EN ENTIER (sous-domaine, e-mail, port, paramètre) : la vidéo qui dit un domaine ne permet pas ses variantes. */
-const LIENS = /(https?:\/\/\S+|www\.\S+|[\p{L}\p{N}_.@-]*[\p{L}\p{N}_-]\.(com|fr|io|net|org|eu)(?![\p{L}\p{N}_])(?:[\/?#:][\p{L}\p{N}_\/?#=&%.:-]*[\p{L}\p{N}_\/=])?)/giu;
+const LIENS = /(https?:\/\/\S+|www\.\S+|[\p{L}\p{N}_.@-]*[\p{L}\p{N}_-]\.(com|fr|io|net|org|eu)(?![\p{L}\p{N}_])(?:[.-][\p{L}\p{N}_]+)*(?:[\/?#:][\p{L}\p{N}_\/?#=&%.:-]*[\p{L}\p{N}_\/=])?)/giu;
 const TUTOIEMENT = /(^|[^\p{L}])((tu|te|toi|ton|ta|tes)(?=[^\p{L}]|$)|t'(?=\p{L}))/iu;
 const VOUVOIEMENT = /(^|[^\p{L}])(vous|votre|vos)(?=[^\p{L}]|$)/iu;
 const TOURNURES_BLOQUANTES = TOURNURES_CALIBREES.filter((t) => t.niveau === "bloquant").map((t) => ({ id: t.id, motif: t.motif, re: new RegExp(t.regex, DRAPEAUX_TOURNURES) }));
