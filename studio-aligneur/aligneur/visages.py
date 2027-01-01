@@ -177,28 +177,36 @@ def _meme_taille(a: float, b: float) -> bool:
 
 
 def _suites_de_visages(images: list[list[dict]]) -> list[dict[int, dict]]:
-    """Relie les visages d'une image à l'autre : centre le plus proche (au plus une demi-largeur) et taille voisine.
+    """Relie les visages d'une image à l'autre : centre le plus proche (au plus une demi-largeur) et taille voisine,
+    d'abord aux suites vues à l'image précédente (qui glisse à la place d'une personne sortie reste sa propre suite).
     Chaque suite : {rang de l'image : visage}. Une personne partie puis revenue ailleurs ouvre une autre suite."""
     suites: list[dict[int, dict]] = []
     derniers: list[dict] = []
+    vues: list[int] = []  # rang de la dernière image où chaque suite est vue
     for k, vus in enumerate(images):
         paires = sorted(
-            (math.dist(d["centre"], v["centre"]), i, j)
+            (vues[i] != k - 1, math.dist(d["centre"], v["centre"]), i, j)
             for i, d in enumerate(derniers)
             for j, v in enumerate(vus)
             if math.dist(d["centre"], v["centre"]) <= d["largeur"] / 2 and _meme_taille(d["largeur"], v["largeur"])
         )
         prises, placees = set(), set()
-        for _, i, j in paires:
+        for *_, i, j in paires:
             if i not in prises and j not in placees:
                 prises.add(i)
                 placees.add(j)
                 suites[i][k] = derniers[i] = vus[j]
+                vues[i] = k
         for j, v in enumerate(vus):
             if j not in placees:
                 suites.append({k: v})
                 derniers.append(v)
+                vues.append(k)
     return suites
+
+
+def _largeur_moyenne(suite: dict[int, dict]) -> float:
+    return sum(v["largeur"] for v in suite.values()) / len(suite)
 
 
 def _plus_proche(rangs: list[int], k: int) -> int:
@@ -216,10 +224,11 @@ def _personne_principale(images: list[list[dict]]) -> dict[int, dict]:
     principale, reste = suites[0], suites[1:]
     largeur = sorted(v["largeur"] for v in principale.values())[len(principale) // 2]
     personne = dict(principale)
-    rivales = [s for s in reste if s.keys() & principale.keys()]
+    # Un passant bien plus petit ou plus grand ne départage rien.
+    rivales = [s for s in reste if s.keys() & principale.keys() and _meme_taille(largeur, _largeur_moyenne(s))]
     rangs_rivales = [sorted(s) for s in rivales]
     for suite in reste:
-        if suite.keys() & personne.keys() or not _meme_taille(largeur, sum(v["largeur"] for v in suite.values()) / len(suite)):
+        if suite.keys() & personne.keys() or not _meme_taille(largeur, _largeur_moyenne(suite)):
             continue
         # La personne revenue ailleurs : plus près d'elle que de toute autre, au moment le plus voisin.
         rangs = sorted(personne)

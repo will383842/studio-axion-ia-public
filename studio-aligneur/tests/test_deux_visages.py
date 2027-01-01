@@ -93,6 +93,21 @@ class ChoisirPersonne(unittest.TestCase):
         choisies, _ = visages.choisir_personne([tranche(un + deux)])
         self.assertEqual(choisies[0]["trouve"], [True] * 20 + [False] * 10)
 
+    def test_un_passant_vu_une_image_ne_fait_pas_suivre_une_autre_personne(self):
+        # Le passant, bien plus petit, ne départage rien : B, apparu loin après la sortie de A, reste sans visage.
+        un = [[visage(*GRAND)] for _ in range(20)]
+        un[5] = [visage(*GRAND), visage(0.08, 0.20, 0.08)]
+        deux = [[visage(*PETIT[:2], 0.24)] for _ in range(10)]
+        choisies, _ = visages.choisir_personne([tranche(un + deux)])
+        self.assertEqual(choisies[0]["trouve"], [True] * 20 + [False] * 10)
+
+    def test_la_seconde_glisse_a_la_place_de_la_premiere_elle_n_est_pas_prise(self):
+        seule = [[visage(0.30, 0.40, 0.26)] for _ in range(20)]
+        ensemble = [[visage(0.30, 0.40, 0.26), visage(0.62, 0.40, 0.22)] for _ in range(20)]
+        glisse = [[visage(x / 100, 0.40, 0.22)] for x in (58, 54, 50, 46, 42, 38, 34, 30, 30, 30)]
+        choisies, _ = visages.choisir_personne([tranche(seule + ensemble + glisse)])
+        self.assertEqual(choisies[0]["trouve"], [True] * 40 + [False] * 10)
+
     def test_au_croisement_la_taille_depart(self):
         # Les deux se croisent au même endroit : tailles trop différentes (plus de 30 %) pour être confondues.
         images = []

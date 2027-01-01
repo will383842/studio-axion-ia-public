@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { demanderVersionComplete, etatAffiche, VersionComplete, VueVersionComplete, type EtatVersionComplete } from "@/components/facecam/VersionComplete";
+import { demanderVersionComplete, etatAffiche, VersionComplete, VueVersionComplete, type EtatVersionComplete, type TravailVersionComplete } from "@/components/facecam/VersionComplete";
 
 const lancer = async () => ({ ok: true as const, donnees: { travailId: "t-1" } });
 const rendre = (retoucheSautee: boolean) => renderToStaticMarkup(createElement(VersionComplete, { retoucheSautee, demander: lancer }));
@@ -36,20 +36,23 @@ describe("VersionComplete", () => {
   });
 
   it("l'état du travail est reçu : un échec libère le bouton", () => {
-    const avec = (travail: { id: string; echec: boolean }) => renderToStaticMarkup(createElement(VersionComplete, { retoucheSautee: true, demander: lancer, travail }));
-    expect(avec({ id: "t-1", echec: false })).toContain('disabled=""');
-    const rate = avec({ id: "t-1", echec: true });
+    const avec = (travail: TravailVersionComplete) => renderToStaticMarkup(createElement(VersionComplete, { retoucheSautee: true, demander: lancer, travail }));
+    expect(avec({ id: "t-1", etat: "en-cours" })).toContain('disabled=""');
+    const rate = avec({ id: "t-1", etat: "echec" });
     expect(rate).toContain("Réessayer</button>");
     expect(rate).not.toContain('disabled=""');
     expect(rate).toContain("Un souci est survenu.");
   });
 
-  it("après le clic : seul l'échec du travail demandé libère le bouton", () => {
+  it("après le clic : seule la fin ou l'échec du travail demandé libère le bouton", () => {
     const clic = { etat: "en-cours" as const, travailId: "t-2" };
-    expect(etatAffiche(clic, { id: "t-2", echec: true }).etat).toBe("echec");
-    expect(etatAffiche(clic, { id: "t-1", echec: true }).etat).toBe("en-cours");
-    expect(etatAffiche({ etat: "en-cours" }, { id: "t-1", echec: true }).etat).toBe("en-cours");
+    expect(etatAffiche(clic, { id: "t-2", etat: "echec" }).etat).toBe("echec");
+    expect(etatAffiche(clic, { id: "t-1", etat: "echec" }).etat).toBe("en-cours");
+    expect(etatAffiche({ etat: "en-cours" }, { id: "t-1", etat: "echec" }).etat).toBe("en-cours");
     expect(etatAffiche(clic, null).etat).toBe("en-cours");
+    expect(etatAffiche(clic, { id: "t-2", etat: "fini" }).etat).toBe("pret");
+    expect(etatAffiche(clic, { id: "t-1", etat: "fini" }).etat).toBe("en-cours");
+    expect(etatAffiche({ etat: "pret" }, { id: "t-1", etat: "fini" }).etat).toBe("pret");
   });
 
   it("le clic passe en cours, puis reste en cours ; un refus ou une panne propose de réessayer", async () => {
