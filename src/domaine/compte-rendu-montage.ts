@@ -1,0 +1,182 @@
+/**
+ * Compte rendu d'un montage face caméra (fiche X-20) : ce qui a été coupé, ce qui a été ajouté, ce qui n'a pas pu être
+ * fait. PUR, importable côté client et serveur. « Ajouté » se lit dans ce que la version livrée retient (`elements`),
+ * jamais dans la commande. Ce qui n'a pas été mesuré est dit « non mesuré », jamais « 0 ».
+ */
+import { lireReglagesMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
+import { resumerCoupes } from "@/moteurs/montage-facecam/monteur/temps";
+import { lireEntreesFacecam } from "./facecam";
+
+export type SorteElement = "carte" | "animation" | "capture" | "effet" | "bruitage" | "sous-titres" | "logo";
+export interface ElementLivre {
+  sorte: SorteElement;
+  id: string;
+  debutSec: number;
+  finSec?: number;
+  etat: "pose" | "rate";
+}
+
+export interface CompteRendu {
+  coupe: { nombre: number; gagneSec: number; avantSec: number; apresSec: number; details: string[]; aVerifier: number } | null;
+  ajoute: { sorte: SorteElement; libelle: string; instantsSec: number[] }[];
+  pasPuFaire: { quoi: string; pourquoi: string; instantSec?: number; reessayer?: string }[];
+  inconnu: string[];
+  cout: string | null;
+  phrase: string;
+}
+
+export interface EntreeCompteRendu {
+  entrees: Record<string, unknown>;
+  projet: Record<string, unknown> | undefined;
+  effetsRates: readonly string[];
+  phraseCout: string | null;
+}
+export type LigneCompteRendu = (x: EntreeCompteRendu) => Partial<Pick<CompteRendu, "ajoute" | "pasPuFaire" | "inconnu">>;
+
+const NOMS: Record<SorteElement, { un: string; plusieurs: string; seul: string; rate: string }> = {
+  carte: { un: "carte", plusieurs: "cartes", seul: "Une carte", rate: "Une animation n'a pas pu être rendue : la vidéo est livrée sans elle." },
+  animation: { un: "animation", plusieurs: "animations", seul: "Une animation", rate: "Cette animation n'a pas été posée." },
+  capture: { un: "capture", plusieurs: "captures", seul: "Une capture", rate: "Cette capture n'a pas été posée." },
+  effet: { un: "effet", plusieurs: "effets", seul: "Un effet", rate: "Un effet n'a pas pu être fait : la vidéo est livrée sans lui." },
+  bruitage: { un: "bruitage", plusieurs: "bruitages", seul: "Un bruitage", rate: "Ce bruitage n'a pas été posé." },
+  "sous-titres": { un: "jeu de sous-titres", plusieurs: "jeux de sous-titres", seul: "Les sous-titres", rate: "Les sous-titres n'ont pas été posés." },
+  logo: { un: "logo", plusieurs: "logos", seul: "Un logo", rate: "Ce logo n'a pas été posé." },
+};
+const SANS_PHRASE = "Cet élément n'a pas pu être fabriqué.";
+
+const objet = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const nombreFini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** `null` : la version ne retient pas ses éléments (version d'avant). */
+function elementsDe(x: EntreeCompteRendu): ElementLivre[] | null {
+  const liste = x.projet?.elements;
+  if (!Array.isArray(liste)) return null;
+  return liste.filter((e): e is ElementLivre => !!objet(e) && (e as ElementLivre).sorte in NOMS && nombreFini((e as ElementLivre).debutSec));
+}
+
+const entreesDe = (x: EntreeCompteRendu) => objet(x.projet?.entrees) ?? x.entrees;
+
+function grouper(elements: readonly { sorte: SorteElement; debutSec: number }[]): CompteRendu["ajoute"] {
+  return (Object.keys(NOMS) as SorteElement[]).flatMap((sorte) => {
+    const instantsSec = elements.filter((e) => e.sorte === sorte).map((e) => e.debutSec).sort((a, b) => a - b);
+    const n = instantsSec.length;
+    return n ? [{ sorte, libelle: `${n} ${n > 1 ? NOMS[sorte].plusieurs : NOMS[sorte].un}`, instantsSec }] : [];
+  });
+}
+
+const ligneAjoutes: LigneCompteRendu = (x) => ({ ajoute: grouper((elementsDe(x) ?? []).filter((e) => e.etat === "pose")) });
+
+/** Version d'avant : seules les cartes automatiques se disent. */
+const ligneAncienne: LigneCompteRendu = (x) => {
+  if (elementsDe(x)) return {};
+  const auto = Array.isArray(x.projet?.cartesAuto) ? x.projet.cartesAuto.map(objet).filter((c) => c?.etat === "posee" && nombreFini(c.debutSec)) : null;
+  return {
+    ajoute: grouper((auto ?? []).map((c) => ({ sorte: "carte" as const, debutSec: c!.debutSec as number }))),
+    inconnu: [`${auto ? "Cartes demandées" : "Cartes"}, effets, bruitages et animations : non mesuré pour cette version.`],
+  };
+};
+
+const ligneRates: LigneCompteRendu = (x) => ({
+  pasPuFaire: (elementsDe(x) ?? [])
+    .filter((e) => e.etat === "rate" && !x.effetsRates.includes(e.id))
+    .sort((a, b) => a.debutSec - b.debutSec)
+    .map((e) => ({ quoi: NOMS[e.sorte].seul, pourquoi: NOMS[e.sorte].rate, instantSec: e.debutSec })),
+});
+
+/** Les pannes dites par la chaîne ; celles dont l'élément est déjà nommé ne sont pas redites. */
+const ligneSauts: LigneCompteRendu = (x) => {
+  const nommees = new Set((elementsDe(x) ?? []).filter((e) => e.etat === "rate").map((e) => e.sorte));
+  const sauts = Array.isArray(x.projet?.sauts) ? x.projet.sauts.map(objet) : [];
+  return {
+    pasPuFaire: sauts.flatMap((s) => {
+      if (typeof s?.brique !== "string" || typeof s.message !== "string") return [];
+      if ((s.brique === "Une carte" && nommees.has("carte")) || (s.brique === "Un effet spécial" && nommees.has("effet"))) return [];
+      // Un code sans phrase reste au journal.
+      const phrase = /\s/.test(s.message.trim());
+      if (!phrase) console.warn("[studio] compte rendu : panne sans phrase", s.message);
+      return [{ quoi: s.brique, pourquoi: phrase ? s.message : SANS_PHRASE }];
+    }),
+  };
+};
+
+/** Effets réalistes ratés encore présents dans la version : chacun se réessaie depuis sa ligne. */
+const ligneEffetsRealistes: LigneCompteRendu = (x) => {
+  const passages = lireEntreesFacecam(entreesDe(x)).passages;
+  return {
+    pasPuFaire: x.effetsRates.flatMap((id) => {
+      const p = passages.find((y) => y.id === id);
+      return p ? [{ quoi: NOMS.effet.seul, pourquoi: "Cet effet n'a pas abouti.", instantSec: p.debutSec, reessayer: id }] : [];
+    }),
+  };
+};
+
+/** Une fonction par ligne : les fiches suivantes en ajoutent une chacune. */
+export const LIGNES_COMPTE_RENDU: readonly LigneCompteRendu[] = [
+  ligneAjoutes,
+  ligneAncienne,
+  ligneEffetsRealistes,
+  ligneRates,
+  ligneSauts,
+];
+
+const arrondi = (s: number) => Math.round(s * 10) / 10;
+
+function coupeDe(x: EntreeCompteRendu): CompteRendu["coupe"] {
+  const entrees = entreesDe(x);
+  if (!Array.isArray(objet(objet(entrees.facecam)?.coupes)?.auto)) return null;
+  const facecam = lireEntreesFacecam(entrees);
+  const demandees = lireReglagesMonteur(entrees).coupesDemandees;
+  const source = (objet(objet(x.projet?.reprise)?.coupes)?.dureeSourceSec ?? null) as number | null;
+  const gardes = (objet(x.projet?.coupes)?.gardes ?? []) as { finSec: number }[];
+  // Sans durée de la prise : le dernier instant connu.
+  const prise = nombreFini(source) ? source : Math.max(0, ...gardes.map((g) => g.finSec), ...facecam.coupes.auto.map((c) => c.finSec), ...demandees.map((c) => c.finSec));
+  const r = resumerCoupes(facecam, prise, demandees);
+  const avantSec = arrondi(r.avantSec);
+  const apresSec = arrondi(r.apresSec);
+  return { nombre: r.nombre, avantSec, apresSec, gagneSec: arrondi(avantSec - apresSec), details: r.details, aVerifier: facecam.coupes.doutes?.length ?? 0 };
+}
+
+function phraseDe(cr: Omit<CompteRendu, "phrase">): string {
+  const morceaux: string[] = [];
+  const c = cr.coupe;
+  if (c) {
+    const gagne = Math.round(c.gagneSec);
+    morceaux.push(c.nombre ? `${c.nombre} ${c.nombre > 1 ? "passages coupés" : "passage coupé"}${gagne ? ` (${gagne} s gagnées)` : ""}` : "aucun passage coupé");
+  }
+  const ajoutes = cr.ajoute.reduce((n, a) => n + a.instantsSec.length, 0);
+  if (ajoutes) morceaux.push(`${ajoutes} ${ajoutes > 1 ? "éléments ajoutés" : "élément ajouté"}`);
+  else if (!cr.inconnu.length) morceaux.push("aucun élément ajouté");
+  const rates = cr.pasPuFaire.length;
+  if (rates) morceaux.push(`${rates} ${rates > 1 ? "non faits" : "non fait"}`);
+  const phrase = morceaux.join(", ") || "compte rendu en partie";
+  return `${phrase[0].toUpperCase()}${phrase.slice(1)}.`;
+}
+
+export function compteRenduMontage(x: EntreeCompteRendu): CompteRendu {
+  const ajoute: CompteRendu["ajoute"] = [];
+  const pasPuFaire: CompteRendu["pasPuFaire"] = [];
+  const inconnu: string[] = [];
+  const panne = (e: unknown) => {
+    console.warn("[studio] compte rendu : ligne en panne :", e instanceof Error ? e.message : e);
+    inconnu.push("Une partie du compte rendu n'a pas pu être lue.");
+  };
+  for (const ligne of LIGNES_COMPTE_RENDU) {
+    try {
+      const r = ligne(x);
+      ajoute.push(...(r.ajoute ?? []));
+      pasPuFaire.push(...(r.pasPuFaire ?? []));
+      inconnu.push(...(r.inconnu ?? []));
+    } catch (e) {
+      panne(e);
+    }
+  }
+  let coupe: CompteRendu["coupe"] = null;
+  try {
+    coupe = coupeDe(x);
+  } catch (e) {
+    panne(e);
+  }
+  const uniques = <T,>(l: T[]) => [...new Map(l.map((v) => [JSON.stringify(v), v])).values()];
+  const cr = { coupe, ajoute, pasPuFaire: uniques(pasPuFaire), inconnu: uniques(inconnu), cout: x.phraseCout };
+  return { ...cr, phrase: phraseDe(cr) };
+}
