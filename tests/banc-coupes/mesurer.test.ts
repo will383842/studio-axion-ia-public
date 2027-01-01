@@ -1,11 +1,13 @@
 /**
  * Banc des coupes (fiche B-01) : la vérité des 12 prises est relue contre le son, la note est essayée sur une petite
- * vérité écrite à la main, et l'échec du moteur actuel sur « vous vous » est bien vu. Aucun réseau, aucun fichier écrit.
+ * vérité écrite à la main, et le moteur ne doit faire moins bien que `depart.json` sur aucune prise. Aucun réseau, aucun
+ * fichier écrit.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import depart from "../../outils/banc-coupes/depart.json";
 import { couper, DOSSIER_PRISES, lireVerites, noterPrise, type VeritePrise } from "../../outils/banc-coupes/mesurer";
 
 /** Fréquence, voies, bits et nombre d'échantillons, lus dans l'en-tête STREAMINFO du FLAC. */
@@ -54,6 +56,19 @@ describe("noterPrise", () => {
     expect(note).toMatchObject({ motsRetiresATort: 1, motsRognes: 0, motsVoulusGardes: 2 });
   });
 
+  it("voit un « vous vous » voulu dont un mot est retiré", () => {
+    const vous: VeritePrise = {
+      ...petite,
+      mots: [
+        { texte: "vous", debutSec: 1, finSec: 1.3, role: "voulu" },
+        { texte: "vous", debutSec: 1.4, finSec: 1.7, role: "voulu" },
+      ],
+      reprises: [],
+    };
+    expect(noterPrise(vous, [coupe(0.95, 1.35)])).toMatchObject({ motsRetiresATort: 1, motsRognes: 0, motsVoulusGardes: 1 });
+    expect(noterPrise(vous, [])).toMatchObject({ motsRetiresATort: 0, motsRognes: 0, motsVoulusGardes: 2 });
+  });
+
   it("exige 80 % d'un « euh » et la version gardée d'une reprise", () => {
     expect(noterPrise(petite, [coupe(2.4, 2.75)]).euhRetires).toBe(0);
     expect(noterPrise(petite, [coupe(2.4, 2.81)]).euhRetires).toBe(1);
@@ -94,10 +109,10 @@ describe("les 12 prises", () => {
     }
   });
 
-  it("voit l'échec du moteur actuel sur « vous vous »", () => {
-    const v = verites.find((x) => x.mots.some((m, i) => m.texte === "vous" && x.mots[i + 1]?.texte === "vous"))!;
-    const i = v.mots.findIndex((m, k) => m.texte === "vous" && v.mots[k + 1]?.texte === "vous");
-    const coupes = couper(v);
-    expect(noterPrise({ ...v, mots: [v.mots[i]], reprises: [] }, coupes).motsRetiresATort).toBe(1);
+  it.each(verites)("$nom : le moteur ne fait pas moins bien qu'au départ", (v) => {
+    const avant = depart.notes.find((n) => n.nom === v.nom)!;
+    const note = noterPrise(v, couper(v));
+    for (const cle of ["motsRetiresATort", "motsRognes"] as const) expect(note[cle], cle).toBeLessThanOrEqual(avant[cle]);
+    for (const cle of ["motsVoulusGardes", "euhRetires", "reprisesBonnes", "blancsTraites"] as const) expect(note[cle], cle).toBeGreaterThanOrEqual(avant[cle]);
   });
 });
