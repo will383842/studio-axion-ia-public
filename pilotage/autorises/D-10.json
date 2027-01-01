@@ -19,7 +19,12 @@
     "tests/facecam/rendu-animation.test.ts",
     "tests/capacites-conteneurs.test.ts",
     "studio-rendu/compositions/interface-claire/motion-v4/lot7/EtapesCochees.tsx",
-    "tests/facecam-animee/lot7-etapes.test.ts"
+    "tests/facecam-animee/lot7-etapes.test.ts",
+    "src/moteurs/montage-facecam/captures-animation.ts",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot7/CaptureInclinee.tsx",
+    "tests/facecam-animee/lot7-capture.test.ts",
+    "tests/facecam-animee/registre-v4-repli-lot6.test.ts",
+    "tests/facecam/captures-animation.test.ts"
   ],
   "accords": []
 }
