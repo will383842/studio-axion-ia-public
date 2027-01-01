@@ -3,7 +3,7 @@
  * retrait d'une ligne et ce qu'il reste à lancer. Aucun appelant tant que le chat n'est pas branché.
  */
 import type { RatioFacecam } from "@/briques/formats-facecam/ratios";
-import { phraseReglages, type CleReglage, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
+import { phraseReglages, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
 import type { Id } from "@/domaine/types";
 import { annulerConsigne, type EtatMonteur, type ReglagesMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
 
@@ -46,7 +46,7 @@ export function lignesDe(x: {
   const fait = (texte: string, source: LigneProposition["source"]) => ({ sorte: "fait" as const, texte, source });
   const autre = (sorte: "impossible" | "preciser") => (texte: string) => ({ sorte, texte, source: null });
   const reglages = Object.keys(x.reglages ?? {}).map((cle) => {
-    const un = { [cle]: x.reglages![cle as CleReglage] } as ReglagesEcran;
+    const un = { [cle]: x.reglages![cle as keyof ReglagesEcran] } as ReglagesEcran;
     return fait(phraseReglages(un), { reglages: un });
   });
   return [
