@@ -11,6 +11,14 @@ export const JAMAIS_MASQUES: readonly string[] = ["facecam"];
 /** Format des idées sans format utilisable (le premier format actif d'aujourd'hui, enfin nommé). */
 export const FORMAT_DES_IDEES = "avocat";
 
+/** Formats dont l'écran de création a un remplaçant (jamais un format qu'on peut masquer à son tour). */
+const REMPLACANTS: Readonly<Record<string, string>> = { "facecam-animee": "/nouvelle/facecam" };
+
+/** Où mène l'écran de création d'un format masqué qui a un remplaçant. null : il garde son écran. */
+export function remplacantDuFormat(formatId: string, masques: readonly string[]): string | null {
+  return masques.includes(formatId) && Object.hasOwn(REMPLACANTS, formatId) ? REMPLACANTS[formatId] : null;
+}
+
 /** Réglage `formats.masques` lu avec prudence : formats connus, sans doublon ; toute autre valeur donne une liste vide. */
 export function lireFormatsMasques(brut: unknown): string[] {
   if (!Array.isArray(brut)) return [];
