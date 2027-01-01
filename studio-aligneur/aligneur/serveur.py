@@ -2,7 +2,7 @@
 Serveur HTTP de `studio-aligneur` (réseau `interne` du compose, jamais exposé) — même protocole que `studio-rendu` :
   POST /alignements        → { idAlignement, nouveau }  (202, réponse immédiate ; idempotent)
   GET  /alignements/{id}   → EtatAlignement             (404 { statut: "inconnu" } : après un redémarrage, par ex.)
-  GET  /sante              → { ok, modele, file }
+  GET  /sante              → { ok, modele, file, version, capacites }
   POST /transcrire /visages /image /son /segmenter, GET /<route>/{id} → travaux face caméra (`facecam.py`, lot A :
                              501 « non-implemente » tant qu'une route n'a pas d'exécutant)
 Clé partagée facultative `STUDIO_RENDU_CLE` (en-tête `x-studio-rendu-cle`), la même que `studio-rendu`.
@@ -31,6 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 from urllib.parse import unquote
 
+from .capacites import VERSION, capacites_aligneur
 from .facecam import ROUTES_FACECAM, TravauxFacecam, non_implemente, verifier_demande_facecam
 
 CORPS_MAX = 1024 * 1024
@@ -262,7 +263,8 @@ def creer_serveur(file: FileAlignement, adresse: tuple[str, int], cle: str | Non
             if chemin == "/sante":
                 # Audit D : un calcul figé occupe encore le processus → 503 (le conteneur passe « unhealthy »).
                 ok = file.en_bonne_sante()
-                return self._repondre(200 if ok else 503, {"ok": ok, "modele": modele, "file": file.resume()})
+                branchees = [r for r in ROUTES_FACECAM if facecam is not None and facecam.implementee(r)]
+                return self._repondre(200 if ok else 503, {"ok": ok, "modele": modele, "file": file.resume(), "version": VERSION, "capacites": capacites_aligneur(branchees)})
             if not self._cle_valide():
                 return self._repondre(401, {"erreur": "clé invalide"})
             if chemin.startswith("/alignements/"):
