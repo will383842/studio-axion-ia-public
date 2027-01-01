@@ -182,12 +182,13 @@ def _meme_taille(a: float, b: float) -> bool:
 
 def _suites_de_visages(images: list[list[dict]]) -> list[dict[int, dict]]:
     """Relie les visages d'une image à l'autre (centre proche, taille voisine), d'abord aux suites vues à l'image
-    précédente. Après un trou, une suite n'est reprise que sans doute possible : une autre suite perdue depuis peu, ou
+    précédente, au plus près de la position prévue. Après un trou, une suite n'est reprise que sans doute possible : une autre suite perdue depuis peu, ou
     vue plus récemment et disparue, peut être ce visage. Dans le doute, il ouvre une autre suite.
     Chaque suite : {rang de l'image : visage}."""
     suites: list[dict[int, dict]] = []
     derniers: list[dict] = []
     vues: list[int] = []  # rang de la dernière image où chaque suite est vue
+    pas: list[tuple[float, float]] = []  # dernier déplacement de chaque suite, par image
     for k, vus in enumerate(images):
         prises, placees = set(), {}
 
@@ -196,13 +197,15 @@ def _suites_de_visages(images: list[list[dict]]) -> list[dict[int, dict]]:
             ecoule = k - vues[i]
             return derniers[i]["largeur"] / 2 * (ecoule if ecoule <= TROU_MAX + 1 else 1)
 
+        # Le tri suit la position prévue : au croisement, le visage qui passe ne va pas à la suite qu'il traverse.
         paires = sorted(
-            (math.dist(derniers[i]["centre"], v["centre"]), i, j)
+            (math.dist((derniers[i]["centre"][0] + pas[i][0], derniers[i]["centre"][1] + pas[i][1]), v["centre"]), i, j)
             for i in range(len(suites))
             if vues[i] == k - 1
             for j, v in enumerate(vus)
         )
-        for ecart, i, j in paires:
+        for _, i, j in paires:
+            ecart = math.dist(derniers[i]["centre"], vus[j]["centre"])
             if i not in prises and j not in placees and ecart <= portee(i) and _meme_taille(derniers[i]["largeur"], vus[j]["largeur"]):
                 prises.add(i)
                 placees[j] = i
@@ -230,12 +233,14 @@ def _suites_de_visages(images: list[list[dict]]) -> list[dict[int, dict]]:
         for j, v in enumerate(vus):
             if j in placees:
                 i = placees[j]
+                pas[i] = tuple((a - b) / (k - vues[i]) for a, b in zip(v["centre"], derniers[i]["centre"]))
                 suites[i][k] = derniers[i] = v
                 vues[i] = k
             else:
                 suites.append({k: v})
                 derniers.append(v)
                 vues.append(k)
+                pas.append((0.0, 0.0))
     return suites
 
 

@@ -41,6 +41,31 @@ def centres(tranches):
     return sortie
 
 
+def croisement(trou, vitesse, phase, bruit=0.0, tirage=None):
+    """B traverse A, qui reste en place et disparaît `trou` images au plus près. Vrai si B est suivie au moins une image."""
+    ax, bx, y = 0.30, 0.66, 0.40
+
+    def tremble(c):
+        return c + (tirage.gauss(0, bruit) if bruit else 0)
+
+    seule = [[visage(ax, y, 0.24)] for _ in range(20)]
+    ensemble = [[visage(ax, y, 0.24), visage(bx, y, 0.22)] for _ in range(20)]
+    xs, x = [], bx - phase * vitesse
+    while x > 0:
+        x -= vitesse
+        xs.append(x)
+    cachees = sorted(range(len(xs)), key=lambda i: abs(xs[i] - ax))[:trou]
+    images = seule + ensemble
+    autres = [v[1]["points"] for v in ensemble]
+    for i, x in enumerate(xs):
+        b = visage(tremble(x), tremble(y), 0.22)
+        autres.append(b["points"])
+        images.append(([] if i in cachees else [visage(tremble(ax), tremble(y), 0.24)]) + [b])
+    choisies, _ = visages.choisir_personne([tranche(images)])
+    suivies = {id(p) for p in choisies[0]["points"]}
+    return any(id(p) in suivies for p in autres)
+
+
 @unittest.skipUnless(np is not None, "numpy absent")
 class ChoisirPersonne(unittest.TestCase):
     def test_le_cadre_ne_saute_pas_quand_l_ordre_s_inverse(self):
@@ -190,6 +215,20 @@ class ChoisirPersonne(unittest.TestCase):
             suivie = [k for k, pts in enumerate(choisies[0]["points"]) if pts is autres[k]]
             with self.subTest(parcours=parcours):
                 self.assertEqual(suivie, [])
+
+    def test_au_croisement_la_premiere_cachee_la_seconde_n_est_pas_suivie(self):
+        # A ne bouge pas ; B la traverse et la cache une à quatre images.
+        for trou in (1, 2, 3, 4):
+            for vitesse in (0.02, 0.03, 0.04, 0.05, 0.06):
+                for phase in (0.25, 0.75):
+                    with self.subTest(trou=trou, vitesse=vitesse, phase=phase):
+                        self.assertFalse(croisement(trou, vitesse, phase))
+
+    def test_au_croisement_avec_des_points_qui_tremblent(self):
+        # Limite connue : le tremblement des points laisse encore des erreurs. Graine fixe : elles ne remontent pas.
+        tirage = random.Random(54)
+        suivies = sum(croisement(tirage.randint(1, 4), tirage.uniform(0.02, 0.06), tirage.random(), 0.002, tirage) for _ in range(250))
+        self.assertLessEqual(suivies, 15)
 
     def test_au_croisement_la_taille_depart(self):
         # Les deux se croisent au même endroit : tailles trop différentes (plus de 30 %) pour être confondues.
