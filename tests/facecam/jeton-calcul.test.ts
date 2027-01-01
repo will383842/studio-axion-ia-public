@@ -600,6 +600,26 @@ describe("après relecture : jamais deux calculs", () => {
     expect(etat.bail?.titulaire).toBe(a.enCours()[0]);
   });
 
+  it("second « Arrêter » puis renvoi : la réponse de l'ancien arrêt ne rend pas le bail du nouveau calcul", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    let repondre!: (confirme: boolean) => void;
+    let demandes = 0;
+    const f = facecamAvecJeton({ ...a.f, annuler: async () => (++demandes === 2 ? new Promise<boolean>((r) => (repondre = r)) : false) });
+    await f.soumettre("son", demande("un"));
+    await f.annuler!("son", "un");
+    etat.t += MIN;
+    const autre = f.soumettre("son", demande("deux"));
+    await new Promise((r) => setTimeout(r, 0));
+    await f.annuler!("son", "un");
+    await f.soumettre("son", demande("un"));
+    repondre(true);
+    await autre;
+    expect(a.soumis()).toEqual(["un", "un"]);
+    expect(etat.bail?.titulaire).toBe("un");
+  });
+
   it("renvoyé jeton illisible et accepté : l'ancien arrêt ne tue pas le nouveau calcul", async () => {
     const { p, etat } = porte();
     brancherJeton(p);

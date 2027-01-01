@@ -124,7 +124,8 @@ async function redemanderArrets(sauf: string): Promise<void> {
             if (maintenant - a.demande < REDEMANDE_MS) return;
             a.demande = maintenant;
             await prolonger(id);
-            if (await a.annuler().catch(() => false)) await rendre(id);
+            // Un arrêt plus récent, ou un nouvel envoi, a pu remplacer celui-ci : sa réponse ne vaut plus.
+            if ((await a.annuler().catch(() => false)) && m.arrets.get(id) === a) await rendre(id);
           })().finally(() => (a.enCours = undefined))),
       ),
   );
