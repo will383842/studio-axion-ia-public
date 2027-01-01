@@ -27,7 +27,7 @@ async function version(numero: number, e: { parent?: number; cartes?: number; st
   await depots().versions.enregistrer({
     id: id(numero), videoId: VIDEO, numero, statut, choisie: false, creeLe: date(numero), modifieLe: date(numero),
     ...(e.parent ? { parentVersionId: id(e.parent) } : {}), ...(e.note ? { noteRetouche: e.note } : {}),
-    commande: { formatId: "facecam", entrees: {} },
+    commande: { versionContrat: 2, moteurId: "montage-facecam", videoId: VIDEO, formatId: "facecam", langue: "fr-FR", ratios: ["9:16"], styles: {}, plans: [], entrees: {} },
     ...(statut === "prete" ? { projetMontage: projet(e.cartes ?? 0) } : {}),
     ...e.plus,
   } as never);
@@ -168,10 +168,17 @@ describe("regarder et revenir", () => {
     expect(r).toEqual({ numero: 2, phrase: "La version 2 est la vidéo choisie. Vos prochaines modifications partiront de la version 2." });
     expect(await compter()).toEqual(avant);
     expect((await depots().videos.obtenir(VIDEO))!.versionChoisieId).toBe(id(2));
-    // La suite part de la version revenue.
-    const { vueVotreVideo } = await import("@/services/monteur-facecam");
     expect((await ligne(2)).choisie).toBe(true);
-    expect((await vueVotreVideo(VIDEO))!.avecVersionAvant).toBe(true);
+  });
+  it("retour à V2 puis une modification : V5, fille de V2", async () => {
+    await quatre();
+    // Vidéo de démonstration : le moteur accepte la retouche sans la chaîne réelle.
+    await video(4, { estDemo: true });
+    await svc.revenirAVersion(VIDEO, id(2));
+    const { retoucherImage } = await import("@/services/monteur-facecam");
+    await retoucherImage(VIDEO, { couleurs: "plus" }, { garder: false });
+    const neuve = (await depots().versions.lister((v) => v.videoId === VIDEO)).find((v) => v.numero === 5);
+    expect(neuve?.parentVersionId).toBe(id(2));
   });
   it("pendant une fabrication, la phrase ne promet pas d'où part la suite", async () => {
     await quatre();
