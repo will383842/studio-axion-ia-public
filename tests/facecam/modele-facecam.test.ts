@@ -140,7 +140,7 @@ describe("réalisateur branché", () => {
     base.set("facecam.modele.realisateur", NOUVEAU);
     base.set("facecam.effort.realisateur", "medium");
     reponse = reussi({ donnees: { a: 1 }, modele: NOUVEAU });
-    expect(await (await outils()).appelerRealisateur(requete)).toEqual({ ok: true, donnees: { a: 1 } });
+    expect(await (await outils()).appelerRealisateur!(requete)).toEqual({ ok: true, donnees: { a: 1 } });
     const envoyee = construireRequete(appels[0].role, entreeRoleRealisateurV4(requete));
     expect(envoyee.modele).toBe(NOUVEAU);
     expect(envoyee.effort).toBe("medium");
@@ -151,14 +151,14 @@ describe("réalisateur branché", () => {
     base.set("facecam.modele.realisateur", NOUVEAU);
     const vus: Role[] = [];
     const appelerRoleClaude = async (role: Role) => (vus.push(role), { ok: true as const, simule: false, donnees: {} });
-    await (await outils({ appelerRoleClaude })).appelerRealisateur(requete);
+    await (await outils({ appelerRoleClaude })).appelerRealisateur!(requete);
     expect(vus[0].modele).toBe(NOUVEAU);
     expect(journal).toEqual([]);
   });
 
   it("coût au-dessus du seuil : la réponse est rendue et une alerte est journalisée", async () => {
     reponse = reussi({ donnees: { a: 1 }, coutUsd: 2 });
-    expect(await (await outils()).appelerRealisateur(requete)).toEqual({ ok: true, donnees: { a: 1 } });
+    expect(await (await outils()).appelerRealisateur!(requete)).toEqual({ ok: true, donnees: { a: 1 } });
     expect(alertes()).toHaveLength(1);
     expect(alertes()[0].entite).toEqual({ type: "video", id: "v-1" });
   });
