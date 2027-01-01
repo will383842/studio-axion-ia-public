@@ -44,6 +44,17 @@ describe("B-17 · raccords notés sur les coupes", () => {
     expect(e.coupes!.gardes).toEqual(gardes);
   });
 
+  it("une coupe à plus de 0,5 s du raccord n'est pas marquée", async () => {
+    // Raccord monté à 4 s : 5 s dans la prise.
+    for (const [debutSec, finSec, niveau] of [[5.4, 6, "probable"], [5.6, 6, undefined], [10, 12, undefined]] as const) {
+      const e = etat([{ instantSec: 4, defauts: ["clic"] }]);
+      e.coupes!.liste = [coupe("c", debutSec, finSec)];
+      e.coupes!.gardes = [{ debutSec: 1, finSec: 5 }, { debutSec: 20, finSec: 30 }];
+      await noter(e);
+      expect(e.coupes!.liste[0].niveau, `${debutSec} à ${finSec}`).toBe(niveau);
+    }
+  });
+
   it("sans contrôle (réglage éteint) ou sans défaut : rien ne change", async () => {
     for (const r of [undefined, [], "illisible"]) {
       const e = etat(r);

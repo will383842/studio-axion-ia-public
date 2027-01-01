@@ -215,7 +215,8 @@ def decalage_sec(monte, attendu, frequence) -> float | None:
 
 def recaler(signal, decalage, frequence, complement=None):
     """Avance le son de `decalage` secondes (négatif : le recule), même longueur à l'échantillon près. Le vide laissé
-    est rempli par `complement` (ton de pièce, répété au besoin), sinon par du silence."""
+    est rempli par `complement` (ton de pièce, répété au besoin), sinon par du silence. Ajouté à la fin, donc après le
+    fondu final, le complément est lui-même fondu."""
     import numpy as np
 
     x = np.asarray(signal, dtype=np.float32)
@@ -223,4 +224,11 @@ def recaler(signal, decalage, frequence, complement=None):
     if n == 0:
         return x.copy()
     vide = np.zeros(abs(n), dtype=np.float32) if complement is None or not len(complement) else np.resize(np.asarray(complement, dtype=np.float32), abs(n))
+    if n > 0:
+        f = min(int(FONDU_LARGE_SEC * frequence), len(vide) // 2)
+        if f > 0:
+            vide = vide.copy()
+            rampe = np.linspace(0, 1, f, dtype=np.float32)
+            vide[:f] *= rampe
+            vide[-f:] *= rampe[::-1]
     return np.concatenate([x[n:], vide] if n > 0 else [vide, x[:n]])

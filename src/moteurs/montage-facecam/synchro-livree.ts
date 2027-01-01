@@ -9,6 +9,8 @@ import type { Accroche } from "./accroches";
 
 export const SYNCHRO_MAX_MS = 40;
 const INSTANTS_DITS = 3;
+/** Au-delà, la coupe n'est pas la cause du défaut. */
+const COUPE_LOIN_SEC = 0.5;
 
 export interface RaccordEnDefaut {
   /** Temps du montage. */
@@ -36,7 +38,7 @@ export const noterRaccords: Accroche = async ({ etat }) => {
     const t = versPrise(r.instantSec, coupes.gardes);
     const distance = (c: { debutSec: number; finSec: number }) => Math.max(c.debutSec - t, t - c.finSec, 0);
     const proche = appliquees.reduce<(typeof appliquees)[number] | undefined>((m, c) => (!m || distance(c) < distance(m) ? c : m), undefined);
-    if (!proche) continue;
+    if (!proche || distance(proche) > COUPE_LOIN_SEC) continue;
     const k = coupes.liste.indexOf(proche);
     const raisons = new Set([...(liste[k].raisons ?? []), ...r.defauts.map((d) => `raccord-${d}`)]);
     liste[k] = { ...liste[k], niveau: "probable", raisons: [...raisons] };

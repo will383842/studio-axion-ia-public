@@ -158,6 +158,19 @@ class Decalage(unittest.TestCase):
         for d in (0.08, -0.08, 0.0):
             self.assertEqual(len(raccords_son.recaler(x, d, SR)), len(x))
 
+    def test_le_ton_de_piece_ajoute_a_la_fin_est_fondu(self):
+        import numpy as np
+        from aligneur import raccords_son
+
+        ton = np.full(SR, 0.5, dtype=np.float32)
+        x = _sinus(1)
+        x[-int(0.05 * SR) :] = 0  # comme après le fondu final
+        ajout = raccords_son.recaler(x, 0.08, SR, ton)[-int(0.08 * SR) :]
+        # Il part de zéro et y revient, sans marche.
+        self.assertEqual((float(ajout[0]), float(ajout[-1])), (0.0, 0.0))
+        self.assertLess(float(np.abs(np.diff(ajout)).max()), 0.001)
+        self.assertGreater(float(ajout.max()), 0.4)
+
     def test_dans_le_doute_rien(self):
         import numpy as np
         from aligneur import raccords_son
