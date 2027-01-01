@@ -7,6 +7,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 from aligneur.facecam import TravauxFacecam
 from aligneur.serveur import ErreurAlignement, FileAlignement, creer_serveur, verifier_demande
@@ -253,6 +254,28 @@ class TestAnnulationHttp(unittest.TestCase):
         self.assertEqual(self.appel("DELETE", "/son/a%20b")[0], 400)
         self.assertEqual(self.appel("DELETE", "/visages/x")[0], 501)
         self.assertEqual(self.appel("DELETE", "/alignements/x")[0], 404)
+
+
+class TestSantePlace(unittest.TestCase):
+    """X-27b : `/sante` dit la place libre et le coefficient, sans chemin ni nom de fichier."""
+
+    def _sante(self, facecam):
+        serveur = creer_serveur(FileAlignement(lambda *a: {}, lambda a, d: ""), ("127.0.0.1", 0), cle="secret", facecam=facecam)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        self.addCleanup(serveur.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{serveur.server_address[1]}/sante", timeout=5) as r:
+            return json.loads(r.read())
+
+    def test_avec_travaux(self):
+        with mock.patch.dict(os.environ, {"STUDIO_ALIGNEUR_COEFFICIENT_PLACE": "1.5"}):
+            t = TravauxFacecam(tempfile.mkdtemp(prefix="sante-"), place_libre=lambda d: 7_000_000_000)
+        corps = self._sante(t)
+        self.assertEqual((corps["placeLibreGo"], corps["coefficientPlace"]), (7.0, 1.5))
+        self.assertIn("calculsFiges", corps)
+
+    def test_sans_travaux(self):
+        corps = self._sante(None)
+        self.assertEqual((corps["placeLibreGo"], corps["coefficientPlace"]), (None, None))
 
 
 if __name__ == "__main__":
