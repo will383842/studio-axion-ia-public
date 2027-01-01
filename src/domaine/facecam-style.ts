@@ -40,7 +40,7 @@ export interface StyleVerrouille {
 /** D'où vient la valeur figée d'un champ (clé = chemin, par exemple `sousTitres.modeleId`). */
 export type OrigineStyle = "video" | "style" | "defaut";
 
-export const schemaStyleVerrouille: z.ZodType<StyleVerrouille> = z.strictObject({
+const objetStyle = z.strictObject({
   version: z.literal(1),
   numero: z.number().int().min(0),
   nomAffiche: z.string().max(80),
@@ -56,6 +56,20 @@ export const schemaStyleVerrouille: z.ZodType<StyleVerrouille> = z.strictObject(
   animation: schemaAnimation,
   sortie: schemaSortie,
 });
+
+export const schemaStyleVerrouille: z.ZodType<StyleVerrouille> = objetStyle;
+
+/* Contrôle à la compilation : les clés du type et du schéma sont les mêmes, partie par partie. */
+type Ecart<A, B> = Exclude<keyof NonNullable<A>, keyof NonNullable<B>> | Exclude<keyof NonNullable<B>, keyof NonNullable<A>>;
+type Schema = z.infer<typeof objetStyle>;
+type Partie = { [P in keyof StyleVerrouille]-?: NonNullable<StyleVerrouille[P]> extends object ? P : never }[keyof StyleVerrouille];
+type EcartsDeCles =
+  | Ecart<Schema, StyleVerrouille>
+  | { [P in Partie]: Ecart<Schema[P], StyleVerrouille[P]> }[Partie]
+  | Ecart<NonNullable<Schema["visage"]>["peauCible"], StyleVerrouille["visage"]["peauCible"]>
+  | Ecart<NonNullable<Schema["texte"]>["couleurs"], NonNullable<StyleVerrouille["texte"]>["couleurs"]>;
+/** Si `tsc` rougit ici, le champ nommé dans l'erreur n'est que d'un côté. */
+export const CLES_TYPE_ET_SCHEMA: [EcartsDeCles] extends [never] ? true : EcartsDeCles = true;
 
 /** Le comportement d'aujourd'hui. Numéro 0 : jamais enregistré (le premier style enregistré porte le n° 1). */
 export const STYLE_NEUTRE: StyleVerrouille = {
