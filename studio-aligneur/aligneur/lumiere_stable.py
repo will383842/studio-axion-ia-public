@@ -2,7 +2,7 @@
 Lumière stable (C-04) : une courbe d'exposition très lente, calculée UNE fois sur la prise entière à partir d'une clarté
 du visage par seconde, puis lue à l'instant de la prise (aucun état : deux tranches se raccordent). Module pur.
 
-Clartés sûres → médiane glissante (9 s) → moyenne (5 s) → gain = médiane de la vidéo / clarté lissée → borné à ±10 % →
+Clartés sûres → médiane glissante (9 s) → moyenne (5 s, extrêmes à demi-poids) → gain = médiane de la vidéo / clarté lissée → borné à ±10 % →
 pente bornée à 2 % par seconde, à l'aller puis au retour. Un saut de plus de 25 % n'est jamais masqué : rien n'est fait.
 """
 from __future__ import annotations
@@ -77,6 +77,18 @@ def _glissant(t, v, fenetre: float, reduire):
     return np.array([reduire(v[np.abs(t - i) <= fenetre / 2]) for i in t], dtype=np.float64)
 
 
+def _moyenne_glissante(t, v):
+    """Moyenne sur 5 s, poids 0,5 aux deux mesures extrêmes : une oscillation d'une seconde sur deux s'annule."""
+    import numpy as np
+
+    def une(i):
+        ecart = np.abs(t - i)
+        dedans = ecart <= LISSAGE_SEC / 2
+        return np.average(v[dedans], weights=np.where(ecart[dedans] > LISSAGE_SEC / 2 - PAS_SEC, 0.5, 1.0))
+
+    return np.array([une(i) for i in t], dtype=np.float64)
+
+
 def _variation(v) -> float:
     import numpy as np
 
@@ -95,7 +107,7 @@ def courbe_exposition(t, clartes) -> dict:
 
     if len(v) < MESURES_MIN:
         return rien("trop-peu")
-    lissee = _glissant(instants, _glissant(instants, v, FENETRE_SEC, np.median), LISSAGE_SEC, np.mean)
+    lissee = _moyenne_glissante(instants, _glissant(instants, v, FENETRE_SEC, np.median))
     avant = round(_variation(lissee), 4)
     trouves = sauts(instants, v)
     if trouves:

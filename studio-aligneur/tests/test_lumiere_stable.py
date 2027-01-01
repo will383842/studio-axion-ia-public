@@ -58,6 +58,16 @@ class TestCourbe(unittest.TestCase):
         gains = [self.m.gain_a(c, x / 10) for x in range(590)]
         self.assertLessEqual(max(gains) - min(gains), 0.005)
 
+    def test_hochement_et_derive_pas_de_marche(self):
+        # ±5 % une seconde sur deux PLUS une dérive de 15 % : hors des bords, le hochement ne doit rien ajouter.
+        t, droite = serie(61, lambda x: 100 + 0.25 * x)
+        _, hochee = serie(61, lambda x: 100 + 0.25 * x + (5 if int(x) % 2 else -5))
+        a, b = self.m.courbe_exposition(t, droite), self.m.courbe_exposition(t, hochee)
+        self.assertTrue(a["appliquee"] and b["appliquee"])
+        rapports = [b["gain"][i] / a["gain"][i] for i in range(7, 54)]
+        # Seul reste l'écart de la médiane de la vidéo, le même partout : aucune marche d'une seconde à l'autre.
+        self.assertLess(max(rapports) - min(rapports), 1e-9)
+
     def test_lampe_eteinte_saut_non_masque(self):
         t, v = serie(60, lambda x: 100 if x < 20 else 70)
         c = self.m.courbe_exposition(t, v)
