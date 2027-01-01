@@ -63,6 +63,7 @@ import { exigerSession } from "./auth";
 import { executerRolePourVideo } from "./depense-claude-video";
 import { lancerRetouche } from "./fabrication";
 import { engageClaudeDuMoisCentimes, PARAM_PLAFOND_MENSUEL, plafondMensuelClaudeUsd, taux } from "./generation-claude";
+import { roleRegle, surveillerCout } from "./modele-facecam";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 import { choisirMiniature, choisirVersion, renommerVideo } from "./videos";
 import { appliquerDemandeFormats, arreterFormatsRepris, comprendreDemandeFormats, reprendreFormatsEnCours, vueFormatsFacecam, type VueFormatsFacecam } from "./formats-facecam";
@@ -441,7 +442,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     },
     {
       // Lot G : plafond propre au monteur pour cette version (le tour commence avec ce message).
-      appeler: (entree) => executerRolePourVideo(videoId, roleMonteurFacecam, entree, { etape: "Monteur · discussion", facecam: { depuis: will.le }, parWill: true }),
+      appeler: async (entree) => surveillerCout("monteur", videoId, await executerRolePourVideo(videoId, await roleRegle("monteur", roleMonteurFacecam), entree, { etape: "Monteur · discussion", facecam: { depuis: will.le }, parWill: true })),
       nouvelId,
       cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,
       imageReference: await effets.resolveurImagesReference(),
@@ -1081,7 +1082,7 @@ export async function monteurPourFabrication(
     },
     {
       // Lot G : plafond propre au monteur pour cette version (depuis le début de la fabrication).
-      appeler: (entree) => executerRolePourVideo(videoId, roleMonteurFacecam, entree, { etape: "Monteur · consignes", facecam: { depuis: options.depuis ?? maintenant() }, ...(commande.origine ? { origine: commande.origine } : {}) }),
+      appeler: async (entree) => surveillerCout("monteur", videoId, await executerRolePourVideo(videoId, await roleRegle("monteur", roleMonteurFacecam), entree, { etape: "Monteur · consignes", facecam: { depuis: options.depuis ?? maintenant() }, ...(commande.origine ? { origine: commande.origine } : {}) })),
       relire: options.images ? async (e) => relireImagesControle(videoId, e, await options.images!(e), { depuis: options.depuis, ...(commande.origine ? { origine: commande.origine } : {}) }) : undefined,
       nouvelId,
       cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,
