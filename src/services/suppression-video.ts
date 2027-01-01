@@ -25,7 +25,8 @@ import { tacheDe, tachesEnCours } from "./tableau-taches";
 import { cleFicheScenes } from "@/briques/fiche-scenes/cle";
 import { DELAI_ABSENCE_MS } from "@/domaine/buffer";
 import { familleDe } from "@/domaine/journal-echecs";
-import { cleDeCetteVideo, cleProtegee, dossierPropreValide, prefixesDeVideo } from "@/domaine/dossiers-video";
+import { cleDeCetteVideo, cleProtegee, dossierFacecamValide, dossierPropreValide, prefixeFacecam, prefixesDeVideo } from "@/domaine/dossiers-video";
+import { lireReglageFacecam } from "./reglages-facecam";
 
 
 export type Traitement = "efface" | "detache" | "efface-si-exclusif" | "garde-comptabilite" | "garde-journal" | "garde-publiees" | "sans-lien";
@@ -254,6 +255,9 @@ export interface PlanSuppression {
 /** Réglage (éteint par défaut, seul `true` allume) : la fiche d'extraits part avec sa vidéo (P-7). */
 export const REGLAGE_EFFACER_FICHE_EXTRAITS = "bibliothequeVideo.archive.effacerFicheASuppression";
 
+/** Réglage (éteint par défaut) : `facecam/<vidéo>/` part avec sa vidéo. */
+const REGLAGE_SUPPRESSION_FACECAM = "facecam.suppressionComplete";
+
 /** Décision explicite portée par l'appel : seul `decideParWilliams: true` strict autorise l'effacement de la fiche d'extraits (jamais déduit d'une session). */
 export type OptionsSuppression = { decideParWilliams?: boolean };
 
@@ -479,6 +483,9 @@ export async function planifierSuppression(video: Video, options: OptionsSuppres
   // Dossiers propres à la vidéo (listés au moment d'effacer, hors verrou). Garde stricte : un identifiant hors convention
   // fait échouer la suppression ENTIÈRE, avant tout effacement.
   const dossiers = prefixesDeVideo(env, id);
+  // X-18a : le dossier face caméra ne part que sur un geste de la personne ET réglage allumé (éteint par défaut). Sa clé
+  // ne dit pas l'environnement : hors production, un identifiant d'essai pourrait viser le dossier d'une vraie vidéo.
+  if (env === "prod" && options.decideParWilliams === true && (await lireReglageFacecam<boolean>(REGLAGE_SUPPRESSION_FACECAM)) === true) dossiers.push(prefixeFacecam(id));
 
   const depenses = await d.depenses.lister((x) => x.videoId === id || (!!x.travailId && travailIds.has(x.travailId)));
   const totalDepense = formaterMontant(additionner(...depenses.map((x) => x.total)));
@@ -565,7 +572,7 @@ export async function effacerDuStockage(cles: string[]): Promise<void> {
       else simples.add(cle);
       continue;
     }
-    if (!dossierPropreValide(cle)) {
+    if (!dossierPropreValide(cle) && !dossierFacecamValide(cle)) {
       console.error("[suppression] dossier refusé par la garde, rien n'y est effacé", cle);
       continue;
     }
@@ -585,12 +592,18 @@ export async function effacerDuStockage(cles: string[]): Promise<void> {
     for (const c of Object.keys(d) as (keyof Depots)[]) if (c !== "fichiers") texte += (await (d[c] as unknown as Depot<Doc>).lister()).map((e) => JSON.stringify(e)).join("\n");
     for (const k of [...simples, ...dossiersListes]) if (!gardes.has(k) && !texte.includes(k) && !cleProtegee(k)) aEffacer.add(k);
   }
+  // Face caméra : le journal dit le dossier de la vidéo et un nombre, jamais la clé d'un fichier ni l'erreur (qui peut
+  // porter une adresse signée).
+  const facecamRestes = new Map<string, number>();
   for (const cle of aEffacer) {
     try {
       await stockage.supprimer?.(cle);
     } catch (e) {
       // Le document est déjà effacé : l'objet orphelin est dit au journal du serveur, la suppression n'est pas bloquée.
-      console.error("[suppression] objet du stockage non effacé", cle, e);
+      const dossier = /^facecam\/[^/]+\//.exec(cle)?.[0];
+      if (dossier) facecamRestes.set(dossier, (facecamRestes.get(dossier) ?? 0) + 1);
+      else console.error("[suppression] objet du stockage non effacé", cle, e);
     }
   }
+  for (const [dossier, n] of facecamRestes) console.error("[suppression] fichiers face caméra non effacés", dossier, n);
 }

@@ -62,7 +62,7 @@ import { complementsGenerateur, type TexteRelu } from "./fabrication-reseaux";
 import { ligneSimulee, resumeBudget } from "./couts";
 import { familleDe } from "@/domaine/journal-echecs";
 import { depenserSelonOrigine, libererReservation, verifierEtReserverSelonOrigine } from "./credits";
-import { accordAutomatique, budgetIndicatif, budgetIndicatifPour } from "./mode-budget";
+import { accordAutomatique, budgetIndicatif, budgetIndicatifPour, budgetJamaisBloquant, origineDuBudget } from "./mode-budget";
 import { reglageIntensite } from "@/briques/intensite/reglage";
 import { bruitagesDeLaCommande } from "./bruitages";
 import { appliquerProduitsDuMoteur } from "./travaux";
@@ -480,7 +480,7 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
     simulerEchecEtape: options.simulerEchecEtape,
     // Plan facecam v4 (lot D, ajout pur) : plafond Claude du mois lu à la construction, pour le face caméra seulement
     // (version simple sans aucun appel Claude). Les autres formats ne reçoivent pas ce champ.
-    ...(format.id === "facecam" ? { plafondClaudeAtteint: await plafondClaudeDuMoisAtteint(options.origine) } : {}),
+    ...(format.id === "facecam" ? { plafondClaudeAtteint: await plafondClaudeDuMoisAtteint(origineDuBudget(format.id, options.origine)) } : {}),
     construiteLe: maintenant(),
     // Lot M2 : base et intensité des sous-titres (choix de la vidéo > profil du format > style de base). Depuis le lot
     // « intensité » (02/10), l'intensité des sous-titres EST le réglage global de la vidéo (mêmes valeurs qu'avant
@@ -872,10 +872,11 @@ async function lancerSousVerrou(videoId: Id, options: OptionsLancement): Promise
     // Paquet 4 (D2) : l'accord porte le montant vu ; un prix du jour plus haut redemande l'accord.
     // Seconde relecture (R2) : au-delà du seuil, seul le MONTANT vu couvre ce prix (`true` ne suffit plus).
     // Règle « le prix ne bloque jamais » : en mode indicatif (commande de l'utilisateur), le prix du jour vaut accord.
-    const accordMontage = await accordAutomatique(accordPropre(options.confirme), estimation.total.centimes, { origine: options.origine, videoId, signaler: !accordCouvre(accordPropre(options.confirme), estimation.total.centimes, 0) });
+    const origineControlee = origineDuBudget(commande.formatId, options.origine);
+    const accordMontage = await accordAutomatique(accordPropre(options.confirme), estimation.total.centimes, { origine: origineControlee, videoId, signaler: !accordCouvre(accordPropre(options.confirme), estimation.total.centimes, 0) });
     if (!accordCouvre(accordMontage, estimation.total.centimes, (await resumeBudget()).seuilConfirmation.centimes)) throw new ErreurStudio("CONFIRMATION_REQUISE", `Cette vidéo sera montée pour de vrai (payant). Confirmez pour continuer.`, estimation.total.centimes);
     // Correcteur R8 n° 1 : un accord donné plus tôt pour un autre moteur (l'essai) ne vaut pas pour le montage réel.
-    if (options.confirmationDifferee && options.confirmationDifferee.moteurId !== commande.moteurId && !(await budgetIndicatifPour(options.origine))) {
+    if (options.confirmationDifferee && options.confirmationDifferee.moteurId !== commande.moteurId && !(await budgetIndicatifPour(origineControlee))) {
       throw new ErreurStudio("CONFIRMATION_REQUISE", `Cette vidéo sera maintenant montée pour de vrai (payant). Ouvrez-la pour confirmer.`, estimation.total.centimes);
     }
   }
@@ -884,7 +885,7 @@ async function lancerSousVerrou(videoId: Id, options: OptionsLancement): Promise
   // Plan facecam v4 (lot A) : format sans prix, accord donné d'office (le prix est nul, rien n'est montré).
   // L3-01 : l'origine est FIGÉE dans la commande (retouches, formats et relances la relisent) ; « usine » → `reserverPourUsine`.
   if (options.origine) commande.origine = options.origine;
-  await verifierEtReserverSelonOrigine(commande.origine, estimation, accordDuFormat(commande.formatId, options.confirme), "Cette vidéo", { videoId, travailId });
+  await verifierEtReserverSelonOrigine(origineDuBudget(commande.formatId, commande.origine), estimation, accordDuFormat(commande.formatId, options.confirme), "Cette vidéo", { videoId, travailId });
   let lance: { travailId: Id; versionId: Id };
   try {
     lance = await creerFabrication(video, commande, moteur, estimation, travailId);
@@ -1146,7 +1147,7 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   // CORRECTEUR 1 — B11 : même règle qu'au lancement.
   const refusEssai = await refusSimulationEnProduction(courante.commande, estimationRetouche.lignes);
   if (refusEssai) throw new ErreurStudio("SIMULATION_EN_PRODUCTION", refusEssai);
-  await verifierEtReserverSelonOrigine(courante.commande.origine, estimationRetouche, accordDuFormat(courante.commande.formatId, options.confirme), "Cette retouche", { videoId, travailId });
+  await verifierEtReserverSelonOrigine(origineDuBudget(courante.commande.formatId, courante.commande.origine), estimationRetouche, accordDuFormat(courante.commande.formatId, options.confirme), "Cette retouche", { videoId, travailId });
   try {
     return await creerRetouche(video, options.entrees ? { ...courante, commande: { ...courante.commande, entrees: options.entrees } } : courante, moteur, idsCommande, planIds, consigne, versionId, travailId, options.operations);
   } catch (e) {
@@ -1168,10 +1169,12 @@ async function creerRetouche(video: Video, courante: VersionVideo, moteur: Moteu
   // version vidéo ; les versions anciennes restent sur la version d'origine (rien n'est effacé).
   const stCourants = await sousTitresCourants(courante.id);
   if (stCourants) await d.sousTitres.enregistrer({ ...stCourants, id: nouvelId("st"), versionId, version: 1, ...horodatage() });
+  // Face caméra : une version sortie simple faute de budget ne condamne pas sa retouche ; l'ancienne ne change pas.
+  const commande = budgetJamaisBloquant(courante.commande.formatId) && courante.commande.plafondClaudeAtteint ? { ...courante.commande, plafondClaudeAtteint: false } : courante.commande;
   // Le lien suivi est celui de CETTE version : `...courante` recopierait le numéro du parent, on l'écrase.
-  await d.versions.enregistrer({ ...courante, id: versionId, numero: n, numeroSuivi, parentVersionId: courante.id, statut: "en_fabrication", travailId, choisie: false, noteRetouche: consigne, ...horodatage() });
+  await d.versions.enregistrer({ ...courante, commande, id: versionId, numero: n, numeroSuivi, parentVersionId: courante.id, statut: "en_fabrication", travailId, choisie: false, noteRetouche: consigne, ...horodatage() });
   const parent = await parentDeLaVersion(courante);
-  const travail = await moteur.retoucher({ commande: courante.commande, contexte: { travailId, versionId, titre: `Retouche — ${video.titre}` }, planIds: idsCommande, consigne, parent, ...(operations?.length ? { operations } : {}) });
+  const travail = await moteur.retoucher({ commande, contexte: { travailId, versionId, titre: `Retouche — ${video.titre}` }, planIds: idsCommande, consigne, parent, ...(operations?.length ? { operations } : {}) });
   await d.travaux.enregistrer({ ...travail, estDemo: video.estDemo });
   const retoucheId = nouvelId("ret");
   await d.retouches.enregistrer({ id: retoucheId, videoId, versionId: courante.id, planIds, consigne, statut: "en_cours", travailId, ...horodatage() });
@@ -1204,7 +1207,7 @@ async function reexportSousVerrou(videoId: Id, ratio: Ratio, options: { confirme
   // CORRECTEUR 1 — B11 : même règle qu'au lancement.
   const refusEssai = await refusSimulationEnProduction(courante.commande, estimationFormat.lignes);
   if (refusEssai) throw new ErreurStudio("SIMULATION_EN_PRODUCTION", refusEssai);
-  await verifierEtReserverSelonOrigine(courante.commande.origine, estimationFormat, accordDuFormat(courante.commande.formatId, options.confirme), "Ce format", { videoId, travailId });
+  await verifierEtReserverSelonOrigine(origineDuBudget(courante.commande.formatId, courante.commande.origine), estimationFormat, accordDuFormat(courante.commande.formatId, options.confirme), "Ce format", { videoId, travailId });
   try {
     return await creerReexport(video, courante, moteur, ratio, travailId);
   } catch (e) {
@@ -1216,7 +1219,10 @@ async function reexportSousVerrou(videoId: Id, ratio: Ratio, options: { confirme
 async function creerReexport(video: Video, courante: VersionVideo, moteur: MoteurVideo, ratio: Ratio, travailId: Id): Promise<{ travailId: Id }> {
   const d = depots();
   const videoId = video.id;
-  const commande = { ...courante.commande, ratios: [ratio] };
+  // Face caméra : une version sortie simple faute de budget ne condamne pas son nouveau format (l'avancement relit la version).
+  const levee = budgetJamaisBloquant(courante.commande.formatId) && courante.commande.plafondClaudeAtteint ? { plafondClaudeAtteint: false } : null;
+  if (levee) await d.versions.modifier(courante.id, { commande: { ...courante.commande, ...levee } });
+  const commande = { ...courante.commande, ...levee, ratios: [ratio] };
   // Ce qui est déjà fabriqué (lot M4) : le format ajouté est recomposé depuis ces pistes, sans rien repayer.
   const parent = await parentDeLaVersion(courante);
   const segments = (await sousTitresCourants(courante.id))?.segments;

@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 from unittest import mock
 
+from aligneur import facecam as facecam_module
 from aligneur.facecam import ROUTES_FACECAM, TravauxFacecam, verifier_demande_facecam
 from aligneur.serveur import FileAlignement, creer_serveur
 
@@ -291,6 +292,39 @@ class TestExecutionSeparee(unittest.TestCase):
         self._fini(t, "apres")
         self.assertEqual(self._departs("file"), [])
 
+    def test_resoumis_pendant_l_annulation(self):
+        """Le même identifiant revient alors que l'ancien calcul n'est pas encore mort : il l'attend, puis repart."""
+        t = self._service()
+        self._soumettre(t, "x", ["dort", "ok"])
+        self.assertTrue(_attendre(lambda: self._departs("x", ".petits")))
+        tue, lacher = threading.Event(), threading.Event()
+        vrai = facecam_module._tuer_groupe
+
+        def tuer_lentement(processus):
+            tue.set()
+            lacher.wait(10)
+            vrai(processus)
+
+        reponses: dict = {}
+        with mock.patch.object(facecam_module, "_tuer_groupe", tuer_lentement):
+            arret = threading.Thread(target=lambda: reponses.update(annule=t.annuler("son", "x")))
+            arret.start()
+            self.assertTrue(tue.wait(10))
+            self.assertIn(("son", "x"), t._travaux)
+            retour = threading.Thread(target=lambda: reponses.update(soumis=t.soumettre("son", self._demande("x", ["dort", "ok"]))))
+            retour.start()
+            retour.join(0.3)
+            self.assertTrue(retour.is_alive(), reponses)
+            # Le verrou du service n'est pas tenu pendant l'attente.
+            self.assertTrue(t._verrou.acquire(timeout=1))
+            t._verrou.release()
+            lacher.set()
+            arret.join(10)
+            retour.join(10)
+        self.assertEqual(reponses, {"annule": True, "soumis": (202, {"idTravail": "x", "nouveau": True})})
+        self.assertEqual(self._fini(t, "x")["statut"], "termine")
+        self.assertEqual(len(self._departs("x")), 2)
+
     def test_mort_une_fois_puis_normal(self):
         t = self._service()
         self._soumettre(t, "m", ["mort", "ok"])
@@ -341,6 +375,26 @@ class TestExecutionSeparee(unittest.TestCase):
         t = self._service()
         self.assertEqual(self._fini(t, "r")["statut"], "termine")
         self.assertNotIn("reprises", self._sur_disque("r"))
+
+    def test_deux_ecritures_du_meme_etat_se_croisent(self):
+        """L'ancien service écrit encore pendant que le nouveau démarre : aucune des deux écritures n'échoue."""
+        ancien, nouveau = self._service(), self._service()
+        vrai = os.replace
+        croise = []
+
+        def remplacer(source, cible):
+            if not croise:
+                croise.append(True)
+                fil = threading.Thread(target=ancien._ecrire, args=("son", "croise", {"statut": "en_cours"}))
+                fil.start()
+                fil.join(10)
+            vrai(source, cible)
+
+        with mock.patch.object(facecam_module.os, "replace", remplacer):
+            nouveau._ecrire("son", "croise", {"statut": "en_file"})
+        self.assertTrue(croise)
+        self.assertEqual(self._sur_disque("croise")["statut"], "en_file")
+        self.assertEqual(os.listdir(os.path.join(self.dossier, "son", "croise")), ["etat.json"])
 
     def test_mort_puis_redemarrage_garde_le_compte(self):
         etat = os.path.join(self.dossier, "son", "mr")
