@@ -16,6 +16,9 @@ export interface CoupeFacecam {
   finSec: number;
   /** Phrase lisible pour Will : « Phrase reprise : “Je vous explique…” ». */
   libelle?: string;
+  /** Confiance dans la coupe ; absent : « sur ». */
+  niveau?: "sur" | "probable" | "doute";
+  raisons?: string[];
 }
 
 /** Réglage d'image en 3 crans (pas de curseur de 0 à 100, v4 n° 17). */
@@ -59,7 +62,8 @@ export interface EntreesFacecam {
   transcriptionCle?: string;
   /** Masques (peau, dents, segmentation à la demande) (json.gz sur R2). */
   masquesCle?: string;
-  coupes: { auto: CoupeFacecam[]; retablies: string[] };
+  /** `doutes` : passages signalés mais jamais retirés de la vidéo (donnée de la vidéo, pas un réglage). */
+  coupes: { auto: CoupeFacecam[]; retablies: string[]; doutes?: CoupeFacecam[] };
   image: ImageFacecam;
   passages: PassageFacecam[];
   consignes: ConsigneFacecam[];
@@ -103,6 +107,20 @@ function lireMemoireCartes(v: unknown): EntreesFacecam["memoireCartes"] {
   return { dejaServis: m.dejaServis.slice(0, 40), ...(m.ouverturePrecedente !== undefined ? { ouverturePrecedente: m.ouverturePrecedente } : {}) };
 }
 
+/** Une coupe lue en entier, sinon écartée. */
+function estCoupe(v: unknown): v is CoupeFacecam {
+  const c = (v ?? {}) as Partial<Record<keyof CoupeFacecam, unknown>>;
+  return (
+    typeof c.id === "string" &&
+    ["debut", "fin", "reprise", "silence", "hesitation", "consigne"].includes(c.type as string) &&
+    Number.isFinite(c.debutSec) &&
+    Number.isFinite(c.finSec) &&
+    (c.finSec as number) > (c.debutSec as number) &&
+    (c.niveau === undefined || ["sur", "probable", "doute"].includes(c.niveau as string)) &&
+    (c.raisons === undefined || (Array.isArray(c.raisons) && c.raisons.every((r) => typeof r === "string")))
+  );
+}
+
 /**
  * Lit `entrees.facecam` d'une vidéo (ou d'une commande) sans jamais lever : un champ absent ou mal formé prend sa valeur
  * par défaut. Une clé R2 trop longue (contenu lourd glissé par erreur) est écartée.
@@ -110,7 +128,7 @@ function lireMemoireCartes(v: unknown): EntreesFacecam["memoireCartes"] {
 export function lireEntreesFacecam(entrees: Record<string, unknown> | null | undefined): EntreesFacecam {
   const brut = (entrees?.facecam ?? {}) as Partial<Record<keyof EntreesFacecam, unknown>>;
   const vide = entreesFacecamVides();
-  const coupes = (brut.coupes ?? {}) as { auto?: unknown; retablies?: unknown };
+  const coupes = (brut.coupes ?? {}) as { auto?: unknown; retablies?: unknown; doutes?: unknown };
   const image = (brut.image ?? {}) as Partial<Record<keyof ImageFacecam, unknown>>;
   const m = lireMemoireCartes(brut.memoireCartes);
   return {
@@ -120,6 +138,7 @@ export function lireEntreesFacecam(entrees: Record<string, unknown> | null | und
     coupes: {
       auto: Array.isArray(coupes.auto) ? (coupes.auto as CoupeFacecam[]) : vide.coupes.auto,
       retablies: Array.isArray(coupes.retablies) ? (coupes.retablies as unknown[]).filter((x): x is string => typeof x === "string") : vide.coupes.retablies,
+      ...(Array.isArray(coupes.doutes) ? { doutes: (coupes.doutes as unknown[]).filter(estCoupe) } : {}),
     },
     image: { lumiere: cran(image.lumiere), couleurs: cran(image.couleurs), mine: cran(image.mine), dents: cran(image.dents) },
     passages: Array.isArray(brut.passages) ? (brut.passages as PassageFacecam[]) : vide.passages,
