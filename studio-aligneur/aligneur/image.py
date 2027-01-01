@@ -678,6 +678,17 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
     # La cadence RÉELLEMENT employée est rendue avec le résultat : l'étape « cadrage » lit l'intermédiaire à cette cadence
     # (sans cette clé, elle reste à 25 i/s, le comportement d'origine).
     resultat = {"fichierCle": cle(demande, "image"), "hdr": sonde["hdr"], "bande": bande, "imagesParSec": cadence, "reglages": reglages, "mesures": mesures}
+    # Ce que la passe a réellement employé : valeurs simples seulement, jamais une adresse ni un texte reçu.
+    resultat["parametresAppliques"] = {
+        "imagesParSec": cadence,
+        "bandeX": bande["x"],
+        "bandeLargeur": w,
+        "lut": chemin_lut is not None,
+        **({"intensiteLut": round(intensite_lut, 3)} if chemin_lut is not None else {}),
+        **({"lissagePeau": lissage} if lissage is not None else {}),
+        **({"teinte": teinte} if isinstance(teinte, str) and teinte in TEINTES else {}),
+        **crans,
+    }
     # La valeur retenue n'est rendue que si l'option a été fournie (comme pour les autres options).
     if lissage is not None:
         resultat["lissagePeau"] = lissage
@@ -808,7 +819,8 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
         deposer_fichier(depot(demande, "vignette"), vignette, "image/jpeg")
         sortie_vignette = {"vignetteCle": cle(demande, "vignette")}
     nettoyer_dossier(dossier)
-    return {"fichierCle": cle(demande, "montage"), **sortie_vignette, "dureeSec": round(duree, 3), "largeur": W, "hauteur": H, "controles": controles}
+    return {"fichierCle": cle(demande, "montage"), **sortie_vignette, "dureeSec": round(duree, 3), "largeur": W, "hauteur": H, "controles": controles,
+            "parametresAppliques": {"imagesParSec": cadence, "largeur": W, "hauteur": H, "preparer": preparer, "avecSon": bool(son), "decor": bool(decor[0])}}
 
 
 def cadre_dans_image(x: int, y: int, largeur: int, hauteur: int, image_largeur: int, image_hauteur: int) -> tuple[int, int, int, int]:
@@ -909,7 +921,7 @@ def controles_machine(chemin: str, plans: list[dict], adresse_piste, dossier: st
             sortie["synchro"] = synchro
     if piste and sortie_px:
         try:
-            visage = mesurer_visage_montage(chemin, plans, piste, sortie_px)
+            visage = mesurer_visage_montage(chemin, plans, piste, sortie_px, images_par_sec)
         except Exception:  # noqa: BLE001
             visage = None
         if visage:
@@ -1023,7 +1035,7 @@ def boite_visage_a(piste: dict, t: float):
     return e["boite"] if abs(float(e["t"]) - t) <= 0.5 else None
 
 
-def mesurer_visage_montage(chemin: str, plans: list[dict], piste: dict, sortie_px: tuple[int, int]) -> dict | None:
+def mesurer_visage_montage(chemin: str, plans: list[dict], piste: dict, sortie_px: tuple[int, int], images_par_sec: int = IMAGES_PAR_SEC) -> dict | None:
     """Luminance et teinte de la peau mesurées sur la PISTE MONTÉE (après la passe, la LUT et l'encodage 10 bits),
     décodée comme un lecteur : YUV BT.709 plage tv → R'G'B' (matrice EXPLICITE, jamais la BT.601 par défaut).
 
@@ -1051,7 +1063,7 @@ def mesurer_visage_montage(chemin: str, plans: list[dict], piste: dict, sortie_p
         bx, by = (boite[0] * pistes_l - float(c["x"])) * ex, (boite[1] * pistes_h - float(c["y"])) * ey
         bw, bh = boite[2] * pistes_l * ex, boite[3] * pistes_h * ey
         # `fps` : sans lui, FFmpeg ne rend AUCUNE image d'un `-ss` qui ne tombe pas sur une image (cas mesuré en 6.1).
-        brut = next(lire_images(chemin, f"fps={IMAGES_PAR_SEC}:start_time=0,{DECODAGE_BT709}", W, H, t, 1.0 / IMAGES_PAR_SEC, profondeur16=True), None)
+        brut = next(lire_images(chemin, f"fps={images_par_sec}:start_time=0,{DECODAGE_BT709}", W, H, t, 1.0 / images_par_sec, profondeur16=True), None)
         if brut is None:
             continue
         img = np.frombuffer(brut, np.uint16).reshape(H, W, 3)

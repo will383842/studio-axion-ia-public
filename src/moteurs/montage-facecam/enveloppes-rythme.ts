@@ -84,6 +84,8 @@ export interface ContextePlage {
   ratio: RatioEnveloppe;
   largeur: number;
   hauteur: number;
+  /** Cadence des images de la plage (absente : `FPS_ENVELOPPES`). */
+  imagesParSec?: number;
 }
 
 /** Un effet qui enveloppe la vidéo : son id au catalogue, sa composition dans Racine, ses propriétés. */
@@ -132,7 +134,7 @@ export const EFFETS_ENVELOPPANTS: readonly EffetEnveloppant[] = Object.freeze([
     nom: "FinLogoNoir",
     litSource: false,
     // Effet plein cadre : il ne lit pas la vidéo, sa durée est celle de la plage (bornée par la composition).
-    proprietes: ({ dureeImages, largeur, hauteur }) => ({ largeur, hauteur, dureeMs: Math.round((dureeImages / FPS_ENVELOPPES) * 1000), fps: FPS_ENVELOPPES }),
+    proprietes: ({ dureeImages, largeur, hauteur, imagesParSec = FPS_ENVELOPPES }) => ({ largeur, hauteur, dureeMs: Math.round((dureeImages / imagesParSec) * 1000), fps: imagesParSec }),
   },
 ]);
 
@@ -169,6 +171,8 @@ export interface EntreeEnveloppesRythme {
   sourceCle: string;
   /** Plages (s, temps du montage) déjà tenues par un effet spécial du monteur : l'effet spécial GAGNE. */
   occupees?: readonly Intervalle[];
+  /** Cadence de la vidéo montée (absente : `FPS_ENVELOPPES`, et la demande ne la porte pas). */
+  imagesParSec?: number;
 }
 
 /** Une demande de rendu par plage : de quoi bâtir l'opération `composition` de studio-rendu. */
@@ -187,6 +191,8 @@ export interface DemandeEnveloppe {
   entrees: Record<string, string>;
   /** Paramètres de l'opération `composition` sans mode (`composition` + `proprietes`). */
   parametres: { composition: string; proprietes: Record<string, unknown> };
+  /** Cadence de la demande, seulement si l'entrée la donnait. */
+  imagesParSec?: number;
 }
 
 /** Décision : rien à rendre, ou les demandes des plages retenues. */
@@ -209,7 +215,10 @@ export interface EffetEnveloppeChaine {
 const aucun = (): EnveloppesRythme => ({ mode: "aucun", demandes: [] });
 
 /** Nombre d'images d'une durée en secondes (0 pour une durée illisible ou nulle). */
-const images = (secondes: number): number => (Number.isFinite(secondes) && secondes > 0 ? Math.max(0, Math.round(secondes * FPS_ENVELOPPES)) : 0);
+const images = (secondes: number, ips = FPS_ENVELOPPES): number => (Number.isFinite(secondes) && secondes > 0 ? Math.max(0, Math.round(secondes * ips)) : 0);
+
+/** Cadence retenue : celle donnée si elle est lisible, `FPS_ENVELOPPES` sinon. */
+const cadenceDe = (valeur: unknown): number => (typeof valeur === "number" && Number.isFinite(valeur) && valeur > 0 ? valeur : FPS_ENVELOPPES);
 
 /** Le ratio demandé, ou `undefined` : seuls 9:16 et 16:9 ont une composition. */
 const ratioRetenu = (valeur: unknown): RatioEnveloppe | undefined => (valeur === "9:16" || valeur === "16:9" ? valeur : undefined);
@@ -233,11 +242,11 @@ function premierEffetEnveloppant(poses: readonly PoseEffet[]): string | undefine
 }
 
 /** La vidéo entière, hors zones interdites : la plage du mode « entier » (tout rendre d'un coup). */
-function plageEntiere(poses: readonly PoseEffet[], dureeImages: number): PlageEnveloppe | undefined {
+function plageEntiere(poses: readonly PoseEffet[], dureeImages: number, ips = FPS_ENVELOPPES): PlageEnveloppe | undefined {
   const effetId = premierEffetEnveloppant(poses);
   if (!effetId) return undefined;
-  const debut = images(DEBUT_INTERDIT_SEC);
-  const fin = dureeImages - 1 - images(FIN_INTERDITE_SEC);
+  const debut = images(DEBUT_INTERDIT_SEC, ips);
+  const fin = dureeImages - 1 - images(FIN_INTERDITE_SEC, ips);
   return fin >= debut ? { debut, fin, effetId } : undefined;
 }
 
@@ -245,11 +254,11 @@ function plageEntiere(poses: readonly PoseEffet[], dureeImages: number): PlageEn
  * Bornes en images d'un intervalle en secondes. Les millisecondes deviennent des images AVANT l'arrondi (mêmes
  * règles que la brique de la fiche 09) : un 2,2 s mal représenté en binaire ne glisse pas d'une image.
  */
-function bornesImages(intervalle: Intervalle): { debut: number; fin: number } | undefined {
+function bornesImages(intervalle: Intervalle, ips = FPS_ENVELOPPES): { debut: number; fin: number } | undefined {
   if (!intervalle || !Number.isFinite(intervalle.debutSec) || !Number.isFinite(intervalle.finSec)) return undefined;
   return {
-    debut: Math.floor((Math.round(intervalle.debutSec * 1000) * FPS_ENVELOPPES) / 1000),
-    fin: Math.ceil((Math.round(intervalle.finSec * 1000) * FPS_ENVELOPPES) / 1000) - 1,
+    debut: Math.floor((Math.round(intervalle.debutSec * 1000) * ips) / 1000),
+    fin: Math.ceil((Math.round(intervalle.finSec * 1000) * ips) / 1000) - 1,
   };
 }
 
@@ -257,10 +266,10 @@ function bornesImages(intervalle: Intervalle): { debut: number; fin: number } | 
  * La plus longue partie d'une plage que les plages occupées ne touchent pas (une image est occupée dès qu'un
  * intervalle la touche). `undefined` : toute la plage est occupée.
  */
-function plusLonguePartieLibre(plage: PlageEnveloppe, occupees: readonly Intervalle[]): { debut: number; fin: number } | undefined {
+function plusLonguePartieLibre(plage: PlageEnveloppe, occupees: readonly Intervalle[], ips = FPS_ENVELOPPES): { debut: number; fin: number } | undefined {
   let parties: { debut: number; fin: number }[] = [{ debut: plage.debut, fin: plage.fin }];
   for (const occupee of occupees) {
-    const bornes = bornesImages(occupee);
+    const bornes = bornesImages(occupee, ips);
     if (!bornes) continue;
     const { debut, fin } = bornes;
     const suite: { debut: number; fin: number }[] = [];
@@ -290,16 +299,19 @@ function demandeDe(effet: EffetEnveloppant, plage: { debut: number; fin: number 
   const composition = `${effet.nom}-${ratio.replace(":", "x")}`;
   const source = `entree:${ENTREE_SOURCE}`;
   const dureeImages = plage.fin - plage.debut + 1;
+  const ips = cadenceDe(e.imagesParSec);
+  const cadence = e.imagesParSec === undefined ? {} : { imagesParSec: ips };
   return {
     effetId: effet.id,
     composition,
     cle: cleDe(e.prefixe, effet.id, plage.debut),
-    debutSec: plage.debut / FPS_ENVELOPPES,
-    finSec: (plage.fin + 1) / FPS_ENVELOPPES,
+    debutSec: plage.debut / ips,
+    finSec: (plage.fin + 1) / ips,
+    ...cadence,
     entrees: effet.litSource ? { [ENTREE_SOURCE]: e.sourceCle } : {},
     parametres: {
       composition,
-      proprietes: effet.proprietes({ source, debutImage: plage.debut, dureeImages, ratio, largeur: LARGEURS_ENVELOPPES[ratio], hauteur: HAUTEURS_ENVELOPPES[ratio] }),
+      proprietes: effet.proprietes({ source, debutImage: plage.debut, dureeImages, ratio, largeur: LARGEURS_ENVELOPPES[ratio], hauteur: HAUTEURS_ENVELOPPES[ratio], ...cadence }),
     },
   };
 }
@@ -314,18 +326,20 @@ function demandeDe(effet: EffetEnveloppant, plage: { debut: number; fin: number 
 export function enveloppesRythme(e: EntreeEnveloppesRythme): EnveloppesRythme {
   const poses: readonly PoseEffet[] = Array.isArray(e?.poses) ? e.poses : [];
   const ratio = ratioRetenu(e?.ratio);
-  const dureeImages = images(e?.dureeSec);
+  const ips = cadenceDe(e?.imagesParSec);
+  const dureeImages = images(e?.dureeSec, ips);
   if (!ratio || dureeImages === 0) return aucun();
-  const decision = plagesEnveloppe(poses, CATALOGUE_ENVELOPPANT, { ips: FPS_ENVELOPPES, dureeImages });
+  // La brique de la fiche 09 type sa cadence `25` mais compte avec le nombre reçu.
+  const decision = plagesEnveloppe(poses, CATALOGUE_ENVELOPPANT, { ips: ips as 25, dureeImages });
   if (decision.mode === "aucun") return aucun();
-  const plages: readonly PlageEnveloppe[] = decision.mode === "plages" ? decision.plages : [plageEntiere(poses, dureeImages)].filter((p): p is PlageEnveloppe => !!p);
+  const plages: readonly PlageEnveloppe[] = decision.mode === "plages" ? decision.plages : [plageEntiere(poses, dureeImages, ips)].filter((p): p is PlageEnveloppe => !!p);
   const occupees: readonly Intervalle[] = Array.isArray(e.occupees) ? e.occupees : [];
   const demandes: DemandeEnveloppe[] = [];
   for (const plage of plages) {
     const effet = effetEnveloppant(plage.effetId);
     if (!effet) continue;
     // L'effet spécial du monteur gagne : la plage est rognée sur ce qu'il tient, vide : rien n'est demandé.
-    const libre = plusLonguePartieLibre(plage, occupees);
+    const libre = plusLonguePartieLibre(plage, occupees, ips);
     if (!libre) continue;
     demandes.push(demandeDe(effet, libre, ratio, e));
   }
@@ -340,7 +354,7 @@ export function enveloppesRythme(e: EntreeEnveloppesRythme): EnveloppesRythme {
  */
 export function effetEnveloppeChaine(demande: DemandeEnveloppe, urlDepot: string): EffetEnveloppeChaine {
   return {
-    id: `enveloppe-${demande.effetId}-${Math.round(demande.debutSec * FPS_ENVELOPPES)}`,
+    id: `enveloppe-${demande.effetId}-${Math.round(demande.debutSec * cadenceDe(demande.imagesParSec))}`,
     demande: {
       idRendu: idRendu(demande.cle),
       operation: "composition",
@@ -424,6 +438,8 @@ export interface EntreeFeutresRythme {
   prefixe: string;
   /** Graine du genre du trait (défaut `GRAINE_FEUTRE`) : une graine illisible retombe sur le défaut. */
   graine?: number;
+  /** Cadence de la vidéo montée (absente : `FPS_ENVELOPPES`, et la demande ne la porte pas). */
+  imagesParSec?: number;
 }
 
 /** Une demande de rendu du feutre : de quoi bâtir l'opération `composition` de studio-rendu. */
@@ -446,6 +462,8 @@ export interface DemandeFeutre {
   entrees: Record<string, string>;
   /** Paramètres de l'opération `composition` sans mode (`composition` + `proprietes`). */
   parametres: { composition: string; proprietes: Record<string, unknown> };
+  /** Cadence de la demande, seulement si l'entrée la donnait. */
+  imagesParSec?: number;
 }
 
 /** Décision du feutre : rien à rendre, ou les demandes des poses retenues (jamais « entier » : un trait est bref). */
@@ -476,7 +494,7 @@ function motDeLaPose(pose: PoseEffet, mots: readonly MotFeutre[]): string | unde
  * La demande d'une pose retenue : la composition du ratio, le mot marqué, la zone du genre VALIDÉE par l'objet inscrit
  * et la plage ramenée aux images du montage (bornes comprises).
  */
-function demandeFeutre(pose: PoseEffet, mot: string, genre: GenreTraitFeutre, ratio: RatioEnveloppe, graine: number, prefixe: string, plage: { debut: number; fin: number }): DemandeFeutre {
+function demandeFeutre(pose: PoseEffet, mot: string, genre: GenreTraitFeutre, ratio: RatioEnveloppe, graine: number, prefixe: string, plage: { debut: number; fin: number }, imagesParSec?: number): DemandeFeutre {
   const composition = `${COMPOSITION_FEUTRE}-${ratio.replace(":", "x")}`;
   return {
     effetId: ID_FEUTRE,
@@ -484,8 +502,9 @@ function demandeFeutre(pose: PoseEffet, mot: string, genre: GenreTraitFeutre, ra
     genre,
     composition,
     cle: cleFeutre(prefixe, pose.motIndex, plage.debut),
-    debutSec: plage.debut / FPS_ENVELOPPES,
-    finSec: (plage.fin + 1) / FPS_ENVELOPPES,
+    debutSec: plage.debut / cadenceDe(imagesParSec),
+    finSec: (plage.fin + 1) / cadenceDe(imagesParSec),
+    ...(imagesParSec === undefined ? {} : { imagesParSec: cadenceDe(imagesParSec) }),
     entrees: {},
     parametres: {
       composition,
@@ -512,10 +531,11 @@ export function feutresRythme(e: EntreeFeutresRythme): FeutresRythme {
   const poses: readonly PoseEffet[] = Array.isArray(e?.poses) ? e.poses : [];
   const mots: readonly MotFeutre[] = Array.isArray(e?.mots) ? e.mots : [];
   const ratio = ratioRetenu(e?.ratio);
-  const dureeImages = images(e?.dureeSec);
+  const ips = cadenceDe(e?.imagesParSec);
+  const dureeImages = images(e?.dureeSec, ips);
   if (!ratio || dureeImages === 0) return aucunFeutre();
-  const premier = images(DEBUT_INTERDIT_SEC);
-  const dernier = dureeImages - 1 - images(FIN_INTERDITE_SEC);
+  const premier = images(DEBUT_INTERDIT_SEC, ips);
+  const dernier = dureeImages - 1 - images(FIN_INTERDITE_SEC, ips);
   if (dernier < premier) return aucunFeutre();
   const graine = graineFeutre(e?.graine);
   const prefixe = typeof e?.prefixe === "string" ? e.prefixe : "";
@@ -528,10 +548,10 @@ export function feutresRythme(e: EntreeFeutresRythme): FeutresRythme {
     const genre = genreFeutre(graine, pose.motIndex);
     // L'objet inscrit valide la zone : refusée (visage, sous-titres, hors cadre), la pose ne donne aucune demande.
     if (!OBJETS_FEUTRE[genre].valider({ boite: ZONES_FEUTRE[ratio][genre] })) continue;
-    const debut = Math.max(premier, Math.floor((pose.debutMs * FPS_ENVELOPPES) / 1000));
-    const fin = Math.min(dernier, Math.ceil((pose.finMs * FPS_ENVELOPPES) / 1000) - 1);
+    const debut = Math.max(premier, Math.floor((pose.debutMs * ips) / 1000));
+    const fin = Math.min(dernier, Math.ceil((pose.finMs * ips) / 1000) - 1);
     if (fin < debut) continue;
-    demandes.push(demandeFeutre(pose, mot, genre, ratio, graine, prefixe, { debut, fin }));
+    demandes.push(demandeFeutre(pose, mot, genre, ratio, graine, prefixe, { debut, fin }, e.imagesParSec));
   }
   return demandes.length ? { mode: "plages", demandes } : aucunFeutre();
 }
@@ -542,7 +562,7 @@ export function feutresRythme(e: EntreeFeutresRythme): FeutresRythme {
  */
 export function effetFeutreChaine(demande: DemandeFeutre, urlDepot: string): EffetEnveloppeChaine {
   return {
-    id: `feutre-${demande.motIndex}-${Math.round(demande.debutSec * FPS_ENVELOPPES)}`,
+    id: `feutre-${demande.motIndex}-${Math.round(demande.debutSec * cadenceDe(demande.imagesParSec))}`,
     demande: {
       idRendu: idRendu(demande.cle),
       operation: "composition",
