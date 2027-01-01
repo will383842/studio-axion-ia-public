@@ -145,7 +145,7 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       ...(commande.styles?.styleVerrouille ? { styleNumero: commande.styles.styleVerrouille.numero } : {}),
       // Lot G : entrées de la version finie et reprise (clés R2, petits résultats) pour les retouches suivantes.
       entrees,
-      reprise: repriseDeLaChaine(etat, signatureMontage(entrees), l.dureeSec),
+      reprise: repriseDeLaChaine(etat, signatureMontage(entrees, commande.styles?.styleVerrouille), l.dureeSec),
       ...(etat.relecture ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null } } : {}),
     },
   };

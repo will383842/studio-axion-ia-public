@@ -1,0 +1,9 @@
+{
+  "fichiers": [
+    "src/briques/coupes/rythme-coupes.ts",
+    "tests/briques/coupes/rythme-coupes.test.ts",
+    "src/briques/coupes/index.ts",
+    "src/moteurs/montage-facecam/chaine.ts"
+  ],
+  "accords": []
+}

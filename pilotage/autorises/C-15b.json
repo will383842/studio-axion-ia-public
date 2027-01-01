@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/cadence.ts",
+    "tests/facecam/cadence-du-film.test.ts",
+    "src/domaine/facecam-style/sortie.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/effets-chaine.ts",
+    "src/moteurs/montage-facecam/controle-fin.ts",
+    "tests/facecam-cadence.test.ts",
+    "tests/banc-facecam/chaine.test.ts"
+  ],
+  "accords": []
+}
