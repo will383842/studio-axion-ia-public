@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "src/reseaux/zone-texte.ts",
+    "src/moteurs/montage-facecam/controle-zone.ts",
+    "tests/facecam/zone-texte.test.ts",
+    "tests/facecam/controle-vertical.test.ts",
+    "src/briques/formats-facecam/controle.ts",
+    "src/briques/formats-facecam/cadrage.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/services/fabrication.ts",
+    "tests/facecam/accroches-chaine.test.ts"
+  ],
+  "accords": []
+}
