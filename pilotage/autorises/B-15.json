@@ -1,0 +1,9 @@
+{
+  "fichiers": [
+    "studio-aligneur/etudes/banc_nettoyage.py",
+    "studio-aligneur/tests/test_banc_nettoyage.py",
+    "docs/facecam/BANC-NETTOYAGE.md",
+    "studio-aligneur/etudes/LISEZMOI.md"
+  ],
+  "accords": []
+}
