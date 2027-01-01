@@ -1,0 +1,16 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/piste-animable.ts",
+    "tests/facecam/piste-animable.test.ts",
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/tests/test_passe_image.py",
+    "src/moteurs/montage-facecam/controle-fin.ts",
+    "tests/facecam/controle-fin.test.ts",
+    "tests/banc-facecam/chaine.test.ts",
+    "src/moteurs/montage-facecam/animation.ts",
+    "src/moteurs/montage-facecam/animation-replis.ts",
+    "tests/facecam/animation-chaine.test.ts",
+    "tests/facecam/animation-replis.test.ts"
+  ],
+  "accords": []
+}
