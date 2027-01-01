@@ -123,7 +123,7 @@ describe("plafond du monteur face caméra en mode indicatif", () => {
     expect(appels).toHaveLength(0);
   });
 
-  it("face caméra commandée par l'Usine : le monteur continue, Will est prévenu", async () => {
+  it("face caméra commandée par l'Usine : le monteur continue, le fondateur est prévenu", async () => {
     const appels = brancherClaude();
     const v = await video();
     await depenseMonteur(v.id, 140, new Date(Date.now() - 30_000).toISOString());
