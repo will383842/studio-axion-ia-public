@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "src/briques/regardeur/porte-visage.ts",
+    "tests/briques/regardeur/porte-visage.test.ts",
+    "src/services/monteur-facecam.ts",
+    "src/services/facecam-branchements.ts",
+    "tests/budget-correctifs-audit-606.test.ts",
+    "tests/v4-argent.test.ts"
+  ],
+  "accords": []
+}
