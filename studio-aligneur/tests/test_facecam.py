@@ -477,6 +477,33 @@ class TestPlace(unittest.TestCase):
 
         self.assertEqual(self._jouer(self._service(executant=executant), "env"), PLEIN)
 
+    def test_encodage_coupe_par_un_disque_plein(self):
+        # L'encodeur meurt, l'écriture vers lui lève BrokenPipeError : rien ne dit « plus de place », la mesure le dit.
+        cas = ((0, "disque_plein"), (199_999_999, "disque_plein"), (200_000_000, "inconnu"), (None, "inconnu"))
+        for rang, (reste, code) in enumerate(cas):
+            with self.subTest(reste=reste):
+                libre = [100 * GO]
+
+                def executant(demande, dossier, progression):
+                    libre[0] = reste
+                    raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+                def place(chemin):
+                    if libre[0] is None:
+                        raise OSError("illisible")
+                    return libre[0]
+
+                t = TravauxFacecam(self.dossier, {"image": executant}, place_libre=place, taille_source=lambda a: GO)
+                self.assertEqual(self._jouer(t, f"tube{rang}", "image")["erreur"]["code"], code)
+
+    def test_eteint_disque_presque_plein_la_panne_garde_son_code(self):
+        self._regler("")
+
+        def executant(demande, dossier, progression):
+            raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+        self.assertEqual(self._jouer(self._service(libre=0, executant=executant), "y")["erreur"]["code"], "inconnu")
+
     def test_eteint_la_panne_garde_son_code(self):
         self._regler("")
         self.assertEqual(self._jouer(self._service(executant=executant_disque_plein), "x")["erreur"]["code"], "inconnu")

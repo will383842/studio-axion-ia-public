@@ -51,6 +51,8 @@ TRANCHE_FINIE = re.compile(r"^tranche-\d{3,}\.mp4$")
 VARIABLE_COEFFICIENT = "STUDIO_ALIGNEUR_COEFFICIENT_PLACE"
 GO = 1_000_000_000
 MARGE_PLACE_OCTETS = 2 * GO
+# Sous ce reste au moment d'un échec, la panne est mise au compte du disque (l'encodeur mort ne dit qu'un tube rompu).
+PLACE_EPUISEE_OCTETS = GO // 5
 DELAI_TAILLE_SEC = 10
 MESSAGE_DISQUE_PLEIN = "Le serveur n'a plus assez de place pour ce montage."
 
@@ -285,7 +287,14 @@ class TravauxFacecam:
 
     def _echec_de(self, plein: bool, defaut: dict) -> dict:
         """X-27b : contrôle allumé, une panne « plus de place » pendant le calcul devient `disque_plein`."""
-        return _echec_disque_plein() if self._coefficient and plein else defaut
+        return _echec_disque_plein() if self._coefficient and (plein or self._place_epuisee()) else defaut
+
+    def _place_epuisee(self) -> bool:
+        """Mesurée à l'échec, avant tout effacement. Mesure impossible : non."""
+        try:
+            return self._place_libre(self._dossier) < PLACE_EPUISEE_OCTETS
+        except OSError:
+            return False
 
     def _ecrire_final(self, travail: _Travail, etat: dict) -> None:
         """Écrit l'état final. Contrôle allumé, disque plein : le dossier est vidé puis l'écriture refaite ; jamais d'erreur."""
