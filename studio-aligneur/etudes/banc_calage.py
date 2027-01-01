@@ -187,9 +187,12 @@ def _wav2vec2(nom, depot_modele, revision, commercial, licence):
             from transformers import AutoFeatureExtractor, Wav2Vec2CTCTokenizer, Wav2Vec2ForCTC
 
             torch.set_num_threads(max(1, int(os.environ.get("STUDIO_ALIGNEUR_FILS", "2"))))
-            dossier = snapshot_download(depot_modele, revision=revision,
-                                        allow_patterns=["*.json", "model.safetensors", "pytorch_model.bin"],
-                                        ignore_patterns=["language_model/*", "*lm*.json"])
+            def telecharger(poids):
+                return snapshot_download(depot_modele, revision=revision, allow_patterns=["*.json", poids])
+
+            dossier = telecharger("model.safetensors")
+            if not os.path.isfile(os.path.join(dossier, "model.safetensors")):  # un seul jeu de poids sur le disque
+                dossier = telecharger("pytorch_model.bin")
             jetons = Wav2Vec2CTCTokenizer.from_pretrained(dossier)
             dictionnaire = {c.lower(): i for c, i in jetons.get_vocab().items() if len(c) == 1}
             dictionnaire["|"] = jetons.convert_tokens_to_ids(jetons.word_delimiter_token)
