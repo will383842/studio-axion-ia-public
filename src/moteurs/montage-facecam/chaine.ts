@@ -24,6 +24,7 @@
  */
 import type { AlerteQualite, CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/domaine/types";
 import { lireEntreesFacecam, type CoupeFacecam, type EntreesFacecam } from "@/domaine/facecam";
+import { CADENCE_CHAINE_FACECAM, parametresCadence } from "@/domaine/facecam-style/sortie";
 import type { DemandeFacecam, EtatTravailFacecam, FournisseurFacecam, RouteFacecam } from "@/fournisseurs/facecam/client";
 import { appliquerRecalages, calculerCoupes, controlerCoupes, motsDuMontage, recalerCoupesDemandees, resumeCoupes, versConsignesFacecam, type ConsigneReperee, type Intervalle, type PhraseRetrouvee, type RecalageMot } from "@/briques/coupes";
 import { appliquerZooms, controlerRealisation, realiser, type PisteVisage, type PlanCamera } from "@/briques/realisation";
@@ -64,6 +65,7 @@ import { piecesPermisesDesEntrees } from "@/briques/plan-scenes-objets/pieces-pe
 import { dessinFacecamPermis, planFacecamPourSupplements } from "@/briques/plan-scenes-generateurs/dessin-facecam-porte";
 import { bandeSousTitres } from "@/briques/plan-scenes-generateurs/dessin-facecam";
 import { couleursBloquent, MESSAGE_COULEURS, pairesCouleurs } from "./garde-couleurs";
+import { etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
 
 export const VERSION_CHAINE_FACECAM = "chaine-facecam-1";
 /** Format du plan de scènes de la vidéo maître (9:16, 25 i/s). */
@@ -498,6 +500,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   let entrees = lireEntreesFacecam(c.entrees);
 
   const maintenant = () => deps.maintenant?.() ?? Date.now();
+  /** X-02 : vrai quand une accroche de cet emplacement demande d'attendre (le tour s'arrête là, état non fini). */
+  const attendre = async (nom: NomAccroche) => (await passerAccroches(nom, { etat, commande: c, deps, ctx })) === "attendre";
   async function soumettre(nom: CleTravailChaine, demande: Omit<DemandeFacecam, "idTravail">): Promise<void> {
     const precedent = etat.travaux[nom];
     // Vérif V5 : une soumission que le conteneur n'a pas reçue (redémarrage) est refaite sous le même identifiant.
@@ -567,6 +571,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   };
   /** Mots de la prise, recalés sur la prise complète d'une reprise absorbée une fois les coupes posées. */
   const motsDeLaTranscription = async (): Promise<MotHorodate[]> => appliquerRecalages(await motsBruts(), etat.coupes?.recalages);
+  if ((termine("transcrire") || rate("transcrire")) && (await attendre("apresMiseEnTexte"))) return etat;
   if (!etat.coupes && (termine("transcrire") || rate("transcrire"))) {
     const m = termine("transcrire") ? await motsBruts() : [];
     const resultat = etat.travaux.transcrire?.resultat as { dureeSec?: number; motsLibres?: unknown } | undefined;
@@ -621,6 +626,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     }
   }
 
+  if (etat.coupes && (await attendre("apresCoupes"))) return etat;
+
   // 2 bis. Agent monteur (lot D) : une fois, dès les coupes (ses cartes sont calées sur le temps du montage).
   if (etat.coupes && deps.monteur && !etat.monteur) {
     const coupes = etat.coupes;
@@ -670,6 +677,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     etat.echec = { brique: "son", message: etat.travaux.son?.erreur?.message ?? "Le son n'a pas abouti.", reessayable: true };
     return etat;
   }
+
+  if (termine("son") && (await attendre("apresSon"))) return etat;
 
   // 4. Réalisation (dès les coupes et les visages ; visages ratés : cadre centré).
   const visages = etat.travaux.visages?.resultat as { pisteVisageCle?: string; pointsCle?: string; largeurSource?: number; hauteurSource?: number } | undefined;
@@ -724,6 +733,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       depots: { image: await deposer(cle("image-10bits.mp4"), "video/mp4") },
       parametres: {
         etape: "passe",
+        ...parametresCadence(CADENCE_CHAINE_FACECAM),
         bande: bandeAvecDeclinaisons(etat, sourceDim) ?? bandeDesPlans(etat.plans, sourceDim),
         image: entrees.image,
         ...(termine("visages") && visages?.pointsCle ? { points: await lire(visages.pointsCle), ...(visages.pisteVisageCle ? { piste: await lire(visages.pisteVisageCle) } : {}) } : {}),
@@ -745,7 +755,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       const src = dimensionsSource(etat);
       const fenetre = etat.plans ? fenetreDecor(etat.plans, src) : undefined;
       const bandeX = (etat.travaux.passe?.resultat as { bande?: { x: number } } | undefined)?.bande?.x;
-      const r = await deps.decor({ ...(imageCle ? { imageCle } : {}), mots: termine("transcrire") ? await motsDeLaTranscription() : [], dureeUtileSec: etat.coupes.dureeSourceSec, ...(fenetre ? { fenetre } : {}), priseCle: prise.cle, ...(bandeX !== undefined ? { bandeX } : {}) });
+      const r = !etapesOptionnellesPermises().decor ? null : await deps.decor({ ...(imageCle ? { imageCle } : {}), mots: termine("transcrire") ? await motsDeLaTranscription() : [], dureeUtileSec: etat.coupes.dureeSourceSec, ...(fenetre ? { fenetre } : {}), priseCle: prise.cle, ...(bandeX !== undefined ? { bandeX } : {}) });
       etat.decor = !r ? { statut: "ignore" } : r.applique ? { statut: "applique", message: r.message, ...(r.plan ? { plan: { ...r.plan, ...(fenetre ? { fenetre } : {}) } } : {}) } : { statut: "repli", message: r.message };
       // Lot G : décor appliqué → zooms limités à 110 % et cadres gardés dans la fenêtre retouchée.
       if (etat.decor.statut === "applique" && fenetre && etat.plans) etat.plans = plansSousDecor(etat.plans, fenetre, Number((r?.plan as { zoomMax?: number } | undefined)?.zoomMax) || 1.1);
@@ -761,7 +771,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     let resultats: ResultatEffetRealiste[] = [];
     const src = dimensionsSource(etat);
     const fenetre = etat.plans ? fenetreDecor(etat.plans, src) : undefined;
-    if (effets.length && deps.effetsRealistes) {
+    if (effets.length && deps.effetsRealistes && etapesOptionnellesPermises().effetsRealistes) {
       const passe = etat.travaux.passe?.resultat as { fichierCle?: string; bande?: { x: number } } | undefined;
       resultats = await deps
         .effetsRealistes({ effets, ...(passe?.fichierCle ? { imageCle: passe.fichierCle } : {}), priseCle: prise.cle, ...(fenetre ? { fenetre } : {}), ...(passe?.bande ? { bandeX: passe.bande.x } : {}), decorApplique: etat.decor?.statut === "applique" })
@@ -780,6 +790,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
 
   // 6. Piste montée pré-cadrée et contrôles machine.
   const imagePrete = passeFaite && (!deps.decor || !!etat.decor) && !!etat.effetsRealistes;
+  if (imagePrete && etat.plans && (await attendre("apresImage"))) return etat;
   if (etat.plans && termine("son") && imagePrete && aRelancer("cadrage")) {
     const passe = etat.travaux.passe?.resultat as { fichierCle?: string; bande?: { x: number } } | undefined;
     const sonCle = (etat.travaux.son?.resultat as { fichierCle?: string } | undefined)?.fichierCle ?? cle("son.flac");
@@ -789,6 +800,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       depots: { montage: await deposer(cle("montage.mov"), "video/quicktime"), vignette: await deposer(cle("vignette.jpg"), "image/jpeg") },
       parametres: {
         etape: "cadrage",
+        ...parametresCadence(CADENCE_CHAINE_FACECAM),
         ...(avecImage ? { bande: passe!.bande ?? { x: 0 } } : { preparer: true, bande: { x: 0 } }),
         plans: etat.plans.map((p) => ({ debutSec: p.debutSec, finSec: p.finSec, priseDebutSec: p.priseDebutSec, priseFinSec: p.priseFinSec, cadre: p.cadre })),
         son: await lire(sonCle),
@@ -802,6 +814,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       },
     });
   }
+  if (termine("cadrage") && (await attendre("apresCadrage"))) return etat;
   // 6 bis. Mots de la vidéo montée (sous-titres, agent monteur) : texte validé calé sur le son monté.
   if (etat.coupes && termine("son") && etat.mots?.statut !== "fait") await calerMots();
 
@@ -838,10 +851,14 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       etat.echec = { brique: "export", message: MESSAGE_COULEURS, reessayable: false };
       return etat;
     }
+    if ((!deps.habillage || etat.habillage?.sortie || etat.habillage?.abandonne) && (await attendre("apresHabillage"))) return etat;
     // Lot F1 : compositions des autres formats (aucun demandé : rien n'est fait).
     if (deps.habillage && etat.habillage && etat.declinaisons) await avancerHabillagesFormats(etat, c, ctx, deps.habillage);
     const habillageRegle = !deps.habillage || !!etat.habillage?.sortie || !!etat.habillage?.abandonne;
-    if (habillageRegle && (!deps.habillage || !etat.habillage || habillagesFormatsRegles(etat)) && (await relectureReglee())) etat.fini = true;
+    if (habillageRegle && (!deps.habillage || !etat.habillage || habillagesFormatsRegles(etat))) {
+      if (await attendre("avantControle")) return etat;
+      if (await relectureReglee()) etat.fini = true;
+    }
   }
   return etat;
 
