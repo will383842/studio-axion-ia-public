@@ -1,0 +1,27 @@
+{
+  "fichiers": [
+    "src/briques/motion/logos-outils/manifeste.ts",
+    "src/briques/composition/parametres.ts",
+    "src/briques/sous-titres/scene.ts",
+    "src/moteurs/montage-facecam/habillage.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/services/fabrication.ts",
+    "studio-rendu/compositions/sous-titres/CalqueSousTitres.tsx",
+    "studio-rendu/src/composition/texte-instants.ts",
+    "src/domaine/compte-rendu-montage.ts",
+    "tests/briques/logos-outils/manifeste.test.ts",
+    "tests/segments-rendu/version-compositions.json",
+    "src/components/facecam/parcours/ValidationLogos.tsx",
+    "tests/facecam/validation-logos.test.tsx",
+    "src/services/logos-outils.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "src/briques/motion/logos-outils/permis.ts",
+    "src/briques/sous-titres/logos-discrets.ts",
+    "tests/briques/logos-outils/permis.test.ts",
+    "tests/briques/sous-titres/logos-des-outils.test.ts",
+    "tests/briques/sous-titres/logos-discrets.test.ts",
+    "tests/facecam/logos-facecam.test.ts"
+  ],
+  "accords": []
+}

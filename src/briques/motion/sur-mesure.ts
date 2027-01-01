@@ -73,7 +73,7 @@ export function couleursHorsCharte(code: string): string[] {
  * Contrôle statique d'une carte sur mesure. `hauteurVideo` sert au plancher des tailles de texte écrites en px
  * (3 % de la hauteur) ; les tailles calculées sont contrôlées à l'image (mode `controle`).
  */
-export function verifierSurMesure(code: CodeSurMesure, dureeSec: number, hauteurVideo = 1920): VerdictSurMesure {
+export function verifierSurMesure(code: CodeSurMesure, dureeSec: number, hauteurVideo = 1920, options: { policeStricte?: boolean } = {}): VerdictSurMesure {
   const erreurs: string[] = [];
   const avertissements: string[] = [];
   const tout = `${code.html}\n${code.css}\n${code.js}`;
@@ -94,6 +94,9 @@ export function verifierSurMesure(code: CodeSurMesure, dureeSec: number, hauteur
       break;
     }
   }
+  // Carte neuve seulement : Poppins reste acceptée au rendu, pour ne pas changer une vidéo ou une animation gardée.
+  const police = "police : Manrope seulement (font-family: var(--axion-police))";
+  if (options.policeStricte && /(?:font-family|fontFamily|\bfont)["'\]\s]*[:=,]\s*[^;}\n]*poppins/i.test(tout) && !erreurs.includes(police)) erreurs.push(police);
   const plancher = Math.ceil(TAILLE_TEXTE_MIN * hauteurVideo);
   for (const m of tout.matchAll(/font-size\s*:\s*(\d+(?:\.\d+)?)px/gi)) {
     if (Number(m[1]) < plancher) {

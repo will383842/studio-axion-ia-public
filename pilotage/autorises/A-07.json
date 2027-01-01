@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "src/domaine/facecam-animation.ts",
+    "src/moteurs/montage-facecam-animee/realisateur/entree-depuis.ts",
+    "tests/facecam/contrat-animation.test.ts",
+    "tests/facecam-animee/entree-depuis.test.ts",
+    "src/moteurs/montage-facecam-animee/chaine-v4.ts",
+    "tests/facecam-animee/telephone-chaine-bout-en-bout.test.ts"
+  ],
+  "accords": []
+}
