@@ -44,7 +44,10 @@ export interface ResultatsFacecam {
   segmenter: { masquesCle: string };
 }
 
-export type CodeErreurFacecam = "non-implemente" | "indisponible" | "refuse" | "fichier-inaccessible" | "inconnu";
+export type CodeErreurFacecam = "non-implemente" | "indisponible" | "refuse" | "fichier-inaccessible" | "inconnu" | "memoire" | "disque_plein";
+
+/** Délai d'une demande d'annulation : « Arrêter » n'attend jamais plus. */
+const DELAI_ANNULATION_MS = 5000;
 
 export type EtatTravailFacecam<R extends RouteFacecam = RouteFacecam> =
   | { statut: "en_file" }
@@ -70,6 +73,8 @@ export interface FournisseurFacecam {
   mode: "reel" | "simulation";
   soumettre<R extends RouteFacecam>(route: R, demande: DemandeFacecam): Promise<EtatTravailFacecam<R>>;
   suivre<R extends RouteFacecam>(route: R, idTravail: string): Promise<EtatTravailFacecam<R>>;
+  /** Arrête un travail en file ou en cours. Ne lève jamais ; absente : rien à faire. */
+  annuler?(route: RouteFacecam, idTravail: string): Promise<void>;
 }
 
 const echec = (code: CodeErreurFacecam, message: string, reessayable = true) => ({ statut: "echec" as const, erreur: { code, reessayable, message } });
@@ -81,7 +86,7 @@ export function lireEtat<R extends RouteFacecam>(brut: unknown): EtatTravailFace
   if (e?.statut === "en_cours") return { statut: "en_cours", progression: typeof e.progression === "number" ? e.progression : 0 };
   if (e?.statut === "termine" && e.resultat && typeof e.resultat === "object") return { statut: "termine", resultat: e.resultat as ResultatsFacecam[R] };
   if (e?.statut === "echec") {
-    const codes: CodeErreurFacecam[] = ["non-implemente", "indisponible", "refuse", "fichier-inaccessible", "inconnu"];
+    const codes: CodeErreurFacecam[] = ["non-implemente", "indisponible", "refuse", "fichier-inaccessible", "inconnu", "memoire", "disque_plein"];
     const code = codes.find((c) => c === e.erreur?.code) ?? "inconnu";
     return echec(code, typeof e.erreur?.message === "string" ? e.erreur.message : "Travail impossible.", code !== "non-implemente" && e.erreur?.reessayable !== false);
   }
@@ -94,9 +99,9 @@ export function creerFacecamHttp(adresse: string, options: { fetch?: typeof fetc
   const entetes: Record<string, string> = { "content-type": "application/json" };
   if (options.cle) entetes["x-studio-rendu-cle"] = options.cle;
 
-  async function requete(chemin: string, init: RequestInit = {}): Promise<Response | null> {
+  async function requete(chemin: string, init: RequestInit = {}, delai = DELAI_REQUETE_MS): Promise<Response | null> {
     try {
-      return await appeler(`${base}${chemin}`, { ...init, headers: entetes, signal: AbortSignal.timeout(DELAI_REQUETE_MS) });
+      return await appeler(`${base}${chemin}`, { ...init, headers: entetes, signal: AbortSignal.timeout(delai) });
     } catch {
       return null;
     }
@@ -123,6 +128,11 @@ export function creerFacecamHttp(adresse: string, options: { fetch?: typeof fetc
     },
     async suivre(route, idTravail) {
       return lire(await requete(`/${route}/${encodeURIComponent(idTravail)}`), route);
+    },
+    async annuler(route, idTravail) {
+      const r = await requete(`/${route}/${encodeURIComponent(idTravail)}`, { method: "DELETE" }, DELAI_ANNULATION_MS);
+      // 404 ou 501 : un studio-aligneur d'avant, qui ne sait pas annuler.
+      if (!r || (!r.ok && r.status !== 404 && r.status !== 501)) console.warn("Face caméra : annulation non confirmée par le serveur de montage.");
     },
   };
 }

@@ -224,8 +224,9 @@ export function phraseHorsDomaine(plusProche: { nom: string }): string {
  * prestation en ligne ne l'est pas.
  */
 export const CADRE_AXION = [
-  "Axion-IA installe l'IA dans les entreprises pour leur faire gagner du temps et de l'argent, concrètement, en jours ou en semaines. « Nous » = Axion-IA ; Will parle au nom de l'entreprise.",
-  "Le sujet est vu du côté du client d'Axion (dirigeant, DAF, équipe) : son problème, ce qu'Axion a fait ou fait, le résultat. L'appel renvoie vers Axion-IA. Interdit : réserver ou acheter une formation (ou toute prestation) directement en ligne. Permis : réserver un appel ou un échange avec Will (diagnostic gratuit), et écrire ; aucun prix, aucun engagement chiffré non validé.",
+  "Axion-IA.com transforme les TPE et les PME, et aussi les associations et les fédérations : formation, mise en place de l'IA et accompagnement du dirigeant, pour gagner du temps et de l'argent, concrètement. Aucun délai n'est promis. « Nous » = Axion-IA.com ; Will parle au nom de l'entreprise.",
+  "La marque s'écrit « Axion-IA.com » ; dans le texte dit, « Axion-IA » (la voix ne dit pas l'adresse). Un cas inventé est annoncé « Exemple type, non tiré d'un client réel. »",
+  "Le sujet est vu du côté du client d'Axion-IA.com (dirigeant, DAF, équipe) : son problème, ce qu'Axion-IA.com a fait ou fait, le résultat. L'appel renvoie vers Axion-IA.com. Interdit : réserver ou acheter une formation (ou toute prestation) directement en ligne. Permis : réserver un appel ou un échange avec Will (diagnostic gratuit), et écrire ; aucun prix, aucun engagement chiffré non validé.",
 ].join("\n");
 
 /**
