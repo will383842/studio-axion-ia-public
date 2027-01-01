@@ -5,7 +5,7 @@ import type { CoupeFacecam } from "@/domaine/facecam";
 import type { CommandeFabrication, Travail } from "@/domaine/types";
 import { creerMoteurMontageFacecam } from "@/moteurs/montage-facecam";
 import { ACCROCHES, type ContexteAccroche } from "@/moteurs/montage-facecam/accroches";
-import { etatChaineInitial, type DependancesChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import { etapesSelonChaine, resultatChaine } from "@/moteurs/montage-facecam/etapes-chaine";
 import { appliquerRecalcul, entreesRejouees, preparerRecalcul, rejouerChoix, RECOUVREMENT_MIN, signatureComparable } from "@/moteurs/montage-facecam/recalcul-coupes";
 import { etatPourRetouche, gardesDepuisCoupes, partiesARefaire, signatureMontage, type RepriseChaine } from "@/moteurs/montage-facecam/retouche";
@@ -237,6 +237,20 @@ describe("A-11c · retouche par le moteur", () => {
       return { ...m, deps: { ...m.deps, recalculCoupes: async () => true } };
     };
     expect((await passerCommande(allumee)).sortie).toBe((await passerCommande(scenarioNu)).sortie);
+  });
+
+  it("travail en cours créé sans `recalcul`, relu réglage allumé : il finit comme avant, sans recalcul", async () => {
+    const reference = await passerCommande(scenarioNu);
+    const allumee = () => {
+      const m = scenarioNu();
+      return { ...m, deps: { ...m.deps, recalculCoupes: async () => true } };
+    };
+    for (let tours = 1; tours < reference.tours; tours++) {
+      const avancer: typeof avancerChaine = (etat, commande, ctx, deps) => avancerChaine(etat, commande, ctx, { ...deps, recalculCoupes: undefined });
+      const relu = await passerCommande(allumee, { tours, avancer });
+      expect("recalcul" in relu.etat).toBe(false);
+      expect(relu.sortie).toBe(reference.sortie);
+    }
   });
 
   it.todo("après les trois points de chaine.ts : aucune demande `son` tant que le recalcul est à faire ; les coupes d'une retouche changent");
