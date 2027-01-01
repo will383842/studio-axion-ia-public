@@ -528,6 +528,34 @@ describe("mode réel : après un oui seulement", () => {
     expect((await etat("v-a"))?.statut).toBe("effacee");
   });
 
+  it.each([
+    ["illisible", "pas une date"],
+    ["absente", undefined],
+    ["future", "2031-01-01T00:00:00.000Z"],
+  ])("date du oui %s : le oui est refusé, la question est reposée", async (_n, ouiLe) => {
+    await direOui();
+    await ecrireParametre("gardePriseFacecam.v-a", { ...(await etat("v-a")), ouiLe });
+    await tour();
+    expect(deletes()).toEqual([]);
+    expect(await etat("v-a")).toMatchObject({ statut: "demandee" });
+  });
+
+  it.each([
+    ["8 jours après", undefined],
+    ["à date illisible", "pas une date"],
+  ])("revue remise en route %s : la copie de secours est gardée, « revu »", async (_n, le) => {
+    await direOui();
+    await tour();
+    seaux.get(SECOURS)!.add(cle("v-a"));
+    appels.length = 0;
+    if (le) await ecrireParametre("gardePriseFacecam.v-a", { ...(await etat("v-a")), le });
+    avancer(8);
+    await tour();
+    expect(deletes()).toEqual([]);
+    expect(contenu().secours).toContain(cle("v-a"));
+    expect(await etat("v-a")).toMatchObject({ statut: "effacee", revu: true });
+  });
+
   it("partagée entre le oui et l'effacement : gardée, et dit", async () => {
     await poser("v-b12");
     await direOui();
