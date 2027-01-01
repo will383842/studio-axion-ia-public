@@ -5,7 +5,7 @@ import { recalerCoupesDemandees } from "@/briques/coupes";
 import type { MotHorodate } from "@/domaine/types";
 import type { EtatMonteur } from "@/moteurs/montage-facecam/monteur";
 import { appliquerChoix, CHOIX_MAX, choisirPrise, decalerCoupe, passagesAVerifier, remettreRespiration, type ChoixPassage } from "@/moteurs/montage-facecam/monteur/choix-passages";
-import { coupesActives } from "@/moteurs/montage-facecam/monteur/temps";
+import { coupesActives, type CoupeDemandee } from "@/moteurs/montage-facecam/monteur/temps";
 
 /** Un mot toutes les secondes, de t+0,1 à t+0,6 : blanc de 0,5 s entre deux. */
 const MOTS: MotHorodate[] = Array.from({ length: 60 }, (_, i) => ({ mot: `mot${i}`, debutSec: i + 0.1, finSec: i + 0.6 }));
@@ -179,7 +179,7 @@ describe("B-11b · choisir l'autre prise", () => {
     const r = choisirPrise(e, "r", mots);
     expect(r.refus).toEqual([]);
     expect(r.etat.facecam.coupes.retablies).toEqual(["r"]);
-    const [d] = r.etat.reglages.coupesDemandees;
+    const [d] = r.etat.reglages.coupesDemandees as (CoupeDemandee & { coupeId?: string; exacte?: true })[];
     expect(d.coupeId).toBe("r");
     expect(d.exacte).toBeUndefined();
     expect(d.debutSec).toBeLessThan(mots[n].debutSec);
