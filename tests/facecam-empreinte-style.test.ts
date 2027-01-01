@@ -26,6 +26,7 @@ const COMPLET: StyleVerrouille = {
   ...STYLE_NEUTRE,
   visage: { ...STYLE_NEUTRE.visage, peauCible: { L: 60, a: 12, b: 16, mesure: "apres-lut-bt709", version: 1 } },
   couleurs: { lutId: "lut-essai", intensite: 50 },
+  animation: { ...STYLE_NEUTRE.animation, parMinute: false },
   texte: { police: "Manrope", graisses: [400, 700], couleurs: { accent: "orangeBrique", clair: "ivoire", sombre: "encre" } },
   sortie: { cadence: 25, formats: ["9:16"], exportSoigne: false },
 };
