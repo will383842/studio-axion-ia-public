@@ -1,7 +1,8 @@
 /** X-02 : les accroches de la chaîne face caméra. Vides, elles ne changent rien. Tout simulé. */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { ACCROCHES, etapesOptionnellesPermises, passerAccroches, type Accroche, type ContexteAccroche, type NomAccroche } from "@/moteurs/montage-facecam/accroches";
-import { avancerChaine, etatChaineInitial, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ACCROCHES, elementsAvecRectangle, etapesOptionnellesPermises, passerAccroches, type Accroche, type ContexteAccroche, type NomAccroche } from "@/moteurs/montage-facecam/accroches";
+import { imagesPermises } from "@/briques/regardeur/porte-visage";
+import { avancerChaine, etatChaineInitial, livraisonChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import { passerCommande, scenarioComplet, scenarioNu, TOURS_MAX, type Scenario } from "./aide-chaine";
 
 vi.mock("@/moteurs/montage-facecam/accroches", async (importOriginal) => {
@@ -11,7 +12,11 @@ vi.mock("@/moteurs/montage-facecam/accroches", async (importOriginal) => {
 
 const NOMS = Object.keys(ACCROCHES) as NomAccroche[];
 const brancher = (nom: NomAccroche, ...liste: Accroche[]) => void (ACCROCHES[nom] = liste);
-afterEach(() => NOMS.forEach((n) => brancher(n)));
+/** X-01b : ce qui est branché à la livraison (le contrôle « visage caché » avant la relecture). */
+const LIVREES = { ...ACCROCHES };
+const vider = () => NOMS.forEach((n) => brancher(n));
+beforeEach(vider);
+afterEach(() => NOMS.forEach((n) => (ACCROCHES[n] = LIVREES[n])));
 
 const travaux = (sortie: string) =>
   (JSON.parse(sortie).demandes as [string, string, { parametres?: { etape?: string } }][]).filter((d) => d[0] === "facecam").map((d) => `${d[1]}${d[2].parametres?.etape ? `:${d[2].parametres.etape}` : ""}`);
@@ -41,9 +46,9 @@ describe("X-02 · sortie de référence", () => {
 describe("X-02 · passerAccroches", () => {
   const contexte = () => ({ etat: etatChaineInitial() }) as unknown as ContexteAccroche;
 
-  it("les sept emplacements existent, vides", () => {
+  it("les sept emplacements existent ; seul « avantControle » porte une étape (X-01b)", () => {
     expect(NOMS).toEqual(["apresMiseEnTexte", "apresCoupes", "apresSon", "apresImage", "apresCadrage", "apresHabillage", "avantControle"]);
-    for (const n of NOMS) expect(ACCROCHES[n]).toEqual([]);
+    for (const n of NOMS) expect(LIVREES[n]).toHaveLength(n === "avantControle" ? 1 : 0);
   });
 
   it("liste vide : « continuer », rien n'est modifié", async () => {
@@ -160,5 +165,171 @@ describe("X-02 · étapes facultatives", () => {
     const appels = (JSON.parse(r.sortie).demandes as [string][]).map((d) => d[0]);
     expect(appels).not.toContain("decor");
     expect(appels).not.toContain("effets");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* X-01b · marque « masquée » et contrôle « visage caché »             */
+/* ------------------------------------------------------------------ */
+
+/** La chaîne telle que livrée, avec la réponse du studio-aligneur aux images de contrôle (marquée ou non). */
+async function relues(marque: boolean) {
+  const m = scenarioComplet();
+  const { facecam } = m.deps;
+  const recues: { legende: string; masquee?: boolean }[] = [];
+  const deps = {
+    ...m.deps,
+    facecam: {
+      ...facecam,
+      suivre: (async (route, id) => {
+        const r = await facecam.suivre(route, id);
+        const images = (r as { resultat?: { images?: object[] } }).resultat?.images;
+        if (!marque || !images) return r;
+        return { ...r, resultat: { images: images.map((i) => ({ ...i, masquee: true })) } };
+      }) as typeof facecam.suivre,
+    },
+    relire: async (e: { images: { legende: string; masquee?: boolean }[] }) => (recues.push(...e.images), { defauts: [] }),
+  };
+  await passerCommande(() => ({ ...m, deps }));
+  return { recues, demandes: JSON.stringify(m.demandes) };
+}
+
+describe("X-01b · la marque « masquée »", () => {
+  it("la chaîne demande le masquage avec les images de contrôle", async () => {
+    expect((await relues(true)).demandes).toContain('"masquerVisages":true');
+  });
+
+  it("marque rendue par l'aligneur : transmise, l'image passe la porte", async () => {
+    const { recues } = await relues(true);
+    expect(recues.length).toBeGreaterThan(0);
+    expect(recues.every((i) => i.masquee === true)).toBe(true);
+    expect(imagesPermises(recues, "masquees").images.length).toBeGreaterThan(0);
+  });
+
+  it("marque absente (ancien aligneur) : jamais posée, l'image est refusée", async () => {
+    const { recues } = await relues(false);
+    expect(recues.length).toBeGreaterThan(0);
+    expect(recues.some((i) => "masquee" in i)).toBe(false);
+    expect(imagesPermises(recues, "masquees").images).toEqual([]);
+  });
+});
+
+type Position = "haut" | "centre" | "plein";
+const PISTE = {
+  version: 1,
+  largeurSource: 3840,
+  hauteurSource: 2160,
+  imagesParSec: 25,
+  mains: [],
+  echantillons: Array.from({ length: 121 }, (_, i) => ({ t: i / 2, yeuxX: 0.5, yeuxY: 0.4, boite: [0.45, 0.3, 0.1, 0.3], bouche: 0, confiance: 1 })),
+};
+
+function etatAvecScene(position: Position, autres: { supplements?: object; miseEnPage?: object; multicamera?: boolean; abandonne?: boolean } = {}): EtatChaine {
+  return {
+    ...etatChaineInitial(),
+    travaux: { visages: { id: "v", statut: "termine", essais: 0, resultat: { pisteVisageCle: "piste.json.gz" } } },
+    plans: [{ debutSec: 0, finSec: 20, priseDebutSec: 0, priseFinSec: 20, taille: 100, cadre: { x: 1312, y: 0, largeur: 1216, hauteur: 2160 }, ouverture: "debut", yeuxHauteur: 0.4 }],
+    habillage: {
+      cartes: [],
+      ...(autres.abandonne ? { abandonne: true } : {}),
+      base: {
+        plans: [],
+        segments: [],
+        dureeSec: 20,
+        supplements: { planScenes: { scenes: [{ id: "s1", debutMs: 2000, finMs: 4000, position }] }, ...autres.supplements },
+        ...(autres.miseEnPage ? { supplementsMiseEnPage: autres.miseEnPage } : {}),
+      },
+    },
+    ...(autres.multicamera ? { multicamera: { statut: "fait", piste: {} } } : {}),
+  } as unknown as EtatChaine;
+}
+
+async function controler(etat: EtatChaine, lireJsonGz: ((cle: string) => Promise<unknown>) | undefined = async () => PISTE) {
+  const [accroche] = LIVREES.avantControle;
+  expect(await accroche({ etat, deps: { lireJsonGz } } as unknown as ContexteAccroche)).toBe("continuer");
+  return etat.visageCache;
+}
+
+const alertesVisage = (etat: EtatChaine) => livraisonChaine(etat).alertes.filter((a) => a.message === "Un élément cache votre visage.");
+
+describe("X-01b · elementsAvecRectangle", () => {
+  it("scène du plan : temps en secondes, rectangle en pixels de l'image finie", () => {
+    expect(elementsAvecRectangle(etatAvecScene("centre"))).toEqual([{ elementId: "s1", debutSec: 2, finSec: 4, rectangle: { x: 54, y: expect.closeTo(537.6), largeur: expect.closeTo(972), hauteur: expect.closeTo(844.8) } }]);
+  });
+
+  const pendant = { debutSec: 2, finSec: 4, carteCle: "c" };
+  it.each([
+    ["scène plein écran", etatAvecScene("plein")],
+    ["pendant une carte plein écran", etatAvecScene("centre", { supplements: { cartesPleinEcran: [pendant] } })],
+    ["pendant un écran partagé", etatAvecScene("centre", { supplements: { ecransPartages: [pendant] } })],
+    ["pendant une mise en page", etatAvecScene("centre", { miseEnPage: { misesEnPage: [pendant] } })],
+    ["multicaméra", etatAvecScene("centre", { multicamera: true })],
+    ["habillage abandonné", etatAvecScene("centre", { abandonne: true })],
+    ["habillage absent", etatChaineInitial()],
+  ])("%s : aucun élément", (_nom, etat) => {
+    expect(elementsAvecRectangle(etat)).toEqual([]);
+  });
+});
+
+describe("X-01b · visage caché", () => {
+  it("scène « centre » sur le visage : une seule alerte après deux passages, version « complete »", async () => {
+    const etat = etatAvecScene("centre");
+    await controler(etat);
+    expect(await controler(etat)).toEqual([{ elementId: "s1" }]);
+    expect(alertesVisage(etat)).toEqual([{ code: "defaut-visuel", gravite: "attention", message: "Un élément cache votre visage." }]);
+    expect(livraisonChaine(etat).version).toBe("complete");
+  });
+
+  it("scène « haut », au-dessus du visage : aucune alerte", async () => {
+    const etat = etatAvecScene("haut");
+    expect(await controler(etat)).toEqual([]);
+    expect(alertesVisage(etat)).toEqual([]);
+  });
+
+  it("aucun élément : liste vide, la piste n'est pas lue", async () => {
+    const lire = vi.fn(async () => PISTE);
+    expect(await controler(etatAvecScene("plein"), lire)).toEqual([]);
+    expect(lire).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["absente", undefined],
+    ["illisible", async () => Promise.reject(new Error("panne d'essai"))],
+    ["sans dimensions", async () => ({ ...PISTE, largeurSource: undefined })],
+    ["abîmée", async () => ({ largeurSource: 3840, hauteurSource: 2160 })],
+    ["sans visage trouvé", async () => ({ ...PISTE, echantillons: [] })],
+  ])("piste %s : aucune alerte, et l'ancienne liste est remplacée", async (_nom, lire) => {
+    const etat = { ...etatAvecScene("centre"), visageCache: [{ elementId: "ancien" }] };
+    const [accroche] = LIVREES.avantControle;
+    await accroche({ etat, deps: { lireJsonGz: lire } } as unknown as ContexteAccroche);
+    expect(etat.visageCache).toEqual([]);
+    expect(alertesVisage(etat)).toEqual([]);
+  });
+
+  /** La chaîne complète : la scène est posée après l'habillage, puis l'accroche livrée juge avant la relecture. */
+  const avecScene = () => {
+    brancher("apresHabillage", async ({ etat }) => {
+      const base = etat.habillage!.base;
+      base.supplements = { ...base.supplements, planScenes: etatAvecScene("centre").habillage!.base.supplements!.planScenes };
+      etat.travaux.visages!.resultat = { ...etat.travaux.visages!.resultat, pisteVisageCle: "piste.json.gz" };
+      return "continuer";
+    });
+    ACCROCHES.avantControle = LIVREES.avantControle;
+    return () => {
+      const m = scenarioComplet();
+      return { ...m, deps: { ...m.deps, lireJsonGz: async (cle: string) => (cle === "piste.json.gz" ? PISTE : null) } };
+    };
+  };
+
+  it("dans la chaîne : une alerte, jamais un blocage ; arrêtée à chaque tour puis reprise, elle finit à l'identique", async () => {
+    const scenario = avecScene();
+    const reference = await passerCommande(scenario);
+    expect(reference.etat.fini).toBe(true);
+    expect(reference.etat.visageCache).toEqual([{ elementId: "s1" }]);
+    expect(alertesVisage(reference.etat)).toHaveLength(1);
+    expect(livraisonChaine(reference.etat).version).toBe("complete");
+    for (let k = 1; k < reference.tours; k++) {
+      expect((await passerCommande(scenario, { tours: k, avancer: avancerChaine })).sortie, `arrêt après le tour ${k}`).toBe(reference.sortie);
+    }
   });
 });
