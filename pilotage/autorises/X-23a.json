@@ -1,0 +1,27 @@
+{
+  "fichiers": [
+    "src/briques/motion/expliquer.ts",
+    "src/moteurs/montage-facecam/monteur/expliquer.ts",
+    "studio-rendu/compositions/commune/motion/expliquer/EcranEnGrand.tsx",
+    "studio-rendu/compositions/commune/motion/expliquer/InscriptionsExpliquer.tsx",
+    "tests/facecam/expliquer.test.ts",
+    "tests/facecam/expliquer-chaine.test.ts",
+    "tests/facecam/ecran-en-grand-dessin.test.tsx",
+    "src/moteurs/montage-facecam/captures-animation.ts",
+    "src/moteurs/montage-facecam/monteur/appliquer.ts",
+    "src/moteurs/montage-facecam/raccords.ts",
+    "src/moteurs/montage-facecam/habillage.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/services/facecam-branchements.ts",
+    "studio-rendu/compositions/commune/motion/Inscriptions.tsx",
+    "studio-rendu/src/capacites.ts",
+    "tests/facecam/captures-animation.test.ts",
+    "tests/capacites-conteneurs.test.ts",
+    "tests/segments-rendu/version-compositions.json",
+    "src/services/monteur-facecam.ts",
+    "tests/facecam/chat-montage.test.ts"
+  ],
+  "accords": []
+}

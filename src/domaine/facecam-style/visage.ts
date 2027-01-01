@@ -8,6 +8,8 @@ export const schemaVisage = z.strictObject({
   dents: z.enum(["aucune", "naturelle", "claire"]),
   stabiliserLumiere: z.boolean(),
   demanderValidation: z.boolean(),
+  // Applique le niveau `retouche` (`@/domaine/retouche-visage`). Absent : crans d'aujourd'hui.
+  retoucheActive: z.literal(true).optional(),
 });
 
 export const VISAGE_NEUTRE: z.infer<typeof schemaVisage> = {

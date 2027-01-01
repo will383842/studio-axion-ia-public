@@ -168,13 +168,13 @@ describe("L9 : note sur 100 (règle de variété par famille)", () => {
   });
   it("un T26 n'est pas une faute « cas concret sans Scénario type » : l'étiquette est posée par le code", () => {
     const r = noterCarrousel(spec({ ...EXEMPLES.T26, titre: "Un cas concret" }));
-    expect(r.criteres[0].raison).not.toMatch(/Scénario type/);
+    expect(r.criteres[0].raison).not.toMatch(/sans l'étiquette/);
   });
 });
 
 describe("L9 : textes posés par le code", () => {
   it("étiquette du cas concret, en-têtes et jauge : sans chiffre, sans lien, sans promesse", () => {
-    expect(TEXTES_FIXES_L9.t26Etiquette).toBe("Scénario type · exemple illustratif");
+    expect(TEXTES_FIXES_L9.t26Etiquette).toBe("Exemple type, non tiré d’un client réel");
     for (const t of Object.values(TEXTES_FIXES_L9)) {
       expect(t).not.toMatch(/\d|https?:|www\.|@|garanti/i);
       expect(CarrouselSpec.safeParse({ version: "carrousel/1", alt: t, pages: [couv, fin] }).success, t).toBe(true);

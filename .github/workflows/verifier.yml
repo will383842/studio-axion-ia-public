@@ -108,6 +108,8 @@ jobs:
         env:
           MOTS_FONDATEUR: ${{ secrets.MOTS_FONDATEUR }}
         run: node outils/gardes/regles-de-fer.mjs
+      - name: Contrôle du mouvement des animations
+        run: node scripts/controle-mouvement.mjs
 
   tests:
     name: tests des fichiers touchés
