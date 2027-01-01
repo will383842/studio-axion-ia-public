@@ -169,10 +169,22 @@ describe("publication", () => {
     expect(apercu!.reseaux.every((r) => !r.sortieConseillee)).toBe(true);
     expect(apercu!.reseaux.map((r) => r.texte)).toEqual(normal!.reseaux.map((r) => r.texte));
   });
-  it("telechargementsVideo refuse un aperçu ; version normale inchangée", async () => {
+  it("telechargementsVideo ne donne rien pour un aperçu ; version normale inchangée", async () => {
     await expect(pub.telechargementsVideo(VIDEO)).resolves.toMatchObject({ sorties: expect.any(Array) });
     await enApercu(VIDEO);
-    await expect(pub.telechargementsVideo(VIDEO)).rejects.toMatchObject(REFUS);
+    await expect(pub.telechargementsVideo(VIDEO)).resolves.toBeNull();
+  });
+  it("telechargementsVideo : aperçu choisi à côté d'une version normale = rien ; la normale choisie = ses fichiers", async () => {
+    await semer("a", "maquette");
+    const d = depots();
+    await d.versions.enregistrer({ ...base, id: "a-n", videoId: "a", numero: 2, statut: "prete", choisie: false, commande: {} } as never);
+    await d.fichiers.enregistrer({ ...base, id: "f-n", cleStockage: "studio/dev/video/a/normale.mp4", nom: "normale.mp4", mime: "video/mp4", taille: 1, origine: "montage", statut: "pret" } as never);
+    await d.sorties.enregistrer({ ...base, id: "s-n", videoId: "a", versionId: "a-n", ratio: "9:16", resolution: "1x1", fichierId: "f-n", vignetteFichierId: "", reseaux: ["tiktok"], dureeSec: 30, taille: 1 } as never);
+    await expect(pub.telechargementsVideo("a")).resolves.toBeNull();
+    await d.videos.modifier("a", { versionChoisieId: "a-n" });
+    const liens = await pub.telechargementsVideo("a");
+    expect(liens!.sorties).toHaveLength(1);
+    expect(liens!.sorties[0].url).toContain("normale.mp4");
   });
 });
 

@@ -1665,7 +1665,8 @@ export async function resultatsVideo(videoId: string) {
 export async function telechargementsVideo(videoId: string) {
   const detail = await obtenirVideo(videoId);
   if (!detail) return null;
-  await refuserSiApercu(videoId);
+  // Aperçu choisi : rien à télécharger, mais la fiche de la vidéo doit s'ouvrir pour choisir une autre version.
+  if (await estApercu(detail.video.versionChoisieId)) return null;
   const urls = await urlsFichiers(detail.sorties.map((s) => s.fichierId));
   return {
     sorties: detail.sorties.map((s) => ({ ratio: s.ratio, resolution: s.resolution, url: urls[s.fichierId] ?? s.url, taille: s.taille })),
