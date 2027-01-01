@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
 import { EMPRISE_V4, ficheV4 } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4";
+import { adapterPlaquette } from "@/moteurs/montage-facecam/plaquettes-face-camera";
 
 const AVEC_RENDU = existsSync("studio-rendu/node_modules/remotion/dist/esm/index.mjs");
 const etat = vi.hoisted(() => ({ image: 0, uni: false }));
@@ -164,6 +165,39 @@ describe.skipIf(!AVEC_RENDU)("D-07 · mode uni", () => {
     expect(hauteurs).toEqual([340, 170]);
     expect(arret).not.toContain("AVANT");
     for (let i = 56; i <= 70; i++) expect(dessin(e, i), `image ${i}`).toBe(arret);
+  });
+});
+
+describe.skipIf(!AVEC_RENDU)("D-07 · mode uni : la pose de 1,2 s est tenue sur le dessin", () => {
+  beforeEach(() => { etat.uni = true; });
+  /** Images entre le début de la sortie et la fin. */
+  const SORTIES: Record<string, number> = { EtiquetteTete: 9, MotSaute: 9, RangeePastilles: 15 };
+  const court = (id: string, x: Partial<ElementV4Plan> = {}): ElementV4Plan => ({ ...NEUF[id], fin: 1, ...x });
+  const POSES: [string, ElementV4Plan][] = [
+    ...Object.keys(NEUF).map((id): [string, ElementV4Plan] => [id, court(id)]),
+    ["EtiquetteTete, une ligne seule", court("EtiquetteTete", { mots: ["VOS CLIENTS"], lignes: [], instants: [] })],
+    ["EtiquetteTete, seconde ligne tardive", court("EtiquetteTete", { instants: [1.5] })],
+    ["MotSaute sans sur-étiquette", court("MotSaute", { mots: ["GAGNEZ"] })],
+    ["RangeePastilles, dites d'un coup", court("RangeePastilles", { lignes: [ligne("1", 0), ligne("2", 0), ligne("3", 0)] })],
+    ["Chrono, libellé tardif", court("Chrono", { instants: [0.33, 2] })],
+    ["CarteStatuts, « fait » dit tard", court("CarteStatuts", { instants: [3] })],
+    ["GraphiqueBarres, « doublé » dit tard", court("GraphiqueBarres", { instants: [0.2, 2, 2.1] })],
+    ["GraphiqueBarres dites", { ...DITES, fin: 1 }],
+    ["JaugePourcentage, dernier saut tardif", court("JaugePourcentage", { instants: [0.2, 2] })],
+  ];
+
+  it.each(POSES)("%s : 36 images immobiles, tout arrivé, avant la sortie", (_nom, e) => {
+    const r = adapterPlaquette(e, 60, true);
+    if (!("element" in r)) throw new Error(`écartée : ${r.ecartee}`);
+    const D = Math.round((r.element.fin - r.element.debut) * 30);
+    const sortie = SORTIES[e.id] ?? 6;
+    const images = Array.from({ length: D }, (_, i) => dessin(r.element, i, D));
+    let immobile = D - sortie;
+    while (immobile > 0 && images[immobile - 1] === images[D - sortie]) immobile--;
+    expect(D - sortie - immobile).toBeGreaterThanOrEqual(36);
+    // La sortie part bien là, et l'image posée est l'état final : une plaquette bien plus longue ne montre rien de plus.
+    expect(images[D - sortie + 2]).not.toBe(images[D - sortie]);
+    expect(images[D - sortie]).toBe(dessin(r.element, D + 60, D + 120));
   });
 });
 

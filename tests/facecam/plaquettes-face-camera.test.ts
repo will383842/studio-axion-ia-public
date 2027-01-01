@@ -28,7 +28,7 @@ describe("D-07 · adapterPlaquette", () => {
   });
 
   it("un texte long est gardé tel quel : c'est le dessin qui l'ajuste", () => {
-    const e = el("EtiquetteTete", { mots: ["une ligne de beaucoup plus de deux mots"] });
+    const e = el("EtiquetteTete", { fin: 12, mots: ["une ligne de beaucoup plus de deux mots"] });
     expect(gardee(e)).toBe(e);
   });
 
@@ -49,12 +49,33 @@ describe("D-07 · adapterPlaquette", () => {
     expect(adapterPlaquette(el("EtiquetteTete", { instants: [10, 11.8] }), 60)).toEqual({ ecartee: "trop-long" });
   });
 
-  it("un chiffre reste 0,5 s après son arrêt", () => {
-    // Chrono : le défilement part à 1,5 s et dure 14 images ; 0,5 s de repos puis 6 images de sortie.
+  it("un chiffre arrêté reste posé 36 images avant la sortie", () => {
+    // Chrono : le défilement part à 1,5 s et dure 14 images ; 36 images de pose puis 6 de sortie.
     const e = el("Chrono", { nombre: 120, instants: [11.5] });
-    expect(dureeMinimale(e)).toBeCloseTo(1.5 + 14 / 30 + 0.5 + 0.2, 6);
+    expect(dureeMinimale(e)).toBeCloseTo((45 + 14 + 36 + 6) / 30, 6);
     const jauge = el("JaugePourcentage", { nombre: 40, instants: [10.2, 11.9] });
-    expect(dureeMinimale(jauge)).toBeGreaterThanOrEqual(1.9 + 0.5 + 0.2 - 1e-9);
+    expect(dureeMinimale(jauge)).toBeGreaterThanOrEqual(1.9 + 1.2 + 0.2 - 1e-9);
+  });
+
+  it.each([
+    ["EtiquetteTete", { mots: ["a"] }, 10 + 36 + 9],
+    ["MotSaute", { mots: ["a"] }, 14 + 36 + 9],
+    // Arrivée de la sur-étiquette à l'image 23, posée à la 33.
+    ["MotSaute", { mots: ["a", "sur"] }, 33 + 36 + 9],
+    ["RangeePastilles", { lignes: lignes(3) }, 22 + 36 + 15],
+    ["CarteChecklist", { lignes: lignes(3) }, 32 + 36 + 6],
+  ])("%s : entrée, 36 images de pose, puis sa sortie", (id, x, images) => {
+    expect(dureeMinimale(el(id, x))).toBeCloseTo(images / 30, 6);
+  });
+
+  it("en mode uni seulement, la durée haute monte jusqu'au minimum", () => {
+    // MotSaute : 1,8 s au plus à la fiche, 2,6 s nécessaires avec la sur-étiquette.
+    const e = el("MotSaute", { mots: ["a", "sur"] });
+    expect(adapterPlaquette(e, 60)).toEqual({ ecartee: "trop-long" });
+    expect(adapterPlaquette(e, 60, false)).toEqual({ ecartee: "trop-long" });
+    const r = adapterPlaquette(e, 60, true);
+    expect("element" in r && r.element.fin - r.element.debut).toBeCloseTo(78 / 30, 6);
+    expect(adapterPlaquette(e, 12, true)).toEqual({ ecartee: "trop-court" });
   });
 
   it("une plaquette hors des neuf n'est pas touchée (D-08 à D-10 les reprennent)", () => {
