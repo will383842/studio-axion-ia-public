@@ -86,7 +86,7 @@ describe("X-45 : la marque seule, jamais à l'intérieur d'une adresse", () => {
   const controle = EVALUATIONS_PUBLICATION.find((e) => e.id === "PUB-07")!;
   const verifier = (texte: string, texteValide = "Vos relances partent à l'heure.") =>
     controle.verifier({ premiereLigne: "", texte, motsDiese: [] } as unknown as Parameters<typeof controle.verifier>[0], { titre: "Les relances", texteValide } as Parameters<typeof controle.verifier>[1]);
-  const PIEGES = ["evil.Axion-IA.com", "faux-Axion-IA.com", "éAxion-IA.com", "contact@Axion-IA.com", "Axion-IA.com?x=1", "Axion-IA.com:8080", "Axion-IA.com#a", "Axion-IA.com.evil.xyz", "Axion-IA.com-evil.xyz"];
+  const PIEGES = ["evil.Axion-IA.com", "faux-Axion-IA.com", "éAxion-IA.com", "contact@Axion-IA.com", "Axion-IA.com?x=1", "Axion-IA.com:8080", "Axion-IA.com#a", "Axion-IA.com.evil.xyz", "Axion-IA.com-evil.xyz", "Axion-IA.com@evil.xyz", "Axion-IA.com..evil.xyz", "Axion-IA.com.-evil.xyz"];
 
   it.each(PIEGES)("refuse « %s » quand la vidéo ne le contient pas", (adresse) => {
     expect(verifier(`Voir ${adresse} ici.`)).not.toEqual([]);
