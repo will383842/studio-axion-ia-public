@@ -23,7 +23,7 @@ const TOURS = ["Ensuite", "Aussi", "Puis", "Enfin", "Ailleurs", "Demain", "Souve
 const PHRASES = [
   ["Voici", "un", "texte", "inventé", "pour", "l'essai."],
   ["Axion-IA", "prépare", "un", "accompagnement", "sur", "mesure."],
-  ["Le", "budget", "d'exemple", "est", "de", "12 000 €", "environ."],
+  ["La", "distance", "d'exemple", "est", "de", "12 000 km", "environ."],
   ["Chaque", "atelier", "range", "ses", "outils", "le", "soir."],
   ["Une", "lampe", "bien", "placée", "change", "la", "lecture."],
   ["Vient", "alors", "le", "réglage", "du", "micro."],

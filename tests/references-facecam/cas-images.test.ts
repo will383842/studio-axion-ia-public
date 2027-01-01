@@ -63,7 +63,7 @@ describe("le jeu d'essai", () => {
       expect(fin).toBeLessThanOrEqual(duree);
       expect(fin).toBeGreaterThan(duree - 6);
       const textes = mots.map((m) => m.texte);
-      expect(textes).toContain("12 000 €");
+      expect(textes).toContain("12 000 km");
       expect(textes).toContain("Axion-IA");
       expect(textes.some((t) => t.replace(/[^\p{L}]/gu, "").length === 14)).toBe(true);
     }
