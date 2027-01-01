@@ -57,6 +57,8 @@ export interface ReglesPlans {
   densite: DensitePlans;
   /** Mots forts, temps du MONTAGE. */
   forts: readonly { debutSec: number; raison: RaisonMoment }[];
+  /** Débuts d'idée, temps du MONTAGE : un mot fort pour une autre raison (chiffre, emphase) peut aussi en ouvrir une. */
+  idees: readonly number[];
 }
 
 export interface EntreeRealisation {
@@ -273,7 +275,7 @@ export function realiser(e: EntreeRealisation): PlanRealisation {
   // C-12 : le premier mot du plan ouvre une idée (`regles`), sinon une phrase (aujourd'hui).
   const ouvreIdee = (t: number) => {
     const premier = motsMontes.find((m) => m.debutSec >= t - 1e-3);
-    return !!regles && !!premier && fortA(regles, premier.debutSec)?.raison === "idee";
+    return !!premier && !!regles?.idees.some((d) => Math.abs(d - premier.debutSec) < 0.01);
   };
   const derniersCentres = new Map<TaillePlan, { yeuxX: number; yeuxY: number }>();
   const bornesPlans = [0, ...changements.map((c) => c.t), duree];

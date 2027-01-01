@@ -3,6 +3,8 @@
  * On passe par `rythmeFacecam` puis `realiser`, comme la chaîne le fera (son branchement reste à faire).
  */
 import { describe, expect, it } from "vitest";
+import { calculerCoupes } from "@/briques/coupes";
+import { lireVerites } from "../../outils/banc-coupes/mesurer";
 import { ecartTaillePct, realiser, type EntreeRealisation, type PlanCamera, type ReglesPlans } from "@/briques/realisation";
 import { DENSITES_PLANS, type DensitePlans } from "@/briques/realisation/mots-forts";
 import { schemaStyleVerrouille, STYLE_NEUTRE, type StyleVerrouille } from "@/domaine/facecam-style";
@@ -49,6 +51,30 @@ describe("C-12 · éteint", () => {
       const { rythme, plans } = await realisation(c);
       expect(rythme.plans).toBeUndefined();
       expect(plans).toStrictEqual(avant);
+    }
+  });
+
+  it("les 12 prises du banc des coupes : plans identiques, rythme éteint et allumé", async () => {
+    const prises = lireVerites();
+    expect(prises).toHaveLength(12);
+    for (const p of prises) {
+      const mots = p.mots.map((m) => ({ mot: m.texte, debutSec: m.debutSec, finSec: m.finSec }));
+      const gardes: EntreeRealisation["gardes"] = [];
+      let debutSec = 0;
+      for (const c of calculerCoupes({ mots, dureeSec: p.dureeSec }).coupes.sort((a, b) => a.debutSec - b.debutSec)) {
+        if (c.debutSec > debutSec) gardes.push({ debutSec, finSec: c.debutSec });
+        debutSec = Math.max(debutSec, c.finSec);
+      }
+      if (p.dureeSec > debutSec) gardes.push({ debutSec, finSec: p.dureeSec });
+      for (const deps of [eteint, allume]) {
+        const { rythmeRealisation } = await rythmeFacecam(commande(null), mots, p.dureeSec, "9:16", deps);
+        const avant = realiser({ gardes, mots, source, rythme: rythmeRealisation }).plans;
+        for (const c of [commande({}), commande({ auBonMoment: false, densite: "vif" })]) {
+          const { rythme, plans } = await realisation(c, { mots, gardes, deps });
+          expect(rythme.plans, p.nom).toBeUndefined();
+          expect(plans, p.nom).toStrictEqual(avant);
+        }
+      }
     }
   });
 
@@ -103,6 +129,22 @@ describe("C-12 · allumé", () => {
     expect((await realisation(on(), { mots: [{ mot: "seul", debutSec: 0, finSec: 9 }], gardes: [{ debutSec: 0, finSec: 9 }] })).plans).toHaveLength(1);
   });
 
+  it.each([
+    ["un chiffre", "32", {}],
+    ["une emphase", "Surtout", { emphase: ["Surtout"] }],
+  ])("un bloc qui commence par %s ouvre une idée : pas de plan serré sur la coupe", async (_, premier, marques) => {
+    const prise = ["bonjour", "à", "tous", premier, "clients", "ici"];
+    const mots: MotHorodate[] = prise.map((mot, i) => ({ mot, debutSec: i < 3 ? i * 0.5 : 5 + (i - 3) * 0.5, finSec: i < 3 ? i * 0.5 + 0.45 : 5.45 + (i - 3) * 0.5 }));
+    const montes = mots.map((m, i) => (i < 3 ? m : { ...m, debutSec: m.debutSec - 1, finSec: m.finSec - 1 }));
+    const c = on({ densite: "calme", agrandissementMaxPct: 130 });
+    c.script = { blocs: [{ segments: [{ texte: "bonjour à tous" }] }, { segments: [{ texte: `${premier} clients ici`, ...marques }] }], texteComplet: "" } as unknown as CommandeFabrication["script"];
+    const piste = { echantillons: Array.from({ length: 90 }, (_, i) => ({ t: i / 10, yeuxX: 0.5, yeuxY: 0.34, boite: [0.45, 0.28, 0.1, 0.18] as [number, number, number, number], confiance: 1 })) };
+    const rythme = await rythmeFacecam(c, montes, 8, "9:16", eteint);
+    const r = realiser({ gardes: [{ debutSec: 0, finSec: 4 }, { debutSec: 5, finSec: 9 }], mots, source, piste: piste as unknown as EntreeRealisation["piste"], agrandissementMaxPct: 130, regles: rythme.plans! });
+    expect(rythme.plans!.idees).toContain(4);
+    expect(r.plans.map((p) => p.taille)).toEqual([100, 115]);
+  });
+
   it("animations « Aucune » : les plans restent, aucun zoom d'impact", async () => {
     const rythme = await realisation(commande({ auBonMoment: true }, "dynamique"), { deps: allume });
     const aucune = await realisation(commande({ auBonMoment: true }, "aucun"), { deps: allume });
@@ -150,7 +192,7 @@ describe("C-12 · allumé", () => {
   });
 
   it("le rythme rendu par la réalisation est celui de la densité", async () => {
-    const regles: ReglesPlans = { plusieurs: true, densite: "calme", forts: [] };
+    const regles: ReglesPlans = { plusieurs: true, densite: "calme", forts: [], idees: [] };
     expect(realiser({ gardes: GARDES, mots: MOTS, source, rythme: "dynamique", regles }).rythme).toBe("sobre");
   });
 

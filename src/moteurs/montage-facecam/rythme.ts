@@ -90,8 +90,9 @@ function momentsForts(c: CommandeRythme, mots: readonly MotHorodate[]): { regles
   if (style.auBonMoment !== true) return null;
   const blocs = (c.script?.blocs ?? []).map((b) => b.segments.map((s) => s.texte).join(" "));
   const emphase = emphaseDuScript({ script: c.script ?? { blocs: [], texteComplet: "" }, plans: c.plans ?? [] } as Pick<CommandeFabrication, "script" | "plans">);
-  const forts = motsForts(mots, { emphase }, debutsIdee(mots, blocs));
-  return { regles: { plusieurs: style.plusieurs, densite: style.densite, forts: forts.map((f) => ({ debutSec: f.debutSec, raison: f.raison })) }, forts };
+  const debuts = debutsIdee(mots, blocs);
+  const forts = motsForts(mots, { emphase }, debuts);
+  return { regles: { plusieurs: style.plusieurs, densite: style.densite, forts: forts.map((f) => ({ debutSec: f.debutSec, raison: f.raison })), idees: debuts.map((i) => mots[i].debutSec) }, forts };
 }
 
 /**
