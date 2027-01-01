@@ -4,12 +4,13 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FORMAT_DES_IDEES, formatPourIdee, JAMAIS_MASQUES, lireFormatsMasques } from "@/domaine/formats-masques";
 import { STYLE_NEUTRE } from "@/domaine/facecam-style";
 import { adresseFicheVideo, adresseReprise, listerFormats, listerFormatsActifs, listerFormatsNavigation, obtenirFormat } from "@/formats";
 
-vi.mock("@/services/auth", () => ({ exigerSession: async () => ({ id: "essai" }) }));
+vi.mock("@/services/auth", () => ({ exigerSession: async () => ({ id: "essai" }), sessionApi: async () => ({ id: "essai" }) }));
 
 const { reinitialiserDepots } = await import("@/donnees/memoire");
 const { depots, ecrireParametre } = await import("@/services/_commun");
@@ -18,6 +19,11 @@ const { listerFormatsAvecCompteurs, obtenirFicheFormat } = await import("@/servi
 const { creerBrouillon, listerVideos } = await import("@/services/videos");
 const { ajouterIdee, transformerIdeeEnVideo } = await import("@/services/idees");
 const { ecrireStyle } = await import("@/services/style-facecam");
+const { obtenirVideo } = await import("@/services/videos");
+const { creerNotification, listerNotifications } = await import("@/services/notifications");
+const { listerCalendrier } = await import("@/services/publications");
+const { POST: chat } = await import("@/app/api/retouche-chat/route");
+const { GET: telecharger } = await import("@/app/api/telechargements/video/route");
 
 const CLE = "formats.masques";
 const TROIS = ["image-video", "tutoriel-outil", "video-longue"];
@@ -129,6 +135,45 @@ describe("A-14a · rien de perdu", () => {
     await ecrireParametre(CLE, TROIS);
     const apres = await lire();
     for (const liste of Object.values(apres)) expect(liste.map((v) => v.id)).toContain(id);
+    expect(apres).toEqual(avant);
+  });
+});
+
+describe("A-14a · les parcours d'une vidéo d'un format masqué", () => {
+  const LE = "2027-03-10T09:00:00.000Z";
+
+  it.each(TROIS)("« %s » : fiche, notification, chat, téléchargement et calendrier répondent comme avant", async (formatId) => {
+    const id = await creerBrouillon("avocat");
+    const t = { creeLe: LE, majLe: LE, modifieLe: LE };
+    await depots().fichiers.enregistrer({ id: "fic-a14", cleStockage: "/medias/essai.mp4", nom: "essai.mp4", mime: "video/mp4", taille: 1, origine: "genere", statut: "pret", ...t } as never);
+    await depots().versions.enregistrer({ id: "ver-a14", videoId: id, numero: 1, statut: "prete", choisie: true, commande: { formatId, entrees: {} }, ...t } as never);
+    await depots().sorties.enregistrer({ id: "sor-a14", videoId: id, versionId: "ver-a14", ratio: "9:16", fichierId: "fic-a14", ...t } as never);
+    await depots().videos.modifier(id, { formatId, statut: "prete", titre: "Vidéo ancienne", versionChoisieId: "ver-a14", estDemo: false });
+    await depots().publications.enregistrer({ id: "pub-a14", videoId: id, reseau: "youtube", statut: "programmee", date: LE, texte: "t", ...t } as never);
+    await creerNotification({ type: "publication", titre: "Vidéo prête", message: "m", lien: adresseFicheVideo({ id, statut: "prete", format: { id: formatId } }) }, { cloche: true });
+    await ecrireParametre("retoucheChat.sansGenerateur", true);
+
+    const parcours = async () => {
+      const notification = (await listerNotifications()).find((n) => n.titre === "Vidéo prête")!;
+      const reponse = await chat(new NextRequest("http://studio.test/api/retouche-chat", { method: "POST", body: JSON.stringify({ action: "apercu", videoId: id, demande: "plus court" }) }));
+      const fichier = await telecharger(new NextRequest(`http://studio.test/api/telechargements/video?video=${id}`));
+      return {
+        fiche: await obtenirVideo(id),
+        notification: notification.lien,
+        chat: [reponse.status, await reponse.json()],
+        telechargement: [fichier.status, fichier.headers.get("location")],
+        calendrier: await listerCalendrier("2027-03-01T00:00:00.000Z", "2027-03-31T23:59:59.999Z"),
+      };
+    };
+    const avant = await parcours();
+    await ecrireParametre(CLE, TROIS);
+    const apres = await parcours();
+
+    expect(apres.fiche?.video.id).toBe(id);
+    expect(apres.notification).toContain(id);
+    expect(apres.chat[0]).toBe(200);
+    expect(apres.telechargement).toEqual([302, "http://studio.test/medias/essai.mp4"]);
+    expect(apres.calendrier.flatMap((j) => j.publications.map((p) => p.video?.id))).toEqual([id]);
     expect(apres).toEqual(avant);
   });
 });
