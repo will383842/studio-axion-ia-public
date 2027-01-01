@@ -8,6 +8,7 @@ import { Composition } from "remotion";
 import { carteExemple, CATALOGUE_MOTION, COMPOSITION_SUR_MESURE } from "../../../../src/briques/motion/catalogue";
 import type { IdModeleMotion, MiseEnPageCarte, ProprietesCarteMotion, ProprietesCarteSurMesure } from "../../../../src/briques/motion/types";
 import { CarteSurMesure } from "./CarteSurMesure";
+import { CompositionsExpliquer } from "./expliquer/InscriptionsExpliquer";
 import { CompositionsMotionEtendues } from "./InscriptionsEtendues";
 import { MotionAvantApres } from "./MotionAvantApres";
 import { MotionChiffre } from "./MotionChiffre";
@@ -51,6 +52,7 @@ export function CompositionsMotion() {
       <Composition id={COMPOSITION_SUR_MESURE} component={CarteSurMesure} durationInFrames={125} fps={25} width={1080} height={1920} defaultProps={SUR_MESURE_VIDE} calculateMetadata={meta} />
       {/* Lot F2 : modèles 7 à 13 (ajout, les 6 modèles validés ci-dessus sont inchangés). */}
       <CompositionsMotionEtendues />
+      <CompositionsExpliquer />
     </>
   );
 }

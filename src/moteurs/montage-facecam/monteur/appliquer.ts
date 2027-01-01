@@ -12,6 +12,7 @@
  * - vitesse bornée à 0,5-2 ; arrêt sur image de 0,5 à 4 s ; générique de 2 à 8 s.
  * Toute opération corrigée ou refusée laisse une alerte lisible (rien n'est perdu en silence).
  */
+import type { CarteExpliquer } from "@/briques/motion/expliquer";
 import type { ConsigneFacecam, CranImage, EntreesFacecam, ImageFacecam, PassageFacecam } from "@/domaine/facecam";
 import type { CodeCarte, OperationFacecam } from "./operations";
 import { coupesActives, priseVersMontee, type CoupeDemandee, type MotMonteur } from "./temps";
@@ -36,6 +37,8 @@ export interface PassageMonteur extends PassageFacecam {
   detourage?: boolean;
   /** Bords ratés à la relecture : la variante sans détourage est livrée (« Effet non réussi — Réessayer »). */
   sansDetourage?: boolean;
+  /** X-23 : la carte « expliquer » de ce passage ; ne compte que sans modèle ni code (`cartesDesPassages`). */
+  expliquer?: CarteExpliquer;
 }
 
 /** Bruitage demandé par Will, posé au mot (temps du montage) ; `famille` : son de la banque du studio (V6). */

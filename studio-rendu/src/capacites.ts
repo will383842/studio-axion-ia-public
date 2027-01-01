@@ -4,9 +4,12 @@
  */
 
 /** À augmenter quand la liste des capacités change. */
-export const VERSION = "1";
+export const VERSION = "2";
+
+/** Cartes que porte l'opération `composition` de cette image. */
+export const CARTES = ["carte.ecran-en-grand"] as const;
 
 /** Liste triée, sans doublon. PUR. */
 export function capacitesRendu(operations: readonly string[]): string[] {
-  return [...new Set(operations)].sort();
+  return [...new Set([...operations, ...(operations.includes("composition") ? CARTES : [])])].sort();
 }
