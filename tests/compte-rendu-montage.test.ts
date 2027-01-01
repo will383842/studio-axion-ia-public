@@ -157,6 +157,14 @@ describe("le calcul", () => {
     expect(compteRenduMontage(entree(projet, { effetsRates: ["pas-fx"] })).pasPuFaire).toEqual([{ quoi: "Un effet", pourquoi: "Cet effet n'a pas abouti.", instantSec: 4, reessayer: "pas-fx" }]);
   });
 
+  it("version sans liste d'éléments : l'effet réaliste raté n'est dit qu'une fois", () => {
+    const projet = {
+      sauts: [{ brique: "Un effet réaliste", message: "Effet non réussi : la vidéo est livrée sans lui." }],
+      entrees: { facecam: { passages: [{ id: "pas-fx", type: "effet", debutSec: 4, finSec: 8 }] } },
+    };
+    expect(compteRenduMontage(entree(projet, { effetsRates: ["pas-fx"] })).pasPuFaire).toEqual([{ quoi: "Un effet", pourquoi: "Cet effet n'a pas abouti.", instantSec: 4, reessayer: "pas-fx" }]);
+  });
+
   it("une ligne en panne n'empêche pas les autres", () => {
     const lignes = LIGNES_COMPTE_RENDU as LigneCompteRendu[];
     lignes.unshift(() => {
