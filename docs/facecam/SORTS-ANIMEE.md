@@ -7,7 +7,7 @@ Pour qui allumera le générateur face caméra unique. Le détail, fichier par f
 | Sort | Veut dire |
 |---|---|
 | `ancien` | fait vivre l'ancien format : reste tant que ses vidéos existent |
-| `liste` | une table qui cite tous les formats : l'ancien et le nouveau y sont |
+| `liste` | une table qui cite plusieurs formats, dont l'ancien ; le nouveau n'y est pas forcément |
 | `unique` | sert au générateur unique ; dit la fiche qui l'a fait |
 | `a-brancher` | pas encore ; dit la fiche qui le fera. Aucun ne doit rester quand `facecam.unifie` devient allumable |
 
@@ -16,7 +16,7 @@ Une demande qui ajoute un fichier citant l'ancien format ajoute sa ligne.
 ## Ce qui marche pour la face caméra
 - Le texte du post sans script relié s'écrit d'après les sous-titres de la version choisie (20 mots au moins).
 - L'archive des extraits connaît l'accroche et les éléments posés de la version. Sans `elements` ni cartes : « à vérifier ».
-- Refaire la voix, la page du site, les réglages, les plafonds, les profils : les tables citent déjà les deux.
+- Refaire la voix, la page du site, les réglages, les plafonds, les profils : les fichiers classés `liste` le sont d'après les lignes qui citent l'ancien format ; la présence du nouveau n'y est pas vérifiée table par table.
 
 ## Ce qui reste à brancher
 - La mémoire des animations, pour ne pas montrer deux fois la même (X-42b) ; ses plaquettes dans l'archive.
