@@ -87,10 +87,12 @@ const ligneRates: LigneCompteRendu = (x) => ({
 const ligneSauts: LigneCompteRendu = (x) => {
   const nommees = new Set((elementsDe(x) ?? []).filter((e) => e.etat === "rate").map((e) => e.sorte));
   const sauts = Array.isArray(x.projet?.sauts) ? x.projet.sauts.map(objet) : [];
+  // Un effet raté puis effacé ne compte plus : il ne doit pas faire taire la panne d'un autre.
+  const rateDit = sauts.some((s) => s?.brique === "Un effet réaliste") && x.effetsRates.length > 0 && lireEntreesFacecam(entreesDe(x)).passages.some((p) => x.effetsRates.includes(p.id));
   return {
     pasPuFaire: sauts.flatMap((s) => {
       if (typeof s?.brique !== "string" || typeof s.message !== "string") return [];
-      if ((s.brique === "Une carte" && nommees.has("carte")) || ((s.brique === "Un effet spécial" || s.brique === "Un effet réaliste") && nommees.has("effet")) || (s.brique === "Un effet réaliste" && x.effetsRates.length)) return [];
+      if ((s.brique === "Une carte" && nommees.has("carte")) || ((s.brique === "Un effet spécial" || s.brique === "Un effet réaliste") && nommees.has("effet")) || (s.brique === "Un effet réaliste" && rateDit)) return [];
       // Un code sans phrase reste au journal.
       const phrase = /\s/.test(s.message.trim());
       if (!phrase) console.warn("[studio] compte rendu : panne sans phrase", s.message);
