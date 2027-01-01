@@ -185,13 +185,15 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
     if not essais:
         return reglages, {"cible": "approchee", "raison": "peau-illisible", "deltaE00": None, "tours": 0}
     ecart, meilleur, lu = min(essais, key=lambda e: (not _tient(e, cible), e[0]))  # les deux tenus passent devant
-    atteinte = ecart <= DELTA_E_ATTEINT and not coupee and not brulee
+    atteinte = _tient((ecart, meilleur, lu), cible) and not coupee and not brulee
     if atteinte:
         raison = None
     elif coupee:
         raison = "retouche-coupee"
     elif brulee:
         raison = "trop-clair"
+    elif ecart <= DELTA_E_ATTEINT:  # la couleur tient : c'est la clarté qui manque
+        raison = "trop-clair" if lu[0] > cible[0] else "trop-sombre"
     elif delta_e00((lu[0], cible[1], cible[2]), tuple(cible)) <= DELTA_E_ATTEINT:  # la clarté seule est bonne
         raison = "couleur"
     elif meilleur["gain"] <= bas:

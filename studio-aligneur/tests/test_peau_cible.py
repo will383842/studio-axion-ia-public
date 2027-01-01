@@ -117,6 +117,16 @@ class TestCiblePure(unittest.TestCase):
         self.assertEqual(compte["cible"], "atteinte")
         self.assertAlmostEqual(compte["deltaE00"], delta_e00(tuple(bon), cible), places=2)
 
+    def test_la_clarte_hors_cible_n_est_jamais_dite_atteinte(self):
+        # Écart de couleur sous 3 mais clarté à plus de 4 % : « approchée », avec une raison de clarté.
+        cible = (30.0, 14.0, 20.0)
+        for clarte, raison in ((31.5, "trop-clair"), (28.5, "trop-sombre")):
+            with self.subTest(clarte=clarte):
+                self.assertLess(delta_e00((clarte, 14.0, 20.0), cible), 3.0)
+                mesurer, _ = _mesures([clarte, 14.0, 20.0])
+                _, compte = regler_vers_cible(mesurer, DEPART, cible)
+                self.assertEqual((compte["cible"], compte["raison"]), ("approchee", raison))
+
     def test_la_teinte_qui_bute_est_dite_couleur(self):
         # La clarté est à la cible, seule la teinte reste loin : ni « trop-clair » ni « trop-sombre ».
         for clarte in (59.5, 60.5):
@@ -375,9 +385,11 @@ class TestPrisesDessinees(unittest.TestCase):
         self.assertGreaterEqual(chaud[2] - neutre[2], 2.0)
 
     def test_moins_trente_pour_cent_est_dit(self):
-        _, _, compte, reglages = self._regler(self._prise(exposition=-0.30), self._cible())
+        cible = self._cible()
+        lu, _, compte, reglages = self._regler(self._prise(exposition=-0.30), cible)
         self.assertLessEqual(reglages["gain"], GAIN_CIBLE[1])
-        self.assertEqual(compte["cible"], "atteinte" if compte["deltaE00"] <= 3.0 else "approchee")
+        tenue = compte["deltaE00"] <= 3.0 and abs(lu[0] - cible["L"]) <= 0.04 * cible["L"]
+        self.assertEqual(compte["cible"], "atteinte" if tenue else "approchee")
         self.assertTrue(math.isfinite(compte["deltaE00"]))
 
 
