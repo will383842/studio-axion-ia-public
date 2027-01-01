@@ -18,7 +18,8 @@
     "tests/v4-argent.test.ts",
     "tests/v-coherence-facecam.test.ts",
     "tests/facecam-mise-en-page.test.ts",
-    "tests/schemas-claude-limites.test.ts"
+    "tests/schemas-claude-limites.test.ts",
+    "tests/facecam/zoom-plafond-115-v21u.test.ts"
   ],
   "accords": []
 }
