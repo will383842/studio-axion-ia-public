@@ -46,6 +46,8 @@ def retoucher_dents(zone, m: dict, poids: float, cran: float, u: int) -> None:
 JAUNE_MAX = 0.40
 CLARTE_MAX = 7.0
 OUVERTURE_DOUCE = (0.18, 0.32)
+# Jaune (b) sous lequel rien n'est retiré, et à partir duquel le réglage s'applique entier.
+JAUNE_DOUX = (3.0, 8.0)
 IMAGES_MOYENNEES = 5
 # Rétrécissement du masque de l'intérieur des lèvres, en pixels d'une image de 1080 de large.
 RETRAIT_LEVRES_PX = 2
@@ -122,7 +124,8 @@ def retoucher_dents_douces(zone, m: dict, poids: float, reglage: dict, peau_l: f
     if not touches.any():
         return
     plafond = plafond_l if plafond_l is not None else min(1.15 * peau_l, 85.0)
-    L[..., 2] = np.where(L[..., 2] > 0, L[..., 2] * (1 - jaune * force), L[..., 2])
+    # Le jaune n'est retiré que par degrés : rien à b = 3 (dents déjà blanches), entièrement à partir de b = 8.
+    L[..., 2] *= 1 - jaune * force * _doux(L[..., 2], *JAUNE_DOUX)
     L[..., 0] = np.minimum(L[..., 0] + clarte * force, np.maximum(L[..., 0], plafond))
     # Seuls les pixels touchés sont réécrits : les autres restent à l'octet.
     morceau[touches] = cv2.cvtColor(L, cv2.COLOR_Lab2RGB)[touches]

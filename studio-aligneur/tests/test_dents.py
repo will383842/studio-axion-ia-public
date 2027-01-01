@@ -144,12 +144,30 @@ class Dents(unittest.TestCase):
         blanc = cv2.cvtColor(np.array([[[90.0, 0.0, 3.0]]], np.float32), cv2.COLOR_Lab2RGB)[0, 0]
         dents = _dents(zone)
         zone[dents] = blanc
-        # Au cran « claire », 40 % d'un jaune de 3 font 1,2 point : ΔE00 1,08. Sous 1 au cran « naturelle ».
-        for reglage, limite in ((NATURELLE, 1.0), (CLAIRE, 1.1)):
+        for reglage in (NATURELLE, CLAIRE):
             sortie = _retoucher(zone, m, peau_l, reglage=reglage, plafond=88.0)
             avant, apres = lab(zone)[dents], lab(sortie)[dents]
-            self.assertLess(max(delta_e00(x, y) for x, y in zip(avant.tolist(), apres.tolist())), limite)
+            self.assertLess(max(delta_e00(x, y) for x, y in zip(avant.tolist(), apres.tolist())), 1.0)
             self.assertLessEqual(float(apres[:, 0].max()), float(avant[:, 0].max()) + 0.01)
+
+    def test_le_jaune_est_retire_par_degres_de_b_3_a_8(self):
+        import cv2
+        import numpy as np
+
+        from aligneur.couleurs import lab
+
+        zone, m, peau_l = _scene()
+        dents = _dents(zone)
+        parts = []
+        for b in (3.0, 5.5, 8.0, 17.0):
+            teinte = zone.copy()
+            teinte[dents] = cv2.cvtColor(np.array([[[82.0, 0.0, b]]], np.float32), cv2.COLOR_Lab2RGB)[0, 0]
+            avant = lab(teinte)[..., 2][dents]
+            apres = lab(_retoucher(teinte, m, peau_l))[..., 2][dents]
+            # La médiane : les dents rognées au bord des lèvres restent telles quelles.
+            parts.append(float(1 - np.median(apres) / np.median(avant)))
+        for part, attendu in zip(parts, (0.0, 0.20, 0.40, 0.40)):
+            self.assertAlmostEqual(part, attendu, delta=0.02, msg=parts)
 
     def test_la_clarte_s_arrete_au_plafond(self):
         from aligneur.couleurs import lab
