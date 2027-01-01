@@ -13,6 +13,7 @@
  * Le chemin de l'avocat n'est pas touché : ce moteur n'est désigné que par `format.moteur` du format `facecam`.
  * Fonctions pures, hors la relecture injectée : aucun dépôt, aucun réseau.
  */
+import { etapesOptionnellesPermises } from "./accroches";
 import type { CommandeFabrication, EtapeTravail, LigneCout, Ratio, Travail } from "@/domaine/types";
 import { MENTION_PLAFOND_FACECAM } from "@/domaine/facecam";
 import { ZERO } from "@/lib/montants";
@@ -69,7 +70,8 @@ function etapesFabrication(commande: CommandeFabrication): DefinitionEtapeMoteur
   e.push({ cle: "coupes", nom: "Les coupes", icone: "ciseaux", dependDe: ["reception"], dureeEstimeeSec: 4 });
   if (b.etalonnage) e.push({ cle: "etalonnage", nom: "L'image", icone: "contraste", dependDe: ["reception"], dureeEstimeeSec: 4 });
   // Lot E1 (raccord du lot E) : « Le décor », seulement quand l'option Décor IA est allumée (coupée par défaut).
-  if (decorIaDemande(commande)) e.push({ cle: "decor", nom: "Le décor", icone: "image", dependDe: [b.etalonnage ? "etalonnage" : "reception"], dureeEstimeeSec: 4 });
+  // X-16 : décor verrouillé = pas d'étape annoncée (un travail déjà lancé finit les siennes, `etapesSelonChaine`).
+  if (decorIaDemande(commande) && etapesOptionnellesPermises().decor) e.push({ cle: "decor", nom: "Le décor", icone: "image", dependDe: [b.etalonnage ? "etalonnage" : "reception"], dureeEstimeeSec: 4 });
   const avantMontage = e.filter((x) => x.cle !== "reception").map((x) => x.cle);
   e.push({ cle: "montage", nom: "Le montage", icone: "ciseaux", dependDe: avantMontage, dureeEstimeeSec: 3 });
   if (b["sous-titres"]) e.push({ cle: "sous-titres", nom: "Les sous-titres et cartes", icone: "sous-titres", dependDe: ["montage"], dureeEstimeeSec: 3 });
