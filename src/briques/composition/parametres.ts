@@ -19,6 +19,9 @@ import { COULEURS_FACE_CAMERA_2027 } from "@/briques/sous-titres/face-camera-202
 import { tableLogosOutils } from "@/briques/sous-titres/logos-des-outils";
 import { escalierPermis, etiquettesOutilPermises, logosOutilsPermis, pavePermis, selectifPermis, sortieAnimeePermise } from "./porte-texte";
 import { segmentsSelectifs } from "./selectif-calque";
+import { poserLogos } from "@/briques/sous-titres/logos-discrets";
+import type { DessinLogo } from "@/briques/motion/logos-outils/types";
+import { zoneTexte } from "@/reseaux/zone-texte";
 import { SORTIE_PAR_DEFAUT } from "../sous-titres/sortie";
 import { fondFlouObjets } from "../motion/habillage-commun/fond-flou-objets";
 import { largeurLibrePct, positionsVerticales, zoneDe } from "@/briques/sous-titres/largeur";
@@ -85,6 +88,8 @@ export interface EntreeComposition {
   pistesDepuisLook?: boolean;
   /** Lot « bruitages » (02/10, D1) : sons posés par le chef d'orchestre (absents : piste de bruitages vide). */
   bruitages?: BruitagePlace[];
+  /** D-12 : dessins permis (absent : ceux figés dans la commande). Lus par les seuls sous-titres maison. */
+  logosDiscrets?: Record<string, DessinLogo>;
   /**
    * Facecam lot C (plan v4 B.9, ajout pur) : la piste du visage est DÉJÀ au format du ratio (cadrage par calque fait
    * en amont) : ni bandes ni second recadrage. Absent : comportement d'avant (l'avocat ne change pas).
@@ -414,7 +419,17 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
     ouverture,
     ...(jonctions ? { passagesJonction: jonctions } : {}),
     ...(echelleMaison !== undefined ? { echelleTexte: echelleMaison } : {}),
+    ...logosDiscrets(),
   });
+  // D-12 : jamais pendant une carte, un écran partagé, une mise en page, une scène du plan ni l'encadré d'ouverture ;
+  // jamais sur un passage sans sous-titres (les mots lus sont ceux des groupes réellement dessinés).
+  const logosDiscrets = (): Pick<DonneesCalque, "logosDiscrets"> => {
+    const table = e.logosDiscrets ?? (c.entrees as { facecamLogos?: { table?: Record<string, DessinLogo> } } | undefined)?.facecamLogos?.table;
+    if (!table || !Object.keys(table).length) return {};
+    const occupes = [...(e.cartesPleinEcran ?? []), ...(e.ecransPartages ?? []), ...(e.misesEnPage ?? []), ...(e.planScenes?.scenes ?? []).map((s) => ({ debutSec: s.debutMs / 1000, finSec: s.finMs / 1000 })), ...(instantsEncadre ? [{ debutSec: instantsEncadre.de, finSec: instantsEncadre.a }] : [])];
+    const poses = poserLogos({ segments: segmentsImage, table, dureeSec: e.dureeSec, occupes });
+    return poses.length ? { logosDiscrets: { table, poses, basMaxPx: ((100 - zoneTexte(ratio, reseaux).bas) / 100) * hauteur } } : {};
+  };
   let sousTitres = calque();
 
   // Encadré d'ouverture SOUS les sous-titres réellement dessinés (≥ 80 px), au-dessus de la zone protégée du bas

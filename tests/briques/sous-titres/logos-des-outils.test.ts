@@ -99,8 +99,9 @@ describe("logos des outils (C8-L12 pièce A)", () => {
   });
 
   it("éteint : aucun appelant", () => {
-    // seul appelant prévu, derrière la porte texte.logo-outil (C8-L12 pièce B)
-    const seulAppelant = (p: string) => p.replace(/\\/g, "/").endsWith("src/briques/composition/parametres.ts");
+    // appelants prévus : la composition, derrière la porte texte.logo-outil (C8-L12 pièce B), et le service des logos
+    // permis (D-12, réglage `logosOutils.actif` éteint).
+    const seulAppelant = (p: string) => /src\/(briques\/composition\/parametres|services\/logos-outils)\.ts$/.test(p.replace(/\\/g, "/"));
     const fautifs = [...fichiers("src"), ...fichiers("studio-rendu")].filter(
       (p) => p !== join("src", "briques", "sous-titres", "logos-des-outils.ts") && !seulAppelant(p) && readFileSync(p, "utf8").includes("logos-des-outils"),
     );
