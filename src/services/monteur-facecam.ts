@@ -329,6 +329,15 @@ async function nouvelleVersionOuRefus(videoId: Id, entrees: Record<string, unkno
 /* Gestes de « Votre vidéo »                                           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Toute demande comprise qui change l'état du montage fait une version : l'état ENTIER est comparé, hors consignes (leur
+ * seule trace ne change rien à la vidéo) et hors traces d'annulation (la même demande redite ne change rien).
+ */
+export function changementDeMontage(avant: EtatMonteur, apres: EtatMonteur): boolean {
+  const sansConsignes = (e: EtatMonteur) => JSON.stringify({ ...e, facecam: { ...e.facecam, consignes: [] }, reglages: { ...e.reglages, traces: [] } });
+  return sansConsignes(avant) !== sansConsignes(apres);
+}
+
 export interface ReponseFil {
   will: EchangeMonteur;
   monteur: EchangeMonteur;
@@ -452,7 +461,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   let formatsRepris: string[] | undefined;
   // Lot K : un effet réaliste préparé seul ne change rien tant que Will n'a pas confirmé : pas de nouvelle version.
   // Test réel du 11/10 : une carte pas posée (elle effacerait la carte de fin) non plus : rien n'a changé.
-  const changementLibre = JSON.stringify({ ...r.etat.facecam, consignes: [] }) !== JSON.stringify({ ...etat.facecam, consignes: [] }) || JSON.stringify(r.etat.reglages) !== JSON.stringify(etat.reglages);
+  const changementLibre = changementDeMontage(etat, r.etat);
   let refus: string | undefined;
   if ((r.comprises && changementLibre) || corrections) {
     const v = await nouvelleVersionOuRefus(videoId, entreesAvec(entrees, r.etat), `Monteur : ${demande}`);

@@ -381,6 +381,8 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
   if (!briques.habillage) styles.habillage = null;
   // « Musique et bruitages » coupée : plus de musique, mais la voix reste mixée selon le profil de son.
   if (!briques.son) styles.musique = null;
+  // Face caméra : le style verrouillé est copié dans la commande (avant le dosage de l'animation, posé ensuite).
+  if (format.id === "facecam") Object.assign(styles, await (await import("./style-facecam")).figerStylePourVideo(video));
   const budget = await lireParametre<Montant>("budget.mensuel", centimes(15000));
   // Lot R6 : calage choisi dans Réglages > Connexions, et calage de la voix de synthèse (coupé par défaut).
   const fournisseurAlignement = await lireParametre<string | null>("fournisseur.alignement", null);
