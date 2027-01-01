@@ -1,0 +1,18 @@
+{
+  "fichiers": [
+    "src/domaine/un-seul-chat-facecam.ts",
+    "src/components/videos/fiche/AnciennesDemandes.tsx",
+    "tests/facecam/un-seul-chat.test.ts",
+    "tests/facecam/un-seul-chat-page.test.tsx",
+    "src/app/(studio)/videos/[id]/page.tsx",
+    "src/components/retouche-chat/PorteUniqueChat.tsx",
+    "src/services/retouche-chat/pont-monteur.ts",
+    "tests/retouche-chat/pont-monteur.test.ts",
+    "tests/retouche-chat/porte-unique-v20l.test.tsx",
+    "src/services/monteur-facecam.ts",
+    "tests/facecam/chat-montage.test.ts",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "docs/facecam/SORTS-ANIMEE.json"
+  ],
+  "accords": []
+}

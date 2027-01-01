@@ -569,6 +569,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
       nouvelId,
       cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,
       imageReference: await effets.resolveurImagesReference(),
+      renvoyerCartes: (await lireReglageFacecam("facecam.animation.exemples").catch(() => false)) === true,
     },
   );
   // Vidéo supprimée définitivement pendant l'appel : rien n'est déposé ni écrit (fil, journal, cartes).
@@ -1237,6 +1238,7 @@ export async function monteurPourFabrication(
       nouvelId,
       cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,
       imageReference: await (await import("./effet-realiste-ia")).resolveurImagesReference(),
+      renvoyerCartes: (await lireReglageFacecam("facecam.animation.exemples").catch(() => false)) === true,
     },
   );
   for (const { cle, contenu } of resultat.aDeposer) await deposerJsonGz(cle, contenu);

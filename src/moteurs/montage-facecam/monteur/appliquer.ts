@@ -180,6 +180,8 @@ export interface ContexteApplication {
    * fiche. « remettre » s'y applique ; absent : seules les cartes rangées dans la version et les retirées sont connues.
    */
   cartesAutoConnues?: { id: string; cle?: string }[];
+  /** Cartes dont le code refusé est déjà annoncé « simplifié » : pas de seconde phrase. */
+  cartesSimplifiees?: ReadonlySet<OperationFacecam>;
 }
 
 export interface ResultatApplication {
@@ -467,7 +469,7 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
       alertes.push(`${quoi.charAt(0).toUpperCase()}${quoi.slice(1)} : pas encore possible, j'ai mis un zoom net sur votre visage.`);
       op = { ...op, style: "punch-in", cible: "visage" };
     }
-    if (op.type === "ajouterCarte" && op.modele === null && !op.html && !op.animationGardeeId) {
+    if (op.type === "ajouterCarte" && op.modele === null && !op.html && !op.animationGardeeId && !ctx.cartesSimplifiees?.has(brute)) {
       // Carte sur mesure sans code : elle sera écrite par la brique motion (repli sur un modèle fixe si le code manque).
       alertes.push(`Carte « ${op.description.slice(0, 60)} » : animation à composer.`);
     }
