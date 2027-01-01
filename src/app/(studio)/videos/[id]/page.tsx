@@ -232,7 +232,7 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
               <div className="space-y-4">
                 {/* S-14-b : porte unique du chat (interrupteur "retoucheChat.porteUnique" eteint : rendu d'aujourd'hui, rien ne change). */}
                 <PorteUniqueChat videoId={v.id} formatId={v.formatId} {...(d.versionCourante ? { versionId: d.versionCourante.id } : {})} cache={!chats.commun} />
-                {chats.demander === "lecture" && <AnciennesDemandes historique={modifications} />}
+                {chats.demander === "lecture" && <AnciennesDemandes historique={modifications} avecMonteur={!!facecam && prete} />}
                 {chats.demander !== "lecture" && !facecam && !estVideoImportee(v) && <DemanderModification videoId={v.id} historique={modifications} possible={prete && !enFabrication} essai={fabricationSimulee} sansPrix={trouverFormat(v.formatId)?.sansPrix === true} {...exemplesRetouche} />}
                 <OngletRetouches
                 videoId={v.id}

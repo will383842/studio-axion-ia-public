@@ -122,6 +122,16 @@ describe("X-43 · vidéo face caméra : les anciens messages en lecture", () => 
     expect(JSON.stringify((await depots().parametres.obtenir(`modifications.${VIDEO}`))!.valeur)).toBe(avant);
   });
 
+  it("allumé, sans la vue du monteur : la demande est dite non lancée, sans renvoyer à un monteur absent", async () => {
+    await poser("facecam", HISTORIQUE);
+    await ecrireParametre(CLE, true);
+    const version = (await depots().versions.obtenir((await depots().videos.obtenir(VIDEO))!.versionChoisieId!))!;
+    await depots().versions.modifier(version.id, { commande: { ...version.commande, formatId: "facecam-animee" } });
+    const html = await ongletRetouches();
+    expect(html).toContain("N&#x27;a pas été lancée.");
+    expect(html).not.toContain("Redites-la à votre monteur");
+  });
+
   it("allumé, sans ancienne demande : rien de plus", async () => {
     await poser("facecam");
     const eteint = await ongletRetouches();
