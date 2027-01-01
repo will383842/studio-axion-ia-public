@@ -165,6 +165,11 @@ describe("publication", () => {
     const normal = await pub.obtenirKit(VIDEO);
     expect(normal!.reseaux.some((r) => r.sortieConseillee)).toBe(true);
     await enApercu(VIDEO);
+    // Une version prête NON choisie, avec son fichier : obtenirVideo se rabat sur elle, la garde seule doit l'écarter.
+    const d = depots();
+    await d.versions.enregistrer({ ...base, id: "ver-nc", videoId: VIDEO, numero: 99, statut: "prete", choisie: false, commande: {} } as never);
+    await d.fichiers.enregistrer({ ...base, id: "f-nc", cleStockage: "studio/dev/video/nc/v.mp4", nom: "v.mp4", mime: "video/mp4", taille: 1, origine: "montage", statut: "pret" } as never);
+    await d.sorties.enregistrer({ ...base, id: "s-nc", videoId: VIDEO, versionId: "ver-nc", ratio: "9:16", resolution: "1x1", fichierId: "f-nc", vignetteFichierId: "", reseaux: ["tiktok"], dureeSec: 30, taille: 1 } as never);
     const apercu = await pub.obtenirKit(VIDEO);
     expect(apercu!.reseaux.every((r) => !r.sortieConseillee)).toBe(true);
     expect(apercu!.reseaux.map((r) => r.texte)).toEqual(normal!.reseaux.map((r) => r.texte));
