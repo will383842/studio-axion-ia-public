@@ -273,12 +273,16 @@ cd /opt/studio-axion-ia
 set -a; eval "$(grep -E '^R2_[A-Z_]+=' .env)"; set +a
 docker run --rm --memory 1g --entrypoint node -e R2_ACCOUNT_ID -e R2_ACCESS_KEY_ID -e R2_SECRET_ACCESS_KEY \
   -e R2_BUCKET -e R2_BUCKET_SECOURS -e R2_PUBLIC_HOST -v "$PWD/source/deploiement/copier-r2.mjs:/copie/copier-r2.mjs:ro" \
-  studio-axion-ia:local /copie/copier-r2.mjs verifier-originaux <préfixe> --heures 48 --temoins 3
+  studio-axion-ia:local /copie/copier-r2.mjs verifier-originaux studio/prod/rush/ --heures 48 --temoins 3
 ```
 
+Les prises envoyées depuis le téléphone ou l'écran de tournage sont sous `studio/prod/rush/` ; les dépôts faits dans le
+formulaire d'un format (dont le face caméra animé) sont sous `studio/prod/entree/` : lancer la commande une seconde fois
+avec ce préfixe.
+
 Dernière ligne : `{"presents","absents","tailles","empreintes","differences"}`. Code 0 : tout concorde ; 1 : au moins
-un absent, une taille ou un contenu différent ; 3 : secours non configuré. Un « aucun original sous le préfixe » veut
-dire que le préfixe est faux : rien n'a été vérifié.
+un absent, une taille ou un contenu différent, ou aucun original sous le préfixe (préfixe faux ou encore vide : rien n'a
+été vérifié) ; 3 : secours non configuré.
 
 ### Répéter une restauration
 

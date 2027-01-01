@@ -366,6 +366,8 @@ async function principal(args) {
     try {
       const bilan = await verifierOriginaux({ env: process.env, ...verification, journal: (m) => console.error(`ÉCHEC : ${m}`) });
       console.log(JSON.stringify(bilan));
+      // Aucun original comparé (préfixe faux) : échec, jamais une réussite à vide.
+      if (bilan.presents + bilan.absents + bilan.tailles === 0) return 1;
       return bilan.absents + bilan.tailles + bilan.differences === 0 ? 0 : 1;
     } catch (e) {
       if (e instanceof ErreurSecoursAbsent) return secoursAbsent(e);
