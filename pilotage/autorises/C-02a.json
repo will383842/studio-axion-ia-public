@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/aligneur/couleurs.py",
+    "studio-aligneur/aligneur/peau.py",
+    "studio-aligneur/aligneur/dents.py",
+    "studio-aligneur/aligneur/teint.py",
+    "studio-aligneur/aligneur/apercu.py",
+    "studio-aligneur/tests/test_image_decoupe.py",
+    "studio-aligneur/tests/test_lumiere_visage.py",
+    "studio-aligneur/tests/test_passe_image.py"
+  ],
+  "accords": []
+}
