@@ -1,7 +1,14 @@
 /** B-07 : couper au creux du son, jamais dans un mot. Son fabriqué : aucune voix, aucun média. */
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { calculerCoupes } from "@/briques/coupes";
 import { lireMesureSon, poserAuCreux, recalerCoupesAuCreux, type MesureSon } from "@/briques/coupes/au-creux";
 import type { CoupeFacecam } from "@/domaine/facecam";
+import { passerCommande, scenarioNu, type Scenario } from "../../facecam/aide-chaine";
+
+vi.mock("@/briques/coupes", async (importOriginal) => {
+  const vrai = await importOriginal<typeof import("@/briques/coupes")>();
+  return { ...vrai, calculerCoupes: vi.fn(vrai.calculerCoupes) };
+});
 
 /** Mesure fabriquée : `niveau` (dB) partout, puis des plages ; la parole suit les plages marquées `parole`. */
 function mesure(duree: number, plages: { de: number; a: number; db: number; parole?: number; silence?: boolean }[] = [], niveau = -20): MesureSon {
@@ -156,5 +163,52 @@ describe("lireMesureSon", () => {
     for (const brut of [undefined, null, "x", {}, { ...bonne, pasSec: 0 }, { ...bonne, energieDb: "x" }, { ...bonne, energieDb: [null] }, { ...bonne, silences: [{}] }, { ...bonne, parole: { pasSec: 0, probabilite: [] } }]) {
       expect(lireMesureSon(brut)).toBeUndefined();
     }
+  });
+});
+
+describe("la chaîne face caméra", () => {
+  beforeEach(() => void vi.mocked(calculerCoupes).mockClear());
+  const mesureLue = mesure(60);
+
+  /** `allume` : le style de la commande ; `lire` : ce que rend le dépôt pour le fichier de la transcription. */
+  async function passer(allume: boolean, lire: () => Promise<unknown> = async () => ({ version: 1, mesureSon: mesureLue })) {
+    const lues: string[] = [];
+    const scenario: Scenario = () => {
+      const m = scenarioNu();
+      if (allume) m.commande.styles = { ...m.commande.styles, styleVerrouille: { coupes: { coupeAuCreux: true } } } as unknown as typeof m.commande.styles;
+      m.deps.lireJsonGz = async (cle) => (lues.push(cle), lire());
+      return m;
+    };
+    vi.mocked(calculerCoupes).mockClear();
+    const r = await passerCommande(scenario);
+    return { ...r, lues: lues.filter((c) => c.includes("transcription")), entree: vi.mocked(calculerCoupes).mock.calls[0][0] as unknown as { mesureSon?: MesureSon; regles: Record<string, unknown> } };
+  }
+
+  it("réglage éteint : aucune lecture de plus et même résultat", async () => {
+    const r = await passer(false);
+    expect(r.etat.fini).toBe(true);
+    expect(r.lues).toEqual([]);
+    expect(r.entree).not.toHaveProperty("mesureSon");
+    expect(r.entree.regles).not.toHaveProperty("coupeAuCreux");
+    const sans = await passerCommande(scenarioNu);
+    expect(r.etat).toEqual(sans.etat);
+  });
+
+  it("réglage allumé : la mesure du fichier de transcription arrive à calculerCoupes", async () => {
+    const r = await passer(true);
+    expect(r.lues).toHaveLength(1);
+    expect(r.entree.mesureSon).toEqual(mesureLue);
+    expect(r.entree.regles.coupeAuCreux).toBe(true);
+  });
+
+  it.each([
+    ["illisible", async () => Promise.reject(new Error("fichier illisible"))],
+    ["ancien, sans mesure", async () => ({ version: 1, mots: [] })],
+  ] as const)("fichier %s : les coupes d'aujourd'hui", async (_cas, lire) => {
+    const r = await passer(true, lire);
+    expect(r.etat.fini).toBe(true);
+    expect(r.entree).not.toHaveProperty("mesureSon");
+    expect(r.entree.regles).not.toHaveProperty("coupeAuCreux");
+    expect(r.etat.coupes).toEqual((await passer(false)).etat.coupes);
   });
 });

@@ -27,6 +27,8 @@ import { lireEntreesFacecam, type CoupeFacecam, type EntreesFacecam } from "@/do
 import { CADENCE_CHAINE_FACECAM, parametresCadence } from "@/domaine/facecam-style/sortie";
 import type { DemandeFacecam, EtatTravailFacecam, FournisseurFacecam, RouteFacecam } from "@/fournisseurs/facecam/client";
 import { appliquerRecalages, calculerCoupes, controlerCoupes, motsDuMontage, recalerCoupesDemandees, resumeCoupes, versConsignesFacecam, type ConsigneReperee, type Intervalle, type PhraseRetrouvee, type RecalageMot } from "@/briques/coupes";
+import { lireMesureSon } from "@/briques/coupes/au-creux";
+import { lireReglagesCoupesSon } from "./reglages-coupes-son";
 import { appliquerZooms, controlerRealisation, realiser, type PisteVisage, type PlanCamera } from "@/briques/realisation";
 import type { FournisseurAlignement } from "@/fournisseurs/types";
 import { appliquerAlignement, demandeAlignement, ESSAIS_ALIGNEMENT } from "@/briques/calage/alignement";
@@ -582,13 +584,17 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     // GV2-33 : le texte validé garde ses retours à la ligne (un segment par ligne) quand le script a des blocs.
     const lignes = (c.script.blocs ?? []).flatMap((b) => b.segments.map((x) => x.texte.trim())).filter(Boolean);
     const texte = lignes.length ? lignes.join("\n") : c.script.texteComplet?.trim();
+    // B-07 : réglage allumé seulement, la mesure du son est relue du fichier de la transcription (illisible ou absente : aucune).
+    const cleMesure = lireReglagesCoupesSon(c.styles?.styleVerrouille).coupes.coupeAuCreux ? (etat.travaux.transcrire?.resultat as { transcriptionCle?: string } | undefined)?.transcriptionCle : undefined;
+    const mesureSon = cleMesure && deps.lireJsonGz ? lireMesureSon(((await deps.lireJsonGz(cleMesure).catch(() => null)) as { mesureSon?: unknown } | null)?.mesureSon) : undefined;
     // GV2-33 : fin posée (marge 0,45 s, face caméra seulement : la face caméra animée garde 0,28 s) et options de coupes allumées.
     const plan = calculerCoupes({
       mots: m,
       dureeSec: duree,
       ...(texte ? { texteValide: texte } : {}),
       ...(motsLibres?.length ? { motsLibres } : {}),
-      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true },
+      ...(mesureSon ? { mesureSon } : {}),
+      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true, ...(mesureSon ? { coupeAuCreux: true } : {}) },
     });
     // Les coupes déjà rétablies par Will (retouche) restent rétablies ; celles qu'il a demandées (« coupe ce passage »)
     // s'ajoutent (lot G : avant, elles étaient ignorées par la chaîne).
