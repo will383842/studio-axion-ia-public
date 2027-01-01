@@ -4,8 +4,15 @@
  * coupe à moins de 0,2 s, horodatages pris dans l'aligneur. Position : 55-72 % de la hauteur, sous la bouche ; dans
  * l'écran partagé, dans la moitié basse sous la bouche (finitions du 10/10 : à la jonction, la ligne masquait la carte).
  */
+import type { IdReseau, MotHorodate, SegmentSousTitres } from "@/domaine/types";
 import { PALETTE } from "../charte/axion-2026";
-import type { OptionsGroupement } from "../sous-titres/groupement";
+import { corrigerLexique } from "../coupes/lexique";
+import type { RatioFacecam } from "../formats-facecam/ratios";
+import { GABARIT_FACE_CAMERA_2027, RYTHME_FACE_CAMERA_2027 } from "../sous-titres/face-camera-2027";
+import { grouperMots, type OptionsGroupement } from "../sous-titres/groupement";
+import { dimensions, largeurLibrePx } from "../sous-titres/largeur";
+import { largeurLigne } from "../sous-titres/mesure";
+import { recollerElisionsHorodatees } from "../sous-titres/recollage";
 import { sourceYMoitieBasse } from "./cadrage";
 
 export const SOUS_TITRES_FACECAM = {
@@ -80,5 +87,62 @@ export function textesAffichesDesCartes(cartes: { debutSec: number; finSec: numb
     if (!c.carte || (c.disposition !== "plein-ecran" && c.carte.modele !== "titre" && c.carte.modele !== "titre-plein-ecran")) return [];
     const texte = textesDeCarte(c.carte.donnees).join(" ").replace(/\*/g, "").trim();
     return texte ? [{ debutSec: c.debutSec, finSec: c.finSec, texte }] : [];
+  });
+}
+
+/** D-03 : ce qu'il faut pour grouper avec les sous-titres maison. `echelle` : celle de la lettre du format (absente : largeur / 1 080). */
+export interface SousTitresMaison {
+  reseaux: IdReseau[];
+  motsMax: number;
+  echelle?: number;
+}
+
+const ELISION = /^[ldj]['’]/i;
+const SIGNES_DE_BORD = /^[«"“(\s\u00a0\u202f]+|[\s\u00a0\u202f?!:;,.…»"”)]+$/g;
+
+/** D-03 : « Axion-IA » n'est jamais écrit seul : il devient « Axion-IA.com », en un seul mot (début du premier, fin du dernier). */
+export function marqueDansLesMots(mots: MotHorodate[]): MotHorodate[] {
+  const sortie: MotHorodate[] = [];
+  for (let i = 0; i < mots.length; ) {
+    const elision = ELISION.exec(mots[i].mot)?.[0] ?? "";
+    let pris = 0;
+    let ecrit = "";
+    for (let n = Math.min(3, mots.length - i); n > 0 && !pris; n--) {
+      const textes = mots.slice(i, i + n).map((m, k) => (k ? m.mot : m.mot.slice(elision.length)));
+      const r = corrigerLexique(textes);
+      if (r.length === 1 && r[0].replace(SIGNES_DE_BORD, "") === "Axion-IA") {
+        pris = n;
+        ecrit = elision + r[0].replace("Axion-IA", "Axion-IA.com");
+      }
+    }
+    if (!pris) {
+      sortie.push(mots[i++]);
+      continue;
+    }
+    const bloc = mots.slice(i, i + pris);
+    sortie.push({ ...bloc[0], mot: ecrit, finSec: bloc.at(-1)!.finSec, ...(bloc.some((m) => m.enValeur) ? { enValeur: true } : {}) });
+    i += pris;
+  }
+  return sortie;
+}
+
+/**
+ * Les groupes de sous-titres du face caméra (élisions recollées). Sans `maison` : 1 à 4 mots, comme aujourd'hui. Avec :
+ * la marque écrite en entier, une ligne mesurée à la lettre du format et le rythme de lecture du modèle.
+ */
+export function grouperSousTitresFacecam(mots: MotHorodate[], ratio: RatioFacecam, maison?: SousTitresMaison): SegmentSousTitres[] {
+  const recolles = recollerElisionsHorodatees(mots);
+  if (!maison) return grouperMots(recolles, GROUPEMENT_FACECAM);
+  const g = GABARIT_FACE_CAMERA_2027;
+  const echelle = maison.echelle ?? dimensions(ratio).largeur / 1080;
+  return grouperMots(marqueDansLesMots(recolles), {
+    motsMin: g.motsMin,
+    motsMax: maison.motsMax,
+    dureeMinSec: RYTHME_FACE_CAMERA_2027.dureeMinSec,
+    dureeMinTroisMotsSec: RYTHME_FACE_CAMERA_2027.dureeMinTroisMotsSec,
+    visibleMinSec: RYTHME_FACE_CAMERA_2027.visibleMinSec,
+    blancSec: RYTHME_FACE_CAMERA_2027.blancSec,
+    largeurMaxPx: largeurLibrePx(ratio, maison.reseaux) - g.contourPx * echelle,
+    mesurer: (ligne) => largeurLigne(ligne, g.police, g.taillePx * echelle, { chiffresTabulaires: true, espaceMotsEm: g.espaceMotsEm }),
   });
 }
