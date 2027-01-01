@@ -185,6 +185,31 @@ describe.skipIf(MANQUANTS.length > 0)(`banc face caméra : montage réel mesuré
     expect(resultat("trente-images").mesures.cadence).toBe(30);
   });
 
+  it("mesures de la sortie : place, octets et niveau sonore", () => {
+    for (const p of PRISES) {
+      const { mesures, sortie } = resultat(p.id);
+      expect(mesures.coefficientPlace, p.id).toBeGreaterThan(0);
+      expect(mesures.octets, p.id).toBe(statSync(sortie).size);
+      expect(mesures.niveauLufs, p.id).toBeGreaterThanOrEqual(-17);
+      expect(mesures.niveauLufs, p.id).toBeLessThanOrEqual(-11);
+    }
+  });
+
+  it("cadence-variable : environ 27 images/s mesurées, avec des écarts de 1/30 et de 1/24 s", async () => {
+    const { prise } = resultat("cadence-variable");
+    expect((await mesurer(prise, prise)).cadence).toBeCloseTo(27, 0);
+    const instants = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "frame=pts_time", "-of", "csv=p=0", prise])
+      .toString()
+      .split("\n")
+      .filter(Boolean)
+      .map((ligne) => Number.parseFloat(ligne));
+    const ecarts = instants.slice(1).map((t, i) => t - instants[i]);
+    const proches = (ecart: number) => ecarts.filter((e) => Math.abs(e - ecart) < 1e-4).length;
+    expect(proches(1 / 30)).toBe(150);
+    expect(proches(1 / 24)).toBe(119);
+    expect(ecarts).toHaveLength(150 + 119);
+  });
+
   it("les prises tournées sortent droites : ovale debout, dans le haut de l'image", () => {
     for (const id of ["tournee-90", "hdr-vertical-tourne"]) {
       const b = boitePeau(resultat(id).sortie);

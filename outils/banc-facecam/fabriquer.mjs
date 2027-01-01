@@ -82,7 +82,7 @@ function image(prise) {
     `color=c=${couleur(sombre ? PEAU_SOMBRE : PEAU)}:s=${l}x${h}:r=${cadence},trim=end_frame=1,format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*lte(pow((X-W/2)/(W/2),2)+pow((Y-H/2)/(H/2),2),1)',loop=loop=-1:size=1[ovale]`,
   ];
   const suite = [`overlay=x='(W-w)/2+W*0.05*sin(2*PI*t/3)':y='H*0.3-h/2+H*0.015*sin(2*PI*t/2)':shortest=1:format=gbrp`];
-  if (variable) suite.push("settb=1/600,setpts='(floor(N/54)*2+if(lt(mod(N,54),30),mod(N,54)/30,1+(mod(N,54)-30)/24))/TB'");
+  if (variable) suite.push("settb=1/600,setpts='round((floor(N/54)*2+if(lt(mod(N,54),30),mod(N,54)/30,1+(mod(N,54)-30)/24))/TB)'");
   suite.push(`scale=out_color_matrix=${c.matrice === "bt709" ? "bt709" : "bt2020"}:out_range=tv`, `format=${prise.couleurs === "sdr" ? "yuv420p" : "yuv420p10le"}`);
   if (prise.id === "longue-cadence-variable") {
     suite.push(`drawbox=color=white:t=fill:enable='${CLAQUEMENTS_SEC.map((t) => entre(t, t + DUREE_CLAQUEMENT)).join("+")}'`);
@@ -111,7 +111,7 @@ export function commandeFabriquer(prise, dossier) {
     ...rotation, "-f", "lavfi", "-i", image(prise),
     "-f", "lavfi", "-i", son(prise),
     "-map", "0:v", "-map", "1:a",
-    ...(prise.cadence === "variable" ? ["-fps_mode", "passthrough", "-video_track_timescale", "600"] : []),
+    ...(prise.cadence === "variable" ? ["-fps_mode", "passthrough", "-enc_time_base:v", "1:600", "-video_track_timescale", "600"] : []),
     ...codec,
     "-color_trc", c.transfert, "-color_primaries", c.primaires, "-colorspace", c.matrice,
     "-c:a", "aac", "-b:a", "64k", "-t", String(prise.dureeSec),
