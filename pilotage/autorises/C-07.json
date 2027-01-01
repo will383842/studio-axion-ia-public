@@ -1,0 +1,16 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/planche.py",
+    "studio-aligneur/tests/test_planche.py",
+    "src/domaine/planche-visage.ts",
+    "src/services/planche-visage.ts",
+    "src/app/(studio)/videos/actions-planche-visage.ts",
+    "src/components/facecam/parcours/AvantApres.tsx",
+    "tests/facecam/planche-visage.test.ts",
+    "tests/facecam/avant-apres.test.tsx",
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py"
+  ],
+  "accords": []
+}

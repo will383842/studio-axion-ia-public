@@ -1,0 +1,19 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/qualite-rendu.ts",
+    "tests/facecam/qualite-rendu.test.ts",
+    "tests/facecam/apercu-chaine.test.ts",
+    "tests/segments-rendu/apercu-export.test.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/retouche.ts",
+    "src/moteurs/montage-facecam/habillage.ts",
+    "src/briques/composition/scene.ts",
+    "studio-rendu/src/composition/ffmpeg.ts",
+    "studio-rendu/src/operations/composition.ts",
+    "studio-rendu/src/capacites.ts",
+    "studio-rendu/compositions/commune/TexteCompose.tsx",
+    "tests/capacites-conteneurs.test.ts",
+    "tests/segments-rendu/version-compositions.json"
+  ],
+  "accords": []
+}
