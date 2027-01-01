@@ -33,7 +33,10 @@ export function cadenceDeLaCommande(commande: CommandeFabrication, cadenceNomina
   return demandee ?? 25;
 }
 
-/** Cadence EFFECTIVE de la chaîne : 25 tant que l'habillage final encode à 25. Levée par C-15b. */
+/**
+ * Cadence par défaut (et de l'essai de retouche d'une prise). La chaîne l'emploie encore pour le 9:16 ; les autres
+ * formats et les effets suivent déjà la cadence de la vidéo (`montage-facecam/cadence.ts`).
+ */
 export const CADENCE_CHAINE_FACECAM: 25 | 30 = 25;
 
 /** Ce qu'on ajoute aux `parametres` d'une demande `/image` : rien à 25, la demande reste celle d'avant. */
