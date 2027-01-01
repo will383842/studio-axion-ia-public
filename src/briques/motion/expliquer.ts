@@ -5,7 +5,7 @@
 import type { Cadre01 } from "@/domaine/captures-facecam";
 import { cadreCapture } from "../../moteurs/montage-facecam/captures-animation";
 import { geometrieVignette } from "../habillage-facecam/mise-en-page";
-import type { ParametresRenduCarte } from "./rendu-cartes";
+import type { ParametresRenduCarte } from "./demande";
 import type { MiseEnPageCarte } from "./types";
 
 export type CarteExpliquer = { sorte: "ecran-en-grand"; captureId: string; largeur: number; hauteur: number; zone?: Cadre01; cote: "gauche" | "droite"; legende?: string };
