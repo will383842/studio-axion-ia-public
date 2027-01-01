@@ -1,0 +1,18 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/place-disque.ts",
+    "src/services/place-aligneur.ts",
+    "tests/facecam/place-disque.test.ts",
+    "studio-aligneur/aligneur/facecam.py",
+    "studio-aligneur/aligneur/serveur.py",
+    "studio-aligneur/tests/test_facecam.py",
+    "studio-aligneur/tests/test_serveur.py",
+    "deploiement/docker-compose.yml",
+    "src/fournisseurs/facecam/client.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/services/envoi-facecam.ts",
+    "src/components/facecam/EnvoiIphone.tsx",
+    "tests/facecam/accroches-chaine.test.ts"
+  ],
+  "accords": []
+}
