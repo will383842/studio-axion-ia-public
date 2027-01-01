@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "src/domaine/facecam-reglages.ts",
+    "src/services/reglages-facecam.ts",
+    "tests/facecam-reglages.test.ts",
+    "tests/usine/inventaire/facecam.test.ts",
+    "tests/usine/interrupteurs-inventaire.test.ts"
+  ],
+  "accords": []
+}
