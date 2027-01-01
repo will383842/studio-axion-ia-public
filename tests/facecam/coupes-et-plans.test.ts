@@ -179,3 +179,28 @@ describe("D-24b · les plans", () => {
     expect(appliquerMontage(etat(), [{ type: "retirerChangement", debutMot: 0 }], X).refus).toEqual(["Il n'y a pas de changement de plan à cet endroit."]);
   });
 });
+
+describe("D-24b · « retirer » ne coupe pas le visage", () => {
+  const SERRE_PUIS_LARGE = [plan(0, 2.4, 115, "debut"), plan(2.4, 4.8, 100, "punch-in"), plan(4.8, 12, 100, "coupe")];
+  const retirer = () => appliquerMontage(etat(), [{ type: "retirerChangement", debutMot: 5 }], { ...X, plans: SERRE_PUIS_LARGE });
+
+  it("le cadre serré d'avant couperait le visage déplacé : le plan est gardé, et on le sait", () => {
+    const e = retirer().etat;
+    const o = { source: SOURCE, piste: piste([0.7, 0.28, 0.29, 0.2]), tailleMaxPct: 115 as const };
+    expect(plansAvecChoix(SERRE_PUIS_LARGE, e, o)[1]).toEqual(SERRE_PUIS_LARGE[1]);
+    expect(choixSerreRefuses(SERRE_PUIS_LARGE, e, o)).toEqual([{ priseDebutSec: 2.4, priseFinSec: 4.8, plan: "continuer" }]);
+  });
+  it("visage au centre : le cadre d'avant est repris", () => {
+    const o = { source: SOURCE, piste: piste([0.35, 0.28, 0.3, 0.2]), tailleMaxPct: 115 as const };
+    expect(plansAvecChoix(SERRE_PUIS_LARGE, retirer().etat, o)[1].cadre).toEqual(SERRE_PUIS_LARGE[0].cadre);
+    expect(choixSerreRefuses(SERRE_PUIS_LARGE, retirer().etat, o)).toEqual([]);
+  });
+  it("deux plans de même taille et même cadre : rien à retirer", () => {
+    const pareils = [plan(0, 2.4, 100, "debut"), plan(2.4, 4.8, 100, "punch-in")];
+    const e = etat();
+    const r = appliquerMontage(e, [{ type: "retirerChangement", debutMot: 5 }], { ...X, plans: pareils });
+    expect(r.faits).toEqual([]);
+    expect(r.refus).toEqual(["Il n'y a pas de changement de plan à cet endroit."]);
+    expect(r.etat).toBe(e);
+  });
+});

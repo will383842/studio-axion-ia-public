@@ -144,6 +144,8 @@ export interface EntreeEffetsChaine {
   mots?: readonly MotHorodate[];
   /** EFFETS-V4 fiche 30 : ratio de sortie des compositions (défaut « 9:16 », celui de la chaîne face caméra). */
   ratio?: RatioEffet;
+  /** Cadence de la vidéo montée : à 30, les effets du rythme la relisent et se comptent à 30 (absente ou 25 : rien de plus). */
+  imagesParSec?: 25 | 30;
   piste?: PisteVisage | null;
   /** Passages gardés (temps de la prise) et durée de la prise : les coupes actives s'en déduisent. */
   gardes: Intervalle[];
@@ -213,13 +215,14 @@ export async function preparerEffetsChaine(e: EntreeEffetsChaine, outils: Pick<O
   }
   // EFFETS-V4 fiche 30 : les effets qui enveloppent la vidéo (poses du rythme) sont rendus par plages, une composition
   // par effet ; une plage tenue par un effet spécial du monteur reste à l'effet spécial. Sans pose : rien de plus.
-  const enveloppes = enveloppesRythme({ poses: e.poses, ratio: e.ratio ?? "9:16", dureeSec: e.dureeSec, prefixe: e.prefixe, sourceCle: e.pisteMonteeCle, occupees: rendus.map((x) => ({ debutSec: x.debutSec, finSec: x.finSec })) });
+  const cadence = e.imagesParSec === 30 ? { imagesParSec: e.imagesParSec } : {};
+  const enveloppes = enveloppesRythme({ ...cadence, poses: e.poses, ratio: e.ratio ?? "9:16", dureeSec: e.dureeSec, prefixe: e.prefixe, sourceCle: e.pisteMonteeCle, occupees: rendus.map((x) => ({ debutSec: x.debutSec, finSec: x.finSec })) });
   if (enveloppes.demandes.length) {
     const signeEnv = await outils.signer({}, enveloppes.demandes.map((d) => ({ cle: d.cle, mime: "video/mp4" })));
     for (const d of enveloppes.demandes) effets.push(effetEnveloppeChaine(d, signeEnv.depots[d.cle] ?? ""));
   }
   // Fiche br-feutre-pose-v1 : le trait au feutre (poses du rythme) se pose en carte, sans lire la vidéo source.
-  const feutres = feutresRythme({ poses: e.poses, mots: e.mots, ratio: e.ratio ?? "9:16", dureeSec: e.dureeSec, prefixe: e.prefixe });
+  const feutres = feutresRythme({ ...cadence, poses: e.poses, mots: e.mots, ratio: e.ratio ?? "9:16", dureeSec: e.dureeSec, prefixe: e.prefixe });
   if (feutres.demandes.length) {
     const signeFeutre = await outils.signer({}, feutres.demandes.map((d) => ({ cle: d.cle, mime: "video/mp4" })));
     for (const d of feutres.demandes) effets.push(effetFeutreChaine(d, signeFeutre.depots[d.cle] ?? ""));

@@ -133,6 +133,7 @@ cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consu
 | 32 | `dosageMotion.defauts` | Dosage de l'animation proposé par générateur. | — | inchangé | remettre la valeur d'avant |
 | 33 | `facecam.fil.*` | Fil des échanges avec le monteur, par vidéo. | — | inchangé | remettre la valeur d'avant |
 | 34 | `facecam.effetsRealistes.*` | Effets réalistes déjà fabriqués, par vidéo. | — | inchangé | remettre la valeur d'avant |
+| 35 | `facecam.attentesMontage` | Vidéos qui attendent leur montage : raison et prochain essai. | — | mémoire tenue par le studio, jamais réglée à la main | éteindre facecam.relanceAuto : elle n'est plus lue |
 
 ## Champs du style et variables de conteneur
 
