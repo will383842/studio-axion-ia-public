@@ -71,7 +71,9 @@ describe("allumé", () => {
   });
 
   it("sans annulation chez le fournisseur, aucune n'est inventée", () => {
-    expect(facecamAvecCasLimites(creerFacecamSimule(), { allume: async () => true, versionComplete: false, dureePriseSec: 30 })).not.toHaveProperty("annuler");
+    const sansAnnulation = { ...creerFacecamSimule(), annuler: undefined };
+    const enveloppe = facecamAvecCasLimites(sansAnnulation, { allume: async () => true, versionComplete: false, dureePriseSec: 30 });
+    expect(enveloppe.annuler).toBeUndefined();
   });
 });
 
