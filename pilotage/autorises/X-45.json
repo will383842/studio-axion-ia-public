@@ -12,7 +12,10 @@
     "tests/generateur/chaine-equipe.test.ts",
     "tests/qualite-script/avocat-hors-recette.test.ts",
     "tests/visuels/l1-typographie.test.ts",
-    "tests/visuels/l9-gabarits.test.ts"
+    "tests/visuels/l9-gabarits.test.ts",
+    "src/domaine/controles-visuel/note.ts",
+    "src/domaine/controles-visuel/rythme.ts",
+    "tests/visuels/l7-variete.test.ts"
   ],
   "accords": []
 }

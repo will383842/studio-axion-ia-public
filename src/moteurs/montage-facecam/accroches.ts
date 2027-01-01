@@ -17,6 +17,7 @@ import { echantillonsEntre, type PisteVisage } from "@/briques/realisation";
 import { visageCache } from "@/briques/regardeur/porte-visage";
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
 import { bilanDeLaChaine } from "./controle-fin";
+import { arreterSiDisquePlein } from "./place-disque";
 
 export type NomAccroche = "apresMiseEnTexte" | "apresCoupes" | "apresSon" | "apresImage" | "apresCadrage" | "apresHabillage" | "avantControle";
 
@@ -33,7 +34,7 @@ export type Accroche = (x: ContexteAccroche) => Promise<"continuer" | "attendre"
 
 export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
   /** La transcription est terminée ou ratée ; avant les coupes. */
-  apresMiseEnTexte: [],
+  apresMiseEnTexte: [arreterSiDisquePlein],
   /** Les coupes sont posées ; avant le monteur. */
   apresCoupes: [],
   /** Le son est terminé. */
