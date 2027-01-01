@@ -70,6 +70,19 @@ describe("D-15 · jugement", () => {
     }
   });
 
+  it("une enseigne coupée dont la personne dit le mot : décor ; le texte de la carte visée coupé reste un défaut", () => {
+    const elements = [{ ...element(0), textes: ["Nos *canapés*"] }];
+    const instants = [{ ...instant("i01", null), instantSec: 0.5 }, { ...instant("i02", "e0"), instantSec: 3.5 }];
+    const textesPermis = ["soldes sur les canapés", "Nos canapés"];
+    const lecture = (texte: string): LectureRegard => {
+      const t = [{ texte, coupe: true, horsCadre: false }];
+      return { images: [{ ...image("i01", []), textes: t }, { ...image("i02", []), textes: t }] };
+    };
+    expect(juger({ instants, lecture: lecture("Soldes"), mesures: [], textesPermis, elements }).fautifs).toEqual([]);
+    expect(juger({ instants, lecture: lecture("canapés"), mesures: [], textesPermis, elements }).fautifs).toEqual(["e0"]);
+    expect(juger({ instants, lecture: lecture("Nos canapés"), mesures: [], textesPermis, elements }).fautifs).toEqual(["e0"]);
+  });
+
   it("le même texte faux sur deux cartes n'est pas du décor : il n'est vu sur aucune image sans élément", () => {
     const elements = [element(0), element(1)];
     const instants = [{ ...instant("i01", "e0"), instantSec: 3.5 }, { ...instant("i02", "e1"), instantSec: 8.5 }, { ...instant("i03", null), instantSec: 4 }];

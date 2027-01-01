@@ -102,8 +102,10 @@ export function juger(x: {
     if ((d.code !== "phrase-non-choisie" && !coupure) || d.partieId === null) return false;
     const lu = x.lecture!.images.find((i) => i.nom === d.nom)!.textes.find((t) => d.detail.endsWith(`« ${t.texte} »`));
     const texte = lu ? normaliser(lu.texte) : "";
-    // Un texte choisi, coupé ou débordant, est le nôtre : jamais du décor.
-    if (coupure && x.textesPermis.some((p) => ` ${normaliser(p)} `.includes(` ${texte} `))) return false;
+    // Un texte de l'élément visé, coupé ou débordant, est le nôtre : jamais du décor. Un mot seulement dit ne compte pas.
+    const vises = x.elements?.find((y) => y.id === d.partieId)?.textes;
+    const siens = vises ? [vises.join(" "), ...vises] : x.textesPermis;
+    if (coupure && siens.some((p) => ` ${normaliser(p.replace(/\*/g, ""))} `.includes(` ${texte} `))) return false;
     if (!texte || !(decor.has(texte) || textesHors(x, d.partieId).some((h) => ` ${h} `.includes(` ${texte} `)))) return false;
     decor.add(texte);
     return true;
