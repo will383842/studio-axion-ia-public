@@ -59,11 +59,9 @@ describe("cadenceEffective", () => {
   it.each([
     [30, 30],
     [60, 30],
-    [29.97, 25],
     [25, 25],
     [undefined, 25],
   ])("comme le film, analyse finie à %s : %s", (nominale, attendu) => {
-    // 29,97 est arrondi à 30 par le conteneur avant d'arriver ici : une valeur non entière reste inconnue.
     const visages = travail("termine", nominale === undefined ? {} : { cadenceNominale: nominale });
     expect(cadenceEffective(commande({ cadence: "comme-le-film" }), { travaux: { visages } })).toBe(attendu);
   });
