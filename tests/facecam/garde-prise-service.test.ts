@@ -66,7 +66,7 @@ async function poser(video: string, o: Options = {}) {
   const d = depots();
   const prises = o.prises ?? [{ nom: "prise" }];
   const cles: string[] = [];
-  const entrees = [];
+  const entrees: Record<string, unknown>[] = [];
   for (const p of prises) {
     const k = p.cle ?? cle(video, p.nom);
     cles.push(k);
@@ -77,7 +77,7 @@ async function poser(video: string, o: Options = {}) {
   }
   const base = (await d.videos.obtenir("v-01"))!;
   await d.videos.enregistrer({ ...base, id: video, titre: `Titre ${video}`, formatId: o.formatId ?? "facecam", statut: (o.statut ?? "prete") as never, versionChoisieId: `ver-${video}`, entrees: { origine: "tournage", prises: entrees }, ...h() });
-  await d.versions.enregistrer({ id: `ver-${video}`, videoId: video, numero: 1, statut: "prete", choisie: true, commande: { videoId: video, formatId: o.formatId ?? "facecam", entrees: {}, prises: cles.map((k, i) => ({ id: entrees[i].rushId, partie: "version", cle: k, mime: "video/quicktime", dureeSec: 30, segmentIds: [] })) }, ...h() } as never);
+  await d.versions.enregistrer({ id: `ver-${video}`, videoId: video, numero: 1, statut: "prete", choisie: true, commande: { videoId: video, formatId: o.formatId ?? "facecam", entrees: {}, prises: cles.map((k, i) => ({ id: String(entrees[i].rushId), partie: "version", cle: k, mime: "video/quicktime", dureeSec: 30, segmentIds: [] })) }, ...h() } as never);
   await d.fichiers.enregistrer({ id: `fini-${video}`, cleStockage: fini(video), nom: "montage.mov", mime: "video/quicktime", taille: 1000, origine: "fournisseur", statut: "pret", ...h() } as never);
   await d.sorties.enregistrer({ id: `sortie-${video}`, videoId: video, versionId: `ver-${video}`, ratio: "9:16", fichierId: `fini-${video}`, vignetteFichierId: `fini-${video}`, ...h() } as never);
   await d.travaux.enregistrer({ id: `trav-${video}`, type: "fabrication", cibleId: video, versionId: `ver-${video}`, titre: "Fabrication", etapes: [], statut: "termine", progression: 100, tentatives: 0, cleIdempotence: `trav-${video}`, fournisseurUtilise: "simulation", termineLe: h().creeLe, ...h() } as never);
@@ -358,7 +358,7 @@ describe("à blanc (le mode par défaut)", () => {
     const r = await service.repondreEffacementPrise("v-a", "oui");
     await tour();
     expect(r).toMatchObject({ statut: "demandee", aBlanc: { aEffacer: [{ cle: k, secours: "inconnu" }] } });
-    expect((await service.vueGardePrise("v-a")).secoursAbsent).toBe(true);
+    expect((await service.vueGardePrise("v-a"))?.secoursAbsent).toBe(true);
     expect(deletes()).toEqual([]);
   });
 
