@@ -32,7 +32,7 @@ def resultat_de(demande, resultat=None):
 
 class TestCapacites(unittest.TestCase):
     def test_liste_triee_sans_doublon(self):
-        self.assertEqual(capacites_aligneur(["son", "image", "son"]), ["aligner", "image", "son"])
+        self.assertEqual(capacites_aligneur(["son", "image", "son"]), ["aligner", "image", "image.retouche", "son"])
         self.assertEqual(capacites_aligneur([]), ["aligner"])
 
     def _sante(self, facecam):
@@ -50,7 +50,7 @@ class TestCapacites(unittest.TestCase):
         self.assertEqual(statut, 200)
         self.assertEqual((corps["ok"], corps["modele"], corps["version"]), (True, "essai", VERSION))
         self.assertIn("file", corps)
-        self.assertEqual(corps["capacites"], ["aligner", "image", "son"])
+        self.assertEqual(corps["capacites"], ["aligner", "image", "image.retouche", "son"])
 
     def test_sante_sans_travaux_face_camera(self):
         self.assertEqual(self._sante(None)[1]["capacites"], ["aligner"])

@@ -18,6 +18,7 @@ import { obtenirReseau } from "@/reseaux";
 import { listerFormats } from "@/formats";
 import { listerCorbeille } from "@/services/corbeille";
 import { lireComptesDesVideos } from "@/services/comptes-des-videos";
+import { formatsMasquesParReglage } from "@/services/formats-masques";
 import { listerSeries, listerVideos } from "@/services/videos";
 import { exigerSession } from "@/services/auth";
 
@@ -35,7 +36,7 @@ export default async function PageVideos({ searchParams }: { searchParams: Promi
   await exigerSession();
   const sp = await searchParams;
   const vue: Vue = sp.vue === "brouillons" || sp.vue === "autres" || sp.vue === "archivees" || sp.vue === "corbeille" ? sp.vue : "toutes";
-  const [toutes, series, enCorbeille, comptesVideos] = await Promise.all([listerVideos({ inclureArchivees: true }), listerSeries(), listerCorbeille(), lireComptesDesVideos().catch(() => null)]);
+  const [toutes, series, enCorbeille, comptesVideos, masques] = await Promise.all([listerVideos({ inclureArchivees: true }), listerSeries(), listerCorbeille(), lireComptesDesVideos().catch(() => null), formatsMasquesParReglage()]);
 
   const brouillons = toutes.filter((v) => v.statut === "brouillon");
   // Archivées : toutes, ou celles d'un seul format (lien « Archivées de ce format » de la page du format).
@@ -104,7 +105,7 @@ export default async function PageVideos({ searchParams }: { searchParams: Promi
           </>
         }
       />
-      <OngletsMesVideos actif={vue} compteParFormat={compteurs.parFormat} nbToutes={compteurs.toutes} nbBrouillons={compteurs.brouillons} nbArchivees={vue === "archivees" ? archivees.length : compteurs.archivees} nbCorbeille={compteurs.corbeille} nbAutres={compteurs.autres} className="mb-5" />
+      <OngletsMesVideos actif={vue} compteParFormat={compteurs.parFormat} nbToutes={compteurs.toutes} nbBrouillons={compteurs.brouillons} nbArchivees={vue === "archivees" ? archivees.length : compteurs.archivees} nbCorbeille={compteurs.corbeille} nbAutres={compteurs.autres} className="mb-5" masques={masques} />
       <GalerieVideos
         key={`${vue}-${sp.format ?? ""}-${etape ?? ""}-${filtres.reseau ?? ""}-${filtres.compte ?? ""}-${filtreCiblage.type ?? ""}`}
         videos={affichees}

@@ -1,0 +1,16 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/hauteur-utile.ts",
+    "tests/facecam/hauteur-utile.test.ts",
+    "studio-aligneur/tests/test_hauteur_utile.py",
+    "studio-aligneur/aligneur/image.py",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/garde-couleurs.ts",
+    "src/moteurs/montage-facecam/temps-calcul.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/facecam-branchements.ts",
+    "tests/facecam/jeton-calcul.test.ts"
+  ],
+  "accords": []
+}

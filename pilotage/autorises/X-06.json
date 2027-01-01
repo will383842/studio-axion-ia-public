@@ -1,0 +1,20 @@
+{
+  "fichiers": [
+    "src/domaine/relance-facecam.ts",
+    "src/services/relance-facecam.ts",
+    "tests/facecam/relance-auto.test.ts",
+    "tests/facecam/relance-ecran.test.tsx",
+    "src/domaine/facecam-reglages.ts",
+    "src/services/envoi-facecam.ts",
+    "src/services/boucle.ts",
+    "src/services/travaux.ts",
+    "src/components/facecam/AttenteFacecam.tsx",
+    "src/app/(studio)/videos/[id]/page.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "src/domaine/facecam-allumage.ts",
+    "docs/facecam/allumage.md",
+    "tests/facecam-reglages.test.ts"
+  ],
+  "accords": []
+}

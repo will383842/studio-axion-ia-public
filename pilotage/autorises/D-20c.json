@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "tests/facecam/reglages-plans-couleurs.test.ts",
+    "src/domaine/reglages-facecam-ecran.ts",
+    "src/services/fabrication.ts",
+    "src/services/monteur-facecam.ts",
+    "tests/facecam/reglages-ecran.test.ts",
+    "tests/facecam/regler-video.test.ts",
+    "src/components/facecam/parcours/ReglagesSimples.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/facecam/reglages-simples.test.tsx"
+  ],
+  "accords": []
+}

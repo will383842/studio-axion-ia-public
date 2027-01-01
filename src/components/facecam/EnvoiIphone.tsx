@@ -28,6 +28,12 @@ import { envoyerFichier } from "@/lib/envoi-multipart";
 import { cn } from "@/lib/cn";
 import type { VueEnvoi } from "@/services/envoi-facecam";
 
+/** X-27b : fichier plus gros que ce que le serveur peut monter maintenant. Un conseil : l'envoi n'est jamais empêché. */
+export function conseilPlace(taille: number, placeMontageOctets: number | undefined): string | undefined {
+  if (placeMontageOctets === undefined || taille <= placeMontageOctets) return undefined;
+  return "Le serveur manque de place en ce moment : votre vidéo sera reçue, mais son montage devra peut-être attendre.";
+}
+
 /** Envoi en pause, rappelé sur l'accueil (« Envoi en pause à 63 % — Reprendre »). */
 export const CLE_ENVOI_EN_PAUSE = "studio.facecam.envoi-en-pause";
 export interface EnvoiEnPause {
@@ -113,7 +119,7 @@ async function lireVideo(fichier: File): Promise<{ meta: MetaVideo; luminanceDeb
   }
 }
 
-export function EnvoiIphone({ vue }: { vue: VueEnvoi }) {
+export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi; prefixeVideo?: string }) {
   const router = useRouter();
   const [etape, setEtape] = useState<Etape>({ nom: "choix" });
   const [pourcentage, setPourcentage] = useState(0);
@@ -147,13 +153,13 @@ export function EnvoiIphone({ vue }: { vue: VueEnvoi }) {
         return;
       }
       if (r.donnees.enAttente) notifier.info("Vidéo bien reçue", r.donnees.enAttente);
-      router.push(`/videos/${r.donnees.videoId}`);
+      router.push(prefixeVideo + r.donnees.videoId);
     } catch (e) {
       const message = e instanceof Error && e.name !== "AbortError" ? e.message : "La connexion a coupé.";
       noterPause({ varianteId: vue.varianteId, titre: vue.titre, pourcentage: pourcentageCourant.current, le: new Date().toISOString() });
       setEtape({ nom: "pause", message });
     }
-  }, [router, vue.titre, vue.varianteId]);
+  }, [router, prefixeVideo, vue.titre, vue.varianteId]);
 
   /** Copie depuis le Drive terminée (fichier déjà sur R2) : même réception que l'envoi depuis l'iPhone. */
   const depuisDrive = useCallback(
@@ -166,9 +172,9 @@ export function EnvoiIphone({ vue }: { vue: VueEnvoi }) {
         return;
       }
       if (r.donnees.enAttente) notifier.info("Vidéo bien reçue", r.donnees.enAttente);
-      router.push(`/videos/${r.donnees.videoId}`);
+      router.push(prefixeVideo + r.donnees.videoId);
     },
-    [router, vue.varianteId],
+    [router, prefixeVideo, vue.varianteId],
   );
 
   // La connexion revient pendant une pause : l'envoi repart seul (le fichier est encore en mémoire).
@@ -193,7 +199,8 @@ export function EnvoiIphone({ vue }: { vue: VueEnvoi }) {
       // Métadonnées illisibles dans le navigateur (rare) : le studio contrôlera le fichier à la réception.
       duree.current = 0;
     }
-    setConseils(notes);
+    const place = conseilPlace(f.size, vue.placeMontageOctets);
+    setConseils(place ? [...notes, place] : notes);
     if (controle.bloquant) {
       fichier.current = null;
       setEtape({ nom: "refus", controle });

@@ -26,6 +26,7 @@ import type { MotHorodate } from "@/domaine/types";
 import { reprisesAbsorbees } from "./absorbees";
 import { reperesConsignes, type ConsigneReperee } from "./consignes";
 import { corrigerLexique } from "./lexique";
+import { motsSuspects, type MotSuspect } from "./mal-prononces";
 import { choisirMeilleurEssai } from "./meilleure-prise";
 import { estHesitation, estMotInacheve, finitPhrase, jetonsDits, memeMot, normaliser, occurrences, phrasesDuTexte, tokens, type Occurrence } from "./texte";
 
@@ -60,6 +61,8 @@ export interface ReglesCoupes {
   bavardageStrict: boolean;
   /** COUPES-MEILLEURE-PRISE : entre plusieurs essais COMPLETS d'une phrase, garder le meilleur (meilleure-prise.ts) au lieu du dernier. Éteint par défaut. */
   meilleurePrise: boolean;
+  /** COUPES-MOTS-MAL-PRONONCES : signaler, phrase par phrase, les mots du texte que la transcription libre n'a pas entendus tels quels. Éteint par défaut. */
+  motsMalPrononces: boolean;
 }
 
 export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
@@ -76,6 +79,7 @@ export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
   diteAutrementAuxBords: false,
   bavardageStrict: false,
   meilleurePrise: false,
+  motsMalPrononces: false,
 };
 
 export interface EntreeCoupes {
@@ -140,6 +144,8 @@ export interface PlanCoupes {
   chutes: Intervalle[];
   /** Mode texte : mots recalés après une reprise absorbée (à appliquer aux mots de la prise : `appliquerRecalages`). */
   recalages: RecalageMot[];
+  /** Mots à réécouter (signal, jamais une coupe). Absent : règle éteinte, pas de transcription libre, ou rien à signaler. */
+  motsSuspects?: { phrase: number; mots: MotSuspect[] }[];
   dureeSourceSec: number;
   dureeSortieSec: number;
 }
@@ -880,6 +886,18 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   retirerZone(mots[dernier].finSec + r.margeFinSec, duree, range(dernier + 1, mots.length), "fin");
 
   const gardesSec = complement(coupes, duree);
+  // COUPES-MOTS-MAL-PRONONCES : signal phrase par phrase, jamais une coupe.
+  const liste: { phrase: number; mots: MotSuspect[] }[] = [];
+  const libresTous = e.motsLibres;
+  if (r.motsMalPrononces === true && mode === "texte" && libresTous?.length) {
+    for (const p of phrases) {
+      const { debutSec, finSec } = p;
+      if (typeof debutSec !== "number" || typeof finSec !== "number" || !Number.isFinite(debutSec) || !Number.isFinite(finSec)) continue;
+      const libres = libresTous.filter((m) => m.debutSec >= debutSec - 0.3 && m.finSec <= finSec + 0.3);
+      const s = motsSuspects(p.texte, libres);
+      if (s.length > 0) liste.push({ phrase: p.index, mots: s });
+    }
+  }
   return {
     version: VERSION_BRIQUE_COUPES,
     mode,
@@ -890,6 +908,7 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
     phrases,
     chutes,
     recalages,
+    ...(liste.length ? { motsSuspects: liste } : {}),
     dureeSourceSec: arrondi(duree),
     dureeSortieSec: arrondi(gardesSec.reduce((s, g) => s + g.finSec - g.debutSec, 0)),
   };

@@ -12,9 +12,10 @@ import { Menu } from "@/components/ui/Menu";
 import { Pastille } from "@/components/ui/Pastille";
 import { Section } from "@/components/ui/Section";
 import { notifier } from "@/components/ui/Toast";
+import { formatPourIdee } from "@/domaine/formats-masques";
 import { lienEcrireTexte, retourAssistant } from "@/domaine/retour-video";
 import type { Idee } from "@/domaine/types";
-import { listerFormatsActifs, nomCourtFormat, trouverFormat } from "@/formats";
+import { nomCourtFormat, trouverFormat } from "@/formats";
 import { IlYA } from "@/components/ui/IlYA";
 import type { FormatEcrivable } from "@/components/generateur/ReglagesSujet";
 import { SuiviSerie } from "@/components/generateur/SuiviSerie";
@@ -23,13 +24,6 @@ import { elementMettreEnStock } from "./BoutonMettreEnStock";
 import { BlocIdeesUsine } from "./BlocIdeesUsine";
 import { PastilleEtapeEcrire } from "./PastilleEtapeEcrire";
 import { BarreSerieIdees, CaseIdee, ideeEcrivable } from "./SerieIdees";
-
-/** Format où ouvrir l'assistant : le format suggéré s'il est actif, sinon le premier actif. */
-function formatPourVideo(i: Idee): string | null {
-  const f = trouverFormat(i.formatSuggere ?? "");
-  if (f?.statut === "actif") return f.id;
-  return listerFormatsActifs()[0]?.id ?? null;
-}
 
 /** Remet une idée archivée parmi les idées : le résultat de l'action est lu et dit. */
 export async function restaurerIdee(id: string): Promise<boolean> {
@@ -43,7 +37,7 @@ export async function restaurerIdee(id: string): Promise<boolean> {
 }
 
 /** Onglet « Idées » : ajout en une ligne, format suggéré, « En vidéo » / « En script » en un geste. */
-export function OngletIdees({ idees: toutes, formats = [], suivi = null, usine = false }: { idees: Idee[]; formats?: FormatEcrivable[]; suivi?: Suivi | null; usine?: boolean }) {
+export function OngletIdees({ idees: toutes, formats = [], suivi = null, usine = false, masques = [] }: { idees: Idee[]; formats?: FormatEcrivable[]; suivi?: Suivi | null; usine?: boolean; masques?: readonly string[] }) {
   // Les idées archivées sont montrées à part, avec « Restaurer » bien visible.
   const idees = toutes.filter((i) => i.etat !== "archivee");
   const archivees = toutes.filter((i) => i.etat === "archivee");
@@ -110,7 +104,10 @@ export function OngletIdees({ idees: toutes, formats = [], suivi = null, usine =
           <AnimatePresence initial={false}>
             {idees.map((i, n) => {
               const f = trouverFormat(i.formatSuggere ?? "");
-              const formatVideo = formatPourVideo(i);
+              // Même règle que le service « En faire une vidéo ».
+              const formatVideo = formatPourIdee(i.formatSuggere, masques);
+              // Vidéo déjà faite : elle se rouvre dans son format, même masqué depuis.
+              const formatDejaFait = formatPourIdee(i.formatSuggere, []);
               return (
                 <motion.li
                   key={i.id}
@@ -151,7 +148,7 @@ export function OngletIdees({ idees: toutes, formats = [], suivi = null, usine =
                       <span><IlYA iso={i.creeLe} /></span>
                     </p>
                   </div>
-                  {formatVideo && i.etat !== "en-video" && (
+                  {i.etat !== "en-video" && (
                     <Link
                       // Correcteur 3, B2 : le VRAI générateur écrit le texte (idée remplie), puis retour à la vidéo.
                       href={lienEcrireTexte({ ideeId: i.id, retour: retourAssistant(formatVideo) })}
@@ -169,7 +166,7 @@ export function OngletIdees({ idees: toutes, formats = [], suivi = null, usine =
                   <Menu
                     declencheur={<BoutonIcone icone="menu" libelle={`Plus d'actions : ${i.texte.length > 60 ? `${i.texte.slice(0, 60)}…` : i.texte}`} />}
                     elements={[
-                      ...(i.etat === "en-video" && i.videoId ? [{ libelle: "Voir la vidéo", icone: "film" as const, onSelect: () => router.push(`/nouvelle/${formatVideo}?brouillon=${i.videoId}`) }] : []),
+                      ...(i.etat === "en-video" && i.videoId ? [{ libelle: "Voir la vidéo", icone: "film" as const, onSelect: () => router.push(`/nouvelle/${formatDejaFait}?brouillon=${i.videoId}`) }] : []),
                       i.etat === "en-script" && i.scriptId
                         ? { libelle: "Ouvrir le script", icone: "document" as const, onSelect: () => router.push(`/scripts/${i.scriptId}`) }
                         : { libelle: "En faire un script", icone: "ecrire" as const, onSelect: () => router.push(`/ecrire/atelier?idee=${i.id}`) },
