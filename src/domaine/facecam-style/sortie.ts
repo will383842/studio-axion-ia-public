@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { RATIOS_FACECAM } from "@/briques/formats-facecam/ratios";
 import type { StyleVerrouille } from "../facecam-style";
+import type { CommandeFabrication } from "../types";
 import { jsonStable } from "./coupes";
 
 export const schemaSortie = z.strictObject({
@@ -20,4 +21,22 @@ export function empreinteSortieImage(partie: StyleVerrouille["sortie"] | undefin
 /** Les formats et l'export soigné ne changent que les fichiers finis. */
 export function empreinteSortieFichier(partie: StyleVerrouille["sortie"] | undefined): string | undefined {
   return jsonStable(partie && { formats: partie.formats, exportSoigne: partie.exportSoigne });
+}
+
+/**
+ * Cadence demandée par la commande : le SEUL endroit qui en décide. `cadenceNominale` est celle du film (arrondie, 0 ou
+ * absente = inconnue), lue seulement par « comme-le-film ».
+ */
+export function cadenceDeLaCommande(commande: CommandeFabrication, cadenceNominale?: number): 25 | 30 {
+  const demandee = commande.styles?.styleVerrouille?.sortie?.cadence;
+  if (demandee === "comme-le-film") return cadenceNominale === 30 || cadenceNominale === 60 ? 30 : 25;
+  return demandee ?? 25;
+}
+
+/** Cadence EFFECTIVE de la chaîne : 25 tant que l'habillage final encode à 25. Levée par C-15b. */
+export const CADENCE_CHAINE_FACECAM: 25 | 30 = 25;
+
+/** Ce qu'on ajoute aux `parametres` d'une demande `/image` : rien à 25, la demande reste celle d'avant. */
+export function parametresCadence(cadence: 25 | 30): { imagesParSec?: number } {
+  return cadence === 25 ? {} : { imagesParSec: cadence };
 }
