@@ -5,6 +5,7 @@ Serveur HTTP de `studio-aligneur` (réseau `interne` du compose, jamais exposé)
   GET  /sante              → { ok, modele, file, version, capacites }
   POST /transcrire /visages /image /son /segmenter, GET /<route>/{id} → travaux face caméra (`facecam.py`, lot A :
                              501 « non-implemente » tant qu'une route n'a pas d'exécutant)
+  DELETE /<route>/{id}     → { idTravail, annule: true } (retiré ou tué) ou { annule: false } (absent, fini, impossible)
 Clé partagée facultative `STUDIO_RENDU_CLE` (en-tête `x-studio-rendu-cle`), la même que `studio-rendu`.
 
 Une demande à la fois (un seul fil de calcul), le reste attend en file. Audit D : un calcul a un délai maximal
@@ -32,7 +33,7 @@ from typing import Any, Callable
 from urllib.parse import unquote
 
 from .capacites import VERSION, capacites_aligneur
-from .facecam import ROUTES_FACECAM, TravauxFacecam, non_implemente, verifier_demande_facecam
+from .facecam import IDENT_VALIDE, ROUTES_FACECAM, TravauxFacecam, non_implemente, verifier_demande_facecam
 
 CORPS_MAX = 1024 * 1024
 SON_MAX = 200 * 1024 * 1024
@@ -109,6 +110,7 @@ class FileAlignement:
         self._delai_calcul = delai_calcul
         # Calculs abandonnés après le délai, dont le fil tourne encore (un fil Python ne s'arrête pas de force).
         self._figes: set[threading.Thread] = set()
+        self._calculs: set[threading.Thread] = set()
         # Identifiants déjà abandonnés une fois : le premier abandon est réessayable, le second non.
         self._abandonnes: set[str] = set()
         self._lire_son = lire_son
@@ -150,6 +152,12 @@ class FileAlignement:
         """Calculs abandonnés encore vivants (sous le verrou). Un calcul figé qui finit enfin n'est plus compté."""
         self._figes = {f for f in self._figes if f.is_alive()}
         return len(self._figes)
+
+    def calculs(self) -> tuple[int, int]:
+        """(calculs vivants, dont figés)."""
+        with self._verrou:
+            self._calculs = {f for f in self._calculs if f.is_alive()}
+            return len(self._calculs), self._compter_figes()
 
     def en_bonne_sante(self) -> bool:
         with self._verrou:
@@ -213,6 +221,8 @@ class FileAlignement:
                     liberer()
 
             fil = threading.Thread(target=calcul, daemon=True, name=f"calcul-{ident[:40]}")
+            with self._verrou:
+                self._calculs.add(fil)
             fil.start()
             fil.join(self._delai_calcul)
             if fil.is_alive():
@@ -264,7 +274,11 @@ def creer_serveur(file: FileAlignement, adresse: tuple[str, int], cle: str | Non
                 # Audit D : un calcul figé occupe encore le processus → 503 (le conteneur passe « unhealthy »).
                 ok = file.en_bonne_sante()
                 branchees = [r for r in ROUTES_FACECAM if facecam is not None and facecam.implementee(r)]
-                return self._repondre(200 if ok else 503, {"ok": ok, "modele": modele, "file": file.resume(), "version": VERSION, "capacites": capacites_aligneur(branchees)})
+                actifs, figes = file.calculs()
+                if facecam is not None:
+                    actifs_facecam, figes_facecam = facecam.calculs()
+                    actifs, figes = actifs + actifs_facecam, figes + figes_facecam
+                return self._repondre(200 if ok else 503, {"ok": ok, "modele": modele, "file": file.resume(), "version": VERSION, "capacites": capacites_aligneur(branchees), "calculsActifs": actifs, "calculsFiges": figes})
             if not self._cle_valide():
                 return self._repondre(401, {"erreur": "clé invalide"})
             if chemin.startswith("/alignements/"):
@@ -277,6 +291,21 @@ def creer_serveur(file: FileAlignement, adresse: tuple[str, int], cle: str | Non
                 etat = facecam.etat(route, unquote(chemin.split("/")[2]))
                 return self._repondre(200, etat) if etat else self._repondre(404, {"statut": "inconnu"})
             return self._repondre(404, {"erreur": "introuvable"})
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            if not self._cle_valide():
+                return self._repondre(401, {"erreur": "clé invalide"})
+            morceaux = self.path.split("?")[0].split("/")
+            if len(morceaux) != 3 or morceaux[1] not in ROUTES_FACECAM:
+                return self._repondre(404, {"erreur": "introuvable"})
+            route, ident = morceaux[1], unquote(morceaux[2])
+            if facecam is None or not facecam.implementee(route):
+                return self._repondre(501, non_implemente(route))
+            if not IDENT_VALIDE.match(ident):
+                return self._repondre(400, {"erreur": "idTravail mal formé"})
+            if facecam.annuler(route, ident):
+                return self._repondre(200, {"idTravail": ident, "annule": True})
+            return self._repondre(200, {"annule": False})
 
         def do_POST(self) -> None:  # noqa: N802
             if not self._cle_valide():

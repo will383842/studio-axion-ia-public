@@ -1,12 +1,15 @@
 """Routes face caméra (lot A) : 501 propre sans exécutant, même clé, travaux sur disque repris — sans modèle ni torch."""
 import json
 import os
+import signal
+import subprocess
 import tempfile
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 from aligneur.facecam import ROUTES_FACECAM, TravauxFacecam, verifier_demande_facecam
 from aligneur.serveur import FileAlignement, creer_serveur
@@ -133,6 +136,236 @@ class TestReprisePanne(unittest.TestCase):
             self.assertEqual(t.etat("son", "suivant")["statut"], "termine")
         finally:
             lacher.set()
+
+
+# --- X-07a : calculs en sous-processus que l'on peut arrêter ---------------------------------------------------------
+# Les exécutants d'essai sont des fonctions du module : `spawn` ne sait pas transmettre une lambda.
+
+def _noter(chemin, texte):
+    with open(chemin, "a", encoding="utf-8") as f:
+        f.write(f"{texte}\n")
+
+
+def _lignes(chemin):
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            return f.read().split()
+    except OSError:
+        return []
+
+
+def _mourir():
+    os.kill(os.getpid(), signal.SIGKILL)
+
+
+def executant_essai(demande, dossier, progression):
+    """Joue, au n-ième départ, le n-ième pas de `parametres.plan` (le dernier ensuite)."""
+    p = demande["parametres"]
+    _noter(p["departs"], os.getpid())
+    rang = len(_lignes(p["departs"])) - 1
+    pas = p["plan"][min(rang, len(p["plan"]) - 1)]
+    if pas == "dort":
+        progression(40)
+        enfant = subprocess.Popen(["sleep", "60"])
+        _noter(p["departs"] + ".petits", enfant.pid)
+        time.sleep(60)
+    if pas == "panne":
+        raise RuntimeError("panne")
+    if pas == "sort":
+        os._exit(3)
+    if pas == "mort":
+        _mourir()
+    if pas in ("tranche-puis-mort", "tranches", "tranche-puis-dort"):
+        for i in range(p.get("combien", 3)):
+            chemin = os.path.join(dossier, f"tranche-{i:03d}.mp4")
+            if os.path.exists(chemin):
+                continue
+            with open(chemin + ".tmp.mp4", "wb") as f:
+                f.write(b"x")
+            os.replace(chemin + ".tmp.mp4", chemin)
+            _noter(p["departs"] + ".tranches", i)
+            if pas == "tranche-puis-mort":
+                _mourir()
+            if pas == "tranche-puis-dort":
+                time.sleep(60)
+    return {"sonCle": "s"}
+
+
+def fabrique_essai():
+    return {"son": executant_essai, "image": executant_essai}
+
+
+def _vivant(pid):
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+def _attendre(condition, delai=30):
+    fin = time.time() + delai
+    while time.time() < fin:
+        if condition():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+@unittest.skipUnless(hasattr(os, "setsid") and os.path.isdir("/proc"), "groupes de processus : Linux seulement")
+class TestExecutionSeparee(unittest.TestCase):
+    def setUp(self):
+        self.dossier = tempfile.mkdtemp(prefix="facecam-separe-")
+        self.notes = tempfile.mkdtemp(prefix="facecam-notes-")
+        reglage = mock.patch.dict(os.environ, {"STUDIO_ALIGNEUR_EXECUTION_SEPAREE": "1"})
+        reglage.start()
+        self.addCleanup(reglage.stop)
+        self.travaux = []
+        self.addCleanup(self._tout_arreter)
+
+    def _tout_arreter(self):
+        for t, route, ident in self.travaux:
+            t.annuler(route, ident)
+
+    def _service(self, **options):
+        return TravauxFacecam(self.dossier, fabrique_essai(), fabrique=fabrique_essai, **options)
+
+    def _demande(self, ident, plan, **autres):
+        return {"idTravail": ident, "source": "https://a", "parametres": {"plan": plan, "departs": os.path.join(self.notes, ident), **autres}}
+
+    def _soumettre(self, t, ident, plan, route="son", **autres):
+        self.travaux.append((t, route, ident))
+        return t.soumettre(route, self._demande(ident, plan, **autres))
+
+    def _fini(self, t, ident, route="son"):
+        self.assertTrue(_attendre(lambda: (t.etat(route, ident) or {}).get("statut") in ("termine", "echec")), t.etat(route, ident))
+        return t.etat(route, ident)
+
+    def _sur_disque(self, ident, route="son"):
+        with open(os.path.join(self.dossier, route, ident, "etat.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def _departs(self, ident, suffixe=""):
+        return _lignes(os.path.join(self.notes, ident) + suffixe)
+
+    def test_calcul_normal_dans_un_autre_processus(self):
+        t = self._service()
+        self._soumettre(t, "a", ["ok"])
+        self.assertEqual(self._fini(t, "a")["statut"], "termine")
+        self.assertNotEqual(int(self._departs("a")[0]), os.getpid())
+
+    def test_delai_depasse_tue_le_groupe_et_un_seul_processus_vit_apres_relance(self):
+        t = self._service(delai_travail=3)
+        self._soumettre(t, "d", ["dort"])
+        self.assertEqual(self._fini(t, "d")["erreur"]["code"], "indisponible")
+        premier, petit = int(self._departs("d")[0]), int(self._departs("d", ".petits")[0])
+        self._soumettre(t, "d", ["dort"])
+        self.assertTrue(_attendre(lambda: len(self._departs("d")) == 2))
+        self.assertTrue(_attendre(lambda: not _vivant(premier) and not _vivant(petit), 5))
+        self.assertEqual([p for p in self._departs("d") if _vivant(int(p))], self._departs("d")[1:])
+        self.assertNotIn("reprises", self._sur_disque("d"))
+
+    def test_annuler_libere_la_place(self):
+        t = self._service()
+        self._soumettre(t, "long", ["dort"])
+        self._soumettre(t, "suivant", ["ok"])
+        self.assertTrue(_attendre(lambda: self._departs("long", ".petits")))
+        debut = time.time()
+        self.assertTrue(t.annuler("son", "long"))
+        self.assertIsNone(t.etat("son", "long"))
+        self.assertFalse(os.path.exists(os.path.join(self.dossier, "son", "long")))
+        self.assertEqual(self._fini(t, "suivant")["statut"], "termine")
+        self.assertLess(time.time() - debut, 10)
+        self.assertTrue(_attendre(lambda: not _vivant(int(self._departs("long", ".petits")[0])), 5))
+        self.assertFalse(t.annuler("son", "long"))
+        self.assertFalse(t.annuler("son", "suivant"))
+
+    def test_annuler_un_travail_en_file(self):
+        t = self._service()
+        self._soumettre(t, "long", ["dort"])
+        self._soumettre(t, "file", ["ok"])
+        self.assertTrue(t.annuler("son", "file"))
+        self.assertIsNone(t.etat("son", "file"))
+        self.assertTrue(t.annuler("son", "long"))
+        self._soumettre(t, "apres", ["ok"])
+        self._fini(t, "apres")
+        self.assertEqual(self._departs("file"), [])
+
+    def test_mort_une_fois_puis_normal(self):
+        t = self._service()
+        self._soumettre(t, "m", ["mort", "ok"])
+        self.assertEqual(self._fini(t, "m")["statut"], "termine")
+        self.assertEqual(len(self._departs("m")), 2)
+        self.assertNotIn("reprises", t.etat("son", "m"))
+        self.assertEqual(self._sur_disque("m")["reprises"], 1)
+
+    def test_mort_deux_fois_de_suite_echec_memoire(self):
+        t = self._service()
+        self._soumettre(t, "mm", ["mort"])
+        self.assertEqual(self._fini(t, "mm"), {"statut": "echec", "erreur": {"code": "memoire", "reessayable": False, "message": "Prise trop lourde."}})
+        self.assertEqual(len(self._departs("mm")), 2)
+
+    def test_une_tranche_neuve_remet_le_compte_a_zero(self):
+        t = self._service()
+        self._soumettre(t, "tr", ["tranche-puis-mort", "tranche-puis-mort", "tranche-puis-mort", "tranches"], route="image", combien=4)
+        self.assertEqual(self._fini(t, "tr", "image")["statut"], "termine")
+        # Aucune tranche finie n'est recalculée.
+        self.assertEqual(self._departs("tr", ".tranches"), ["0", "1", "2", "3"])
+
+    def test_autre_mort_echec_inconnu_reessayable(self):
+        t = self._service()
+        for ident, pas in (("s", "sort"), ("p", "panne")):
+            self._soumettre(t, ident, [pas])
+            erreur = self._fini(t, ident)["erreur"]
+            self.assertEqual((erreur["code"], erreur["reessayable"]), ("inconnu", True))
+            self.assertEqual(len(self._departs(ident)), 1)
+
+    def test_tranche_suivante_trop_lente(self):
+        t = self._service(delai_tranche=4)
+        self._soumettre(t, "lent", ["tranche-puis-dort"], route="image")
+        self.assertEqual(self._fini(t, "lent", "image")["erreur"]["code"], "indisponible")
+
+    def test_redemarrages_jamais_comptes(self):
+        """Essai de garde : trois redémarrages en plein calcul, puis un calcul normal."""
+        demande = self._demande("r", ["ok"])
+        etat = os.path.join(self.dossier, "son", "r")
+        os.makedirs(etat)
+        bloque = threading.Lock()
+        bloque.acquire()
+        for _ in range(3):
+            with open(os.path.join(etat, "etat.json"), "w") as f:
+                json.dump({"statut": "en_cours", "progression": 40, "demande": demande, "depuis": time.time()}, f)
+            self._service(verrou_lourd=bloque)
+            self.assertNotEqual(self._sur_disque("r")["statut"], "echec")
+            self.assertNotIn("reprises", self._sur_disque("r"))
+        t = self._service()
+        self.assertEqual(self._fini(t, "r")["statut"], "termine")
+        self.assertNotIn("reprises", self._sur_disque("r"))
+
+    def test_mort_puis_redemarrage_garde_le_compte(self):
+        etat = os.path.join(self.dossier, "son", "mr")
+        os.makedirs(etat)
+        with open(os.path.join(etat, "etat.json"), "w") as f:
+            json.dump({"statut": "en_cours", "reprises": 1, "demande": self._demande("mr", ["ok"]), "depuis": time.time()}, f)
+        t = self._service()
+        self.assertEqual(self._fini(t, "mr")["statut"], "termine")
+        self.assertEqual(self._sur_disque("mr")["reprises"], 1)
+
+
+class TestReglageEteint(unittest.TestCase):
+    def test_annuler_en_file_retire_en_cours_continue(self):
+        lacher = threading.Event()
+        t = TravauxFacecam(tempfile.mkdtemp(prefix="facecam-eteint-"), {"son": lambda d, dossier, p: lacher.wait(10) and {"sonCle": "s"}})
+        try:
+            t.soumettre("son", {"idTravail": "cours", "source": "https://a"})
+            t.soumettre("son", {"idTravail": "file", "source": "https://a"})
+            self.assertTrue(_attendre(lambda: t.calculs()[0] == 1))
+            self.assertFalse(t.annuler("son", "cours"))
+            self.assertTrue(t.annuler("son", "file"))
+            self.assertIsNone(t.etat("son", "file"))
+        finally:
+            lacher.set()
+        self.assertTrue(_attendre(lambda: t.etat("son", "cours")["statut"] == "termine"))
 
 
 if __name__ == "__main__":
