@@ -34,7 +34,8 @@ beforeEach(async () => {
   reinitialiserDepots();
   reinitialiserRequete();
   await auth.seConnecter(MDP, false);
-  await reglerVideo({ formatId: "facecam", styles: {}, entrees: {} });
+  // Aucun choix de la vidéo : 9:16 seul (la démonstration coche d'autres formats).
+  await reglerVideo({ formatId: "facecam", styles: {}, entrees: {}, ratios: ["9:16"] });
 });
 
 describe("A-02 · le style est figé dans la commande", () => {
@@ -57,7 +58,7 @@ describe("A-02 · le style est figé dans la commande", () => {
 
   it("le choix de la vidéo passe avant le style", async () => {
     await ecrireStyle(style({ animation: { niveauParDefaut: "sobre" }, bruitages: { niveau: "marques", volume: 2 } }), 0);
-    await reglerVideo({ styles: { lutId: "lut-essai", intensiteLut: 40, sousTitresBase: "minimal", bruitages: "aucun", dosageMotion: "dynamique" }, entrees: { facecamFormats: ["1:1"] } });
+    await reglerVideo({ styles: { lutId: "lut-essai", intensiteLut: 40, sousTitresBase: "minimal", bruitages: "aucun", dosageMotion: "dynamique" }, entrees: { facecamFormats: { version: 1, ratios: ["1:1"] } } });
     const c = await construireCommande(VIDEO);
     const s = styleDeLaCommande(c);
     expect(s.couleurs).toEqual({ lutId: "lut-essai", intensite: 40 });
@@ -66,6 +67,13 @@ describe("A-02 · le style est figé dans la commande", () => {
     expect(s.animation.niveauParDefaut).toBe("dynamique");
     expect(s.sortie.formats).toEqual(["9:16", "1:1"]);
     expect(c.styles.styleOrigine).toMatchObject({ "couleurs.lutId": "video", "couleurs.intensite": "video", "sousTitres.modeleId": "video", "sousTitres.position": "style", "bruitages.niveau": "video", "bruitages.volume": "style", "animation.niveauParDefaut": "video", "sortie.formats": "video" });
+  });
+
+  it("les formats cochés par les pastilles (`video.ratios`) sont figés", async () => {
+    await reglerVideo({ ratios: ["9:16", "4:5"] });
+    const c = await construireCommande(VIDEO);
+    expect(styleDeLaCommande(c).sortie.formats).toEqual(["9:16", "4:5"]);
+    expect(c.styles.styleOrigine?.["sortie.formats"]).toBe("video");
   });
 
   it("le montage ne change pas : même signature avec ou sans style", async () => {

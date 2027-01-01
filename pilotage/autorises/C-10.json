@@ -1,0 +1,18 @@
+{
+  "fichiers": [
+    "src/domaine/avant-de-filmer.ts",
+    "src/domaine/etiquettes-video.ts",
+    "src/services/etiquettes-prise.ts",
+    "tests/facecam/etiquettes-video.test.ts",
+    "tests/facecam/avis-log.test.tsx",
+    "studio-aligneur/tests/test_apple_log.py",
+    "studio-aligneur/aligneur/media.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "deploiement/docker-compose.yml",
+    "src/services/envoi-facecam.ts",
+    "src/components/facecam/EnvoiIphone.tsx",
+    "src/domaine/facecam.ts"
+  ],
+  "accords": []
+}

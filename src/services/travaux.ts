@@ -32,6 +32,7 @@ import { urlFichier } from "./fichiers";
 import { rangDeLaVideo } from "./illustrations";
 import { creerNotification } from "./notifications";
 import { consignerEchec } from "./journal-echecs";
+import { budgetJamaisBloquant, origineDuBudget } from "./mode-budget";
 import { synchroniserApresFabrication } from "./generateur";
 import type { VueTravail } from "./vues";
 import type { AccordPrix } from "@/domaine/accord";
@@ -589,6 +590,15 @@ export async function libererSiAttenteRefusee(travailId: string): Promise<void> 
 }
 
 /**
+ * X-07a : un tour revenu après « Arrêter » n'est pas écrit, mais le calcul qu'il vient de soumettre tourne encore : il
+ * est arrêté ici, sans attendre (on est sous le verrou).
+ */
+function arreterCalculsDuTour(lu: InstantaneTravail, actuel: Travail, duTour: Travail): void {
+  if (actuel.statut !== "annule" || !duTour.parametres?.chaine || !lu.moteur.annuler) return;
+  void avecDelai(lu.moteur.annuler(duTour), DELAI_ANNULATION_MS).catch(() => undefined);
+}
+
+/**
  * Temps 3 — SOUS le verrou : écrit ce que le moteur a renvoyé, SEULEMENT si le travail n'a pas changé depuis la lecture
  * (un « Arrêter » pendant le tour n'est jamais écrasé). Renvoie les suites à exécuter hors verrou.
  */
@@ -601,6 +611,7 @@ export async function ecrireAvancement(lu: InstantaneTravail, sortie: { travail:
     // CORRECTEUR 1 — B2 : arrêté ou relancé pendant le tour : rien n'est réécrit, mais ce que ce tour a PAYÉ (la voix
     // lue…) est enregistré en dépense (jamais deux fois : `lignesRestantes`).
     const present = actuel as Travail | null;
+    if (present) arreterCalculsDuTour(lu, present, sortie.travail);
     if (present) await enregistrerDepensePayee(present, await lignesPayeesDuTravail(lu.moteur, sortie.travail, lu.commande), { versionAussi: present.type !== "reexport" });
     return { ecrit: false, suites: [] };
   }
@@ -711,6 +722,7 @@ export async function ecrireAvancementTardif(lu: InstantaneTravail, sortie: { tr
   const actuel = await depots().travaux.obtenir(lu.travail.id);
   if (!actuel) return { ecrit: false, suites: [] };
   if (options?.abandonne || actuel.tentatives !== lu.travail.tentatives || (actuel.statut !== "en_cours" && actuel.statut !== "en_file")) {
+    arreterCalculsDuTour(lu, actuel, sortie.travail);
     await enregistrerDepensePayee(actuel, await lignesPayeesDuTravail(lu.moteur, sortie.travail, lu.commande), { versionAussi: actuel.type !== "reexport" });
     return { ecrit: false, suites: [] };
   }
@@ -1059,6 +1071,8 @@ export async function reessayerTravail(id: string, options: { confirme?: AccordP
       // (corbeille puis restauration), rien n'est réactivé sans contrôle de budget.
       if (exigerReservationActive && (await d.reservations.compter((x) => x.travailId === id && x.statut === "active")) === 0) throw new ErreurStudio("PAS_EN_ECHEC", "Ce travail a changé. Rouvrez la page puis réessayez.");
       await consignerEchec(t, version?.commande ?? { formatId: "" });
+      // Face caméra : une version sortie simple faute de budget ne condamne pas sa relance (le moteur relit la version).
+      if (version && budgetJamaisBloquant(version.commande.formatId) && version.commande.plafondClaudeAtteint) await d.versions.modifier(version.id, { commande: { ...version.commande, plafondClaudeAtteint: false } });
       const r: Travail = { ...(await moteur.reessayer(t)), reprise: undefined };
       await reactiver();
       await d.travaux.enregistrer(r);
@@ -1078,7 +1092,7 @@ export async function reessayerTravail(id: string, options: { confirme?: AccordP
   const reservationActive = enAttenteDeValidation(avant) && (await depots().reservations.compter((r) => r.travailId === id && r.statut === "active")) > 0;
   const relance = reservationActive
     ? await lancer(() => reactiverReservations(id), true)
-    : await reactiverSelonOrigine(versionAvant?.commande.origine, id, restant, options.confirme, "Cette relance", { doubleDejaConfirme: true }, lancer);
+    : await reactiverSelonOrigine(origineDuBudget(versionAvant?.commande.formatId, versionAvant?.commande.origine), id, restant, options.confirme, "Cette relance", { doubleDejaConfirme: true }, lancer);
   return versVue(relance);
 }
 
@@ -1132,10 +1146,12 @@ export async function annulerTravail(id: string, choisir: ChoixMoteur = moteurDe
   } catch {
     annule = annulationLocale(lu.t, Date.now());
   }
-  return sousVerrou(async () => {
+  let relu: Travail | undefined;
+  const fait = await sousVerrou(async () => {
     const d = depots();
     const actuel = await d.travaux.obtenir(id);
     if (!actuel || actuel.statut === "termine" || actuel.statut === "annule") return null;
+    relu = actuel;
     // Une étape terminée par la boucle pendant l'annulation reste terminée et payée.
     const etapes = annule.etapes.map((e) => {
       const a = actuel.etapes.find((x) => x.cle === e.cle);
@@ -1160,6 +1176,13 @@ export async function annulerTravail(id: string, choisir: ChoixMoteur = moteurDe
     await journaliser("fabrication", total.centimes > 0 ? "Fabrication arrêtée (étapes faites payées)" : "Fabrication arrêtée", { type: "video", id: actuel.cibleId });
     return { depense: total };
   });
+  // X-07a : la boucle a pu soumettre des calculs pendant l'arrêt. Le travail relu est annulé à son tour (HORS verrou ;
+  // redemander un calcul déjà arrêté est sans effet). Seuls les moteurs à chaîne (`parametres.chaine`) sont concernés.
+  const chaine = relu?.parametres?.chaine;
+  if (fait && relu && chaine && lu.moteur.annuler && JSON.stringify(chaine) !== JSON.stringify(lu.t.parametres?.chaine)) {
+    await avecDelai(lu.moteur.annuler(relu), DELAI_ANNULATION_MS).catch(() => undefined);
+  }
+  return fait;
 }
 
 /** Rejette si `promesse` dépasse `ms` (erreur réessayable). */
