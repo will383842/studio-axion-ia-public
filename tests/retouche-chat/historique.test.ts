@@ -11,6 +11,9 @@ describe("versionARetablir", () => {
   it("V1 → V2 → V3, choisie V2 : cible V3", () => expect(versionARetablir(chaine, "V2")).toBe("V3"));
   it("branche V2 → V4 : cible la plus récente (V4)", () => expect(versionARetablir([...chaine, v("V4", 4, "V2")], "V2")).toBe("V4"));
   it("choisie V3 (sans enfant) : null", () => expect(versionARetablir(chaine, "V3")).toBeNull());
+  it.each(["echec", "annulee", "en_fabrication", "maquette"])("enfant plus récent « %s » : ignoré, cible le plus récent des choisissables", (statut) =>
+    expect(versionARetablir([...chaine, v("V4", 4, "V2", false, { statut })], "V2")).toBe("V3"));
+  it("seul enfant refusé : null", () => expect(versionARetablir([v("V1", 1, undefined, true), v("V2", 2, "V1", false, { statut: "echec" })], "V1")).toBeNull());
   it("choisie inconnue ou absente : null", () => {
     expect(versionARetablir(chaine, "nope")).toBeNull();
     expect(versionARetablir([], "V1")).toBeNull();

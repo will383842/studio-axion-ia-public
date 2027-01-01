@@ -23,6 +23,8 @@ export interface VersionLecteur {
   numero: number;
   choisie: boolean;
   enCours: boolean;
+  /** Présent : la version ne peut pas être choisie, la phrase s'affiche au survol. */
+  raisonDeRefus?: string;
 }
 
 /**
@@ -114,8 +116,8 @@ export function LecteurVersions({
                     type="button"
                     role="radio"
                     aria-checked={courante}
-                    disabled={v.enCours || changement}
-                    title={v.enCours ? "En fabrication" : undefined}
+                    disabled={v.enCours || Boolean(v.raisonDeRefus) || changement}
+                    title={v.raisonDeRefus ?? (v.enCours ? "En fabrication" : undefined)}
                     onClick={() => {
                       if (courante) return;
                       demarrer(async () => {
