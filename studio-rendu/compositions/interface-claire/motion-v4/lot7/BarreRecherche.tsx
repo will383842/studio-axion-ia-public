@@ -29,8 +29,9 @@ const HORS_TEXTE = 2 * TRAIT.MOYEN + 2 * PAD_H + LOUPE + ECART + 2 * CURSEUR;
  */
 export function imagesDeFrappe(question: string, instants: number[], duree: number): number[] {
   const mots = question.split(/\s+/).filter(Boolean);
-  const pas = FPS / SIGNES_PAR_SECONDE;
   const dernier = Math.max(0, duree - IMAGES_SORTIE - IMAGES_CALME);
+  // Plus vite que 12 signes par seconde s'il le faut, pour que rien ne surgisse d'un bloc à la fin.
+  const pas = Math.min(FPS / SIGNES_PAR_SECONDE, dernier / Math.max(1, mots.join(" ").length));
   const groupes = Math.min(instants.length, GROUPES_MAX, mots.length);
   const parGroupe = groupes ? Math.ceil(mots.length / groupes) : mots.length;
   const images: number[] = [];

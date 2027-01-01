@@ -40,7 +40,7 @@ const barre = async () => (await import(/* @vite-ignore */ chemin("lot7/BarreRec
 };
 const registre = async () => await import(/* @vite-ignore */ chemin("registre-v4"));
 
-const TITRES = ["3 devis par jour", "Vos devis partent le soir même", "Axion-IA.com répond à vos clients la nuit"];
+const TITRES = ["3 devis par jour", "Vos devis partent le soir même", "Axion-IA.com répond à vos clients"];
 const QUESTIONS = ["qui peut m'aider ?", "comment répondre vite à un client ?", "que fait Axion-IA.com ?"];
 const SEPT_LONGS = "Automatiquement simplement rapidement sûrement efficacement durablement tranquillement";
 const TRENTE_DEUX = "mmmmmmm mmmmmmm mmmmmmm mmmmmmmm";
@@ -112,6 +112,31 @@ describe("D-09 · le titre fixe n'est pas un bandeau de nom", () => {
     expect(controlerTitre("un deux trois quatre cinq six sept", [])).toBeNull();
     expect(controlerTitre(SEPT_LONGS, [])).toBe("trop-long");
     expect(TITRE).toEqual({ motsMax: 7, lignesMax: 2, dureeSec: [3, 6] });
+  });
+});
+
+describe("D-09 · corrections après relecture", () => {
+  it("plus de 40 signes : trop long, même si les deux lignes tiennent", () => {
+    const t = "Gagnez des heures, répondez à vos clients";
+    expect(t).toHaveLength(41);
+    expect(couperTitre(t).every((l) => l.length <= SIGNES_PAR_LIGNE)).toBe(true);
+    expect(controlerTitre(t, [])).toBe("trop-long");
+    expect(controlerTitre("Gagnez des heures, répondez aux clients!", [])).toBeNull();
+  });
+  it("une fonction suivie de plus de deux mots est une promesse", () => {
+    expect(controlerTitre("Consultant : trois conseils pour vendre", [])).toBeNull();
+    expect(controlerTitre("Votre directrice gagne trois heures", [])).toBeNull();
+    expect(controlerTitre("Gérante de société", [])).toBe("fonction");
+  });
+  it("un nom suivi d'une virgule est un bandeau", () => {
+    expect(controlerTitre("Zélie Marchetin, voici comment vendre", ["Zélie Marchetin"])).toBe("nom-de-personne");
+    expect(controlerTitre("Marchetin, voici comment vendre", ["Zélie Marchetin"])).toBe("nom-de-personne");
+  });
+  it("question longue, plaquette courte : un signe à la fois, rien ne surgit d'un bloc à la fin", async () => {
+    const { imagesDeFrappe } = await barre();
+    const images = imagesDeFrappe(TRENTE_DEUX, [], 60);
+    expect(new Set(images).size).toBe(images.length);
+    expect(Math.max(...images)).toBeLessThanOrEqual(60 - 6 - 15);
   });
 });
 
