@@ -1,0 +1,24 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/monteur/interdits.ts",
+    "src/moteurs/montage-facecam/monteur/index.ts",
+    "src/moteurs/montage-facecam/monteur/role.ts",
+    "src/moteurs/montage-facecam/monteur/operations.ts",
+    "src/moteurs/montage-facecam/monteur/catalogue.ts",
+    "src/moteurs/montage-facecam/monteur/disponibilite.ts",
+    "src/services/monteur-facecam.ts",
+    "src/services/options-payantes.ts",
+    "tests/facecam-interdits.test.ts",
+    "tests/facecam-monteur.test.ts",
+    "tests/facecam-monteur-honnete.test.ts",
+    "tests/facecam-effets-speciaux.test.ts",
+    "tests/k-effet-realiste.test.ts",
+    "tests/j-options-payantes.test.ts",
+    "tests/v1-chat-monteur.test.ts",
+    "tests/v4-argent.test.ts",
+    "tests/v-coherence-facecam.test.ts",
+    "tests/facecam-mise-en-page.test.ts",
+    "tests/schemas-claude-limites.test.ts"
+  ],
+  "accords": []
+}
