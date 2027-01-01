@@ -616,7 +616,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       ...(texte ? { texteValide: texte } : {}),
       ...(motsLibres?.length ? { motsLibres } : {}),
       ...(mesureSon ? { mesureSon } : {}),
-      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true, ...(style.niveauxDeConfiance ? { niveauxDeConfiance: true } : {}), ...(mesureSon ? { coupeAuCreux: true } : {}) },
+      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true, ...(style.niveauxDeConfiance ? { niveauxDeConfiance: true } : {}), ...(mesureSon ? { coupeAuCreux: true } : {}), ...(style.rythmeCoupes !== "actuel" ? { rythmeCoupes: style.rythmeCoupes } : {}) },
     });
     // Les coupes déjà rétablies par Will (retouche) restent rétablies ; celles qu'il a demandées (« coupe ce passage »)
     // s'ajoutent (lot G : avant, elles étaient ignorées par la chaîne).

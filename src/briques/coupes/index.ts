@@ -30,6 +30,7 @@ import { reperesConsignes, type ConsigneReperee } from "./consignes";
 import { corrigerLexique } from "./lexique";
 import { motsSuspects, type MotSuspect } from "./mal-prononces";
 import { choisirMeilleurEssai } from "./meilleure-prise";
+import { coupeDuBlanc, finirAuRythme, RYTHMES_COUPES, type RythmeCoupes } from "./rythme-coupes";
 import { estHesitation, estMotInacheve, finitPhrase, jetonsDits, memeMot, normaliser, occurrences, phrasesDuTexte, tokens, type Occurrence } from "./texte";
 
 export { reperesConsignes, versConsignesFacecam, type ConsigneReperee } from "./consignes";
@@ -69,6 +70,8 @@ export interface ReglesCoupes {
   niveauxDeConfiance?: boolean;
   /** B-07 : chaque coupe est posée au creux du son (au-creux.ts), avec `mesureSon`. Absent : éteint. */
   coupeAuCreux?: boolean;
+  /** B-08 : marges et rythme des coupes (rythme-coupes.ts). Absent : les durées d'aujourd'hui. */
+  rythmeCoupes?: RythmeCoupes;
 }
 
 export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
@@ -849,67 +852,89 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   const image = 1 / r.imagesParSec;
   const versLeHaut = (x: number) => Math.ceil(x / image - 1e-6) * image;
   const versLeBas = (x: number) => Math.floor(x / image + 1e-6) * image;
-  const coupes: CoupeFacecam[] = [];
-  const chutes: Intervalle[] = [];
-  const ajouter = (type: CoupeFacecam["type"], debut: number, fin: number, idx: number[]) => {
-    const d = arrondi(Math.max(0, versLeHaut(debut)));
-    const f = arrondi(Math.min(duree, fin >= duree - 1e-6 ? duree : versLeBas(fin)));
-    if (f - d < image - 1e-6) return;
-    const precedente = coupes[coupes.length - 1];
-    if (precedente && precedente.type === type && Math.abs(precedente.finSec - d) < 1e-6) {
-      precedente.finSec = f;
-      precedente.libelle = libelleDe(type, precedente.debutSec, f, mots, idx);
-      return;
-    }
-    coupes.push({ id: `${type}-${Math.round(d * 100)}`, type, debutSec: d, finSec: f, libelle: libelleDe(type, d, f, mots, idx) });
-  };
-  /** Découpe une zone retirée [debut, fin] selon les mots retirés qu'elle contient (consigne, reprise, hésitation…). */
-  const retirerZone = (debut: number, fin: number, retires: number[], typeVide: CoupeFacecam["type"], idxLibelle: number[] = []) => {
-    if (!retires.length) return ajouter(typeVide, debut, fin, idxLibelle);
-    const groupes: { type: Statut; idx: number[] }[] = [];
-    for (const i of retires) {
-      const g = groupes[groupes.length - 1];
-      if (g && g.type === statut[i]) g.idx.push(i);
-      else groupes.push({ type: statut[i], idx: [i] });
-    }
-    let d = debut;
-    groupes.forEach((g, k) => {
-      const suivant = groupes[k + 1];
-      const f = suivant ? (mots[g.idx[g.idx.length - 1]].finSec + mots[suivant.idx[0]].debutSec) / 2 : fin;
-      ajouter(g.type as CoupeFacecam["type"], d, f, g.idx);
-      d = f;
-    });
-  };
+  /** Section 6, appelée une fois, deux avec un rythme (la coupe d'aujourd'hui donne les identifiants). */
+  const construire = (rythme?: RythmeCoupes) => {
+    const coupes: CoupeFacecam[] = [];
+    const chutes: Intervalle[] = [];
+    const ajouter = (type: CoupeFacecam["type"], debut: number, fin: number, idx: number[]) => {
+      const d = arrondi(Math.max(0, versLeHaut(debut)));
+      const f = arrondi(Math.min(duree, fin >= duree - 1e-6 ? duree : versLeBas(fin)));
+      if (f - d < image - 1e-6) return;
+      const precedente = coupes[coupes.length - 1];
+      if (precedente && precedente.type === type && Math.abs(precedente.finSec - d) < 1e-6) {
+        precedente.finSec = f;
+        precedente.libelle = libelleDe(type, precedente.debutSec, f, mots, idx);
+        return;
+      }
+      coupes.push({ id: `${type}-${Math.round(d * 100)}`, type, debutSec: d, finSec: f, libelle: libelleDe(type, d, f, mots, idx) });
+    };
+    /** Découpe une zone retirée [debut, fin] selon les mots retirés qu'elle contient (consigne, reprise, hésitation…). */
+    const retirerZone = (debut: number, fin: number, retires: number[], typeVide: CoupeFacecam["type"], idxLibelle: number[] = []) => {
+      if (!retires.length) return ajouter(typeVide, debut, fin, idxLibelle);
+      const groupes: { type: Statut; idx: number[] }[] = [];
+      for (const i of retires) {
+        const g = groupes[groupes.length - 1];
+        if (g && g.type === statut[i]) g.idx.push(i);
+        else groupes.push({ type: statut[i], idx: [i] });
+      }
+      let d = debut;
+      groupes.forEach((g, k) => {
+        const suivant = groupes[k + 1];
+        const f = suivant ? (mots[g.idx[g.idx.length - 1]].finSec + mots[suivant.idx[0]].debutSec) / 2 : fin;
+        ajouter(g.type as CoupeFacecam["type"], d, f, g.idx);
+        d = f;
+      });
+    };
 
-  const premier = gardes[0];
-  retirerZone(0, mots[premier].debutSec - r.margeDebutSec, range(0, premier), "debut");
-  for (let k = 0; k + 1 < gardes.length; k++) {
-    const a = gardes[k];
-    const b = gardes[k + 1];
-    const retires = range(a + 1, b);
-    const blanc = mots[b].debutSec - mots[a].finSec;
-    // Première tentative d'une reprise absorbée : plus aucun mot dedans, c'est une `reprise` (pas un blanc).
-    const absorbee = absorbees.find((z) => z.idx[0] === b);
-    const finDePhrase = finitPhrase(mots[a].mot) || debutsPhrases.some((d) => d.mot === b);
-    let cible = finDePhrase ? r.respirationSec[1] : r.respirationSec[0];
-    if (fortes.has(b) && !retires.length && !absorbee) {
-      cible = Math.min(blanc, r.chuteSec[1]);
-      chutes.push({ debutSec: arrondi(mots[b].debutSec - cible), finSec: arrondi(mots[b].debutSec) });
+    const premier = gardes[0];
+    retirerZone(0, mots[premier].debutSec - r.margeDebutSec, range(0, premier), "debut");
+    for (let k = 0; k + 1 < gardes.length; k++) {
+      const a = gardes[k];
+      const b = gardes[k + 1];
+      const retires = range(a + 1, b);
+      const blanc = mots[b].debutSec - mots[a].finSec;
+      // Première tentative d'une reprise absorbée : plus aucun mot dedans, c'est une `reprise` (pas un blanc).
+      const absorbee = absorbees.find((z) => z.idx[0] === b);
+      const finDePhrase = finitPhrase(mots[a].mot) || debutsPhrases.some((d) => d.mot === b);
+      const rythmee = rythme ? RYTHMES_COUPES[rythme] : undefined;
+      let cible = rythmee ? (finDePhrase ? rythmee.entrePhrasesSec : rythmee.dansLaPhraseSec) : finDePhrase ? r.respirationSec[1] : r.respirationSec[0];
+      const chute = fortes.has(b) && !retires.length && !absorbee;
+      if (chute) {
+        cible = Math.min(blanc, r.chuteSec[1]);
+        chutes.push({ debutSec: arrondi(mots[b].debutSec - cible), finSec: arrondi(mots[b].debutSec) });
+      }
+      // B-08 : les marges du rythme ; la pause d'une chute reste celle d'aujourd'hui.
+      if (rythme && !chute) {
+        const z = coupeDuBlanc({ finAvant: mots[a].finSec, debutApres: mots[b].debutSec, retires: retires.map((i) => mots[i]), cibleSec: cible, seuilSilenceSec: r.seuilSilenceSec, imagesParSec: r.imagesParSec });
+        if (z) retirerZone(z.debutSec, z.finSec, retires, absorbee ? "reprise" : "silence", absorbee?.idx ?? []);
+        continue;
+      }
+      if (!retires.length && blanc <= r.seuilSilenceSec) continue;
+      if (!retires.length && blanc <= cible + image) continue;
+      const apresA = retires.length ? Math.min(cible / 2, Math.max(0.02, mots[retires[0]].debutSec - mots[a].finSec - 0.02)) : cible / 2;
+      const avantB = retires.length ? Math.min(cible / 2, Math.max(0.02, mots[b].debutSec - mots[retires[retires.length - 1]].finSec - 0.02)) : cible / 2;
+      retirerZone(mots[a].finSec + apresA, mots[b].debutSec - avantB, retires, absorbee ? "reprise" : "silence", absorbee?.idx ?? []);
     }
-    if (!retires.length && blanc <= r.seuilSilenceSec) continue;
-    if (!retires.length && blanc <= cible + image) continue;
-    const apresA = retires.length ? Math.min(cible / 2, Math.max(0.02, mots[retires[0]].debutSec - mots[a].finSec - 0.02)) : cible / 2;
-    const avantB = retires.length ? Math.min(cible / 2, Math.max(0.02, mots[b].debutSec - mots[retires[retires.length - 1]].finSec - 0.02)) : cible / 2;
-    retirerZone(mots[a].finSec + apresA, mots[b].debutSec - avantB, retires, absorbee ? "reprise" : "silence", absorbee?.idx ?? []);
-  }
-  const dernier = gardes[gardes.length - 1];
-  retirerZone(mots[dernier].finSec + r.margeFinSec, duree, range(dernier + 1, mots.length), "fin");
+    const dernier = gardes[gardes.length - 1];
+    retirerZone(mots[dernier].finSec + r.margeFinSec, duree, range(dernier + 1, mots.length), "fin");
+    return { coupes, chutes };
+  };
+  const { coupes: dAujourdhui, chutes: chutesDAujourdhui } = construire();
+  const auRythme = r.rythmeCoupes ? construire(r.rythmeCoupes) : undefined;
+  const chutes = auRythme?.chutes ?? chutesDAujourdhui;
 
   // B-07 : avant les passages gardés, chaque coupe est recalée sur le creux du son ; un bord incertain devient un doute.
-  const creux = r.coupeAuCreux === true ? recalerCoupesAuCreux({ coupes, mesureSon: e.mesureSon, motsGardes: gardes.map((i) => mots[i]), dureeSec: duree, imagesParSec: r.imagesParSec }) : { coupes, doutes: [] };
+  // Avec un rythme (B-08), les passes qui le suivent contiennent déjà le creux.
+  const motsGardes = gardes.map((i) => mots[i]);
+  const mesure = r.coupeAuCreux === true ? e.mesureSon : undefined;
+  const creux = auRythme
+    ? finirAuRythme({ coupes: auRythme.coupes, motsGardes, euhs: mots.filter((m, i) => statut[i] === "hesitation" && estHesitation(m.mot)), mesureSon: mesure, chutes, dureeSec: duree, imagesParSec: r.imagesParSec, coupesDAujourdhui: dAujourdhui })
+    : mesure
+      ? recalerCoupesAuCreux({ coupes: dAujourdhui, mesureSon: mesure, motsGardes, dureeSec: duree, imagesParSec: r.imagesParSec })
+      : { coupes: dAujourdhui, doutes: [] };
   // B-10 : le tri passe en TOUT DERNIER ; un passage douteux n'est pas retiré, il est signalé.
   const tri = r.niveauxDeConfiance === true ? trierCoupes(creux.coupes, { mots, mode, essaisPhrases, mesureSon: e.mesureSon }) : { coupes: creux.coupes, doutes: [] };
-  const incertaines: CoupeFacecam[] = creux.doutes.map((c) => ({ ...c, niveau: "doute", raisons: ["parole-probable"] }));
+  const incertaines: CoupeFacecam[] = creux.doutes.map((c) => (c.niveau ? c : { ...c, niveau: "doute", raisons: ["parole-probable"] }));
   const doutes = [...incertaines, ...tri.doutes].sort((a, b) => a.debutSec - b.debutSec);
   const gardesSec = complement(tri.coupes, duree);
   // COUPES-MOTS-MAL-PRONONCES : signal phrase par phrase, jamais une coupe.
