@@ -7,7 +7,7 @@
  * mesure du mouvement, contrôle « littéral » par Claude sur une planche d'images extraites du passage retenu).
  * Décisions de Will (18/10) :
  *  - aucune vidéo littérale trouvée → la plaquette reste SANS media ; la chaîne la RETIRE du plan (le visage reste seul), jamais d'approximation ;
- *  - dépense Claude du contrôle visuel : comptée et rendue, sans arrêt pour un montant (repère de 0,60 $ par vidéo finale,
+ *  - dépense Claude du contrôle visuel : comptée et rendue, sans arrêt pour un montant (repère par vidéo finale : PLAFOND_VIDEOS_USD,
  *    alerte par le chemin de dépense) ; 2 contrôles au plus par recherche (banque + requête) puis passage à l'autre banque ou requête, modèle de contrôle déjà réglé dans le module images (pas Opus).
  * Les fichiers préparés sont rangés sous `studio/<env>/facecam-animee/<videoId>/videos/v4-<rang>-<k>.mp4` (clé donnée par `cleClip`).
  * Aucun appel réseau n'est fait ici : tout passe par `DependancesVideosV4`.
