@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "outils/mesures-facecam/generations.mjs",
+    "docs/facecam/GENERATIONS.md",
+    "src/moteurs/montage-facecam/qualite-image.ts",
+    "tests/facecam/generations.test.ts",
+    "tests/facecam/qualite-image.test.ts",
+    "src/moteurs/montage-facecam/controle-fin.ts"
+  ],
+  "accords": []
+}

@@ -121,6 +121,20 @@ describe("A-13 · coches et résultat", () => {
     expect(rapport(avecBilan(etat)).alertes.filter((a) => a.code === "niveau-sonore").map((a) => a.message)).toEqual(["déjà dit"]);
   });
 
+  it("une alerte du même code n'en cache pas une autre : un défaut « raté » est toujours dit", () => {
+    const etat = etatLivre({ ...BONNES, largeur: 720 });
+    etat.habillage!.sortie!.alertes = [{ code: "export", gravite: "attention", message: "déjà dit" }];
+    const messages = rapport(avecBilan(etat)).alertes.filter((a) => a.code === "export").map((a) => a.message);
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toContain("Taille de l'image");
+  });
+
+  it("une alerte « info » du même code ne cache pas un « à surveiller »", () => {
+    const etat = etatLivre({ ...BONNES, lufs: -11 });
+    etat.habillage!.sortie!.alertes = [{ code: "niveau-sonore", gravite: "info", message: "pour information" }];
+    expect(rapport(avecBilan(etat)).alertes.filter((a) => a.code === "niveau-sonore")).toHaveLength(2);
+  });
+
   it("image noire vue sur la piste montée seule : ratée, lue sur la piste", () => {
     const etat = etatLivre(BONNES);
     (etat.travaux.cadrage!.resultat as { controles: { noirs: unknown[] } }).controles.noirs = [{}];
@@ -175,6 +189,14 @@ describe("A-13 · dans la chaîne", () => {
     expect(ACCROCHES.avantControle.at(-1)!.name).toBe("controleDeFin");
   });
 
+  it("réglage coupé ou illisible après un premier bilan : l'ancien bilan est effacé", async () => {
+    for (const reglage of [async () => false, async () => Promise.reject(new Error("panne"))]) {
+      const etat = avecBilan(etatLivre(BONNES));
+      await ACCROCHES.avantControle.at(-1)!({ etat, commande: commandeEssai(), deps: { controleCommun: reglage } } as unknown as Parameters<(typeof ACCROCHES.avantControle)[number]>[0]);
+      expect(etat).not.toHaveProperty("controleFin");
+    }
+  });
+
   for (const [nom, scenario] of [["seule", scenarioNu], ["complète", scenarioComplet]] as const) {
     it(`chaîne ${nom} : réglage éteint ou illisible, état, demandes et entrées strictement identiques`, async () => {
       const reference = await passerCommande(scenario);
@@ -210,11 +232,12 @@ describe("A-13 · dans la chaîne", () => {
 });
 
 describe("A-13 · format ajouté après coup", () => {
-  async function ajouter(controleCommun?: () => Promise<boolean>) {
+  async function ajouter(controleCommun?: () => Promise<boolean>, ancienBilan?: EtatChaine["controleFin"]) {
     const m = scenarioComplet();
     const { etat } = await passerCommande(scenarioComplet);
     const fabrication = completerAvecDeclinaisons(resultatChaine(m.commande, etat, false), etat);
     const chaine = etatRepriseFormats(JSON.parse(JSON.stringify(fabrication.projetMontage)), ["4:5"])!;
+    if (ancienBilan) chaine.controleFin = ancienBilan;
     let travail = { id: "t-2", type: "reexport", etapes: [], creeLe: new Date(0).toISOString(), parametres: { chaine } } as unknown as Travail;
     const deps = { ...m.deps, ...(controleCommun ? { controleCommun } : {}) };
     for (let i = 0; i < 80; i++) {
@@ -230,6 +253,16 @@ describe("A-13 · format ajouté après coup", () => {
     const b = await ajouter(async () => false);
     expect(b.etat.controleFin).toBeUndefined();
     expect(b.resultat).toEqual(a.resultat);
+  });
+
+  it("réglage coupé ou illisible : un ancien bilan resté dans l'état ne fixe plus les coches", async () => {
+    const reference = await ajouter();
+    const ancien = bilanDeLaChaine(etatLivre(BONNES), { sousTitresDemandes: true, ratios: ["9:16"] });
+    for (const reglage of [async () => false, async () => Promise.reject(new Error("panne"))]) {
+      const r = await ajouter(reglage, ancien);
+      expect(r.etat.controleFin).toBeUndefined();
+      expect(r.resultat).toEqual(reference.resultat);
+    }
   });
 
   it("allumé : le bilan ne juge que le format ajouté", async () => {
