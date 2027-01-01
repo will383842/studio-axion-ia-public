@@ -23,8 +23,8 @@ export interface DemandeFacecam {
   /** Paramètres propres à la route (texte validé, crans d'image, plages à segmenter…). */
   parametres?: Record<string, unknown>;
   /**
-   * Route `image` seulement : cadence d'images par seconde demandée au conteneur. Facultatif et transmis tel quel
-   * dans le corps UNIQUEMENT s'il est fourni (absent = corps strictement identique à l'ancien, octet pour octet).
+   * Route `image` seulement, à la racine du corps : le conteneur NE la lit PAS (il lit `parametres.imagesParSec`).
+   * Facultatif et transmis tel quel UNIQUEMENT s'il est fourni (absent = corps identique à l'ancien, octet pour octet).
    */
   imagesParSec?: number;
   /**
