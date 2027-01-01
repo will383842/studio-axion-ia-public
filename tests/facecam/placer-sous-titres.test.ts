@@ -73,6 +73,13 @@ describe("D-04 : placerSousTitres", () => {
     expect(r.centrePct - demiPct("9:16")).toBeGreaterThanOrEqual(v.bouchePct + 1);
   });
 
+  it("visage bas au plan 130 : ne tient pas, la ligne reste à la limite et la raison est « menton »", () => {
+    // Les yeux posés à 38 % de l'image finale (ligne « bas » du tableau).
+    const v = image({ ...plan("normal", 130), yeuxHauteur: 0.38 });
+    expect(v.mentonPct).toBeCloseTo(58.4, 1);
+    expect(placerSousTitres("9:16", v, "bas")).toEqual({ centrePct: 62.8, echelle: 1, tient: false, raison: "menton" });
+  });
+
   it("lettre à 85 % quand elle suffit, jamais sous 48 px sur 1 080 de large", () => {
     const v = { bouchePct: 50, mentonPct: 57.8, cheveuxPct: 10 };
     const r = placerSousTitres("9:16", v, "bas");
@@ -155,6 +162,20 @@ describe("D-04 : lignesParPlan", () => {
     const serre: PlanFormat = { ...presque, yeuxHauteur: 0.578 - CADRAGE_FORMATS.mentonSousYeux * presque.visage[3] };
     const l = lignesParPlan("9:16", [plan("normal", 100, 0, 2), serre], [groupe(0, 2), groupe(2, 4)], "bas");
     expect(l.every((x) => x.echelle === 0.85 && x.tient)).toBe(true);
+  });
+
+  it("pas de lettre à 85 % si elle faisait descendre sur le menton un plan qui tient en pleine taille", () => {
+    const pose = (p: PlanFormat, bouchePct: number, mentonPct: number, cheveuxPct: number): PlanFormat => {
+      const h = (mentonPct - bouchePct) / 100 / (CADRAGE_FORMATS.mentonSousYeux - CADRAGE_FORMATS.boucheSousYeux);
+      const yeuxHauteur = bouchePct / 100 - CADRAGE_FORMATS.boucheSousYeux * h;
+      return { ...p, yeuxHauteur, visage: [p.visage[0], cheveuxPct / 100 + 0.12 * h, p.visage[2], h] };
+    };
+    // Le premier tient au-dessus des cheveux en pleine taille seulement ; le second ne tient qu'à 85 %.
+    const premier = pose(plan("normal", 100, 0, 2), 60, 66, 30);
+    const second = pose(plan("normal", 100, 2, 4), 50, 57.8, 10);
+    const l = lignesParPlan("9:16", [premier, second], [groupe(0, 2), groupe(2, 4)], "bas");
+    expect(l.map((x) => x.echelle)).toEqual([1, 1]);
+    expect(l.map((x) => x.tient)).toEqual([true, false]);
   });
 
   it("sans plan ou sans groupe : aucun passage", () => {

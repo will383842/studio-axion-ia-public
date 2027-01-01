@@ -95,7 +95,7 @@ export function lignesParPlan(ratio: RatioFacecam, plans: readonly PlanFormat[],
   });
   const pleins = places.map((x) => placer(ratio, x.visage, position, 1));
   const reduits = places.map((x) => placer(ratio, x.visage, position, LETTRE_REDUITE));
-  const reduire = pleins.some((p) => !p.tient) && pleins.every((p, i) => p.tient || reduits[i].tient);
+  const reduire = pleins.some((p) => !p.tient) && reduits.every((r) => r.tient);
   const retenus = reduire ? reduits : pleins;
   const lignes: LigneSousTitres[] = [];
   places.forEach(({ g }, i) => {
