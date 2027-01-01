@@ -116,6 +116,7 @@ function estCoupe(v: unknown): v is CoupeFacecam {
     Number.isFinite(c.debutSec) &&
     Number.isFinite(c.finSec) &&
     (c.finSec as number) > (c.debutSec as number) &&
+    (c.libelle === undefined || typeof c.libelle === "string") &&
     (c.niveau === undefined || ["sur", "probable", "doute"].includes(c.niveau as string)) &&
     (c.raisons === undefined || (Array.isArray(c.raisons) && c.raisons.every((r) => typeof r === "string")))
   );

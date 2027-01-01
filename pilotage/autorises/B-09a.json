@@ -1,0 +1,8 @@
+{
+  "fichiers": [
+    "src/briques/coupes/repetitions-voulues.ts",
+    "tests/briques/coupes/repetitions-voulues.test.ts",
+    "src/briques/coupes/index.ts"
+  ],
+  "accords": []
+}

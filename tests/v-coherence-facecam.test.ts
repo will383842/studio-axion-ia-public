@@ -56,18 +56,20 @@ const effetIA: OperationFacecam = {
 };
 
 describe("mission V · le monteur face caméra connaît L, F3 et K ensemble", () => {
-  it("vocabulaire : 13 modèles, 3 effets 3D puis l'effet réaliste IA en fin ; catalogue et « Que puis-je demander ? » cohérents", () => {
+  it("vocabulaire : 13 modèles, 3 effets 3D puis l'effet réaliste IA (interdit, hors catalogue) ; catalogue et « Que puis-je demander ? » cohérents", () => {
     expect(MODELES_CARTE).toHaveLength(13);
     // Test en prod du 11/10 : le titre de couverture (sans montage) vient ensuite, en toute fin.
     expect(TYPES_OPERATION_FACECAM.slice(-6)).toEqual(["objetMain", "vitreBrisee", "transitionEcran", "effetRealisteIA", "changerTitreCouverture", "modifierCarte"]);
     const texte = catalogueTexte();
     for (const m of ["graphique", "check-list", "titre-plein-ecran", "documentaire"]) expect(texte).toContain(m);
-    for (const t of ["objetMain", "vitreBrisee", "transitionEcran", "effetRealisteIA"]) expect(texte).toContain(`- ${t} (`);
+    for (const t of ["objetMain", "vitreBrisee", "transitionEcran"]) expect(texte).toContain(`- ${t} (`);
+    // D-22 : l'effet réaliste est interdit en face caméra, il sort du catalogue.
+    expect(texte).not.toContain("- effetRealisteIA (");
     // L : 14 exemples (3 des modèles 7 à 13 insérés, effets 3D en fin) ; K : l'effet payant n'y entre pas sans mention.
     const exemples = exemplesDemandes();
     expect(exemples).toHaveLength(14);
     const mentions = exemplesEffets();
-    expect(mentions.some((e) => e.mention === "réaliste, payant")).toBe(true);
+    expect(mentions.some((e) => e.mention === "réaliste, payant")).toBe(false);
     expect(mentions.some((e) => e.mention === "en 3D, gratuit")).toBe(true);
   });
 
@@ -78,11 +80,12 @@ describe("mission V · le monteur face caméra connaît L, F3 et K ensemble", ()
     expect(lu.operations[0]).toMatchObject({ modele: "check-list" });
   });
 
-  it("appliquer : la carte et l'objet 3D sont posés, l'effet réaliste attend la confirmation (jamais posé)", () => {
+  it("appliquer : la carte et l'objet 3D sont posés, l'effet réaliste est refusé (jamais posé, aucune carte)", () => {
     const sans = appliquerOperations(etat(), [carteCheckList, objet3D], ctx());
     const avec = appliquerOperations(etat(), [carteCheckList, objet3D, effetIA], ctx());
     expect(sans.aConfirmer).toEqual([]);
-    expect(avec.aConfirmer).toHaveLength(1);
+    expect(avec.aConfirmer).toEqual([]);
+    expect(avec.alertes.join(" ")).toContain("Pas d'effet réaliste fabriqué par une IA dans vos vidéos.");
     expect(avec.etat.facecam.passages.length).toBe(sans.etat.facecam.passages.length);
     expect(avec.etat.facecam.passages.map((p) => p.type)).toEqual(sans.etat.facecam.passages.map((p) => p.type));
   });
