@@ -11,7 +11,8 @@
     "src/app/(studio)/face-camera/[videoId]/page.tsx",
     "tests/facecam-fondations.test.ts",
     "tests/facecam/garde-contrat-ecran.ts",
-    "src/components/facecam/parcours/EtatMontage.tsx"
+    "src/components/facecam/parcours/EtatMontage.tsx",
+    "tests/face-camera-parcours.test.tsx"
   ],
   "accords": []
 }

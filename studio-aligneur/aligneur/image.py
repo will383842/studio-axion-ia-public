@@ -67,6 +67,7 @@ from .visages import BOUCHE, IRIS, LEVRES_INT, OEIL_D, OEIL_G, OVALE, SOURCIL_D,
 from .apercu import boite_visage_a  # noqa: E402
 from .couleurs import LUMA, bruit, delta_e00, lab, luminance  # noqa: E402
 from .dents import fondu_dents, retoucher_dents  # noqa: E402
+from .masquage import masquer_visages  # noqa: E402
 from .peau import (  # noqa: E402
     LISSAGE_PEAU_DEFAUT,
     adoucir_peau,
@@ -856,6 +857,10 @@ def executer_images(demande: dict, dossier: str, progression: Callable[[int], No
     largeur = int(parametre(demande, "largeur", 540) or 540)
     largeur -= largeur % 2
     source = demande["source"]
+    # X-01b : demandé par la chaîne face caméra seulement (les autres générateurs partagent cette route : leurs images
+    # n'ont pas de visage, ou ne partent pas à Claude). Sans marque `masquee`, la porte du studio refuse l'image.
+    masquer = parametre(demande, "masquerVisages") is True
+    ecartees = 0
     images = []
     for k, i in enumerate(instants):
         nom = re.sub(r"[^A-Za-z0-9_-]", "-", i["nom"])[:60]
@@ -864,10 +869,15 @@ def executer_images(demande: dict, dossier: str, progression: Callable[[int], No
         executer(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", f"{t:.3f}", *entree(source), "-frames:v", "1", "-vf", f"scale={largeur}:-2:flags=lanczos", "-q:v", "4", chemin])
         if not os.path.exists(chemin):
             continue
+        if masquer and not masquer_visages(chemin):
+            ecartees += 1
+            continue
         deposer_fichier(depot(demande, i["nom"]), chemin, "image/jpeg")
-        images.append({"nom": i["nom"], "cle": cle(demande, i["nom"]), "instantSec": round(t, 3)})
+        images.append({"nom": i["nom"], "cle": cle(demande, i["nom"]), "instantSec": round(t, 3), **({"masquee": True} if masquer else {})})
         progression(int(95 * (k + 1) / len(instants)))
     nettoyer_dossier(dossier)
+    if ecartees:
+        print(f"Images de contrôle écartées par le masquage : {ecartees}.", flush=True)
     return {"images": images}
 
 
