@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "outils/releve-facecam/recette.mjs",
+    "docs/facecam/RECETTE.md",
+    "tests/facecam/recette.test.ts",
+    "outils/releve-facecam/relever.mjs",
+    "tests/facecam/releve-facecam.test.ts"
+  ],
+  "accords": []
+}
