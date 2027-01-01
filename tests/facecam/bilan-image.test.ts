@@ -1,7 +1,14 @@
 /** C-17 : les lignes « peau », « netteté du visage », « visage présent » du bilan. */
 import { describe, expect, it } from "vitest";
 import { lignesBilanImage, type MesuresBilanImage } from "@/moteurs/montage-facecam/bilan-image";
-import type { EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { avancerChaine, etatChaineInitial, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import type { OutilsMontage } from "@/briques/composition/montage";
+import { creerFacecamSimule } from "@/fournisseurs/facecam";
+import { creerServiceRenduSimule } from "@/fournisseurs/simulation/rendu";
+import type { DemandeRendu, ServiceRendu } from "@/fournisseurs/types";
+import type { CommandeFabrication } from "@/domaine/types";
+import type { PassageFacecam } from "@/domaine/facecam";
+import { RECETTE_COMPOSITION_FACECAM } from "@/moteurs/montage-facecam/habillage";
 import { alertesAvecBilan, bilanDeLaChaine } from "@/moteurs/montage-facecam/controle-fin";
 
 const instants = (pertes: number[]) => pertes.map((pertePct, i) => ({ sec: i * 10 + 2, pertePct }));
@@ -88,5 +95,63 @@ describe("bilan de l'image", () => {
   it("retouche du visage sautée : une seule ligne", () => {
     const e = etat({}, { passe: { retoucheSautee: { raison: "trop-long" } } });
     expect(lignesBilanImage(e).filter((l) => l.cle === "retouche-visage").map((l) => [l.etat, l.message])).toEqual([["averti", "Retouche du visage non appliquée."]]);
+  });
+});
+
+/* Chaîne simulée avec deux effets spéciaux du monteur. */
+const TEXTE = "Bonjour, je suis Will. Aujourd'hui je vous parle de la formation. Beaucoup de dirigeants pensent que l'intelligence artificielle est réservée aux grands groupes. C'est faux. Avec un financement OPCO, la formation peut être prise en charge.";
+
+function commande(o: { lut?: boolean } = {}): CommandeFabrication {
+  return {
+    videoId: "v-fx",
+    formatId: "facecam",
+    moteurId: "montage-facecam",
+    ratios: ["9:16"],
+    dureeCibleSec: 60,
+    script: { blocs: [], texteComplet: TEXTE },
+    distribution: [{ role: "Face caméra", source: "rush" }],
+    prises: [{ id: "p1", partie: "version", cle: "studio/prod/rush/v-fx/prise-1.mov", mime: "video/quicktime", dureeSec: 60, segmentIds: [] }],
+    briques: { etalonnage: true, "sous-titres": true, "mention-ia": false },
+    styles: o.lut ? { lut: { id: "lut-will", intensite: 60 } } : { lut: null },
+    medias: o.lut ? { "lut-will": { cle: "studio/prod/luts/will.cube", mime: "application/octet-stream" } } : {},
+    entrees: {},
+    reglages: {},
+    plans: [],
+    prononciations: [],
+    sousTitres: { base: "simple", intensite: "equilibre" },
+  } as unknown as CommandeFabrication;
+}
+
+function outilsRendu(service?: ServiceRendu): OutilsMontage & { soumises: DemandeRendu[] } {
+  let t = 0;
+  const simule = creerServiceRenduSimule(() => (t += 6_000));
+  const rendu = service ?? simule;
+  const soumises: DemandeRendu[] = [];
+  return {
+    soumises,
+    rendu: () => ({ soumettre: async (d) => (soumises.push(d), rendu.soumettre(d)), etat: (id) => rendu.etat(id) }),
+    recette: RECETTE_COMPOSITION_FACECAM,
+    signer: async (lectures, depots) => ({ lectures: Object.fromEntries(Object.entries(lectures).map(([n, c]) => [n, `https://r2.exemple/lire/${c}`])), depots: Object.fromEntries(depots.map((d) => [d.cle, `https://r2.exemple/deposer/${d.cle}`])) }),
+    cle: (c, nom) => `facecam/${c.videoId}/${nom}`,
+  };
+}
+
+const VITRE: PassageFacecam = { id: "pas-vitre", type: "autre", debutSec: 3, finSec: 4.2, origine: "demande", ancre: { debutPriseSec: 3.4, finPriseSec: 4.6 }, operation: { type: "vitreBrisee", auMot: 20, dureeSec: 1.2, revele: "carte", texteCarte: "Le temps perdu", bruitage: true } } as unknown as PassageFacecam;
+const PLI: PassageFacecam = { id: "pas-pli", type: "autre", debutSec: 10, finSec: 11, origine: "demande", ancre: { debutPriseSec: 10.5, finPriseSec: 11.5 }, operation: { type: "transitionEcran", auMot: 40, style: "ecran-plie", dureeSec: null } } as unknown as PassageFacecam;
+
+describe("bilan de l'image et effets plein écran", () => {
+  it("un visage absent pendant un effet rendu par la chaîne n'est pas dit", async () => {
+    const deps = { facecam: creerFacecamSimule(), monteur: async () => ({ cartes: [], passages: [VITRE, PLI] }), habillage: outilsRendu() };
+    let e = etatChaineInitial();
+    for (let i = 0; i < 80 && !e.fini && !e.echec; i++) e = await avancerChaine(e, commande(), { travailId: "t-1", versionId: "ver-1" }, deps);
+    const effets = e.habillage!.effets!;
+    expect(effets.map((x) => x.id).sort()).toEqual(["pas-pli", "pas-vitre"]);
+    for (const x of effets) {
+      const absences = [{ debutSec: x.debutSec, finSec: x.finSec }];
+      const mesures: MesuresBilanImage = { presence: { pct: 50, pireSec: x.debutSec, dureeSec: (x.finSec - x.debutSec) * 2, absences } };
+      // Sans l'effet, la même mesure alerterait.
+      expect(de(etat(mesures), "visage-present")!.etat).not.toBe("reussi");
+      expect(de(etat(mesures, { habillage: e.habillage }), "visage-present")!.etat, x.id).toBe("reussi");
+    }
   });
 });
