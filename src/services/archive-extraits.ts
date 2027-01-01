@@ -124,7 +124,8 @@ export async function inscrireVideo(videoId: string, ports?: PortsArchive): Prom
 
   const plans = await d.plans.lister((p) => p.versionId === version.id);
   // Format v4 : le plan n'est pas lisible ici sans toucher un fichier interdit → fenêtres inconnues (plages « à vérifier »).
-  const donnees = video.formatId === "avocat" || video.formatId === "facecam" ? plans : null;
+  // Face caméra : un seul plan couvre toute la vidéo, c'est le montage de la version qui dit ce qui est à l'écran.
+  const donnees = video.formatId === "avocat" ? plans : video.formatId === "facecam" ? version.projetMontage : null;
   const fenetres = fenetresDuFormat(video.formatId, donnees);
 
   const existant = await elementDeLaVideo(video.id, ports);
