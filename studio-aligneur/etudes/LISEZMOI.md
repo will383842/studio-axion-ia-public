@@ -15,6 +15,24 @@ python etudes/banc_segmentation.py --aide
 
 `--sortie` doit être hors du dépôt : elle reçoit `banc_segmentation.json` et au plus 5 masques de contrôle. `--max-images N` limite la mesure.
 
+## Essai du modèle multiclasse (X-24a), avant tout code de production
+
+Modèle `selfie_multiclass_256x256` float32 (Google, Apache 2.0), 16 371 837 octets, SHA-256 `c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0` : le banc refuse tout autre fichier. Il se pose hors du dépôt :
+
+```
+curl -o /tmp/banc/selfie_multiclass_256x256.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite
+```
+
+Trois passages de 4 s, chacun découpé hors du dépôt puis mesuré (cheveux sur mur clair, main levée, tête qui tourne) :
+
+```
+ffmpeg -ss DEBUT -t 4 -i PRISE.mp4 -an -c:v ffv1 /tmp/banc/passage1.mkv
+cd studio-aligneur
+python etudes/banc_segmentation.py /tmp/banc/passage1.mkv --methode multiclasse --modele /tmp/banc/selfie_multiclass_256x256.tflite --sortie /tmp/banc/passage1
+```
+
+À rendre pour chaque passage : le bloc `silhouette` du JSON (les cinq mesures, `bon`, `raisons`), `temps_par_image_ms` (temps processeur) et les cinq images de contrôle, gardées hors du dépôt et regardées par le propriétaire. Les masques mesurés sont BRUTS : ni lissage ni affinage du bord. Les passages doivent être à la taille réelle du format visé (le seuil de saut du contour, 6 px, en dépend).
+
 ## Mesuré (par image, puis moyenne / min / max)
 
 - temps par image (CPU, ms, plus p95) ;
