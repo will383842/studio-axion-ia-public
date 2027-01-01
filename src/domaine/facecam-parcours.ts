@@ -5,6 +5,7 @@
  * « Prête vers 14 h 20 », notifications prête ou échec, phrases de « Votre vidéo ». Vocabulaire simple, aucun prix.
  */
 import { ETAPES_MONTAGE_FACECAM, EtatFacecam, LIBELLES_ETAT_FACECAM } from "./facecam";
+import type { EtapeEditoriale, StatutVideo } from "./types";
 import { formateurDate } from "@/lib/intl";
 
 /* ------------------------------------------------------------------ */
@@ -82,8 +83,11 @@ export function analyserDebut(m: MesuresDebut): AlerteDebut[] {
 /* Attente : 4 étapes parlantes et « Prête vers 14 h 20 » (B.25)       */
 /* ------------------------------------------------------------------ */
 
-/** Étape du moteur → étape parlante (0 Le son, 1 Les coupes, 2 L'image, 3 Les sous-titres et cartes). */
-const ETAPE_PARLANTE: Record<string, number> = { reception: 0, son: 0, coupes: 1, etalonnage: 2, image: 2, montage: 2, "sous-titres": 3, cartes: 3, export: 3, controle: 3, relecture: 3 };
+/** Cinquième ligne, montrée seulement quand le travail porte une étape « animations ». */
+const LIGNE_ANIMATIONS = "Les animations";
+
+/** Étape du moteur → étape parlante (0 Le son, 1 Les coupes, 2 L'image, 3 Les sous-titres et cartes, 4 Les animations). */
+const ETAPE_PARLANTE: Record<string, number> = { reception: 0, son: 0, coupes: 1, etalonnage: 2, image: 2, montage: 2, "sous-titres": 3, cartes: 3, export: 3, controle: 3, relecture: 3, reecoute: 3, apercu: 3, animations: 4 };
 
 export interface EtapeMoteurVue {
   cle: string;
@@ -91,14 +95,17 @@ export interface EtapeMoteurVue {
 }
 
 export interface EtapeParlante {
-  nom: (typeof ETAPES_MONTAGE_FACECAM)[number];
+  nom: (typeof ETAPES_MONTAGE_FACECAM)[number] | typeof LIGNE_ANIMATIONS;
   statut: "a-venir" | "en-cours" | "faite" | "echec";
 }
 
-/** Les 4 étapes parlantes d'après les étapes du moteur (une étape parlante est faite quand toutes les siennes le sont). */
+/** Les étapes parlantes d'après les étapes du moteur (une étape parlante est faite quand toutes les siennes le sont). */
 export function etapesParlantes(etapes: EtapeMoteurVue[]): EtapeParlante[] {
-  return ETAPES_MONTAGE_FACECAM.map((nom, i) => {
-    const siennes = etapes.filter((e) => (ETAPE_PARLANTE[e.cle] ?? 3) === i);
+  const [son, coupes, image, habillage] = ETAPES_MONTAGE_FACECAM;
+  const lignes: { nom: EtapeParlante["nom"]; rang: number }[] = [son, coupes, image, habillage].map((nom, rang) => ({ nom, rang }));
+  if (etapes.some((e) => e.cle === "animations")) lignes.splice(3, 0, { nom: LIGNE_ANIMATIONS, rang: 4 });
+  return lignes.map(({ nom, rang }) => {
+    const siennes = etapes.filter((e) => (ETAPE_PARLANTE[e.cle] ?? 3) === rang);
     const statut: EtapeParlante["statut"] = siennes.some((e) => e.statut === "echec")
       ? "echec"
       : siennes.length && siennes.every((e) => e.statut === "terminee" || e.statut === "ignoree")
@@ -145,3 +152,71 @@ export const CONSEILS_DEPART_IPAD = [
   { cle: "lampe", titre: "Lampe à 45°", detail: "Sur le côté, un peu au-dessus du visage." },
   { cle: "monteur", titre: "« Monteur, … »", detail: "Dites une consigne à voix haute, puis 1 s de pause." },
 ] as const;
+
+/* ------------------------------------------------------------------ */
+/* Parcours « Face caméra » : six étapes sur un seul écran (D-17)      */
+/* ------------------------------------------------------------------ */
+
+export type EtapeParcours = "texte" | "avant-de-filmer" | "je-lis" | "envoi" | "montage" | "ma-video";
+
+export const ETAPES_PARCOURS: readonly { id: EtapeParcours; libelle: string }[] = [
+  { id: "texte", libelle: "Texte" },
+  { id: "avant-de-filmer", libelle: "Avant de filmer" },
+  { id: "je-lis", libelle: "Je lis" },
+  { id: "envoi", libelle: "J'envoie" },
+  { id: "montage", libelle: "Montage" },
+  { id: "ma-video", libelle: "Ma vidéo" },
+];
+
+const ETAT_PAR_STATUT: Record<StatutVideo, EtatFacecam | null> = {
+  brouillon: null,
+  maquette: null,
+  en_file: EtatFacecam.Montage,
+  en_fabrication: EtatFacecam.Montage,
+  echec: EtatFacecam.Montage,
+  annulee: EtatFacecam.Montage,
+  prete: EtatFacecam.Prete,
+  archivee: EtatFacecam.Prete,
+};
+
+/** L'état face caméra d'une vidéo, d'après son statut ; null tant qu'aucun montage n'a été demandé. */
+export function etatDeLaVideo(v: { statut: StatutVideo; etapeEditoriale?: EtapeEditoriale }): EtatFacecam | null {
+  const etat = ETAT_PAR_STATUT[v.statut];
+  return etat === EtatFacecam.Prete && v.etapeEditoriale === "publiee" ? EtatFacecam.Publiee : etat;
+}
+
+const ETAPE_PAR_ETAT: Record<EtatFacecam, EtapeParcours> = {
+  [EtatFacecam.EnvoiEnCours]: "envoi",
+  [EtatFacecam.EnvoiCoupe]: "envoi",
+  [EtatFacecam.FichierReduitIos]: "envoi",
+  [EtatFacecam.HdrOuLog]: "envoi",
+  [EtatFacecam.Montage]: "montage",
+  [EtatFacecam.TexteNonRetrouve]: "montage",
+  [EtatFacecam.VisageIntrouvable]: "montage",
+  [EtatFacecam.PlafondAtteint]: "montage",
+  [EtatFacecam.EffetRate]: "ma-video",
+  [EtatFacecam.ConsigneNonComprise]: "ma-video",
+  [EtatFacecam.Prete]: "ma-video",
+  [EtatFacecam.Publiee]: "ma-video",
+  [EtatFacecam.MiseEnTexteRatee]: "montage",
+  [EtatFacecam.AucuneVoix]: "montage",
+  [EtatFacecam.PriseIllisible]: "montage",
+  [EtatFacecam.SousTitresManquants]: "ma-video",
+  [EtatFacecam.EnFile]: "montage",
+  [EtatFacecam.Annulee]: "montage",
+  [EtatFacecam.EnvoiRefuse]: "envoi",
+  [EtatFacecam.ControleNonFait]: "ma-video",
+  [EtatFacecam.PriseSignalee]: "ma-video",
+  [EtatFacecam.AVerifier]: "ma-video",
+  [EtatFacecam.LogConverti]: "ma-video",
+  [EtatFacecam.ReecouteEnCours]: "montage",
+  [EtatFacecam.AnimationsEnCours]: "montage",
+  [EtatFacecam.AnimationRepliee]: "ma-video",
+  [EtatFacecam.ApercuPret]: "ma-video",
+};
+
+/** L'étape à montrer. « Je lis » n'est jamais rendue : seul un geste l'ouvre. */
+export function etapeCourante(e: { etat: EtatFacecam | null; texteValide: boolean }): EtapeParcours {
+  if (e.etat && Object.hasOwn(ETAPE_PAR_ETAT, e.etat)) return ETAPE_PAR_ETAT[e.etat];
+  return e.texteValide ? "avant-de-filmer" : "texte";
+}
