@@ -105,6 +105,18 @@ class TestCiblePure(unittest.TestCase):
         self.assertEqual(reglages, recus[0])
         self.assertEqual(compte["cible"], "atteinte")
 
+    def test_le_meilleur_essai_est_d_abord_celui_dont_la_clarte_est_a_la_cible(self):
+        # L'essai au plus petit écart a sa clarté à plus de 4 % : celui qui tient les deux passe devant.
+        cible = (30.0, 14.0, 20.0)
+        trop_clair, bon = [31.3, 14.0, 20.0], [30.0, 16.0, 23.0]
+        self.assertLess(delta_e00(tuple(trop_clair), cible), delta_e00(tuple(bon), cible))
+        self.assertLess(delta_e00(tuple(bon), cible), 3.0)
+        mesurer, recus = _mesures(trop_clair, trop_clair, bon)
+        reglages, compte = regler_vers_cible(mesurer, DEPART, cible)
+        self.assertEqual(reglages, recus[2])
+        self.assertEqual(compte["cible"], "atteinte")
+        self.assertAlmostEqual(compte["deltaE00"], delta_e00(tuple(bon), cible), places=2)
+
     def test_la_teinte_qui_bute_est_dite_couleur(self):
         # La clarté est à la cible, seule la teinte reste loin : ni « trop-clair » ni « trop-sombre ».
         for clarte in (59.5, 60.5):

@@ -141,6 +141,11 @@ def part_brulee(pixels) -> float:
     return float(((pixels.max(1) >= SEUIL_BRULE) & (luminance(pixels) >= CLARTE_BRULE)).mean())
 
 
+def _tient(essai: tuple, cible: tuple) -> bool:
+    """Un essai (ΔE00, réglages, Lab) tient la cible : écart de couleur ET clarté."""
+    return essai[0] <= DELTA_E_ATTEINT and abs(essai[2][0] - cible[0]) <= CLARTE_ATTEINTE * cible[0]
+
+
 def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
     """Réglages qui amènent la peau sur `cible` (L, a, b), et le compte rendu. PUR.
 
@@ -168,7 +173,7 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
             break
         essais.append((delta_e00(tuple(lu), tuple(cible)), suivant, lu))
         # La clarté compte aussi : un écart de teinte faible peut cacher une peau encore trop sombre ou trop claire.
-        atteint = tour >= TOURS_D_OFFICE and any(e[0] <= DELTA_E_ATTEINT and abs(e[2][0] - cible[0]) <= CLARTE_ATTEINTE * cible[0] for e in essais)
+        atteint = tour >= TOURS_D_OFFICE and any(_tient(e, cible) for e in essais)
         if tour == TOURS_CIBLE or essais[-1][0] == 0 or atteint:
             break
         gain = borne(suivant["gain"] * _luma(cible[0]) / max(_luma(lu[0]), 1e-3), bas, GAIN_CIBLE[1])
@@ -179,7 +184,7 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
 
     if not essais:
         return reglages, {"cible": "approchee", "raison": "peau-illisible", "deltaE00": None, "tours": 0}
-    ecart, meilleur, lu = min(essais, key=lambda e: e[0])
+    ecart, meilleur, lu = min(essais, key=lambda e: (not _tient(e, cible), e[0]))  # les deux tenus passent devant
     atteinte = ecart <= DELTA_E_ATTEINT and not coupee and not brulee
     if atteinte:
         raison = None
