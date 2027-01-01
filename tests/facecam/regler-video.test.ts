@@ -16,7 +16,7 @@ const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const { construireCommande, lancerRetouche } = await import("@/services/fabrication");
 const { ecrireStyle, figerStylePourVideo, lireStyleCourant } = await import("@/services/style-facecam");
-const { reglerVideoFacecam, vueReglagesVideo } = await import("@/services/monteur-facecam");
+const { reglerVideoFacecam, retoucherImage, vueReglagesVideo } = await import("@/services/monteur-facecam");
 const { ecrireParametre } = await import("@/services/_commun");
 const { creerVersionFacecamDepuisTexte, recevoirVideoFacecam } = await import("@/services/envoi-facecam");
 
@@ -111,6 +111,24 @@ describe("D-20a · reglerVideoFacecam", () => {
     const d = (await reglerVideoFacecam(VIDEO, { niveauAnimation: "sobre" })) as { versionId: string };
     expect((await retouches()).length).toBe(n + 2);
     expect(niveauDeLaCommande((await version(d.versionId)).commande)).toBe("sobre");
+  });
+
+  it("un autre geste pendant la fabrication garde le visage et les animations choisis", async () => {
+    await ouvrirTout();
+    await preparerVersion();
+    await reglerVideoFacecam(VIDEO, { retouche: "soigne", niveauAnimation: "sobre" });
+    const { travailId } = await retoucherImage(VIDEO, { lumiere: "plus" });
+    const c = (await version((await depots().travaux.obtenir(travailId))!.versionId!)).commande;
+    expect([c.styles.styleVerrouille?.visage.retouche, c.styles.dosageMotion, c.dosageMotion?.cran, niveauDeLaCommande(c)]).toEqual(["soigne", "sobre", "sobre", "sobre"]);
+  });
+
+  it("une vidéo animée : refus, aucune version", async () => {
+    await preparerVersion();
+    const v = await version("ver-d20a");
+    await depots().versions.modifier(v.id, { commande: { ...v.commande, formatId: "facecam-animee" } });
+    const n = (await versions()).length;
+    await expect(reglerVideoFacecam(VIDEO, { niveauAnimation: "sobre" })).rejects.toMatchObject({ code: "FORMAT" });
+    expect((await versions()).length).toBe(n);
   });
 
   it("mêmes valeurs : rien", async () => {

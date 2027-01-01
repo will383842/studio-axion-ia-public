@@ -316,7 +316,10 @@ async function nouvelleVersion(videoId: Id, entrees: Record<string, unknown>, co
   // Un format ajouté en cours de fabrication est refait par la nouvelle version (constat prod 10/10).
   const repris = await reprendreFormatsEnCours(videoId, entrees);
   // Format sans prix : l'accord est donné d'office côté serveur (lot A), aucune confirmation n'est demandée.
-  const { formats, ...commande } = change;
+  const { formats, ...choix } = change;
+  // Style et animations : ceux de la version sur laquelle on travaille (même encore en fabrication), sauf choix explicite.
+  const { styles, dosageMotion } = (await versionCourante(videoId)).courante.commande;
+  const commande = { ...choix, styles: choix.styles ?? styles, dosageMotion: choix.dosageMotion ?? dosageMotion };
   // Formats choisis (D-20a) : ils remplacent ceux repris, y compris un format retiré pendant qu'il se fabriquait.
   const r = await lancerRetouche(videoId, [], consigne, { ...commande, entrees: formats ? entreesAvecFormats(repris.entrees, formats) : repris.entrees });
   await arreterFormatsRepris(repris.travaux);
