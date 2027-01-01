@@ -61,14 +61,14 @@ describe("D-10 · plaquettesCaptures : sur la phrase", () => {
     expect(r.plaquettes).toHaveLength(1);
     const p = r.plaquettes[0];
     expect(p).toMatchObject({ id: "c1", modele: "capture-inclinee", motDebut: 4, decalageDebutSec: 0, contenu: { medias: ["capture/a"] } });
-    const { bloc } = recaler({ version: 1, moteur: "plaquettes-v4", niveau: "normal", numeroStyle: 1, plaquettes: r.plaquettes }, mots(), mots());
+    const { bloc } = recaler({ version: 1, moteur: "plaquettes-v4", niveau: "sobre", numeroStyle: 1, plaquettes: r.plaquettes }, mots(), mots());
     expect(bloc.plaquettes).toHaveLength(1);
   });
   it("coupe remise avant elle : toujours sur son mot", () => {
     const avant = mots();
     const p = placer({ mots: avant }).plaquettes[0];
     const apres = [{ mot: "euh", debutSec: 0, finSec: 0.4, priseSec: 100 }, ...avant.map((m) => ({ ...m, debutSec: m.debutSec + 1, finSec: m.finSec + 1 }))];
-    const { bloc } = recaler({ version: 1, moteur: "plaquettes-v4", niveau: "normal", numeroStyle: 1, plaquettes: [p] }, avant, apres);
+    const { bloc } = recaler({ version: 1, moteur: "plaquettes-v4", niveau: "sobre", numeroStyle: 1, plaquettes: [p] }, avant, apres);
     expect(apres[bloc.plaquettes[0].motDebut].mot).toBe("mon");
   });
   it("sans validation ou retirée : aucune plaquette, aucune lecture", () => {

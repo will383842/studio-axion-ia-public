@@ -71,6 +71,6 @@ export function plaquettesCaptures(x: {
     elements.push({ id: MODELE, debut: debutSec, fin, medias: [media], motIndex: mot });
   }
   // Seules les plaquettes sont reprises : le niveau et le numéro de style appartiennent au bloc de l'appelant.
-  const { plaquettes } = depuisElements(elements, x.mots, { moteur: "plaquettes-v4", niveau: "normal", numeroStyle: 0 });
+  const { plaquettes } = depuisElements(elements, x.mots, { moteur: "plaquettes-v4", niveau: "sobre", numeroStyle: 0 });
   return { plaquettes: plaquettes.map((p, k) => ({ ...p, id: `c${k + 1}` })), lectures, absentes };
 }
