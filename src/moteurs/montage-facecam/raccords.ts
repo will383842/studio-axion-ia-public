@@ -138,7 +138,7 @@ function carteDuModele(c: CarteMonteur, modele: IdModeleMotionTous): CarteMotion
  * demande de Will lue dans la description (« plus spectaculaire »), sinon l'intensité de la vidéo, sinon Sobre.
  */
 export function cartePosee(c: CarteMonteur, code?: CodeCarte | null, intensite?: IntensiteMotion | null): CartePosee | null {
-  if (c.expliquer) return { id: c.id, debutSec: c.debutSec, finSec: c.finSec, disposition: "plein-ecran", expliquer: c.expliquer, ...(c.miseEnPage ? { miseEnPage: c.miseEnPage } : {}) };
+  if (c.expliquer) return { id: c.id, debutSec: c.debutSec, finSec: c.finSec, disposition: c.disposition, expliquer: c.expliquer, ...(c.miseEnPage ? { miseEnPage: c.miseEnPage } : {}) };
   const carte = c.modele ? (carteDuModele(c, c.modele) ?? undefined) : undefined;
   const surMesure = c.modele ? undefined : codeSurMesure(code);
   const repli = carte ? undefined : repliDe(c);
