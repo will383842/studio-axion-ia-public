@@ -332,7 +332,9 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   // Mission H : multicaméra du face caméra (réglage caché `facecam.multicamera`, coupé par défaut).
   const { lireReglageMulticameraFormat } = await import("./multicamera");
   const multicamera = (await lireReglageMulticameraFormat("facecam")).actif === true;
-  return { ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}) };
+  // D-15 : relecture en deux passes, éteinte par défaut ; le réglage n'est lu qu'ici.
+  const deuxPasses = (await lireReglageFacecam<boolean>("facecam.relectureDeuxPasses")) === true;
+  return { ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
 }
 
 /** Construit la commande de fabrication versionnée (AV2.2-1, contrat v2). */

@@ -47,6 +47,7 @@ import {
   recalerPassages,
   reessayerEffet,
   roleMonteurFacecam,
+  roleRelectureDeuxPasses,
   roleRelectureFacecam,
   resumerCoupes,
   type CodeCarte,
@@ -64,6 +65,7 @@ import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lirePa
 import { exigerSession } from "./auth";
 import { executerRolePourVideo } from "./depense-claude-video";
 import { imagesPermises, modeImagesClaude } from "@/briques/regardeur/porte-visage";
+import type { LectureRegard } from "@/briques/regardeur/types";
 import { lancerRetouche } from "./fabrication";
 import { engageClaudeDuMoisCentimes, PARAM_PLAFOND_MENSUEL, plafondMensuelClaudeUsd, taux } from "./generation-claude";
 import { roleRegle, surveillerCout } from "./modele-facecam";
@@ -75,7 +77,7 @@ import { appliquerDemandeFormats, arreterFormatsRepris, comprendreDemandeFormats
 import { decouperDemande, morceauxEt } from "@/moteurs/montage-facecam/monteur/regles-simples";
 import { corrigerMots } from "@/moteurs/montage-facecam/habillage";
 import { appliquerOperations } from "@/moteurs/montage-facecam/monteur/appliquer";
-import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
+import type { ModeleCarte, OperationFacecam } from "@/moteurs/montage-facecam/monteur/operations";
 
 /* ------------------------------------------------------------------ */
 /* Fil de discussion                                                   */
@@ -1070,6 +1072,41 @@ export async function relireImagesControle(videoId: Id, etat: EtatMonteur, image
     // Panne du 10/10 : les corrections illisibles sont écartées (motif exact au journal du serveur), le reste sert.
     if (r.ok && (r.ecartees?.length || r.invalide)) console.warn(`[studio] relecture des images : ${[...(r.ecartees ?? []), r.invalide].filter(Boolean).join(" | ").slice(0, 500)}`);
     return r.ok && r.donnees ? r.donnees : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * D-15 : une passe de la relecture en deux passes, par la MÊME porte `imagesPermises`. `sansImage` : rien ne pouvait
+ * partir ; null : Claude n'a pas répondu. Journal : vidéo, passe, images parties et refusées, durée ; jamais un texte lu.
+ */
+export async function relireImagesDeuxPasses(
+  videoId: Id,
+  passages: EtatMonteur["facecam"]["passages"],
+  images: (ImageControle & { nom: string })[],
+  options: { passe: 1 | 2; depuis?: string; origine?: "studio" | "usine" },
+): Promise<{ lecture?: LectureRegard; corrections?: OperationFacecam[]; sansImage?: boolean } | null> {
+  const debut = Date.now();
+  try {
+    const mode = modeImagesClaude(await lireReglageFacecam("facecam.imagesClaude").catch(() => undefined));
+    const { images: permises, refusees } = imagesPermises(images, mode);
+    const journal = (suite: string) => console.warn(`[studio] relecture ${options.passe}/2 de ${videoId} : ${permises.length} image(s) parties, ${refusees.length} refusée(s)${refusees.length ? ` (${[...new Set(refusees.map((r) => r.raison))].join(", ")})` : ""}, ${Date.now() - debut} ms${suite}`);
+    if (!permises.length) {
+      journal("");
+      return { sansImage: true };
+    }
+    const variable = [
+      `<elements>\n${passages.map((p) => `${p.id} · ${p.type} · ${p.texte ?? ""}`).join("\n")}\n</elements>`,
+      "Les images suivent, chacune précédée de son nom puis, entre crochets, de l'élément qu'elle montre.",
+    ].join("\n");
+    const r = await surveillerCout(
+      "monteur",
+      videoId,
+      await executerRolePourVideo(videoId, roleRelectureDeuxPasses, { contexte: {}, variable, images: permises.map((i) => ({ type: i.type, base64: i.base64, legende: `${i.nom}${i.elementId ? ` [${i.elementId}]` : ""}` })) }, { etape: "Monteur · relecture en deux passes", facecam: { depuis: options.depuis ?? maintenant() }, ...(options.origine ? { origine: options.origine } : {}) }),
+    );
+    journal(r.ok && r.donnees ? "" : ", sans réponse lisible");
+    return r.ok && r.donnees ? { lecture: { images: r.donnees.images }, corrections: r.donnees.corrections } : null;
   } catch {
     return null;
   }
