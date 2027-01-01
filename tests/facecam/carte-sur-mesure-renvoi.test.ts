@@ -68,6 +68,23 @@ describe("erreursDesCartes", () => {
       expect(erreursDesCartes({ reponse: "", consignes: [], operations: [carte(html)] as never })).toHaveLength(1);
     }
   });
+
+  const avecJs = (js: string) => ({ ...BONNE, timeline: `${BONNE.timeline}\n${js}` });
+  const juger = (c: typeof BONNE) => erreursDesCartes({ reponse: "", consignes: [], operations: [carte(c)] as never });
+
+  it.each([
+    'document.querySelector(".t").style["fontFamily"] = "Poppins";',
+    'document.querySelector(".t").style.setProperty("font-family", "Poppins");',
+    'gsap.set(".t", { "fontFamily": "Poppins" });',
+  ])("Poppins écrit ainsi est refusé aussi : %s", (js) => {
+    expect(juger(avecJs(js))).toEqual(["carte 1 : police : Manrope seulement (font-family: var(--axion-police))"]);
+  });
+
+  it("la police de la charte écrite de ces façons reste acceptée", () => {
+    for (const police of ["var(--axion-police)", "Manrope"]) {
+      expect(juger(avecJs(`const e = document.querySelector(".t"); e.style["fontFamily"] = "${police}"; e.style.setProperty("font-family", "${police}"); gsap.set(".t", { "fontFamily": "${police}" });`))).toEqual([]);
+    }
+  });
 });
 
 describe("le renvoi", () => {
