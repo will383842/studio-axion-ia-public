@@ -21,13 +21,13 @@ const CHAINE = { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLign
 function empreinteDuBanc(plus: Partial<ReglesCoupes> = {}): string {
   const plans = lireVerites().flatMap((v) => {
     const mots = v.mots.map((m) => ({ mot: m.texte, debutSec: m.debutSec, finSec: m.finSec }));
-    const texte = v.mots.filter((m) => m.voulu).map((m) => m.texte).join(" ");
+    const texte = v.mots.filter((m) => m.role === "voulu").map((m) => m.texte).join(" ");
     return [{}, CHAINE].flatMap((regles) => [undefined, texte].map((t) => calculerCoupes({ mots, dureeSec: v.dureeSec, ...(t ? { texteValide: t } : {}), regles: { ...regles, ...plus } })));
   });
   return createHash("sha256").update(JSON.stringify(plans)).digest("hex");
 }
 /** Calculée avec le moteur de `master` (commit 7c95fca), avant tout branchement. */
-const EMPREINTE_MASTER = "170e26fbb8ac346eb20ebe0ee7e81a503ba90fb6e329fe71504de16702024246";
+const EMPREINTE_MASTER = "abbbfaed44c580d7b0b54de15ddd116e21b8dec414fa15b65cd7bdcc6644684b";
 
 const dire = (texte: string, t: number, proba?: number) =>
   texte.split(" ").map((mot, i) => ({ mot, debutSec: +(t + i * 0.4).toFixed(2), finSec: +(t + i * 0.4 + 0.3).toFixed(2), ...(proba === undefined ? {} : { proba, source: "whisper" }) }));
