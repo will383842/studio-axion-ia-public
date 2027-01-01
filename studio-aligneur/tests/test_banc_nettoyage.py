@@ -75,6 +75,11 @@ class TestRegle(unittest.TestCase):
         inconnu = self.b.verdict(lettres, [{**p, "tempsParMin": None} for p in cle])
         self.assertEqual(inconnu["suite"], "garder")
 
+    def test_sous_dix_extraits_on_garde_et_la_raison_le_dit(self):
+        cle = self.b.paires(self.extraits[:8], 1)
+        v = self.b.verdict(reponses(cle, *["nouveau"] * 8), cle)
+        self.assertEqual((v["suite"], v["raison"]), ("garder", "8 extraits, il en faut 10"))
+
     def test_une_reponse_en_trop_en_moins_ou_inventee_est_refusee(self):
         cle = self.b.paires(self.extraits, 1)
         for lettres in (["A"] * 9, ["A"] * 11, ["A"] * 9 + ["X"]):

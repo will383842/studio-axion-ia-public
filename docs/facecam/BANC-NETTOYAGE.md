@@ -40,7 +40,7 @@ Une seule question à la fois : les nettoyeurs (`--sujet nettoyeurs`), puis, sé
 
 ## La règle
 
-`remplacer` si le nouveau est préféré au moins **7 fois sur 10** et si le calcul tient en **1 minute au plus par minute de son** (le second point ne vaut que pour les nettoyeurs). « Pareil » compte pour le témoin. Sinon `garder`.
+`remplacer` si le nouveau est préféré au moins **7 fois sur 10** et si le calcul tient en **1 minute au plus par minute de son** (le second point ne vaut que pour les nettoyeurs). « Pareil » compte pour le témoin. Sinon `garder`. Avec moins de dix extraits : `garder`, la raison le dit.
 
 ## Mesures (`banc_nettoyage.json`)
 

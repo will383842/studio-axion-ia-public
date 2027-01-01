@@ -82,7 +82,9 @@ def verdict(reponses: list[str], cle: list[dict]) -> dict:
         comptes["pareil" if lettre == "P" else paire[lettre.lower()]] += 1
     temps = [p["tempsParMin"] for p in cle if "tempsParMin" in p]
     raison = None
-    if comptes["nouveau"] < PREFERENCES_MIN:
+    if len(cle) < EXTRAITS_MAX:  # « 7 sur 10 » : sous dix extraits, la règle ne tranche pas
+        raison = f"{len(cle)} extraits, il en faut {EXTRAITS_MAX}"
+    elif comptes["nouveau"] < PREFERENCES_MIN:
         raison = f"préféré {comptes['nouveau']} fois, il en faut {PREFERENCES_MIN}"
     elif temps and any(t is None for t in temps):
         raison = "temps de calcul non mesuré"
