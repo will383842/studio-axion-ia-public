@@ -103,6 +103,15 @@ class TestVisageEssai(unittest.TestCase):
         self.assertTrue(all(0 <= v <= 1 for pts in p.piste["points"] for xy in pts for v in xy))
         json.dumps(p.piste)  # types simples seulement, comme la piste de `visages.py`
 
+    def test_luminances_de_la_piste_sur_la_boite_de_l_ovale(self):
+        from aligneur.visages import OVALE
+
+        p = _fabriquer()
+        xs, ys = zip(*(_point(p, i) for i in OVALE))
+        zone = p.images[0][int(min(ys)):int(max(ys)), int(min(xs)):int(max(xs))].astype(float)
+        voulue = (0.299 * zone[..., 0] + 0.587 * zone[..., 1] + 0.114 * zone[..., 2]).mean()
+        self.assertAlmostEqual(p.piste["luminances"][0], float(voulue), delta=0.5)
+
     def test_les_points_tombent_sur_le_dessin(self):
         p = _fabriquer()
         x, y = _centre_bouche(p)
@@ -174,9 +183,52 @@ class TestVisageEssai(unittest.TestCase):
         x, y = _centre_bouche(p)
         h, w = p.images.shape[1:3]
         for m in p.piste["mains"]:
-            self.assertEqual(set(m), {"t", "x", "y", "ouverte"})
+            self.assertEqual(set(m), {"t", "x", "y", "ouverte", "points"})
             self.assertLess(math.dist((m["x"] * w, m["y"] * h), (x, y)), 0.1 * w)
         self.assertGreater(float(abs(_pastille(p.images[0], x, y, 1) - _pastille(temoin.images[0], x, y, 1)).max()), 0.05)
+
+    def test_la_main_a_la_forme_lue_par_visages(self):
+        from aligneur.visages import details_main, recaler_main
+        from tests.visage_essai import lab_vers_rgb
+
+        p = _fabriquer(main=True)
+        h, w = p.images.shape[1:3]
+        main = p.piste["mains"][0]
+        pts = main["points"]
+        self.assertEqual(len(pts), 21)
+        self.assertTrue(all(len(q) == 3 and 0 <= q[0] <= 1 and 0 <= q[1] <= 1 for q in pts))
+        reference = details_main([type("P", (), {"x": q[0], "y": q[1], "z": q[2]}) for q in pts], None)
+        self.assertEqual(reference["points"], pts)
+        # Même calcul que `analyser_tranche` : centre de la paume, puis bouts des doigts loin du poignet.
+        self.assertAlmostEqual(main["x"], sum(pts[i][0] for i in (0, 5, 9, 13, 17)) / 5, delta=1e-4)
+        self.assertAlmostEqual(main["y"], sum(pts[i][1] for i in (0, 5, 9, 13, 17)) / 5, delta=1e-4)
+        loin = sum(math.dist(pts[k][:2], pts[0][:2]) for k in (8, 12, 16, 20)) / 4
+        self.assertEqual(main["ouverte"], loin > 1.6 * math.dist(pts[9][:2], pts[0][:2]))
+        recalee = recaler_main(main, {"x": w, "largeur": w}, 2 * w)
+        self.assertEqual(len(recalee["points"]), 21)
+        # Chaque point est sur la main dessinée (ses deux teintes), en particulier devant la bouche.
+        teintes = [lab_vers_rgb(p.peau_lab) * 0.92 * ombre for ombre in (1.0, 0.95)]
+        for k, q in enumerate(pts):
+            with self.subTest(point=k):
+                lu = _pastille(p.images[0], q[0] * w, q[1] * h, 0)
+                self.assertLess(min(float(abs(lu - t).max()) for t in teintes), 0.03)
+
+    def test_la_barbe_est_texturee(self):
+        barbe, nu = _fabriquer(barbe=True), _fabriquer()
+        x, y = _point(barbe, 152)
+
+        def ecart_type(p, x, y):
+            zone = p.images[0][int(y) - 5: int(y) + 6, int(x) - 5: int(x) + 6]
+            return float((zone @ [0.299, 0.587, 0.114]).std())
+
+        joue = (_point(barbe, 468)[0], (_point(barbe, 468)[1] + _point(barbe, 13)[1]) / 2)
+        self.assertGreaterEqual(ecart_type(barbe, x, y - 12), 2 * ecart_type(barbe, *joue))
+        self.assertGreaterEqual(ecart_type(barbe, x, y - 12), 2 * ecart_type(nu, x, y - 12))
+        # Les poils ne dépendent pas de `graine` : seul le grain change.
+        autre = _fabriquer(barbe=True, graine=2)
+        ici = (int(y) - 12, int(x))
+        ecarts = barbe.images[0][ici[0] - 5: ici[0] + 6, ici[1] - 5: ici[1] + 6].astype(int) - autre.images[0][ici[0] - 5: ici[0] + 6, ici[1] - 5: ici[1] + 6]
+        self.assertLess(float(abs(ecarts).mean()), 5.0)
 
     def test_bouche_ouverte_dents_langue_gencive_et_barbe(self):
         import numpy as np
@@ -198,6 +250,14 @@ class TestVisageEssai(unittest.TestCase):
         for arguments in ({"carnation": "verte"}, {"bouche": "grande"}):
             with self.subTest(**arguments), self.assertRaises(ValueError):
                 _fabriquer(**arguments)
+
+    def test_video_de_taille_impaire_refusee(self):
+        dossier = tempfile.mkdtemp(prefix="visage-essai-")
+        self.addCleanup(shutil.rmtree, dossier, ignore_errors=True)
+        for largeur, hauteur in ((271, 480), (270, 481)):
+            with self.subTest(largeur=largeur, hauteur=hauteur), self.assertRaisesRegex(ValueError, "paires"):
+                _fabriquer(largeur=largeur, hauteur=hauteur, dossier=dossier)
+        self.assertEqual(os.listdir(dossier), [])
 
     def test_grande_prise_sans_dossier_refusee(self):
         with self.assertRaises(ValueError):
@@ -258,6 +318,11 @@ class TestEcritureVideo(unittest.TestCase):
         )
         lue = np.frombuffer(r.stdout, np.uint8).reshape(480, 270, 3)
         self.assertLess(float(np.abs(lue.astype(int) - p.images[0]).mean()), 3.0)
+        # La joue, canal par canal : une autre matrice de couleur à l'encodage s'y voit, pas sur la moyenne.
+        joue = (_point(p, 468)[0], (_point(p, 468)[1] + _point(p, 13)[1]) / 2)
+        for canal, ecart in zip("RVB", _pastille(lue, *joue) - _pastille(p.images[0], *joue)):
+            with self.subTest(canal=canal):
+                self.assertLessEqual(abs(float(ecart)) * 255, 2.5)
 
 
 @unittest.skipUnless(AVEC_CV2 and AVEC_FFMPEG, "numpy / OpenCV / FFmpeg absents")

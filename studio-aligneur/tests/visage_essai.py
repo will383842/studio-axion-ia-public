@@ -32,6 +32,7 @@ IRIS_COULEUR = (62, 44, 32)
 POILS = (48, 36, 30)
 
 GRAIN = 0.008  # écart type, en valeurs codées 0-1
+GRAINE_POILS = 5  # la barbe a son propre générateur : ses poils ne dépendent pas de `graine`
 MARGE_GRAIN = 64
 OCTETS_GARDES_MAX = 512 * 1024 * 1024  # au-delà, les images ne sont pas gardées en mémoire
 
@@ -162,6 +163,23 @@ def _couleur(rgb255):
     return np.array(rgb255, np.float32) / 255.0
 
 
+def _poils(img, zone, peau):
+    """Poils verticaux de 1 à 2 px de long, sombres ou clairs, limités à `zone`."""
+    import numpy as np
+
+    rng = np.random.Generator(np.random.PCG64(GRAINE_POILS))
+    lignes, colonnes = np.nonzero(zone)
+    for part, couleur in ((0.2, _couleur(POILS) * 0.4), (0.1, peau * 0.9)):
+        choisis = rng.random(len(lignes)) < part
+        y, x = lignes[choisis], colonnes[choisis]
+        img[y, x] = couleur
+        longs = rng.random(len(y)) < 0.5
+        y, x = y[longs] + 1, x[longs]
+        dedans = y < zone.shape[0]
+        y, x = y[dedans], x[dedans]
+        img[y[zone[y, x]], x[zone[y, x]]] = couleur
+
+
 def _dessiner_visage(mur, g: _Geometrie, pos, peau, bouche: str, barbe: bool):
     import numpy as np
 
@@ -176,7 +194,9 @@ def _dessiner_visage(mur, g: _Geometrie, pos, peau, bouche: str, barbe: bool):
     _remplir(img, [g.xy(0.0, -0.02), g.xy(0.09, 0.22), g.xy(-0.04, 0.23), g.xy(0.03, 0.19)], peau * 0.82)
     if barbe:
         menton = [g.xy(-0.95, 0.22), g.xy(-0.4, 0.4), g.xy(0.0, 0.31), g.xy(0.4, 0.4), g.xy(0.95, 0.22), g.xy(0.8, 1.05), g.xy(-0.8, 1.05)]
-        _remplir(img, menton, _couleur(POILS) * 0.7 + peau * 0.3, dans=_masque(forme, contour(OVALE)))
+        zone = _masque(forme, menton) & _masque(forme, contour(OVALE))
+        img[zone] = _couleur(POILS) * 0.7 + peau * 0.3
+        _poils(img, zone, peau)
     for oeil, iris in ((OEIL_G, IRIS[0]), (OEIL_D, IRIS[1])):
         _remplir(img, contour(oeil), _couleur(BLANC_OEIL))
         _remplir(img, _ellipse(*pos[iris], 0.075 * g.rx, 0.055 * g.ry), _couleur(IRIS_COULEUR), dans=_masque(forme, contour(oeil)))
@@ -200,13 +220,28 @@ def _dessiner_visage(mur, g: _Geometrie, pos, peau, bouche: str, barbe: bool):
     return img
 
 
+# Les 21 points MediaPipe Hands, en parts des demi-axes du visage : poignet, pouce, puis quatre doigts (base → bout).
+_POINTS_MAIN = ((0.0, 0.8), (-0.18, 0.75), (-0.29, 0.69), (-0.37, 0.62), (-0.42, 0.55)) + tuple(
+    (-0.3 + 0.2 * k, y) for k in range(4) for y in (0.48, 0.37, 0.26, 0.16)
+)
+_PAUME = (0, 5, 9, 13, 17)
+
+
 def _dessiner_main(img, g: _Geometrie, peau):
-    """Une main ouverte devant la bouche : paume et quatre doigts."""
+    """Une main ouverte devant la bouche : paume (pouce replié dedans) et quatre doigts."""
     teinte = peau * 0.92
     _remplir(img, _ellipse(*g.xy(0, 0.6), 0.46 * g.rx, 0.24 * g.ry), teinte)
     for k in range(4):
         x, y = g.xy(-0.3 + 0.2 * k, 0.34)
         _remplir(img, _ellipse(x, y, 0.085 * g.rx, 0.22 * g.ry), teinte if k % 2 else teinte * 0.95)
+
+
+def _main_lue(g: _Geometrie, largeur: int, hauteur: int, t: float) -> dict:
+    """La main dessinée, telle que `visages.analyser_tranche` la rend (côté inconnu : absent)."""
+    pos = [g.xy(dx, dy) for dx, dy in _POINTS_MAIN]
+    points = [[round(float(x) / largeur, 4), round(float(y) / hauteur, 4), 0.0] for x, y in pos]
+    x, y = (sum(points[i][axe] for i in _PAUME) / len(_PAUME) for axe in (0, 1))
+    return {"t": round(t, 3), "x": round(x, 4), "y": round(y, 4), "ouverte": True, "points": points}
 
 
 def _temps(n: int, ips: int, cadence_variable: bool, graine: int):
@@ -251,6 +286,8 @@ def fabriquer_prise(carnation="moyenne", exposition=0.0, temperature=0.0, derive
         raise ValueError(f"carnation inconnue : {carnation}")
     if bouche not in BOUCHES:
         raise ValueError(f"bouche inconnue : {bouche}")
+    if dossier and (largeur % 2 or hauteur % 2):
+        raise ValueError(f"vidéo impossible en {largeur}x{hauteur} : largeur et hauteur doivent être paires.")
     n = max(1, int(round(duree_sec * ips)))
     gardees = n * largeur * hauteur * 3 <= OCTETS_GARDES_MAX
     if not gardees and not dossier:
@@ -309,8 +346,7 @@ def fabriquer_prise(carnation="moyenne", exposition=0.0, temperature=0.0, derive
                     zone = code[by0:by1, bx0:bx1].astype(np.float32)
                     piste["luminances"].append(float((zone[..., 0] * 0.299 + zone[..., 1] * 0.587 + zone[..., 2] * 0.114).mean()))
             if main and k % PAS_MAINS == 0:
-                x, y = g.xy(0, 0.55)
-                piste["mains"].append({"t": round(t, 3), "x": round(x / largeur, 4), "y": round(y / hauteur, 4), "ouverte": True})
+                piste["mains"].append(_main_lue(g, largeur, hauteur, t))
     finally:
         if encodeur:
             encodeur.stdin.close()
