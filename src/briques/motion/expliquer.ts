@@ -8,7 +8,7 @@ import { geometrieVignette } from "../habillage-facecam/mise-en-page";
 import type { ParametresRenduCarte } from "./demande";
 import type { MiseEnPageCarte } from "./types";
 import { COMPOSITION_CAPTURE_TELEPHONE, COMPOSITION_ECRAN_EN_GRAND, COMPOSITION_JAUGE_CHIFFRE } from "./expliquer-rendu";
-import type { Place, ProprietesCaptureTelephone, ProprietesEcranEnGrand, ProprietesJaugeChiffre } from "./expliquer-rendu";
+import type { Ligne, Place, ProprietesCaptureTelephone, ProprietesEcranEnGrand, ProprietesJaugeChiffre } from "./expliquer-rendu";
 export * from "./expliquer-rendu";
 
 export type CarteExpliquer =

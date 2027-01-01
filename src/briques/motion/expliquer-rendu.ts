@@ -37,7 +37,7 @@ export type ProprietesCaptureTelephone = MiseEnPageCarte & {
   legende?: Place & { texte: string; taille: number };
 };
 
-type Ligne = { y: number; h: number; taille: number; texte: string };
+export type Ligne = { y: number; h: number; taille: number; texte: string };
 
 export type ProprietesJaugeChiffre = MiseEnPageCarte & {
   titreLigne?: Ligne;
