@@ -373,7 +373,7 @@ async function effacerVideo(videoId: Id): Promise<boolean> {
 
 /**
  * 36 h après : la sauvegarde de nuit a pu lire la prise juste avant. Revenue dans le secours : effacée une fois.
- * Passé 7 jours (remise en route tardive) ou date illisible : la copie de secours est gardée.
+ * Passé 7 jours (remise en route tardive), ou date illisible, absente ou future : la copie de secours est gardée.
  */
 async function revoirVideo(videoId: Id): Promise<boolean> {
   return sousVerrouDeLaVideo(videoId, async () => {
@@ -381,9 +381,9 @@ async function revoirVideo(videoId: Id): Promise<boolean> {
     const seaux = await permisDEffacer();
     if (etat?.statut !== "effacee" || etat.revu || !seaux) return false;
     const age = ageDepuis(etat.le);
-    if (age < REVUE_MS) return false;
-    if (!(age <= OUI_VALABLE_MS)) {
-      await noter(videoId, 0, 0, "secours", "revue trop tardive, rien n'a été effacé");
+    if (age >= 0 && age < REVUE_MS) return false;
+    if (!(age >= 0 && age <= OUI_VALABLE_MS)) {
+      await noter(videoId, 0, 0, "secours", "revue trop tardive ou date inexploitable, rien n'a été effacé");
       await ecrireEtat(videoId, { ...etat, revu: true });
       return true;
     }

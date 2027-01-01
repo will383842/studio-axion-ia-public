@@ -543,12 +543,15 @@ describe("mode réel : après un oui seulement", () => {
   it.each([
     ["8 jours après", undefined],
     ["à date illisible", "pas une date"],
+    // Des fonctions : l'horloge simulée n'est posée qu'au début de l'essai. Les 8 jours passés, la date reste devant.
+    ["à date future proche", () => new Date(Date.now() + 8 * 86_400_000 + 3_600_000).toISOString()],
+    ["à date future lointaine", () => "2031-01-01T00:00:00.000Z"],
   ])("revue remise en route %s : la copie de secours est gardée, « revu »", async (_n, le) => {
     await direOui();
     await tour();
     seaux.get(SECOURS)!.add(cle("v-a"));
     appels.length = 0;
-    if (le) await ecrireParametre("gardePriseFacecam.v-a", { ...(await etat("v-a")), le });
+    if (le) await ecrireParametre("gardePriseFacecam.v-a", { ...(await etat("v-a")), le: typeof le === "function" ? le() : le });
     avancer(8);
     await tour();
     expect(deletes()).toEqual([]);
