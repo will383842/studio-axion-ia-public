@@ -119,7 +119,7 @@ async function lireVideo(fichier: File): Promise<{ meta: MetaVideo; luminanceDeb
   }
 }
 
-export function EnvoiIphone({ vue }: { vue: VueEnvoi }) {
+export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi; prefixeVideo?: string }) {
   const router = useRouter();
   const [etape, setEtape] = useState<Etape>({ nom: "choix" });
   const [pourcentage, setPourcentage] = useState(0);
@@ -153,13 +153,13 @@ export function EnvoiIphone({ vue }: { vue: VueEnvoi }) {
         return;
       }
       if (r.donnees.enAttente) notifier.info("Vidéo bien reçue", r.donnees.enAttente);
-      router.push(`/videos/${r.donnees.videoId}`);
+      router.push(prefixeVideo + r.donnees.videoId);
     } catch (e) {
       const message = e instanceof Error && e.name !== "AbortError" ? e.message : "La connexion a coupé.";
       noterPause({ varianteId: vue.varianteId, titre: vue.titre, pourcentage: pourcentageCourant.current, le: new Date().toISOString() });
       setEtape({ nom: "pause", message });
     }
-  }, [router, vue.titre, vue.varianteId]);
+  }, [router, prefixeVideo, vue.titre, vue.varianteId]);
 
   /** Copie depuis le Drive terminée (fichier déjà sur R2) : même réception que l'envoi depuis l'iPhone. */
   const depuisDrive = useCallback(
@@ -172,9 +172,9 @@ export function EnvoiIphone({ vue }: { vue: VueEnvoi }) {
         return;
       }
       if (r.donnees.enAttente) notifier.info("Vidéo bien reçue", r.donnees.enAttente);
-      router.push(`/videos/${r.donnees.videoId}`);
+      router.push(prefixeVideo + r.donnees.videoId);
     },
-    [router, vue.varianteId],
+    [router, prefixeVideo, vue.varianteId],
   );
 
   // La connexion revient pendant une pause : l'envoi repart seul (le fichier est encore en mémoire).

@@ -31,6 +31,9 @@ export const ENTREE_SUR_LE_SITE: EntreeNavigation = { href: "/sur-le-site", libe
 /** « À traiter » : les commentaires à traiter à la main (visible seulement quand son interrupteur est allumé ; jamais proposé par la recherche, aucun compteur). */
 export const ENTREE_A_TRAITER: EntreeNavigation = { href: "/a-traiter", libelle: "À traiter", icone: "mail" };
 
+/** « Face caméra » : le parcours en un seul écran (visible seulement quand `facecam.ecranUnique` est allumé). */
+export const ENTREE_FACE_CAMERA: EntreeNavigation = { href: "/face-camera", libelle: "Face caméra", icone: "camera" };
+
 /**
  * Une rubrique de la barre (décision de Williams du 12/11 : 7 rubriques, dont 3 pliables).
  * Avec `href` : lien simple. Avec `enfants` : rubrique pliable ; s'il ne reste qu'un enfant visible, c'est un lien direct sans pli.
@@ -102,9 +105,12 @@ export const ENTREES_HORS_BARRE: readonly EntreeNavigation[] = [
   { href: "/modeles", libelle: "Mes modèles", icone: "modele" },
 ];
 
-/** Rubriques réellement affichées : « À publier » puis « Sur le site » passent AVANT « Réponses automatiques » dans Publier quand ils sont allumés ; « À traiter » vient APRÈS. */
-export function rubriquesLaterales(avecSurLeSite = false, avecAPublier = false, avecATraiter = false): RubriqueNavigation[] {
-  return RUBRIQUES_NAV.map((r) => (r.id === "publier" ? { ...r, enfants: [...(avecAPublier ? [ENTREE_A_PUBLIER] : []), ...(avecSurLeSite ? [ENTREE_SUR_LE_SITE] : []), ...(r.enfants ?? []), ...(avecATraiter ? [ENTREE_A_TRAITER] : [])] } : r));
+/** Rubriques réellement affichées : « Face caméra » suit « Vidéos » quand elle est allumée ; « À publier » puis « Sur le site » passent AVANT « Réponses automatiques » dans Publier quand ils sont allumés ; « À traiter » vient APRÈS. */
+export function rubriquesLaterales(avecSurLeSite = false, avecAPublier = false, avecATraiter = false, avecFaceCamera = false): RubriqueNavigation[] {
+  const base = !avecFaceCamera
+    ? RUBRIQUES_NAV
+    : RUBRIQUES_NAV.map((r) => (r.id === "contenus" ? { ...r, enfants: (r.enfants ?? []).flatMap((e) => (e.href === "/videos" ? [e, ENTREE_FACE_CAMERA] : [e])) } : r));
+  return base.map((r) => (r.id === "publier" ? { ...r, enfants: [...(avecAPublier ? [ENTREE_A_PUBLIER] : []), ...(avecSurLeSite ? [ENTREE_SUR_LE_SITE] : []), ...(r.enfants ?? []), ...(avecATraiter ? [ENTREE_A_TRAITER] : [])] } : r));
 }
 
 /** Vrai si la rubrique se déplie (au moins deux sous-rubriques visibles). */
@@ -129,15 +135,15 @@ export function estActif(chemin: string, e: EntreeNavigation): boolean {
 }
 
 /** Adresse de l'UNIQUE entrée marquée « page en cours » (la première qui correspond), ou null. */
-export function hrefCourant(chemin: string, avecSurLeSite = false, avecAPublier = false, avecATraiter = false): string | null {
-  const ordre = [ACTION_CREER, ...rubriquesLaterales(avecSurLeSite, avecAPublier, avecATraiter).flatMap(entreesDeRubrique), ...NAV_PIED];
+export function hrefCourant(chemin: string, avecSurLeSite = false, avecAPublier = false, avecATraiter = false, avecFaceCamera = false): string | null {
+  const ordre = [ACTION_CREER, ...rubriquesLaterales(avecSurLeSite, avecAPublier, avecATraiter, avecFaceCamera).flatMap(entreesDeRubrique), ...NAV_PIED];
   return ordre.find((e) => estActif(chemin, e))?.href ?? null;
 }
 
 /** Identifiant de la rubrique pliable qui contient la page en cours (elle s'ouvre toute seule), ou null. */
-export function rubriqueDeLaPage(chemin: string, avecSurLeSite = false, avecAPublier = false, avecATraiter = false): string | null {
-  const courant = hrefCourant(chemin, avecSurLeSite, avecAPublier, avecATraiter);
-  return rubriquesLaterales(avecSurLeSite, avecAPublier, avecATraiter).find((r) => estPliable(r) && r.enfants!.some((e) => e.href === courant))?.id ?? null;
+export function rubriqueDeLaPage(chemin: string, avecSurLeSite = false, avecAPublier = false, avecATraiter = false, avecFaceCamera = false): string | null {
+  const courant = hrefCourant(chemin, avecSurLeSite, avecAPublier, avecATraiter, avecFaceCamera);
+  return rubriquesLaterales(avecSurLeSite, avecAPublier, avecATraiter, avecFaceCamera).find((r) => estPliable(r) && r.enfants!.some((e) => e.href === courant))?.id ?? null;
 }
 
 /** Barre latérale à plat (sans les entrées conditionnelles) : sert aux listes et aux tests. */
@@ -157,8 +163,8 @@ const DANS_LES_ONGLETS = new Set(ONGLETS_BAS.map((o) => o.href));
  * Feuille « Plus » (mobile) : les mêmes rubriques que la barre, moins ce qui est déjà dans les onglets.
  * Les liens simples (Calendrier, Résultats) viennent en tête sans titre ; chaque rubrique pliable garde son titre ; Réglages en dernier.
  */
-export function sectionsPlusMobile(avecSurLeSite = false, avecAPublier = false, avecATraiter = false): SectionNavigation[] {
-  const rubriques = rubriquesLaterales(avecSurLeSite, avecAPublier, avecATraiter);
+export function sectionsPlusMobile(avecSurLeSite = false, avecAPublier = false, avecATraiter = false, avecFaceCamera = false): SectionNavigation[] {
+  const rubriques = rubriquesLaterales(avecSurLeSite, avecAPublier, avecATraiter, avecFaceCamera);
   const brutes: SectionNavigation[] = [
     { titre: null, entrees: rubriques.filter((r) => !r.enfants).flatMap(entreesDeRubrique) },
     ...rubriques.filter((r) => r.enfants).map((r) => ({ titre: r.libelle, entrees: r.enfants! })),
@@ -174,16 +180,16 @@ export const TUILES_PLUS: EntreeNavigation[] = sectionsPlusMobile().flatMap((s) 
  * Barre latérale à plat. 18/10 : plus de raccourci de création ; tout passe par « Nouvelle vidéo ». Le nom et la signature
  * restent (les appelants ne bougent pas) ; la liste des formats n'est pas dans cette fonction.
  */
-export function navigationLaterale(formats: readonly Pick<FormatNavigation, "id" | "statut">[], avecSurLeSite = false, avecAPublier = false, avecATraiter = false): EntreeNavigation[] {
+export function navigationLaterale(formats: readonly Pick<FormatNavigation, "id" | "statut">[], avecSurLeSite = false, avecAPublier = false, avecATraiter = false, avecFaceCamera = false): EntreeNavigation[] {
   void formats; // 18/10 : plus de raccourci de création ; tout passe par Nouvelle vidéo
-  if (!avecSurLeSite && !avecAPublier && !avecATraiter) return NAV_LATERALE;
-  const [tete, ...reste] = rubriquesLaterales(avecSurLeSite, avecAPublier, avecATraiter);
+  if (!avecSurLeSite && !avecAPublier && !avecATraiter && !avecFaceCamera) return NAV_LATERALE;
+  const [tete, ...reste] = rubriquesLaterales(avecSurLeSite, avecAPublier, avecATraiter, avecFaceCamera);
   return [...entreesDeRubrique(tete), ACTION_CREER, ...reste.flatMap(entreesDeRubrique), ...NAV_PIED];
 }
 
 /** Tuiles de la feuille « Plus » (mobile) à plat, avec les entrées conditionnelles quand elles sont allumées. */
-export function tuilesPlusMobile(avecSurLeSite = false, avecAPublier = false, avecATraiter = false): EntreeNavigation[] {
-  return sectionsPlusMobile(avecSurLeSite, avecAPublier, avecATraiter).flatMap((s) => s.entrees);
+export function tuilesPlusMobile(avecSurLeSite = false, avecAPublier = false, avecATraiter = false, avecFaceCamera = false): EntreeNavigation[] {
+  return sectionsPlusMobile(avecSurLeSite, avecAPublier, avecATraiter, avecFaceCamera).flatMap((s) => s.entrees);
 }
 
 /** Format (registre) transmis à la coquille : sert à la feuille « Créer » du téléphone. */
