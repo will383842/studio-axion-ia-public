@@ -63,7 +63,7 @@ export function choisirTaille(o: { passees: readonly TaillePlan[]; type: "coupe"
   if (o.important && serreLibre && !(o.type === "coupe" && o.debutPhrase)) taille = 130;
   // Après A-B-A-B, pas une troisième fois : l'autre taille, si elle est permise.
   const [a, b, c, d] = o.passees.slice(-4);
-  if (o.passees.length >= 4 && a === c && b === d && taille === a) {
+  if (!ouvreLarge && o.passees.length >= 4 && a === c && b === d && taille === a) {
     const autre = ([100, 115, 130] as const).find((t) => t !== a && t !== b);
     if (autre && (autre !== 130 || serreLibre)) taille = autre;
   }

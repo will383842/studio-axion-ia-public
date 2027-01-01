@@ -1,4 +1,5 @@
 /** C-11 : large, moyen et serré avec une seule caméra. Règles pures, puis `realiser` et `appliquerZooms`. */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { plansDuFormat } from "@/briques/formats-facecam/cadrage";
 import { appliquerZooms, controlerRealisation, realiser, type EntreeRealisation, type PisteVisage, type PlanCamera, type TaillePlan } from "@/briques/realisation";
@@ -92,6 +93,9 @@ describe("C-11 · les règles d'enchaînement", () => {
   it("3 et 4. le reste : moyen, ou large après un moyen ; jamais deux fois la même taille", () => {
     expect([choix([100]), choix([115]), choix([130]), choix([])]).toEqual([115, 100, 115, 100]);
   });
+  it("5. le remplacement de la paire ne passe pas devant l'ouverture de phrase en large", () => {
+    expect(choix([100, 115, 100, 115], { type: "coupe", debutPhrase: true })).toBe(100);
+  });
   it("5. jamais trois fois de suite la même paire", () => {
     expect(choix([100, 115, 100, 115])).toBe(130);
     expect(choix([100, 115, 100, 115], { serreOk: false })).toBe(100);
@@ -141,6 +145,15 @@ describe("C-11 · realiser", () => {
     }
   });
 
+  it("cadre fixe dans un plan : un seul cadre par plan, aucun zoom progressif dans la chaîne", () => {
+    for (const x of realiser(entree({ agrandissementMaxPct: 130 })).plans) {
+      expect(Object.keys(x.cadre).sort()).toEqual(["hauteur", "largeur", "x", "y"]);
+      expect(Object.values(x.cadre).every(Number.isFinite)).toBe(true);
+      expect(Object.keys(x).filter((k) => /cadre/i.test(k))).toEqual(["cadre"]);
+    }
+    expect(readFileSync("src/moteurs/montage-facecam/chaine.ts", "utf8")).not.toMatch(/mouvements-continus/);
+  });
+
   it("les autres formats reprennent la taille, visage dans l'image", () => {
     const p = realiser(entree({ agrandissementMaxPct: 130 })).plans;
     const large = plansDuFormat("16:9", p, QUATRE_K, piste());
@@ -157,10 +170,29 @@ describe("C-11 · realiser", () => {
 describe("C-11 · le zoom demandé au chat", () => {
   const plan = (debutSec: number, finSec: number, taille: TaillePlan): PlanCamera => ({ debutSec, finSec, priseDebutSec: debutSec, priseFinSec: finSec, taille, cadre: { x: 1453, y: 170, largeur: 934, hauteur: 1662 }, ouverture: "punch-in", yeuxHauteur: 0.34 });
 
+  const zoomer = (plans: PlanCamera[], p?: PisteVisage | null) => appliquerZooms(plans, [{ debutSec: 3, finSec: 6 }], QUATRE_K, 9 / 16, 130, p);
+
   it("il prend la taille donnée, ses voisins de même taille repassent à 100", () => {
-    const sortie = appliquerZooms([plan(0, 3, 130), plan(3, 6, 115), plan(6, 9, 130)], [{ debutSec: 3, finSec: 6 }], QUATRE_K, 9 / 16, 130);
+    const sortie = zoomer([plan(0, 3, 130), plan(3, 6, 115), plan(6, 9, 130)], piste());
     expect(tailles(sortie)).toEqual([100, 130, 100]);
     expect(sortie[1].zoomDemande).toBe(true);
+  });
+
+  it("visage ou mains refusés, ou aucune piste : 115, et les voisins à 115 repassent à 100", () => {
+    const plans = [plan(0, 3, 115), plan(3, 6, 100), plan(6, 9, 115)];
+    const mainLevee = piste({ mains: Array.from({ length: 90 }, (_, i) => ({ t: i * 0.1, x: 0.66, y: 0.3, ouverte: true })) });
+    const mentonCoupe = piste({ echantillon: () => ({ boite: [0.4, 0.2, 0.2, 0.75] }) });
+    for (const p of [mainLevee, mentonCoupe, null, undefined]) {
+      const sortie = zoomer(plans, p);
+      expect(tailles(sortie)).toEqual([100, 115, 100]);
+      expect(sortie[1].cadre).not.toEqual(zoomer(plans, piste())[1].cadre);
+    }
+  });
+
+  it("un zoom à cheval sur deux plans, refusé sur la seconde partie : tout le passage à 115", () => {
+    const tard = piste({ mains: Array.from({ length: 30 }, (_, i) => ({ t: 5 + i * 0.1, x: 0.66, y: 0.3, ouverte: true })) });
+    const sortie = appliquerZooms([plan(0, 4, 100), plan(4, 9, 100)], [{ debutSec: 2, finSec: 7 }], QUATRE_K, 9 / 16, 130, tard);
+    expect(sortie.filter((x) => x.zoomDemande).map((x) => [x.debutSec, x.finSec, x.taille])).toEqual([[2, 7, 115]]);
   });
 
   it("sans taille donnée : 115, comme aujourd'hui", () => {
