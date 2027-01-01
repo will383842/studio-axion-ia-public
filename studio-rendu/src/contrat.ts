@@ -22,7 +22,8 @@ export type OperationRendu =
   | "assemblage-pdf"
   | "recollage-plages" // file longue : tronçons du fichier d'avant recollés sans réencoder + morceaux muets neufs, voix posée (52c)
   | "collage-chapitres" // file longue (vidéo longue) : morceaux muets rendus par chapitre collés sans réencoder, voix entière posée (VL-05)
-  | "toile-continue"; // file courte : toile large rendue puis découpée
+  | "toile-continue" // file courte : toile large rendue puis découpée
+  | "facecam-animation"; // file longue (A-09a) : animations posées sur la vidéo déjà montée ; voie de lecture pas encore mesurée
 
 export interface ErreurFournisseur {
   code: "fichier-inaccessible" | "indisponible" | "refuse" | "quota" | "inconnu";
@@ -67,6 +68,7 @@ export const OPERATIONS: readonly OperationRendu[] = [
   "recollage-plages",
   "collage-chapitres",
   "toile-continue",
+  "facecam-animation",
 ];
 
 /** Contexte donné à une opération : progression (0-100) et dossier de travail temporaire. */
