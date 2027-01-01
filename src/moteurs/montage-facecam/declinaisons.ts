@@ -22,6 +22,7 @@
  */
 import type { AlerteQualite, CommandeFabrication, Travail } from "@/domaine/types";
 import { lireEntreesFacecam } from "@/domaine/facecam";
+import { parametresCadence } from "@/domaine/facecam-style/sortie";
 import { demandeRetouche } from "@/domaine/retouche-visage";
 import type { EntreeComposition } from "@/briques/composition";
 import { avancerCompositions, type BaseComposition, type EtatMontage, type OutilsMontage } from "@/briques/composition/montage";
@@ -61,6 +62,7 @@ import {
 import type { DemandeFacecam } from "@/fournisseurs/facecam/client";
 import { ZERO } from "@/lib/montants";
 import type { ResultatFabrication, SortieProduite } from "../types";
+import { cadenceDeLaReprise, commandeALaCadence, type EtatCadence } from "./cadence";
 import { alertesAvecBilan, bilanDeLaChaine, cochesDuBilan, niveauDuBilan, type BilanFin } from "./controle-fin";
 import { aSoumettre, apresSoumission, delaiSansProgresMs, lireCarteGardee, prochaineSoumission, sansReprise, sansVeille, suiviFige, suiviSansEssai, veilleProgres } from "./reprise";
 import { alertesControles, bandeDesPlans, cleResultat, dimensionsSource, ESSAIS_MAX, renduPassager, priseDe, type ContexteChaine, type ControlesMontage, type DependancesChaine, type EtatChaine, type EtatHabillage, type SuiviTravail } from "./chaine";
@@ -204,6 +206,8 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
     return apresSoumission(s, precedent, r, maintenant());
   }
 
+  // La cadence de la vidéo, gardée dans l'état : les autres formats la suivent, sinon ils sortiraient décalés.
+  const cadence = (etat as EtatCadence).cadence ?? 25;
   d.passeLarge = await suivre(d.passeLarge, "image");
   for (const r of d.ratios) d.cadrages[r] = await suivre(d.cadrages[r], "image");
 
@@ -236,6 +240,7 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
       depots: { image: await deposer(cle("image-10bits-formats.mp4"), "video/mp4") },
       parametres: {
         etape: "passe",
+        ...parametresCadence(cadence),
         bande,
         image: entrees.image,
         ...demandeRetouche(c),
@@ -267,6 +272,7 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
       depots: { montage: await deposer(cle(`montage-${nom}.mov`), "video/quicktime"), vignette: await deposer(cle(`vignette-${nom}.jpg`), "image/jpeg") },
       parametres: {
         etape: "cadrage",
+        ...parametresCadence(cadence),
         ...(imageSource ? { bande: (depuisLarge ? (large!.bande ?? d.bandeLarge) : (passe!.bande ?? bandeFaite)) ?? { x: 0 } } : { preparer: true, bande: { x: 0 } }),
         plans: plans.map((p) => ({ debutSec: p.debutSec, finSec: p.finSec, priseDebutSec: p.priseDebutSec, priseFinSec: p.priseFinSec, cadre: p.cadre })),
         son: await lire(sonCle),
@@ -398,15 +404,17 @@ export function completerAvecDeclinaisons(resultat: ResultatFabrication, etat: E
 /* ------------------------------------------------------------------ */
 
 /** État de chaîne d'un format ajouté après coup, depuis ce que la fabrication a gardé (rien n'est refait). */
-export function etatRepriseFormats(projetMontage: Record<string, unknown> | undefined, ratios: RatioFacecam[]): EtatChaine | null {
+export function etatRepriseFormats(projetMontage: Record<string, unknown> | undefined, ratios: RatioFacecam[]): (EtatChaine & EtatCadence) | null {
   const reprise = projetMontage?.repriseFormats as RepriseFormats | undefined;
   if (!reprise?.plans?.length || !reprise.travaux?.son || reprise.travaux.son.statut !== "termine") return null;
   const voulus = ratios.filter((r): r is RatioDeclinaison => r !== "9:16");
   if (!voulus.length) return null;
   const visages = reprise.travaux.visages?.resultat as { largeurSource?: number; hauteurSource?: number } | undefined;
   const source = reprise.source ?? { largeur: visages?.largeurSource ?? 3840, hauteur: visages?.hauteurSource ?? 2160 };
+  const cadence = cadenceDeLaReprise(reprise.travaux);
   return {
     version: "reprise-formats-1",
+    ...(cadence === 30 ? { cadence } : {}),
     travaux: { ...reprise.travaux },
     plans: reprise.plans,
     sauts: [],
@@ -807,7 +815,7 @@ export async function avancerHabillagesFormats(etat: EtatChaine, c: CommandeFabr
     if (!h || h.sortie || h.abandonne) continue;
     if (h.cartes.some((k) => d.cartes?.[k]?.statut === "soumise")) continue;
     try {
-      h.composition = await avancerCompositions(h.composition ?? {}, c, [r], h.base, "complet", `${ctx.travailId}-facecam`, outils);
+      h.composition = await avancerCompositions(h.composition ?? {}, commandeALaCadence(c, (etat as EtatCadence).cadence ?? 25), [r], h.base, "complet", `${ctx.travailId}-facecam`, outils);
     } catch (e) {
       if (!(e instanceof ErreurRendu)) throw e;
       if (renduPassager(etat, e)) continue;

@@ -12,7 +12,8 @@
     "src/components/facecam/parcours/ReglagesSimples.tsx",
     "src/app/(studio)/face-camera/[videoId]/page.tsx",
     "tests/facecam/reglages-simples.test.tsx",
-    "tests/facecam/garde-contrat-ecran.ts"
+    "tests/facecam/garde-contrat-ecran.ts",
+    "src/services/capacites-conteneurs.ts"
   ],
   "accords": []
 }
