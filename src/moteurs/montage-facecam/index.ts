@@ -13,6 +13,7 @@
  * Le chemin de l'avocat n'est pas touché : ce moteur n'est désigné que par `format.moteur` du format `facecam`.
  * Fonctions pures, hors la relecture injectée : aucun dépôt, aucun réseau.
  */
+import { etapesOptionnellesPermises } from "./accroches";
 import type { CommandeFabrication, EtapeTravail, LigneCout, Ratio, Travail } from "@/domaine/types";
 import { MENTION_PLAFOND_FACECAM } from "@/domaine/facecam";
 import { ZERO } from "@/lib/montants";
@@ -52,14 +53,19 @@ const ROUTE_ANNULATION: Record<CleTravailChaine, RouteFacecam> = { transcrire: "
 
 /** Arrête les calculs en cours au serveur de montage. Un échec n'empêche jamais l'annulation. */
 async function arreterLesCalculs(travail: Travail, injecte?: FournisseurFacecam): Promise<void> {
-  const travaux = (travail.parametres?.chaine as EtatChaine | undefined)?.travaux;
-  const enCours = (Object.keys(travaux ?? {}) as CleTravailChaine[]).filter((cle) => travaux?.[cle]?.statut === "soumis");
+  const chaine = travail.parametres?.chaine as EtatChaine | undefined;
+  const d = chaine?.declinaisons;
+  const enCours = [
+    ...(Object.keys(chaine?.travaux ?? {}) as CleTravailChaine[]).map((cle) => ({ route: ROUTE_ANNULATION[cle], suivi: chaine!.travaux[cle] })),
+    // Les autres formats (passe élargie et cadrages) sont aussi des travaux d'image.
+    ...[d?.passeLarge, ...Object.values(d?.cadrages ?? {})].map((suivi) => ({ route: "image" as const, suivi })),
+  ].flatMap(({ route, suivi }) => (suivi?.statut === "soumis" ? [{ route, id: suivi.id }] : []));
   if (!enCours.length) return;
   const facecam = injecte ?? fournisseurFacecam({ reel: true });
   await Promise.all(
-    enCours.map(async (cle) => {
+    enCours.map(async ({ route, id }) => {
       try {
-        await facecam.annuler?.(ROUTE_ANNULATION[cle], travaux![cle]!.id);
+        await facecam.annuler?.(route, id);
       } catch {
         console.warn("Face caméra : annulation non confirmée par le serveur de montage.");
       }
@@ -92,7 +98,8 @@ function etapesFabrication(commande: CommandeFabrication): DefinitionEtapeMoteur
   e.push({ cle: "coupes", nom: "Les coupes", icone: "ciseaux", dependDe: ["reception"], dureeEstimeeSec: 4 });
   if (b.etalonnage) e.push({ cle: "etalonnage", nom: "L'image", icone: "contraste", dependDe: ["reception"], dureeEstimeeSec: 4 });
   // Lot E1 (raccord du lot E) : « Le décor », seulement quand l'option Décor IA est allumée (coupée par défaut).
-  if (decorIaDemande(commande)) e.push({ cle: "decor", nom: "Le décor", icone: "image", dependDe: [b.etalonnage ? "etalonnage" : "reception"], dureeEstimeeSec: 4 });
+  // X-16 : décor verrouillé = pas d'étape annoncée (un travail déjà lancé finit les siennes, `etapesSelonChaine`).
+  if (decorIaDemande(commande) && etapesOptionnellesPermises().decor) e.push({ cle: "decor", nom: "Le décor", icone: "image", dependDe: [b.etalonnage ? "etalonnage" : "reception"], dureeEstimeeSec: 4 });
   const avantMontage = e.filter((x) => x.cle !== "reception").map((x) => x.cle);
   e.push({ cle: "montage", nom: "Le montage", icone: "ciseaux", dependDe: avantMontage, dureeEstimeeSec: 3 });
   if (b["sous-titres"]) e.push({ cle: "sous-titres", nom: "Les sous-titres et cartes", icone: "sous-titres", dependDe: ["montage"], dureeEstimeeSec: 3 });

@@ -590,6 +590,15 @@ export async function libererSiAttenteRefusee(travailId: string): Promise<void> 
 }
 
 /**
+ * X-07a : un tour revenu après « Arrêter » n'est pas écrit, mais le calcul qu'il vient de soumettre tourne encore : il
+ * est arrêté ici, sans attendre (on est sous le verrou).
+ */
+function arreterCalculsDuTour(lu: InstantaneTravail, actuel: Travail, duTour: Travail): void {
+  if (actuel.statut !== "annule" || !duTour.parametres?.chaine || !lu.moteur.annuler) return;
+  void avecDelai(lu.moteur.annuler(duTour), DELAI_ANNULATION_MS).catch(() => undefined);
+}
+
+/**
  * Temps 3 — SOUS le verrou : écrit ce que le moteur a renvoyé, SEULEMENT si le travail n'a pas changé depuis la lecture
  * (un « Arrêter » pendant le tour n'est jamais écrasé). Renvoie les suites à exécuter hors verrou.
  */
@@ -602,6 +611,7 @@ export async function ecrireAvancement(lu: InstantaneTravail, sortie: { travail:
     // CORRECTEUR 1 — B2 : arrêté ou relancé pendant le tour : rien n'est réécrit, mais ce que ce tour a PAYÉ (la voix
     // lue…) est enregistré en dépense (jamais deux fois : `lignesRestantes`).
     const present = actuel as Travail | null;
+    if (present) arreterCalculsDuTour(lu, present, sortie.travail);
     if (present) await enregistrerDepensePayee(present, await lignesPayeesDuTravail(lu.moteur, sortie.travail, lu.commande), { versionAussi: present.type !== "reexport" });
     return { ecrit: false, suites: [] };
   }
@@ -712,6 +722,7 @@ export async function ecrireAvancementTardif(lu: InstantaneTravail, sortie: { tr
   const actuel = await depots().travaux.obtenir(lu.travail.id);
   if (!actuel) return { ecrit: false, suites: [] };
   if (options?.abandonne || actuel.tentatives !== lu.travail.tentatives || (actuel.statut !== "en_cours" && actuel.statut !== "en_file")) {
+    arreterCalculsDuTour(lu, actuel, sortie.travail);
     await enregistrerDepensePayee(actuel, await lignesPayeesDuTravail(lu.moteur, sortie.travail, lu.commande), { versionAussi: actuel.type !== "reexport" });
     return { ecrit: false, suites: [] };
   }
@@ -1135,10 +1146,12 @@ export async function annulerTravail(id: string, choisir: ChoixMoteur = moteurDe
   } catch {
     annule = annulationLocale(lu.t, Date.now());
   }
-  return sousVerrou(async () => {
+  let relu: Travail | undefined;
+  const fait = await sousVerrou(async () => {
     const d = depots();
     const actuel = await d.travaux.obtenir(id);
     if (!actuel || actuel.statut === "termine" || actuel.statut === "annule") return null;
+    relu = actuel;
     // Une étape terminée par la boucle pendant l'annulation reste terminée et payée.
     const etapes = annule.etapes.map((e) => {
       const a = actuel.etapes.find((x) => x.cle === e.cle);
@@ -1163,6 +1176,13 @@ export async function annulerTravail(id: string, choisir: ChoixMoteur = moteurDe
     await journaliser("fabrication", total.centimes > 0 ? "Fabrication arrêtée (étapes faites payées)" : "Fabrication arrêtée", { type: "video", id: actuel.cibleId });
     return { depense: total };
   });
+  // X-07a : la boucle a pu soumettre des calculs pendant l'arrêt. Le travail relu est annulé à son tour (HORS verrou ;
+  // redemander un calcul déjà arrêté est sans effet). Seuls les moteurs à chaîne (`parametres.chaine`) sont concernés.
+  const chaine = relu?.parametres?.chaine;
+  if (fait && relu && chaine && lu.moteur.annuler && JSON.stringify(chaine) !== JSON.stringify(lu.t.parametres?.chaine)) {
+    await avecDelai(lu.moteur.annuler(relu), DELAI_ANNULATION_MS).catch(() => undefined);
+  }
+  return fait;
 }
 
 /** Rejette si `promesse` dépasse `ms` (erreur réessayable). */

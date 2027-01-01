@@ -8,6 +8,7 @@
  * seconde fois (marque dans l'état, travail déjà soumis…). Elle reçoit l'état du tour et peut le modifier ; tout champ
  * ajouté à `EtatChaine` reste facultatif. Une erreur levée remonte telle quelle, comme celle d'une étape de la chaîne.
  */
+import { VERROUS_FACECAM } from "@/domaine/facecam-verrous";
 import type { CommandeFabrication } from "@/domaine/types";
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
 import { bilanDeLaChaine } from "./controle-fin";
@@ -61,7 +62,7 @@ export async function passerAccroches(nom: NomAccroche, contexte: ContexteAccroc
   return "continuer";
 }
 
-/** Étapes facultatives permises pour la vidéo : toutes, aujourd'hui (X-16 remplira ce choix). */
+/** Étapes facultatives permises pour la vidéo : aucune, quels que soient les réglages (X-16, `facecam-verrous.ts`). */
 export function etapesOptionnellesPermises(): { decor: boolean; effetsRealistes: boolean; logoRecolore: boolean } {
-  return { decor: true, effetsRealistes: true, logoRecolore: true };
+  return { ...VERROUS_FACECAM };
 }
