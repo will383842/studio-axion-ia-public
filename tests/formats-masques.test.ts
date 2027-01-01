@@ -14,7 +14,8 @@ vi.mock("@/services/auth", () => ({ exigerSession: async () => ({ id: "essai" })
 const { reinitialiserDepots } = await import("@/donnees/memoire");
 const { depots, ecrireParametre } = await import("@/services/_commun");
 const { formatsMasquesParReglage } = await import("@/services/formats-masques");
-const { listerFormatsAvecCompteurs } = await import("@/services/formats");
+const { listerFormatsAvecCompteurs, obtenirFicheFormat } = await import("@/services/formats");
+const { creerBrouillon, listerVideos } = await import("@/services/videos");
 const { ajouterIdee, transformerIdeeEnVideo } = await import("@/services/idees");
 const { ecrireStyle } = await import("@/services/style-facecam");
 
@@ -119,6 +120,16 @@ describe("A-14a · rien de perdu", () => {
     const avant = adresses();
     await ecrireParametre(CLE, TROIS);
     expect(adresses()).toEqual(avant);
+  });
+  it.each(TROIS)("une vidéo prête de « %s » reste dans « Mes vidéos », la recherche et la page de son format", async (formatId) => {
+    const id = await creerBrouillon("avocat");
+    await depots().videos.modifier(id, { formatId, statut: "prete", titre: "Vidéo ancienne" });
+    const lire = async () => ({ toutes: await listerVideos(), recherche: await listerVideos({ q: "ancienne" }), fiche: (await obtenirFicheFormat(formatId))!.videos });
+    const avant = await lire();
+    await ecrireParametre(CLE, TROIS);
+    const apres = await lire();
+    for (const liste of Object.values(apres)) expect(liste.map((v) => v.id)).toContain(id);
+    expect(apres).toEqual(avant);
   });
 });
 
