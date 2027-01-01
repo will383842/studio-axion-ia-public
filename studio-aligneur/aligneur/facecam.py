@@ -95,6 +95,26 @@ def _plus_de_place(e: BaseException | None) -> bool:
     return False
 
 
+def _pic_mo() -> int | None:
+    """Pic de mémoire (Mo) : le plus grand de ce processus et de ses enfants finis (ffmpeg). Juste seulement à part."""
+    try:
+        import resource
+    except ImportError:
+        return None
+    pic = max(resource.getrusage(qui).ru_maxrss for qui in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN))
+    return round(pic / 1024)  # Linux : ru_maxrss en Kio
+
+
+def _mesurer(travail: "_Travail", resultat: Any, pic_mo: int | None) -> Any:
+    """X-07b : `parametres.mesurerCalcul` ajoute `calcul` au résultat et une ligne de journal ; sinon rien ne change."""
+    if parametre(travail.demande, "mesurerCalcul") is not True or not isinstance(resultat, dict):
+        return resultat
+    duree = round(time.monotonic() - travail.debut, 3)
+    attente = round(max(0.0, travail.debut - travail.depuis), 3)
+    print(f"calcul mesuré : {travail.route}/{travail.ident} durée {duree} s, attente {attente} s, pic {'non mesuré' if pic_mo is None else f'{pic_mo} Mo'}", flush=True)
+    return {**resultat, "calcul": {"dureeSec": duree, "attenteSec": attente, "picMo": pic_mo}}
+
+
 def _calcul_separe(tuyau: Any, fabrique: "Fabrique | None", route: str, demande: dict, dossier: str) -> None:
     """Corps du sous-processus (au niveau du module : `spawn` le retrouve par son nom)."""
     # Son propre groupe : l'arrêt tue aussi ses ffmpeg.
@@ -109,7 +129,8 @@ def _calcul_separe(tuyau: Any, fabrique: "Fabrique | None", route: str, demande:
     try:
         if fabrique is None:
             from .__main__ import executants_facecam as fabrique
-        tuyau.send(("resultat", fabrique()[route](demande, dossier, lambda p: tuyau.send(("progression", p)))))
+        resultat = fabrique()[route](demande, dossier, lambda p: tuyau.send(("progression", p)))
+        tuyau.send(("resultat", resultat, _pic_mo() if parametre(demande, "mesurerCalcul") is True else None))
     except MemoryError:
         tuyau.send(("memoire_python",))
     except ErreurTravail as e:
@@ -165,6 +186,8 @@ class _Travail:
         self.demande = demande
         self.ident: str = demande["idTravail"]
         self.demarre = False  # le verrou lourd est pris, le calcul part
+        self.depuis = time.monotonic()  # mise en file (X-07b : attente mesurée)
+        self.debut = self.depuis  # départ du calcul
         self.annule = threading.Event()
         self.fini = threading.Event()
 
@@ -404,8 +427,10 @@ class TravauxFacecam:
     def _effacer_si_echec(self, travail: _Travail) -> None:
         # Vérif V5 : un travail ROUTÉ en échec ne sert plus (le studio resoumet sous un autre identifiant) : ses
         # fichiers lourds (tranches, vidéos) sont effacés tout de suite ; seul l'état reste (24 h).
+        # X-07b : sauf `adresse_perimee`, que le studio resoumet sous le MÊME identifiant : les tranches finies resservent.
         dossier = self._chemin(travail.route, travail.ident)
-        if (self._lire(travail.route, travail.ident) or {}).get("statut") == "echec" and os.path.isdir(dossier):
+        etat = self._lire(travail.route, travail.ident) or {}
+        if etat.get("statut") == "echec" and (etat.get("erreur") or {}).get("code") != "adresse_perimee" and os.path.isdir(dossier):
             nettoyer_dossier(dossier)
 
     def _boucle(self) -> None:
@@ -434,6 +459,7 @@ class TravauxFacecam:
             with self._verrou:
                 if not travail.annule.is_set():
                     travail.demarre = True
+                    travail.debut = time.monotonic()
             if not travail.demarre:
                 self._lourd.release()
             elif self._separee:
@@ -481,7 +507,7 @@ class TravauxFacecam:
             elif "panne" in boite:
                 raise boite["panne"]
             else:
-                self._conclure(travail, {"statut": "termine", "resultat": avec_parametres_recus(boite.get("resultat"), demande)})
+                self._conclure(travail, {"statut": "termine", "resultat": avec_parametres_recus(_mesurer(travail, boite.get("resultat"), None), demande)})
         except MemoryError:
             self._conclure(travail, _echec("indisponible", "Mémoire insuffisante."))
         except ErreurTravail as e:
@@ -498,7 +524,7 @@ class TravauxFacecam:
             try:
                 issue = self._calculer_a_part(travail)
                 if issue[0] == "resultat":
-                    self._conclure(travail, {"statut": "termine", "resultat": avec_parametres_recus(issue[1], travail.demande)})
+                    self._conclure(travail, {"statut": "termine", "resultat": avec_parametres_recus(_mesurer(travail, issue[1], issue[2]), travail.demande)})
                 elif issue[0] == "memoire_systeme":
                     remettre = self._compter_la_mort(travail)
                 elif issue[0] == "memoire_python":
