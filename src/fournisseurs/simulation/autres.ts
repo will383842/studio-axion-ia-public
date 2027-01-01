@@ -2,6 +2,7 @@
  * Fournisseurs SIMULÉS (visage, voix, montage, illustration, étalonnage, son, miniature,
  * publication, texte réseaux, notification, stockage). Aucun appel réseau, jamais.
  */
+import { dossierFacecamValide } from "@/domaine/dossiers-video";
 import { validerCube } from "@/lib/qc-lut";
 import { centimes } from "@/lib/montants";
 import { obtenirReseau } from "@/reseaux";
@@ -325,7 +326,7 @@ export const stockageSimulation: StockageFichiers = {
     objetsSimules.delete(cleStockage);
   },
   async listerPrefixe(prefixe) {
-    if (!prefixe.startsWith("studio/") || prefixe.split("/").includes("..")) throw new Error(`Préfixe refusé ${JSON.stringify(prefixe)}`);
+    if (!(prefixe.startsWith("studio/") || dossierFacecamValide(prefixe)) || prefixe.split("/").includes("..")) throw new Error(`Préfixe refusé ${JSON.stringify(prefixe)}`);
     return [...objetsSimules].filter((c) => c.startsWith(prefixe)).sort();
   },
 };

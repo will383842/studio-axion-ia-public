@@ -235,7 +235,10 @@ export const TYPES_OPERATION_FACECAM = SCHEMAS_OPERATION.map((s) => s.shape.type
  * décrits dans la consigne (`SIGNATURES_OPERATIONS_FACECAM`), et `schemaOperationFacecam` reste le juge strict.
  */
 export const schemaOperationEnvoyee = schemaEnveloppeOperation(TYPES_OPERATION_FACECAM as [TypeOperationFacecam, ...TypeOperationFacecam[]]);
-export const SIGNATURES_OPERATIONS_FACECAM = signaturesOperations(SCHEMAS_OPERATION);
+/** Claude ne se voit offrir que le zoom net ; `schemaZoom` garde `lent` et `flou` pour relire les anciennes vidéos. */
+export const SIGNATURES_OPERATIONS_FACECAM = signaturesOperations(
+  SCHEMAS_OPERATION.map((s) => (s === schemaZoom ? schemaZoom.extend({ style: z.literal("punch-in") }) : s)),
+);
 
 /** Ce que Claude a compris d'une consigne (dite ou écrite) : schéma de la brique monteur commune (mission H). */
 export const schemaConsigneLue = schemaConsigneLueCommune;
