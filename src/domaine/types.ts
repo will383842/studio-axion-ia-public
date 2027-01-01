@@ -1793,6 +1793,8 @@ export interface StylesResolus {
   /** Face caméra : copie figée du style verrouillé (`domaine/facecam-style.ts`) et origine de chaque champ. */
   styleVerrouille?: StyleVerrouille;
   styleOrigine?: Record<string, "video" | "style" | "defaut">;
+  /** D-20a : niveau d'animation choisi dans les réglages simples d'une version face caméra. */
+  dosageMotion?: import("@/briques/dosage-motion/types").DosageMotion;
 }
 
 /** Plan tel que transmis au moteur. */
