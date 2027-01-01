@@ -2,16 +2,17 @@
 # À quoi il sert : quand une PR modifie un moteur de montage, les sous-titres, le motion, les LUT, les miniatures,
 # le conteneur de rendu ou l'aligneur, il relance les tests DÉJÀ EXISTANTS de cette zone (pas la suite complète : la file
 # gratuite de GitHub est saturée). Le résultat s'affiche sur la PR, mais un rouge n'empêche jamais de fusionner :
-# `continue-on-error: true` est posé sur chaque tâche. Informatif tant qu'il n'a pas fait ses preuves (accord entre équipes).
+# `continue-on-error: true` est posé sur chaque tâche sauf `aligneur-leger`, qui rougit mais n'est pas exigée pour fusionner.
+# Informatif tant qu'il n'a pas fait ses preuves (accord entre équipes).
 # Complète `verifier` (qui ne lance que les fichiers de test touchés), `tests-cibles` et `tests-scripts` : on ne les double pas.
 # Aucun secret, lecture seule du dépôt.
 #
 # Une modification du seul fichier du workflow ne lance qu'une petite zone témoin (LUT) ; toutes les zones : lancement manuel seulement.
 # Chaque tâche écrit dans le résumé de l'exécution : nombre de tests lancés, d'échecs, 30 premiers fichiers en échec.
 #
-# Pas de tâche pour le pytest de studio-aligneur : ses exigences (requirements.txt) installent PyTorch, torchaudio,
-# MediaPipe, OpenCV et faster-whisper, trop lourds pour la file gratuite. À reprendre seulement si un sous-ensemble de
-# tests tourne sans ces bibliothèques.
+# Aligneur (`aligneur-leger`) : les essais Python de studio-aligneur tournent avec numpy seul ; ceux qui demandent OpenCV
+# ou FFmpeg absents sont sautés. requirements.txt (PyTorch, torchaudio, MediaPipe, OpenCV, faster-whisper) n'est jamais
+# installé ici : trop lourd pour la file gratuite. La tâche tourne à chaque déclenchement de ce workflow.
 name: gv-tests-moteurs
 
 on:
@@ -370,3 +371,28 @@ jobs:
           # tsc a échoué sans produire d'erreur lisible : on ne le laisse pas passer pour vert.
           if [ "$code" != "0" ] && [ "$apres" = "0" ]; then echo "tsc a échoué sans erreur de type lisible (code $code)"; exit "$code"; fi
           [ "$nouvelles" = "0" ]
+
+  # Essais Python légers de l'aligneur (numpy seul). Rouge quand un essai échoue, ou quand aucun n'a vraiment tourné.
+  aligneur-leger:
+    name: aligneur-leger
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: python -m pip install numpy==2.1.3
+      - name: Essais légers
+        shell: bash
+        working-directory: studio-aligneur
+        run: |
+          set +e -o pipefail
+          python -m unittest discover -s tests -t . -v 2>&1 | tee "$RUNNER_TEMP/sortie.txt"
+          code=$?
+          lances=$(sed -nE 's/^Ran ([0-9]+) tests?.*/\1/p' "$RUNNER_TEMP/sortie.txt" | tail -n 1)
+          sautes=$(grep -oE 'skipped=[0-9]+' "$RUNNER_TEMP/sortie.txt" | tail -n 1 | cut -d= -f2)
+          echecs=$(grep -cE '^(FAIL|ERROR): ' "$RUNNER_TEMP/sortie.txt")
+          lances=${lances:-0}; sautes=${sautes:-0}
+          echo "Lancés : $lances · échoués : $echecs · sautés : $sautes" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$lances" -eq 0 ] || [ "$lances" -eq "$sautes" ]; then echo "Aucun essai n'a vraiment tourné."; exit 1; fi
+          exit "$code"

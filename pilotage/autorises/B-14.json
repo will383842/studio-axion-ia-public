@@ -1,0 +1,22 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/alertes_son.py",
+    "studio-aligneur/tests/test_alertes_son.py",
+    "src/moteurs/montage-facecam/alertes-prise.ts",
+    "tests/facecam/alertes-prise.test.ts",
+    "tests/facecam/alertes-prise-gestes.test.tsx",
+    "studio-aligneur/aligneur/son.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "src/briques/qualite-prise/types.ts",
+    "src/briques/qualite-prise/seuils.ts",
+    "src/briques/qualite-prise/evaluer.ts",
+    "tests/briques/qualite-prise/evaluer.test.ts",
+    "src/moteurs/montage-facecam/index.ts",
+    "src/services/envoi-facecam.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "src/components/facecam/parcours/VotrePrise.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx"
+  ],
+  "accords": []
+}

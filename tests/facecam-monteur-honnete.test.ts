@@ -31,7 +31,8 @@ import {
   type PassageMonteur,
   type TypeOperationFacecam,
 } from "@/moteurs/montage-facecam/monteur";
-import { DISPONIBILITE_OPERATIONS, disponibiliteOperation, PAS_ENCORE_POSSIBLE } from "@/moteurs/montage-facecam/monteur/disponibilite";
+import { INTERDITS_FACECAM, reponseInterdit, type IdInterdit } from "@/moteurs/montage-facecam/monteur/interdits";
+import { bruitageDeLaBanque, DISPONIBILITE_OPERATIONS, disponibiliteOperation, PAS_ENCORE_POSSIBLE } from "@/moteurs/montage-facecam/monteur/disponibilite";
 
 const TEXTE = "Bonjour, je suis Will. Aujourd'hui je vous parle de la formation. Beaucoup de dirigeants pensent que l'intelligence artificielle est réservée aux grands groupes. C'est faux. Avec un financement OPCO, la formation peut être prise en charge.";
 /** 100 mots, un toutes les 0,5 s : la prise de 60 s vue par le monteur. */
@@ -250,6 +251,8 @@ const PREUVES: Partial<Record<TypeOperationFacecam, () => Promise<void>>> = {
   },
 };
 
+const refus = (id: IdInterdit) => reponseInterdit(INTERDITS_FACECAM.find((i) => i.id === id)!);
+
 describe("V6 P0 n° 6 · chaque opération est rendue OU refusée clairement", () => {
   it("chaque type du vocabulaire a une disponibilité déclarée", () => {
     for (const t of TYPES_OPERATION_FACECAM) expect(DISPONIBILITE_OPERATIONS[t], t).toBeDefined();
@@ -263,23 +266,32 @@ describe("V6 P0 n° 6 · chaque opération est rendue OU refusée clairement", (
         await PREUVES[type]!();
       }, 30_000);
     } else {
-      it(`${type} : refusé clairement (« ${PAS_ENCORE_POSSIBLE} »), rien d'enregistré`, () => {
+      const attendu = type === "effetRealisteIA" ? refus("effet-realiste") : PAS_ENCORE_POSSIBLE;
+      it(`${type} : refusé clairement (« ${attendu} »), rien d'enregistré`, () => {
         const r = appliquer([EXEMPLES[type]]);
         expect(r.refusees).toEqual([0]);
         expect(r.appliquees).toEqual([]);
         expect(r.etat.facecam.passages).toEqual([]);
-        expect(r.alertes.join(" ")).toContain(PAS_ENCORE_POSSIBLE);
+        expect(r.alertes.join(" ")).toContain(attendu);
       });
     }
   }
 
-  it("cas fins : musique (pas de musique branchée) et bruitage hors banque → refusés ; bruitage de la banque → rendu", () => {
+  it("D-11 : ding, goutte, feutre et coche sont reconnus mais refusés tant que leur son n'est pas rangé", () => {
+    for (const mot of ["ding", "une goutte", "un feutre", "coche"]) {
+      const d = disponibiliteOperation({ type: "son", action: "bruitage", precision: mot, debutMot: 3, finMot: 3 });
+      expect(d, mot).toMatchObject({ rendu: false, phrase: expect.stringContaining("pas encore rangé") });
+    }
+    expect(bruitageDeLaBanque("clic")).toBe("chiffre");
+  });
+
+  it("cas fins : musique (interdite) et bruitage hors banque → refusés ; bruitage de la banque → rendu", () => {
     expect(disponibiliteOperation({ type: "son", action: "musique", precision: "calme", debutMot: null, finMot: null }).rendu).toBe(false);
     expect(disponibiliteOperation({ type: "son", action: "bruitage", precision: "klaxon", debutMot: 3, finMot: 3 }).rendu).toBe(false);
     expect(disponibiliteOperation({ type: "son", action: "bruitage", precision: "pop", debutMot: 3, finMot: 3 }).rendu).toBe(true);
     const r = appliquer([{ type: "son", action: "musique", precision: "calme", debutMot: null, finMot: null }]);
     expect(r.etat.reglages.son.musique).toBeNull();
-    expect(r.alertes.join(" ")).toContain(PAS_ENCORE_POSSIBLE);
+    expect(r.alertes.join(" ")).toContain(refus("musique"));
   });
 
   it("le monteur ne répond JAMAIS « C'est fait » pour une demande non rendue, même si Claude l'affirme", async () => {

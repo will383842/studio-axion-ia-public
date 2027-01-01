@@ -89,7 +89,7 @@ depuis la fiche de scènes, dans les quatre formats de sortie.
 - **Gabarits** (`src/briques/tableau-scene/v2/disposition.ts`) : accroche avec cases barrées ou compteur, constat
   (conversation, réponse plate gribouillée, tampons), idée reçue barrée, étape (grand numéro et cartes), liste qui se remplit,
   semaine L-M-M-J-V, exemple avant/après avec « Exemple illustratif », récapitulatif à coches, appel « Écrivez MOT en
-  commentaire » (le mot se tape dans une bulle) ou « Appel de diagnostic ».
+  commentaire » (le mot se tape dans une bulle) ou « Premier échange gratuit ».
 - **Charte** (`v2/charte.ts`) : fonds encre `#110A05`, ivoire `#E9DCC8`, orange `#B44F29`, en alternance (jamais deux
   fois le même) ; titres Montserrat ExtraBold ajustés à la largeur, rangée par rangée ; mots forts en blocs ; étiquette de
   section en haut à gauche ; `axion-ia.com` en haut à droite (zone sûre), en grand sur l'écran de fin ; barre des étapes.
@@ -110,7 +110,7 @@ depuis la fiche de scènes, dans les quatre formats de sortie.
   à 30 i/s, bruitages `bruitagesVideoV2` mixés sous la voix par la passe audio existante de `studio-rendu` (gain de la
   recette, jamais à moins de 18 dB sous la voix, aucun son dans la dernière seconde), AUCUNE scène de fin ajoutée :
   l'écran d'appel de la dernière scène prend le MOT saisi (`entrees.tableau.mot` → `finEtAppelDuTableau` → option
-  `appel` de `mettreEnPage`) ou l'écran « Appel de diagnostic » selon la fin retenue ; tenue 2,5 s après le dernier mot
+  `appel` de `mettreEnPage`) ou l'écran « Premier échange gratuit » selon la fin retenue ; tenue 2,5 s après le dernier mot
   puis fondu de 0,4 s (le silence de 0,8 s ajouté par la recette de voix est couvert, pas ajouté). Contrôle d'avant la
   voix aux seuils du style (`controles.ts` : 3:1 pour le texte gras ≥ 52 px de référence, 4,5:1 sinon ; plus petit
   texte = étiquette, 28 px ; bande = pastille des sous-titres). La traçabilité note le style (événement « code »).

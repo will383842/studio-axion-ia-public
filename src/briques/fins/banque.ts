@@ -111,6 +111,8 @@ export function phrasesDeLaBanque(code: string): { dit: string; ecran: string } 
  * « Réservez votre diagnostic gratuit. » (désactivée le 12/10 par la PR #146) est RÉACTIVÉE : Will a dit OUI le 12/10
  * (base 7, « Déjà tranché » : gardée, vers la page d'appel `/fr/appel`). Restent désactivées : « Ou réservez… », qui
  * ajoute une seconde demande, et la ligne de LinkedIn (rien n'est dit dans une vidéo LinkedIn).
+ * Dans la base 7 (fin-ig-rdv-seul, fin-fb-rdv-seul), la phrase est remplacée le 23/12/2026 par premier échange gratuit ;
+ * les lignes ci-dessous gardent le texte et la date validés à l'époque.
  *
  * X7 (décision de Will du 12/10/2026) : sur Instagram, l'abonnement est obligatoire pour recevoir le cadeau. La fin au mot
  * d'Instagram est la phrase validée « Abonnez-vous et écrivez {MOT} en commentaire : je vous l'envoie. » (code de l'Usine
@@ -123,7 +125,7 @@ const VALIDATION = Object.freeze({ par: "will" as const, le: "2026-10-11", sourc
 export const VALIDATION_USINE = Object.freeze({ par: "will" as const, le: "2026-10-12", source: "proposée par l'Usine sur délégation de Will, 12/10/2026" });
 /** Fin validée par Will lui-même le 12/10/2026, reprise de l'Usine sous son code. */
 export const VALIDATION_WILL_ABONNEMENT = Object.freeze({ par: "will" as const, le: "2026-10-12", source: "validée par Will le 12/10/2026 (code de l'Usine fin-ig-mot-abonnement)" });
-/** « Réservez votre diagnostic gratuit. » : OUI de Will le 12/10/2026, vers la page d'appel. */
+/** « Réservez votre diagnostic gratuit. » : OUI de Will le 12/10/2026, vers la page d'appel (remplacée le 23/12/2026 par premier échange gratuit). */
 export const VALIDATION_WILL_RESERVEZ = Object.freeze({ par: "will" as const, le: "2026-10-12", source: "« Réservez votre diagnostic gratuit » gardée, vers la page d'appel : OUI de Will le 12/10/2026 (base 7, fin-ig-rdv-seul et fin-fb-rdv-seul)" });
 /** Fin de secours de Facebook : texte validé par Will le 15/10/2026 (décision « A », vidéo v-dd3049053f88). */
 export const VALIDATION_WILL_SECOURS = Object.freeze({ par: "will" as const, le: "2026-10-15", source: "fin de secours de Facebook validée par Will le 15/10/2026 (décision « A », v-dd3049053f88)" });

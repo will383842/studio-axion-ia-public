@@ -4,7 +4,7 @@
  * ses fins de TikTok et Shorts restent coupées (la sortie de TikTok et Shorts se termine sans appel, PR #170) tant que
  * Will ne les allume pas pour lui. Les lignes non validées dont la phrase n'est pas reprise par la base 7 (« Abonnez-vous
  * pour… », « Commentez {MOT}… », « le lien est en description ») restent des propositions refusées, jamais utilisées.
- * Ton sobre, vouvoiement, ni promesse de gain, ni prix, ni lieu, ni « demain ».
+ * Ton sobre, vouvoiement, ni promesse de gain, ni prix, ni lieu, ni « demain » ; « gratuit » seulement dans « premier échange gratuit ».
  */
 import { phrasesDeLaBanque } from "./banque";
 import type { FinTable } from "./types";
@@ -27,10 +27,10 @@ export const TABLE_FINS: readonly FinTable[] = Object.freeze(
     { id: "fin-ty-mot-envoi", groupe: "tiktok-youtube", type: "commentaire", ...phrasesDeLaBanque("fin-if-mot-envoi"), validee: true, reseaux: ["youtube"] },
     // 14/10 : « fin-li-mot-envoi » RETIRÉE. Rien n'est dit dans une vidéo LinkedIn (Will, 12/10 ; base 7) : le mot va en
     // dernière ligne du texte, Williams répond lui-même. Garde-fou en code : `choisir` (index.ts) et `tableau-fin.ts`.
-    // Appel de diagnostic : PROPOSITION, non validée (aucune vidéo ne l'affiche tant que Will ne l'a pas validée).
-    { id: "fin-if-diagnostic", groupe: "instagram-facebook", type: "envoi", dit: "Réservez votre appel de diagnostic, le lien est en description.", ecran: "Réservez votre appel de diagnostic", validee: false },
-    { id: "fin-ty-diagnostic", groupe: "tiktok-youtube", type: "envoi", dit: "Réservez votre appel de diagnostic, le lien est en description.", ecran: "Réservez votre appel de diagnostic", validee: false },
-    { id: "fin-li-diagnostic", groupe: "linkedin", type: "envoi", dit: "Réservez votre appel de diagnostic, le lien est en description.", ecran: "Réservez votre appel de diagnostic", validee: false },
+    // Premier échange (identifiants « diagnostic » gardés) : PROPOSITION, non validée (aucune vidéo ne l'affiche tant que Will ne l'a pas validée).
+    { id: "fin-if-diagnostic", groupe: "instagram-facebook", type: "envoi", dit: "Réservez un premier échange gratuit, le lien est en description.", ecran: "Réservez un premier échange gratuit", validee: false },
+    { id: "fin-ty-diagnostic", groupe: "tiktok-youtube", type: "envoi", dit: "Réservez un premier échange gratuit, le lien est en description.", ecran: "Réservez un premier échange gratuit", validee: false },
+    { id: "fin-li-diagnostic", groupe: "linkedin", type: "envoi", dit: "Réservez un premier échange gratuit, le lien est en description.", ecran: "Réservez un premier échange gratuit", validee: false },
     // TikTok et Shorts : fin SANS promesse d'envoi, PROPOSITION à valider par Will. Une seule phrase pour les deux (le
     // même fichier vertical les sert : l'écran ne peut pas dire « profil » à l'un et « description » à l'autre).
     { id: "fin-ty-lien-profil", groupe: "tiktok-youtube", type: "lien", ...phrasesDeLaBanque("fin-ty-lien-profil"), validee: false, reseaux: ["tiktok", "youtube-shorts"] },

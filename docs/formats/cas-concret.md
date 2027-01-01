@@ -205,7 +205,7 @@ La phase 2 de #167 n'est pas fusionnée : elle est portée lot par lot (plan `PL
   - (a) la phrase « Ancien lien » peut s'afficher pour une version récente créée sans `numeroSuivi` par un chemin hors `creerFabrication`/recalque ; le comptage reste juste, l'exclusion est une prudence ;
   - (b) une vidéo supprimée pour de bon ne compte plus comme propriétaire : ses anciennes visites pourraient être attribuées à la vidéo qui partageait son ancien lien ;
   - (c) la carte code→vidéos ignore le réseau : des visites sont perdues si deux anciennes V1 de réseaux différents partagent un code.
-- **Lien du document promis** : sans suivi (page de diagnostic simple). #167 y posait un lien `utm_*` écrit à la main avec l'ancien code `cc-<cas>-<id>` ; la garde T4 de master l'interdit. Un lien suivi propre au document demande une décision du dirigeant (nouvelle source de suivi dans `construireLienSuivi`).
+- **Lien du document promis** : sans suivi (page d'appel simple, `/fr/appel`). Depuis le 23/12/2026, l'appel du document est « Un premier échange gratuit pour parler de votre entreprise », bouton « Demander un premier échange ». Un document déjà corrigé garde son texte enregistré. #167 y posait un lien `utm_*` écrit à la main avec l'ancien code `cc-<cas>-<id>` ; la garde T4 de master l'interdit. Un lien suivi propre au document demande une décision du dirigeant (nouvelle source de suivi dans `construireLienSuivi`).
 - Le détail technique X9 (`TexteDitCasConcret`, `DetailTechniqueCasConcret`) n'est pas monté sur la fiche (décision D4).
 
 ### Écran fourni, porte B, catalogue (P2 à P4)

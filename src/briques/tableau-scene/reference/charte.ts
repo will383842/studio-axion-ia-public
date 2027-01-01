@@ -398,7 +398,7 @@ export const ICONES_PARTIES_3: Readonly<Record<string, string>> = Object.freeze(
 });
 
 /** Texte du bouton de la page d'appel. */
-export const BOUTON_APPEL_3 = "Réservez un appel de diagnostic";
+export const BOUTON_APPEL_3 = "Réservez un premier échange gratuit";
 
 /** Tailles (px de référence, 1080 de large). */
 export const TAILLES_GABARIT_3 = Object.freeze({

@@ -32,11 +32,11 @@ export const DOMAINE: Domaine = {
       declare: /cleSiteAuto = \(formatId: string\) => `siteAuto\.\$\{formatId\}`/,
     },
     {
-      // Texte de légende enregistré d'un carrousel (page de détail) : une valeur, pas un interrupteur ; `simulation === true` est un champ de la donnée.
+      // Texte de légende enregistré d'un carrousel (page de détail) : une valeur, pas un interrupteur ; forme jugée par `legendeStockee`.
       gabarit: "visuels.legende.*.*",
       etat: "valeur",
       appel: "src/app/(studio)/carrousels/[id]/page.tsx",
-      motif: /lireParametre<\{ texte\?: unknown; simulation\?: unknown \} \| null>\(`visuels\.legende\.\$\{id\}\.\$\{r\}`, null\)/,
+      motif: /lireParametre<unknown>\(`visuels\.legende\.\$\{id\}\.\$\{r\}`, null\)/,
     },
   ],
   planScenes: {},

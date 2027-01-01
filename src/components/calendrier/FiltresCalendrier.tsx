@@ -9,6 +9,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import { Filtres, suiteFiltres } from "./Filtres";
+import { GroupeCompte } from "./BarreFiltres";
+import type { FamilleFiltrable } from "./lire-comptes";
 import { LIBELLES_ENVOI } from "./apercu-reseau";
 
 export interface ProprietesFiltresCalendrier {
@@ -16,11 +18,15 @@ export interface ProprietesFiltresCalendrier {
   criteres: CriteresFiltre;
   /** Adresse de la vue en cours, SANS types, états ni mot cherché (avec vue, date et réseaux). */
   base: string;
+  /** Noms des comptes (marque, personne) : présents, le panneau montre le groupe « Compte ». */
+  noms?: Partial<Record<FamilleFiltrable, string>>;
   /** Liens gardés dans le panneau « Filtrer » (« Mes textes », « Afficher tous les réseaux »). */
   children?: ReactNode;
 }
 
 const PAUSE_FRAPPE_MS = 400;
+
+const lireActifs = (c: CriteresFiltre): FamilleFiltrable[] => (c.comptes ?? []).filter((f): f is FamilleFiltrable => f === "marque" || f === "personne");
 
 /** L'adresse de la vue avec les filtres. */
 export function adresseAvecFiltres(base: string, criteres: CriteresFiltre): string {
@@ -37,7 +43,7 @@ function useRouteurOuNul() {
   }
 }
 
-export function FiltresCalendrier({ criteres, base, children }: ProprietesFiltresCalendrier) {
+export function FiltresCalendrier({ criteres, base, noms, children }: ProprietesFiltresCalendrier) {
   const routeur = useRouteurOuNul();
   const [mot, setMot] = useState(criteres.motCle ?? "");
   // Cases : état local, pour que des clics en rafale partent chacun des cases déjà cochées (l'adresse met un instant à revenir).
@@ -74,5 +80,15 @@ export function FiltresCalendrier({ criteres, base, children }: ProprietesFiltre
       }, PAUSE_FRAPPE_MS);
     } else aller(nouveaux);
   };
-  return <Filtres criteres={{ ...criteres, ...cases, motCle: mot }} onChanger={onChanger} libellesEtat={LIBELLES_ENVOI} enPlus={children} effacerDansLePanneau />;
+  return <Filtres criteres={{ ...criteres, ...cases, motCle: mot }} onChanger={onChanger} libellesEtat={LIBELLES_ENVOI} enPlus={
+    <>
+      {noms && Object.keys(noms).length > 0 && (
+        <fieldset className="m-0 border-0 p-0">
+          <legend className="font-bold text-texte">Compte</legend>
+          <GroupeCompte noms={noms} actifs={lireActifs(criteres)} lien={(f) => adresseAvecFiltres(base, { ...criteres, comptes: f ? [f] : [] })} />
+        </fieldset>
+      )}
+      {children}
+    </>
+  } effacerDansLePanneau />;
 }

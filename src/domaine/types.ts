@@ -20,6 +20,7 @@ import type { SourceClaude } from "./source-claude";
 import type { AccordPrix } from "./accord";
 import type { PriseVoixMesuree, RapportRessemblanceVoix } from "@/briques/voix-maitre/types";
 import type { EtatSite, PasseportWeb } from "./site-videos/types";
+import type { StyleVerrouille } from "./facecam-style";
 export type Id = string;
 export type DateIso = string;
 
@@ -1524,6 +1525,8 @@ export interface LigneCout {
    * des crédits. Faute de crédit le moment venu, son propre chemin garde la version d'essai.
    */
   facultative?: boolean;
+  /** Le modèle qui a répondu n'a pas de tarif enregistré : le montant est un repère prudent, pas le coût réel. */
+  tarifInconnu?: true;
 }
 
 export interface DepenseEnregistree extends EntiteBase {
@@ -1789,6 +1792,9 @@ export interface StylesResolus {
   decor?: StyleResolu<ValeurDecor> | null;
   /** v1 seulement (lecture des commandes déjà fabriquées). */
   fond?: { id: Id; nom: string } | null;
+  /** Face caméra : copie figée du style verrouillé (`domaine/facecam-style.ts`) et origine de chaque champ. */
+  styleVerrouille?: StyleVerrouille;
+  styleOrigine?: Record<string, "video" | "style" | "defaut">;
 }
 
 /** Plan tel que transmis au moteur. */

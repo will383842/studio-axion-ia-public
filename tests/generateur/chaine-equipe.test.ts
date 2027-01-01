@@ -157,6 +157,7 @@ describe("préparation par le code (étape 0, gratuite)", () => {
     expect(objectifEquipe({ objectif: "conversation", idee: "Les relances" })).toBe("conversation");
     expect(objectifEquipe({ objectif: "rendez-vous", idee: "Les relances" })).toBe("diagnostic");
     expect(objectifEquipe({ objectif: "conversation", idee: "Faire un diagnostic de ses process" })).toBe("diagnostic");
+    expect(objectifEquipe({ objectif: "conversation", idee: "Proposer un premier échange gratuit" })).toBe("diagnostic");
     expect(objectifEquipe({ objectif: "notoriete", idee: "Les relances" })).toBe("notoriete");
   });
 
@@ -337,7 +338,7 @@ describe("règles de Will dans les consignes", () => {
       expect(c).toContain("vient de sortir");
       expect(c).toContain("nouvelle fonctionnalité");
       expect(c).toContain("vient d'annoncer");
-      expect(c).toMatch(/un métier, un secteur, ou une taille : TPE, PME, ETI/);
+      expect(c).toMatch(/un métier, un secteur, ou une taille : TPE, PME, association, fédération/);
       expect(c).toContain("ce n'est pas X, c'est Y");
       expect(c).toContain("superlatif");
       for (const interdit of ["aucun gain garanti", "chiffre sans source", "faux client"]) expect(c).toContain(interdit);

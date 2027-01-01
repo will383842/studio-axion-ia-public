@@ -18,7 +18,7 @@
  *     descend jamais.
  * L'accroche (page 1) est la douleur, en très grand (112 px), ses mots importants entourés au crayon quand ils sont
  * dits. La page d'appel garde le fond ivoire : la phrase finale en grand (fin en orange), le bouton plein à l'encre
- * reprend vos mots (repli « Réservez un appel de diagnostic » s'ils sont trop longs), axion-ia.com dessous.
+ * reprend vos mots (repli « Réservez un premier échange gratuit » s'ils sont trop longs), axion-ia.com dessous.
  * Visuels : liste à pastilles à l'encre (✓, ✎, ✕), liste cochée, exemple concret dans une carte arrondie (« Monsieur
  * Martin → Client A »), avant / maintenant (✕ et texte barré, ✓), idée reçue (✕, barrée). En horizontal (et en carré
  * si une colonne ne suffit pas) : deux colonnes, titre et phrase clé à gauche, le visuel à droite.
@@ -153,7 +153,7 @@ const ordreEcriture = (s: SceneTableau) =>
     .map((x) => x.e);
 const cleTexte = (t: string) => t.split(/\s+/).map(cleMot).filter(Boolean).join(" ");
 /** L'appel à réserver (il devient le bouton de la page d'appel). */
-export const estBouton = (t: string) => /r[ée]serv/iu.test(t) && /appel/iu.test(t);
+export const estBouton = (t: string) => /r[ée]serv/iu.test(t) && /appel|premier\s+[ée]change/iu.test(t);
 /** Le texte du bouton : les mots de l'utilisateur (point final retiré) ; la constante s'ils sont vides ou au-delà de 48 caractères. */
 export const texteDuBouton = (t: string): string => {
   const m = t.trim().replace(/[.\s]+$/u, "");
@@ -335,7 +335,7 @@ function contenus(fiche: FicheTableau, options: OptionsMiseEnPage): ContenuPage[
     fideliser(c, new Map(p.scenes.map((s) => [s.id, s.texteDit])));
     if (role === "appel") {
       // Page d'appel : la phrase finale en grand (la phrase de la fin de la sortie quand elle en a une, sinon la ligne
-      // de la fiche qui n'est pas l'appel à réserver), le bouton « Réservez un appel de diagnostic », le site.
+      // de la fiche qui n'est pas l'appel à réserver), le bouton « Réservez un premier échange gratuit », le site.
       const site: Ligne = { l: { id: `${c.derniere.id}~site`, type: "ligne", texte: SIGNATURE_REFERENCE, niveau: "texte", role: "regle", bloc: "appel", ancre: 0 }, sceneId: c.derniere.id };
       const ap = options.appel;
       const phrase: Ligne | undefined = ap && "site" in ap && ap.phrase?.trim() ? { l: { id: `${c.derniere.id}~phrase`, type: "ligne", texte: ap.phrase.trim(), niveau: "texte", role: "regle", bloc: "appel", ancre: 0 }, sceneId: c.derniere.id } : undefined;

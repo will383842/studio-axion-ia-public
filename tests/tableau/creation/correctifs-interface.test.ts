@@ -157,7 +157,8 @@ describe("découpage refusé : affichage durable", () => {
 describe("libellés des fins", () => {
   it("« Réservez votre appel de diagnostic » s'affiche « Un appel de diagnostic »", () => {
     expect(creation.libelleFin("Réservez votre appel de diagnostic")).toBe("Un appel de diagnostic");
-    expect(creation.finsProposees().find((f) => f.id === "fin-if-diagnostic")).toMatchObject({ libelle: "Un appel de diagnostic", validee: false });
+    expect(creation.finsProposees().find((f) => f.id === "fin-if-diagnostic")).toMatchObject({ libelle: "Un premier échange gratuit", validee: false });
+    expect(creation.libelleFin("Réservez un premier échange gratuit")).toBe("Un premier échange gratuit");
     expect(creation.libelleFin("Écrivez {MOT} en commentaire")).toBe("Écrivez … en commentaire");
   });
 
@@ -168,6 +169,8 @@ describe("libellés des fins", () => {
     expect(html).toContain("Voir les fins non validées");
     expect(html).not.toContain("Un appel de diagnostic");
     expect(html).not.toContain("Réservez votre appel de diagnostic");
+    expect(html).not.toContain("Un premier échange gratuit");
+    expect(html).not.toContain("Réservez un premier échange gratuit");
     expect(html).not.toContain("À valider");
   });
 });

@@ -1,0 +1,21 @@
+{
+  "fichiers": [
+    "src/briques/visuels/textes-fixes.ts",
+    "src/domaine/usine.ts",
+    "src/donnees/generateur/domaine-axion.ts",
+    "src/donnees/generateur/regles-will.ts",
+    "src/formats/cas-concret/document.ts",
+    "src/formats/communs.ts",
+    "src/generateur/roles/equipe-commun.ts",
+    "src/generateur/roles/publication.ts",
+    "tests/textes-studio-charte.test.ts",
+    "tests/generateur/chaine-equipe.test.ts",
+    "tests/qualite-script/avocat-hors-recette.test.ts",
+    "tests/visuels/l1-typographie.test.ts",
+    "tests/visuels/l9-gabarits.test.ts",
+    "src/domaine/controles-visuel/note.ts",
+    "src/domaine/controles-visuel/rythme.ts",
+    "tests/visuels/l7-variete.test.ts"
+  ],
+  "accords": []
+}

@@ -10,6 +10,7 @@ import { CarteEntreeCalendrier, estVerrouillee, trierEntrees, type EntreeCarte }
 import { LIBELLES_ENVOI, entreeVoisine, type EntreeApercu } from "./apercu-reseau";
 import { VueJour, decisionDepotHeure, heureDeDepot, heureVoisine, type GlisseHeure } from "./VueJour";
 import { raisonFixe } from "./GrilleSemaine";
+import { adressePlanDuJour, estProposee } from "./entrees-proposees";
 import { useChangerDate } from "./useChangerDate";
 import type { IdReseau } from "@/domaine/types";
 
@@ -151,7 +152,7 @@ function useGlisseHeure(aujourdhui: string, deplacer: (entree: EntreeCarte, heur
  * date est partagé avec la semaine (useChangerDate). `liens` (adresses de vidéo) reste accepté mais n'est plus lu : la carte ouvre
  * le tiroir, qui porte lui-même « Ouvrir la vidéo ».
  */
-export function VueJourAvecFiche({ jour, aujourdhui, entrees, reseaux, ouverteAuDepart }: { jour: string; aujourdhui: string; entrees: readonly EntreeApercu[]; reseaux?: readonly IdReseau[]; liens?: Readonly<Record<string, string | null | undefined>>; ouverteAuDepart?: string | null }) {
+export function VueJourAvecFiche({ jour, aujourdhui, entrees, reseaux, ouverteAuDepart, proposees = [], suite = "" }: { proposees?: readonly EntreeCarte[]; suite?: string; jour: string; aujourdhui: string; entrees: readonly EntreeApercu[]; reseaux?: readonly IdReseau[]; liens?: Readonly<Record<string, string | null | undefined>>; ouverteAuDepart?: string | null }) {
   const { liste, changerDate, changerDateHeure, retour, effacerRetour } = useChangerDate({ entrees, aujourdhui, semaineDu: jour });
   const { ouvrir, fiche } = useFiche(liste, ouverteAuDepart);
   const deplacerHeure = (e: EntreeCarte, h: number) => changerDateHeure(e.cle, jour, heureDeDepot(e.heure, h));
@@ -159,7 +160,7 @@ export function VueJourAvecFiche({ jour, aujourdhui, entrees, reseaux, ouverteAu
   return (
     <>
       {/* Glisser vers une autre heure : même action que « Enregistrer la date » (changerDateHeure), Zernio suit. */}
-      <VueJour jour={jour} aujourdhui={aujourdhui} entrees={liste} reseaux={reseaux} onOuvrir={ouvrir} onDeplacerHeure={deplacerHeure} glisse={glisse} />
+      <VueJour jour={jour} aujourdhui={aujourdhui} entrees={proposees.length ? [...liste, ...proposees] : liste} {...(proposees.length ? { lienEntree: (e: EntreeCarte) => (estProposee(e) ? adressePlanDuJour(e.jour, suite) : undefined) } : {})} reseaux={reseaux} onOuvrir={ouvrir} onDeplacerHeure={deplacerHeure} glisse={glisse} />
       {retour && (
         <p data-retour-depot-heure role="status" className={retour.ton === "alerte" ? "mt-2 max-w-[640px] rounded-lg border border-dashed border-trait-fort bg-surface-1 px-3 py-2 text-sm text-texte" : "mt-2 max-w-[640px] text-sm text-texte-doux"}>
           {retour.texte}

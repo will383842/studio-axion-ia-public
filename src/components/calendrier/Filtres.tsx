@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { basculer, nombreFiltres, type CriteresFiltre } from "@/domaine/calendrier/regroupement";
 import { TYPES_CONTENU, type TypeContenu } from "./CarteEntreeCalendrier";
 import { ETATS_CALENDRIER, libelleEtat, type TableLibelles } from "./PastilleStatutPlan";
+import { LIBELLE_PROPOSEE } from "./entrees-proposees";
 
 /** Les quatre types de la maquette, dans son ordre. */
 export const TYPES_FILTRE: readonly { cle: TypeContenu; libelle: string }[] = (Object.keys(TYPES_CONTENU) as TypeContenu[]).map((cle) => ({ cle, libelle: TYPES_CONTENU[cle].libelle }));
@@ -76,7 +77,7 @@ export function Filtres({ criteres, onChanger, libellesEtat, className, enPlus, 
   const groupes = [...GROUPES_ETATS, { cle: "autres", titre: "Autres", etats: etats.filter((e) => !ETATS_GROUPES.includes(e)) }].filter((g) => g.etats.length > 0);
   const nombre = nombreFiltres(criteres);
   const libelleEffacer = `Effacer les filtres (${nombre})`;
-  const effacer = () => onChanger({ ...criteres, types: [], etats: [], motCle: "" });
+  const effacer = () => onChanger({ ...criteres, types: [], etats: [], motCle: "", comptes: [] });
   const boutonEffacer = (
     <button type="button" aria-label={libelleEffacer} onClick={effacer} className={BOUTON}>
       {libelleEffacer}
@@ -106,7 +107,7 @@ export function Filtres({ criteres, onChanger, libellesEtat, className, enPlus, 
                   {g.etats.map((etat) => (
                     <label key={etat} className={CASE}>
                       <input type="checkbox" data-fe={etat} checked={criteres.etats.includes(etat)} onChange={() => onChanger({ ...criteres, etats: basculer(criteres.etats, etat) })} />
-                      {libelleEtat(etat, libellesEtat).libelle}
+                      {etat === "idee" ? LIBELLE_PROPOSEE : libelleEtat(etat, libellesEtat).libelle}
                     </label>
                   ))}
                 </div>

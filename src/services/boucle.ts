@@ -336,6 +336,8 @@ export async function contenuDuTour(options: OptionsTour = {}): Promise<void> {
   // Image → vidéo, lot d'images (réglage éteint par défaut : sans lot en cours, ce tour ne fait rien) : le séquenceur lance
   // la vidéo suivante, une seule fabrication à la fois, sans session.
   await lancerAnnexe("lots d'images", async () => (await import("./image-video-lot")).avancerLotsIV(), DELAI_ANNEXE_MS);
+  // X-06 : montages face caméra refusés au lancement, relancés seuls (éteint par défaut : retour immédiat).
+  await lancerAnnexe("montages en attente", async () => (await import("./relance-facecam")).relancerVideosEnAttente(), DELAI_ANNEXE_MS);
   // Audit D, B10 : la file des notifications est en base ; un envoi raté est réessayé aux tours suivants.
   await lancerAnnexe("notifications", () => diffuserNotifications(), DELAI_ANNEXE_MS);
   void lancerAnnexe("surveillance heure H", async () => (await import("./surveillance-heure-h")).surveillerHeureH(), 0);

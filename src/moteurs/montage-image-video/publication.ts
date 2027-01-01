@@ -12,7 +12,7 @@ import {
   INDICATION_FACEBOOK,
   MOTS_INTERDITS_FORMAT,
   appelDeLaBanque,
-  premierCommentaireDiagnostic,
+  premierCommentaireSelon,
   textesDePublication,
   type OuPoserLeLien,
   type PlanDesFins,
@@ -27,7 +27,7 @@ export const TITRE_SHORTS_MAX = 60;
 // du diagnostic) ne sont pas encore prévus pour le Tour.
 /** Premier commentaire de la fin « Tour de France IA » (le lien suivi mène à la page du Tour). */
 export const premierCommentaireTour = (lien: string): string => `Le Tour de France IA : ${lien}`;
-const PHRASE_LIEN_LINKEDIN_REPLI = "Le lien du diagnostic gratuit est en premier commentaire.";
+const PHRASE_LIEN_LINKEDIN_REPLI = "Le lien du premier échange gratuit est en premier commentaire.";
 
 export interface ContenuPublicationIV {
   accroche: string;
@@ -89,11 +89,12 @@ function lienDeSecours(plan: PlanDesFinsIV, reseau: ReseauIV, lien: string | und
   const indication = reseau === "facebook" ? ` ${INDICATION_FACEBOOK}` : "";
   // 19/10 : la fin de secours d'Instagram et de Shorts garde le lien dans le PROFIL : publication normale du réseau.
   if (fin.secours && FINS_DE_SECOURS_IV[reseau]?.lien === "profil") return {};
-  if (fin.secours) return { premierCommentaire: premierCommentaireDiagnostic(lien), ouPoserLeLien: "premier-commentaire", consigneLien: `${CONSIGNE_PREMIER_COMMENTAIRE}${indication}` };
+  const demande = fin.appels.find((a) => a.type === "rendez-vous");
+  if (fin.secours) return { premierCommentaire: premierCommentaireSelon(demande, lien), ouPoserLeLien: "premier-commentaire", consigneLien: `${CONSIGNE_PREMIER_COMMENTAIRE}${indication}` };
   if (!fin.repli) return {};
   const dit = fin.appels.find((a) => a.type === "lien")?.dit ?? "";
   return {
-    premierCommentaire: premierCommentaireDiagnostic(lien),
+    premierCommentaire: premierCommentaireSelon(demande, lien),
     consigneLien: `${consigne} ${phraseDeRepliIV(fin.reseaux, fin.repli)} La vidéo dit « ${dit} » : vous pouvez aussi poser ce lien en premier commentaire (texte prêt).${indication}`,
   };
 }
@@ -159,7 +160,7 @@ export function textesDePublicationIV(
     textes.push({
       reseau: "linkedin",
       texte: lignes.join("\n\n"),
-      premierCommentaire: premierCommentaireDiagnostic(liens.linkedin),
+      premierCommentaire: premierCommentaireSelon({ dit: phraseLien }, liens.linkedin),
       ouPoserLeLien: "premier-commentaire",
       consigneLien: CONSIGNE_PREMIER_COMMENTAIRE,
     });

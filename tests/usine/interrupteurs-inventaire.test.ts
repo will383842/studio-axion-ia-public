@@ -2,9 +2,9 @@
  * Inventaire G7-06. Lit des constantes de zones argent et publication SANS les modifier ni les importer. Constate, n'exige pas.
  * C5-5.02 changera `planScenes.facecam` (ligne marquée `// CHANGERA : C5-5.02`, dans tests/usine/inventaire/habillage-et-briques.test.ts).
  *
- * Les tables sont dans `tests/usine/inventaire/<domaine>.test.ts` (12 domaines, liste fermée `DOMAINES`), rangées par la règle
+ * Les tables sont dans `tests/usine/inventaire/<domaine>.test.ts` (13 domaines, liste fermée `DOMAINES`), rangées par la règle
  * `domaineDe` ci-dessous (tables A et B figées par INV-DOMAINES-a-v21p). Ce fichier ne garde que la logique et les tests ; chaque
- * fichier de domaine l'importe en première ligne, donc lancer UN seul domaine rejoue l'inventaire ENTIER sur l'union des 12.
+ * fichier de domaine l'importe en première ligne, donc lancer UN seul domaine rejoue l'inventaire ENTIER sur l'union des 13.
  * Historique du compteur des clés littérales (figé) : 30 sur master 240a0e6 ; 31 avec `retoucheChat.coller`, C7 ; 32 avec
  * `zernio.synchro_etape_visuels`, L5-06 ; 33 avec `mesures.lecture_par_liste`, L8-02b ; 34 avec `mesures.tentatives_lecture`,
  * rotation des lectures ; 35 avec `accueil.bilan_semaine`, L8-04a ; 36 avec `mesures.relecture_automatique`, L5-18b ; 37 avec
@@ -108,6 +108,7 @@ export const DOMAINES = [
   "argent-et-fournisseurs",
   "cas-concret",
   "divers",
+  "facecam",
   "facecam-animee",
   "formats",
   "habillage-et-briques",
@@ -126,6 +127,7 @@ export type NomDomaine = (typeof DOMAINES)[number];
  */
 export const TABLE_A_PREFIXES: Record<Exclude<NomDomaine, "divers">, readonly string[]> = {
   "facecam-animee": ["facecamAnimee"],
+  facecam: [], // le préfixe `facecam` reste à `formats` ; ce domaine se remplit par le fichier (table B)
   tableau: ["tableau", "regardeur"],
   "tableau-de-bord": ["tableauDeBord"],
   "retouche-chat": ["retoucheChat", "retoucheSegments"],
@@ -142,6 +144,7 @@ export const TABLE_A_PREFIXES: Record<Exclude<NomDomaine, "divers">, readonly st
 export const TABLE_B_FICHIERS: readonly [debuts: readonly string[], domaine: NomDomaine][] = [
   [["services/facecam-animee", "moteurs/montage-facecam-animee/"], "facecam-animee"],
   [["services/tableau-de-bord"], "tableau-de-bord"],
+  [["services/reglages-facecam"], "facecam"],
   [["services/tableau", "moteurs/montage-tableau/"], "tableau"],
   [["services/retouche-chat/", "app/api/retouche-chat/"], "retouche-chat"],
   [["services/cas-concret", "moteurs/montage-cas-concret/"], "cas-concret"],
@@ -212,11 +215,12 @@ export function domaineDe(table: Table | "listes", ligne: { cle: string; appel?:
   }
 }
 
-/** Les 12 fichiers de domaine, chargés PARESSEUSEMENT (dans `beforeAll`), liste écrite en dur. */
+/** Les 13 fichiers de domaine, chargés PARESSEUSEMENT (dans `beforeAll`), liste écrite en dur. */
 const CHARGEURS: Record<NomDomaine, () => Promise<{ DOMAINE?: Domaine }>> = {
   "argent-et-fournisseurs": () => import("./inventaire/argent-et-fournisseurs.test"),
   "cas-concret": () => import("./inventaire/cas-concret.test"),
   divers: () => import("./inventaire/divers.test"),
+  facecam: () => import("./inventaire/facecam.test"),
   "facecam-animee": () => import("./inventaire/facecam-animee.test"),
   formats: () => import("./inventaire/formats.test"),
   "habillage-et-briques": () => import("./inventaire/habillage-et-briques.test"),
@@ -599,7 +603,7 @@ describe("Inventaire des interrupteurs (G7-06)", () => {
     expect(LES_DOMAINES.reduce((n, d) => n + d.nombre.litterales, 0)).toBe(Object.keys(LITTERALES).length);
   });
 
-  it("domaines : dossier fermé (12 fichiers, un DOMAINE chacun, nom = fichier, compteurs complets)", () => {
+  it("domaines : dossier fermé (13 fichiers, un DOMAINE chacun, nom = fichier, compteurs complets)", () => {
     expect(readdirSync("tests/usine/inventaire").sort()).toEqual(DOMAINES.map((d) => `${d}.test.ts`).sort());
     for (const { fichier, module } of CHARGES) {
       expect(module.DOMAINE, `${fichier}.test.ts : export DOMAINE absent`).toBeDefined();

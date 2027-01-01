@@ -277,7 +277,7 @@ export function regleGabarit3(fiche: FicheTableau, contexte?: { texteDeWill?: bo
     }
     if (role === "appel") {
       const appels = de("appel");
-      if (!appels.length && !suite) res.push({ sceneId: premiere.id, detail: `la page d'appel écrit la phrase d'appel en grand : une ligne « bloc » « appel » (« Réservez un appel de diagnostic »).` });
+      if (!appels.length && !suite) res.push({ sceneId: premiere.id, detail: `la page d'appel écrit la phrase d'appel en grand : une ligne « bloc » « appel » (« Réservez un premier échange gratuit »).` });
       if (appels.length > 1) res.push({ sceneId: appels[1].s.id, detail: `un seul appel.` });
     }
     for (const { l, s } of de("appel")) if (s !== derniere && role !== "appel") res.push({ sceneId: s.id, detail: `l'appel « ${l.texte} » s'écrit sur la page d'appel, à la fin.` });

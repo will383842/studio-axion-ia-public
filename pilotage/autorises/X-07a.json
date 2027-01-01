@@ -1,0 +1,15 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/facecam.py",
+    "studio-aligneur/aligneur/serveur.py",
+    "src/moteurs/montage-facecam/index.ts",
+    "src/fournisseurs/facecam/client.ts",
+    "src/fournisseurs/facecam/simulation.ts",
+    "deploiement/docker-compose.yml",
+    "tests/facecam-annulation-aligneur.test.ts",
+    "studio-aligneur/tests/test_facecam.py",
+    "studio-aligneur/tests/test_serveur.py",
+    "src/services/travaux.ts"
+  ],
+  "accords": []
+}

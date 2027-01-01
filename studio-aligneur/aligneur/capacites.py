@@ -1,0 +1,45 @@
+"""
+Ce que ce conteneur sait faire (X-12), annoncé par `GET /sante` : le studio le demande avant d'allumer un réglage.
+Noms : `<route>` ou `<route>.<parametre>`, minuscules et tirets. Rien d'annoncé qui n'existe pas.
+`/sante` répond sans clé : ici ni chemin, ni adresse, ni nom de fichier, ni identifiant de travail.
+"""
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+# À augmenter quand la liste des capacités change.
+VERSION = "2"
+
+TEXTE_MAX = 40
+EXCLUS = ("source", "idTravail")
+
+
+def capacites_aligneur(routes_branchees: Iterable[str]) -> list[str]:
+    """Le calage (`aligner`, toujours là), les routes face caméra qui ont un exécutant et leurs réglages. Triée, sans
+    doublon."""
+    routes = {"aligner", *routes_branchees}
+    return sorted(routes | {"image.retouche"} if "image" in routes else routes)
+
+
+def _est_un_reglage(valeur: Any) -> bool:
+    if isinstance(valeur, (bool, int, float)):
+        return True
+    return isinstance(valeur, str) and len(valeur) <= TEXTE_MAX and "/" not in valeur and ":" not in valeur
+
+
+def parametres_recus(demande: dict) -> dict:
+    """
+    Les réglages REÇUS par un travail (pas forcément appliqués) : les champs de la demande et ceux de `parametres`.
+    Nombres, oui/non et textes courts seulement ; listes et objets ignorés.
+    """
+    parametres = demande.get("parametres")
+    tous = {**demande, **(parametres if isinstance(parametres, dict) else {})}
+    return {nom: v for nom, v in tous.items() if nom not in EXCLUS and _est_un_reglage(v)}
+
+
+def avec_parametres_recus(resultat: Any, demande: dict) -> Any:
+    """Ajoute `parametresRecus` à un résultat, sauf s'il n'est pas un dictionnaire ou s'il n'y a aucun réglage."""
+    recus = parametres_recus(demande)
+    if not recus or not isinstance(resultat, dict):
+        return resultat
+    return {**resultat, "parametresRecus": recus}

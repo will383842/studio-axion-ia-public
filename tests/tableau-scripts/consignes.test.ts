@@ -31,7 +31,8 @@ describe("fidélité aux documents (v5 du 18/10, ce qui change)", () => {
     expect(phrases.length).toBeGreaterThanOrEqual(18);
     for (const dit of phrases) {
       if (NOM_ENTREPRISE.test(normaliser(dit))) expect(SCRIPT_TEMOIN).not.toContain(dit);
-      else expect(SCRIPT_TEMOIN, dit).toContain(dit);
+      // La demande de fin a changé depuis le document v5 ; le reste est repris mot pour mot.
+      else expect(SCRIPT_TEMOIN, dit).toContain(dit === "Réservez un appel de diagnostic." ? "Réservez un premier échange gratuit." : dit);
     }
     expect(SCRIPT_TEMOIN).toContain(`Idée : ${ecritureModele().idee}`);
     // Le témoin ne dicte aucun tutoriel : pas de numéro dit, pas d'impératif en tête de constat.
@@ -162,7 +163,7 @@ describe("trois requêtes distinctes", () => {
   it("la demande est transmise (série, sujet, mot à commenter, exemple illustratif)", () => {
     const m = requetes[0].messages[0].contenu;
     expect(m).toContain(DEMANDE_MODELE.sujet);
-    expect(m).toMatch(/réserve un appel de diagnostic/);
+    expect(m).toMatch(/réserve un premier échange gratuit/);
     expect(requeteAngle({ ...DEMANDE_MODELE, fin: { type: "commentaire", mot: "ROUGE" } }).messages[0].contenu).toContain("« ROUGE »");
     expect(m).toMatch(/Exemple illustratif/);
   });

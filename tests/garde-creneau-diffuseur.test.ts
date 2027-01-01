@@ -674,9 +674,10 @@ describe("L5-02d · interrupteurs éteints = aucun changement visible", () => {
     expect(await enregistrerFicheEntreeAction("creneau:t2|linkedin", { texte: "Autre texte." })).toMatchObject({ ok: true, donnees: { modifie: true, aRevalider: false } });
     // Aucun envoi, aucune marque, aucune lecture « envoi-calendrier: », aucun appel réseau.
     expect(await depots().envoisPlanifies.compter()).toBe(0);
-    expect((await depots().parametres.lister((p) => p.id.startsWith(PREFIXE_ETATS_ENVOI_CALENDRIER))).length).toBe(0);
-    expect(lecture.mock.calls.filter(([id]) => String(id).startsWith(PREFIXE_ETATS_ENVOI_CALENDRIER))).toHaveLength(0);
-    expect((await depots().parametres.lister((p) => !p.id.startsWith("calendrier.fiche."))).length).toBe(reglages);
+    // TC1 : seule la marque de rejeu de « modifier le texte » (un créneau validé repasse à valider) s'écrit sous ce préfixe.
+    expect((await depots().parametres.lister((p) => p.id.startsWith(PREFIXE_ETATS_ENVOI_CALENDRIER) && !p.id.startsWith(`${PREFIXE_ETATS_ENVOI_CALENDRIER}texte-fait:`))).length).toBe(0);
+    expect(lecture.mock.calls.filter(([id]) => String(id).startsWith(PREFIXE_ETATS_ENVOI_CALENDRIER) && !String(id).startsWith(`${PREFIXE_ETATS_ENVOI_CALENDRIER}texte-fait:`))).toHaveLength(0);
+    expect((await depots().parametres.lister((p) => !p.id.startsWith("calendrier.fiche.") && !p.id.startsWith(`${PREFIXE_ETATS_ENVOI_CALENDRIER}texte-fait:`))).length).toBe(reglages);
     expect(faux.appels).toHaveLength(0);
     expect(appelsFournisseur).toHaveLength(0);
   });
@@ -784,8 +785,9 @@ describe("L5-02f · course ENTRE la lecture de la garde et l'écriture (le verro
     await creerVisuel();
     await creerCreneau("c1");
     versLaFenetre();
-    const s = suspendre(depots().parametres, "enregistrer", (p) => typeof (p as { id?: string }).id === "string" && (p as { id: string }).id.startsWith("calendrier.fiche."));
+    const s = suspendre(depots().parametres, "enregistrer", (p) => typeof (p as { id?: string }).id === "string" && (p as { id: string }).id.startsWith(`${PREFIXE_ETATS_ENVOI_CALENDRIER}texte-fait:`));
     try {
+      // TC1 : l'écriture du texte est celle du créneau (c.textes) ; la suspension se fait sur la marque de rejeu, écrite sous le même verrou.
       const geste = enregistrerFicheEntreeAction("creneau:c1|linkedin", { texte: "Nouveau texte." });
       await s.suspendu;
       const enVol = tour();

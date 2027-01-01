@@ -8,9 +8,9 @@
  */
 import { revalidatePath } from "next/cache";
 import { lireCleFiche } from "@/components/calendrier/FicheEntree";
-import { contientPrix } from "@/domaine/epingles/prix";
 import { depots, essayer, ErreurStudio, sousVerrou, type Resultat } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
+import { prixInterditDansEpingle } from "@/services/prix-epingle";
 import { CODES_RETRAIT } from "@/services/retirer-programmation";
 import { CODES_DEPLACEMENT, modifierTexteProgrammeServeur, type ResultatDeplacement } from "@/services/deplacer-programmation";
 import { creneauDeLaCarteServeur, deplacerCarteServeur, messageAvecAvertissement, retirerCarteServeur } from "@/services/carte-calendrier-creneau";
@@ -18,17 +18,6 @@ import { creneauDeLaCarteServeur, deplacerCarteServeur, messageAvecAvertissement
 const NON_DEPLACABLE = "Seule une publication programmée d'un créneau se déplace d'ici.";
 const CLE_FORMULAIRE = /^[A-Za-z0-9_-]{1,64}$/;
 const PRIX_INTERDIT = "prix interdit";
-
-/**
- * Épingle Pinterest : le titre, la description et le texte alternatif ne portent jamais de prix. La description est
- * celle qui vient d'être saisie ; le titre et le texte alternatif sont relus sur le visuel de l'épingle.
- */
-async function prixInterditDansEpingle(creneauId: string, description: string): Promise<boolean> {
-  const creneau = await depots().creneauxEditoriaux.obtenir(creneauId);
-  const visuel = creneau?.visuelId ? await depots().visuels.obtenir(creneau.visuelId) : null;
-  const epingle = visuel?.famille === "epingle" ? visuel.epingle : undefined;
-  return [description, epingle?.titre, epingle?.texteAlternatif].some((t) => typeof t === "string" && contientPrix(t));
-}
 
 /**
  * Le créneau d'une carte : celui de la clé « creneau: », ou celui relié à une carte « publication: » (épingle, carrousel programmé :

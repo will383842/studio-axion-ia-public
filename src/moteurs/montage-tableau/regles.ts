@@ -106,6 +106,9 @@ export const PHRASES_APPEL: readonly string[] = [
   "reservez un appel",
   "reserver un appel",
   "reservez votre appel",
+  "reservez un premier echange",
+  "reserver un premier echange",
+  "reservez votre premier echange",
 ];
 /** Mots de temps refusés dans les textes (règle 13) : aucun contrôle du studio ne les porte, déclarés ici. */
 export const MOTS_TEMPS_INTERDITS: readonly string[] = ["demain"];

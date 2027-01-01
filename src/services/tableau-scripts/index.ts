@@ -763,7 +763,7 @@ function ordonnerGrille(g: readonly LigneGrille[]): LigneGrille[] {
 function aPreparer(e: EcritureScript, d: DemandeScriptTableau): string[] {
   const liste = e.aPreparer.map((x) => x.trim()).filter(Boolean);
   const imposes = [
-    d.fin.type === "commentaire" ? `Le document envoyé à ceux qui commentent « ${d.fin.mot} » : ${d.envoi}` : `Le lien de réservation de l'appel de diagnostic (${d.envoi})`,
+    d.fin.type === "commentaire" ? `Le document envoyé à ceux qui commentent « ${d.fin.mot} » : ${d.envoi}` : `Le lien pour réserver le premier échange gratuit (${d.envoi})`,
     ...e.sources.filter((s) => s.source.trim()).map((s) => `La source vérifiée du chiffre « ${s.extrait} » : ${s.source}`),
   ];
   for (const x of imposes) if (!liste.some((l) => l.toLowerCase() === x.toLowerCase())) liste.push(x);

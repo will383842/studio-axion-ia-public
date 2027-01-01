@@ -170,6 +170,20 @@ describe("controlerMedias : bornes exactes", () => {
     expect(ok(controlerMedias("pinterest", "fil", [vid(30, { largeur: 1920, hauteur: 1080 })]))).toBe(false);
     expect(verifierFormatImport("pinterest", { mime: "video/quicktime", taille: 1 * Mo }, "fil").ok).toBe(false);
   });
+  it("D10 : vidéo 16:9 + Pinterest → la phrase exacte ; les autres réseaux gardent la leur", () => {
+    const r = controlerMedias("pinterest", "fil", [vid(30, { largeur: 1920, hauteur: 1080 })]);
+    expect(r).toEqual({ ok: false, raisons: ["Pinterest : la vidéo doit être verticale (9:16)"] });
+    const ig = controlerMedias("instagram", "reel", [vid(30, { largeur: 1920, hauteur: 1080 })]);
+    expect(ig.ok === false && ig.raisons).toEqual(["Il faut un format vertical 9:16."]);
+  });
+  it("D12 / TC6 : TikTok vidéo seulement ; YouTube n'accepte que des vidéos (phrases exactes)", () => {
+    expect(faisabilite("image", "fil", "tiktok")).toEqual({ ok: false, raison: "TikTok : vidéo seulement (ni photo ni carrousel)." });
+    expect(faisabilite("carrousel", "fil", "tiktok")).toEqual({ ok: false, raison: "TikTok : vidéo seulement (ni photo ni carrousel)." });
+    for (const t of ["image", "carrousel", "carrousel-pdf"] as const) expect(faisabilite(t, "fil", "youtube")).toEqual({ ok: false, raison: "YouTube n'accepte que des vidéos." });
+    expect(faisabilite("image", "fil", "youtube-shorts")).toEqual({ ok: false, raison: "YouTube n'accepte que des vidéos." });
+    // Une vidéo ordinaire (non Short) garde sa phrase.
+    expect(faisabilite("video", "fil", "youtube")).toMatchObject({ ok: false, raison: expect.stringContaining("seulement les Shorts") });
+  });
   it("MOV accepté pour une story, pas pour un Reel", () => {
     expect(ok(controlerMedias("instagram", "story", [vid(10, { mime: "video/quicktime" })]))).toBe(true);
     expect(ok(controlerMedias("instagram", "reel", [vid(10, { mime: "video/quicktime" })]))).toBe(false);

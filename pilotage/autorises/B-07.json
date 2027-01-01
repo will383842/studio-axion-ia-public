@@ -1,0 +1,12 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/profil_son.py",
+    "src/briques/coupes/au-creux.ts",
+    "tests/briques/coupes/au-creux.test.ts",
+    "studio-aligneur/tests/test_profil_son.py",
+    "studio-aligneur/aligneur/transcrire.py",
+    "src/briques/coupes/index.ts",
+    "src/moteurs/montage-facecam/chaine.ts"
+  ],
+  "accords": []
+}

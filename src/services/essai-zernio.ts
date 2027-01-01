@@ -18,6 +18,8 @@ import { ErreurZernio } from "@/fournisseurs/publication/zernio-erreurs";
 import { depots, lireParametre, maintenant as maintenantIso } from "./_commun";
 import { cleZernioPresente, envoiZernioAutorise, publicationEditorialeAutorisee } from "./zernio";
 import { estCompteParDefaut } from "@/domaine/plan-editorial/compte-par-defaut";
+import { compteDuReseau } from "@/domaine/plan-editorial/types";
+import type { IdReseau } from "@/domaine/types";
 
 export const PARAM_ESSAI_BROUILLON = "zernio.essai_brouillon";
 export const DUREE_MAX_ESSAI_MS = 24 * 60 * 60 * 1000;
@@ -68,7 +70,8 @@ export async function lireEssai(maintenant: number = maintenantMs()): Promise<Es
     const c = await depots().creneauxEditoriaux.obtenir(o.creneauId);
     // Créneau « rien de choisi » (un clic) : l'essai porte la cible réelle résolue à la pose (jamais le marqueur lui-même) ; sinon égalité stricte.
     if (!c || c.videoId || !c.visuelId) return null;
-    if (estCompteParDefaut(c.compteCible) ? estCompteParDefaut(o.compte) : c.compteCible !== o.compte) return null;
+    const compteReseau = compteDuReseau(c, o.reseau as IdReseau);
+    if (estCompteParDefaut(compteReseau) ? estCompteParDefaut(o.compte) : compteReseau !== o.compte) return null;
     const reseaux = Object.keys(c.heuresParReseau ?? {});
     if (reseaux.length !== 1 || reseaux[0] !== o.reseau) return null;
     if ((await envoiZernioAutorise()) === false) return null;

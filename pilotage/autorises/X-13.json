@@ -1,0 +1,8 @@
+{
+  "fichiers": [
+    "docs/facecam/CONTRAT-ECRAN.md",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "tests/facecam/contrat-ecran.test.ts"
+  ],
+  "accords": []
+}

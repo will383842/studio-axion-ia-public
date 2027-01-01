@@ -6,7 +6,7 @@ import { ConteneurPage } from "@/components/ui/ConteneurPage";
 import { PastilleReseau } from "@/components/ui/PastilleStatut";
 import { EnTetePage } from "@/components/ui/EnTetePage";
 import { BandeauGenerateurEteint } from "@/components/visuels/BandeauGenerateurEteint";
-import { BoutonProgrammerVisuel, comptesProposes, jourParDefautParis } from "@/components/visuels/BoutonProgrammerVisuel";
+import { BoutonProgrammerVisuel, comptesProposes, comptesProposesParReseau, jourParDefautParis } from "@/components/visuels/BoutonProgrammerVisuel";
 import { BarreValidation, type ActionsCarrousel } from "@/components/visuels/BarreValidation";
 import { LegendeReseaux, type LegendeStockee } from "@/components/visuels/LegendeReseaux";
 import { MessagesFiche } from "@/components/visuels/MessagesFiche";
@@ -16,7 +16,7 @@ import { depots } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
 import { canauxZernioEnregistres } from "@/services/comptes-envoi-zernio";
 import { phraseDuCodeLegende } from "@/components/visuels-texte/compteur";
-import { phraseDuCodeReport, reseauxACompleter } from "@/services/legende-vers-creneau";
+import { legendeStockee, phraseDuCodeReport, reseauxACompleter } from "@/services/legende-vers-creneau";
 import type { DepotsPasserelle } from "@/services/plan-vers-publication";
 import { ErreurVisuel } from "@/visuels/services/carrousels";
 import { dependancesCarrousels, phraseDuCode } from "@/visuels/services/production";
@@ -55,8 +55,9 @@ export default async function PageFicheCarrousel({ params, searchParams }: { par
   if (fiche.statut === "valide" || fiche.statut === "programme") {
     const deps = dependancesCarrousels();
     for (const r of reseauxPrepares) {
-      const l = await deps.lireParametre<{ texte?: unknown; simulation?: unknown } | null>(`visuels.legende.${id}.${r}`, null);
-      if (l && typeof l.texte === "string") legendes[r] = { texte: l.texte, ...(l.simulation === true ? { simulation: true } : {}) };
+      const l = await deps.lireParametre<unknown>(`visuels.legende.${id}.${r}`, null);
+      const lue = legendeStockee(l);
+      if (lue) legendes[r] = lue;
     }
   }
   const dansLUrl = (sp.completer ?? "").split(",").filter(Boolean);
@@ -67,7 +68,9 @@ export default async function PageFicheCarrousel({ params, searchParams }: { par
   const phraseLegende = phraseDuCodeLegende(sp.legende);
   const erreurLegende = phraseLegende && sp.reseau ? { reseau: sp.reseau, phrase: phraseLegende } : undefined;
   // Comptes proposés pour « Programmer » (un seul réseau Facebook ou LinkedIn préparé) : liste gardée au dernier « Tester », lecture seule.
-  const comptes = fiche.statut === "valide" ? comptesProposes(reseauxPrepares, (await canauxZernioEnregistres().catch(() => null))?.canaux ?? []) : [];
+  const canauxProposes = fiche.statut === "valide" ? (await canauxZernioEnregistres().catch(() => null))?.canaux ?? [] : [];
+  const comptes = comptesProposes(reseauxPrepares, canauxProposes);
+  const comptesParReseau = comptesProposesParReseau(reseauxPrepares, canauxProposes);
   // Cases cochées : les réseaux déjà préparés ; sans choix enregistré, le comportement habituel.
   const coche = (r: "linkedin" | "instagram" | "facebook"): boolean => (fiche.reseaux ? fiche.reseaux.includes(r) : r !== "facebook");
   return (
@@ -107,9 +110,9 @@ export default async function PageFicheCarrousel({ params, searchParams }: { par
         </form>
       )}
       {(fiche.statut === "valide" || fiche.statut === "programme") && (
-        <LegendeReseaux id={fiche.id} reseaux={reseauxPrepares} legendes={legendes} statut={fiche.statut} aCompleter={aCompleter} {...(refus ? { refus } : {})} {...(erreurLegende ? { erreurLegende } : {})} enregistrer={enregistrerLegendeAction} reecrire={reecrireLegendeAction} />
+        <LegendeReseaux id={fiche.id} reseaux={reseauxPrepares} legendes={legendes} statut={fiche.statut} aCompleter={aCompleter} {...(refus ? { refus } : {})} {...(erreurLegende ? { erreurLegende } : {})} enregistrer={enregistrerLegendeAction} avecPremierCommentaire reecrire={reecrireLegendeAction} />
       )}
-      {fiche.statut === "valide" && <BoutonProgrammerVisuel id={fiche.id} action={programmerAction} jourParDefaut={jourParDefautParis(new Date().toISOString())} comptes={comptes} />}
+      {fiche.statut === "valide" && <BoutonProgrammerVisuel id={fiche.id} action={programmerAction} jourParDefaut={jourParDefautParis(new Date().toISOString())} comptes={comptes} comptesParReseau={comptesParReseau} />}
       {fiche.statut === "programme" && (
         <details className="mb-6 rounded-champ border border-trait bg-surface-1 px-3.5 py-3">
           <summary className="min-h-11 cursor-pointer text-sm font-semibold text-texte">Retirer du calendrier</summary>

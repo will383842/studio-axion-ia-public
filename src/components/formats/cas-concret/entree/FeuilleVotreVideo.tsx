@@ -19,7 +19,7 @@ import { Bouton } from "@/components/ui/Bouton";
 import { BoutonRetirerCas } from "./BoutonRetirerCas";
 import { Champ } from "@/components/ui/Champ";
 import { FeuilleBas } from "@/components/ui/FeuilleBas";
-import { DIT_FIN_RENDEZ_VOUS } from "@/moteurs/montage-cas-concret/fin-choisie";
+import { DIT_FIN_PREMIER_ECHANGE, type FinDemandee } from "@/moteurs/montage-cas-concret/fin-choisie";
 import { Interrupteur } from "@/components/ui/Interrupteur";
 import { Pastille } from "@/components/ui/Pastille";
 import { BoutonFabriquer } from "@/components/formats/commun/BoutonFabriquer";
@@ -48,7 +48,7 @@ export interface ChoixVideo {
   mot: string;
   avecMot: boolean;
   /** FIX-CC-FIN-CHOIX (D1) : « La phrase de fin » cochée ; absent = aucune fin. */
-  finDemandee?: "rendez-vous";
+  finDemandee?: FinDemandee;
   /** LOT F : écrire un script neuf au lieu de rejouer le script validé (cas à script validé seulement). */
   nouveauScript?: boolean;
   /** CC-SV : « Sans voix (sous-titres et texte à l'écran) » coché ; absent = avec voix (défaut). */
@@ -156,7 +156,7 @@ export function FeuilleVotreVideo({
       return;
     }
     let courant = true;
-    void estimer({ reseaux, mot, avecMot, ...(finRdv ? { finDemandee: "rendez-vous" as const } : {}), ...(sansVoixVoulu ? { sansVoix: true as const } : {}), ...(nouveauScript ? { nouveauScript } : {}), ...(choixSujet ? { sujet: sujetAEnvoyer(choixSujet) } : {}) }).then((e) => {
+    void estimer({ reseaux, mot, avecMot, ...(finRdv ? { finDemandee: "premier-echange" as const } : {}), ...(sansVoixVoulu ? { sansVoix: true as const } : {}), ...(nouveauScript ? { nouveauScript } : {}), ...(choixSujet ? { sujet: sujetAEnvoyer(choixSujet) } : {}) }).then((e) => {
       if (!courant || !e) return;
       prixRecu.current = true;
       setMontant(e.centimes);
@@ -197,7 +197,7 @@ export function FeuilleVotreVideo({
 
   async function fabriquer(accord: number) {
     setRefus(null);
-    const r = await onFabriquer({ reseaux, mot, avecMot, ...(finRdv ? { finDemandee: "rendez-vous" as const } : {}), ...(sansVoixVoulu ? { sansVoix: true as const } : {}), ...(nouveauScript ? { nouveauScript } : {}), ...(choixSujet ? { sujet: sujetAEnvoyer(choixSujet) } : {}) }, accord);
+    const r = await onFabriquer({ reseaux, mot, avecMot, ...(finRdv ? { finDemandee: "premier-echange" as const } : {}), ...(sansVoixVoulu ? { sansVoix: true as const } : {}), ...(nouveauScript ? { nouveauScript } : {}), ...(choixSujet ? { sujet: sujetAEnvoyer(choixSujet) } : {}) }, accord);
     if (r && "phrase" in r) {
       setRefus(r.phrase);
       // Le serveur a répondu « déjà traité » (jeton périmé, ou cas traité depuis un autre onglet) : les trois choix reviennent.
@@ -225,7 +225,7 @@ export function FeuilleVotreVideo({
           voix={sansVoixVoulu ? undefined : voix}
           onFabriquer={fabriquer}
           sujetEnAttente={!peutFabriquer(dejaTraite, choixSujet)}
-          {...(cas.script && !cas.scriptFourni && onRelire && !nouveauScript ? { onRelire: () => onRelire({ reseaux, mot, avecMot, ...(finRdv ? { finDemandee: "rendez-vous" as const } : {}), ...(sansVoixVoulu ? { sansVoix: true as const } : {}), ...(choixSujet ? { sujet: sujetAEnvoyer(choixSujet) } : {}) }, montant ?? 0) } : {})}
+          {...(cas.script && !cas.scriptFourni && onRelire && !nouveauScript ? { onRelire: () => onRelire({ reseaux, mot, avecMot, ...(finRdv ? { finDemandee: "premier-echange" as const } : {}), ...(sansVoixVoulu ? { sansVoix: true as const } : {}), ...(choixSujet ? { sujet: sujetAEnvoyer(choixSujet) } : {}) }, montant ?? 0) } : {})}
         />
       }
     >
@@ -495,7 +495,7 @@ export function ContenuVotreVideo({
       )}
       {onFinRdv && (
         <section aria-label="La phrase de fin" className="space-y-2">
-          <Interrupteur libelle="La phrase de fin" detail={`La vidéo finit par : « ${DIT_FIN_RENDEZ_VOUS} » Décoché : la vidéo ne dit rien de plus à la fin.`} coche={finRdv} onChange={onFinRdv} />
+          <Interrupteur libelle="La phrase de fin" detail={`La vidéo finit par : « ${DIT_FIN_PREMIER_ECHANGE} » Décoché : la vidéo ne dit rien de plus à la fin.`} coche={finRdv} onChange={onFinRdv} />
           {finRdv && avecMot && disponible && <p className="px-1 text-[15px] text-texte-doux">Sur {listeReseaux(surReseaux.map((r) => r.libelle))}, la vidéo invite plutôt à écrire le mot : cette phrase n&rsquo;y est pas dite.</p>}
         </section>
       )}

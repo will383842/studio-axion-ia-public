@@ -17,7 +17,7 @@ const { ContenuVotreVideo } = await import("@/components/formats/cas-concret/ent
 const { versVueCas } = await import("@/components/formats/cas-concret/entree/vue");
 const { CATALOGUE } = await import("@/formats/cas-concret/catalogue");
 const { empreinteCas } = await import("@/formats/cas-concret/cas");
-const { DIT_FIN_RENDEZ_VOUS } = await import("@/moteurs/montage-cas-concret/fin-choisie");
+const { DIT_FIN_PREMIER_ECHANGE } = await import("@/moteurs/montage-cas-concret/fin-choisie");
 
 const texte = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, " ");
 const feuille = readFileSync("src/components/formats/cas-concret/entree/FeuilleVotreVideo.tsx", "utf8");
@@ -27,13 +27,13 @@ const rendre = (extra: Record<string, unknown>) =>
   renderToStaticMarkup(createElement(ContenuVotreVideo, { cas, essai: false, reseaux: ["facebook"], onReseaux: () => undefined, mot: cas.mot, onMot: () => undefined, avecMot: false, onAvecMot: () => undefined, onValider: () => undefined, ...extra } as never));
 
 describe("FIX-CC-FIN-CHOIX-b4 · « La phrase de fin », éteinte par défaut", () => {
-  it("par défaut : interrupteur non coché, la phrase D1 mot pour mot entre guillemets et « Décoché »", () => {
+  it("par défaut : interrupteur non coché, la phrase « premier échange » mot pour mot entre guillemets et « Décoché »", () => {
     const html = rendre({ finRdv: false, onFinRdv: () => undefined });
     const t = texte(html);
     expect(html).toContain('aria-label="La phrase de fin"');
     expect(t).toContain("La phrase de fin");
-    expect(t).toContain(DIT_FIN_RENDEZ_VOUS);
-    expect(t).toContain("La vidéo finit par : « " + DIT_FIN_RENDEZ_VOUS + " » Décoché : la vidéo ne dit rien de plus à la fin.");
+    expect(t).toContain(DIT_FIN_PREMIER_ECHANGE);
+    expect(t).toContain("La vidéo finit par : « " + DIT_FIN_PREMIER_ECHANGE + " » Décoché : la vidéo ne dit rien de plus à la fin.");
     expect(t).not.toContain("quelques minutes");
     const section = html.slice(html.indexOf('aria-label="La phrase de fin"'));
     expect(section).toMatch(/aria-checked="false"/);
@@ -50,8 +50,8 @@ describe("FIX-CC-FIN-CHOIX-b4 · « La phrase de fin », éteinte par défaut", 
   });
 
   it("câblage : `finDemandee` n'est envoyé que coché (estimer, fabriquer, relire)", () => {
-    expect(feuille).toMatch(/finDemandee\?: "rendez-vous";/);
-    const envois = feuille.match(/\.\.\.\(finRdv \? \{ finDemandee: "rendez-vous" as const \} : \{\}\)/g) ?? [];
+    expect(feuille).toMatch(/finDemandee\?: FinDemandee;/);
+    const envois = feuille.match(/\.\.\.\(finRdv \? \{ finDemandee: "premier-echange" as const \} : \{\}\)/g) ?? [];
     expect(envois.length).toBe(3); // estimer, fabriquer, relire (l'estimation d'ouverture part éteinte)
     expect(feuille).toMatch(/\[reseaux, avecMot, finRdv, mot,/);
     expect(feuille).toMatch(/finRdv=\{finRdv\} onFinRdv=\{setFinRdv\}/);

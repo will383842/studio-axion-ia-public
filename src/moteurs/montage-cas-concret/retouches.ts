@@ -29,6 +29,7 @@ import { regrouperFins } from "./etapes";
 import { cadreDeFicheEcrans, cleMot, idEcranAttendu, motsLus, texteDuCorps, texteDuCorpsPourVoix, type CadreEcrans, type Ecran, type EcranCorps, type FicheEcrans, type PlanDesFins } from "./fiche";
 import { appliquerAnimationEcran, ENTREES_S07, INTENSITES_S07, VITESSES_S07, PHRASE_SANS_MISE } from "./animation-ecran";
 import { motValide, planDesFins } from "./fins";
+import type { FinDemandee } from "./fin-choisie";
 import { ETAPES, MOTS_INTERDITS_FORMAT, nombresDe, tempsEcrans, validerFicheEcrans, type TempsEcran } from "./regles";
 import { SORTIES, type Mise } from "./variete";
 
@@ -112,7 +113,7 @@ export interface ContexteRetoucheCasConcret extends ReglagesFins {
   motSur?: readonly ReseauCas[];
   table: readonly FinTable[];
   /** FIX-CC-FIN-CHOIX : « La phrase de fin » choisie au lancement ; absente : aucune fin. */
-  finDemandee?: "rendez-vous";
+  finDemandee?: FinDemandee;
   /** Mots interdits en clair (ceux de Will). */
   motsInterdits?: readonly string[];
   interdits?: ContexteAxion["interdits"];

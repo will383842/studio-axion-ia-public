@@ -24,7 +24,7 @@ export type { PlanRaccordVoix } from "../montage-cas-concret/recette-voix";
 export { REGLES_FIN_DE_VOIX, controlerFinDeVoix, lireWav, niveauxDb, recalerCoupesSurSilences, silencesMesures } from "../montage-cas-concret/fin-de-voix";
 export type { Silence, Son, VerdictFinDeVoix } from "../montage-cas-concret/fin-de-voix";
 export { FINS_MOT_AVEC_ENVOI, motValide } from "../montage-cas-concret/fins";
-export { CONSIGNE_PREMIER_COMMENTAIRE, INDICATION_FACEBOOK, premierCommentaireDiagnostic, textesDePublication } from "../montage-cas-concret/publication";
+export { CONSIGNE_PREMIER_COMMENTAIRE, INDICATION_FACEBOOK, premierCommentaireDiagnostic, premierCommentaireSelon, textesDePublication } from "../montage-cas-concret/publication";
 export type { OuPoserLeLien, TextePublication } from "../montage-cas-concret/publication";
 export type { PlanDesFins } from "../montage-cas-concret/fiche";
 export { dessinAuDessusDesSousTitres, proprietesPleineImage } from "../montage-cas-concret/zone-objets";

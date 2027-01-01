@@ -142,7 +142,8 @@ describe("STK-02 : actions du stock", () => {
     expect(exigerSession).toHaveBeenCalledTimes(3);
     expect(revalider.mock.calls.filter(([p]) => p === "/ecrire")).toHaveLength(3);
     const src = lire("src/app/(studio)/ecrire/stock/actions.ts");
-    expect(src.match(/export async function/g)).toHaveLength(3);
-    expect(src.match(/\{\n  await exigerSession\(\);/g)).toHaveLength(3);
+    // 3 actions qui écrivent + « listerComptesStockAction » (D14, lecture seule : session exigée, rien à invalider).
+    expect(src.match(/export async function/g)).toHaveLength(4);
+    expect(src.match(/\{\n  await exigerSession\(\);/g)).toHaveLength(4);
   });
 });

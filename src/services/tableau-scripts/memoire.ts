@@ -31,7 +31,7 @@ export const CARACTERES_BLOC_MAX = MEMOIRE_MAX_CARACTERES + ACCROCHES_RECENTES_M
  * script. Jamais dans la mémoire ni dans la mesure de ressemblance, sinon « Ressemblance forte » partout et un bloc
  * « À NE PAS REDIRE » qui contredit la consigne « MOT POUR MOT ».
  */
-export const PHRASES_IMPOSEES: readonly string[] = [...QUESTIONS_IA, "le met en place pour vous", "Réservez un appel de diagnostic"];
+export const PHRASES_IMPOSEES: readonly string[] = [...QUESTIONS_IA, "le met en place pour vous", "Réservez un appel de diagnostic", "Réservez un premier échange gratuit"];
 
 /** Le texte dit d'un script SANS le passage `appel` (question IA, phrase entreprise, demande : imposés, hors mémoire). */
 export const texteSansAppel = (script: ScriptTableau): string => texteDitDe({ ...script, appel: [] });

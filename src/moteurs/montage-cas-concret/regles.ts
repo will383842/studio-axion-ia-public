@@ -649,7 +649,7 @@ export const TOURNURES_USAGE_REEL: readonly string[] = [
 /** R16 : unités d'un prix. */
 const MOTIF_PRIX = /(\d+(?:[.,]\d+)?)\s*(?:€|euros?\b|eur\b|ht\b|ttc\b)/;
 /** R18 : tournures d'appel refusées dans le corps (la fin vient de la table). */
-export const TOURNURES_APPEL: readonly string[] = ["en commentaire", "commentez", "premier commentaire", "dans la bio", "dans mon profil", "diagnostic gratuit"];
+export const TOURNURES_APPEL: readonly string[] = ["en commentaire", "commentez", "premier commentaire", "dans la bio", "dans mon profil", "diagnostic gratuit", "premier échange gratuit"];
 /** R20 : bornes du corps. */
 export const ECRANS_CORPS = { min: 12, max: 26 } as const;
 export const ETAPES = { min: 3, max: 7 } as const;
