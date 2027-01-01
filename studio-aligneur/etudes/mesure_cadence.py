@@ -97,7 +97,8 @@ def rendre(prise: str, sonde: dict, cadence: int, duree_sec: float, chemin: str)
 
     # Les options d'encodage du service, sans son entrée par tuyau.
     service = commande_encodeur(chemin, sonde["largeur"], sonde["hauteur"], "null", cadence)
-    graphe = f"[0:v]{filtre_preparation(sonde, images_par_sec=cadence)},format=rgb48le,{filtre_lut(None, 0)},{ETIQUETTES_BT709}[v]"
+    # `trim` d'abord : avec une première image décalée, `-t` en entrée laisse le rendu dépasser la durée demandée.
+    graphe = f"[0:v]trim=end={duree_sec:.3f},{filtre_preparation(sonde, images_par_sec=cadence)},format=rgb48le,{filtre_lut(None, 0)},{ETIQUETTES_BT709}[v]"
     commande = ["ffmpeg", "-v", "verbose", "-nostats", "-nostdin", "-y", *options_fils(), "-threads", str(fils_ffmpeg()),
                 "-t", f"{duree_sec:.3f}", *entree(prise), "-an", "-filter_complex", graphe, "-map", "[v]",
                 *service[service.index("-c:v"):]]

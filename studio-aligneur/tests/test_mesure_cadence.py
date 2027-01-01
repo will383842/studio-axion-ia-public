@@ -133,6 +133,28 @@ class TestSondeSurPrisesFabriquees(unittest.TestCase):
         self.assertEqual(s["cadenceNominale"], 30)
 
 
+@unittest.skipUnless(OUTIL_PRESENT, SANS_OUTIL)
+@unittest.skipUnless(FFMPEG, SANS_FFMPEG)
+class TestImageDecalee(unittest.TestCase):
+    def test_le_rendu_ne_depasse_pas_la_duree_demandee(self):
+        outil = charger()
+        with tempfile.TemporaryDirectory() as d:
+            image, prise = os.path.join(d, "image.mp4"), os.path.join(d, "decalee.mp4")
+            ffmpeg_muet = ["ffmpeg", "-v", "error", "-nostdin", "-y"]
+            subprocess.run([*ffmpeg_muet, "-f", "lavfi", "-i", "testsrc=size=160x120:rate=30:duration=6", "-c:v", "libx264", "-pix_fmt", "yuv420p", image], check=True)
+            # Le son commence à 0, la première image à 0,4 s ; la prise dure plus que les 5 s demandées.
+            subprocess.run([*ffmpeg_muet, "-itsoffset", "0.4", "-i", image, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=6.4",
+                            "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", prise], check=True)
+            sonde = sonder(prise)
+            temps = outil.lire_temps(prise, 5.0)
+            self.assertAlmostEqual(temps[0], 0.4, delta=0.01)
+            for cadence in (25, 30):
+                with self.subTest(cadence=cadence):
+                    _, ffmpeg = outil.rendre(prise, sonde, cadence, 5.0, os.path.join(d, f"rendu-{cadence}.mp4"))
+                    self.assertEqual(ffmpeg["sorties"], 5 * cadence)
+                    self.assertEqual(ffmpeg, outil.compter_images(temps, cadence, 5.0))
+
+
 @unittest.skipIf(np is None, "numpy absent")
 @unittest.skipUnless(OUTIL_PRESENT, SANS_OUTIL)
 @unittest.skipUnless(FFMPEG, SANS_FFMPEG)
