@@ -7,14 +7,39 @@ Banc : `studio-aligneur/etudes/banc_calage.py` (hors production). Témoin : le m
 
 ### État au 01/01/2027
 
-- **Aucune mesure n'est faite** : la session qui a écrit le banc n'avait pas accès aux poids des modèles
-  (hébergeurs hors de son réseau). La commande est plus bas.
+- **Aucune mesure n'est faite** : ni la session qui a écrit le banc, ni la tentative ci-dessous n'avaient accès aux
+  poids des modèles (hébergeurs hors de leur réseau). La commande est plus bas.
 - **Choix : aucun tant que les mesures manquent.**
 - **Secours : `whisper-silences`** (temps de Whisper recalés sur les silences du son), licence claire, aucun modèle de
   plus. Sa précision reste à mesurer.
 - **Si `whisper-silences` devient le choix, il n'y a pas de secours sous licence claire** : aucun des trois autres outils
   n'est permis aujourd'hui. Aucun secours n'est désigné dans ce cas ; le pilote tranchera pour B-04.
 - **Le modèle en service ne permet pas l'usage commercial** (poids CC BY-NC 4.0). Il ne sert que de témoin.
+
+### Tentative de mesure du 01/01/2027
+
+Banc lancé en entier (12 prises, 3 passages demandés par outil), limité par cgroup à 2 cœurs et 6 Go, Python 3.11,
+torch et torchaudio 2.8.0, transformers 4.56.2, faster-whisper 1.1.1, numpy 2.1.3. Les bibliothèques viennent de PyPI
+(torch en variante `+cu128`, sans carte graphique, et non `+cpu` comme l'image : `download.pytorch.org` est refusé). Ce
+n'est donc pas l'image de production. Aucun outil n'a pu charger son modèle : aucun poids téléchargé, aucun chiffre.
+Les 30 essais `tests.test_banc_calage` passent.
+
+Message du mandataire réseau, le même pour les quatre :
+`Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)`
+
+| Outil | Hôte refusé | Erreur rendue par le banc |
+|---|---|---|
+| `actuel-voxpopuli` | `download.pytorch.org` | `urllib.error.URLError` |
+| `bofenghuang` | `huggingface.co` (révision `46bbc508…`) | `requests.exceptions.ProxyError` |
+| `jonatasgrosman` | `huggingface.co` (révision `7c79e105…`) | `requests.exceptions.ProxyError` |
+| `whisper-silences` | `huggingface.co` (`Systran/faster-whisper-small`, `revision/main`) | `LocalEntryNotFoundError` après le refus |
+
+Pour mesurer : ouvrir ces deux hôtes (et ceux vers lesquels ils redirigent les fichiers) à la machine de mesure, ou
+lancer la commande plus bas sur une machine qui y a accès.
+
+Défaut à connaître : le banc fixe la révision des deux modèles wav2vec2 qu'il télécharge, mais pas celle de
+`whisper-silences` (la transcription demande `main`). Avant de retenir un chiffre de cet outil, vérifier que la copie
+téléchargée est bien `536b0662742c02347bc0e980a01041f333bce120`.
 
 ### Résultats
 
