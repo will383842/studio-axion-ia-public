@@ -4,7 +4,7 @@
  * bouton « Que puis-je demander ? » (exemples à toucher).
  */
 import type { TypeOperationFacecam } from "./operations";
-import { ENTREE_CATALOGUE_EFFET_REALISTE, exemplesEffetsMentionnes, type ExempleMentionne } from "@/briques/monteur/effet-realiste";
+import { ENTREE_CATALOGUE_EFFET_REALISTE, exemplesEffetsMentionnes, MENTION_REALISTE, type ExempleMentionne } from "@/briques/monteur/effet-realiste";
 import { CATALOGUE_EFFETS, estEffetSpecial } from "./effets";
 import { exemplesModelesEtendus, regleModelesEtendus } from "./catalogue-motion-etendu";
 import { estDisponible } from "./disponibilite";
@@ -37,11 +37,11 @@ export const CATALOGUE_MONTEUR: EntreeCatalogue[] = [
     // Mission L : les phrases d'aide des modèles 7 à 13 suivent celles des 6 premiers.
     exemples: ["À 0:32, montre les 3 étapes en escalier, en orange", "Quand je dis Certifexemple, mets une carte avec le chiffre 32 %", "Compare les deux offres côte à côte", "Fais cette animation en spectaculaire", ...exemplesModelesEtendus()],
   },
-  { type: "zoom", libelle: "Zoom", regle: "zoom net (punch-in) : plan serré sur le visage, 2 s au moins, calé sur le début d'un mot important (style punch-in, cible visage ; le zoom lent, le zoom flou et le zoom sur la main ne sont pas encore possibles).", exemples: ["Zoome quand je dis « gratuit »", "Un zoom sur la dernière phrase"] },
+  { type: "zoom", libelle: "Zoom", regle: "zoom net (punch-in) : plan serré sur le visage, 2 s au moins, calé sur le début d'un mot important (style punch-in, cible visage ; jamais de zoom progressif ; le zoom sur la main n'est pas encore possible).", exemples: ["Zoome quand je dis « gratuit »", "Un zoom sur la dernière phrase"] },
   { type: "ecranPartage", libelle: "Écran partagé", regle: "texte en haut, Will en bas, 3 à 8 s, 2 à 3 fois par vidéo, 25 % de la durée au plus.", exemples: ["Divise l'écran en deux quand j'énumère les avantages"] },
   { type: "miseEnPage", libelle: "Mise en page", regle: "cote : Will rétréci dans un cadre à gauche ou à droite, l'explication de l'autre côté ; vignette : Will en petit (image dans l'image). Aucun détourage.", exemples: ["Mets-moi à droite pendant l'explication", "Une petite version de moi en bas"] },
   { type: "couleurs", libelle: "Image", regle: "réglage lumiere, couleurs, mine ou dents, en 3 crans moins / juste / plus ; teinte plus-chaud ou plus-froid.", exemples: ["Ajoute des couleurs", "Un peu plus chaud", "Moins de blanc sur les dents"] },
-  { type: "son", libelle: "Son", regle: "nettoyer (voix isolée), bruitage de la banque du studio (precision : whoosh, pop, tic, papier, vibration ou verre), plus-fort, moins-fort. La musique n'est pas encore possible (aucune musique branchée).", exemples: ["Nettoie le son", "Mets un whoosh quand je dis « attention »", "Parle plus fort"] },
+  { type: "son", libelle: "Son", regle: "nettoyer (voix isolée), bruitage de la banque du studio (precision : whoosh, pop, tic, papier, vibration ou verre), plus-fort, moins-fort. Jamais de musique.", exemples: ["Nettoie le son", "Mets un whoosh quand je dis « attention »", "Parle plus fort"] },
   { type: "masquerPersonne", libelle: "Me cacher puis me faire revenir", regle: "À LA DEMANDE SEULEMENT : fondu vers la plaque vide filmée au début, la pièce vide continue de parler, puis Will revient.", exemples: ["Cache-moi pendant la phrase sur le prix, puis fais-moi revenir"] },
   { type: "texteDerriere", libelle: "Texte entre le mur et moi", regle: "À LA DEMANDE SEULEMENT : texte placé derrière Will (détourage sur les seules secondes demandées).", exemples: ["Écris « 2026 » derrière moi au début"] },
   { type: "vitesse", libelle: "Vitesse", regle: "facteur 0,5 à 2, la voix garde sa hauteur.", exemples: ["Accélère ce passage", "Ralentis la dernière phrase"] },
@@ -99,9 +99,9 @@ export function catalogueTexte(options: OptionsCatalogue = {}): string {
 }
 
 /**
- * Lot K : exemples d'effets de « Que puis-je demander ? » AVEC leur mention : « réaliste, payant » (effet réaliste par
- * IA, toujours confirmé) ou « en 3D, gratuit » (objet 3D, vitre, écran plié — aussi le repli de l'effet réaliste).
+ * Lot K : exemples d'effets de « Que puis-je demander ? » AVEC leur mention « en 3D, gratuit » (objet 3D, vitre, écran
+ * plié). L'effet réaliste par IA est interdit en face caméra (`interdits.ts`) : il n'est plus proposé.
  */
 export function exemplesEffets(): ExempleMentionne[] {
-  return exemplesEffetsMentionnes(CATALOGUE_EFFETS.map((e) => e.exemples[0]));
+  return exemplesEffetsMentionnes(CATALOGUE_EFFETS.map((e) => e.exemples[0])).filter((e) => e.mention !== MENTION_REALISTE);
 }

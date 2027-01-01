@@ -3,6 +3,7 @@ import "server-only";
 import type { Id, Partage } from "@/domaine/types";
 import { codePartage, nouvelId } from "@/lib/ids";
 import { depots, ErreurStudio, horodatage, journaliser, lireParametre } from "./_commun";
+import { estApercu, exigerVersionFinale } from "./apercu-facecam";
 import { exigerSession } from "./auth";
 import { urlFichier } from "./fichiers";
 
@@ -12,6 +13,14 @@ export async function creerPartage(videoId: Id, options: { dureeJours: number | 
   const video = await d.videos.obtenir(videoId);
   if (!video || video.statut !== "prete") throw new ErreurStudio("PAS_PRETE", "La vidéo n'est pas prête.");
   const sortie = options.sortieId ? await d.sorties.obtenir(options.sortieId) : await d.sorties.trouver((s) => s.versionId === video.versionChoisieId);
+  if (options.sortieId) {
+    const version = sortie ? await d.versions.obtenir(sortie.versionId) : null;
+    // Version introuvable (vidéo ancienne ou importée) : la sortie dit elle-même sa vidéo.
+    if (!sortie || (version ?? sortie).videoId !== videoId) throw new ErreurStudio("INTROUVABLE", "Ce fichier n'existe plus pour cette vidéo.");
+  }
+  // X-22b : un aperçu ne se partage pas.
+  const versionPartagee = sortie?.versionId ?? video.versionChoisieId;
+  if (versionPartagee) await exigerVersionFinale(versionPartagee);
   const partage: Partage = {
     id: nouvelId("par"),
     videoId,
@@ -59,7 +68,7 @@ export async function resoudrePartage(code: string, options: { compterVue?: bool
   if (p.expireLe && new Date(p.expireLe) < new Date()) return { etat: "expire" };
   const video = await d.videos.obtenir(p.videoId);
   const sortie = p.sortieId ? await d.sorties.obtenir(p.sortieId) : await d.sorties.trouver((s) => s.versionId === video?.versionChoisieId);
-  if (!video || !sortie) return { etat: "introuvable" };
+  if (!video || !sortie || (await estApercu(sortie.versionId))) return { etat: "introuvable" };
   // Vidéo à la corbeille : lien inactif (410) ; la restauration le réactive.
   if (video.corbeilleLe) return { etat: "revoque" };
   if (options.compterVue !== false) await d.partages.modifier(p.id, { vues: p.vues + 1 });
