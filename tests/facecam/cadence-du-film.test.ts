@@ -76,6 +76,29 @@ describe("cadenceEffective", () => {
   });
 });
 
+describe("cadenceEffective, image déjà lancée sans cadence gardée", () => {
+  const image = (imagesParSec?: number) => travail("termine", imagesParSec ? { parametresAppliques: { imagesParSec } } : {});
+
+  it("passe faite à 25, style à 30 : 25", () => {
+    expect(cadenceEffective(commande({ cadence: 30 }), { travaux: { passe: image(25) } })).toBe(25);
+    expect(cadenceEffective(commande({ cadence: 30 }), { travaux: { passe: image() } })).toBe(25);
+    const visages = travail("termine", { cadenceNominale: 30 });
+    expect(cadenceEffective(commande({ cadence: "comme-le-film" }), { travaux: { visages, passe: image(25) } })).toBe(25);
+  });
+
+  it("passe faite à 30, style redevenu 25 : 30", () => {
+    expect(cadenceEffective(commande({ cadence: 25 }), { travaux: { passe: image(30) } })).toBe(30);
+  });
+
+  it("passe coupée : le montage gardé décide", () => {
+    expect(cadenceEffective(commande({ cadence: 30 }), { travaux: { cadrage: image(25) } })).toBe(25);
+  });
+
+  it("passe partie sans cadence gardée, en cours ou ratée : elle est à 25", () => {
+    for (const statut of ["soumis", "echec"] as const) expect(cadenceEffective(commande({ cadence: 30 }), { travaux: { passe: travail(statut) } })).toBe(25);
+  });
+});
+
 describe("commandeALaCadence", () => {
   it("à 25 : le même objet", () => {
     const c = commande();

@@ -17,6 +17,8 @@ const EXPORT_DEFAUT: ExportFormat = { fps: 25, debitMbpsMin: 12, debitMbpsMax: 1
 /** La cadence de CETTE vidéo ; null = pas encore connue (« comme le film », prise pas encore analysée). */
 export function cadenceEffective(c: CommandeFabrication, etat: EtatCadence): 25 | 30 | null {
   if (etat.cadence) return etat.cadence;
+  // Image déjà lancée sans cadence gardée : les coupes et la suite restent sur SA grille, quel que soit le style.
+  if (etat.travaux.passe || etat.travaux.cadrage) return cadenceDeLaReprise(etat.travaux);
   if (c.styles?.styleVerrouille?.sortie?.cadence !== "comme-le-film") return cadenceDeLaCommande(c);
   const visages = etat.travaux.visages;
   if (visages?.statut !== "termine" && visages?.statut !== "echec") return null;
