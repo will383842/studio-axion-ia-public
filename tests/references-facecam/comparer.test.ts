@@ -123,7 +123,7 @@ describe("acceptations", () => {
   });
 
   it("dix petits glissements de 30 ms ne passent pas un par un", () => {
-    let r = releve();
+    let r: Parameters<typeof comparer>[0] = releve();
     for (let i = 1; i <= 10; i++) {
       const mesure = avec((x) => void (x.prises.verticale.dureeSec = 10 + i * 0.03));
       const ecarts = comparer(r, mesure);

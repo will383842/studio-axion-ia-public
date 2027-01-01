@@ -97,7 +97,12 @@ async function releverPrise(dossier, id) {
   };
 }
 
-/** Le relevé d'un dossier de vidéos, sans les sous-titres. Lève à la première prise manquante ou illisible. */
+/**
+ * Le relevé d'un dossier de vidéos, sans les sous-titres. Lève si une prise manque ou est illisible.
+ * @param {string} dossier
+ * @param {string[]} ids
+ * @returns {Promise<import("./comparer.mjs").Releve>}
+ */
 export async function releverDossier(dossier, ids) {
   const manquants = ids.flatMap((id) => [join("prises", `${id}.mp4`), `${id}-montee.mp4`, `${id}-commande.json`]).filter((f) => !existsSync(join(dossier, f)));
   if (manquants.length) throw new Error(`fichier manquant : ${manquants.join(", ")}`);
@@ -122,7 +127,13 @@ export function prisesAttendues(trouvees, reference) {
   return [...ids].sort();
 }
 
-/** Écrit un relevé. Dans le dépôt : des prises du banc seulement, et aucune valeur changée sans raison. */
+/**
+ * Écrit un relevé. Dans le dépôt : des prises du banc seulement, et aucune valeur changée sans raison.
+ * @param {string} chemin
+ * @param {import("./comparer.mjs").Releve} mesure
+ * @param {import("./comparer.mjs").Releve | undefined} ancien
+ * @param {string} raison
+ */
 export function ecrireReleve(chemin, mesure, ancien, raison) {
   const releve = nouveauReleve(ancien, mesure, raison);
   const depuisRacine = relative(RACINE, resolve(chemin));

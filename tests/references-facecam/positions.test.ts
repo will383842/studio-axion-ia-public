@@ -78,7 +78,7 @@ function positions(donnees: DonneesCalque) {
 }
 
 const RELEVE = resolve(__dirname, "../../outils/references-facecam/releve.json");
-const seuls = (sousTitres: Record<string, unknown>) => ({ prises: {}, sousTitres });
+const seuls = (sousTitres: Record<string, ReturnType<typeof positions>>) => ({ prises: {}, sousTitres });
 
 describe("sous-titres des prises du banc", () => {
   const donnees = new Map<string, DonneesCalque>();
@@ -118,7 +118,7 @@ describe("sous-titres des prises du banc", () => {
   });
 
   it.skipIf(!existsSync(RELEVE))(`positions égales à releve.json${existsSync(RELEVE) ? "" : " (SAUTÉ : relevé pas encore pris)"}`, () => {
-    const releve = JSON.parse(readFileSync(RELEVE, "utf8")) as { sousTitres: Record<string, unknown> };
+    const releve = JSON.parse(readFileSync(RELEVE, "utf8")) as { sousTitres: Record<string, ReturnType<typeof positions>> };
     expect(comparer(seuls(releve.sousTitres), seuls(toutes))).toEqual([]);
   });
 });
