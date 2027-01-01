@@ -5,7 +5,7 @@
  */
 import "server-only";
 import type { EffortClaude } from "@/fournisseurs/claude/client";
-import { MODELE_ECRITURE, TARIFS_CLAUDE, tarifConnu } from "@/fournisseurs/claude/tarifs";
+import { MODELE_ECRITURE, tarifConnu } from "@/fournisseurs/claude/tarifs";
 import { depots, journaliser } from "./_commun";
 import { MODELE_CLAUDE_VIDEO } from "./demo-facecam-claude";
 import { taux } from "./generation-claude";
@@ -22,7 +22,15 @@ const DEFAUTS: Record<RoleClaudeFacecam, { modele: string; effort: EffortClaude 
   retouche: { modele: MODELE_RETOUCHE_CHAT, effort: "high" },
 };
 
-export const MODELES_PERMIS: readonly string[] = [...Object.keys(TARIFS_CLAUDE), "claude-opus-5-6"];
+/** Le petit modèle est exclu : il refuse le paramètre `effort`, toujours envoyé. */
+export const MODELES_PERMIS: readonly string[] = [
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
+  "claude-opus-5",
+  "claude-opus-4-8",
+  "claude-sonnet-5",
+  "claude-opus-5-6",
+];
 const EFFORTS_PERMIS: readonly EffortClaude[] = ["low", "medium", "high", "xhigh", "max"];
 const CLE_SEUIL = "facecam.seuilAlerteCentimes";
 const SEUIL_CENTIMES = 10;
@@ -64,7 +72,7 @@ export async function roleRegle<D extends { modele: string; effort: EffortClaude
 }
 
 /**
- * Après l'appel : alerte au journal si le coût réel dépasse le seuil (centimes d'euro), ou « coût non connu » si le
+ * Après l'appel : alerte au journal (sans montant) si le coût réel dépasse le seuil (centimes d'euro), ou « coût non connu » si le
  * modèle qui a répondu n'a pas de tarif. Rend le résultat tel quel et ne lève jamais.
  */
 export async function surveillerCout<R extends { ok: boolean; simule?: boolean; coutUsd?: number; modele?: string }>(role: RoleClaudeFacecam, videoId: string, resultat: R): Promise<R> {
@@ -78,7 +86,11 @@ export async function surveillerCout<R extends { ok: boolean; simule?: boolean; 
     }
     const seuil = await lireChoix(CLE_SEUIL, SEUIL_CENTIMES, (v) => typeof v === "number" && Number.isFinite(v) && v >= 0);
     const centimes = resultat.coutUsd * (await taux()) * 100;
-    if (centimes > seuil) await alerter(`Face caméra (${role}) : un appel a coûté environ ${Math.ceil(centimes)} centimes, au-dessus du seuil d'alerte (${seuil}). La vidéo continue.`, videoId);
+    if (centimes > seuil) {
+      // Aucun montant dans le journal, que l'utilisateur lit : le chiffre reste dans les traces du serveur.
+      console.info(`[studio] face caméra (${role}) : environ ${Math.ceil(centimes)} centimes, seuil d'alerte ${seuil}.`);
+      await alerter(`Face caméra (${role}) : un appel a dépassé le seuil d'alerte. La vidéo continue.`, videoId);
+    }
   } catch (e) {
     console.warn("[studio] coût face caméra non surveillé :", e instanceof Error ? e.message : e);
   }

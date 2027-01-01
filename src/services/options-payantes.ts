@@ -51,6 +51,7 @@ import {
   type VueCarteConfirmation,
 } from "@/briques/options-payantes";
 import type { Id } from "@/domaine/types";
+import { INTERDITS_FACECAM, reponseInterdit } from "@/moteurs/montage-facecam/monteur/interdits";
 import { nouvelId } from "@/lib/ids";
 import { depots, ecrireParametre, ErreurStudio, journaliser, lireParametre, maintenant } from "./_commun";
 import { exigerSession } from "./auth";
@@ -78,10 +79,21 @@ export async function definirOptionsPayantesCoupees(coupees: boolean): Promise<b
   return coupees === true;
 }
 
+/** D-22 : l'effet réaliste par IA est interdit sur une version face caméra (les autres formats le gardent). */
+async function interditeEnFaceCamera(optionId: IdOptionPayante, versionId?: Id): Promise<boolean> {
+  if (optionId !== "effet-realiste-ia" || !versionId) return false;
+  const { ID_FORMAT_FACECAM } = await import("./monteur-facecam");
+  return (await depots().versions.obtenir(versionId))?.commande.formatId === ID_FORMAT_FACECAM;
+}
+
+/** Version d'un travail (pour le refus ci-dessus). */
+const versionDuTravail = async (travailId: Id) => (await depots().travaux.obtenir(travailId))?.versionId;
+
 /** Vérif V4 : l'option peut-elle être proposée et dépensée (ni retirée, ni coupée par l'interrupteur) ? */
-async function refusOption(optionId: IdOptionPayante): Promise<string | null> {
+async function refusOption(optionId: IdOptionPayante, versionId?: Id): Promise<string | null> {
   if (optionRetiree(optionId)) return MESSAGE_OPTION_RETIREE;
   if (await optionsPayantesCoupees()) return MESSAGE_OPTIONS_COUPEES;
+  if (await interditeEnFaceCamera(optionId, versionId)) return reponseInterdit(INTERDITS_FACECAM.find((i) => i.id === "effet-realiste")!);
   return null;
 }
 
@@ -139,7 +151,7 @@ export async function demanderOptionPayante(
   /** Lot K (facultatif) : ce que l'option fera (effet préparé) ; une demande ouverte de la même option et de la même vidéo est alors REMPLACÉE (annulée, sans dépense). */
   o: { details?: Record<string, unknown>; remplacerOuverte?: boolean } = {},
 ): Promise<ResultatDemandeOption> {
-  const refus = await refusOption(optionId);
+  const refus = await refusOption(optionId, contexte.versionId);
   if (refus) return { statut: "coupee", message: refus };
   const [budget, t] = await Promise.all([resumeBudget(), tarifs()]);
   return enFile(async () => {
@@ -220,7 +232,7 @@ export async function confirmerOptionPayante(jeton: string): Promise<{ travailId
   // Vérif V4 : option retirée (Décor IA) ou options coupées : « Confirmer » vaut « Annuler » (zéro dépense, aucune
   // version), et Will lit pourquoi.
   const demande = await trouver(jeton);
-  const refus = await refusOption(demande.optionId);
+  const refus = await refusOption(demande.optionId, demande.versionOrigineId);
   if (refus) {
     const annulee = await enFile(async () => {
       const r = annuler(await trouver(jeton), jeton, new Date());
@@ -229,7 +241,7 @@ export async function confirmerOptionPayante(jeton: string): Promise<{ travailId
       return r.demande;
     });
     if (annulee) {
-      await journaliser("depenses", `Option payante non faite (${optionRetiree(annulee.optionId) ? "retirée" : "options coupées"}) : ${annulee.libelle}`, { type: "video", id: annulee.videoId });
+      await journaliser("depenses", `Option payante non faite (${optionRetiree(annulee.optionId) ? "retirée" : (await interditeEnFaceCamera(annulee.optionId, annulee.versionOrigineId)) && !(await optionsPayantesCoupees()) ? "interdite en face caméra" : "options coupées"}) : ${annulee.libelle}`, { type: "video", id: annulee.videoId });
       if (annulee.origine === "monteur") await repondreDansLeFil(annulee, refus);
     }
     throw new ErreurStudio("REFUSE", refus);
@@ -310,7 +322,7 @@ export async function optionDemandeePourTravail(optionId: IdOptionPayante, trava
 
 /** Décision SANS consommer : la version de ce travail a-t-elle une confirmation valide pour cette option ? */
 export async function accordValide(optionId: IdOptionPayante, travailId: Id): Promise<boolean> {
-  if (await refusOption(optionId)) return false;
+  if (await refusOption(optionId, await versionDuTravail(travailId))) return false;
   const p = await presentation(optionId, travailId);
   if (!p?.jeton) return false;
   return verifier((await lireDemandes()).find((x) => x.jeton === p.jeton), p, new Date()).ok;
@@ -325,7 +337,7 @@ export function gardePourTravail(optionId: IdOptionPayante, travailId: Id): Gard
     optionId,
     async autoriser() {
       // Vérif V4 : option retirée ou options coupées → refus, même après « Confirmer ».
-      if (await refusOption(optionId)) return false;
+      if (await refusOption(optionId, await versionDuTravail(travailId))) return false;
       const p = await presentation(optionId, travailId);
       if (!p?.jeton) return false;
       const budget = await resumeBudget();
@@ -356,7 +368,7 @@ export async function preparerOptionPayante(
   o: { travailId: Id; dureeSec: number; passagesSec?: number[]; modele?: ContexteOption["modele"]; angles?: number },
 ): Promise<{ statut: "autorisee"; garde: GardeOptionPayante } | { statut: "a-confirmer" | "plafond" | "coupee" | "non-confirmee"; message: string }> {
   if (await accordValide(optionId, o.travailId)) return { statut: "autorisee", garde: gardePourTravail(optionId, o.travailId) };
-  const refus = await refusOption(optionId);
+  const refus = await refusOption(optionId, await versionDuTravail(o.travailId));
   if (refus) return { statut: "coupee", message: refus };
   const travail = await depots().travaux.obtenir(o.travailId);
   if (!travail?.versionId) return { statut: "a-confirmer", message: MESSAGE_EN_ATTENTE };
