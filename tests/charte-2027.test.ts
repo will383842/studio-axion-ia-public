@@ -6,6 +6,7 @@ import {
   estCouleur2027,
   type CouleurCharte2027,
 } from "../src/briques/charte/charte-2027";
+import { defauts } from "./charte/garde-charte";
 
 const VALEURS = {
   encre: "#14100E",
@@ -57,14 +58,37 @@ describe("charte 2027", () => {
   });
 
   it("refuse le corail hors fond sombre", () => {
-    expect(() => autoriserPaire2027("corail", "ivoire")).toThrow(/corail/);
+    expect(() => autoriserPaire2027("corail", "ivoire")).toThrow(/fond encre ou contour/);
     // Contraste suffisant, mais fond ni encre ni contour : la règle du corail s'applique quand même.
-    expect(() => autoriserPaire2027("corail", "corail")).toThrow(/corail/);
+    expect(() => autoriserPaire2027("corail", "corail")).toThrow(/fond encre ou contour/);
   });
 
   it("refuse une paire trop peu contrastée", () => {
     expect(() => autoriserPaire2027("ivoire", "texteClair")).toThrow(/contraste/);
     expect(() => autoriserPaire2027("encre", "contour")).toThrow(/contraste/);
+    expect(() => autoriserPaire2027("encre", "orangeBrique")).toThrow(/contraste 3\.26/);
+  });
+});
+
+describe("l'exception 2027 de la garde de charte", () => {
+  const CHEMIN = "src/briques/charte/charte-2027.ts";
+  const source = Object.values(VALEURS)
+    .map((hex, i) => `const c${i} = "${hex}";`)
+    .join("\n");
+  const neuves = Object.values(VALEURS).filter((hex) => !COULEURS_CHARTE.includes(hex));
+
+  it("accepte les couleurs 2027 dans le fichier de la charte 2027", () => {
+    expect(defauts(source, CHEMIN)).toEqual([]);
+  });
+
+  it("les refuse dans tout autre fichier", () => {
+    for (const autre of ["src/briques/charte/autre.ts", `ailleurs/${CHEMIN}`, ""]) {
+      expect(defauts(source, autre)).toEqual(neuves.map((hex) => `couleur ${hex}`));
+    }
+  });
+
+  it("refuse une septième couleur, même dans ce fichier", () => {
+    expect(defauts(`${source}\nconst c6 = "#0000FF";`, CHEMIN)).toEqual(["couleur #0000FF"]);
   });
 });
 
