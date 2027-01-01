@@ -243,6 +243,7 @@ describe("effacement des images non retenues", () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for("studio-axion-ia.images-internet-passage")];
     plusTard(0);
   });
 
@@ -267,8 +268,14 @@ describe("effacement des images non retenues", () => {
     expect(await service.effacerImagesNonRetenues()).toBe(0);
     panneEffacement = false;
     expect(await service.effacerImagesNonRetenues()).toBe(3);
+    // Une nouvelle image déjà échue dans la même heure : le passage attend l'heure suivante.
     await ecrireParametre("facecam.imagesInternet", true);
-    expect(deposees()).toEqual([]);
+    plusTard(0);
+    await service.chercherImages(VIDEO, "autre chose");
+    plusTard(25 * H + 60_000);
     expect(await service.effacerImagesNonRetenues()).toBe(0);
+    plusTard(26 * H + 60_000);
+    expect(await service.effacerImagesNonRetenues()).toBeGreaterThan(0);
+    expect(deposees()).toEqual([]);
   });
 });

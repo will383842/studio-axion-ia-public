@@ -9,7 +9,7 @@ import type { Id, Video } from "@/domaine/types";
 import { fournisseurFacecam, type DemandeFacecam, type EtatTravailFacecam } from "@/fournisseurs/facecam";
 import { ADRESSE_LICENCE, BANQUES_IMAGES, banqueOuverte, chercherImagesBanque, CONDITIONS_LUES_LE, HOTES_IMAGES, LARGEUR_MIN, type CandidatImage } from "@/fournisseurs/illustration/images-libres";
 import { ErreurImage, lireImageSure } from "@/fournisseurs/telechargement-sur";
-import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant } from "./_commun";
+import { depots, ErreurStudio, fournisseur, journaliser, maintenant } from "./_commun";
 import { exigerSession } from "./auth";
 import { sousVerrouVideo } from "./fabrication";
 import { lireReglageFacecam } from "./reglages-facecam";
@@ -24,7 +24,9 @@ const DELAI_IMAGE_MS = 30_000;
 const DUREE_SIGNATURE_SEC = 3600;
 const GARDE_MS = 24 * 3600 * 1000;
 const PASSAGE_MS = 3600 * 1000;
-const CLE_PASSAGE = "imagesInternet.dernierEffacement";
+/** Dernier passage réussi, en mémoire : après un redémarrage, un passage de plus ne coûte qu'une lecture. */
+const clePassage = Symbol.for("studio-axion-ia.images-internet-passage");
+type AvecPassage = typeof globalThis & { [clePassage]?: number };
 
 const dossier = (videoId: Id) => `facecam/${videoId}/internet/`;
 const cleBrute = (videoId: Id, id: string) => `${dossier(videoId)}${id}-brut`;
@@ -242,9 +244,10 @@ export async function repondreImage(videoId: Id, imageId: string, reponse: "oui"
  * de fond), même réglage éteint, une fois par heure au plus ; une panne est réessayée au tour suivant.
  */
 export async function effacerImagesNonRetenues(): Promise<number> {
-  const dernier = await lireParametre<string | null>(CLE_PASSAGE, null);
+  const g = globalThis as AvecPassage;
   const heure = Date.parse(maintenant());
-  if (dernier && heure - Date.parse(dernier) < PASSAGE_MS) return 0;
+  const dernier = g[clePassage];
+  if (dernier !== undefined && heure - dernier < PASSAGE_MS) return 0;
   const aFaire = (i: ImageInternet) =>
     i.etat === "controle" || i.etat === "en-attente" ? heure - Date.parse(i.preuve.recueLe) >= GARDE_MS : i.etat !== "acceptee" && !!i.cle;
   let effacees = 0;
@@ -269,7 +272,7 @@ export async function effacerImagesNonRetenues(): Promise<number> {
       return { liste: suite, rendu: null };
     });
   }
-  if (!panne) await ecrireParametre(CLE_PASSAGE, maintenant());
+  if (!panne) g[clePassage] = heure;
   if (effacees) await journaliser("video", `Images d'internet non retenues effacées : ${effacees}.`);
   return effacees;
 }
