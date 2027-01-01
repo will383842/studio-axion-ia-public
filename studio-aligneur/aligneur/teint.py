@@ -109,8 +109,10 @@ def reglages_video(mesures: list[dict], crans: dict, reference: dict | None, tei
 # Teint visé (`visage.peauCible`) : la peau arrive toujours au même point, mesuré là où l'image finit (après la LUT).
 GAIN_CIBLE = (0.72, 1.35)
 DECALAGE_MAX = 6.0
-TOURS_CIBLE = 2  # corrections au plus, donc trois rendus d'essai
+TOURS_CIBLE = 4  # corrections au plus, donc cinq rendus d'essai
+TOURS_D_OFFICE = 2  # corrections faites même cible atteinte ; au-delà, seulement tant qu'elle ne l'est pas
 DELTA_E_ATTEINT = 3.0
+CLARTE_ATTEINTE = 0.04  # part de la clarté visée à laquelle la boucle doit aussi arriver pour s'arrêter
 BRULE_MAX = 0.05  # part de la peau à 0,98 ou plus dans la prise au-delà de laquelle le blanc est dit brûlé
 GAIN_PLANCHER_BRULE = 0.9  # en dessous, une peau brûlée sortirait grise
 # Pixel brûlé : un canal à 0,98 ou plus ET une peau presque blanche. Un rouge seul en butée sur une peau encore
@@ -145,7 +147,11 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
     `mesurer(reglages)` rend le Lab de la peau du rendu d'essai, ou None (peau illisible). `depart` : les réglages de
     `reglages_video` (appelé sans teinte), avec en option `partBrulee` (part de la peau à 0,98 ou plus dans la prise) et
     `retoucheCoupee` (le décalage de teinte n'est pas appliqué : seule l'exposition suit). Ces deux clés ne sont ni
-    transmises à `mesurer` ni rendues. Le meilleur des essais est gardé ; la balance n'est pas touchée."""
+    transmises à `mesurer` ni rendues. Les corrections au-delà de `TOURS_D_OFFICE` ne servent qu'à une cible pas encore
+    atteinte : une prise déjà bonne ne coûte rien de plus. Le meilleur des essais est gardé ; la balance n'est pas touchée.
+
+    Raison d'une cible approchée : « trop-clair », « trop-sombre », « couleur » (la clarté y est, la teinte bute),
+    « retouche-coupee » ou « peau-illisible »."""
     reglages = {k: v for k, v in depart.items() if k not in ("partBrulee", "retoucheCoupee")}
     coupee = bool(depart.get("retoucheCoupee"))
     brulee = depart.get("partBrulee", 0.0) > BRULE_MAX
@@ -161,7 +167,9 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
         if lu is None:
             break
         essais.append((delta_e00(tuple(lu), tuple(cible)), suivant, lu))
-        if tour == TOURS_CIBLE or essais[-1][0] == 0:
+        # La clarté compte aussi : un écart de teinte faible peut cacher une peau encore trop sombre ou trop claire.
+        atteint = tour >= TOURS_D_OFFICE and any(e[0] <= DELTA_E_ATTEINT and abs(e[2][0] - cible[0]) <= CLARTE_ATTEINTE * cible[0] for e in essais)
+        if tour == TOURS_CIBLE or essais[-1][0] == 0 or atteint:
             break
         gain = borne(suivant["gain"] * _luma(cible[0]) / max(_luma(lu[0]), 1e-3), bas, GAIN_CIBLE[1])
         decalage = suivant["decalagePeau"] if coupee else [
@@ -177,11 +185,15 @@ def regler_vers_cible(mesurer, depart: dict, cible: tuple) -> tuple[dict, dict]:
         raison = None
     elif coupee:
         raison = "retouche-coupee"
-    elif brulee or meilleur["gain"] <= bas:
+    elif brulee:
+        raison = "trop-clair"
+    elif delta_e00((lu[0], cible[1], cible[2]), tuple(cible)) <= DELTA_E_ATTEINT:  # la clarté seule est bonne
+        raison = "couleur"
+    elif meilleur["gain"] <= bas:
         raison = "trop-clair"
     elif meilleur["gain"] >= GAIN_CIBLE[1]:
         raison = "trop-sombre"
-    else:  # écart de couleur seul : le sens de la prise de départ le dit
+    else:  # la clarté manque sans que le gain soit en butée : le sens de la prise de départ le dit
         raison = "trop-clair" if essais[0][2][0] > cible[0] else "trop-sombre"
     return meilleur, {"cible": "atteinte" if atteinte else "approchee", "raison": raison, "deltaE00": round(ecart, 2), "tours": len(essais) - 1}
 
