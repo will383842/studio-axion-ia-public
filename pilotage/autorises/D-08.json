@@ -1,0 +1,27 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/disposition-carte.ts",
+    "tests/facecam/disposition-carte.test.ts",
+    "tests/facecam-animee/remise-a-niveau-2.test.ts",
+    "src/moteurs/montage-facecam/animation-pure.ts",
+    "src/moteurs/montage-facecam/geometrie-animation.ts",
+    "src/services/fabrication.ts",
+    "studio-rendu/compositions/interface-claire/motion-v4/communs/geometrie-formats.ts",
+    "studio-rendu/compositions/interface-claire/motion-v4/registre-v4.tsx",
+    "studio-rendu/compositions/interface-claire/VideoAnimeeV4.tsx",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot3/PileNotifications.tsx",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot3/CarrouselFeuillete.tsx",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot3/EclatChiffre.tsx",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot4/FenetreTelephone.tsx",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot4/FenetreDouble.tsx",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot4/rendre-lot4.mjs",
+    "studio-rendu/src/capacites.ts",
+    "scripts/controle-mouvement-exceptions.json",
+    "tests/facecam/animation-pure.test.ts",
+    "tests/facecam/geometrie-animation.test.ts",
+    "tests/facecam/animation-formats.test.ts",
+    "tests/capacites-conteneurs.test.ts",
+    "tests/segments-rendu/version-compositions.json"
+  ],
+  "accords": []
+}
