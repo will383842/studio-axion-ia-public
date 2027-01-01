@@ -24,6 +24,12 @@ import { roleEquipeChef } from "@/generateur/roles/equipe-chef";
 import { roleEquipeRelecteur } from "@/generateur/roles/equipe-relecteur";
 import { roleEquipeScenariste } from "@/generateur/roles/equipe-scenariste";
 import { rolePublication } from "@/generateur/roles/publication";
+import { rolePremierCommentaire } from "@/generateur/roles/premier-commentaire";
+import { rolePublicationVisuel } from "@/generateur/roles/publication-visuel";
+import { roleAnalyste } from "@/moteurs/montage-tutoriel-outil/equipe/analyste";
+import { roleChefDeProjet } from "@/moteurs/montage-tutoriel-outil/equipe/chef-de-projet";
+import { roleScenariste } from "@/moteurs/montage-tutoriel-outil/equipe/scenariste";
+import { roleStrategeValeur } from "@/moteurs/montage-tutoriel-outil/equipe/strategie-valeur";
 import { rolePasseportWeb } from "@/generateur/roles/passeport-web";
 import { schemaEnveloppeOperation } from "@/briques/monteur/enveloppe";
 import { schemaReponsePour } from "@/briques/monteur/operations";
@@ -59,6 +65,14 @@ const ROLES: Record<string, DefinitionRole> = {
   roleRelectureFacecam,
   // Comité éditorial des idées (lot groupé, éteint par défaut).
   roleComite: roleComite as DefinitionRole,
+  // Premier commentaire et visuel d'une publication.
+  rolePremierCommentaire: rolePremierCommentaire as DefinitionRole,
+  rolePublicationVisuel: rolePublicationVisuel as DefinitionRole,
+  // Équipe du tutoriel d'outil (`montage-tutoriel-outil/equipe`).
+  roleAnalyste: roleAnalyste as DefinitionRole,
+  roleStrategeValeur: roleStrategeValeur as DefinitionRole,
+  roleScenariste: roleScenariste as DefinitionRole,
+  roleChefDeProjet: roleChefDeProjet as DefinitionRole,
 };
 function nomExport(id: string): string {
   return `role${id.charAt(0).toUpperCase()}${id.slice(1)}`;
@@ -274,10 +288,18 @@ describe("aller-retour des champs facultatifs", () => {
     expect(lireSortie(roleMonteurFacecam, { ...base, texte: JSON.stringify(avec) }).donnees).toEqual(avec);
   });
 
+  /** Rôles dont la sortie simulée se tire d'une donnée d'entrée précise (sans elle : liste vide, refusée par le schéma). */
+  const CARTE = '\n<cas>1</cas>\n<carte>{"zones":[{"id":"z1","etat":"maintenant","gestes":["clic"]}]}</carte>';
+  const ficheSimulee = () => roleStrategeValeur.simuler({ contexte: {}, variable: CARTE });
+  const ENTREE_EN_PLUS: Record<string, () => string> = {
+    roleStrategeValeur: () => CARTE,
+    roleScenariste: () => `\n<scenariste>${JSON.stringify({ dureeFinSec: 5, fiche: ficheSimulee() })}</scenariste>`,
+  };
+
   it("tous les rôles : la sortie simulée, privée de ses nulls, repasse la validation du rôle", () => {
     for (const [nom, role] of Object.entries(ROLES)) {
       if (!role.schema) continue;
-      const sortie = role.simuler({ contexte: {}, variable: "Sujet : essai.\nMots : 0:un 1:deux" });
+      const sortie = role.simuler({ contexte: {}, variable: `Sujet : essai.\nMots : 0:un 1:deux${ENTREE_EN_PLUS[nom]?.() ?? ""}` });
       if (typeof sortie === "string") continue;
       const lu = lireSortie(role, { ...base, texte: JSON.stringify(sansLesNulls(sortie)) });
       expect(lu.invalide, nom).toBeUndefined();
