@@ -14,8 +14,7 @@
  */
 import type { ConsigneFacecam, CranImage, EntreesFacecam, ImageFacecam, PassageFacecam } from "@/domaine/facecam";
 import type { CodeCarte, OperationFacecam } from "./operations";
-import type { Intervalle } from "@/domaine/facecam";
-import { coupesActives, priseVersMontee, type CoupeDemandee, type MotMonteur } from "./temps";
+import { coupesActives, priseVersMontee, type CoupeDemandee, type Intervalle, type MotMonteur } from "./temps";
 import { appliquerEffetSpecial, estEffetSpecial } from "./effets";
 import { preparerEffetRealiste, type EffetAConfirmer } from "./effet-realiste";
 import type { AjustementCarteAuto } from "../cartes-video";
