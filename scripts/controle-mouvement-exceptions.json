@@ -4,25 +4,16 @@
     "studio-rendu/compositions/interface-claire/motion-v4/lot1/BadgeCompteur.tsx": {
       "Easing.": 2
     },
-    "studio-rendu/compositions/interface-claire/motion-v4/lot1/MotSaute.tsx": {
-      "Easing.": 3
-    },
     "studio-rendu/compositions/interface-claire/motion-v4/lot1/commun-lot1.tsx": {
       "couleur": 2
     },
     "studio-rendu/compositions/interface-claire/motion-v4/lot2/CarteCommande.tsx": {
       "Easing.": 2
     },
-    "studio-rendu/compositions/interface-claire/motion-v4/lot2/GraphiqueBarres.tsx": {
-      "Easing.": 2
-    },
     "studio-rendu/compositions/interface-claire/motion-v4/lot2/commun-lot2.tsx": {
       "couleur": 2
     },
     "studio-rendu/compositions/interface-claire/motion-v4/lot3/CarrouselFeuillete.tsx": {
-      "Easing.": 1
-    },
-    "studio-rendu/compositions/interface-claire/motion-v4/lot3/Chrono.tsx": {
       "Easing.": 1
     },
     "studio-rendu/compositions/interface-claire/motion-v4/lot3/EclatChiffre.tsx": {
