@@ -23,6 +23,7 @@ import time
 import traceback
 from typing import Any, Callable
 
+from .capacites import avec_parametres_recus
 from .media import ErreurTravail, nettoyer_dossier
 
 ROUTES_FACECAM = ("transcrire", "visages", "image", "son", "segmenter")
@@ -183,7 +184,7 @@ class TravauxFacecam:
                 elif "panne" in boite:
                     raise boite["panne"]
                 else:
-                    self._ecrire(route, ident, {"statut": "termine", "resultat": boite.get("resultat")})
+                    self._ecrire(route, ident, {"statut": "termine", "resultat": avec_parametres_recus(boite.get("resultat"), demande)})
             except MemoryError:
                 self._ecrire(route, ident, {"statut": "echec", "erreur": {"code": "indisponible", "reessayable": True, "message": "Mémoire insuffisante."}})
             except ErreurTravail as e:

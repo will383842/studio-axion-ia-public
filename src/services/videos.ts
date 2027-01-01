@@ -10,6 +10,7 @@ import { adresseDepuisFacon } from "@/domaine/adresse";
 import { visagePourFormat } from "@/domaine/distribution";
 import { verifierCouverture } from "@/domaine/couverture-vignette";
 import { couvertureDepuisTitre } from "@/domaine/miniatures";
+import { raisonDeRefus } from "@/domaine/version-choisissable";
 import { compteDansFormat } from "@/domaine/mes-videos";
 import { voixPourFormat } from "@/domaine/voix-format";
 import { debitLecture, dureeParDefaut, dureeVideo, listerFormats, obtenirFormat, reglagesParDefaut, scriptAJour, trouverFormat } from "@/formats";
@@ -531,6 +532,8 @@ export async function choisirVersion(videoId: Id, versionId: Id): Promise<void> 
   const d = depots();
   const cible = await d.versions.obtenir(versionId);
   if (!cible || cible.videoId !== videoId) throw new ErreurStudio("INTROUVABLE", "Cette version n'appartient pas à cette vidéo.");
+  const refus = raisonDeRefus(cible);
+  if (refus) throw new ErreurStudio("VERSION_NON_PRETE", refus);
   for (const v of await d.versions.lister((x) => x.videoId === videoId)) await d.versions.modifier(v.id, { choisie: v.id === versionId });
   await d.videos.modifier(videoId, { versionChoisieId: versionId });
 }

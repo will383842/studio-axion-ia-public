@@ -46,6 +46,7 @@ import { adresseReprise, formatSansPrix, trouverFormat } from "@/formats";
 import { ID_FORMAT_IMAGE_VIDEO } from "@/formats/image-video";
 import { dureeDeLaVideo, libelleDureeVideo } from "@/domaine/duree-video";
 import { titreAffiche } from "@/domaine/titres";
+import { raisonDeRefus } from "@/domaine/version-choisissable";
 import { exigerSession } from "@/services/auth";
 import { listerPartages } from "@/services/partages";
 import { obtenirKit, resultatsVideo, telechargementsVideo } from "@/services/publications";
@@ -293,7 +294,7 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
       sorties={d.sorties.map((s) => ({ id: s.id, ratio: s.ratio, url: s.url, vignette: s.vignette }))}
       affiche={miniature?.url}
       sousTitresVtt={d.sousTitres ? `/api/sous-titres/${v.id}?format=vtt` : undefined}
-      versions={d.versions.map((x) => ({ id: x.id, numero: x.numero, choisie: x.choisie, enCours: x.statut === "en_fabrication" }))}
+      versions={d.versions.map((x) => ({ id: x.id, numero: x.numero, choisie: x.choisie, enCours: x.statut === "en_fabrication", raisonDeRefus: raisonDeRefus(x) ?? undefined }))}
       versionCouranteId={d.versionCourante?.id}
     />
   ) : (

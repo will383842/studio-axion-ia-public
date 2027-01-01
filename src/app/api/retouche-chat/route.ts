@@ -10,7 +10,7 @@ import { CLES_REGLAGE_LECTEUR } from "@/services/retouche-chat/lecteur-generateu
 import { sansGenerateurActif, versionDeLaVideo, videoEnDiffusion } from "@/services/retouche-chat/garde-acces";
 import { historiqueVersions, versionARetablir } from "@/services/retouche-chat/historique";
 import { apercevoirRetoucheTutoriel, appliquerRetoucheTutoriel, etapeIdsDuFilm, type PortsFilm } from "@/services/retouche-chat/tutoriel-retouche-film";
-import { depots, lireParametre } from "@/services/_commun";
+import { depots, ErreurStudio, lireParametre } from "@/services/_commun";
 import { avecApercuCommun } from "@/services/retouche-chat/apercu-route";
 
 /**
@@ -30,6 +30,12 @@ const schemaCorps = z.discriminatedUnion("action", [
   // T-EXT-46b : « fabriquer » la version du plan retouché ; `generateur` OBLIGATOIRE, aucun accord de prix ni autre champ.
   z.strictObject({ action: z.literal("fabriquer"), generateur: z.string().max(40), videoId: z.string().min(1).max(80), demande: z.string().max(1000), plan: z.unknown(), reglagesFilm: z.unknown().optional() }),
 ]);
+
+/** X-32 : le refus d'une version non prête se répond avec sa phrase ; toute autre erreur remonte. */
+function repondreRefus(erreur: unknown) {
+  if (erreur instanceof ErreurStudio && erreur.code === "VERSION_NON_PRETE") return NextResponse.json({ erreur: erreur.message }, { status: 409 });
+  throw erreur;
+}
 
 export async function POST(requete: NextRequest) {
   if (!(await sessionApi())) return NextResponse.json({ erreur: "Connexion requise." }, { status: 401 });
@@ -93,10 +99,18 @@ export async function POST(requete: NextRequest) {
   if (c.action === "apercu") return NextResponse.json(await avecCommun(await apercevoirRetouche(c.videoId, c.demande, ports)));
   if (c.action === "appliquer") return NextResponse.json(await appliquerRetouche(c.videoId, { demande: c.demande, operations: c.operations }, ports));
   if (c.action === "retablir" && cible !== null) {
-    await revenirAVersion(c.videoId, cible, ports);
+    try {
+      await revenirAVersion(c.videoId, cible, ports);
+    } catch (erreur) {
+      return repondreRefus(erreur);
+    }
     return NextResponse.json({ statut: "retablie", versionId: cible });
   }
   if (c.action !== "revenir") return NextResponse.json({ erreur: "Demande illisible." }, { status: 400 });
-  await revenirAVersion(c.videoId, c.versionId, ports);
+  try {
+    await revenirAVersion(c.videoId, c.versionId, ports);
+  } catch (erreur) {
+    return repondreRefus(erreur);
+  }
   return NextResponse.json({ statut: "revenue", versionId: c.versionId });
 }
