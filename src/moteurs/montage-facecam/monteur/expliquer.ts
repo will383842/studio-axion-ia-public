@@ -60,7 +60,7 @@ function regler(s: string, x: { passages: readonly PassageMonteur[] }): { ordre:
   const poses = passagesExpliquer(x.passages).filter((p) => nommee === null || (p.expliquer!.sorte === "jauge-chiffre") === nommee);
   if (!poses.length) return null;
   const retrait = /^(enleve|retire|supprime)( (la|ca|la capture|cette capture|ma capture|l ecran|la jauge|cette jauge))?( en grand)?$/.test(s);
-  const duree = /^((laisse|garde|montre)( la| la capture)? )?(plus|moins) longtemps( la jauge)?$/.exec(s);
+  const duree = /^((laisse|garde|montre)( la| la capture| la jauge)? )?(plus|moins) longtemps( la jauge)?$/.exec(s);
   const cote = /^((mets|place) (moi|toi|la vignette) )?a (gauche|droite)$/.exec(s);
   const zone = /^(montre|agrandis)( moi)? ((le|la partie|la zone|en|au) )/.test(s) && !/\ben grand\b/.test(s) ? zoneDite(s) : null;
   if (!retrait && !duree && !cote && !zone) return null;
@@ -70,6 +70,14 @@ function regler(s: string, x: { passages: readonly PassageMonteur[] }): { ordre:
   if (duree) return { ordre: { type: "regler", passageId, dureeSec: duree[4] === "plus" ? 1 : -1 } };
   if (zone) return { ordre: { type: "regler", passageId, zone } };
   return { ordre: { type: "regler", passageId, cote: cote![4] as "gauche" | "droite" } };
+}
+
+/** Les champs d'une réponse : un nombre seul après « Sur combien ? » est le maximum, « m:ss » seul est un moment. */
+function champsReponse(reponse: string, question: string | undefined): JaugeLue {
+  const seul = reponse.trim().replace(/[\s.!]+$/, "");
+  if (/^\d{1,2}:\d{2}$/.test(seul)) return champsJauge(`à ${seul}`);
+  if (question === "Sur combien ?" && /^\d+([.,]\d+)?$/.test(seul)) return champsJauge(`sur ${seul}`);
+  return champsJauge(reponse);
 }
 
 /** La réponse à une question de la jauge : la demande d'avant, complétée. Aucune question juste avant : `null`. */
@@ -84,13 +92,13 @@ function reponseJauge(demande: string, fil: readonly MessageFil[]): JaugeLue | n
   const marque = /^\s*(source\b|sur\s+\d|à\s+\d|\d)/i.test(demande);
   if (!marque && !source) return null;
   if (!marque && attendu !== PHRASE_SOURCE) return null;
-  const reponses = [source && !/^(mon chiffre|moi)$/i.test(source) ? { source: source.slice(0, 60) } : champsJauge(demande)];
+  const reponses = [source && !/^(mon chiffre|moi)$/i.test(source) ? { source: source.slice(0, 60) } : champsReponse(demande, attendu)];
   for (; i >= 1 && fil[i].de === "monteur" && posee(fil[i].texte); i -= 2) {
     const avant = fil[i - 1];
     if (avant.de !== "will") return null;
     const lue = lireJauge(avant.texte);
     if (lue) return Object.assign(lue, ...reponses);
-    reponses.unshift(champsJauge(avant.texte));
+    reponses.unshift(champsReponse(avant.texte, fil[i - 2]?.texte));
   }
   return null;
 }

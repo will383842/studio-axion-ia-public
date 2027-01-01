@@ -154,3 +154,22 @@ describe("X-23c · le dessin", () => {
     }
   });
 });
+
+describe("X-23c · après relecture", () => {
+  const fil = (...t: string[]): MessageFil[] => t.map((texte, i) => ({ de: i % 2 ? "monteur" : "will", texte }));
+  it("un nombre seul après « Sur combien ? » est le maximum, même suivi d'une autre question", () => {
+    const debut = "affiche 3 dossiers en jauge";
+    expect(ordres("5", fil(`${debut}, source : test`, "Sur combien ?"))).toMatchObject({ ordre: { carte: { valeur: 3, maximum: 5 } } });
+    expect(ordres("c'est moi", fil(debut, "Sur combien ?", "5", PHRASE_SOURCE))).toMatchObject({ ordre: { carte: { valeur: 3, maximum: 5 } } });
+  });
+  it("« m:ss » seul répond « à quel moment ? »", () => {
+    const deux = suite("avant 40 % et après 40 % encore");
+    const f = fil("affiche 40 % en jauge, source : test", "Vous le dites deux fois : à 0:01 ou à 0:05 ?");
+    expect(ordresExpliquer("0:05", { mots: deux, captures: [], passages: [], possibles, fil: f })).toMatchObject({ ordre: { type: "poser", debutMot: 5 } });
+  });
+  it("un réglage de la jauge posée n'est pas une demande de jauge", () => {
+    for (const d of ["montre la jauge plus longtemps", "mets la jauge à gauche"]) expect(lireJauge(d), d).toBeNull();
+    const passages = [{ id: "pas-1", debutSec: 3, finSec: 7, ancre: { debutPriseSec: 3, finPriseSec: 7 }, expliquer: { sorte: "jauge-chiffre", valeur: 40, maximum: 100, unite: "%", source: "test" } }] as never;
+    expect(ordresExpliquer("montre la jauge plus longtemps", { mots, captures: [], passages, possibles })).toEqual({ ordre: { type: "regler", passageId: "pas-1", dureeSec: 1 } });
+  });
+});

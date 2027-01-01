@@ -1,7 +1,10 @@
 /** X-23a · la carte « écran en grand » dans la chaîne : la référence voyage, jamais l'adresse. Tout est simulé. */
 import { describe, expect, it } from "vitest";
+import type { Travail } from "@/domaine/types";
 import type { DemandeRendu } from "@/fournisseurs/types";
+import { avancerReexportFacecam, completerAvecDeclinaisons, etatRepriseFormats } from "@/moteurs/montage-facecam/declinaisons";
 import { avancerChaine, etatChaineInitial, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { resultatChaine } from "@/moteurs/montage-facecam/etapes-chaine";
 import { empreinte } from "@/moteurs/montage-facecam/retouche";
 import { avecCaptures } from "@/moteurs/montage-facecam/dependances";
 import { cartePosee, cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
@@ -100,10 +103,31 @@ describe("X-23c · la jauge dans la chaîne", () => {
     for (let i = 0; i < TOURS_MAX && !etat.fini && !etat.echec; i++) etat = await avancerChaine(etat, m.commande, m.ctx, m.deps);
     return { etat, rendus: JSON.stringify(etat.habillage?.cartes ?? []) };
   };
+  /** Un 4:5 ajouté après coup, depuis ce que la fabrication a gardé ; `texteMonte` remplace les mots du montage. */
+  async function formatAjoute(etat: EtatChaine, texteMonte: string | null): Promise<string> {
+    const m = scenarioComplet();
+    const fabrication = completerAvecDeclinaisons(resultatChaine(m.commande, etat, false), etat);
+    const chaine = etatRepriseFormats(JSON.parse(JSON.stringify(fabrication.projetMontage)), ["4:5"])!;
+    const reprise = chaine.declinaisons!.repriseHabillage!;
+    expect(reprise.cartesMonteur?.some((c) => c.expliquer)).toBe(true);
+    if (texteMonte) reprise.mots = texteMonte.split(" ").map((mot, i) => ({ mot, debutSec: i, finSec: i + 0.4 }));
+    let travail = { id: "t-2", type: "reexport", etapes: [], creeLe: new Date(0).toISOString(), parametres: { chaine } } as unknown as Travail;
+    for (let i = 0; i < TOURS_MAX; i++) {
+      const r = await avancerReexportFacecam(travail, m.commande, m.deps, i * 5_000);
+      travail = r.travail;
+      if (r.resultat) return JSON.stringify((travail.parametres!.chaine as EtatChaine).declinaisons);
+    }
+    throw new Error("format ajouté jamais fini");
+  }
   it("chiffre dit : carte en moitié haute ; chiffre absent du montage : aucune carte, la vidéo sort", async () => {
     const dit = await avec("Bonjour à tous. Nous avons mesuré 40 % de temps gagné cette année avec notre méthode. Voilà.");
     expect(dit.rendus).toContain("JaugeChiffre");
     expect(JSON.stringify(dit.etat.habillage!.base.supplements?.ecransPartages)).toContain("pas-1");
+    // Le chiffre coupé depuis : un format ajouté après coup ne ramène pas la jauge.
+    for (const [texteMonte, attendu] of [[null, true], ["Bonjour à tous.", false]] as const) {
+      const rendus = await formatAjoute(dit.etat, texteMonte);
+      expect(rendus.includes("JaugeChiffre"), String(texteMonte)).toBe(attendu);
+    }
     const absent = await avec("Bonjour à tous. Nous avons gagné beaucoup de temps cette année avec notre méthode. Voilà.");
     expect(absent.etat.fini).toBe(true);
     expect(absent.rendus).not.toContain("JaugeChiffre");

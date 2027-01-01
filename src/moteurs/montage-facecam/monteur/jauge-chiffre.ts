@@ -63,6 +63,8 @@ export function lireJauge(demande: string): JaugeLue | null {
   const t = demande.trim().toLowerCase();
   if (!/\bjauge\b/.test(t) || /^(enl[eè]ve|retire|supprime)/.test(t)) return null;
   if (!/\b(affiche|affichez|montre|mets|mettez|ajoute|fais|pose)\b|\ben jauge\b/.test(t)) return null;
+  // « Montre la jauge plus longtemps », « mets la jauge à gauche » : un réglage de ce qui est posé, sans chiffre.
+  if (!/\d/.test(t) && /(?:^|\s)(longtemps|à gauche|à droite)(?!\p{L})/u.test(t)) return null;
   return champsJauge(demande);
 }
 
