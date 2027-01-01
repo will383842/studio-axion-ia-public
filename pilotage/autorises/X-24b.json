@@ -1,0 +1,32 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/mot-derriere.ts",
+    "src/moteurs/montage-facecam/place-mot-derriere.ts",
+    "studio-rendu/src/operations/mot-derriere.ts",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot5/MotDerriereSeul.tsx",
+    "tests/facecam/mot-derriere.test.ts",
+    "tests/facecam/place-mot-derriere.test.ts",
+    "tests/facecam/mot-derriere-chaine.test.ts",
+    "tests/segments-rendu/calque-derriere.test.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/moteurs/montage-facecam/habillage.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/facecam-branchements.ts",
+    "src/briques/composition/scene.ts",
+    "src/fournisseurs/types.ts",
+    "studio-rendu/src/contrat.ts",
+    "studio-rendu/src/index.ts",
+    "studio-rendu/src/capacites.ts",
+    "studio-rendu/src/composition/ffmpeg.ts",
+    "studio-rendu/src/operations/composition.ts",
+    "studio-rendu/compositions/interface-claire/Compositions.tsx",
+    "tests/facecam/accroches-chaine.test.ts",
+    "tests/facecam/refus-permanents.test.ts",
+    "tests/capacites-conteneurs.test.ts",
+    "tests/visuels/rendu-contrat.test.ts",
+    "tests/segments-rendu/recollage-plages-contrat.test.ts",
+    "tests/facecam-animee/registre-v4-repli-lot6.test.ts",
+    "tests/segments-rendu/version-compositions.json"
+  ],
+  "accords": []
+}
