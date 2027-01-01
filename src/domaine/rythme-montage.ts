@@ -50,7 +50,8 @@ export function ecartsDeRythme(x: {
 
   const courts: Required<EcartRythme>[] = [];
   for (const e of [...poses].sort((a, b) => a.debutSec - b.debutSec)) {
-    if (!fini(e.finSec) || e.finSec - e.debutSec >= ELEMENT_MIN_SEC - 1e-6) continue;
+    // Un effet suit la durée d'une transition (souvent 1 à 1,2 s) : jamais « trop court ». Il compte toujours pour les trous.
+    if (e.sorte === "effet" || !fini(e.finSec) || e.finSec - e.debutSec >= ELEMENT_MIN_SEC - 1e-6) continue;
     const ecart = { sorte: "trop-court" as const, debutSec: e.debutSec, finSec: e.finSec, id: e.id };
     const avant = courts.at(-1);
     // Deux qui se touchent : un seul est dit, le plus court (réunir leurs durées mentirait).

@@ -93,6 +93,11 @@ describe("X-35 · ecartsDeRythme", () => {
     expect(e.map((x) => x.finSec - x.debutSec)).toEqual([15, 14, 11, 13, 12]);
   });
 
+  it("un effet de 1,2 s (durée d'une transition) n'est pas dit trop court, et il coupe toujours un trou", () => {
+    const effet = { sorte: "effet" as const, id: "e", debutSec: 5.4, finSec: 6.6, etat: "pose" as const };
+    expect(ecartsDeRythme(entree({ elements: [effet] }))).toEqual([]);
+  });
+
   it("les 12 prises du banc, aux trois densités : aucun écart sur un montage sans incident", async () => {
     const prises = lireVerites();
     expect(prises).toHaveLength(12);
