@@ -1,6 +1,7 @@
 import React from "react";
 import { Sequence, useCurrentFrame } from "remotion";
 import type { ElementV4Plan } from "../../../../src/domaine/facecam-animee/plan";
+import { mouvementUni } from "./communs/mouvement";
 import { descenteA, DESCENTE } from "./communs/briques-v4";
 import { placerDansZoneSure, X_ST_MIN, Y_ST_MAX, Y_ST_MIN } from "./communs/zone-sure-v4";
 import type { ChangementD } from "./communs/briques-v4";
@@ -133,7 +134,7 @@ export function geste(i: number, duree: number): { w: number; rang: number } | n
 }
 function GesteVisible({ slot, duree, children }: { slot: string; duree: number; children: React.ReactNode }) {
   const i = useCurrentFrame();
-  const g = geste(i, duree);
+  const g = mouvementUni() ? null : geste(i, duree); // mode uni : aucun geste de vie
   const [px, deg, gr] = AMPLITUDE_GESTE[slot] ?? AMPLITUDE_GESTE.tete;
   const transform = g
     ? slot === "plein-cadre"

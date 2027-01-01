@@ -294,3 +294,24 @@ describe("D-02 · durées et plan", () => {
     expect(champ.safeParse("oui").success).toBe(false);
   });
 });
+
+describe("D-02 · suite : aucun geste de vie sur les plaquettes en mode uni", () => {
+  /** La transformation du calque posé par `rendreElementV4` autour de la plaquette, image par image. */
+  const gestes = async () => {
+    const reg = await import("../../studio-rendu/compositions/interface-claire/motion-v4/registre-v4");
+    const sequence = reg.rendreElementV4({ id: "EtiquetteTete", debut: 0, fin: 4, mots: ["DEVIS"] }, {} as never) as unknown as {
+      props: { durationInFrames: number; children: { type: (p: unknown) => { props: { style: { transform?: string } } }; props: unknown } };
+    };
+    const calque = sequence.props.children;
+    return Array.from({ length: sequence.props.durationInFrames }, (_, i) => {
+      etat.image = i;
+      return calque.type(calque.props).props.style.transform;
+    }).filter(Boolean);
+  };
+
+  it("allumé : aucun ; éteint : le geste d'avant", async () => {
+    expect((await gestes()).length).toBeGreaterThan(0);
+    allumer();
+    expect(await gestes()).toEqual([]);
+  });
+});

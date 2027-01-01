@@ -11,3 +11,7 @@
 - Aucun rendu, aucune planche regardée.
 - Image `studio-rendu` à reconstruire avant le site.
 - Inscrits à la relecture et toujours là (éteint compris) : étiquette qui cache « EN LIGNE » et « DEMANDE DE DEVIS », « LE CHANTIER » au bord, « PLATEFORME » qui dépasse. Non vus : lot 6, vraie prise.
+
+## Suite (geste de vie)
+- `registre-v4.tsx`, `GesteVisible` : aucun geste quand `mouvementUni()` est vrai, rien ne change sinon ; essai sur `rendreElementV4`.
+- `version-compositions.json` régénéré. `registre-v4.tsx` n'est pas dans la liste des fichiers de D-02 : à ajouter côté pilotage.
