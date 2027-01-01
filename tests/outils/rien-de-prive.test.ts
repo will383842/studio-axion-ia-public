@@ -206,15 +206,265 @@ describe("le script, sur un vrai dépôt git jetable", () => {
   });
 });
 
+const rougesLigne = (texte: string) => rouges({ fichiers: [f("src/a.ts", [texte])] });
+const vertes = (lignes: string[]) => {
+  for (const l of lignes) expect(rougesLigne(l), l).toEqual([]);
+};
+// Jeton inventé, assemblé.
+const jeton = (n = 32) => "a1B2c3D4".repeat(8).slice(0, n);
+
+describe("adresse IP : seule une vraie écriture de version l'excuse", () => {
+  it("après une flèche, une balise ou un chemin : rouge", () => {
+    for (const avant of ["a >", "a > ", "a -> ", "a => ", "<code>", "<td>", "deploiement/", "hote/"]) {
+      expect(rougesLigne(avant + ipPublique()), avant).toEqual(["adresse-ip"]);
+    }
+  });
+  it("les numéros de version passent toujours", () => {
+    const v = [120, 0, 6099, 109].join(".").replace("6099", "99");
+    vertes(["version ", "Versions: ", '"version": "', "~", "^", ">=", ">= ", "<= ", "Chrome/", "Chromium/", "Edg/", "OPR/", "Version/"].map((a) => a + v));
+  });
+  it("plages partagée et de lien local acceptées, leurs voisines refusées", () => {
+    const ip = (...n: number[]) => n.join(".");
+    vertes([ip(100, 64, 0, 1), ip(100, 127, 255, 254), ip(169, 254, 10, 20)]);
+    for (const a of [ip(100, 63, 0, 1), ip(100, 128, 0, 1), ip(169, 253, 0, 1), ip(169, 255, 0, 1)]) expect(rougesLigne(a), a).toEqual(["adresse-ip"]);
+  });
+});
+
+describe("chemins personnels", () => {
+  const chemin = (...p: string[]) => p.join("/");
+  it("forme des terminaux Windows et autres formes : rouge", () => {
+    for (const c of [chemin("", "c", "users", "personne"), chemin("", "c", "Users", "personne"), chemin("D:", "Users", "personne")]) {
+      expect(rougesLigne(c), c).toEqual(["chemin-personnel"]);
+    }
+  });
+  it("le dépôt dans le bac à sable du cloud passe ; tout autre dossier personnel est refusé", () => {
+    const depot = chemin("", "home", "user", "studio-axion-ia-public");
+    vertes([depot, `"${depot}/src/a.ts"`, `cd ${depot} && ls`]);
+    for (const c of [chemin("", "home", "user", "autre"), `${depot}-perso/x`, chemin("", "home", "personne-inventee", "studio-axion-ia-public", "x")]) {
+      expect(rougesLigne(c), c).toEqual(["chemin-personnel"]);
+    }
+  });
+});
+
+describe("clés : chaque préfixe connu, seul sur sa ligne", () => {
+  const a = (...p: string[]) => p.join("");
+  const cas: [string, string][] = [
+    ["clé secrète en sk_", a("s", "k_") + jeton()],
+    ["clé secrète en sk_ à segments", a("s", "k_V2_hgu_") + jeton(24)],
+    ["stripe restreinte", a("r", "k_li", "ve_") + jeton(24)],
+    ["stripe crochet", a("whs", "ec_") + jeton(24)],
+    ["AKIA", a("AK", "IA") + "ABCD1234".repeat(2)],
+    ["ASIA", a("AS", "IA") + "ABCD1234".repeat(2)],
+    ["AIza", a("AI", "za") + jeton(35)],
+    ["xox", a("xo", "xb-") + jeton(24)],
+    ["hf_", a("h", "f_") + jeton(32)],
+    ["npm_", a("np", "m_") + jeton(36)],
+    ["JWT", [a("ey", "J") + jeton(20), a("ey", "J") + jeton(20), jeton(20)].join(".")],
+    ["github_pat_", a("github", "_pat_") + jeton(32)],
+    ["glpat-", a("gl", "pat-") + jeton(24)],
+  ];
+  it.each(cas)("%s", (_nom, valeur) => {
+    expect(rougesLigne(`voir ${valeur} ici`)).toEqual(["cle"]);
+  });
+  it("un identifiant ordinaire en sk_ passe", () => vertes(["const sk_colonne_du_tableau_des_ventes = 1;", a("s", "k_") + "xxxx"]));
+});
+
+describe("clés écrites dans le code courant", () => {
+  const nom = ["API", "_KEY"].join("");
+  const v = jeton();
+  const pieges = [
+    `const ${nom}: string = "${v}";`,
+    `export const ${nom}: string | undefined = '${v}';`,
+    `env["${nom}"] = "${v}";`,
+    `process.env['${nom}'] = '${v}';`,
+    `const c = process.env.${nom} ?? "${v}";`,
+    `const c = process.env.${nom} || '${v}';`,
+    `const c = env["${nom}"] ?? "${v}";`,
+    `curl -H "Authorization: Bearer ${v}" https://exemple.test`,
+    `headers: { Authorization: "Bearer ${v}" },`,
+  ];
+  it.each(pieges.map((l, i) => [i, l]))("écriture %i : rouge", (_i, ligne) => expect(rougesLigne(ligne as string)).toEqual(["cle"]));
+  it("références, variables vides et exemples évidents passent", () => {
+    vertes([
+      `const ${nom}: string = "";`,
+      `const ${nom}: string = process.env.${nom} ?? "";`,
+      `env["${nom}"] = process.env.${nom};`,
+      `const c = process.env.${nom} ?? "cle-essai";`,
+      `const c = process.env.${nom} || autreValeurDeLaConfiguration2;`,
+      `headers: { Authorization: \`Bearer \${jetonDeSession}\` },`,
+      "Authorization: Bearer <votre-jeton>",
+      "Authorization: Bearer xxxx",
+      `Bearer ${"abcdefghij"}klmnop0123456789`,
+    ]);
+  });
+});
+
+describe("mots de passe", () => {
+  const mdp = ["Zq8", "!vRt2", "mLp"].join("");
+  const pieges = [
+    `const password = "${mdp}";`,
+    `const pwd: string = '${mdp}';`,
+    `{ "password": "${mdp}" }`,
+    `const motDePasse = process.env.X ?? "${mdp}";`,
+    `env["DB_PASSWORD"] = "${mdp}";`,
+    `mot de passe : ${mdp}`,
+    `POSTGRES_PASSWORD=${mdp}`,
+  ];
+  it.each(pieges.map((l, i) => [i, l]))("écriture %i : rouge, sans recopier la valeur", (_i, ligne) => {
+    const demande = { fichiers: [f("src/a.ts", [ligne as string])] };
+    expect(rouges(demande)).toEqual(["cle"]);
+    expect(rediger(chercher(demande)) as string).not.toContain(mdp);
+  });
+  it("champs, libellés, références et exemples évidents passent", () => {
+    vertes([
+      'const password = "";',
+      "const password = process.env.DB_PASSWORD;",
+      "POSTGRES_PASSWORD=",
+      "POSTGRES_PASSWORD=${POSTGRES_PASSWORD}",
+      'autoComplete="current-password"',
+      '<input type="password" name="password" />',
+      'const champMotDePasse = "nouveau-mot-de-passe";',
+      'password: "xxxxxxxx",',
+      'password: "changeme",',
+      "mot de passe : l'ancien est exigé",
+      "password: z.string().min(12),",
+      "const pwd = saisie.motDePasse2;",
+      `'{"password":"${["hun", "ter2"].join("")}","a":1}'`,
+      '"@exemple/react-password-toggle-field": "0.2.1",',
+    ]);
+  });
+});
+
+it("une très longue ligne se lit vite", () => {
+  const debut = Date.now();
+  for (const l of ["password".repeat(20_000), "KEY: ".repeat(20_000), "1 ".repeat(50_000)]) expect(rougesLigne(l)).toEqual([]);
+  expect(Date.now() - debut).toBeLessThan(4000);
+});
+
+describe("adresse de base de données avec mot de passe", () => {
+  const adresse = (protocole: string, compte: string, mdp: string, hote: string) => [protocole, "://", compte, ":", mdp, "@", hote].join("");
+  const mdp = ["Zq8", "vRt2mLp"].join("");
+  it("mot de passe écrit : rouge", () => {
+    for (const p of ["postgres", "postgresql", "mysql", "mongodb+srv", "redis"]) {
+      expect(rougesLigne(`URL=${adresse(p, "studio", mdp, "base.interne:5432/studio")}`), p).toEqual(["cle"]);
+    }
+    expect(rougesLigne(adresse("redis", "", mdp, "cache:6379"))).toEqual(["cle"]);
+  });
+  it("valeurs factices, références et exemples évidents passent", () => {
+    vertes([
+      adresse("postgresql", "stub", "stub", "stub.invalid:5432/stub"),
+      adresse("postgresql", "studio", "${POSTGRES_PASSWORD}", "base:5432/studio"),
+      adresse("postgresql", "studio", "x", "base:5432/studio"),
+      adresse("postgres", "postgres", "postgres", "localhost:5432"),
+      adresse("postgres", "u", "motdepasse", "hote/base"),
+      adresse("postgres", "user", "password", "host/db"),
+      adresse("postgres", "user", mdp, "base.example/db"),
+    ]);
+  });
+});
+
+describe("prix : toutes les écritures", () => {
+  const n = String(40 + 2);
+  const k = "k" + EUR;
+  const formes = [
+    n + " " + EUR, n + "\u00a0" + EUR, n + "\u202f" + EUR, n + EUR, EUR + "12", EUR + "\u00a012",
+    `${n} ${k}`, `${n}\u202f${k}`, n + k, n + "&nbsp;" + EUR, n + "&euro;", n + "&nbsp;&euro;", "1 000 " + EUR, "0,50 " + EUR,
+  ];
+  it.each(formes.map((v, i) => [i, v]))("forme %i : rouge", (_i, v) => expect(rougesLigne(`<p>${v}</p>`)).toEqual(["prix-ecrit"]));
+  it("zéro euro n'est pas un prix", () => vertes([`0 ${EUR}`, `0\u00a0${EUR}`, `${EUR}0`, `0,00 ${EUR}`, `0&nbsp;${EUR}`, "0 euro"]));
+  it("l'exception du zéro ne vaut que pour l'euro", () => expect(rougesLigne(`<p>0 ${USD}</p>`)).toEqual(["prix-ecrit"]));
+});
+
 describe("le workflow", () => {
   const y = fs.readFileSync(".github/workflows/rien-de-prive.yml", "utf8");
+  const sansCommentaires = y.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join("\n");
+  const commandes = y.slice(y.indexOf("run: |"));
+
   it("lit le script sur la base, sans droit d'écriture ni texte inséré dans une commande", () => {
     expect(y).toContain("types: [opened, synchronize, reopened, edited]");
     expect(y).toContain("contents: read");
     expect(y).toContain("fetch-depth: 0");
     expect(y).toContain("git show \"origin/master:$GARDE\"");
     expect(y).not.toContain("pull_request_target");
-    const commandes = y.slice(y.indexOf("run: |"));
     expect(commandes).not.toContain("${{");
+  });
+  it("ni le titre ni le texte de la demande ne passent par une expression, que GitHub affiche au journal", () => {
+    const expressions = y.match(/\$\{\{[\s\S]*?\}\}/g) ?? [];
+    expect(expressions.length).toBeGreaterThan(0);
+    for (const e of expressions) expect(e).not.toMatch(/pull_request\s*\.\s*(?:body|title)|toJSON\(|event\.\*/i);
+  });
+  it("aucun droit d'écriture, aucune étape facultative ou conditionnelle", () => {
+    expect(sansCommentaires.match(/permissions\s*:/g)).toHaveLength(1);
+    expect(sansCommentaires).toMatch(/^permissions:\n {2}contents: read\n(?=\n|\S)/m);
+    expect(sansCommentaires).not.toMatch(/:\s*write\b|write-all/);
+    expect(sansCommentaires).not.toMatch(/continue-on-error/);
+    expect(sansCommentaires).not.toMatch(/^\s*(?:-\s*)?if\s*:/m);
+    expect(sansCommentaires).not.toMatch(/\|\|\s*(?:true\b|:|exit\s+0)/);
+  });
+  it("les deux listes de mots viennent des secrets, le fichier d'événement n'est pas remplacé", () => {
+    for (const n of ["MOTS_CLIENTS", "MOTS_FONDATEUR"]) {
+      expect(sansCommentaires).toMatch(new RegExp(`^ {10}${n}: \\$\\{\\{ secrets\\.${n} \\}\\}$`, "m"));
+      expect(sansCommentaires.match(new RegExp(n, "g"))).toHaveLength(2);
+    }
+    expect(sansCommentaires).not.toContain("GITHUB_EVENT_PATH");
+  });
+
+  // Les commandes du workflow, jouées telles quelles sur un dépôt jetable.
+  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "rien-de-prive-wf-"));
+  afterAll(() => fs.rmSync(dossier, { recursive: true, force: true }));
+  const depot = path.join(dossier, "depot");
+  const GARDE = "outils/gardes/rien-de-prive.mjs";
+  const git = (...a: string[]) =>
+    execFileSync("git", ["-C", depot, "-c", "user.name=essai", "-c", "user.email=essai@exemple.test", "-c", "commit.gpgsign=false", ...a], { encoding: "utf8" }).trim();
+  const ecrire = (chemin: string, contenu: string) => {
+    fs.mkdirSync(path.dirname(path.join(depot, chemin)), { recursive: true });
+    fs.writeFileSync(path.join(depot, chemin), contenu);
+  };
+  const valider = () => { git("add", "-A"); git("commit", "-q", "-m", "essai"); return git("rev-parse", "HEAD"); };
+
+  fs.mkdirSync(depot);
+  git("init", "-q");
+  ecrire(GARDE, fs.readFileSync(GARDE, "utf8"));
+  git("update-ref", "refs/remotes/origin/master", valider());
+  // La demande désarme sa propre copie de la garde et ajoute une clé.
+  ecrire(GARDE, "process.exit(0);\n");
+  ecrire("src/a.ts", `export const c = "${cle()}";\n`);
+  const tete = valider();
+
+  const jouer = (evenement: string) => {
+    const lignes = commandes.split("\n").slice(1);
+    const fin = lignes.findIndex((l) => l.trim() && !l.startsWith(" ".repeat(10)));
+    const script = lignes.slice(0, fin < 0 ? lignes.length : fin).map((l) => l.slice(10)).join("\n");
+    const fichier = path.join(dossier, "evenement.json");
+    fs.writeFileSync(fichier, evenement);
+    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
+      cwd: depot, encoding: "utf8",
+      env: {
+        NODE_ENV: "test", PATH: process.env.PATH ?? "", BASE_REF: "master", TETE: tete, MOTS_CLIENTS: `autre\n${client}\n`, MOTS_FONDATEUR: prenom,
+        GITHUB_EVENT_PATH: fichier, GITHUB_STEP_SUMMARY: path.join(dossier, "resume.md"), RUNNER_TEMP: dossier,
+      },
+    });
+    return { code: r.status, sortie: r.stdout + r.stderr };
+  };
+  const evenement = (title: string, body: string | null) => JSON.stringify({ pull_request: { title, body } });
+
+  it("la garde de la branche principale juge la demande, titre et texte compris, un mot par ligne", () => {
+    const r = jouer(evenement(`Pour ${client}`, `ligne\n${montant(EUR)}`));
+    expect(r.code).toBe(1);
+    expect(r.sortie).toContain("cle : src/a.ts:1");
+    expect(r.sortie).toContain("nom-client : texte de la demande:1");
+    expect(r.sortie).toContain("prix-ecrit : texte de la demande:3");
+    for (const valeur of [cle(), client, montant(EUR)]) expect(r.sortie).not.toContain(valeur);
+  });
+  it("un texte très long est lu jusqu'au bout", () => {
+    const r = jouer(evenement("Titre", "mot ".repeat(100_000) + `\n${client}`));
+    expect(r.code).toBe(1);
+    expect(r.sortie).toContain("nom-client : texte de la demande:3");
+  });
+  it("texte vide accepté ; fichier d'événement illisible : échec qui ne recopie rien", () => {
+    expect(jouer(evenement("Titre", null)).sortie).not.toContain("texte de la demande");
+    const r = jouer(`{ "pull_request": ${client} `);
+    expect(r.code).not.toBe(0);
+    expect(r.sortie).not.toContain(client);
   });
 });

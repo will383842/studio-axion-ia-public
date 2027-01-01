@@ -28,14 +28,12 @@ jobs:
         with:
           node-version: 22
       - name: Garde rien de privé
-        # Textes venus de la demande : variables d'environnement seulement, jamais dans la commande.
-        # Listes de mots : SECRETS masqués ; absents (non créés, demande venue d'un fork), la garde le dit.
+        # Titre et texte de la demande : le script les lit dans le fichier d'événement. Rien d'eux dans `env:`, que GitHub
+        # affiche au journal, ni dans la commande.
+        # Listes de mots : SECRETS masqués, un mot par ligne ; absents (non créés, demande d'un fork), la garde le dit.
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           TETE: ${{ github.event.pull_request.head.sha }}
-          TEXTE_PR: |
-            ${{ github.event.pull_request.title }}
-            ${{ github.event.pull_request.body }}
           MOTS_CLIENTS: ${{ secrets.MOTS_CLIENTS }}
           MOTS_FONDATEUR: ${{ secrets.MOTS_FONDATEUR }}
         run: |

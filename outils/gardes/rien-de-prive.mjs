@@ -3,7 +3,8 @@
 // fichier SEUL sur la branche principale, pour qu'une demande de fusion ne puisse pas désarmer la garde.
 //
 //   node rien-de-prive.mjs --base <ref> --tete <ref>
-//   Variables : TEXTE_PR, MOTS_CLIENTS, MOTS_FONDATEUR (secrets : jamais écrits ici ni affichés).
+//   Variables : MOTS_CLIENTS, MOTS_FONDATEUR (secrets : jamais écrits ici ni affichés ; un mot par ligne).
+//   Titre et texte de la demande : lus dans le fichier GITHUB_EVENT_PATH ; à défaut, dans TEXTE_PR.
 //
 // Contrôle les lignes AJOUTÉES, les médias neufs ou renommés et le texte de la demande. Sortie 1 si une fuite rouge.
 //
@@ -79,12 +80,13 @@ const CHEMINS = [
   // Disque Windows, barres simples, doubles ou obliques ; forme « /c/… » des terminaux compris.
   new RegExp(`(?<![\\p{L}])(?:[a-z]:|(?<![\\w.])/[a-z])[\\\\/]+users[\\\\/]+${NOM_DE_COMPTE}`, "iu"),
   new RegExp(`(?<![\\w.~-])/Users/${NOM_DE_COMPTE}`, "u"),
-  new RegExp(`(?<![\\w.~-])/home/(?!runner(?![\\p{L}\\p{N}_-]))${NOM_DE_COMPTE}`, "u"),
+  // Dispensés : la machine de la CI et le dossier de ce dépôt dans le bac à sable du cloud, sans rien de personnel.
+  new RegExp(`(?<![\\w.~-])/home/(?!(?:runner|user/studio-axion-ia-public)(?![\\p{L}\\p{N}_-]))${NOM_DE_COMPTE}`, "u"),
 ];
 
 const IPV4 = /(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\w-]|\.\d)/g;
 // Ce qui précède un numéro de version à quatre nombres (et non une adresse).
-const AVANT_VERSION = /(?:\bversions?\b["'\s:=]*|[~^]|[<>]=?\s*|[a-z]\/)$/i;
+const AVANT_VERSION = /(?:\bversions?\b["'\s:=]*|[~^]|[<>]=\s*|\b(?:Chrome|Chromium|Edg|OPR|Version)\/)$/i;
 function estPrivee([a, b, c]) {
   return a === 0 || a === 10 || a === 127 || a >= 224
     || (a === 100 && b >= 64 && b <= 127)
@@ -106,30 +108,81 @@ const CLES = [
   /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/,
   /(?<![A-Za-z0-9])sk-(?:ant-|proj-|svcacct-)?(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{20,}/,
   /(?<![A-Za-z0-9])(?:[sr]k_live_|whsec_)[A-Za-z0-9]{16,}/,
+  // Clé en sk_ seule : un segment long avec au moins un chiffre, ce qui épargne les identifiants ordinaires.
+  /(?<![A-Za-z0-9_])sk_(?:[A-Za-z0-9]{1,8}_){0,3}(?=[A-Za-z]*\d)[A-Za-z0-9]{16,}/,
   /(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,})/,
   /(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])/,
   /(?<![A-Za-z0-9])(?:AIza[A-Za-z0-9_-]{35}|xox[abprs]-[A-Za-z0-9-]{20,}|hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{36})/,
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/,
 ];
-// Jeton long affecté à un nom en KEY, TOKEN ou SECRET.
-const AFFECTATION = /(?<![\w-])([A-Za-z_][\w-]*)["']?\s*(?::=|[:=])\s*(["'`]?)([A-Za-z0-9+/_.=~-]{20,})/g;
+// Jeton long affecté à un nom en KEY, TOKEN ou SECRET. Entre le nom et la valeur : `env["…"]`, une annotation de type
+// TypeScript, ou un repli `??` / `||`.
+const NOM = "(?<![\\w-])([A-Za-z_][\\w-]*)[\"']?\\]?";
+const TYPE = "(?:\\??\\s*:\\s*[A-Za-z_][\\w.<>\\[\\]| &]{0,60}?(?==))?";
+const OPERATEUR = "\\s*(:=|\\?\\?=?|\\|\\|=?|[:=])\\s*";
+const AFFECTATION = new RegExp(`${NOM}${TYPE}${OPERATEUR}(["'\`]?)([A-Za-z0-9+/_.=~-]{20,})`, "g");
 const NOM_SENSIBLE = /(?:KEY|TOKEN|SECRET)(?![a-z])|(?:api|secret|access|private|auth|client|refresh)[_-]?(?:key|token|secret)|(?:token|secret)$/i;
+const EN_TETE_BEARER = /\bBearer\s+([A-Za-z0-9._~+/=-]{20,})/g;
+// Valeur d'exemple évidente, déjà présente dans les essais du dépôt.
+const SUITE_EVIDENTE = /abcdefghij|SECRETSECRET/;
 // Un identifiant fait de mots et de nombres séparés n'est pas un jeton.
 const ressembleAUnJeton = (v) =>
   v.split(/[-_./+=~]/).some((s) => s.length >= 24 || (s.length >= 8 && /\d/.test(s) && /[a-z]/i.test(s)));
+
+// --- Mots de passe ----------------------------------------------------------------------------------------------------
+// Le nom est pris d'un bloc (un seul départ par mot, longueur bornée : pas de relecture quadratique d'une longue
+// ligne), puis comparé à part.
+const NOM_LU = "(?<![\\w-])(mot de passe|[\\w-]{1,80})[\"']?\\]?";
+const NOM_DE_MOT_DE_PASSE = /password|passwd|pwd|mot[_ -]?de[_ -]?passe/i;
+// Valeur entre guillemets, sans espace.
+const MDP_CITE = new RegExp(`${NOM_LU}${TYPE}${OPERATEUR}(["'\`])((?:(?!\\3)\\S){4,})\\3`, "gi");
+// Sans guillemets (fichier de réglages, texte) : lettres ET chiffres, sans appel ni référence.
+const MDP_NU = new RegExp(`${NOM_LU}(\\s*[:=]\\s*)()([^\\s"'\`$<{(\\[,;]{6,})(?=$|[\\s,;])`, "gi");
+// Repli après une lecture d'environnement : `motDePasse = process.env.X ?? "…"`.
+const REPLI = /(?:\?\?|\|\|)\s*(["'`])((?:(?!\1)\S){4,})\1/g;
+const replisDeMotDePasse = (ligne) =>
+  [...ligne.matchAll(REPLI)]
+    .filter((m) => NOM_DE_MOT_DE_PASSE.test(ligne.slice(Math.max(0, m.index - 100), m.index).split(/[;,]/).pop()))
+    .map((m) => m[2]);
+const motsDePasse = (ligne, forme) =>
+  [...ligne.matchAll(forme)].filter((m) => NOM_DE_MOT_DE_PASSE.test(m[1])).map((m) => m[4]);
+// Le nom d'un champ, un remplissage ou un exemple évident ne sont pas un mot de passe.
+const FACTICE = /password|passwd|passe|pwd|mdp|exemple|example|changeme|change-me|secret|stub|essai|dummy|fake|factice|^(.)\1*$|^(?:test|xxx+|hunter2)$|^[~^>=<v]*\d+\.\d+\.\d+|^[$<{#/.*%]|\.{3}|…/i;
+const estMotDePasseEcrit = (v) => !FACTICE.test(v) && !/^process\.env\b/.test(v);
+
+// --- Adresses de base de données ---------------------------------------------------------------------------------------
+const ADRESSE_BASE = /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?)(?:\+[a-z0-9]+)?:\/\/([^\s/:@"'`]*):([^\s/@"'`]+)@(\[[^\]\s]*\]|[^\s/:?#"'`]+)/gi;
+const HOTE_FACTICE = /(?:^|\.)(?:invalid|test|example|exemple)$/i;
+const adresseAvecMotDePasse = (ligne) =>
+  [...ligne.matchAll(ADRESSE_BASE)].some(([, compte, mdp, hote]) =>
+    mdp !== compte && !HOTE_FACTICE.test(hote) && estMotDePasseEcrit(mdp));
+
 function cleTrouvee(ligne) {
-  if (CLES.some((r) => r.test(ligne))) return true;
+  if (CLES.some((r) => r.test(ligne)) || adresseAvecMotDePasse(ligne)) return true;
   for (const m of ligne.matchAll(AFFECTATION)) {
-    const [tout, nom, guillemet, valeur] = m;
+    const [tout, nom, operateur, guillemet, valeur] = m;
     if (!NOM_SENSIBLE.test(nom) || !ressembleAUnJeton(valeur)) continue;
-    // Sans guillemets : un appel ou un accès à une propriété n'est pas une valeur écrite.
-    if (!guillemet && (valeur.includes(".") || /^[([]/.test(ligne.slice(m.index + tout.length)))) continue;
+    // Sans guillemets : un repli, un appel ou un accès à une propriété n'est pas une valeur écrite.
+    if (!guillemet && (/^[?|]/.test(operateur) || valeur.includes(".") || /^[([]/.test(ligne.slice(m.index + tout.length)))) continue;
     return true;
   }
-  return false;
+  if ([...ligne.matchAll(EN_TETE_BEARER)].some((m) => ressembleAUnJeton(m[1]) && !SUITE_EVIDENTE.test(m[1]))) return true;
+  if ([...motsDePasse(ligne, MDP_CITE), ...replisDeMotDePasse(ligne)].some(estMotDePasseEcrit)) return true;
+  return motsDePasse(ligne, MDP_NU).some((v) => /\d/.test(v) && /[a-z]/i.test(v) && !v.includes(".") && estMotDePasseEcrit(v));
 }
 
-const PRIX = /\d[  ]?(?:€|&euro;|\$(?![\w{(/$])|(?:EUR|USD|euros?|dollars?)(?![\p{L}\p{N}_]))/iu;
+// Un montant écrit, suivi ou précédé de sa monnaie ; les espaces insécables comptent comme les autres. Zéro euro n'est
+// pas un prix.
+const ESPACE = "(?:[ \\u00a0\\u202f]|&nbsp;|&#160;)?";
+const NOMBRE = "\\d+(?:(?:[.,]|[ \\u00a0\\u202f](?=\\d{3}(?!\\d)))\\d+)*";
+const MONNAIE = "(?:€|&euro;|\\$(?![\\w{(/$])|(?:EUR|USD|euros?|dollars?)(?![\\p{L}\\p{N}_]))";
+const PRIX = [
+  new RegExp(`(?<!\\d)(?<!\\d[.,])(${NOMBRE})(?:${ESPACE}k(?=${ESPACE}(?:€|&euro;)))?${ESPACE}(${MONNAIE})`, "giu"),
+  new RegExp(`(?:€|&euro;)${ESPACE}(${NOMBRE})`, "giu"),
+];
+// Sans monnaie capturée, le symbole précède : c'est un euro.
+const prixEcrit = (ligne) =>
+  PRIX.some((r) => [...ligne.matchAll(r)].some((m) => /[1-9]/.test(m[1]) || !/^(?:€|&euro;|eur)/i.test(m[2] ?? "€")));
 
 const echapper = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const MOT_AVANT = "(?<![\\p{L}\\p{N}])";
@@ -165,7 +218,7 @@ export function chercherFuites({ fichiers, textePr, motsClients, motsFondateur }
     if (CHEMINS.some((r) => r.test(ligne))) ajouter("chemin-personnel", fichier, numero);
     if (ipPublique(ligne)) ajouter("adresse-ip", fichier, numero);
     if (cleTrouvee(ligne)) ajouter("cle", fichier, numero);
-    if (!prixPermis && PRIX.test(ligne)) ajouter("prix-ecrit", fichier, numero);
+    if (!prixPermis && prixEcrit(ligne)) ajouter("prix-ecrit", fichier, numero);
     if (client?.test(ligne)) ajouter("nom-client", fichier, numero);
     if (phrase?.test(ligne)) ajouter("phrase-interdite", fichier, numero);
   };
@@ -265,6 +318,23 @@ export function lireDemande(base, tete) {
   return fichiers;
 }
 
+/** Titre et texte de la demande, lus dans le fichier d'événement de la CI : rien ne passe par le journal, et un texte
+ *  long ne dépasse pas la taille permise aux variables d'environnement. */
+function lireTexte(env) {
+  if (env.GITHUB_EVENT_PATH) {
+    let evenement;
+    try {
+      evenement = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+    } catch {
+      // Le message de l'analyseur recopierait un morceau du texte.
+      throw new Error("fichier d'événement illisible : la demande n'est pas contrôlée");
+    }
+    const demande = evenement?.pull_request;
+    if (demande) return `${demande.title ?? ""}\n${demande.body ?? ""}`;
+  }
+  return env.TEXTE_PR;
+}
+
 function principal(args, env) {
   const valeur = (nom) => (args.includes(nom) ? args[args.indexOf(nom) + 1] : undefined);
   const base = valeur("--base");
@@ -272,7 +342,7 @@ function principal(args, env) {
   if (!base || !tete) throw new Error("usage : --base <ref> --tete <ref>");
   const motsClients = decouper(env.MOTS_CLIENTS);
   const motsFondateur = decouper(env.MOTS_FONDATEUR);
-  const fuites = chercherFuites({ fichiers: lireDemande(base, tete), textePr: env.TEXTE_PR, motsClients, motsFondateur });
+  const fuites = chercherFuites({ fichiers: lireDemande(base, tete), textePr: lireTexte(env), motsClients, motsFondateur });
   const rouges = fuites.filter((f) => f.gravite === "rouge").length;
   const absents = [!motsClients && "MOTS_CLIENTS", !motsFondateur && "MOTS_FONDATEUR"].filter(Boolean);
   const rapport = [
