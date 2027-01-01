@@ -1,6 +1,7 @@
 """X-27 : deux personnes à l'image, on en suit UNE. Points fabriqués : aucun modèle, aucune vraie image."""
 import json
 import math
+import random
 import unittest
 
 try:
@@ -107,6 +108,72 @@ class ChoisirPersonne(unittest.TestCase):
         glisse = [[visage(x / 100, 0.40, 0.22)] for x in (58, 54, 50, 46, 42, 38, 34, 30, 30, 30)]
         choisies, _ = visages.choisir_personne([tranche(seule + ensemble + glisse)])
         self.assertEqual(choisies[0]["trouve"], [True] * 40 + [False] * 10)
+
+    def test_un_passant_de_taille_voisine_vu_une_image_n_est_pas_une_rivale(self):
+        # A passe une image avec un inconnu de sa taille, du côté opposé à B ; A sort, B apparaît.
+        un = [[visage(*GRAND)] for _ in range(20)]
+        un[5] = [visage(*GRAND), visage(0.02, 0.40, 0.22)]
+        deux = [[visage(0.60, 0.40, 0.24)] for _ in range(10)]
+        choisies, _ = visages.choisir_personne([tranche(un + deux)])
+        self.assertEqual(choisies[0]["trouve"], [True] * 20 + [False] * 10)
+
+    def test_la_seconde_glisse_et_manque_une_ou_deux_images(self):
+        for trou in (1, 2):
+            for debut_trou in range(1, 8):
+                seule = [[visage(0.30, 0.40, 0.26)] for _ in range(20)]
+                ensemble = [[visage(0.30, 0.40, 0.26), visage(0.62, 0.40, 0.22)] for _ in range(20)]
+                glisse = [[visage(x / 100, 0.40, 0.22)] for x in (58, 54, 50, 46, 42, 38, 34, 30, 30, 30)]
+                glisse[debut_trou : debut_trou + trou] = [[]] * trou
+                choisies, _ = visages.choisir_personne([tranche(seule + ensemble + glisse)])
+                with self.subTest(trou=trou, debut=debut_trou):
+                    self.assertEqual(choisies[0]["trouve"], [True] * 40 + [False] * 10)
+
+    def test_seule_un_trou_elle_reste_suivie(self):
+        # Le cas inverse : un trou d'une ou deux images ne fait pas perdre la personne, même après un passant.
+        for trou in (1, 2, 5):
+            images = [[visage(*GRAND)] for _ in range(40)]
+            images[5] = [visage(*GRAND), visage(*PETIT[:2], 0.24)]
+            images[20 : 20 + trou] = [[]] * trou
+            choisies, _ = visages.choisir_personne([tranche(images)])
+            with self.subTest(trou=trou):
+                self.assertEqual(choisies[0]["trouve"], [True] * 20 + [False] * trou + [True] * (20 - trou))
+
+    def test_deux_personnes_un_trou_de_la_premiere_elle_reste_suivie(self):
+        for trou in (1, 2):
+            images = [[visage(*GRAND), visage(*PETIT)] for _ in range(40)]
+            images[20 : 20 + trou] = [[visage(*PETIT)]] * trou
+            choisies, _ = visages.choisir_personne([tranche(images)])
+            with self.subTest(trou=trou):
+                self.assertEqual(choisies[0]["trouve"], [True] * 20 + [False] * trou + [True] * (20 - trou))
+
+    def test_deux_cents_parcours_tires_au_hasard_la_seconde_n_est_jamais_suivie(self):
+        tirage = random.Random(67)
+        for parcours in range(200):
+            ax, ay = tirage.uniform(0.15, 0.35), 0.40
+            bx = ax + tirage.uniform(0.28, 0.50)
+            la = tirage.uniform(0.22, 0.26)
+            lb = la * tirage.uniform(0.85, 1.0)
+            ensemble = tirage.randint(20, 40)
+            images = [[visage(ax, ay, la), visage(bx, ay, lb)] for _ in range(ensemble)]
+            autres = [v[1]["points"] for v in images]
+            # La première est la personne principale : elle a d'abord été seule.
+            images = [[visage(ax, ay, la)] for _ in range(ensemble)] + images
+            autres = [None] * ensemble + autres
+            x, vitesse = bx, tirage.uniform(0.01, 0.04)
+            for _ in range(tirage.randint(8, ensemble - 4)):
+                x = max(ax + tirage.uniform(-0.03, 0.03), x - vitesse)
+                b = visage(x, ay, lb)
+                autres.append(b["points"])
+                images.append([b])
+            # Des trous d'une ou deux images, sur l'une, l'autre ou les deux.
+            for _ in range(tirage.randint(1, 6)):
+                k, trou, qui = tirage.randrange(ensemble + 5, len(images)), tirage.randint(1, 2), tirage.randrange(3)
+                for r in range(k, min(k + trou, len(images))):
+                    images[r] = [v for v in images[r] if qui != 2 and (v["points"] is autres[r]) != (qui == 1)]
+            choisies, _ = visages.choisir_personne([tranche(images)])
+            suivie = [k for k, pts in enumerate(choisies[0]["points"]) if pts is autres[k]]
+            with self.subTest(parcours=parcours):
+                self.assertEqual(suivie, [])
 
     def test_au_croisement_la_taille_depart(self):
         # Les deux se croisent au même endroit : tailles trop différentes (plus de 30 %) pour être confondues.

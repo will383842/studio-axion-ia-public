@@ -162,6 +162,10 @@ def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut
 
 # X-27 : écart de taille au plus entre deux vues d'une même personne (part de la plus grande largeur).
 ECART_TAILLE_MAX = 0.3
+# Trou du détecteur (images lues) après lequel un visage se cherche encore autour de lui.
+TROU_MAX = 2
+# Images lues (environ 1 s) en dessous desquelles un autre visage ne départage rien.
+IMAGES_RIVALE = 12
 
 
 def _mesurer_visage(points) -> dict:
@@ -177,28 +181,52 @@ def _meme_taille(a: float, b: float) -> bool:
 
 
 def _suites_de_visages(images: list[list[dict]]) -> list[dict[int, dict]]:
-    """Relie les visages d'une image à l'autre : centre le plus proche (au plus une demi-largeur) et taille voisine,
-    d'abord aux suites vues à l'image précédente (qui glisse à la place d'une personne sortie reste sa propre suite).
-    Chaque suite : {rang de l'image : visage}. Une personne partie puis revenue ailleurs ouvre une autre suite."""
+    """Relie les visages d'une image à l'autre (centre proche, taille voisine), d'abord aux suites vues à l'image
+    précédente. Après un trou, une suite n'est reprise que sans doute possible : une autre suite perdue depuis peu, ou
+    vue plus récemment et disparue, peut être ce visage. Dans le doute, il ouvre une autre suite.
+    Chaque suite : {rang de l'image : visage}."""
     suites: list[dict[int, dict]] = []
     derniers: list[dict] = []
     vues: list[int] = []  # rang de la dernière image où chaque suite est vue
     for k, vus in enumerate(images):
+        prises, placees = set(), {}
+
+        def portee(i: int) -> float:
+            # Perdue une ou deux images : le visage a pu avancer d'autant.
+            ecoule = k - vues[i]
+            return derniers[i]["largeur"] / 2 * (ecoule if ecoule <= TROU_MAX + 1 else 1)
+
         paires = sorted(
-            (vues[i] != k - 1, math.dist(d["centre"], v["centre"]), i, j)
-            for i, d in enumerate(derniers)
+            (math.dist(derniers[i]["centre"], v["centre"]), i, j)
+            for i in range(len(suites))
+            if vues[i] == k - 1
             for j, v in enumerate(vus)
-            if math.dist(d["centre"], v["centre"]) <= d["largeur"] / 2 and _meme_taille(d["largeur"], v["largeur"])
         )
-        prises, placees = set(), set()
-        for *_, i, j in paires:
-            if i not in prises and j not in placees:
+        for ecart, i, j in paires:
+            if i not in prises and j not in placees and ecart <= portee(i) and _meme_taille(derniers[i]["largeur"], vus[j]["largeur"]):
                 prises.add(i)
-                placees.add(j)
-                suites[i][k] = derniers[i] = vus[j]
-                vues[i] = k
+                placees[j] = i
+        perdues = [i for i in range(len(suites)) if vues[i] < k - 1]
+        candidates = {
+            j: [i for i in perdues if math.dist(derniers[i]["centre"], v["centre"]) <= portee(i) and _meme_taille(derniers[i]["largeur"], v["largeur"])]
+            for j, v in enumerate(vus)
+            if j not in placees
+        }
+        for j, possibles in candidates.items():
+            recentes = [i for i in possibles if k - vues[i] <= TROU_MAX + 1]
+            if not recentes:
+                # Reprise tardive : pas si une suite vue depuis a disparu, ce peut être elle.
+                recentes = [i for i in possibles if all(vues[o] <= vues[i] or o in prises for o in range(len(suites)) if o != i)]
+                recentes = sorted(recentes, key=lambda i: math.dist(derniers[i]["centre"], vus[j]["centre"]))[:1]
+            if len(recentes) == 1 and recentes[0] not in prises and sum(recentes[0] in c for c in candidates.values()) == 1:
+                prises.add(recentes[0])
+                placees[j] = recentes[0]
         for j, v in enumerate(vus):
-            if j not in placees:
+            if j in placees:
+                i = placees[j]
+                suites[i][k] = derniers[i] = v
+                vues[i] = k
+            else:
                 suites.append({k: v})
                 derniers.append(v)
                 vues.append(k)
@@ -227,6 +255,8 @@ def _personne_principale(images: list[list[dict]]) -> dict[int, dict]:
     # Un passant bien plus petit ou plus grand ne départage rien.
     rivales = [s for s in reste if s.keys() & principale.keys() and _meme_taille(largeur, _largeur_moyenne(s))]
     rangs_rivales = [sorted(s) for s in rivales]
+    # Vue trop peu d'images, une rivale peut écarter une suite, jamais en faire accepter une.
+    solides = [s for s in rivales if len(s) >= IMAGES_RIVALE]
     for suite in reste:
         if suite.keys() & personne.keys() or not _meme_taille(largeur, _largeur_moyenne(suite)):
             continue
@@ -235,8 +265,9 @@ def _personne_principale(images: list[list[dict]]) -> dict[int, dict]:
         k = min(suite, key=lambda r: abs(r - _plus_proche(rangs, r)))
         ici = suite[k]["centre"]
         ecart = math.dist(ici, personne[_plus_proche(rangs, k)]["centre"])
-        # Sans rivale, rien ne départage : seule une suite proche de la dernière position est encore elle.
-        if not rivales and ecart > largeur / 2:
+        # Sans rivale, rien ne départage : seule une suite proche de la dernière position est encore elle. Avec une
+        # rivale, la suite doit être vue en même temps que la principale d'entre elles : ce n'est donc pas elle.
+        if (not suite.keys() & solides[0].keys()) if solides else ecart > largeur / 2:
             continue
         if all(ecart < math.dist(ici, s[_plus_proche(r, k)]["centre"]) for s, r in zip(rivales, rangs_rivales)):
             personne.update(suite)
