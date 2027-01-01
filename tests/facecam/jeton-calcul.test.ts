@@ -500,6 +500,92 @@ describe("après relecture : jamais deux calculs", () => {
     expect(etat.bail).toBeNull();
   });
 
+  it("arrêt non confirmé : redemandé et bail prolongé au-delà de 15 min, jusqu'à confirmation", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    let confirme = false;
+    let demandes = 0;
+    const f = facecamAvecJeton({ ...a.f, annuler: async () => (demandes++, confirme) });
+    await f.soumettre("son", demande("un"));
+    await f.annuler!("son", "un");
+    etat.t += 16 * MIN;
+    await f.soumettre("son", demande("deux"));
+    expect(demandes).toBe(2);
+    expect(a.soumis()).toEqual(["un"]);
+    expect(etat.bail).toEqual({ titulaire: "un", expire: etat.t + 15 * MIN });
+    confirme = true;
+    etat.t += MIN;
+    await f.suivre("son", "deux");
+    expect(a.soumis()).toEqual(["un", "deux"]);
+    expect(etat.bail?.titulaire).toBe("deux");
+  });
+
+  it("arrêt jamais confirmé : le bail est rendu après 60 min", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    const f = facecamAvecJeton({ ...a.f, annuler: async () => false });
+    await f.soumettre("son", demande("un"));
+    await f.annuler!("son", "un");
+    for (let i = 0; i < 59; i++) {
+      etat.t += MIN;
+      await f.soumettre("son", demande("deux"));
+    }
+    expect(a.soumis()).toEqual(["un"]);
+    etat.t += MIN;
+    await f.soumettre("son", demande("deux"));
+    expect(a.soumis()).toEqual(["un", "deux"]);
+  });
+
+  it("rendu sorti de la file, service en panne : le bail n'est pas gardé indéfiniment", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    const f = facecamAvecJeton(a.f);
+    const r = rendu();
+    let panne = true;
+    const s = renduAvecJeton({
+      ...r.s,
+      soumettre: async (d) => {
+        if (panne) throw new ErreurRendu({ code: "indisponible", reessayable: true, message: "muet" });
+        return r.s.soumettre(d);
+      },
+    });
+    await f.soumettre("son", demande("son"));
+    await s.soumettre(demandeRendu("montage"));
+    a.finir("son");
+    await f.suivre("son", "son");
+    await expect(s.etat("montage")).rejects.toThrow();
+    await f.soumettre("transcrire", demande("suivant"));
+    for (let i = 0; i < 15; i++) {
+      etat.t += MIN;
+      await expect(s.etat("montage")).rejects.toThrow();
+      await f.suivre("transcrire", "suivant");
+    }
+    expect(a.soumis()).toContain("suivant");
+    // Le rendu reste en file et part dès que le service revient.
+    a.finir("suivant");
+    await f.suivre("transcrire", "suivant");
+    panne = false;
+    expect(await s.etat("montage")).toEqual({ statut: "en_file", rang: 0 });
+    expect(r.enCours()).toEqual(["montage"]);
+  });
+
+  it("réglage éteint : un second envoi simultané n'est pas avalé", async () => {
+    const { p } = porte({ actif: false });
+    brancherJeton(p);
+    const a = aligneur();
+    let repondre!: () => void;
+    const reponse = new Promise<void>((r) => (repondre = r));
+    const f = facecamAvecJeton({ ...a.f, soumettre: async (r, d) => (await reponse, a.f.soumettre(r, d)) });
+    const envois = [f.soumettre("son", demande("un")), f.soumettre("son", demande("un"))];
+    await new Promise((r) => setTimeout(r, 0));
+    repondre();
+    await Promise.all(envois);
+    expect(a.soumis()).toEqual(["un", "un"]);
+  });
+
   it("un second branchement garde la file et ne remplace que la porte", async () => {
     const { p } = porte();
     brancherJeton(p);
