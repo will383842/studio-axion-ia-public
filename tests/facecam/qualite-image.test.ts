@@ -1,8 +1,14 @@
 /** Fiche C-16 : la netteté de la vidéo finie, dite au bilan. Rien n'est refait, rien n'arrête. Tout simulé. */
 import { describe, expect, it } from "vitest";
 import { SEUIL_VMAF } from "@/briques/composition/controles";
+import { STYLE_NEUTRE } from "@/domaine/facecam-style";
+import type { Travail } from "@/domaine/types";
+import { ACCROCHES } from "@/moteurs/montage-facecam/accroches";
+import { avancerReexportFacecam, completerAvecDeclinaisons, etatRepriseFormats } from "@/moteurs/montage-facecam/declinaisons";
+import { resultatChaine } from "@/moteurs/montage-facecam/etapes-chaine";
 import { alertesAvecBilan, bilanDeLaChaine, controlesSupplementaires } from "@/moteurs/montage-facecam/controle-fin";
 import { lignesQualiteImage, NOTE_BASSE_MIN, NOTE_MIN, type EtatQualite } from "@/moteurs/montage-facecam/qualite-image";
+import { commandeEssai, passerCommande, scenarioComplet, type Scenario } from "./aide-chaine";
 
 const habille = (mesures: Record<string, number> | undefined) => ({ cartes: [], alertesControle: [], base: { plans: [], segments: [], dureeSec: 30 }, sortie: { fichierCle: "f.mp4", vignetteCle: "v", alertes: [], ...(mesures ? { mesures } : {}) } });
 
@@ -77,4 +83,55 @@ describe("C-16 · ligne « netteté »", () => {
     expect(alertesAvecBilan(nettete, "9:16", [debit]).map((a) => a.message)).toEqual([debit.message, nettete.lignes[0].message]);
   });
 
+});
+
+/** Chaîne complète, contrôle de fin allumé, style verrouillé avec ou sans export soigné. */
+const avecStyle = (exportSoigne: boolean): Scenario => () => {
+  const m = scenarioComplet();
+  const styles = { ...m.commande.styles, styleVerrouille: { ...STYLE_NEUTRE, sortie: { exportSoigne } } };
+  return { ...m, commande: { ...m.commande, styles }, deps: { ...m.deps, controleCommun: async () => true } };
+};
+/** État minimal d'une chaîne finie, sans `exportSoigne`. */
+const etatTermine = (): EtatQualite => {
+  const e = etat({ vmaf: 97, vmafP5: 95 });
+  delete e.exportSoigne;
+  return e;
+};
+const nettetes = (etat: EtatQualite) => etat.controleFin!.lignes.filter((l) => l.cle === "nettete").map((l) => l.ratio);
+
+describe("C-16 · export soigné recopié là où l'export est fait", () => {
+  it("chaîne finie : une ligne de netteté par format livré si allumé, aucune sinon", async () => {
+    const allume = (await passerCommande(avecStyle(true))).etat as EtatQualite;
+    expect(nettetes(allume)).toContain("9:16");
+    const eteint = (await passerCommande(avecStyle(false))).etat as EtatQualite;
+    expect(eteint).not.toHaveProperty("exportSoigne");
+    expect(nettetes(eteint)).toEqual([]);
+  });
+
+  it("l'accroche de fin lit la commande", async () => {
+    const m = avecStyle(true)();
+    const etat = etatTermine();
+    await ACCROCHES.avantControle.at(-1)!({ etat, commande: m.commande, deps: m.deps, ctx: m.ctx });
+    expect(nettetes(etat)).toEqual(["9:16"]);
+    await ACCROCHES.avantControle.at(-1)!({ etat, commande: commandeEssai(), deps: m.deps, ctx: m.ctx });
+    expect(etat).not.toHaveProperty("exportSoigne");
+  });
+
+  it("format ajouté après coup : le format ajouté a sa ligne si allumé, aucune sinon", async () => {
+    for (const [exportSoigne, attendu] of [[true, ["4:5"]], [false, []]] as const) {
+      const m = avecStyle(exportSoigne)();
+      const { etat } = await passerCommande(avecStyle(exportSoigne));
+      const fabrication = completerAvecDeclinaisons(resultatChaine(m.commande, etat, false), etat);
+      const chaine = etatRepriseFormats(JSON.parse(JSON.stringify(fabrication.projetMontage)), ["4:5"])!;
+      let travail = { id: "t-2", type: "reexport", etapes: [], creeLe: new Date(0).toISOString(), parametres: { chaine } } as unknown as Travail;
+      let fini = false;
+      for (let i = 0; i < 80 && !fini; i++) {
+        const r = await avancerReexportFacecam(travail, m.commande, m.deps, i * 5_000);
+        travail = r.travail;
+        fini = !!r.resultat;
+      }
+      expect(fini).toBe(true);
+      expect(nettetes(travail.parametres!.chaine as EtatQualite)).toEqual(attendu);
+    }
+  });
 });
