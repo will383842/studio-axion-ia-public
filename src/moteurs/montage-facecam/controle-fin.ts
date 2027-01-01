@@ -229,13 +229,16 @@ const CODES: Record<string, CodeAlerteQualite> = {
   "niveau-sonore": "niveau-sonore",
 };
 
-/** Alertes d'une sortie complétées par le bilan (jamais bloquantes ; un code déjà présent n'est pas doublé). */
+/**
+ * Alertes d'une sortie complétées par le bilan (jamais bloquantes). Un « raté » est toujours dit ; un « à surveiller »
+ * ne double pas une alerte déjà présente du même code, sauf simple information.
+ */
 export function alertesAvecBilan(bilan: BilanFin, ratio: RatioFacecam, alertes: AlerteQualite[]): AlerteQualite[] {
-  const presents = new Set(alertes.map((a) => a.code));
+  const presents = new Set(alertes.filter((a) => a.gravite !== "info").map((a) => a.code));
   const ajouts = bilan.lignes
     .filter((l) => l.ratio === ratio && (l.etat === "averti" || l.etat === "rate"))
-    .map((l): AlerteQualite => ({ code: CODES[l.cle] ?? "defaut-visuel", gravite: "attention", message: l.message }))
-    .filter((a) => !presents.has(a.code));
+    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel"))
+    .map((l): AlerteQualite => ({ code: CODES[l.cle] ?? "defaut-visuel", gravite: "attention", message: l.message }));
   return [...alertes, ...ajouts];
 }
 
