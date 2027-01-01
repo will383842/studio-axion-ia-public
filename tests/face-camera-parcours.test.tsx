@@ -123,6 +123,10 @@ describe("les actions face caméra", () => {
     changerAnimationCarteAction: { toujours: VIDEO, nouveau: NOUVEAU },
     reessayerEffetAction: { toujours: VIDEO, nouveau: NOUVEAU },
     releverPlafondAction: { toujours: ["/reglages"], nouveau: SANS_VIDEO },
+    // X-21 : lire la liste ou regarder une version ne change rien, donc rien n'est rafraîchi.
+    versionsDeLaVideoAction: { toujours: [], nouveau: [] },
+    lectureDeLaVersionAction: { toujours: [], nouveau: [] },
+    revenirAVersionAction: { toujours: VIDEO, nouveau: NOUVEAU },
     changerFormatsFacecamAction: { toujours: VIDEO, nouveau: NOUVEAU },
     recevoirVideoFacecamAction: { toujours: ["/videos", "/"], nouveau: NOUVEAU },
     creerVersionDejaFilmeeAction: { toujours: [], reussite: ["/"], nouveau: SANS_VIDEO },
