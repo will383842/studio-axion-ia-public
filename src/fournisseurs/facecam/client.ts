@@ -44,7 +44,7 @@ export interface ResultatsFacecam {
   segmenter: { masquesCle: string };
 }
 
-export type CodeErreurFacecam = "non-implemente" | "indisponible" | "refuse" | "fichier-inaccessible" | "inconnu" | "memoire";
+export type CodeErreurFacecam = "non-implemente" | "indisponible" | "refuse" | "fichier-inaccessible" | "inconnu" | "memoire" | "disque_plein";
 
 /** Délai d'une demande d'annulation : « Arrêter » n'attend jamais plus. */
 const DELAI_ANNULATION_MS = 5000;
@@ -86,7 +86,7 @@ export function lireEtat<R extends RouteFacecam>(brut: unknown): EtatTravailFace
   if (e?.statut === "en_cours") return { statut: "en_cours", progression: typeof e.progression === "number" ? e.progression : 0 };
   if (e?.statut === "termine" && e.resultat && typeof e.resultat === "object") return { statut: "termine", resultat: e.resultat as ResultatsFacecam[R] };
   if (e?.statut === "echec") {
-    const codes: CodeErreurFacecam[] = ["non-implemente", "indisponible", "refuse", "fichier-inaccessible", "inconnu", "memoire"];
+    const codes: CodeErreurFacecam[] = ["non-implemente", "indisponible", "refuse", "fichier-inaccessible", "inconnu", "memoire", "disque_plein"];
     const code = codes.find((c) => c === e.erreur?.code) ?? "inconnu";
     return echec(code, typeof e.erreur?.message === "string" ? e.erreur.message : "Travail impossible.", code !== "non-implemente" && e.erreur?.reessayable !== false);
   }

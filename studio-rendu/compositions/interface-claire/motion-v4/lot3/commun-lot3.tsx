@@ -290,7 +290,7 @@ export function ySt(cles: CleSt[], i: number, D: number, h: number): number | nu
 
 const norme = (m: string): string => m.toUpperCase().replace(/[^A-ZÀ-ÖØ-Þ0-9']/g, "");
 
-export function SousTitresV4({ mots, palette, cles, prise, muets = [] }: { mots: MotDemo[]; palette: Palette; cles: CleSt[]; prise: ClePrise[]; muets?: Muet[] }) {
+export function SousTitresV4({ mots, palette, cles, prise, muets = [], items = [] }: { mots: MotDemo[]; palette: Palette; cles: CleSt[]; prise: ClePrise[]; muets?: Muet[]; items?: readonly { nom: string; debut: number; duree: number }[] }) {
   const frame = useCurrentFrame();
   const t = frame / FPS;
   const groupes = useMemo(() => grouper(mots), [mots]);
@@ -316,6 +316,8 @@ export function SousTitresV4({ mots, palette, cles, prise, muets = [] }: { mots:
   const y = ySt(cles, frame, D, hBox / H);
   if (y === null) return null;
   const yc = y * H;
+  // Mode uni : sur l'aplat terracotta d'`EclatChiffre`, le corail ne se lit pas ; le mot dit reste blanc.
+  const surAplat = mouvementUni() && items.some((it) => it.nom === "EclatChiffre" && frame >= it.debut && frame < it.debut + it.duree);
   const dernier = groupe.reduce((n, m, idx) => (complet.indexOf(m) >= 0 && m.debut <= t + 1e-6 ? idx : n), 0);
   return (
     <div data-st="1" style={{ position: "absolute", left: 0, width: W, top: yc - hBox / 2, height: hBox, display: "flex", justifyContent: "center", alignItems: "center", gap: corps * 0.3, zIndex: 900 }}>
@@ -326,7 +328,7 @@ export function SousTitresV4({ mots, palette, cles, prise, muets = [] }: { mots:
         const p = ressort("POP", i);
         const echelle = visible ? 0.5 + 0.5 * p : 0.5;
         const opacite = visible ? courbe(i, 0, 1) : 0;
-        const couleurTexte = plaque ? E : idx === dernier ? ACCENT_SOMBRE : COULEURS.BLANC;
+        const couleurTexte = plaque ? E : idx === dernier && !surAplat ? ACCENT_SOMBRE : COULEURS.BLANC;
         const incl = (gi % 2 === 0 ? -2 : 1.5);
         // la plaque part de 0,6 de sa largeur (jamais un carré vide, le texte à l'échelle 0,6 y tient) et le texte pop dans la MÊME image
         const etire = visible ? 0.6 + 0.4 * ressort("GLISSE", i) : 0.6;
