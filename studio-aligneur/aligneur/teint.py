@@ -1,0 +1,119 @@
+"""Le teint : mesures sur la peau et le mur, réglages fixes de la vidéo, carte de gain de la lumière."""
+from __future__ import annotations
+
+import math
+
+from .couleurs import bruit, lab, luminance
+from .peau import masques_visage, zone_visage
+from .visages import OVALE
+
+CIBLE_VISAGE_Y = 118.0
+GAIN_GLOBAL_MAX = 1.3
+GAIN_GLOBAL_MIN = 0.85
+ASSOMBRI_FOND = 0.12
+# Cibles par défaut (sans Look Will de référence) : mur neutre à peine chaud, peau sur la ligne des tons chair.
+MUR_AB_DEFAUT = (0.5, 3.0)
+TEINTE_PEAU_DEG = 55.0
+
+
+def mesurer_image(rgb01, P: Points, pts) -> dict | None:
+    """Mesures d'une image : peau (Lab, Y, bruit), mur (Lab : au-dessus des épaules, loin du visage)."""
+    import numpy as np
+
+    if pts is None:
+        return None
+    y0, y1, x0, x1 = zone_visage(pts, P, rgb01.shape, 0.1)
+    zone = rgb01[y0:y1, x0:x1]
+    if zone.size == 0:
+        return None
+    m = masques_visage(zone.shape[:2], P, pts, (y0, x0))
+    peau = m["peau"] > 0.6
+    if peau.sum() < 100:
+        return None
+    lab_zone = lab(zone)
+    h, w = rgb01.shape[:2]
+    haut_visage = int(P.liste(pts, OVALE)[:, 1].min())
+    mur = np.zeros((h, w), bool)
+    bande_haute = max(4, int(haut_visage * 0.8))
+    mur[: bande_haute, : max(1, x0 - int(0.1 * w))] = True
+    mur[: bande_haute, min(w - 1, x1 + int(0.1 * w)) :] = True
+    mesure = {
+        "peauLab": [float(lab_zone[..., k][peau].mean()) for k in range(3)],
+        "peauY": float(luminance(zone)[peau].mean() * 255),
+        "bruitPeau": bruit(luminance(zone), m["peau"]),
+    }
+    if mur.sum() > 500:
+        echant = rgb01[mur][:: max(1, int(mur.sum() // 20000))]
+        lab_mur = lab(echant.reshape(-1, 1, 3)).reshape(-1, 3)
+        mesure["murLab"] = [float(np.median(lab_mur[:, k])) for k in range(3)]
+        mesure["murRgb"] = [float(np.median(echant[:, k])) for k in range(3)]
+    return mesure
+
+
+# Lot G : teinte demandée au monteur (« plus chaud », « plus froid ») : gains rouge / bleu doux, appliqués à toute l'image.
+TEINTES = {"plus-chaud": (1.04, 1.0, 0.95), "plus-froid": (0.96, 1.0, 1.05)}
+
+
+def reglages_video(mesures: list[dict], crans: dict, reference: dict | None, teinte: str | None = None) -> dict:
+    """Gains FIXES pour toute la vidéo (aucun pompage) : exposition, balance des blancs du mur, décalage de la peau."""
+    import numpy as np
+
+    ok = [m for m in mesures if m]
+    if not ok:
+        return {"gain": 1.0, "balance": list(TEINTES.get(teinte or "", (1.0, 1.0, 1.0))), "decalagePeau": [0.0, 0.0], "peauY": None}
+    lum = crans.get("lumiere", 1.0)
+    coul = crans.get("couleurs", 1.0)
+    peau_y = float(np.median([m["peauY"] for m in ok]))
+    cible = CIBLE_VISAGE_Y + (lum - 1.0) * 12
+    gain = float(np.clip((cible / max(peau_y, 1.0)) ** 1.0, GAIN_GLOBAL_MIN, GAIN_GLOBAL_MAX))
+    # Balance des blancs mesurée sur le MUR (von Kries en lumière linéaire), partielle (70 % × cran couleurs).
+    balance = [1.0, 1.0, 1.0]
+    murs = [m["murRgb"] for m in ok if "murRgb" in m]
+    if murs:
+        r, g, b = (float(np.median([x[k] for x in murs])) ** 2.2 for k in range(3))
+        cible_ab = tuple(reference["murLab"][1:]) if reference and "murLab" in reference else MUR_AB_DEFAUT
+        # Mur neutre (gris de même luminance), puis la légère chaleur visée vient du décalage Lab de la peau / LUT.
+        moyenne = (r + g + b) / 3
+        # Un mur blanc ou gris (chroma ≤ 10) est ramené au neutre à 50 % ; un mur franchement coloré (chroma ≥ 20) est
+        # une vraie couleur du décor : on n'y touche pas. Gains bornés à ± 12 %.
+        murs_lab = [m["murLab"] for m in ok if "murLab" in m]
+        chroma_mur = float(np.median([math.hypot(x[1], x[2]) for x in murs_lab])) if murs_lab else 0.0
+        force = min(1.0, 0.5 * coul) * float(np.clip((20 - chroma_mur) / 10, 0, 1))
+        balance = [float(np.clip(1 + force * (moyenne / max(x, 1e-4) - 1), 0.88, 1.12)) for x in (r, g, b)]
+        balance = [float(x * (1 + 0.004 * cible_ab[1] * (1 if k == 0 else -1 if k == 2 else 0))) for k, x in enumerate(balance)]
+    # Peau : vers la référence (Look Will), sinon sur la ligne des tons chair (teinte 55°), chroma gardé.
+    peau_lab = np.median(np.array([m["peauLab"] for m in ok]), axis=0)
+    if reference and "peauLab" in reference:
+        cible_a, cible_b = reference["peauLab"][1], reference["peauLab"][2]
+    else:
+        chroma = max(math.hypot(peau_lab[1], peau_lab[2]), 16.0)
+        cible_a = chroma * math.cos(math.radians(TEINTE_PEAU_DEG))
+        cible_b = chroma * math.sin(math.radians(TEINTE_PEAU_DEG))
+    if teinte in TEINTES:
+        balance = [float(np.clip(x * g, 0.85, 1.15)) for x, g in zip(balance, TEINTES[teinte])]
+    da = float(np.clip((cible_a - peau_lab[1]) * 0.6 * coul, -6, 6))
+    db = float(np.clip((cible_b - peau_lab[2]) * 0.6 * coul, -6, 6))
+    return {"gain": round(gain, 4), "balance": [round(x, 4) for x in balance], "decalagePeau": [round(da, 3), round(db, 3)], "peauY": round(peau_y, 1)}
+
+
+def carte_gain(h: int, w: int, gain_global: float, ovale, cran: float):
+    """Gain de la lumière au 1/8 de l'image (h, w). `ovale` : points du visage en pixels de l'image, ou None."""
+    import cv2
+    import numpy as np
+
+    petit = (max(8, w // 8), max(8, h // 8))
+    yy, xx = np.mgrid[0 : petit[1], 0 : petit[0]].astype(np.float32)
+    gain = np.full((petit[1], petit[0]), gain_global, np.float32)
+    if ovale is not None:
+        ovale = ovale / 8.0
+        cx, cy = ovale[:, 0].mean(), ovale[:, 1].mean()
+        fw = float(ovale[:, 0].max() - ovale[:, 0].min())
+        fh = float(ovale[:, 1].max() - ovale[:, 1].min())
+        lx, ly, r = cx - 0.35 * fw, cy - 0.25 * fw, fw * 1.6
+        cle_lum = np.exp(-(((xx - lx) ** 2 + (yy - ly) ** 2) / (2 * r * r)))
+        visage = np.exp(-(((xx - cx) / (0.9 * fw)) ** 2 + ((yy - cy) / (0.9 * fh)) ** 2))
+        # Sujet : tête et épaules (ovale très doux sous le visage) ; le fond est hors de cet ovale.
+        sujet = np.maximum(visage, np.exp(-(((xx - cx) / (2.2 * fw)) ** 2 + ((yy - (cy + 1.6 * fh)) / (2.0 * fh)) ** 2)))
+        sujet = cv2.GaussianBlur(sujet, (0, 0), 2.0)
+        gain = gain * (1 + 0.22 * cran * cle_lum * visage) * (1 - ASSOMBRI_FOND * (1 - sujet))
+    return gain
