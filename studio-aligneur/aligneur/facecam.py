@@ -341,14 +341,19 @@ class TravauxFacecam:
         if route not in self._executants:
             return 501, non_implemente(route)
         ident = demande["idTravail"]
-        with self._verrou:
-            ancien = self._lire(route, ident)
-            # Un identifiant en échec peut être resoumis (l'ancien état est écrasé) ; en cours ou terminé : inchangé.
-            if ancien is not None and ancien.get("statut") != "echec":
-                return 202, {"idTravail": ident, "nouveau": False}
-            self._ecrire(route, ident, {"statut": "en_file", "demande": demande, "reprises": 0})
-            self._mettre_en_file(route, demande)
-        return 202, {"idTravail": ident, "nouveau": True}
+        while True:
+            with self._verrou:
+                courant = self._travaux.get((route, ident))
+                if courant is None or not courant.annule.is_set() or courant.fini.is_set():
+                    ancien = self._lire(route, ident)
+                    # Un identifiant en échec peut être resoumis (l'ancien état est écrasé) ; en cours ou terminé : inchangé.
+                    if ancien is not None and ancien.get("statut") != "echec":
+                        return 202, {"idTravail": ident, "nouveau": False}
+                    self._ecrire(route, ident, {"statut": "en_file", "demande": demande, "reprises": 0})
+                    self._mettre_en_file(route, demande)
+                    return 202, {"idTravail": ident, "nouveau": True}
+            # X-07a : ce calcul s'arrête encore ; hors verrou, sinon il ne pourrait pas finir.
+            courant.fini.wait()
 
     def etat(self, route: str, ident: str) -> dict | None:
         if not IDENT_VALIDE.match(ident):
@@ -363,8 +368,9 @@ class TravauxFacecam:
             if travail is None or (travail.demarre and not self._separee):
                 return False
             travail.annule.set()
-            del self._travaux[(route, ident)]
+            # Un calcul parti reste dans `_travaux` jusqu'à sa mort : `soumettre` l'attend.
             if not travail.demarre:
+                del self._travaux[(route, ident)]
                 shutil.rmtree(self._chemin(route, ident), ignore_errors=True)
                 return True
         travail.fini.wait(4)  # la boucle tue, attend, efface puis rend le verrou
@@ -381,7 +387,8 @@ class TravauxFacecam:
         cle = (travail.route, travail.ident)
         with self._verrou:
             if travail.annule.is_set():
-                if cle not in self._travaux:
+                if self._travaux.get(cle) is travail:
+                    del self._travaux[cle]
                     shutil.rmtree(self._chemin(*cle), ignore_errors=True)
                 return
             self._ecrire_final(travail, etat)
