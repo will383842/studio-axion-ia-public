@@ -121,17 +121,19 @@ function outilsRendu(): OutilsMontage & { soumises: DemandeRendu[] } {
 }
 
 /** Les autres formats seuls, avec la cadence que `chaine.ts` gardera dans l'état. */
-async function autresFormats(cadence?: 30) {
+async function autresFormats(cadence?: 30, style?: Cadence) {
   const facecam = creerFacecamSimule();
   const outils = outilsRendu();
-  const c = commande({ ratios: ["9:16", "4:5", "1:1", "16:9"] });
+  const c = commande({ ratios: ["9:16", "4:5", "1:1", "16:9"], cadence: style });
   const deps: DependancesChaine = { facecam, habillage: outils };
   let etat: EtatChaine = { ...etatChaineInitial(), ...(cadence ? { cadence } : {}) };
-  for (let i = 0; i < 80 && !etat.fini && !etat.echec; i++) etat = await avancerChaine(etat, c, { travailId: "t", versionId: "ver" }, deps);
+  // L'état est relu depuis son texte à chaque tour, comme après un arrêt.
+  for (let i = 0; i < 80 && !etat.fini && !etat.echec; i++) etat = JSON.parse(JSON.stringify(await avancerChaine(etat, c, { travailId: "t", versionId: "ver" }, deps))) as EtatChaine;
   expect(etat.fini).toBe(true);
   const cadrages = facecam.soumises.map((s) => s.demande.parametres!).filter((p) => p?.etape === "cadrage" && (p.sortie as { hauteur: number }).hauteur !== 1920);
   const compos = outils.soumises.map((d) => d.parametres as { mode?: string; ratio?: string; export?: Record<string, unknown> }).filter((p) => p.mode === "complet" && p.ratio !== "9:16");
-  return { cadrages, compos };
+  const passes = facecam.soumises.map((s) => s.demande.parametres!).filter((p) => p?.etape === "passe");
+  return { etat, passes, cadrages, compos };
 }
 
 describe("autres formats", () => {
@@ -143,6 +145,16 @@ describe("autres formats", () => {
     expect(a30.cadrages.map((p) => p.imagesParSec)).toEqual([30, 30, 30]);
     expect(a25.compos.map((p) => p.export!.fps)).toEqual([25, 25, 25]);
     expect(a30.compos.map((p) => p.export)).toEqual(a25.compos.map((p) => ({ ...p.export, fps: 30 })));
+  });
+});
+
+describe("état en cours créé sans `cadence`", () => {
+  it("relu avec un style à 30 : il reste à 25 jusqu'au bout", async () => {
+    const a = await autresFormats(undefined, 30);
+    expect(a.etat).not.toHaveProperty("cadence");
+    expect(a.cadrages).toHaveLength(3);
+    for (const p of [...a.passes, ...a.cadrages]) expect(p).not.toHaveProperty("imagesParSec");
+    expect(a.compos.map((p) => p.export!.fps)).toEqual([25, 25, 25]);
   });
 });
 
