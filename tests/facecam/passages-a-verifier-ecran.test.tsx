@@ -41,6 +41,10 @@ class Lecteur {
   sauts: number[] = [];
   joues = 0;
   pauses = 0;
+  /** Rang (1 = le premier) des appels à `play()` refusés, et le nom du refus. */
+  refuses: number[] = [];
+  refus = "NotAllowedError";
+  sansSaut = false;
   private ecoutes = new Map<string, Set<() => void>>();
   get currentTime() {
     return this.temps;
@@ -50,7 +54,7 @@ class Lecteur {
     if (this.readyState === 0 && v === 0 && this.temps === 0) return;
     this.temps = v;
     this.sauts.push(v);
-    queueMicrotask(() => this.emettre("seeked"));
+    if (!this.sansSaut) queueMicrotask(() => this.emettre("seeked"));
   }
   addEventListener(nom: string, f: () => void) {
     (this.ecoutes.get(nom) ?? this.ecoutes.set(nom, new Set()).get(nom)!).add(f);
@@ -62,8 +66,9 @@ class Lecteur {
     for (const f of [...(this.ecoutes.get(nom) ?? [])]) f();
   }
   play() {
-    this.paused = false;
     this.joues++;
+    if (this.refuses.includes(this.joues)) return Promise.reject(Object.assign(new Error("refus"), { name: this.refus }));
+    this.paused = false;
     return Promise.resolve();
   }
   pause() {
@@ -256,6 +261,23 @@ describe("choix et validation", () => {
   });
 });
 
+describe("décalage", () => {
+  const deux = () => [p("a"), p("b", { debutSec: 20, finSec: 21 })];
+
+  it("rouvrir un passage décalé, un autre étant ouvert, ne perd pas son décalage", async () => {
+    const e = monter(deux());
+    await e.toucher("Décaler le passage à 0 min 10");
+    await e.toucher("Fin 0,05 s plus tard, passage à 0 min 10");
+    await e.toucher("Décaler le passage à 0 min 20");
+    await e.toucher("Décaler le passage à 0 min 10");
+    expect(e.bouton("Décaler le passage à 0 min 10").props["aria-pressed"]).toBe(true);
+    expect(e.bouton("Décaler le passage à 0 min 10").props["aria-expanded"]).toBe(true);
+    // Refermer le passage ouvert annule toujours son décalage.
+    await e.toucher("Décaler le passage à 0 min 10");
+    expect(e.bouton("Décaler le passage à 0 min 10").props["aria-pressed"]).toBe(false);
+  });
+});
+
 describe("écoute", () => {
   it("avant : de 1,5 s avant à 1,5 s après, une seule adresse gardée", async () => {
     const e = monter(trois());
@@ -344,6 +366,29 @@ describe("écoute", () => {
     vi.setSystemTime(Date.now() + 850_000);
     await e.toucher("Écouter avant, passage à 0 min 10");
     expect(e.actions.adresseSonLeger).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["dès l'appui", { refuses: [1], sansSaut: true }],
+    ["après le saut", { refuses: [2], sansSaut: false }],
+  ])("lecture refusée %s : « Touchez encore pour écouter », effacé dès que le son part", async (_n, reglage) => {
+    const e = monter([p("a")]);
+    e.rendre();
+    Object.assign(e.lecteur, reglage);
+    await e.toucher("Écouter avant, passage à 0 min 10");
+    expect(e.ecran()).toContain("Touchez encore pour écouter.");
+    Object.assign(e.lecteur, { refuses: [], sansSaut: false });
+    await e.toucher("Écouter avant, passage à 0 min 10");
+    expect(e.ecran()).not.toContain("Touchez encore");
+    expect(e.lecteur.paused).toBe(false);
+  });
+
+  it("une lecture seulement interrompue ne demande pas de toucher encore", async () => {
+    const e = monter([p("a")]);
+    e.rendre();
+    Object.assign(e.lecteur, { refuses: [1, 2], refus: "AbortError" });
+    await e.toucher("Écouter avant, passage à 0 min 10");
+    expect(e.ecran()).not.toContain("Touchez encore");
   });
 
   it("ancienne vidéo : l'écoute le dit, les autres boutons marchent", async () => {

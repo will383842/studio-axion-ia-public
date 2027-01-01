@@ -32,6 +32,7 @@ type Adresse = { url: string; expireLe: string; dureeSec: number };
 type Sens = "avant" | "apres";
 
 const MARGE_EXPIRATION_MS = 60_000;
+const REFUS_LECTURE = "Touchez encore pour écouter.";
 const encoreValable = (a: Adresse) => Date.parse(a.expireLe) - Date.now() >= MARGE_EXPIRATION_MS;
 
 const BOUTON =
@@ -116,14 +117,17 @@ export function PassagesAVerifier({
     const surTemps = () => {
       if (!enSaut && son.currentTime >= tranches[i].finSec) finDeTranche();
     };
+    // Seul un refus du navigateur se dit ; une lecture interrompue (pause, autre son) n'en est pas un.
+    const refusee = (e: unknown) => {
+      if (moi === tour.current && (e as { name?: string } | null)?.name === "NotAllowedError") setEcoute(REFUS_LECTURE);
+    };
     const lancer = () => {
       enSaut = false;
-      son.play().then(
-        () => {
-          if (moi === tour.current) minuter();
-        },
-        () => {},
-      );
+      son.play().then(() => {
+        if (moi !== tour.current) return;
+        setEcoute((m) => (m === REFUS_LECTURE ? "" : m));
+        minuter();
+      }, refusee);
     };
     const aller = (sec: number) => {
       enSaut = true;
@@ -165,10 +169,7 @@ export function PassagesAVerifier({
     if (son.src !== source.url) son.src = source.url;
     aller(tranches[0].debutSec);
     // iPhone : le premier `play()` doit partir de l'appui lui-même.
-    son.play().then(
-      () => {},
-      () => {},
-    );
+    son.play().then(() => {}, refusee);
   }
 
   async function demander(): Promise<Adresse | null> {
@@ -273,7 +274,8 @@ export function PassagesAVerifier({
             `Décaler ${ici}`,
             c?.choix === "decaler",
             () => {
-              if (c?.choix === "decaler") choisir(p.id, null);
+              // Refermer SON décalage l'annule ; rouvrir un passage déjà décalé le garde.
+              if (c?.choix === "decaler" && ouvert === p.id) choisir(p.id, null);
               setOuvert(ouvert === p.id ? null : p.id);
             },
             ouvert === p.id,
