@@ -12,7 +12,7 @@
  *     `facecamLookWill` (la référence), que la passe image applique et contrôle (alerte ΔE00 ≥ 4).
  */
 import { lireEntreesFacecam, type CranImage, type ImageFacecam } from "@/domaine/facecam";
-import type { StyleVerrouille } from "../facecam-style";
+import type { StyleVerrouille } from "@/domaine/facecam-style";
 import type { ControlesMontage } from "./chaine";
 
 export type TeinteLook = "neutre" | "plus-chaud" | "plus-froid";

@@ -4,7 +4,7 @@
  * part telle quelle (même objet). Les deux passes (9:16 et autres formats) passent par le même fournisseur. PUR.
  */
 import type { FournisseurFacecam } from "@/fournisseurs/facecam/client";
-import type { StyleVerrouille } from "../facecam-style";
+import type { StyleVerrouille } from "@/domaine/facecam-style";
 
 export function facecamAvecPeauCible(f: FournisseurFacecam, cible: StyleVerrouille["visage"]["peauCible"], capable: () => Promise<boolean>): FournisseurFacecam {
   if (!cible) return f;
