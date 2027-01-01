@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "src/domaine/captures-facecam.ts",
+    "src/services/captures-facecam.ts",
+    "src/app/(studio)/face-camera/actions-captures.ts",
+    "src/components/facecam/parcours/CapturesFacecam.tsx",
+    "src/components/facecam/parcours/masquer-capture.ts",
+    "tests/facecam/captures.test.ts",
+    "tests/facecam/captures-service.test.ts",
+    "tests/facecam/captures-composant.test.tsx",
+    "src/services/envoi-facecam.ts"
+  ],
+  "accords": []
+}

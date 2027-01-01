@@ -1,0 +1,17 @@
+{
+  "fichiers": [
+    "studio-rendu/src/operations/facecam-animation.ts",
+    "src/moteurs/montage-facecam/demande-animation.ts",
+    "tests/facecam/rendu-animation.test.ts",
+    "tests/facecam/demande-animation.test.ts",
+    "studio-rendu/src/contrat.ts",
+    "src/fournisseurs/types.ts",
+    "studio-rendu/src/index.ts",
+    "studio-rendu/src/capacites.ts",
+    "studio-rendu/compositions/interface-claire/VideoAnimeeV4.tsx",
+    "tests/segments-rendu/recollage-plages-contrat.test.ts",
+    "tests/capacites-conteneurs.test.ts",
+    "tests/visuels/rendu-contrat.test.ts"
+  ],
+  "accords": []
+}

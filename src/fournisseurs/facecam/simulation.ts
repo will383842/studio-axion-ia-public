@@ -25,13 +25,22 @@ function resultatSimule<R extends RouteFacecam>(route: R, demande: DemandeFaceca
   return parRoute[route];
 }
 
-export function creerFacecamSimule(options: { routesEnPanne?: RouteFacecam[] } = {}): FournisseurFacecam & { soumises: { route: RouteFacecam; demande: DemandeFacecam }[] } {
+export function creerFacecamSimule(options: { routesEnPanne?: RouteFacecam[] } = {}): FournisseurFacecam & {
+  soumises: { route: RouteFacecam; demande: DemandeFacecam }[];
+  annulees: { route: RouteFacecam; idTravail: string }[];
+} {
   const demandes = new Map<string, DemandeFacecam>();
   const soumises: { route: RouteFacecam; demande: DemandeFacecam }[] = [];
+  const annulees: { route: RouteFacecam; idTravail: string }[] = [];
   return {
     id: "simulation",
     mode: "simulation",
     soumises,
+    annulees,
+    async annuler(route, idTravail) {
+      demandes.delete(`${route}:${idTravail}`);
+      annulees.push({ route, idTravail });
+    },
     async soumettre(route, demande) {
       // Les options propres à `/image` (`imagesParSec`) et `/son` (`normaliser`) sont acceptées puis ignorées ici.
       if (!demandes.has(`${route}:${demande.idTravail}`)) soumises.push({ route, demande });
