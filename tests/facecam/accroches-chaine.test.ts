@@ -28,6 +28,8 @@ describe("X-02 · sortie de référence", () => {
   });
 
   it("chaîne complète : monteur, décor, effet réaliste, habillage, second format et relecture", async () => {
+    // X-16 : la réponse d'avant, pour garder la sortie de référence de la chaîne avec décor et effet.
+    vi.mocked(etapesOptionnellesPermises).mockReturnValue({ decor: true, effetsRealistes: true, logoRecolore: true });
     const a = await passerCommande(scenarioComplet);
     expect(a.etat.echec).toBeUndefined();
     expect(a.etat.fini).toBe(true);
@@ -37,6 +39,7 @@ describe("X-02 · sortie de référence", () => {
     expect(a.etat.habillage?.sortie).toBeDefined();
     expect(a.etat.relecture?.statut).toBe("faite");
     expect((await passerCommande(scenarioComplet)).sortie).toBe(a.sortie);
+    vi.mocked(etapesOptionnellesPermises).mockReset();
   });
 });
 
@@ -161,8 +164,8 @@ describe("X-02 · commande lancée avant, relue après", () => {
 });
 
 describe("X-02 · étapes facultatives", () => {
-  it("toutes permises aujourd'hui", () => {
-    expect(etapesOptionnellesPermises()).toEqual({ decor: true, effetsRealistes: true, logoRecolore: true });
+  it("aucune n'est permise (X-16)", () => {
+    expect(etapesOptionnellesPermises()).toEqual({ decor: false, effetsRealistes: false, logoRecolore: false });
   });
 
   it("décor et effets réalistes refusés : jamais appelés, la vidéo va au bout", async () => {
