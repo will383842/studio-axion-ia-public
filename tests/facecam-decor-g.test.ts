@@ -3,15 +3,25 @@
  * vitesse) et mesurés par le studio-aligneur (route `/image`), le plan `decor` part au cadrage avec une adresse par
  * morceau ; zooms limités à 110 %. Toujours COUPÉ par défaut ; double Higgsfield ; aucun appel réel, aucun réseau.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { appliquerDecor, type EntreeDecor } from "@/briques/decor";
 import { creerHiggsfieldSimule } from "@/fournisseurs/higgsfield";
 import type { DemandeFacecam, FournisseurFacecam } from "@/fournisseurs/facecam/client";
 import { creerFacecamSimule } from "@/fournisseurs/facecam";
 import type { CommandeFabrication } from "@/domaine/types";
+import { etapesOptionnellesPermises } from "@/moteurs/montage-facecam/accroches";
 import { avancerChaine, etatChaineInitial, fenetreDecor, plansSousDecor, type DependancesChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import type { PlanCamera } from "@/briques/realisation";
 import { passagesDecorAligneur } from "@/services/decor-passages";
+
+vi.mock("@/moteurs/montage-facecam/accroches", async (importOriginal) => {
+  const vrai = await importOriginal<typeof import("@/moteurs/montage-facecam/accroches")>();
+  return { ...vrai, etapesOptionnellesPermises: vi.fn(vrai.etapesOptionnellesPermises) };
+});
+
+/** La réponse d'avant X-16, pour continuer à prouver le calcul du décor. À rendre avec `mockRestore`. */
+const decorPermis = () => vi.mocked(etapesOptionnellesPermises).mockReturnValue({ decor: true, effetsRealistes: true, logoRecolore: true });
+afterEach(() => void vi.mocked(etapesOptionnellesPermises).mockReset());
 
 const IMAGE = { nom: "decor.png", type: "image/png" as const, octets: new Uint8Array([1, 2, 3]) };
 
@@ -105,6 +115,7 @@ describe("lot G · la chaîne donne le plan du décor au cadrage", () => {
       },
     };
     let etat: EtatChaine = etatChaineInitial();
+    decorPermis();
     for (let i = 0; i < 20 && !etat.fini && !etat.echec; i++) etat = await avancerChaine(etat, commande(true), { travailId: "t", versionId: "ver" }, deps);
     expect(etat.fini).toBe(true);
     expect(vu[0]).toMatchObject({ imageCle: expect.stringContaining("image-10bits"), priseCle: "rush/prise.mov", fenetre: expect.objectContaining({ largeur: 1214, hauteur: 2160 }) });
@@ -112,6 +123,13 @@ describe("lot G · la chaîne donne le plan du décor au cadrage", () => {
     expect(cadrage.decor.fenetre).toMatchObject({ largeur: 1214 });
     expect(cadrage.decor.morceaux[0].adresse).toBe("https://r2.exemple/lire/facecam/v-fc/decor/t/decor-0.mp4");
     expect(cadrage.decor.morceaux[1].adresse).toBeUndefined();
+
+    // X-16 : sans remplacement, le décor est ignoré et la fonction jamais appelée.
+    vi.mocked(etapesOptionnellesPermises).mockReset();
+    const autre: DependancesChaine = { ...deps, facecam: { ...creerFacecamSimule(), mode: "reel" } };
+    let ignore: EtatChaine = etatChaineInitial();
+    for (let i = 0; i < 20 && !ignore.fini && !ignore.echec; i++) ignore = await avancerChaine(ignore, commande(true), { travailId: "t2", versionId: "ver2" }, autre);
+    expect([ignore.decor, vu.length]).toEqual([{ statut: "ignore" }, 1]);
   });
 
   it("option coupée (par défaut) : aucune passe décor, rien dans le cadrage", async () => {
