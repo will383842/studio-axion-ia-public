@@ -103,6 +103,8 @@ function elementsLivres(etat: EtatChaine, entrees: Record<string, unknown>): Ele
   // Effets réalistes par IA : instant du passage, sinon celui de l'effet dans la prise, ramené au montage.
   const passages = lireEntreesFacecam(entrees).passages;
   for (const r of etat.effetsRealistes?.resultats ?? []) {
+    // Option payante non confirmée : rien n'a raté.
+    if (r.statut === "non-lance" && r.raison === "non-confirme") continue;
     const p = passages.find((x) => x.id === r.id || effetDuPassage(x)?.id === r.id);
     const debut = p?.debutSec ?? (r.morceau && priseVersMonteeGardes(r.morceau.debutSec, etat.coupes?.gardes ?? []));
     if (debut !== undefined) ajouter("effet", p?.id ?? r.id, debut, p?.finSec, r.statut === "reussi");

@@ -78,6 +78,11 @@ describe("ce que la version livrée retient", () => {
     expect(projet.elements).toContainEqual({ sorte: "animation", id: "s1", debutSec: 3, finSec: 5, etat: "rate" });
   });
 
+  it("un effet réaliste non confirmé n'est ni ajouté ni dit raté", () => {
+    const etat = etatEssai({ effetsRealistes: { resultats: [{ id: "x", statut: "non-lance", raison: "non-confirme" }] } as never });
+    expect(projetDe(etat).elements.filter((e) => e.sorte === "effet")).toEqual([]);
+  });
+
   it("objet livré : aucun texte, aucun mot, aucune description ; 200 éléments au plus", () => {
     const etat = etatEssai({ monteur: { statut: "fait", cartes: Array.from({ length: 250 }, (_, i) => carte(`p${i}`, i)) } });
     const projet = projetDe(etat);

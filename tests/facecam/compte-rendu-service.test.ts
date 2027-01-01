@@ -70,15 +70,8 @@ describe("service du compte rendu", () => {
     await expect(compteRenduDeLaVersion("ver-1")).rejects.toThrow();
   });
 
-  it("le coût : vidéo finie seulement, jamais pendant une fabrication, et en panne rien", async () => {
-    await ecrireParametre("facecam.coutNonBloquant", true);
-    expect((await compteRenduDeLaVersion("ver-1"))?.cout).toBe("Cette vidéo n'a rien coûté.");
-    await version("ver-2", { numero: 2, statut: "en_fabrication", choisie: false });
+  it("le coût est celui qu'on lui donne, sans calcul ; sans lui, rien", async () => {
+    expect((await compteRenduDeLaVersion("ver-1", "Coût non connu."))?.cout).toBe("Coût non connu.");
     expect((await compteRenduDeLaVersion("ver-1"))?.cout).toBeNull();
-    await depots().versions.modifier("ver-2", { statut: "prete" });
-    vi.spyOn(depots().depenses, "lister").mockRejectedValue(new Error("panne"));
-    const cr = await compteRenduDeLaVersion("ver-1");
-    expect(cr?.cout).toBeNull();
-    expect(cr?.ajoute).toHaveLength(1);
   });
 });
