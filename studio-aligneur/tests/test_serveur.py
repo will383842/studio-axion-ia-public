@@ -1,12 +1,15 @@
 """Protocole HTTP (même que studio-rendu), file à un fil, effacement des fichiers — sans modèle ni torch."""
 import json
 import os
+import tempfile
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
+from aligneur.facecam import TravauxFacecam
 from aligneur.serveur import ErreurAlignement, FileAlignement, creer_serveur, verifier_demande
 
 DEMANDE = {"idAlignement": "t-1-alignement", "audio": "https://r2.exemple/son.mp3?sig=x", "texte": "Un bon PV", "langue": "fr"}
@@ -210,6 +213,69 @@ class TestDelaiCalcul(unittest.TestCase):
                 return e["erreur"]["reessayable"]
             time.sleep(0.01)
         raise AssertionError("second abandon jamais vu")
+
+
+class TestAnnulationHttp(unittest.TestCase):
+    """X-07a : `DELETE /<route>/{id}` et les deux compteurs de `/sante`."""
+
+    def setUp(self):
+        self.lacher = threading.Event()
+        travaux = TravauxFacecam(tempfile.mkdtemp(prefix="facecam-http-"), {"son": lambda d, dossier, p: self.lacher.wait(10) and {"sonCle": "s"}})
+        self.serveur = creer_serveur(FileAlignement(lambda *a: {}, lambda a, d: ""), ("127.0.0.1", 0), cle="secret", facecam=travaux)
+        threading.Thread(target=self.serveur.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.serveur.server_address[1]}"
+
+    def tearDown(self):
+        self.lacher.set()
+        self.serveur.shutdown()
+        self.serveur.server_close()
+
+    def appel(self, methode, chemin, corps=None, cle="secret"):
+        entetes = {"x-studio-rendu-cle": cle} if cle else {}
+        req = urllib.request.Request(self.base + chemin, data=json.dumps(corps).encode() if corps is not None else None, headers=entetes, method=methode)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_delete(self):
+        for ident in ("cours", "file"):
+            self.appel("POST", "/son", {"idTravail": ident, "source": "https://a"})
+        fin = time.time() + 5
+        while time.time() < fin and self.appel("GET", "/sante")[1]["calculsActifs"] != 1:
+            time.sleep(0.02)
+        sante = self.appel("GET", "/sante")[1]
+        self.assertEqual((sante["calculsActifs"], sante["calculsFiges"]), (1, 0))
+        self.assertEqual(self.appel("DELETE", "/son/file", cle="faux")[0], 401)
+        self.assertEqual(self.appel("DELETE", "/son/file"), (200, {"idTravail": "file", "annule": True}))
+        self.assertEqual(self.appel("DELETE", "/son/file"), (200, {"annule": False}))
+        self.assertEqual(self.appel("DELETE", "/son/cours"), (200, {"annule": False}))
+        self.assertEqual(self.appel("DELETE", "/son/a%20b")[0], 400)
+        self.assertEqual(self.appel("DELETE", "/visages/x")[0], 501)
+        self.assertEqual(self.appel("DELETE", "/alignements/x")[0], 404)
+
+
+class TestSantePlace(unittest.TestCase):
+    """X-27b : `/sante` dit la place libre et le coefficient, sans chemin ni nom de fichier."""
+
+    def _sante(self, facecam):
+        serveur = creer_serveur(FileAlignement(lambda *a: {}, lambda a, d: ""), ("127.0.0.1", 0), cle="secret", facecam=facecam)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        self.addCleanup(serveur.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{serveur.server_address[1]}/sante", timeout=5) as r:
+            return json.loads(r.read())
+
+    def test_avec_travaux(self):
+        with mock.patch.dict(os.environ, {"STUDIO_ALIGNEUR_COEFFICIENT_PLACE": "1.5"}):
+            t = TravauxFacecam(tempfile.mkdtemp(prefix="sante-"), place_libre=lambda d: 7_000_000_000)
+        corps = self._sante(t)
+        self.assertEqual((corps["placeLibreGo"], corps["coefficientPlace"]), (7.0, 1.5))
+        self.assertIn("calculsFiges", corps)
+
+    def test_sans_travaux(self):
+        corps = self._sante(None)
+        self.assertEqual((corps["placeLibreGo"], corps["coefficientPlace"]), (None, None))
 
 
 if __name__ == "__main__":

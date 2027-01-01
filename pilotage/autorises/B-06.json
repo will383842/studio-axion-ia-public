@@ -10,7 +10,8 @@
     "src/services/facecam-branchements.ts",
     "src/app/(studio)/videos/actions-facecam.ts",
     "tests/facecam/accroches-chaine.test.ts",
-    "tests/facecam/arret-clair-gestes.test.ts"
+    "tests/facecam/arret-clair-gestes.test.ts",
+    "tests/face-camera-parcours.test.tsx"
   ],
   "accords": []
 }
