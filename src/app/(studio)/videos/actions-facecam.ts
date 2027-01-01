@@ -6,6 +6,7 @@
  * sérialisable ; la session est vérifiée par chaque service.
  */
 import { revalidatePath } from "next/cache";
+import { rafraichirFaceCamera } from "@/app/(studio)/face-camera/rafraichir";
 import type { ImageFacecam } from "@/domaine/facecam";
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
@@ -43,24 +44,28 @@ function rafraichir(videoId?: string) {
 export async function discuterAvecMonteurAction(videoId: string, texte: string, options: { dicte?: boolean; garderPourLesProchaines?: boolean } = {}): Promise<Resultat<ReponseFil>> {
   const r = await essayer(() => discuterAvecMonteur(videoId, texte, options));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
 export async function annulerConsigneAction(videoId: string, consigneId: string): Promise<Resultat<{ travailId: string }>> {
   const r = await essayer(() => annulerConsigneMonteur(videoId, consigneId));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
 export async function basculerCoupeAction(videoId: string, coupeId: string, retablir: boolean): Promise<Resultat<{ travailId: string }>> {
   const r = await essayer(() => basculerCoupe(videoId, coupeId, retablir));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
 export async function retoucherImageAction(videoId: string, image: Partial<ImageFacecam>, garder: boolean): Promise<Resultat<{ travailId: string }>> {
   const r = await essayer(() => retoucherImage(videoId, image, { garder }));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
@@ -68,48 +73,56 @@ export async function retoucherImageAction(videoId: string, image: Partial<Image
 export async function validerMonLookAction(videoId: string): Promise<Resultat<{ reference: boolean }>> {
   const r = await essayer(() => validerMonLook(videoId));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
 export async function revenirVersionAvantAction(videoId: string): Promise<Resultat<{ versionId: string }>> {
   const r = await essayer(() => revenirVersionAvant(videoId));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
 export async function garderAnimationAction(videoId: string, contenuCle: string, description: string): Promise<Resultat<AnimationGardee>> {
   const r = await essayer(() => garderAnimation(videoId, contenuCle, description));
   revalidatePath("/bibliotheque");
+  if (r.ok) rafraichirFaceCamera();
   return r;
 }
 
 export async function renommerAnimationAction(id: string, nom: string): Promise<Resultat<void>> {
   const r = await essayer(() => renommerAnimation(id, nom));
   revalidatePath("/bibliotheque");
+  if (r.ok) rafraichirFaceCamera();
   return r;
 }
 
 export async function retirerAnimationAction(id: string): Promise<Resultat<void>> {
   const r = await essayer(() => retirerAnimation(id));
   revalidatePath("/bibliotheque");
+  if (r.ok) rafraichirFaceCamera();
   return r;
 }
 
 export async function ajouterHabitudeAction(texte: string): Promise<Resultat<HabitudeMonteur>> {
   const r = await essayer(() => ajouterHabitude(texte));
   revalidatePath("/reglages");
+  if (r.ok) rafraichirFaceCamera();
   return r;
 }
 
 export async function retirerHabitudeAction(id: string): Promise<Resultat<void>> {
   const r = await essayer(() => retirerHabitude(id));
   revalidatePath("/reglages");
+  if (r.ok) rafraichirFaceCamera();
   return r;
 }
 
 export async function retirerPassageAction(videoId: string, passageId: string): Promise<Resultat<{ travailId: string }>> {
   const r = await essayer(() => retirerPassage(videoId, passageId));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
@@ -117,12 +130,14 @@ export async function retirerPassageAction(videoId: string, passageId: string): 
 export async function retirerCarteAutoAction(videoId: string, cle: string): Promise<Resultat<{ travailId: string }>> {
   const r = await essayer(() => retirerCarteAuto(videoId, cle));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
 export async function remettreCarteAutoAction(videoId: string, cle: string): Promise<Resultat<{ travailId: string }>> {
   const r = await essayer(() => remettreCarteAuto(videoId, cle));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
@@ -133,29 +148,34 @@ export async function deplacerCarteAction(videoId: string, origine: "auto" | "mo
     return deplacerCarte(videoId, origine, id, sec);
   });
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
 export async function changerTexteCarteAction(videoId: string, origine: "auto" | "monteur", id: string, textes: string[]): Promise<Resultat<{ travailId: string }>> {
   const r = await essayer(() => changerTexteCarte(videoId, origine, id, textes));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
 export async function changerAnimationCarteAction(videoId: string, id: string, modele: ModeleCarte): Promise<Resultat<{ travailId: string }>> {
   const r = await essayer(() => changerAnimationCarte(videoId, id, modele));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
 export async function reessayerEffetAction(videoId: string, passageId: string): Promise<Resultat<{ travailId?: string; aConfirmer?: boolean }>> {
   const r = await essayer(() => reessayerEffetPassage(videoId, passageId));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
 
 export async function releverPlafondAction(nouveauUsd: number): Promise<Resultat<void>> {
   const r = await essayer(() => releverPlafond(nouveauUsd));
   revalidatePath("/reglages");
+  if (r.ok) rafraichirFaceCamera();
   return r;
 }

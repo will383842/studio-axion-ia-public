@@ -20,6 +20,11 @@ def cle_obligatoire(env: dict[str, str]) -> str:
     return cle
 
 
+def prechargement_du_calage(env: dict[str, str]) -> bool:
+    """Modèle en service chargé au démarrage, sauf `STUDIO_ALIGNEUR_PRECHARGER_CALAGE=0` exactement."""
+    return env.get("STUDIO_ALIGNEUR_PRECHARGER_CALAGE") != "0"
+
+
 def executants_facecam() -> dict:
     """Lot B : exécutants réels des routes face caméra (modèles chargés au premier travail). `/segmenter` reste à
     construire (lot D, à la demande) : sans exécutant, elle répond 501 « non-implemente »."""
@@ -69,10 +74,12 @@ def main() -> None:
         return
 
     cle = cle_obligatoire(dict(os.environ))
-    from .calage import MODELE, caler, charger_modele
+    from .calage import MODELE, charger_modele
+    from .modeles_calage import caler_demande
     from .serveur import FileAlignement, creer_serveur
 
-    charger_modele()  # le premier appel ne paie pas le chargement
+    if prechargement_du_calage(dict(os.environ)):
+        charger_modele()  # le premier appel ne paie pas le chargement
     port = int(os.environ.get("PORT", "4200"))
     from .serveur import DELAI_CALCUL_SEC
 
@@ -85,7 +92,7 @@ def main() -> None:
 
     lourd = threading.Lock()
     facecam = TravauxFacecam(os.environ.get("STUDIO_ALIGNEUR_TRAVAUX") or DOSSIER_PAR_DEFAUT, executants_facecam(), verrou_lourd=lourd)
-    serveur = creer_serveur(FileAlignement(caler, delai_calcul=delai, verrou_lourd=lourd), ("0.0.0.0", port), cle=cle, modele=f"whisperx:{MODELE}", facecam=facecam)
+    serveur = creer_serveur(FileAlignement(caler_demande, delai_calcul=delai, verrou_lourd=lourd), ("0.0.0.0", port), cle=cle, modele=f"whisperx:{MODELE}", facecam=facecam)
     print(f"studio-aligneur prêt sur le port {port}.", flush=True)
     serveur.serve_forever()
 
