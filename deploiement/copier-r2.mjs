@@ -24,6 +24,8 @@ import { pathToFileURL } from "node:url";
 export const PREFIXE_SAUVEGARDES = "studio/sauvegardes/";
 const DELAI_RESEAU_MS = 10 * 60_000;
 const DELAI_EMAIL_MS = 15_000;
+/** Débit le plus lent admis pour relire un original : le délai de lecture grandit avec la taille (2 Mo/s). */
+const DEBIT_MINIMAL_OCTETS_PAR_MS = 2_000;
 const NOM_VALABLE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/;
 
 /* --- Signature V4 par adresse (même algorithme que src/fournisseurs/r2/signature.ts) --- */
@@ -142,7 +144,7 @@ export async function envoyerAlerte({ env, titre, message, appeler = fetch }) {
 
 /* --- Médias : lister et copier le delta vers le seau de secours (jamais de DELETE, jamais d'écrasement) --- */
 
-/** R2_BUCKET_SECOURS (ou une variable R2_*) absent : sortie 3, aucune requête n'est faite. */
+/** R2_BUCKET_SECOURS (ou une variable R2_*) absent, ou le même seau que R2_BUCKET : sortie 3, aucune requête n'est faite. */
 export class ErreurSecoursAbsent extends Error {}
 
 function configSeau(env, cible) {
@@ -151,6 +153,8 @@ function configSeau(env, cible) {
   if (cible === "source") return base;
   const secours = env.R2_BUCKET_SECOURS?.trim();
   if (!secours) throw new ErreurSecoursAbsent("R2_BUCKET_SECOURS absent : le seau de secours n'est pas configuré, aucune copie n'est faite");
+  // Un seau comparé à lui-même « concorde » toujours : ce n'est pas un secours.
+  if (secours === base.seau) throw new ErreurSecoursAbsent("R2_BUCKET_SECOURS désigne le même seau que R2_BUCKET : aucun secours, rien n'est fait");
   return { ...base, seau: secours };
 }
 
@@ -246,13 +250,14 @@ export async function copierDelta({ env, appeler = fetch, maintenant = () => new
  * pour ceux de moins de `heures` (date inconnue : traité comme récent) et pour `temoins` anciens tirés selon la date du
  * jour. Jamais l'ETag : après un envoi en plusieurs morceaux, ce n'est pas une empreinte du fichier.
  */
-export async function verifierOriginaux({ env, prefixe, heures = 48, temoins = 3, appeler = fetch, maintenant = () => new Date(), journal = () => {} }) {
+export async function verifierOriginaux({ env, prefixe, heures = 48, temoins = 3, appeler = fetch, maintenant = () => new Date(), journal = () => {}, avertir = journal }) {
   const source = configSeau(env, "source");
   const secours = configSeau(env, "secours");
   const identifiants = { cleAcces: source.cleAcces, secret: source.secret, region: "auto" };
   const empreinte = async (config, objet) => {
     const adresse = signerAdresse(identifiants, { methode: "GET", hote: config.hote, chemin: `/${config.seau}/${objet.cle}`, expireSec: 3600, date: maintenant() });
-    const r = await appeler(adresse, { method: "GET", signal: AbortSignal.timeout(DELAI_RESEAU_MS) });
+    const delai = DELAI_RESEAU_MS + Math.ceil(objet.taille / DEBIT_MINIMAL_OCTETS_PAR_MS);
+    const r = await appeler(adresse, { method: "GET", signal: AbortSignal.timeout(delai) });
     if (!r.ok || !r.body) throw new Error(`lecture refusée (${r.status}) dans ${config.seau}`);
     const hachage = createHash("sha256");
     let lus = 0;
@@ -267,6 +272,11 @@ export async function verifierOriginaux({ env, prefixe, heures = 48, temoins = 3
   const originaux = (await listerDates({ env, cible: "source", appeler, maintenant })).filter((o) => o.cle.startsWith(prefixe));
   const copies = new Map((await listerDates({ env, cible: "secours", appeler, maintenant })).map((o) => [o.cle, o.taille]));
   if (originaux.length === 0) journal(`aucun original sous le préfixe « ${prefixe} » : rien n'a été vérifié`);
+  // Signalé seulement : le bilan et le code de sortie ne changent pas (la copie est justement ce qui reste).
+  const presentsALaSource = new Set(originaux.map((o) => o.cle));
+  for (const cle of copies.keys()) {
+    if (cle.startsWith(prefixe) && !presentsALaSource.has(cle)) avertir(`${cle} : présent dans le secours, disparu de la source`);
+  }
   const bilan = { presents: 0, absents: 0, tailles: 0, empreintes: 0, differences: 0 };
   const comparables = [];
   for (const o of originaux) {
@@ -364,7 +374,7 @@ async function principal(args) {
   const verification = mode === "verifier-originaux" ? optionsVerification(reste) : null;
   if (verification) {
     try {
-      const bilan = await verifierOriginaux({ env: process.env, ...verification, journal: (m) => console.error(`ÉCHEC : ${m}`) });
+      const bilan = await verifierOriginaux({ env: process.env, ...verification, journal: (m) => console.error(`ÉCHEC : ${m}`), avertir: (m) => console.error(`ATTENTION : ${m}`) });
       console.log(JSON.stringify(bilan));
       // Aucun original comparé (préfixe faux) : échec, jamais une réussite à vide.
       if (bilan.presents + bilan.absents + bilan.tailles === 0) return 1;

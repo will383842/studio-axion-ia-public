@@ -282,7 +282,8 @@ avec ce préfixe.
 
 Dernière ligne : `{"presents","absents","tailles","empreintes","differences"}`. Code 0 : tout concorde ; 1 : au moins
 un absent, une taille ou un contenu différent, ou aucun original sous le préfixe (préfixe faux ou encore vide : rien n'a
-été vérifié) ; 3 : secours non configuré.
+été vérifié) ; 3 : secours non configuré, ou même seau que la source. Une ligne « ATTENTION » nomme un original présent au
+secours mais disparu de la source : elle ne change ni le bilan ni le code.
 
 ### Répéter une restauration
 
@@ -299,13 +300,16 @@ il remplace la base en service.** Puis retélécharger une prise du secours et c
 Extraire de la base les documents `travaux` et `versions` en deux tableaux JSON, **hors du dépôt**, puis :
 
 ```bash
+(
+D=$(mktemp -d)                 # lisible par ce seul compte
+trap 'rm -r "$D"' EXIT         # effacé même si une commande échoue
 for c in travaux versions; do
   docker exec studio-axion-ia-base-1 psql -At -U studio -d studio \
-    -c "SELECT coalesce(json_agg(data), '[]') FROM documents WHERE collection = '$c'" > /tmp/$c.json
+    -c "SELECT coalesce(json_agg(data), '[]') FROM documents WHERE collection = '$c'" > "$D/$c.json"
 done
-docker run --rm --entrypoint node -v /tmp:/donnees:ro -v /opt/studio-axion-ia/source/outils/releve-facecam:/outil:ro \
+docker run --rm --user "$(id -u):$(id -g)" --entrypoint node -v "$D":/donnees:ro -v /opt/studio-axion-ia/source/outils/releve-facecam:/outil:ro \
   studio-axion-ia:local /outil/relever.mjs --travaux /donnees/travaux.json --versions /donnees/versions.json
-rm /tmp/travaux.json /tmp/versions.json
+)
 ```
 
 Une ligne par vidéo. « non mesuré » veut dire que la valeur n'est pas enregistrée (jamais zéro) : c'est aujourd'hui le

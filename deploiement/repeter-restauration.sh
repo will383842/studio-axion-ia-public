@@ -28,7 +28,16 @@ if grep -qxF "$NOM" <<<"$noms"; then
 fi
 
 # Posé AVANT la création : un échec ou un Ctrl-C au milieu retire quand même ce conteneur, et lui seul.
-trap 'docker rm -f -v "$NOM" >/dev/null 2>&1 || true' EXIT
+# Un retrait qui échoue se dit : la copie de la base resterait sur le serveur.
+retirer() {
+  docker rm -f -v "$NOM" >/dev/null 2>&1 && return 0
+  # Rien à retirer (création jamais faite) : seulement si docker répond ET ne le liste pas.
+  local restants
+  if restants="$(docker ps -a --format '{{.Names}}')" && ! grep -qxF "$NOM" <<<"$restants"; then return 0; fi
+  echo "ÉCHEC : le conteneur « $NOM » n'a pas été retiré, la copie de la base y est peut-être encore. À la main : docker rm -f -v $NOM" >&2
+  return 1
+}
+trap 'code=$?; retirer || code=1; exit "$code"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 debut=$(date +%s)
@@ -62,4 +71,7 @@ if ! [[ "$documents" =~ ^[0-9]+$ ]] || [ "$documents" -eq 0 ]; then
   echo "ÉCHEC : la base rechargée ne contient aucun document." >&2
   exit 1
 fi
+# « Réussie » seulement une fois la copie retirée.
+trap - EXIT
+retirer || exit 1
 echo "Restauration réussie : $documents document(s), dont $videos vidéo(s), en $(($(date +%s) - debut)) s."
