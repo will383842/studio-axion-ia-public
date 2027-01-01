@@ -1219,7 +1219,10 @@ async function reexportSousVerrou(videoId: Id, ratio: Ratio, options: { confirme
 async function creerReexport(video: Video, courante: VersionVideo, moteur: MoteurVideo, ratio: Ratio, travailId: Id): Promise<{ travailId: Id }> {
   const d = depots();
   const videoId = video.id;
-  const commande = { ...courante.commande, ratios: [ratio] };
+  // Face caméra : une version sortie simple faute de budget ne condamne pas son nouveau format (l'avancement relit la version).
+  const levee = budgetJamaisBloquant(courante.commande.formatId) && courante.commande.plafondClaudeAtteint ? { plafondClaudeAtteint: false } : null;
+  if (levee) await d.versions.modifier(courante.id, { commande: { ...courante.commande, ...levee } });
+  const commande = { ...courante.commande, ...levee, ratios: [ratio] };
   // Ce qui est déjà fabriqué (lot M4) : le format ajouté est recomposé depuis ces pistes, sans rien repayer.
   const parent = await parentDeLaVersion(courante);
   const segments = (await sousTitresCourants(courante.id))?.segments;
