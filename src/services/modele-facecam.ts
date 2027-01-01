@@ -5,7 +5,7 @@
  */
 import "server-only";
 import type { EffortClaude } from "@/fournisseurs/claude/client";
-import { MODELE_ECRITURE, TARIFS_CLAUDE, tarifConnu } from "@/fournisseurs/claude/tarifs";
+import { MODELE_ECRITURE, tarifConnu } from "@/fournisseurs/claude/tarifs";
 import { depots, journaliser } from "./_commun";
 import { MODELE_CLAUDE_VIDEO } from "./demo-facecam-claude";
 import { taux } from "./generation-claude";
@@ -22,8 +22,15 @@ const DEFAUTS: Record<RoleClaudeFacecam, { modele: string; effort: EffortClaude 
   retouche: { modele: MODELE_RETOUCHE_CHAT, effort: "high" },
 };
 
-/** claude-haiku-4-5 (et ses variantes datées) est exclu : il refuse le paramètre `effort`, toujours envoyé. */
-export const MODELES_PERMIS: readonly string[] = [...Object.keys(TARIFS_CLAUDE).filter((m) => !m.startsWith("claude-haiku-4-5")), "claude-opus-5-6"];
+/** Le petit modèle est exclu : il refuse le paramètre `effort`, toujours envoyé. */
+export const MODELES_PERMIS: readonly string[] = [
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
+  "claude-opus-5",
+  "claude-opus-4-8",
+  "claude-sonnet-5",
+  "claude-opus-5-6",
+];
 const EFFORTS_PERMIS: readonly EffortClaude[] = ["low", "medium", "high", "xhigh", "max"];
 const CLE_SEUIL = "facecam.seuilAlerteCentimes";
 const SEUIL_CENTIMES = 10;

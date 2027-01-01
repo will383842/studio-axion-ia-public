@@ -900,8 +900,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       return true;
     }
     // Correction : appliquée par la retouche (seules les étapes touchées sont refaites), dans ce même travail.
-    const avant = signatureMontage(c.entrees);
-    const parties = partiesARefaire(avant, signatureMontage(r.entrees));
+    const avant = signatureMontage(c.entrees, c.styles?.styleVerrouille);
+    const parties = partiesARefaire(avant, signatureMontage(r.entrees, c.styles?.styleVerrouille));
     const reprise = repriseDeLaChaine(etat, avant, Number(montage?.dureeSec) || 0);
     const cartesCorrigees = cartesDe(lireEntreesFacecam(r.entrees).passages as PassageMonteur[]);
     const suite = etatPourRetouche(reprise, { entrees: r.entrees }, parties, cartesCorrigees);

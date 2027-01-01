@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { StyleVerrouille } from "../facecam-style";
 
 export const schemaCoupes = z.strictObject({
   aligneur: z.enum(["actuel", "libre", "sans"]),
@@ -28,3 +29,16 @@ export const COUPES_NEUTRES: z.infer<typeof schemaCoupes> = {
   reecoute: false,
   controleRaccords: false,
 };
+
+/**
+ * Forme commune des empreintes de partie : JSON à clés triées (à toute profondeur), champs absents omis ; partie absente
+ * ou vide : rien. Aucune valeur par défaut posée.
+ */
+export function jsonStable(partie: object | undefined): string | undefined {
+  const texte = JSON.stringify(partie, (_cle, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+  return texte === "{}" ? undefined : texte;
+}
+
+export function empreinte(partie: StyleVerrouille["coupes"] | undefined): string | undefined {
+  return jsonStable(partie);
+}

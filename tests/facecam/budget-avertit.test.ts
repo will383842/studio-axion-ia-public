@@ -38,6 +38,7 @@ const { ecrireParametre } = await import("@/services/_commun");
 const { creerLecteurAnthropic } = await import("@/fournisseurs/credits/suivis");
 const { roleRelectureFacecam } = await import("@/moteurs/montage-facecam/monteur");
 const { nouvelId } = await import("@/lib/ids");
+const { moteurDeCommande } = await import("@/moteurs");
 
 const MDP = "essai-budget-avertit";
 const FORMATS = ["facecam", "facecam-animee"] as const;
@@ -330,5 +331,31 @@ describe("X-03a · (g) retouche d'une version simple faute de budget", () => {
     await fabrication.lancerRetouche(v.id, [], "Plus court");
     const nouvelle = (await depots().versions.lister((x) => x.videoId === v.id && x.id !== ancienne))[0]!;
     expect("plafondClaudeAtteint" in nouvelle.commande).toBe(false);
+  }, 30_000);
+});
+
+describe("X-03a · relance et nouveau format d'une ancienne version simple faute de budget", () => {
+  it.each(FORMATS)("« Réessayer » (%s) : la version repart à « plafond non atteint » avant le moteur", async (formatId) => {
+    const v = await video(formatId);
+    // Travail en échec posé à la main : la face caméra animée ne se lance pas sans prise déposée.
+    const versionId = await versionDe(v, "usine", { plafondClaudeAtteint: true });
+    const { commande } = (await depots().versions.obtenir(versionId))!;
+    const travailId = nouvelId("trav");
+    const t = await moteurDeCommande(commande).lancer(commande, { travailId, versionId, titre: v.titre });
+    await depots().travaux.enregistrer({ ...t, statut: "echec", erreur: { code: "PANNE", message: "panne" } as never });
+    await travaux.reessayerTravail(travailId);
+    const apres = (await depots().versions.obtenir(versionId))!;
+    expect(apres.commande.plafondClaudeAtteint).toBe(false);
+    expect(apres.commande.origine).toBe("usine");
+  }, 30_000);
+
+  it("nouveau format (face caméra) : la version repart à « plafond non atteint », ses formats enregistrés ne changent pas", async () => {
+    const v = await video("facecam");
+    const id = await versionDe(v, "usine", { plafondClaudeAtteint: true });
+    const avant = (await depots().versions.obtenir(id))!.commande.ratios;
+    await fabrication.reexporter(v.id, "1:1");
+    const apres = (await depots().versions.obtenir(id))!.commande;
+    expect(apres.plafondClaudeAtteint).toBe(false);
+    expect(apres.ratios).toEqual(avant);
   }, 30_000);
 });
