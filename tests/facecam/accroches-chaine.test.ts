@@ -11,7 +11,9 @@ vi.mock("@/moteurs/montage-facecam/accroches", async (importOriginal) => {
 
 const NOMS = Object.keys(ACCROCHES) as NomAccroche[];
 const brancher = (nom: NomAccroche, ...liste: Accroche[]) => void (ACCROCHES[nom] = liste);
-afterEach(() => NOMS.forEach((n) => brancher(n)));
+// A-13 : les accroches posées par le studio sont remises après chaque essai.
+const POSEES = { ...ACCROCHES };
+afterEach(() => NOMS.forEach((n) => brancher(n, ...POSEES[n])));
 
 const travaux = (sortie: string) =>
   (JSON.parse(sortie).demandes as [string, string, { parametres?: { etape?: string } }][]).filter((d) => d[0] === "facecam").map((d) => `${d[1]}${d[2].parametres?.etape ? `:${d[2].parametres.etape}` : ""}`);
@@ -41,9 +43,9 @@ describe("X-02 · sortie de référence", () => {
 describe("X-02 · passerAccroches", () => {
   const contexte = () => ({ etat: etatChaineInitial() }) as unknown as ContexteAccroche;
 
-  it("les sept emplacements existent, vides", () => {
+  it("les sept emplacements existent, vides sauf le contrôle de fin (A-13)", () => {
     expect(NOMS).toEqual(["apresMiseEnTexte", "apresCoupes", "apresSon", "apresImage", "apresCadrage", "apresHabillage", "avantControle"]);
-    for (const n of NOMS) expect(ACCROCHES[n]).toEqual([]);
+    for (const n of NOMS) expect(ACCROCHES[n]).toHaveLength(n === "avantControle" ? 1 : 0);
   });
 
   it("liste vide : « continuer », rien n'est modifié", async () => {

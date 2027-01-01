@@ -17,7 +17,7 @@ import type { OutilsMontage } from "@/briques/composition/montage";
 import type { MemoireCartesAuto } from "@/briques/habillage-facecam";
 import type { DependancesChaine } from "./chaine";
 import { GLOSSAIRE_FACECAM } from "./glossaire";
-import { RECETTE_COMPOSITION_FACECAM } from "./habillage";
+import { recetteFacecam, RECETTE_COMPOSITION_FACECAM } from "./habillage";
 
 const DUREE_LECTURE_SEC = 24 * 3600;
 const DUREE_DEPOT_SEC = 6 * 3600;
@@ -29,6 +29,8 @@ const DUREE_DEPOT_SEC = 6 * 3600;
 export interface ServicesFacecam {
   /** X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, éteint par défaut). Absent : comme avant. */
   poidsVariable?: () => Promise<boolean>;
+  /** A-13 : un seul contrôle de fin (`facecam.controleCommun`, éteint par défaut). Absent : comme avant. */
+  controleCommun?: () => Promise<boolean>;
   /** Agent monteur (lot D, `monteurPourFabrication`). `travailId` (lot G) : le plafond du monteur court depuis son début. */
   monteur?: (c: CommandeFabrication, travailId?: string) => DependancesChaine["monteur"];
   /** Décor IA (lot E1, `passeDecorFacecam`) ; appelé seulement si la commande l'a demandé. */
@@ -70,12 +72,12 @@ export function servicesFacecam(): ServicesFacecam {
 }
 
 /** Outils de `studio-rendu` pour l'habillage (cartes + composition finale), seulement quand le rendu est RÉEL. */
-export function outilsHabillage(env: Record<string, string | undefined> = process.env): OutilsMontage | undefined {
+export function outilsHabillage(env: Record<string, string | undefined> = process.env, recette = RECETTE_COMPOSITION_FACECAM): OutilsMontage | undefined {
   if (renduSimule(env)) return undefined;
   const stockage = resoudreFournisseur("stockage");
   return {
     rendu: () => obtenirServiceRendu(env),
-    recette: RECETTE_COMPOSITION_FACECAM,
+    recette,
     async signer(lectures, depots) {
       const sortie = { lectures: {} as Record<string, string>, depots: {} as Record<string, string> };
       for (const [nom, cle] of Object.entries(lectures)) sortie.lectures[nom] = stockage.urlLectureDuree ? await stockage.urlLectureDuree(cle, DUREE_LECTURE_SEC) : await stockage.urlLecture(cle);
@@ -103,7 +105,7 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   if (facecam.mode !== "reel") return null;
   const services = servicesFacecam();
   const commande = c as CommandeFabrication;
-  const habillage = outilsHabillage(env);
+  const habillage = outilsHabillage(env, recetteFacecam(commande));
   const monteur = services.monteur?.(commande, travailId);
   const relire = services.relecture?.(commande, travailId);
   const decor = (c.entrees as { facecamDecorIa?: unknown } | undefined)?.facecamDecorIa === true ? services.decor?.(commande, travailId) : undefined;
@@ -116,6 +118,7 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   return {
     facecam,
     ...(services.poidsVariable ? { poidsVariable: services.poidsVariable } : {}),
+    ...(services.controleCommun ? { controleCommun: services.controleCommun } : {}),
     urlLecture,
     urlDepot: async (cle, mime) => {
       if (!stockage.urlDepotDuree) throw new Error("Stockage sans dépôt signé : le face caméra réel exige R2.");

@@ -1,7 +1,7 @@
 /**
  * ACCROCHES de la chaîne face caméra (X-02) : des emplacements où brancher une étape sans réécrire `chaine.ts`. Une
  * étape s'écrit dans son propre fichier, puis se branche ici par une ligne d'import et une ligne dans `ACCROCHES`.
- * Toutes les listes vides : la chaîne est inchangée.
+ * Toutes les listes vides, ou des accroches dont le réglage est éteint : la chaîne est inchangée.
  *
  * La chaîne est rappelée à chaque tour de la boucle de fond : une accroche est rappelée tant que la condition de son
  * emplacement est vraie (et peut l'être de nouveau après une relecture ou une retouche). Elle DOIT être sans effet la
@@ -10,6 +10,7 @@
  */
 import type { CommandeFabrication } from "@/domaine/types";
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
+import { bilanDeLaChaine } from "./controle-fin";
 
 export type NomAccroche = "apresMiseEnTexte" | "apresCoupes" | "apresSon" | "apresImage" | "apresCadrage" | "apresHabillage" | "avantControle";
 
@@ -38,8 +39,21 @@ export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
   /** L'habillage est réglé (fait, abandonné, ou non branché) ; avant les autres formats. */
   apresHabillage: [],
   /** L'habillage et les autres formats sont réglés ; juste avant la relecture. */
-  avantControle: [],
+  avantControle: [controleDeFin],
 };
+
+/**
+ * A-13 : contrôle de fin, réglage `facecam.controleCommun` éteint par défaut. Recalculé à chaque passage ; un réglage
+ * ou un calcul en erreur ne retient jamais la vidéo (pas de bilan, les coches d'avant).
+ */
+async function controleDeFin({ etat, commande, deps }: ContexteAccroche): Promise<"continuer"> {
+  try {
+    if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false });
+  } catch (e) {
+    console.warn("[facecam] contrôle de fin impossible :", e instanceof Error ? e.message : e);
+  }
+  return "continuer";
+}
 
 /** Exécute les accroches d'un emplacement dans l'ordre ; s'arrête à la première qui rend `attendre`. */
 export async function passerAccroches(nom: NomAccroche, contexte: ContexteAccroche): Promise<"continuer" | "attendre"> {

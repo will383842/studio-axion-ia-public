@@ -19,14 +19,18 @@
 import { PALETTE } from "@/briques/charte/axion-2026";
 import type { EntreeComposition, RecetteComposition } from "@/briques/composition";
 import { TAILLE_SOUS_TITRES_REFERENCE_PX } from "@/briques/composition";
-import { dispositionQuiTient, GROUPEMENT_FACECAM, type MemoireCartesAuto, ligneSousTitresEcranPartage, positionSousTitresFacecam, SOUS_TITRES_FACECAM, sourceYMoitieBasse, textesAffichesDesCartes, type PhraseHorodatee } from "@/briques/habillage-facecam";
+import { dispositionQuiTient, type MemoireCartesAuto, ligneSousTitresEcranPartage, positionSousTitresFacecam, SOUS_TITRES_FACECAM, sourceYMoitieBasse, textesAffichesDesCartes, type PhraseHorodatee } from "@/briques/habillage-facecam";
 import { calerCarteTous, miseEnPage, preparerCarteTous, type CarteMotionTous, type CodeSurMesure, type ParametresRenduCarte, type StyleMotion } from "@/briques/motion";
-import { grouperMots, recalerSurCoupes } from "@/briques/sous-titres/groupement";
+import { grouperSousTitresFacecam, marqueDansLeTexte, type SousTitresMaison } from "@/briques/habillage-facecam/sous-titres";
+import { reseauxDeCommande } from "@/briques/declinaison";
+import { MODELE_FACE_CAMERA_2027 } from "@/briques/sous-titres/face-camera-2027";
+import { recalerSurCoupes } from "@/briques/sous-titres/groupement";
+import { trouverFormat } from "@/formats";
 import { marquerMotsImportants, type SourceMotsImportants } from "@/briques/sous-titres/mots-importants";
-import { recollerElisionsHorodatees } from "@/briques/sous-titres/recollage";
 import { cartesAutoDeLaVideo, texteCarteMotion, type AjustementCarteAutoMonte, type CarteAutoVue } from "./cartes-video";
 import { geometrieCote, geometrieVignette, type CoteWill, type ModeMiseEnPage } from "@/briques/habillage-facecam/mise-en-page";
 import type { CarteAutoFacecam } from "@/domaine/facecam";
+import { retoucheDeLaCommande } from "@/domaine/retouche-visage";
 import type { CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/domaine/types";
 import type { PlanProduit } from "@/moteurs/types";
 
@@ -45,6 +49,28 @@ export const RECETTE_COMPOSITION_FACECAM: RecetteComposition = {
   realisme: { grainPct: 2, grainTaillePx: 1.5, vignettePct: 0 },
   lutIntensiteParDefaut: 100, // jamais lu pour la face caméra : la commande donne toujours l'intensité
 };
+
+/** La recette de la vidéo : sans grain quand la retouche est allumée au niveau « Aucun ». */
+export function recetteFacecam(c: Pick<CommandeFabrication, "styles">): RecetteComposition {
+  const recette = recetteRetouche(c);
+  return sousTitresFigesMaison(c) ? { ...recette, modeleSousTitres: MODELE_FACE_CAMERA_2027 } : recette;
+}
+
+/** D-03 : seule la valeur figée dans la commande compte (le réglage n'est lu qu'à sa construction). */
+const sousTitresFigesMaison = (c: Pick<CommandeFabrication, "styles">): boolean => c.styles.styleVerrouille?.sousTitres.modeleId === MODELE_FACE_CAMERA_2027;
+
+/** D-03 : ce que l'habillage reçoit quand la commande porte les sous-titres maison ; sinon rien. */
+export function sousTitresMaisonDe(c: CommandeFabrication): { sousTitresMaison?: Omit<SousTitresMaison, "echelle"> } {
+  if (!sousTitresFigesMaison(c)) return {};
+  const motsParGroupe = c.styles.styleVerrouille!.sousTitres.motsParGroupe;
+  return { sousTitresMaison: { reseaux: reseauxDeCommande(c, trouverFormat(c.formatId)?.reseauxConseilles ?? []), motsMax: Math.min(4, Math.max(1, motsParGroupe)) } };
+}
+
+function recetteRetouche(c: Pick<CommandeFabrication, "styles">): RecetteComposition {
+  const retouche = retoucheDeLaCommande(c);
+  if (!retouche || Object.values(retouche).some(Boolean)) return RECETTE_COMPOSITION_FACECAM;
+  return { ...RECETTE_COMPOSITION_FACECAM, realisme: { ...RECETTE_COMPOSITION_FACECAM.realisme, grainPct: 0 } };
+}
 
 /** Une carte posée par le monteur (lot D) ou choisie d'office. */
 export interface CartePosee {
@@ -71,6 +97,8 @@ export interface EntreeHabillageFacecam {
   mots: MotHorodate[];
   /** GV-MD-05a : mémoire des cartes figée sur la vidéo (absente : aucune). */
   memoireCartes?: MemoireCartesAuto;
+  /** D-03 : sous-titres maison figés dans la commande (absent : le groupement d'avant). */
+  sousTitresMaison?: Omit<SousTitresMaison, "echelle">;
   /** Raccords du montage (s) : les groupes de sous-titres s'y calent. */
   coupesSec?: number[];
   /** Visage médian dans la piste montée (% de la hauteur) : yeux et bouche. */
@@ -214,6 +242,11 @@ export function emphaseDuScript(c: Pick<CommandeFabrication, "script" | "plans">
   return duScript.length ? duScript : dedoublonner((c.plans ?? []).flatMap((p) => p.motsEnValeur ?? []));
 }
 
+/** D-03 : sous-titres maison allumés, l'emphase suit la règle de marque des mots affichés ; sinon telle quelle. */
+export function emphaseAffichee(e: Pick<EntreeHabillageFacecam, "emphase" | "sousTitresMaison">): string[] | undefined {
+  return e.sousTitresMaison ? e.emphase?.map(marqueDansLeTexte) : e.emphase;
+}
+
 /**
  * GV-ST-10 : marque les mots importants avec l'emphase du script ; si elle n'en marque AUCUN (mots jamais dits),
  * repli sur les mots forts de la transcription. La source rendue dit ce qui a vraiment servi.
@@ -263,9 +296,9 @@ export function habillageFacecam(e: EntreeHabillageFacecam): HabillageFacecam {
     else cartesPleinEcran.push({ debutSec: c.debutSec, finSec: Math.min(e.dureeSec, fin), carteCle: cle });
   }
   // 2. Sous-titres : 1 à 4 mots coupés par le sens, calés sur les raccords à moins de 0,2 s.
-  const groupes = grouperMots(recollerElisionsHorodatees(e.mots), GROUPEMENT_FACECAM);
+  const groupes = grouperSousTitresFacecam(e.mots, ratio, e.sousTitresMaison);
   // Mots importants : une règle unique avec repli (emphase du script, sinon mots forts de la transcription), dans le style choisi.
-  const { segments, source: sourceMotsImportants } = marquerMotsDuScript(e.coupesSec?.length ? recalerSurCoupes(groupes, e.coupesSec, { fenetreSec: SOUS_TITRES_FACECAM.fenetreCoupeSec }) : groupes, e.emphase);
+  const { segments, source: sourceMotsImportants } = marquerMotsDuScript(e.coupesSec?.length ? recalerSurCoupes(groupes, e.coupesSec, { fenetreSec: SOUS_TITRES_FACECAM.fenetreCoupeSec }) : groupes, emphaseAffichee(e));
   // Un titre affiché (appel à l'action, carte plein écran) n'est pas répété en sous-titre pendant la carte.
   const textesAffiches = textesAffichesDesCartes(affichees);
   // 3. Entrée de la composition : piste pré-cadrée 10 bits, cartes, ligne des sous-titres, Look sur les B-roll.

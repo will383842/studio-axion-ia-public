@@ -15,7 +15,8 @@ avec la marge des zooms), dans le temps de la prise (rétablir une coupe ne la r
   5. couleurs mesurées UNE fois par vidéo sur la peau et le mur (jamais l'image entière : le pull bleu de F0 rendait
      tout orange), vers le « Look Will » de référence s'il existe (correspondance Lab), puis la LUT du format ;
   6. intermédiaire 10 bits quasi sans perte (x264 10 bits, crf 8, une image clé par seconde) déposé sur R2.
-  Crans Moins / Juste / Plus pour lumière, couleurs, mine et dents. Mesures rendues : luminance et BRUIT du visage
+  Crans Moins / Juste / Plus pour lumière, couleurs, mine et dents. `parametres.retouche` (C-02b), s'il est là : cinq
+  facteurs de 0 à 1 à la place des crans lumière, mine et dents (0 = l'étape n'est pas exécutée). Mesures rendues : luminance et BRUIT du visage
   avant / après (contrôle : jamais plus de bruit que l'original), teinte de la peau, ΔE00 avec la référence.
 
 ÉTAPE « cadrage » — à partir de l'intermédiaire : chaque plan de la réalisation (cadre fixe dans la source, temps de
@@ -55,6 +56,7 @@ from .media import (
 
 CRANS = {"moins": 0.6, "juste": 1.0, "plus": 1.4}
 # Cadence de la passe : 25 i/s par défaut (comportement d'origine) ; `parametres.imagesParSec` la règle de 12 à 60.
+CLES_RETOUCHE = ("lissage", "mine", "lumiere", "cernesYeux", "dents")
 IMAGES_PAR_SEC_MIN = 12
 IMAGES_PAR_SEC_MAX = 60
 PREROLL_IMAGES = 10
@@ -70,6 +72,7 @@ from .dents import fondu_dents, retoucher_dents  # noqa: E402
 from .peau import (  # noqa: E402
     LISSAGE_PEAU_DEFAUT,
     adoucir_peau,
+    cote_eclaire,
     facteur_lissage_peau,
     masques_visage,
     poids_lissage_peau,
@@ -135,7 +138,8 @@ class Points:
 class Passe:
     """État de la passe (image précédente pour l'anti-grain, poids des dents pour le fondu sur 3 images)."""
 
-    def __init__(self, P: Points | None, reglages: dict, crans: dict, forme, lissage_peau: float | None = None):
+    def __init__(self, P: Points | None, reglages: dict, crans: dict, forme, lissage_peau: float | None = None,
+                 retouche: dict | None = None):
         self.P = P
         self.r = reglages
         self.c = crans
@@ -145,6 +149,9 @@ class Passe:
         self.forme = forme
         # `parametres.lissagePeau` (0 à 1) ; None = absent, facteur d'origine 0,5.
         self.lissage = lissage_peau
+        # `parametres.retouche` (cinq facteurs) ; None = absent : les crans, comme avant. Tout à 0 = niveau « Aucun ».
+        self.retouche = retouche
+        self.sans_retouche = retouche is not None and not any(retouche.values())
 
     # 1. Anti-grain AVANT tout éclaircissement : moyenne temporelle adaptative au mouvement (poids α / (1 + (écart/σ)²)).
     def anti_grain(self, f, zone):
@@ -177,7 +184,8 @@ class Passe:
 
         h, w = f.shape[:2]
         ovale = self.P.liste(pts, OVALE) if pts is not None and self.P is not None else None
-        gain = carte_gain(h, w, self.r["gain"], ovale, self.c.get("lumiere", 1.0))
+        cran = self.c.get("lumiere", 1.0) if self.retouche is None else self.retouche["lumiere"]
+        gain = carte_gain(h, w, self.r["gain"], ovale if cran else None, cran)
         gain = cv2.resize(gain.astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
         b = np.array([float(x) ** (1 / 2.2) for x in self.r["balance"]], np.float32)
         sortie = np.multiply(f, gain[..., None])
@@ -196,6 +204,9 @@ class Passe:
 
         if pts is None or self.P is None:
             return f
+        t = self.retouche
+        if t is not None and not (t["lissage"] or t["mine"] or t["cernesYeux"] or t["dents"]):
+            return f
         # Zone serrée autour de l'ovale (les masques n'en débordent que par leur flou).
         y0, y1, x0, x1 = zone_visage(pts, self.P, f.shape, 0.12)
         zone = f[y0:y1, x0:x1].astype(np.float32)
@@ -205,21 +216,35 @@ class Passe:
         zh, zw = zone.shape[:2]
         demi = masques_visage((max(2, zh // 2), max(2, zw // 2)), self.P, pts * 0.5, (y0 * 0.5, x0 * 0.5))
         m = {k: (cv2.resize(v, (zw, zh), interpolation=cv2.INTER_LINEAR) if isinstance(v, np.ndarray) else v * 2) for k, v in demi.items()}
-        mine = self.c.get("mine", 1.0)
+        # Un facteur par étape : ceux des crans (comme avant), ou ceux du niveau de retouche.
+        if t is None:
+            mine = cernes = clarte = self.c.get("mine", 1.0)
+            nettete, dents, lissage = 1.0, self.c.get("dents", 1.0), None
+        else:
+            mine, lissage, dents = t["mine"], t["lissage"], t["dents"]
+            cernes = clarte = nettete = t["cernesYeux"]
         peau = m["peau"]
         u = max(1, int(m["taille"] / 60))
-        douce, cote = adoucir_peau(zone, peau, u)
-        facteur = facteur_lissage_peau(self.lissage)
-        k = poids_lissage_peau(peau, mine, facteur)[..., None]
-        zone = zone * (1 - k) + douce * k
-        zone = teinter_peau(zone, m, cote, mine, self.r["decalagePeau"])
+        if lissage == 0:
+            cote = cote_eclaire(zone, peau)
+        else:
+            douce, cote = adoucir_peau(zone, peau, u)
+            # Avec un niveau, le poids est la peau × `lissage`, sans la mine.
+            if lissage is None:
+                k = poids_lissage_peau(peau, mine, facteur_lissage_peau(self.lissage))[..., None]
+            else:
+                k = poids_lissage_peau(peau, 1.0, lissage)[..., None]
+            zone = zone * (1 - k) + douce * k
+        zone = teinter_peau(zone, m, cote, mine, self.r["decalagePeau"], cernes)
         # Yeux : à peine plus clairs, seule netteté de l'image.
-        ye = m["yeux"][..., None]
-        net = zone + 0.6 * (zone - cv2.GaussianBlur(zone, (0, 0), 1.5))
-        zone = (zone * (1 - ye) + net * ye) * (1 + 0.04 * mine * ye)
+        if nettete or clarte:
+            ye = m["yeux"][..., None]
+            net = zone + 0.6 * nettete * (zone - cv2.GaussianBlur(zone, (0, 0), 1.5))
+            zone = (zone * (1 - ye) + net * ye) * (1 + 0.04 * clarte * ye)
         # Dents : bouche ouverte seulement, fondu sur 3 images ; jamais plus claires que le blanc des yeux.
         self.poids_dents = fondu_dents(self.poids_dents, bouche)
-        retoucher_dents(zone, m, self.poids_dents, self.c.get("dents", 1.0), u)
+        if dents:
+            retoucher_dents(zone, m, self.poids_dents, dents, u)
         # Écrit en place : `f` est déjà une image neuve (sortie de la lumière), aucune copie de l'image entière.
         f[y0:y1, x0:x1] = np.clip(zone, 0, 1)
         return f
@@ -227,7 +252,8 @@ class Passe:
     def traiter(self, f, t: float, bouche: float):
         pts = self.P.a(t) if self.P is not None else None
         zone = zone_visage(pts, self.P, f.shape, 0.2) if pts is not None and self.P is not None else None
-        f = self.anti_grain(f, zone)
+        if not self.sans_retouche:
+            f = self.anti_grain(f, zone)
         f = self.lumiere(f, pts)
         return self.visage(f, pts, bouche)
 
@@ -331,15 +357,37 @@ def lissage_peau(demande: dict) -> float | None:
     return float(valeur)
 
 
+def retouche_demandee(demande: dict) -> dict | None:
+    """`parametres.retouche` : les cinq facteurs du niveau, nombres de 0 à 1, ni plus ni moins. ABSENT → None."""
+    bloc = parametre(demande, "retouche")
+    if bloc is None:
+        return None
+    if not isinstance(bloc, dict):
+        raise ErreurTravail("refuse", "retouche invalide : les réglages du niveau sont attendus.", False)
+    en_trop = sorted(str(k) for k in set(bloc) - set(CLES_RETOUCHE))
+    if en_trop:
+        raise ErreurTravail("refuse", f"retouche invalide : {en_trop[0][:40]} inconnu.", False)
+    for nom in CLES_RETOUCHE:
+        v = bloc.get(nom)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not (0.0 <= v <= 1.0):
+            raise ErreurTravail("refuse", f"retouche invalide : {nom}, nombre de 0 à 1 attendu.", False)
+    return {nom: float(bloc[nom]) for nom in CLES_RETOUCHE}
+
+
 def executer_passe(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
     import numpy as np
 
     cadence = images_par_sec(demande)
     lissage = lissage_peau(demande)
+    retouche = retouche_demandee(demande)
     source = demande["source"]
     sonde = sonder(source)
     bande = bande_utile(sonde, parametre(demande, "bande"))
     crans = {k: CRANS.get(str(v), 1.0) for k, v in (parametre(demande, "image") or {}).items() if k in ("lumiere", "couleurs", "mine", "dents")}
+    if retouche is not None:
+        # Même exposition aux trois niveaux ; mine, dents et `lissagePeau` sont remplacés par les facteurs du niveau.
+        crans = {**{k: v for k, v in crans.items() if k == "couleurs"}, "lumiere": 1.0}
+        lissage = None
     reference = parametre(demande, "lookWill")
     reference = reference if isinstance(reference, dict) else None
     P = None
@@ -386,7 +434,7 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
         if os.path.exists(chemin):
             continue
         preroll = min(debut, PREROLL_IMAGES / cadence)
-        passe = Passe(P, reglages, crans, (h, w), lissage)
+        passe = Passe(P, reglages, crans, (h, w), lissage, **({"retouche": retouche} if retouche is not None else {}))
         enc = encodeur(chemin + ".tmp.mp4", w, h, filtre_lut(chemin_lut, intensite_lut), cadence)
         n = 0
         a_mesurer = {int(round((t - (debut - preroll)) * cadence)): t for t in instants if debut <= t < debut + longueur}
@@ -445,6 +493,7 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
         **({"lissagePeau": lissage} if lissage is not None else {}),
         **({"teinte": teinte} if isinstance(teinte, str) and teinte in TEINTES else {}),
         **crans,
+        **({f"retouche{k[0].upper()}{k[1:]}": v for k, v in retouche.items()} if retouche is not None else {}),
     }
     # La valeur retenue n'est rendue que si l'option a été fournie (comme pour les autres options).
     if lissage is not None:
