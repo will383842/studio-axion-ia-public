@@ -97,7 +97,7 @@ describe("recalerCoupesAuCreux", () => {
 
   it("moins de 50 % de recouvrement : la coupe d'origine est gardée, bornes et identifiant", () => {
     // Deux creux étroits, loin de la coupe de 80 ms : déplacée, elle n'aurait plus rien de commun avec elle.
-    const m = mesure(3, [{ de: 1.27, a: 1.28, ...SILENCE }, { de: 1.36, a: 1.37, ...SILENCE }]);
+    const m = mesure(3, [{ de: 1.25, a: 1.28, ...SILENCE }, { de: 1.34, a: 1.38, ...SILENCE }]);
     const c = coupe("silence", 1.2, 1.28);
     expect(recaler([c], m).coupes).toEqual([c]);
   });
