@@ -1,0 +1,9 @@
+{
+  "fichiers": [
+    "src/domaine/facecam-style/animation.ts",
+    "src/domaine/facecam-style/niveau-animation.ts",
+    "src/services/dosage-motion.ts",
+    "tests/dosage-motion/niveau-facecam.test.ts"
+  ],
+  "accords": []
+}

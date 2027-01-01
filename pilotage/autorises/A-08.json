@@ -1,0 +1,7 @@
+{
+  "fichiers": [
+    "outils/banc-facecam/essai-piste.mjs",
+    "tests/banc-facecam/essai-piste.test.ts"
+  ],
+  "accords": []
+}

@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "studio-aligneur/aligneur/serveur.py",
+    "studio-aligneur/aligneur/facecam.py",
+    "studio-rendu/src/capacites.ts",
+    "studio-rendu/src/serveur.ts",
+    "studio-rendu/src/index.ts",
+    "src/services/capacites-conteneurs.ts",
+    "tests/capacites-conteneurs.test.ts"
+  ],
+  "accords": []
+}

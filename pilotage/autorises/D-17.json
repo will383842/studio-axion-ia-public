@@ -1,0 +1,27 @@
+{
+  "fichiers": [
+    "src/app/(studio)/face-camera/page.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "src/app/(studio)/face-camera/rafraichir.ts",
+    "src/components/facecam/parcours/FriseParcours.tsx",
+    "src/app/(studio)/face-camera/loading.tsx",
+    "src/app/(studio)/face-camera/[videoId]/loading.tsx",
+    "src/components/facecam/DejaFilme.tsx",
+    "src/domaine/facecam-parcours.ts",
+    "src/components/facecam/FilMonteur.tsx",
+    "src/components/facecam/EnvoiIphone.tsx",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "src/app/(studio)/videos/actions-formats-facecam.ts",
+    "src/app/(studio)/envoyer/actions.ts",
+    "src/components/coquille/navigation.ts",
+    "src/app/(studio)/layout.tsx",
+    "src/components/coquille/Coquille.tsx",
+    "src/components/coquille/BarreLaterale.tsx",
+    "src/components/coquille/OngletsBas.tsx",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "tests/facecam/contrat-ecran.test.ts",
+    "tests/face-camera-parcours.test.tsx",
+    "tests/facecam-sans-micro.test.tsx"
+  ],
+  "accords": []
+}
