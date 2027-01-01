@@ -924,9 +924,12 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     const suite = etatPourRetouche(reprise, { entrees: r.entrees }, parties, cartesCorrigees);
     const sauts = etat.sauts;
     const monteurEntrees = etat.monteur?.entrees;
+    // A-11c : un recalcul non abouti doit survivre à la correction, sinon la version rangerait l'empreinte neuve sur les anciennes coupes.
+    const recalcul = etat.recalcul;
     for (const k of Object.keys(etat) as (keyof EtatChaine)[]) delete etat[k];
     Object.assign(etat, suite, {
       sauts,
+      ...(recalcul ? { recalcul } : {}),
       tour: (etatPrecedent.tour ?? 0) + 1,
       monteur: { ...suite.monteur!, ...(monteurEntrees ? { entrees: monteurEntrees } : {}) },
       relecture: { statut: "faite", defauts: r.defauts, correction: r.correction ?? null, entrees: r.entrees },

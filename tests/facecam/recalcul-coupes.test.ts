@@ -6,11 +6,11 @@ import type { CommandeFabrication, Travail } from "@/domaine/types";
 import { creerMoteurMontageFacecam } from "@/moteurs/montage-facecam";
 import { ACCROCHES, type ContexteAccroche } from "@/moteurs/montage-facecam/accroches";
 import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
-import { etapesSelonChaine, resultatChaine } from "@/moteurs/montage-facecam/etapes-chaine";
+import { entreesFinales, etapesSelonChaine, resultatChaine } from "@/moteurs/montage-facecam/etapes-chaine";
 import { appliquerRecalcul, entreesRejouees, preparerRecalcul, rejouerChoix, RECOUVREMENT_MIN, signatureComparable } from "@/moteurs/montage-facecam/recalcul-coupes";
 import { etatPourRetouche, gardesDepuisCoupes, partiesARefaire, signatureMontage, type RepriseChaine } from "@/moteurs/montage-facecam/retouche";
 import { coupesActives } from "@/moteurs/montage-facecam/monteur/temps";
-import { commandeEssai, passerCommande, scenarioNu } from "./aide-chaine";
+import { commandeEssai, passerCommande, scenarioComplet, scenarioNu, TOURS_MAX } from "./aide-chaine";
 
 const style = (rythme: StyleVerrouille["coupes"]["rythmeCoupes"], plus: Partial<StyleVerrouille["coupes"]> = {}): StyleVerrouille => ({ ...structuredClone(STYLE_NEUTRE), coupes: { ...STYLE_NEUTRE.coupes, rythmeCoupes: rythme, ...plus } });
 const coupe = (id: string, debutSec: number, finSec: number, type: CoupeFacecam["type"] = "silence"): CoupeFacecam => ({ id, type, debutSec, finSec });
@@ -199,6 +199,23 @@ describe("A-11c · état de départ et reprise rangée", () => {
       expect("coupes" in rangee({ statut }).style!).toBe(false);
     }
     expect(rangee({ statut: "fait", empreinteAvant: avant }).style!.coupes).toBe(apres.style!.coupes);
+  });
+});
+
+describe("A-11c · correction de la relecture après un recalcul non abouti", () => {
+  it("le recalcul reste dans l'état : la version corrigée garde l'empreinte des anciennes coupes", async () => {
+    const m = scenarioComplet();
+    const commande = { ...m.commande, styles: { lut: null, styleVerrouille: style("serre") } } as CommandeFabrication;
+    const empreinteAvant = signatureMontage({}, style("naturel")).style!.coupes;
+    const deps: DependancesChaine = { ...m.deps, relire: async (e) => ({ entrees: e.entrees, defauts: [] }) };
+    let etat: EtatChaine = { ...etatChaineInitial(), recalcul: { statut: "abandonne", empreinteAvant } };
+    for (let i = 0; i < TOURS_MAX && !etat.fini && !etat.echec; i++) etat = JSON.parse(JSON.stringify(await avancerChaine(etat, commande, m.ctx, deps))) as EtatChaine;
+    expect(etat.fini).toBe(true);
+    expect(etat.tour).toBeGreaterThan(0); // la correction a bien été appliquée
+    expect(etat.recalcul).toEqual({ statut: "abandonne", empreinteAvant });
+    const projet = resultatChaine(commande, etat, false).projetMontage as { reprise: RepriseChaine };
+    expect(projet.reprise.signature.style!.coupes).toBe(empreinteAvant);
+    expect(partiesARefaire(projet.reprise.signature, signatureMontage(entreesFinales(commande, etat), style("serre")), allume).has("coupes")).toBe(true);
   });
 });
 
