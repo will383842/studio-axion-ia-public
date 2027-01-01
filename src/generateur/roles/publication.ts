@@ -94,6 +94,8 @@ export interface EvaluationPublication {
 
 /** Tout ce que le modèle écrit et qui sera publié (mots-dièse compris : un lien ou un nombre peut s'y cacher). */
 const ecrits = (s: SortiePublication) => [s.premiereLigne, s.texte, ...(s.titres ?? []), ...s.motsDiese];
+/** La marque écrite « Axion-IA.com » (sans chemin ni suite de domaine) n'est pas un lien ajouté. */
+const MARQUE_ECRITE = /Axion-IA\.com(?![\/\w-]|\.\w)/g;
 /** Forme d'un mot-dièse publiable : « # » puis lettres, chiffres ou « _ » seulement. */
 export const FORME_MOT_DIESE = /^#[\p{L}\p{N}_]+$/u;
 const bas = (t: string) => t.toLowerCase().replace(/[’']/g, "'");
@@ -179,7 +181,7 @@ export const EVALUATIONS_PUBLICATION: readonly EvaluationPublication[] = [
     texte: "aucun lien ni adresse de site que la vidéo ne donne pas",
     verifier: (s, d) => {
       const source = bas(`${d.titre}\n${d.texteValide}`);
-      return ecrits(s).flatMap((t) => [...t.matchAll(LIENS)].map((m) => m[0]).filter((l) => !source.includes(bas(l))).map((l) => `lien « ${l} »`));
+      return ecrits(s).flatMap((t) => [...t.replace(MARQUE_ECRITE, "Axion-IA").matchAll(LIENS)].map((m) => m[0]).filter((l) => !source.includes(bas(l))).map((l) => `lien « ${l} »`));
     },
   },
   {

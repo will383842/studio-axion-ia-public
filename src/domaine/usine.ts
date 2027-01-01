@@ -13,8 +13,6 @@ export type TypeContenuUsine = "video" | "carrousel" | "image" | "texte" | "stor
 export const TAILLES_USINE = [
   { id: "TPE", libelle: "TPE" },
   { id: "PME", libelle: "PME" },
-  { id: "ETI", libelle: "ETI" },
-  { id: "GE", libelle: "Grande entreprise" },
 ] as const;
 
 /** Nombre d'idées par demande. */

@@ -174,7 +174,7 @@ describe("L9 : note sur 100 (règle de variété par famille)", () => {
 
 describe("L9 : textes posés par le code", () => {
   it("étiquette du cas concret, en-têtes et jauge : sans chiffre, sans lien, sans promesse", () => {
-    expect(TEXTES_FIXES_L9.t26Etiquette).toBe("Scénario type · exemple illustratif");
+    expect(TEXTES_FIXES_L9.t26Etiquette).toBe("Exemple type, non tiré d’un client réel");
     for (const t of Object.values(TEXTES_FIXES_L9)) {
       expect(t).not.toMatch(/\d|https?:|www\.|@|garanti/i);
       expect(CarrouselSpec.safeParse({ version: "carrousel/1", alt: t, pages: [couv, fin] }).success, t).toBe(true);
