@@ -104,6 +104,19 @@ describe("D-03 · le groupement", () => {
     for (const juste of ["Axion-IA.com", "axion-ia.com/fr/contact"]) expect(marqueDansLesMots(dire(juste, 0.4)).map((m) => m.mot)).toEqual([juste]);
   });
 
+  it("« action IA » reste écrit tel quel : ce n'est pas la marque", () => {
+    const mots = dire("Chaque action IA doit compter", 0.4);
+    expect(marqueDansLesMots(mots)).toEqual(mots);
+  });
+
+  it("« point com » ou « .com » dit après la marque est absorbé, la ponctuation gardée", () => {
+    const lu = (t: string) => marqueDansLesMots(dire(t, 0.4)).map((m) => m.mot);
+    expect(lu("Sur Axion IA point com, tout")).toEqual(["Sur", "Axion-IA.com,", "tout"]);
+    expect(lu("Sur Axion IA .com.")).toEqual(["Sur", "Axion-IA.com."]);
+    expect(lu("Chez Axion IA, point com")).toEqual(["Chez", "Axion-IA.com,", "point", "com"]);
+    expect(marqueDansLesMots(dire("Axion IA point com", 0.4))[0].finSec).toBe(dire("a b c d", 0.4)[3].finSec);
+  });
+
   it("sans les options neuves, les autres générateurs groupent comme avant (valeurs écrites en dur)", () => {
     const vu = (mots: MotHorodate[]) => grouperMots(mots).map((s) => [s.debutSec, s.finSec, s.mots.map((m) => m.mot).join(" ")]);
     expect(vu(dire(COURT, 0.34))).toEqual([[0, 0.68, "Nous automatisons"], [0.68, 1.36, "vos relances"], [1.36, 1.999, "chaque matin."]]);

@@ -7,6 +7,7 @@
 import type { IdReseau, MotHorodate, SegmentSousTitres } from "@/domaine/types";
 import { PALETTE } from "../charte/axion-2026";
 import { corrigerLexique } from "../coupes/lexique";
+import { normaliser } from "../coupes/texte";
 import type { RatioFacecam } from "../formats-facecam/ratios";
 import { GABARIT_FACE_CAMERA_2027, RYTHME_FACE_CAMERA_2027 } from "../sous-titres/face-camera-2027";
 import { grouperMots, type OptionsGroupement } from "../sous-titres/groupement";
@@ -100,6 +101,16 @@ export interface SousTitresMaison {
 const ELISION = /^[ldj]['’]/i;
 const SIGNES_DE_BORD = /^[«"“(\s\u00a0\u202f]+|[\s\u00a0\u202f?!:;,.…»"”)]+$/g;
 
+/** Ce qui suit le dernier signe utile d'un mot (ponctuation collée). */
+const ponctuationFinale = (mot: string) => /[\s\u00a0\u202f?!:;,.…»"”)]*$/.exec(mot)![0];
+
+/** « point com » ou « .com » dit juste après la marque : le nombre de mots à absorber. */
+function suiteCom(mots: MotHorodate[], i: number): number {
+  const nu = (k: number) => (mots[k]?.mot ?? "").replace(SIGNES_DE_BORD, "").toLowerCase();
+  if (/^\.com[\s?!:;,.…»"”)]*$/i.test(mots[i]?.mot ?? "")) return 1;
+  return nu(i) === "point" && nu(i + 1) === "com" ? 2 : 0;
+}
+
 /** D-03 : « Axion-IA » n'est jamais écrit seul : il devient « Axion-IA.com », en un seul mot (début du premier, fin du dernier). */
 export function marqueDansLesMots(mots: MotHorodate[]): MotHorodate[] {
   const sortie: MotHorodate[] = [];
@@ -110,7 +121,8 @@ export function marqueDansLesMots(mots: MotHorodate[]): MotHorodate[] {
     for (let n = Math.min(3, mots.length - i); n > 0 && !pris; n--) {
       const textes = mots.slice(i, i + n).map((m, k) => (k ? m.mot : m.mot.slice(elision.length)));
       const r = corrigerLexique(textes);
-      if (r.length === 1 && r[0].replace(SIGNES_DE_BORD, "") === "Axion-IA") {
+      // « action IA » est dans le lexique des mots mal entendus : seule une suite qui dit « axion » est la marque.
+      if (r.length === 1 && r[0].replace(SIGNES_DE_BORD, "") === "Axion-IA" && normaliser(textes.join("")).startsWith("axion")) {
         pris = n;
         ecrit = elision + r[0].replace("Axion-IA", "Axion-IA.com");
       }
@@ -119,11 +131,23 @@ export function marqueDansLesMots(mots: MotHorodate[]): MotHorodate[] {
       sortie.push(mots[i++]);
       continue;
     }
+    const suite = ponctuationFinale(mots[i + pris - 1].mot) ? 0 : suiteCom(mots, i + pris);
+    if (suite) {
+      pris += suite;
+      ecrit += ponctuationFinale(mots[i + pris - 1].mot);
+    }
     const bloc = mots.slice(i, i + pris);
     sortie.push({ ...bloc[0], mot: ecrit, finSec: bloc.at(-1)!.finSec, ...(bloc.some((m) => m.enValeur) ? { enValeur: true } : {}) });
     i += pris;
   }
   return sortie;
+}
+
+/** La même règle de marque sur un texte (emphase, mots du script). */
+export function marqueDansLeTexte(texte: string): string {
+  return marqueDansLesMots(texte.split(/\s+/).filter(Boolean).map((mot) => ({ mot, debutSec: 0, finSec: 0 })))
+    .map((m) => m.mot)
+    .join(" ");
 }
 
 /**
