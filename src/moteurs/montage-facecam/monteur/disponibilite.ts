@@ -59,6 +59,12 @@ const BRUITAGES_BANQUE: { declencheur: DeclencheurBruitage | "verre"; mots: RegE
   { declencheur: "verre", mots: /verre|vitre/ },
 ];
 
+/**
+ * D-11 : mots de la palette des animations dont le son n'est pas encore rangé ni branché au mixage. Reconnus pour le
+ * dire clairement ; ils entreront dans la banque ci-dessus quand la chaîne saura les jouer.
+ */
+const BRUITAGES_PAS_RANGES = /\bding\b|\bgoutte\b|\bfeutre\b|\bcoche\b/;
+
 /** Famille de la banque d'un bruitage demandé ; null : pas dans la banque. Sans nom : le « whoosh » (souffle court). */
 export function bruitageDeLaBanque(nom: string | null | undefined): DeclencheurBruitage | "verre" | null {
   const t = (nom ?? "").trim().toLowerCase();
@@ -73,6 +79,9 @@ export function disponibiliteOperation(op: OperationFacecam): Disponibilite {
   const base = DISPONIBILITE_OPERATIONS[op.type];
   if (!base?.rendu) return base ?? { rendu: false, phrase: `${PAS_ENCORE_POSSIBLE} : cette demande n'est pas encore branchée dans la vidéo.` };
   if (op.type === "son" && op.action === "bruitage" && !bruitageDeLaBanque(op.precision)) {
+    if (BRUITAGES_PAS_RANGES.test(op.precision?.toLowerCase() ?? "")) {
+      return { rendu: false, phrase: `${PAS_ENCORE_POSSIBLE} : le son « ${op.precision?.trim().slice(0, 40)} » n'est pas encore rangé dans la banque du studio.` };
+    }
     return { rendu: false, phrase: `${PAS_ENCORE_POSSIBLE} : le bruitage « ${op.precision?.trim().slice(0, 40)} » n'est pas dans la banque du studio (disponibles : whoosh, pop, tic, papier, vibration, verre).` };
   }
   return base;
