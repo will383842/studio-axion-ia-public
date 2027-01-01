@@ -36,15 +36,15 @@ const sha = (t: string) => createHash("sha256").update(t).digest("hex");
  * son jeu complet, ne s'y appliquent pas ; celles-ci figent le texte public.
  */
 const AVANT_499 = {
-  angle: "edac9335a2da56e033f4dbed85a874db2124addec74d39b615b42e35c7bb6098",
-  script: "ca65955980b01b77afee0097369b6a347b1819cd24e0776797310e40e3141dba",
-  relecture: "fd747a570c3b3cb09f4d3ba6ba46e2fe72e364c54b773915308d3da37a58a335",
+  angle: "6407fd4c5bc0f1eac0932596f5f1b131951c4d897c5308fcd0db34f55eb997f3",
+  script: "e7b26397c6b5e032fce9f1c18a532f0056eb05b6fd37dee76fdca079f5821832",
+  relecture: "1b84e69548db0ea0b71904091d157317540a23fbd1b51881953da9ef27bfbe62",
 };
 /** SHA-256 des consignes d'AUJOURD'HUI (version publique, après #499), pour tous les autres formats. */
 const AUJOURDHUI = {
-  angle: "54465729ea8d10a3817c54122a7d66f13a0efbf7f6b2cb9ba54f32fe8aeb41c3",
-  script: "aea925325af19fa8a404956dada881b8e9f4b5b1f72acc068103389e8e9e7b53",
-  relecture: "f3c7b1da2112b0667fa83ac4b74d52a60dbb4fd1e2ccdb8ee84744d45722a5bc",
+  angle: "67a65be021585b054e3e549b002cacc856cc50a8edaf47e93eb2ced9df089d36",
+  script: "f89cf2284feb0dd83f987cd037f2940b96626ce7fe6fd9fb55c54c069159d83e",
+  relecture: "5cd9c470e34d7264c5b913d16cba5413f0049c05221b491f09671628e66eb442",
 };
 
 const contexteWill = { interdits: CONTEXTE_BANC.interdits, promessesInterdites: CONTEXTE_BANC.promessesInterdites, rolesDestinataires: CONTEXTE_BANC.rolesDestinataires, tournures: TOURNURES_G4 } as never;

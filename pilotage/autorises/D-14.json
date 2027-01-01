@@ -8,7 +8,9 @@
     "tests/facecam/choix-animations-exemples.test.ts",
     "src/moteurs/montage-facecam/choix-animations-consigne.ts",
     "src/services/animation-facecam.ts",
-    "tests/facecam/choix-animations.test.ts"
+    "tests/facecam/choix-animations.test.ts",
+    "src/moteurs/montage-facecam/monteur/appliquer.ts",
+    "tests/facecam/carte-sur-mesure-renvoi.test.ts"
   ],
   "accords": []
 }

@@ -14,7 +14,8 @@
     "src/services/animation-facecam.ts",
     "src/domaine/compte-rendu-montage.ts",
     "outils/references-facecam/cas-images.mjs",
-    "tests/references-facecam/cas-images.test.ts"
+    "tests/references-facecam/cas-images.test.ts",
+    "tests/briques/regardeur/porte-visage.test.ts"
   ],
   "accords": []
 }
