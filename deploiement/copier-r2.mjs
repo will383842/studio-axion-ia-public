@@ -7,6 +7,9 @@
  *   node copier-r2.mjs lister <source|secours>           → une ligne JSON {"cle","taille"} par objet du seau (ListObjectsV2 paginé)
  *   node copier-r2.mjs medias-delta                      → copie dans R2_BUCKET_SECOURS les objets de R2_BUCKET qui y manquent ;
  *                                                          dernière ligne {"copies","deja","echecs"} ; sortie 0 (aucun échec), 1, 3 (secours absent)
+ *   node copier-r2.mjs verifier-originaux <préfixe> [--heures 48] [--temoins 3]
+ *                                                        → compare les originaux aux copies (GET et HEAD seulement) ;
+ *                                                          dernière ligne {"presents","absents","tailles","empreintes","differences"} ; sortie 0, 1, 3
  *
  * Aucune nouvelle clé : les variables R2_* et EMAIL_SECOURS_* du studio (/opt/studio-axion-ia/.env), passées par
  * l'environnement (jamais sur la ligne de commande). Aucune dépendance : signature V4 identique à celle du studio
@@ -156,7 +159,12 @@ function deséchapperXml(s) {
 }
 
 /** Liste tous les objets d'un seau (« source » ou « secours »), pages ListObjectsV2 suivies. Renvoie [{ cle, taille }]. */
-export async function listerObjets({ env, cible, appeler = fetch, maintenant = () => new Date() }) {
+export async function listerObjets(options) {
+  return (await listerDates(options)).map(({ cle, taille }) => ({ cle, taille }));
+}
+
+/** Comme `listerObjets`, avec `le` : la date de dernière écriture (ms), NaN si le stockage ne la donne pas. */
+async function listerDates({ env, cible, appeler = fetch, maintenant = () => new Date() }) {
   const config = configSeau(env, cible);
   const identifiants = { cleAcces: config.cleAcces, secret: config.secret, region: "auto" };
   const objets = [];
@@ -171,7 +179,8 @@ export async function listerObjets({ env, cible, appeler = fetch, maintenant = (
       const cle = /<Key>([\s\S]*?)<\/Key>/.exec(m[1])?.[1];
       const taille = /<Size>(\d+)<\/Size>/.exec(m[1])?.[1];
       if (cle === undefined || taille === undefined) throw new Error("réponse de liste illisible");
-      objets.push({ cle: deséchapperXml(cle), taille: Number(taille) });
+      const le = Date.parse(/<LastModified>([\s\S]*?)<\/LastModified>/.exec(m[1])?.[1] ?? "");
+      objets.push({ cle: deséchapperXml(cle), taille: Number(taille), le });
     }
     const suite = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(xml)?.[1];
     if (!/<IsTruncated>true<\/IsTruncated>/.test(xml) || !suite) return objets;
@@ -230,6 +239,85 @@ export async function copierDelta({ env, appeler = fetch, maintenant = () => new
   return bilan;
 }
 
+/* --- Originaux : vérifier la copie de secours (lecture seule : GET et HEAD uniquement) --- */
+
+/**
+ * Chaque objet du préfixe présent dans les deux seaux, même taille ; empreinte SHA-256, lue EN FLUX dans les deux seaux,
+ * pour ceux de moins de `heures` (date inconnue : traité comme récent) et pour `temoins` anciens tirés selon la date du
+ * jour. Jamais l'ETag : après un envoi en plusieurs morceaux, ce n'est pas une empreinte du fichier.
+ */
+export async function verifierOriginaux({ env, prefixe, heures = 48, temoins = 3, appeler = fetch, maintenant = () => new Date(), journal = () => {} }) {
+  const source = configSeau(env, "source");
+  const secours = configSeau(env, "secours");
+  const identifiants = { cleAcces: source.cleAcces, secret: source.secret, region: "auto" };
+  const empreinte = async (config, objet) => {
+    const adresse = signerAdresse(identifiants, { methode: "GET", hote: config.hote, chemin: `/${config.seau}/${objet.cle}`, expireSec: 3600, date: maintenant() });
+    const r = await appeler(adresse, { method: "GET", signal: AbortSignal.timeout(DELAI_RESEAU_MS) });
+    if (!r.ok || !r.body) throw new Error(`lecture refusée (${r.status}) dans ${config.seau}`);
+    const hachage = createHash("sha256");
+    let lus = 0;
+    for await (const morceau of r.body) {
+      hachage.update(morceau);
+      lus += morceau.length;
+    }
+    if (lus !== objet.taille) throw new Error(`lecture incomplète dans ${config.seau} (${lus} octets au lieu de ${objet.taille})`);
+    return hachage.digest("hex");
+  };
+
+  const originaux = (await listerDates({ env, cible: "source", appeler, maintenant })).filter((o) => o.cle.startsWith(prefixe));
+  const copies = new Map((await listerDates({ env, cible: "secours", appeler, maintenant })).map((o) => [o.cle, o.taille]));
+  if (originaux.length === 0) journal(`aucun original sous le préfixe « ${prefixe} » : rien n'a été vérifié`);
+  const bilan = { presents: 0, absents: 0, tailles: 0, empreintes: 0, differences: 0 };
+  const comparables = [];
+  for (const o of originaux) {
+    const taille = copies.get(o.cle);
+    if (taille === undefined) {
+      bilan.absents++;
+      journal(`${o.cle} : absent du seau de secours`);
+    } else if (taille !== o.taille) {
+      bilan.tailles++;
+      journal(`${o.cle} : ${taille} octets dans le secours au lieu de ${o.taille}`);
+    } else {
+      bilan.presents++;
+      comparables.push(o);
+    }
+  }
+
+  const instant = maintenant();
+  const limite = instant.getTime() - heures * 3600_000;
+  const ancien = (o) => o.le < limite;
+  const jour = instant.toISOString().slice(0, 10);
+  const rang = (o) => createHash("sha256").update(`${jour}\n${o.cle}`).digest("hex");
+  const tires = comparables.filter(ancien).sort((a, b) => rang(a).localeCompare(rang(b))).slice(0, temoins);
+  for (const o of [...comparables.filter((x) => !ancien(x)), ...tires]) {
+    try {
+      const [a, b] = [await empreinte(source, o), await empreinte(secours, o)];
+      bilan.empreintes++;
+      if (a !== b) {
+        bilan.differences++;
+        journal(`${o.cle} : contenu différent dans le secours`);
+      }
+    } catch (e) {
+      // Illisible = non vérifié = différence : jamais une réussite par défaut.
+      bilan.differences++;
+      journal(`${o.cle} : ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  return bilan;
+}
+
+/** `<préfixe> [--heures n] [--temoins n]` ; null si la ligne de commande est fausse. */
+function optionsVerification([prefixe, ...reste]) {
+  if (!prefixe || prefixe.startsWith("--") || reste.length % 2 !== 0) return null;
+  const options = { prefixe, heures: 48, temoins: 3 };
+  for (let i = 0; i < reste.length; i += 2) {
+    const nom = reste[i].replace(/^--/, "");
+    if ((nom !== "heures" && nom !== "temoins") || !/^\d+$/.test(reste[i + 1])) return null;
+    options[nom] = Number(reste[i + 1]);
+  }
+  return options;
+}
+
 async function lireEntree() {
   const morceaux = [];
   for await (const m of process.stdin) morceaux.push(m);
@@ -273,7 +361,18 @@ async function principal(args) {
       throw e;
     }
   }
-  console.error('usage : node copier-r2.mjs envoyer <nom> < fichier   |   node copier-r2.mjs alerte "<titre>" "<message>"   |   node copier-r2.mjs lister <source|secours>   |   node copier-r2.mjs medias-delta');
+  const verification = mode === "verifier-originaux" ? optionsVerification(reste) : null;
+  if (verification) {
+    try {
+      const bilan = await verifierOriginaux({ env: process.env, ...verification, journal: (m) => console.error(`ÉCHEC : ${m}`) });
+      console.log(JSON.stringify(bilan));
+      return bilan.absents + bilan.tailles + bilan.differences === 0 ? 0 : 1;
+    } catch (e) {
+      if (e instanceof ErreurSecoursAbsent) return secoursAbsent(e);
+      throw e;
+    }
+  }
+  console.error('usage : node copier-r2.mjs envoyer <nom> < fichier   |   node copier-r2.mjs alerte "<titre>" "<message>"   |   node copier-r2.mjs lister <source|secours>   |   node copier-r2.mjs medias-delta   |   node copier-r2.mjs verifier-originaux <préfixe> [--heures 48] [--temoins 3]');
   return 2;
 }
 

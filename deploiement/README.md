@@ -235,3 +235,80 @@ Après une mise à jour du dépôt qui change `crontab` : la réinstaller (comma
 
 - Ne jamais lancer `--scale studio=2`.
 - Le code le garantit aussi : la boucle de fond, la boucle d'écriture et la veille ne tournent que dans l'instance qui tient le verrou Postgres `pg_try_advisory_lock`.
+
+## Exploitation du face caméra
+
+Rien ne change tant que le réglage `facecam.relevesExploitation` est éteint et que rien n'a été installé ici.
+
+### Installer
+
+1. Mettre à jour (`mettre-a-jour.sh`) : `surveiller.sh` est déjà lancé toutes les 5 min par `crontab`.
+2. Allumer le réglage `facecam.relevesExploitation` : `/api/sante` porte alors le champ `facecam`
+   (`sansProgres`, `fileLongue`, `echecsDeSuite`), trois nombres et rien d'autre.
+3. La vérification des originaux n'est pas dans `crontab` : la lancer à la main, ou l'y ajouter après la copie des
+   médias (4 h), par exemple à 6 h.
+
+### Les alertes, et comment les déclencher exprès
+
+Hors d'une vraie fabrication. Au plus un e-mail par heure et par cause.
+
+| Alerte | Quand | La déclencher |
+|---|---|---|
+| calcul sans progrès | une vidéo face caméra n'avance plus depuis 20 min | pendant un essai, `docker pause studio-axion-ia-studio-aligneur-1`, attendre 25 min, puis `docker unpause` |
+| attente longue | une vidéo en file depuis plus d'une heure | lancer deux essais, le premier étant en pause comme ci-dessus, et attendre 65 min |
+| pannes de suite | les deux dernières fabrications finies ont échoué | deux essais de suite avec `studio-aligneur` arrêté (`docker stop`, puis `docker start`) |
+| redémarrages | plus de 2 redémarrages d'un conteneur en une heure | `docker exec studio-axion-ia-studio-aligneur-1 sh -c 'kill 1'`, trois fois, à une minute d'intervalle |
+
+`bash /opt/studio-axion-ia/source/deploiement/surveiller.sh` rejoue le passage tout de suite. Le relevé des
+redémarrages est dans `surveillance/redemarrages.log` (24 h). Ces gestes n'ont pas été essayés sur un vrai serveur :
+noter ce qui se passe vraiment.
+
+### Vérifier les originaux
+
+Dans un conteneur jetable de l'image du studio, avec les variables `R2_*` du `.env` (mêmes que
+`sauvegarder-medias.sh`). Lecture seule (GET et HEAD).
+
+```bash
+cd /opt/studio-axion-ia
+set -a; eval "$(grep -E '^R2_[A-Z_]+=' .env)"; set +a
+docker run --rm --memory 1g --entrypoint node -e R2_ACCOUNT_ID -e R2_ACCESS_KEY_ID -e R2_SECRET_ACCESS_KEY \
+  -e R2_BUCKET -e R2_BUCKET_SECOURS -e R2_PUBLIC_HOST -v "$PWD/source/deploiement/copier-r2.mjs:/copie/copier-r2.mjs:ro" \
+  studio-axion-ia:local /copie/copier-r2.mjs verifier-originaux <préfixe> --heures 48 --temoins 3
+```
+
+Dernière ligne : `{"presents","absents","tailles","empreintes","differences"}`. Code 0 : tout concorde ; 1 : au moins
+un absent, une taille ou un contenu différent ; 3 : secours non configuré. Un « aucun original sous le préfixe » veut
+dire que le préfixe est faux : rien n'a été vérifié.
+
+### Répéter une restauration
+
+```bash
+F=$(ls -1t /opt/studio-axion-ia/sauvegardes/studio-*.sql.gz | head -n 1)
+bash /opt/studio-axion-ia/source/deploiement/repeter-restauration.sh "$F"
+```
+
+Un Postgres jetable, sans port ni réseau, retiré à la fin. **Ne jamais utiliser `restaurer-base.sh` pour un exercice :
+il remplace la base en service.** Puis retélécharger une prise du secours et comparer son empreinte (`sha256sum`).
+
+### Lire le relevé
+
+Extraire de la base les documents `travaux` et `versions` en deux tableaux JSON, **hors du dépôt**, puis :
+
+```bash
+for c in travaux versions; do
+  docker exec studio-axion-ia-base-1 psql -At -U studio -d studio \
+    -c "SELECT coalesce(json_agg(data), '[]') FROM documents WHERE collection = '$c'" > /tmp/$c.json
+done
+docker run --rm --entrypoint node -v /tmp:/donnees:ro -v /opt/studio-axion-ia/source/outils/releve-facecam:/outil:ro \
+  studio-axion-ia:local /outil/relever.mjs --travaux /donnees/travaux.json --versions /donnees/versions.json
+rm /tmp/travaux.json /tmp/versions.json
+```
+
+Une ligne par vidéo. « non mesuré » veut dire que la valeur n'est pas enregistrée (jamais zéro) : c'est aujourd'hui le
+cas de la durée par étape, du pic de mémoire et de la version du code. Le coût réel n'est que là : aucune alerte
+n'en parle.
+
+### Revenir en arrière
+
+Éteindre `facecam.relevesExploitation` : les trois premières alertes se taisent. Celle des redémarrages n'a pas de
+réglage : retirer son bloc de `surveiller.sh`.
