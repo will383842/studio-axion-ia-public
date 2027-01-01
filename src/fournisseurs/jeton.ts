@@ -34,7 +34,7 @@ const ABANDON_MS = 2 * 60_000;
 /** Arrêt non confirmé : redemandé au plus une fois par ce délai, et le bail gardé au plus `ARRET_MAX_MS`. */
 const REDEMANDE_MS = 30_000;
 const ARRET_MAX_MS = 60 * 60_000;
-/** Rendu dont l'envoi échoue depuis ce délai : il ne garde plus le bail et laisse passer les autres. */
+/** Rendu dont l'envoi échoue depuis ce délai : il ne garde plus le bail et laisse passer les autres, ce même délai. */
 const RENDU_MUET_MAX_MS = 15 * 60_000;
 
 const vivante = (e: EnAttente, maintenant: number) => maintenant - e.vuLe <= ABANDON_MS;
@@ -59,8 +59,8 @@ interface Memoire {
   envois: Map<string, { arret: boolean }>;
   /** Arrêts demandés et non confirmés. */
   arrets: Map<string, { depuis: number; demande: number; annuler: () => Promise<boolean>; enCours?: Promise<void> }>;
-  /** Rendus dont l'envoi reste sans réponse : depuis quand. */
-  muets: Map<string, number>;
+  /** Rendus dont l'envoi reste sans réponse : depuis quand, et dernier envoi raté. */
+  muets: Map<string, { depuis: number; essai: number }>;
 }
 
 const cle = Symbol.for("studio-axion-ia.jeton-calcul");
@@ -130,20 +130,26 @@ async function redemanderArrets(sauf: string): Promise<void> {
   );
 }
 
-const renduMuet = (id: string, maintenant: number) => maintenant - (memoire().muets.get(id) ?? maintenant) >= RENDU_MUET_MAX_MS;
+/** Écarté après un envoi raté d'un rendu muet depuis longtemps ; il reprend son tour au bout du même délai. */
+const renduEcarte = (id: string, maintenant: number) => {
+  const muet = memoire().muets.get(id);
+  return !!muet && muet.essai - muet.depuis >= RENDU_MUET_MAX_MS && maintenant - muet.essai < RENDU_MUET_MAX_MS;
+};
 
 /** Inscrit (ou relit) une demande dans la file, puis dit si c'est son tour. */
 async function accorder(entree: Entree): Promise<"oui" | "non" | "panne"> {
   const m = memoire();
   const porte = m.porte!;
   await redemanderArrets(entree.id);
+  // Son propre arrêt redemandé est encore en route : sa réponse d'abord, sinon elle viserait le nouveau calcul.
+  await m.arrets.get(entree.id)?.enCours;
   const maintenant = porte.maintenant();
   for (const e of m.file.values()) if (!vivante(e, maintenant)) m.file.delete(e.id);
   const ancienne = m.file.get(entree.id);
   m.file.set(entree.id, { ...entree, depuis: ancienne?.depuis ?? maintenant, vuLe: maintenant, incertain: ancienne?.incertain });
-  // Un rendu que le service ne prend pas passe après tous les autres.
+  // Un rendu que le service ne prend pas passe un moment après tous les autres.
   const vivantes = [...m.file.values()];
-  const autres = vivantes.filter((e) => !renduMuet(e.id, maintenant));
+  const autres = vivantes.filter((e) => !renduEcarte(e.id, maintenant));
   if (!m.titulaires.has(entree.id) && choisirSuivant(autres.length ? autres : vivantes, maintenant) !== entree.id) return "non";
   try {
     return (await porte.prendre(entree.id)) ? "oui" : "non";
@@ -181,6 +187,13 @@ export function facecamAvecJeton(f: FournisseurFacecam): FournisseurFacecam {
       if (f.annuler) m.arrets.set(id, { depuis: m.arrets.get(id)?.depuis ?? maintenant, demande: maintenant, annuler: async () => (await f.annuler!(route, id)) !== false });
     }
     return confirme;
+  }
+
+  /** Envoi sans jeton. Accepté, le calcul est neuf : l'arrêt resté en attente ne le vise pas. */
+  async function direct<R extends RouteFacecam>(route: R, demande: DemandeFacecam): Promise<EtatTravailFacecam<R>> {
+    const r = await f.soumettre<R>(route, demande);
+    if (r.statut !== "echec") memoire().arrets.delete(demande.idTravail);
+    return r;
   }
 
   async function partir<R extends RouteFacecam>(route: R, demande: DemandeFacecam, envoi: { arret: boolean }): Promise<EtatTravailFacecam<R>> {
@@ -222,7 +235,7 @@ export function facecamAvecJeton(f: FournisseurFacecam): FournisseurFacecam {
     }
     if (tour === "non") return enFile<R>(id);
     if (tour === "oui") return partir<R>(route, demande, envoi);
-    const r = await f.soumettre<R>(route, demande);
+    const r = await direct<R>(route, demande);
     if (envoi.arret) await f.annuler?.(route, id);
     return r;
   }
@@ -251,12 +264,12 @@ export function facecamAvecJeton(f: FournisseurFacecam): FournisseurFacecam {
       if (rang === null) {
         if (await allume()) m.courts.add(id);
         else m.file.delete(id);
-        return f.soumettre(route, demande);
+        return direct(route, demande);
       }
       return envoyer(id, async (envoi) => {
         if (!(await allume())) {
           m.file.delete(id);
-          return f.soumettre(route, demande);
+          return direct(route, demande);
         }
         return essayer(route, demande, rang, envoi);
       });
@@ -268,7 +281,7 @@ export function facecamAvecJeton(f: FournisseurFacecam): FournisseurFacecam {
         if (memoire().envois.has(id)) return enFile(id);
         if (actif) return envoyer(id, (envoi) => essayer(route, attente.demandeFacecam, attente.rang, envoi));
         memoire().file.delete(id);
-        return f.soumettre(route, attente.demandeFacecam);
+        return direct(route, attente.demandeFacecam);
       }
       const r = await f.suivre(route, id);
       const m = memoire();
@@ -314,9 +327,10 @@ export function renduAvecJeton(s: ServiceRendu): ServiceRendu {
         await rendre(id);
       } else {
         const maintenant = m.porte!.maintenant();
-        if (!m.muets.has(id)) m.muets.set(id, maintenant);
+        const depuis = m.muets.get(id)?.depuis ?? maintenant;
+        m.muets.set(id, { depuis, essai: maintenant });
         // Service en panne : le bail n'est pas gardé indéfiniment.
-        if (renduMuet(id, maintenant)) await rendre(id);
+        if (maintenant - depuis >= RENDU_MUET_MAX_MS) await rendre(id);
         else m.titulaires.add(id);
       }
       throw e;

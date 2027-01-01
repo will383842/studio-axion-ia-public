@@ -572,6 +572,97 @@ describe("après relecture : jamais deux calculs", () => {
     expect(r.enCours()).toEqual(["montage"]);
   });
 
+  it("travail renvoyé pendant que son arrêt est redemandé : l'envoi attend la réponse, un seul calcul", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    let repondre!: (confirme: boolean) => void;
+    let premier = true;
+    const f = facecamAvecJeton({
+      ...a.f,
+      annuler: async (_, id) => {
+        if (premier) return (premier = false);
+        // La suppression agit dès la demande, sa réponse arrive plus tard.
+        a.travaux.delete(id);
+        return new Promise<boolean>((r) => (repondre = r));
+      },
+    });
+    await f.soumettre("son", demande("un"));
+    await f.annuler!("son", "un");
+    etat.t += MIN;
+    const autre = f.soumettre("son", demande("deux"));
+    await new Promise((r) => setTimeout(r, 0));
+    const renvoi = f.soumettre("son", demande("un"));
+    await new Promise((r) => setTimeout(r, 0));
+    repondre(true);
+    await Promise.all([autre, renvoi]);
+    expect(a.enCours()).toHaveLength(1);
+    expect(etat.bail?.titulaire).toBe(a.enCours()[0]);
+  });
+
+  it("renvoyé jeton illisible et accepté : l'ancien arrêt ne tue pas le nouveau calcul", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const a = aligneur();
+    let demandes = 0;
+    const f = facecamAvecJeton({ ...a.f, annuler: async (_, id) => ++demandes > 1 && a.travaux.delete(id) });
+    await f.soumettre("son", demande("un"));
+    await f.annuler!("son", "un");
+    etat.panne = true;
+    await f.soumettre("son", demande("un"));
+    etat.panne = false;
+    etat.t += MIN;
+    await f.soumettre("son", demande("deux"));
+    expect(demandes).toBe(1);
+    expect(a.enCours()).toContain("un");
+  });
+
+  it("rendu muet : il reprend son tour 15 min plus tard, même si d'autres calculs arrivent toujours", async () => {
+    const { p, etat } = porte();
+    brancherJeton(p);
+    const a = aligneur();
+    const f = facecamAvecJeton(a.f);
+    const r = rendu();
+    let panne = true;
+    let essais = 0;
+    const s = renduAvecJeton({
+      ...r.s,
+      soumettre: async (d) => {
+        essais++;
+        if (panne) throw new ErreurRendu({ code: "indisponible", reessayable: true, message: "muet" });
+        return r.s.soumettre(d);
+      },
+    });
+    const montage = () => s.etat("montage").catch(() => null);
+    await f.soumettre("son", demande("c0"));
+    await s.soumettre(demandeRendu("montage"));
+    a.finir("c0");
+    await f.suivre("son", "c0");
+    // Un calcul toujours en attente derrière celui qui tourne, chaque minute.
+    let n = 0;
+    const minute = async () => {
+      etat.t += MIN;
+      await montage();
+      for (const id of a.enCours()) {
+        a.finir(id);
+        await f.suivre("son", id);
+      }
+      await f.soumettre("son", demande(`c${++n}`));
+      await f.soumettre("son", demande(`c${++n}`));
+      for (const e of fileEnAttente()) if (e.id !== "montage") await f.suivre("son", e.id);
+    };
+    for (let i = 0; i < 20; i++) await minute();
+    const avant = essais;
+    for (let i = 0; i < 15; i++) await minute();
+    // Un essai de plus dans le quart d'heure, qui ne garde pas le bail.
+    expect(essais).toBe(avant + 1);
+    expect(etat.bail?.titulaire).not.toBe("montage");
+    panne = false;
+    for (let i = 0; i < 16; i++) await minute();
+    expect(r.appels).toContain("soumettre montage");
+  });
+
   it("réglage éteint : un second envoi simultané n'est pas avalé", async () => {
     const { p } = porte({ actif: false });
     brancherJeton(p);
