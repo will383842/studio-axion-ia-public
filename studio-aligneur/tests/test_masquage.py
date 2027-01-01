@@ -70,7 +70,7 @@ class TestMasquerVisages(unittest.TestCase):
         ecrites = []
         with mock.patch.object(masquage, "_lire", lambda c: np.zeros((100, 100, 3), np.uint8)), mock.patch.object(
             masquage, "_ecrire", lambda c, i: (ecrites.append(i.copy()), ecriture)[1]
-        ), mock.patch.object(masquage, "_chercher", mock.Mock(side_effect=detections)):
+        ), mock.patch.object(masquage, "_personnes", lambda i: []), mock.patch.object(masquage, "_chercher", mock.Mock(side_effect=detections)):
             return masquage.masquer_visages("image.jpg"), ecrites
 
     def test_visage_trouve_masque_et_reecrit(self):
@@ -143,7 +143,7 @@ class TestPetitVisage(unittest.TestCase):
 
         fichier = {"image": self._image()}
         agrandir = lambda i, k: np.repeat(np.repeat(i, k, axis=0), k, axis=1)
-        remplacements = [("_lire", lambda c: fichier["image"]), ("_ecrire", lambda c, i: fichier.update(image=i) or True), ("_agrandir", agrandir), ("_detecter", _faux_detecteur)]
+        remplacements = [("_personnes", lambda i: []), ("_lire", lambda c: fichier["image"]), ("_ecrire", lambda c, i: fichier.update(image=i) or True), ("_agrandir", agrandir), ("_detecter", _faux_detecteur)]
         if poser:
             remplacements.append(("poser_aplats", poser))
         with mock.patch.multiple(masquage, **dict(remplacements)):
@@ -176,6 +176,61 @@ class TestPetitVisage(unittest.TestCase):
             largeur = next(p[2] - p[0] for p in parts if p[4] == k)
             self.assertEqual((xs[0], xs[-1] + largeur), (0, 540))
             self.assertTrue(all(b - a <= largeur / 2 + 1 for a, b in zip(xs, xs[1:])))
+
+
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class TestBordEtPersonne(unittest.TestCase):
+    """Un visage coupé par le bord échappe au détecteur : bord répliqué, et détection de personne."""
+
+    VISAGE = _carre(40, 40, 100, 120)
+
+    def _lancer(self, personnes, detecteur=None):
+        import numpy as np
+
+        from aligneur import masquage
+
+        fichier = {"image": np.zeros((240, 240, 3), np.uint8)}
+        vu_une_fois = {"avant": True}
+
+        def entier(images):
+            # Un visage au milieu, vu sur l'image entière avant le masquage seulement.
+            vus = [[self.VISAGE] if vu_une_fois["avant"] and k == 0 else [] for k, _ in enumerate(images)]
+            vu_une_fois["avant"] = False
+            return vus
+
+        remplacements = {"_lire": lambda c: fichier["image"], "_ecrire": lambda c, i: fichier.update(image=i) or True, "_agrandir": lambda i, k: i, "_detecter": detecteur or entier}
+        if personnes != "reel":
+            remplacements["_personnes"] = lambda i: personnes
+        with mock.patch.multiple(masquage, **remplacements):
+            return masquage.masquer_visages("image.jpg"), fichier["image"]
+
+    def test_sans_modele_de_personne_dans_l_image_tout_est_refuse(self):
+        self.assertFalse(self._lancer("reel")[0])
+
+    def test_personne_sans_visage_masque_refusee(self):
+        self.assertFalse(self._lancer([(30, 30, 110, 230), (150, 30, 239, 230)])[0])
+
+    def test_un_visage_ne_vaut_pas_pour_deux_personnes(self):
+        self.assertFalse(self._lancer([(30, 30, 110, 230), (35, 30, 120, 230)])[0])
+
+    def test_chaque_personne_a_son_visage_masque(self):
+        self.assertTrue(self._lancer([(30, 30, 110, 230)])[0])
+
+    def test_visage_coupe_vu_grace_au_bord_replique(self):
+        from aligneur.masquage import COULEUR
+
+        masque = {"fait": False}
+
+        def seulement_avec_bord(images):
+            # Vu uniquement sur la vue élargie de 120 px de chaque côté ; le visage déborde à gauche de l'image.
+            sortie = [[_carre(90, 200, 150, 280)] if not masque["fait"] and i.shape[:2] == (480, 480) else [] for i in images]
+            if any(sortie):
+                masque["fait"] = True
+            return sortie
+
+        rendu, image = self._lancer([], seulement_avec_bord)
+        self.assertTrue(rendu)
+        self.assertEqual(tuple(image[120, 0]), COULEUR)
 
 
 @unittest.skipUnless(AVEC_NUMPY, "numpy absent")
