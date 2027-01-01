@@ -25,7 +25,8 @@ import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import { lireReprise } from "@/moteurs/montage-facecam/retouche";
 import { lireLook, lookAGarder, lookAValider, lookMesure, type LookWill, type MesuresLook } from "@/moteurs/montage-facecam/look";
 import { EtatFacecam, lireEntreesFacecam, type CranImage, type ImageFacecam } from "@/domaine/facecam";
-import type { Id, Montant, MotHorodate } from "@/domaine/types";
+import type { Id, Montant, MotHorodate, StatutVersion } from "@/domaine/types";
+import { phraseCout } from "@/domaine/phrase-cout";
 import { usdVersEur } from "@/lib/montants";
 import { nouvelId } from "@/lib/ids";
 import {
@@ -62,6 +63,7 @@ import {
 } from "@/moteurs/montage-facecam/monteur";
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant } from "./_commun";
 import { exigerSession } from "./auth";
+import { coutReelVideo } from "./cout-reel-video";
 import { executerRolePourVideo } from "./depense-claude-video";
 import { imagesPermises, modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { lancerRetouche } from "./fabrication";
@@ -462,6 +464,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
       nouvelId,
       cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,
       imageReference: await effets.resolveurImagesReference(),
+      renvoyerCartes: (await lireReglageFacecam("facecam.animation.exemples").catch(() => false)) === true,
     },
   );
   // Vidéo supprimée définitivement pendant l'appel : rien n'est déposé ni écrit (fil, journal, cartes).
@@ -660,7 +663,12 @@ export async function retoucherImage(videoId: Id, image: Partial<ImageFacecam>, 
   const etat = etatDe(entrees);
   const crans: CranImage[] = ["moins", "juste", "plus"];
   const nouvelle: ImageFacecam = { ...etat.facecam.image };
-  for (const k of ["lumiere", "couleurs", "mine", "dents"] as const) if (image[k] && crans.includes(image[k]!)) nouvelle[k] = image[k]!;
+  for (const k of ["lumiere", "couleurs", "mine", "dents"] as const) {
+    const cran = image[k];
+    if (cran === undefined) continue;
+    if (!crans.includes(cran)) throw new ErreurStudio("VALEUR_INCONNUE", "Ce réglage d'image n'existe pas.");
+    nouvelle[k] = cran;
+  }
   const v = await nouvelleVersion(videoId, entreesAvec(entrees, { ...etat, facecam: { ...etat.facecam, image: nouvelle } }), "Image retouchée");
   // V6 : crans ET teinte gardés ; la version qui part sera mesurée (référence de la peau et du mur, `facecamLookWill`).
   if (options.garder) await ecrireParametre(CLE_LOOK, lookAGarder(await lookGarde(), nouvelle, etat.reglages.teinte, { videoId, versionId: v.versionId }, maintenant()));
@@ -941,6 +949,8 @@ export interface VueVotreVideo {
   lookAValider: boolean;
   /** Lot F1 : la ligne de pastilles des formats (9:16, 4:5, carré, horizontal). */
   formats?: VueFormatsFacecam;
+  /** Le coût réel, en mots, à afficher tel quel ; absent : rien à dire ou réglage éteint. */
+  phraseCout?: string;
 }
 
 const LIBELLES_COUPE: Record<string, string> = { debut: "Début à jeter", fin: "Fin à jeter", reprise: "Phrase reprise", silence: "Silence", hesitation: "Hésitation", consigne: "Consigne au monteur" };
@@ -988,7 +998,17 @@ export async function vueVotreVideo(videoId: Id): Promise<VueVotreVideo | null> 
       return { look, lookAValider: lookAValider(look) };
     })()),
     formats: await vueFormatsFacecam(videoId).catch(() => undefined),
+    ...(await phraseDuCout(videoId, courante.statut).catch(() => ({}))),
   };
+}
+
+/** Réglage allumé seulement ; dite quand la version choisie est prête et qu'aucune autre n'est en fabrication. */
+async function phraseDuCout(videoId: Id, statutChoisie: StatutVersion): Promise<{ phraseCout?: string }> {
+  if (!(await lireReglageFacecam<boolean>("facecam.coutNonBloquant"))) return {};
+  const versions = await depots().versions.lister((v) => v.videoId === videoId);
+  const finie = statutChoisie === "prete" && !versions.some((v) => v.statut === "en_fabrication");
+  const phrase = phraseCout({ finie, ...(await coutReelVideo(videoId)), plusieursVersions: versions.filter((v) => v.statut === "prete").length > 1 });
+  return phrase ? { phraseCout: phrase } : {};
 }
 
 /* ------------------------------------------------------------------ */
@@ -1113,6 +1133,7 @@ export async function monteurPourFabrication(
       nouvelId,
       cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,
       imageReference: await (await import("./effet-realiste-ia")).resolveurImagesReference(),
+      renvoyerCartes: (await lireReglageFacecam("facecam.animation.exemples").catch(() => false)) === true,
     },
   );
   for (const { cle, contenu } of resultat.aDeposer) await deposerJsonGz(cle, contenu);

@@ -5,9 +5,10 @@ import React, { useEffect, useMemo, useState } from "react";
  * Elle sera harmonisée avec les autres lots à l'intégration. Tout est piloté par l'image locale `i` (30 i/s) ; « i0 » est l'image du mot déclencheur.
  * Les px sont à 1080 de large (le rendu des extraits se fait avec `scale: 0.5`).
  */
-import { Audio, continueRender, delayRender, Easing, interpolate, OffthreadVideo, Sequence, spring, useCurrentFrame } from "remotion";
+import { Audio, continueRender, delayRender, OffthreadVideo, Sequence, useCurrentFrame } from "remotion";
 import { GAIN_BRUITAGES, mediaV4 } from "../communs/medias-v4";
 import type { CSSProperties, ReactNode } from "react";
+import { aspire, avancementSortie, courbe, debutSortie, freinCubique, mouvementUni, remonteeDouce, ressort, RESSORTS, sortieRetrecit, tailleDepart, type NomRessort } from "../communs/mouvement";
 
 export const FPS = 30;
 export const W = 1080;
@@ -44,26 +45,10 @@ export const contourTexte = (corps: number, couleur: string = E, facteur = 0.14)
 });
 
 /* ------------------------------------------------------------------ Ressorts nommés (§ D.1) ------------------------------------------------------------------ */
-export const RESSORTS = {
-  POP: { damping: 14, stiffness: 300, mass: 0.6 },
-  CHUTE: { damping: 18, stiffness: 320, mass: 0.8 },
-  CLAQUE: { damping: 20, stiffness: 500, mass: 0.5 },
-  DESCENTE: { damping: 20, stiffness: 300, mass: 0.7 },
-  GLISSE: { damping: 28, stiffness: 400, mass: 0.6 },
-} as const;
-export type NomRessort = keyof typeof RESSORTS;
-
-/** Ressort 0 → 1 `i` images après son départ (avant : 0). */
-export function ressort(nom: NomRessort, i: number): number {
-  if (i <= 0) return 0;
-  return spring({ frame: i, fps: FPS, config: RESSORTS[nom] });
-}
-export const courbe = (i: number, i0: number, n: number, easing: (x: number) => number = (x) => x): number =>
-  interpolate(i, [i0, i0 + n], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing });
+export { aspire, courbe, ressort, RESSORTS, sortieRetrecit };
+export type { NomRessort };
 export const lerp = (a: number, b: number, p: number): number => a + (b - a) * p;
-export const aspire = Easing.in(Easing.cubic);
-export const sortieRetrecit = Easing.in(Easing.back(1.6));
-export const sortieDouce = Easing.out(Easing.cubic);
+export const sortieDouce = freinCubique;
 
 /** Secousse amortie de l'ÉLÉMENT (jamais de la prise), `k` images après l'arrêt. */
 export function secousse(k: number, amplitude: number): number {
@@ -88,7 +73,7 @@ export type Vie = { debut: number; pas?: number; amp?: number };
 /** Onde de 0 à 1 sur les 6 premières images de chaque cycle de `pas` images (geste de vie : jamais plus de `pas` images sans mouvement). */
 export const onde = (k: number, pas = 12, dur = 6): number => (k < 0 ? 0 : (k % pas) < dur ? Math.sin((Math.PI * (k % pas)) / dur) : 0);
 /** Échelle de la pulsation CLAQUE 1 → 1,06 → 1 toutes les `pas` images à partir de `debut` (image locale). */
-export const pulsation = (i: number, v?: Vie): number => (v ? 1 + (v.amp ?? 0.06) * onde(i - v.debut, v.pas ?? 12) : 1);
+export const pulsation = (i: number, v?: Vie): number => (v && !mouvementUni() ? 1 + (v.amp ?? 0.06) * onde(i - v.debut, v.pas ?? 12) : 1);
 
 /**
  * Enveloppe animée : positionne l'objet (px à 1080) puis lui applique l'entrée (≤ 6 i) et la sortie (3-5 i).
@@ -108,27 +93,23 @@ export function Anim({ i, i0, iSortie, entree = "pop", sortie = "retrecit", incl
   if (k < 0) return null;
   let tx = 0, ty = 0, rot = incl, sx = 1, sy = 1, op = 1;
   const rs = (n: NomRessort) => ressort(ressortNom ?? n, k);
-  if (entree === "pop") { const p = rs("POP"); sx = sy = 0.3 + 0.7 * p; rot = incl - 6 * (1 - p); op = courbe(k, 0, 2); }
+  if (entree === "pop") { const p = rs("POP"); const d = tailleDepart(0.3); sx = sy = d + (1 - d) * p; rot = incl - 6 * (1 - p); op = courbe(k, 0, 2); }
   else if (entree === "chute") { const p = rs("CHUTE"); ty = -0.4 * H * (1 - p); rot = incl - 5 * (1 - p); }
   else if (entree === "coteD") { const p = rs("CHUTE"); tx = W * (1 - p); rot = incl + 4 * (1 - p); }
   else if (entree === "coteG") { const p = rs("GLISSE"); tx = -W * (1 - p); rot = incl - 4 * (1 - p); }
   else if (entree === "bas") { const p = rs("CHUTE"); ty = 0.6 * H * (1 - p); rot = incl + 2 * (1 - p); }
   else if (entree === "etire") { const p = rs("GLISSE"); sx = 0.35 + 0.65 * p; }
-  if (iSortie !== undefined && sortie !== "aucune") {
-    const ks = i - iSortie;
-    if (ks >= 0) {
-      if (sortie === "retrecit") {
-        if (ks >= 3) return null;
-        const q = courbe(ks, 0, 3, sortieRetrecit); sx *= 1 - q; sy *= 1 - q;
-      } else if (sortie === "remonte") {
-        if (ks >= 3) return null;
-        ty += -0.45 * H * courbe(ks, 0, 3, aspire);
-      } else if (sortie === "vers" && vers) {
-        if (ks >= 5) return null;
-        const q = courbe(ks, 0, 5, aspire); tx += vers.dx * q; ty += vers.dy * q; sx *= lerp(1, vers.echelle, q); sy *= lerp(1, vers.echelle, q);
-      } else if (sortie === "coteG") { if (ks >= 4) return null; tx += -1.1 * W * courbe(ks, 0, 4, aspire); }
-      else if (sortie === "coteD") { if (ks >= 4) return null; tx += 1.1 * W * courbe(ks, 0, 4, aspire); }
-      else if (sortie === "bas") { if (ks >= 4) return null; ty += 0.7 * H * courbe(ks, 0, 4, aspire); }
+  if (iSortie !== undefined && sortie !== "aucune" && (sortie !== "vers" || vers)) {
+    const n = sortie === "retrecit" || sortie === "remonte" ? 3 : sortie === "vers" ? 5 : 4;
+    if (i >= debutSortie(iSortie, n)) {
+      if (i >= iSortie + n) return null;
+      const q = avancementSortie(i, iSortie, n, sortie === "retrecit" ? sortieRetrecit : aspire);
+      if (sortie === "retrecit") { sx *= 1 - q; sy *= 1 - q; }
+      else if (sortie === "remonte") ty += -0.45 * H * q;
+      else if (sortie === "vers" && vers) { tx += vers.dx * q; ty += vers.dy * q; sx *= lerp(1, vers.echelle, q); sy *= lerp(1, vers.echelle, q); }
+      else if (sortie === "coteG") tx += -1.1 * W * q;
+      else if (sortie === "coteD") tx += 1.1 * W * q;
+      else if (sortie === "bas") ty += 0.7 * H * q;
     }
   }
   const dy = delaiPop; // décalage éventuel (non utilisé en général)
@@ -154,7 +135,7 @@ export function profondeurPrise(cles: ClePrise[], i: number): number {
     const cible = trie[n].D;
     const k = t - trie[n].i;
     if (k <= 0) return prev;
-    const p = cible >= prev ? ressort("DESCENTE", k) : courbe(k, 0, 4, Easing.out(Easing.back(1.3)));
+    const p = cible >= prev ? ressort("DESCENTE", k) : courbe(k, 0, 4, remonteeDouce);
     return lerp(prev, cible, p);
   };
   let n = -1;
@@ -309,7 +290,7 @@ export function ySt(cles: CleSt[], i: number, D: number, h: number): number | nu
 
 const norme = (m: string): string => m.toUpperCase().replace(/[^A-ZÀ-ÖØ-Þ0-9']/g, "");
 
-export function SousTitresV4({ mots, palette, cles, prise, muets = [] }: { mots: MotDemo[]; palette: Palette; cles: CleSt[]; prise: ClePrise[]; muets?: Muet[] }) {
+export function SousTitresV4({ mots, palette, cles, prise, muets = [], items = [] }: { mots: MotDemo[]; palette: Palette; cles: CleSt[]; prise: ClePrise[]; muets?: Muet[]; items?: readonly { nom: string; debut: number; duree: number }[] }) {
   const frame = useCurrentFrame();
   const t = frame / FPS;
   const groupes = useMemo(() => grouper(mots), [mots]);
@@ -335,6 +316,8 @@ export function SousTitresV4({ mots, palette, cles, prise, muets = [] }: { mots:
   const y = ySt(cles, frame, D, hBox / H);
   if (y === null) return null;
   const yc = y * H;
+  // Mode uni : sur l'aplat terracotta d'`EclatChiffre`, le corail ne se lit pas ; le mot dit reste blanc.
+  const surAplat = mouvementUni() && items.some((it) => it.nom === "EclatChiffre" && frame >= it.debut && frame < it.debut + it.duree);
   const dernier = groupe.reduce((n, m, idx) => (complet.indexOf(m) >= 0 && m.debut <= t + 1e-6 ? idx : n), 0);
   return (
     <div data-st="1" style={{ position: "absolute", left: 0, width: W, top: yc - hBox / 2, height: hBox, display: "flex", justifyContent: "center", alignItems: "center", gap: corps * 0.3, zIndex: 900 }}>
@@ -345,7 +328,7 @@ export function SousTitresV4({ mots, palette, cles, prise, muets = [] }: { mots:
         const p = ressort("POP", i);
         const echelle = visible ? 0.5 + 0.5 * p : 0.5;
         const opacite = visible ? courbe(i, 0, 1) : 0;
-        const couleurTexte = plaque ? E : idx === dernier ? ACCENT_SOMBRE : COULEURS.BLANC;
+        const couleurTexte = plaque ? E : idx === dernier && !surAplat ? ACCENT_SOMBRE : COULEURS.BLANC;
         const incl = (gi % 2 === 0 ? -2 : 1.5);
         // la plaque part de 0,6 de sa largeur (jamais un carré vide, le texte à l'échelle 0,6 y tient) et le texte pop dans la MÊME image
         const etire = visible ? 0.6 + 0.4 * ressort("GLISSE", i) : 0.6;

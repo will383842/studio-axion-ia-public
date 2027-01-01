@@ -71,6 +71,11 @@ brancherServicesFacecam({
   poidsVariable: () => lirePoidsVariable("facecam", lireParametre),
 });
 
+// A-13 : un seul contrôle de fin (`facecam.controleCommun`, ÉTEINT par défaut).
+brancherServicesFacecam({
+  controleCommun: () => lireReglageFacecam<boolean>("facecam.controleCommun"),
+});
+
 brancherServicesFacecam({
   planScenes: async () => {
     const [{ planScenesActif }, { dessinFacecamReglage }, { lireParametre }] = await Promise.all([import("@/briques/plan-scenes-generateurs/reglage"), import("@/briques/plan-scenes-generateurs/dessin-facecam-porte"), import("./_commun")]);

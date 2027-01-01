@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/monteur/choix-passages.ts",
+    "tests/facecam/choix-passages.test.ts",
+    "tests/facecam/choix-passages-service.test.ts",
+    "src/moteurs/montage-facecam/monteur/temps.ts",
+    "src/moteurs/montage-facecam/monteur/appliquer.ts",
+    "src/briques/coupes/index.ts",
+    "src/services/monteur-facecam.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "coupes/index.ts"
+  ],
+  "accords": []
+}

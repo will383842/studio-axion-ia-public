@@ -1,9 +1,9 @@
 /** Essais de la garde du contrat d'écran « Face caméra » (docs/facecam/CONTRAT-ECRAN.md). */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fichiers } from "../charte/garde-charte";
-import { controlerEcran, ECRANS_SUIVIS } from "./garde-contrat-ecran";
+import { controlerEcran, ECRANS_SUIVIS, fichiersSuivis } from "./garde-contrat-ecran";
 
 /** Règles signalées pour un faux écran fabriqué ici. */
 const regles = (source: string) => [...new Set(controlerEcran(source, "faux.tsx").map((d) => d.regle))];
@@ -126,9 +126,57 @@ describe("garde du contrat d'écran : écran sain et écrans déclarés", () => 
     const defauts = ECRANS_SUIVIS.flatMap((ecran) => {
       const chemin = join(process.cwd(), ecran);
       expect(existsSync(chemin), `écran déclaré introuvable : ${ecran}`).toBe(true);
-      const liste = statSync(chemin).isDirectory() ? fichiers(ecran) : [chemin];
-      return liste.flatMap((f) => controlerEcran(readFileSync(f, "utf8"), relative(process.cwd(), f)));
+      return fichiersSuivis(chemin).flatMap((f) => controlerEcran(readFileSync(f, "utf8"), relative(process.cwd(), f)));
     });
     expect(defauts).toEqual([]);
+  });
+});
+
+describe("garde du contrat d'écran : écrans de D-17", () => {
+  it("les écrans de D-17 sont suivis", () => {
+    const suivis = ECRANS_SUIVIS.flatMap((e) => fichiersSuivis(join(process.cwd(), e))).map((f) => relative(process.cwd(), f));
+    for (const ecran of [
+      "src/app/(studio)/face-camera/page.tsx",
+      "src/app/(studio)/face-camera/loading.tsx",
+      "src/app/(studio)/face-camera/[videoId]/page.tsx",
+      "src/app/(studio)/face-camera/[videoId]/loading.tsx",
+      "src/components/facecam/parcours/FriseParcours.tsx",
+    ]) expect(suivis).toContain(ecran);
+  });
+
+  it("contrôle aussi les feuilles de style d'un dossier suivi", () => {
+    const dossier = mkdtempSync(join(tmpdir(), "contrat-"));
+    try {
+      mkdirSync(join(dossier, "sous"));
+      writeFileSync(join(dossier, "sous", "a.css"), "");
+      expect(fichiersSuivis(dossier)).toEqual([join(dossier, "sous", "a.css")]);
+    } finally {
+      rmSync(dossier, { recursive: true });
+    }
+    const css = (source: string) => [...new Set(controlerEcran(source, "faux.css").map((d) => d.regle))];
+    expect(css(".a { color: #fff; }")).toEqual(["couleur"]);
+    expect(css(".a { border: 1px solid red }")).toEqual(["couleur"]);
+    expect(css(".a { color: var(--accent); }")).toEqual(["jeton"]);
+    expect(css(".a { font-size: 12px; }")).toEqual(["taille"]);
+    expect(css(".a { outline: none; }")).toEqual(["focus"]);
+    expect(css(".a { @apply bg-fond text-xs; }")).toEqual(["jeton", "taille"]);
+    expect(css("/* #fff */ .a { color: #14100E; } .a:focus-visible { outline: 3px solid #2A2520 }")).toEqual([]);
+  });
+
+  it("ne prend pas l'ombre « shadow-orange » pour une couleur", () => {
+    expect(regles(avecClasse("shadow-orange hover:shadow-orange"))).toEqual([]);
+    expect(regles(avecClasse("shadow-red-500"))).toEqual(["couleur"]);
+  });
+
+  it("ne prend pas « #100 » pour une couleur dans une phrase", () => {
+    expect(regles(`export const o = { titre: "La vidéo #100 est prête" };`)).toEqual([]);
+    expect(regles(avecStyle(`color: "#100"`))).toEqual(["couleur"]);
+    expect(regles(avecClasse("bg-[#100]"))).toEqual(["couleur"]);
+    expect(regles(`export const c = "#000";`)).toEqual(["couleur"]);
+  });
+
+  it.each(["LUT", "Habillage"])("voit « %s » écrit dans un tableau", (mot) => {
+    expect(regles(`export const ONGLETS = ["Couleurs", "${mot}"] as const;`)).toEqual(["mot"]);
+    expect(regles(`export const CLES = ["${mot.toLowerCase()}"];`)).toEqual([]);
   });
 });

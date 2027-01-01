@@ -3,13 +3,14 @@
  * agent monteur (lot D) → Décor IA (lot E1, coupé par défaut) → habillage (lot C : cartes rendues puis composition
  * finale dans studio-rendu, simulé). Règle de panne : aucun raccord ne bloque la livraison. Aucun réseau.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CommandeFabrication, Travail } from "@/domaine/types";
 import type { DemandeRendu, EtatRendu, ServiceRendu } from "@/fournisseurs/types";
 import { creerFacecamSimule } from "@/fournisseurs/facecam";
 import { creerServiceRenduSimule } from "@/fournisseurs/simulation/rendu";
 import type { OutilsMontage } from "@/briques/composition/montage";
 import type { ParametresDemandeComposition } from "@/briques/composition/scene";
+import { etapesOptionnellesPermises } from "@/moteurs/montage-facecam/accroches";
 import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import { resultatChaine } from "@/moteurs/montage-facecam/etapes-chaine";
 import { creerMoteurMontageFacecam } from "@/moteurs/montage-facecam";
@@ -17,6 +18,15 @@ import { RECETTE_COMPOSITION_FACECAM } from "@/moteurs/montage-facecam/habillage
 import { cartePosee, cartesDesPassages, entreesAvecLivraison, type CarteMonteur } from "@/moteurs/montage-facecam/raccords";
 import { brancherServicesFacecam, dependancesChaineParDefaut, servicesFacecam } from "@/moteurs/montage-facecam/dependances";
 import type { PassageMonteur } from "@/moteurs/montage-facecam/monteur";
+
+vi.mock("@/moteurs/montage-facecam/accroches", async (importOriginal) => {
+  const vrai = await importOriginal<typeof import("@/moteurs/montage-facecam/accroches")>();
+  return { ...vrai, etapesOptionnellesPermises: vi.fn(vrai.etapesOptionnellesPermises) };
+});
+
+/** La réponse d'avant X-16, pour continuer à prouver le calcul du décor. À rendre avec `mockRestore`. */
+const decorPermis = () => vi.mocked(etapesOptionnellesPermises).mockReturnValue({ decor: true, effetsRealistes: true, logoRecolore: true });
+afterEach(() => void vi.mocked(etapesOptionnellesPermises).mockReset());
 
 const TEXTE = "Bonjour, je suis Will. Aujourd'hui je vous parle de la formation. Beaucoup de dirigeants pensent que l'intelligence artificielle est réservée aux grands groupes. C'est faux. Avec un financement OPCO, la formation peut être prise en charge.";
 
@@ -173,6 +183,7 @@ describe("lot E · chaîne → monteur → habillage", () => {
 
 describe("lot E · Décor IA (coupé par défaut)", () => {
   it("option coupée : étape absente du moteur, le Décor n'est jamais appelé ni attendu", async () => {
+    decorPermis();
     const moteur = creerMoteurMontageFacecam({ chaine: () => ({ facecam: creerFacecamSimule() }) });
     expect(moteur.etapes(commande()).some((e) => e.cle === "decor")).toBe(false);
     expect(moteur.etapes(commande({ facecamDecorIa: true })).find((e) => e.cle === "decor")).toMatchObject({ nom: "Le décor", dependDe: ["etalonnage"] });
@@ -182,6 +193,9 @@ describe("lot E · Décor IA (coupé par défaut)", () => {
   });
 
   it("décor appliqué : son plan part au cadrage ; repli : la vidéo garde son vrai décor (« 1 élément non fait »)", async () => {
+    // X-16 : sans remplacement, le décor est ignoré même si la dépendance est là.
+    expect((await jusquAuBout({ facecam: creerFacecamSimule(), decor: async () => ({ applique: true, message: "x", plan: {} }) })).decor).toEqual({ statut: "ignore" });
+    decorPermis();
     const facecam = creerFacecamSimule();
     const plan = { morceaux: [{ source: "decor", cle: "facecam/v-fc/decor/0.mp4" }], audio: "origine", ips: 25, zoomMax: 1.1 };
     const etat = await jusquAuBout({ facecam, decor: async () => ({ applique: true, message: "Décor IA appliqué.", plan }) });
@@ -195,6 +209,7 @@ describe("lot E · Décor IA (coupé par défaut)", () => {
   });
 
   it("moteur : l'étape « Le décor » suit l'état de la chaîne, puis tout est fait", async () => {
+    decorPermis();
     const c = commande({ facecamDecorIa: true });
     const facecam = creerFacecamSimule();
     const moteur = creerMoteurMontageFacecam({ chaine: () => ({ facecam, decor: async () => null }) });

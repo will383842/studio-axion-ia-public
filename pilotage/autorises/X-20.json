@@ -1,0 +1,17 @@
+{
+  "fichiers": [
+    "src/domaine/compte-rendu-montage.ts",
+    "src/services/compte-rendu-montage.ts",
+    "src/components/facecam/CompteRendu.tsx",
+    "tests/compte-rendu-montage.test.ts",
+    "tests/facecam/compte-rendu-service.test.ts",
+    "tests/facecam/compte-rendu-ecran.test.tsx",
+    "src/moteurs/montage-facecam/etapes-chaine.ts",
+    "src/domaine/bilan-facecam.ts",
+    "tests/facecam-chaine.test.ts",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "src/services/monteur-facecam.ts",
+    "src/components/facecam/VotreVideoFacecam.tsx"
+  ],
+  "accords": []
+}
