@@ -185,6 +185,22 @@ describe("D-13 · une retouche enregistrée en même temps n'est pas perdue", ()
     expect(await entrees()).toMatchObject({ retouche: "faite", facecamCaptures: [expect.objectContaining({ fichierId: "f1" })] });
   });
 
+  it("vidéo rattachée pendant le contrôle : l'écriture prend son verrou", { timeout: 30_000 }, async () => {
+    await variante("var-1");
+    let liberer = () => {};
+    let retouche = Promise.resolve();
+    stockage.lireDebut = async () => {
+      await variante("var-1", { videoId: "vid-1" });
+      retouche = retoucher(new Promise<void>((r) => (liberer = r)));
+      return Uint8Array.from(PNG);
+    };
+    const capture = ajouter("f1");
+    await new Promise((r) => setTimeout(r, 50));
+    liberer();
+    await Promise.all([capture, retouche]);
+    expect(await entrees()).toMatchObject({ retouche: "faite", facecamCaptures: [expect.objectContaining({ fichierId: "f1" })] });
+  });
+
   it.each([
     ["ajouter", async () => void (await ajouter("f2"))],
     ["retirer", async () => void (await service.retirerCapture("var-1", (await service.listerCaptures("var-1"))[0].id))],

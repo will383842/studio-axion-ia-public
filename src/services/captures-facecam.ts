@@ -49,6 +49,15 @@ const toutes = async (varianteId: Id, video: Video | null) => unir(deLaVideo(vid
  */
 const sousVerrous = <T>(videoId: Id | undefined, f: () => Promise<T>): Promise<T> => (videoId ? sousVerrouVideo(videoId, () => sousVerrou(f)) : sousVerrou(f));
 
+/** La vidéo de la version peut arriver entre-temps : relue sous verrou, et on recommence avec SON verrou. */
+async function sousVerrousDeLaVersion<T>(varianteId: Id, videoId: Id | undefined, f: () => Promise<T>): Promise<T> {
+  const r = await sousVerrous(videoId, async () => {
+    const actuelle = (await depots().variantes.obtenir(varianteId))?.videoId;
+    return actuelle === videoId ? { fait: await f() } : { actuelle };
+  });
+  return "fait" in r ? r.fait : sousVerrousDeLaVersion(varianteId, r.actuelle, f);
+}
+
 export async function listerCaptures(varianteId: Id): Promise<CaptureFacecam[]> {
   const { video } = await ouvrir(varianteId);
   return lireCaptures(await toutes(varianteId, video));
@@ -99,7 +108,7 @@ export async function ajouterCapture(
     if (validee && phrase.length <= PHRASE_CAPTURE_MAX && taille <= TAILLE_MAX) image = await estUneImage(fichier.cleStockage);
   }
 
-  const resultat = await sousVerrous(avant.variante.videoId, async () => {
+  const resultat = await sousVerrousDeLaVersion(varianteId, avant.variante.videoId, async () => {
     const { video } = await ouvrir(varianteId);
     const liste = await toutes(varianteId, video);
     // Demande rejouée : rien de neuf, rien d'effacé.
@@ -149,7 +158,7 @@ export async function ajouterCapture(
 
 export async function retirerCapture(varianteId: Id, captureId: string): Promise<CaptureFacecam[]> {
   const { variante } = await ouvrir(varianteId);
-  return sousVerrous(variante.videoId, async () => {
+  return sousVerrousDeLaVersion(varianteId, variante.videoId, async () => {
     const { video } = await ouvrir(varianteId);
     const liste = (await toutes(varianteId, video)).map((c) => (c.id === captureId ? { ...c, retireLe: maintenant() } : c));
     if (video) {
