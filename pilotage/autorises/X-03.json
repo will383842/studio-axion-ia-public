@@ -1,0 +1,19 @@
+{
+  "fichiers": [
+    "src/domaine/phrase-cout.ts",
+    "src/services/cout-reel-video.ts",
+    "src/domaine/types.ts",
+    "src/services/depense-claude-video.ts",
+    "src/services/modele-facecam.ts",
+    "src/services/monteur-facecam.ts",
+    "src/services/travaux.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "src/components/facecam/VotreVideoFacecam.tsx",
+    "src/components/facecam/MonMonteur.tsx",
+    "pilotage/REGLES-DE-FER.md",
+    "tests/facecam/cout-reel.test.ts",
+    "tests/facecam/modele-facecam.test.ts",
+    "tests/phrase-cout.test.ts"
+  ],
+  "accords": []
+}

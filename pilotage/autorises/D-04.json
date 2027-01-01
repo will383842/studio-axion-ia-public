@@ -1,0 +1,16 @@
+{
+  "fichiers": [
+    "src/briques/formats-facecam/placer-sous-titres.ts",
+    "src/moteurs/montage-facecam/placement-sous-titres.ts",
+    "tests/facecam/placer-sous-titres.test.ts",
+    "tests/facecam/sous-titres-visage.test.ts",
+    "src/briques/composition/parametres.ts",
+    "src/briques/composition/montage.ts",
+    "src/moteurs/montage-facecam/habillage.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/controle-zone.ts",
+    "src/briques/formats-facecam/controle.ts"
+  ],
+  "accords": []
+}

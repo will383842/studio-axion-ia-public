@@ -110,9 +110,18 @@ describe("L3-02 · chemin réel derrière la porte contenu", () => {
   it("le chemin vidéo seul garde son comportement : usine sans budget reçu → budget-usine", async () => {
     await ecrireParametre("budget.mode", "indicatif");
     const appels = brancherClaude();
+    const modele = (await depots().videos.obtenir(contenu.id))!;
+    await depots().videos.enregistrer({ ...modele, formatId: "avocat" });
     const r = await dcv.executerRolePourVideo(contenu.id, roleRelectureFacecam, entree, { etape: "Texte", origine: "usine" });
     expect(r).toMatchObject({ ok: false, arret: "budget-usine" });
     expect(appels).toHaveLength(0);
+  }, 30_000);
+  it("face caméra d'origine usine sur le chemin vidéo seul : l'appel part (le budget avertit)", async () => {
+    await ecrireParametre("budget.mode", "indicatif");
+    const appels = brancherClaude();
+    const r = await dcv.executerRolePourVideo(contenu.id, roleRelectureFacecam, entree, { etape: "Texte", origine: "usine" });
+    expect(r.ok).toBe(true);
+    expect(appels).toHaveLength(1);
   }, 30_000);
 
   it.each(["usine", "studio"] as const)("%s, plafond de la vidéo dépassé : la cloche et le journal créés ne contiennent aucun montant", async (origine) => {

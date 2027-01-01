@@ -1,0 +1,16 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/choix-animations.ts",
+    "src/moteurs/montage-facecam/choix-animations-consigne.ts",
+    "tests/facecam/choix-animations.test.ts",
+    "tests/facecam/choix-animations-chaine.test.ts",
+    "tests/fixtures/choix-animations/textes.json",
+    "src/domaine/facecam-animation.ts",
+    "src/moteurs/montage-facecam/animation.ts",
+    "src/moteurs/montage-facecam/animation-pure.ts",
+    "src/services/animation-facecam.ts",
+    "tests/facecam/contrat-animation.test.ts",
+    "tests/facecam/animation-chaine.test.ts"
+  ],
+  "accords": []
+}

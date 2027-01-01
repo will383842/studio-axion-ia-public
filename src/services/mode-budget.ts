@@ -14,6 +14,7 @@
  */
 import "server-only";
 import { type AccordPrix } from "@/domaine/accord";
+import { FORMATS_SCRIPT_FACULTATIF } from "@/domaine/facecam-script";
 import { depots, ecrireParametre, journaliser, lireParametre } from "./_commun";
 
 export type ModeBudget = "indicatif" | "bloquant";
@@ -38,9 +39,19 @@ export async function budgetIndicatifPour(origine?: string | null): Promise<bool
   return origine !== "usine" && (await budgetIndicatif());
 }
 
+/** Formats face caméra : aucune raison de budget ne refuse, n'arrête, ne réduit ni ne met en attente leur vidéo. */
+export function budgetJamaisBloquant(formatId: string | null | undefined): boolean {
+  return !!formatId && FORMATS_SCRIPT_FACULTATIF.includes(formatId);
+}
+
+/** Origine donnée au SEUL contrôle du budget : « studio » pour un format jamais bloqué. L'origine enregistrée ne change pas. */
+export function origineDuBudget<T extends string | null | undefined>(formatId: string | null | undefined, origine: T): T | "studio" {
+  return budgetJamaisBloquant(formatId) ? "studio" : origine;
+}
+
 /**
  * Origine d'une vidéo, lue sur sa version la plus récente (`commande.origine`, figée au lancement). Sert aux chemins qui
- * n'ont pas l'origine en main (monteur, face caméra animée, textes) : une vidéo commandée par l'Usine le reste. Illisible : studio.
+ * n'ont pas l'origine en main (monteur, face caméra animée, textes) : une vidéo commandée par l'Usine le reste. Illisible : traitée comme l'Usine.
  */
 export async function origineDeLaVideo(videoId: string): Promise<"studio" | "usine"> {
   try {

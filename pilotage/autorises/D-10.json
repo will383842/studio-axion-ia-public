@@ -1,0 +1,30 @@
+{
+  "fichiers": [
+    "src/domaine/captures-facecam.ts",
+    "src/moteurs/montage-facecam-animee/realisateur/catalogue-v4-extensions.ts",
+    "studio-rendu/compositions/interface-claire/motion-v4/registre-v4.tsx",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot7/rendus-lot7.tsx",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot7/PlancheLot7.tsx",
+    "tests/facecam-animee/lot7-face-camera.test.ts",
+    "tests/facecam/captures.test.ts",
+    "tests/segments-rendu/version-compositions.json",
+    "src/moteurs/montage-facecam/animation.ts",
+    "src/moteurs/montage-facecam/demande-animation.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/animation-facecam.ts",
+    "studio-rendu/src/operations/medias-plaquettes-v4.ts",
+    "studio-rendu/src/operations/facecam-animation.ts",
+    "studio-rendu/src/capacites.ts",
+    "tests/facecam/demande-animation.test.ts",
+    "tests/facecam/rendu-animation.test.ts",
+    "tests/capacites-conteneurs.test.ts",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot7/EtapesCochees.tsx",
+    "tests/facecam-animee/lot7-etapes.test.ts",
+    "src/moteurs/montage-facecam/captures-animation.ts",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot7/CaptureInclinee.tsx",
+    "tests/facecam-animee/lot7-capture.test.ts",
+    "tests/facecam-animee/registre-v4-repli-lot6.test.ts",
+    "tests/facecam/captures-animation.test.ts"
+  ],
+  "accords": []
+}

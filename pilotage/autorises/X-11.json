@@ -1,0 +1,13 @@
+{
+  "fichiers": [
+    "src/domaine/bilan-facecam.ts",
+    "src/components/facecam/BilanFin.tsx",
+    "tests/facecam/bilan-fin.test.ts",
+    "tests/facecam/bilan-fin-ecran.test.tsx",
+    "src/services/monteur-facecam.ts",
+    "src/components/facecam/VotreVideoFacecam.tsx",
+    "src/app/(studio)/videos/[id]/page.tsx",
+    "tests/facecam/garde-contrat-ecran.ts"
+  ],
+  "accords": []
+}
