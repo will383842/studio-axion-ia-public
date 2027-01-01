@@ -20,6 +20,7 @@ import type { SourceClaude } from "./source-claude";
 import type { AccordPrix } from "./accord";
 import type { PriseVoixMesuree, RapportRessemblanceVoix } from "@/briques/voix-maitre/types";
 import type { EtatSite, PasseportWeb } from "./site-videos/types";
+import type { StyleVerrouille } from "./facecam-style";
 export type Id = string;
 export type DateIso = string;
 
@@ -1789,6 +1790,9 @@ export interface StylesResolus {
   decor?: StyleResolu<ValeurDecor> | null;
   /** v1 seulement (lecture des commandes déjà fabriquées). */
   fond?: { id: Id; nom: string } | null;
+  /** Face caméra : copie figée du style verrouillé (`domaine/facecam-style.ts`) et origine de chaque champ. */
+  styleVerrouille?: StyleVerrouille;
+  styleOrigine?: Record<string, "video" | "style" | "defaut">;
 }
 
 /** Plan tel que transmis au moteur. */

@@ -6,9 +6,8 @@ avec la marge des zooms), dans le temps de la prise (rétablir une coupe ne la r
   0. préparation par FFmpeg : rotation, HLG/PQ → SDR BT.709 (`zscale` + tonemap `hable`), 25 i/s, découpe de la bande ;
   1. ANTI-GRAIN AVANT tout éclaircissement : moyenne temporelle adaptative au mouvement sur toute l'image, renforcée
      dans la boîte du visage (n° 34) ;
-  2. lumière virtuelle douce sur le visage (prototype `lumiere-prototype.py`) et fond assombri de 12 % (jamais flouté,
-     aucun détourage : un ovale très doux autour de la tête et des épaules), gain global FIXE pour toute la vidéo
-     (aucun pompage), plafonné ;
+  2. lumière virtuelle douce sur le visage et le cou seuls (prototype `lumiere-prototype.py`), fond jamais assombri ni
+     flouté (aucun détourage), gain global FIXE pour toute la vidéo (aucun pompage), plafonné ;
   3. bonne mine (prototype `bonne-mine-prototype.py`) dans le seul masque de la peau : teint plus lumineux et plus
      chaud, cernes éclaircies, peau lissée en gardant 75 % du grain, effet réduit du côté déjà éclairé (la tache orangée
      du prototype) ; yeux à peine plus clairs et seule netteté de l'image (jamais sur la peau) ;
@@ -16,7 +15,8 @@ avec la marge des zooms), dans le temps de la prise (rétablir une coupe ne la r
   5. couleurs mesurées UNE fois par vidéo sur la peau et le mur (jamais l'image entière : le pull bleu de F0 rendait
      tout orange), vers le « Look Will » de référence s'il existe (correspondance Lab), puis la LUT du format ;
   6. intermédiaire 10 bits quasi sans perte (x264 10 bits, crf 8, une image clé par seconde) déposé sur R2.
-  Crans Moins / Juste / Plus pour lumière, couleurs, mine et dents. Mesures rendues : luminance et BRUIT du visage
+  Crans Moins / Juste / Plus pour lumière, couleurs, mine et dents. `parametres.retouche` (C-02b), s'il est là : cinq
+  facteurs de 0 à 1 à la place des crans lumière, mine et dents (0 = l'étape n'est pas exécutée). Mesures rendues : luminance et BRUIT du visage
   avant / après (contrôle : jamais plus de bruit que l'original), teinte de la peau, ΔE00 avec la référence.
 
 ÉTAPE « cadrage » — à partir de l'intermédiaire : chaque plan de la réalisation (cadre fixe dans la source, temps de
@@ -56,23 +56,43 @@ from .media import (
 
 CRANS = {"moins": 0.6, "juste": 1.0, "plus": 1.4}
 # Cadence de la passe : 25 i/s par défaut (comportement d'origine) ; `parametres.imagesParSec` la règle de 12 à 60.
+CLES_RETOUCHE = ("lissage", "mine", "lumiere", "cernesYeux", "dents")
 IMAGES_PAR_SEC_MIN = 12
 IMAGES_PAR_SEC_MAX = 60
-# Lissage de la peau : facteur d'origine (0,5) ; `parametres.lissagePeau` le règle de 0 (aucun lissage) à 1 (double).
-LISSAGE_PEAU_DEFAUT = 0.5
-CIBLE_VISAGE_Y = 118.0
-GAIN_GLOBAL_MAX = 1.3
-GAIN_GLOBAL_MIN = 0.85
-ASSOMBRI_FOND = 0.12
 PREROLL_IMAGES = 10
 CRF_INTERMEDIAIRE = 8
 ECHANTILLONS_MESURE = 12
-# Cibles par défaut (sans Look Will de référence) : mur neutre à peine chaud, peau sur la ligne des tons chair.
-MUR_AB_DEFAUT = (0.5, 3.0)
-TEINTE_PEAU_DEG = 55.0
-
 # Indices MediaPipe (mêmes listes que visages.py).
 from .visages import BOUCHE, IRIS, LEVRES_INT, OEIL_D, OEIL_G, OVALE, SOURCIL_D, SOURCIL_G  # noqa: E402
+
+# Découpe en petits modules : tout ce qui est parti reste accessible par `aligneur.image`.
+from .apercu import boite_visage_a  # noqa: E402
+from .couleurs import LUMA, bruit, delta_e00, lab, luminance  # noqa: E402
+from .dents import fondu_dents, retoucher_dents  # noqa: E402
+from .masquage import masquer_visages  # noqa: E402
+from .peau import (  # noqa: E402
+    LISSAGE_PEAU_DEFAUT,
+    adoucir_peau,
+    cote_eclaire,
+    facteur_lissage_peau,
+    masques_visage,
+    poids_lissage_peau,
+    poly,
+    teinter_peau,
+    zone_visage,
+)
+from .teint import (  # noqa: E402
+    ASSOMBRI_FOND,
+    CIBLE_VISAGE_Y,
+    GAIN_GLOBAL_MAX,
+    GAIN_GLOBAL_MIN,
+    MUR_AB_DEFAUT,
+    TEINTE_PEAU_DEG,
+    TEINTES,
+    carte_gain,
+    mesurer_image,
+    reglages_video,
+)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -113,216 +133,14 @@ class Points:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# Masques (calculés dans la seule zone du visage)
-# --------------------------------------------------------------------------------------------------------------------
-
-def poly(forme, pts, flou: float = 0.0, dilate: int = 0):
-    import cv2
-    import numpy as np
-
-    m = np.zeros(forme, np.float32)
-    cv2.fillPoly(m, [np.round(pts).astype(np.int32)], 1.0)
-    if dilate:
-        m = cv2.dilate(m, np.ones((dilate, dilate), np.uint8))
-    return cv2.GaussianBlur(m, (0, 0), flou) if flou else m
-
-
-def masques_visage(forme, P: Points, pts, origine):
-    """Peau, cernes, yeux, intérieur de la bouche, dans une zone (y0, x0) ; tailles relatives au visage."""
-    import cv2
-    import numpy as np
-
-    o = np.array([origine[1], origine[0]], dtype=np.float32)
-    L = lambda idx: P.liste(pts, idx) - o  # noqa: E731
-    ovale = L(OVALE)
-    taille = float(max(ovale[:, 0].max() - ovale[:, 0].min(), 1.0))
-    u = max(1, int(taille / 60))
-    yeux = np.maximum(poly(forme, L(OEIL_G), dilate=3 * u), poly(forme, L(OEIL_D), dilate=3 * u))
-    trous = np.clip(yeux + poly(forme, L(BOUCHE), dilate=4 * u) + poly(forme, L(SOURCIL_G), dilate=3 * u) + poly(forme, L(SOURCIL_D), dilate=3 * u), 0, 1)
-    peau = cv2.GaussianBlur(np.clip(poly(forme, ovale) - trous, 0, 1), (0, 0), 3 * u)
-    cerne = np.zeros(forme, np.float32)
-    for idx in (OEIL_G, OEIL_D):
-        e = L(idx)
-        x0, x1 = e[:, 0].min(), e[:, 0].max()
-        yb, hh = e[:, 1].max(), e[:, 1].max() - e[:, 1].min()
-        cv2.ellipse(cerne, (int((x0 + x1) / 2), int(yb + hh * 0.9)), (max(1, int((x1 - x0) * 0.48)), max(1, int(hh * 0.85))), 0, 0, 360, 1.0, -1)
-    cerne = cv2.GaussianBlur(cerne * (1 - cv2.GaussianBlur(yeux, (0, 0), u)), (0, 0), 2.5 * u)
-    interieur = poly(forme, L(LEVRES_INT))
-    return {"peau": peau, "cerne": cerne, "yeux": cv2.GaussianBlur(yeux, (0, 0), u), "bouche": interieur, "taille": taille}
-
-
-def zone_visage(pts, P: Points, forme_image, marge: float = 0.45):
-    ovale = P.liste(pts, OVALE)
-    x0, y0 = ovale.min(0)
-    x1, y1 = ovale.max(0)
-    mx, my = (x1 - x0) * marge, (y1 - y0) * marge
-    h, w = forme_image[:2]
-    return int(max(0, y0 - my)), int(min(h, y1 + my)), int(max(0, x0 - mx)), int(min(w, x1 + mx))
-
-
-# --------------------------------------------------------------------------------------------------------------------
-# Couleur : Lab, ΔE00, mesures sur la peau et le mur
-# --------------------------------------------------------------------------------------------------------------------
-
-def lab(rgb01):
-    """RGB [0, 1] (float32, ordre R, G, B) → Lab (L 0-100)."""
-    import cv2
-
-    return cv2.cvtColor(rgb01.astype("float32"), cv2.COLOR_RGB2Lab)
-
-
-def delta_e00(lab1, lab2) -> float:
-    """CIEDE2000 entre deux couleurs Lab."""
-    L1, a1, b1 = lab1
-    L2, a2, b2 = lab2
-    C1, C2 = math.hypot(a1, b1), math.hypot(a2, b2)
-    Cm = (C1 + C2) / 2
-    G = 0.5 * (1 - math.sqrt(Cm**7 / (Cm**7 + 25**7)))
-    a1p, a2p = a1 * (1 + G), a2 * (1 + G)
-    C1p, C2p = math.hypot(a1p, b1), math.hypot(a2p, b2)
-    h1p = math.degrees(math.atan2(b1, a1p)) % 360
-    h2p = math.degrees(math.atan2(b2, a2p)) % 360
-    dLp, dCp = L2 - L1, C2p - C1p
-    dh = h2p - h1p
-    if C1p * C2p == 0:
-        dh = 0
-    elif dh > 180:
-        dh -= 360
-    elif dh < -180:
-        dh += 360
-    dHp = 2 * math.sqrt(C1p * C2p) * math.sin(math.radians(dh / 2))
-    Lm, Cmp = (L1 + L2) / 2, (C1p + C2p) / 2
-    if C1p * C2p == 0:
-        hm = h1p + h2p
-    elif abs(h1p - h2p) <= 180:
-        hm = (h1p + h2p) / 2
-    else:
-        hm = (h1p + h2p + 360) / 2 if h1p + h2p < 360 else (h1p + h2p - 360) / 2
-    T = 1 - 0.17 * math.cos(math.radians(hm - 30)) + 0.24 * math.cos(math.radians(2 * hm)) + 0.32 * math.cos(math.radians(3 * hm + 6)) - 0.20 * math.cos(math.radians(4 * hm - 63))
-    dT = 30 * math.exp(-(((hm - 275) / 25) ** 2))
-    Rc = 2 * math.sqrt(Cmp**7 / (Cmp**7 + 25**7))
-    Sl = 1 + 0.015 * (Lm - 50) ** 2 / math.sqrt(20 + (Lm - 50) ** 2)
-    Sc, Sh = 1 + 0.045 * Cmp, 1 + 0.015 * Cmp * T
-    Rt = -math.sin(math.radians(2 * dT)) * Rc
-    return math.sqrt((dLp / Sl) ** 2 + (dCp / Sc) ** 2 + (dHp / Sh) ** 2 + Rt * (dCp / Sc) * (dHp / Sh))
-
-
-def bruit(y, masque) -> float:
-    """Bruit d'une zone : écart médian absolu du détail fin de la luminance (0-255), là où le masque vaut > 0,5."""
-    import cv2
-    import numpy as np
-
-    detail = y - cv2.GaussianBlur(y, (0, 0), 1.2)
-    v = detail[masque > 0.5]
-    if v.size < 50:
-        return float("nan")
-    return float(1.4826 * np.median(np.abs(v - np.median(v))) * 255)
-
-
-def luminance(rgb01):
-    return rgb01[..., 0] * 0.299 + rgb01[..., 1] * 0.587 + rgb01[..., 2] * 0.114
-
-
-def mesurer_image(rgb01, P: Points, pts) -> dict | None:
-    """Mesures d'une image : peau (Lab, Y, bruit), mur (Lab : au-dessus des épaules, loin du visage)."""
-    import numpy as np
-
-    if pts is None:
-        return None
-    y0, y1, x0, x1 = zone_visage(pts, P, rgb01.shape, 0.1)
-    zone = rgb01[y0:y1, x0:x1]
-    if zone.size == 0:
-        return None
-    m = masques_visage(zone.shape[:2], P, pts, (y0, x0))
-    peau = m["peau"] > 0.6
-    if peau.sum() < 100:
-        return None
-    lab_zone = lab(zone)
-    h, w = rgb01.shape[:2]
-    haut_visage = int(P.liste(pts, OVALE)[:, 1].min())
-    mur = np.zeros((h, w), bool)
-    bande_haute = max(4, int(haut_visage * 0.8))
-    mur[: bande_haute, : max(1, x0 - int(0.1 * w))] = True
-    mur[: bande_haute, min(w - 1, x1 + int(0.1 * w)) :] = True
-    mesure = {
-        "peauLab": [float(lab_zone[..., k][peau].mean()) for k in range(3)],
-        "peauY": float(luminance(zone)[peau].mean() * 255),
-        "bruitPeau": bruit(luminance(zone), m["peau"]),
-    }
-    if mur.sum() > 500:
-        echant = rgb01[mur][:: max(1, int(mur.sum() // 20000))]
-        lab_mur = lab(echant.reshape(-1, 1, 3)).reshape(-1, 3)
-        mesure["murLab"] = [float(np.median(lab_mur[:, k])) for k in range(3)]
-        mesure["murRgb"] = [float(np.median(echant[:, k])) for k in range(3)]
-    return mesure
-
-
-# Lot G : teinte demandée au monteur (« plus chaud », « plus froid ») : gains rouge / bleu doux, appliqués à toute l'image.
-TEINTES = {"plus-chaud": (1.04, 1.0, 0.95), "plus-froid": (0.96, 1.0, 1.05)}
-
-
-def reglages_video(mesures: list[dict], crans: dict, reference: dict | None, teinte: str | None = None) -> dict:
-    """Gains FIXES pour toute la vidéo (aucun pompage) : exposition, balance des blancs du mur, décalage de la peau."""
-    import numpy as np
-
-    ok = [m for m in mesures if m]
-    if not ok:
-        return {"gain": 1.0, "balance": list(TEINTES.get(teinte or "", (1.0, 1.0, 1.0))), "decalagePeau": [0.0, 0.0], "peauY": None}
-    lum = crans.get("lumiere", 1.0)
-    coul = crans.get("couleurs", 1.0)
-    peau_y = float(np.median([m["peauY"] for m in ok]))
-    cible = CIBLE_VISAGE_Y + (lum - 1.0) * 12
-    gain = float(np.clip((cible / max(peau_y, 1.0)) ** 1.0, GAIN_GLOBAL_MIN, GAIN_GLOBAL_MAX))
-    # Balance des blancs mesurée sur le MUR (von Kries en lumière linéaire), partielle (70 % × cran couleurs).
-    balance = [1.0, 1.0, 1.0]
-    murs = [m["murRgb"] for m in ok if "murRgb" in m]
-    if murs:
-        r, g, b = (float(np.median([x[k] for x in murs])) ** 2.2 for k in range(3))
-        cible_ab = tuple(reference["murLab"][1:]) if reference and "murLab" in reference else MUR_AB_DEFAUT
-        # Mur neutre (gris de même luminance), puis la légère chaleur visée vient du décalage Lab de la peau / LUT.
-        moyenne = (r + g + b) / 3
-        # Un mur blanc ou gris (chroma ≤ 10) est ramené au neutre à 50 % ; un mur franchement coloré (chroma ≥ 20) est
-        # une vraie couleur du décor : on n'y touche pas. Gains bornés à ± 12 %.
-        murs_lab = [m["murLab"] for m in ok if "murLab" in m]
-        chroma_mur = float(np.median([math.hypot(x[1], x[2]) for x in murs_lab])) if murs_lab else 0.0
-        force = min(1.0, 0.5 * coul) * float(np.clip((20 - chroma_mur) / 10, 0, 1))
-        balance = [float(np.clip(1 + force * (moyenne / max(x, 1e-4) - 1), 0.88, 1.12)) for x in (r, g, b)]
-        balance = [float(x * (1 + 0.004 * cible_ab[1] * (1 if k == 0 else -1 if k == 2 else 0))) for k, x in enumerate(balance)]
-    # Peau : vers la référence (Look Will), sinon sur la ligne des tons chair (teinte 55°), chroma gardé.
-    peau_lab = np.median(np.array([m["peauLab"] for m in ok]), axis=0)
-    if reference and "peauLab" in reference:
-        cible_a, cible_b = reference["peauLab"][1], reference["peauLab"][2]
-    else:
-        chroma = max(math.hypot(peau_lab[1], peau_lab[2]), 16.0)
-        cible_a = chroma * math.cos(math.radians(TEINTE_PEAU_DEG))
-        cible_b = chroma * math.sin(math.radians(TEINTE_PEAU_DEG))
-    if teinte in TEINTES:
-        balance = [float(np.clip(x * g, 0.85, 1.15)) for x, g in zip(balance, TEINTES[teinte])]
-    da = float(np.clip((cible_a - peau_lab[1]) * 0.6 * coul, -6, 6))
-    db = float(np.clip((cible_b - peau_lab[2]) * 0.6 * coul, -6, 6))
-    return {"gain": round(gain, 4), "balance": [round(x, 4) for x in balance], "decalagePeau": [round(da, 3), round(db, 3)], "peauY": round(peau_y, 1)}
-
-
-# --------------------------------------------------------------------------------------------------------------------
 # Traitement d'une image
 # --------------------------------------------------------------------------------------------------------------------
-
-def facteur_lissage_peau(valeur: float | None) -> float:
-    """Facteur du lissage de la peau : 0,5 quand l'option est absente (comportement d'origine), sinon la valeur demandée."""
-    return LISSAGE_PEAU_DEFAUT if valeur is None else valeur
-
-
-def poids_lissage_peau(peau, mine: float, facteur: float):
-    """Poids du mélange lissé, dans le masque de la peau : borné à 1,0 (le cran « plus » peut dépasser)."""
-    import numpy as np
-
-    return np.clip(peau * facteur * min(mine, 1.2), 0.0, 1.0)
-
 
 class Passe:
     """État de la passe (image précédente pour l'anti-grain, poids des dents pour le fondu sur 3 images)."""
 
-    def __init__(self, P: Points | None, reglages: dict, crans: dict, forme, lissage_peau: float | None = None):
+    def __init__(self, P: Points | None, reglages: dict, crans: dict, forme, lissage_peau: float | None = None,
+                 retouche: dict | None = None):
         self.P = P
         self.r = reglages
         self.c = crans
@@ -332,6 +150,9 @@ class Passe:
         self.forme = forme
         # `parametres.lissagePeau` (0 à 1) ; None = absent, facteur d'origine 0,5.
         self.lissage = lissage_peau
+        # `parametres.retouche` (cinq facteurs) ; None = absent : les crans, comme avant. Tout à 0 = niveau « Aucun ».
+        self.retouche = retouche
+        self.sans_retouche = retouche is not None and not any(retouche.values())
 
     # 1. Anti-grain AVANT tout éclaircissement : moyenne temporelle adaptative au mouvement (poids α / (1 + (écart/σ)²)).
     def anti_grain(self, f, zone):
@@ -356,28 +177,16 @@ class Passe:
         self.precedente, self.y_precedente = sortie, cv2.cvtColor(sortie, cv2.COLOR_RGB2GRAY)
         return sortie
 
-    # 2. Lumière virtuelle et fond assombri (cartes basse définition, lissées, agrandies : aucun bord). Le gain est
+    # 2. Lumière virtuelle sur le visage et le cou (carte au 1/8, à bord doux, agrandie). Le gain est
     # appliqué en valeurs codées (gamma) ; la balance des blancs, calculée en lumière linéaire, y est ramenée (^1/2,2).
     def lumiere(self, f, pts):
         import cv2
         import numpy as np
 
         h, w = f.shape[:2]
-        petit = (max(8, w // 8), max(8, h // 8))
-        yy, xx = np.mgrid[0 : petit[1], 0 : petit[0]].astype(np.float32)
-        gain = np.full((petit[1], petit[0]), self.r["gain"], np.float32)
-        if pts is not None and self.P is not None:
-            ovale = self.P.liste(pts, OVALE) / 8.0
-            cx, cy = ovale[:, 0].mean(), ovale[:, 1].mean()
-            fw = float(ovale[:, 0].max() - ovale[:, 0].min())
-            fh = float(ovale[:, 1].max() - ovale[:, 1].min())
-            lx, ly, r = cx - 0.35 * fw, cy - 0.25 * fw, fw * 1.6
-            cle_lum = np.exp(-(((xx - lx) ** 2 + (yy - ly) ** 2) / (2 * r * r)))
-            visage = np.exp(-(((xx - cx) / (0.9 * fw)) ** 2 + ((yy - cy) / (0.9 * fh)) ** 2))
-            # Sujet : tête et épaules (ovale très doux sous le visage) ; le fond est hors de cet ovale.
-            sujet = np.maximum(visage, np.exp(-(((xx - cx) / (2.2 * fw)) ** 2 + ((yy - (cy + 1.6 * fh)) / (2.0 * fh)) ** 2)))
-            sujet = cv2.GaussianBlur(sujet, (0, 0), 2.0)
-            gain = gain * (1 + 0.22 * self.c.get("lumiere", 1.0) * cle_lum * visage) * (1 - ASSOMBRI_FOND * (1 - sujet))
+        ovale = self.P.liste(pts, OVALE) if pts is not None and self.P is not None else None
+        cran = self.c.get("lumiere", 1.0) if self.retouche is None else self.retouche["lumiere"]
+        gain = carte_gain(h, w, self.r["gain"], ovale if cran else None, cran)
         gain = cv2.resize(gain.astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
         b = np.array([float(x) ** (1 / 2.2) for x in self.r["balance"]], np.float32)
         sortie = np.multiply(f, gain[..., None])
@@ -396,6 +205,9 @@ class Passe:
 
         if pts is None or self.P is None:
             return f
+        t = self.retouche
+        if t is not None and not (t["lissage"] or t["mine"] or t["cernesYeux"] or t["dents"]):
+            return f
         # Zone serrée autour de l'ovale (les masques n'en débordent que par leur flou).
         y0, y1, x0, x1 = zone_visage(pts, self.P, f.shape, 0.12)
         zone = f[y0:y1, x0:x1].astype(np.float32)
@@ -405,64 +217,35 @@ class Passe:
         zh, zw = zone.shape[:2]
         demi = masques_visage((max(2, zh // 2), max(2, zw // 2)), self.P, pts * 0.5, (y0 * 0.5, x0 * 0.5))
         m = {k: (cv2.resize(v, (zw, zh), interpolation=cv2.INTER_LINEAR) if isinstance(v, np.ndarray) else v * 2) for k, v in demi.items()}
-        mine = self.c.get("mine", 1.0)
+        # Un facteur par étape : ceux des crans (comme avant), ou ceux du niveau de retouche.
+        if t is None:
+            mine = cernes = clarte = self.c.get("mine", 1.0)
+            nettete, dents, lissage = 1.0, self.c.get("dents", 1.0), None
+        else:
+            mine, lissage, dents = t["mine"], t["lissage"], t["dents"]
+            cernes = clarte = nettete = t["cernesYeux"]
         peau = m["peau"]
         u = max(1, int(m["taille"] / 60))
-        # Effet réduit du côté déjà éclairé (évite la tache orangée du prototype sur la joue droite).
-        y = luminance(zone)
-        moy = float(y[peau > 0.5].mean()) if (peau > 0.5).any() else 0.5
-        cote = np.clip(1 - (y - moy) / 0.25, 0.5, 1.0)
-        # Lissage : on garde 75 % du grain naturel (jamais de netteté sur la peau).
-        petite = cv2.resize(zone, (max(2, zw // 2), max(2, zh // 2)), interpolation=cv2.INTER_AREA)
-        lisse = cv2.bilateralFilter(petite, 9, 0.16, max(2.0, 1.5 * u / 2))
-        # Le grain est à l'échelle de 1 à 2 pixels : séparation des fréquences à σ = 2.
-        detail = zone - cv2.GaussianBlur(zone, (0, 0), 2.0)
-        douce = cv2.resize(cv2.GaussianBlur(lisse, (0, 0), 0.75 * u), (zw, zh), interpolation=cv2.INTER_LINEAR) + detail * 0.75
-        facteur = facteur_lissage_peau(self.lissage)
-        k = poids_lissage_peau(peau, mine, facteur)[..., None]
-        zone = zone * (1 - k) + douce * k
-        # Teint : plus lumineux, plus chaud, un peu plus coloré (dans le seul masque de la peau).
-        hsv = cv2.cvtColor(np.clip(zone, 0, 1), cv2.COLOR_RGB2HSV)
-        hsv[..., 1] = np.clip(hsv[..., 1] * (1 + 0.14 * mine * peau * cote), 0, 1)
-        hsv[..., 2] = np.clip(hsv[..., 2] * (1 + 0.06 * mine * peau * cote), 0, 1)
-        zone = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
-        chaud = (peau * cote * mine)[..., None]
-        zone = zone * (1 + chaud * np.array([0.035, 0.0, -0.025], np.float32))
-        # Cernes : éclaircies et moins violettes.
-        c = (m["cerne"] * mine)[..., None]
-        zone = zone * (1 + 0.11 * c)
-        gris = zone.mean(2, keepdims=True)
-        zone = zone * (1 - 0.22 * c) + gris * np.array([1.04, 1.0, 0.97], np.float32) * 0.22 * c
-        # Peau vers la teinte visée (Look Will ou ligne des tons chair) : décalage Lab fixe pour la vidéo.
-        da, db = self.r["decalagePeau"]
-        if da or db:
-            L = lab(np.clip(zone, 0, 1))
-            L[..., 1] += da * peau
-            L[..., 2] += db * peau
-            zone = cv2.cvtColor(L, cv2.COLOR_Lab2RGB)
+        if lissage == 0:
+            cote = cote_eclaire(zone, peau)
+        else:
+            douce, cote = adoucir_peau(zone, peau, u)
+            # Avec un niveau, le poids est la peau × `lissage`, sans la mine.
+            if lissage is None:
+                k = poids_lissage_peau(peau, mine, facteur_lissage_peau(self.lissage))[..., None]
+            else:
+                k = poids_lissage_peau(peau, 1.0, lissage)[..., None]
+            zone = zone * (1 - k) + douce * k
+        zone = teinter_peau(zone, m, cote, mine, self.r["decalagePeau"], cernes)
         # Yeux : à peine plus clairs, seule netteté de l'image.
-        ye = m["yeux"][..., None]
-        net = zone + 0.6 * (zone - cv2.GaussianBlur(zone, (0, 0), 1.5))
-        zone = (zone * (1 - ye) + net * ye) * (1 + 0.04 * mine * ye)
+        if nettete or clarte:
+            ye = m["yeux"][..., None]
+            net = zone + 0.6 * nettete * (zone - cv2.GaussianBlur(zone, (0, 0), 1.5))
+            zone = (zone * (1 - ye) + net * ye) * (1 + 0.04 * clarte * ye)
         # Dents : bouche ouverte seulement, fondu sur 3 images ; jamais plus claires que le blanc des yeux.
-        cible = 1.0 if bouche > 0.25 else 0.0
-        self.poids_dents += max(-1 / 3, min(1 / 3, cible - self.poids_dents))
-        lignes, colonnes = np.nonzero(m["bouche"] > 0.5)
-        if self.poids_dents > 0.01 and lignes.size > 20:
-            # Seulement le rectangle de la bouche ; plafond = blanc des yeux (90e centile de leur clarté), moins 2.
-            yeux = m["yeux"] > 0.6
-            yeux_l = lab(np.clip(zone[yeux][None], 0, 1))[0, :, 0] if yeux.any() else np.zeros(0)
-            plafond = float(np.percentile(yeux_l, 90)) - 2 if yeux_l.size > 10 else 85.0
-            b0, b1 = max(0, lignes.min() - 2 * u), min(zh, lignes.max() + 2 * u + 1)
-            c0, c1 = max(0, colonnes.min() - 2 * u), min(zw, colonnes.max() + 2 * u + 1)
-            L = lab(np.clip(zone[b0:b1, c0:c1], 0, 1))
-            chroma = np.hypot(L[..., 1], L[..., 2])
-            dents = (m["bouche"][b0:b1, c0:c1] * (L[..., 0] > 45) * (chroma < 30)).astype(np.float32)
-            force = cv2.GaussianBlur(dents, (0, 0), 0.8 * u) * self.poids_dents * self.c.get("dents", 1.0)
-            L[..., 2] *= 1 - 0.55 * force
-            L[..., 1] *= 1 - 0.3 * force
-            L[..., 0] = np.minimum(L[..., 0] + 7 * force, np.maximum(L[..., 0], plafond))
-            zone[b0:b1, c0:c1] = cv2.cvtColor(L, cv2.COLOR_Lab2RGB)
+        self.poids_dents = fondu_dents(self.poids_dents, bouche)
+        if dents:
+            retoucher_dents(zone, m, self.poids_dents, dents, u)
         # Écrit en place : `f` est déjà une image neuve (sortie de la lumière), aucune copie de l'image entière.
         f[y0:y1, x0:x1] = np.clip(zone, 0, 1)
         return f
@@ -470,7 +253,8 @@ class Passe:
     def traiter(self, f, t: float, bouche: float):
         pts = self.P.a(t) if self.P is not None else None
         zone = zone_visage(pts, self.P, f.shape, 0.2) if pts is not None and self.P is not None else None
-        f = self.anti_grain(f, zone)
+        if not self.sans_retouche:
+            f = self.anti_grain(f, zone)
         f = self.lumiere(f, pts)
         return self.visage(f, pts, bouche)
 
@@ -574,15 +358,37 @@ def lissage_peau(demande: dict) -> float | None:
     return float(valeur)
 
 
+def retouche_demandee(demande: dict) -> dict | None:
+    """`parametres.retouche` : les cinq facteurs du niveau, nombres de 0 à 1, ni plus ni moins. ABSENT → None."""
+    bloc = parametre(demande, "retouche")
+    if bloc is None:
+        return None
+    if not isinstance(bloc, dict):
+        raise ErreurTravail("refuse", "retouche invalide : les réglages du niveau sont attendus.", False)
+    en_trop = sorted(str(k) for k in set(bloc) - set(CLES_RETOUCHE))
+    if en_trop:
+        raise ErreurTravail("refuse", f"retouche invalide : {en_trop[0][:40]} inconnu.", False)
+    for nom in CLES_RETOUCHE:
+        v = bloc.get(nom)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not (0.0 <= v <= 1.0):
+            raise ErreurTravail("refuse", f"retouche invalide : {nom}, nombre de 0 à 1 attendu.", False)
+    return {nom: float(bloc[nom]) for nom in CLES_RETOUCHE}
+
+
 def executer_passe(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
     import numpy as np
 
     cadence = images_par_sec(demande)
     lissage = lissage_peau(demande)
+    retouche = retouche_demandee(demande)
     source = demande["source"]
     sonde = sonder(source)
     bande = bande_utile(sonde, parametre(demande, "bande"))
     crans = {k: CRANS.get(str(v), 1.0) for k, v in (parametre(demande, "image") or {}).items() if k in ("lumiere", "couleurs", "mine", "dents")}
+    if retouche is not None:
+        # Même exposition aux trois niveaux ; mine, dents et `lissagePeau` sont remplacés par les facteurs du niveau.
+        crans = {**{k: v for k, v in crans.items() if k == "couleurs"}, "lumiere": 1.0}
+        lissage = None
     reference = parametre(demande, "lookWill")
     reference = reference if isinstance(reference, dict) else None
     P = None
@@ -629,7 +435,7 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
         if os.path.exists(chemin):
             continue
         preroll = min(debut, PREROLL_IMAGES / cadence)
-        passe = Passe(P, reglages, crans, (h, w), lissage)
+        passe = Passe(P, reglages, crans, (h, w), lissage, **({"retouche": retouche} if retouche is not None else {}))
         enc = encodeur(chemin + ".tmp.mp4", w, h, filtre_lut(chemin_lut, intensite_lut), cadence)
         n = 0
         a_mesurer = {int(round((t - (debut - preroll)) * cadence)): t for t in instants if debut <= t < debut + longueur}
@@ -678,6 +484,18 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
     # La cadence RÉELLEMENT employée est rendue avec le résultat : l'étape « cadrage » lit l'intermédiaire à cette cadence
     # (sans cette clé, elle reste à 25 i/s, le comportement d'origine).
     resultat = {"fichierCle": cle(demande, "image"), "hdr": sonde["hdr"], "bande": bande, "imagesParSec": cadence, "reglages": reglages, "mesures": mesures}
+    # Ce que la passe a réellement employé : valeurs simples seulement, jamais une adresse ni un texte reçu.
+    resultat["parametresAppliques"] = {
+        "imagesParSec": cadence,
+        "bandeX": bande["x"],
+        "bandeLargeur": w,
+        "lut": chemin_lut is not None,
+        **({"intensiteLut": round(intensite_lut, 3)} if chemin_lut is not None else {}),
+        **({"lissagePeau": lissage} if lissage is not None else {}),
+        **({"teinte": teinte} if isinstance(teinte, str) and teinte in TEINTES else {}),
+        **crans,
+        **({f"retouche{k[0].upper()}{k[1:]}": v for k, v in retouche.items()} if retouche is not None else {}),
+    }
     # La valeur retenue n'est rendue que si l'option a été fournie (comme pour les autres options).
     if lissage is not None:
         resultat["lissagePeau"] = lissage
@@ -808,7 +626,8 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
         deposer_fichier(depot(demande, "vignette"), vignette, "image/jpeg")
         sortie_vignette = {"vignetteCle": cle(demande, "vignette")}
     nettoyer_dossier(dossier)
-    return {"fichierCle": cle(demande, "montage"), **sortie_vignette, "dureeSec": round(duree, 3), "largeur": W, "hauteur": H, "controles": controles}
+    return {"fichierCle": cle(demande, "montage"), **sortie_vignette, "dureeSec": round(duree, 3), "largeur": W, "hauteur": H, "controles": controles,
+            "parametresAppliques": {"imagesParSec": cadence, "largeur": W, "hauteur": H, "preparer": preparer, "avecSon": bool(son), "decor": bool(decor[0])}}
 
 
 def cadre_dans_image(x: int, y: int, largeur: int, hauteur: int, image_largeur: int, image_hauteur: int) -> tuple[int, int, int, int]:
@@ -909,7 +728,7 @@ def controles_machine(chemin: str, plans: list[dict], adresse_piste, dossier: st
             sortie["synchro"] = synchro
     if piste and sortie_px:
         try:
-            visage = mesurer_visage_montage(chemin, plans, piste, sortie_px)
+            visage = mesurer_visage_montage(chemin, plans, piste, sortie_px, images_par_sec)
         except Exception:  # noqa: BLE001
             visage = None
         if visage:
@@ -1014,16 +833,7 @@ def decalage_synchro(chemin: str, plans: list[dict], prise: str, images_par_sec:
     return {"images": int(round(total * images_par_sec)), "ms": round(total * 1000), "sonMs": round(son_sec * 1000), "fluxMs": round(flux_sec * 1000), "correlation": round(scores[max(scores, key=scores.get)], 3)}
 
 
-def boite_visage_a(piste: dict, t: float):
-    """Boîte de l'ovale (x, y, largeur, hauteur relatifs à la source) à l'instant `t` de la prise ; None sans visage."""
-    ech = [e for e in piste.get("echantillons", []) if e.get("confiance", 1) and isinstance(e.get("boite"), list)]
-    if not ech:
-        return None
-    e = min(ech, key=lambda x: abs(float(x["t"]) - t))
-    return e["boite"] if abs(float(e["t"]) - t) <= 0.5 else None
-
-
-def mesurer_visage_montage(chemin: str, plans: list[dict], piste: dict, sortie_px: tuple[int, int]) -> dict | None:
+def mesurer_visage_montage(chemin: str, plans: list[dict], piste: dict, sortie_px: tuple[int, int], images_par_sec: int = IMAGES_PAR_SEC) -> dict | None:
     """Luminance et teinte de la peau mesurées sur la PISTE MONTÉE (après la passe, la LUT et l'encodage 10 bits),
     décodée comme un lecteur : YUV BT.709 plage tv → R'G'B' (matrice EXPLICITE, jamais la BT.601 par défaut).
 
@@ -1051,7 +861,7 @@ def mesurer_visage_montage(chemin: str, plans: list[dict], piste: dict, sortie_p
         bx, by = (boite[0] * pistes_l - float(c["x"])) * ex, (boite[1] * pistes_h - float(c["y"])) * ey
         bw, bh = boite[2] * pistes_l * ex, boite[3] * pistes_h * ey
         # `fps` : sans lui, FFmpeg ne rend AUCUNE image d'un `-ss` qui ne tombe pas sur une image (cas mesuré en 6.1).
-        brut = next(lire_images(chemin, f"fps={IMAGES_PAR_SEC}:start_time=0,{DECODAGE_BT709}", W, H, t, 1.0 / IMAGES_PAR_SEC, profondeur16=True), None)
+        brut = next(lire_images(chemin, f"fps={images_par_sec}:start_time=0,{DECODAGE_BT709}", W, H, t, 1.0 / images_par_sec, profondeur16=True), None)
         if brut is None:
             continue
         img = np.frombuffer(brut, np.uint16).reshape(H, W, 3)
@@ -1066,7 +876,7 @@ def mesurer_visage_montage(chemin: str, plans: list[dict], piste: dict, sortie_p
         zone = np.concatenate(pixels).astype(np.float32) / 65535.0
         if len(zone) < 50:
             continue
-        lumas.append(float(np.median(zone @ np.array([0.2126, 0.7152, 0.0722], np.float32))) * 255.0)
+        lumas.append(float(np.median(zone @ np.array(LUMA, np.float32))) * 255.0)
         lab_z = lab(zone.reshape(-1, 1, 3)).reshape(-1, 3)
         l_s.append(float(np.median(lab_z[:, 0])))
         a_s.append(float(np.median(lab_z[:, 1])))
@@ -1096,6 +906,10 @@ def executer_images(demande: dict, dossier: str, progression: Callable[[int], No
     largeur = int(parametre(demande, "largeur", 540) or 540)
     largeur -= largeur % 2
     source = demande["source"]
+    # X-01b : demandé par la chaîne face caméra seulement (les autres générateurs partagent cette route : leurs images
+    # n'ont pas de visage, ou ne partent pas à Claude). Sans marque `masquee`, la porte du studio refuse l'image.
+    masquer = parametre(demande, "masquerVisages") is True
+    ecartees = 0
     images = []
     for k, i in enumerate(instants):
         nom = re.sub(r"[^A-Za-z0-9_-]", "-", i["nom"])[:60]
@@ -1104,10 +918,15 @@ def executer_images(demande: dict, dossier: str, progression: Callable[[int], No
         executer(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", f"{t:.3f}", *entree(source), "-frames:v", "1", "-vf", f"scale={largeur}:-2:flags=lanczos", "-q:v", "4", chemin])
         if not os.path.exists(chemin):
             continue
+        if masquer and not masquer_visages(chemin):
+            ecartees += 1
+            continue
         deposer_fichier(depot(demande, i["nom"]), chemin, "image/jpeg")
-        images.append({"nom": i["nom"], "cle": cle(demande, i["nom"]), "instantSec": round(t, 3)})
+        images.append({"nom": i["nom"], "cle": cle(demande, i["nom"]), "instantSec": round(t, 3), **({"masquee": True} if masquer else {})})
         progression(int(95 * (k + 1) / len(instants)))
     nettoyer_dossier(dossier)
+    if ecartees:
+        print(f"Images de contrôle écartées par le masquage : {ecartees}.", flush=True)
     return {"images": images}
 
 

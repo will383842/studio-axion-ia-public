@@ -1,0 +1,13 @@
+{
+  "fichiers": [
+    "src/briques/dosage-motion/budgets.ts",
+    "tests/dosage-motion/budgets.test.ts",
+    "src/moteurs/montage-facecam/dosage.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/domaine/facecam-style.ts",
+    "src/domaine/facecam-style/animation.ts",
+    "tests/facecam/style-verrouille.test.ts",
+    "tests/facecam-empreinte-style.test.ts"
+  ],
+  "accords": []
+}

@@ -37,6 +37,8 @@ import {
   exemplesDemandes,
   exemplesEffets,
   horloge,
+  reponseInterdit,
+  trierDemande,
   monteeVersPrise,
   motsPourMonteur,
   priseVersMontee,
@@ -61,8 +63,12 @@ import {
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant } from "./_commun";
 import { exigerSession } from "./auth";
 import { executerRolePourVideo } from "./depense-claude-video";
+import { imagesPermises, modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { lancerRetouche } from "./fabrication";
 import { engageClaudeDuMoisCentimes, PARAM_PLAFOND_MENSUEL, plafondMensuelClaudeUsd, taux } from "./generation-claude";
+import { roleRegle, surveillerCout } from "./modele-facecam";
+import { lireReglageFacecam } from "./reglages-facecam";
+import { origineDuBudget } from "./mode-budget";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 import { choisirMiniature, choisirVersion, renommerVideo } from "./videos";
 import { appliquerDemandeFormats, arreterFormatsRepris, comprendreDemandeFormats, reprendreFormatsEnCours, vueFormatsFacecam, type VueFormatsFacecam } from "./formats-facecam";
@@ -329,6 +335,15 @@ async function nouvelleVersionOuRefus(videoId: Id, entrees: Record<string, unkno
 /* Gestes de « Votre vidéo »                                           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Toute demande comprise qui change l'état du montage fait une version : l'état ENTIER est comparé, hors consignes (leur
+ * seule trace ne change rien à la vidéo) et hors traces d'annulation (la même demande redite ne change rien).
+ */
+export function changementDeMontage(avant: EtatMonteur, apres: EtatMonteur): boolean {
+  const sansConsignes = (e: EtatMonteur) => JSON.stringify({ ...e, facecam: { ...e.facecam, consignes: [] }, reglages: { ...e.reglages, traces: [] } });
+  return sansConsignes(avant) !== sansConsignes(apres);
+}
+
 export interface ReponseFil {
   will: EchangeMonteur;
   monteur: EchangeMonteur;
@@ -346,13 +361,23 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   const entrees = courante.commande.entrees ?? {};
   let etat = etatDe(entrees);
   const fil = await filMonteur(videoId);
-  const [mots, plafondAtteint, habitudes, animations] = await Promise.all([transcription(etat.facecam.transcriptionCle), plafondClaudeDuMoisAtteint(courante.commande.origine), listerHabitudes(), listerAnimations()]);
+  const [mots, plafondAtteint, habitudes, animations] = await Promise.all([transcription(etat.facecam.transcriptionCle), plafondClaudeDuMoisAtteint(origineDuBudget(courante.commande.formatId, courante.commande.origine)), listerHabitudes(), listerAnimations()]);
   const will: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "will", texte: demande, ...(options.dicte ? { dicte: true } : {}) };
+  // D-22, contrôle 1 (groupé, avant tout appel) : les points interdits sont dits et sortent de la demande. Plus rien de
+  // permis : réponse immédiate, aucun appel Claude, aucune carte payante. `will.texte`, journal et libellés : `demande`.
+  const tri = trierDemande(demande);
+  const dits = [...tri.refus, ...tri.ajustes].map(reponseInterdit);
+  if (tri.permis === null) {
+    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: dits.join(" ") };
+    await ajouterAuFil(videoId, will, monteur);
+    return { will, monteur };
+  }
+  const demandePermise = tri.permis;
   // Lot F1 : « fais-moi aussi une version carrée » : le format part tout de suite, sans appel Claude.
-  const formats = comprendreDemandeFormats(demande);
+  const formats = comprendreDemandeFormats(demandePermise);
   if (formats) {
     const f = await appliquerDemandeFormats(videoId, formats);
-    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: f.reponse, ...(f.travailId ? { travailId: f.travailId } : {}) };
+    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: [...dits, f.reponse].join(" "), ...(f.travailId ? { travailId: f.travailId } : {}) };
     await ajouterAuFil(videoId, will, monteur);
     return { will, monteur };
   }
@@ -360,9 +385,9 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   // Test en prod du 11/10 : renommer la vidéo (son nom dans le studio) ou retirer un texte que Will voit sur la
   // COUVERTURE seulement : fait tout de suite, sans Claude et sans montage (aucune nouvelle version de la vidéo).
   const couverture = await couvertureDe(video.miniatureChoisieId);
-  const direct = await demandeHorsMontage(videoId, demande, { couverture, nomVideo: video.titre, precedentWill: fil.filter((m) => m.de === "will").at(-1)?.texte, textesVideo: textesDeLaVideo(etat, mots) });
+  const direct = await demandeHorsMontage(videoId, demandePermise, { couverture, nomVideo: video.titre, precedentWill: fil.filter((m) => m.de === "will").at(-1)?.texte, textesVideo: textesDeLaVideo(etat, mots) });
   if (direct) {
-    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: direct };
+    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: [...dits, direct].join(" ") };
     await ajouterAuFil(videoId, will, monteur);
     return { will, monteur };
   }
@@ -372,9 +397,10 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   // Lot K : « plutôt à 0:42 » pendant qu'un effet réaliste attend sa confirmation → la carte est refaite à ce moment.
   // Vérif V1 : une demande à plusieurs points garde ses points gratuits (la carte payante part, le reste est fait), et
   // les sous-titres se corrigent ici, sans Claude (recalque gratuit).
-  const separe = separerDemande(demande);
+  const separe = separerDemande(demandePermise);
   let message = separe.reste;
   const avant: { texte: string; confirmation?: VueCarteConfirmation }[] = [];
+  avant.push(...dits.map((texte) => ({ texte })));
   const coupesVues = coupesActives(etat.facecam, etat.reglages.coupesDemandees);
   let corrections: ReglagesMonteur["correctionsSousTitres"] | undefined;
   if (separe.sousTitres.length) {
@@ -432,7 +458,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     },
     {
       // Lot G : plafond propre au monteur pour cette version (le tour commence avec ce message).
-      appeler: (entree) => executerRolePourVideo(videoId, roleMonteurFacecam, entree, { etape: "Monteur · discussion", facecam: { depuis: will.le }, parWill: true }),
+      appeler: async (entree) => surveillerCout("monteur", videoId, await executerRolePourVideo(videoId, await roleRegle("monteur", roleMonteurFacecam), entree, { etape: "Monteur · discussion", facecam: { depuis: will.le }, parWill: true })),
       nouvelId,
       cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,
       imageReference: await effets.resolveurImagesReference(),
@@ -452,7 +478,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   let formatsRepris: string[] | undefined;
   // Lot K : un effet réaliste préparé seul ne change rien tant que Will n'a pas confirmé : pas de nouvelle version.
   // Test réel du 11/10 : une carte pas posée (elle effacerait la carte de fin) non plus : rien n'a changé.
-  const changementLibre = JSON.stringify({ ...r.etat.facecam, consignes: [] }) !== JSON.stringify({ ...etat.facecam, consignes: [] }) || JSON.stringify(r.etat.reglages) !== JSON.stringify(etat.reglages);
+  const changementLibre = changementDeMontage(etat, r.etat);
   let refus: string | undefined;
   if ((r.comprises && changementLibre) || corrections) {
     const v = await nouvelleVersionOuRefus(videoId, entreesAvec(entrees, r.etat), `Monteur : ${demande}`);
@@ -634,7 +660,12 @@ export async function retoucherImage(videoId: Id, image: Partial<ImageFacecam>, 
   const etat = etatDe(entrees);
   const crans: CranImage[] = ["moins", "juste", "plus"];
   const nouvelle: ImageFacecam = { ...etat.facecam.image };
-  for (const k of ["lumiere", "couleurs", "mine", "dents"] as const) if (image[k] && crans.includes(image[k]!)) nouvelle[k] = image[k]!;
+  for (const k of ["lumiere", "couleurs", "mine", "dents"] as const) {
+    const cran = image[k];
+    if (cran === undefined) continue;
+    if (!crans.includes(cran)) throw new ErreurStudio("VALEUR_INCONNUE", "Ce réglage d'image n'existe pas.");
+    nouvelle[k] = cran;
+  }
   const v = await nouvelleVersion(videoId, entreesAvec(entrees, { ...etat, facecam: { ...etat.facecam, image: nouvelle } }), "Image retouchée");
   // V6 : crans ET teinte gardés ; la version qui part sera mesurée (référence de la peau et du mur, `facecamLookWill`).
   if (options.garder) await ecrireParametre(CLE_LOOK, lookAGarder(await lookGarde(), nouvelle, etat.reglages.teinte, { videoId, versionId: v.versionId }, maintenant()));
@@ -871,8 +902,10 @@ export async function reessayerEffetPassage(videoId: Id, passageId: string): Pro
   const priseCle = priseDe(courante.commande)?.cle;
   const carte = await reessayerEffetRealiste({ videoId, versionId: courante.id, passages: etat.facecam.passages as PassageMonteur[], passageId, ...(priseCle ? { priseCle } : {}) });
   if (carte) {
-    await ajouterAuFil(videoId, { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: `On réessaie l'effet ? ${carte.texte}`, ...(carte.confirmation ? { confirmation: carte.confirmation } : {}) });
-    return { aConfirmer: true };
+    // Sans carte de confirmation (refus, plafond) : la phrase seule, rien à confirmer.
+    const texte = carte.confirmation ? `On réessaie l'effet ? ${carte.texte}` : carte.texte;
+    await ajouterAuFil(videoId, { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte, ...(carte.confirmation ? { confirmation: carte.confirmation } : {}) });
+    return carte.confirmation ? { aConfirmer: true } : {};
   }
   const p = etat.facecam.passages.find((x) => x.id === passageId) as PassageMonteur | undefined;
   if (!p?.detourage) throw new ErreurStudio("INTROUVABLE", "Cet effet n'est plus dans la vidéo.");
@@ -1011,21 +1044,29 @@ export interface ImageControle {
   legende: string;
   type: "image/jpeg" | "image/png";
   base64: string;
+  /** Preuve que le visage est masqué ; absente : l'image ne part pas (`porte-visage.ts`). */
+  masquee?: boolean;
 }
 
 /**
  * Relecture des images de contrôle par Claude (UN appel, par le chemin de dépense existant). Ne lève jamais : une
  * relecture impossible rend null et la vidéo est livrée (règle de panne, B.24). À brancher dans
  * `creerMoteurMontageFacecam({ relire })` par la chaîne vidéo, et dans `piloterMonteur({ relire })`.
+ * X-01a : toute image passe d'abord par la porte (`facecam.imagesClaude`) ; aucune image permise : aucun appel, null.
  */
 export async function relireImagesControle(videoId: Id, etat: EtatMonteur, images: ImageControle[], options: { depuis?: string; origine?: "studio" | "usine" } = {}): Promise<SortieRelecture | null> {
   if (!images.length) return null;
   try {
+    const mode = modeImagesClaude(await lireReglageFacecam("facecam.imagesClaude").catch(() => undefined));
+    const { images: permises, refusees } = imagesPermises(images, mode);
+    // Journal : combien et pourquoi, jamais une légende ni une adresse.
+    if (refusees.length) console.warn(`[studio] relecture des images : ${refusees.length} refusée(s) (${[...new Set(refusees.map((r) => r.raison))].join(", ")})`);
+    if (!permises.length) return null;
     const variable = [
       `<elements>\n${etat.facecam.passages.map((p) => `${p.id} · ${p.type}${(p as PassageMonteur).detourage ? " · détourage" : ""} · ${p.texte ?? ""}`).join("\n")}\n</elements>`,
       "Les images suivent, chacune précédée de sa légende (élément et instant).",
     ].join("\n");
-    const r = await executerRolePourVideo(videoId, roleRelectureFacecam, { contexte: {}, variable, images: images.slice(0, 40).map((i) => ({ type: i.type, base64: i.base64, legende: `${i.elementId ? `[${i.elementId}] ` : ""}${i.legende}` })) }, { etape: "Monteur · relecture des images", facecam: { depuis: options.depuis ?? maintenant() }, ...(options.origine ? { origine: options.origine } : {}) });
+    const r = await executerRolePourVideo(videoId, roleRelectureFacecam, { contexte: {}, variable, images: permises.map((i) => ({ type: i.type, base64: i.base64, legende: `${i.elementId ? `[${i.elementId}] ` : ""}${i.legende}` })) }, { etape: "Monteur · relecture des images", facecam: { depuis: options.depuis ?? maintenant() }, ...(options.origine ? { origine: options.origine } : {}) });
     // Panne du 10/10 : les corrections illisibles sont écartées (motif exact au journal du serveur), le reste sert.
     if (r.ok && (r.ecartees?.length || r.invalide)) console.warn(`[studio] relecture des images : ${[...(r.ecartees ?? []), r.invalide].filter(Boolean).join(" | ").slice(0, 500)}`);
     return r.ok && r.donnees ? r.donnees : null;
@@ -1072,7 +1113,7 @@ export async function monteurPourFabrication(
     },
     {
       // Lot G : plafond propre au monteur pour cette version (depuis le début de la fabrication).
-      appeler: (entree) => executerRolePourVideo(videoId, roleMonteurFacecam, entree, { etape: "Monteur · consignes", facecam: { depuis: options.depuis ?? maintenant() }, ...(commande.origine ? { origine: commande.origine } : {}) }),
+      appeler: async (entree) => surveillerCout("monteur", videoId, await executerRolePourVideo(videoId, await roleRegle("monteur", roleMonteurFacecam), entree, { etape: "Monteur · consignes", facecam: { depuis: options.depuis ?? maintenant() }, ...(commande.origine ? { origine: commande.origine } : {}) })),
       relire: options.images ? async (e) => relireImagesControle(videoId, e, await options.images!(e), { depuis: options.depuis, ...(commande.origine ? { origine: commande.origine } : {}) }) : undefined,
       nouvelId,
       cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,

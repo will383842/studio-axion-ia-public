@@ -224,3 +224,43 @@ class TestPasseVisageExecutee(unittest.TestCase):
         self.assertGreater(fermee_apres[2], fermee_avant[2] - 4.0, (fermee_avant, fermee_apres))
         # Jamais plus clair que le blanc des yeux.
         self.assertLess(ouverte_apres[0], 100.0)
+
+
+# Message commun avec l'essai TypeScript (`tests/facecam-cadence.test.ts`) : la passe porte la même clé que le cadrage.
+MESSAGE_CONTRAT = '{"etape":"cadrage","imagesParSec":30}'
+
+
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class TestPasseCadenceAppliquee(unittest.TestCase):
+    """`parametresAppliques` dit ce que la passe a RÉELLEMENT employé, jamais une adresse ni un texte."""
+
+    def test_30_dans_parametres(self):
+        import json
+
+        from tests.test_p03a_options import _executer_passe_simulee
+
+        cadence = json.loads(MESSAGE_CONTRAT)["imagesParSec"]
+        resultat, encodeurs, _, _ = _executer_passe_simulee({"imagesParSec": cadence, "teinte": "n'importe quoi", "image": {"mine": "juste"}})
+        self.assertEqual(encodeurs[0]["cadence"], 30)
+        appliques = resultat["parametresAppliques"]
+        self.assertEqual(appliques, {"imagesParSec": 30, "bandeX": resultat["bande"]["x"], "bandeLargeur": resultat["bande"]["largeur"], "lut": False, "mine": 1.0})
+
+    def test_a_la_racine_seulement_reste_a_25(self):
+        import tempfile
+        from unittest import mock
+
+        from aligneur import image
+        from tests import test_p03a_options as doubles
+
+        encodeurs, lectures, commandes = [], [], []
+        with tempfile.TemporaryDirectory() as dossier:
+            demande = {"source": os.path.join(dossier, "prise.mov"), "imagesParSec": 30, "depots": {"image": os.path.join(dossier, "sortie", "image.mp4")}, "parametres": {"etape": "passe", "cles": {"image": "x/image.mp4"}}}
+            with mock.patch.object(image, "sonder", return_value=doubles.SONDE_PASSE), \
+                    mock.patch.object(image, "lire_images", side_effect=doubles._lire_images_vide(lectures)), \
+                    mock.patch.object(image, "encodeur", side_effect=doubles._encodeur_simule(encodeurs)), \
+                    mock.patch.object(image, "executer", side_effect=doubles._faux_executer(commandes)), \
+                    mock.patch.object(image, "deposer_fichier", return_value=None), \
+                    mock.patch.object(image, "nettoyer_dossier", return_value=None):
+                resultat = image.executer_passe(demande, dossier, lambda _p: None)
+        self.assertEqual(resultat["parametresAppliques"]["imagesParSec"], 25)
+        self.assertEqual(encodeurs[0]["cadence"], 25)

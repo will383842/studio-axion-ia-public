@@ -1,0 +1,18 @@
+{
+  "fichiers": [
+    "src/domaine/facecam-constats.ts",
+    "src/components/facecam/parcours/VotrePrise.tsx",
+    "tests/facecam/etats-ecran.test.tsx",
+    "tests/facecam/envoi-refuse.test.tsx",
+    "src/domaine/facecam.ts",
+    "src/domaine/facecam-parcours.ts",
+    "src/components/facecam/EnvoiIphone.tsx",
+    "src/components/facecam/AttenteFacecam.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/facecam-fondations.test.ts",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "src/components/facecam/parcours/EtatMontage.tsx",
+    "tests/face-camera-parcours.test.tsx"
+  ],
+  "accords": []
+}
