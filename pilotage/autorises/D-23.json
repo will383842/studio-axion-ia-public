@@ -1,0 +1,20 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/monteur/ordres-habillage.ts",
+    "tests/facecam/ordres-habillage.test.ts",
+    "tests/facecam/chat-habillage.test.ts",
+    "src/moteurs/montage-facecam/monteur/operations.ts",
+    "src/moteurs/montage-facecam/monteur/disponibilite.ts",
+    "src/moteurs/montage-facecam/monteur/role.ts",
+    "src/moteurs/montage-facecam/monteur/appliquer.ts",
+    "src/moteurs/montage-facecam/monteur/index.ts",
+    "src/moteurs/montage-facecam/habillage.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/retouche.ts",
+    "src/briques/composition/parametres.ts",
+    "src/services/monteur-facecam.ts",
+    "tests/facecam-monteur-honnete.test.ts",
+    "tests/facecam-empreinte-style.test.ts"
+  ],
+  "accords": []
+}

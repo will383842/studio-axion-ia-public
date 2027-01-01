@@ -1,0 +1,24 @@
+{
+  "fichiers": [
+    "src/domaine/garde-prise.ts",
+    "src/fournisseurs/r2/prise-facecam.ts",
+    "src/services/garde-prise-facecam.ts",
+    "src/components/facecam/parcours/CartePrise.tsx",
+    "src/components/facecam/GardePrises.tsx",
+    "tests/facecam/garde-prise.test.ts",
+    "tests/facecam/prise-r2.test.ts",
+    "tests/facecam/garde-prise-service.test.ts",
+    "tests/facecam/carte-prise.test.tsx",
+    "src/services/suppression-video.ts",
+    "src/services/boucle.ts",
+    "src/services/fabrication.ts",
+    "src/services/formats-facecam.ts",
+    "src/services/travaux.ts",
+    "src/services/monteur-facecam.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "src/app/(studio)/videos/[id]/page.tsx",
+    "src/app/(studio)/reglages/page.tsx",
+    "deploiement/docker-compose.yml"
+  ],
+  "accords": []
+}
