@@ -96,6 +96,18 @@ describe("D-22 : tri d'une demande à plusieurs points", () => {
   });
 });
 
+describe("D-22 : fond d'une carte et fond de la vidéo", () => {
+  it("le fond d'une carte se change", () => {
+    for (const p of ["change la couleur du fond de la carte", "modifie le fond de cette carte", "change le fond des cartes"]) expect(interditDemande(p), p).toBeNull();
+  });
+
+  it("le fond de la vidéo reste refusé, même à côté d'une carte", () => {
+    for (const p of ["change le fond de la vidéo", "change la couleur du fond", "change le fond derrière la carte", "change le fond de la carte et floute le fond"]) {
+      expect(interditDemande(p)?.id, p).toBe("fond-modifie");
+    }
+  });
+});
+
 describe("D-22 : second contrôle, avant la pose", () => {
   const musique: OperationFacecam = { type: "son", action: "musique", precision: null, debutMot: null, finMot: null };
   const carte: OperationFacecam = { type: "modifierCarte", passageId: "p1", modele: "AvisEtoiles" as never };

@@ -247,6 +247,23 @@ describe("lot K · fil « Discuter avec mon monteur » : carte avant toute dépe
     expect(appelsReseau).toHaveLength(0);
   });
 
+  it("accord valide : en face caméra, ni accordValide ni la garde ni la préparation n'autorisent l'effet (D-22)", async () => {
+    const carte = await carteAncienne();
+    const versionId = await versionCourante();
+    const version = (await depots().versions.obtenir(versionId))!;
+    const commande = { ...version.commande, entrees: avecAccord((version.commande.entrees ?? {}) as Record<string, unknown>, "effet-realiste-ia", carte.jeton) };
+    await depots().versions.modifier(versionId, { commande });
+    await ecrireParametre(op.PARAM_DEMANDES, (await demandes()).map((d) => ({ ...d, etat: "confirmee" })));
+    await depots().travaux.enregistrer({ id: "trav-accord", type: "fabrication", cibleId: VIDEO, versionId, titre: "Fabrication", etapes: [], statut: "en_cours", progression: 0, tentatives: 0, cleIdempotence: "trav-accord", fournisseurUtilise: "simulation", creeLe: new Date().toISOString(), modifieLe: new Date().toISOString() } as never);
+    expect(await op.accordValide("effet-realiste-ia", "trav-accord")).toBe(false);
+    expect(await op.gardePourTravail("effet-realiste-ia", "trav-accord").autoriser()).toBe(false);
+    expect(await op.preparerOptionPayante("effet-realiste-ia", { travailId: "trav-accord", dureeSec: 5 })).toEqual({ statut: "coupee", message: REFUS_EFFET });
+    // Témoin : le même accord, hors face caméra, est bien valable (seul le refus le bloquait).
+    await depots().versions.modifier(versionId, { commande: { ...commande, formatId: "autre-format" } });
+    expect(await op.accordValide("effet-realiste-ia", "trav-accord")).toBe(true);
+    expect(await op.gardePourTravail("effet-realiste-ia", "trav-accord").autoriser()).toBe(true);
+  });
+
   it("anciennes versions : l'effet, la vitre brisée et le repli 3D se relisent toujours ensemble", () => {
     const { effet, passagesLies } = effetAncien();
     const entrees = effets.entreesAvecEffet({}, { effet, passagesLies });
@@ -316,10 +333,11 @@ describe("lot K · fabrication : jamais sans accord porté par la version", () =
     // Réessayer : l'effet est interdit, le fil le dit, aucune carte.
     await depots().videos.modifier(VIDEO, { versionChoisieId: "ver-k-1" });
     const { reessayerEffetPassage } = await import("@/services/monteur-facecam");
-    await reessayerEffetPassage(VIDEO, effet.id);
+    // Aucune carte : rien à confirmer, et le fil donne le refus seul (pas de « On réessaie… »).
+    expect(await reessayerEffetPassage(VIDEO, effet.id)).toEqual({});
     const dernier = (await filMonteur(VIDEO)).at(-1)!;
     expect(dernier.confirmation).toBeUndefined();
-    expect(dernier.texte).toContain(REFUS_EFFET);
+    expect(dernier.texte).toBe(REFUS_EFFET);
     expect(await demandes()).toEqual([]);
     expect(h.lancements).toHaveLength(1);
   });

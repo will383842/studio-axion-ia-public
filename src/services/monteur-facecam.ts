@@ -884,8 +884,10 @@ export async function reessayerEffetPassage(videoId: Id, passageId: string): Pro
   const priseCle = priseDe(courante.commande)?.cle;
   const carte = await reessayerEffetRealiste({ videoId, versionId: courante.id, passages: etat.facecam.passages as PassageMonteur[], passageId, ...(priseCle ? { priseCle } : {}) });
   if (carte) {
-    await ajouterAuFil(videoId, { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: `On réessaie l'effet ? ${carte.texte}`, ...(carte.confirmation ? { confirmation: carte.confirmation } : {}) });
-    return { aConfirmer: true };
+    // Sans carte de confirmation (refus, plafond) : la phrase seule, rien à confirmer.
+    const texte = carte.confirmation ? `On réessaie l'effet ? ${carte.texte}` : carte.texte;
+    await ajouterAuFil(videoId, { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte, ...(carte.confirmation ? { confirmation: carte.confirmation } : {}) });
+    return carte.confirmation ? { aConfirmer: true } : {};
   }
   const p = etat.facecam.passages.find((x) => x.id === passageId) as PassageMonteur | undefined;
   if (!p?.detourage) throw new ErreurStudio("INTROUVABLE", "Cet effet n'est plus dans la vidéo.");

@@ -82,6 +82,8 @@ const { ecrireParametre, ErreurStudio } = await import("@/services/_commun");
 classeErreur = ErreurStudio as never;
 const { creerLecteurAnthropic } = await import("@/fournisseurs/credits/suivis");
 const op = await import("@/services/options-payantes");
+const { lireParametre } = await import("@/services/_commun");
+const lireDemandesPayantes = () => lireParametre<unknown[]>(op.PARAM_DEMANDES, []);
 const service = await import("@/services/monteur-facecam");
 const { discuterAvecMonteur, filMonteur, deposerJsonGz, retirerPassage, vueVotreVideo } = service;
 const { corrigerMots, habillageFacecam } = await import("@/moteurs/montage-facecam/habillage");
@@ -1071,5 +1073,54 @@ describe("11/10 · le monteur connaît la couverture (miniature) et le nom de la
     expect((await depots().videos.obtenir(VIDEO))!.titre).toBe(NOM_PROD);
     expect(retouches).toHaveLength(0);
     expect(vus).toHaveLength(0);
+  });
+});
+
+describe("D-22 · demande mêlée : refus en tête, point interdit jamais envoyé, le reste fait", () => {
+  const REFUS_MUSIQUE = "Pas de musique dans vos vidéos. Je peux ajouter un bruitage court à la place.";
+
+  it("« mets de la musique et zoome ici » : Claude ne lit que le zoom, qui est posé", async () => {
+    const m = await dire("mets de la musique et zoome ici", (vu) => ({
+      reponse: "Zoom posé.",
+      operations: [env("zoom", { debutMot: motA(vu, 4), finMot: motA(vu, 6), style: "punch-in", cible: "visage" })],
+      consignes: [fil("Zoom", [0])],
+    }));
+    expect(vus).toHaveLength(1);
+    expect(vus[0].variable).toContain("zoome ici");
+    expect(vus[0].variable).not.toMatch(/musique/i);
+    expect(m.texte.startsWith(`${REFUS_MUSIQUE} Zoom posé.`), m.texte).toBe(true);
+    expect(retouches).toHaveLength(1);
+  });
+
+  it("retour direct « formats » : le format cité par le point refusé n'est pas lancé", async () => {
+    const m = await dire("mets de la musique pour youtube. fais-moi aussi une version carrée");
+    expect(m.texte.startsWith(`${REFUS_MUSIQUE} `), m.texte).toBe(true);
+    expect(m.texte).toContain("carrée (1:1)");
+    expect(m.texte).not.toContain("16:9");
+    expect(vus).toHaveLength(0);
+  });
+
+  it("retour direct « hors montage » : la vidéo est renommée sans le point refusé", async () => {
+    const m = await dire("renomme la vidéo en Essai calme. mets de la musique");
+    expect(m.texte.startsWith(`${REFUS_MUSIQUE} `), m.texte).toBe(true);
+    expect((await depots().videos.obtenir(VIDEO))!.titre).toBe("Essai calme");
+    expect(vus).toHaveLength(0);
+  });
+});
+
+describe("D-22 · effet réaliste dit au tournage", () => {
+  it("monteurPourFabrication : rien à confirmer, aucune carte", async () => {
+    cerveaux.push((vu) => ({
+      reponse: "Fait.",
+      operations: [env("effetRealisteIA", { consigne: "téléphone dans ma main, jeté sur l'écran", ancre: "bon-endroit", debutMot: motA(vu, 20), instantSec: null, dureeSec: 5, consigneVideo: "A black smartphone appears in the person's open hand; he throws it toward the camera.", objet: "telephone", imageReference: null, finitSurEcran: true, sonSuggere: "verre", raisonMoment: "Téléphone montré" })],
+      consignes: [{ consigneId: "c-1", comprise: true, resume: "Effet réaliste", operations: [0] }],
+    }));
+    const entrees = entreesVersion1();
+    (entrees.facecam as { consignes: unknown[] }).consignes = [{ id: "c-1", texte: "Mets un téléphone dans ma main et jette-le sur l'écran", origine: "voix", etat: "comprise" }];
+    const { resultat } = await service.monteurPourFabrication(VIDEO, { entrees }, { titre: "Votre temps fuit", mots: MOTS, dureePriseSec: DUREE_PRISE });
+    expect(vus).toHaveLength(1);
+    expect(resultat.aConfirmer).toEqual([]);
+    expect((await filMonteur(VIDEO)).filter((x) => x.confirmation)).toEqual([]);
+    expect(await lireDemandesPayantes()).toEqual([]);
   });
 });

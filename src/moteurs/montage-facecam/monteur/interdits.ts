@@ -38,7 +38,7 @@ export interface Interdit {
 const MOTS: Record<IdInterdit, RegExp> = {
   "zoom-progressif": /\bzoom\w*\b.*\b(lent|lente|lentement|progressi\w*|doucement|petit a petit|flou|floue)\b|\b(lent|lente|progressif|progressivement|doucement)\b.*\bzoom\w*\b/,
   "bandeau-nom": /\b(bandeau|banniere|etiquette|synthe)\b.*\b(nom|prenom|fonction)\b|\b(affiche\w*|ecri\w*|mets?|ajoute\w*)\b.{0,20}\bmon (nom|prenom)\b/,
-  "fond-modifie": /\b(flout\w*|floue?|chang\w*|remplac\w*|enlev\w*|retir\w*|supprim\w*|efface\w*|modifi\w*)\b.{0,25}(?<!musique de )(?<!bruit de )(?<!bruits de )\b(fond|arriere plan)\b(?! (sonore|musical|vert|de musique))/,
+  "fond-modifie": /\b(flout\w*|floue?|chang\w*|remplac\w*|enlev\w*|retir\w*|supprim\w*|efface\w*|modifi\w*)\b.{0,25}(?<!musique de )(?<!bruit de )(?<!bruits de )\b(fond|arriere plan)\b(?! (sonore|musical|vert|de musique|(de (la|cette|ma) |d une |des )cartes?\b))/,
   "decor-ia": /\b(chang\w*|remplac\w*|invent\w*|autre|nouveau|mets? moi dans)\b.{0,30}\bdecors?\b|\bdecor (par )?(l )?ia\b|\bmets? moi dans (un|une) (bureau|studio|bibliotheque|salon|ville|plage|foret)\b/,
   "ecran-vert": /\b(fond|ecran) verts?\b|\bincrust\w*\b.{0,25}\b(fond|decor|ecran)\b/,
   musique: /\b(mets?|mettre|mettez|ajoute\w*|rajoute\w*|pose\w*|change\w*|veux|voudrais|faut|avec|fais|lance\w*)\b.{0,40}\b(musiques?|musicale?s?|chansons?|melodies?)\b|^(une? |de la )?(musique|chanson|melodie)\b/,
