@@ -173,6 +173,14 @@ describe("appliquerReprises : les règles ont le dernier mot", () => {
     expect(passages([long], s)).toEqual([[3.9, 5.65]]);
   });
 
+  it("un doute à peine plus long qui couvre la phrase à garder n'est pas confirmé : elle reste", () => {
+    const p = aux([0, 8], [8.2, 9.6]);
+    const long = doutePhrase2(0, 10);
+    const s = appliquerReprises({ phrases: p, propositions: [r([1], [2])], dureeSec: 60, doutes: [long] });
+    expect(s).toMatchObject({ confirmes: [], remplaces: [long.id] });
+    expect(passages([long], s)).toEqual([[0, 8]]);
+  });
+
   it("un doute qui chevauche sans que son milieu soit dans la phrase est remplacé : jamais deux passages superposés", () => {
     const p = aux([3.9, 5.65], [10, 12]);
     const debordant = doutePhrase2(5, 9);

@@ -264,7 +264,9 @@ export function appliquerReprises(x: {
   for (const plage of passages) {
     const ici = chevauches(plage);
     const confirme = ici.find(
-      (d) => commun(d, plage) >= PART_COMMUNE_MIN * Math.max(duree(d), duree(plage)) - EPS && passages.every((autre) => autre === plage || commun(d, autre) <= EPS),
+      (d) => commun(d, plage) >= PART_COMMUNE_MIN * Math.max(duree(d), duree(plage)) - EPS && passages.every((autre) => autre === plage || commun(d, autre) <= EPS) &&
+        // Confirmé, le doute part en entier : il ne doit couvrir aucune phrase hors de la proposition.
+        x.phrases.every((f) => contient(plage, f) || !contient(d, f)),
     );
     ici.filter((d) => d !== confirme).forEach((d) => remplaces.add(d.id));
     if (confirme) confirmes.add(confirme.id);
