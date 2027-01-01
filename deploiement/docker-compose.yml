@@ -308,6 +308,8 @@ services:
       # Audit D : délai maximal d'un calcul (secondes ; vide = 900). Au-delà : échec typé, file libérée, /sante en 503
       # tant que le calcul figé occupe le processus.
       STUDIO_ALIGNEUR_DELAI_SEC: ${STUDIO_ALIGNEUR_DELAI_SEC:-}
+      # X-07a : « 1 » = chaque calcul face caméra dans un sous-processus que l'on peut arrêter ; vide = éteint.
+      STUDIO_ALIGNEUR_EXECUTION_SEPAREE: ${STUDIO_ALIGNEUR_EXECUTION_SEPAREE:-}
       # Vérif V5 : travaux face caméra (état JSON + tranches de 30 s) dans un VOLUME : une recréation du conteneur
       # (mise à jour, retour arrière) les reprend où ils en étaient au lieu de tout recalculer. Les travaux finis sont
       # oubliés au bout de 24 h, les fichiers lourds d'un travail fini ou raté sont effacés tout de suite.
