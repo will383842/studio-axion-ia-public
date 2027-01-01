@@ -48,6 +48,7 @@ ECART_BRUITE_DB = 25.0
 ECART_SANS_FOND_DB = 96.0  # les silences sont numériques : aucun fond à mesurer
 PART_SILENCES_NUMERIQUES = 0.15
 SILENCES_NUMERIQUES_MIN = 3
+ECART_SANS_BRUIT_DB = 15.0  # sous cet écart hors zéros, les blancs à zéro cachent une voix bruitée (porte de bruit)
 ECART_MORCEAU_DB = 4.0
 VOIX_MIN_SEC = 1.0
 CANAL_FAIBLE_DB = 12.0
@@ -140,10 +141,10 @@ def dose_nettoyage(signal) -> tuple[float, float]:
     sonores = _sonores(pas)
     if not sonores.any():
         return DOSES_NETTOYAGE[0], 0.0
-    if _silences_numeriques(sonores):
-        return DOSES_NETTOYAGE[0], ECART_SANS_FOND_DB
     niveaux = _db(np.mean(pas[sonores] ** 2, axis=1))
     ecart = float(np.percentile(niveaux, 90) - np.percentile(niveaux, 10))
+    if _silences_numeriques(sonores) and ecart >= ECART_SANS_BRUIT_DB:
+        return DOSES_NETTOYAGE[0], ECART_SANS_FOND_DB
     if ecart > ECART_PROPRE_DB:
         dose = DOSES_NETTOYAGE[0]
     else:

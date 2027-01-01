@@ -193,6 +193,34 @@ class Nettoyage(Base):
         self.assertEqual(son.dose_nettoyage(troue)[0], son.dose_nettoyage(x)[0])
         self.assertGreater(son.dose_nettoyage(x)[0], 0.0)
 
+    def test_voix_tres_bruitee_avec_des_blancs_a_zero_reste_nettoyee(self):
+        # Une porte de bruit met les blancs à zéro (3 blancs, 16 %) alors que la voix, elle, baigne dans le bruit.
+        import numpy as np
+
+        rng = np.random.default_rng(3)
+        voix = _voix(6)
+        voix = voix + rng.standard_normal(len(voix)).astype(np.float32) * 0.06
+        z = _zeros(0.4)
+        x = np.concatenate([voix[: 2 * SR], z, voix[2 * SR : 4 * SR], z, voix[4 * SR :], z])
+        self.assertTrue(son._silences_numeriques(son._sonores(son._pas(x))))
+        dose, ecart = son.dose_nettoyage(x)
+        self.assertEqual(dose, 0.85, ecart)
+        self.assertLess(ecart, son.ECART_SANS_BRUIT_DB)
+
+    def test_blancs_a_zero_le_raccourci_demande_15_db(self):
+        import numpy as np
+
+        # Deux niveaux constants : l'écart hors zéros est exactement celui qu'on fabrique.
+        z = _zeros(0.5)
+        plat = np.random.default_rng(3).standard_normal(2 * SR).astype(np.float32) * 0.2
+        for faible_db, dose, ecart_attendu in ((-14, 0.85, None), (-16, 0.0, son.ECART_SANS_FOND_DB)):
+            fort, faible = plat, plat * float(10 ** (faible_db / 20))
+            x = np.concatenate([fort, z, faible, z, fort, z, faible])
+            obtenu, ecart = son.dose_nettoyage(x)
+            self.assertEqual(obtenu, dose, (faible_db, ecart))
+            if ecart_attendu:
+                self.assertEqual(ecart, ecart_attendu)
+
     def test_son_propre_du_banc_dose_zero(self):
         self.assertEqual(son.dose_nettoyage(son.lire_son(_cas("cas-01")))[0], 0.0)
 
