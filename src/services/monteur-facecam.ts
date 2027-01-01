@@ -643,7 +643,12 @@ export async function retoucherImage(videoId: Id, image: Partial<ImageFacecam>, 
   const etat = etatDe(entrees);
   const crans: CranImage[] = ["moins", "juste", "plus"];
   const nouvelle: ImageFacecam = { ...etat.facecam.image };
-  for (const k of ["lumiere", "couleurs", "mine", "dents"] as const) if (image[k] && crans.includes(image[k]!)) nouvelle[k] = image[k]!;
+  for (const k of ["lumiere", "couleurs", "mine", "dents"] as const) {
+    const cran = image[k];
+    if (cran === undefined) continue;
+    if (!crans.includes(cran)) throw new ErreurStudio("VALEUR_INCONNUE", "Ce réglage d'image n'existe pas.");
+    nouvelle[k] = cran;
+  }
   const v = await nouvelleVersion(videoId, entreesAvec(entrees, { ...etat, facecam: { ...etat.facecam, image: nouvelle } }), "Image retouchée");
   // V6 : crans ET teinte gardés ; la version qui part sera mesurée (référence de la peau et du mur, `facecamLookWill`).
   if (options.garder) await ecrireParametre(CLE_LOOK, lookAGarder(await lookGarde(), nouvelle, etat.reglages.teinte, { videoId, versionId: v.versionId }, maintenant()));
