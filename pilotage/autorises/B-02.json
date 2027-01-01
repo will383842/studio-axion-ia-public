@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/reglages-coupes-son.ts",
+    "src/domaine/facecam-style/coupes.ts",
+    "src/domaine/facecam-style/son.ts",
+    "src/domaine/facecam.ts",
+    "src/briques/coupes/index.ts",
+    "tests/facecam-reglages-coupes-son.test.ts"
+  ],
+  "accords": []
+}
