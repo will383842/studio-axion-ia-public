@@ -27,6 +27,7 @@ import { slugWeb } from "@/domaine/site-videos/passeport";
 import { ErreurSite, type StockagePublic } from "@/fournisseurs/site/types";
 import { gardeRepriseAuto } from "@/domaine/site-videos/reprise-auto";
 import { depots, ecrireParametre, ErreurStudio, fournisseur, fournisseurSimule, journaliser, lireParametre, maintenant } from "./_commun";
+import { estApercu } from "./apercu-facecam";
 import { exigerSession } from "./auth";
 import { sousTitresDepuisTexte, sousTitresUtilisables } from "./telechargements-sous-titres";
 import { obtenirVideo, sousTitresCourants } from "./videos";
@@ -60,7 +61,9 @@ export async function construirePasseportDEssai(video: Video, credits: string[])
   const d = depots();
   const script = await d.scripts.obtenir(video.scriptId);
   if (!script) return null;
-  const versionId = video.versionChoisieId ?? (await d.versions.lister((v) => v.videoId === video.id && v.statut !== "maquette")).sort((a, b) => b.numero - a.numero)[0]?.id;
+  // X-22b : un aperçu choisi est ignoré, comme s'il n'y avait pas de version choisie.
+  const choisie = (await estApercu(video.versionChoisieId)) ? undefined : video.versionChoisieId;
+  const versionId = choisie ?? (await d.versions.lister((v) => v.videoId === video.id && v.statut !== "maquette")).sort((a, b) => b.numero - a.numero)[0]?.id;
   const sorties = versionId ? await d.sorties.lister((s) => s.versionId === versionId) : [];
   const sortie = sortiePrincipale(video, sorties);
   const alignes = versionId ? (await sousTitresCourants(versionId))?.segments : undefined;
