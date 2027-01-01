@@ -182,7 +182,11 @@ export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeS
     const r = await monterJeLis(varianteId, { confirme: false });
     return { videoId: r.videoId, travailId: r.travailId };
   } catch (e) {
-    if (e instanceof ErreurStudio) return { videoId, enAttente: e.message };
+    if (e instanceof ErreurStudio) {
+      // X-06 : réglage allumé, l'attente est gardée et la boucle relancera. La noter ne fait jamais échouer la réception.
+      await import("./relance-facecam").then((m) => m.noterAttente(videoId, varianteId, e)).catch(() => undefined);
+      return { videoId, enAttente: e.message };
+    }
     throw e;
   }
 }
