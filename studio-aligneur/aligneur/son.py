@@ -488,6 +488,8 @@ def chaine_claire(entree_wav: str, sortie: str, cible: float = CIBLE_LUFS) -> di
     limite = _filtrer_en_wav(chaine, _limiteur(gain), f"{sortie}.limite.wav")
 
     plage = min(PLAGE_MAX_LU, max(PLAGE_LU, float(mesure["input_lra"])))
+    if float(mesure["input_lra"]) == 0:  # `loudnorm` prend une plage mesurée nulle pour une mesure absente : dynamique
+        mesure = {**mesure, "input_lra": "0.01"}
     filtre = filtre_normalisation(mesure, cible).replace(f":LRA={PLAGE_LU}:", f":LRA={plage}:")
     r = executer(["ffmpeg", "-v", "info", "-nostdin", "-y", "-i", limite, "-af", f"{filtre}:print_format=json,aresample={FREQUENCE}", "-c:a", "flac", "-sample_fmt", "s32", "-ar", str(FREQUENCE), sortie])
     os.remove(chaine)

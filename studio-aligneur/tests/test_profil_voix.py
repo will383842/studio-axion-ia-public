@@ -111,6 +111,13 @@ class MiseAuNiveau(Base):
         self.assertAlmostEqual(sorties[0]["lra"], sorties[1]["lra"], delta=0.3)
         self.assertAlmostEqual(sorties[0]["lufs"], sorties[1]["lufs"], delta=0.5)
 
+    def test_un_son_tres_regulier_reste_lineaire(self):
+        import numpy as np
+
+        t = np.arange(6 * SR) / SR
+        m = self.claire(self.wav("s.wav", (0.1 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)))
+        self.assertEqual(m["mode"], "linear")
+
     def test_plus_fort_change_la_cible_seulement(self):
         entree = self.wav("v.wav", _voix(8, 0.05))
         m = self.claire(entree, "fort.flac", son.CIBLES_VOLUME["plus-fort"])
