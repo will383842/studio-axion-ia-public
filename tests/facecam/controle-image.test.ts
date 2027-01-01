@@ -60,7 +60,7 @@ describe("enveloppe du bilan d'image", () => {
   it("le teint visé rejoint la mesure au retour, sans rien toucher aux autres résultats", async () => {
     const avec = faux({ controles: { bilanImage: { nettete: null } } });
     const r = await facecamAvecBilanImage(avec.f, oui, oui, CIBLE).suivre("image", "t");
-    expect((r as { resultat: { controles: { bilanImage: unknown } } }).resultat.controles.bilanImage).toEqual({ nettete: null, peauCible: { L: 60, a: 15, b: 20 } });
+    expect((r as unknown as { resultat: { controles: { bilanImage: unknown } } }).resultat.controles.bilanImage).toEqual({ nettete: null, peauCible: { L: 60, a: 15, b: 20 } });
     const sans = faux({ controles: {} });
     expect(await facecamAvecBilanImage(sans.f, oui, oui, CIBLE).suivre("image", "t")).toEqual({ statut: "termine", resultat: { controles: {} } });
   });
