@@ -1,0 +1,49 @@
+# RIEN DE PRIVÉ [X-04] : contrôle d'une demande de fusion dans un dépôt public. Aucun appel réel, aucun droit d'écriture.
+# Le script est pris sur la branche principale : la demande jugée ne peut pas le modifier pour elle-même.
+# Non couvert : une demande qui modifie CE fichier (relecture humaine), le contenu des images, les journaux, les pièces.
+name: rien de privé
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rien-de-prive-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rien-de-prive:
+    name: rien de privé
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Garde rien de privé
+        # Textes venus de la demande : variables d'environnement seulement, jamais dans la commande.
+        # Listes de mots : SECRETS masqués ; absents (non créés, demande venue d'un fork), la garde le dit.
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          TETE: ${{ github.event.pull_request.head.sha }}
+          TEXTE_PR: |
+            ${{ github.event.pull_request.title }}
+            ${{ github.event.pull_request.body }}
+          MOTS_CLIENTS: ${{ secrets.MOTS_CLIENTS }}
+          MOTS_FONDATEUR: ${{ secrets.MOTS_FONDATEUR }}
+        run: |
+          GARDE=outils/gardes/rien-de-prive.mjs
+          git rev-parse --verify --quiet origin/master > /dev/null
+          if ! git cat-file -e "origin/master:$GARDE" 2> /dev/null; then
+            echo "Garde absente de la branche principale : cette demande n'est PAS contrôlée." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git show "origin/master:$GARDE" > "$RUNNER_TEMP/rien-de-prive.mjs"
+          node "$RUNNER_TEMP/rien-de-prive.mjs" --base "origin/$BASE_REF" --tete "$TETE"
