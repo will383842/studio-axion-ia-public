@@ -47,11 +47,10 @@ describe("X-23a · EcranEnGrand", () => {
 });
 
 describe("X-23 · le paquet de rendu", () => {
-  it("les compositions « expliquer » ne prennent que des TYPES à la brique (ses alias ne sont pas résolus au rendu)", async () => {
+  it("les compositions « expliquer » ne lisent que `expliquer-rendu.ts`, sans alias", async () => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const dossier = "studio-rendu/compositions/commune/motion/expliquer";
-    for (const f of readdirSync(dossier)) {
-      for (const l of readFileSync(`${dossier}/${f}`, "utf8").split("\n").filter((x) => x.includes("briques/motion/expliquer\""))) expect(l, f).toMatch(/^import type /);
-    }
+    for (const f of readdirSync(dossier)) expect(readFileSync(`${dossier}/${f}`, "utf8"), f).not.toContain('briques/motion/expliquer"');
+    expect(readFileSync("src/briques/motion/expliquer-rendu.ts", "utf8")).not.toMatch(/from "@\//);
   });
 });

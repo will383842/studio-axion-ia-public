@@ -5,7 +5,7 @@
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { CHARTE_2027 } from "../../../../../src/briques/charte/charte-2027";
 import { POLICE_MOTION } from "../../../../../src/briques/motion/jetons";
-import type { ProprietesJaugeChiffre } from "../../../../../src/briques/motion/expliquer";
+import type { ProprietesJaugeChiffre } from "../../../../../src/briques/motion/expliquer-rendu";
 import { chargerPolicesMotion } from "../polices";
 
 const MONTEE_IMAGES = 12;
