@@ -13,6 +13,28 @@ if (MANQUANTS.length) process.stderr.write(`[références face caméra] décalag
 
 const ffmpeg = (args: string[]) => void execFileSync("ffmpeg", ["-v", "error", "-nostdin", "-y", ...args]);
 
+// Sans ffmpeg : la règle qui juge le décalage tourne partout, même quand l'essai vidéo est sauté.
+describe("décalage son et image, sur des relevés écrits", () => {
+  const releve = (debut: number | null, fin: number | null) => ({
+    version: 1,
+    ffmpeg: "6.1.1",
+    prises: { essai: { cadence: 25, dureeSec: 4, coupes: [[0, 4]], niveauLufs: -14, creteDbtp: -1, peauLab: [60, 15, 20], decalageDebutMs: debut, decalageFinMs: fin } },
+    sousTitres: {},
+  });
+  const vus = (debut: number | null, fin: number | null) => comparer(releve(0, 0), releve(debut, fin)).map((e) => e.mesure);
+
+  it("80 ms se voient au début et à la fin, 40 ms restent tolérées", () => {
+    expect(vus(0, 0)).toEqual([]);
+    expect(vus(40, -40)).toEqual([]);
+    expect(vus(80, 80)).toEqual(["decalageDebutMs", "decalageFinMs"]);
+    expect(vus(0, -80)).toEqual(["decalageFinMs"]);
+  });
+
+  it("une mesure disparue est un écart", () => {
+    expect(vus(null, 0)).toEqual(["decalageDebutMs"]);
+  });
+});
+
 describe.skipIf(MANQUANTS.length > 0)(`décalage son et image${MANQUANTS.length ? ` (SAUTÉ : ${MANQUANTS.join(", ")} absent)` : ""}`, () => {
   let racine = "";
   const dossier = (nom: string) => join(racine, nom);
