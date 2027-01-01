@@ -106,7 +106,7 @@ function elementsLivres(etat: EtatChaine, entrees: Record<string, unknown>): Ele
     // Option payante non confirmée : rien n'a raté.
     if (r.statut === "non-lance" && r.raison === "non-confirme") continue;
     const p = passages.find((x) => x.id === r.id || effetDuPassage(x)?.id === r.id);
-    const debut = p?.debutSec ?? (r.morceau && priseVersMonteeGardes(r.morceau.debutSec, etat.coupes?.gardes ?? []));
+    const debut = p?.debutSec ?? (r.statut === "reussi" ? priseVersMonteeGardes(r.morceau.debutSec, etat.coupes?.gardes ?? []) : undefined);
     if (debut !== undefined) ajouter("effet", p?.id ?? r.id, debut, p?.finSec, r.statut === "reussi");
   }
 
