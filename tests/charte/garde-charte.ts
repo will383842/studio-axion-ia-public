@@ -26,6 +26,15 @@ export function sansCommentaires(src: string): string {
 }
 
 const POLICES_INTERDITES = /\b(Anton|Inter|Montserrat|Poppins|Archivo|Bricolage|Caveat|Kalam|Instrument|JetBrains|Permanent Marker|Impact|Arial|Helvetica|Georgia|Times|Roboto|Courier|Verdana|Comic)\b/;
+/**
+ * Charte 2027 : seul ce fichier peut écrire ses six couleurs, absentes de COULEURS_CHARTE pour que
+ * les générateurs actuels les refusent. Il nomme aussi la police Fraunces (italique, accent de titre),
+ * que POLICES_INTERDITES ne liste pas.
+ */
+const EXCEPTION_2027 = {
+  fichier: "src/briques/charte/charte-2027.ts",
+  couleurs: ["#14100E", "#FAF8F3", "#F7F3EA", "#2A2520", "#B23F16", "#EB8560"],
+};
 const FICHIER_POLICE = /["'`][^"'`\n]*\.(ttf|woff2?|otf)["'`]/g;
 const COULEUR_NOMMEE = /["'`](white|black|red|blue|green|yellow|pink|purple|gray|grey|cyan|magenta)["'`]/i;
 
@@ -39,6 +48,7 @@ export function defauts(src: string, chemin = ""): string[] {
   for (const m of code.matchAll(/#[0-9a-fA-F]{8}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g)) {
     const hex = m[0].toUpperCase();
     const six = hex.length === 4 ? "#" + [...hex.slice(1)].map((c) => c + c).join("") : hex.slice(0, 7);
+    if (chemin === EXCEPTION_2027.fichier && EXCEPTION_2027.couleurs.includes(six)) continue;
     if (!COULEURS_CHARTE.includes(six)) liste.push(`couleur ${m[0]}`);
   }
   for (const m of code.matchAll(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/g)) {
