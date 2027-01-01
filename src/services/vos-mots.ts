@@ -6,6 +6,8 @@ import "server-only";
 import { cleDuMot, lireVosMots, motsAVerifier, nettoyerMot, refusDuMot, type MotPersonnel } from "@/domaine/vos-mots";
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import type { Id, MotHorodate } from "@/domaine/types";
+import { lireReglagesMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
+import { coupesActives, estCoupe, priseVersMontee } from "@/moteurs/montage-facecam/monteur/temps";
 import { depots, ecrireParametre, ErreurStudio, journaliser, maintenant, sousVerrou } from "./_commun";
 import { exigerSession } from "./auth";
 import { lireReglageFacecam } from "./reglages-facecam";
@@ -49,8 +51,8 @@ export async function retirerMot(mot: string): Promise<MotPersonnel[]> {
 }
 
 /**
- * Mots douteux de la transcription de la version choisie. Avec un texte validé, les sous-titres viennent du texte : rien
- * à vérifier. Éteint, transcription absente, illisible ou sans probabilité : liste vide.
+ * Mots douteux de la transcription de la version choisie, mots coupés écartés, instants de la vidéo montée. Avec un
+ * texte validé, les sous-titres viennent du texte : rien à vérifier. Éteint, transcription absente, illisible ou sans probabilité : liste vide.
  */
 export async function motsAVerifierDeLaVideo(videoId: Id): Promise<{ lu: string; propose: string; debutSec: number }[]> {
   await exigerSession();
@@ -62,11 +64,16 @@ export async function motsAVerifierDeLaVideo(videoId: Id): Promise<{ lu: string;
   if (!version || version.commande.formatId !== ID_FORMAT_FACECAM) return [];
   const { script, entrees } = version.commande;
   if (script.texteComplet?.trim() || script.blocs?.some((b) => b.segments.some((s) => s.texte.trim()))) return [];
-  const cle = lireEntreesFacecam(entrees).transcriptionCle;
+  // La première fabrication range la clé et les coupes sur la vidéo ; une retouche, sur sa version.
+  const source = lireEntreesFacecam(entrees).transcriptionCle ? entrees : video?.entrees;
+  const facecam = lireEntreesFacecam(source);
+  const cle = facecam.transcriptionCle;
   if (!cle) return [];
   const { lireJsonGz } = await import("./monteur-facecam");
   const brut = await lireJsonGz<MotHorodate[] | { mots?: MotHorodate[] }>(cle).catch(() => null);
   const lus = Array.isArray(brut) ? brut : brut?.mots;
   const mots = (Array.isArray(lus) ? lus : []).filter((m) => typeof m?.mot === "string" && Number.isFinite(m.debutSec));
-  return motsAVerifier(mots, vos);
+  const coupes = coupesActives(facecam, lireReglagesMonteur(source).coupesDemandees);
+  const gardes = mots.filter((m) => !estCoupe((m.debutSec + m.finSec) / 2, coupes));
+  return motsAVerifier(gardes.map((m) => ({ ...m, debutSec: priseVersMontee(m.debutSec, coupes), finSec: priseVersMontee(m.finSec, coupes) })), vos);
 }

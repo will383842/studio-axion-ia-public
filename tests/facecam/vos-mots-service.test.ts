@@ -16,6 +16,7 @@ const auth = await import("@/services/auth");
 const { ecrireParametre } = await import("@/services/_commun");
 const service = await import("@/services/vos-mots");
 const { construireCommande } = await import("@/services/fabrication");
+const { entreesAvecLivraison } = await import("@/moteurs/montage-facecam/raccords");
 const { dependancesChaineParDefaut } = await import("@/moteurs/montage-facecam/dependances");
 await import("@/services/facecam-branchements");
 
@@ -114,6 +115,28 @@ describe("les mots à vérifier d'une vidéo", () => {
     await preparer();
     await allumer(true);
     expect(await service.motsAVerifierDeLaVideo(VIDEO)).toEqual(ATTENDU);
+  });
+
+  /** Après une première fabrication : la clé va dans `video.entrees` (fin du travail), pas dans la commande. */
+  async function apresPremiereFabrication(mots: unknown, coupes: { id: string; type: "silence"; debutSec: number; finSec: number }[] = []) {
+    await preparer("", mots);
+    const version = (await depots().versions.lister((v) => v.videoId === VIDEO))[0];
+    await depots().versions.modifier(version.id, { commande: { ...version.commande, entrees: {} } });
+    const video = await depots().videos.obtenir(VIDEO);
+    await depots().videos.modifier(VIDEO, { entrees: entreesAvecLivraison(video!.entrees, { transcriptionCle: CLE, coupes: { auto: coupes, retablies: [] } }) });
+  }
+
+  it("après une première fabrication, la transcription est lue sur la vidéo", async () => {
+    await apresPremiereFabrication(MOTS);
+    await allumer(true);
+    expect(await service.motsAVerifierDeLaVideo(VIDEO)).toEqual(ATTENDU);
+  });
+
+  it("un mot coupé n'est pas signalé ; l'instant rendu est celui de la vidéo montée", async () => {
+    const coupe = { id: "c1", type: "silence" as const, debutSec: 4, finSec: 8 };
+    await apresPremiereFabrication([{ mot: "Zorblecs", debutSec: 5, finSec: 5.4, proba: 0.4 }, ...MOTS], [coupe]);
+    await allumer(true);
+    expect(await service.motsAVerifierDeLaVideo(VIDEO)).toEqual([{ ...ATTENDU[0], debutSec: 8 }]);
   });
 
   it("éteint, texte validé, transcription absente ou sans probabilité : liste vide", async () => {
