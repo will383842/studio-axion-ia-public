@@ -17,7 +17,7 @@ import {
   type EntreeMonteur,
   type ReponseAppel,
 } from "@/moteurs/montage-facecam/monteur/agent";
-import { lireReglagesMonteur, type EtatMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
+import { lireReglagesMonteur, type EtatMonteur, type PassageMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
 import type { MotHorodate } from "@/domaine/types";
 
 const MOTS: MotHorodate[] = Array.from({ length: 40 }, (_, i) => ({ mot: `mot${i}`, debutSec: 2 + i * 0.5, finSec: 2.4 + i * 0.5 }));
@@ -164,7 +164,7 @@ describe("éteint : rien ne change", () => {
     const retouche = await piloterMonteur({ ...entree(), etat: ancienne.etat }, deps([reponse([carte(BONNE, 30)])], true));
     /** La demande de rendu de la carte la plus ancienne, comme la chaîne la prépare. */
     const demande = (etat: EtatMonteur) => {
-      const m = cartesDesPassages(etat.facecam.passages)[0];
+      const m = cartesDesPassages(etat.facecam.passages as PassageMonteur[])[0];
       const posee = cartePosee(m, POPPINS)!;
       const r = preparerCarteTous(posee, miseEnPage("9:16", posee.disposition, posee.finSec - posee.debutSec));
       expect(r.repli).toBe(false);
