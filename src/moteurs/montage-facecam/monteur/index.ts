@@ -12,4 +12,5 @@ export * from "./detourage";
 export * from "./effet-realiste";
 export * from "./regles-simples";
 export * from "./disponibilite";
+export * from "./interdits";
 export * from "./couverture";
