@@ -11,6 +11,7 @@ import ts from "typescript";
 /** Fichiers ou dossiers (chemins depuis la racine) soumis au contrat. */
 export const ECRANS_SUIVIS: readonly string[] = [
   "src/app/(studio)/face-camera", "src/components/facecam/parcours", "src/components/facecam/VersionComplete.tsx",
+  "src/components/facecam/PassagesAVerifier.tsx",
 ];
 
 export const COULEURS_ECRAN = { ivoire: "#FAF8F3", encre: "#14100E", mocha: "#2A2520", orange: "#B23F16" } as const;
