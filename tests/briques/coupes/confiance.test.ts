@@ -48,6 +48,11 @@ describe("noterCoupe : reprise", () => {
     expect(note(coupe("reprise", 0.96, 1.9), contexte(mots)).niveau).toBe("probable");
   });
 
+  it("4 formes mais 2 mots redits (élisions) : « probable »", () => {
+    const mots = [...suite("c'est l'idée", 1), ...suite("c'est l'idée centrale", 3)];
+    expect(note(coupe("reprise", 0.96, 1.6), contexte(mots)).niveau).toBe("probable");
+  });
+
   it("redits plus loin que les 12 mots gardés : « probable »", () => {
     const mots = [...suite("si vous sentez que", 1), ...suite("a b c d e f g h i j k l", 3), ...suite("si vous sentez que", 8)];
     expect(note(coupe("reprise", 0.96, 2.2), contexte(mots)).niveau).toBe("probable");

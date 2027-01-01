@@ -54,7 +54,8 @@ const probable = (raison: string): Note => ({ niveau: "probable", raisons: [rais
 function noterReprise(c: CoupeFacecam, x: ContexteNote, siens: MotNote[], coupes: readonly CoupeFacecam[]): Note {
   if (x.mode === "texte" && siens.length && siens.every((m) => x.essaisPhrases.some((e) => dans(m, e)))) return SUR;
   const formes = (mots: readonly MotNote[]) => mots.filter((m) => !estHesitation(m.mot)).flatMap((m) => tokens(m.mot));
-  const retires = formes(siens);
+  // Une entrée par MOT (« c'est » fait deux formes mais un seul mot redit).
+  const retires = siens.map((m) => formes([m]).join(" ")).filter(Boolean);
   const apres = x.mots.filter((m) => milieu(m) > c.finSec && !estHesitation(m.mot) && !coupes.some((k) => dans(m, k)));
   const suite = ` ${formes(apres.slice(0, MOTS_APRES)).join(" ")} `;
   const redit = retires.some((_, i) => i + MOTS_REDITS <= retires.length && suite.includes(` ${retires.slice(i, i + MOTS_REDITS).join(" ")} `));
