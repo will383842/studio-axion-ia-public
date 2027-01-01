@@ -190,6 +190,8 @@ export interface EtatChaine {
   renduInjoignable?: number;
   /** GV2-33 : tours d'attente (6 au plus) quand le travail « visages » a réussi mais que la piste du visage n'a pas pu être lue. */
   attentePiste?: { plans?: number; effets?: number };
+  /** X-01b : éléments qui cachent le visage ; remplacé à chaque passage avant la relecture. */
+  visageCache?: { elementId: string }[];
 }
 
 export interface EtatHabillage {
@@ -318,7 +320,7 @@ export interface DependancesChaine {
    */
   /** Horloge (ms) : attente bornée d'un studio-aligneur injoignable (vérif V5). Absente : `Date.now`. */
   maintenant?: () => number;
-  relire?: (e: { images: { cle: string; legende: string; elementId: string | null }[]; entrees: Record<string, unknown> }) => Promise<{ defauts: { elementId: string | null; defaut: string; detail: string }[]; entrees?: Record<string, unknown>; correction?: string } | null>;
+  relire?: (e: { images: { cle: string; legende: string; elementId: string | null; masquee?: boolean }[]; entrees: Record<string, unknown> }) => Promise<{ defauts: { elementId: string | null; defaut: string; detail: string }[]; entrees?: Record<string, unknown>; correction?: string } | null>;
 }
 
 /** Essais d'un travail de la chaîne (aussi ceux des déclinaisons, lot F1 : règle écrite une seule fois). */
@@ -902,7 +904,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         cles[i.nom] = cle(`controle/${i.nom}.jpg`);
         depots[i.nom] = await deposer(cles[i.nom], "image/jpeg");
       }
-      await soumettre("controle", { source: await lire(finale), depots, parametres: { etape: "images", instants: instants.map((i) => ({ nom: i.nom, instantSec: i.instantSec })), largeur: 540, cles } });
+      await soumettre("controle", { source: await lire(finale), depots, parametres: { etape: "images", masquerVisages: true, instants: instants.map((i) => ({ nom: i.nom, instantSec: i.instantSec })), largeur: 540, cles } });
       etat.relecture = { statut: "images", instants };
       return false;
     }
@@ -913,10 +915,11 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       return true;
     }
     if (!termine("controle")) return false;
-    const rendues = ((etat.travaux.controle?.resultat as { images?: { nom: string; cle: string }[] } | undefined)?.images ?? []).filter((x) => x && typeof x.cle === "string");
+    const rendues = ((etat.travaux.controle?.resultat as { images?: { nom: string; cle: string; masquee?: unknown }[] } | undefined)?.images ?? []).filter((x) => x && typeof x.cle === "string");
     const images = (etat.relecture.instants ?? []).flatMap((i) => {
       const r = rendues.find((x) => x.nom === i.nom);
-      return r ? [{ cle: r.cle, legende: i.legende, elementId: i.elementId }] : [];
+      // X-01b : la marque vient de l'aligneur ; absente (ancien aligneur), la porte refuse l'image.
+      return r ? [{ cle: r.cle, legende: i.legende, elementId: i.elementId, ...(r.masquee === true ? { masquee: true } : {}) }] : [];
     });
     const r = images.length ? await deps.relire({ images, entrees: c.entrees ?? {} }).catch(() => null) : null;
     if (!r?.entrees) {
@@ -1285,6 +1288,7 @@ export function livraisonChaine(etat: EtatChaine): {
   // GV2-33 : le calage fin a été tenté et n'a pas abouti : dit, jamais bloquant.
   if (etat.mots?.calageEchoue) alertes.push({ code: "synchronisation", gravite: "attention", message: "Sous-titres posés sur la transcription : le calage fin n'a pas abouti." });
   for (const s of etat.sauts) alertes.push({ code: "export", gravite: "attention", message: `1 élément non fait — ${s.brique} : ${s.message}` });
+  for (let i = 0; i < (etat.visageCache?.length ?? 0); i++) alertes.push({ code: "defaut-visuel", gravite: "attention", message: "Un élément cache votre visage." });
   return {
     montageCle: montage?.fichierCle,
     motsMontesCle: etat.mots?.cle,

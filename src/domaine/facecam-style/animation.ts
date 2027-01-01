@@ -11,3 +11,6 @@ export const ANIMATION_NEUTRE: z.infer<typeof schemaAnimation> = { niveauParDefa
 export function empreinte(partie: StyleVerrouille["animation"] | undefined): string | undefined {
   return jsonStable(partie);
 }
+
+/** Les quatre niveaux d'animation et leur libellé, dans l'ordre affiché. Valeurs = `DOSAGES`. */
+export const NIVEAUX_ANIMATION = { aucun: "Aucune", sobre: "Posé", equilibre: "Rythmé", dynamique: "Intense" } as const satisfies Record<(typeof DOSAGES)[number], string>;

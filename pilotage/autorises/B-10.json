@@ -1,0 +1,12 @@
+{
+  "fichiers": [
+    "src/briques/coupes/confiance.ts",
+    "tests/briques/coupes/confiance.test.ts",
+    "tests/facecam/coupes-prudence.test.ts",
+    "src/briques/coupes/index.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/raccords.ts",
+    "src/moteurs/montage-facecam/controle-fin.ts"
+  ],
+  "accords": []
+}
