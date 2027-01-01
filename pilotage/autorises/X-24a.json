@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/silhouette.py",
+    "studio-aligneur/tests/test_silhouette.py",
+    "studio-aligneur/aligneur/__main__.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/etudes/banc_segmentation.py",
+    "studio-aligneur/etudes/LISEZMOI.md",
+    "studio-aligneur/tests/test_banc_segmentation.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "studio-aligneur/tests/test_imports_legers.py"
+  ],
+  "accords": []
+}

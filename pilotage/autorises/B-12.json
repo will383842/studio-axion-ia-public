@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/reprises-claude.ts",
+    "tests/facecam/banc-reprises.ts",
+    "tests/facecam/reprises-claude.test.ts",
+    "tests/facecam/reprises-claude-chaine.test.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/moteurs/montage-facecam/controle-fin.ts",
+    "src/services/facecam-branchements.ts",
+    "tests/facecam/accroches-chaine.test.ts"
+  ],
+  "accords": []
+}
