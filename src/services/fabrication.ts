@@ -337,6 +337,15 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   return { ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}) };
 }
 
+/** D-20c : étalonnage coupé, la couleur choisie avant l'envoi n'entre pas dans le style (l'image ne la porterait pas). */
+function sansCouleurChoisie(video: Video): Video {
+  const entrees = video.entrees as { facecamReglages?: Record<string, unknown> } | undefined;
+  if (!entrees?.facecamReglages) return video;
+  const { look: _look, ...facecamReglages } = entrees.facecamReglages;
+  void _look;
+  return { ...video, entrees: { ...entrees, facecamReglages } } as Video;
+}
+
 /** Construit la commande de fabrication versionnée (AV2.2-1, contrat v2). */
 export async function construireCommande(videoId: Id, options: { simulerEchecEtape?: string; origine?: OrigineLancement } = {}): Promise<CommandeFabrication> {
   const video = await depots().videos.obtenir(videoId);
@@ -386,7 +395,7 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
   // « Musique et bruitages » coupée : plus de musique, mais la voix reste mixée selon le profil de son.
   if (!briques.son) styles.musique = null;
   // Face caméra : le style verrouillé est copié dans la commande (avant le dosage de l'animation, posé ensuite).
-  if (format.id === "facecam") Object.assign(styles, await (await import("./style-facecam")).figerStylePourVideo(video));
+  if (format.id === "facecam") Object.assign(styles, await (await import("./style-facecam")).figerStylePourVideo(styles.lut === null ? sansCouleurChoisie(video) : video));
   // D-03 : le réglage des sous-titres maison n'est lu qu'ici ; ensuite seule la valeur figée compte.
   if (format.id === "facecam" && styles.styleVerrouille) styles.styleVerrouille = figerSousTitres(styles.styleVerrouille, await lireReglageFacecam<boolean>("facecam.sousTitresMaison"));
   // C-09 : la couleur du style enregistré est appliquée (vidéo > style > étoile > format). Étalonnage coupé : `null`, intact.

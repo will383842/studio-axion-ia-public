@@ -117,7 +117,7 @@ beforeEach(async () => {
   reinitialiserDepots();
   reinitialiserRequete();
   await auth.seConnecter(MDP, false);
-  await depots().videos.modifier(VIDEO, { formatId: "facecam", styles: {}, entrees: {}, ratios: ["9:16"], estDemo: true } as Partial<Video>);
+  await depots().videos.modifier(VIDEO, { formatId: "facecam", styles: {}, entrees: {}, briquesCoupees: [], ratios: ["9:16"], estDemo: true } as Partial<Video>);
 });
 
 describe("D-20c · schéma", () => {
@@ -198,6 +198,15 @@ describe("D-20c · couleurs d'une vidéo", () => {
     await ouvrirTout();
     await preparerVersion((c) => (c.styles.lut = null));
     await expect(reglerVideoFacecam(VIDEO, { look: "interieur" })).rejects.toMatchObject({ code: "REGLAGES_INVALIDES" });
+  });
+
+  it("étalonnage coupé avant l'envoi : la couleur choisie ne s'écrit ni au style ni à l'image", async () => {
+    await ouvrirTout();
+    await depots().videos.modifier(VIDEO, { briquesCoupees: ["etalonnage"], entrees: { facecamReglages: { look: "interieur", cadence: 30 } } } as Partial<Video>);
+    const c = await construireCommande(VIDEO);
+    expect(c.styles.lut).toBeNull();
+    const s = c.styles.styleVerrouille!;
+    expect([s.couleurs.lutId, c.styles.styleOrigine?.["couleurs.lutId"] === "video", s.sortie.cadence]).toEqual([NATUREL, false, 30]);
   });
 
   it("choisie avant l'envoi : le style et la couleur de la commande disent la même chose", async () => {
