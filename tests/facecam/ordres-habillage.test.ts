@@ -143,7 +143,7 @@ describe("D-23 · sous-titres corrigés à la main", () => {
   it("le passage retiré reste caché, et une ancienne marque ne survit pas", async () => {
     const m = scenarioComplet();
     const commandeRetiree = { ...m.commande, entrees: { ...m.commande.entrees, facecamMonteur: { sousTitres: { retires: [{ debutSec: 5, finSec: 6 }] } } } };
-    const groupe = (debutSec: number, mot: string) => ({ debutSec, finSec: debutSec + 1, mots: [{ mot, debutSec, finSec: debutSec + 1 }] });
+    const groupe = (debutSec: number, mot: string) => ({ id: `g${debutSec}`, debutSec, finSec: debutSec + 1, mots: [{ mot, debutSec, finSec: debutSec + 1 }] });
     // Corrigés à la main : le premier garde la marque d'un ordre annulé depuis, le second a perdu la sienne.
     let etat: EtatChaine = { ...etatChaineInitial(), sousTitres: [{ ...groupe(1, "avant"), masque: true } as never, groupe(5, "retiré")] };
     for (let i = 0; i < TOURS_MAX && !etat.fini && !etat.echec; i++) etat = JSON.parse(JSON.stringify(await avancerChaine(etat, commandeRetiree, m.ctx, m.deps))) as EtatChaine;
