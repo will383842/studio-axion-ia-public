@@ -3,6 +3,7 @@ import { dessinsDuCarrousel, ILLUSTRATIONS_FIXES } from "../../briques/visuels/c
 import { motLePlusLarge } from "../../briques/visuels/largeur-mot";
 import { placesDesMots } from "../../briques/visuels/places-mots";
 import { CAPACITE_COMPARAISON, capaciteMotCarte, PAGES, type TypePage } from "../../briques/visuels/registre-pages";
+import { TEXTES_FIXES_L9 } from "../../briques/visuels/textes-fixes";
 import type { ControlePorte } from "../visuels/contrats";
 import type { CarrouselSpecType, PageSpec } from "../visuels/types";
 import { mots, normaliser } from "./texte";
@@ -189,10 +190,11 @@ export function controlesStructure(spec: CarrouselSpecType): ControlePorte[] {
     else res.push({ code: "TITRE_DOUBLE", niveau: "rouge", page: t.page, phrase: `Page ${t.page} : le titre (« ${t.titre} ») est le même qu'à la page ${avant}.` });
   }
 
-  // Un cas concret T26 porte toujours l'étiquette « Scénario type » (posée par le code) : il compte dans la série.
-  const scenarios = pages.flatMap((p, i) => (p.type === "T26" || ("titre" in p && normaliser(p.titre).startsWith("scenario type")) ? [i + 1] : []));
+  // Un cas concret T26 porte toujours l'étiquette du cas inventé (posée par le code) : il compte dans la série, comme un titre
+  // « Exemple type… » ou « Scénario type… » (carrousels déjà écrits).
+  const scenarios = pages.flatMap((p, i) => (p.type === "T26" || ("titre" in p && /^(exemple|scenario) type/.test(normaliser(p.titre))) ? [i + 1] : []));
   if (scenarios.length > SERIE_MAX) {
-    res.push({ code: "SERIE", niveau: "orange", phrase: `${scenarios.length} pages « Scénario type » : ${SERIE_MAX} au plus, sinon le carrousel se répète.` });
+    res.push({ code: "SERIE", niveau: "orange", phrase: `${scenarios.length} pages « ${TEXTES_FIXES_L9.t26Etiquette} » : ${SERIE_MAX} au plus, sinon le carrousel se répète.` });
   }
 
   pages.forEach((_, i) => {
