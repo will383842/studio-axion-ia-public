@@ -360,6 +360,8 @@ function valeursDe(video: Video, commande: CommandeFabrication): Required<Reglag
     retouche: style.visage.retouche,
     placeSousTitres: style.sousTitres.position,
     formats: formatsDemandes(lireFormatsFacecam(commande.entrees).ratios, video.ratios),
+    rythmeCoupes: style.coupes.rythmeCoupes,
+    profilSon: style.son.profilSon,
   };
 }
 

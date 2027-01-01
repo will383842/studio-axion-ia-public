@@ -7,6 +7,7 @@ import { declinaisonsDemandees, formatsDemandes, lireFormatsFacecam } from "@/br
 import { schemaStyleVerrouille, STYLE_NEUTRE, type OrigineStyle, type StyleVerrouille } from "@/domaine/facecam-style";
 import { appliquerReglages, champsOuverts, lireReglages, seulement, type CleReglage } from "@/domaine/reglages-facecam-ecran";
 import type { Video } from "@/domaine/types";
+import { capaciteDisponible } from "./capacites-conteneurs";
 import { ecrireParametre, ErreurStudio, sousVerrou } from "./_commun";
 import { lireReglageFacecam } from "./reglages-facecam";
 
@@ -64,6 +65,9 @@ export async function ouvertureDesReglages(): Promise<{ courant: StyleVerrouille
   const reglages = {
     "dosageMotion.actif": await lireReglageFacecam("dosageMotion.actif"),
     "facecam.sousTitresMaison": await lireReglageFacecam("facecam.sousTitresMaison"),
+    "facecam.recalculCoupes": await lireReglageFacecam("facecam.recalculCoupes"),
+    // Demandée à l'aligneur (3 s au plus, jamais d'erreur) seulement quand l'écran unique est allumé.
+    "capacite.son.profils": (await lireReglageFacecam("facecam.ecranUnique")) === true && (await capaciteDisponible("son.profils")).etat === "disponible",
   };
   return { courant, ouverts: champsOuverts({ style: courant, reglages }) };
 }
