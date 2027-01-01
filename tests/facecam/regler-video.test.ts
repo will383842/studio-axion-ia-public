@@ -122,6 +122,26 @@ describe("D-20a · reglerVideoFacecam", () => {
     expect([c.styles.styleVerrouille?.visage.retouche, c.styles.dosageMotion, c.dosageMotion?.cran, niveauDeLaCommande(c)]).toEqual(["soigne", "sobre", "sobre", "sobre"]);
   });
 
+  it("image : un second réglage pendant la fabrication n'est pas avalé ; le même rend le travail en cours", async () => {
+    await preparerVersion();
+    const n = (await retouches()).length;
+    await retoucherImage(VIDEO, { lumiere: "plus" });
+    const b = await retoucherImage(VIDEO, { lumiere: "moins" });
+    const c = await retoucherImage(VIDEO, { lumiere: "plus" });
+    expect((await retouches()).length).toBe(n + 3);
+    expect((await retoucherImage(VIDEO, { lumiere: "plus" })).travailId).toBe(c.travailId);
+    expect((await retouches()).length).toBe(n + 3);
+    expect(c.travailId).not.toBe(b.travailId);
+  });
+
+  it("image : un double clic sur une vidéo prête ne fait qu'un travail", async () => {
+    await preparerVersion();
+    const n = (await travaux()).length;
+    const [a, b] = await Promise.all([retoucherImage(VIDEO, { mine: "plus" }), retoucherImage(VIDEO, { mine: "plus" })]);
+    expect(b.travailId).toBe(a.travailId);
+    expect((await travaux()).length).toBe(n + 1);
+  });
+
   it("une vidéo animée : refus, aucune version", async () => {
     await preparerVersion();
     const v = await version("ver-d20a");

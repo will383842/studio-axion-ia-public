@@ -761,7 +761,7 @@ export async function basculerCoupe(videoId: Id, coupeId: string, retablir: bool
 /** Feuille « Retoucher l'image » : 3 crans, « Garder pour les prochaines vidéos » en option. */
 export async function retoucherImage(videoId: Id, image: Partial<ImageFacecam>, options: { garder?: boolean } = {}): Promise<{ travailId: Id }> {
   await exigerSession();
-  const { courante } = await versionCourante(videoId);
+  const { courante, choisie } = await versionCourante(videoId);
   const entrees = courante.commande.entrees ?? {};
   const etat = etatDe(entrees);
   const crans: CranImage[] = ["moins", "juste", "plus"];
@@ -772,7 +772,10 @@ export async function retoucherImage(videoId: Id, image: Partial<ImageFacecam>, 
     if (!crans.includes(cran)) throw new ErreurStudio("VALEUR_INCONNUE", "Ce réglage d'image n'existe pas.");
     nouvelle[k] = cran;
   }
-  const v = await nouvelleVersion(videoId, entreesAvec(entrees, { ...etat, facecam: { ...etat.facecam, image: nouvelle } }), "Image retouchée");
+  // Crans déjà ceux de la version en fabrication : son travail est rendu. Sinon la consigne les dit tous, et d'où l'on part.
+  const enCours = courante.id !== choisie.id && JSON.stringify(nouvelle) === JSON.stringify(etat.facecam.image) ? courante.travailId : undefined;
+  const consigne = `Image retouchée : lumière ${nouvelle.lumiere}, couleurs ${nouvelle.couleurs}, mine ${nouvelle.mine}, dents ${nouvelle.dents} (après la version ${courante.numero})`;
+  const v = enCours ? { travailId: enCours, versionId: courante.id } : await nouvelleVersion(videoId, entreesAvec(entrees, { ...etat, facecam: { ...etat.facecam, image: nouvelle } }), consigne);
   // V6 : crans ET teinte gardés ; la version qui part sera mesurée (référence de la peau et du mur, `facecamLookWill`).
   if (options.garder) await ecrireParametre(CLE_LOOK, lookAGarder(await lookGarde(), nouvelle, etat.reglages.teinte, { videoId, versionId: v.versionId }, maintenant()));
   return { travailId: v.travailId };
