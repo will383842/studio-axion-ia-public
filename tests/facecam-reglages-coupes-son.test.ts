@@ -69,7 +69,7 @@ describe("coupes douteuses et niveaux", () => {
   const lire = (coupes: Record<string, unknown>) => lireEntreesFacecam({ facecam: { coupes } }).coupes;
 
   it("les doutes sont relus ; un élément mal formé est écarté", () => {
-    const mauvais = [null, 3, { ...DOUTE, id: 4 }, { ...DOUTE, type: "autre" }, { ...DOUTE, debutSec: "2" }, { ...DOUTE, finSec: 1 }, { ...DOUTE, niveau: "peut-être" }, { ...DOUTE, raisons: "x" }, { ...DOUTE, raisons: [1] }];
+    const mauvais = [null, 3, { ...DOUTE, id: 4 }, { ...DOUTE, type: "autre" }, { ...DOUTE, debutSec: "2" }, { ...DOUTE, finSec: 1 }, { ...DOUTE, niveau: "peut-être" }, { ...DOUTE, raisons: "x" }, { ...DOUTE, raisons: [1] }, { ...DOUTE, libelle: 5 }];
     expect(lire({ doutes: [DOUTE, ...mauvais, COUPE] }).doutes).toStrictEqual([DOUTE, COUPE]);
     expect(lire({ doutes: [] }).doutes).toStrictEqual([]);
   });
@@ -130,20 +130,36 @@ function commande(style: StyleVerrouille | undefined): CommandeFabrication {
   } as unknown as CommandeFabrication;
 }
 
+/** Les mots dits : une phrase commencée puis reprise, puis un long blanc avant la fin. */
+function motsSimules() {
+  const mots = TEXTE.split(/\s+/);
+  const dits = [...mots.slice(0, 14), ...mots.slice(10)];
+  return dits.map((mot, i) => {
+    const debutSec = i * 0.4 + (i >= dits.length - 2 ? 5 : 0);
+    return { mot, debutSec, finSec: debutSec + 0.35 };
+  });
+}
+
 /** Fabrique la vidéo : ce qui a été demandé à l'aligneur, et les coupes de la version finie. */
 async function fabriquer(c: CommandeFabrication) {
   const facecam = creerFacecamSimule();
   let t = 0;
   const rendu = creerServiceRenduSimule(() => (t += 6_000));
   const deps: DependancesChaine = {
-    facecam: { ...facecam, mode: "reel", soumettre: (route, d) => facecam.soumettre(route, route === "transcrire" ? { ...d, parametres: { ...d.parametres, texte: TEXTE } } : d) },
+    facecam: { ...facecam, mode: "reel", soumettre: (route, d) => facecam.soumettre(route, route === "transcrire" ? { ...d, parametres: { ...d.parametres, texte: TEXTE } } : d),
+      // Le double rend des mots réguliers : on les remplace par des mots avec une reprise et un long blanc.
+      suivre: async (route, id) => {
+        const etat = await facecam.suivre(route, id);
+        return route === "transcrire" && etat.statut === "termine" ? { ...etat, resultat: { ...etat.resultat, mots: motsSimules() } } : etat;
+      },
+    },
     habillage: {
       rendu: () => ({ soumettre: async (d) => rendu.soumettre(d), etat: (id) => rendu.etat(id) }),
       recette: RECETTE_COMPOSITION_FACECAM,
       signer: async (lectures, depots) => ({ lectures: Object.fromEntries(Object.entries(lectures).map(([n, cle]) => [n, `https://r2.exemple/lire/${cle}`])), depots: Object.fromEntries(depots.map((d) => [d.cle, `https://r2.exemple/deposer/${d.cle}`])) }),
       cle: (cmd, nom) => `facecam/${cmd.videoId}/${nom}`,
     },
-    lireJsonGz: async (cle) => (cle.includes("transcription") ? { mots: TEXTE.split(/\s+/).map((mot, i) => ({ mot, debutSec: i * 0.4, finSec: i * 0.4 + 0.35 })) } : null),
+    lireJsonGz: async (cle) => (cle.includes("transcription") ? { mots: motsSimules() } : null),
   };
   const moteur = creerMoteurMontageFacecam({ chaine: () => deps });
   let travail: Travail = await moteur.lancer(c, { travailId: "t-1", versionId: "ver-1", titre: "Essai", maintenant: 0 });
@@ -158,6 +174,9 @@ describe("rien ne change dans la vidéo", () => {
   it("sans style, au style neutre ou tout allumé : mêmes demandes à l'aligneur et mêmes coupes", async () => {
     const reference = await fabriquer(commande(undefined));
     expect(reference.demandes.length).toBeGreaterThan(0);
+    // Sans coupe trouvée, la comparaison des coupes porterait sur des listes vides.
+    expect(reference.coupes.auto.map((c) => c.type)).toEqual(expect.arrayContaining(["silence", "reprise"]));
+    expect(reference.coupes.auto.length).toBeGreaterThan(0);
     const allume = avec({ aligneur: "libre", fauxPositifs: true, coupeAuCreux: true, rythmeCoupes: "serre", reprisesAvecTexte: true, niveauxDeConfiance: true, reprisesClaude: true, reecoute: true, controleRaccords: true }, { profilSon: "clair", alertesSon: true });
     for (const style of [STYLE_NEUTRE, allume]) expect(await fabriquer(commande(style))).toStrictEqual(reference);
   });
