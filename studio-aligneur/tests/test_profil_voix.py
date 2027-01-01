@@ -250,7 +250,7 @@ class Executant(Base):
         self.assertFalse(self.CLES & set(resultat))
 
     def test_profil_inconnu_refuse(self):
-        for valeur in ("naturel", "aucun", "actuel", 3, ""):
+        for valeur in ("actuel", "doux", 3, ""):
             with self.assertRaises(media.ErreurTravail) as c:
                 self._executer(self.wav("v.wav", _voix(1)), {"profil": valeur})
             self.assertEqual((c.exception.code, c.exception.message, c.exception.reessayable), ("refuse", "Profil de son inconnu.", False))

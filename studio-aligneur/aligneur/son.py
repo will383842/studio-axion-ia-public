@@ -11,10 +11,13 @@ Route `/son` (plan facecam v4, lot B ; n° 20) : le son de la vidéo face camér
      puis −14 LUFS et −1,5 dBTP en deux passes (`loudnorm` mesuré puis linéaire).
 Résultat : { fichierCle, niveauLufs, cretedBTP, plageLU, dureeSec, debruitage: "deepfilternet" | "afftdn" }.
 
-`parametres.profil: "clair"` (absent = tout ce qui précède, inchangé) : bon canal d'une prise à deux canaux, nettoyage
+`parametres.profil` (absent = tout ce qui précède, inchangé) : "clair", "naturel" ou "aucun" (`profils_son.py`).
+« clair » : bon canal d'une prise à deux canaux, nettoyage
 dosé selon l'écart voix / fond, morceaux gardés ramenés au même niveau, puis mise au niveau qui reste LINÉAIRE
 (`chaine_claire`). Le résultat porte en plus `profil`, `doseNettoyage`, `ecartVoixFondDb`, `canal`, `niveauAvantLufs`,
 `modeNiveau`, `limiteDb` et `gainsMorceaux` (debruitage "aucun" quand la dose est nulle).
+« naturel » : nettoyage à 40 % au plus, coupe-bas et compression douce. « aucun » : ni nettoyage, ni filtre, ni
+égalisation des morceaux ; un gain, et le limiteur seulement si un pic dépasserait.
 """
 from __future__ import annotations
 
@@ -25,6 +28,7 @@ import subprocess
 from typing import Callable
 
 from .media import FILTRE_SON_ALIGNE, ErreurTravail, cle, depot, deposer_fichier, entree, executer, nettoyer_dossier, parametre, sonder
+from .profils_son import PROFILS_ENVOYES, dose_du_profil, filtres_voix
 
 FREQUENCE = 48000
 MELANGE_DFN = 0.85
@@ -34,8 +38,7 @@ CIBLE_LUFS = -14.0
 CRETE_DBTP = -1.5
 PLAGE_LU = 4.0
 
-# Profil « clair ».
-PROFILS = ("clair",)
+# Profils envoyés par le studio (`profils_son.py` dit ce qui les distingue).
 NIVEAU_AVANT = -20.0  # niveau posé avant la chaîne voix, pour que la compression travaille toujours pareil
 PLAFOND_DB = -2.0  # plafond du limiteur, sous la crête livrée
 RECHERCHES_MAX = 8
@@ -372,7 +375,9 @@ def monter(signal, gardes: list[dict], ton=None, fondu_fin_sec: float = FONDU_FI
 
 def commande_mesure_loudnorm(chemin: str, chaine: str, cible: float = CIBLE_LUFS) -> list[str]:
     """Ligne de commande de la passe de MESURE loudnorm (pure : aucun processus lancé)."""
-    return ["ffmpeg", "-v", "info", "-nostdin", "-i", chemin, "-af", f"{chaine},loudnorm=I={cible}:TP={CRETE_DBTP}:LRA={PLAGE_LU}:print_format=json", "-f", "null", "-"]
+    filtres = [chaine] if chaine else []  # un élément vide fait échouer FFmpeg
+    filtres.append(f"loudnorm=I={cible}:TP={CRETE_DBTP}:LRA={PLAGE_LU}:print_format=json")
+    return ["ffmpeg", "-v", "info", "-nostdin", "-i", chemin, "-af", ",".join(filtres), "-f", "null", "-"]
 
 
 def mesurer_loudnorm(chemin: str, chaine: str, cible: float = CIBLE_LUFS) -> dict:
@@ -418,9 +423,9 @@ def filtre_normalisation(mesure: dict, cible: float = CIBLE_LUFS) -> str:
     )
 
 
-def filtre_chaine_pro(normaliser: bool = True, mesure: dict | None = None, cible: float = CIBLE_LUFS) -> str:
+def filtre_chaine_pro(normaliser: bool = True, mesure: dict | None = None, cible: float = CIBLE_LUFS, filtres: list[str] | None = None) -> str:
     """Filtres de la passe finale : chaîne voix puis loudnorm (sauf `normaliser=False`), rééchantillonnage 48 kHz."""
-    filtres = [CHAINE_VOIX]
+    filtres = [CHAINE_VOIX] if filtres is None else list(filtres)
     if normaliser:
         if mesure is None:
             raise ErreurTravail("inconnu", "Mesure loudnorm manquante pour la normalisation.")
@@ -429,14 +434,14 @@ def filtre_chaine_pro(normaliser: bool = True, mesure: dict | None = None, cible
     return ",".join(filtres)
 
 
-def commande_chaine_pro(chemin_entree: str, chemin_sortie: str, cible: float = CIBLE_LUFS, normaliser: bool = True, mesure: dict | None = None) -> list[str]:
+def commande_chaine_pro(chemin_entree: str, chemin_sortie: str, cible: float = CIBLE_LUFS, normaliser: bool = True, mesure: dict | None = None, filtres: list[str] | None = None) -> list[str]:
     """Ligne de commande de la passe finale de la chaîne voix (pure : aucun processus lancé)."""
-    return ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", chemin_entree, "-af", filtre_chaine_pro(normaliser, mesure, cible), "-c:a", "flac", "-sample_fmt", "s32", "-ar", str(FREQUENCE), chemin_sortie]
+    return ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", chemin_entree, "-af", filtre_chaine_pro(normaliser, mesure, cible, filtres), "-c:a", "flac", "-sample_fmt", "s32", "-ar", str(FREQUENCE), chemin_sortie]
 
 
-def chaine_pro(chemin_entree: str, chemin_sortie: str, cible: float = CIBLE_LUFS, normaliser: bool = True) -> dict:
-    mesure = mesurer_loudnorm(chemin_entree, CHAINE_VOIX, cible) if normaliser else None
-    executer(commande_chaine_pro(chemin_entree, chemin_sortie, cible, normaliser, mesure))
+def chaine_pro(chemin_entree: str, chemin_sortie: str, cible: float = CIBLE_LUFS, normaliser: bool = True, filtres: list[str] | None = None) -> dict:
+    mesure = mesurer_loudnorm(chemin_entree, CHAINE_VOIX if filtres is None else ",".join(filtres), cible) if normaliser else None
+    executer(commande_chaine_pro(chemin_entree, chemin_sortie, cible, normaliser, mesure, filtres))
     return mesurer_ebur128(chemin_sortie)
 
 
@@ -456,50 +461,59 @@ def _filtrer_en_wav(entree_wav: str, filtre: str, sortie: str) -> str:
     return sortie
 
 
-def chaine_claire(entree_wav: str, sortie: str, cible: float = CIBLE_LUFS) -> dict:
+def chaine_claire(entree_wav: str, sortie: str, cible: float = CIBLE_LUFS, filtres: list[str] | None = None) -> dict:
     """
     Niveau fixe, chaîne voix, puis juste assez de gain sous le limiteur pour atteindre la cible : la dernière passe de
     `loudnorm` n'a plus qu'un petit écart à rattraper et reste linéaire (elle compresse dès que crête + gain dépasse la
     crête permise, ou dès que la plage mesurée dépasse `LRA`). Rend les mesures du fichier final, plus `mode`,
     `tours`, `limiteDb` (de combien les pics ont été baissés) et `niveauAvantLufs`.
+    `filtres` : ceux de la voix (ceux de « clair » par défaut). Liste VIDE : le son n'est pas retouché, et sans pic qui
+    dépasserait, aucun limiteur n'est posé (`tours` 0).
     """
     avant = mesurer_ebur128(entree_wav)["lufs"]
     if avant is None or avant <= -69:  # rien à mettre au niveau
-        return {**chaine_pro(entree_wav, sortie, cible), "mode": "dynamic", "tours": 0, "limiteDb": 0.0, "niveauAvantLufs": avant}
-    chaine = _filtrer_en_wav(entree_wav, f"volume={NIVEAU_AVANT - avant:.4f}dB,{CHAINE_VOIX}", f"{sortie}.chaine.wav")
+        return {**chaine_pro(entree_wav, sortie, cible, filtres=filtres), "mode": "dynamic", "tours": 0, "limiteDb": 0.0, "niveauAvantLufs": avant}
+    voix = [CHAINE_VOIX] if filtres is None else list(filtres)
+    chaine = _filtrer_en_wav(entree_wav, ",".join([f"volume={NIVEAU_AVANT - avant:.4f}dB", *voix]), f"{sortie}.chaine.wav")
     mesures_chaine = mesurer_ebur128(chaine)
 
-    bas = cible - mesures_chaine["lufs"]
-    haut = bas + RECHERCHE_DB
-    gain, tours = bas, 0
-    while True:
-        # La mesure de `loudnorm` lui-même : c'est elle qui décide du mode, et elle s'écarte de `ebur128`.
-        mesure = mesurer_loudnorm(chaine, _limiteur(gain), cible)
-        tours += 1
-        ecart = float(mesure["input_i"]) - cible
-        lineaire = float(mesure["input_tp"]) - ecart <= CRETE_DBTP  # crête après le rattrapage
-        if (abs(ecart) <= ECART_LU and lineaire) or tours >= RECHERCHES_MAX:
-            break
-        if ecart < 0:
-            bas = gain
-        else:
-            haut = gain
-        gain = (bas + haut) / 2
-    limite = _filtrer_en_wav(chaine, _limiteur(gain), f"{sortie}.limite.wav")
+    # Son non retouché : un simple gain suffit-il sans qu'un pic dépasse ?
+    mesure = mesurer_loudnorm(chaine, "", cible) if not voix else None
+    if mesure and float(mesure["input_tp"]) + cible - float(mesure["input_i"]) <= CRETE_DBTP:
+        limite, tours, limite_db = chaine, 0, 0.0
+    else:
+        bas = cible - mesures_chaine["lufs"]
+        haut = bas + RECHERCHE_DB
+        gain, tours = bas, 0
+        while True:
+            # La mesure de `loudnorm` lui-même : c'est elle qui décide du mode, et elle s'écarte de `ebur128`.
+            mesure = mesurer_loudnorm(chaine, _limiteur(gain), cible)
+            tours += 1
+            ecart = float(mesure["input_i"]) - cible
+            lineaire = float(mesure["input_tp"]) - ecart <= CRETE_DBTP  # crête après le rattrapage
+            if (abs(ecart) <= ECART_LU and lineaire) or tours >= RECHERCHES_MAX:
+                break
+            if ecart < 0:
+                bas = gain
+            else:
+                haut = gain
+            gain = (bas + haut) / 2
+        limite = _filtrer_en_wav(chaine, _limiteur(gain), f"{sortie}.limite.wav")
+        crete = mesures_chaine["crete"]
+        limite_db = round(max(0.0, crete + gain - PLAFOND_DB), 1) if crete is not None else 0.0
 
     plage = min(PLAGE_MAX_LU, max(PLAGE_LU, float(mesure["input_lra"])))
     if float(mesure["input_lra"]) == 0:  # `loudnorm` prend une plage mesurée nulle pour une mesure absente : dynamique
         mesure = {**mesure, "input_lra": "0.01"}
     filtre = filtre_normalisation(mesure, cible).replace(f":LRA={PLAGE_LU}:", f":LRA={plage}:")
     r = executer(["ffmpeg", "-v", "info", "-nostdin", "-y", "-i", limite, "-af", f"{filtre}:print_format=json,aresample={FREQUENCE}", "-c:a", "flac", "-sample_fmt", "s32", "-ar", str(FREQUENCE), sortie])
-    os.remove(chaine)
-    os.remove(limite)
-    crete = mesures_chaine["crete"]
+    for temporaire in {chaine, limite}:
+        os.remove(temporaire)
     return {
         **mesurer_ebur128(sortie),
         "mode": mode_niveau(r.stderr.decode("utf-8", "replace")),
         "tours": tours,
-        "limiteDb": round(max(0.0, crete + gain - PLAFOND_DB), 1) if crete is not None else 0.0,
+        "limiteDb": limite_db,
         "niveauAvantLufs": avant,
     }
 
@@ -507,7 +521,7 @@ def chaine_claire(entree_wav: str, sortie: str, cible: float = CIBLE_LUFS) -> di
 def profil_demande(demande: dict) -> str | None:
     """`parametres.profil` : absent → le son d'aujourd'hui ; un nom inconnu est refusé."""
     valeur = parametre(demande, "profil")
-    if valeur is not None and valeur not in PROFILS:
+    if valeur is not None and valeur not in PROFILS_ENVOYES:
         raise ErreurTravail("refuse", "Profil de son inconnu.", False)
     return valeur
 
@@ -528,6 +542,8 @@ def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]
     voix = voix if isinstance(voix, dict) else {}
     methode = "deepfilternet"
     dose, ecart_fond = dose_nettoyage(signal) if profil else (MELANGE_DFN, None)
+    if profil:
+        dose = dose_du_profil(profil, dose)
     if voix.get("nettoyer") is False:
         dose = 0.0
     if voix.get("nettoyer") is False or dose == 0:
@@ -551,7 +567,7 @@ def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]
         fondu = parametre(demande, "fonduFinSec")
         fondu = float(fondu) if isinstance(fondu, (int, float)) and not isinstance(fondu, bool) and 0 <= fondu <= 1 else FONDU_FIN_SEC
         passages = [g for g in gardes if isinstance(g, dict)]
-        gains = gains_morceaux(propre, passages) if profil else []
+        gains = gains_morceaux(propre, passages) if profil and profil != "aucun" else []
         propre = monter(propre, passages, ton, fondu, gains)
     if len(propre) < FREQUENCE // 10:
         raise ErreurTravail("refuse", "Son trop court après les coupes.", False)
@@ -560,13 +576,14 @@ def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]
     final = os.path.join(dossier, "son.flac")
     cible = CIBLES_VOLUME.get(str(voix.get("volume")), CIBLE_LUFS)
     ajouts: dict = {}
+    filtres = filtres_voix(profil) if profil else None
     if profil and normaliser:
-        mesures = chaine_claire(monte, final, cible)
+        mesures = chaine_claire(monte, final, cible, filtres)
         ajouts = {"niveauAvantLufs": mesures["niveauAvantLufs"], "modeNiveau": mesures["mode"], "limiteDb": mesures["limiteDb"]}
     else:
         if profil:  # sans mise au niveau : seul le niveau d'entrée est mesuré
             ajouts = {"niveauAvantLufs": mesurer_ebur128(monte)["lufs"]}
-        mesures = chaine_pro(monte, final, cible, normaliser)
+        mesures = chaine_pro(monte, final, cible, normaliser, filtres)
     if profil:
         ajouts = {
             "profil": profil,
