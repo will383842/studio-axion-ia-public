@@ -98,7 +98,8 @@ const SANS_VIDEO: Record<string, (e: ElementV4Plan) => ElementV4Plan> = {
   MosaiqueVideos: (e) => ({ id: "CarteCalendrier", debut: e.debut, fin: e.fin, mots: ["NOTRE ÉQUIPE"], instants: [49.6, 50.8], illustre: "en visio avec notre équipe" }),
 };
 const ELEMENTS_TEL: ElementV4Plan[] = ELEMENTS_BANQUE.map((e, i) => (i === RANG_TEL ? TELEPHONE : SANS_VIDEO[e.id]?.(e) ?? e));
-const EMPREINTE_ETEINT_A2 = "b705ffc1c0feb9a452e9aafbae00e8f6c27d8fdcea32a0e1b6e33fa5d675ea7b";
+// Fiche A-07 : seule la marque de l'écran de fin change (« Axion-IA » devient « Axion-IA.com »).
+const EMPREINTE_ETEINT_A2 = "944f2fe8a123d96861a353d165abafb8b85576308b17f0ab77dfe779acdef77a";
 const D0_TEL = "« telephone-video » n'existe pas dans le catalogue v4";
 const TEL_RAISON = /^aucun extrait des vidéos de Will trouvé pour « telephone-video »/;
 const ALLUME = { telephoneVideo: true } as const;
