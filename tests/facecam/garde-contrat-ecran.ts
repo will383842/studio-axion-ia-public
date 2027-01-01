@@ -4,10 +4,14 @@
  * Le code est lu avec le compilateur TypeScript : les commentaires ne comptent donc jamais.
  * Elle ne prouve ni le contraste réel, ni le débordement, ni le clavier : voir la liste à cocher du contrat.
  */
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import ts from "typescript";
 
 /** Fichiers ou dossiers (chemins depuis la racine) soumis au contrat. */
 export const ECRANS_SUIVIS: readonly string[] = [
+  "src/app/(studio)/face-camera",
+  "src/components/facecam/parcours",
   "src/components/facecam/CompteRendu.tsx",
   "src/components/facecam/ListeVersions.tsx",
 ];
@@ -27,6 +31,16 @@ export const JETONS_REFUSES: readonly string[] = [
 ];
 
 export type DefautEcran = { fichier: string; regle: string; detail: string };
+
+/** Les fichiers contrôlés d'un écran déclaré (fichier seul, ou dossier parcouru) : code ET feuilles de style. */
+export function fichiersSuivis(chemin: string): string[] {
+  if (!statSync(chemin).isDirectory()) return [chemin];
+  return readdirSync(chemin).flatMap((nom) => {
+    const f = join(chemin, nom);
+    if (statSync(f).isDirectory()) return fichiersSuivis(f);
+    return /\.(?:tsx?|css)$/.test(nom) && !/\.test\.|\.d\.ts$/.test(nom) ? [f] : [];
+  });
+}
 
 type Signaler = (regle: string, detail: string) => void;
 
@@ -61,7 +75,15 @@ function nue(classe: string): string {
 const classes = (texte: string) => texte.split(/\s+/).filter(Boolean);
 
 function controlerCouleurs(texte: string, propriete: string, signaler: Signaler) {
-  for (const [hex] of texte.matchAll(HEXA)) if (!ADMISES.has(hex.toUpperCase())) signaler("couleur", hex);
+  for (const m of texte.matchAll(HEXA)) {
+    const [hex] = m;
+    // « #100 » dans une phrase est un numéro : des chiffres seuls ne sont une couleur qu'à la place d'une couleur.
+    if (/^#\d{3,4}$/.test(hex) && texte.trim() !== hex && !PROPRIETE_COULEUR.test(propriete)) {
+      const avant = texte.slice(0, m.index);
+      if (!avant.endsWith("[") && !avant.endsWith("[color:") && !DECLARATION_COULEUR.test(avant)) continue;
+    }
+    if (!ADMISES.has(hex.toUpperCase())) signaler("couleur", hex);
+  }
   const fonction = texte.match(FONCTION_COULEUR);
   if (fonction) signaler("couleur", `${fonction[0]})`);
 
@@ -69,6 +91,8 @@ function controlerCouleurs(texte: string, propriete: string, signaler: Signaler)
   if (estCouleur) for (const mot of classes(texte)) if (COULEUR_NOMMEE.test(mot)) signaler("couleur", mot);
 
   for (const classe of classes(texte)) {
+    // `shadow-orange` est une ombre du studio (celle du bouton principal), pas une classe de couleur.
+    if (nue(classe) === "shadow-orange") continue;
     const valeur = nue(classe).match(CLASSE_COULEUR)?.[1];
     if (!valeur) continue;
     const raccourci = valeur.match(/^\((--[\w-]+)\)$/)?.[1];
@@ -183,6 +207,8 @@ function estAffiche(noeud: ts.Node, texte: string): boolean {
   const propriete = proprieteDe(noeud);
   if (propriete === "className" || propriete === "style") return false;
   if (ATTRIBUTS_LISIBLES.test(propriete) || PROPRIETES_LISIBLES.test(propriete)) return true;
+  // Un mot à majuscule rangé dans un tableau est un libellé (« LUT », « Habillage »), pas une clé interne.
+  if (ts.isArrayLiteralExpression(parent) && /^\p{Lu}/u.test(texte)) return true;
   // Sinon : ce qui est rendu entre deux balises, ou ce qui ressemble à une phrase.
   return estEnfantJsx(noeud) || /\p{L}{2,}.*\s.*\p{L}{2,}/u.test(texte);
 }
@@ -205,7 +231,31 @@ function voisinsDe(noeud: ts.Node): string {
   return chaines.join(" ");
 }
 
+/** Feuille de style : mêmes règles, déclaration par déclaration (et les classes de `@apply`). */
+function controlerCss(source: string, fichier: string): DefautEcran[] {
+  const defauts: DefautEcran[] = [];
+  // Les commentaires sont effacés sans déplacer les lignes.
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+  const signalerA = (index: number): Signaler => (regle, detail) => {
+    defauts.push({ fichier, regle, detail: `ligne ${css.slice(0, index).split("\n").length} : ${detail}` });
+  };
+  for (const m of css.matchAll(/([\w-]+)\s*:\s*([^;{}]+)(?=[;}]|$)/g)) {
+    const propriete = m[1].replace(/-([a-z])/g, (_, l: string) => l.toUpperCase());
+    // Une valeur de propriété personnalisée (`--x: #fff`) est lue comme une couleur possible.
+    controlerCouleurs(m[2].trim(), m[1].startsWith("--") ? "color" : propriete, signalerA(m.index));
+    if (propriete === "fontSize") controlerTailles(m[0], propriete, signalerA(m.index));
+  }
+  for (const m of css.matchAll(/@apply\s+([^;}]+)/g)) {
+    controlerCouleurs(m[1], "className", signalerA(m.index));
+    controlerTailles(m[1], "className", signalerA(m.index));
+    controlerFocus(m[1], "className", css, signalerA(m.index));
+  }
+  controlerFocus(css, "", css, signalerA(css.search(/outline\s*:\s*(?:none|0)/)));
+  return defauts;
+}
+
 export function controlerEcran(source: string, fichier: string): DefautEcran[] {
+  if (fichier.endsWith(".css")) return controlerCss(source, fichier);
   const arbre = ts.createSourceFile(fichier, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const defauts: DefautEcran[] = [];
   let imageNext = "";
