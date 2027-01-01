@@ -29,6 +29,8 @@ const DUREE_DEPOT_SEC = 6 * 3600;
 export interface ServicesFacecam {
   /** X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, éteint par défaut). Absent : comme avant. */
   poidsVariable?: () => Promise<boolean>;
+  /** A-11c : recalcul des coupes d'une vidéo déjà montée (`facecam.recalculCoupes`, éteint par défaut). */
+  recalculCoupes?: () => Promise<boolean>;
   /** A-13 : un seul contrôle de fin (`facecam.controleCommun`, éteint par défaut). Absent : comme avant. */
   controleCommun?: () => Promise<boolean>;
   /** Agent monteur (lot D, `monteurPourFabrication`). `travailId` (lot G) : le plafond du monteur court depuis son début. */
@@ -118,6 +120,7 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   return {
     facecam,
     ...(services.poidsVariable ? { poidsVariable: services.poidsVariable } : {}),
+    ...(services.recalculCoupes ? { recalculCoupes: services.recalculCoupes } : {}),
     ...(services.controleCommun ? { controleCommun: services.controleCommun } : {}),
     urlLecture,
     urlDepot: async (cle, mime) => {
