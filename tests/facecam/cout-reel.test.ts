@@ -180,6 +180,59 @@ describe("marque « tarif inconnu » au chemin de dépense", () => {
   }, 30_000);
 });
 
+describe("un coût inconnu ne se dit jamais « rien coûté »", () => {
+  const debut = fluxReussi({ texte: "", modele: "claude-sonnet-5-5" })[0]!;
+  const illisible = () => new Response(`event: message_start\ndata: ${JSON.stringify(debut[1])}\n\nevent: content_block_delta\ndata: {coupé\n\n`, { status: 200 });
+  const erreurFlux = (type = "api_error") => () => reponseFlux([debut, ["error", { type: "error", error: { type, message: "panne" } }]]);
+  const coupure = () => new Response(new ReadableStream({ pull: (c) => c.error(new Error("coupure")) }), { status: 200 });
+  const refus = (statut: number) => () => new Response(JSON.stringify({ type: "error", error: { type: statut === 529 ? "overloaded_error" : "invalid_request_error", message: "non" } }), { status: statut });
+  const reussite = () => reponseFlux(fluxReussi({ texte: JSON.stringify({ ok: true, defauts: [], corrections: [] }), modele: "claude-sonnet-5-5" }));
+
+  /** Chaque appel consomme la réponse suivante (la dernière se répète). */
+  async function appeler(...reponses: (() => Response)[]) {
+    credits.injecterLecteursPourEssai([creerLecteurAnthropic({ ANTHROPIC_API_KEY: CLE_ESSAI_CLAUDE }, (async () => { throw new Error("réseau interdit"); }) as typeof fetch)], ["anthropic"]);
+    await credits.declarerRecharge("anthropic", 500);
+    await ecrireParametre("fournisseur.texte-reseaux", "claude");
+    let n = 0;
+    gc.injecterClaudePourEssai({ cle: CLE_ESSAI_CLAUDE, fetch: (async () => reponses[Math.min(n++, reponses.length - 1)]!()) as typeof fetch, attenteMs: () => 0 });
+    const v = await video();
+    const r = await dcv.executerRolePourVideo(v.id, { ...roleRelectureFacecam, modele: "claude-sonnet-5-5" }, { contexte: {}, variable: "<elements>\n</elements>" }, { etape: "Monteur · relecture des images" });
+    const actives = await depots().reservations.lister((x) => x.videoId === v.id && x.statut === "active");
+    const c = await cout.coutReelVideo(v.id);
+    return { ok: r.ok, actives: actives.length, cout: c, phrase: phraseCout({ ...c, finie: true, plusieursVersions: false }) };
+  }
+
+  it.each([
+    ["événement illisible", illisible],
+    ["erreur dans le flux", erreurFlux()],
+    ["erreur de facturation dans le flux", erreurFlux("billing_error")],
+    ["coupure du flux", coupure],
+  ])("%s : réservation gardée, « Coût non connu. »", async (_, reponse) => {
+    expect(await appeler(reponse)).toMatchObject({ ok: false, actives: 1, phrase: "Coût non connu." });
+  }, 30_000);
+
+  it("refus avant le flux : réservation rendue, rien coûté", async () => {
+    expect(await appeler(refus(400))).toMatchObject({ ok: false, actives: 0, phrase: "Cette vidéo n'a rien coûté." });
+  }, 30_000);
+
+  it("essai rompu dans le flux puis succès : le coût n'est pas dit complet", async () => {
+    const r = await appeler(erreurFlux("overloaded_error"), reussite);
+    expect(r).toMatchObject({ ok: true, actives: 1 });
+    expect(r.cout.complet).toBe(false);
+    expect(r.phrase).toMatch(/^Coût non connu en entier : au moins /);
+  }, 30_000);
+
+  it("essai rompu dans le flux puis refus avant le flux : réservation gardée", async () => {
+    expect(await appeler(erreurFlux("overloaded_error"), refus(529))).toMatchObject({ ok: false, actives: 1, phrase: "Coût non connu." });
+  }, 30_000);
+
+  it("refus avant le flux puis succès : coût complet", async () => {
+    const r = await appeler(refus(529), reussite);
+    expect(r).toMatchObject({ ok: true, actives: 0 });
+    expect(r.cout.complet).toBe(true);
+  }, 30_000);
+});
+
 describe("seuil", () => {
   it("absent : 10 ; illisible ou hors bornes : 10", async () => {
     expect(await cout.seuilAlerteCentimes()).toBe(10);
