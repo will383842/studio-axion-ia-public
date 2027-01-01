@@ -11,9 +11,9 @@ const style = (x: (s: StyleVerrouille) => void = () => {}): StyleVerrouille => {
 };
 
 describe("D-20a · schéma des réglages", () => {
-  it("treize champs, dont quatre pas encore ouverts", () => {
+  it("treize champs, tous ouverts par un interrupteur", () => {
     expect(CHAMPS).toHaveLength(13);
-    expect(CHAMPS.filter((c) => c.visible === "pas-encore")).toHaveLength(4);
+    expect(CHAMPS.filter((c) => c.visible === "pas-encore")).toHaveLength(0);
     expect(CHAMPS.filter((c) => c.visible === "toujours")).toHaveLength(3);
   });
 
@@ -23,8 +23,8 @@ describe("D-20a · schéma des réglages", () => {
     expect(Object.keys(r.erreurs).sort()).toEqual(["formats", "retouche"]);
   });
 
-  it("un champ pas encore ouvert est refusé, jamais ignoré", () => {
-    expect(lireReglages({ dents: "claire" }).erreurs).toEqual({ dents: "Pas encore possible." });
+  it("les quatre derniers champs sont lus ; fermés, c'est le service qui les refuse", () => {
+    expect(lireReglages({ dents: "claire" })).toEqual({ valeurs: { dents: "claire" }, erreurs: {} });
   });
 
   it("les formats contiennent toujours le 9:16 ; une valeur illisible ne lève rien", () => {
