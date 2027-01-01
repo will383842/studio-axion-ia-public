@@ -22,13 +22,14 @@ const JOUR_MS = 86_400_000;
 const REVUE_MS = 36 * 3_600_000;
 /** Les propositions sont revues au plus une fois par heure (la boucle, elle, tourne en continu). */
 const PASSAGE_MIN_MS = 3_600_000;
-const CLE_PASSAGE = "facecam.gardePrise.passage";
+const CLE_PASSAGE = "gardePriseFacecam.passage";
 const ESSAIS_MAX = 3;
-const cleEtat = (videoId: Id) => `facecam.gardePrise.${videoId}`;
+const cleEtat = (videoId: Id) => `gardePriseFacecam.${videoId}`;
 /** Sous le même préfixe : part avec la vidéo. */
-const cleAvis = (videoId: Id) => `facecam.gardePrise.avis.${videoId}`;
+const cleAvis = (videoId: Id) => `gardePriseFacecam.avis.${videoId}`;
 
 const REFUS_EFFACEE = "La prise a été effacée : renvoyez-la pour changer les coupes, le son, l'image ou les formats.";
+const REFUS_EN_COURS = "L'effacement de la prise est en cours : dites « garde ma prise » pour changer les coupes, le son, l'image ou les formats.";
 
 type PriseEntree = { rushId?: Id; fichierId?: Id; partie?: string };
 const prisesDe = (v: Video) => ((v.entrees as { prises?: PriseEntree[] } | undefined)?.prises ?? []).filter((p): p is PriseEntree & { fichierId: Id } => !!p.fichierId);
@@ -62,15 +63,23 @@ async function videoFacecam(videoId: Id): Promise<Video> {
 const SANS_USAGE = new Set(["fichiers", "rushs", "evenements", "notifications"]);
 
 /** Le texte de tout ce qui, HORS de cette vidéo, peut citer une prise. */
-async function texteDesAutres(videoId: Id): Promise<string> {
+async function texteDesAutres(video: Video): Promise<string> {
+  const videoId = video.id;
   const d = depots();
   const versions = new Set((await d.versions.lister((x) => x.videoId === videoId)).map((x) => x.id));
   const textes: string[] = [];
+  const siennes = new Set(prisesDe(video).map((p) => p.fichierId));
+  const deCetteVideo = (l: { typeEntite?: string; entiteId?: string; fichierId?: string }) =>
+    l.typeEntite === "rush" && !!l.fichierId && siennes.has(l.fichierId) && (l.entiteId === videoId || (!!video.varianteId && l.entiteId === video.varianteId));
   for (const collection of Object.keys(d) as (keyof typeof d)[]) {
     if (SANS_USAGE.has(collection)) continue;
     for (const doc of await (d[collection] as unknown as Depot<{ id: string } & Record<string, unknown>>).lister()) {
       if ((collection === "videos" && doc.id === videoId) || doc.videoId === videoId || doc.cibleId === videoId || (typeof doc.versionId === "string" && versions.has(doc.versionId))) continue;
-      if (collection === "parametres" && (doc.id.startsWith("facecam.gardePrise.") || doc.id.endsWith(`.${videoId}`))) continue;
+      if (collection === "parametres" && (doc.id.startsWith("gardePriseFacecam.") || doc.id.endsWith(`.${videoId}`))) continue;
+      if (collection === "parametres" && doc.id === "googleDrive.imports" && Array.isArray(doc.valeur)) {
+        textes.push(JSON.stringify(doc.valeur.filter((l) => !deCetteVideo(l ?? {}))));
+        continue;
+      }
       textes.push(JSON.stringify(doc));
     }
   }
@@ -88,7 +97,7 @@ export async function inventorierPrise(videoId: Id): Promise<InventaireEffacemen
   const prises = prisesDe(video);
   const principal = configR2();
   const secours = seauxDePrise()?.secours;
-  const autres = await texteDesAutres(videoId);
+  const autres = await texteDesAutres(video);
   const aEffacer: InventaireEffacement["aEffacer"] = [];
   const gardees = new Map<InventaireEffacement["gardees"][number]["raison"], number>();
   const garder = (raison: InventaireEffacement["gardees"][number]["raison"]) => gardees.set(raison, (gardees.get(raison) ?? 0) + 1);
@@ -174,14 +183,14 @@ export async function repondreEffacementPrise(videoId: Id, reponse: "oui" | "non
     const etat = await lireEtat(videoId);
     if (!etat) throw new ErreurStudio("PAS_DE_QUESTION", "Aucune question n'est posée pour cette prise.");
     if (reponse === "non") {
-      if (etat.statut === "a-effacer" || etat.statut === "effacee") throw new ErreurStudio("TROP_TARD", "L'effacement de cette prise est déjà lancé.");
-      const jours = (await joursRegles()) ?? 30;
-      return ecrireEtat(videoId, { statut: "gardee", jusquAu: new Date(Date.parse(maintenant()) + jours * JOUR_MS).toISOString() });
+      if (etat.statut === "effacee" || ((etat.statut === "a-effacer" || etat.statut === "echec") && (await cleePartie(etat))))
+        throw new ErreurStudio("TROP_TARD", "L'effacement de cette prise est déjà lancé.");
+      return gardee(videoId);
     }
     // Un second oui (double toucher, deux onglets) rend l'état déjà écrit.
     if (etat.statut === "a-effacer" || etat.statut === "effacee") return etat;
     if (etat.statut === "echec") {
-      return (await permisDEffacer()) ? ecrireEtat(videoId, { statut: "a-effacer", ouiLe: etat.ouiLe, cles: etat.cles, restes: etat.restes, essais: 0 }) : etat;
+      return (await permisDEffacer()) ? ecrireEtat(videoId, { statut: "a-effacer", ouiLe: etat.ouiLe, cles: etat.cles, restes: etat.restes, entamees: etat.entamees, essais: 0 }) : etat;
     }
     if (etat.statut !== "demandee") throw new ErreurStudio("PAS_DE_QUESTION", "Aucune question n'est posée pour cette prise.");
     if ((await finieLe(video)) === null || !(await videoFinieLa(video))) throw new ErreurStudio("VIDEO_PAS_PRETE", "La vidéo finie n'est pas disponible : la prise est gardée.");
@@ -205,14 +214,47 @@ export async function demandeDePriseAuChat(videoId: Id, texte: string): Promise<
   return sousVerrouDeLaVideo(videoId, async () => {
     const etat = await lireEtat(videoId);
     if (etat?.statut === "effacee") return "La prise de cette vidéo est déjà effacée.";
-    if (etat?.statut === "a-effacer") return "L'effacement de la prise est déjà lancé.";
     if (demande === "garder") {
-      const jours = (await joursRegles()) ?? 30;
-      await ecrireEtat(videoId, { statut: "gardee", jusquAu: new Date(Date.parse(maintenant()) + jours * JOUR_MS).toISOString() });
+      if ((etat?.statut === "a-effacer" || etat?.statut === "echec") && (await cleePartie(etat))) return "L'effacement de la prise est déjà lancé.";
+      await gardee(videoId);
       return "La prise est gardée.";
     }
+    if (etat?.statut === "a-effacer") return "L'effacement de la prise est déjà lancé.";
     if (!etat || etat.statut === "gardee") await ecrireEtat(videoId, { statut: "demandee", le: maintenant() });
     return "Touchez « Oui, effacer » sur la page de la vidéo.";
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Le oui en attente                                                   */
+/* ------------------------------------------------------------------ */
+
+type EnAttente = Extract<EtatGardePrise, { statut: "a-effacer" | "echec" }>;
+
+/**
+ * Une clé est-elle partie (ou peut-être partie) ? Déjà traitée, ou DELETE envoyé sans que le principal (toujours effacé
+ * en premier) la montre encore présente.
+ */
+async function cleePartie(etat: EnAttente): Promise<boolean> {
+  const restes = etat.restes ?? etat.cles;
+  if (etat.cles.some((c) => !restes.includes(c))) return true;
+  for (const cle of etat.entamees ?? []) if ((await presence(configR2(), cle)).presence !== "present") return true;
+  return false;
+}
+
+const gardee = async (videoId: Id) => {
+  const jours = (await joursRegles()) ?? 30;
+  return ecrireEtat(videoId, { statut: "gardee", jusquAu: new Date(Date.parse(maintenant()) + jours * JOUR_MS).toISOString() });
+};
+
+/** Mode coupé, durée vidée, secours absent : le oui tombe. Une nouvelle question précède tout effacement. */
+async function reposerLaQuestion(videoId: Id): Promise<void> {
+  await sousVerrouDeLaVideo(videoId, async () => {
+    const etat = await lireEtat(videoId);
+    if (etat?.statut !== "a-effacer" || (await permisDEffacer())) return;
+    await ecrireEtat(videoId, { statut: "demandee", le: maintenant() });
+    const video = await depots().videos.obtenir(videoId);
+    await creerNotification({ type: "info", titre: "Effacer la prise ?", message: `L'effacement de la prise de « ${video?.titre ?? ""} » est arrêté. Rien d'autre ne partira sans un nouveau oui.`, lien: `/videos/${videoId}` });
   });
 }
 
@@ -286,6 +328,7 @@ async function effacerVideo(videoId: Id): Promise<boolean> {
     let restes = etat.restes ?? etat.cles;
     let octets = 0;
     const echecs: string[] = [];
+    const entamees = new Set(etat.entamees);
     let gardees = 0;
     for (const cle of [...restes]) {
       // Elle est dans la liste figée ET dans un inventaire refait à l'instant, sinon gardée.
@@ -293,27 +336,28 @@ async function effacerVideo(videoId: Id): Promise<boolean> {
       if (!la) {
         gardees++;
         cles = cles.filter((c) => c !== cle);
-      } else if (await effacerDansLesDeux(cle)) octets += la.octets;
-      else {
-        echecs.push(cle);
-        continue;
+      } else {
+        entamees.add(cle);
+        await ecrireEtat(videoId, { ...etat, cles, restes, entamees: [...entamees] });
+        if (await effacerDansLesDeux(cle)) octets += la.octets;
+        else {
+          echecs.push(cle);
+          continue;
+        }
       }
       // Écrit à chaque clé : un redémarrage reprend les clés restantes, rien d'autre.
       restes = restes.filter((c) => c !== cle);
-      await ecrireEtat(videoId, { ...etat, cles, restes });
+      await ecrireEtat(videoId, { ...etat, cles, restes, entamees: [...entamees] });
     }
     const effacees = etat.cles.length - gardees - echecs.length;
     await noter(videoId, effacees, octets, "principal puis secours", `${effacees} effacé(s), ${gardees} gardé(s), ${echecs.length} en échec`);
     if (echecs.length) {
       const essais = etat.essais + 1;
-      if (essais >= ESSAIS_MAX) await ecrireEtat(videoId, { statut: "echec", ouiLe: etat.ouiLe, cles, restes: echecs, message: "La prise n'a pas pu être effacée. Réessayez." });
-      else await ecrireEtat(videoId, { statut: "a-effacer", ouiLe: etat.ouiLe, cles, restes: echecs, essais });
+      if (essais >= ESSAIS_MAX) await ecrireEtat(videoId, { statut: "echec", ouiLe: etat.ouiLe, cles, restes: echecs, message: "La prise n'a pas pu être effacée. Réessayez.", entamees: [...entamees] });
+      else await ecrireEtat(videoId, { statut: "a-effacer", ouiLe: etat.ouiLe, cles, restes: echecs, essais, entamees: [...entamees] });
     } else if (cles.length) await ecrireEtat(videoId, { statut: "effacee", le: maintenant(), cles });
-    else {
-      // Tout est devenu partagé : rien n'est « effacé ».
-      const jours = (await joursRegles()) ?? 30;
-      await ecrireEtat(videoId, { statut: "gardee", jusquAu: new Date(Date.parse(maintenant()) + jours * JOUR_MS).toISOString() });
-    }
+    // Tout est devenu partagé : rien n'est « effacé ».
+    else await gardee(videoId);
     return true;
   });
 }
@@ -334,7 +378,7 @@ async function revoirVideo(videoId: Id): Promise<boolean> {
       await noter(videoId, 1, 0, "secours", fait ? "revenue, effacée de nouveau" : "revenue, non effacée");
       if (!fait) echecs.push(cle);
     }
-    if (echecs.length) await ecrireEtat(videoId, { statut: "echec", ouiLe: etat.le, cles: etat.cles, restes: echecs, message: "La copie de secours de la prise n'a pas pu être effacée. Réessayez." });
+    if (echecs.length) await ecrireEtat(videoId, { statut: "echec", ouiLe: etat.le, cles: etat.cles, restes: echecs, entamees: etat.cles, message: "La copie de secours de la prise n'a pas pu être effacée. Réessayez." });
     else await ecrireEtat(videoId, { ...etat, revu: true });
     return true;
   });
@@ -345,8 +389,6 @@ const unSeulPassage = creerVerrou();
 /** Appelée par la boucle de fond : propose, puis efface UNE vidéo à la fois (après un oui, en mode réel seulement). */
 export async function avancerGardePrises(): Promise<void> {
   await unSeulPassage(async () => {
-    const jours = await joursRegles();
-    if (jours === null) return;
     const videos = await depots().videos.lister((v) => v.formatId === "facecam");
     const sansArret = async (videoId: Id, f: () => Promise<unknown>) => {
       try {
@@ -356,6 +398,10 @@ export async function avancerGardePrises(): Promise<void> {
         return false;
       }
     };
+    // Avant tout le reste, durée vidée comprise : un oui qu'on ne peut plus exécuter ne reste pas en attente.
+    if (!(await permisDEffacer())) for (const v of videos) if ((await lireEtat(v.id))?.statut === "a-effacer") await sansArret(v.id, () => reposerLaQuestion(v.id));
+    const jours = await joursRegles();
+    if (jours === null) return;
     const dernier = await lireParametre<string | null>(CLE_PASSAGE, null);
     if (!dernier || Date.parse(maintenant()) - Date.parse(dernier) >= PASSAGE_MIN_MS) {
       await ecrireParametre(CLE_PASSAGE, maintenant());
@@ -364,7 +410,11 @@ export async function avancerGardePrises(): Promise<void> {
     if (!(await permisDEffacer())) return;
     const etats = await Promise.all(videos.map(async (v) => ({ id: v.id, etat: await lireEtat(v.id) })));
     const ouis = etats.flatMap(({ id, etat }) => (etat?.statut === "a-effacer" ? [{ id, le: etat.ouiLe }] : [])).sort((a, b) => a.le.localeCompare(b.le));
-    for (const { id } of ouis) if (await sansArret(id, () => effacerVideo(id))) return;
+    for (const { id } of ouis)
+      if (await sansArret(id, () => effacerVideo(id))) {
+        if (!(await permisDEffacer())) await sansArret(id, () => reposerLaQuestion(id));
+        return;
+      }
     for (const { id, etat } of etats) if (etat?.statut === "effacee" && !etat.revu && (await sansArret(id, () => revoirVideo(id)))) return;
   });
 }
@@ -387,15 +437,18 @@ export async function exigerPrise(videoId: Id, entrees?: Record<string, unknown>
   const deLaVersion = (version?.commande.prises ?? []).map((p) => p.cle);
   const fiches = await Promise.all(prisesDe(video).map((p) => d.fichiers.obtenir(p.fichierId)));
   const utilisees = deLaVersion.length ? deLaVersion : fiches.flatMap((f) => (f ? [f.cleStockage] : []));
-  const parties = etat.statut === "a-effacer" || etat.statut === "effacee" ? etat.cles : [];
+  const parties = etat.statut === "effacee" ? etat.cles : [];
   const effacees = await d.fichiers.lister((f) => f.statut === "refuse" && utilisees.includes(f.cleStockage) && clePriseValide(f.cleStockage));
-  if (!effacees.length && !utilisees.some((c) => parties.includes(c))) return;
+  const faite = effacees.length > 0 || utilisees.some((c) => parties.includes(c));
+  // Un oui en attente ne retient la retouche que s'il peut encore être exécuté, ou si une clé est déjà partie.
+  const enCours = !faite && etat.statut === "a-effacer" && utilisees.some((c) => etat.cles.includes(c)) && (!!(await permisDEffacer()) || (await cleePartie(etat)));
+  if (!faite && !enCours) return;
   if (entrees && version) {
     const avant = lireReprise(version.projetMontage)?.signature;
     const aRefaire = partiesARefaire(avant, signatureMontage(entrees, version.commande.styles?.styleVerrouille));
     if ([...aRefaire].every((p) => p === "habillage")) return;
   }
-  throw new ErreurStudio("PRISE_EFFACEE", REFUS_EFFACEE);
+  throw new ErreurStudio("PRISE_EFFACEE", faite ? REFUS_EFFACEE : REFUS_EN_COURS);
 }
 
 /** La carte de la page d'une vidéo (null : rien à montrer). */

@@ -85,7 +85,7 @@ async function poser(video: string, o: Options = {}) {
   return cles;
 }
 
-const etat = (video: string) => lireParametre<Record<string, unknown> | null>(`facecam.gardePrise.${video}`, null);
+const etat = (video: string) => lireParametre<Record<string, unknown> | null>(`gardePriseFacecam.${video}`, null);
 const notifications = async (video: string) => (await depots().notifications.lister((n) => n.lien === `/videos/${video}`)).map((n) => n.message ?? n.titre);
 const avancer = (jours: number) => vi.setSystemTime(Date.now() + jours * JOUR);
 const tour = () => service.avancerGardePrises();
@@ -318,6 +318,26 @@ describe("l'inventaire", () => {
   });
 });
 
+describe("la liste des copies Drive", () => {
+  const ligne = (entiteId: string) => ({ id: "drv-1", typeEntite: "rush", entiteId, fichierId: "fic-v-a-prise", cle: cle("v-a"), statut: "termine" });
+
+  async function importer(entiteId: (v: { varianteId: string }) => string) {
+    await poser("v-a");
+    const v = (await depots().videos.obtenir("v-a"))!;
+    await depots().videos.enregistrer({ ...v, varianteId: "var-v-a" });
+    await ecrireParametre("googleDrive.imports", [ligne(entiteId({ varianteId: "var-v-a" }))]);
+    return service.inventorierPrise("v-a");
+  }
+
+  it("la ligne de la même vidéo ne retient pas la prise", async () => {
+    expect((await importer((v) => v.varianteId)).aEffacer.map((x) => x.cle)).toEqual([cle("v-a")]);
+  });
+
+  it("la ligne d'une autre vidéo la retient", async () => {
+    expect(await importer(() => "var-autre")).toEqual({ aEffacer: [], gardees: [{ raison: "partagee", nombre: 1 }] });
+  });
+});
+
 describe("à blanc (le mode par défaut)", () => {
   async function ouiABlanc() {
     await poser("v-a");
@@ -372,22 +392,93 @@ describe("à blanc (le mode par défaut)", () => {
     expect(deletes()).toEqual([]);
   });
 
-  it("des « a-effacer » en attente ne partent plus dès que le mode réel, la durée ou la production manquent", async () => {
+  it.each([
+    ["mode coupé", () => ecrireParametre("facecam.gardeJours.mode", null), () => modeReelAllume()],
+    ["durée vidée", () => ecrireParametre("facecam.gardeJours.prises", null), () => ecrireParametre("facecam.gardeJours.prises", 30)],
+    ["secours absent", async () => void vi.stubEnv("R2_BUCKET_SECOURS", ""), async () => void vi.stubEnv("R2_BUCKET_SECOURS", SECOURS)],
+    ["hors production", async () => void vi.stubEnv("NODE_ENV", "test"), async () => void vi.stubEnv("NODE_ENV", "production")],
+  ])("oui, puis %s, rallumé 200 jours après : aucun DELETE sans un nouveau oui", async (_n, couper, rallumer) => {
     enProduction();
     await modeReelAllume();
     await poser("v-a");
     await jusquAlaQuestion("v-a");
     await service.repondreEffacementPrise("v-a", "oui");
-    await ecrireParametre("facecam.gardeJours.mode", null);
-    await tour();
-    await modeReelAllume();
-    await ecrireParametre("facecam.gardeJours.prises", null);
-    await tour();
-    await ecrireParametre("facecam.gardeJours.prises", 30);
-    vi.stubEnv("NODE_ENV", "test");
+    await couper();
     await tour();
     expect(deletes()).toEqual([]);
-    expect((await etat("v-a"))?.statut).toBe("a-effacer");
+    expect((await etat("v-a"))?.statut).toBe("demandee");
+    avancer(200);
+    await rallumer();
+    await tour();
+    await tour();
+    expect(deletes()).toEqual([]);
+    expect((await notifications("v-a")).at(-1)).toContain("nouveau oui");
+    await connecter();
+    await service.repondreEffacementPrise("v-a", "oui");
+    await tour();
+    expect(deletes()).toHaveLength(2);
+  });
+});
+
+describe("le oui se retire tant qu'aucune clé n'est partie", () => {
+  beforeEach(async () => {
+    enProduction();
+    await modeReelAllume();
+  });
+
+  async function oui(options: Options = {}) {
+    const cles = await poser("v-a", options);
+    await jusquAlaQuestion("v-a");
+    await service.repondreEffacementPrise("v-a", "oui");
+    return cles;
+  }
+
+  const retraits = [
+    ["« Non »", () => service.repondreEffacementPrise("v-a", "non")],
+    ["« garde ma prise »", () => service.demandeDePriseAuChat("v-a", "garde ma prise")],
+  ] as const;
+
+  it.each(retraits)("%s après le oui : gardée, zéro DELETE", async (_n, retirer) => {
+    await oui();
+    await retirer();
+    await tour();
+    expect((await etat("v-a"))?.statut).toBe("gardee");
+    expect(deletes()).toEqual([]);
+  });
+
+  it.each(retraits)("%s après un refus du stockage (rien n'est parti) : accepté", async (_n, retirer) => {
+    await oui();
+    panne = (m) => (m === "DELETE" ? 403 : null);
+    await tour();
+    await retirer();
+    expect((await etat("v-a"))?.statut).toBe("gardee");
+  });
+
+  it.each([
+    ["le secours refuse", () => (panne = (m, s) => (m === "DELETE" && s === SECOURS ? 403 : null))],
+    ["le principal ne répond plus après le DELETE", () => {
+      let parti = false;
+      panne = (m, s) => {
+        if (m === "DELETE" && s === PRINCIPAL) parti = true;
+        return m === "HEAD" && s === PRINCIPAL && parti ? 500 : null;
+      };
+    }],
+  ])("%s : une clé est peut-être partie, « Non » est refusé, même après « echec »", async (_n, casser) => {
+    await oui();
+    casser();
+    for (let i = 0; i < 3; i++) {
+      await tour();
+      await expect(service.repondreEffacementPrise("v-a", "non")).rejects.toMatchObject({ code: "TROP_TARD" });
+      expect(await service.demandeDePriseAuChat("v-a", "garde ma prise")).toContain("déjà");
+    }
+  });
+
+  it("mode coupé : la retouche ne dit pas « effacée » d'une prise intacte", async () => {
+    await oui();
+    await expect(service.exigerPrise("v-a")).rejects.toThrow("en cours");
+    await expect(service.exigerPrise("v-a")).rejects.not.toThrow("a été effacée");
+    await ecrireParametre("facecam.gardeJours.mode", null);
+    await expect(service.exigerPrise("v-a")).resolves.toBeUndefined();
   });
 });
 
@@ -588,7 +679,7 @@ describe("exigerPrise : une retouche ne part pas sans prise", () => {
     return ver.commande.entrees;
   }
 
-  const effacee = () => ecrireParametre("facecam.gardePrise.v-a", { statut: "effacee", le: new Date().toISOString(), cles: [cle("v-a")] });
+  const effacee = () => ecrireParametre("gardePriseFacecam.v-a", { statut: "effacee", le: new Date().toISOString(), cles: [cle("v-a")] });
 
   it("prise là : tout passe", async () => {
     await prete();
@@ -615,8 +706,10 @@ describe("exigerPrise : une retouche ne part pas sans prise", () => {
   });
 
   it("effacement en attente : refus aussi ; prise renvoyée : tout repasse", async () => {
+    enProduction();
+    await modeReelAllume();
     await prete();
-    await ecrireParametre("facecam.gardePrise.v-a", { statut: "a-effacer", ouiLe: new Date().toISOString(), cles: [cle("v-a")], essais: 0 });
+    await ecrireParametre("gardePriseFacecam.v-a", { statut: "a-effacer", ouiLe: new Date().toISOString(), cles: [cle("v-a")], essais: 0 });
     await expect(service.exigerPrise("v-a")).rejects.toMatchObject({ code: "PRISE_EFFACEE" });
     await effacee();
     const ver = (await depots().versions.obtenir("ver-v-a"))!;
@@ -626,7 +719,7 @@ describe("exigerPrise : une retouche ne part pas sans prise", () => {
 });
 
 describe("relecture", () => {
-  it("principal effacé puis « Non, garder » sur un échec : la retouche reste refusée", async () => {
+  it("principal effacé puis « Non, garder » refusé sur un échec : la retouche reste refusée", async () => {
     enProduction();
     await modeReelAllume();
     await poser("v-a");
@@ -637,7 +730,7 @@ describe("relecture", () => {
     await tour();
     await tour();
     expect((await etat("v-a"))?.statut).toBe("echec");
-    await service.repondreEffacementPrise("v-a", "non");
+    await expect(service.repondreEffacementPrise("v-a", "non")).rejects.toMatchObject({ code: "TROP_TARD" });
     await expect(service.exigerPrise("v-a")).rejects.toMatchObject({ code: "PRISE_EFFACEE" });
   });
 

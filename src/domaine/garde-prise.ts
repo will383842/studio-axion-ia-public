@@ -14,9 +14,9 @@ export interface InventaireEffacement {
 export type EtatGardePrise =
   | { statut: "gardee"; jusquAu: string } // « Non, garder » : question reposée à cette date
   | { statut: "demandee"; le: string; aBlanc?: InventaireEffacement } // carte montrée
-  | { statut: "a-effacer"; ouiLe: string; cles: string[]; restes?: string[]; essais: number } // oui reçu, clés FIGÉES
+  | { statut: "a-effacer"; ouiLe: string; cles: string[]; restes?: string[]; essais: number; entamees?: string[] } // oui reçu, clés FIGÉES
   | { statut: "effacee"; le: string; cles: string[]; revu?: true }
-  | { statut: "echec"; ouiLe: string; cles: string[]; restes: string[]; message: string };
+  | { statut: "echec"; ouiLe: string; cles: string[]; restes: string[]; message: string; entamees?: string[] };
 
 const ID = "[A-Za-z0-9_-]+";
 const CLE_PRISE = new RegExp(`^studio/(prod|dev)/rush/${ID}/${ID}\\.[a-z0-9]{1,8}$`);
