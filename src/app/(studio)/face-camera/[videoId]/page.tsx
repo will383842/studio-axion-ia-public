@@ -23,6 +23,8 @@ export const dynamic = "force-dynamic";
 /** Nos textes sur leur propre fond ivoire (contrat d'écran) : lisibles quel que soit le thème. */
 const CADRE = "rounded-carte border border-[#2A2520]/20 bg-[#FAF8F3] p-4 text-[#14100E]";
 
+type Detail = NonNullable<Awaited<ReturnType<typeof obtenirVideo>>>;
+
 /**
  * PARCOURS FACE CAMÉRA (D-17), la vidéo existe : Montage, puis « Ma vidéo » (vérifier, corriger, télécharger). Les
  * écrans existants sont posés tels quels. Absente, à la corbeille ou d'un autre format : introuvable.
@@ -36,6 +38,8 @@ export default async function PageVideoFaceCamera({ params }: { params: Promise<
   const nom = (await lireStyleCourant()).nomAffiche.trim() || "Face caméra";
   const etape = etapeCourante({ etat: etatDeLaVideo(v), texteValide: true });
   const fiche = `/videos/${encodeURIComponent(v.id)}`;
+  // Après une retouche ratée, la version choisie reste l'ancienne : elle se revoit et se télécharge encore.
+  const versionPrete = !!d.versionCourante && !raisonDeRefus(d.versionCourante) && d.sorties.length > 0;
 
   return (
     <>
@@ -45,7 +49,15 @@ export default async function PageVideoFaceCamera({ params }: { params: Promise<
         {etape === "ma-video" ? (
           <MaVideo d={d} fiche={fiche} />
         ) : etape === "montage" && d.travail && ["en_file", "en_cours", "echec"].includes(d.travail.statut) ? (
-          <AttenteFacecam initial={d.travail} />
+          <>
+            <AttenteFacecam initial={d.travail} />
+            {d.travail.statut === "echec" && (
+              <>
+                {versionPrete && <LecteurEtTelechargements d={d} />}
+                <LienFiche href={fiche}>Ouvrir la fiche de la vidéo</LienFiche>
+              </>
+            )}
+          </>
         ) : (
           <EtatVide
             compact
@@ -63,13 +75,25 @@ export default async function PageVideoFaceCamera({ params }: { params: Promise<
   );
 }
 
-async function MaVideo({ d, fiche }: { d: NonNullable<Awaited<ReturnType<typeof obtenirVideo>>>; fiche: string }) {
+async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   const v = d.video;
   const prete = v.statut === "prete";
   const vue = await vueVotreVideo(v.id);
   // Un « Nouveau format » qui se fabrique ne bloque pas la vidéo prête (comme sur sa fiche).
   const autreFormat = prete && d.travail?.type === "reexport" ? d.travail : null;
   const enFabrication = !autreFormat && (d.travail?.statut === "en_cours" || d.travail?.statut === "en_file");
+  return (
+    <>
+      <LecteurEtTelechargements d={d} />
+      {autreFormat && <EncartFormatFacecam initial={autreFormat} />}
+      {vue && prete && <VotreVideoFacecam videoId={v.id} vue={vue} possible={!enFabrication} avecOngletSousTitres={false} />}
+      <LienFiche href={fiche}>Sous-titres, publication et détails</LienFiche>
+    </>
+  );
+}
+
+function LecteurEtTelechargements({ d }: { d: Detail }) {
+  const v = d.video;
   return (
     <>
       <LecteurVersions
@@ -93,13 +117,16 @@ async function MaVideo({ d, fiche }: { d: NonNullable<Awaited<ReturnType<typeof 
           ))}
         </ul>
       )}
-      {autreFormat && <EncartFormatFacecam initial={autreFormat} />}
-      {vue && prete && <VotreVideoFacecam videoId={v.id} vue={vue} possible={!enFabrication} avecOngletSousTitres={false} />}
-      <p>
-        <Link href={fiche} className={`${CADRE} inline-flex min-h-11 items-center font-semibold underline underline-offset-4`}>
-          Sous-titres, publication et détails
-        </Link>
-      </p>
     </>
+  );
+}
+
+function LienFiche({ href, children }: { href: string; children: string }) {
+  return (
+    <p>
+      <Link href={href} className={`${CADRE} inline-flex min-h-11 items-center font-semibold underline underline-offset-4`}>
+        {children}
+      </Link>
+    </p>
   );
 }
