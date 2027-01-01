@@ -25,7 +25,7 @@ export interface StyleVerrouille {
   numero: number;
   nomAffiche: string;
   marqueEcrite: string;
-  visage: { retouche: "aucun" | "naturel" | "soigne"; peauCible: { L: number; a: number; b: number; mesure: "apres-lut-bt709"; version: 1 } | null; dents: "aucune" | "naturelle" | "claire"; stabiliserLumiere: boolean; demanderValidation: boolean };
+  visage: { retouche: "aucun" | "naturel" | "soigne"; peauCible: { L: number; a: number; b: number; mesure: "apres-lut-bt709"; version: 1 } | null; dents: "aucune" | "naturelle" | "claire"; stabiliserLumiere: boolean; demanderValidation: boolean; retoucheActive?: true };
   couleurs: { lutId: string | null; intensite: number }; // 0-100
   plans: { plusieurs: boolean; densite: "calme" | "normal" | "vif"; agrandissementMaxPct: 100 | 115 | 130 };
   son: { profilSon: "actuel" | "clair" | "naturel" | "aucun"; alertesSon: boolean };

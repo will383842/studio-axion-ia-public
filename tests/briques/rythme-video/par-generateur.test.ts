@@ -335,7 +335,9 @@ describe("facecam-animee : aucun effet de famille V, P ni L", () => {
 
 describe("etape-fond-flou et rangee-logos, là où B.3 les met", () => {
   it("etape-fond-flou (famille P, exige un visage filmé) : chez les générateurs filmés qui l'acceptent", () => {
-    for (const generateur of ["facecam", "demo-facecam", "avocat"] as const) {
+    // X-16 : refusé en face caméra (fond jamais modifié).
+    expect(idsDUnGenerateur("facecam")).not.toContain("etape-fond-flou");
+    for (const generateur of ["demo-facecam", "avocat"] as const) {
       expect(effetsPermis(generateur, "sobre"), generateur).toContain("etape-fond-flou");
       expect(effetsPermis(generateur, "dynamique"), generateur).toContain("etape-fond-flou");
     }
@@ -381,7 +383,7 @@ describe("les quatre ids de la fiche br-catalogue-v4-v1", () => {
     }
   });
 
-  it("chacun est ouvert exactement là où son effet modèle l'est, sauf facecam-animee pour la barre de temps", () => {
+  it("chacun est ouvert exactement là où son effet modèle l'est, sauf facecam-animee et facecam pour la barre de temps", () => {
     for (const { id, modele } of ATTENDUS) {
       for (const generateur of GENERATEURS_EFFETS) {
         for (const niveau of NIVEAUX_ATTENDUS) {
@@ -391,6 +393,11 @@ describe("les quatre ids de la fiche br-catalogue-v4-v1", () => {
           if (id === "barre-temps" && generateur === "facecam-animee") {
             // Seule exception : la barre est une FORME (F), la règle de facecam-animee ne ferme que V, P et L.
             expect(pose, lieu).toBe(niveau === "dynamique");
+            continue;
+          }
+          if (id === "barre-temps" && generateur === "facecam") {
+            // X-16 : son modèle (« noir-blanc-tampon ») est refusé en face caméra ; la barre, elle, reste.
+            expect([pose, ligneModele], lieu).toEqual([niveau === "dynamique", false]);
             continue;
           }
           expect(pose, lieu).toBe(ligneModele);

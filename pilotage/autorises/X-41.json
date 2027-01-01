@@ -1,0 +1,12 @@
+{
+  "fichiers": [
+    "outils/references-facecam/comparer.mjs",
+    "outils/references-facecam/relever.mjs",
+    "outils/references-facecam/releve.json",
+    "tests/references-facecam/comparer.test.ts",
+    "tests/references-facecam/positions.test.ts",
+    "tests/references-facecam/decalage.test.ts",
+    ".github/workflows/references-facecam.yml"
+  ],
+  "accords": []
+}

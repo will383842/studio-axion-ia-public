@@ -77,7 +77,7 @@ describe("L7 : familles de pages", () => {
   });
   it("les deux contrôles de série ont deux codes distincts", () => {
     const s = lu(couverture, cas("Scénario 1 : la relance"), cas("Scénario 2 : le devis"), grille, cas("Scénario type : le stock"), etapes(), cas("Scénario type : la facture"), message, fin);
-    expect(de("SERIE", s).map((c) => c.phrase).join(" ")).toMatch(/4 pages « Scénario type »/);
+    expect(de("SERIE", s).map((c) => c.phrase).join(" ")).toMatch(/4 pages « Exemple type, non tiré d’un client réel »/);
     expect(de("SERIE_NUMEROTEE", s)).toHaveLength(1);
   });
   it("série T26 non numérotée : rouge", () => {

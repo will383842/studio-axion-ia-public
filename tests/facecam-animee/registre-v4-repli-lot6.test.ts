@@ -76,7 +76,10 @@ describe("N-17 · T1 · empreinte du registre (preuve que les 26 habillages ne c
     expect(lignes[i + 1]).toBe("  const rendu = RENDUS_V4[e.id];");
   });
   it("sans ces 2 lignes, le fichier a l'empreinte de origin/master : aucune autre retouche, même d'un espace", () => {
-    const reste = lignes.filter((l) => !l.includes("// N-17")).join("\n");
+    // D-02-suite : son import est retiré et la ligne du geste remise telle qu'avant (2 lignes marquées).
+    expect(lignes.filter((l) => l.includes("// D-02-suite"))).toHaveLength(2);
+    const avant = lignes.map((l) => (l.startsWith("  const g = mouvementUni() ") ? "  const g = geste(i, duree);" : l));
+    const reste = avant.filter((l) => !l.includes("// N-17") && !l.includes("// D-02-suite")).join("\n");
     expect(sha(reste)).toBe("9f36a5574cdad4890e50256255b1156e0685bf6949b4ef04addcf2391b679f5a");
   });
   it("NEUF : aucune ligne import/from du registre ne contient lot6 (le registre n'importe rien du lot 6)", () => {
