@@ -10,7 +10,7 @@ const options = (appeler: typeof fetch, plus: Partial<OptionsImage> = {}): Optio
   plafondOctets: 15 * MO,
   delaiMs: 5000,
   appeler,
-  resoudre: async () => ["93.184.216.34"],
+  resoudre: async () => ["203.0.113.7"],
   ...plus,
 });
 const image = "https://images.exemple.invalid/a.jpg";

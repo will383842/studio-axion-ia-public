@@ -9,7 +9,7 @@ import { preparerMotDePasse } from "../helpers/g1a";
 
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
-vi.mock("node:dns/promises", () => ({ lookup: async () => [{ address: "93.184.216.34", family: 4 }] }));
+vi.mock("node:dns/promises", () => ({ lookup: async () => [{ address: "203.0.113.7", family: 4 }] }));
 
 const objets = new Map<string, Uint8Array>();
 let panneEffacement = false;
