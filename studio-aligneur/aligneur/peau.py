@@ -64,16 +64,22 @@ def poids_lissage_peau(peau, mine: float, facteur: float):
     return np.clip(peau * facteur * min(mine, 1.2), 0.0, 1.0)
 
 
+def cote_eclaire(zone, peau):
+    """Poids réduit du côté déjà éclairé (évite la tache orangée du prototype sur la joue droite)."""
+    import numpy as np
+
+    y = luminance(zone)
+    moy = float(y[peau > 0.5].mean()) if (peau > 0.5).any() else 0.5
+    return np.clip(1 - (y - moy) / 0.25, 0.5, 1.0)
+
+
 def adoucir_peau(zone, peau, u: int):
     """Version lissée de la zone (grain en partie gardé) et poids `cote`, réduit du côté déjà éclairé."""
     import cv2
     import numpy as np
 
     zh, zw = zone.shape[:2]
-    # Effet réduit du côté déjà éclairé (évite la tache orangée du prototype sur la joue droite).
-    y = luminance(zone)
-    moy = float(y[peau > 0.5].mean()) if (peau > 0.5).any() else 0.5
-    cote = np.clip(1 - (y - moy) / 0.25, 0.5, 1.0)
+    cote = cote_eclaire(zone, peau)
     # Lissage : on garde 75 % du grain naturel (jamais de netteté sur la peau).
     petite = cv2.resize(zone, (max(2, zw // 2), max(2, zh // 2)), interpolation=cv2.INTER_AREA)
     lisse = cv2.bilateralFilter(petite, 9, 0.16, max(2.0, 1.5 * u / 2))
@@ -83,24 +89,27 @@ def adoucir_peau(zone, peau, u: int):
     return douce, cote
 
 
-def teinter_peau(zone, m: dict, cote, mine: float, decalage):
+def teinter_peau(zone, m: dict, cote, mine: float, decalage, cernes: float | None = None):
     """Teint, cernes et décalage Lab de la peau, sur la zone déjà lissée."""
     import cv2
     import numpy as np
 
     peau = m["peau"]
+    cernes = mine if cernes is None else cernes
     # Teint : plus lumineux, plus chaud, un peu plus coloré (dans le seul masque de la peau).
-    hsv = cv2.cvtColor(np.clip(zone, 0, 1), cv2.COLOR_RGB2HSV)
-    hsv[..., 1] = np.clip(hsv[..., 1] * (1 + 0.14 * mine * peau * cote), 0, 1)
-    hsv[..., 2] = np.clip(hsv[..., 2] * (1 + 0.06 * mine * peau * cote), 0, 1)
-    zone = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
-    chaud = (peau * cote * mine)[..., None]
-    zone = zone * (1 + chaud * np.array([0.035, 0.0, -0.025], np.float32))
+    if mine:
+        hsv = cv2.cvtColor(np.clip(zone, 0, 1), cv2.COLOR_RGB2HSV)
+        hsv[..., 1] = np.clip(hsv[..., 1] * (1 + 0.14 * mine * peau * cote), 0, 1)
+        hsv[..., 2] = np.clip(hsv[..., 2] * (1 + 0.06 * mine * peau * cote), 0, 1)
+        zone = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
+        chaud = (peau * cote * mine)[..., None]
+        zone = zone * (1 + chaud * np.array([0.035, 0.0, -0.025], np.float32))
     # Cernes : éclaircies et moins violettes.
-    c = (m["cerne"] * mine)[..., None]
-    zone = zone * (1 + 0.11 * c)
-    gris = zone.mean(2, keepdims=True)
-    zone = zone * (1 - 0.22 * c) + gris * np.array([1.04, 1.0, 0.97], np.float32) * 0.22 * c
+    if cernes:
+        c = (m["cerne"] * cernes)[..., None]
+        zone = zone * (1 + 0.11 * c)
+        gris = zone.mean(2, keepdims=True)
+        zone = zone * (1 - 0.22 * c) + gris * np.array([1.04, 1.0, 0.97], np.float32) * 0.22 * c
     # Peau vers la teinte visée (Look Will ou ligne des tons chair) : décalage Lab fixe pour la vidéo.
     da, db = decalage
     if da or db:
