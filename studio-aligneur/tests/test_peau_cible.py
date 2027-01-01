@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from aligneur.couleurs import delta_e00
 from aligneur.teint import (
@@ -54,10 +55,10 @@ class TestCiblePure(unittest.TestCase):
         self.assertEqual(compte, {"cible": "atteinte", "raison": None, "deltaE00": 0.0, "tours": 0})
         self.assertEqual(recus[0], DEPART)
 
-    def test_une_mesure_qui_ne_s_approche_jamais_s_arrete_a_trois_rendus(self):
+    def test_une_mesure_qui_ne_s_approche_jamais_s_arrete_a_cinq_rendus(self):
         mesurer, recus = _mesures([30.0, 0.0, 0.0])
         reglages, compte = regler_vers_cible(mesurer, DEPART, (60.0, 14.0, 20.0))
-        self.assertEqual(len(recus), 3)
+        self.assertEqual(len(recus), 5)
         self.assertEqual(compte["cible"], "approchee")
         self.assertEqual(compte["raison"], "trop-sombre")
         self.assertTrue(GAIN_CIBLE[0] <= reglages["gain"] <= GAIN_CIBLE[1])
@@ -67,13 +68,34 @@ class TestCiblePure(unittest.TestCase):
             self.assertEqual(r["balance"], DEPART["balance"])
 
     def test_le_meilleur_essai_est_garde_pas_le_dernier(self):
-        mesurer, recus = _mesures([55.0, 14.0, 20.0], [59.0, 14.0, 20.0], [40.0, 14.0, 20.0])
+        mesurer, recus = _mesures([50.0, 14.0, 20.0], [55.0, 14.0, 20.0], [40.0, 14.0, 20.0])
         reglages, compte = regler_vers_cible(mesurer, DEPART, (60.0, 14.0, 20.0))
         self.assertEqual(reglages, recus[1])
-        self.assertNotEqual(reglages, recus[2])
-        self.assertEqual(compte["tours"], 2)
+        self.assertNotEqual(reglages, recus[-1])
+        self.assertEqual(compte["tours"], 4)
+        self.assertEqual(compte["cible"], "approchee")
+        self.assertAlmostEqual(compte["deltaE00"], delta_e00((55.0, 14.0, 20.0), (60.0, 14.0, 20.0)), places=2)
+
+    def test_arret_des_que_la_cible_est_atteinte(self):
+        mesurer, recus = _mesures([50.0, 14.0, 20.0], [52.0, 14.0, 20.0], [54.0, 14.0, 20.0], [59.0, 14.0, 20.0], [60.0, 14.0, 20.0])
+        reglages, compte = regler_vers_cible(mesurer, DEPART, (60.0, 14.0, 20.0))
+        self.assertEqual(len(recus), 4)
+        self.assertEqual(reglages, recus[3])
+        self.assertEqual((compte["cible"], compte["tours"]), ("atteinte", 3))
+
+    def test_une_prise_deja_bonne_ne_coute_rien_de_plus(self):
+        mesurer, recus = _mesures([59.0, 14.0, 20.0])
+        _, compte = regler_vers_cible(mesurer, DEPART, (60.0, 14.0, 20.0))
+        self.assertEqual(len(recus), 3)
         self.assertEqual(compte["cible"], "atteinte")
-        self.assertAlmostEqual(compte["deltaE00"], delta_e00((59.0, 14.0, 20.0), (60.0, 14.0, 20.0)), places=2)
+
+    def test_la_teinte_qui_bute_est_dite_couleur(self):
+        # La clarté est à la cible, seule la teinte reste loin : ni « trop-clair » ni « trop-sombre ».
+        for clarte in (59.5, 60.5):
+            with self.subTest(clarte=clarte):
+                mesurer, _ = _mesures([clarte, 30.0, 40.0])
+                _, compte = regler_vers_cible(mesurer, DEPART, (60.0, 14.0, 20.0))
+                self.assertEqual((compte["cible"], compte["raison"]), ("approchee", "couleur"))
 
     def test_trop_clair_a_la_borne_basse(self):
         mesurer, _ = _mesures([95.0, 14.0, 20.0])
@@ -271,6 +293,19 @@ class TestPrisesDessinees(unittest.TestCase):
         passe = Passe(P, self._regler(prise, cible)[3], {}, img.shape)
         oubliee = mesurer_zones_peau(self._rendu(passe.visage(passe.lumiere(img.copy(), pts), pts, 0.0), lut), boite)
         self.assertGreater(delta_e00(tuple(oubliee), (cible["L"], cible["a"], cible["b"])), 3.0)
+
+    def test_lumiere_chaude_et_froide_sur_toutes_les_carnations(self):
+        from tests.visage_essai import PEAUX
+
+        # La peau très claire n'est pas dans les prises d'essai : ajoutée ici seulement.
+        with mock.patch.dict(PEAUX, {"tres-claire": [87, 8, 14]}):
+            for carnation in ("claire", "moyenne", "foncee", "tres-claire"):
+                cible = self._cible(carnation)
+                for defaut in ({}, {"temperature": 1.0}, {"temperature": -1.0}):
+                    with self.subTest(carnation=carnation, **defaut):
+                        lu, _, compte, _ = self._regler(self._prise(carnation, **defaut), cible)
+                        self._assert_proche(lu, cible)
+                        self.assertEqual(compte["cible"], "atteinte")
 
     def test_chaque_carnation_garde_sa_cible(self):
         sorties = {}
