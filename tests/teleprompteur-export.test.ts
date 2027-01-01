@@ -101,3 +101,14 @@ describe("teleprompteur · écran du texte à lire et page Lecture", () => {
     expect(vue).not.toMatch(/\b(bg-black|text-white)\b/);
   });
 });
+
+describe("teleprompteur · page « Je lis »", () => {
+  const page = readFileSync(join(process.cwd(), "src/app/(studio)/ecrire/sujets/[id]/lire/[varianteId]/page.tsx"), "utf8");
+
+  it("ouvre le vrai prompteur, sans liste immobile ni bouton Copier", () => {
+    expect(page).toContain("<LecturePrompteur");
+    expect(page).toContain("texteDepuisPrompteur");
+    expect(page).not.toContain("<ol");
+    expect(page).not.toContain("BoutonCopier");
+  });
+});
