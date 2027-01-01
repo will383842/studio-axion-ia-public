@@ -268,6 +268,20 @@ class RouteSon(unittest.TestCase):
 
 @unittest.skipUnless(AVEC_NUMPY, "numpy absent")
 class Monter(unittest.TestCase):
+    def test_un_trou_recoit_le_ton_de_piece(self):
+        import numpy as np
+        from aligneur import raccords_son, son
+
+        x = _sinus(6, -23, hz=150)
+        x[2 * SR - int(0.05 * SR) : 2 * SR] = 0
+        ton = (0.001 * np.random.default_rng(2).standard_normal(SR)).astype(np.float32)
+        monte = son.monter(x, GARDES, ton)
+        self.assertTrue(raccords_son.plages_muettes(monte, 2.0, SR))
+        corrige, _instants, avant, _d = son.corriger_raccords(x, x, GARDES, ton, son.FONDU_FIN_SEC, [], monte)
+        self.assertIn("trou", avant[0]["defauts"])
+        self.assertEqual(raccords_son.plages_muettes(corrige, 2.0, SR), [])
+        self.assertEqual(len(corrige), len(monte))
+
     def test_fondu_large_meme_longueur_et_sans_fondus_au_bit_pres(self):
         import numpy as np
         from aligneur import son
