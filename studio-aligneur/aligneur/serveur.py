@@ -2,7 +2,7 @@
 Serveur HTTP de `studio-aligneur` (réseau `interne` du compose, jamais exposé) — même protocole que `studio-rendu` :
   POST /alignements        → { idAlignement, nouveau }  (202, réponse immédiate ; idempotent)
   GET  /alignements/{id}   → EtatAlignement             (404 { statut: "inconnu" } : après un redémarrage, par ex.)
-  GET  /sante              → { ok, modele, file, version, capacites }
+  GET  /sante              → { ok, modele, file, version, capacites, placeLibreGo, coefficientPlace }
   POST /transcrire /visages /image /son /segmenter, GET /<route>/{id} → travaux face caméra (`facecam.py`, lot A :
                              501 « non-implemente » tant qu'une route n'a pas d'exécutant)
   DELETE /<route>/{id}     → { idTravail, annule: true } (retiré ou tué) ou { annule: false } (absent, fini, impossible)
@@ -278,7 +278,9 @@ def creer_serveur(file: FileAlignement, adresse: tuple[str, int], cle: str | Non
                 if facecam is not None:
                     actifs_facecam, figes_facecam = facecam.calculs()
                     actifs, figes = actifs + actifs_facecam, figes + figes_facecam
-                return self._repondre(200 if ok else 503, {"ok": ok, "modele": modele, "file": file.resume(), "version": VERSION, "capacites": capacites_aligneur(branchees), "calculsActifs": actifs, "calculsFiges": figes})
+                # X-27b : réponse sans clé, donc ni chemin ni nom de fichier.
+                place = facecam.place() if facecam is not None else {"placeLibreGo": None, "coefficientPlace": None}
+                return self._repondre(200 if ok else 503, {"ok": ok, "modele": modele, "file": file.resume(), "version": VERSION, "capacites": capacites_aligneur(branchees), "calculsActifs": actifs, "calculsFiges": figes, **place})
             if not self._cle_valide():
                 return self._repondre(401, {"erreur": "clé invalide"})
             if chemin.startswith("/alignements/"):

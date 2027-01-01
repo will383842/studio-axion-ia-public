@@ -36,7 +36,7 @@ export const CRITERES_STANDARD: RecetteScript["criteres"] = [
 export const REGLES_COMMUNES = [
   "Phrases courtes : 12 mots au plus.",
   "Un seul message par vidéo.",
-  "Écrire « Axion-IA » avec le tiret.",
+  "La marque s'écrit « Axion-IA.com », avec le tiret ; dans le texte dit, « Axion-IA » (la voix ne dit pas l'adresse).",
 ];
 
 export const champCarteFinale: ChampReglage = {

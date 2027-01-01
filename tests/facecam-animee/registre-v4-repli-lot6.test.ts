@@ -81,8 +81,10 @@ describe("N-17 · T1 · empreinte du registre (preuve que les 26 habillages ne c
     // D-10 : une ligne de géométrie de plus (la capture), retirée de même.
     expect(lignes.filter((l) => l.includes("// D-10"))).toHaveLength(1);
     expect(lignes).toContain("const geometrie = (e: ElementV4Plan) => GEOMETRIE_V4[e.id] ?? GEOMETRIE_LOT7[e.id]; // D-09 : géométrie");
-    const avant = lignes.map((l) => (l.startsWith("const geometrie = ") ? "const geometrie = (e: ElementV4Plan) => GEOMETRIE_V4[e.id];" : l));
-    const reste = avant.filter((l) => !l.includes("// N-17") && !l.includes("// D-09") && !l.includes("// D-10")).join("\n");
+    // D-02-suite : son import est retiré et la ligne du geste remise telle qu'avant (2 lignes marquées).
+    expect(lignes.filter((l) => l.includes("// D-02-suite"))).toHaveLength(2);
+    const avant = lignes.map((l) => (l.startsWith("const geometrie = ") ? "const geometrie = (e: ElementV4Plan) => GEOMETRIE_V4[e.id];" : l.startsWith("  const g = mouvementUni() ") ? "  const g = geste(i, duree);" : l));
+    const reste = avant.filter((l) => !l.includes("// N-17") && !l.includes("// D-09") && !l.includes("// D-10") && !l.includes("// D-02-suite")).join("\n");
     expect(sha(reste)).toBe("9f36a5574cdad4890e50256255b1156e0685bf6949b4ef04addcf2391b679f5a");
   });
   it("NEUF : aucune ligne import/from du registre ne contient lot6 (le registre n'importe rien du lot 6)", () => {

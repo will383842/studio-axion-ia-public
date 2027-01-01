@@ -44,9 +44,9 @@ export function entrer(k: number, n = 11): number {
   if (k <= 0) return 0;
   return k >= n ? 1 : Math.min(1, courbeUnie(k / n));
 }
-/** 1 → 0 sur la courbe, en `n` images. */
+/** 1 → 0 en `n` images, départ lent puis chute (cube) : la sortie ne finit pas en miettes presque invisibles. */
 export function sortir(k: number, n = 6): number {
-  return 1 - entrer(k, n);
+  return 1 - Math.min(1, Math.max(0, k / n)) ** 3;
 }
 export const decaler = (rang: number, pas = 2): number => rang * pas;
 export const taille = (p: number): number => TAILLE_DEPART + (1 - TAILLE_DEPART) * p;
