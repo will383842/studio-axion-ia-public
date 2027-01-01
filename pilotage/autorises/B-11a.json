@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/son-leger.ts",
+    "src/services/son-leger-facecam.ts",
+    "src/app/(studio)/videos/actions-son-leger.ts",
+    "tests/facecam/son-leger.test.ts",
+    "studio-aligneur/tests/test_son_leger.py",
+    "studio-aligneur/aligneur/transcrire.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "src/moteurs/montage-facecam/dependances.ts"
+  ],
+  "accords": []
+}
