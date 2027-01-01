@@ -71,7 +71,7 @@ export const codeDocument = (cas: Pick<CasConcret, "id">): string => `structure-
 
 /** `valide` seulement quand Will a posé une date de validation. */
 export const etatDocument = (valideLe: string | undefined): EtatDocument => (valideLe ? "valide" : "brouillon");
-export const SIGNATURE_DOCUMENT = "Axion-IA · axion-ia.com · partout en France";
+export const SIGNATURE_DOCUMENT = "Axion-IA.com · partout en France";
 
 export interface OptionsDocument {
   /** Identifiant de suivi de la vidéo ; sans effet sur le lien du document (voir `lienDuDocument`). */

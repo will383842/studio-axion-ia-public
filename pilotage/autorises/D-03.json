@@ -1,0 +1,21 @@
+{
+  "fichiers": [
+    "src/briques/sous-titres/face-camera-2027.ts",
+    "tests/briques/sous-titres/face-camera-2027.test.ts",
+    "tests/facecam/sous-titres-maison.test.ts",
+    "src/briques/sous-titres/groupement.ts",
+    "src/briques/sous-titres/scene.ts",
+    "src/briques/sous-titres/index.ts",
+    "src/briques/composition/recette.ts",
+    "src/briques/composition/parametres.ts",
+    "src/briques/habillage-facecam/sous-titres.ts",
+    "src/moteurs/montage-facecam/habillage.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/domaine/facecam-style.ts",
+    "src/domaine/facecam-style/sous-titres.ts",
+    "src/services/fabrication.ts",
+    "tests/facecam/style-verrouille.test.ts"
+  ],
+  "accords": []
+}

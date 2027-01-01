@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/animation-retouches.ts",
+    "tests/facecam/animation-retouches.test.ts",
+    "tests/facecam/retouche-animation.test.ts",
+    "src/moteurs/montage-facecam/retouche.ts",
+    "src/moteurs/montage-facecam/animation.ts",
+    "src/moteurs/montage-facecam/animation-pure.ts",
+    "tests/facecam/animation-pure.test.ts",
+    "tests/facecam-empreinte-style.test.ts",
+    "src/moteurs/montage-facecam/chaine.ts"
+  ],
+  "accords": []
+}

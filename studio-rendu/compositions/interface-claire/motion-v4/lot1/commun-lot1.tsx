@@ -8,9 +8,10 @@ import React, { useEffect, useState } from "react";
  * Convention : tout se pilote en IMAGES à 30 i/s. Chaque élément vit dans une `<Sequence>` : `useCurrentFrame()` y vaut `i`,
  * l'image écoulée depuis le mot déclencheur (i0 = 0).
  */
-import { AbsoluteFill, Audio, continueRender, delayRender, Easing, interpolate, OffthreadVideo, Sequence, spring, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Audio, continueRender, delayRender, OffthreadVideo, Sequence, useCurrentFrame } from "remotion";
 import { GAIN_BRUITAGES, mediaV4 } from "../communs/medias-v4";
 import { placerDansZoneSure } from "../communs/zone-sure-v4";
+import { aspire, avancementSortie, courbe, freinCubique, mouvementUni, remonteeDouce, ressort, RESSORTS, sortieRetrecit, tailleDepart, type NomRessort } from "../communs/mouvement";
 import type { CSSProperties, ReactNode } from "react";
 
 export const W = 1080;
@@ -69,24 +70,8 @@ export function corpsPour(textes: string[], largeur: number, max: number, min = 
 
 /* ------------------------------------------------------------------ Ressorts et courbes (§ D.1) ------------------------------------------------------------------ */
 
-export const RESSORTS = {
-  POP: { damping: 14, stiffness: 300, mass: 0.6 },
-  CHUTE: { damping: 18, stiffness: 320, mass: 0.8 },
-  CLAQUE: { damping: 20, stiffness: 500, mass: 0.5 },
-  DESCENTE: { damping: 20, stiffness: 300, mass: 0.7 },
-  GLISSE: { damping: 28, stiffness: 400, mass: 0.6 },
-} as const;
-export type NomRessort = keyof typeof RESSORTS;
-
-/** Ressort 0 → 1 (avec son dépassement), `i` images après son départ ; 0 avant. */
-export function ressort(nom: NomRessort, i: number): number {
-  if (i <= 0) return 0;
-  return spring({ frame: i, fps: FPS, config: RESSORTS[nom] });
-}
-/** Progression 0 → 1 en `n` images à partir de `i0`. */
-export function courbe(i: number, i0: number, n: number, easing: (x: number) => number = (x) => x): number {
-  return interpolate(i, [i0, i0 + n], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing });
-}
+export { courbe, ressort, RESSORTS, sortieRetrecit };
+export type { NomRessort };
 export const lerp = (a: number, b: number, p: number): number => a + (b - a) * p;
 /** Mélange de deux couleurs #rrggbb (interpolation directe, jamais de fondu de surface). */
 export function melange(a: string, b: string, p: number): string {
@@ -105,12 +90,11 @@ export function secousse(k: number, amplitude: number): number {
 
 export type EtatAnim = { visible: boolean; scale: number; scaleX: number; rotate: number; x: number; y: number; opacity: number };
 const NEUTRE: EtatAnim = { visible: true, scale: 1, scaleX: 1, rotate: 0, x: 0, y: 0, opacity: 1 };
-export const sortieRetrecit = Easing.in(Easing.back(1.6));
 
 /** Sortie S-RETRECIT : échelle 1 → 0 en `n` images (2-3), ressort inverse ; l'objet disparaît entièrement après. */
 export function facteurSortie(i: number, debut: number | undefined, n = 3): number {
   if (debut === undefined) return 1;
-  return Math.max(0, 1 - courbe(i, debut, n, sortieRetrecit));
+  return Math.max(0, 1 - avancementSortie(i, debut, n, sortieRetrecit));
 }
 
 /** E-POP : pop sur place, échelle 0,3 → 1, rotation (inclinaison - 6°) → inclinaison, opacité en 2 i. */
@@ -119,7 +103,7 @@ export function entreePop(i: number, opts: { incl?: number; nom?: NomRessort; so
   const s = ressort(nom, i);
   const f = facteurSortie(i, sortie, nSortie);
   const fini = sortie !== undefined && i >= sortie + nSortie;
-  return { ...NEUTRE, visible: i >= 0 && !fini && f > 0.002, scale: lerp(depart, 1, s) * f, rotate: incl + (-6) * (1 - Math.min(1, s)), opacity: Math.min(1, Math.max(0, i + 1) / 2) };
+  return { ...NEUTRE, visible: i >= 0 && !fini && f > 0.002, scale: lerp(tailleDepart(depart), 1, s) * f, rotate: incl + (-6) * (1 - Math.min(1, s)), opacity: Math.min(1, Math.max(0, i + 1) / 2) };
 }
 /** E-ETIRE : scaleX 0 → 1 depuis le bord gauche (GLISSE). */
 export function entreeEtire(i: number, opts: { sortie?: number; nSortie?: number } = {}): EtatAnim {
@@ -168,7 +152,7 @@ export function gestesVie(evts: number[], pas = PAS_VIE): number[] {
 export function Vie({ gestes, children }: { gestes: number[]; children: ReactNode }) {
   const i = useCurrentFrame();
   let s = 1;
-  for (const g of gestes) {
+  for (const g of mouvementUni() ? [] : gestes) {
     const k = i - g;
     if (k >= 0 && k < 12) s += 0.06 * Math.sin(Math.min(1, k / 8) * Math.PI) * Math.exp(-k / 14);
   }
@@ -240,8 +224,8 @@ export function Tuile({ taille, fond = BLANC, children, style }: { taille: numbe
 
 /** Rouleau (§ D.3, « changement de titre sans sortie ») : l'ancien texte monte et sort en 3 i, le nouveau entre par le bas en 4 i. */
 export function Rouleau({ ancien, nouveau, i, a }: { ancien: ReactNode; nouveau: ReactNode; i: number; a: number }) {
-  const sortant = courbe(i, a, 3, Easing.in(Easing.cubic));
-  const entrant = courbe(i, a, 4, Easing.out(Easing.cubic));
+  const sortant = courbe(i, a, 3, aspire);
+  const entrant = courbe(i, a, 4, freinCubique);
   return (
     <span style={{ display: "inline-grid", overflow: "hidden", justifyItems: "center", alignItems: "center" }}>
       <span style={{ gridArea: "1 / 1", transform: `translateY(${-100 * sortant}%)`, visibility: sortant >= 1 ? "hidden" : "visible" }}>{ancien}</span>
@@ -295,7 +279,7 @@ export function descenteA(frame: number, cles: CleDescente[]): number {
     const depart = avant(c.i);
     valeur = (f) => {
       if (f < c.i) return avant(f);
-      const p = c.type === "remonte" ? courbe(f, c.i, 4, Easing.out(Easing.back(1.3))) : ressort("DESCENTE", f - c.i);
+      const p = c.type === "remonte" ? courbe(f, c.i, 4, remonteeDouce) : ressort("DESCENTE", f - c.i);
       return lerp(depart, c.d, p);
     };
   }
