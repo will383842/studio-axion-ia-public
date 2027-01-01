@@ -151,7 +151,7 @@ describe("acceptations à la chaîne", () => {
   it("chaîne produite par deux réécritures du relevé", () => {
     const premier = nouveauReleve(a(-14), a(-12), "voulu");
     const second = nouveauReleve(premier, a(-11), "voulu aussi");
-    expect(refuses(a(-14), second)).toEqual([]);
+    expect(refuses(a(-14), second as unknown as Releve)).toEqual([]);
   });
 
   it("chaîne rompue, maillon sans raison ou qui s'arrête avant la valeur : refusé", () => {
