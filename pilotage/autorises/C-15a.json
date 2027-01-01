@@ -1,0 +1,9 @@
+{
+  "fichiers": [
+    "studio-aligneur/etudes/mesure_cadence.py",
+    "studio-aligneur/tests/test_mesure_cadence.py",
+    "studio-aligneur/aligneur/media.py",
+    "studio-aligneur/etudes/LISEZMOI.md"
+  ],
+  "accords": []
+}
