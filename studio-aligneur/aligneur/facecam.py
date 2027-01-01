@@ -47,7 +47,7 @@ DELAI_TRAVAIL_SEC = 60 * 60
 # X-07a, calcul séparé, passe image : la première tranche a 20 min ; la suivante 4 fois le temps de la dernière, 20 min au plus.
 DELAI_TRANCHE_SEC = 20 * 60
 VARIABLE_SEPAREE = "STUDIO_ALIGNEUR_EXECUTION_SEPAREE"
-TRANCHE_FINIE = re.compile(r"^tranche-\d{3,}\.mp4$")
+TRANCHE_FINIE = re.compile(r"^tranche-\d{3,}\.mp4\Z")
 VARIABLE_COEFFICIENT = "STUDIO_ALIGNEUR_COEFFICIENT_PLACE"
 GO = 1_000_000_000
 MARGE_PLACE_OCTETS = 2 * GO
@@ -229,7 +229,8 @@ class TravauxFacecam:
         etat = {k: v for k, v in etat.items() if k != "reprises"}
         if reprises:
             etat["reprises"] = reprises
-        provisoire = os.path.join(dossier, "etat.json.tmp")
+        # Un nom par fil : au redémarrage, l'ancien service peut encore écrire l'état du même travail.
+        provisoire = os.path.join(dossier, f"etat.json.{os.getpid()}-{threading.get_ident()}.tmp")
         with open(provisoire, "w", encoding="utf-8") as f:
             json.dump({**etat, "depuis": self._horloge()}, f, ensure_ascii=False)
         os.replace(provisoire, os.path.join(dossier, "etat.json"))

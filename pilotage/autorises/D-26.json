@@ -1,0 +1,13 @@
+{
+  "fichiers": [
+    "outils/references-facecam/cas-images.mjs",
+    "outils/references-facecam/comparer-images.mjs",
+    "outils/references-facecam/PlancheFacecam.tsx",
+    "outils/references-facecam/rendre-images.mts",
+    "outils/references-facecam/images-acceptees.json",
+    "tests/references-facecam/cas-images.test.ts",
+    "tests/references-facecam/scenes-images.test.ts",
+    ".github/workflows/images-facecam.yml"
+  ],
+  "accords": []
+}
