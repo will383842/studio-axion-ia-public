@@ -52,11 +52,11 @@ describe("Plafond atteint : aucun appel Claude et la vidéo sort", () => {
     expect(r.mention).toBe(MENTION_PLAFOND_FACECAM);
     expect(r.etatFacecam).toBe(EtatFacecam.PlafondAtteint);
     // La vidéo sort : les consignes reconnues sont appliquées par les règles fixes (modèles fixes, aucun HTML). V6 : la
-    // musique n'est pas rendue → « Pas encore possible », jamais enregistrée comme faite.
+    // musique est interdite (D-22) → sa phrase, jamais enregistrée comme faite.
     expect(r.comprises).toBe(1);
     expect(r.etat.facecam.passages.some((p) => p.type === "zoom")).toBe(true);
     expect(r.etat.reglages.son.musique).toBeNull();
-    expect(r.resumes.find((x) => x.consigneId === "k2")).toMatchObject({ comprise: false, resume: expect.stringContaining("Pas encore possible") });
+    expect(r.resumes.find((x) => x.consigneId === "k2")).toMatchObject({ comprise: false, resume: expect.stringContaining("Pas de musique dans vos vidéos.") });
     expect(r.aDeposer).toEqual([]);
   });
 
