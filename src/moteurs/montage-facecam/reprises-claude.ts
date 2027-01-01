@@ -19,8 +19,8 @@ const PHRASES_MAX = 400;
 const ECART_MAX_SEC = 60;
 const PART_RETIREE_MAX = 0.4;
 const PART_TEXTE_MIN = 0.8;
-/** Un doute déjà noté ne confirme un passage proposé que s'il en couvre au moins cette part. */
-const PART_DOUTE_MIN = 0.8;
+/** Un doute confirme un passage proposé si leur partie commune fait au moins cette part du PLUS LONG des deux. */
+const PART_COMMUNE_MIN = 0.8;
 const EPS = 1e-6;
 const RAISON = "relecture-claude";
 
@@ -112,27 +112,80 @@ export interface ResultatReprises {
   ajoutes: CoupeFacecam[];
   /** Identifiants des doutes « reprise » déjà notés que Claude confirme. */
   confirmes: string[];
-  /** Identifiants des doutes trop courts : le passage proposé, ajouté entier, prend leur place. */
+  /** Identifiants des doutes chevauchés sans être confirmés : le passage proposé prend leur place. */
   remplaces: string[];
   refus: RefusReprise[];
 }
 
-/** La phrase (formes comparables) est-elle dite : 80 % de ses mots, dans l'ordre, dans une portion des formes `dites` ? */
-function estDite(phrase: readonly string[], dites: readonly string[]): boolean {
+/** Travail de la relecture du texte, en mots dits comparés à des mots du texte. */
+export interface CompteurReprises {
+  comparaisons: number;
+}
+
+type MemeForme = (dit: string, attendu: string) => boolean;
+
+/** `memeMot`, compté, et calculé une seule fois par couple de formes. */
+function comparateur(compteur?: CompteurReprises): MemeForme {
+  const connus = new Map<string, Map<string, boolean>>();
+  return (dit, attendu) => {
+    if (compteur) compteur.comparaisons++;
+    let par = connus.get(attendu);
+    if (!par) connus.set(attendu, (par = new Map()));
+    let v = par.get(dit);
+    if (v === undefined) {
+      // Longueurs trop différentes pour un accord (2 lettres) comme pour une faute (un quart) : inutile de comparer.
+      const ecart = Math.abs(dit.length - attendu.length);
+      par.set(dit, (v = ecart <= Math.max(2, Math.max(dit.length, attendu.length) / 4) && memeMot(dit, attendu)));
+    }
+    return v;
+  };
+}
+
+/**
+ * Où la phrase (formes comparables) est-elle dite : 80 % de ses mots, dans l'ordre, dans une portion des formes `dites` ?
+ * Rend le premier et le dernier rang de la portion, `null` si elle n'est pas dite.
+ */
+function ouDite(phrase: readonly string[], dites: readonly string[], meme: MemeForme): [number, number] | null {
   const seuil = Math.ceil(phrase.length * PART_TEXTE_MIN - EPS);
   const largeur = Math.ceil(phrase.length * 1.5);
+  // Les rangs des mots de la phrase que chaque forme dite peut être.
+  const vues = new Map<string, number[]>();
+  const rangs = dites.map((dit) => {
+    let v = vues.get(dit);
+    if (!v) vues.set(dit, (v = phrase.flatMap((f, j) => (meme(dit, f) ? [j] : []))));
+    return v;
+  });
+  // Une portion où trop peu de mots de la phrase ont un répondant ne peut pas la contenir : elle n'est pas déroulée.
+  const presents = new Array<number>(phrase.length).fill(0);
+  let couverts = 0;
+  const compter = (i: number, pas: 1 | -1) =>
+    rangs[i]?.forEach((j) => {
+      const avant = presents[j];
+      presents[j] += pas;
+      if (!avant) couverts++;
+      else if (!presents[j]) couverts--;
+    });
+  for (let i = 0; i < largeur; i++) compter(i, 1);
   for (let debut = 0; debut < dites.length; debut++) {
-    if (!phrase.some((f) => memeMot(f, dites[debut]))) continue;
-    let prec = new Array<number>(phrase.length + 1).fill(0);
-    for (const dit of dites.slice(debut, debut + largeur)) {
-      const cour = [0];
-      for (let j = 1; j <= phrase.length; j++) cour[j] = memeMot(dit, phrase[j - 1]) ? prec[j - 1] + 1 : Math.max(prec[j], cour[j - 1]);
-      prec = cour;
+    if (debut) {
+      compter(debut - 1, -1);
+      compter(debut + largeur - 1, 1);
     }
-    if (prec[phrase.length] >= seuil) return true;
+    if (!rangs[debut].length || couverts < seuil) continue;
+    const borne = Math.min(dites.length, debut + largeur);
+    let prec = new Array<number>(phrase.length + 1).fill(0);
+    for (let i = debut; i < borne; i++) {
+      const cour = [0];
+      for (let j = 1; j <= phrase.length; j++) cour[j] = rangs[i].length && meme(dites[i], phrase[j - 1]) ? prec[j - 1] + 1 : Math.max(prec[j], cour[j - 1]);
+      prec = cour;
+      if (prec[phrase.length] >= seuil) return [debut, i];
+    }
   }
-  return false;
+  return null;
 }
+
+const commun = (a: Intervalle, b: Intervalle) => Math.min(a.finSec, b.finSec) - Math.max(a.debutSec, b.debutSec);
+const duree = (a: Intervalle) => a.finSec - a.debutSec;
 
 /**
  * `dureeSec` : durée gardée de la vidéo (le plafond de 40 % porte sur elle). `doutes` : ceux déjà notés, pour confirmer
@@ -144,6 +197,7 @@ export function appliquerReprises(x: {
   texteValide?: string;
   dureeSec: number;
   doutes?: readonly CoupeFacecam[];
+  compteur?: CompteurReprises;
 }): ResultatReprises {
   const parNumero = new Map(x.phrases.map((p) => [p.n, p]));
   const refus: RefusReprise[] = [];
@@ -169,38 +223,58 @@ export function appliquerReprises(x: {
     retenues.push({ numeros: retirer, plage: { debutSec: parNumero.get(retirer[0])!.debutSec, finSec: parNumero.get(retirer[retirer.length - 1])!.finSec } });
   }
 
-  const total = retenues.reduce((s, r) => s + r.plage.finSec - r.plage.debutSec, 0);
+  // La part retirée est celle des phrases : une coupe déjà faite entre deux d'entre elles ne compte pas.
+  const total = retenues.reduce((s, r) => s + r.numeros.reduce((t, n) => t + duree(parNumero.get(n)!), 0), 0);
   if (total > PART_RETIREE_MAX * x.dureeSec + EPS) return { ajoutes: [], confirmes: [], remplaces: [], refus: [...refus, { motif: "trop" }] };
 
-  const formes = (retires: ReadonlySet<number>) => x.phrases.filter((p) => !retires.has(p.n)).flatMap((p) => tokens(p.texte));
-  const avant = formes(new Set());
+  const meme = comparateur(x.compteur);
+  const formesDites = x.phrases.flatMap((p) => tokens(p.texte).map((forme) => ({ forme, n: p.n })));
+  /** Les numéros des phrases où la phrase du texte est dite, une fois `retires` enlevés. */
+  const chercher = (phrase: readonly string[], retires: ReadonlySet<number>): ReadonlySet<number> | null => {
+    const reste = formesDites.filter((f) => !retires.has(f.n));
+    const ou = ouDite(phrase, reste.map((f) => f.forme), meme);
+    return ou && new Set(reste.slice(ou[0], ou[1] + 1).map((f) => f.n));
+  };
   // Seules les phrases du texte réellement dites sont à protéger.
-  const protegees = (x.texteValide ? phrasesDuTexte(x.texteValide).map(tokens) : []).filter((p) => estDite(p, avant));
+  const protegees = (x.texteValide ? phrasesDuTexte(x.texteValide).map(tokens) : []).flatMap((phrase) => {
+    const portee = chercher(phrase, new Set());
+    return portee ? [{ phrase, portee }] : [];
+  });
   const retires = new Set<number>();
-  const ajoutes: CoupeFacecam[] = [];
-  const confirmes = new Set<string>();
-  const remplaces = new Set<string>();
+  const passages: Intervalle[] = [];
   for (const { numeros, plage } of retenues) {
-    const reste = formes(new Set([...retires, ...numeros]));
-    if (protegees.some((p) => !estDite(p, reste))) {
+    const apres = new Set([...retires, ...numeros]);
+    // Une phrase du texte dite ailleurs que dans ce qu'on retire le reste : seules les autres sont revérifiées.
+    const touchees = protegees.filter((t) => numeros.some((n) => t.portee.has(n))).map((t) => ({ t, portee: chercher(t.phrase, apres) }));
+    if (touchees.some((v) => !v.portee)) {
       refus.push({ motif: "texte-perdu" });
       continue;
     }
+    touchees.forEach(({ t, portee }) => (t.portee = portee!));
     numeros.forEach((n) => retires.add(n));
+    passages.push(plage);
+  }
+
+  // Les doutes « reprise » qu'un passage proposé chevauche : confirmés, ou remplacés. Jamais deux passages superposés.
+  const connus = (x.doutes ?? []).filter((d) => d.type === "reprise");
+  const chevauches = (plage: Intervalle) => connus.filter((d) => commun(d, plage) > EPS);
+  const ajoutes: CoupeFacecam[] = [];
+  const confirmes = new Set<string>();
+  const remplaces = new Set<string>();
+  for (const plage of passages) {
+    const ici = chevauches(plage);
+    const confirme = ici.find(
+      (d) => commun(d, plage) >= PART_COMMUNE_MIN * Math.max(duree(d), duree(plage)) - EPS && passages.every((autre) => autre === plage || commun(d, autre) <= EPS),
+    );
+    ici.filter((d) => d !== confirme).forEach((d) => remplaces.add(d.id));
+    if (confirme) confirmes.add(confirme.id);
     // Même identifiant que B-10 : type et début en centièmes.
-    const id = `reprise-${Math.round(plage.debutSec * 100)}`;
-    const connus = (x.doutes ?? []).filter((d) => d.type === "reprise" && (d.id === id || contient(plage, d)));
-    const couvrants = connus.filter((d) => Math.min(d.finSec, plage.finSec) - Math.max(d.debutSec, plage.debutSec) >= PART_DOUTE_MIN * (plage.finSec - plage.debutSec) - EPS);
-    if (couvrants.length) couvrants.forEach((d) => confirmes.add(d.id));
-    else {
-      connus.forEach((d) => remplaces.add(d.id));
-      ajoutes.push({ id, type: "reprise", ...plage, niveau: "probable", raisons: [RAISON] });
-    }
+    else ajoutes.push({ id: `reprise-${Math.round(plage.debutSec * 100)}`, type: "reprise", ...plage, niveau: "probable", raisons: [RAISON] });
   }
   return { ajoutes, confirmes: [...confirmes], remplaces: [...remplaces].filter((id) => !confirmes.has(id)), refus };
 }
 
-/** Les doutes après l'avis : confirmés passés à « probable », trop courts remplacés, neufs ajoutés, triés par début. Les coupes ne changent pas. */
+/** Les doutes après l'avis : confirmés passés à « probable », les autres chevauchés remplacés, neufs ajoutés, triés par début. Les coupes ne changent pas. */
 export function doutesAvecAvis(doutes: readonly CoupeFacecam[], avis: Pick<ResultatReprises, "ajoutes" | "confirmes" | "remplaces">): CoupeFacecam[] {
   return [
     ...doutes.filter((d) => !avis.remplaces.includes(d.id)).map((d) => (avis.confirmes.includes(d.id) ? { ...d, niveau: "probable" as const, raisons: [...new Set([...(d.raisons ?? []), RAISON])] } : d)),
