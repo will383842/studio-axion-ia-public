@@ -30,6 +30,8 @@ export interface PlaquetteAncree {
   motFin: number;
   /** Début de la plaquette − début de `motDebut`. */
   decalageDebutSec: number;
+  /** Retard ajouté pour ne pas chevaucher la précédente ; recalculé à chaque `recaler`. */
+  reportDebutSec?: number;
   /** Fin de la plaquette − fin de `motFin`. */
   decalageFinSec: number;
   ancres: { champ: "lignes" | "instants" | "verdict"; rang: number; ancre: Ancre }[];
@@ -115,7 +117,7 @@ function elementDe(p: PlaquetteAncree, mots: readonly MotMonte[]): ElementV4Plan
     else if (champ === "instants" && contenu.instants?.[rang] !== undefined) contenu.instants[rang] = t;
     else if (champ === "verdict" && contenu.verdict) contenu.verdict.a = t;
   }
-  const debut = instant(mots[p.motDebut].debutSec + p.decalageDebutSec);
+  const debut = instant(mots[p.motDebut].debutSec + p.decalageDebutSec + (p.reportDebutSec ?? 0));
   const fin = Math.max(debut, instant(mots[p.motFin].finSec + p.decalageFinSec));
   return { ...contenu, id: p.modele, debut, fin, motIndex: p.motDebut };
 }
@@ -186,7 +188,9 @@ function porter(p: PlaquetteAncree, vers: readonly (number | undefined)[]): Plaq
     if (mot === undefined) return null;
     ancres.push({ ...a, ancre: { mot, decalageSec: a.ancre.decalageSec } });
   }
-  return { ...p, motDebut, motFin, ancres };
+  const portee = { ...p, motDebut, motFin, ancres };
+  delete portee.reportDebutSec;
+  return portee;
 }
 
 export function recaler(bloc: BlocAnimation, anciens: readonly MotMonte[], nouveaux: readonly MotMonte[]): { bloc: BlocAnimation; retirees: PlaquetteRetiree[] } {
@@ -203,7 +207,7 @@ export function recaler(bloc: BlocAnimation, anciens: readonly MotMonte[], nouve
   let finPrecedente = 0;
   for (const { k, p, e } of ordre) {
     if (e.debut >= finPrecedente - 0.001) gardees.set(k, p);
-    else if (e.fin - finPrecedente >= DUREE_MIN_PLAQUETTE_SEC - 1e-9) gardees.set(k, { ...p, decalageDebutSec: finPrecedente - nouveaux[p.motDebut].debutSec });
+    else if (e.fin - finPrecedente >= DUREE_MIN_PLAQUETTE_SEC - 1e-9) gardees.set(k, { ...p, reportDebutSec: arrondi(finPrecedente - nouveaux[p.motDebut].debutSec - p.decalageDebutSec) });
     else continue;
     finPrecedente = e.fin;
   }
@@ -219,6 +223,7 @@ const schemaPlaquette = z
     motDebut: indice,
     motFin: indice,
     decalageDebutSec: z.number(),
+    reportDebutSec: z.number().min(0).optional(),
     decalageFinSec: z.number(),
     ancres: z.array(z.object({ champ: z.enum(["lignes", "instants", "verdict"]), rang: indice, ancre: z.object({ mot: indice, decalageSec: z.number() }) })),
     contenu: schemaElementV4.omit({ id: true, debut: true, fin: true, motIndex: true }),
