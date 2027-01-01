@@ -1,0 +1,15 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/peau-cible.ts",
+    "tests/facecam/peau-cible.test.ts",
+    "studio-aligneur/tests/test_peau_cible.py",
+    "studio-aligneur/aligneur/teint.py",
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/tests/test_visage_essai.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "src/moteurs/montage-facecam/look.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "studio-aligneur/tests/test_capacites.py"
+  ],
+  "accords": []
+}

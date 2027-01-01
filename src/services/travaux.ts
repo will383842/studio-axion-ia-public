@@ -32,6 +32,7 @@ import { urlFichier } from "./fichiers";
 import { rangDeLaVideo } from "./illustrations";
 import { creerNotification } from "./notifications";
 import { consignerEchec } from "./journal-echecs";
+import { budgetJamaisBloquant, origineDuBudget } from "./mode-budget";
 import { synchroniserApresFabrication } from "./generateur";
 import type { VueTravail } from "./vues";
 import type { AccordPrix } from "@/domaine/accord";
@@ -1059,6 +1060,8 @@ export async function reessayerTravail(id: string, options: { confirme?: AccordP
       // (corbeille puis restauration), rien n'est réactivé sans contrôle de budget.
       if (exigerReservationActive && (await d.reservations.compter((x) => x.travailId === id && x.statut === "active")) === 0) throw new ErreurStudio("PAS_EN_ECHEC", "Ce travail a changé. Rouvrez la page puis réessayez.");
       await consignerEchec(t, version?.commande ?? { formatId: "" });
+      // Face caméra : une version sortie simple faute de budget ne condamne pas sa relance (le moteur relit la version).
+      if (version && budgetJamaisBloquant(version.commande.formatId) && version.commande.plafondClaudeAtteint) await d.versions.modifier(version.id, { commande: { ...version.commande, plafondClaudeAtteint: false } });
       const r: Travail = { ...(await moteur.reessayer(t)), reprise: undefined };
       await reactiver();
       await d.travaux.enregistrer(r);
@@ -1078,7 +1081,7 @@ export async function reessayerTravail(id: string, options: { confirme?: AccordP
   const reservationActive = enAttenteDeValidation(avant) && (await depots().reservations.compter((r) => r.travailId === id && r.statut === "active")) > 0;
   const relance = reservationActive
     ? await lancer(() => reactiverReservations(id), true)
-    : await reactiverSelonOrigine(versionAvant?.commande.origine, id, restant, options.confirme, "Cette relance", { doubleDejaConfirme: true }, lancer);
+    : await reactiverSelonOrigine(origineDuBudget(versionAvant?.commande.formatId, versionAvant?.commande.origine), id, restant, options.confirme, "Cette relance", { doubleDejaConfirme: true }, lancer);
   return versVue(relance);
 }
 
