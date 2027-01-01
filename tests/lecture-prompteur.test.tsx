@@ -192,6 +192,19 @@ describe("touches et télécommande", () => {
   });
 });
 
+describe("curseurs réglés à la souris", () => {
+  it.each([["Vitesse", 0], ["Taille", 1]])("%s : le curseur rend le focus au relâché, pour la télécommande", (_nom, i) => {
+    monter();
+    const blur = vi.fn();
+    // Un évènement de pointeur porte detail = 0, comme un clic parti du clavier.
+    (champ("range", i).props.onPointerUp as (e: unknown) => void)({ detail: 0, currentTarget: { blur } });
+    expect(blur).toHaveBeenCalledTimes(1);
+    // Au clavier, aucun relâché de pointeur : le curseur ne perd le focus par aucun autre geste.
+    expect(champ("range", i).props.onKeyUp).toBeUndefined();
+    expect(champ("range", i).props.onChange).toBeDefined();
+  });
+});
+
 describe("réglages gardés", () => {
   it("miroir, vitesse et taille survivent à la réouverture", async () => {
     monter();

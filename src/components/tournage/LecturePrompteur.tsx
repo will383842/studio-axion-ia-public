@@ -283,12 +283,12 @@ export function LecturePrompteur({ texte: donne, titre: nom, retour }: { texte?:
         </button>
         <label className="flex items-center gap-2 text-base font-semibold text-texte">
           Vitesse
-          <input type="range" min={VITESSE_MIN} max={VITESSE_MAX} step={1} value={vitesse} onChange={(e) => regler({ vitesse: Number(e.target.value) })} onPointerUp={rendreLeFocus} className="h-8 w-36 accent-ambre" />
+          <input type="range" min={VITESSE_MIN} max={VITESSE_MAX} step={1} value={vitesse} onChange={(e) => regler({ vitesse: Number(e.target.value) })} onPointerUp={(e) => e.currentTarget.blur()} className="h-8 w-36 accent-ambre" />
           <span className="w-5 tabular-nums">{vitesse}</span>
         </label>
         <label className="flex items-center gap-2 text-base font-semibold text-texte">
           Taille
-          <input type="range" min={TAILLE_MIN} max={TAILLE_MAX} step={4} value={taille} onChange={(e) => regler({ taille: Number(e.target.value) })} onPointerUp={rendreLeFocus} className="h-8 w-28 accent-ambre" />
+          <input type="range" min={TAILLE_MIN} max={TAILLE_MAX} step={4} value={taille} onChange={(e) => regler({ taille: Number(e.target.value) })} onPointerUp={(e) => e.currentTarget.blur()} className="h-8 w-28 accent-ambre" />
         </label>
         <label className="flex min-h-12 items-center gap-2 text-base font-semibold text-texte">
           <input type="checkbox" checked={miroir} onChange={(e) => regler({ miroir: e.target.checked })} onClick={rendreLeFocus} className="size-6 accent-ambre" />
