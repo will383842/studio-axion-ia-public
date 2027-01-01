@@ -12,6 +12,8 @@ import type { DemandeRendu, EtatRendu, ServiceRendu } from "@/fournisseurs/types
 import { sansVeille, suiviSansEssai } from "@/moteurs/montage-facecam/reprise";
 import { tempsParEtape } from "@/moteurs/montage-facecam/temps-calcul";
 
+vi.mock("server-only", () => ({}));
+
 const MIN = 60_000;
 
 /** Bail et horloge fabriqués. */
@@ -841,5 +843,22 @@ describe("tempsParEtape", () => {
       { etape: "passe", calculSec: 600, attenteSec: 0, parMinuteDePrise: 200, picMo: 4200 },
     ]);
     expect(tempsParEtape(travaux, 0)[0].parMinuteDePrise).toBe(0);
+  });
+});
+
+describe("chargement par les raccords du face caméra", () => {
+  it("les raccords branchent la porte du jeton ; réglage éteint, aucun bail pris", async () => {
+    for (const allume of [true, false]) {
+      vi.resetModules();
+      const prendreBail = vi.fn(async () => true);
+      vi.doMock("@/donnees/memoire", async (original) => ({ ...(await original<object>()), prendreBail, rendreBail: async () => {} }));
+      vi.doMock("@/services/reglages-facecam", () => ({ lireReglageFacecam: async (cle: string) => (cle === "rendu.jetonCommun" ? allume : false) }));
+      await import("@/services/facecam-branchements");
+      const jeton = await import("@/fournisseurs/jeton");
+      const { f } = aligneur();
+      await jeton.facecamAvecJeton(f).soumettre("son", { idTravail: "t-jeton", source: "https://exemple.invalide/s" } as DemandeFacecam);
+      expect(prendreBail).toHaveBeenCalledTimes(allume ? 1 : 0);
+      jeton.brancherJeton(null);
+    }
   });
 });

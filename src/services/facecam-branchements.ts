@@ -10,12 +10,15 @@
  * Aucun de ces raccords ne bloque la livraison (règle de panne, v4 n° 24).
  */
 import "server-only";
+// X-07b : porte du jeton de calcul (`rendu.jetonCommun`, ÉTEINT par défaut). Chargé pour son effet.
+import "./jeton-calcul";
 import { brancherServicesFacecam } from "@/moteurs/montage-facecam/dependances";
 import { modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import type { PassageMonteur } from "@/moteurs/montage-facecam/monteur";
 import type { ImageRvb } from "@/moteurs/montage-facecam/effets-chaine";
 import { depots, fournisseur, lireParametre, maintenant } from "./_commun";
+import { capaciteDisponible } from "./capacites-conteneurs";
 import { lirePoidsVariable } from "./poids-variable-reglage";
 import { lireReglageFacecam } from "./reglages-facecam";
 import { lireVarieteCommune } from "./variete-commune/lire-reglage";
@@ -69,6 +72,14 @@ async function imageRvb(cle: string): Promise<ImageRvb | null> {
 // X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, ÉTEINT par défaut ; seul `true` exact allume).
 brancherServicesFacecam({
   poidsVariable: () => lirePoidsVariable("facecam", lireParametre),
+});
+
+// B-04 : modèle de calage. `facecam.unifie` éteint et style `actuel` : la demande d'aujourd'hui, à l'identique.
+brancherServicesFacecam({
+  calage: {
+    unifie: async () => (await lireParametre("facecam.unifie", false)) === true,
+    disponible: async () => (await capaciteDisponible("aligner.modele")).etat === "disponible",
+  },
 });
 
 // A-11c : recalcul des coupes d'une vidéo déjà montée (`facecam.recalculCoupes`, ÉTEINT par défaut).
