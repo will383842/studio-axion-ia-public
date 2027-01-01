@@ -30,6 +30,7 @@ import { reperesConsignes, type ConsigneReperee } from "./consignes";
 import { corrigerLexique } from "./lexique";
 import { motsSuspects, type MotSuspect } from "./mal-prononces";
 import { choisirMeilleurEssai } from "./meilleure-prise";
+import { estRepetitionVoulue, jugerMarqueur, jugerMotDHesitation } from "./repetitions-voulues";
 import { coupeDuBlanc, finirAuRythme, RYTHMES_COUPES, type RythmeCoupes } from "./rythme-coupes";
 import { estHesitation, estMotInacheve, finitPhrase, jetonsDits, memeMot, normaliser, occurrences, phrasesDuTexte, tokens, type Occurrence } from "./texte";
 
@@ -72,6 +73,8 @@ export interface ReglesCoupes {
   coupeAuCreux?: boolean;
   /** B-08 : marges et rythme des coupes (rythme-coupes.ts). Absent : les durées d'aujourd'hui. */
   rythmeCoupes?: RythmeCoupes;
+  /** B-09a : ne plus couper les mots voulus (repetitions-voulues.ts) ; dans le doute, signaler. Absent : éteint. */
+  fauxPositifs?: boolean;
 }
 
 export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
@@ -167,6 +170,13 @@ type Statut = "garde" | Exclude<CoupeFacecam["type"], "silence">;
 
 const arrondi = (x: number) => +x.toFixed(3);
 
+/** B-09a : un passage qu'on n'ose pas retirer (index des mots) ; il reste dans la vidéo et il est signalé. */
+interface DouteDeMots {
+  type: "hesitation" | "reprise";
+  idx: number[];
+  raison: string;
+}
+
 /* ------------------------------------------------------------------ */
 /* Mode texte : dernière occurrence complète de chaque phrase          */
 /* ------------------------------------------------------------------ */
@@ -184,9 +194,9 @@ interface ChoixTexte {
   essais: Intervalle[];
 }
 
-function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<number>, parLigne = false, meilleurePrise = false): ChoixTexte {
+function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<number>, parLigne = false, meilleurePrise = false, voulus: ReadonlySet<number> = new Set()): ChoixTexte {
   const phrasesTexte = parLigne ? phrasesDuTexte(texte, { parLigne: true }) : phrasesDuTexte(texte);
-  const dits = jetonsDits(mots, (i) => !exclus.has(i) && !estHesitation(mots[i].mot));
+  const dits = jetonsDits(mots, (i) => !exclus.has(i) && (!estHesitation(mots[i].mot) || voulus.has(i)));
   const occ = phrasesTexte.map((p) => occurrences(tokens(p), dits));
   const choix: (Occurrence | null)[] = phrasesTexte.map(() => null);
   const ecartes: number[] = [];
@@ -344,7 +354,7 @@ function toutEstDeLaListe(re: RegExp, forme: string): boolean {
 
 const BLANC_BAVARDAGE_SEC = 0.8;
 
-function statutsLibres(mots: MotHorodate[], statut: Statut[], exclus: Set<number>, strict = false): number[][] {
+function statutsLibres(mots: MotHorodate[], statut: Statut[], exclus: Set<number>, strict = false, faux?: { silenceSec: number; doutes: DouteDeMots[] }): number[][] {
   const phrases = phrasesDites(mots, exclus);
   const marquer = (idx: number[], s: Statut) => idx.forEach((i) => (statut[i] = s));
   // GV2-27 (bavardageStrict) : une phrase n'est du bavardage que si elle est faite UNIQUEMENT de mots de la liste (4 mots
@@ -371,20 +381,32 @@ function statutsLibres(mots: MotHorodate[], statut: Statut[], exclus: Set<number
     }
     const m = MARQUEURS_REPRISE.exec(forme);
     if (!m) continue;
-    if (t.length <= 5) {
-      // « Pardon, je recommence. » : la phrase et celle d'avant (abandonnée) sont retirées.
-      marquer(idx, "reprise");
-      if (p > p0 && statut[phrases[p - 1][0]] === "garde") marquer(phrases[p - 1], "reprise");
-      continue;
-    }
-    // Marqueur au milieu : on retire du début de la phrase jusqu'au marqueur compris.
-    const motsMarqueur = tokens(m[0]).length;
+    // Les mots du marqueur, et ceux qui le précèdent dans la phrase.
+    const avantMarqueur = tokens(forme.slice(0, m.index)).length;
+    const finMarqueur = avantMarqueur + tokens(m[0]).length;
+    const jusquAuMarqueur: number[] = [];
+    const marqueur: number[] = [];
     let lus = 0;
     for (const i of idx) {
-      statut[i] = "reprise";
+      jusquAuMarqueur.push(i);
       lus += tokens(mots[i].mot).length;
-      if (lus >= tokens(forme.slice(0, m.index)).length + motsMarqueur) break;
+      if (lus > avantMarqueur) marqueur.push(i);
+      if (lus >= finMarqueur) break;
     }
+    // 5 mots au plus (« Pardon, je recommence. ») : la phrase et celle d'avant (abandonnée) sont retirées. Marqueur au
+    // milieu : du début de la phrase jusqu'au marqueur compris.
+    const courte = t.length <= 5;
+    const passage = courte ? [...(p > p0 && statut[phrases[p - 1][0]] === "garde" ? phrases[p - 1] : []), ...idx] : jusquAuMarqueur;
+    // B-09a : un « attendez » ou un « pardon » sans preuve ne retire rien.
+    if (faux) {
+      const suite: number[] = [];
+      for (let i = marqueur[marqueur.length - 1] + 1; i < mots.length && suite.length < 12; i++) if (!exclus.has(i)) suite.push(i);
+      if (jugerMarqueur(mots, passage, marqueur, suite, faux) !== "ratee") {
+        faux.doutes.push({ type: "reprise", idx: passage, raison: "marqueur" });
+        continue;
+      }
+    }
+    marquer(passage, "reprise");
   }
   return phrases;
 }
@@ -393,9 +415,12 @@ function statutsLibres(mots: MotHorodate[], statut: Statut[], exclus: Set<number
 /* Hésitations dans ce qui est gardé                                   */
 /* ------------------------------------------------------------------ */
 
-function marquerHesitations(mots: MotHorodate[], statut: Statut[]): void {
+function marquerHesitations(mots: MotHorodate[], statut: Statut[], faux?: { texteValide?: string; silenceSec: number; doutes: DouteDeMots[] }): void {
   const gardes = statut.map((s, i) => (s === "garde" ? i : -1)).filter((i) => i >= 0);
-  for (const i of gardes) if (estHesitation(mots[i].mot) || estMotInacheve(mots[i].mot)) statut[i] = "hesitation";
+  for (const i of gardes) {
+    const verdict = faux ? jugerMotDHesitation(mots, i, faux) : null;
+    if (verdict === "coupe" || (verdict === null && (estHesitation(mots[i].mot) || estMotInacheve(mots[i].mot)))) statut[i] = "hesitation";
+  }
   // Bégaiement : « le le », « il faut il faut » → le premier est retiré.
   const restants = statut.map((s, i) => (s === "garde" ? i : -1)).filter((i) => i >= 0);
   for (const taille of [2, 1]) {
@@ -406,7 +431,11 @@ function marquerHesitations(mots: MotHorodate[], statut: Statut[]): void {
       const fa = a.map((i) => normaliser(mots[i].mot)).join(" ");
       const fb = b.map((i) => normaliser(mots[i].mot)).join(" ");
       const proches = mots[b[0]].debutSec - mots[a[taille - 1]].finSec < 0.6;
-      if (fa && fa === fb && proches && (taille > 1 || fa.length <= 4) && !finitPhrase(mots[a[taille - 1]].mot)) a.forEach((i) => (statut[i] = "hesitation"));
+      if (fa && fa === fb && proches && (taille > 1 || fa.length <= 4) && !finitPhrase(mots[a[taille - 1]].mot)) {
+        const verdict = faux ? estRepetitionVoulue(restants.map((i) => mots[i]), k, faux.texteValide, taille as 1 | 2) : "ratee";
+        if (verdict === "ratee") a.forEach((i) => (statut[i] = "hesitation"));
+        else if (verdict === "doute") faux!.doutes.push({ type: "hesitation", idx: a, raison: "repetition" });
+      }
     }
   }
 }
@@ -759,8 +788,12 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   const absorbees: { debutSec: number; finSec: number; idx: number[] }[] = [];
   let bornes: ChoixTexte["bornes"] = [];
   let essaisPhrases: Intervalle[] = [];
+  const faux = r.fauxPositifs === true;
+  const doutesDeMots: DouteDeMots[] = [];
   if (e.texteValide?.trim()) {
-    const choix = choisirOccurrences(mots, e.texteValide, exclus, r.phrasesParLigne, r.meilleurePrise);
+    // B-09a : un « ben » écrit dans le texte reste un mot dit, sinon la phrase qui commence par lui le perd.
+    const voulus = new Set(faux ? mots.flatMap((_, i) => (jugerMotDHesitation(mots, i, { texteValide: e.texteValide, silenceSec: r.seuilSilenceSec }) === "garde" ? [i] : [])) : []);
+    const choix = choisirOccurrences(mots, e.texteValide, exclus, r.phrasesParLigne, r.meilleurePrise, voulus);
     if (r.garderBordsMalEntendus) etendreBordsMalEntendus(mots, e.texteValide, exclus, choix.bornes, r.phrasesParLigne);
     bornes = choix.bornes;
     const trouvees = choix.bornes.filter(Boolean).length;
@@ -804,7 +837,7 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
     }
   }
   if (mode === "libre") {
-    const dites = statutsLibres(mots, statut, exclus, r.bavardageStrict);
+    const dites = statutsLibres(mots, statut, exclus, r.bavardageStrict, faux ? { silenceSec: r.seuilSilenceSec, doutes: doutesDeMots } : undefined);
     debutsPhrases = dites
       .map((idx, index) => ({ idx, index }))
       .filter(({ idx }) => statut[idx[0]] === "garde")
@@ -813,7 +846,8 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   for (const i of exclus) statut[i] = "consigne";
 
   // 4. Hésitations dans ce qui est gardé.
-  marquerHesitations(mots, statut);
+  // Le texte ne juge les mots voulus que s'il a été retrouvé.
+  marquerHesitations(mots, statut, faux ? { texteValide: mode === "texte" ? e.texteValide : undefined, silenceSec: r.seuilSilenceSec, doutes: doutesDeMots } : undefined);
   // 4 bis. (V6) Aucune phrase en double : la première fois est coupée (on garde le dernier essai, comme en mode texte).
   for (const d of doublesParmi(mots, statut.map((st, i) => (st === "garde" ? i : -1)).filter((i) => i >= 0), e.texteValide)) {
     for (const i of d.premier) statut[i] = "reprise";
@@ -935,7 +969,11 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   // B-10 : le tri passe en TOUT DERNIER ; un passage douteux n'est pas retiré, il est signalé.
   const tri = r.niveauxDeConfiance === true ? trierCoupes(creux.coupes, { mots, mode, essaisPhrases, mesureSon: e.mesureSon }) : { coupes: creux.coupes, doutes: [] };
   const incertaines: CoupeFacecam[] = creux.doutes.map((c) => (c.niveau ? c : { ...c, niveau: "doute", raisons: ["parole-probable"] }));
-  const doutes = [...incertaines, ...tri.doutes].sort((a, b) => a.debutSec - b.debutSec);
+  // B-09a : un doute dont tous les mots sont coupés par une autre règle n'a plus d'objet.
+  const deMots: CoupeFacecam[] = doutesDeMots
+    .filter((d) => d.idx.some((i) => statut[i] === "garde"))
+    .map((d) => ({ id: `${d.type}-${Math.round(mots[d.idx[0]].debutSec * 100)}`, type: d.type, debutSec: arrondi(mots[d.idx[0]].debutSec), finSec: arrondi(mots[d.idx[d.idx.length - 1]].finSec), niveau: "doute", raisons: [d.raison] }));
+  const doutes = [...incertaines, ...tri.doutes, ...deMots].sort((a, b) => a.debutSec - b.debutSec);
   const gardesSec = complement(tri.coupes, duree);
   // COUPES-MOTS-MAL-PRONONCES : signal phrase par phrase, jamais une coupe.
   const liste: { phrase: number; mots: MotSuspect[] }[] = [];
