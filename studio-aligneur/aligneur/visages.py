@@ -226,6 +226,9 @@ def _personne_principale(images: list[list[dict]]) -> dict[int, dict]:
         k = min(suite, key=lambda r: abs(r - _plus_proche(rangs, r)))
         ici = suite[k]["centre"]
         ecart = math.dist(ici, personne[_plus_proche(rangs, k)]["centre"])
+        # Sans rivale, rien ne départage : seule une suite proche de la dernière position est encore elle.
+        if not rivales and ecart > largeur / 2:
+            continue
         if all(ecart < math.dist(ici, s[_plus_proche(r, k)]["centre"]) for s, r in zip(rivales, rangs_rivales)):
             personne.update(suite)
     return personne

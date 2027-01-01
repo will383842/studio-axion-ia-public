@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { demanderVersionComplete, VersionComplete, VueVersionComplete, type EtatVersionComplete } from "@/components/facecam/VersionComplete";
+import { demanderVersionComplete, etatAffiche, VersionComplete, VueVersionComplete, type EtatVersionComplete } from "@/components/facecam/VersionComplete";
 
 const lancer = async () => ({ ok: true as const, donnees: { travailId: "t-1" } });
 const rendre = (retoucheSautee: boolean) => renderToStaticMarkup(createElement(VersionComplete, { retoucheSautee, demander: lancer }));
@@ -33,6 +33,23 @@ describe("VersionComplete", () => {
     const html = vue("echec", "Un souci est survenu.");
     expect(html).toContain("Réessayer</button>");
     expect(html).toContain("Un souci est survenu.");
+  });
+
+  it("l'état du travail est reçu : un échec libère le bouton", () => {
+    const avec = (travail: { id: string; echec: boolean }) => renderToStaticMarkup(createElement(VersionComplete, { retoucheSautee: true, demander: lancer, travail }));
+    expect(avec({ id: "t-1", echec: false })).toContain('disabled=""');
+    const rate = avec({ id: "t-1", echec: true });
+    expect(rate).toContain("Réessayer</button>");
+    expect(rate).not.toContain('disabled=""');
+    expect(rate).toContain("Un souci est survenu.");
+  });
+
+  it("après le clic : seul l'échec du travail demandé libère le bouton", () => {
+    const clic = { etat: "en-cours" as const, travailId: "t-2" };
+    expect(etatAffiche(clic, { id: "t-2", echec: true }).etat).toBe("echec");
+    expect(etatAffiche(clic, { id: "t-1", echec: true }).etat).toBe("en-cours");
+    expect(etatAffiche({ etat: "en-cours" }, { id: "t-1", echec: true }).etat).toBe("en-cours");
+    expect(etatAffiche(clic, null).etat).toBe("en-cours");
   });
 
   it("le clic passe en cours, puis reste en cours ; un refus ou une panne propose de réessayer", async () => {

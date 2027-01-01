@@ -86,6 +86,13 @@ class ChoisirPersonne(unittest.TestCase):
         choisies, _ = visages.choisir_personne([tranche(ensemble + partie)])
         self.assertEqual(choisies[0]["trouve"][-10:], [False] * 10)
 
+    def test_sans_rivale_une_autre_personne_apparue_plus_loin_n_est_pas_prise(self):
+        # A sort, puis B apparaît ailleurs avec un petit visage de fond : personne d'autre n'était là pour départager.
+        un = [[visage(*GRAND)] for _ in range(20)]
+        deux = [[visage(*PETIT[:2], 0.24), visage(0.08, 0.20, 0.08)] for _ in range(10)]
+        choisies, _ = visages.choisir_personne([tranche(un + deux)])
+        self.assertEqual(choisies[0]["trouve"], [True] * 20 + [False] * 10)
+
     def test_au_croisement_la_taille_depart(self):
         # Les deux se croisent au même endroit : tailles trop différentes (plus de 30 %) pour être confondues.
         images = []

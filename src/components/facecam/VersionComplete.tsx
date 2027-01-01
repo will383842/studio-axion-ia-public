@@ -11,14 +11,29 @@ export type EtatVersionComplete = "pret" | "en-cours" | "echec";
 
 type Demander = () => Promise<Resultat<{ travailId: string }>>;
 
+/** L'état du travail de version complète, lu par la page ; `null` : aucun. */
+export type TravailVersionComplete = { id: string; echec: boolean } | null;
+
+type Vue = { etat: EtatVersionComplete; message?: string; travailId?: string };
+
 const PANNE = "Un souci est survenu. Réessayez dans un instant.";
 
 const LIBELLES: Record<EtatVersionComplete, string> = { pret: "Version complète", "en-cours": "Version complète en cours", echec: "Réessayer" };
 
-export async function demanderVersionComplete(demander: Demander, poser: (etat: EtatVersionComplete, message?: string) => void): Promise<void> {
+export async function demanderVersionComplete(demander: Demander, poser: (etat: EtatVersionComplete, message?: string) => void): Promise<string | undefined> {
   poser("en-cours");
   const r = await demander().catch(() => null);
-  if (!r?.ok) poser("echec", r?.message ?? PANNE);
+  if (r?.ok) return r.donnees.travailId;
+  poser("echec", r?.message ?? PANNE);
+  return undefined;
+}
+
+/** Après un clic, seul l'échec du travail demandé libère le bouton ; avant, le travail reçu fait foi. */
+export function etatAffiche(vue: Vue, travail: TravailVersionComplete): Vue {
+  if (vue.etat === "echec") return vue;
+  if (vue.etat === "en-cours") return travail?.echec && travail.id === vue.travailId ? { etat: "echec", message: PANNE } : vue;
+  if (!travail) return vue;
+  return travail.echec ? { etat: "echec", message: PANNE } : { etat: "en-cours" };
 }
 
 export function VueVersionComplete({ etat, message, surClic }: { etat: EtatVersionComplete; message?: string; surClic: () => void }) {
@@ -40,8 +55,13 @@ export function VueVersionComplete({ etat, message, surClic }: { etat: EtatVersi
   );
 }
 
-export function VersionComplete({ retoucheSautee, demander }: { retoucheSautee: boolean; demander: Demander }) {
-  const [vue, setVue] = useState<{ etat: EtatVersionComplete; message?: string }>({ etat: "pret" });
+export function VersionComplete({ retoucheSautee, demander, travail = null }: { retoucheSautee: boolean; demander: Demander; travail?: TravailVersionComplete }) {
+  const [vue, setVue] = useState<Vue>({ etat: "pret" });
   if (!retoucheSautee) return null;
-  return <VueVersionComplete etat={vue.etat} message={vue.message} surClic={() => void demanderVersionComplete(demander, (etat, message) => setVue({ etat, message }))} />;
+  const affiche = etatAffiche(vue, travail);
+  const cliquer = async () => {
+    const travailId = await demanderVersionComplete(demander, (etat, message) => setVue({ etat, message }));
+    if (travailId) setVue({ etat: "en-cours", travailId });
+  };
+  return <VueVersionComplete etat={affiche.etat} message={affiche.message} surClic={() => void cliquer()} />;
 }
