@@ -262,6 +262,24 @@ class Retouche(unittest.TestCase):
                 self.assertGreaterEqual(_detail(sortie, barbe), 0.95 * _detail(reference, barbe))
                 self.assertGreater(float(abs(sortie - reference).max()), 5 / 255, "la retouche doit rester active")
 
+    def test_un_objet_raye_devant_le_bas_du_visage_n_est_pas_retouche(self):
+        """Texturé mais coloré : ce n'est pas une barbe, le masque est faux et la retouche s'efface."""
+        import numpy as np
+
+        for nom, bleu in (("vif", (0.10, 0.25, 0.85)), ("sombre", (0.05, 0.10, 0.40))):
+            with self.subTest(bleu=nom):
+                p, P = _prise()
+                passe, technique, _ = _passes(p, P)
+                objet = _zone_sous(P, 0.7, (0.35, 0.95))
+                f = _image(p, 0)
+                rayures = objet & ((np.arange(HAUTEUR) // 3 % 2 == 0)[:, None])
+                f[objet] = 0.85
+                f[rayures] = bleu
+                sortie = passe.traiter(f.copy(), 0.0, 0.0)
+                reference = technique.lumiere(f.copy(), P.a(0.0))
+                self.assertTrue(passe.masque_refuse)
+                np.testing.assert_array_equal(sortie, reference)
+
     def test_la_peau_garde_son_grain(self):
         for carnation in CARNATIONS:
             with self.subTest(carnation=carnation):

@@ -3,10 +3,16 @@
  * la passe image reçoit `parametres.gardesVisage: true` ; éteint, la demande part telle quelle (même objet).
  * Les deux passes (9:16 et autres formats) passent par le même fournisseur. PUR.
  */
-import type { FournisseurFacecam } from "@/fournisseurs/facecam/client";
+import type { FournisseurFacecam, RouteFacecam } from "@/fournisseurs/facecam/client";
+
+/** `annuler` : présent sur les fournisseurs qui savent arrêter un travail (X-07a). */
+type Annulable = { annuler?: (route: RouteFacecam, idTravail: string) => Promise<void> };
 
 export function facecamAvecGardes(f: FournisseurFacecam, allume: () => Promise<boolean>): FournisseurFacecam {
+  const { annuler } = f as Annulable;
+  const relais: Annulable = annuler ? { annuler: (route, idTravail) => annuler.call(f, route, idTravail) } : {};
   return {
+    ...relais,
     id: f.id,
     mode: f.mode,
     async soumettre(route, demande) {

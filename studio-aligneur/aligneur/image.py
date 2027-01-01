@@ -75,6 +75,7 @@ from .gardes_visage import (  # noqa: E402
     PART_INCERTAINE_MAX,
     aires_ovale,
     confiance_retouche,
+    couleur_de_barbe,
     dans_la_surface,
     hors_peau,
     masque_mains,
@@ -333,9 +334,12 @@ class Passe:
         plausible = dans_la_surface(float(aires_ovale(ovale)), g.mediane)
         if plausible and g.peau_lab is not None:
             petit = cv2.resize(zone, (peau_demi.shape[1], peau_demi.shape[0]), interpolation=cv2.INTER_AREA)
-            # La barbe (texture) n'est pas un masque faux : seules les parties lisses sont comparées à la peau.
+            # La barbe (texturée, et d'une couleur de poils) n'est pas un masque faux : elle seule n'est pas comparée à la
+            # peau. Un objet texturé et coloré l'est.
             lisse = cv2.resize(lissage_garde(zone - cv2.GaussianBlur(zone, (0, 0), 2.0)), (peau_demi.shape[1], peau_demi.shape[0]), interpolation=cv2.INTER_AREA)
-            plausible = hors_peau(lab(petit), peau_demi * (lisse > 0.5), g.peau_lab) <= HORS_PEAU_MAX
+            couleurs = lab(petit)
+            barbe = (lisse <= 0.5) & couleur_de_barbe(couleurs, g.peau_lab)
+            plausible = hors_peau(couleurs, peau_demi * ~barbe, g.peau_lab) <= HORS_PEAU_MAX
         cible = 1.0 if plausible else 0.0
         self.masque_refuse = not plausible
         if self.garde_masque is None:

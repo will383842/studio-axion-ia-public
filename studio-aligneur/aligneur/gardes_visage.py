@@ -179,6 +179,20 @@ def ecart_peau(lab_zone, peau_lab):
     return np.hypot(lab_zone[..., 1] - peau_lab[1], lab_zone[..., 2] - peau_lab[2])
 
 
+# Une barbe (brune, noire, grise, blanche ou rousse) reste entre le gris et le ton de la peau, en (a, b) ; au-delà de
+# cette distance, c'est une couleur d'objet. La clarté seule ne dit rien : un objet bleu foncé est sombre aussi.
+ECART_BARBE = 12.0
+PORTEE_BARBE = 2.0  # une barbe rousse est plus colorée que la peau : jusqu'à deux fois sa couleur
+
+
+def couleur_de_barbe(lab_zone, peau_lab):
+    """Vrai où la couleur est compatible avec des poils : peu colorée, ou dans les tons de la peau de la vidéo."""
+    ab = lab_zone[..., 1:3]
+    peau = np.array(peau_lab[1:3], np.float32)
+    part = np.clip((ab @ peau) / max(float(peau @ peau), 1e-6), 0, PORTEE_BARBE)
+    return np.linalg.norm(ab - part[..., None] * peau, axis=-1) <= ECART_BARBE
+
+
 def hors_peau(lab_zone, masque, peau_lab) -> float:
     """Part des pixels du masque loin de la peau de la vidéo."""
     dedans = masque > 0.5

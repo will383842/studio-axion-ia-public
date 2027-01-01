@@ -54,6 +54,16 @@ describe("facecamAvecGardes", () => {
     expect(allume).not.toHaveBeenCalled();
   });
 
+  it("relaie l'annulation quand le fournisseur sait annuler, et seulement alors", async () => {
+    const { f } = double();
+    expect("annuler" in facecamAvecGardes(f, async () => true)).toBe(false);
+    const annules: [RouteFacecam, string][] = [];
+    const sachantAnnuler = { ...f, annuler: async (route: RouteFacecam, id: string) => void annules.push([route, id]) };
+    const avec = facecamAvecGardes(sachantAnnuler, async () => true) as typeof sachantAnnuler;
+    await avec.annuler("image", "t-1");
+    expect(annules).toEqual([["image", "t-1"]]);
+  });
+
   it("garde l'identité du fournisseur et son suivi", async () => {
     const { f, suivre } = double();
     const avec = facecamAvecGardes(f, async () => true);
