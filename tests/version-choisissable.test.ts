@@ -1,15 +1,22 @@
 /**
  * X-32 : on ne choisit qu'une version réellement prête. Dépôts mémoire, session en double : aucun appel réel.
  */
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StatutVersion, VersionVideo, Video } from "@/domaine/types";
 import { raisonDeRefus } from "@/domaine/version-choisissable";
 
 vi.mock("@/services/auth", () => ({ exigerSession: async () => ({ id: "s1" }) }));
+// Pastilles du lecteur : routeur et action serveur en double.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
+vi.mock("@/app/(studio)/videos/actions", () => ({ choisirVersionAction: async () => ({ ok: true }) }));
 
 const { depots, reinitialiserDepots } = await import("@/donnees/memoire");
 const { choisirVersion } = await import("@/services/videos");
 const { revenirVersionAvant, ID_FORMAT_FACECAM } = await import("@/services/monteur-facecam");
+const { LecteurVersions } = await import("@/components/videos/LecteurVersions");
 
 const T = "2026-10-09T10:00:00.000Z";
 const VIDEO = "v-x32";
@@ -73,5 +80,29 @@ describe("revenirVersionAvant", () => {
     await depots().versions.modifier("ver-1", { parentVersionId: "ver-0" });
     await expect(revenirVersionAvant(VIDEO)).rejects.toMatchObject({ code: "VERSION_NON_PRETE", message: NON_TERMINEE });
     expect(await choisie()).toBe("ver-1");
+  });
+});
+
+describe("pastille de version du lecteur", () => {
+  const pastilles = (raisonDeRefus?: string) => {
+    const versions = [
+      { id: "ver-1", numero: 1, choisie: true, enCours: false },
+      { id: "ver-2", numero: 2, choisie: false, enCours: false, raisonDeRefus },
+    ];
+    const html = renderToStaticMarkup(createElement(LecteurVersions, { videoId: VIDEO, titre: "Essai", sorties: [], versions, versionCouranteId: "ver-1" }));
+    return html.match(/<button[^>]*role="radio"[^>]*>/g)!;
+  };
+
+  it("refusée : grisée (bloquée) et la raison au survol ; les autres restent libres", () => {
+    const [libre, refusee] = pastilles(NON_TERMINEE);
+    expect(refusee).toContain('disabled=""');
+    expect(refusee).toContain('title="Cette version n&#x27;a pas été terminée."');
+    expect(libre).not.toContain('disabled=""');
+    expect(libre).not.toContain("title=");
+    expect(pastilles()[1]).not.toContain('disabled=""');
+  });
+
+  it("la page de la vidéo transmet la raison à chaque pastille", () => {
+    expect(readFileSync("src/app/(studio)/videos/[id]/page.tsx", "utf8")).toContain("raisonDeRefus: raisonDeRefus(x) ?? undefined");
   });
 });

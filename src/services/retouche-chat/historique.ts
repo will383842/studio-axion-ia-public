@@ -1,4 +1,5 @@
 import type { VersionVideo } from "@/domaine/types";
+import { raisonDeRefus } from "@/domaine/version-choisissable";
 
 /**
  * G14-04 : historique des versions d'une vidéo et cible du « rétablir » (refaire). Fonctions pures, rien n'écrit :
@@ -30,11 +31,11 @@ export function historiqueVersions(versions: readonly VersionLue[], videoId: str
     }));
 }
 
-/** Enfant le plus récent (`numero` max) de la version choisie, ou `null` s'il n'y en a pas. */
-export function versionARetablir(versions: readonly Pick<VersionVideo, "id" | "numero" | "parentVersionId">[], choisieId: string): string | null {
+/** Enfant choisissable le plus récent (`numero` max) de la version choisie, ou `null` s'il n'y en a pas. */
+export function versionARetablir(versions: readonly Pick<VersionVideo, "id" | "numero" | "parentVersionId" | "statut">[], choisieId: string): string | null {
   let cible: Pick<VersionVideo, "id" | "numero"> | null = null;
   for (const v of versions) {
-    if (v.parentVersionId === choisieId && (cible === null || v.numero > cible.numero)) cible = v;
+    if (v.parentVersionId === choisieId && raisonDeRefus(v) === null && (cible === null || v.numero > cible.numero)) cible = v;
   }
   return cible ? cible.id : null;
 }
