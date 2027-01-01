@@ -1,0 +1,20 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/relecture-deux-passes.ts",
+    "src/moteurs/montage-facecam/mesures-relecture.ts",
+    "tests/facecam/relecture-deux-passes.test.ts",
+    "tests/facecam/mesures-relecture.test.ts",
+    "tests/facecam/relecture-deux-passes-chaine.test.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/monteur/role.ts",
+    "src/moteurs/montage-facecam/etapes-chaine.ts",
+    "src/services/monteur-facecam.ts",
+    "src/services/facecam-branchements.ts",
+    "src/services/fabrication.ts",
+    "src/services/animation-facecam.ts",
+    "src/domaine/compte-rendu-montage.ts",
+    "outils/references-facecam/cas-images.mjs",
+    "tests/references-facecam/cas-images.test.ts"
+  ],
+  "accords": []
+}
