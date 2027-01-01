@@ -28,6 +28,7 @@ import { EtatFacecam, lireEntreesFacecam, type CranImage, type ImageFacecam } fr
 import { entreesAvecFormats, formatsDemandes, lireFormatsFacecam, type RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { styleDeLaCommande } from "@/domaine/facecam-style";
 import { niveauDeLaCommande } from "@/domaine/facecam-style/niveau-animation";
+import { ambianceConseillee, ambianceDeLut, lutPourAmbiance, type Ambiance } from "@/domaine/ambiance-image";
 import { appliquerReglages, CHAMPS, lireReglages, phraseReglages, type CleReglage, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
 import type { CommandeFabrication, Video } from "@/domaine/types";
 import { ouvertureDesReglages } from "./style-facecam";
@@ -349,9 +350,15 @@ async function etatReglages(videoId: Id) {
   return versionCourante(videoId);
 }
 
-function valeursDe(video: Video, commande: CommandeFabrication): Required<ReglagesEcran> {
+/** D-20c : une couleur ou une fluidité qui ne correspond à aucun choix de l'écran n'est pas donnée. */
+function valeursDe(video: Video, commande: CommandeFabrication): ReglagesEcran {
   const style = styleDeLaCommande(commande);
+  // La couleur vue à l'image, pas seulement celle du style ; étalonnage coupé : aucune.
+  const ambiance = commande.styles?.lut === null ? null : ambianceDeLut(commande.styles?.lut?.id ?? style.couleurs.lutId);
   return {
+    rythmePlans: style.plans.plusieurs ? style.plans.densite : "un-seul",
+    ...(ambiance && ambiance !== "avancee" ? { look: ambiance } : {}),
+    ...(style.sortie.cadence !== undefined ? { cadence: style.sortie.cadence } : {}),
     niveauAnimation: niveauDeLaCommande(commande),
     retouche: style.visage.retouche,
     placeSousTitres: style.sousTitres.position,
@@ -373,11 +380,14 @@ async function derniersChoix(videoId: Id): Promise<ReglagesEcran> {
   return Object.fromEntries(CHAMPS.flatMap((c) => (origine[c.chemin] === "video" && c.cle in valeurs ? [[c.cle, valeurs[c.cle as keyof ReglagesEcran]]] : [])));
 }
 
-export async function vueReglagesVideo(videoId: Id): Promise<{ valeurs: ReglagesEcran; ouverts: CleReglage[]; derniers: ReglagesEcran; possible: boolean }> {
+export async function vueReglagesVideo(videoId: Id): Promise<{ valeurs: ReglagesEcran; ouverts: CleReglage[]; derniers: ReglagesEcran; possible: boolean; conseilAmbiance?: Ambiance }> {
   await exigerSession();
   const { video, courante } = await etatReglages(videoId);
   const { ouverts } = await ouvertureDesReglages();
-  return { valeurs: valeursDe(video, courante.commande), ouverts, derniers: await derniersChoix(videoId), possible: courante.statut === "prete" || courante.statut === "en_fabrication" };
+  // D-20c : le conseil vient du mur déjà mesuré avec la version ; c'est une pastille, jamais un choix.
+  const murLab = (courante.projetMontage as { lookMesure?: MesuresLook } | undefined)?.lookMesure?.murLab;
+  const conseil = ambianceConseillee({ murLab });
+  return { valeurs: valeursDe(video, courante.commande), ouverts, derniers: await derniersChoix(videoId), possible: courante.statut === "prete" || courante.statut === "en_fabrication", ...(conseil ? { conseilAmbiance: conseil } : {}) };
 }
 
 /* Un appel à la fois par vidéo : deux appels ensemble lisent sinon la même version, et le second efface le premier.
@@ -412,8 +422,20 @@ async function regler(videoId: Id, changements: unknown): ReturnType<typeof regl
   const changes = Object.fromEntries(Object.entries(valeurs).filter(([cle, v]) => JSON.stringify(v) !== JSON.stringify(actuelles[cle as keyof ReglagesEcran]))) as ReglagesEcran;
   const cles = Object.keys(changes);
   if (!cles.length) return { rien: true };
-  const phrase = phraseReglages(changes);
-  const { niveauAnimation, formats } = changes;
+  const { niveauAnimation, formats, look, cadence } = changes;
+
+  // D-20c : la couleur est vérifiée avant tout ; archivée, supprimée ou étalonnage coupé : rien n'est appliqué.
+  const couleur = look && look !== "aucune" ? await depots().elements.obtenir(lutPourAmbiance(look)) : undefined;
+  if (look && courante.commande.styles.lut === null) throw new ErreurStudio("REGLAGES_INVALIDES", "Couleurs : Pas encore possible.");
+  if (look && look !== "aucune" && (!couleur || couleur.type !== "lut" || couleur.archiveLe)) throw new ErreurStudio("REGLAGES_INVALIDES", "Couleurs : Cette couleur n'est plus disponible.");
+  // Ce que le choix coûte en temps est dit avec lui, hors de la consigne (qui ne dit que les valeurs).
+  const valeursDites = phraseReglages(changes);
+  const nominale = (lireReprise(courante.projetMontage)?.travaux.visages?.resultat as { cadenceNominale?: number } | undefined)?.cadenceNominale;
+  const phrase = [
+    valeursDites,
+    ...(look || cadence ? ["L'image entière est refaite, comptez plusieurs minutes."] : []),
+    ...(cadence === 30 && nominale === 25 ? ["Votre film est à 25 : 30 ne le rendra pas plus fluide."] : []),
+  ].join(" ");
 
   // Seuls les formats : le chemin existant, qui ne fabrique que ce qui manque.
   if (cles.length === 1 && formats) {
@@ -423,8 +445,9 @@ async function regler(videoId: Id, changements: unknown): ReturnType<typeof regl
   }
 
   const styles = appliquerReglages({ styles: courante.commande.styles, valeurs: changes, courant });
+  if (couleur?.type === "lut" && styles.lut) styles.lut = { ...styles.lut, nom: couleur.nom, valeur: couleur.valeur, fichierId: couleur.fichierId };
   // Pendant une fabrication, la consigne dit aussi d'où l'on part : revenir à un choix d'avant n'est pas un double clic.
-  const consigne = courante.id === choisie.id ? phrase : `${phrase} (après la version ${courante.numero})`;
+  const consigne = courante.id === choisie.id ? valeursDites : `${valeursDites} (après la version ${courante.numero})`;
   const r = await nouvelleVersion(videoId, courante.commande.entrees ?? {}, consigne, {
     styles,
     ...(niveauAnimation ? { dosageMotion: { cran: niveauAnimation, choisiPar: "video" as const } } : {}),

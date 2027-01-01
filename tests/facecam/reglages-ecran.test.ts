@@ -11,9 +11,9 @@ const style = (x: (s: StyleVerrouille) => void = () => {}): StyleVerrouille => {
 };
 
 describe("D-20a · schéma des réglages", () => {
-  it("treize champs, dont sept pas encore ouverts", () => {
+  it("treize champs, dont quatre pas encore ouverts", () => {
     expect(CHAMPS).toHaveLength(13);
-    expect(CHAMPS.filter((c) => c.visible === "pas-encore")).toHaveLength(7);
+    expect(CHAMPS.filter((c) => c.visible === "pas-encore")).toHaveLength(4);
     expect(CHAMPS.filter((c) => c.visible === "toujours")).toHaveLength(3);
   });
 
