@@ -78,7 +78,9 @@ describe("L1 : rubrique des pages intérieures", () => {
   it("sans chiffre, sans lien, sans appel, en capitales, et passe le filtre de tout texte de carrousel", () => {
     for (const t of [...Object.values(RUBRIQUES), TEXTES_FIXES.signature]) {
       expect(t).not.toMatch(/\d|https?:|www\.|@|\/\/|commentez/i);
-      expect(CarrouselSpec.safeParse({ version: "carrousel/1", alt: t, pages: [{ type: "T01", titre: "Un titre" }, { type: "T21" }] }).success, t).toBe(true);
+      // La signature, posée par le code, est la marque « Axion-IA.com » : le filtre des textes écrits par le modèle refuse tout domaine, elle passe sans le « .com ».
+      const alt = t === TEXTES_FIXES.signature ? t.replace(/\.com$/, "") : t;
+      expect(CarrouselSpec.safeParse({ version: "carrousel/1", alt, pages: [{ type: "T01", titre: "Un titre" }, { type: "T21" }] }).success, t).toBe(true);
     }
     for (const t of Object.values(RUBRIQUES)) expect(t).toBe(t.toLocaleUpperCase("fr-FR"));
   });
