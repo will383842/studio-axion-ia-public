@@ -483,8 +483,9 @@ export async function planifierSuppression(video: Video, options: OptionsSuppres
   // Dossiers propres à la vidéo (listés au moment d'effacer, hors verrou). Garde stricte : un identifiant hors convention
   // fait échouer la suppression ENTIÈRE, avant tout effacement.
   const dossiers = prefixesDeVideo(env, id);
-  // X-18a : le dossier face caméra ne part que sur un geste de la personne ET réglage allumé (éteint par défaut).
-  if (options.decideParWilliams === true && (await lireReglageFacecam<boolean>(REGLAGE_SUPPRESSION_FACECAM)) === true) dossiers.push(prefixeFacecam(id));
+  // X-18a : le dossier face caméra ne part que sur un geste de la personne ET réglage allumé (éteint par défaut). Sa clé
+  // ne dit pas l'environnement : hors production, un identifiant d'essai pourrait viser le dossier d'une vraie vidéo.
+  if (env === "prod" && options.decideParWilliams === true && (await lireReglageFacecam<boolean>(REGLAGE_SUPPRESSION_FACECAM)) === true) dossiers.push(prefixeFacecam(id));
 
   const depenses = await d.depenses.lister((x) => x.videoId === id || (!!x.travailId && travailIds.has(x.travailId)));
   const totalDepense = formaterMontant(additionner(...depenses.map((x) => x.total)));
@@ -591,16 +592,18 @@ export async function effacerDuStockage(cles: string[]): Promise<void> {
     for (const c of Object.keys(d) as (keyof Depots)[]) if (c !== "fichiers") texte += (await (d[c] as unknown as Depot<Doc>).lister()).map((e) => JSON.stringify(e)).join("\n");
     for (const k of [...simples, ...dossiersListes]) if (!gardes.has(k) && !texte.includes(k) && !cleProtegee(k)) aEffacer.add(k);
   }
-  // Face caméra : le journal dit un nombre, jamais la clé d'un fichier ni l'erreur (qui peut porter une adresse signée).
-  let facecamRestes = 0;
+  // Face caméra : le journal dit le dossier de la vidéo et un nombre, jamais la clé d'un fichier ni l'erreur (qui peut
+  // porter une adresse signée).
+  const facecamRestes = new Map<string, number>();
   for (const cle of aEffacer) {
     try {
       await stockage.supprimer?.(cle);
     } catch (e) {
       // Le document est déjà effacé : l'objet orphelin est dit au journal du serveur, la suppression n'est pas bloquée.
-      if (cle.startsWith("facecam/")) facecamRestes++;
+      const dossier = /^facecam\/[^/]+\//.exec(cle)?.[0];
+      if (dossier) facecamRestes.set(dossier, (facecamRestes.get(dossier) ?? 0) + 1);
       else console.error("[suppression] objet du stockage non effacé", cle, e);
     }
   }
-  if (facecamRestes) console.error("[suppression] fichiers face caméra non effacés", facecamRestes);
+  for (const [dossier, n] of facecamRestes) console.error("[suppression] fichiers face caméra non effacés", dossier, n);
 }

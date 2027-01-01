@@ -33,7 +33,9 @@ const deposer = (cles: string[]) => cles.forEach(deposerObjetSimule);
 const restants = () => objetsSimulesRestants();
 const allumer = (valeur: unknown = true) => ecrireParametre(REGLAGE, valeur);
 const video = async () => (await depots().videos.obtenir(ID))!;
-const dossiersDeMaster = () => prefixesDeVideo("dev", ID);
+const dossiersDeMaster = (env: "prod" | "dev" = "dev") => prefixesDeVideo(env, ID);
+/** Le dossier face caméra ne part qu'en production (même source que les préfixes `studio/<env>/…`). */
+const enProduction = () => vi.stubEnv("NODE_ENV", "production");
 
 beforeAll(async () => {
   process.env.SESSION_SECRET = "s".repeat(48);
@@ -51,9 +53,14 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
-describe("geste de la personne, réglage allumé", () => {
+describe("geste de la personne, réglage allumé, en production", () => {
+  beforeEach(() => {
+    enProduction();
+  });
+
   it("le dossier de la vidéo est vidé ; les voisins et les cartes partagées restent", async () => {
     await allumer();
     deposer([...PARTENT, ...RESTENT]);
@@ -92,7 +99,7 @@ describe("geste de la personne, réglage allumé", () => {
     expect(await depots().videos.obtenir(ID)).toBeNull();
     const ecrit = JSON.stringify(journal.mock.calls);
     for (const k of PARTENT) expect(ecrit).not.toContain(k);
-    expect(journal).toHaveBeenCalledWith(expect.stringContaining("face caméra"), PARTENT.length);
+    expect(journal).toHaveBeenCalledWith(expect.stringContaining("face caméra"), `facecam/${ID}/`, PARTENT.length);
   });
 
   it("liste en panne : la suppression est faite, l'erreur est au journal", async () => {
@@ -109,27 +116,49 @@ describe("geste de la personne, réglage allumé", () => {
 
 describe("sans les deux conditions, rien ne change", () => {
   it("réglage éteint, absent ou autre que `true` : le plan est celui d'aujourd'hui", async () => {
+    enProduction();
     const geste = { decideParWilliams: true };
-    expect((await suppression.planifierSuppression(await video(), geste)).dossiers).toEqual(dossiersDeMaster());
+    expect((await suppression.planifierSuppression(await video(), geste)).dossiers).toEqual(dossiersDeMaster("prod"));
     for (const v of [false, "true", 1, null, {}]) {
       await allumer(v);
-      expect((await suppression.planifierSuppression(await video(), geste)).dossiers, String(v)).toEqual(dossiersDeMaster());
+      expect((await suppression.planifierSuppression(await video(), geste)).dossiers, String(v)).toEqual(dossiersDeMaster("prod"));
     }
   });
 
   it("allumé sans geste de la personne : le plan est celui d'aujourd'hui ; avec : un dossier de plus", async () => {
+    enProduction();
     await allumer();
-    expect((await suppression.planifierSuppression(await video())).dossiers).toEqual(dossiersDeMaster());
-    expect((await suppression.planifierSuppression(await video(), { decideParWilliams: true })).dossiers).toEqual([...dossiersDeMaster(), `facecam/${ID}/`]);
+    expect((await suppression.planifierSuppression(await video())).dossiers).toEqual(dossiersDeMaster("prod"));
+    expect((await suppression.planifierSuppression(await video(), { decideParWilliams: true })).dossiers).toEqual([...dossiersDeMaster("prod"), `facecam/${ID}/`]);
+  });
+
+  it("hors production : jamais de dossier face caméra, geste et réglage allumé ; en production : il part", async () => {
+    await allumer();
+    const geste = { decideParWilliams: true };
+    for (const env of ["development", "test"]) {
+      vi.stubEnv("NODE_ENV", env);
+      expect((await suppression.planifierSuppression(await video(), geste)).dossiers, env).toEqual(dossiersDeMaster());
+    }
+    enProduction();
+    expect((await suppression.planifierSuppression(await video(), geste)).dossiers).toContain(`facecam/${ID}/`);
+  });
+
+  it("hors production : la suppression définitive laisse le dossier, réglage allumé", async () => {
+    await allumer();
+    deposer(PARTENT);
+    await videos.supprimerVideoDefinitivement(ID);
+    expect(restants()).toEqual([...PARTENT].sort());
   });
 
   it("réglage éteint : la suppression définitive laisse le dossier", async () => {
+    enProduction();
     deposer(PARTENT);
     await videos.supprimerVideoDefinitivement(ID);
     expect(restants()).toEqual([...PARTENT].sort());
   });
 
   it("nettoyage automatique des 30 jours : dossier intact, réglage allumé", async () => {
+    enProduction();
     await allumer();
     vi.useFakeTimers({ toFake: ["Date"] });
     const t0 = Date.now();
@@ -141,6 +170,7 @@ describe("sans les deux conditions, rien ne change", () => {
   });
 
   it("mise à la corbeille puis restauration : dossier intact", async () => {
+    enProduction();
     await allumer();
     deposer(PARTENT);
     await corbeille.mettreALaCorbeille([ID]);
