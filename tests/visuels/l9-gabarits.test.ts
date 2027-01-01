@@ -168,7 +168,7 @@ describe("L9 : note sur 100 (règle de variété par famille)", () => {
   });
   it("un T26 n'est pas une faute « cas concret sans Scénario type » : l'étiquette est posée par le code", () => {
     const r = noterCarrousel(spec({ ...EXEMPLES.T26, titre: "Un cas concret" }));
-    expect(r.criteres[0].raison).not.toMatch(/Scénario type/);
+    expect(r.criteres[0].raison).not.toMatch(/sans l'étiquette/);
   });
 });
 

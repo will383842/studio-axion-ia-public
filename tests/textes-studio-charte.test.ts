@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { TEXTES_FIXES, TEXTES_FIXES_L9 } from "@/briques/visuels/textes-fixes";
+import { noterCarrousel } from "@/domaine/controles-visuel/note";
+import { controlerCarrousel } from "@/domaine/controles-visuel/porte";
 import { TAILLES_USINE } from "@/domaine/usine";
 import { CADRE_AXION } from "@/donnees/generateur/domaine-axion";
 import { REGLES_WILL } from "@/donnees/generateur/regles-will";
@@ -77,5 +79,46 @@ describe("X-45 : la marque", () => {
     expect(controle.verifier(sortie("Axion-IA.com transforme les TPE et les PME."), donnees)).toEqual([]);
     expect(controle.verifier(sortie("Voir exemple.com"), donnees)).not.toEqual([]);
     expect(controle.verifier(sortie("Voir Axion-IA.com.exemple.fr"), donnees)).not.toEqual([]);
+  });
+});
+
+describe("X-45 : la marque seule, jamais à l'intérieur d'une adresse", () => {
+  const controle = EVALUATIONS_PUBLICATION.find((e) => e.id === "PUB-07")!;
+  const verifier = (texte: string, texteValide = "Vos relances partent à l'heure.") =>
+    controle.verifier({ premiereLigne: "", texte, motsDiese: [] } as unknown as Parameters<typeof controle.verifier>[0], { titre: "Les relances", texteValide } as Parameters<typeof controle.verifier>[1]);
+  const PIEGES = ["evil.Axion-IA.com", "faux-Axion-IA.com", "éAxion-IA.com", "contact@Axion-IA.com", "Axion-IA.com?x=1", "Axion-IA.com:8080", "Axion-IA.com#a"];
+
+  it.each(PIEGES)("refuse « %s » quand la vidéo ne le contient pas", (adresse) => {
+    expect(verifier(`Voir ${adresse} ici.`)).not.toEqual([]);
+  });
+
+  it.each(PIEGES)("refuse « %s » même quand la vidéo dit la marque", (adresse) => {
+    expect(verifier(`Voir ${adresse} ici.`, "Rendez-vous sur Axion-IA.com.")).not.toEqual([]);
+  });
+
+  it.each(["Axion-IA.com", "C'est Axion-IA.com.", "Notre équipe (Axion-IA.com) vous répond.", "Axion-IA.com : les relances à l'heure.", "Qui ? Axion-IA.com ?"])("accepte la marque seule : « %s »", (texte) => {
+    expect(verifier(texte)).toEqual([]);
+  });
+
+  it("accepte une adresse que la vidéo donne vraiment", () => {
+    expect(verifier("Écrire à contact@Axion-IA.com.", "Écrivez à contact@Axion-IA.com.")).toEqual([]);
+  });
+});
+
+describe("X-45 : les contrôles du carrousel reprennent l'étiquette du cas inventé", () => {
+  const couv = { type: "T01C", titre: "Les relances" };
+  const fin = { type: "T21" };
+  const page = (titre: string) => ({ type: "T06", titre, points: [{ texte: "Un point" }, { texte: "Un autre" }, { texte: "Le dernier" }] });
+  const carrousel = (...pages: object[]) => ({ version: "carrousel/1", alt: "Un carrousel", pages: [couv, ...pages, fin] });
+
+  it("la note nomme la nouvelle étiquette pour un cas concret qui ne la porte pas, et l'accepte quand elle est écrite", () => {
+    const raison = (titre: string) => noterCarrousel(carrousel(page(titre))).criteres[0].raison;
+    expect(raison("Un cas concret")).toContain(`sans l'étiquette « ${TEXTES_FIXES_L9.t26Etiquette} »`);
+    expect(raison("Un cas concret : exemple type, non tiré d'un client réel")).not.toContain("sans l'étiquette");
+  });
+
+  it("le contrôle de série compte les titres et nomme la nouvelle étiquette", () => {
+    const serie = controlerCarrousel(carrousel(...["la relance", "le devis", "le stock", "la facture"].map((t) => page(`Exemple type : ${t}`))), { faitsDisponibles: false, interditsDans: () => [] }).rapport.controles.find((c) => c.code === "SERIE");
+    expect(serie?.phrase).toContain(`4 pages « ${TEXTES_FIXES_L9.t26Etiquette} »`);
   });
 });
