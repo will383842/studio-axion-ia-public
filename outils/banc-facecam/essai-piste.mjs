@@ -23,7 +23,7 @@ import { commandeFabriquer } from "./fabriquer.mjs";
 import { PRISES } from "./prises.mjs";
 
 /** @typedef {"directe" | "copie-h264" | "animation-transparente"} Voie */
-/** @typedef {{ voie: Voie, pages: 1 | 2, tempsSec?: number, memoireMaxMo?: number, tailleMo?: number, ecartCouleurMax?: number | null, reussi?: boolean, erreur?: string, etiquettes?: { avant?: string, apres?: string } }} Mesure */
+/** @typedef {{ voie: Voie, pages: 1 | 2, tempsSec?: number, memoireMaxMo?: number, tailleMo?: number, ecartCouleurMax?: number | null, reussi?: boolean, erreur?: string, memoireInsuffisante?: boolean, etiquettes?: { avant?: string, apres?: string } }} Mesure */
 
 /** Ordre de préférence : la première voie qui réussit gagne. */
 export const VOIES = /** @type {const} */ (["directe", "copie-h264", "animation-transparente"]);
@@ -45,13 +45,21 @@ const tient = (m) => m.reussi === true && [m.tempsSec, m.memoireMaxMo, m.tailleM
 
 /**
  * @param {Mesure[]} mesures
- * @returns {{ voie: Voie | "arret", raison: string }}
+ * @returns {{ voie: Voie | "arret" | "non concluant", raison: string }}
  */
 export function choisirVoie(mesures) {
   const bornes = `mémoire sous ${MEMOIRE_LIMITE_MO} Mo et écart de couleur de ${ECART_LIMITE} au plus`;
   for (const voie of VOIES) {
     const m = mesures.find((x) => x.voie === voie && tient(x));
     if (m) return { voie, raison: `voie « ${voie} » réussie à ${m.pages} page(s) : ${bornes}.` };
+  }
+  // Une panne sans fichier final et sans manque de mémoire ne dit rien de la voie : on ne conclut pas à l'arrêt.
+  const enPanne = (voie) => {
+    const essais = mesures.filter((x) => x.voie === voie);
+    return essais.length > 0 && essais.every((m) => m.reussi !== true && !estNombre(m.tailleMo) && !m.memoireInsuffisante);
+  };
+  if (enPanne("directe") && enPanne("copie-h264")) {
+    return { voie: "non concluant", raison: "les voies « directe » et « copie-h264 » ont échoué sans fichier final ni manque de mémoire : voir les erreurs du tableau, puis relancer la mesure." };
   }
   return { voie: "arret", raison: `aucune voie mesurée (${VOIES.join(", ")}) ne tient : ${bornes}. La version classique reste le produit.` };
 }
@@ -156,12 +164,25 @@ function centres(octets, canaux) {
   });
 }
 
-export const couleurs = async (fichier) => centres(await image(fichier, "scale=in_color_matrix=bt709:in_range=tv:flags=accurate_rnd+full_chroma_int", "rgb24"), 3);
+/** Matrice de relecture selon le `color_space` lu dans le fichier : BT.601 s'il le déclare, sinon BT.709. */
+export const matriceEntree = (colorSpace) => (colorSpace === "bt470bg" || colorSpace === "smpte170m" ? "bt601" : "bt709");
 
-export async function etiquettes(fichier) {
-  const { stdout } = await lancer("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt,color_range,color_space,color_transfer,color_primaries", "-of", "json", fichier]);
-  return Object.entries(JSON.parse(stdout.toString()).streams[0]).map(([cle, valeur]) => `${cle}=${valeur}`).join(" ");
+const CLES_ETIQUETTES = ["pix_fmt", "color_range", "color_space", "color_transfer", "color_primaries"];
+
+/** Les seules étiquettes demandées : ffprobe peut en joindre d'autres (`side_data_list`). PUR. */
+export const texteEtiquettes = (flux) => CLES_ETIQUETTES.filter((cle) => flux[cle] !== undefined).map((cle) => `${cle}=${flux[cle]}`).join(" ");
+
+async function lireFlux(fichier) {
+  const { stdout } = await lancer("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", `stream=${CLES_ETIQUETTES.join(",")}`, "-of", "json", fichier]);
+  return JSON.parse(stdout.toString()).streams[0];
 }
+
+export const couleurs = async (fichier) => {
+  const matrice = matriceEntree((await lireFlux(fichier)).color_space);
+  return centres(await image(fichier, `scale=in_color_matrix=${matrice}:in_range=tv:flags=accurate_rnd+full_chroma_int`, "rgb24"), 3);
+};
+
+export const etiquettes = async (fichier) => texteEtiquettes(await lireFlux(fichier));
 
 /** Rend la composition v4 sur `source` (fichier du dossier des médias) avec les réglages propres à la voie. */
 async function rendre(travail, source, pages, reglages, sortie) {
@@ -235,7 +256,9 @@ async function mesurerDansLeConteneur(voie, pages) {
     resultat.etiquettes.apres = await etiquettes(finale);
     resultat.reussi = true;
   } catch (e) {
-    resultat.erreur = String(e?.message ?? e).slice(0, 500);
+    const message = String(e?.message ?? e);
+    resultat.memoireInsuffisante = e?.signal === "SIGKILL" || e?.code === 137 || /SIGKILL|(code|status) 137\b/.test(message);
+    resultat.erreur = message.slice(0, 500);
   } finally {
     await rm(travail, { recursive: true, force: true });
   }
@@ -269,7 +292,10 @@ async function mesurerVoie(imageDocker, voie, pages) {
   // 125 : Docker n'a pas pu lancer le conteneur. Ce n'est pas une mesure de la voie.
   if (c === 125) throw new Error(`docker run a échoué : ${erreurs}`);
   const ligne = sortie.split("\n").find((l) => l.startsWith(MARQUE_RESULTAT));
-  const resultat = ligne ? JSON.parse(ligne.slice(MARQUE_RESULTAT.length)) : { voie, pages, reussi: false, erreur: `conteneur arrêté sans résultat (code ${c}, 137 = tué, souvent faute de mémoire) ${erreurs}` };
+  const lu = ligne ? JSON.parse(ligne.slice(MARQUE_RESULTAT.length)) : { voie, pages, reussi: false, erreur: `conteneur arrêté sans résultat (code ${c}, 137 = tué, souvent faute de mémoire) ${erreurs}` };
+  // Sans le repère, la piste n'a jamais été prête : la voie n'a pas été essayée.
+  if (!sortie.includes(MARQUE_DEBUT)) throw new Error(`mesure non faite : ${voie}, ${pages} page(s), arrêt avant le début de la mesure. ${lu.erreur ?? ""}`);
+  const resultat = c === 137 ? { ...lu, memoireInsuffisante: true } : lu;
   const memoireMaxMo = memoireMaxEnMo(releves);
   return memoireMaxMo === undefined ? resultat : { ...resultat, memoireMaxMo };
 }
