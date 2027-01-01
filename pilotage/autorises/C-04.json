@@ -1,0 +1,15 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/lumiere_stable.py",
+    "studio-aligneur/tests/test_lumiere_stable.py",
+    "src/domaine/lumiere-stable.ts",
+    "tests/facecam/lumiere-stable.test.ts",
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/controle-fin.ts",
+    "studio-aligneur/tests/test_capacites.py"
+  ],
+  "accords": []
+}

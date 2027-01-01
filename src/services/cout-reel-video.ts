@@ -17,13 +17,16 @@ const seuilPermis = (v: unknown): v is number => Number.isInteger(v) && (v as nu
 
 /**
  * Ce qui a été réellement payé pour la vidéo. Une estimation ou un tarif inconnu n'est pas additionné, et le total est
- * alors incomplet ; `null` : rien de connu. Les lignes sont déjà en centimes d'euro : aucune conversion.
+ * alors incomplet, comme tant qu'une réservation reste active (appel en vol ou coupé après l'envoi) ; `null` : rien de connu. Les lignes sont déjà en centimes d'euro : aucune conversion.
  */
 export async function coutReelVideo(videoId: Id): Promise<{ coutCentimes: number | null; complet: boolean }> {
-  const depenses = (await depots().depenses.lister((d) => d.videoId === videoId)).filter(depenseComptee);
+  // Réservations lues AVANT les dépenses : un appel qui se solde entre les deux lectures reste dit incomplet.
+  const enSuspens = await depots().reservations.lister((r) => r.videoId === videoId && r.statut === "active");
+  // Un appel payé compte même sur une vidéo d'exemple (`appelId`) : de l'argent dépensé ne disparaît pas.
+  const depenses = (await depots().depenses.lister((d) => d.videoId === videoId)).filter((d) => depenseComptee(d) || !!d.appelId);
   let somme = 0;
   let connu = false;
-  let complet = true;
+  let complet = !enSuspens.length;
   const ajouter = (centimes: number) => {
     somme += centimesAuSuperieur(centimes);
     connu = true;

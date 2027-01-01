@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { GROUPEMENT_FACECAM, SOUS_TITRES_FACECAM } from "@/briques/habillage-facecam/sous-titres";
 import { GABARITS } from "@/briques/sous-titres/style";
+import type { StyleVerrouille } from "../facecam-style";
+import { jsonStable } from "./coupes";
 
 export const schemaSousTitres = z.strictObject({
   modeleId: z.enum(Object.keys(GABARITS) as [keyof typeof GABARITS, ...(keyof typeof GABARITS)[]]),
@@ -15,3 +17,7 @@ export const SOUS_TITRES_NEUTRES: z.infer<typeof schemaSousTitres> = {
   motsParGroupe: GROUPEMENT_FACECAM.motsMax!,
   position: "bas",
 };
+
+export function empreinte(partie: StyleVerrouille["sousTitres"] | undefined): string | undefined {
+  return jsonStable(partie);
+}

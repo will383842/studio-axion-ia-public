@@ -377,7 +377,7 @@ export async function executerRolePourVideo<S extends z.ZodType>(videoId: Id, ro
       try {
         const r = await appelerAvecRotation(actif, role, entree, { type: "video", id: videoId });
         const cout = coutReelUsd(r.reponse);
-        const lignesReelles: LigneCout[] = [{ ...ligne(options.etape, cout, t, "reel"), ...(tarifConnu(r.reponse.modele) ? {} : { tarifInconnu: true as const }) }];
+        const lignesReelles: LigneCout[] = [{ ...ligne(options.etape, cout, t, "reel"), ...(tarifConnu(r.reponse.modele) && tarifConnu(r.reponse.modeleDemande) ? {} : { tarifInconnu: true as const }) }];
         const depense: DepenseEnregistree = { id: nouvelId("dep"), videoId, lignes: lignesReelles, total: lignesReelles[0].total, date: maintenant(), estDemo: video.estDemo, sourceClaude: actif.source, appelId, ...horodatage() };
         await d.depenses.enregistrer(depense);
         await libererReservation(appelId, "consommee");

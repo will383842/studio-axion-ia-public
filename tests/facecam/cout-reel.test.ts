@@ -10,6 +10,7 @@ import { exemplesCommeVraies } from "../helpers/videos-reelles";
 import { preparerMotDePasse } from "../helpers/g1a";
 import { CLE_ESSAI_CLAUDE, fluxReussi, reponseFlux } from "../helpers/g0";
 import type { LigneCout, Video } from "@/domaine/types";
+import type { ResultatFabrication } from "@/moteurs/types";
 
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
@@ -26,6 +27,9 @@ const { nouvelId } = await import("@/lib/ids");
 const { phraseCout } = await import("@/domaine/phrase-cout");
 const cout = await import("@/services/cout-reel-video");
 const monteur = await import("@/services/monteur-facecam");
+const fabrication = await import("@/services/fabrication");
+const travaux = await import("@/services/travaux");
+const { moteurDeCommande } = await import("@/moteurs");
 
 const MDP = "essai-cout-reel";
 const ALLUME = "facecam.coutNonBloquant";
@@ -99,6 +103,12 @@ describe("somme du coût réel", () => {
     expect(await cout.coutReelVideo("v-cout")).toEqual({ coutCentimes: 0, complet: true });
   });
 
+  it("vidéo d'exemple avec un appel payé : il compte", async () => {
+    await video();
+    await depense("v-cout", [ligne(9)], { estDemo: true, appelId: "appel-1" });
+    expect(await cout.coutReelVideo("v-cout")).toEqual({ coutCentimes: 9, complet: true });
+  });
+
   it("dépense sans détail : comptée, incomplet", async () => {
     await video();
     await depense("v-cout", [], { total: eur(6) });
@@ -123,14 +133,14 @@ describe("somme du coût réel", () => {
 });
 
 describe("marque « tarif inconnu » au chemin de dépense", () => {
-  async function appelServiPar(modele: string) {
+  async function appelServiPar(modele: string, demande = modele) {
     credits.injecterLecteursPourEssai([creerLecteurAnthropic({ ANTHROPIC_API_KEY: CLE_ESSAI_CLAUDE }, (async () => { throw new Error("réseau interdit"); }) as typeof fetch)], ["anthropic"]);
     await credits.declarerRecharge("anthropic", 500);
     await ecrireParametre("fournisseur.texte-reseaux", "claude");
     const f = (async () => reponseFlux(fluxReussi({ texte: JSON.stringify({ ok: true, defauts: [], corrections: [] }), modele }))) as typeof fetch;
     gc.injecterClaudePourEssai({ cle: CLE_ESSAI_CLAUDE, fetch: f, attenteMs: () => 0 });
     const v = await video();
-    const r = await dcv.executerRolePourVideo(v.id, { ...roleRelectureFacecam, modele }, { contexte: {}, variable: "<elements>\n</elements>" }, { etape: "Monteur · relecture des images" });
+    const r = await dcv.executerRolePourVideo(v.id, { ...roleRelectureFacecam, modele: demande }, { contexte: {}, variable: "<elements>\n</elements>" }, { etape: "Monteur · relecture des images" });
     expect(r.ok).toBe(true);
     return (await depots().depenses.lister((d) => d.videoId === v.id)).flatMap((d) => d.lignes);
   }
@@ -139,6 +149,28 @@ describe("marque « tarif inconnu » au chemin de dépense", () => {
     const lignes = await appelServiPar("claude-opus-5-6");
     expect(lignes).toHaveLength(1);
     expect(lignes[0]).toMatchObject({ nature: "reel", tarifInconnu: true });
+  }, 30_000);
+
+  it("modèle demandé sans tarif, même si le répondant en a un : la ligne est marquée", async () => {
+    const lignes = await appelServiPar("claude-sonnet-5-5", "claude-opus-5-6");
+    expect(lignes[0]).toMatchObject({ nature: "reel", tarifInconnu: true });
+  }, 30_000);
+
+  it("appel coupé après l'envoi : le coût n'est pas dit complet, encore moins « rien coûté »", async () => {
+    credits.injecterLecteursPourEssai([creerLecteurAnthropic({ ANTHROPIC_API_KEY: CLE_ESSAI_CLAUDE }, (async () => { throw new Error("réseau interdit"); }) as typeof fetch)], ["anthropic"]);
+    await credits.declarerRecharge("anthropic", 500);
+    await ecrireParametre("fournisseur.texte-reseaux", "claude");
+    gc.injecterClaudePourEssai({ cle: CLE_ESSAI_CLAUDE, fetch: (async () => { throw new TypeError("coupure"); }) as typeof fetch, attenteMs: () => 0 });
+    const v = await video();
+    const r = await dcv.executerRolePourVideo(v.id, roleRelectureFacecam, { contexte: {}, variable: "<elements>\n</elements>" }, { etape: "Monteur · relecture des images" });
+    expect(r.ok).toBe(false);
+    expect(await depots().reservations.lister((x) => x.videoId === v.id && x.statut === "active")).toHaveLength(1);
+    const c = await cout.coutReelVideo(v.id);
+    expect(c).toEqual({ coutCentimes: null, complet: false });
+    expect(phraseCout({ ...c, finie: true, plusieursVersions: false })).toBe("Coût non connu.");
+    // Avec une part connue : « au moins ».
+    await depense(v.id, [ligne(8)]);
+    expect(await cout.coutReelVideo(v.id)).toEqual({ coutCentimes: 8, complet: false });
   }, 30_000);
 
   it("modèle à tarif : aucun champ ajouté", async () => {
@@ -241,10 +273,28 @@ describe("alerte", () => {
     await expect(cout.alerterSiSeuilDepasse("v-cout")).resolves.toBeUndefined();
   });
 
-  it("la fin de fabrication l'appelle, après la mesure du look", () => {
-    const source = readFileSync("src/services/travaux.ts", "utf8");
-    expect(source).toMatch(/memoriserMesureLook\(travail\.versionId[^\n]*\n\s*await \(await import\("\.\/cout-reel-video"\)\)\.alerterSiSeuilDepasse\(video\.id\)\.catch\(\(\) => undefined\);/);
-  });
+  it("à la fin d'une fabrication : la cloche part une fois la version et la vidéo prêtes", async () => {
+    await ecrireParametre(ALLUME, true);
+    await chere();
+    const versionId = await version("v-cout", "en_fabrication", 1);
+    const commande = await fabrication.construireCommande("v-cout");
+    await depots().versions.modifier(versionId, { commande });
+    const moteur = moteurDeCommande(commande);
+    const lance = await moteur.lancer(commande, { travailId: nouvelId("trav"), versionId, titre: "Essai" });
+    const travail = await depots().travaux.enregistrer({ ...lance, cibleId: "v-cout", versionId, type: "fabrication", statut: "en_cours" });
+
+    const vus: { video: string; version: string }[] = [];
+    const notifications = depots().notifications;
+    const ecrire = notifications.enregistrer.bind(notifications);
+    vi.spyOn(notifications, "enregistrer").mockImplementation(async (n) => {
+      if (n.titre === "Seuil de dépense dépassé") vus.push({ video: (await depots().videos.obtenir("v-cout"))!.statut, version: (await depots().versions.obtenir(versionId))!.statut });
+      return ecrire(n);
+    });
+
+    const resultat = { sorties: [], lignesReelles: [], projetMontage: { moteur: "montage-facecam" } } as unknown as ResultatFabrication;
+    await travaux.ecrireAvancement({ travail, commande, moteur }, { travail: { ...travail, statut: "termine" }, resultat });
+    expect(vus).toEqual([{ video: "prete", version: "prete" }]);
+  }, 30_000);
 });
 
 describe("la phrase dans la vue « Votre vidéo »", () => {
@@ -260,6 +310,14 @@ describe("la phrase dans la vue « Votre vidéo »", () => {
     expect("phraseCout" in eteint).toBe(false);
     await ecrireParametre(ALLUME, true);
     expect(await monteur.vueVotreVideo("v-cout")).toEqual({ ...eteint, phraseCout: "Cette vidéo a coûté environ 8 centimes." });
+  });
+
+  it("lecture des dépenses en panne : la vue reste, sans la phrase", async () => {
+    await finie();
+    const eteint = await monteur.vueVotreVideo("v-cout");
+    await ecrireParametre(ALLUME, true);
+    vi.spyOn(depots().depenses, "lister").mockRejectedValue(new Error("panne"));
+    expect(await monteur.vueVotreVideo("v-cout")).toEqual(eteint);
   });
 
   it("une autre version en fabrication : pas de phrase", async () => {

@@ -32,7 +32,7 @@ import { urlFichier } from "./fichiers";
 import { rangDeLaVideo } from "./illustrations";
 import { creerNotification } from "./notifications";
 import { consignerEchec } from "./journal-echecs";
-import { origineDuBudget } from "./mode-budget";
+import { budgetJamaisBloquant, origineDuBudget } from "./mode-budget";
 import { synchroniserApresFabrication } from "./generateur";
 import type { VueTravail } from "./vues";
 import type { AccordPrix } from "@/domaine/accord";
@@ -250,7 +250,6 @@ async function appliquerResultat(travail: Travail, resultat: ResultatFabrication
   if (projetFacecam?.moteur === "montage-facecam") {
     const { memoriserMesureLook } = await import("./monteur-facecam");
     await memoriserMesureLook(travail.versionId, resultat.projetMontage as Record<string, unknown>).catch(() => false);
-    await (await import("./cout-reel-video")).alerterSiSeuilDepasse(video.id).catch(() => undefined);
   }
   // Lot « intensité » (02/10) : le rapport de l'orchestrateur suit la version (courbe de l'Aperçu, alerte qualité).
   await d.versions.modifier(travail.versionId, { statut: "prete", coutReel, projetMontage: resultat.projetMontage, ...(resultat.rapportIntensite ? { rapportIntensite: resultat.rapportIntensite } : {}) });
@@ -270,6 +269,8 @@ async function appliquerResultat(travail: Travail, resultat: ResultatFabrication
     versionChoisieId: plusRecente?.id ?? travail.versionId,
     terminee: maintenant(),
   });
+  // Seuil de dépense : après l'écriture de « prête », la cloche annonce une vidéo finie. Jamais bloquant.
+  if (projetFacecam?.moteur === "montage-facecam") await (await import("./cout-reel-video")).alerterSiSeuilDepasse(video.id).catch(() => undefined);
   // Générateur (G1a, branche `generateur/prepare-moteur`) : vidéo d'une version par réseau, l'état de la version fait foi.
   if (video.varianteId) await synchroniserApresFabrication(video.id);
   if (travail.type === "retouche") {
@@ -1061,6 +1062,8 @@ export async function reessayerTravail(id: string, options: { confirme?: AccordP
       // (corbeille puis restauration), rien n'est réactivé sans contrôle de budget.
       if (exigerReservationActive && (await d.reservations.compter((x) => x.travailId === id && x.statut === "active")) === 0) throw new ErreurStudio("PAS_EN_ECHEC", "Ce travail a changé. Rouvrez la page puis réessayez.");
       await consignerEchec(t, version?.commande ?? { formatId: "" });
+      // Face caméra : une version sortie simple faute de budget ne condamne pas sa relance (le moteur relit la version).
+      if (version && budgetJamaisBloquant(version.commande.formatId) && version.commande.plafondClaudeAtteint) await d.versions.modifier(version.id, { commande: { ...version.commande, plafondClaudeAtteint: false } });
       const r: Travail = { ...(await moteur.reessayer(t)), reprise: undefined };
       await reactiver();
       await d.travaux.enregistrer(r);

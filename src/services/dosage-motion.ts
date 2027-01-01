@@ -8,6 +8,7 @@ import { idMoteurDeCommande } from "@/moteurs/ids";
 import { appliquerDosage } from "@/briques/dosage-motion/commande";
 import { defautsLus, dosageActif, dosageRetenu } from "@/briques/dosage-motion/reglage";
 import type { IdGenerateurDosage } from "@/briques/dosage-motion/types";
+import { styleEnregistre } from "@/domaine/facecam-style/niveau-animation";
 import { lireParametre } from "./_commun";
 
 const GENERATEUR_DU_MOTEUR: Record<string, IdGenerateurDosage> = {
@@ -30,7 +31,10 @@ export async function avecDosageMotion(video: Video, c: CommandeFabrication): Pr
     if (!generateur) return c;
     const defauts = await defautsLus(lire);
     const choixVideo = video.styles?.dosageMotion;
-    const { dosage, ramene } = dosageRetenu({ choixVideo, defautGenerateur: defauts[generateur], generateur });
+    // Face caméra : un style réellement enregistré passe avant le défaut du générateur (jamais avant la vidéo).
+    const style = c.styles?.styleVerrouille;
+    const defautGenerateur = generateur === "facecam" && styleEnregistre(style) ? style!.animation.niveauParDefaut : defauts[generateur];
+    const { dosage, ramene } = dosageRetenu({ choixVideo, defautGenerateur, generateur });
     const choisiPar = choixVideo !== undefined && !ramene ? "video" : "generateur";
     return appliquerDosage(c, { cran: dosage, choisiPar, v4: generateur === "facecam-animee" });
   } catch (e) {
