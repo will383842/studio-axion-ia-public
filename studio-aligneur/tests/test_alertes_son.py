@@ -4,15 +4,18 @@ Prévenir tôt (B-14) : les mesures du son d'une prise, sur les sons de synthès
 """
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 AVEC_NUMPY = importlib.util.find_spec("numpy") is not None
 AVEC_OUTILS = AVEC_NUMPY and shutil.which("ffmpeg") and shutil.which("ffprobe")
 BANC = os.path.join(os.path.dirname(__file__), "..", "..", "tests", "fixtures", "banc-coupes")
 SR = 16000
+SEUILS_STUDIO = os.path.join(os.path.dirname(__file__), "..", "..", "src", "briques", "qualite-prise", "seuils.ts")
 
 
 def _cas(numero: int):
@@ -33,22 +36,41 @@ def _grave(longueur: int, graine: int = 1):
     return (bruit / bruit.std()).astype(np.float32)
 
 
+def _seuils() -> dict:
+    """Les seuils « BRUTE_ » du studio, lus dans sa source : jamais recopiés ici."""
+    with open(SEUILS_STUDIO, encoding="utf-8") as f:
+        trouves = re.findall(r"^export const (BRUTE_\w+) = (-?[\d.]+);", f.read(), re.MULTILINE)
+    return {nom: float(valeur) for nom, valeur in trouves}
+
+
 def _alertes(m: dict) -> set:
     """Les mêmes seuils que le studio (`SEUILS_PRISE_BRUTE`), tous provisoires."""
+    s = _seuils()
     alertes = set()
     if m["canalMuet"] == 2:
         return {"muet"}
-    if (m["partSaturee"] or 0) > 0.001:
+    if (m["partSaturee"] or 0) > s["BRUTE_PART_SATUREE_MAX"]:
         alertes.add("sature")
     if m["vent"]:
         alertes.add("vent")
-    if m["sonieLufs"] is not None and m["sonieLufs"] < -35:
+    if m["sonieLufs"] is not None and m["sonieLufs"] < s["BRUTE_SONIE_MIN"]:
         alertes.add("faible")
-    if not m["vent"] and m["ecartVoixFondDb"] is not None and m["ecartVoixFondDb"] < 32:
+    if not m["vent"] and m["ecartVoixFondDb"] is not None and m["ecartVoixFondDb"] < s["BRUTE_ECART_VOIX_FOND_MIN_DB"]:
         alertes.add("bruit")
-    if not m["vent"] and m["retombeeMs"] is not None and m["retombeeMs"] > 150:
+    if not m["vent"] and m["retombeeMs"] is not None and m["retombeeMs"] > s["BRUTE_RETOMBEE_MAX_MS"]:
         alertes.add("echo")
     return alertes
+
+
+class SeuilsDuStudio(unittest.TestCase):
+    def test_un_seuil_change_dans_le_studio_change_l_alerte(self):
+        mesures = {"canalMuet": 0, "partSaturee": 0.002, "vent": False, "sonieLufs": -36, "ecartVoixFondDb": 31, "retombeeMs": 151}
+        self.assertEqual(_alertes(mesures), {"sature", "faible", "bruit", "echo"})
+        with open(SEUILS_STUDIO, encoding="utf-8") as f:
+            source = f.read()
+        changee = re.sub(r"^(export const BRUTE_\w+ = )-?[\d.]+;", lambda t: t[1] + {"PART": "0.01", "SONI": "-40", "ECAR": "30", "RETO": "200"}[t[1].split("BRUTE_")[1][:4]] + ";", source, flags=re.MULTILINE)
+        with mock.patch("builtins.open", mock.mock_open(read_data=changee)):
+            self.assertEqual(_alertes(mesures), set())
 
 
 @unittest.skipUnless(AVEC_OUTILS, "numpy ou FFmpeg absent")
