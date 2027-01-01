@@ -69,15 +69,27 @@ describe("X-02 · passerAccroches", () => {
   });
 });
 
-/** La condition de chaque emplacement, lue sur l'état au moment de l'appel. */
-const CONDITIONS: Record<NomAccroche, (e: EtatChaine) => boolean> = {
-  apresMiseEnTexte: (e) => e.travaux.transcrire?.statut === "termine",
-  apresCoupes: (e) => !!e.coupes && !e.monteur,
-  apresSon: (e) => e.travaux.son?.statut === "termine",
-  apresImage: (e) => !!e.plans && !!e.effetsRealistes,
-  apresCadrage: (e) => e.travaux.cadrage?.statut === "termine",
-  apresHabillage: (e) => !!e.habillage?.sortie,
-  avantControle: (e) => !!e.habillage?.sortie && e.travaux.cadrage?.statut === "termine",
+/**
+ * Pour chaque emplacement, lu sur l'état au moment de l'appel : `fait` (vrai à chaque appel) et `pasEncore` (ce que la
+ * chaîne fait juste après, vrai au premier passage). Un emplacement déplacé trop tôt ou trop tard rougit.
+ */
+const CONDITIONS: Record<NomAccroche, { fait: (e: EtatChaine) => boolean; pasEncore: (e: EtatChaine) => boolean }> = {
+  apresMiseEnTexte: { fait: (e) => e.travaux.transcrire?.statut === "termine", pasEncore: (e) => !e.coupes },
+  apresCoupes: { fait: (e) => !!e.coupes, pasEncore: (e) => !e.monteur && !e.travaux.son },
+  apresSon: { fait: (e) => !!e.coupes && e.travaux.son?.statut === "termine", pasEncore: (e) => !e.plans && !e.travaux.passe },
+  apresImage: { fait: (e) => !!e.plans && !!e.decor && !!e.effetsRealistes, pasEncore: (e) => !e.travaux.cadrage },
+  apresCadrage: { fait: (e) => e.travaux.cadrage?.statut === "termine", pasEncore: (e) => !e.habillage },
+  apresHabillage: { fait: (e) => e.mots?.statut === "fait" && !!e.habillage?.sortie, pasEncore: (e) => !e.declinaisons?.habillages?.["1:1"]?.sortie },
+  avantControle: { fait: (e) => !!e.habillage?.sortie && !!e.declinaisons?.habillages?.["1:1"]?.sortie, pasEncore: (e) => !e.relecture },
+};
+
+/** Le suivi du visage ne finit qu'une fois le son soumis : sans cela, les plans sont posés bien avant la fin du son. */
+const visagesAvecLeSon: Scenario = () => {
+  const m = scenarioComplet();
+  const { facecam } = m.deps;
+  const sonSoumis = () => m.demandes.some((d) => (d as string[])[0] === "facecam" && (d as string[])[1] === "son");
+  const suivre = (async (route: Parameters<typeof facecam.suivre>[0], id: string) => (route === "visages" && !sonSoumis() ? { statut: "en_file" as const } : facecam.suivre(route, id))) as typeof facecam.suivre;
+  return { ...m, deps: { ...m.deps, facecam: { ...facecam, suivre } } };
 };
 
 /** Avance jusqu'à la fin (ou `TOURS_MAX`), en gardant l'état à la fin de chaque tour. */
@@ -90,18 +102,19 @@ async function tours(scenario: Scenario) {
 
 describe("X-02 · chaque accroche dans la chaîne", () => {
   for (const nom of NOMS) {
-    it(`${nom} : appelée quand sa condition est vraie, pas avant`, async () => {
-      const vus: boolean[] = [];
-      // `apresCoupes` est appelée avant le monteur : au premier appel il n'a pas encore passé.
+    it(`${nom} : appelée au bon endroit, ni avant ni après`, async () => {
+      const faits: boolean[] = [];
+      const pasEncore: boolean[] = [];
       brancher(nom, async ({ etat, commande, deps, ctx }) => {
         expect([commande.videoId, typeof deps.facecam.suivre, ctx.travailId]).toEqual(["v-aide", "function", "t-1"]);
-        vus.push(CONDITIONS[nom](etat));
+        faits.push(CONDITIONS[nom].fait(etat));
+        pasEncore.push(CONDITIONS[nom].pasEncore(etat));
         return "continuer";
       });
-      const r = await passerCommande(scenarioComplet);
+      const r = await passerCommande(nom === "apresSon" ? visagesAvecLeSon : scenarioComplet);
       expect(r.etat.fini).toBe(true);
-      expect(vus.length).toBeGreaterThan(0);
-      expect(nom === "apresCoupes" ? vus.slice(0, 1) : [...new Set(vus)]).toEqual([true]);
+      expect([...new Set(faits)], "déjà fait").toEqual([true]);
+      expect(pasEncore[0], "pas encore fait au premier passage").toBe(true);
     });
 
     it(`${nom} : « attendre » rend l'état non fini, et le tour suivant reprend au même point`, async () => {

@@ -1,0 +1,20 @@
+{
+  "fichiers": [
+    "src/fournisseurs/jeton.ts",
+    "src/services/jeton-calcul.ts",
+    "src/moteurs/montage-facecam/temps-calcul.ts",
+    "tests/facecam/jeton-calcul.test.ts",
+    "tests/facecam/depots-par-essai.test.ts",
+    "studio-aligneur/tests/test_adresse_perimee.py",
+    "src/fournisseurs/facecam/index.ts",
+    "src/fournisseurs/facecam/client.ts",
+    "src/moteurs/montage-facecam/reprise.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/services/facecam-branchements.ts",
+    "studio-aligneur/aligneur/media.py",
+    "studio-aligneur/tests/test_facecam.py",
+    "src/fournisseurs/rendu/client.ts"
+  ],
+  "accords": []
+}
