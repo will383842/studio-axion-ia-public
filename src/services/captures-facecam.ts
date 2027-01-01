@@ -51,11 +51,11 @@ const sousVerrous = <T>(videoId: Id | undefined, f: () => Promise<T>): Promise<T
 
 /** La vidéo de la version peut arriver entre-temps : relue sous verrou, et on recommence avec SON verrou. */
 async function sousVerrousDeLaVersion<T>(varianteId: Id, videoId: Id | undefined, f: () => Promise<T>): Promise<T> {
-  const r = await sousVerrous(videoId, async () => {
+  const r = await sousVerrous(videoId, async (): Promise<{ ok: true; fait: T } | { ok: false; actuelle: Id | undefined }> => {
     const actuelle = (await depots().variantes.obtenir(varianteId))?.videoId;
-    return actuelle === videoId ? { fait: await f() } : { actuelle };
+    return actuelle === videoId ? { ok: true, fait: await f() } : { ok: false, actuelle };
   });
-  return "fait" in r ? r.fait : sousVerrousDeLaVersion(varianteId, r.actuelle, f);
+  return r.ok ? r.fait : sousVerrousDeLaVersion(varianteId, r.actuelle, f);
 }
 
 export async function listerCaptures(varianteId: Id): Promise<CaptureFacecam[]> {
