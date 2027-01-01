@@ -97,6 +97,7 @@ export const REGLAGES_FACECAM: readonly ReglageFacecam[] = [
 
   // Données neuves
   donnee("facecam.styleVerrouille", null, "A-02", "Style verrouillé ; vide : style neutre."),
+  donnee("facecam.attentesMontage", {}, "X-06", "Vidéos qui attendent leur montage : raison et prochain essai."),
   donnee("facecam.seuilAlerteCentimes", 10, "A-05", "Seuil d'alerte sur le coût d'une vidéo, en centimes ; jamais un refus."),
   donnee("facecam.imagesClaude", "aucune", "X-01a", "Images jointes aux demandes à Claude : « aucune » ou « masquees » (aussi X-01b)."),
   donnee("facecam.bruitagesVolume", 0, "D-11", "Volume des bruitages, en décibels, de -6 à +6."),

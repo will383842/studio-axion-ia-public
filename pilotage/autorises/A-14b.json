@@ -1,0 +1,9 @@
+{
+  "fichiers": [
+    "tests/facecam/ancien-format-masque.test.ts",
+    "src/domaine/formats-masques.ts",
+    "src/app/(studio)/face-camera-animee/page.tsx",
+    "tests/formats-masques.test.ts"
+  ],
+  "accords": []
+}

@@ -1,0 +1,19 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/recalcul-coupes.ts",
+    "src/services/recalcul-coupes-facecam.ts",
+    "tests/facecam/recalcul-coupes.test.ts",
+    "tests/facecam/recalcul-coupes-demande.test.ts",
+    "src/moteurs/montage-facecam/retouche.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/moteurs/montage-facecam/index.ts",
+    "src/moteurs/montage-facecam/etapes-chaine.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/facecam-branchements.ts",
+    "src/services/fabrication.ts",
+    "tests/facecam/accroches-chaine.test.ts",
+    "tests/facecam/place-disque.test.ts"
+  ],
+  "accords": []
+}

@@ -14,6 +14,7 @@ export function OngletsMesVideos({
   nbCorbeille = 0,
   nbAutres = 0,
   className,
+  masques = [],
 }: {
   actif: string;
   compteParFormat: Record<string, number>;
@@ -25,13 +26,15 @@ export function OngletsMesVideos({
   /** Vidéos dont le format n'est plus dans le registre. */
   nbAutres?: number;
   className?: string;
+  /** Formats masqués par réglage (fiche A-14a) : sans vidéo et non ouverts, ils perdent leur onglet. */
+  masques?: readonly string[];
 }) {
   // Les formats de la navigation (actifs, ou en essai chez Will) ont leur onglet ; un format grisé « Bientôt » seulement s'il a des
   // vidéos ou s'il est l'onglet courant. Les autres formats (masqués : on n'enferme pas des vidéos existantes) seulement avec des vidéos.
   const navigation = listerFormatsNavigation();
   const dansNavigation = new Set(navigation.map((f) => f.id));
   const formats = [
-    ...navigation.filter((f) => statutNavigation(f) === "actif" || (compteParFormat[f.id] ?? 0) > 0 || f.id === actif),
+    ...navigation.filter((f) => (statutNavigation(f) === "actif" && !masques.includes(f.id)) || (compteParFormat[f.id] ?? 0) > 0 || f.id === actif),
     ...listerFormats({ inclureMasques: true }).filter((f) => !dansNavigation.has(f.id) && ((compteParFormat[f.id] ?? 0) > 0 || f.id === actif)),
   ];
   // Onglets utiles : Toutes, Brouillons, les formats qui ont des vidéos. Le reste (formats vides, Autres, Archivées, Corbeille) est dans « Plus ».

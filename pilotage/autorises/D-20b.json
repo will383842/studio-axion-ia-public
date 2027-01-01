@@ -1,0 +1,16 @@
+{
+  "fichiers": [
+    "tests/facecam/reglages-coupes-son.test.ts",
+    "tests/facecam/ma-video-a-verifier.test.tsx",
+    "src/domaine/reglages-facecam-ecran.ts",
+    "src/services/style-facecam.ts",
+    "src/services/monteur-facecam.ts",
+    "tests/facecam/reglages-ecran.test.ts",
+    "tests/facecam/regler-video.test.ts",
+    "src/components/facecam/parcours/ReglagesSimples.tsx",
+    "src/components/facecam/VotreVideoFacecam.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/facecam/reglages-simples.test.tsx"
+  ],
+  "accords": []
+}

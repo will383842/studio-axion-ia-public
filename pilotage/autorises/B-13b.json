@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/profils_son.py",
+    "studio-aligneur/tests/test_profils_son.py",
+    "tests/facecam/profils-son-choix.test.ts",
+    "studio-aligneur/aligneur/son.py",
+    "src/moteurs/montage-facecam/profil-son.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "studio-aligneur/tests/test_profil_voix.py"
+  ],
+  "accords": []
+}

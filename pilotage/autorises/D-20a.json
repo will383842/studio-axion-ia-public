@@ -1,0 +1,22 @@
+{
+  "fichiers": [
+    "src/domaine/reglages-facecam-ecran.ts",
+    "src/components/facecam/parcours/ReglagesSimples.tsx",
+    "tests/facecam/reglages-ecran.test.ts",
+    "tests/facecam/regler-video.test.ts",
+    "tests/facecam/reglages-simples.test.tsx",
+    "src/services/monteur-facecam.ts",
+    "src/services/fabrication.ts",
+    "src/services/style-facecam.ts",
+    "src/services/envoi-facecam.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "src/app/(studio)/envoyer/actions.ts",
+    "src/app/(studio)/face-camera/page.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "src/components/facecam/EnvoiIphone.tsx",
+    "src/components/facecam/VotreVideoFacecam.tsx",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "src/domaine/types.ts"
+  ],
+  "accords": []
+}

@@ -156,6 +156,19 @@ export function plansDuFormat(ratio: RatioFacecam, plans916: PlanCamera[], sourc
   });
 }
 
+/**
+ * Les plans du 9:16 tels qu'ils sont (même cadre, même hauteur des yeux), avec le visage et l'agrandissement que le
+ * contrôle par format attend. Rien n'est recadré : le 9:16 n'est jamais recalculé.
+ */
+export function plans916PourControle(plans: PlanCamera[], source: { largeur: number; hauteur: number }, piste?: PisteVisage | null): PlanFormat[] {
+  return plans.map((p) => ({
+    ...p,
+    ratio: "9:16" as const,
+    agrandissement: arrondi(DIMENSIONS_FACECAM["9:16"].hauteur / p.cadre.hauteur),
+    ...visageDansImage(visageDuPlan(p, source, piste), p.cadre, source),
+  }));
+}
+
 /** Bande de la passe image (colonne de la source) couvrant toutes ces fenêtres, avec une marge, en pixels pairs. */
 export function bandeDesFenetres(cadres: CadreSource[], source: { largeur: number; hauteur: number }, marge = 32): { x: number; largeur: number } | null {
   if (!cadres.length) return null;
