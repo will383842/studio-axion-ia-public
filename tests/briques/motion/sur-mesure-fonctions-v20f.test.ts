@@ -140,3 +140,13 @@ describe("documentSurMesure", () => {
     expect(POLITIQUE_IFRAME).toContain("default-src 'none'");
   });
 });
+
+describe("verifierSurMesure · police stricte (carte neuve)", () => {
+  const poppins = avec({ css: ".titre{font-family:Poppins;font-size:80px}" });
+  it("sans le quatrième argument, rien ne change ; avec, Poppins est refusée et Manrope passe", () => {
+    expect(verifierSurMesure(poppins, 5).ok).toBe(true);
+    expect(verifierSurMesure(poppins, 5, 1920, { policeStricte: false }).ok).toBe(true);
+    expect(verifierSurMesure(poppins, 5, 1920, { policeStricte: true }).erreurs).toEqual(["police : Manrope seulement (font-family: var(--axion-police))"]);
+    expect(verifierSurMesure(PROPRE, 5, 1920, { policeStricte: true }).ok).toBe(true);
+  });
+});

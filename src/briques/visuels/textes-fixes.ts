@@ -6,7 +6,7 @@ export const TEXTES_FIXES = {
   t08Avant: "Avant",
   t08Apres: "Après",
   /** Signature discrète en bas à gauche des pages intérieures. */
-  signature: "Axion-IA",
+  signature: "Axion-IA.com",
 } as const;
 
 /**
@@ -38,7 +38,7 @@ export const TEXTES_FIXES_L9 = {
   t24Sans: "SANS",
   t24Avec: "AVEC",
   /** Étiquette OBLIGATOIRE d'un cas concret : le cas est inventé pour l'exemple. */
-  t26Etiquette: "Scénario type · exemple illustratif",
+  t26Etiquette: "Exemple type, non tiré d’un client réel",
   t26Avant: "AVANT",
   t26AvecNous: "AVEC NOUS",
   t26Vous: "VOUS\u00a0:",
