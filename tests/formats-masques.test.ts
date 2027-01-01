@@ -159,6 +159,7 @@ describe("A-14a · les parcours d'une vidéo d'un format masqué", () => {
       const fichier = await telecharger(new NextRequest(`http://studio.test/api/telechargements/video?video=${id}`));
       return {
         fiche: await obtenirVideo(id),
+        adresse: adresseFicheVideo((await listerVideos()).find((v) => v.id === id)!),
         notification: notification.lien,
         chat: [reponse.status, await reponse.json()],
         telechargement: [fichier.status, fichier.headers.get("location")],
@@ -171,6 +172,7 @@ describe("A-14a · les parcours d'une vidéo d'un format masqué", () => {
 
     expect(apres.fiche?.video.id).toBe(id);
     expect(apres.notification).toContain(id);
+    expect(apres.adresse).toContain(id);
     expect(apres.chat[0]).toBe(200);
     expect(apres.telechargement).toEqual([302, "http://studio.test/medias/essai.mp4"]);
     expect(apres.calendrier.flatMap((j) => j.publications.map((p) => p.video?.id))).toEqual([id]);
