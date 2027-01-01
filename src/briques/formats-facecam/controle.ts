@@ -5,6 +5,7 @@
  *    ou visage à 35-45 % de sa colonne (côte à côte) ;
  *  - sous-titres : la ligne entière dans la zone sûre, jamais sur la bouche ni, à la jonction, sur le visage ; côte à
  *    côte, dans la colonne de Will ;
+ *    En 9:16 partagé, la ligne est sous la bouche : comparée à la bouche, pas à toute la tête ;
  *  - cartes : entières dans l'image, jamais sur le visage (écran partagé).
  * Chaque écart devient une alerte lisible (jamais bloquante : la vidéo sort, l'écart est montré).
  */
@@ -13,7 +14,7 @@ import { CADRAGE_FORMATS, visagePx, type PlanFormat } from "./cadrage";
 import { dispositionEcranPartage, rectanglesEcranPartage, VISAGE_COLONNE, versImageFinale, type PlacementPersonne } from "./ecran-partage";
 import { DIMENSIONS_FACECAM, type RatioFacecam } from "./ratios";
 import { hauteurLettrePx } from "./sous-titres";
-import { contenuDans, rectangleSur, seRecouvrent, zoneSure, type RectanglePx } from "./zones";
+import { contenuDans, rectangleSur, seRecouvrent, zoneSure, type RectanglePx, type ZoneSure } from "./zones";
 
 export type TypeDefautFormat =
   | "yeux-hors-bande"
@@ -48,6 +49,8 @@ export interface EntreeControleFormat {
   ecransPartages?: PassageControle[];
   /** Cartes plein écran (Will n'est pas à l'image : rien à contrôler pour lui). */
   cartesPleinEcran?: { debutSec: number; finSec: number }[];
+  /** Zone où le texte et le visage doivent tenir (fractions) ; absente : la zone sûre du format. */
+  zone?: ZoneSure;
 }
 
 export interface ControleFormat {
@@ -70,7 +73,7 @@ function tete(p: PlanFormat): RectanglePx {
 export function controlerFormat(e: EntreeControleFormat): ControleFormat {
   const { largeur: W, hauteur: H } = DIMENSIONS_FACECAM[e.ratio];
   const image: RectanglePx = { x: 0, y: 0, largeur: W, hauteur: H };
-  const zone = zoneSure(e.ratio);
+  const zone = e.zone ?? zoneSure(e.ratio);
   const sur = rectangleSur(e.ratio, zone);
   const defauts: DefautFormat[] = [];
   const noter = (type: TypeDefautFormat, b: { debutSec: number; finSec: number }, message: string) => defauts.push({ type, debutSec: b.debutSec, finSec: b.finSec, message });
@@ -116,14 +119,16 @@ export function controlerFormat(e: EntreeControleFormat): ControleFormat {
       : { x: sur.x, y: centre - demiLigne, largeur: sur.largeur, hauteur: 2 * demiLigne };
     if (ligne.y < sur.y - 1 || ligne.y + ligne.hauteur > sur.y + sur.hauteur + 1) noter("sous-titres-hors-zone", p, "La ligne des sous-titres entre dans la zone de l'interface du réseau.");
     if (jonction?.colonne && !contenuDans(ligne, rects.personne)) noter("sous-titres-hors-colonne", p, "La ligne des sous-titres déborde de la colonne de Will.");
-    if (ep && d.type === "haut") {
+    if (ep && d.type === "haut" && e.ratio !== "9:16") {
       // À la jonction : jamais sur le visage placé en bas.
       const coin = versImageFinale(e.ratio, ep.placement, { x: t.x, y: t.y });
       if (ligne.y + ligne.hauteur > coin.y + 1 && ligne.y < coin.y + t.hauteur) noter("sous-titres-sur-visage", p, "À la jonction, la ligne des sous-titres touche le visage.");
     } else {
       // Sous la bouche, jamais dessus (16:9 côte à côte compris : même hauteur d'image).
       const bouche = v.yeuxY + CADRAGE_FORMATS.boucheSousYeux * v.hauteur;
-      if (ligne.y < bouche) noter("sous-titres-sur-visage", p, "La ligne des sous-titres couvre la bouche.");
+      // En 9:16, l'écran partagé pose la ligne sous la bouche, pas à la jonction : bouche comparée une fois posée.
+      const boucheFinale = ep && e.ratio === "9:16" ? versImageFinale(e.ratio, ep.placement, { x: v.yeuxX, y: bouche }).y : bouche;
+      if (ligne.y < boucheFinale) noter("sous-titres-sur-visage", p, "La ligne des sous-titres couvre la bouche.");
     }
   }
 
@@ -131,7 +136,8 @@ export function controlerFormat(e: EntreeControleFormat): ControleFormat {
   for (const ep of e.ecransPartages ?? []) if (!contenuDans(rects.carte, image)) noter("carte-hors-image", ep, "La carte sort de l'image.");
 
   const alertes: AlerteQualite[] = regrouper(defauts).map((x) => ({
-    code: x.type.startsWith("sous-titres") ? "debordement-sous-titres" : x.type === "visage-sous-interface" || x.type === "sous-titres-hors-zone" ? "zone-protegee" : "defaut-visuel",
+    // Avec une zone donnée, une ligne hors zone est un texte sous les boutons du réseau ; sans elle, codes d'avant.
+    code: e.zone && x.type === "sous-titres-hors-zone" ? "zone-protegee" : x.type.startsWith("sous-titres") ? "debordement-sous-titres" : x.type === "visage-sous-interface" || x.type === "sous-titres-hors-zone" ? "zone-protegee" : "defaut-visuel",
     gravite: x.type === "visage-coupe" || x.type === "carte-sur-visage" || x.type === "sous-titres-sur-visage" || x.type === "visage-hors-partie" ? "attention" : "info",
     message: `${e.ratio} : ${x.message}${x.nombre > 1 ? ` (${x.nombre} plans)` : ""}`,
   }));

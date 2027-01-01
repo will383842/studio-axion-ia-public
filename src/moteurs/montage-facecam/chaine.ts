@@ -40,7 +40,7 @@ import { ErreurRendu } from "@/fournisseurs/rendu/client";
 import type { VeilleRendu } from "@/fournisseurs/rendu/garde";
 import type { DemandeRendu } from "@/fournisseurs/types";
 import { multicameraPourComposition, type PisteMulticamera } from "@/briques/multicamera";
-import { corrigerMots, intensiteLutCommande, emphaseDuScript, habillageFacecam, sousTitresMaisonDe, type CartePosee, type HabillageFacecam } from "./habillage";
+import { corrigerMots, intensiteLutCommande, emphaseDuScript, habillageFacecam, marquerRetires, sousTitresMaisonDe, type CartePosee, type HabillageFacecam } from "./habillage";
 import { ajustementsAuMontage, priseVersMonteeGardes, type AjustementCarteAutoMonte, type CarteAutoVue } from "./cartes-video";
 import { retireesAvecDosage } from "./dosage";
 import { rythmeFacecam } from "./rythme";
@@ -1055,7 +1055,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         etat.planScenes = await planPourVideo({ generateur: "facecam", mots: mots.map((m) => ({ texte: m.mot, debutSec: m.debutSec, finSec: m.finSec })), dureeSec, facecam: true, format: FORMAT_PLAN_FACECAM, appeler: optionPlan.appeler, memo: etat.planScenes, ...((p) => (p.length ? { objetsPermis: p } : {}))(piecesPermisesDesEntrees(c.entrees)) });
       }
       // Lot G : sous-titres corrigés par Will (recalque) : ses groupes et ses mots, tels quels.
-      if (etat.sousTitres?.length) e.segments = etat.sousTitres;
+      // D-23 : les passages retirés sont marqués à nouveau sur ces groupes ; une ancienne marque est ôtée.
+      if (etat.sousTitres?.length) e.segments = marquerRetires(etat.sousTitres.map((s) => ({ ...s, masque: undefined })), sousTitresMaisonDe(c).sousTitresOrdres?.retires);
       for (const carte of h.cartes) {
         // Lot G : une carte identique déjà rendue par une version d'avant est reprise telle quelle (rien n'est rendu).
         const deja = etat.cartesReprises?.find((x) => x.empreinte === empreinte(JSON.stringify(carte.parametres)));

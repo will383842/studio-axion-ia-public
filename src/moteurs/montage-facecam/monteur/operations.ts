@@ -14,6 +14,7 @@
  *   et une opération inconnue qui porte une description devient une carte sur mesure (vocabulaire ouvert).
  */
 import { z } from "zod";
+import { DOSAGES } from "@/briques/dosage-motion/types";
 import { lireReponseOperations, schemaConsigneLue as schemaConsigneLueCommune, schemaReponsePour, type LectureOperations } from "@/briques/monteur/operations";
 import { reparerEffetRealiste, schemaEffetRealisteIA } from "@/briques/monteur/effet-realiste";
 import { deplierOperation, schemaEnveloppeOperation, signaturesOperations } from "@/briques/monteur/enveloppe";
@@ -223,6 +224,33 @@ export const SCHEMAS_OPERATION = [
   schemaChangerTitreCouverture,
   schemaModifierCarte,
 ] as const;
+
+/**
+ * D-23 : ordres d'habillage. À PART de `SCHEMAS_OPERATION` tant que le chat ne les lit pas : la consigne envoyée à Claude
+ * et la grammaire ne changent pas.
+ */
+export const schemaStyleSousTitres = z.object({
+  type: z.literal("styleSousTitres"),
+  taille: z.union([z.literal("plus"), z.literal("moins"), z.number()]).optional(),
+  hauteur: z.enum(["plus-haut", "plus-bas"]).optional(),
+  couleur: z.enum(["corail", "sans"]).optional(),
+  retirer: z.object({ debutMot: mot, finMot: mot }).optional(),
+  remettre: z.boolean().optional(),
+});
+export const schemaNiveauAnimation = z.object({ type: z.literal("niveauAnimation"), niveau: z.enum(DOSAGES).optional(), sens: z.enum(["plus", "moins"]).optional() });
+export const schemaAnimationDemandee = z.object({
+  type: z.literal("animation"),
+  action: z.enum(["retirer", "remettre", "deplacer", "ajouter"]),
+  id: z.string().optional(),
+  mot: mot.optional(),
+  motFin: mot.optional(),
+  modele: z.string().optional(),
+  mots: z.array(z.string()).optional(),
+  nombre: z.number().optional(),
+});
+export const schemaVolumeBruitages = z.object({ type: z.literal("volumeBruitages"), sens: z.enum(["plus", "moins", "couper", "remettre"]) });
+export const SCHEMAS_HABILLAGE = [schemaStyleSousTitres, schemaNiveauAnimation, schemaAnimationDemandee, schemaVolumeBruitages] as const;
+export type OperationHabillage = z.infer<(typeof SCHEMAS_HABILLAGE)[number]>;
 
 export const schemaOperationFacecam = z.union(SCHEMAS_OPERATION);
 export type OperationFacecam = z.infer<typeof schemaOperationFacecam>;

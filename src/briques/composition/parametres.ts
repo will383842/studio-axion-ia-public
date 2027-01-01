@@ -139,6 +139,8 @@ export interface EntreeComposition {
   multicamera?: MulticameraComposition;
   /** Facecam lot F1 (ajout pur) : échelle de la lettre des sous-titres (16:9 : 0,9). Absente : largeur / 1 080. */
   echelleSousTitres?: number;
+  /** D-23 : le mot dit sans couleur (« aucun »). Sous-titres maison seulement ; absent : le corail. */
+  accentSousTitres?: "corail" | "aucun";
   /**
    * Tableau animé, sous-titres dynamiques du 17/10 (ajout pur) : `false`, un accent (Impact, Bandeau) entre sans glisser,
    * pour ne jamais sortir de la bande réservée. Absent : glissement d'entrée, comme avant.
@@ -212,6 +214,13 @@ export function pausesDesMots(mots: MotHorodate[] | undefined): [number, number]
     if (b - a >= 0.09) p.push([+a.toFixed(3), +b.toFixed(3)]);
   }
   return p;
+}
+
+/** D-23 : taille et couleur demandées pour cette vidéo (`entrees.facecamMonteur.sousTitres`, figées dans la commande). */
+function ordreDeSousTitres(entrees: Record<string, unknown> | undefined): { taillePct?: number; accent?: "corail" | "aucun" } {
+  const x = (entrees as { facecamMonteur?: { sousTitres?: { taillePct?: unknown; accent?: unknown } } } | undefined)?.facecamMonteur?.sousTitres;
+  const taille = typeof x?.taillePct === "number" && Number.isFinite(x.taillePct) ? Math.min(120, Math.max(85, x.taillePct)) : undefined;
+  return { ...(taille ? { taillePct: taille } : {}), ...(x?.accent === "aucun" ? { accent: "aucun" as const } : {}) };
 }
 
 /** Paramètres complets de la composition d'UN format d'image, selon la recette du format. */
@@ -371,7 +380,8 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   // Facecam : un groupe qui répète le texte d'une carte affichée en même temps n'est pas écrit une seconde fois, et
   // aucun groupe n'est posé pendant une carte plein écran (il couvrait la dernière ligne du titre).
   const selectif = selectifPermis(c.entrees);
-  const segmentsImage = segmentsSelectifs(masquerPendantCartesPleinEcran(masquerTextesAffiches(masquerMontantsDits(segments, inc.incrustations), e.textesAffiches), e.cartesPleinEcran), selectif);
+  // D-23 : un groupe retiré à la demande n'est pas dessiné (il reste dans le fichier de sous-titres).
+  const segmentsImage = segmentsSelectifs(masquerPendantCartesPleinEcran(masquerTextesAffiches(masquerMontantsDits(segments.filter((s) => !(s as { masque?: boolean }).masque), inc.incrustations), e.textesAffiches), e.cartesPleinEcran), selectif);
   const avecSousTitres = c.briques["sous-titres"] !== false && c.styles.sousTitres !== null && segmentsImage.length > 0;
   // Facecam lot G : pendant un passage « côté », la ligne se tient dans la colonne de Will (même hauteur).
   const colonnesCote = (e.misesEnPage ?? []).filter((mp) => mp.mode === "cote" && mp.geometrie.cote).map((mp) => ({ debutSec: mp.debutSec, finSec: mp.finSec, centrePct: e.positionSousTitresPct ?? recette.centreSousTitres[ratio] ?? 60, colonne: { gauchePx: mp.geometrie.cote!.xPersonne, largeurPx: mp.geometrie.cote!.largeurPersonne } }));
@@ -393,13 +403,17 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   const pave = aPlaque.length ? { paveAnime: true as const, plaques: Object.fromEntries(aPlaque), ...(marque ? { marques: Object.fromEntries(aPlaque.map(([id]) => [id, marque])) } : {}) } : {};
   const calque = (ouverture?: DonneesCalque["ouverture"]): DonneesCalque | undefined =>
     !avecSousTitres ? undefined : recette.modeleSousTitres ? calqueMaison(ouverture) : { ...pave, ...donneesCalque({ segments: segmentsImage, base, ratio, reseaux, style: styleRatio, plansPoitrine, ...(encre ? { couleurs: { texte: encre.texte, accent: encre.accent ?? encre.texte, contour: encre.page } } : {}) }), facteurOmbre: regle.facteurOmbre, ...(encre ? { encre: true } : {}), ...(sortieAnimeePermise(c.entrees) ? { sortie: SORTIE_PAR_DEFAUT } : {}), ...escalier, ouverture, ...(jonctions ? { passagesJonction: jonctions } : {}), ...(e.passagesClairs?.length ? { passagesClairs: e.passagesClairs } : {}), ...(e.echelleSousTitres !== undefined ? { echelleTexte: e.echelleSousTitres } : {}), ...(e.glissementSousTitres === false ? { glissement: false as const } : {}), ...(e.bandeFondSousTitres ? { bandeFond: e.bandeFondSousTitres } : {}), ...(bandeauNom ? { bandeauNom } : {}), ...(etiquettesOutils.length ? { etiquettesOutils } : {}), ...(Object.keys(logosOutils).length ? { logosOutils } : {}) };
+  // D-23 : la chaîne 9:16 ne recopie pas la taille ni la couleur de l'entrée : l'ordre figé dans la commande les donne.
+  const ordre = recette.modeleSousTitres ? ordreDeSousTitres(c.entrees) : {};
+  const echelleMaison = e.echelleSousTitres ?? (ordre.taillePct ? (largeur / 1080) * (ordre.taillePct / 100) : undefined);
+  const couleursMaison = (e.accentSousTitres ?? ordre.accent) === "aucun" ? { ...COULEURS_FACE_CAMERA_2027, accent: COULEURS_FACE_CAMERA_2027.texte } : COULEURS_FACE_CAMERA_2027;
   // D-03 : un seul calque, aux couleurs du modèle, le style réduit à sa position ; aucun pavé, escalier, étiquette ni bandeau.
   const calqueMaison = (ouverture?: DonneesCalque["ouverture"]): DonneesCalque => ({
-    ...donneesCalque({ segments: segmentsImage, base: "karaoke", ratio, reseaux, couleurs: COULEURS_FACE_CAMERA_2027, style: styleRatio && { ...styleRatio, pastille: undefined, texteEcran: undefined, surlignage: undefined, boiteArrondie: undefined, poidsVariable: undefined, tailleRelative: 1, largeurMaxPct: undefined } }),
+    ...donneesCalque({ segments: segmentsImage, base: "karaoke", ratio, reseaux, couleurs: couleursMaison, style: styleRatio && { ...styleRatio, pastille: undefined, texteEcran: undefined, surlignage: undefined, boiteArrondie: undefined, poidsVariable: undefined, tailleRelative: 1, largeurMaxPct: undefined } }),
     modele: recette.modeleSousTitres,
     ouverture,
     ...(jonctions ? { passagesJonction: jonctions } : {}),
-    ...(e.echelleSousTitres !== undefined ? { echelleTexte: e.echelleSousTitres } : {}),
+    ...(echelleMaison !== undefined ? { echelleTexte: echelleMaison } : {}),
   });
   let sousTitres = calque();
 
