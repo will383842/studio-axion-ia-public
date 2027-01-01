@@ -73,6 +73,7 @@ from .visages import BOUCHE, IRIS, LEVRES_INT, OEIL_D, OEIL_G, OVALE, SOURCIL_D,
 
 # Découpe en petits modules : tout ce qui est parti reste accessible par `aligneur.image`.
 from .apercu import boite_visage_a  # noqa: E402
+from . import controle_image  # noqa: E402
 from .couleurs import LUMA, bruit, delta_e00, lab, luminance  # noqa: E402
 from .dents import fondu_dents, retoucher_dents  # noqa: E402
 from .masquage import masquer_visages  # noqa: E402
@@ -733,7 +734,8 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
         executer(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", video, "-c", "copy", final])
     progression(82)
     prise = parametre(demande, "prise")
-    controles = controles_machine(final, plans, parametre(demande, "piste"), dossier, bool(son), prise if isinstance(prise, str) and prise else None, (W, H), cadence)
+    bilan = parametre(demande, "bilanImage") is True
+    controles = controles_machine(final, plans, parametre(demande, "piste"), dossier, bool(son), prise if isinstance(prise, str) and prise else None, (W, H), cadence, bilan)
     progression(95)
     deposer_fichier(depot(demande, "montage"), final, "video/quicktime")
     duree = cumul / cadence
@@ -746,7 +748,7 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
         sortie_vignette = {"vignetteCle": cle(demande, "vignette")}
     nettoyer_dossier(dossier)
     return {"fichierCle": cle(demande, "montage"), **sortie_vignette, "dureeSec": round(duree, 3), "largeur": W, "hauteur": H, "controles": controles,
-            "parametresAppliques": {"imagesParSec": cadence, "largeur": W, "hauteur": H, "preparer": preparer, "avecSon": bool(son), "decor": bool(decor[0])}}
+            "parametresAppliques": {"imagesParSec": cadence, "largeur": W, "hauteur": H, "preparer": preparer, "avecSon": bool(son), "decor": bool(decor[0]), **({"bilanImage": True} if bilan else {})}}
 
 
 def cadre_dans_image(x: int, y: int, largeur: int, hauteur: int, image_largeur: int, image_hauteur: int) -> tuple[int, int, int, int]:
@@ -817,7 +819,7 @@ DECODAGE_BT709 = "scale=in_color_matrix=bt709:in_range=tv:flags=accurate_rnd+ful
 
 
 def controles_machine(chemin: str, plans: list[dict], adresse_piste, dossier: str, avec_son: bool, prise: str | None = None,
-                      sortie_px: tuple[int, int] | None = None, images_par_sec: int = IMAGES_PAR_SEC) -> dict:
+                      sortie_px: tuple[int, int] | None = None, images_par_sec: int = IMAGES_PAR_SEC, bilan_image: bool = False) -> dict:
     """Contrôles avant Claude (n° 24) : noirs, images figées, image isolée à une coupe, niveau sonore, synchro, visage.
 
     `images_par_sec` est la cadence RÉELLEMENT employée par la passe (`parametres.imagesParSec`) : les seuils exprimés
@@ -852,6 +854,9 @@ def controles_machine(chemin: str, plans: list[dict], adresse_piste, dossier: st
             visage = None
         if visage:
             sortie["visage"] = visage
+    # C-17 : netteté du visage contre la prise et visage présent, seulement quand le studio le demande.
+    if bilan_image and piste and sortie_px:
+        sortie["bilanImage"] = controle_image.mesurer(chemin, plans, piste, prise, sortie_px, images_par_sec)
     return sortie
 
 

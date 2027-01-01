@@ -15,6 +15,7 @@ import { delaiSansNouvelleMs } from "@/fournisseurs/rendu/garde";
 import { obtenirServiceRendu, renduSimule } from "@/fournisseurs/rendu/client";
 import type { OutilsMontage } from "@/briques/composition/montage";
 import type { MemoireCartesAuto } from "@/briques/habillage-facecam";
+import { facecamAvecBilanImage } from "./bilan-image";
 import type { DependancesChaine } from "./chaine";
 import { GLOSSAIRE_FACECAM } from "./glossaire";
 import { recetteFacecam, RECETTE_COMPOSITION_FACECAM } from "./habillage";
@@ -116,7 +117,13 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   const stockage = resoudreFournisseur("stockage");
   const urlLecture = async (cle: string) => (stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_LECTURE_SEC) : stockage.urlLecture(cle));
   return {
-    facecam,
+    // C-17 : mesures de l'image demandées au cadrage (`facecam.bilanImage`, éteint). Tout doute : demandes inchangées.
+    facecam: facecamAvecBilanImage(
+      facecam,
+      async () => (await import("@/services/reglages-facecam")).lireReglageFacecam<boolean>("facecam.bilanImage"),
+      async () => (await (await import("@/services/capacites-conteneurs")).capaciteDisponible("image.bilan")).etat === "disponible",
+      commande.styles?.styleVerrouille?.visage.peauCible ?? null,
+    ),
     ...(services.poidsVariable ? { poidsVariable: services.poidsVariable } : {}),
     ...(services.controleCommun ? { controleCommun: services.controleCommun } : {}),
     urlLecture,
