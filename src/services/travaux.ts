@@ -590,6 +590,15 @@ export async function libererSiAttenteRefusee(travailId: string): Promise<void> 
 }
 
 /**
+ * X-07a : un tour revenu après « Arrêter » n'est pas écrit, mais le calcul qu'il vient de soumettre tourne encore : il
+ * est arrêté ici, sans attendre (on est sous le verrou).
+ */
+function arreterCalculsDuTour(lu: InstantaneTravail, actuel: Travail, duTour: Travail): void {
+  if (actuel.statut !== "annule" || !duTour.parametres?.chaine || !lu.moteur.annuler) return;
+  void avecDelai(lu.moteur.annuler(duTour), DELAI_ANNULATION_MS).catch(() => undefined);
+}
+
+/**
  * Temps 3 — SOUS le verrou : écrit ce que le moteur a renvoyé, SEULEMENT si le travail n'a pas changé depuis la lecture
  * (un « Arrêter » pendant le tour n'est jamais écrasé). Renvoie les suites à exécuter hors verrou.
  */
@@ -602,6 +611,7 @@ export async function ecrireAvancement(lu: InstantaneTravail, sortie: { travail:
     // CORRECTEUR 1 — B2 : arrêté ou relancé pendant le tour : rien n'est réécrit, mais ce que ce tour a PAYÉ (la voix
     // lue…) est enregistré en dépense (jamais deux fois : `lignesRestantes`).
     const present = actuel as Travail | null;
+    if (present) arreterCalculsDuTour(lu, present, sortie.travail);
     if (present) await enregistrerDepensePayee(present, await lignesPayeesDuTravail(lu.moteur, sortie.travail, lu.commande), { versionAussi: present.type !== "reexport" });
     return { ecrit: false, suites: [] };
   }
@@ -712,6 +722,7 @@ export async function ecrireAvancementTardif(lu: InstantaneTravail, sortie: { tr
   const actuel = await depots().travaux.obtenir(lu.travail.id);
   if (!actuel) return { ecrit: false, suites: [] };
   if (options?.abandonne || actuel.tentatives !== lu.travail.tentatives || (actuel.statut !== "en_cours" && actuel.statut !== "en_file")) {
+    arreterCalculsDuTour(lu, actuel, sortie.travail);
     await enregistrerDepensePayee(actuel, await lignesPayeesDuTravail(lu.moteur, sortie.travail, lu.commande), { versionAussi: actuel.type !== "reexport" });
     return { ecrit: false, suites: [] };
   }

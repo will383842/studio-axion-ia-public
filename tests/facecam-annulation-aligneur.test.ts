@@ -129,6 +129,30 @@ describe("« Arrêter » pendant que la boucle avance", () => {
   });
 });
 
+describe("retour d'un tour de boucle après « Arrêter »", () => {
+  const ecritures = {
+    "dans le délai": (lu: never, sortie: { travail: Travail }) => travaux.ecrireAvancement(lu, sortie),
+    "après le délai": (lu: never, sortie: { travail: Travail }) => travaux.ecrireAvancementTardif(lu, sortie),
+  };
+  for (const [nom, ecrire] of Object.entries(ecritures)) {
+    it(`le calcul que ce tour vient de soumettre est arrêté (${nom})`, async () => {
+      reinitialiserDepots();
+      reinitialiserRequete();
+      await auth.seConnecter(MDP, false);
+      const depart = { ...travail({ son: TOUS.son }), id: "t-tour", cibleId: "v-03", titre: "Essai", tentatives: 0 } as Travail;
+      await depots().travaux.enregistrer(depart);
+      const facecam = creerFacecamSimule();
+      const moteur = creerMoteurMontageFacecam({ facecam });
+      await travaux.annulerTravail("t-tour", () => moteur);
+      const tour = { ...depart, parametres: travail({ son: { statut: "termine", id: "c" }, cadrage: { statut: "soumis", id: "neuf" } }).parametres };
+      const rendu = await ecrire({ travail: depart, commande: null, moteur } as never, { travail: tour });
+      expect(rendu.ecrit).toBe(false);
+      await vi.waitFor(() => expect(facecam.annulees.map((a) => `${a.route}:${a.idTravail}`)).toEqual(["son:c", "image:neuf"]));
+      expect((await depots().travaux.obtenir("t-tour"))!.statut).toBe("annule");
+    });
+  }
+});
+
 describe("client HTTP et simulation", () => {
   const client = (reponse: () => Promise<Response>) => {
     const appel = vi.fn<typeof fetch>(() => reponse());
