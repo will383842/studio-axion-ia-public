@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "src/domaine/version-choisissable.ts",
+    "tests/version-choisissable.test.ts",
+    "src/services/videos.ts",
+    "src/app/(studio)/videos/[id]/page.tsx",
+    "src/components/videos/LecteurVersions.tsx"
+  ],
+  "accords": []
+}
