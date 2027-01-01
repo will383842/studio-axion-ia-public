@@ -14,6 +14,8 @@ import { documents, relever } from "./relever.mjs";
 export const NOMS_PRISES = ["interieur-hdr", "exterieur-4k", "difficile"];
 const QUOI = ["coupe", "son", "sous-titre", "visage", "image", "animation", "ecran"];
 const NON = "non mesuré";
+/** Étapes que toutes les vidéos n'ont pas : leur absence n'est pas un manque. */
+const FACULTATIVES = ["controle"];
 
 export const PHRASE_PRET = "« Prêt » veut dire que le propriétaire peut regarder, jamais que c'est publiable.";
 const LIMITE_COUT = "Le coût d'écriture du sujet n'est pas rattaché à la vidéo : il n'est pas dans ce tableau.";
@@ -49,7 +51,7 @@ export function tableauRecette(releves, prises, montre = []) {
       if (!Number.isFinite(releve.dureeSec)) manques.push(`${nom} : temps total ${NON}`);
       if (typeof releve.dureeParEtape !== "object") manques.push(`${nom} : temps par étape ${NON}`);
       else
-        for (const n of etapes) {
+        for (const n of etapes.filter((e) => !FACULTATIVES.includes(e))) {
           const t = releve.dureeParEtape?.[n];
           if (!Number.isFinite(t?.calculSec) || !Number.isFinite(t?.attenteSec)) manques.push(`${nom} : temps de l'étape ${n} ${NON}`);
         }

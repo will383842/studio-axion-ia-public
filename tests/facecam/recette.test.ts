@@ -66,6 +66,16 @@ describe("X-09 · tableau de recette", () => {
     expect(ligne(partout, "calcul · cadrage (s)")).toEqual(["non mesuré", "non mesuré", "non mesuré"]);
   });
 
+  it("l'étape facultative « controle » n'est exigée d'aucune prise, mais reste au tableau", () => {
+    const essayee = avec(0, { essais: { son: 1, cadrage: 2, controle: 1 }, dureeParEtape: { ...releves[0].dureeParEtape, controle: { calculSec: 30, attenteSec: 2 } } });
+    const t = tableauRecette(essayee, prises, montre);
+    expect(t.manques).toEqual([]);
+    expect(t.pret).toBe(true);
+    expect(ligne(t, "calcul · controle (s)")).toEqual(["30", "non mesuré", "non mesuré"]);
+    // Essayée sans aucun temps : pas un manque non plus.
+    expect(tableauRecette(avec(1, { essais: { son: 1, cadrage: 2, controle: 1 } }), prises, montre).manques).toEqual([]);
+  });
+
   it("deux lignes de parcours pour la même prise : pas prêt, même si la première est sans défaut", () => {
     const double = [...montre, { ...montre[0], constats: [{ instantSec: 3, quoi: "son", grave: true }] }];
     const t = tableauRecette(releves, prises, double);
