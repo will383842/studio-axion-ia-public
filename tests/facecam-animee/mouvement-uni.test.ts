@@ -7,6 +7,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHARTE_2027 } from "@/briques/charte/charte-2027";
 import { MOUVEMENT_2027, enImages } from "@/briques/charte/mouvement-2027";
@@ -215,6 +217,66 @@ describe("D-02 · allumé", () => {
       const src = readFileSync(join(V4, f), "utf8").toLowerCase();
       expect(propres.filter((h) => src.includes(h)), f).toEqual([]);
     }
+  });
+});
+
+describe("D-02 · suite : sortie et contrastes, allumé", () => {
+  const luminance = (hex: string) => {
+    const [r, v, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * v + 0.0722 * b;
+  };
+  const contraste = (a: string, b: string) => {
+    const [haut, bas] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (haut + 0.05) / (bas + 0.05);
+  };
+
+  it("la sortie part lentement et ne traîne aucune miette", async () => {
+    const { m, l1 } = await charger();
+    const reste = [0, 1, 2, 3, 4, 5, 6].map((k) => m.sortir(k));
+    expect(reste[0]).toBe(1);
+    expect(reste[1]).toBeGreaterThan(0.98); // 1re image : presque rien n'a bougé
+    for (let k = 1; k < 7; k++) {
+      expect(reste[k]).toBeLessThan(reste[k - 1]);
+      // la chute s'accélère : plus de longue queue presque invisible
+      if (k > 1) expect(reste[k - 1] - reste[k]).toBeGreaterThan(reste[k - 2] - reste[k - 1]);
+    }
+    expect(reste[5]).toBeGreaterThan(0.25); // dernière image dessinée : encore franche
+    expect(reste[6]).toBe(0);
+    allumer();
+    expect(l1.facteurSortie(18, 20)).toBeGreaterThan(0.98);
+  });
+
+  /** Couleurs des mots (hors plaques) des sous-titres de la planche du lot 3, le dernier étant le mot dit. */
+  const couleursSousTitres = async (image: number) => {
+    const { SousTitresV4 } = await import("../../studio-rendu/compositions/interface-claire/motion-v4/lot3/commun-lot3");
+    etat.image = image;
+    const html = renderToStaticMarkup(
+      createElement(SousTitresV4, {
+        mots: [{ mot: "CHAQUE", debut: 0, fin: 0.2 }, { mot: "SEMAINE", debut: 0.2, fin: 2 }],
+        palette: "B", cles: [{ i: 0, y: 0.82 }], prise: [], items: [{ nom: "EclatChiffre", debut: 30, duree: 42, props: {} }],
+      }),
+    );
+    return [...html.matchAll(/[;"]color:(#[0-9A-Fa-f]{6})/g)].map((c) => c[1]);
+  };
+
+  it("sur l'aplat d'EclatChiffre, le mot dit des sous-titres se lit (4,5 au moins) ; ailleurs, corail", async () => {
+    const { b } = await charger();
+    allumer();
+    const aplat = b.accents().ACCENT_1;
+    const pendant = await couleursSousTitres(45);
+    expect(pendant).toHaveLength(2);
+    for (const couleur of pendant) expect(contraste(couleur, aplat)).toBeGreaterThanOrEqual(4.5);
+    expect(await couleursSousTitres(20)).toContain(b.accents().ACCENT_SOMBRE);
+    etat.props = {};
+    expect(await couleursSousTitres(45)).toContain(b.accents().ACCENT_SOMBRE); // éteint : rien ne change
+  });
+
+  it("chiffre d'EclatChiffre (4,5), coches et flèches sur terracotta (3)", async () => {
+    const { b } = await charger();
+    allumer();
+    const { ENCRE, BLANC } = b.COULEURS;
+    expect(contraste(BLANC, b.accents().ACCENT_1)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(ENCRE, b.accents().ACCENT_1)).toBeGreaterThanOrEqual(3);
   });
 });
 
