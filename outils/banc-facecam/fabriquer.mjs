@@ -33,6 +33,30 @@ const COULEURS = {
 /** Taille de l'image telle qu'elle se regarde (après rotation). */
 const taille = (id) => (id === "horizontale" ? [1920, 1080] : id === "longue-cadence-variable" ? [720, 1280] : [1080, 1920]);
 
+/**
+ * Couleur SDR écrite dans le signal voulu : HLG ou PQ (primaires BT.2020, blanc SDR à 203 cd/m², écran HLG de
+ * 1000 cd/m²). Sans cela, des valeurs SDR seulement étiquetées HDR sortiraient sursaturées après conversion.
+ */
+export function couleurDansLeSignal(hexa, couleurs) {
+  if (couleurs === "sdr") return hexa;
+  const [r, v, b] = [2, 4, 6].map((i) => (parseInt(hexa.slice(i, i + 2), 16) / 255) ** 2.4);
+  const nits = [
+    0.627404 * r + 0.329283 * v + 0.043313 * b,
+    0.069097 * r + 0.91954 * v + 0.011362 * b,
+    0.016391 * r + 0.088013 * v + 0.895595 * b,
+  ].map((x) => x * 203);
+  const pq = (n) => {
+    const p = (n / 10000) ** 0.1593017578125;
+    return ((0.8359375 + 18.8515625 * p) / (1 + 18.6875 * p)) ** 78.84375;
+  };
+  const luminance = 0.2627 * nits[0] + 0.678 * nits[1] + 0.0593 * nits[2];
+  const hlg = (n) => {
+    const e = (n / 1000) * (luminance / 1000) ** (-0.2 / 1.2);
+    return e <= 1 / 12 ? Math.sqrt(3 * e) : 0.17883277 * Math.log(12 * e - 0.28466892) + 0.55991073;
+  };
+  return `0x${nits.map((n) => Math.round(255 * Math.min(1, (couleurs === "hdr" ? pq : hlg)(n))).toString(16).padStart(2, "0")).join("")}`;
+}
+
 const entre = (debut, fin) => `between(t,${debut},${fin})`;
 
 function son(prise) {
@@ -50,19 +74,21 @@ function image(prise) {
   // Cadence variable : une seconde à 30 images, une seconde à 24, en alternance (54 images toutes les 2 s).
   const cadence = variable ? 30 : prise.cadence;
   const duree = variable ? (prise.dureeSec * 27) / 30 : prise.dureeSec;
+  const c = COULEURS[prise.couleurs];
+  const couleur = (hexa) => couleurDansLeSignal(hexa, prise.couleurs);
+  // Composition en RVB, puis une seule conversion vers YUV avec la matrice annoncée dans le fichier.
   const filtres = [
-    `color=c=${sombre ? FOND_SOMBRE : FOND}:s=${largeur}x${hauteur}:r=${cadence}:d=${duree}[fond]`,
-    `color=c=${sombre ? PEAU_SOMBRE : PEAU}:s=${l}x${h}:r=${cadence},trim=end_frame=1,format=yuva444p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*lte(pow((X-W/2)/(W/2),2)+pow((Y-H/2)/(H/2),2),1)',loop=loop=-1:size=1[ovale]`,
+    `color=c=${couleur(sombre ? FOND_SOMBRE : FOND)}:s=${largeur}x${hauteur}:r=${cadence}:d=${duree},format=gbrp[fond]`,
+    `color=c=${couleur(sombre ? PEAU_SOMBRE : PEAU)}:s=${l}x${h}:r=${cadence},trim=end_frame=1,format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*lte(pow((X-W/2)/(W/2),2)+pow((Y-H/2)/(H/2),2),1)',loop=loop=-1:size=1[ovale]`,
   ];
-  const suite = [`overlay=x='(W-w)/2+W*0.05*sin(2*PI*t/3)':y='H*0.3-h/2+H*0.015*sin(2*PI*t/2)':shortest=1`];
+  const suite = [`overlay=x='(W-w)/2+W*0.05*sin(2*PI*t/3)':y='H*0.3-h/2+H*0.015*sin(2*PI*t/2)':shortest=1:format=gbrp`];
   if (variable) suite.push("settb=1/600,setpts='(floor(N/54)*2+if(lt(mod(N,54),30),mod(N,54)/30,1+(mod(N,54)-30)/24))/TB'");
+  suite.push(`scale=out_color_matrix=${c.matrice === "bt709" ? "bt709" : "bt2020"}:out_range=tv`, `format=${prise.couleurs === "sdr" ? "yuv420p" : "yuv420p10le"}`);
   if (prise.id === "longue-cadence-variable") {
     suite.push(`drawbox=color=white:t=fill:enable='${CLAQUEMENTS_SEC.map((t) => entre(t, t + DUREE_CLAQUEMENT)).join("+")}'`);
   }
   // Prise tournée : rangée couchée dans le fichier, redressée à la lecture par la métadonnée de rotation.
   if (prise.rotation === 90) suite.push("transpose=clock");
-  suite.push(`format=${prise.couleurs === "sdr" ? "yuv420p" : "yuv420p10le"}`);
-  const c = COULEURS[prise.couleurs];
   suite.push(`setparams=range=tv:color_trc=${c.transfert}:color_primaries=${c.primaires}:colorspace=${c.matrice}`);
   return [...filtres, `[fond][ovale]${suite.join(",")}[out0]`].join(";");
 }

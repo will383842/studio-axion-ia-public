@@ -4,7 +4,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { commandeFabriquer } from "../../outils/banc-facecam/fabriquer.mjs";
+import { commandeFabriquer, couleurDansLeSignal } from "../../outils/banc-facecam/fabriquer.mjs";
 import { compterCoupes, debutsBlancs, debutsClaquements, decalagesMs, lireNiveauLufs, octetsDossier } from "../../outils/banc-facecam/mesurer.mjs";
 import { CLAQUEMENTS_SEC, PRISES } from "../../outils/banc-facecam/prises.mjs";
 
@@ -68,6 +68,13 @@ describe("les 9 prises", () => {
     expect(commande("hdr-vertical-tourne")).toContain("-color_trc smpte2084");
     for (const p of PRISES.filter((x) => x.couleurs === "sdr")) expect(commande(p.id), p.id).toContain("-color_trc bt709");
     for (const id of ["hlg", "hdr-vertical-tourne"]) expect(commande(id)).toContain("yuv420p10le");
+  });
+
+  it("les couleurs des prises HDR sont écrites en HLG et en PQ", () => {
+    expect(couleurDansLeSignal("0xffffff", "sdr")).toBe("0xffffff");
+    // Blanc SDR (203 cd/m²) : 75 % du signal HLG, 58 % du signal PQ.
+    expect(couleurDansLeSignal("0xffffff", "hlg")).toBe("0xbfbfbf");
+    expect(couleurDansLeSignal("0xffffff", "hdr")).toBe("0x949494");
   });
 
   it("le fichier est écrit dans le dossier reçu", () => {

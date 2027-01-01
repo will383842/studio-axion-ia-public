@@ -7,7 +7,7 @@
  * Variable facultative `BANC_SORTIE` : dossier où garder les prises, les montages et le tableau des mesures.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -81,7 +81,7 @@ describe("banc face caméra : chaîne avec fournisseurs simulés", () => {
 
 const ALIGNEUR = resolve(__dirname, "../../studio-aligneur");
 const MANQUANTS = ["ffmpeg", "ffprobe", "python3"].filter((p) => spawnSync(p, [p === "python3" ? "--version" : "-version"]).status !== 0);
-if (MANQUANTS.length) console.warn(`[banc face caméra] partie réelle SAUTÉE : ${MANQUANTS.join(", ")} absent.`);
+if (MANQUANTS.length) process.stderr.write(`[banc face caméra] partie réelle SAUTÉE : ${MANQUANTS.join(", ")} absent.\n`);
 
 const python = (script: string, args: string[], luts: string) =>
   execFileSync("python3", ["-c", script, ...args], { cwd: ALIGNEUR, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", ALIGNEUR_LUTS: luts } }).toString().trim();
@@ -133,7 +133,7 @@ function boitePeau(video: string) {
   const etendue = (a: number[]) => a.reduce(([min, max], x) => [Math.min(min, x), Math.max(max, x)], [Infinity, -Infinity]);
   const [x0, x1] = etendue(xs);
   const [y0, y1] = etendue(ys);
-  return { points: xs.length, largeur: (x1 - x0) / l, hauteur: ((y1 - y0) / h), centreY: (y0 + y1) / 2 / h };
+  return { points: xs.length, largeur: (x1 - x0) / l, hauteur: (y1 - y0) / h, centreY: (y0 + y1) / 2 / h };
 }
 
 const couleursDe = (f: string) =>
@@ -198,6 +198,13 @@ describe.skipIf(MANQUANTS.length > 0)(`banc face caméra : montage réel mesuré
     for (const [id, transfert] of [["hlg", "arib-std-b67"], ["hdr-vertical-tourne", "smpte2084"]]) {
       expect(couleursDe(resultat(id).prise).color_transfer, id).toBe(transfert);
       expect(couleursDe(resultat(id).sortie), id).toMatchObject({ color_transfer: "bt709", pix_fmt: "yuv420p" });
+    }
+  });
+
+  it("après conversion, l'ovale des prises HDR garde la couleur de la peau", () => {
+    for (const id of ["hlg", "hdr-vertical-tourne"]) {
+      const brut = execFileSync("ffmpeg", ["-v", "error", "-nostdin", "-ss", "2", "-i", resultat(id).sortie, "-frames:v", "1", "-vf", "crop=100:100:490:526,scale=1:1:flags=area,format=rgb24", "-f", "rawvideo", "-"]);
+      for (const [i, attendu] of [0xd9, 0xa0, 0x7e].entries()) expect(Math.abs(brut[i] - attendu), `${id} composante ${i}`).toBeLessThan(30);
     }
   });
 
