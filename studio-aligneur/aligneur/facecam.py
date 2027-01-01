@@ -13,10 +13,15 @@ partent sur R2 (adresses signées reçues dans la demande) : l'état ne garde qu
 
 X-07a : avec `STUDIO_ALIGNEUR_EXECUTION_SEPAREE=1` (absente = éteint), chaque calcul tourne dans un sous-processus que
 l'on peut vraiment arrêter (délai, annulation), et la mort du calcul par manque de mémoire est comptée (`reprises`).
+
+X-27b : avec `STUDIO_ALIGNEUR_COEFFICIENT_PLACE` > 0 (absente = éteint), un travail n'est pas commencé si le disque ne
+peut pas le finir : échec `disque_plein`, la prise et le travail déjà fait sont gardés.
 """
 from __future__ import annotations
 
+import errno
 import json
+import math
 import multiprocessing
 import os
 import queue
@@ -26,6 +31,7 @@ import signal
 import threading
 import time
 import traceback
+import urllib.request
 from multiprocessing.connection import wait
 from typing import Any, Callable
 
@@ -42,6 +48,13 @@ DELAI_TRAVAIL_SEC = 60 * 60
 DELAI_TRANCHE_SEC = 20 * 60
 VARIABLE_SEPAREE = "STUDIO_ALIGNEUR_EXECUTION_SEPAREE"
 TRANCHE_FINIE = re.compile(r"^tranche-\d{3,}\.mp4\Z")
+VARIABLE_COEFFICIENT = "STUDIO_ALIGNEUR_COEFFICIENT_PLACE"
+GO = 1_000_000_000
+MARGE_PLACE_OCTETS = 2 * GO
+# Sous ce reste au moment d'un échec, la panne est mise au compte du disque (l'encodeur mort ne dit qu'un tube rompu).
+PLACE_EPUISEE_OCTETS = GO // 5
+DELAI_TAILLE_SEC = 10
+MESSAGE_DISQUE_PLEIN = "Le serveur n'a plus assez de place pour ce montage."
 
 # executer(demande, dossier_du_travail, progression) → résultat (dict : clés R2 et mesures, jamais de données lourdes).
 Executant = Callable[[dict, str, Callable[[int], None]], dict]
@@ -49,6 +62,37 @@ Executant = Callable[[dict, str, Callable[[int], None]], dict]
 
 def non_implemente(route: str) -> dict:
     return {"statut": "echec", "erreur": {"code": "non-implemente", "reessayable": False, "message": f"La route /{route} n'est pas encore disponible."}}
+
+
+def _lire_coefficient() -> float | None:
+    """Nombre supérieur à 0 = contrôle de la place allumé ; absent, vide ou illisible = éteint."""
+    try:
+        valeur = float(os.environ.get(VARIABLE_COEFFICIENT, ""))
+    except ValueError:
+        return None
+    return valeur if math.isfinite(valeur) and valeur > 0 else None
+
+
+def taille_distante(adresse: str) -> int | None:
+    """Taille d'une source par adresse signée : un `GET` d'un octet (une adresse signée pour `GET` refuse `HEAD`)."""
+    requete = urllib.request.Request(adresse, headers={"range": "bytes=0-0", "user-agent": "studio-aligneur"})
+    try:
+        with urllib.request.urlopen(requete, timeout=DELAI_TAILLE_SEC) as r:
+            total = re.fullmatch(r"bytes \d+-\d+/(\d+)", (r.headers.get("content-range") or "").strip())
+    except (OSError, ValueError):
+        return None
+    return int(total.group(1)) if total else None
+
+
+def _plus_de_place(e: BaseException | None) -> bool:
+    """La panne, ou une de ses causes, vient-elle d'un disque plein ?"""
+    vues: set[int] = set()
+    while e is not None and id(e) not in vues:
+        vues.add(id(e))
+        if (isinstance(e, OSError) and e.errno == errno.ENOSPC) or "No space left on device" in f"{e} {getattr(e, 'message', '')}":
+            return True
+        e = e.__cause__ or e.__context__
+    return False
 
 
 def _calcul_separe(tuyau: Any, fabrique: "Fabrique | None", route: str, demande: dict, dossier: str) -> None:
@@ -69,10 +113,10 @@ def _calcul_separe(tuyau: Any, fabrique: "Fabrique | None", route: str, demande:
     except MemoryError:
         tuyau.send(("memoire_python",))
     except ErreurTravail as e:
-        tuyau.send(("erreur_travail", e.code, e.message, e.reessayable))
+        tuyau.send(("erreur_travail", e.code, e.message, e.reessayable, _plus_de_place(e)))
     except BaseException as e:  # noqa: BLE001 — rendue au service, qui la type
         traceback.print_exc()
-        tuyau.send(("panne", type(e).__name__))
+        tuyau.send(("panne", type(e).__name__, _plus_de_place(e)))
 
 
 def _tuer_groupe(processus: Any) -> None:
@@ -139,7 +183,10 @@ def verifier_demande_facecam(d: Any) -> str | None:
 class TravauxFacecam:
     """Travaux sur disque, un fil de calcul : en_file → en_cours → termine | echec. Idempotent par (route, id)."""
 
-    def __init__(self, dossier: str = DOSSIER_PAR_DEFAUT, executants: dict[str, Executant] | None = None, horloge: Callable[[], float] = time.time, verrou_lourd: threading.Lock | None = None, delai_travail: float = DELAI_TRAVAIL_SEC, delai_tranche: float = DELAI_TRANCHE_SEC, fabrique: Fabrique | None = None):
+    def __init__(self, dossier: str = DOSSIER_PAR_DEFAUT, executants: dict[str, Executant] | None = None, horloge: Callable[[], float] = time.time, verrou_lourd: threading.Lock | None = None, delai_travail: float = DELAI_TRAVAIL_SEC, delai_tranche: float = DELAI_TRANCHE_SEC, fabrique: Fabrique | None = None, place_libre: Callable[[str], int] | None = None, taille_source: Callable[[str], int | None] | None = None):
+        self._coefficient = _lire_coefficient()
+        self._place_libre = place_libre or (lambda chemin: shutil.disk_usage(chemin).free)
+        self._taille_source = taille_source or taille_distante
         self._separee = os.environ.get(VARIABLE_SEPAREE) == "1"
         self._delai_tranche = delai_tranche
         self._fabrique = fabrique
@@ -155,6 +202,8 @@ class TravauxFacecam:
         self._lourd = verrou_lourd or threading.Lock()
         self._attente: "queue.Queue[_Travail]" = queue.Queue()
         os.makedirs(dossier, exist_ok=True)
+        if self._coefficient:
+            self._effacer_sans_etat()
         self._reprendre_apres_redemarrage()
         self._fil = threading.Thread(target=self._boucle, daemon=True, name="facecam")
         self._fil.start()
@@ -194,6 +243,73 @@ class TravauxFacecam:
             for ident in sorted(os.listdir(racine)):
                 yield route, ident, self._lire(route, ident)
 
+    def _effacer_sans_etat(self) -> None:
+        """X-27b, au démarrage (aucun travail ne tourne) : les dossiers de travail sans état lisible sont effacés."""
+        for route in ROUTES_FACECAM:
+            racine = os.path.join(self._dossier, route)
+            if os.path.islink(racine) or not os.path.isdir(racine):
+                continue
+            for ident in os.listdir(racine):
+                chemin = os.path.join(racine, ident)
+                if IDENT_VALIDE.fullmatch(ident) and os.path.isdir(chemin) and not os.path.islink(chemin) and self._lire(route, ident) is None:
+                    shutil.rmtree(chemin, ignore_errors=True)
+
+    def place(self) -> dict:
+        """Pour `/sante` (sans clé) : la place libre et le coefficient, jamais un chemin ni un nom de fichier."""
+        try:
+            libre = round(self._place_libre(self._dossier) / GO, 1)
+        except OSError:
+            libre = None
+        return {"placeLibreGo": libre, "coefficientPlace": self._coefficient}
+
+    def _besoin(self, route: str, demande: dict) -> int | None:
+        """Octets à avoir de libre avant de commencer ; `None` : pas de contrôle (route non concernée, taille inconnue)."""
+        etape = parametre(demande, "etape", "passe") if route == "image" else None
+        if route in ("transcrire", "visages", "son") or etape == "passe":
+            facteur = self._coefficient  # la prise entière est lue
+        elif etape == "cadrage":
+            facteur = 1  # le fichier source est recopié en entier sur le disque
+        else:
+            return MARGE_PLACE_OCTETS if route == "image" else None
+        taille = self._taille_source(demande["source"])
+        return None if taille is None else int(taille * facteur) + MARGE_PLACE_OCTETS
+
+    def _manque_de_place(self, travail: _Travail) -> bool:
+        try:
+            besoin = self._besoin(travail.route, travail.demande)
+            if besoin is None:
+                return False
+            libre = self._place_libre(self._dossier)
+        except Exception as e:  # noqa: BLE001 — un contrôle impossible ne retient jamais le calcul
+            print(f"place : contrôle impossible ({type(e).__name__}) : {travail.route}", flush=True)
+            return False
+        print(f"place : {travail.route}, libre {libre / GO:.1f} Go, besoin {besoin / GO:.1f} Go", flush=True)
+        return libre < besoin
+
+    def _echec_de(self, plein: bool, defaut: dict) -> dict:
+        """X-27b : contrôle allumé, une panne « plus de place » pendant le calcul devient `disque_plein`."""
+        return _echec_disque_plein() if self._coefficient and (plein or self._place_epuisee()) else defaut
+
+    def _place_epuisee(self) -> bool:
+        """Mesurée à l'échec, avant tout effacement. Mesure impossible : non."""
+        try:
+            return self._place_libre(self._dossier) < PLACE_EPUISEE_OCTETS
+        except OSError:
+            return False
+
+    def _ecrire_final(self, travail: _Travail, etat: dict) -> None:
+        """Écrit l'état final. Contrôle allumé, disque plein : le dossier est vidé puis l'écriture refaite ; jamais d'erreur."""
+        try:
+            self._ecrire(travail.route, travail.ident, etat)
+        except OSError as e:
+            if not (self._coefficient and _plus_de_place(e)):
+                raise
+            try:
+                nettoyer_dossier(self._chemin(travail.route, travail.ident))
+                self._ecrire(travail.route, travail.ident, etat)
+            except OSError as second:
+                print(f"état non écrit, disque plein ({type(second).__name__}) : {travail.route}", flush=True)
+
     def purger_anciens(self) -> list[str]:
         """Oublie les travaux FINIS (termine, echec) de plus de 24 h. Jamais un travail en file ou en cours.
         Vérif V5 : appelé avant chaque travail (avant : seulement au démarrage du conteneur)."""
@@ -210,7 +326,11 @@ class TravauxFacecam:
         self.purger_anciens()
         for route, ident, etat in list(self._travaux_sur_disque()):
             if etat is not None and etat.get("statut") in ("en_file", "en_cours") and isinstance(etat.get("demande"), dict):
-                self._ecrire(route, ident, {"statut": "en_file", "demande": etat["demande"]})
+                try:
+                    self._ecrire(route, ident, {"statut": "en_file", "demande": etat["demande"]})
+                except OSError as e:
+                    if not (self._coefficient and _plus_de_place(e)):
+                        raise
                 self._mettre_en_file(route, etat["demande"])
 
     def _mettre_en_file(self, route: str, demande: dict) -> None:
@@ -272,7 +392,7 @@ class TravauxFacecam:
                     del self._travaux[cle]
                     shutil.rmtree(self._chemin(*cle), ignore_errors=True)
                 return
-            self._ecrire(travail.route, travail.ident, etat)
+            self._ecrire_final(travail, etat)
             if self._travaux.get(cle) is travail:
                 del self._travaux[cle]
 
@@ -297,7 +417,19 @@ class TravauxFacecam:
                 self.purger_anciens()
             except OSError:
                 pass
-            self._progresser(travail, 1)
+            # X-27b : avant le verrou lourd et avant le départ du calcul ; `reprises` n'est pas touché.
+            if self._coefficient and self._manque_de_place(travail):
+                self._conclure(travail, _echec_disque_plein())
+                self._effacer_si_echec(travail)
+                continue
+            try:
+                self._progresser(travail, 1)
+            except OSError as e:
+                if not (self._coefficient and _plus_de_place(e)):
+                    raise
+                self._conclure(travail, _echec_disque_plein())
+                self._effacer_si_echec(travail)
+                continue
             self._lourd.acquire()
             with self._verrou:
                 if not travail.annule.is_set():
@@ -354,10 +486,10 @@ class TravauxFacecam:
             self._conclure(travail, _echec("indisponible", "Mémoire insuffisante."))
         except ErreurTravail as e:
             # Lot B : panne typée d'un exécutant, rendue telle quelle (code, réessayable, message lisible).
-            self._conclure(travail, _echec(e.code, e.message, e.reessayable))
+            self._conclure(travail, self._echec_de(_plus_de_place(e), _echec(e.code, e.message, e.reessayable)))
         except Exception as e:  # noqa: BLE001 — toute panne devient un échec typé, jamais un plantage
             traceback.print_exc()
-            self._conclure(travail, _echec("inconnu", f"Travail impossible ({type(e).__name__})."))
+            self._conclure(travail, self._echec_de(_plus_de_place(e), _echec("inconnu", f"Travail impossible ({type(e).__name__}).")))
         self._effacer_si_echec(travail)
 
     def _executer_a_part(self, travail: _Travail) -> None:
@@ -372,15 +504,16 @@ class TravauxFacecam:
                 elif issue[0] == "memoire_python":
                     self._conclure(travail, _echec("indisponible", "Mémoire insuffisante."))
                 elif issue[0] == "erreur_travail":
-                    self._conclure(travail, _echec(*issue[1:]))
+                    self._conclure(travail, self._echec_de(issue[4], _echec(*issue[1:4])))
                 elif issue[0] == "delai":
                     print(f"travail arrêté (délai dépassé) : {travail.route}/{travail.ident}", flush=True)
                     self._conclure(travail, _echec("indisponible", "Le calcul n'a pas abouti dans le temps imparti."))
                 else:  # panne, mort sans résultat, annulation (`_conclure` efface alors le dossier)
-                    self._conclure(travail, _echec("inconnu", f"Travail impossible ({issue[1]})."))
+                    plein = issue[0] == "panne" and issue[2]
+                    self._conclure(travail, self._echec_de(plein, _echec("inconnu", f"Travail impossible ({issue[1]}).")))
             except Exception as e:  # noqa: BLE001 — la boucle ne s'arrête jamais
                 traceback.print_exc()
-                self._conclure(travail, _echec("inconnu", f"Travail impossible ({type(e).__name__})."))
+                self._conclure(travail, self._echec_de(_plus_de_place(e), _echec("inconnu", f"Travail impossible ({type(e).__name__}).")))
             self._effacer_si_echec(travail)
         finally:
             self._lourd.release()
@@ -484,3 +617,8 @@ class TravauxFacecam:
 
 def _echec(code: str, message: str, reessayable: bool = True) -> dict:
     return {"statut": "echec", "erreur": {"code": code, "reessayable": reessayable, "message": message}}
+
+
+def _echec_disque_plein() -> dict:
+    # Non réessayable : la chaîne ne resoumet pas tout de suite ; « Relancer » repart quand la place est revenue.
+    return _echec("disque_plein", MESSAGE_DISQUE_PLEIN, False)
