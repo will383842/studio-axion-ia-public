@@ -1,0 +1,7 @@
+{
+  "fichiers": [
+    "tests/facecam/refus-chat.test.ts",
+    "tests/facecam/refus-permanents.test.ts"
+  ],
+  "accords": []
+}
