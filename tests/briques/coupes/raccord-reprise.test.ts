@@ -107,7 +107,7 @@ describe("passagesImprovises", () => {
 
   it("un début abandonné reste coupé", () => {
     expect(juge("Vos factures partent en…", TEXTE)).toEqual([]);
-    expect(juge("Vos factures partent souvent trop", TEXTE)).toEqual([]);
+    expect(juge("Vos factures partent bien souvent trop", TEXTE)).toEqual([]);
   });
 
   it("deux mots neufs ne suffisent pas, les hésitations ne comptent pas", () => {
