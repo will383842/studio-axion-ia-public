@@ -12,8 +12,9 @@ import { couper, DOSSIER_PRISES, lireVerites, noterPrise, type VeritePrise } fro
 function enteteFlac(chemin: string) {
   const b = readFileSync(chemin);
   expect(b.toString("latin1", 0, 4)).toBe("fLaC");
-  const x = b.readBigUInt64BE(18);
-  return { hz: Number(x >> 44n), voies: Number((x >> 41n) & 7n) + 1, bits: Number((x >> 36n) & 31n) + 1, echantillons: Number(x & 0xfffffffffn) };
+  // 20 bits de fréquence, 3 de voies, 5 de profondeur, 36 d'échantillons, à partir de l'octet 18.
+  const debut = b.readUInt32BE(18);
+  return { hz: debut >>> 12, voies: ((debut >>> 9) & 7) + 1, bits: ((debut >>> 4) & 31) + 1, echantillons: (debut & 15) * 2 ** 32 + b.readUInt32BE(22) };
 }
 
 const petite: VeritePrise = {
