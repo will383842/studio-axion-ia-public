@@ -1,0 +1,22 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/controle-fin.ts",
+    "tests/facecam/controle-fin.test.ts",
+    "studio-rendu/src/son/niveau-livre.ts",
+    "tests/facecam/niveau-livre.test.ts",
+    "src/moteurs/montage-facecam/accroches.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/etapes-chaine.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/facecam-branchements.ts",
+    "src/briques/composition/scene.ts",
+    "src/briques/composition/recette.ts",
+    "src/briques/composition/parametres.ts",
+    "studio-rendu/src/operations/composition.ts",
+    "studio-rendu/src/capacites.ts",
+    "tests/facecam/accroches-chaine.test.ts",
+    "tests/capacites-conteneurs.test.ts"
+  ],
+  "accords": []
+}
