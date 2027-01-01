@@ -41,7 +41,7 @@ DELAI_TRAVAIL_SEC = 60 * 60
 # X-07a, calcul séparé, passe image : la première tranche a 20 min ; la suivante 4 fois le temps de la dernière, 20 min au plus.
 DELAI_TRANCHE_SEC = 20 * 60
 VARIABLE_SEPAREE = "STUDIO_ALIGNEUR_EXECUTION_SEPAREE"
-TRANCHE_FINIE = re.compile(r"^tranche-\d{3,}\.mp4$")
+TRANCHE_FINIE = re.compile(r"^tranche-\d{3,}\.mp4\Z")
 
 # executer(demande, dossier_du_travail, progression) → résultat (dict : clés R2 et mesures, jamais de données lourdes).
 Executant = Callable[[dict, str, Callable[[int], None]], dict]
