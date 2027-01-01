@@ -330,12 +330,15 @@ export async function outilsFacecamAnimee(dep: DependancesOutilsFA): Promise<Out
     async appelerRealisateur(requete: RequeteRealisateur): Promise<ReponseRealisateur> {
       const { roleRealisateurV4, entreeRoleRealisateurV4 } = await import("@/moteurs/montage-facecam-animee/realisateur/role-v4");
       const etape = `${PREFIXE_ETAPE_FA} mise en scène`;
-      if (dep.appelerRoleClaude) return reponseRealisateurDe(await dep.appelerRoleClaude(roleRealisateurV4(), entreeRoleRealisateurV4(requete), { etape }));
+      // Modèle et effort réglables en base (sans réglage : ceux du rôle).
+      const { roleRegle, surveillerCout } = await import("./modele-facecam");
+      const role = await roleRegle("realisateur", roleRealisateurV4());
+      if (dep.appelerRoleClaude) return reponseRealisateurDe(await dep.appelerRoleClaude(role, entreeRoleRealisateurV4(requete), { etape }));
       const { executerRolePourVideo } = await import("./depense-claude-video");
       const plafondPropre = { id: "faclaude", parametre: PARAM_PLAFOND_CLAUDE_FA, defautUsd: PLAFOND_CLAUDE_FA_USD, prefixeEtape: PREFIXE_ETAPE_FA };
       // Le plafond propre a la forme de ceux du tableau ; son identifiant n'est pas dans leur liste (même chemin que « Image → vidéo »).
-      const r = await executerRolePourVideo(dep.videoId, roleRealisateurV4(), entreeRoleRealisateurV4(requete), { etape, plafondPropre, ...(dep.origine ? { origine: dep.origine } : {}) } as unknown as Parameters<typeof executerRolePourVideo>[3]);
-      return reponseRealisateurDe(r);
+      const r = await executerRolePourVideo(dep.videoId, role, entreeRoleRealisateurV4(requete), { etape, plafondPropre, ...(dep.origine ? { origine: dep.origine } : {}) } as unknown as Parameters<typeof executerRolePourVideo>[3]);
+      return reponseRealisateurDe(await surveillerCout("realisateur", dep.videoId, r));
     },
     async historique() {
       // Les 5 dernières vidéos qui ont un plan v4 (hors la vidéo en cours : un « réessayer » ne se compare pas à lui-même), la plus récente d'abord,
