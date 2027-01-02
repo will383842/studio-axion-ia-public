@@ -421,6 +421,7 @@ function vocabulaireEtendu(extras: readonly (typeof SCHEMAS_HABILLAGE_DIT[number
 
 export type OperationEtendue = OperationFacecam | OperationHabillageDite | OperationMontage;
 
+export const SIGNATURES_HABILLAGE = signaturesOperations(SCHEMAS_HABILLAGE_DIT);
 const HABILLE = vocabulaireEtendu(SCHEMAS_HABILLAGE_DIT);
 export const schemaOperationHabillee = z.union([...SCHEMAS_OPERATION, ...SCHEMAS_HABILLAGE_DIT]);
 export const schemaReponseHabillee = HABILLE.schema;

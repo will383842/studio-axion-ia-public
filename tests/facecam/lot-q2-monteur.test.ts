@@ -249,3 +249,13 @@ describe("X-19b, étape 5 · l'envoi des remarques au monteur", () => {
     expect((await listerRemarques(VIDEO)).map((x) => x.etat)).toEqual(["envoyee", "envoyee"]);
   });
 });
+
+describe("le rôle avec l'habillage garde ses signatures", () => {
+  it("les trois types d'habillage sont dans la consigne, sans « undefined »", async () => {
+    const { roleMonteurHabillage, roleMonteurHabillageMontage } = await import("@/moteurs/montage-facecam/monteur/role");
+    for (const r of [roleMonteurHabillage, roleMonteurHabillageMontage]) {
+      expect(r.consigne).not.toMatch(/undefined/);
+      expect(r.consigne).toContain("volumeBruitages : {");
+    }
+  });
+});
