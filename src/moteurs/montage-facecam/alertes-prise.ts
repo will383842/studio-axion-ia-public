@@ -98,10 +98,16 @@ export async function mesurerAuDepart(x: { etat: EtatChaine; commande: CommandeF
 
   const tropLong = maintenant - Date.parse(suivi.depuis) > DELAI_MESURE_MS;
   const nonFaite: EtatChaine = { ...etat, alertesSon: { ...suivi, statut: "non-fait" } };
+  /** Abandonnée pour lenteur : le calcul est arrêté au serveur, sinon « Arrêter » ne le viserait plus. */
+  const abandonner = async () => {
+    // Appelée sur le fournisseur, pas détachée.
+    await (deps.facecam as { annuler?: (route: "son", id: string) => Promise<void> }).annuler?.("son", suivi.id)?.catch(() => undefined);
+    return nonFaite;
+  };
   try {
     const r = await deps.facecam.suivre("son", suivi.id);
     if (r.statut === "echec" && !r.erreur.reessayable) return nonFaite;
-    if (r.statut !== "termine") return tropLong ? nonFaite : etat;
+    if (r.statut !== "termine") return tropLong ? abandonner() : etat;
     const mesures = mesuresPourAvis(r.resultat);
     if (!mesures) return nonFaite;
     const constats = constatsSon(evaluerPriseBrute(mesures));
@@ -112,6 +118,6 @@ export async function mesurerAuDepart(x: { etat: EtatChaine; commande: CommandeF
       ...(constats.length ? { constatsPrise: [...(etat.constatsPrise ?? []).filter((c) => !c.id.startsWith("son-")), ...constats] } : {}),
     };
   } catch {
-    return tropLong ? nonFaite : etat;
+    return tropLong ? abandonner() : etat;
   }
 }

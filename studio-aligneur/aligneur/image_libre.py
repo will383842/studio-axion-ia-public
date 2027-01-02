@@ -84,7 +84,7 @@ def _refus(raison: str, largeur: int = 0, hauteur: int = 0, visages: int = 0) ->
 def _controler(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
     from .image import telecharger
 
-    chemin = telecharger(demande["source"], os.path.join(dossier, "brut"))
+    chemin = telecharger(demande["source"], os.path.join(dossier, "brut"), maximum=OCTETS_MAX)
     with open(chemin, "rb") as f:
         octets = f.read(OCTETS_MAX + 1)
     taille = dimensions(octets)
