@@ -107,6 +107,19 @@ def recaler_main(m, bande, largeur_source):
     return sortie
 
 
+def mesures_peau(zone) -> tuple[float, float]:
+    """Sur la zone du visage (RGB uint8) : part des pixels brûlés en % (les trois canaux au-dessus de 250) et netteté
+    (variance du laplacien de la luminance)."""
+    import numpy as np
+
+    brulee = 100.0 * float((zone > 250).all(axis=2).mean())
+    y = zone.astype(np.float32) @ np.array((0.299, 0.587, 0.114), np.float32)
+    if min(y.shape) < 3:
+        return brulee, 0.0
+    laplacien = y[:-2, 1:-1] + y[2:, 1:-1] + y[1:-1, :-2] + y[1:-1, 2:] - 4 * y[1:-1, 1:-1]
+    return brulee, round(float(laplacien.var()), 2)
+
+
 def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut: float, duree: float, detecteurs, index_global: int) -> dict:
     """Une tranche de 30 s : points du visage une image sur 2, mains une image sur 6."""
     import mediapipe as mp
@@ -114,6 +127,7 @@ def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut
 
     visage, mains = detecteurs
     t_list, pts_list, trouve, lum = [], [], [], []
+    brulees, nettetes = [], []  # alignées sur `t_list` ; None : pas de visage à cet instant
     mains_sortie = []
     for n, brut in enumerate(lire_images(source, filtre, largeur, hauteur, debut, duree)):
         if n % PAS_VISAGE:
@@ -124,6 +138,7 @@ def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut
         ms = int(round(t * 1000))
         r = visage.detect_for_video(mp_image, ms)
         t_list.append(round(t, 3))
+        brulee = nettete = None
         if r.face_landmarks:
             lm = r.face_landmarks[0]
             pts = np.array([[lm[i].x, lm[i].y] for i in INDICES_POINTS], dtype=np.float32)
@@ -136,9 +151,12 @@ def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut
             if x1 > x0 and y1 > y0:
                 zone = image[y0:y1, x0:x1].astype(np.float32)
                 lum.append(float((zone[..., 0] * 0.299 + zone[..., 1] * 0.587 + zone[..., 2] * 0.114).mean()))
+                brulee, nettete = mesures_peau(image[y0:y1, x0:x1])
         else:
             pts_list.append(np.zeros((len(INDICES_POINTS), 2), np.float32))
             trouve.append(False)
+        brulees.append(brulee)
+        nettetes.append(nettete)
         if mains is not None and (n // PAS_VISAGE) % (PAS_MAINS // PAS_VISAGE) == 0:
             rm = mains.detect_for_video(mp_image, ms)
             cotes = rm.handedness or []
@@ -156,6 +174,8 @@ def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut
         "points": [p.round(4).tolist() for p in pts_list],
         "trouve": trouve,
         "luminances": lum,
+        "brulees": brulees,
+        "nettetes": nettetes,
         "mains": mains_sortie,
     }
 
@@ -360,6 +380,11 @@ def construire_piste(tranches_lues: list[dict], largeur_source: int, hauteur_sou
     if bande:
         # Bande → source entière (x seulement : la bande garde toute la hauteur).
         pts[..., 0] = (bande["x"] + pts[..., 0] * bande["largeur"]) / largeur_source
+    # Une tranche écrite par une version antérieure n'a pas ces mesures : absentes de ses échantillons.
+    mesures = {
+        nom: [v for tr in tranches_lues for v in (tr.get(cle_) or [None] * len(tr["t"]))]
+        for nom, cle_ in (("brulePct", "brulees"), ("nettete", "nettetes"))
+    }
     pos = {idx: k for k, idx in enumerate(INDICES_POINTS)}
     ovale = pts[:, [pos[i] for i in OVALE]]
     x0, y0 = ovale[..., 0].min(1), ovale[..., 1].min(1)
@@ -376,6 +401,7 @@ def construire_piste(tranches_lues: list[dict], largeur_source: int, hauteur_sou
             "boite": [round(float(x0[i]), 4), round(float(y0[i]), 4), round(float(x1[i] - x0[i]), 4), round(float(y1[i] - y0[i]), 4)],
             "bouche": round(float(bouche[i]), 3),
             "confiance": 1 if trouve[i] else 0,
+            **{nom: round(valeurs[i], 1) for nom, valeurs in mesures.items() if valeurs[i] is not None},
         }
         for i in range(n)
     ]

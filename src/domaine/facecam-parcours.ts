@@ -36,6 +36,8 @@ export const COTE_LONG_MIN = 2560;
 /** Débit minimal d'une vraie 4K HEVC (≈ 8 Mb/s) ; en deçà, la photothèque l'a recompressée. */
 export const DEBIT_MIN_BITS = 8_000_000;
 export const DUREE_MIN_SEC = 5;
+/** Avis sur la prise (`avis-prise.ts`) : au-delà, la personne est prévenue ; rien n'arrête la vidéo. */
+export const SEUILS_AVIS = { visagePct: 60, trouSec: 1, trousDits: 3, brulePct: 5, luminanceMin: 55, hauteurVisagePct: 12 } as const;
 
 export function controlerFichier(m: MetaVideo): ControleFichier {
   const conseils: string[] = [];
