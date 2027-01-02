@@ -16,6 +16,7 @@
  * entrées) : la version suivante repart de là.
  */
 import { marqueAnimation, type EtatAnimation } from "./animation";
+import { estCleApercu, PREFIXE_APERCU, qualiteDe } from "./qualite-rendu";
 import { lireRetouches } from "./animation-retouches";
 import { lireBlocAnimation } from "@/domaine/facecam-animation";
 import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
@@ -66,6 +67,8 @@ export interface SignatureMontage {
   style?: Record<string, string>;
   /** A-11b : ce qui décide l'animation (marque, retouches, cartes posées) ; absente : commande sans marque. */
   animation?: string;
+  /** X-22c : posée seulement pour un aperçu ; absente : vraie vidéo (anciennes versions au caractère près). */
+  qualite?: "apercu";
 }
 
 /** Ce qu'une version garde pour que la suivante reparte de là (petit : clés R2 et petits résultats). */
@@ -182,6 +185,7 @@ export function signatureMontage(entrees: Record<string, unknown> | undefined, s
     ...(style ? { style: signatureStyle(style) } : {}),
     // Ni bruitages (posés au mixage), ni numéro de style, ni heure, ni clé de fichier.
     ...((marque) => (marque ? { animation: empreinte(JSON.stringify([marque, lireRetouches(entrees), facecam.passages.map((p) => [arrondi(p.debutSec), arrondi(p.finSec)])])) } : {}))(marqueAnimation(entrees)),
+    ...(qualiteDe({ entrees: entrees ?? {} }) === "apercu" ? { qualite: "apercu" as const } : {}),
   };
 }
 
@@ -244,6 +248,37 @@ export function lireReprise(projetMontage: Record<string, unknown> | undefined):
  * retirés dès qu'ils sont sur R2 (le projet de montage reste petit).
  */
 export function repriseDeLaChaine(etat: EtatChaine, signature: SignatureMontage, dureeSec: number): RepriseChaine {
+  const reprise = repriseBrute(etat, signature, dureeSec);
+  return etat.apercu ? sansApercu(reprise, etat) : reprise;
+}
+
+/**
+ * X-22c : la reprise d'un aperçu n'emporte rien de fabriqué en aperçu : tout travail qui nomme un fichier d'aperçu part
+ * (la version suivante le refait en grand), comme les mots calés sur sa piste, la transcription recalée, les cartes
+ * rangées sous un nom d'aperçu et la sortie d'une animation qui reste à rendre.
+ */
+function sansApercu(r: RepriseChaine, etat: EtatChaine): RepriseChaine {
+  const travaux = Object.fromEntries(Object.entries(r.travaux).filter(([, t]) => !t.apercu && !JSON.stringify(t).includes(`/${PREFIXE_APERCU}`))) as RepriseChaine["travaux"];
+  const { mots, coupes, animation, ...reste } = r;
+  const { transcriptionCle, ...coupesSansCle } = coupes ?? {};
+  let gardee = animation;
+  if (animation && etat.animation?.statut !== "fait") {
+    const { sortie: _s, formats, ...bloc } = animation;
+    void _s;
+    gardee = { ...bloc, ...(formats ? { formats: Object.fromEntries(Object.entries(formats).map(([ratio, f]) => [ratio, { ...f, sortie: undefined }])) as typeof formats } : {}) };
+  }
+  return {
+    ...reste,
+    signature: { ...r.signature, qualite: "apercu" },
+    travaux,
+    ...(coupes ? { coupes: (estCleApercu(transcriptionCle) ? coupesSansCle : coupes) as NonNullable<RepriseChaine["coupes"]> } : {}),
+    ...(mots && !estCleApercu(mots.cle) && travaux.cadrage ? { mots } : {}),
+    ...(gardee ? { animation: gardee } : {}),
+    cartes: r.cartes.filter((c) => !c.cle.includes(`/${PREFIXE_APERCU}`)),
+  };
+}
+
+function repriseBrute(etat: EtatChaine, signature: SignatureMontage, dureeSec: number): RepriseChaine {
   const travaux: RepriseChaine["travaux"] = {};
   for (const [nom, t] of Object.entries(etat.travaux) as [CleTravailChaine, SuiviTravail][]) {
     // B-16, B-17 : la réécoute et la mesure de synchro portent sur UNE vidéo finie : jamais reprises.

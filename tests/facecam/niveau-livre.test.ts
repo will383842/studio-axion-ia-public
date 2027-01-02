@@ -89,9 +89,9 @@ describe("la cible part avec la recette, seulement allumé", () => {
     expect(parametresComposition(c, entree, allume.recette).export.sonLivre).toEqual(CIBLE);
   });
   it("le rendu annonce la capacité, sous une version augmentée", () => {
-    expect(capacitesRendu(["composition"])).toEqual(["carte.capture-telephone", "carte.ecran-en-grand", "carte.jauge-chiffre", "composition", "composition.son-livre"]);
+    expect(capacitesRendu(["composition"])).toEqual(["carte.capture-telephone", "carte.ecran-en-grand", "carte.jauge-chiffre", "composition", "composition.apercu", "composition.son-livre"]);
     expect(capacitesRendu(["mixage"])).toEqual(["mixage"]);
-    expect(VERSION).toBe("7");
+    expect(VERSION).toBe("8");
   });
 });
 

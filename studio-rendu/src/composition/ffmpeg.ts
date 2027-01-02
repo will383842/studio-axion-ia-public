@@ -130,7 +130,7 @@ export function grapheExport(source10bits = false, e: { master: string; texte: s
 export function reglagesVideo(e: ParametresExport, options?: { recollable?: boolean }): string[] {
   const debit = modeExport(e) === "crf" ? ["-crf", String(e.crf ?? 17)] : ["-b:v", `${e.debitKbps}k`];
   const reglages = [
-    "-c:v", "libx264", "-preset", "faster", "-profile:v", "high", "-level:v", "4.1",
+    "-c:v", "libx264", "-preset", e.apercu ? "veryfast" : "faster", "-profile:v", "high", "-level:v", "4.1",
     ...debit, "-maxrate", `${e.debitMaxKbps}k`, "-bufsize", `${Math.round(e.debitMaxKbps * 1.5)}k`,
     "-g", String(e.fps * 2), "-keyint_min", String(e.fps * 2), "-sc_threshold", "0", "-flags", "+cgop", "-bf", "2",
     "-pix_fmt", "yuv420p", "-r", String(e.fps),
@@ -192,9 +192,15 @@ export function argumentsExport(master: string, texte: string, e: ParametresExpo
   // donc sans effet ici) ; `scale` découpé sur les mêmes fils. Sortie identique au bit près (mesuré, MD5).
   const f = fils && fils > 0 ? Math.floor(fils) : null;
   const fin = e.finPropre ? filtresFinPropre(e.finPropre, e.fps) : null;
+  // X-22c, aperçu : les calques texte (rendus à demi-taille) sont remis à la taille du master ; la sortie est réduite en
+  // dernier. Absent : graphe d'avant, à l'octet.
+  const a = e.apercu;
+  const graphe = grapheExport(!!e.source10bits, { master: "[0:v]", texte: a ? "[tx]" : "[1:v]", sortie: "[v]", ...(f ? { fils: f } : {}), ...(e.conversionRvbSure ? { conversionRvbSure: true } : {}) }) + (fin ? `;[v]${fin.video}[vf]` : "");
+  const sortieGraphe = fin ? "[vf]" : "[v]";
   const entrees = [
     "-hide_banner", "-y", ...(f ? ["-filter_complex_threads", String(f)] : []), "-i", master, ...entreeTexte(texte, e.fps),
-    "-filter_complex", grapheExport(!!e.source10bits, { master: "[0:v]", texte: "[1:v]", sortie: "[v]", ...(f ? { fils: f } : {}), ...(e.conversionRvbSure ? { conversionRvbSure: true } : {}) }) + (fin ? `;[v]${fin.video}[vf]` : ""), "-map", fin ? "[vf]" : "[v]", ...(f ? ["-threads", String(f)] : []),
+    "-filter_complex", a ? `[1:v]scale=${a.largeur * 2}:${a.hauteur * 2}[tx];${graphe};${sortieGraphe}scale=${a.largeur}:${a.hauteur}:flags=bicubic,setsar=1[ap]` : graphe,
+    "-map", a ? "[ap]" : sortieGraphe, ...(f ? ["-threads", String(f)] : []),
   ];
   const son = [...(fin ? ["-af", fin.audio] : []), "-c:a", "aac", "-b:a", `${e.audioKbps}k`, "-ar", String(e.audioHz), "-ac", "2", "-movflags", "+faststart", "-shortest", sortie];
   if (modeExport(e) === "crf") return { passe1: [], passe2: [...entrees, "-map", "0:a:0", ...reglagesVideo(e), ...son] };
