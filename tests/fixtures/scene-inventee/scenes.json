@@ -1,0 +1,2170 @@
+{
+ "bonnes": [
+  {
+   "nom": "trois papiers dans un dossier",
+   "mots": [
+    {
+     "mot": "Chaque",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "matin",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "les",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "devis",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "les",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "factures",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "et",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "les",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "relances",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "rejoignent",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "un",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "seul",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "dossier",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "bien",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "rangé",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "pour",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    },
+    {
+     "mot": "vous",
+     "debutSec": 8,
+     "finSec": 8.4
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "mots",
+       "case": {
+        "x": 0,
+        "y": 0,
+        "l": 2,
+        "h": 1
+       },
+       "quand": 3,
+       "depuis": "place",
+       "de": 3,
+       "a": 3
+      },
+      {
+       "id": "b",
+       "sorte": "mots",
+       "case": {
+        "x": 2,
+        "y": 0,
+        "l": 2,
+        "h": 1
+       },
+       "quand": 5,
+       "depuis": "place",
+       "de": 5,
+       "a": 5
+      },
+      {
+       "id": "c",
+       "sorte": "mots",
+       "case": {
+        "x": 4,
+        "y": 0,
+        "l": 2,
+        "h": 1
+       },
+       "quand": 8,
+       "depuis": "place",
+       "de": 8,
+       "a": 8
+      },
+      {
+       "id": "d",
+       "sorte": "icone",
+       "case": {
+        "x": 2,
+        "y": 2,
+        "l": 2,
+        "h": 2
+       },
+       "quand": 3,
+       "depuis": "place",
+       "icone": "doc"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "ranger",
+       "quand": 11,
+       "piece": "a",
+       "dans": "d"
+      },
+      {
+       "type": "ranger",
+       "quand": 11,
+       "piece": "b",
+       "dans": "d"
+      },
+      {
+       "type": "ranger",
+       "quand": 11,
+       "piece": "c",
+       "dans": "d"
+      }
+     ]
+    }
+   },
+   "attendu": {
+    "debut": 1,
+    "fin": 6.9,
+    "instants": [
+     1.5,
+     2.5,
+     4,
+     5.5
+    ],
+    "scene": {
+     "version": 1,
+     "pieces": [
+      {
+       "id": "a",
+       "case": {
+        "x": 0,
+        "y": 0,
+        "l": 2,
+        "h": 1
+       },
+       "quand": 0,
+       "depuis": "place",
+       "sorte": "mots",
+       "texte": "devis"
+      },
+      {
+       "id": "b",
+       "case": {
+        "x": 2,
+        "y": 0,
+        "l": 2,
+        "h": 1
+       },
+       "quand": 1,
+       "depuis": "place",
+       "sorte": "mots",
+       "texte": "factures"
+      },
+      {
+       "id": "c",
+       "case": {
+        "x": 4,
+        "y": 0,
+        "l": 2,
+        "h": 1
+       },
+       "quand": 2,
+       "depuis": "place",
+       "sorte": "mots",
+       "texte": "relances"
+      },
+      {
+       "id": "d",
+       "case": {
+        "x": 2,
+        "y": 2,
+        "l": 2,
+        "h": 2
+       },
+       "quand": 0,
+       "depuis": "place",
+       "sorte": "icone",
+       "icone": "doc"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "ranger",
+       "quand": 3,
+       "piece": "a",
+       "dans": "d"
+      },
+      {
+       "type": "ranger",
+       "quand": 3,
+       "piece": "b",
+       "dans": "d"
+      },
+      {
+       "type": "ranger",
+       "quand": 3,
+       "piece": "c",
+       "dans": "d"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "nom": "un mot barré laisse sa place",
+   "mots": [
+    {
+     "mot": "Avant",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "disait",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "plus",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "tard",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "et",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "maintenant",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "dit",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "de",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "suite",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "à",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "chaque",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "demande",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "reçue",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "de": 3,
+       "a": 4
+      },
+      {
+       "id": "b",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 2,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 11,
+       "depuis": "place",
+       "de": 9,
+       "a": 11,
+       "fort": true
+      },
+      {
+       "id": "c",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "icone": "horloge"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "barrer",
+       "quand": 6,
+       "piece": "a"
+      }
+     ]
+    }
+   },
+   "attendu": {
+    "debut": 1,
+    "fin": 6.9,
+    "instants": [
+     2,
+     3,
+     5.5
+    ],
+    "scene": {
+     "version": 1,
+     "pieces": [
+      {
+       "id": "a",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 0,
+       "depuis": "place",
+       "sorte": "mots",
+       "texte": "plus tard"
+      },
+      {
+       "id": "b",
+       "case": {
+        "x": 1,
+        "y": 2,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 2,
+       "depuis": "place",
+       "fort": true,
+       "sorte": "mots",
+       "texte": "tout de suite"
+      },
+      {
+       "id": "c",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 0,
+       "depuis": "place",
+       "sorte": "icone",
+       "icone": "horloge"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "barrer",
+       "quand": 1,
+       "piece": "a"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "nom": "un message relié à une personne",
+   "mots": [
+    {
+     "mot": "Vous",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "envoyez",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "un",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "message",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "et",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "la",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "réponse",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "part",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "vers",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "la",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "bonne",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "personne",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "sans",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "attendre",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "du",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 3,
+       "depuis": "place",
+       "icone": "mail"
+      },
+      {
+       "id": "t",
+       "sorte": "mots",
+       "case": {
+        "x": 0,
+        "y": 2,
+        "l": 2,
+        "h": 1
+       },
+       "quand": 6,
+       "depuis": "place",
+       "de": 5,
+       "a": 6
+      },
+      {
+       "id": "b",
+       "sorte": "icone",
+       "case": {
+        "x": 5,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 11,
+       "depuis": "place",
+       "icone": "personne"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "relier",
+       "quand": 11,
+       "de": "a",
+       "vers": "b"
+      }
+     ]
+    }
+   },
+   "attendu": {
+    "debut": 1,
+    "fin": 6.9,
+    "instants": [
+     1.5,
+     3,
+     5.5
+    ],
+    "scene": {
+     "version": 1,
+     "pieces": [
+      {
+       "id": "a",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 0,
+       "depuis": "place",
+       "sorte": "icone",
+       "icone": "mail"
+      },
+      {
+       "id": "t",
+       "case": {
+        "x": 0,
+        "y": 2,
+        "l": 2,
+        "h": 1
+       },
+       "quand": 1,
+       "depuis": "place",
+       "sorte": "mots",
+       "texte": "la réponse"
+      },
+      {
+       "id": "b",
+       "case": {
+        "x": 5,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 2,
+       "depuis": "place",
+       "sorte": "icone",
+       "icone": "personne"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "relier",
+       "quand": 2,
+       "de": "a",
+       "vers": "b"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "nom": "un nombre puis un déplacement",
+   "mots": [
+    {
+     "mot": "En",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "trois",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "clics",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "votre",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "liste",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "est",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "triée",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "et",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "le",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "calendrier",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "se",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "remplit",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "tout",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "seul",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    },
+    {
+     "mot": "ensuite",
+     "debutSec": 8,
+     "finSec": 8.4
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 0,
+     "motFin": 12,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "n",
+       "sorte": "nombre",
+       "case": {
+        "x": 0,
+        "y": 0,
+        "l": 2,
+        "h": 2
+       },
+       "quand": 2,
+       "depuis": "place",
+       "de": 1,
+       "a": 2,
+       "fort": true
+      },
+      {
+       "id": "l",
+       "sorte": "icone",
+       "case": {
+        "x": 2,
+        "y": 3,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 6,
+       "depuis": "place",
+       "icone": "filtre"
+      },
+      {
+       "id": "c",
+       "sorte": "icone",
+       "case": {
+        "x": 5,
+        "y": 0,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 9,
+       "depuis": "place",
+       "icone": "calendrier"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "deplacer",
+       "quand": 9,
+       "piece": "l",
+       "vers": {
+        "x": 5,
+        "y": 3
+       }
+      }
+     ]
+    }
+   },
+   "attendu": {
+    "debut": 1,
+    "fin": 7.4,
+    "instants": [
+     2,
+     4,
+     5.5
+    ],
+    "scene": {
+     "version": 1,
+     "pieces": [
+      {
+       "id": "n",
+       "case": {
+        "x": 0,
+        "y": 0,
+        "l": 2,
+        "h": 2
+       },
+       "quand": 0,
+       "depuis": "place",
+       "fort": true,
+       "sorte": "nombre",
+       "texte": "trois clics"
+      },
+      {
+       "id": "l",
+       "case": {
+        "x": 2,
+        "y": 3,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 1,
+       "depuis": "place",
+       "sorte": "icone",
+       "icone": "filtre"
+      },
+      {
+       "id": "c",
+       "case": {
+        "x": 5,
+        "y": 0,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 2,
+       "depuis": "place",
+       "sorte": "icone",
+       "icone": "calendrier"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "deplacer",
+       "quand": 2,
+       "piece": "l",
+       "vers": {
+        "x": 5,
+        "y": 3
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "mauvaises": [
+  {
+   "nom": "texte écrit par Claude",
+   "code": "S1",
+   "mots": [
+    {
+     "mot": "Avant",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "disait",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "plus",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "tard",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "et",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "maintenant",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "dit",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "de",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "suite",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "à",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "chaque",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "demande",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "reçue",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "de": 3,
+       "a": 4,
+       "texte": "47 %"
+      },
+      {
+       "id": "b",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 2,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 11,
+       "depuis": "place",
+       "de": 9,
+       "a": 11,
+       "fort": true
+      },
+      {
+       "id": "c",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "icone": "horloge"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "barrer",
+       "quand": 6,
+       "piece": "a"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "nom": "numéro hors de la liste",
+   "code": "S2",
+   "mots": [
+    {
+     "mot": "Avant",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "disait",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "plus",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "tard",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "et",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "maintenant",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "dit",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "de",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "suite",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "à",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "chaque",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "demande",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "reçue",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "de": 3,
+       "a": 99
+      },
+      {
+       "id": "b",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 2,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 11,
+       "depuis": "place",
+       "de": 9,
+       "a": 11,
+       "fort": true
+      },
+      {
+       "id": "c",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "icone": "horloge"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "barrer",
+       "quand": 6,
+       "piece": "a"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "nom": "deux pièces sur la même case",
+   "code": "S3",
+   "mots": [
+    {
+     "mot": "Avant",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "disait",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "plus",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "tard",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "et",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "maintenant",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "dit",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "de",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "suite",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "à",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "chaque",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "demande",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "reçue",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "de": 3,
+       "a": 4
+      },
+      {
+       "id": "b",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 11,
+       "depuis": "place",
+       "de": 9,
+       "a": 11,
+       "fort": true
+      },
+      {
+       "id": "c",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "icone": "horloge"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "barrer",
+       "quand": 6,
+       "piece": "a"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "nom": "texte montré trop brièvement",
+   "code": "S4",
+   "mots": [
+    {
+     "mot": "Avant",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "disait",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "plus",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "tard",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "et",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "maintenant",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "dit",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "de",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "suite",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "à",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "chaque",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "demande",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "reçue",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "de": 3,
+       "a": 4
+      },
+      {
+       "id": "b",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 2,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 13,
+       "depuis": "place",
+       "de": 13,
+       "a": 13,
+       "fort": true
+      },
+      {
+       "id": "c",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "icone": "horloge"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "barrer",
+       "quand": 6,
+       "piece": "a"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "nom": "aucun geste",
+   "code": "S5",
+   "mots": [
+    {
+     "mot": "Avant",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "disait",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "plus",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "tard",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "et",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "maintenant",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "dit",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "de",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "suite",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "à",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "chaque",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "demande",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "reçue",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "de": 3,
+       "a": 4
+      },
+      {
+       "id": "b",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 2,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 11,
+       "depuis": "place",
+       "de": 9,
+       "a": 11,
+       "fort": true
+      },
+      {
+       "id": "c",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "icone": "horloge"
+      }
+     ],
+     "gestes": []
+    }
+   }
+  },
+  {
+   "nom": "début avant une seconde",
+   "code": "S6",
+   "mots": [
+    {
+     "mot": "Avant",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "disait",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "plus",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "tard",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "et",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "maintenant",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "dit",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "de",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "suite",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "à",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "chaque",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "demande",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "reçue",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 1,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "de": 3,
+       "a": 4
+      },
+      {
+       "id": "b",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 2,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 11,
+       "depuis": "place",
+       "de": 9,
+       "a": 11,
+       "fort": true
+      },
+      {
+       "id": "c",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "icone": "horloge"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "barrer",
+       "quand": 6,
+       "piece": "a"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "nom": "mot interdit à l'écran",
+   "code": "S7",
+   "mots": [
+    {
+     "mot": "Avant",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "disait",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "certifié",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "tard",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "et",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "maintenant",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "dit",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "de",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "suite",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "à",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "chaque",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "demande",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "reçue",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "de": 3,
+       "a": 4
+      },
+      {
+       "id": "b",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 2,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 11,
+       "depuis": "place",
+       "de": 9,
+       "a": 11,
+       "fort": true
+      },
+      {
+       "id": "c",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "icone": "horloge"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "barrer",
+       "quand": 6,
+       "piece": "a"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "nom": "mot montré avant d'être dit",
+   "code": "S8",
+   "mots": [
+    {
+     "mot": "Avant",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "disait",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "plus",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "tard",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "et",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "maintenant",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "on",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "dit",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "de",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "suite",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "à",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "chaque",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "demande",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "reçue",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 1,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "de": 3,
+       "a": 4
+      },
+      {
+       "id": "b",
+       "sorte": "mots",
+       "case": {
+        "x": 1,
+        "y": 2,
+        "l": 4,
+        "h": 1
+       },
+       "quand": 8,
+       "depuis": "place",
+       "de": 9,
+       "a": 11,
+       "fort": true
+      },
+      {
+       "id": "c",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 4,
+       "depuis": "place",
+       "icone": "horloge"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "barrer",
+       "quand": 6,
+       "piece": "a"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "nom": "lien en biais",
+   "code": "S9",
+   "mots": [
+    {
+     "mot": "Vous",
+     "debutSec": 0,
+     "finSec": 0.4
+    },
+    {
+     "mot": "envoyez",
+     "debutSec": 0.5,
+     "finSec": 0.9
+    },
+    {
+     "mot": "un",
+     "debutSec": 1,
+     "finSec": 1.4
+    },
+    {
+     "mot": "message",
+     "debutSec": 1.5,
+     "finSec": 1.9
+    },
+    {
+     "mot": "et",
+     "debutSec": 2,
+     "finSec": 2.4
+    },
+    {
+     "mot": "la",
+     "debutSec": 2.5,
+     "finSec": 2.9
+    },
+    {
+     "mot": "réponse",
+     "debutSec": 3,
+     "finSec": 3.4
+    },
+    {
+     "mot": "part",
+     "debutSec": 3.5,
+     "finSec": 3.9
+    },
+    {
+     "mot": "vers",
+     "debutSec": 4,
+     "finSec": 4.4
+    },
+    {
+     "mot": "la",
+     "debutSec": 4.5,
+     "finSec": 4.9
+    },
+    {
+     "mot": "bonne",
+     "debutSec": 5,
+     "finSec": 5.4
+    },
+    {
+     "mot": "personne",
+     "debutSec": 5.5,
+     "finSec": 5.9
+    },
+    {
+     "mot": "sans",
+     "debutSec": 6,
+     "finSec": 6.4
+    },
+    {
+     "mot": "attendre",
+     "debutSec": 6.5,
+     "finSec": 6.9
+    },
+    {
+     "mot": "du",
+     "debutSec": 7,
+     "finSec": 7.4
+    },
+    {
+     "mot": "tout",
+     "debutSec": 7.5,
+     "finSec": 7.9
+    }
+   ],
+   "reponse": {
+    "scene": {
+     "mot": 2,
+     "motFin": 13,
+     "raison": "Montre l'idée dite.",
+     "pieces": [
+      {
+       "id": "a",
+       "sorte": "icone",
+       "case": {
+        "x": 0,
+        "y": 1,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 3,
+       "depuis": "place",
+       "icone": "mail"
+      },
+      {
+       "id": "t",
+       "sorte": "mots",
+       "case": {
+        "x": 0,
+        "y": 2,
+        "l": 2,
+        "h": 1
+       },
+       "quand": 6,
+       "depuis": "place",
+       "de": 5,
+       "a": 6
+      },
+      {
+       "id": "b",
+       "sorte": "icone",
+       "case": {
+        "x": 5,
+        "y": 3,
+        "l": 1,
+        "h": 1
+       },
+       "quand": 11,
+       "depuis": "place",
+       "icone": "personne"
+      }
+     ],
+     "gestes": [
+      {
+       "type": "relier",
+       "quand": 11,
+       "de": "a",
+       "vers": "b"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
