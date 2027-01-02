@@ -13,6 +13,7 @@ export const CARTES = ["carte.ecran-en-grand", "carte.capture-telephone", "carte
 export function capacitesRendu(operations: readonly string[]): string[] {
   // A-13 : la composition sait baisser le son du fichier livré. X-22c : elle sait rendre un aperçu.
   // A-10b : les animations se rendent aussi en 4:5, en carré et en 16:9. D-10 : elles savent recevoir les captures de la personne. D-16 : dessiner une scène inventée.
-  const animation = operations.includes("facecam-animation") ? ["facecam-animation.captures", "facecam-animation.formats", "facecam-animation.scene"] : [];
+  // D-08 : hors 9:16, un aplat derrière les plaquettes qui cachent la personne.
+  const animation = operations.includes("facecam-animation") ? ["facecam-animation.captures", "facecam-animation.formats", "facecam-animation.plein-ecran", "facecam-animation.scene"] : [];
   return [...new Set([...operations, ...animation, ...(operations.includes("composition") ? [...CARTES, "composition.son-livre", "composition.apercu"] : [])])].sort();
 }

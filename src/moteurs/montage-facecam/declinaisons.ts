@@ -83,6 +83,8 @@ import { lumiereStableDeLaCommande } from "@/domaine/lumiere-stable";
 
 /** Ce que la chaîne garde pour les déclinaisons (petit : clés, plans, identifiants ; jamais d'image). */
 export interface EtatDeclinaisons {
+  /** D-11 : les sons du monteur et des effets, les mêmes dans chaque format ; commande sans marque : absent. */
+  sonsCommuns?: NonNullable<BaseComposition["bruitages"]>;
   version: string;
   /** Formats à fabriquer (sans le 9:16). */
   ratios: RatioDeclinaison[];
@@ -841,7 +843,7 @@ export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<E
     }
     const { entree: e } = poserAnimation(anime, h.entree, r);
     // D-11 : les mêmes sons que le 9:16, moins les plaquettes que ce format ne montre pas.
-    const bruitages = anime ? (sons?.(r) ?? []) : [];
+    const bruitages = [...(d.sonsCommuns ?? []), ...(anime ? (sons?.(r) ?? []) : [])];
     d.habillages[r] = {
       cartes: h.cartes.map((x) => x.cle),
       base: {
@@ -903,6 +905,12 @@ export async function avancerHabillagesFormats(etat: EtatChaine, c: CommandeFabr
     const h = d.habillages[r];
     if (!h || h.sortie || h.abandonne) continue;
     if (h.cartes.some((k) => d.cartes?.[k]?.statut === "soumise")) continue;
+    // D-11 : un effet raté n'a pas de son ici non plus ; tant qu'un effet se rend, le format attend de le savoir.
+    if (c.entrees?.facecamBruitages === 1 && h.base.bruitages) {
+      const effets = etat.habillage?.effets ?? [];
+      if (!etat.habillage?.abandonne && !etat.habillage?.sortie && effets.some((x) => x.statut === "attente" || x.statut === "soumise")) continue;
+      h.base.bruitages = h.base.bruitages.filter((b) => !effets.some((x) => x.statut === "echec" && x.id === b.planId));
+    }
     try {
       h.composition = await avancerCompositions(h.composition ?? {}, commandeALaCadence(commandeAvecVerre(c, h.base), (etat as EtatCadence).cadence ?? 25), [r], h.base, "complet", `${ctx.travailId}-facecam`, outils);
     } catch (e) {

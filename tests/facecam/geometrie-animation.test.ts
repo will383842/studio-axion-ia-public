@@ -3,7 +3,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { DIMENSIONS_FACECAM, RATIOS_FACECAM } from "@/briques/formats-facecam/ratios";
-import { emprisePlaquette, geometrieAnimation } from "@/moteurs/montage-facecam/geometrie-animation";
+import { aAplat, emprisePlaquette, geometrieAnimation } from "@/moteurs/montage-facecam/geometrie-animation";
+import { aplatDuModele } from "../../studio-rendu/compositions/interface-claire/motion-v4/communs/geometrie-formats";
 import {
   CATALOGUE_V4, DEMI_HAUTEUR_SOUS_TITRES_V4, DESCENTE_V4, EMPRISE_V4, SLOTS_V4, ZONE_VISAGE_V4, Y_SOUS_TITRES_BASE_V4,
 } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4";
@@ -86,5 +87,21 @@ describe("A-10b · les deux copies de la géométrie", () => {
       const b = geometrieDeTaille(DIMENSIONS_FACECAM[ratio].largeur, DIMENSIONS_FACECAM[ratio].hauteur)!;
       expect([b.echelle, b.grossi, b.ligneCarte, b.descente(0), b.descente(0.06), b.descente(0.26)]).toEqual([a.echelle, a.grossi, a.ligneCarte, a.descente(0), a.descente(0.06), a.descente(0.26)]);
     }
+  });
+});
+
+describe("D-08 étape 6 · fenêtres et pleins cadres hors 9:16", () => {
+  it("sans la capacité : les emplacements d'avant ; avec elle : fenêtre et plein cadre en plus", () => {
+    for (const r of ["4:5", "1:1", "16:9"] as const) {
+      expect(geometrieAnimation(r).slots, r).toEqual(["tete", "carte"]);
+      expect(geometrieAnimation(r, true).slots, r).toEqual(["tete", "carte", "fenetre", "plein-cadre"]);
+    }
+  });
+
+  it("seuls les modèles qui ont un aplat sont admis, la même liste des deux côtés", () => {
+    for (const f of CATALOGUE_V4.filter((x) => x.slot === "fenetre" || x.slot === "plein-cadre")) expect(aAplat(f.id), f.id).toBe(aplatDuModele(f.id) !== null);
+    expect(["FenetreTelephone", "FenetreDouble", "CarrouselFeuillete", "AvantApres"].map(aplatDuModele)).toEqual(["ivoire", "ivoire", "ivoire", "ivoire"]);
+    expect(["EclatChiffre", "dalle-claquee"].map(aplatDuModele)).toEqual(["accent", "accent"]);
+    expect(["MosaiqueVideos", "rafale-trois-mots", "duel-video", "Interjection"].map(aplatDuModele)).toEqual([null, null, null, null]);
   });
 });

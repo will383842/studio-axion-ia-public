@@ -126,3 +126,22 @@ describe("D-15 · suite de la passe", () => {
     expect((r.entrees.facecamMonteur as { cartesAutoRetirees: string[] }).cartesAutoRetirees).toEqual(["auto-abc"]);
   });
 });
+
+describe("D-15 · étape 4 : captures et retrait d'animation", () => {
+  const capture: ElementRelu = { ...element(0), id: "anim:c1", sorte: "animation", capture: true };
+
+  it("le texte d'une capture est inconnu : ses phrases ne sont pas des défauts ; une page noire en reste un", () => {
+    const x = { instants: [instant("i01", "anim:c1")], mesures: [], textesPermis: [], elements: [capture] };
+    expect(juger({ ...x, lecture: { images: [image("i01", ["Tableau des ventes 2026"])] } }).fautifs).toEqual([]);
+    expect(juger({ ...x, lecture: { images: [image("i01", [], { noire: true })] } }).fautifs).toEqual(["anim:c1"]);
+  });
+
+  it("retrait d'une animation : la retouche rejoint celles déjà dites ; sans animation, aucun champ de plus", () => {
+    const ctx = { autos: new Set<string>(), dureePriseSec: 60, nouvelId: (p: string) => p };
+    const dites = [{ type: "niveau", niveau: "sobre" }];
+    const r = appliquerCorrections({ facecamAnimationRetouches: dites }, [{ type: "retirer", passageId: "anim:p2" }], ctx);
+    expect(r.retires).toEqual(["anim:p2"]);
+    expect(r.entrees.facecamAnimationRetouches).toEqual([...dites, { type: "retirer", id: "p2" }]);
+    expect(appliquerCorrections({}, [], ctx).entrees).not.toHaveProperty("facecamAnimationRetouches");
+  });
+});

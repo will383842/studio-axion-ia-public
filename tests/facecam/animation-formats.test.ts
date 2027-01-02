@@ -4,7 +4,10 @@
  */
 import { describe, expect, it } from "vitest";
 import type { DemandeRendu } from "@/fournisseurs/types";
+import { blocDuFormat } from "@/moteurs/montage-facecam/animation";
+import { avancerChaine, etatChaineInitial } from "@/moteurs/montage-facecam/chaine";
 import { bilanDeLaChaine } from "@/moteurs/montage-facecam/controle-fin";
+import { TOURS_MAX } from "./aide-chaine";
 import { completerAvecDeclinaisons, etatRepriseFormats } from "@/moteurs/montage-facecam/declinaisons";
 import { lignesSousPlaquettes } from "@/moteurs/montage-facecam/animation-pure";
 import { jusquAuBout, scenarioAnime } from "./animation-chaine.test";
@@ -70,5 +73,36 @@ describe("A-10b · quatre formats", () => {
     const vertical = lignesSousPlaquettes(carte, 66, "9:16");
     expect(carre.lignes.length).toBe(vertical.lignes.length);
     for (const [i, l] of carre.lignes.entries()) expect(l.centrePct).toBeGreaterThanOrEqual(vertical.lignes[i].centrePct);
+  });
+});
+
+describe("D-08 étape 6 · la chaîne", () => {
+  const plaquette = (modele: string) => ({ id: modele, modele, motDebut: 25, motFin: 28, dureeSec: 2, decalageDebutSec: 0, decalageFinSec: 0, ancres: [], contenu: {} });
+  const bloc = { version: 1 as const, moteur: "plaquettes-v4" as const, niveau: "dynamique" as const, numeroStyle: 1, plaquettes: [plaquette("EtiquetteTete"), plaquette("FenetreTelephone"), plaquette("EclatChiffre"), plaquette("MosaiqueVideos")] };
+  const modeles = (b: { plaquettes: { modele: string }[] }) => b.plaquettes.map((p) => p.modele);
+
+  it("sans le droit au plein écran : retirées comme avant ; avec lui : celles qui ont un aplat restent", () => {
+    expect(modeles(blocDuFormat(bloc, "1:1"))).toEqual(["EtiquetteTete"]);
+    expect(modeles(blocDuFormat(bloc, "1:1", true))).toEqual(["EtiquetteTete", "FenetreTelephone", "EclatChiffre"]);
+  });
+
+  it.each([
+    ["marque et capacité", { incrustation: 1 }, true, true],
+    ["sans la marque", {}, true, false],
+    ["sans la capacité", { incrustation: 1 }, false, false],
+  ])("%s", async (_n, plus, capacite, attendu) => {
+    const s = scenarioAnime({ formats: ["1:1"], entrees: { facecamAnimation: { etape: 1, ...plus } } });
+    s.deps.animation = { ...s.deps.animation!, pleinEcran: async () => capacite };
+    const choix = [{ modele: "EtiquetteTete", mot: 25, motFin: 28, mots: ["formation"], idee: "outil", raison: "Le sujet se retient écrit." }];
+    s.deps.animation.appeler = async () => ({ ok: true as const, donnees: { choix } });
+    let etat = etatChaineInitial();
+    for (let i = 0; i < TOURS_MAX && !etat.animation?.bloc; i++) etat = await avancerChaine(etat, s.commande, s.ctx, s.deps);
+    // La plaquette est posée à la main dans le bloc : le 9:16 la garde, la question porte sur l'autre format.
+    etat.animation!.bloc!.plaquettes = [{ ...plaquette("FenetreTelephone") }];
+    etat.animation!.reserve = [];
+    const fin = await jusquAuBout(s, etat);
+    const carre = s.rendus.filter((r) => r.operation === "facecam-animation" && r.parametres.largeur === 1080 && r.parametres.hauteur === 1080);
+    expect(carre.length > 0).toBe(attendu);
+    expect(fin.animation!.formats!["1:1"]!.gardees ?? 0).toBe(attendu ? 1 : 0);
   });
 });

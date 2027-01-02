@@ -5,13 +5,13 @@
  */
 import { MODELE_SCENE } from "@/domaine/scene-inventee";
 import type { BlocAnimation, MotMonte, PlaquetteAncree } from "@/domaine/facecam-animation";
-import { depuisElements, recaler, versTemps } from "@/domaine/facecam-animation";
+import { recaler, versTemps } from "@/domaine/facecam-animation";
 import type { DosageMotion } from "@/briques/dosage-motion/types";
 import type { Intervalle } from "@/briques/coupes";
 import { nombrePermis } from "@/briques/dosage-motion/budgets";
 import type { RatioDeclinaison, RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { ficheV4 } from "../montage-facecam-animee/realisateur/catalogue-v4";
-import { geometrieAnimation } from "./geometrie-animation";
+import { aAplat, geometrieAnimation } from "./geometrie-animation";
 import type { OutilsMontage } from "@/briques/composition/montage";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
 import { STYLE_NEUTRE } from "@/domaine/facecam-style";
@@ -20,7 +20,7 @@ import type { CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/doma
 import { ErreurRendu } from "@/fournisseurs/rendu/client";
 import type { VeilleRendu } from "@/fournisseurs/rendu/garde";
 import type { DemandeRendu, EtatRendu } from "@/fournisseurs/types";
-import type { DependancesRealisateur } from "../montage-facecam-animee/realisateur";
+import type { DependancesRealisateur, ReponseRealisateur } from "../montage-facecam-animee/realisateur";
 import { entreeRealisateurDepuis } from "../montage-facecam-animee/realisateur/entree-depuis";
 import type { HistoriqueVideo } from "../montage-facecam-animee/realisateur/regles";
 import { lignesSousPlaquettes, motsAvecPrise } from "./animation-pure";
@@ -48,6 +48,8 @@ export interface MarqueAnimation {
 export interface EtatAnimation {
   statut: "a-rendre" | "soumis" | "attente" | "fait" | "sans";
   bloc?: BlocAnimation;
+  /** D-06 : la première réponse payée, rangée avant le second appel ; ôtée dès que le bloc est écrit. */
+  premiere?: ReponseRealisateur;
   /** Plaquettes acceptées mais hors budget : « plus d'animations » y puise sans rien payer. */
   reserve?: PlaquetteAncree[];
   pisteCle?: string;
@@ -89,6 +91,8 @@ export interface AnimationDuFormat {
   essais: Partial<Record<CauseRepli, number>>;
   demande?: DemandeRendu;
   veille?: VeilleRendu;
+  /** D-08 : les fenêtres et pleins cadres y sont admis. */
+  pleinEcran?: 1;
   /** Plaquettes posées dans ce format, et celles retirées parce qu'il ne les montre pas. */
   gardees?: number;
   retirees?: number;
@@ -114,6 +118,8 @@ export interface ServicesAnimation {
   captures?: () => Promise<(CaptureFacecam & { cle: string })[]>;
   /** A-10b : le conteneur de rendu sait-il les autres formats ? Absent : oui. */
   formats?: () => Promise<boolean>;
+  /** D-08 : sait-il poser les plaquettes qui cachent la personne hors 9:16 ? Absent : non. */
+  pleinEcran?: () => Promise<boolean>;
 }
 
 export function marqueAnimation(entrees: Record<string, unknown> | undefined): MarqueAnimation | null {
@@ -209,6 +215,7 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
   const captures = marque.captures ? ((await deps.animation?.captures?.().catch(() => [])) ?? []) : [];
   const posees = captures.length ? plaquettesCaptures({ captures, mots: montes, dureeSec, occupes: passagesOccupes(etat) }) : null;
   const prises = posees ? versTemps({ version: 1, moteur: "plaquettes-v4", niveau, numeroStyle: style.numero, plaquettes: posees.plaquettes }, montes) : [];
+  const depart = Date.now();
   const choix = await choisirAnimations({
     entree: { ...entree, ...(credit ? { plafondAtteint: true } : {}) },
     mots: montes,
@@ -221,7 +228,13 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
     mouvementUni: marque.mouvementUni === 1,
     incrustation: marque.incrustation === 1,
     historique: historique?.map((h) => h.types),
+    premiere: a.premiere,
+    differerRenvoi: true,
   });
+  // Le tour s'arrête là : l'état est écrit avec la réponse, un redémarrage ne repaie pas.
+  if (choix.aRanger) return { ...a, premiere: choix.aRanger };
+  // Jamais un mot dit ni une raison : des nombres et des codes.
+  console.info(`[facecam] choix des animations ${commande.videoId} : niveau ${niveau}, ${choix.appels} appel(s), ${choix.bloc.plaquettes.length} posée(s), ${choix.reserve.length} en réserve, ${choix.retirees} retirée(s), fautes ${choix.fautes.join(" ") || "aucune"}, ${Date.now() - depart} ms`);
   const plaquettes = [...choix.bloc.plaquettes, ...(posees?.plaquettes ?? [])].sort((p, q) => p.motDebut - q.motDebut);
   const phrases = posees
     ? phrasesBilanCaptures({
@@ -231,8 +244,10 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
         noms: Object.fromEntries(captures.map((c) => [c.id, c.nom])),
       })
     : [];
+  const { premiere: _premiere, ...rangee } = a;
+  void _premiere;
   return {
-    ...a,
+    ...rangee,
     rejouees: 0,
     bloc: { ...choix.bloc, moteur: plaquettes.length ? "plaquettes-v4" : choix.bloc.moteur, plaquettes },
     reserve: choix.reserve.slice(0, RESERVE_MAX),
@@ -271,14 +286,21 @@ async function sansCapturesRetirees(x: AppelAnimation, a: EtatAnimation): Promis
 const capturesJointes = async (x: AppelAnimation) =>
   marqueAnimation(x.commande.entrees)!.captures ? { captures: (await x.deps.animation?.captures?.().catch(() => [])) ?? [] } : {};
 
+/** D-10 : au niveau « Aucune », les captures de la personne ne sont pas montrées, et le bilan le dit. Sans marque ou sans capture : rien. */
+async function phraseCapturesTues(x: AppelAnimation): Promise<string | undefined> {
+  if (!marqueAnimation(x.commande.entrees)!.captures) return undefined;
+  const n = (await x.deps.animation?.captures?.().catch(() => []))?.length ?? 0;
+  return n ? `${n} capture${n > 1 ? "s non montrées" : " non montrée"} : les animations sont réglées sur « Aucune ».` : undefined;
+}
+
 /** A-10b : les plaquettes que ce format sait montrer. */
-export function blocDuFormat(bloc: BlocAnimation, ratio: RatioDeclinaison): BlocAnimation {
-  const slots = geometrieAnimation(ratio).slots;
+export function blocDuFormat(bloc: BlocAnimation, ratio: RatioDeclinaison, pleinEcran = false): BlocAnimation {
+  const slots = geometrieAnimation(ratio, pleinEcran).slots;
   return {
     ...bloc,
     plaquettes: bloc.plaquettes.filter((p) => {
       const fiche = ficheV4(p.modele);
-      return !!fiche && "slot" in fiche && slots.includes(fiche.slot);
+      return !!fiche && "slot" in fiche && slots.includes(fiche.slot) && ((fiche.slot !== "fenetre" && fiche.slot !== "plein-cadre") || aAplat(p.modele));
     }),
   };
 }
@@ -367,7 +389,7 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   }
 
   // Quand ne rien faire : décidé une fois, une seule phrase, aucun appel.
-  if (niveauDemande === "aucun") return finir(clore(a, undefined, undefined));
+  if (niveauDemande === "aucun") return finir(clore(a, undefined, await phraseCapturesTues(x)));
   if (etat.cadence !== 30) return finir(clore(a, "cadence", PHRASES_REPLI.cadence));
   const refus = refusDeLaPiste(etat);
   if (refus) return finir(clore(a, refus, choisirRepli(refus, niveau, 0).phrase));
@@ -383,6 +405,7 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   if (!a.bloc) {
     // Le bloc est écrit dans l'état AVANT tout rendu : un redémarrage ne repaie pas.
     a = await planifier(x, { ...a, statut: "a-rendre", pisteCle }, mots, dureeSec, niveau);
+    if (!a.bloc) return finir(a, "attendre");
     return finir(a.bloc!.plaquettes.length ? a : clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette), a.bloc!.plaquettes.length ? "attendre" : "continuer");
   }
 
@@ -391,7 +414,7 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   a = await recalerSurLeMontage(x, a, montes);
   a = await sansCapturesRetirees(x, a);
   // « Aucune » : sans animation, bloc et réserve gardés pour pouvoir revenir.
-  if (a.bloc!.niveau === "aucun") return finir(clore(a, undefined, undefined));
+  if (a.bloc!.niveau === "aucun") return finir(clore(a, undefined, await phraseCapturesTues(x)));
   if (nombrePermis(niveauAnime(a.bloc!.niveau), dureeSec).max === 0 || !a.bloc!.plaquettes.length) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
 
   const demande = demandeAnimation({ allume: true, bloc: a.bloc!, mots: montes, pisteCle, dureeSec, cadence: 30, ratio: "9:16", ...(await capturesJointes(x)) });
@@ -582,10 +605,11 @@ export async function avancerAnimationsFormats(x: AppelAnimation): Promise<void>
         continue;
       }
       const montes = await x.mots();
-      const bloc = blocDuFormat(a.bloc, ratio);
+      const pleinEcran = marqueAnimation(commande.entrees)!.incrustation === 1 && (await deps.animation?.pleinEcran?.().catch(() => false)) === true;
+      const bloc = blocDuFormat(a.bloc, ratio, pleinEcran);
       const plaquettes = bloc.plaquettes;
       const posees = versTemps(bloc, montes).map((e) => ({ id: e.id, debut: arrondi(e.debut), fin: arrondi(e.fin) }));
-      f = { ...f, gardees: posees.length, retirees: a.bloc.plaquettes.length - plaquettes.length };
+      f = { ...f, ...(pleinEcran ? { pleinEcran: 1 as const } : {}), gardees: posees.length, retirees: a.bloc.plaquettes.length - plaquettes.length };
       const dureeSec = Number((etat.travaux.cadrage?.resultat as { dureeSec?: number } | undefined)?.dureeSec) || etat.coupes?.dureeSortieSec || 0;
       const demande = demandeAnimation({ allume: true, bloc, mots: montes, pisteCle: piste.fichierCle, dureeSec, cadence: 30, ratio, ...(await capturesJointes(x)) });
       if (!("demande" in demande) || !posees.length) {

@@ -1,7 +1,6 @@
 /**
  * CHOISIR LES BONS MOMENTS (fiche D-06) : la forme de la réponse, le nombre demandé, la vérification de chaque choix et
- * les deux appels au plus. PUR : aucun réseau (l'appel est reçu en argument), aucune date, aucun hasard. Personne ne
- * l'appelle encore.
+ * les deux appels au plus. PUR : aucun réseau (l'appel est reçu en argument), aucune date, aucun hasard.
  *
  * Claude donne des NUMÉROS DE MOTS, jamais des secondes : les instants sont calculés ici.
  */
@@ -160,6 +159,8 @@ export interface ResultatChoix {
   retirees: number;
   /** Codes seuls, pour le journal : ni mot dit ni raison. */
   fautes: string[];
+  /** Renvoi différé : rien n'est conclu, cette première réponse est à ranger puis à rendre en `premiere`. */
+  aRanger?: ReponseRealisateur;
 }
 
 export interface EntreeChoix {
@@ -178,6 +179,8 @@ export interface EntreeChoix {
   /** La première réponse déjà payée, rangée par `garderPremiere` avant un redémarrage. */
   premiere?: ReponseRealisateur;
   garderPremiere?: (r: ReponseRealisateur) => void | Promise<void>;
+  /** Le renvoi attend le tour suivant : l'état est écrit entre les deux appels. */
+  differerRenvoi?: boolean;
 }
 
 type Lue = { choix: ChoixAnimation[] } | { illisible: string } | { panne: true };
@@ -213,7 +216,8 @@ export async function choisirAnimations(x: EntreeChoix): Promise<ResultatChoix> 
     const suite = choisirRepli(cause, niveau, 0);
     return { ...rien, bloc, reserve, cause, phrase: suite.phrase, appels };
   };
-  if (x.entree.plafondAtteint) return parLesRegles("credit-epuise", 0);
+  // Une réponse déjà payée sert même si le plafond est atteint depuis ; aucun nouvel appel.
+  if (x.entree.plafondAtteint && !x.premiere) return parLesRegles("credit-epuise", 0);
 
   const requete = { systeme: consigneChoix(), message: messageChoix({ niveau, mots, dureeSec, occupes, historique: x.historique }), schema: z.toJSONSchema(schemaChoix) as Record<string, unknown> };
   const appeler = async (message: string): Promise<ReponseRealisateur> => {
@@ -237,7 +241,9 @@ export async function choisirAnimations(x: EntreeChoix): Promise<ResultatChoix> 
   let refus = jugeUn?.fautes ?? [];
   let illisible = !jugeUn;
 
-  if ((illisible || refus.length) && x.appeler) {
+  const renvoi = (illisible || refus.length > 0) && !!x.appeler && !x.entree.plafondAtteint;
+  if (renvoi && x.differerRenvoi && !x.premiere) return { ...rien, appels, aRanger: premiere };
+  if (renvoi) {
     const fautes = "illisible" in un ? [`- ${un.illisible}`] : refus.map((f) => `- choix ${f.rang} : ${f.code} ${f.message.slice(0, 300)}`);
     const message = [
       requete.message,
