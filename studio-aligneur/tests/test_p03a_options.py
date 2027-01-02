@@ -242,6 +242,9 @@ class _PointsDouble:
     def a(self, _t):
         return None
 
+    def presence(self, _t):
+        return 1.0
+
 
 def _executer_passe_a_30_avec_images(progression_valeurs: list[int] | None = None, mesures: list[int] | None = None):
     """`executer_passe` à 30 i/s, images comprises : rend (passes, encodeurs, lectures).
