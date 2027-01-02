@@ -24,6 +24,8 @@ import type { DependancesRealisateur, ReponseRealisateur } from "../montage-face
 import { entreeRealisateurDepuis } from "../montage-facecam-animee/realisateur/entree-depuis";
 import type { HistoriqueVideo } from "../montage-facecam-animee/realisateur/regles";
 import { lignesSousPlaquettes, motsAvecPrise } from "./animation-pure";
+import { MARGE_TEMOIN_SEC, plaquetteTemoin, remplacerModele } from "./animation-temoin";
+import { temoinDe } from "./qualite-rendu";
 import { positionSousTitresFormat } from "@/briques/formats-facecam/sous-titres";
 import { appliquerRetouches, lireRetouches, RESERVE_MAX } from "./animation-retouches";
 import { choisirRepli, PHRASES_REPLI, type CauseRepli, type NiveauAnime } from "./animation-replis";
@@ -326,6 +328,17 @@ function rejouer(a: EtatAnimation, mots: MotMonte[], commande: CommandeFabricati
   return { ...a, bloc: r.bloc, reserve: r.reserve, rejouees: toutes.length, ...(retirees.length ? { retirees: retirees.slice(-RESERVE_MAX) } : {}), ...(r.phrase ? { phrase: r.phrase } : {}) };
 }
 
+/** X-37 : les modèles refusés après un témoin (`entrees.facecamAnimationEcartes`) sont remplacés par la réserve, ou retirés. */
+function sansEcartes(a: EtatAnimation, commande: CommandeFabrication): EtatAnimation {
+  const lus = (commande.entrees as { facecamAnimationEcartes?: unknown } | undefined)?.facecamAnimationEcartes;
+  const ecartes = Array.isArray(lus) ? lus.filter((x): x is string => typeof x === "string") : [];
+  if (!a.bloc?.plaquettes.some((p) => ecartes.includes(p.modele))) return a;
+  const bloc = remplacerModele(a.bloc, { ecartes, reserve: a.reserve ?? [] });
+  // Une animation sortie de la réserve n'y reste pas : elle ne serait pas proposée deux fois.
+  const posee = (r: PlaquetteAncree) => bloc.plaquettes.some((p) => p.modele === r.modele && p.motDebut === r.motDebut && p.motFin === r.motFin);
+  return { ...a, bloc, reserve: (a.reserve ?? []).filter((r) => !posee(r)) };
+}
+
 /** Coupes changées depuis le plan : chaque plaquette suit son mot, celles dont le mot n'existe plus partent. */
 async function recalerSurLeMontage(x: AppelAnimation, a: EtatAnimation, montes: MotMonte[]): Promise<EtatAnimation> {
   const gardes = x.etat.coupes!.gardes;
@@ -340,6 +353,37 @@ async function recalerSurLeMontage(x: AppelAnimation, a: EtatAnimation, montes: 
     gardes,
     ...(x.etat.mots?.cle ? { motsCle: x.etat.mots.cle } : {}),
   };
+}
+
+/** Le rendu d'animation demande au moins cette durée de piste : le témoin est élargi d'autant. */
+const TEMOIN_MIN_SEC = 5;
+
+/**
+ * X-37 : avant tout cadrage, le choix des animations (une fois, écrit dans l'état) puis le passage, sur la vidéo montée,
+ * de celle que le témoin montrera. `null` : rien à montrer. « attendre » : le tour s'arrête là.
+ */
+export async function preparerTemoin(x: AppelAnimation): Promise<"attendre" | { debutSec: number; finSec: number } | null> {
+  const { etat, commande } = x;
+  const temoin = temoinDe(commande);
+  const niveauDemande = niveauDeLaCommande(commande);
+  if (!temoin || !marqueAnimation(commande.entrees) || !etat.coupes || etat.cadence !== 30 || niveauDemande === "aucun") return null;
+  const mots = await x.mots();
+  const dureeSec = etat.coupes.dureeSortieSec;
+  if (!mots.length || dureeSec < DUREE_MIN_SEC) return null;
+  let a: EtatAnimation = etat.animation ?? { statut: "a-rendre", essais: {} };
+  if (!a.bloc) {
+    a = await planifier(x, { ...a, statut: "a-rendre", pisteCle: x.cle("montage.mov") }, mots, dureeSec, niveauAnime(niveauDemande));
+    etat.animation = a;
+    return "attendre";
+  }
+  const montes = motsAvecPrise(mots, etat.coupes.gardes);
+  const joue = await recalerSurLeMontage(x, rejouer(a, await motsDuBloc(x, a, montes), commande, niveauDemande), montes);
+  if (joue.bloc!.niveau === "aucun") return null;
+  const seule = plaquetteTemoin(joue.bloc!, joue.reserve ?? [], temoin.modelesEcartes);
+  const posee = seule ? versTemps({ ...joue.bloc!, plaquettes: [seule] }, montes)[0] : undefined;
+  if (!posee) return null;
+  const debut = Math.max(0, posee.debut - MARGE_TEMOIN_SEC);
+  return { debutSec: posee.debut, finSec: Math.max(posee.fin, debut + TEMOIN_MIN_SEC - MARGE_TEMOIN_SEC) };
 }
 
 /**
@@ -413,17 +457,28 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   a = rejouer(a, await motsDuBloc(x, a, montes), commande, niveauDemande);
   a = await recalerSurLeMontage(x, a, montes);
   a = await sansCapturesRetirees(x, a);
+  const temoin = temoinDe(commande);
+  if (!temoin) a = sansEcartes(a, commande);
   // « Aucune » : sans animation, bloc et réserve gardés pour pouvoir revenir.
   if (a.bloc!.niveau === "aucun") return finir(clore(a, undefined, await phraseCapturesTues(x)));
   if (nombrePermis(niveauAnime(a.bloc!.niveau), dureeSec).max === 0 || !a.bloc!.plaquettes.length) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
 
-  const demande = demandeAnimation({ allume: true, bloc: a.bloc!, mots: montes, pisteCle, dureeSec, cadence: 30, ratio: "9:16", ...(await capturesJointes(x)) });
+  // X-37 : en témoin, UNE plaquette est rendue ; le choix complet reste dans l'état (la vraie vidéo le reprendra).
+  const seule = temoin ? plaquetteTemoin(a.bloc!, a.reserve ?? [], temoin.modelesEcartes) : null;
+  if (temoin && !seule) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
+  const aRendre = seule ? { ...a.bloc!, plaquettes: [seule] } : a.bloc!;
+
+  // X-37 : la piste du témoin commence à `decalageSec` de la vidéo ; les mots gardent leur rang, leurs temps reculent.
+  const decalage = temoin ? (etat.temoin?.decalageSec ?? 0) : 0;
+  const dits = decalage ? montes.map((m) => ({ ...m, debutSec: m.debutSec - decalage, finSec: m.finSec - decalage })) : montes;
+
+  const demande = demandeAnimation({ allume: true, bloc: aRendre, mots: dits, pisteCle, dureeSec, cadence: 30, ratio: "9:16", ...(await capturesJointes(x)) });
   if (!("demande" in demande)) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
   const parametres = demande.demande.parametres as { plan: Record<string, unknown> };
   if (marqueAnimation(commande.entrees)!.mouvementUni) parametres.plan.mouvementUni = true;
   // D-16b : une scène restée à la porte du rendu n'est pas posée : les sous-titres ne descendent pas pour elle.
   const parties = parametres.plan.elementsV4 as ElementV4Plan[];
-  const posees = versTemps(a.bloc!, montes)
+  const posees = versTemps(aRendre, dits)
     .filter((e) => (e.id !== MODELE_SCENE && e.id !== MODELE_CAPTURE) || parties.some((p) => p.id === e.id && p.debut === e.debut))
     .map((e) => ({ id: e.id, debut: arrondi(e.debut), fin: arrondi(e.fin) }));
 

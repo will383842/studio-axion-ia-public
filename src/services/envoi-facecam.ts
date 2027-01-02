@@ -192,11 +192,14 @@ async function avisDeLaReception(fichierId: Id): Promise<{ avis?: string }> {
 }
 
 /** C-10 : le même avis dans l'encart « Votre prise » du montage qui vient de partir. Ne fait jamais échouer la réception. */
-async function porterALEncart(travailId: Id | undefined, avis: string | undefined): Promise<void> {
+export async function porterALEncart(travailId: Id | undefined, avis: string | undefined): Promise<void> {
   if (!travailId || !avis) return;
   try {
-    const t = await depots().travaux.obtenir(travailId);
-    if (t) await depots().travaux.modifier(travailId, { parametres: { ...t.parametres, avisEnvoi: avis } });
+    // Lu et écrit SOUS le verrou de la boucle : ses écritures ne passent pas entre les deux.
+    await sousVerrou(async () => {
+      const t = await depots().travaux.obtenir(travailId);
+      if (t) await depots().travaux.modifier(travailId, { parametres: { ...t.parametres, avisEnvoi: avis } });
+    });
   } catch {
     console.warn("Face caméra : avis de réception non porté à l'encart.");
   }

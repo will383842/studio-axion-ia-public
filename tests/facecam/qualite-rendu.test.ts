@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { CommandeFabrication } from "@/domaine/types";
 import type { ParametresExport } from "@/briques/composition/scene";
-import { APERCU, controleApercu, estCleApercu, exportApercu, qualiteDe, repriseEstFinale, sortieCadrage } from "@/moteurs/montage-facecam/qualite-rendu";
+import { APERCU, controleApercu, estCleApercu, exportApercu, qualiteDe, repriseEstFinale, sortieCadrage, plansAuRendu, temoinDe } from "@/moteurs/montage-facecam/qualite-rendu";
 import type { RepriseChaine } from "@/moteurs/montage-facecam/retouche";
 
 const c = (entrees: Record<string, unknown>) => ({ entrees }) as unknown as CommandeFabrication;
@@ -46,5 +46,20 @@ describe("X-22c · qualité d'un rendu", () => {
     expect(controleApercu({ ...bon, largeur: 1080, hauteur: 1920 }, 20)).toBeTruthy();
     expect(controleApercu({ ...bon, dureeSec: 12 }, 20)).toBeTruthy();
     expect(controleApercu({ ...bon, audioCanaux: 0 }, 20)).toBeTruthy();
+  });
+});
+
+describe("X-37 · le témoin", () => {
+  const plans = [{ debutSec: 0, finSec: 10, priseDebutSec: 5, priseFinSec: 15 }, { debutSec: 10, finSec: 20, priseDebutSec: 20, priseFinSec: 30 }] as never;
+  it("temoinDe : seule une marque lisible compte", () => {
+    for (const entrees of [undefined, {}, { facecamTemoin: true }, { facecamTemoin: "x" }]) expect(temoinDe({ entrees } as never)).toBeNull();
+    expect(temoinDe({ entrees: { facecamTemoin: {} } } as never)).toEqual({ modelesEcartes: [] });
+    expect(temoinDe({ entrees: { facecamTemoin: { modelesEcartes: ["a", 3] } } } as never)).toEqual({ modelesEcartes: ["a"] });
+  });
+  it("plansAuRendu : sans témoin les mêmes plans ; en témoin, ceux autour de l'animation, recalés", () => {
+    expect(plansAuRendu({ entrees: {} } as never, plans, { debutSec: 12, finSec: 14 })).toEqual({ plans, decalageSec: 0 });
+    const r = plansAuRendu({ entrees: { facecamTemoin: {} } } as never, plans, { debutSec: 12, finSec: 14 });
+    expect(r.decalageSec).toBe(10);
+    expect(r.plans).toEqual([{ debutSec: 0, finSec: 6, priseDebutSec: 20, priseFinSec: 26 }]);
   });
 });

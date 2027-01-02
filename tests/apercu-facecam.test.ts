@@ -78,6 +78,7 @@ function bancFacecam() {
   const deps: DependancesChaine = {
     facecam: reel,
     habillage: outils,
+    animation: { appeler: async () => ({ ok: false as const, message: "indisponible" }) },
     lireJsonGz: async (cle) => (cle.includes("transcription") ? { mots: TEXTE.split(/\s+/).map((mot, i) => ({ mot, debutSec: i * 0.4, finSec: i * 0.4 + 0.35 })) } : null),
     monteur,
     relire,
@@ -278,5 +279,84 @@ describe("apercuDeLaVideo", () => {
     const r = await apercu.lancerApercu(VIDEO, { entrees: HABILLAGE() });
     await d().travaux.modifier(r.travailId, { statut: "echec" });
     expect((await apercu.apercuDeLaVideo(VIDEO)).etat).toBe("echec");
+  });
+});
+
+describe("X-37 · l'animation témoin", () => {
+  const animee = () => {
+    const style = structuredClone(STYLE_NEUTRE);
+    style.numero = 1;
+    style.sortie.cadence = 30;
+    style.animation.niveauParDefaut = "dynamique";
+    return { ...commande, styles: { ...commande.styles, styleVerrouille: style }, entrees: { facecam: { passages: [] }, facecamAnimation: { etape: 1 } } } as unknown as CommandeFabrication;
+  };
+  beforeEach(async () => {
+    const c = animee();
+    const projetMontage = await banc.fabriquer(c);
+    await d().versions.modifier("ver-ap", { commande: c, projetMontage });
+    await ecrireParametre("facecam.animation.temoin", true);
+  });
+  const fini = async (travailId: string) => {
+    await avancerJusquAuBout();
+    return (await d().travaux.obtenir(travailId))!;
+  };
+  type Chaine = { animation?: { posees?: { id: string }[]; bloc?: unknown } };
+
+  it("un des deux réglages éteint : pas proposé, refusé, et « Faire la vidéo » ne reprend rien", async () => {
+    for (const cle of ["facecam.animation.temoin", "facecam.apercuRapide"]) {
+      await ecrireParametre(cle, false);
+      expect((await apercu.temoinPossible(VIDEO)).possible).toBe(false);
+      await expect(apercu.lancerApercu(VIDEO, {}, { temoin: true })).rejects.toThrow("Pas encore possible.");
+      expect(await apercu.repriseDuTemoin(VIDEO, "ver-ap", animee())).toEqual({});
+      await ecrireParametre(cle, true);
+    }
+    expect(await versionsMaquette()).toHaveLength(0);
+  });
+
+  it("une version sans animation : rien à montrer", async () => {
+    await d().versions.modifier("ver-ap", { commande });
+    expect(await apercu.temoinPossible(VIDEO)).toEqual({ possible: false, raison: "Aucune animation n'est prévue dans cette vidéo." });
+  });
+
+  it("lancé sans rien changer : une maquette marquée, prête avec son animation ; la vidéo ne bouge pas", async () => {
+    const avant = await photo();
+    expect(await apercu.temoinPossible(VIDEO)).toEqual({ possible: true });
+    const r = await apercu.lancerApercu(VIDEO, {}, { temoin: true });
+    expect((await d().versions.obtenir(r.versionId))!.commande.entrees).toMatchObject({ facecamQualite: "apercu", facecamTemoin: { modelesEcartes: [] } });
+    const t = await fini(r.travailId);
+    expect([t.statut, (t.parametres?.chaine as Chaine).animation?.posees?.length]).toEqual(["termine", 1]);
+    expect(await apercu.apercuDeLaVideo(VIDEO)).toMatchObject({ etat: "pret", temoin: true });
+    expect(await apercu.choixDuTemoin(VIDEO)).toBeTruthy();
+    expect(await photo()).toEqual(avant);
+  });
+
+  it("« Autre style » écarte le modèle montré, qui suit la vraie vidéo ; plus rien : la phrase", async () => {
+    const a = await apercu.lancerApercu(VIDEO, {}, { temoin: true });
+    const montre = ((await fini(a.travailId)).parametres!.chaine as Chaine).animation!.posees![0].id;
+    let refus: Error | undefined;
+    const vus = [montre];
+    for (let i = 0; i < 8 && !refus; i++) {
+      try {
+        const b = await apercu.autreStyle(VIDEO);
+        const id = ((await fini(b.travailId)).parametres!.chaine as Chaine).animation!.posees![0].id;
+        expect(vus).not.toContain(id);
+        vus.push(id);
+      } catch (e) {
+        refus = e as Error;
+      }
+    }
+    expect(refus?.message).toBe("Je n'ai pas d'autre style pour cette phrase.");
+    const reprise = await apercu.repriseDuTemoin(VIDEO, "ver-ap", animee());
+    expect(reprise.facecamAnimationEcartes).toEqual(vus.slice(0, -1));
+    const { lancerRetouche } = await import("@/services/fabrication");
+    const { travailId } = await lancerRetouche(VIDEO, [], "Faire la vidéo", { entrees: { ...animee().entrees, ...HABILLAGE() } });
+    const version = (await d().versions.lister((v) => v.travailId === travailId))[0];
+    expect(version.commande.entrees?.facecamAnimationEcartes).toEqual(vus.slice(0, -1));
+    expect(version.commande.entrees?.facecamTemoin).toBeUndefined();
+  });
+
+  it("le chat : trois phrases entières, sans Claude", async () => {
+    const { ordreTemoin } = await import("@/moteurs/montage-facecam/monteur/ordres-montage");
+    expect(["Montre-moi une animation d'abord.", "Annule l'animation témoin", "essaie un autre style", "essaie un autre style de sous-titres", "essaie un autre style ?"].map(ordreTemoin)).toEqual(["voir", "annuler", "autre-style", null, null]);
   });
 });

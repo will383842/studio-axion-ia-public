@@ -46,7 +46,7 @@ import {
   type PassagesTries,
   type ReponseFil,
 } from "@/services/monteur-facecam";
-import { annulerApercu, lancerApercu } from "@/services/apercu-facecam";
+import { annulerApercu, autreStyle, lancerApercu } from "@/services/apercu-facecam";
 import { lectureDeLaVersion, revenirAVersion, versionsDeLaVideo, type VueVersions } from "@/services/versions-facecam";
 
 function rafraichir(videoId?: string) {
@@ -306,6 +306,26 @@ export async function lancerApercuAction(videoId: string, changements: unknown):
 
 export async function annulerApercuAction(videoId: string): Promise<Resultat<{ annule: boolean }>> {
   const r = await essayer(() => annulerApercu(videoId));
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+/** X-37 : une animation, sur quelques secondes. Elle s'annule comme un aperçu (`annulerApercuAction`). */
+export async function lancerTemoinAction(videoId: string, changements: unknown): Promise<Resultat<{ travailId: string; pretVers?: string }>> {
+  const r = await essayer(async () => {
+    const p = await preparerReglages(videoId, changements);
+    const { travailId, pretVers } = await lancerApercu(videoId, "rien" in p ? {} : { styles: p.styles, entrees: p.entrees }, { temoin: true });
+    return { travailId, ...(pretVers ? { pretVers } : {}) };
+  });
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+export async function autreStyleAction(videoId: string): Promise<Resultat<{ travailId: string; pretVers?: string }>> {
+  const r = await essayer(async () => {
+    const { travailId, pretVers } = await autreStyle(videoId);
+    return { travailId, ...(pretVers ? { pretVers } : {}) };
+  });
   if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
