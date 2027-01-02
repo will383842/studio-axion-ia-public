@@ -63,7 +63,8 @@ export function objectifEquipe(sujet: Pick<DonneesGeneration["sujet"], "objectif
   return "conversation";
 }
 
-const LIBELLES_TAILLE: Record<TailleCible, string> = { TPE: "TPE (moins de 10 salariés)", PME: "PME (10 à 249 salariés)", ETI: "ETI (250 à 4 999 salariés)", GE: "grand groupe (5 000 salariés et plus)" };
+/** Texte donné au rédacteur : un ancien sujet ETI ou GE reste reconnu (`MOTIFS_TAILLE`) mais s'écrit pour une PME. */
+const LIBELLES_TAILLE: Record<TailleCible, string> = { TPE: "TPE (moins de 10 salariés)", PME: "PME (10 à 249 salariés)", ETI: "PME (10 à 249 salariés)", GE: "PME (10 à 249 salariés)" };
 const MOTIFS_TAILLE: readonly [TailleCible, RegExp][] = [
   ["GE", /\b(ge|grands? groupes?|grandes? entreprises?|grands comptes)\b/],
   ["ETI", /\beti\b/],

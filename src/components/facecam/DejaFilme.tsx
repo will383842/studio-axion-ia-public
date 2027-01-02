@@ -3,7 +3,7 @@
 /**
  * « J'AI DÉJÀ FILMÉ MA VIDÉO » (retour prod du 09/10), en tête de /nouvelle/facecam. Will colle le texte qu'il a dit
  * (tel quel : les sous-titres en viennent), un titre s'il veut, puis « Continuer » : une version face caméra validée
- * est créée sans aucune écriture, et l'écran d'envoi de la vidéo s'ouvre (`/envoyer/<varianteId>`). Le texte est
+ * est créée sans aucune écriture, et l'écran d'envoi de la vidéo s'ouvre (`/envoyer/<varianteId>`, ou `prefixeEnvoi` + identifiant). Le texte est
  * FACULTATIF (18/10) : sans texte, le studio monte la vidéo directement, sans script et sans Claude.
  */
 import { useRouter } from "next/navigation";
@@ -13,7 +13,7 @@ import { Bouton } from "@/components/ui/Bouton";
 import { Champ } from "@/components/ui/Champ";
 import { ZoneTexte } from "@/components/ui/ZoneTexte";
 
-export function DejaFilme() {
+export function DejaFilme({ prefixeEnvoi = "/envoyer/" }: { prefixeEnvoi?: string } = {}) {
   const router = useRouter();
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState("");
@@ -26,7 +26,7 @@ export function DejaFilme() {
     setErreur(undefined);
     const r = await creerVersionDejaFilmeeAction(texte.trim() || undefined, titre.trim() || undefined);
     if (r.ok) {
-      router.push(`/envoyer/${r.donnees.varianteId}`);
+      router.push(prefixeEnvoi + r.donnees.varianteId);
       return;
     }
     setErreur(r.message);

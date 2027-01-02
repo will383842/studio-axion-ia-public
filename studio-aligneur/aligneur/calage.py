@@ -32,6 +32,7 @@ import unicodedata
 import numpy as np
 
 from .ctc import affiner, silences, spans, viterbi_ctc
+from .modeles_calage import MODELES, obtenir
 from .texte import decouper, forme_dite, phrases
 
 FREQ = 16000
@@ -41,28 +42,28 @@ SON_COURT_SEC = 30.0
 SEPARATEUR = "|"
 # Latence du modèle (s) : l'attaque d'un mot est lue en moyenne ce temps APRÈS le vrai début (séparateur « | »).
 # Mesurée par `outils/alignement/mesurer_calage.py --etalon` (médiane sur l'étalon) ; voir docs/captures/d3-calage/.
-LATENCE_MODELE_SEC = 0.05
+LATENCE_MODELE_SEC = MODELES["actuel"]["latence"]
 # La fin d'un mot s'entend après sa dernière lettre lue (s) : mesurée sur l'étalon (fins avant un blanc).
-FIN_SUPPLEMENT_SEC = 0.18
-
-_modele = None
+FIN_SUPPLEMENT_SEC = MODELES["actuel"]["supplementFin"]
 
 
-def charger_modele():
-    """(modèle, étiquettes) — le modèle français de WhisperX, une fois par processus."""
-    global _modele
-    if _modele is None:
-        import torch
-        import torchaudio
+def charger_voxpopuli():
+    """(modèle, étiquettes) — le modèle français de WhisperX. Gardé en mémoire par le registre, pas ici."""
+    import torch
+    import torchaudio
 
-        torch.set_num_threads(max(1, int(os.environ.get("STUDIO_ALIGNEUR_FILS", "2"))))
-        bundle = getattr(torchaudio.pipelines, MODELE)
-        # Le téléchargement éventuel écrit sur la sortie standard : renvoyé vers les erreurs (la sortie reste du JSON).
-        with contextlib.redirect_stdout(sys.stderr):
-            modele = bundle.get_model().eval()
-        etiquettes = [c.lower() for c in bundle.get_labels()]
-        _modele = (modele, {c: i for i, c in enumerate(etiquettes)})
-    return _modele
+    torch.set_num_threads(max(1, int(os.environ.get("STUDIO_ALIGNEUR_FILS", "2"))))
+    bundle = getattr(torchaudio.pipelines, MODELE)
+    # Le téléchargement éventuel écrit sur la sortie standard : renvoyé vers les erreurs (la sortie reste du JSON).
+    with contextlib.redirect_stdout(sys.stderr):
+        modele = bundle.get_model().eval()
+    etiquettes = [c.lower() for c in bundle.get_labels()]
+    return (modele, {c: i for i, c in enumerate(etiquettes)})
+
+
+def charger_modele(nom: str = "actuel"):
+    """(modèle, étiquettes) du registre : un seul en mémoire."""
+    return obtenir(nom)
 
 
 def lire_son(chemin: str) -> np.ndarray:
@@ -76,11 +77,11 @@ def lire_son(chemin: str) -> np.ndarray:
     return np.frombuffer(sortie.stdout, np.int16).astype(np.float32) / 32768.0
 
 
-def emissions(audio: np.ndarray) -> tuple[np.ndarray, float]:
+def emissions(audio: np.ndarray, nom: str = "actuel") -> tuple[np.ndarray, float]:
     """Log-probabilités du modèle (images × étiquettes) et durée d'une image (s)."""
     import torch
 
-    modele, _ = charger_modele()
+    modele, _ = charger_modele(nom)
     x = torch.from_numpy(np.ascontiguousarray(audio))[None]
     if x.shape[1] < 400:
         x = torch.nn.functional.pad(x, (0, 400 - x.shape[1]))
@@ -90,11 +91,11 @@ def emissions(audio: np.ndarray) -> tuple[np.ndarray, float]:
     return logp, (len(audio) / FREQ) / max(1, logp.shape[0])
 
 
-def lettres(dit: str, dictionnaire: dict) -> list[int]:
+def lettres(dit: str, dictionnaire: dict, separateur: str = SEPARATEUR) -> list[int]:
     """Lettres connues du modèle seulement (aucun joker qui absorberait du son)."""
     sortie = []
     for c in dit.lower():
-        if c == SEPARATEUR:
+        if c == separateur:
             continue
         if c in dictionnaire:
             sortie.append(dictionnaire[c])
@@ -146,10 +147,11 @@ def morceaux(mots: list[str], audio: np.ndarray, reference: list[dict] | None) -
     return sortie
 
 
-def caler_morceau(audio: np.ndarray, decalage: float, jetons_mots: list[list[int]], dictionnaire: dict) -> list[tuple[float, float]]:
+def caler_morceau(audio: np.ndarray, decalage: float, jetons_mots: list[list[int]], dictionnaire: dict,
+                  nom: str = "actuel") -> list[tuple[float, float]]:
     """Débuts / fins BRUTS (avant affinage) des mots d'un morceau : séparateur avant le mot → début ; dernière lettre → fin."""
-    logp, pas = emissions(audio)
-    sep = dictionnaire[SEPARATEUR]
+    logp, pas = emissions(audio, nom)
+    sep = dictionnaire[MODELES[nom]["separateur"]]
     suite: list[int] = [sep]
     role: list[tuple[int, str]] = [(0, "sep")]
     for k, j in enumerate(jetons_mots):
@@ -158,7 +160,7 @@ def caler_morceau(audio: np.ndarray, decalage: float, jetons_mots: list[list[int
             role.append((k, "lettre"))
         suite.append(sep)
         role.append((k + 1, "sep"))
-    chemin = viterbi_ctc(logp, suite, blanc=dictionnaire.get("-", 0))
+    chemin = viterbi_ctc(logp, suite, blanc=dictionnaire.get(MODELES[nom]["blanc"], 0))
     etendues = spans(chemin, len(suite))
     sortie = []
     for k in range(len(jetons_mots)):
@@ -171,16 +173,17 @@ def caler_morceau(audio: np.ndarray, decalage: float, jetons_mots: list[list[int
 
 
 def caler(chemin_son: str, texte: str, reference: list[dict] | None = None, latence: float | None = None, brut: bool = False,
-          accrocher: bool = True) -> dict:
-    """Horodatage de chaque mot du texte sur le son (secondes, 3 décimales). `brut` / `accrocher` : variantes de mesure."""
+          accrocher: bool = True, nom: str = "actuel") -> dict:
+    """Horodatage de chaque mot du texte sur le son (secondes, 3 décimales). `brut` / `accrocher` : variantes de mesure ; `nom` : modèle du registre."""
     t0 = time.perf_counter()
-    _, dictionnaire = charger_modele()
+    reglage = MODELES[nom]
+    _, dictionnaire = charger_modele(nom)
     audio = lire_son(chemin_son)
     duree = len(audio) / FREQ
     mots = decouper(texte)
     if not mots:
-        return {"mots": [], "motsNonAlignes": 0, "modele": f"wav2vec2:{MODELE}", "dureeCalculSec": 0}
-    jetons = [lettres(forme_dite(m), dictionnaire) for m in mots]
+        return {"mots": [], "motsNonAlignes": 0, "modele": reglage["etiquette"], "dureeCalculSec": 0}
+    jetons = [lettres(forme_dite(m), dictionnaire, reglage["separateur"]) for m in mots]
 
     bruts: list[tuple[float, float] | None] = [None] * len(mots)
     for m0, m1, s0, s1 in morceaux(mots, audio, reference):
@@ -190,7 +193,7 @@ def caler(chemin_son: str, texte: str, reference: list[dict] | None = None, late
             continue
         a0, a1 = int(s0 * FREQ), int(s1 * FREQ)
         try:
-            cales = caler_morceau(audio[a0:a1], s0, [jetons[i] for i in indices], dictionnaire)
+            cales = caler_morceau(audio[a0:a1], s0, [jetons[i] for i in indices], dictionnaire, nom)
         except ValueError:
             continue  # morceau impossible à lire : ses mots restent non alignés (voisins)
         for i, h in zip(indices, cales):
@@ -203,7 +206,7 @@ def caler(chemin_son: str, texte: str, reference: list[dict] | None = None, late
             fins = [(bruts[i][0], bruts[i][1]) for i in alignes]  # type: ignore[index]
         else:
             fins = affiner([bruts[i][0] for i in alignes], [bruts[i][1] for i in alignes], silences(audio), duree,  # type: ignore[index]
-                           LATENCE_MODELE_SEC if latence is None else latence, FIN_SUPPLEMENT_SEC, accrocher=accrocher)
+                           reglage["latence"] if latence is None else latence, reglage["supplementFin"], accrocher=accrocher)
         for i, (d, f) in zip(alignes, fins):
             horodates[i] = {"debutSec": d, "finSec": f}
 
@@ -211,7 +214,7 @@ def caler(chemin_son: str, texte: str, reference: list[dict] | None = None, late
     return {
         "mots": sortie,
         "motsNonAlignes": non_alignes,
-        "modele": f"wav2vec2:{MODELE}",
+        "modele": reglage["etiquette"],
         "dureeCalculSec": round(time.perf_counter() - t0, 3),
     }
 

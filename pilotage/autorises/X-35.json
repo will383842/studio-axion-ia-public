@@ -1,0 +1,15 @@
+{
+  "fichiers": [
+    "src/domaine/rythme-montage.ts",
+    "tests/rythme-montage.test.ts",
+    "src/briques/dosage-motion/budgets.ts",
+    "src/domaine/compte-rendu-montage.ts",
+    "src/services/compte-rendu-montage.ts",
+    "src/components/facecam/CompteRendu.tsx",
+    "tests/compte-rendu-montage.test.ts",
+    "tests/facecam/compte-rendu-service.test.ts",
+    "tests/facecam/compte-rendu-ecran.test.tsx",
+    "tests/dosage-motion/budgets.test.ts"
+  ],
+  "accords": []
+}
