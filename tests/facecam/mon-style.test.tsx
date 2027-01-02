@@ -17,7 +17,7 @@ const { ecrireStyle, lireStyleCourant } = await import("@/services/style-facecam
 const { ajouterHabitude, refuserRegle } = await import("@/services/monteur-facecam");
 const { ecrireParametre } = await import("@/services/_commun");
 const { vueMonStyle } = await import("@/services/mon-style-facecam");
-const { EcranMonStyle } = await import("@/components/facecam/parcours/MonStyle");
+const { EcranMonStyle } = await import("@/components/facecam/parcours/MonStyleDetaille");
 
 const VIDEO = "v-04";
 const MDP = "essai-style-ecran";

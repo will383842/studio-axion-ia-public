@@ -25,6 +25,7 @@ export function LecteurVideo({
   sousTitresVtt,
   onTemps,
   onPret,
+  onDuree,
   hauteurMax,
   className,
 }: {
@@ -39,8 +40,10 @@ export function LecteurVideo({
   sousTitresVtt?: string;
   /** Temps courant en secondes (pendant la lecture, et après un déplacement). */
   onTemps?: (t: number) => void;
-  /** Reçoit une fonction qui déplace la lecture (toucher un groupe de sous-titres). */
-  onPret?: (aller: (t: number) => void) => void;
+  /** Reçoit une fonction qui déplace la lecture (toucher un groupe de sous-titres), et une qui la met en pause. */
+  onPret?: (aller: (t: number) => void, pause: () => void) => void;
+  /** X-19c : la durée de la vidéo, dès qu'elle est connue et finie. */
+  onDuree?: (sec: number) => void;
   /** Hauteur maximale CSS (ex. « 60dvh ») ; ramenée à une largeur maximale pour garder le ratio. */
   hauteurMax?: string;
   className?: string;
@@ -55,13 +58,22 @@ export function LecteurVideo({
     rappel.current = onTemps;
   }, [onTemps]);
   useEffect(() => {
-    onPret?.((t) => {
-      const v = ref.current;
-      if (!v) return;
-      v.currentTime = Math.max(0, t);
-      rappel.current?.(v.currentTime);
-    });
+    onPret?.(
+      (t) => {
+        const v = ref.current;
+        if (!v) return;
+        v.currentTime = Math.max(0, t);
+        rappel.current?.(v.currentTime);
+      },
+      () => ref.current?.pause(),
+    );
   }, [onPret]);
+  const dureeConnue = onDuree && ((sec: number) => void (Number.isFinite(sec) && sec > 0 && onDuree(sec)));
+  // Métadonnées déjà lues avant que la page réponde : l'événement ne repassera pas.
+  useEffect(() => {
+    const v = ref.current;
+    if (onDuree && v && v.readyState >= 1 && Number.isFinite(v.duration) && v.duration > 0) onDuree(v.duration);
+  }, [onDuree]);
   // Pendant la lecture : le temps suit la vidéo image par image.
   useEffect(() => {
     if (!enLecture || !rappel.current) return;
@@ -105,6 +117,8 @@ export function LecteurVideo({
         onPause={() => setEnLecture(false)}
         onError={() => demarre && setIllisible(true)}
         onSeeked={(e) => onTemps?.(e.currentTarget.currentTime)}
+        onLoadedMetadata={dureeConnue && ((e) => dureeConnue(e.currentTarget.duration))}
+        onDurationChange={dureeConnue && ((e) => dureeConnue(e.currentTarget.duration))}
       >
         {/* Pas `default` : les vidéos du studio ont leurs sous-titres incrustés ; une piste affichée d'office se superposait (doubles
           sous-titres). Elle reste choisissable dans le menu CC du lecteur. */}
