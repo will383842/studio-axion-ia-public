@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { BarreLancer } from "@/components/facecam/parcours/BarreLancer";
-import { ReglagesSimples, changements } from "@/components/facecam/parcours/ReglagesSimples";
+import { ReglagesSimples, changements, type ApercuEcran } from "@/components/facecam/parcours/ReglagesSimples";
 import { attendre, monter, texteDe, trouver } from "../aides/crochets-factices";
 
 vi.mock("react", async (o) => ({ ...(await o<typeof import("react")>()), ...(await import("../aides/crochets-factices")).crochets }));
@@ -76,7 +76,7 @@ describe("ReglagesSimples", () => {
 
 describe("X-22d · la barre et le cadre de l'aperçu", () => {
   const base = { videoId: "v1", ouverts: ["retouche"] as const, valeurs: { retouche: "naturel" as const }, barre: true };
-  const apercu = (x: Record<string, unknown> = {}) => ({ possible: true, etat: "aucun", perime: false, ...x });
+  const apercu = (x: Partial<ApercuEcran> = {}): ApercuEcran => ({ possible: true, etat: "aucun", perime: false, ...x });
   const html = (n: ReactNode) => renderToStaticMarkup(n as never);
   const choisir = (m: ReturnType<typeof monter>, nom = "Soigné") => (bouton(m.rendre(), nom).props.onClick as () => void)();
   /** Les boutons de la barre (composant à part) : on lit son geste. */
