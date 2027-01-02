@@ -14,7 +14,8 @@
     "src/services/fabrication.ts",
     "tests/facecam/accroches-chaine.test.ts",
     "tests/facecam/place-disque.test.ts",
-    "tests/facecam-reglages-coupes-son.test.ts"
+    "tests/facecam-reglages-coupes-son.test.ts",
+    "src/services/monteur-facecam.ts"
   ],
   "accords": []
 }
