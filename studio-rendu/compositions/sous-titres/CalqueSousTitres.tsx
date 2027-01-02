@@ -7,13 +7,14 @@ import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import { APPARITION_ACTIVE, etatMotApparition } from "../../../src/briques/sous-titres/apparition";
 import { bandeauAuTemps, cssBandeauNom } from "../../../src/briques/sous-titres/bandeau-nom";
 import { pastilleEnManrope } from "../../../src/briques/sous-titres/pastille";
-import { cssBandeFond, cssElement, cssEtiquetteOutil, escalierAuTemps, etiquetteAuTemps, opaciteBandeFond, boiteAuTemps, paveAuTemps, sceneAuTemps, type DonneesCalque } from "../../../src/briques/sous-titres/scene";
+import { cssBandeFond, cssElement, cssEtiquetteOutil, escalierAuTemps, etiquetteAuTemps, opaciteBandeFond, boiteAuTemps, pastilleLogoAuTemps, paveAuTemps, sceneAuTemps, type DonneesCalque } from "../../../src/briques/sous-titres/scene";
 import { geometrieEscalier } from "../../../src/briques/sous-titres/escalier";
 import { geometrieMarque } from "../../../src/briques/sous-titres/marques-mot";
 import { geometriePave } from "../../../src/briques/sous-titres/pave";
 import { cheminBoiteArrondie } from "../../../src/briques/sous-titres/boite-arrondie";
 import { chargerPoliceTitre, FAMILLE_TITRE } from "../commune/polices";
 import { LigneEscalier } from "./LigneEscalier";
+import { PastilleLogo } from "./PastilleLogo";
 import { chargerPolices, chargerPoliceVariable, FAMILLE_VARIABLE, FAMILLES } from "./polices";
 
 export type ProprietesCalque = {
@@ -54,8 +55,13 @@ export function CalqueSousTitres({ donnees, decalageSec = 0, instantSec }: Propr
     </div>
   ) : null;
   const etiquette = donnees.etiquettesOutils ? etiquetteAuTemps(donnees, t) : null;
+  // C8-L12 pièce C : les données portent le logo → la pastille « logo + nom » remplace l'étiquette texte ; sinon inchangé.
+  const pastilleLogo = donnees.logosOutils ? pastilleLogoAuTemps(donnees, t) : null;
+  const pose = pastilleLogo ? donnees.etiquettesOutils?.find((x) => x.id === pastilleLogo.geometrie.outilId) : undefined;
   const cssEtiquette = etiquette ? cssEtiquetteOutil(etiquette, donnees, `"${FAMILLES["Manrope ExtraBold"]}"`) : null;
-  const etiquetteOutil = cssEtiquette ? (
+  const etiquetteOutil = pastilleLogo && pose ? (
+    <PastilleLogo geometrie={pastilleLogo.geometrie} debutSec={pose.debutSec} finSec={pose.finSec} instantSec={t} />
+  ) : cssEtiquette ? (
     <div style={cssEtiquette.conteneur}>
       <div style={cssEtiquette.texte}>{etiquette?.texte}</div>
     </div>
