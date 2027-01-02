@@ -57,7 +57,7 @@ import { exemplesModification, historiqueModifications } from "@/services/modifi
 import { commandeEnEssai, moteurDeCommande } from "@/moteurs";
 import { obtenirVideo } from "@/services/videos";
 import { vueEnvoiZernio } from "@/services/comptes-envoi-zernio";
-import { AttenteFacecam } from "@/components/facecam/AttenteFacecam";
+import { AttenteFacecam, PhraseRelance } from "@/components/facecam/AttenteFacecam";
 import { EncartFormatFacecam } from "@/components/facecam/EncartFormatFacecam";
 import { VotreVideoFacecam } from "@/components/facecam/VotreVideoFacecam";
 import { SuiviTableau } from "@/components/formats/tableau-anime/SuiviTableau";
@@ -76,6 +76,8 @@ import { BlocReleves } from "@/components/formats/cas-concret/releves/BlocReleve
 import { apercuScriptCasConcret } from "@/services/cas-concret-scripts";
 import { ValidationScript } from "@/components/formats/cas-concret/fiche-video/ValidationScript";
 import { vueVotreVideo } from "@/services/monteur-facecam";
+import { attenteDeLaVideo } from "@/services/relance-facecam";
+import { phraseRelance } from "@/domaine/relance-facecam";
 import { OptionsPayantesVideo } from "@/components/options-payantes/CarteOptionPayante";
 import { cartesEnAttente } from "@/services/options-payantes";
 import { PorteUniqueChat } from "@/components/retouche-chat/PorteUniqueChat";
@@ -129,6 +131,9 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
   const envoiBuffer = prete ? await vueEnvoiZernio() : null;
   // Plan facecam v4 (lot D) : « Votre vidéo » face caméra (null pour tous les autres formats : page inchangée).
   const facecam = v.formatId === "facecam" ? await vueVotreVideo(v.id) : null;
+  // X-06 : réglage éteint, aucune attente n'est lue.
+  const attente = v.formatId === "facecam" ? await attenteDeLaVideo(v.id).catch(() => null) : null;
+  const relance = attente ? phraseRelance(attente) : undefined;
   // « Demander une modification » (17/10) : exemples que le format et la vidéo permettent vraiment.
   const exemplesRetouche = prete && !facecam && !estVideoImportee(v) ? await exemplesModification(id) : { exemples: [] };
   // Lot J : options payantes qui attendent « Confirmer » (Décor IA, 3 caméras réelles…), tous formats.
@@ -341,14 +346,14 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
           }
           chiffres={<ChiffresVideo chiffres={chiffres} />}
           suivi={
-            (d.travail || arretee) && (
+            (d.travail || arretee || relance) && (
               <Carte lueur={enFabrication}>
                 {arretee ? (
                   <ActionsArret videoId={v.id} formatId={v.formatId} annulable={statutAnnulable(v.statut) && !v.versionChoisieId} />
                 ) : d.travail && formatSecondaire ? (
                   <EncartFormatFacecam initial={d.travail} />
                 ) : d.travail && facecam && (enFabrication || d.travail.statut === "echec") ? (
-                  <AttenteFacecam initial={d.travail} />
+                  <AttenteFacecam initial={d.travail} relance={relance} />
                 ) : d.travail && tableau && (enFabrication || d.travail.statut === "echec") ? (
                   <SuiviTableau initial={d.travail} fichiers={fichiersTab} />
                 ) : d.travail && ficheCasConcretVisible(format) ? (
@@ -363,6 +368,8 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
                   </>
                 ) : d.travail ? (
                   <SuiviTravail initial={d.travail} compacte={!enFabrication} sansPrix={formatSansPrix(v.formatId)} />
+                ) : relance ? (
+                  <PhraseRelance phrase={relance} />
                 ) : null}
               </Carte>
             )
@@ -371,7 +378,7 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
             aSpecifique && (
             <Section id="pour-cette-video" titre="Pour cette vidéo" sansCarte className="[&:has(.pour-video:empty)]:hidden">
             <div className="pour-video space-y-4">
-              {d.noteQualite && <CarteQualite note={d.noteQualite} />}
+              {d.noteQualite && !facecam?.bilan && <CarteQualite note={d.noteQualite} />}
               {ajoutees && <AlerteAjouteesDepuis videoId={v.id} ajoutees={prononciationsAjoutees} plans={plansPhrases} />}
               {etatVide && <EtatVide compact icone={STATUTS_VIDEO[v.statut].icone} titre={STATUTS_VIDEO[v.statut].libelle} phrase="Le kit de publication arrive avec la vidéo." action={statutAnnulable(v.statut) && !v.versionChoisieId ? <BoutonAnnuler videoId={v.id} apres="/videos" /> : undefined} />}
               {facecam && prete && <VotreVideoFacecam videoId={v.id} vue={facecam} possible={prete && !enFabrication} avecOngletSousTitres={aOnglet(onglets, "sous-titres")} />}

@@ -24,7 +24,17 @@ import { heurePrete } from "@/domaine/facecam-parcours";
 import { useTravaux } from "@/hooks/useTravaux";
 import type { VueTravail } from "@/services/vues";
 
-export function AttenteFacecam({ initial }: { initial: VueTravail }) {
+/** X-06 : montage jamais parti, la phrase d'attente seule. */
+export function PhraseRelance({ phrase }: { phrase: string }) {
+  return (
+    <p role="status" className="text-[15px] text-texte-doux">
+      {phrase}
+    </p>
+  );
+}
+
+/** `relance` (X-06) : le studio relancera ; la phrase remplace le message d'échec, les boutons restent. */
+export function AttenteFacecam({ initial, relance }: { initial: VueTravail; relance?: string }) {
   const router = useRouter();
   const { travail } = useTravaux({
     travailId: initial.id,
@@ -40,7 +50,7 @@ export function AttenteFacecam({ initial }: { initial: VueTravail }) {
 
   return (
     <section aria-label="Montage en cours" className="space-y-4">
-      <EnTeteSuivi etat={vue.etat} pret={heurePrete(t.finEstimee)} message={t.erreur?.messagePourWill} />
+      <EnTeteSuivi etat={vue.etat} pret={heurePrete(t.finEstimee)} message={relance ?? t.erreur?.messagePourWill} />
 
       <SuiviFabrication vue={vue} compacte />
 
