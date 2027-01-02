@@ -136,3 +136,41 @@ describe("les autres générateurs ne changent pas : la demande qu'ils envoient"
     expect("modele" in demande()).toBe(false);
   });
 });
+
+describe("branchement réel : dépendances et services", () => {
+  const ENV = { STUDIO_ALIGNEUR_URL: "http://aligneur.invalide" };
+
+  async function monter(options: { unifie: unknown; capacite: "disponible" | "non-fait" }) {
+    vi.resetModules();
+    const { f, soumettre } = aligneur();
+    const capaciteDisponible = vi.fn(async () => ({ etat: options.capacite }));
+    vi.doMock("@/fournisseurs", async (original) => ({ ...(await original<object>()), resoudreFournisseur: (type: string) => (type === "alignement" ? f : { urlLecture: async () => "" }) }));
+    vi.doMock("@/services/_commun", async (original) => ({ ...(await original<object>()), lireParametre: async (cle: string) => (cle === "facecam.unifie" ? options.unifie : undefined) }));
+    vi.doMock("@/services/capacites-conteneurs", () => ({ capaciteDisponible }));
+    await import("@/services/facecam-branchements");
+    const { dependancesChaineParDefaut } = await import("@/moteurs/montage-facecam/dependances");
+    const deps = dependancesChaineParDefaut({ entrees: { facecamAligneurReel: true }, styles: {} } as unknown as CommandeFabrication, ENV);
+    return { alignement: deps!.alignement!, soumettre, capaciteDisponible };
+  }
+
+  it("réglage éteint : la demande d'aujourd'hui, le même objet, le conteneur n'est pas interrogé", async () => {
+    const { alignement, soumettre, capaciteDisponible } = await monter({ unifie: undefined, capacite: "non-fait" });
+    const d = demande();
+    await alignement.soumettre(d);
+    expect(soumettre.mock.calls[0][0]).toBe(d);
+    expect(capaciteDisponible).not.toHaveBeenCalled();
+  });
+
+  it("parcours unifié et conteneur capable : modele « sans »", async () => {
+    const { alignement, soumettre, capaciteDisponible } = await monter({ unifie: true, capacite: "disponible" });
+    await alignement.soumettre(demande());
+    expect(soumettre.mock.calls[0][0].modele).toBe("sans");
+    expect(capaciteDisponible).toHaveBeenCalledWith("aligner.modele");
+  });
+
+  it("capacité absente : rien ne part vers le conteneur", async () => {
+    const { alignement, soumettre } = await monter({ unifie: true, capacite: "non-fait" });
+    await expect(alignement.soumettre(demande())).rejects.toThrow("ne sait pas encore");
+    expect(soumettre).not.toHaveBeenCalled();
+  });
+});

@@ -15,6 +15,7 @@ import { delaiSansNouvelleMs } from "@/fournisseurs/rendu/garde";
 import { obtenirServiceRendu, renduSimule } from "@/fournisseurs/rendu/client";
 import type { OutilsMontage } from "@/briques/composition/montage";
 import type { MemoireCartesAuto } from "@/briques/habillage-facecam";
+import { alignementFacecam, type ServicesCalage } from "./alignement-modele";
 import type { DependancesChaine } from "./chaine";
 import { GLOSSAIRE_FACECAM } from "./glossaire";
 import { recetteFacecam, RECETTE_COMPOSITION_FACECAM } from "./habillage";
@@ -27,6 +28,8 @@ const DUREE_DEPOT_SEC = 6 * 3600;
  * Posés une fois au chargement de `services/facecam-branchements.ts` ; absents (tests, simulation) : rien ne change.
  */
 export interface ServicesFacecam {
+  /** B-04 : choix du modèle de calage (réglages `coupes.aligneur` et `facecam.unifie`). Absent : calage d'aujourd'hui. */
+  calage?: ServicesCalage;
   /** X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, éteint par défaut). Absent : comme avant. */
   poidsVariable?: () => Promise<boolean>;
   /** A-11c : recalcul des coupes d'une vidéo déjà montée (`facecam.recalculCoupes`, éteint par défaut). */
@@ -138,7 +141,7 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
     },
     glossaire: GLOSSAIRE_FACECAM,
     // Calage du texte validé sur le son monté : l'aligneur existant, même conteneur (`/alignements`).
-    alignement: resoudreFournisseur("alignement", "studio-aligneur"),
+    alignement: alignementFacecam(resoudreFournisseur("alignement", "studio-aligneur"), commande, services.calage),
     ecrireJsonGz: async (cle, donnees) => {
       if (!stockage.urlDepotDuree) return;
       const { gzipSync } = await import("node:zlib");
