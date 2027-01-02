@@ -17,7 +17,9 @@
     "src/components/facecam/parcours/MonStyleDetaille.tsx",
     "tests/facecam/ecrans-lot-t10b.test.tsx",
     "tests/facecam/ma-video-lot-m.test.tsx",
-    "src/app/(studio)/face-camera/page.tsx"
+    "src/app/(studio)/face-camera/page.tsx",
+    "src/services/mon-style-facecam.ts",
+    "src/services/vos-mots.ts"
   ],
   "accords": []
 }

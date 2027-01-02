@@ -12,7 +12,8 @@
     "deploiement/docker-compose.yml",
     "src/services/envoi-facecam.ts",
     "src/components/facecam/EnvoiIphone.tsx",
-    "src/domaine/facecam.ts"
+    "src/domaine/facecam.ts",
+    "src/domaine/facecam-constats.ts"
   ],
   "accords": []
 }

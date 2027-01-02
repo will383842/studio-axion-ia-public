@@ -5,7 +5,9 @@
     "src/app/(studio)/face-camera/actions-captures.ts",
     "src/components/facecam/parcours/CapturesFacecam.tsx",
     "src/domaine/captures-facecam.ts",
-    "tests/facecam/captures.test.ts"
+    "tests/facecam/captures.test.ts",
+    "src/services/captures-facecam.ts",
+    "tests/facecam/captures-service.test.ts"
   ],
   "accords": []
 }
