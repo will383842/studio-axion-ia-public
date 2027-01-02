@@ -29,3 +29,16 @@ LOT-T9c : branche absente (attendue plus de 10 minutes) ; à réunir ensuite.
    `roleRegle("monteur", roleMonteurFacecam)`. Le réglage s'applique toujours ; attente à revoir.
 
 Non fait : aucun écran vu dans un navigateur. Les cinq restes de `chaine.ts` sont à un autre lot.
+
+## Fin : LOT-T9c, LOT-T1d et relectures 80 à 83
+- Réunis : LOT-T9c (conflits : fiche de la vidéo et deux journaux, les deux apports gardés) et LOT-T1d.
+- Corrigés : RELECTURE-83 (1), 82, 81 et 80. Déjà réglés avant cette session : cartes posées (83, 2 et 3), un seul écran « Mon style ».
+- Essais face caméra, parcours, ceux qui lisent ou importent un fichier modifié, comparés à `d061ae10a` sur les fichiers
+  rouges : un seul échec nouveau (deux actions de LOT-T9c absentes de `face-camera-parcours.test.tsx`), corrigé.
+  Les autres rouges sortent aussi sur `d061ae10a`, dont les trois « Rouge, à régler avant fusion » ci-dessus.
+- `comparer-echecs` reste rouge ; des fichiers sont entièrement sautés.
+- Aligneur : 726 essais, 150 sautés. `tsc` : des erreurs restent, aucune dans un fichier qui diffère de `master`.
+- eslint des fichiers corrigés : aucune erreur, deux avertissements. `regles-de-fer` : une règle non vérifiée, faute de sa liste.
+- Hors des listes `pilotage/autorises` : `services/mon-style-facecam.ts`, essais `alertes-depart`, `ecrans-lot-t10b`,
+  `fil-proposition`.
+- Non fait : aucun écran vu dans un navigateur.
