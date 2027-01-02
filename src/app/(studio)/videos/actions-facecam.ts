@@ -12,6 +12,7 @@ import { livrerSansMontage, reessayerMiseEnTexte, relancerHabillage } from "@/se
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
 import { reglerSeuilAlerte } from "@/services/cout-reel-video";
+import { deciderLogo, type VueLogo } from "@/services/logos-outils";
 import {
   ajouterHabitude,
   annulerConsigneMonteur,
@@ -223,6 +224,13 @@ export async function revenirAVersionAction(videoId: string, versionId: string):
 export async function reglerSeuilAlerteAction(centimes: number | null, videoId?: string): Promise<Resultat<number>> {
   const r = await essayer(() => reglerSeuilAlerte(centimes));
   revalidatePath("/reglages");
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+/** D-12b : le Oui ou le Non d'un logo. */
+export async function validerLogoOutilAction(outil: string, empreinte: string, decision: "oui" | "non", videoId?: string): Promise<Resultat<VueLogo[]>> {
+  const r = await essayer(() => deciderLogo(outil, empreinte, decision));
   if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }

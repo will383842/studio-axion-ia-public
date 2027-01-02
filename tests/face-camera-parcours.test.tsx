@@ -217,6 +217,7 @@ describe("les actions face caméra", () => {
     reessayerMiseEnTexteAction: { toujours: VIDEO, nouveau: NOUVEAU },
     livrerSansMontageAction: { toujours: VIDEO, nouveau: NOUVEAU },
     relancerHabillageAction: { toujours: VIDEO, nouveau: NOUVEAU },
+    validerLogoOutilAction: { toujours: [], nouveau: SANS_VIDEO },
     releverPlafondAction: { toujours: ["/reglages"], nouveau: SANS_VIDEO },
     // X-21 : lire la liste ou regarder une version ne change rien, donc rien n'est rafraîchi.
     versionsDeLaVideoAction: { toujours: [], nouveau: [] },
