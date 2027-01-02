@@ -9,6 +9,8 @@ import React from "react";
 import { useCurrentFrame } from "remotion";
 import { accents, Anim, COULEURS, CoqueCarte, courbe, DESCENTE, INTER, lerp, MONTSERRAT, ombre, Plaque, pulsation, ressort, Son, TRAIT, RAYON, W } from "./commun-lot3";
 import type { ClePrise, Palette } from "./commun-lot3";
+import { ajuster } from "../lot1/EtiquetteTete";
+import { mouvementUni, taille } from "../communs/mouvement";
 
 export type PropsJaugePourcentage = {
   palette: Palette;
@@ -45,7 +47,11 @@ export function JaugePourcentage(props: PropsJaugePourcentage) {
   let k = -1;
   s.forEach((v, idx) => { if (i >= v) k = idx; });
   const pct = k >= 0 ? valeurs[k] : 0;
-  const claque = k >= 0 ? 1 + 0.12 * (1 - ressort("CLAQUE", i - s[k])) : 1;
+  const uni = mouvementUni();
+  const claque = !uni && k >= 0 ? 1 + 0.12 * (1 - ressort("CLAQUE", i - s[k])) : 1;
+  const entete = uni ? ajuster(titre, 800, 38) : { texte: titre, corps: 38 };
+  // Mode uni : largeur calculée sur la valeur finale dès la première image (« % » compris, corps 100).
+  const largeurNombre = Math.ceil(String(valeurs[valeurs.length - 1] ?? 0).length * 170 * 0.79 + 2 * 100 * 0.79);
   const tete = courbe(i, s[0], dernier - s[0]);
   const pistes: { nom: string; fond: string; blocs: number[][] }[] = [
     { nom: "VIDÉO", fond: ACCENT_1, blocs: [[0, 0.3], [0.32, 0.62], [0.64, 1]] },
@@ -59,17 +65,19 @@ export function JaugePourcentage(props: PropsJaugePourcentage) {
     <>
       {sons}
       <Anim i={i} i0={0} iSortie={iS} entree="chute" sortie="remonte" incl={-1.5} x={CX} y={CY} w={CW} h={CH} z={4} id="carte-jauge">
-        <CoqueCarte palette={palette} w={CW} h={CH} entete={106} titre={titre} debord={
+        <CoqueCarte palette={palette} w={CW} h={CH} entete={106} titre={entete.texte} corps={entete.corps} debord={
           /* la puce est un enfant de la carte : elle part avec elle (plus de puce qui reste sur place à la remontée) */
           i >= dernier + 1 ? (
-            <div style={{ position: "absolute", left: CW - 250, top: CH - 56, transform: `rotate(6deg) scale(${(0.3 + 0.7 * ressort("POP", i - (dernier + 1))) * pulsation(i, { debut: dernier + 9 })})`, transformOrigin: "50% 50%", zIndex: 6 }}>
+            <div style={{ position: "absolute", left: CW - 250, top: CH - 56, transform: `rotate(6deg) scale(${(uni ? taille(ressort("POP", i - (dernier + 1))) : 0.3 + 0.7 * ressort("POP", i - (dernier + 1))) * pulsation(i, { debut: dernier + 9 })})`, transformOrigin: "50% 50%", zIndex: 6 }}>
               <Plaque fond={ACCENT_2} corps={50}>PRÊT</Plaque>
             </div>
           ) : null
         } droite={
-          <div style={{ width: 22, height: 22, borderRadius: 11, background: i % 20 < 10 ? E : ACCENT_2, border: `${TRAIT.FIN}px solid ${E}`, boxSizing: "border-box" }} />
+          <div style={{ width: 22, height: 22, borderRadius: 11, background: uni || i % 20 < 10 ? E : ACCENT_2, border: `${TRAIT.FIN}px solid ${E}`, boxSizing: "border-box" }} />
         }>
-          <div style={{ position: "absolute", left: 36, top: 14, fontFamily: MONTSERRAT, fontWeight: 900, fontSize: 170, lineHeight: 1, color: E, fontVariantNumeric: "tabular-nums", transform: `scale(${(claque * (i >= dernier + 5 ? pulsation(i, { debut: dernier + 5, amp: 0.05 }) : 1)).toFixed(3)})`, transformOrigin: "0% 60%" }}>{pct}<span style={{ fontSize: 100 }}> %</span></div>
+          <div style={{ position: "absolute", left: 36, top: 14, fontFamily: MONTSERRAT, fontWeight: 900, fontSize: 170, lineHeight: 1, color: E, fontVariantNumeric: "tabular-nums", transform: `scale(${(claque * (i >= dernier + 5 ? pulsation(i, { debut: dernier + 5, amp: 0.05 }) : 1)).toFixed(3)})`, transformOrigin: "0% 60%" }}>
+            {uni ? <span data-plaque="pourcent" style={{ width: largeurNombre, display: "inline-block" }}>{pct}<span style={{ fontSize: 100 }}> %</span></span> : <>{pct}<span style={{ fontSize: 100 }}> %</span></>}
+          </div>
           {pistes.map((p, n) => (
             <div key={n} style={{ position: "absolute", left: 24, right: 24, top: 205 + n * 78, height: 62 }}>
               <div style={{ position: "absolute", left: 0, top: 0, width: 150, height: 62, boxSizing: "border-box", border: `${TRAIT.FIN}px solid ${E}`, borderRadius: RAYON.CHAMP, background: COULEURS.IVOIRE, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: INTER, fontWeight: 800, fontSize: 26, color: E }}>{p.nom}</div>

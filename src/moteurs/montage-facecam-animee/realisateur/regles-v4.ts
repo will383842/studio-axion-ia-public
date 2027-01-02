@@ -121,7 +121,7 @@ const nomElement = (e: ElementResoluV4) => `élément v4 ${e.rang} « ${e.fiche.
 /* ---------------- D0 : résolution contre le catalogue ---------------- */
 
 /** `options.telephoneVideo` : seul `true` exact ouvre la fiche du téléphone (C4-U4.9a-b) ; absent = comportement de master. */
-export function resoudreElementsV4(elements: readonly ElementV4Plan[] | undefined, duree: number, options?: { telephoneVideo?: unknown }): { elements: ElementResoluV4[]; erreurs: string[] } {
+export function resoudreElementsV4(elements: readonly ElementV4Plan[] | undefined, duree: number, options?: { telephoneVideo?: unknown; faceCamera?: unknown }): { elements: ElementResoluV4[]; erreurs: string[] } {
   const erreurs: string[] = [];
   const resolus: ElementResoluV4[] = [];
   [...(elements ?? [])].sort((a, b) => a.debut - b.debut || a.fin - b.fin).forEach((e, k) => {

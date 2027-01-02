@@ -12,7 +12,9 @@ import { resolve } from "node:path";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 
-const [publicDir, sortie, bundleDir, ...taches] = process.argv.slice(2);
+const uni = process.argv.includes("--uni"); // D-07 : planche du mode « un seul mouvement »
+const unis = uni ? { mouvementUni: true } : {};
+const [publicDir, sortie, bundleDir, ...taches] = process.argv.slice(2).filter((a) => a !== "--uni");
 mkdirSync(sortie, { recursive: true });
 const serveUrl = await bundle({ entryPoint: resolve(import.meta.dirname, "entree-lot2.tsx"), publicDir: resolve(publicDir), outDir: resolve(bundleDir) });
 const NOMS = { "carte-checklist": "CarteChecklist", "carte-commande": "CarteCommande", "carte-commentaire": "CarteCommentaire", "carte-statuts": "CarteStatuts", "graphique-barres": "GraphiqueBarres", "carte-calendrier": "CarteCalendrier", "carte-comparaison": "CarteComparaison", "frise-etapes": "FriseEtapes" };
@@ -22,21 +24,21 @@ for (const tache of taches) {
   const [genre, a, b, liste] = tache.split(":");
   const debut = Date.now();
   if (genre === "extrait") {
-    const props = { element: a, palette: b };
+    const props = { ...unis, element: a, palette: b };
     const composition = await selectComposition({ serveUrl, id: "ExtraitLot2", inputProps: props, ...navig });
     await renderMedia({ composition, serveUrl, ...commun, outputLocation: resolve(sortie, `${NOMS[a]}-${b}.mp4`), inputProps: props });
   } else if (genre === "ench") {
-    const props = { palette: a };
+    const props = { ...unis, palette: a };
     const composition = await selectComposition({ serveUrl, id: "EnchainementLot2", inputProps: props, ...navig });
     await renderMedia({ composition, serveUrl, ...commun, outputLocation: resolve(sortie, `lot2-enchainement-15s-${a}.mp4`), inputProps: props });
   } else if (genre === "still") {
     for (const n of liste.split(",").map(Number)) {
-      const props = { element: a, palette: b };
+      const props = { ...unis, element: a, palette: b };
       const composition = await selectComposition({ serveUrl, id: "ExtraitLot2", inputProps: props, ...navig });
       await renderStill({ composition, serveUrl, output: resolve(sortie, `${NOMS[a]}-${b}-${n}.png`), inputProps: props, frame: n, scale: 0.5, ...navig });
     }
   } else if (genre === "fond") {
-    const props = { element: a, palette: "B", fond: b === "prise" || b === "blanc" || b === "noir" ? b : `broll:${b}` };
+    const props = { ...unis, element: a, palette: "B", fond: b === "prise" || b === "blanc" || b === "noir" ? b : `broll:${b}` };
     const composition = await selectComposition({ serveUrl, id: "ExtraitLot2", inputProps: props, ...navig });
     for (const v of liste.split(",").map(Number)) {
       const n = v < 1 ? Math.round(v * (composition.durationInFrames - 1)) : v;
@@ -44,7 +46,7 @@ for (const tache of taches) {
     }
   } else if (genre === "stillench") {
     for (const n of b.split(",").map(Number)) {
-      const props = { palette: a };
+      const props = { ...unis, palette: a };
       const composition = await selectComposition({ serveUrl, id: "EnchainementLot2", inputProps: props, ...navig });
       await renderStill({ composition, serveUrl, output: resolve(sortie, `ench-${a}-${n}.png`), inputProps: props, frame: n, scale: 0.5, ...navig });
     }
