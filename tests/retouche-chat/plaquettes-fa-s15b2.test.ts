@@ -146,11 +146,16 @@ describe("S-15-b2 · supplément plaquettes du lecteur commun", () => {
 
   it("(g) éteint : aucun importeur dans src/, imports permis seulement", () => {
     const trouves: string[] = [];
+    // Le nom entier du module : « plaquettes-face-camera » est un autre fichier (D-07).
+    const importe = (texte: string) => /plaquettes-fa(?![\w-])/.test(texte);
+    expect(importe('import { x } from "./plaquettes-fa";')).toBe(true);
+    expect(importe('import { x } from "@/services/retouche-chat/plaquettes-fa.ts";')).toBe(true);
+    expect(importe('import { x } from "./plaquettes-face-camera";')).toBe(false);
     const parcourir = (d: string) => {
       for (const n of readdirSync(d)) {
         const c = join(d, n);
         if (statSync(c).isDirectory()) parcourir(c);
-        else if (/\.(ts|tsx)$/.test(n) && c !== join("src", "services", "retouche-chat", "plaquettes-fa.ts") && readFileSync(c, "utf8").includes("plaquettes-fa")) trouves.push(c);
+        else if (/\.(ts|tsx)$/.test(n) && c !== join("src", "services", "retouche-chat", "plaquettes-fa.ts") && importe(readFileSync(c, "utf8"))) trouves.push(c);
       }
     };
     parcourir("src");

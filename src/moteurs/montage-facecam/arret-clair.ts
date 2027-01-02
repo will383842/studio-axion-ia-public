@@ -15,8 +15,7 @@ export const PHRASES_ARRET: Record<MotifArret, string> = {
   illisible: "Cette vidéo n'a pas pu être lue. Votre prise est gardée.",
 };
 
-/** Le nom que la chaîne écrit dans `sauts` quand l'habillage manque : « Relancer les sous-titres » le cherche. */
-export const BRIQUE_SANS_SOUS_TITRES = "Les sous-titres et cartes";
+export { BRIQUE_SANS_SOUS_TITRES } from "./arret-clair-pur";
 export const PHRASE_SOUS_TITRES_MANQUANTS = "Sous-titres manquants : vous pouvez les relancer.";
 
 /** Message écrit par `studio-aligneur` (`transcrire.py`) pour une prise sans piste son. */

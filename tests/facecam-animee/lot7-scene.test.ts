@@ -122,7 +122,8 @@ describe("D-16b · le dessin", () => {
   it("une seule pièce « fort » en orange ; un mot long n'est jamais sous 44 px", async () => {
     const s = scenes[1];
     const h = await html(s.duree - 20, s.scene, s.instants, s.duree);
-    expect(h.match(/#B23F16/g)).toHaveLength(1);
+    // ACCENT_SOMBRE (demande de la garde de palette) : une seule pièce le porte.
+    expect(h.match(/#D97757/g)).toHaveLength(1);
     const etroite = structuredClone(s.scene);
     Object.assign(etroite.pieces[0], { texte: "extraordinairement", case: { x: 0, y: 0, l: 1, h: 1 } });
     const corps = [...(await html(s.duree - 20, etroite, s.instants, s.duree)).matchAll(/font-size:(\d+)px/g)].map((m) => Number(m[1]));
