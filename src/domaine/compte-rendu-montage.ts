@@ -168,7 +168,9 @@ const ligneRelecture: LigneCompteRendu = (x) => {
   const faits = [...nombre(r.corriges, "défaut", "corrigé"), ...nombre(r.retires, "élément", "retiré")].join(", ");
   if (r.raison === "sans-image") return { notes: [`Mesurée par le studio, pas regardée en image.${faits ? ` ${faits}.` : ""}`] };
   const rien = Array.isArray(r.defauts) && r.defauts.length ? "aucune correction faite" : "aucun défaut";
-  return { notes: [`Relue avant vous : ${faits || rien}.${r.raison === "non-revue" ? " La dernière correction n'a pas été relue." : ""}`] };
+  const d = nombreFini(r.demandeesRetirees) && r.demandeesRetirees > 0 ? r.demandeesRetirees : 0;
+  const demandees = d ? `, dont ${d} que vous aviez demandé${d > 1 ? "s" : ""}` : "";
+  return { notes: [`Relue avant vous : ${faits || rien}${demandees}.${r.raison === "non-revue" ? " La dernière correction n'a pas été relue." : ""}`] };
 };
 
 const BANQUES: Record<string, string> = { pexels: "Pexels", pixabay: "Pixabay" };

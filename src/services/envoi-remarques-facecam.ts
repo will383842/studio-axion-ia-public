@@ -1,7 +1,6 @@
 /**
  * X-19b, étape 5 : l'envoi groupé du carnet au monteur. Une remarque n'est « envoyée » qu'une fois l'échange écrit dans
  * le fil : toute panne avant laisse tout « à envoyer ».
- * Le monteur n'a pas encore d'option `remarques` : tant qu'elle n'est pas branchée, l'envoi est refusé.
  */
 import "server-only";
 import type { RemarqueFacecam } from "@/domaine/remarques-facecam";
@@ -13,17 +12,15 @@ import { listerRemarques, type VueRemarque } from "./remarques-facecam";
 
 export type DiscuterRemarques = (videoId: Id, texte: string, options: { remarques: readonly RemarqueFacecam[] }) => Promise<ReponseFil>;
 
-// À remplacer par `discuterAvecMonteur` le jour où il accepte `remarques`.
-const pasBranche: DiscuterRemarques = async () => {
-  throw new ErreurStudio("INDISPONIBLE", "L'envoi au monteur n'est pas encore possible : vos remarques sont gardées.");
-};
+// Chargé à la demande : le monteur n'est lu qu'au moment d'un envoi.
+const auMonteur: DiscuterRemarques = async (videoId, texte, options) => (await import("./monteur-facecam")).discuterAvecMonteur(videoId, texte, options);
 
 const sansPlace = (liste: VueRemarque[]): RemarqueFacecam[] => liste.map(({ place, ...r }) => (void place, r));
 
 /** Un envoi à la fois par vidéo : le second attend, puis ne trouve plus rien à envoyer. */
 const files = new Map<Id, Promise<unknown>>();
 
-export async function envoyerRemarques(videoId: Id, ids: readonly Id[], discuter: DiscuterRemarques = pasBranche): Promise<{ remarques: VueRemarque[]; reponse?: ReponseFil }> {
+export async function envoyerRemarques(videoId: Id, ids: readonly Id[], discuter: DiscuterRemarques = auMonteur): Promise<{ remarques: VueRemarque[]; reponse?: ReponseFil }> {
   const precedent = files.get(videoId) ?? Promise.resolve();
   const envoi = precedent.catch(() => undefined).then(() => envoyer(videoId, ids, discuter));
   files.set(videoId, envoi);
