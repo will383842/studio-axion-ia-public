@@ -80,7 +80,7 @@ describe("X-22c · export", () => {
   it("capacité annoncée avec la composition, version augmentée", () => {
     expect(capacitesRendu(["composition"])).toContain("composition.apercu");
     expect(capacitesRendu(["mixage"])).not.toContain("composition.apercu");
-    expect(VERSION).toBe("8");
+    expect(VERSION).toBe("9");
   });
 });
 

@@ -14,6 +14,7 @@ import { DUREE_DEMO_SEC, FPS_DEMO, HAUTEUR_DEMO, LARGEUR_DEMO } from "./demo-v2/
 import { metaVideoAnimeeV4, VideoAnimeeV4 } from "./VideoAnimeeV4";
 import "./motion-v4/lot6/rendus-lot6"; // N-17 : inscrit le repli du lot 6 dans le registre v4 (hors tsc racine)
 import "./motion-v4/lot7/rendus-lot7"; // D-09 : inscrit le repli du lot 7 (éteint)
+import { DEFAUTS_SCENE_SEULE, FORMAT_SCENE_SEULE, metaSceneSeule, SceneSeule } from "./motion-v4/lot7/SceneSeule"; // D-16
 import { DemoV3 } from "./demo-v3/DemoV3";
 import { DUREE_DEMO_V3_SEC, FPS_DEMO_V3, HAUTEUR_DEMO_V3, LARGEUR_DEMO_V3 } from "./demo-v3/sequence-demo";
 
@@ -40,6 +41,7 @@ export function CompositionsInterfaceClaire() {
       <Composition id={COMPOSITIONS_INTERFACE_CLAIRE.demoV3} component={DemoV3} durationInFrames={Math.round(DUREE_DEMO_V3_SEC * FPS_DEMO_V3)} fps={FPS_DEMO_V3} width={LARGEUR_DEMO_V3} height={HAUTEUR_DEMO_V3} />
       {/* Rendu final v4 (17/10) : une vidéo = un plan à `elementsV4` passé en props (26 plaquettes, sous-titres v4 calés sur la voix). */}
       <Composition id={COMPOSITIONS_INTERFACE_CLAIRE.faceCameraV4} component={VideoAnimeeV4} durationInFrames={Math.round(PLAN_GALERIE.duree * PLAN_GALERIE.fps)} fps={30} width={PLAN_GALERIE.largeur} height={PLAN_GALERIE.hauteur} defaultProps={PLAN_GALERIE} calculateMetadata={metaVideoAnimeeV4} />
+      <Composition id="SceneInventeeSeule" component={SceneSeule} {...FORMAT_SCENE_SEULE} defaultProps={DEFAUTS_SCENE_SEULE} calculateMetadata={metaSceneSeule} />{/* // D-16 */}
     </>
   );
 }
