@@ -132,7 +132,7 @@ describe("BR-RACINE-V4-V1 · tout reste éteint", () => {
   it("aucun fichier de src/ ne nomme une de ces compositions (aucun générateur ne les appelle)", () => {
     for (const f of fichiers(join(RACINE, "src"))) {
       // Les commentaires peuvent citer une planche (objets inscrits au plan) : seul le code compte.
-      const contenu = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      const contenu = readFileSync(f, "utf8").replace(/^[ \t]*\{?\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, "");
       for (const id of IDS) expect(contenu.includes(id), `${f.replace(RACINE, "")} · ${id}`).toBe(false);
     }
   });
