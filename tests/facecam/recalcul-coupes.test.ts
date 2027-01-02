@@ -273,3 +273,40 @@ describe("A-11c · retouche par le moteur", () => {
   it.todo("après les trois points de chaine.ts : aucune demande `son` tant que le recalcul est à faire ; les coupes d'une retouche changent");
   it.todo("après B-08 : `naturel` puis `serre` raccourcit la vidéo");
 });
+
+describe("A-11c · partie 2 : la chaîne recalcule les coupes", () => {
+  const routes = (demandes: unknown[]) => (demandes as [string, string][]).map((d) => d[1]);
+  async function depart(recalcul: EtatChaine["recalcul"], transcrire?: EtatChaine["travaux"]["transcrire"]) {
+    const { etat: fini } = await passerCommande(scenarioNu);
+    const vieux = coupe("vieux", 2, 4);
+    const t = transcrire ?? fini.travaux.transcrire;
+    const etat: EtatChaine = { ...etatChaineInitial(), travaux: { ...(t ? { transcrire: t } : {}), visages: fini.travaux.visages }, coupes: { ...fini.coupes!, liste: [vieux], gardes: [{ debutSec: 0, finSec: 2 }] }, recalcul };
+    return etat;
+  }
+
+  it("statut prêt : les coupes neuves remplacent les anciennes, choix rejoués, recalcul fait", async () => {
+    const m = scenarioNu();
+    const etat = await avancerChaine(await depart({ statut: "a-faire" }), m.commande, m.ctx, m.deps);
+    expect(etat.recalcul?.statut).toBe("fait");
+    expect(etat.coupes!.liste.map((c) => c.id)).not.toContain("vieux");
+    expect(etat.coupes!.gardes).not.toEqual([{ debutSec: 0, finSec: 2 }]);
+    expect(etat.monteur).toBeDefined();
+  });
+
+  it("recalcul à faire (mise en texte relancée) : aucun son avec les anciennes coupes", async () => {
+    const m = scenarioNu();
+    const etat = await depart({ statut: "a-faire", relance: true });
+    delete etat.travaux.transcrire;
+    const suite = await avancerChaine(etat, m.commande, m.ctx, m.deps);
+    expect(routes(m.demandes)).toContain("transcrire");
+    expect(routes(m.demandes)).not.toContain("son");
+    expect(suite.coupes!.liste.map((c) => c.id)).toEqual(["vieux"]);
+  });
+
+  it("sans recalcul demandé : les coupes posées ne bougent pas", async () => {
+    const m = scenarioNu();
+    const etat = await avancerChaine(await depart(undefined), m.commande, m.ctx, m.deps);
+    expect(etat.coupes!.liste.map((c) => c.id)).toEqual(["vieux"]);
+    expect(etat.recalcul).toBeUndefined();
+  });
+});

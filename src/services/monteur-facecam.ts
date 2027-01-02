@@ -17,7 +17,8 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { optionsPayantesDemandees } from "@/briques/options-payantes/monteur";
 import type { VueCarteConfirmation } from "@/briques/options-payantes/carte";
 import { heurePrete } from "@/domaine/facecam-parcours";
-import { priseDe } from "@/moteurs/montage-facecam/chaine";
+import { dimensionsSource, priseDe } from "@/moteurs/montage-facecam/chaine";
+import { tailleMaxPermise, type PisteVisage } from "@/briques/realisation";
 import { carteDepuisTextesTous, CONVENTION_TEXTES_TOUS, type IdModeleMotionTous } from "@/briques/motion";
 import { ajustementsAuMontage, carteAvecTextes, cartesAutoDeLaVideo, garderMarqueurs, idCarteAuto, sansMarqueurs, type AjustementCarteAuto, type CarteAutoVue } from "@/moteurs/montage-facecam/cartes-video";
 export { lireInstant } from "@/moteurs/montage-facecam/cartes-video";
@@ -1104,8 +1105,19 @@ async function revenirAVersion(videoId: Id, numero: number): Promise<IssueLocale
   return { texte: [`La version ${numero} redevient la vidéo choisie.`, enFabrication ? "Une nouvelle version est en fabrication : elle prendra la place à la fin." : ""].filter(Boolean).join(" ") };
 }
 
+/** D-24b : les plans de la version et de quoi vérifier le visage, comme la chaîne ; version sans plans : `null`. */
+async function plansDeLaVersion(courante: { commande: CommandeFabrication; projetMontage?: unknown }) {
+  const reprise = lireReprise(courante.projetMontage as never);
+  if (!reprise?.plans?.length) return { plans: null };
+  const cle = (reprise.travaux.visages?.resultat as { pisteVisageCle?: string } | undefined)?.pisteVisageCle;
+  const piste = cle ? await lireJsonGz<PisteVisage>(cle).catch(() => null) : null;
+  const source = piste?.largeurSource && piste.hauteurSource ? { largeur: piste.largeurSource, hauteur: piste.hauteurSource } : dimensionsSource(reprise);
+  const tailleMaxPct = tailleMaxPermise(courante.commande.styles?.styleVerrouille?.plans?.agrandissementMaxPct ?? 115, source, { largeur: 1080, hauteur: 1920 });
+  return { plans: reprise.plans, visage: { source, piste, tailleMaxPct } };
+}
+
 /** D-24 : `null` : le message suit le chemin habituel. */
-async function montageDepuisLeFil(video: Video, courante: { commande: CommandeFabrication }, etat: EtatMonteur, demande: string, mots: MotHorodate[], confirmation: boolean): Promise<IssueLocale | null> {
+async function montageDepuisLeFil(video: Video, courante: { commande: CommandeFabrication; projetMontage?: unknown }, etat: EtatMonteur, demande: string, mots: MotHorodate[], confirmation: boolean): Promise<IssueLocale | null> {
   const vus = motsPourMonteur(mots, coupesActives(etat.facecam, etat.reglages.coupesDemandees));
   const ordres = ordresMontage(demande, { mots: vus, etat });
   // Les ordres des autres fiches (début de vidéo, règles retenues, « annule ») ne sont pas traités ici.
@@ -1153,7 +1165,7 @@ async function montageDepuisLeFil(video: Video, courante: { commande: CommandeFa
   }
   const reglages = Object.keys(voulues).length ? (voulues as ReglagesEcran) : undefined;
 
-  const r = appliquerMontage(etat, operations, { motsPrise: mots, dureePriseSec: mots.length ? mots[mots.length - 1].finSec : video.dureeCibleSec, plans: null });
+  const r = appliquerMontage(etat, operations, { motsPrise: mots, dureePriseSec: mots.length ? mots[mots.length - 1].finSec : video.dureeCibleSec, ...(operations.some((o) => "debutMot" in o) ? await plansDeLaVersion(courante) : { plans: null }) });
   refus.push(...r.refus);
   const faits = r.faits.length ? [...r.faits, ...remarques] : [];
   const change = r.faits.length ? recalerPassages(r.etat) : undefined;

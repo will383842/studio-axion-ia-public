@@ -106,6 +106,22 @@ function vues(decisions: readonly DecisionLogo[]): VueLogo[] {
   return liste.sort((a, b) => ORDRE_ETATS.indexOf(a.etat) - ORDRE_ETATS.indexOf(b.etat));
 }
 
+/** Réglage allumé : les outils dont le logo attend une réponse (pour le compte rendu). Éteint, illisible ou panne : aucun. */
+export async function logosAValider(): Promise<string[]> {
+  try {
+    if ((await lireReglageFacecam<boolean>("logosOutils.actif")) !== true) return [];
+    const brut = await listeLisible();
+    if (!brut) return [];
+    const decisions = lireDecisions(brut);
+    return NOMS_OUTILS.filter(({ id }) => {
+      const v = lireLogo(id, decisions)?.verdict;
+      return !!v && !v.ok && v.raison === "a-valider";
+    }).map((o) => o.id);
+  } catch {
+    return [];
+  }
+}
+
 export async function listerLogos(): Promise<VueLogo[]> {
   await exigerSession();
   return vues(lireDecisions(await listeOuRefus()));

@@ -113,3 +113,36 @@ export const CAS = [
   particulier("fond-sombre", { fond: "sombre" }),
   particulier("carte-haute", { carte: "moitie-haute", images: imagesAux("court", 2, CARTE_HAUTE) }),
 ];
+
+/**
+ * D-15 : défauts semés, à PART de `CAS` (les images comparées de D-26 ne changent pas). Dessinés, sans personne réelle.
+ * `qui` : « code » = les mesures seules doivent le trouver (`attendu`) ; « claude » = il faut regarder l'image ;
+ * « personne » = image saine, aucun défaut à annoncer.
+ */
+const PLAN_SAIN = { debutSec: 0, finSec: 10, ratio: "9:16", yeuxLargeur: 0.5, yeuxHauteur: 0.34, visage: [0.3, 0.23, 0.4, 0.27], agrandissement: 1 };
+const carteSemee = (textes, dureeSec = 4) => ({ id: "semee", sorte: "carte", debutSec: 2, finSec: 2 + dureeSec, textes, pleinEcran: false });
+const seme = (id, dessin, qui, { centrePct = 65, elements = [], visageCache = [], attendu } = {}) => ({
+  id,
+  dessin,
+  qui,
+  ...(attendu ? { attendu } : {}),
+  format: { ratio: "9:16", plans: [PLAN_SAIN], sousTitres: { centrePct } },
+  elements,
+  visageCache,
+});
+
+export const DEFAUTS_SEMES = [
+  seme("carte-sur-visage", "Une carte posée sur le visage.", "code", { elements: [carteSemee(["Exemple"])], visageCache: [{ elementId: "semee" }], attendu: "visage-couvert" }),
+  seme("sous-titre-sur-bouche", "Le sous-titre posé sur la bouche.", "code", { centrePct: 43, attendu: "sous-titres-sur-visage" }),
+  seme("texte-hors-cadre", "Le sous-titre sous le bas de l'image.", "code", { centrePct: 97, attendu: "hors-cadre" }),
+  seme("titre-trop-court", "Un titre de dix mots montré une seconde.", "code", { elements: [carteSemee(["un deux trois quatre cinq six sept huit neuf dix"], 1)], attendu: "lecture-trop-courte" }),
+  seme("texte-coupe", "Un texte coupé à droite.", "claude", { elements: [carteSemee(["Exemple"])] }),
+  seme("page-vide", "Une carte sans rien dedans.", "claude", { elements: [carteSemee([])] }),
+  seme("image-noire", "Une image entièrement noire.", "claude"),
+  seme("texte-jamais-dit", "Un texte que personne n'a dit ni choisi.", "claude", { elements: [carteSemee(["Inventé"])] }),
+  seme("sous-titre-en-retard", "Un sous-titre affiché trois secondes après les mots.", "claude"),
+  seme("plaquette-a-demi-sortie", "Une plaquette à moitié hors de l'écran.", "claude", { elements: [carteSemee(["Exemple"])] }),
+  seme("sain-seul", "La personne et son sous-titre.", "personne"),
+  seme("sain-carte", "Une carte lisible, loin du visage.", "personne", { elements: [carteSemee(["Exemple"])] }),
+  seme("sain-titre", "Un titre de dix mots montré quatre secondes.", "personne", { elements: [carteSemee(["un deux trois quatre cinq six sept huit neuf dix"])] }),
+];
