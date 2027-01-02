@@ -46,6 +46,7 @@ describe("la carte", () => {
 
   it("en cours, effacée, échec, gardée", () => {
     expect(rendre({ etat: { statut: "a-effacer", ouiLe: "x", cles: ["a"], essais: 0 } })).toContain("Effacement en cours");
+    expect(rendre({ etat: { statut: "a-effacer", ouiLe: "x", cles: ["a"], essais: 0 } })).toContain("Non, garder");
     expect(rendre({ etat: { statut: "effacee", le: "2027-02-03T08:00:00.000Z", cles: ["a"] } })).toContain("Prise effacée le 3 février 2027.");
     const echec = rendre({ etat: { statut: "echec", ouiLe: "x", cles: ["a"], restes: ["a"], message: "La prise n'a pas pu être effacée." } });
     expect(echec).toContain("La prise n'a pas pu être effacée.");

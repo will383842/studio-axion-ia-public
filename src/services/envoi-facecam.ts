@@ -232,6 +232,18 @@ async function rangerReglages(videoId: Id, choisis: unknown): Promise<void> {
   }
 }
 
+/** Le montage TERMINÉ de cette vidéo qui portait déjà ce fichier ; `undefined` : il n'y en a pas. */
+async function montageFiniDeLaPrise(videoId: Id, fichierId: Id): Promise<Id | undefined> {
+  const d = depots();
+  const cle = (await d.fichiers.obtenir(fichierId))?.cleStockage;
+  if (!cle) return undefined;
+  for (const t of await d.travaux.lister((x) => x.cibleId === videoId && x.type === "fabrication" && x.statut === "termine")) {
+    const version = t.versionId ? await d.versions.obtenir(t.versionId) : null;
+    if (version?.commande?.prises?.some((p) => p.cle === cle)) return t.id;
+  }
+  return undefined;
+}
+
 export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeSec: number, demande?: string, reglages?: unknown): Promise<ResultatReception> {
   await exigerSession();
   const d = depots();
@@ -260,6 +272,9 @@ export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeS
   await journaliser("tournage", "Vidéo face caméra reçue depuis l'iPhone", { type: "video", id: videoId });
 
   const avis = await avisDeLaReception(fichierId);
+  // « Reprendre » après une réponse perdue : la prise déjà montée rend son montage, aucun second ne part.
+  const fini = await montageFiniDeLaPrise(videoId, fichierId);
+  if (fini) return { videoId, travailId: fini, ...avis };
   try {
     const { monterJeLis } = await import("./fabrication-reseaux");
     // Format sans prix : l'accord est donné d'office côté serveur (`accordDuFormat`), aucun accord écrit en dur ici.
