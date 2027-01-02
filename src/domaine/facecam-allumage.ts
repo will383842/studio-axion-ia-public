@@ -173,7 +173,10 @@ const HORS_PALIER: readonly LigneAllumage[] = [
     ["facecam.seuilAlerteCentimes", "seuil d'alerte réglé à la main, jamais un refus", { retour: "remettre la valeur par défaut" }],
     ["facecam.modele.*", "choix d'un modèle pour un rôle, hors calendrier", { reservee: true, retour: "vider le réglage" }],
     ["facecam.effort.*", "choix d'un niveau d'effort pour un rôle, hors calendrier", { reservee: true, retour: "vider le réglage" }],
-    ["facecam.animation.sceneOriginale", "hors calendrier"],
+    ["facecam.animation.sceneOriginale", "oui exprès du propriétaire, planche de la scène vue, hors calendrier", {
+      apres: ["facecam.animation.etape", "facecam.renduSurPiste"],
+      capacites: [{ nom: "facecam-animation.scene", conteneur: "rendu" }],
+    }],
   ]),
   ...REGLAGES_FACECAM.filter((r) => r.existant).map((r, i) =>
     ligne("hors-palier", 7 + i, r.cle, "inchangé", { retour: "remettre la valeur d'avant" }),

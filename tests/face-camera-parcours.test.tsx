@@ -226,6 +226,7 @@ describe("les actions face caméra", () => {
     ajouterHabitudeAction: { toujours: ["/reglages"], nouveau: SANS_VIDEO },
     retirerHabitudeAction: { toujours: ["/reglages"], nouveau: SANS_VIDEO },
     retirerPassageAction: { toujours: VIDEO, nouveau: NOUVEAU },
+    trierPassagesAction: { toujours: VIDEO, nouveau: NOUVEAU },
     retirerCarteAutoAction: { toujours: VIDEO, nouveau: NOUVEAU },
     remettreCarteAutoAction: { toujours: VIDEO, nouveau: NOUVEAU },
     deplacerCarteAction: { toujours: VIDEO, nouveau: NOUVEAU },

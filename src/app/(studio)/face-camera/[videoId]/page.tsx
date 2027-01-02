@@ -12,6 +12,7 @@ import { CarteImageInternetLie } from "@/components/facecam/parcours/CarteImageI
 import { CarteExtraitsLie } from "@/components/facecam/parcours/CarteExtraitsLie";
 import { CarteOuvertureLiee } from "@/components/facecam/parcours/CarteOuvertureLiee";
 import { CarteReglesLiee } from "@/components/facecam/parcours/CarteReglesLiee";
+import { CarteSceneLiee } from "@/components/facecam/parcours/CarteSceneLiee";
 import { MesMots, MotsAVerifier } from "@/components/facecam/parcours/MesMots";
 import { MonStyle } from "@/components/facecam/parcours/MonStyle";
 import { PassagesAVerifier } from "@/components/facecam/PassagesAVerifier";
@@ -47,6 +48,7 @@ import { listerRemarques } from "@/services/remarques-facecam";
 import { vuePassagesAVerifier, vueReglagesVideo, vueVotreVideo } from "@/services/monteur-facecam";
 import { lireReglageFacecam } from "@/services/reglages-facecam";
 import { attenteDeLaVideo } from "@/services/relance-facecam";
+import { sceneDeLaVideo } from "@/services/scene-inventee-facecam";
 import { lireStyleCourant, stylesPrecedents } from "@/services/style-facecam";
 import { versionsDeLaVideo } from "@/services/versions-facecam";
 import { obtenirVideo } from "@/services/videos";
@@ -153,9 +155,12 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   const carnet = prete ? await carnetDe(d) : null;
   // X-25b : réglage éteint, la lecture est refusée avant de toucher la vidéo.
   const images = prete ? await vueImages(v.id).catch(() => null) : null;
+  // D-16c : lecture seule ; un réglage éteint ou une panne : pas de carte, la page tient.
+  const scene = prete ? await sceneDeLaVideo(v.id).catch(() => null) : null;
   return (
     <>
       <LecteurEtTelechargements d={d} />
+      {scene && <CarteSceneLiee videoId={v.id} initiale={scene} />}
       {images && <CarteImageInternetLie videoId={v.id} initiales={images} dans={imagesMontrees(d)} />}
       {carnet && <CarnetRetoursLie videoId={v.id} {...carnet} possible={!enFabrication} />}
       {ouvertures && <CarteOuvertureLiee videoId={v.id} initiale={ouvertures} />}

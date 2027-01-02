@@ -5,6 +5,7 @@
  */
 import { normaliser as forme } from "@/briques/coupes/texte";
 import type { DosageMotion } from "@/briques/dosage-motion/types";
+import { MODELE_SCENE } from "@/domaine/scene-inventee";
 import { depuisElements, versTemps, type BlocAnimation, type MotMonte, type PlaquetteAncree } from "@/domaine/facecam-animation";
 import { CATALOGUE_V4 } from "../../montage-facecam-animee/realisateur/catalogue-v4";
 import type { RetoucheAnimation } from "../animation-retouches";
@@ -41,7 +42,7 @@ export interface ContexteOrdreAnimation {
   retirees?: readonly PlaquetteAncree[];
 }
 
-const nomDe = (modele: string): string => CATALOGUE_V4.find((f) => f.id === modele)?.nom ?? modele;
+const nomDe = (modele: string): string => modele === MODELE_SCENE ? "scène inventée" : CATALOGUE_V4.find((f) => f.id === modele)?.nom ?? modele;
 /** La famille d'un nom français du catalogue. */
 const familleDe = (nom: string): string => CATALOGUE_V4.find((f) => f.nom === nom)?.famille ?? "";
 

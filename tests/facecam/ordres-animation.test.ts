@@ -126,3 +126,13 @@ describe("RELECTURE-87 · ordres d'animation", () => {
     expect(e.fin - e.debut).toBeGreaterThanOrEqual(2.2 - 1e-6);
   });
 });
+
+describe("D-16c · la scène a un nom", () => {
+  it("« scène inventée », et « enlève l'animation à … » la retire aussi", () => {
+    const mots = Array.from({ length: 12 }, (_, i) => ({ mot: `m${i}`, debutSec: i, finSec: i + 0.8 }));
+    const b = depuisElements([{ id: "scene-inventee", debut: 2, fin: 6 }], mots, { moteur: "plaquettes-v4", niveau: "dynamique", numeroStyle: 0 });
+    const vues = animationsVues(b, mots);
+    expect(vues[0]!.nom).toBe("scène inventée");
+    expect(lireOrdreAnimation("enlève l'animation à 0:03", { vues, mots, niveau: "dynamique", dureeSec: 12, occupes: [] })).toMatchObject({ retouches: [{ type: "retirer", id: "p1" }] });
+  });
+});

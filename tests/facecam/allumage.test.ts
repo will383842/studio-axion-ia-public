@@ -233,3 +233,12 @@ describe("RELECTURE-87 · estReservee est appelée à l'allumage", () => {
     expect(raisonRefusAllumage([{ cle: "facecam.coutNonBloquant", valeur: false }], tout, "chat")).toBeNull();
   });
 });
+
+describe("D-16c · la scène inventée exige ses marches", () => {
+  it("animations à part, rendu sur piste, capacité du rendu, oui exprès", () => {
+    const l = ALLUMAGE.find((x) => x.cle === "facecam.animation.sceneOriginale")!;
+    expect(l.apres).toEqual(["facecam.animation.etape", "facecam.renduSurPiste"]);
+    expect(l.capacites).toEqual([{ nom: "facecam-animation.scene", conteneur: "rendu" }]);
+    expect(JSON.stringify(l)).toContain("oui exprès du propriétaire");
+  });
+});

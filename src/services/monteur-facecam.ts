@@ -27,6 +27,7 @@ import { avecRelectureDemandee, sansRelectureDemandee } from "@/moteurs/montage-
 import { entreesPourLogos, ordreVersion, type OrdreVersion } from "@/moteurs/montage-facecam/monteur/ordres-version";
 import { ordreImage, carteDeLImage, type OrdreImage } from "@/moteurs/montage-facecam/monteur/image-internet";
 import { marqueAnimation } from "@/moteurs/montage-facecam/animation";
+import { ordreScene } from "@/moteurs/montage-facecam/monteur/ordres-scene";
 import { animationsVues, lireOrdreAnimation } from "@/moteurs/montage-facecam/monteur/ordres-animation";
 import { appliquerRetouches, lireRetouches, type RetoucheAnimation } from "@/moteurs/montage-facecam/animation-retouches";
 import { lireBlocAnimation, type PlaquetteAncree } from "@/domaine/facecam-animation";
@@ -1096,6 +1097,8 @@ async function habillageDepuisLeFil(video: Video, commande: CommandeFabrication,
   const direct = reponseDirecte(demande);
   if (direct) return { texte: direct };
   const vus = motsPourMonteur(mots, coupesActives(depart.facecam, depart.reglages.coupesDemandees));
+  const scene = await sceneDepuisLeFil(video, commande, demande, confirmation);
+  if (scene) return scene;
   const animation = await animationDepuisLeFil(video, commande, demande, vus, confirmation);
   if (animation) return animation;
   const { demande: sansPortee, pourToutes } = separerPourToutes(demande);
@@ -1651,6 +1654,38 @@ export async function poserImageAcceptee(videoId: Id, imageId: string, instantSe
   }
   const v = await nouvelleVersionOuRefus(videoId, entreesAvec(entrees, a.etat), "Image d'Internet acceptée");
   return v.refus ? { phrase: v.refus } : { phrase: [a.phrase, quandPrete(v.pretVers)].filter(Boolean).join(" "), ...(v.travailId ? { travailId: v.travailId } : {}) };
+}
+
+/**
+ * D-16c : la porte des autres ordres, pour la scène acceptée ou retirée. Confirmation allumée : proposée à « Lancer »
+ * (`posee` faux) ; sinon UNE version, l'ancienne reste.
+ */
+export async function poserAnimationAcceptee(videoId: Id, retouches: RetoucheAnimation[], phrase: string): Promise<{ phrase: string; posee: boolean }> {
+  await exigerSession();
+  const { courante } = await versionCourante(videoId);
+  const entrees = courante.commande.entrees ?? {};
+  const changement: ChangementEntrees = { animations: retouches };
+  if ((await lireReglageFacecam("facecam.chat.confirmation").catch(() => false)) === true) {
+    const proposition: Proposition = { id: nouvelId("prop"), versionDepart: courante.id, message: phrase, lignes: lignesDe({ dits: [], resumes: [], refus: [], demandes: [], changement: { texte: phrase, source: changement } }), etat: "prete" };
+    await ajouterAuFil(videoId, { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: COMPRIS, proposition, suite: { etatApres: etatDe(entrees), aDeposer: [], garderPourLesProchaines: false } });
+    return { phrase: "Il reste à appuyer sur « Lancer ».", posee: false };
+  }
+  const v = await nouvelleVersionOuRefus(videoId, avecChangement(entrees, changement), `Monteur : ${phrase}`);
+  return v.refus ? { phrase: v.refus, posee: false } : { phrase: [phrase, quandPrete(v.pretVers)].filter(Boolean).join(" "), posee: true };
+}
+
+/** D-16c : les phrases sur la scène inventée. « proposer » ne cherche rien : une dépense part d'un bouton. */
+async function sceneDepuisLeFil(video: Video, commande: CommandeFabrication, demande: string, confirmation: boolean): Promise<IssueLocale | null> {
+  const ordre = ordreScene(demande);
+  if (!ordre) return null;
+  // Chargé à la demande : le service de la scène appelle le monteur (pas de cycle au chargement).
+  const service = await import("./scene-inventee-facecam");
+  if (!(await service.scenesOuvertes())) return null;
+  if ("type" in ordre && ordre.type === "proposer") return { texte: "Le bouton « Inventer une scène » est sous votre vidéo." };
+  const retouches = await service.retouchesDeRetrait(video.id);
+  if ("dire" in ordre) return retouches ? { texte: ordre.dire } : null;
+  if (!retouches) return { texte: "Il n'y a pas de scène inventée dans cette vidéo." };
+  return changerEntrees(video.id, commande.entrees ?? {}, { animations: retouches }, { texte: "J'ai enlevé la scène.", ligne: "J'ai enlevé la scène.", consigne: demande, confirmation });
 }
 
 /** X-38 : la recherche, et rien d'autre : les vidéos se créent depuis la page, cases cochées. */
