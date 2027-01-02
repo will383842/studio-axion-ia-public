@@ -67,7 +67,7 @@ vi.mock("@/components/google-drive/SelecteurDrive", () => ({
   },
 }));
 vi.mock("@/services/auth", async (original) => ({ ...(await original<object>()), exigerSession: async () => ({}) }));
-vi.mock("@/services/reglages-facecam", () => ({ lireReglageFacecam: async () => monde.allume }));
+vi.mock("@/services/reglages-facecam", () => ({ lireReglageFacecam: async (cle: string) => (cartes.eteints.includes(cle) ? false : monde.allume) }));
 vi.mock("@/services/style-facecam", () => ({ lireStyleCourant: async () => ({ nomAffiche: monde.nom }), ouvertureDesReglages: async () => ({ ouverts: ["formats"] }), stylesPrecedents: async () => ({ courant: { numero: 0 }, phrase: "", precedents: [] }) }));
 vi.mock("@/services/videos", async (original) => ({ ...(await original<object>()), obtenirVideo: async () => monde.video }));
 vi.mock("@/services/monteur-facecam", async (original) => ({ ...(await original<object>()), vueVotreVideo: async () => ({}), vueReglagesVideo: async () => ({ ouverts: ["formats"], valeurs: {}, derniers: {}, possible: true }) }));
@@ -79,6 +79,17 @@ vi.mock("@/services/envoi-facecam", async (original) => ({
   creerVersionFacecamDepuisTexte: async () => undefined,
 }));
 // Les composants posés sont remplacés par leur nom et leurs propriétés : l'essai porte sur la page.
+// Les cartes posées par X-19c (et les suivantes) : leurs lectures sont fabriquées, chaque réglage s'éteint seul.
+const cartes = vi.hoisted(() => ({ eteints: [] as string[], lectures: [] as string[], panne: false }));
+vi.mock("@/services/remarques-facecam", () => ({
+  listerRemarques: async () => {
+    cartes.lectures.push("remarques");
+    if (cartes.panne) throw new Error("panne");
+    return [];
+  },
+}));
+vi.mock("@/services/dictee-facecam", async (original) => ({ ...(await original<object>()), dicteePossible: async () => false }));
+vi.mock("@/components/facecam/retours/CarnetRetoursLie", () => ({ CarnetRetoursLie: pose("CarnetRetoursLie") }));
 const pose = vi.hoisted(() => (nom: string) => (p: Record<string, unknown>) => {
   const { children, ...reste } = p;
   return { $$typeof: Symbol.for("react.transitional.element"), type: "div", key: null, props: { "data-pose": nom, "data-p": JSON.stringify(reste), children } };
@@ -474,5 +485,32 @@ describe("le menu", () => {
     const bas = renderToStaticMarkup(createElement(OngletsBas, { actionDeconnexion: async () => undefined, faceCamera: true }));
     expect(bas).toContain("contient la page en cours");
     for (const f of ["src/app/(studio)/layout.tsx", "src/components/coquille/Coquille.tsx"]) expect(readFileSync(f, "utf8")).toContain("faceCamera={faceCamera}");
+  });
+});
+
+describe("le carnet posé dans « Ma vidéo » (X-19c, étape 6)", () => {
+  const prete = () => ({ ...video({ versionChoisieId: "ver1" }), versionCourante: { id: "ver1", statut: "prete", commande: {}, projetMontage: {} } });
+  beforeEach(() => {
+    Object.assign(monde, { allume: true, video: prete() });
+    Object.assign(cartes, { eteints: [], lectures: [], panne: false });
+  });
+
+  it("les trois réglages allumés : sous le lecteur", async () => {
+    const p = poses(await pageVideo());
+    expect(p.indexOf("CarnetRetoursLie")).toBe(p.indexOf("LecteurVersions") + 1);
+  });
+
+  it.each(["facecam.retours", "facecam.chat.confirmation"])("%s éteint : pas de carnet, aucune lecture", async (cle) => {
+    cartes.eteints = [cle];
+    expect(poses(await pageVideo())).not.toContain("CarnetRetoursLie");
+    expect(cartes.lectures).toEqual([]);
+  });
+
+  it("une panne de lecture n'empêche ni de regarder ni de télécharger", async () => {
+    cartes.panne = true;
+    const html = await pageVideo();
+    expect(poses(html)).toContain("LecteurVersions");
+    expect(poses(html)).not.toContain("CarnetRetoursLie");
+    expect(html).toContain("Télécharger");
   });
 });

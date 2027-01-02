@@ -12,6 +12,8 @@ import { lireReglageFacecam } from "@/services/reglages-facecam";
 interface EtatChat {
   dictee: boolean;
   confirmation: boolean;
+  /** X-19c : le carnet de remarques est posé ; « À cet instant » ne se montre plus. */
+  retours?: true;
   /** D-25b : « Joindre une image » ; absent : pas de bouton. */
   joindre?: { varianteId: string; captures: CaptureFacecam[] };
   /** D-25b : la durée habituelle d'une retouche. */
@@ -38,6 +40,7 @@ export async function etatChatAction(videoId?: string): Promise<Resultat<EtatCha
     if (!videoId || !etat.confirmation) return etat;
     const joindre = await joindreDe(videoId).catch(() => undefined);
     const attente = await lireAttenteRetouche().catch(() => null);
-    return { ...etat, ...(joindre ? { joindre } : {}), ...(attente ? { attente } : {}) };
+    const retours = (await allume("facecam.retours")) && (await allume("facecam.ecranUnique"));
+    return { ...etat, ...(retours ? { retours: true as const } : {}), ...(joindre ? { joindre } : {}), ...(attente ? { attente } : {}) };
   });
 }

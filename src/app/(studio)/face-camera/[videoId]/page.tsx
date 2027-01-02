@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { AttenteFacecam, PhraseRelance } from "@/components/facecam/AttenteFacecam";
@@ -24,6 +25,7 @@ import { unSeulChatFacecam } from "@/services/retouche-chat/pont-monteur";
 import { listerVosMots, motsAVerifierDeLaVideo } from "@/services/vos-mots";
 import { FriseParcours } from "@/components/facecam/parcours/FriseParcours";
 import { ReglagesSimples } from "@/components/facecam/parcours/ReglagesSimples";
+import { CarnetRetoursLie } from "@/components/facecam/retours/CarnetRetoursLie";
 import { VotrePrise } from "@/components/facecam/parcours/VotrePrise";
 import { VotreVideoFacecam } from "@/components/facecam/VotreVideoFacecam";
 import { LecteurVersions } from "@/components/videos/LecteurVersions";
@@ -35,6 +37,8 @@ import { titreAffiche } from "@/domaine/titres";
 import { phraseRelance } from "@/domaine/relance-facecam";
 import { raisonDeRefus } from "@/domaine/version-choisissable";
 import { exigerSession } from "@/services/auth";
+import { dicteePossible } from "@/services/dictee-facecam";
+import { listerRemarques } from "@/services/remarques-facecam";
 import { vueReglagesVideo, vueVotreVideo } from "@/services/monteur-facecam";
 import { lireReglageFacecam } from "@/services/reglages-facecam";
 import { attenteDeLaVideo } from "@/services/relance-facecam";
@@ -138,9 +142,11 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   const regles = prete ? await proposerRegles(v.id).catch(() => null) : null;
   // La chaîne note le saut même réglages éteints : le bouton suit `facecam.arretClair`.
   const montageComplet = (await lireReglageFacecam<boolean>("facecam.arretClair")) === true;
+  const carnet = prete ? await carnetDe(d) : null;
   return (
     <>
       <LecteurEtTelechargements d={d} />
+      {carnet && <CarnetRetoursLie videoId={v.id} {...carnet} possible={!enFabrication} />}
       {ouvertures && <CarteOuvertureLiee videoId={v.id} initiale={ouvertures} />}
       {constats.length > 0 && <VotrePrise constats={constats} />}
       {montageComplet && <BoutonMontageComplet videoId={v.id} sauts={(d.versionCourante?.projetMontage as { sauts?: { brique: string }[] } | undefined)?.sauts} />}
@@ -155,7 +161,12 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
       )}
       {versions && <ListeVersions videoId={v.id} vue={versions} />}
       {autreFormat && <EncartFormatFacecam initial={autreFormat} />}
-      {vue && prete && <VotreVideoFacecam videoId={v.id} vue={vue} possible={!enFabrication} avecOngletSousTitres={false} />}
+      {vue && prete && (
+        // L'ancre n'existe que pour le carnet : sans lui, la page est celle d'avant.
+        <Ancre id={carnet ? "fil-monteur" : undefined}>
+          <VotreVideoFacecam videoId={v.id} vue={vue} possible={!enFabrication} avecOngletSousTitres={false} />
+        </Ancre>
+      )}
       {regles && <CarteReglesLiee videoId={v.id} initiale={regles} />}
       <AnciennesDemandes historique={anciennes} avecMonteur={!!vue && prete} />
       {prete && (
@@ -166,6 +177,17 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
       <LienFiche href={prete ? fiche : `${fiche}?fiche=1`}>Sous-titres, publication et détails</LienFiche>
     </>
   );
+}
+
+const allume = async (cle: string) => (await lireReglageFacecam<boolean>(cle).catch(() => false)) === true;
+const Ancre = ({ id, children }: { id?: string; children: ReactNode }) => (id ? <div id={id}>{children}</div> : <>{children}</>);
+
+/** X-19c : les trois réglages allumés, sinon rien n'est lu. Une panne ne cache que le carnet. */
+async function carnetDe(d: Detail) {
+  const versionId = d.video.versionChoisieId ?? d.versionCourante?.id;
+  if (!versionId || !(await allume("facecam.retours")) || !(await allume("facecam.ecranUnique")) || !(await allume("facecam.chat.confirmation"))) return null;
+  const remarques = await listerRemarques(d.video.id).catch(() => null);
+  return remarques ? { versionId, remarques, dictee: await dicteePossible().catch(() => false) } : null;
 }
 
 function LecteurEtTelechargements({ d }: { d: Detail }) {

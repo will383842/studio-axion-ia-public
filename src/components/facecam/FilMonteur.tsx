@@ -57,7 +57,7 @@ export function FilMonteur({
   const [envoi, demarrer] = useTransition();
   const champ = useRef<HTMLTextAreaElement>(null);
   const bas = useRef<HTMLDivElement>(null);
-  const { dictee, confirmation, joindre, attente } = useEtatChat(videoId);
+  const { dictee, confirmation, joindre, attente, retours } = useEtatChat(videoId);
   // D-25b : l'heure annoncée au lancement compte plus que la durée habituelle.
   const [pretVers, setPretVers] = useState<string>();
   const [seule, setSeule] = useState(false);
@@ -366,7 +366,7 @@ export function FilMonteur({
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {confirmation && (
+            {confirmation && !retours && (
               <Bouton type="button" variante="contour" onClick={joindreInstant}>
                 À cet instant
               </Bouton>
