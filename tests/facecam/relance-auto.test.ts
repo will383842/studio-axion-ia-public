@@ -10,7 +10,8 @@ import { preparerMotDePasse } from "../helpers/g1a";
 import { variablesDuCatalogue } from "@/fournisseurs/catalogue";
 
 /** Moteur d'essai sur stockage réel : la situation où la prise serait remplacée par une démonstration. */
-const essai = vi.hoisted(() => ({ demonstrationSurStockageReel: false }));
+const essai = vi.hoisted(() => ({ demonstrationSurStockageReel: false, place: null as null | { placeLibreGo: number; coefficientPlace: number }, mesures: 0 }));
+vi.mock("@/services/place-aligneur", () => ({ lirePlaceAligneur: async () => (essai.mesures++, essai.place) }));
 
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => ({ ...mockNavigation, useRouter: () => ({ push: () => undefined, refresh: () => undefined }) }));
@@ -84,6 +85,8 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   essai.demonstrationSurStockageReel = false;
+  essai.place = null;
+  essai.mesures = 0;
 });
 afterAll(() => {
   globalThis.fetch = fetchDepart;
@@ -305,6 +308,114 @@ describe("relance : refus au lancement, puis levée", () => {
     expect(await r.relance.relancerVideosEnAttente(Date.now() + 6 * MIN)).toEqual({ relancees: 0 });
     expect(ecritures.mock.calls.filter(([p]) => p.id === "facecam.attentesMontage")).toEqual([]);
     expect(await r.travaux()).toEqual([]);
+  });
+});
+
+/** 80 Mo × 100 = 8 Go, plus 2 Go de réserve : il faut 10 Go libres. */
+const ASSEZ = { placeLibreGo: 10, coefficientPlace: 100 };
+const TROP_PEU = { placeLibreGo: 9.9, coefficientPlace: 100 };
+const FAIT = { statut: "faite", essais: 0 };
+
+/** Un montage lancé puis arrêté par le manque de place, mise en texte et son déjà faits. */
+async function arreteFauteDePlace(r: Awaited<ReturnType<typeof charger>>, message?: string) {
+  const recu = await r.recevoir();
+  lever();
+  const { lancerFabrication } = await import("@/services/fabrication");
+  const { travailId } = await lancerFabrication(recu.videoId, { confirme: false });
+  const { MESSAGE_DISQUE_PLEIN } = await import("@/moteurs/montage-facecam/place-disque");
+  const echouer = async () => {
+    const t = (await r.depots().travaux.obtenir(travailId))!;
+    const chaine = { version: 1, travaux: { transcrire: FAIT, son: FAIT }, sauts: [], echec: { brique: "export", message: message ?? MESSAGE_DISQUE_PLEIN, reessayable: true } };
+    await r.depots().travaux.modifier(travailId, { statut: "echec", parametres: { ...t.parametres, chaine } });
+  };
+  await echouer();
+  await r.commun.ecrireParametre("facecam.attentesMontage", {});
+  const travail = async () => (await r.depots().travaux.obtenir(travailId))!;
+  return { ...recu, travailId, travail, echouer };
+}
+
+describe("relance : manque de place", () => {
+  it("place insuffisante : attente notée et dite, aucune relance, aucun essai compté ; puis la place revient", async () => {
+    const r = await charger();
+    const m = await arreteFauteDePlace(r);
+    essai.place = TROP_PEU;
+    const t = Date.now();
+    for (let i = 1; i <= 10; i++) expect(await r.relance.relancerVideosEnAttente(t + i * H)).toEqual({ relancees: 0 });
+    expect((await m.travail()).statut).toBe("echec");
+    expect((await r.attentes())[m.videoId]).toMatchObject({ genre: "place", travailId: m.travailId, essais: 0 });
+    const { phraseRelance } = await import("@/domaine/relance-facecam");
+    expect(phraseRelance((await r.relance.attenteDeLaVideo(m.videoId))!)).toContain("manque de place");
+
+    essai.place = ASSEZ;
+    expect(await r.relance.relancerVideosEnAttente(t + 11 * H)).toEqual({ relancees: 1 });
+    const relance = await m.travail();
+    expect(relance.statut).toBe("en_cours");
+    // Les étapes faites ne sont pas renvoyées.
+    expect((relance.parametres!.chaine as { travaux: unknown }).travaux).toEqual({ transcrire: FAIT, son: FAIT });
+    expect(await r.relance.attenteDeLaVideo(m.videoId)).toBeNull();
+    expect(await r.travaux()).toHaveLength(1);
+    expect((await r.depots().evenements.lister()).filter((e) => e.message.startsWith("Montage relancé seul (attente : place"))).toHaveLength(1);
+  });
+
+  it("aligneur muet : on attend, aucun essai compté", async () => {
+    const r = await charger();
+    const m = await arreteFauteDePlace(r);
+    essai.place = null;
+    for (let i = 1; i <= 5; i++) await r.relance.relancerVideosEnAttente(Date.now() + i * H);
+    expect((await m.travail()).statut).toBe("echec");
+    expect((await r.attentes())[m.videoId]).toMatchObject({ essais: 0 });
+  });
+
+  it("six relances au plus : au septième échec, plus rien ne repart ; une seule notification après 48 h", async () => {
+    const r = await charger();
+    const m = await arreteFauteDePlace(r);
+    essai.place = ASSEZ;
+    const t = Date.now();
+    let relances = 0;
+    for (let i = 1; i <= 10; i++) {
+      relances += (await r.relance.relancerVideosEnAttente(t + i * 2 * H)).relancees;
+      if ((await m.travail()).statut !== "echec") await m.echouer();
+    }
+    expect(relances).toBe(6);
+    expect((await r.attentes())[m.videoId]).toMatchObject({ essais: 6, prochain: null });
+    expect(await r.notifications()).toEqual([]);
+    await r.relance.relancerVideosEnAttente(t + 49 * H);
+    await r.relance.relancerVideosEnAttente(t + 50 * H);
+    expect(await r.notifications()).toHaveLength(1);
+  });
+
+  it("montage fini après la relance : l'attente est retirée", async () => {
+    const r = await charger();
+    const m = await arreteFauteDePlace(r);
+    essai.place = ASSEZ;
+    await r.relance.relancerVideosEnAttente(Date.now() + 6 * MIN);
+    await r.depots().travaux.modifier(m.travailId, { statut: "termine" });
+    await r.relance.relancerVideosEnAttente(Date.now() + H);
+    expect(await r.attentes()).toEqual({});
+  });
+
+  it("un autre échec, ou un échec de plus de 48 h : ni attente ni relance", async () => {
+    const r = await charger();
+    const m = await arreteFauteDePlace(r, "Le son n'a pas pu être traité.");
+    essai.place = ASSEZ;
+    await r.relance.relancerVideosEnAttente(Date.now() + 6 * MIN);
+    expect((await m.travail()).statut).toBe("echec");
+    expect(await r.attentes()).toEqual({});
+    const r2 = await charger();
+    const vieux = await arreteFauteDePlace(r2);
+    await r2.relance.relancerVideosEnAttente(Date.now() + 49 * H);
+    expect((await vieux.travail()).statut).toBe("echec");
+    expect(await r2.attentes()).toEqual({});
+  });
+
+  it("éteint : rien n'est cherché ni relancé, la place n'est pas mesurée", async () => {
+    const r = await charger({ eteint: true });
+    const m = await arreteFauteDePlace(r);
+    essai.place = ASSEZ;
+    await r.relance.relancerVideosEnAttente(Date.now() + 6 * MIN);
+    expect((await m.travail()).statut).toBe("echec");
+    expect(essai.mesures).toBe(0);
+    expect(await r.attentes()).toEqual({});
   });
 });
 
