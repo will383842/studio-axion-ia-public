@@ -1,7 +1,7 @@
 import React from "react";
 /**
  * ÉLÉMENT 26 ★ `FenetreTelephone` (standard v4, lot 4, § F) : un téléphone (cadre ENCRE 24 px, rayon 64, îlot 0,16 L × 0,02 H) dont l'écran montre
- * un écran de signature d'appli (dessiné, tour 2 : une main qui signe un papier n'était pas « le client valide sur son téléphone ») ; un doigt (pastille BLANC 0,06 L, contour 5) touche le bouton « VALIDER » qui passe ACCENT_1 avec sa coche.
+ * un écran de signature d'appli (dessiné, tour 2 : une main qui signe un papier n'était pas « le client valide sur son téléphone ») ; un doigt (pastille BLANC 0,06 L, contour 5) touche le bouton (texte du plan, vide sinon) qui passe ACCENT_1 avec sa coche.
  *
  * Gabarit M4 réduit : x 0,20 → 0,80 L, y 0,07 → 0,66 H (couvre le visage). Mouvement (i0 = mot dit) : E-BAS (`CHUTE`, translateY +0,6 H → 0,
  * rotateZ 4° → 0) · i12 le doigt `POP` près du bouton · i16 toucher (`CLAQUE` 1 → 0,85 → 1, anneau ACCENT_1 de 0,04 → 0,10 L en 8 i, bouton
@@ -38,6 +38,20 @@ export const mesuresFenetreTelephone: MesuresElement = {
   },
 };
 
+/** X-47 : corps d'une étiquette de bord qui tient le texte ENTIER (880 px, le ressort d'entrée reste dans l'écran). */
+const corpsEtiquette = (texte: string, voulu: number): number => Math.min(voulu, Math.floor((880 - 2 * TRAIT.MOYEN) / (texte.length * 0.8 + 0.6)));
+
+/** X-47 : un texte trop long pour le bouton (370 px utiles à côté de la coche) passe sur deux lignes et rétrécit, sans être coupé. */
+function texteBouton(texte: string): string {
+  const corpsDe = (l: string[]) => Math.min(44, Math.floor(370 / (Math.max(1, ...l.map((t) => t.length)) * 0.8)));
+  if (corpsDe([texte]) === 44) return texte;
+  const mots = texte.split(" ");
+  const coupes = mots.length < 2 ? [[texte]] : mots.slice(1).map((_, k) => [mots.slice(0, k + 1).join(" "), mots.slice(k + 1).join(" ")]);
+  const lignes = coupes.reduce((a, b) => (corpsDe(b) > corpsDe(a) ? b : a));
+  // L'écran de signature dessine ce qu'on lui donne : un bloc de lignes, au lieu d'une chaîne.
+  return (<span style={{ fontSize: corpsDe(lignes), textAlign: "center" }}>{lignes.map((l, k) => <span key={k} style={{ display: "block" }}>{l}</span>)}</span>) as unknown as string;
+}
+
 export function FenetreTelephone(p: PropsFenetreTelephone) {
   const { ACCENT_1 } = accents(p.palette);
   const { f, duree } = p;
@@ -69,7 +83,7 @@ export function FenetreTelephone(p: PropsFenetreTelephone) {
         {/* corps du téléphone : cadre ENCRE 24 px, anneau clair pour le détacher, ombre L */}
         <div style={{ position: "absolute", left: T.x, top: T.y, width: T.l, height: T.h, background: ENCRE, borderRadius: 64, border: `${TRAIT.MOYEN}px solid ${COULEURS.IVOIRE_CLAIR}`, boxSizing: "border-box", boxShadow: ombre("L") }} />
         <div style={{ position: "absolute", left: T.x + bez, top: T.y + bez, width: ecranL, height: ecranH, borderRadius: 42, overflow: "hidden", background: ENCRE }}>
-          <EcranSignature f={f} l={ecranL} h={ecranH} palette={p.palette} iTrace={I_TRACE} iTouche={I_TOUCHE} bouton={p.bouton ?? "VALIDER"} textes={p.textesEcran} />
+          <EcranSignature f={f} l={ecranL} h={ecranH} palette={p.palette} iTrace={I_TRACE} iTouche={I_TOUCHE} bouton={texteBouton(p.bouton ?? "")} textes={p.textesEcran} />
           {/* îlot */}
           <div style={{ position: "absolute", left: (ecranL - 0.16 * L) / 2, top: 16, width: 0.16 * L, height: 0.02 * H, borderRadius: 999, background: ENCRE }} />
         </div>
@@ -111,8 +125,8 @@ export function FenetreTelephone(p: PropsFenetreTelephone) {
         ) : null}
       </div>
       <Impact f={f} f0={I_TOUCHE} x={T.x + bez + bx + bl * 0.8} y={T.y + bez + by + bh / 2 + 16 + d.ty - 60} angles={[-125, -90, -55]} r0={30} />
-      <EtiquetteBord f={f} debut={p.iEtiq ?? 6} fin={I_TOUCHE + 5} x={bornePuce(T.x + T.l - 40, p.etiquette, 64)} y={T.y + 0.075 * T.h + d.ty} texte={p.etiquette} fond={ACCENT_1} corps={64} inclinaison={4} />
-      <EtiquetteBord f={f} debut={I_TOUCHE + 8} fin={duree - SORTIE - 2} x={bornePuce(T.x + T.l - 40, p.etiquette2 ?? "DEVIS SIGNÉ", 60)} y={T.y + 0.075 * T.h + d.ty} texte={p.etiquette2 ?? "DEVIS SIGNÉ"} fond={ACCENT_1} corps={60} inclinaison={4} pulses={[52, 64]} />
+      {p.etiquette ? <EtiquetteBord f={f} debut={p.iEtiq ?? 6} fin={I_TOUCHE + 5} x={bornePuce(T.x + T.l - 40, p.etiquette, corpsEtiquette(p.etiquette, 64))} y={T.y + 0.075 * T.h + d.ty} texte={p.etiquette} fond={ACCENT_1} corps={corpsEtiquette(p.etiquette, 64)} inclinaison={4} /> : null}
+      {p.etiquette2 ? <EtiquetteBord f={f} debut={I_TOUCHE + 8} fin={duree - SORTIE - 2} x={bornePuce(T.x + T.l - 40, p.etiquette2, corpsEtiquette(p.etiquette2, 60))} y={T.y + 0.075 * T.h + d.ty} texte={p.etiquette2} fond={ACCENT_1} corps={corpsEtiquette(p.etiquette2, 60)} inclinaison={4} pulses={[52, 64]} /> : null}
       <Sons
         liste={[
           { f: 0, nom: "maximize_004" },
