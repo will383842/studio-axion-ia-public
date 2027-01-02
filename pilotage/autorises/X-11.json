@@ -7,7 +7,8 @@
     "src/services/monteur-facecam.ts",
     "src/components/facecam/VotreVideoFacecam.tsx",
     "src/app/(studio)/videos/[id]/page.tsx",
-    "tests/facecam/garde-contrat-ecran.ts"
+    "tests/facecam/garde-contrat-ecran.ts",
+    "tests/facecam/votre-video-pose.test.tsx"
   ],
   "accords": []
 }

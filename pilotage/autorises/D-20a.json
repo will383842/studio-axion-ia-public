@@ -16,7 +16,8 @@
     "src/components/facecam/EnvoiIphone.tsx",
     "src/components/facecam/VotreVideoFacecam.tsx",
     "tests/facecam/garde-contrat-ecran.ts",
-    "src/domaine/types.ts"
+    "src/domaine/types.ts",
+    "src/app/(studio)/face-camera/actions-reglages.ts"
   ],
   "accords": []
 }
