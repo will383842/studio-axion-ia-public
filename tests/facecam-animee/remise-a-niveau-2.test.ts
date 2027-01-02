@@ -1,10 +1,11 @@
 /**
  * D-08 : les cinq dessins qui cachent ou empilent (pile, carrousel, éclat de chiffre, deux fenêtres). Éteint : à l'identique
  * (empreintes relevées AVANT la fiche). Mode uni (`mouvementUni`) : immobiles une fois posés, jamais de fond encre.
- * AUCUN rendu vidéo : HTML statique. Les essais de dessin sautent sans les dépendances de `studio-rendu`.
+ * AUCUN rendu vidéo : HTML statique. Les essais de dessin sautent sans les dépendances de `studio-rendu` ; la lecture du
+ * source, elle, tourne toujours.
  */
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
 
@@ -56,6 +57,17 @@ const AVANT: Record<string, string> = {
 };
 
 beforeEach(() => { etat.uni = false; etat.image = 0; });
+
+describe("D-08 · lecture du source, sans Remotion", () => {
+  const SOURCES = ["lot3/PileNotifications", "lot3/CarrouselFeuillete", "lot3/EclatChiffre", "lot4/FenetreTelephone", "lot4/FenetreDouble"];
+  const VOILE = /backdrop|blur\(/;
+
+  it("les cinq dessins ne posent aucun voile flou", () => {
+    const code = (f: string) => readFileSync(`studio-rendu/compositions/interface-claire/motion-v4/${f}.tsx`, "utf8").replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, "");
+    expect(SOURCES.filter((f) => VOILE.test(code(f)))).toEqual([]);
+    expect(VOILE.test('style={{ backdropFilter: "blur(8px)" }}')).toBe(true);
+  });
+});
 
 describe.skipIf(!AVEC_RENDU)("D-08 · éteint : le dessin d'avant", () => {
   it.each(CAS)("%s", (id, e) => {

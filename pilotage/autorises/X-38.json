@@ -5,7 +5,10 @@
     "src/services/extraits-facecam.ts",
     "tests/facecam/carte-extraits.test.tsx",
     "tests/facecam/extraits-service.test.ts",
-    "tests/facecam/extraits.test.ts"
+    "tests/facecam/extraits.test.ts",
+    "src/app/(studio)/face-camera/actions-extraits.ts",
+    "src/components/facecam/parcours/CarteExtraitsLie.tsx",
+    "tests/facecam/extraits-creation.test.ts"
   ],
   "accords": []
 }

@@ -219,17 +219,17 @@ export async function choisirAnimations(x: EntreeChoix): Promise<ResultatChoix> 
   // Une réponse déjà payée sert même si le plafond est atteint depuis ; aucun nouvel appel.
   if (x.entree.plafondAtteint && !x.premiere) return parLesRegles("credit-epuise", 0);
 
-  const requete = { systeme: consigneChoix(), message: messageChoix({ niveau, mots, dureeSec, occupes, historique: x.historique }), schema: z.toJSONSchema(schemaChoix) as Record<string, unknown> };
+  const demandeClaude = { systeme: consigneChoix(), message: messageChoix({ niveau, mots, dureeSec, occupes, historique: x.historique }), schema: z.toJSONSchema(schemaChoix) as Record<string, unknown> };
   const appeler = async (message: string): Promise<ReponseRealisateur> => {
     try {
-      return await x.appeler!({ ...requete, message });
+      return await x.appeler!({ ...demandeClaude, message });
     } catch {
       return { ok: false, message: "Claude n'a pas répondu." };
     }
   };
   if (!x.premiere && !x.appeler) return parLesRegles("claude-indisponible", 0);
 
-  const premiere = x.premiere ?? (await appeler(requete.message));
+  const premiere = x.premiere ?? (await appeler(demandeClaude.message));
   let appels = 1;
   if (!x.premiere && premiere.ok) await x.garderPremiere?.(premiere);
   const juger = (choix: readonly ChoixAnimation[]) => verifierChoix({ choix, mots, niveau, dureeSec, occupes, nomsInterdits: x.nomsInterdits, mouvementUni: x.mouvementUni });
@@ -246,7 +246,7 @@ export async function choisirAnimations(x: EntreeChoix): Promise<ResultatChoix> 
   if (renvoi) {
     const fautes = "illisible" in un ? [`- ${un.illisible}`] : refus.map((f) => `- choix ${f.rang} : ${f.code} ${f.message.slice(0, 300)}`);
     const message = [
-      requete.message,
+      demandeClaude.message,
       "Ta réponse précédente a ces fautes :",
       ...fautes.slice(0, 20),
       ...(bons.length ? ["À garder tels quels, dans ta réponse :", JSON.stringify(bons)] : []),
