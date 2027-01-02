@@ -5,7 +5,7 @@
  */
 import type { MiseEnPageCarte } from "../../../../src/briques/motion/types";
 import type { DonneesCheckList } from "../../../../src/briques/motion/types-etendus";
-import { avecOpacite, CarteMotion, COULEURS, deplacementObturateur, DUREES, echelleRessort, Filigrane, FlouMouvement, IconeTracee, progres, stylePanneau, TexteCinetique, useMotion } from "./noyau";
+import { avecOpacite, CarteMotion, deplacementObturateur, DUREES, echelleRessort, Filigrane, FlouMouvement, IconeTracee, progres, stylePanneau, TexteCinetique, useMotion } from "./noyau";
 import { tailleTitreAjustee } from "./outils-etendus";
 import { CheckListSpectaculaire } from "./spectaculaire/CheckListSpectaculaire";
 
@@ -25,7 +25,7 @@ export function horairesCheckList(d: DonneesCheckList, duree: number, debutCases
 }
 
 function Contenu({ d }: { d: DonneesCheckList }) {
-  const { t, u, zone, taille, chute, duree, moitie, mesurer } = useMotion();
+  const { t, u, zone, taille, chute, duree, moitie, mesurer, couleurs, claire, surAccent } = useMotion();
   const n = d.elements.length;
   const tTitre = d.aSecTitre ?? 0.12;
   const { arrivees, coches } = horairesCheckList(d, duree, d.titre ? 0.5 : 0.15);
@@ -48,10 +48,10 @@ function Contenu({ d }: { d: DonneesCheckList }) {
           {d.titre && <TexteCinetique texte={d.titre} niveau="titre" taillePx={tTitre2} debut={tTitre} largeurMax={zone.largeur} />}
           {/* Barre de progression et compteur. */}
           <div style={{ display: "flex", alignItems: "center", gap: 24 * u, marginTop: 22 * u, opacity: progres(t, tTitre + 0.2, 0.3) * (1 - s) }}>
-            <div style={{ position: "relative", flex: "1 1 auto", height: Math.max(8, 12 * u), borderRadius: 12 * u, background: COULEURS.surfaceHaute, boxShadow: `inset 0 0 0 ${1.5 * u}px ${COULEURS.filet}`, overflow: "hidden" }}>
-              <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(progression * 100).toFixed(2)}%`, borderRadius: 12 * u, background: `linear-gradient(90deg, ${COULEURS.orangeProfond}, ${COULEURS.orangeVif})`, boxShadow: `0 0 ${(18 + 30 * brille) * u}px ${avecOpacite(COULEURS.orangeVif, 0.5 + 0.4 * brille)}` }} />
+            <div style={{ position: "relative", flex: "1 1 auto", height: Math.max(8, 12 * u), borderRadius: 12 * u, background: couleurs.surfaceHaute, boxShadow: `inset 0 0 0 ${1.5 * u}px ${couleurs.filet}`, overflow: "hidden" }}>
+              <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(progression * 100).toFixed(2)}%`, borderRadius: 12 * u, background: claire ? couleurs.orange : `linear-gradient(90deg, ${couleurs.orangeProfond}, ${couleurs.orangeVif})`, boxShadow: claire ? undefined : `0 0 ${(18 + 30 * brille) * u}px ${avecOpacite(couleurs.orangeVif, 0.5 + 0.4 * brille)}` }} />
             </div>
-            <div style={{ flex: "none", fontSize: taille("legende"), fontWeight: 800, fontVariantNumeric: "tabular-nums", color: fait === n ? COULEURS.orangeVif : COULEURS.cremeAttenuee, transform: `scale(${(1 + 0.12 * coches.reduce((a, c) => a + Math.max(0, 1 - Math.abs(t - c - 0.1) / 0.15), 0)).toFixed(4)})` }}>
+            <div style={{ flex: "none", fontSize: taille("legende"), fontWeight: 800, fontVariantNumeric: "tabular-nums", color: fait === n ? couleurs.orangeVif : couleurs.cremeAttenuee, transform: `scale(${(1 + 0.12 * coches.reduce((a, c) => a + Math.max(0, 1 - Math.abs(t - c - 0.1) / 0.15), 0)).toFixed(4)})` }}>
               {fait}/{n}
             </div>
           </div>
@@ -67,16 +67,16 @@ function Contenu({ d }: { d: DonneesCheckList }) {
           const remplissage = echelleRessort(t, c, sortie);
           return (
             <FlouMouvement key={i} dx={deplacementObturateur(x, t)} style={{ opacity: ouverture, transform: `translateX(${x(t).toFixed(2)}px)` }}>
-              <div style={{ ...stylePanneau(u, actif), display: "flex", alignItems: "center", gap: 28 * u, padding: `${20 * u * pad}px ${28 * u}px ${20 * u * pad}px ${22 * u}px`, transform: `scale(${(1 + 0.025 * coche * (1 - progres(t, c + 0.3, 0.4))).toFixed(4)})`, transformOrigin: "0% 50%" }}>
-                <div style={{ position: "relative", flex: "none", width: caseTaille, height: caseTaille, borderRadius: caseTaille * 0.26, boxShadow: `inset 0 0 0 ${Math.max(3, 4 * u)}px ${coche > 0 ? COULEURS.orangeVif : COULEURS.cremeAttenuee}` }}>
-                  <div style={{ position: "absolute", inset: 0, borderRadius: caseTaille * 0.26, background: `radial-gradient(circle at 35% 30%, ${COULEURS.orangeVif}, ${COULEURS.orange} 60%, ${COULEURS.orangeProfond})`, transform: `scale(${remplissage.toFixed(4)})`, boxShadow: `0 0 ${36 * u * coche}px ${avecOpacite(COULEURS.orangeVif, 0.55 * coche)}` }} />
+              <div style={{ ...stylePanneau(u, actif, couleurs), display: "flex", alignItems: "center", gap: 28 * u, padding: `${20 * u * pad}px ${28 * u}px ${20 * u * pad}px ${22 * u}px`, transform: `scale(${(1 + 0.025 * coche * (1 - progres(t, c + 0.3, 0.4))).toFixed(4)})`, transformOrigin: "0% 50%" }}>
+                <div style={{ position: "relative", flex: "none", width: caseTaille, height: caseTaille, borderRadius: caseTaille * 0.26, boxShadow: `inset 0 0 0 ${Math.max(3, 4 * u)}px ${coche > 0 ? couleurs.orangeVif : couleurs.cremeAttenuee}` }}>
+                  <div style={{ position: "absolute", inset: 0, borderRadius: caseTaille * 0.26, background: claire ? couleurs.orange : `radial-gradient(circle at 35% 30%, ${couleurs.orangeVif}, ${couleurs.orange} 60%, ${couleurs.orangeProfond})`, transform: `scale(${remplissage.toFixed(4)})`, boxShadow: claire ? undefined : `0 0 ${36 * u * coche}px ${avecOpacite(couleurs.orangeVif, 0.55 * coche)}` }} />
                   {t >= c && (
                     <div style={{ position: "absolute", left: caseTaille * 0.16, top: caseTaille * 0.16 }}>
-                      <IconeTracee nom="coche" taille={caseTaille * 0.68} debut={c + 0.08} couleur={COULEURS.creme} epaisseur={3.4} duree={0.32} chute={sortie} />
+                      <IconeTracee nom="coche" taille={caseTaille * 0.68} debut={c + 0.08} couleur={surAccent} epaisseur={3.4} duree={0.32} chute={sortie} />
                     </div>
                   )}
                 </div>
-                <TexteCinetique texte={e.texte} niveau="corps" taillePx={tailleTexte} debut={a + 0.05} couleur={coche > 0 ? COULEURS.creme : COULEURS.cremeAttenuee} chute={sortie} style={{ flex: "1 1 auto", minWidth: 0 }} />
+                <TexteCinetique texte={e.texte} niveau="corps" taillePx={tailleTexte} debut={a + 0.05} couleur={coche > 0 ? couleurs.creme : couleurs.cremeAttenuee} chute={sortie} style={{ flex: "1 1 auto", minWidth: 0 }} />
               </div>
             </FlouMouvement>
           );
@@ -87,7 +87,7 @@ function Contenu({ d }: { d: DonneesCheckList }) {
 }
 
 export function MotionCheckList(p: MiseEnPageCarte & { donnees: DonneesCheckList }) {
-  if (p.style === "spectaculaire") return <CheckListSpectaculaire {...p} />;
+  if (p.style === "spectaculaire" && !p.palette) return <CheckListSpectaculaire {...p} />;
   return (
     <CarteMotion mp={p}>
       <Contenu d={p.donnees} />

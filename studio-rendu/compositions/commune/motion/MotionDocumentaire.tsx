@@ -25,7 +25,7 @@ export function horairesDocumentaire(d: DonneesDocumentaire, debut: number) {
 }
 
 /** Texte frappé caractère par caractère, avec un curseur orange qui clignote puis s'efface. */
-export function TexteFrappe({ texte, debut, t, taille, graisse, couleur, approche = 0.02, majuscules = false, curseur = true }: { texte: string; debut: number; t: number; taille: number; graisse: number; couleur: string; approche?: number; majuscules?: boolean; curseur?: boolean }) {
+export function TexteFrappe({ texte, debut, t, taille, graisse, couleur, approche = 0.02, majuscules = false, curseur = true, couleurCurseur = COULEURS.orangeVif, lueur = true }: { texte: string; debut: number; t: number; taille: number; graisse: number; couleur: string; approche?: number; majuscules?: boolean; curseur?: boolean; couleurCurseur?: string; lueur?: boolean }) {
   const n = Math.max(0, Math.min(texte.length, Math.floor((t - debut) / FRAPPE)));
   const fin = debut + texte.length * FRAPPE;
   const visibleCurseur = curseur && t >= debut - 0.2 && t < fin + 0.7 && (t < fin || Math.floor((t - fin) / 0.25) % 2 === 0);
@@ -33,14 +33,14 @@ export function TexteFrappe({ texte, debut, t, taille, graisse, couleur, approch
     <div style={{ fontSize: taille, fontWeight: graisse, letterSpacing: `${approche}em`, lineHeight: 1.08, color: couleur, whiteSpace: "pre-wrap", textTransform: majuscules ? "uppercase" : undefined }}>
       {texte.slice(0, n)}
       <span style={{ visibility: "hidden" }}>{texte.slice(n)}</span>
-      {visibleCurseur && <span style={{ display: "inline-block", width: taille * 0.09, height: taille * 0.9, marginLeft: taille * 0.06, verticalAlign: "-0.08em", background: COULEURS.orangeVif, boxShadow: `0 0 ${taille * 0.2}px ${avecOpacite(COULEURS.orangeVif, 0.7)}`, position: "relative", left: -taille * 0.06 - (texte.length - n) * 0 }} />}
+      {visibleCurseur && <span style={{ display: "inline-block", width: taille * 0.09, height: taille * 0.9, marginLeft: taille * 0.06, verticalAlign: "-0.08em", background: couleurCurseur, boxShadow: lueur ? `0 0 ${taille * 0.2}px ${avecOpacite(couleurCurseur, 0.7)}` : undefined, position: "relative", left: -taille * 0.06 - (texte.length - n) * 0 }} />}
     </div>
   );
 }
 
 /** Coins du viseur (reportage) qui se dessinent aux 4 angles de la zone. */
 function Viseur() {
-  const { t, u, zone, chute } = useMotion();
+  const { t, u, zone, chute, couleurs } = useMotion();
   const k = progres(t, 0.05, 0.6, "glisse");
   const s = progres(t, chute, DUREES.sortie, "sortie");
   const bras = 70 * u * k;
@@ -56,8 +56,8 @@ function Viseur() {
     <>
       {coins.map((c, i) => (
         <div key={i} style={{ position: "absolute", left: c.x, top: c.y, opacity: 0.7 * (1 - s) }}>
-          <div style={{ position: "absolute", left: c.sx > 0 ? 0 : -bras, top: c.sy > 0 ? 0 : -ep, width: bras, height: ep, background: COULEURS.cremeAttenuee }} />
-          <div style={{ position: "absolute", left: c.sx > 0 ? 0 : -ep, top: c.sy > 0 ? 0 : -bras, width: ep, height: bras, background: COULEURS.cremeAttenuee }} />
+          <div style={{ position: "absolute", left: c.sx > 0 ? 0 : -bras, top: c.sy > 0 ? 0 : -ep, width: bras, height: ep, background: couleurs.cremeAttenuee }} />
+          <div style={{ position: "absolute", left: c.sx > 0 ? 0 : -ep, top: c.sy > 0 ? 0 : -bras, width: ep, height: bras, background: couleurs.cremeAttenuee }} />
         </div>
       ))}
     </>
@@ -77,7 +77,7 @@ export function Repere({ taille, debut, t, couleur, epaisseur = 2.2 }: { taille:
 }
 
 function Contenu({ d }: { d: DonneesDocumentaire }) {
-  const { t, u, zone, taille, chute, moitie } = useMotion();
+  const { t, u, zone, taille, chute, moitie, couleurs, claire } = useMotion();
   const h = horairesDocumentaire(d, Math.max(0.35, Math.min(1.2, d.aSec ?? 0.4)));
   const s = progres(t, chute, DUREES.sortie, "sortie");
   // Moitié haute : carte resserrée (lieu et chiffre plus petits, contexte omis) pour tenir dans la demi-image.
@@ -94,35 +94,35 @@ function Contenu({ d }: { d: DonneesDocumentaire }) {
       <Viseur />
       <div style={{ position: "absolute", left: zone.x + 10 * u, top: zone.y, width: zone.largeur - 10 * u, height: zone.hauteur, display: "flex", flexDirection: "column", justifyContent: "safe center" }}>
         <div style={{ position: "relative", paddingLeft: 44 * u, display: "flex", flexDirection: "column", gap: (moitie ? 14 : 34) * u }}>
-          <div style={{ position: "absolute", left: 0, top: 0, width: Math.max(5, 7 * u), height: `${(filet * 100).toFixed(2)}%`, borderRadius: 7 * u, background: `linear-gradient(180deg, ${COULEURS.orangeVif}, ${COULEURS.orangeProfond})`, boxShadow: `0 0 ${16 * u}px ${avecOpacite(COULEURS.orangeVif, 0.5)}`, opacity: 1 - s }} />
+          <div style={{ position: "absolute", left: 0, top: 0, width: Math.max(5, 7 * u), height: `${(filet * 100).toFixed(2)}%`, borderRadius: 7 * u, background: claire ? couleurs.orange : `linear-gradient(180deg, ${couleurs.orangeVif}, ${couleurs.orangeProfond})`, boxShadow: claire ? undefined : `0 0 ${16 * u}px ${avecOpacite(couleurs.orangeVif, 0.5)}`, opacity: 1 - s }} />
           {d.lieu && (
             <div style={{ display: "flex", alignItems: "center", gap: 18 * u, ...decalage(h.tLieu) }}>
               <div style={{ flex: "none" }}>
-                <Repere taille={tTitre * 0.82} debut={h.tLieu - 0.25} t={t} couleur={COULEURS.orangeVif} />
+                <Repere taille={tTitre * 0.82} debut={h.tLieu - 0.25} t={t} couleur={couleurs.orangeVif} />
               </div>
-              <TexteFrappe texte={d.lieu} debut={h.tLieu} t={t} taille={tTitre} graisse={800} couleur={COULEURS.creme} majuscules approche={0.03} />
+              <TexteFrappe couleurCurseur={couleurs.orangeVif} lueur={!claire} texte={d.lieu} debut={h.tLieu} t={t} taille={tTitre} graisse={800} couleur={couleurs.creme} majuscules approche={0.03} />
             </div>
           )}
           {d.date && (
             <div style={{ display: "flex", alignItems: "center", gap: 20 * u, ...decalage(h.tDate) }}>
-              <div style={{ width: 56 * u * progres(t, h.tDate - 0.1, 0.4, "glisse"), height: Math.max(3, 4 * u), background: COULEURS.orange }} />
-              <TexteFrappe texte={d.date} debut={h.tDate} t={t} taille={tSecond} graisse={600} couleur={COULEURS.cremeAttenuee} approche={0.08} majuscules curseur={!d.lieu} />
+              <div style={{ width: 56 * u * progres(t, h.tDate - 0.1, 0.4, "glisse"), height: Math.max(3, 4 * u), background: couleurs.orange }} />
+              <TexteFrappe couleurCurseur={couleurs.orangeVif} lueur={!claire} texte={d.date} debut={h.tDate} t={t} taille={tSecond} graisse={600} couleur={couleurs.cremeAttenuee} approche={0.08} majuscules curseur={!d.lieu} />
             </div>
           )}
           {d.chiffre && (
             <div style={{ marginTop: 20 * u, ...decalage(h.tChiffre) }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: 18 * u, flexWrap: "wrap" }}>
-                <span style={{ fontSize: grand, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", fontVariantNumeric: "tabular-nums", color: COULEURS.creme }}>{texteValeur(v, undefined, d.chiffre.decimales)}</span>
-                {d.chiffre.unite && <span style={{ fontSize: tTitre * 0.82, fontWeight: 800, color: COULEURS.orangeVif, opacity: progres(t, h.tChiffre + 0.3, 0.3) }}>{d.chiffre.unite}</span>}
+                <span style={{ fontSize: grand, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", fontVariantNumeric: "tabular-nums", color: couleurs.creme }}>{texteValeur(v, undefined, d.chiffre.decimales)}</span>
+                {d.chiffre.unite && <span style={{ fontSize: tTitre * 0.82, fontWeight: 800, color: couleurs.orangeVif, opacity: progres(t, h.tChiffre + 0.3, 0.3) }}>{d.chiffre.unite}</span>}
               </div>
               <div style={{ marginTop: 14 * u }}>
-                <TexteCinetique texte={d.chiffre.libelle} niveau="corps" taillePx={tSecond} debut={h.tChiffre + 0.45} graisse={600} couleur={COULEURS.creme} largeurMax={zone.largeur - 60 * u} />
+                <TexteCinetique texte={d.chiffre.libelle} niveau="corps" taillePx={tSecond} debut={h.tChiffre + 0.45} graisse={600} couleur={couleurs.creme} largeurMax={zone.largeur - 60 * u} />
               </div>
             </div>
           )}
           {contexte && (
             <div style={decalage(h.tContexte)}>
-              <TexteCinetique texte={contexte} niveau="legende" debut={h.tContexte} graisse={500} couleur={COULEURS.cremeAttenuee} largeurMax={zone.largeur - 60 * u} />
+              <TexteCinetique texte={contexte} niveau="legende" debut={h.tContexte} graisse={500} couleur={couleurs.cremeAttenuee} largeurMax={zone.largeur - 60 * u} />
             </div>
           )}
         </div>
@@ -132,7 +132,7 @@ function Contenu({ d }: { d: DonneesDocumentaire }) {
 }
 
 export function MotionDocumentaire(p: MiseEnPageCarte & { donnees: DonneesDocumentaire }) {
-  if (p.style === "spectaculaire") return <DocumentaireSpectaculaire {...p} />;
+  if (p.style === "spectaculaire" && !p.palette) return <DocumentaireSpectaculaire {...p} />;
   return (
     <CarteMotion mp={p} intensiteLumiere={0.65}>
       <Contenu d={p.donnees} />
