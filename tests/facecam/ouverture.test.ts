@@ -92,3 +92,23 @@ describe("les contrôles de la réponse", () => {
     expect(roleOuverture.simuler({ contexte: {}, variable: "" })).toEqual({ propositions: [] });
   });
 });
+
+describe("X-33 · retouches après relecture", () => {
+  it.each(["Parce que cela change tout pour vous.", "Parce qu'une liste règle ce problème durablement."])("%s : jamais un début", (texte) => {
+    const x = prise([TEXTES[0], texte]);
+    expect(phrasesPossibles(x)).toEqual([]);
+  });
+  it.each(["Je t’explique tout", "Je t'explique tout", "Ce qui t'attend"])("%s : tutoiement, écarté", (titre) => {
+    expect(lire(proposition(1, titre)).refus).toEqual(["tutoiement"]);
+  });
+  it("un chiffre en lettres dans le titre doit être dit dans la prise", () => {
+    expect(lire(proposition(1, "Gagnez trente heures par semaine")).refus).toEqual(["chiffre-absent"]);
+    expect(lire(proposition(1, "Deux heures perdues chaque jour")).refus).toEqual([]);
+    expect(controlerOuvertures({ propositions: [proposition(1, "Cinq minutes suffisent")] }, { ...prise([...TEXTES, "Il faut 5 minutes environ."]), nomsInterdits: [] }).refus).toEqual([]);
+  });
+  it("le début de la phrase dans la vidéo montée est donné à côté du temps de la prise", () => {
+    const decale = { ...P, mots: P.mots.map((m) => ({ ...m, monteeSec: m.monteeSec === null ? null : m.monteeSec - 1 })) };
+    const { bonnes } = controlerOuvertures({ propositions: [proposition(2)] }, { ...decale, nomsInterdits: [] });
+    expect(bonnes[0].debutMonteeSec).toBe(bonnes[0].debutPriseSec - 1);
+  });
+});

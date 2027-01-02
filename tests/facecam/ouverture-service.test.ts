@@ -108,4 +108,28 @@ describe("X-33 · le service de l'ouverture", () => {
     await expect(ouverturesDeLaVideo("v-ouv")).rejects.toThrow();
     expect(appel).not.toHaveBeenCalled();
   });
+  it("« garder mon début » sans recherche n'écrit rien : la recherche reste proposée", async () => {
+    const avant = JSON.stringify(await depots().videos.obtenir("v-ouv"));
+    expect(await choisirOuverture("v-ouv", "origine")).toEqual({ etat: "aucune", propositions: [], choisie: null });
+    expect(JSON.stringify(await depots().videos.obtenir("v-ouv"))).toBe(avant);
+  });
+  it("une recherche finie pendant le choix n'est pas écrasée", async () => {
+    await proposerOuvertures("v-ouv");
+    appel.mockResolvedValue({ ok: true, simule: false, donnees: { propositions: [{ premier: 13, dernier: 19, titre: "Une liste qui aide" }] } });
+    const lire = depots().videos.obtenir.bind(depots().videos);
+    let liberer = () => {};
+    const attente = new Promise<void>((r) => (liberer = r));
+    // Le choix a lu la vidéo, puis la recherche finit avant qu'il n'écrive.
+    const espion = vi.spyOn(depots().videos, "obtenir").mockImplementationOnce(async (id) => {
+      const lue = await lire(id);
+      await attente;
+      return lue;
+    });
+    const choix = choisirOuverture("v-ouv", "origine");
+    await vi.waitFor(() => expect(espion).toHaveBeenCalled());
+    await proposerOuvertures("v-ouv");
+    liberer();
+    await choix;
+    expect((await ouverturesDeLaVideo("v-ouv")).propositions.map((o) => o.titre)).toEqual(["Une liste qui aide"]);
+  });
 });

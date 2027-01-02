@@ -1,9 +1,12 @@
 /** X-33 : la carte « Commencer plus fort ». Aucune action : l'écran qui la pose décide. */
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CarteOuverture, type ProprietesCarteOuverture } from "@/components/facecam/parcours/CarteOuverture";
 
-const o = { id: "ouv-6-12", premierMot: 6, dernierMot: 12, debutPriseSec: 65, finPriseSec: 69, phrase: "Votre équipe perd deux heures.", titre: "Deux heures perdues" };
+// « Écouter » est cliqué sans navigateur : la carte est appelée comme une fonction.
+vi.mock("react", async (original) => ({ ...(await original<object>()), useId: () => "essai" }));
+
+const o = { id: "ouv-6-12", premierMot: 6, dernierMot: 12, debutPriseSec: 65, finPriseSec: 69, debutMonteeSec: 41, phrase: "Votre équipe perd deux heures.", titre: "Deux heures perdues" };
 const rien = () => {};
 const rendre = (plus: Partial<ProprietesCarteOuverture> = {}) =>
   renderToStaticMarkup(<CarteOuverture vue={{ etat: "pretes", propositions: [o], choisie: null }} onChercher={rien} onChoisir={rien} onEcouter={rien} {...plus} />);
@@ -33,5 +36,23 @@ describe("X-33 · la carte", () => {
   });
   it("périmées : plus aucun choix à cocher", () => {
     expect(rendre({ vue: { etat: "perimees", propositions: [o], choisie: null } })).not.toContain("radio");
+  });
+});
+
+describe("X-33 · « Écouter »", () => {
+  it("donne au lecteur le temps de la vidéo montée, pas celui de la prise", () => {
+    const vus: number[] = [];
+    const arbre = CarteOuverture({ vue: { etat: "pretes", propositions: [o], choisie: null }, onChercher: rien, onChoisir: rien, onEcouter: (s) => vus.push(s) });
+    const boutons: (() => void)[] = [];
+    const visiter = (n: unknown): void => {
+      if (Array.isArray(n)) return n.forEach(visiter);
+      const p = (n as { props?: { children?: unknown; onClick?: () => void } } | null)?.props;
+      if (!p) return;
+      if (p.children === "Écouter" && p.onClick) boutons.push(p.onClick);
+      visiter(p.children);
+    };
+    visiter(arbre);
+    boutons[0]();
+    expect(vus).toEqual([41]);
   });
 });

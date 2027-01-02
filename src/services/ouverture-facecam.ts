@@ -97,11 +97,19 @@ export async function proposerOuvertures(videoId: Id): Promise<VueOuvertures> {
 }
 
 export async function choisirOuverture(videoId: Id, ouvertureId: string | "origine"): Promise<VueOuvertures> {
-  const { video, courante } = await ouvrir(videoId);
-  const range = rangementDe(video.entrees);
-  if (ouvertureId !== "origine" && (range?.versionId !== courante.id || !range.propositions.some((o) => o.id === ouvertureId)))
-    throw new ErreurStudio("INTROUVABLE", "Cette proposition n'est plus là. Cherchez à nouveau.");
-  const suivant: Rangement = { versionId: range?.versionId ?? courante.id, propositions: range?.propositions ?? [], choisie: ouvertureId };
-  await ranger(videoId, suivant);
-  return vueDe(suivant, courante.id);
+  const { courante } = await ouvrir(videoId);
+  // Lu et écrit dans le même verrou : une recherche finie entre-temps n'est pas écrasée.
+  return sousVerrouVideo(videoId, async () => {
+    const video = await depots().videos.obtenir(videoId);
+    if (!video) throw new ErreurStudio("INTROUVABLE", "Vidéo introuvable.");
+    const range = rangementDe(video.entrees);
+    const versionId = video.versionChoisieId ?? courante.id;
+    // Rien n'a été cherché : le début d'origine est déjà en place, et « Chercher une phrase » doit rester.
+    if (!range && ouvertureId === "origine") return vueDe(undefined, versionId);
+    if (ouvertureId !== "origine" && (range?.versionId !== versionId || !range.propositions.some((o) => o.id === ouvertureId)))
+      throw new ErreurStudio("INTROUVABLE", "Cette proposition n'est plus là. Cherchez à nouveau.");
+    const suivant: Rangement = { versionId: range?.versionId ?? versionId, propositions: range?.propositions ?? [], choisie: ouvertureId };
+    await depots().videos.enregistrer({ ...video, entrees: { ...video.entrees, [CHAMP]: suivant }, modifieLe: maintenant() });
+    return vueDe(suivant, versionId);
+  });
 }

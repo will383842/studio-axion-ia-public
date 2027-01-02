@@ -3,6 +3,7 @@
  * la phrase, donc elle est exactement celle qui a été dite. La vidéo n'est pas touchée ici.
  */
 import { z } from "zod";
+import { memeValeur, nombresAffirmes } from "@/domaine/nombres-fr";
 import { MODELE_ECRITURE } from "@/fournisseurs/claude/tarifs";
 import type { DefinitionRole } from "@/generateur/roles/types";
 import { controlerTitre } from "./regles-titre-fixe";
@@ -15,6 +16,8 @@ export interface Ouverture {
   dernierMot: number;
   debutPriseSec: number;
   finPriseSec: number;
+  /** Début de la phrase dans la vidéo montée d'aujourd'hui : c'est là que le lecteur doit aller. */
+  debutMonteeSec: number;
   phrase: string;
   titre: string;
 }
@@ -38,8 +41,8 @@ const DEBUT_SEC = 3;
 const PROPOSITIONS_MAX = 5;
 const TITRE_MOTS_MAX = 6;
 /** Sorties de leur place, ces phrases ne se comprennent plus. */
-const SUITE = /^(?:donc|et|mais|alors|parce qu|ça|ca|celui-ci|comme je disais)(?![\p{L}])/iu;
-const TUTOIEMENT = /(?:^|[^\p{L}])(?:tu|te|toi|ton|ta|tes|t['’])(?![\p{L}])/iu;
+const SUITE = /^(?:(?:donc|et|mais|alors|ça|ca|celui-ci|comme je disais)(?!\p{L})|parce qu(?:e(?!\p{L})|['’]))/iu;
+const TUTOIEMENT = /(?:^|[^\p{L}])(?:(?:tu|te|toi|ton|ta|tes)(?!\p{L})|t['’])/iu;
 
 const texteDe = (x: Phrases, b: Bornes) => x.mots.slice(b.premier, b.dernier + 1).map((m) => m.mot.trim()).join(" ");
 
@@ -62,10 +65,12 @@ export function phrasesPossibles(x: Phrases): { premier: number; dernier: number
 
 const nombres = (texte: string) => (texte.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(",", "."));
 
-function refusTitre(titre: string, x: ContexteOuverture, ditsEnChiffres: ReadonlySet<string>): RefusOuverture | null {
+function refusTitre(titre: string, x: ContexteOuverture, ditsEnChiffres: ReadonlySet<string>, valeursDites: readonly number[]): RefusOuverture | null {
   if (controlerTitre(titre, x.nomsInterdits) !== null || titre.split(/\s+/).filter((m) => /[\p{L}\p{N}]/u.test(m)).length > TITRE_MOTS_MAX) return "titre";
   if (TUTOIEMENT.test(titre)) return "tutoiement";
   if (nombres(titre).some((n) => !ditsEnChiffres.has(n))) return "chiffre-absent";
+  // Écrit en lettres (« trente heures », « la moitié ») : la même valeur doit être dite, en chiffres ou en lettres.
+  if (nombresAffirmes(titre).some((n) => !/\d/.test(n.brut) && !valeursDites.some((v) => memeValeur(v, n.valeur)))) return "chiffre-absent";
   const tri = trierDemande(titre);
   return tri.refus.length || tri.ajustes.length ? "interdit" : null;
 }
@@ -76,7 +81,9 @@ export function controlerOuvertures(brut: unknown, x: ContexteOuverture): { bonn
   const lu = schemaOuvertures.safeParse(brut);
   const bonnes: Ouverture[] = [];
   const refus: RefusOuverture[] = [];
-  const dits = new Set(nombres(x.mots.map((m) => m.mot).join(" ")));
+  const prise = x.mots.map((m) => m.mot.trim()).join(" ");
+  const dits = new Set(nombres(prise));
+  const valeurs = nombresAffirmes(prise).map((n) => n.valeur);
   for (const p of lu.success ? lu.data.propositions : []) {
     if (bonnes.length === PROPOSITIONS_MAX) break;
     const titre = p.titre.trim();
@@ -86,9 +93,9 @@ export function controlerOuvertures(brut: unknown, x: ContexteOuverture): { bonn
       ? "mot-absent"
       : !entiere
         ? "phrase-coupee"
-        : (refusPhrase(x, p) ?? refusTitre(titre, x, dits) ?? (bonnes.some((o) => p.premier <= o.dernierMot && p.dernier >= o.premierMot) ? "doublon" : null));
+        : (refusPhrase(x, p) ?? refusTitre(titre, x, dits, valeurs) ?? (bonnes.some((o) => p.premier <= o.dernierMot && p.dernier >= o.premierMot) ? "doublon" : null));
     if (code) refus.push(code);
-    else bonnes.push({ id: `ouv-${p.premier}-${p.dernier}`, premierMot: p.premier, dernierMot: p.dernier, debutPriseSec: x.mots[p.premier].debutPriseSec, finPriseSec: x.mots[p.dernier].finPriseSec, phrase: texteDe(x, p), titre });
+    else bonnes.push({ id: `ouv-${p.premier}-${p.dernier}`, premierMot: p.premier, dernierMot: p.dernier, debutPriseSec: x.mots[p.premier].debutPriseSec, finPriseSec: x.mots[p.dernier].finPriseSec, debutMonteeSec: x.mots[p.premier].monteeSec!, phrase: texteDe(x, p), titre });
   }
   return { bonnes, refus };
 }

@@ -10,8 +10,8 @@ export interface ProprietesCarteOuverture {
   erreur?: string;
   onChercher: () => void;
   onChoisir: (id: string | "origine") => void;
-  /** Déplace le lecteur au début de la phrase (temps de la prise). */
-  onEcouter: (debutPriseSec: number) => void;
+  /** Déplace le lecteur au début de la phrase (temps de la vidéo montée). */
+  onEcouter: (debutMonteeSec: number) => void;
 }
 
 const BOUTON = "min-h-11 w-full rounded-xl border border-(--charte-noir) bg-(--charte-ivoire) px-4 text-base font-semibold text-(--charte-noir)";
@@ -62,7 +62,7 @@ export function CarteOuverture({ vue, enRecherche, erreur, onChercher, onChoisir
                 <span className="block">Dite à {moment(o.debutPriseSec)} dans votre prise</span>
               </span>
             </label>
-            <button type="button" className={BOUTON} onClick={() => onEcouter(o.debutPriseSec)}>
+            <button type="button" className={BOUTON} onClick={() => onEcouter(o.debutMonteeSec)}>
               Écouter
             </button>
           </div>
