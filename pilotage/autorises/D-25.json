@@ -20,7 +20,8 @@
     "src/domaine/proposition-monteur.ts",
     "src/components/facecam/CarteProposition.tsx",
     "tests/facecam/proposition-monteur.test.ts",
-    "tests/facecam/carte-proposition.test.tsx"
+    "tests/facecam/carte-proposition.test.tsx",
+    "src/moteurs/montage-facecam/monteur/appliquer.ts"
   ],
   "accords": []
 }
