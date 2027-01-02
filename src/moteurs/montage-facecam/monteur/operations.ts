@@ -421,6 +421,7 @@ function vocabulaireEtendu(extras: readonly (typeof SCHEMAS_HABILLAGE_DIT[number
 
 export type OperationEtendue = OperationFacecam | OperationHabillageDite | OperationMontage;
 
+export const SIGNATURES_HABILLAGE = signaturesOperations(SCHEMAS_HABILLAGE_DIT);
 const HABILLE = vocabulaireEtendu(SCHEMAS_HABILLAGE_DIT);
 export const schemaOperationHabillee = z.union([...SCHEMAS_OPERATION, ...SCHEMAS_HABILLAGE_DIT]);
 export const schemaReponseHabillee = HABILLE.schema;
@@ -431,7 +432,6 @@ export const lireEnvoiHabille = HABILLE.lireEnvoi;
 /* D-24b : coupes et plans, réglage `facecam.chat.ordresMontage` allumé. */
 export const VOCABULAIRE_MONTAGE = vocabulaireEtendu(SCHEMAS_MONTAGE);
 export const VOCABULAIRE_HABILLAGE_MONTAGE = vocabulaireEtendu([...SCHEMAS_HABILLAGE_DIT, ...SCHEMAS_MONTAGE]);
-export const SIGNATURES_HABILLAGE = signaturesOperations(SCHEMAS_HABILLAGE_DIT);
 export const SIGNATURES_MONTAGE = signaturesOperations(SCHEMAS_MONTAGE);
 const TYPES_MONTAGE = new Set<string>(SCHEMAS_MONTAGE.map((s) => s.shape.type.value));
 export const estMontage = (op: { type: string }): op is OperationMontage => TYPES_MONTAGE.has(op.type);

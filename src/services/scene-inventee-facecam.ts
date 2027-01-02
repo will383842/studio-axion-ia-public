@@ -7,7 +7,7 @@ import "server-only";
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import { lireBlocAnimation, versTemps, type BlocAnimation, type MotMonte, type PlaquetteAncree } from "@/domaine/facecam-animation";
 import { empreinteScene, MODELE_SCENE, sceneAcceptee, type SceneInventee } from "@/domaine/scene-inventee";
-import type { Id, VersionVideo } from "@/domaine/types";
+import type { Id } from "@/domaine/types";
 import { obtenirServiceRendu } from "@/fournisseurs/rendu/client";
 import { executerRendu } from "@/fournisseurs/rendu/attente";
 import type { DemandeRendu } from "@/fournisseurs/types";
@@ -29,6 +29,7 @@ import { lireStyleCourant } from "./style-facecam";
 
 export type { EtatScene, VueScene };
 
+type VersionLue = NonNullable<Awaited<ReturnType<ReturnType<typeof depots>["versions"]["obtenir"]>>>;
 const CHAMP = "facecamScene";
 const REGLAGES = ["facecam.animation.sceneOriginale", "facecam.animation.etape", "facecam.renduSurPiste"];
 const PANNE = "Je n'ai pas pu chercher. Votre vidéo ne change pas.";
@@ -72,7 +73,7 @@ async function ouvrir(videoId: Id) {
 }
 
 /** Les mots du montage choisi, et son bloc d'animations, retouches d'après rejouées ; `bloc` : `null` s'il n'y en a pas. */
-async function lire(courante: VersionVideo, derniere: VersionVideo) {
+async function lire(courante: VersionLue, derniere: VersionLue) {
   const gardee = (lireReprise(courante.projetMontage as never) as { animation?: { bloc?: unknown; rejouees?: number } } | undefined)?.animation;
   const bloc = lireBlocAnimation(gardee?.bloc);
   const entrees = courante.commande.entrees ?? {};

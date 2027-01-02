@@ -7,7 +7,6 @@
 import "server-only";
 import { sansRelectureDemandee } from "@/moteurs/montage-facecam/relecture-deux-passes";
 import { estVideoImportee, IMPORTEE_PAS_REFABRICABLE } from "@/domaine/import-video-externe";
-import { marqueAnimation } from "@/moteurs/montage-facecam/animation";
 import type {
   CommandeFabrication,
   DistributionResolue,
@@ -1210,7 +1209,7 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
     const figes = courante.commande.entrees?.facecamLogos;
     const recopiees = options.entrees ?? courante.commande.entrees ?? {};
     // D-10 : captures allumées pour cette version, la liste est celle d'aujourd'hui (une capture retirée depuis le sait).
-    const captures = marqueAnimation(recopiees)?.captures ? video.entrees?.facecamCaptures : undefined;
+    const captures = (recopiees.facecamAnimation as { captures?: 1 } | undefined)?.captures === 1 ? video.entrees?.facecamCaptures : undefined;
     const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...recopiees, ...(captures ? { facecamCaptures: captures } : {}) };
     // D-24c : la marque de relecture ne vaut que pour la version demandée ; recopiée, elle repaierait sans oui.
     // X-37 : le style refusé et le choix montré par le dernier témoin suivent la vraie vidéo (réglage éteint : rien).

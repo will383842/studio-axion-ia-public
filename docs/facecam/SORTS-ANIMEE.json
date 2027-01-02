@@ -120,5 +120,11 @@
   "studio-rendu/compositions/interface-claire/motion-v4/registre-v4.tsx": {"sort": "ancien", "pourquoi": "rendu de l'ancien format (compositions, galeries, sons ou opération du conteneur)"},
   "studio-rendu/compositions/interface-claire/plan-galerie.ts": {"sort": "ancien", "pourquoi": "rendu de l'ancien format (compositions, galeries, sons ou opération du conteneur)"},
   "studio-rendu/compositions/interface-claire/sons/LISEZMOI.md": {"sort": "ancien", "pourquoi": "rendu de l'ancien format (compositions, galeries, sons ou opération du conteneur)"},
-  "studio-rendu/src/operations/facecam-v4.ts": {"sort": "ancien", "pourquoi": "rendu de l'ancien format (compositions, galeries, sons ou opération du conteneur)"}
+  "studio-rendu/src/operations/facecam-v4.ts": {"sort": "ancien", "pourquoi": "rendu de l'ancien format (compositions, galeries, sons ou opération du conteneur)"},
+  "src/moteurs/montage-facecam/animation.ts": {"sort": "unique", "pourquoi": "animations de la face caméra unique ; lit le plan de l’ancien moteur", "fiche": "A-10a"},
+  "src/moteurs/montage-facecam/disposition-carte.ts": {"sort": "unique", "pourquoi": "place des cartes ; lit la géométrie de l’ancien moteur", "fiche": "D-08"},
+  "src/moteurs/montage-facecam/effets-chaine.ts": {"sort": "unique", "pourquoi": "effets et sons de la face caméra unique ; lit des éléments de l’ancien moteur", "fiche": "D-11"},
+  "src/moteurs/montage-facecam/monteur/ordres-animation.ts": {"sort": "unique", "pourquoi": "ordres d’animation du chat ; lit le catalogue de l’ancien moteur", "fiche": "D-23b"},
+  "src/moteurs/montage-facecam/scene-inventee-choix.ts": {"sort": "unique", "pourquoi": "juge de la scène inventée ; lit les mots interdits de l’ancien moteur", "fiche": "D-16"},
+  "src/services/animation-facecam.ts": {"sort": "unique", "pourquoi": "services de l’animation unique ; lit le réalisateur de l’ancien moteur", "fiche": "D-06"}
 }

@@ -2,7 +2,7 @@
 
 /** X-10, étape 8 : une vidéo sortie sans sous-titres se refait en entier d'un toucher. Rien sinon. */
 import { relancerHabillageAction } from "@/app/(studio)/videos/actions-facecam";
-import { BRIQUE_SANS_SOUS_TITRES } from "@/moteurs/montage-facecam/arret-clair-pur";
+import { BRIQUE_SANS_SOUS_TITRES } from "@/moteurs/montage-facecam/arret-clair-noms";
 import { BoutonsPrise } from "./VotrePrise";
 
 const GESTES = [{ id: "refaire-montage-complet", libelle: "Refaire le montage complet" }] as const;
