@@ -80,9 +80,10 @@ function normaliser(demande: string): string {
 }
 
 /** La phrase à répondre quand la demande ENTIÈRE est une action sans équivalent ; `null` : le monteur la lit. */
-export function reponseSansEquivalent(demande: string): string | null {
+export function reponseSansEquivalent(demande: string, x: { ouverture?: boolean } = {}): string | null {
   const lue = normaliser(demande);
-  for (const sort of Object.values(SORTS_ACTIONS)) if (!sort.fait && sort.motif.test(lue)) return sort.phrase;
+  // X-33b : le début se choisit sur la page ; réglage éteint : la phrase d'aujourd'hui.
+  for (const [nom, sort] of Object.entries(SORTS_ACTIONS)) if (!sort.fait && sort.motif.test(lue)) return nom === "deplacer" && x.ouverture ? "Choisissez-la dans « Commencer plus fort »." : sort.phrase;
   return null;
 }
 

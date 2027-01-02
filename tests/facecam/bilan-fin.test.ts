@@ -74,3 +74,10 @@ describe("vueBilan", () => {
     expect(vueBilan(rien)!.casesACocher).toEqual(["image", "son", "sousTitres"]);
   });
 });
+
+describe("C-17b : titres qui manquaient", () => {
+  it("netteté de l'image et aide de Claude", () => {
+    const vue = vueBilan({ controleFin: { lignes: [{ cle: "nettete", etat: "averti", message: "Image un peu floue." }, { cle: "reprises-claude", etat: "reussi", message: "Deux reprises." }] } })!;
+    expect(vue.lignes.map((l) => l.titre)).toEqual(["Netteté de l'image", "Aide de Claude"]);
+  });
+});

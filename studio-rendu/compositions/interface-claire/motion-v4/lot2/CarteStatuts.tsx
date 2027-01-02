@@ -10,10 +10,10 @@ import type { NomIcone, Palette } from "./commun-lot2";
 import { ajuster } from "../lot1/EtiquetteTete";
 import { mouvementUni, taille } from "../communs/mouvement";
 
-const { ENCRE, BLANC, GRIS, IVOIRE_CLAIR } = COULEURS;
 
 /** Sablier qui se retourne (pictogramme « en cours ») : demi-tour toutes les 20 images. */
 export function Sablier({ i, taille = 40 }: { i: number; taille?: number }) {
+  const { ENCRE } = COULEURS;
   const tour = Math.floor(i / 20);
   const k = (i % 20) / 6;
   const angle = tour * 180 + (k < 1 ? 180 * (k * k * (3 - 2 * k)) : 180);
@@ -53,6 +53,7 @@ export function evenementsStatuts(decl: number[], duree: number, fin?: number): 
 }
 
 export function CarteStatuts({ palette, duree, decl, fin, roles = ROLES, avecSons = true, titre = "L'ÉQUIPE AU TRAVAIL", pastille, puces = "texte" }: PropsCarteStatuts) {
+  const { IVOIRE_CLAIR, GRIS, BLANC, ENCRE } = COULEURS;
   const i = useCurrentFrame();
   const { ACCENT_1 } = accents(palette);
   const n = roles.length;

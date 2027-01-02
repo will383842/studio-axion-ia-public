@@ -26,7 +26,9 @@
     "tests/visuels/rendu-contrat.test.ts",
     "tests/segments-rendu/recollage-plages-contrat.test.ts",
     "tests/facecam-animee/registre-v4-repli-lot6.test.ts",
-    "tests/segments-rendu/version-compositions.json"
+    "tests/segments-rendu/version-compositions.json",
+    "src/moteurs/montage-facecam/monteur/ordres-derriere.ts",
+    "tests/facecam/ordres-derriere.test.ts"
   ],
   "accords": []
 }

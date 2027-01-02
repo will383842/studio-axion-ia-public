@@ -7,9 +7,11 @@
  * vidéo. Les journaux ne portent ni clé ni adresse.
  */
 import "server-only";
+import { lireFormatsFacecam } from "@/briques/formats-facecam";
+import type { StyleVerrouille } from "@/domaine/facecam-style";
 import { clePriseValide, demandePrise, echeance, JOURS_AVIS, lireJoursGarde, modeReel, type EtatGardePrise, type InventaireEffacement, type Presence } from "@/domaine/garde-prise";
 import type { Depot } from "@/domaine/depots";
-import type { Id, Video } from "@/domaine/types";
+import type { CommandeFabrication, Id, VersionVideo, Video } from "@/domaine/types";
 import { effacerPrise, presencePrise, seauxDePrise } from "@/fournisseurs/r2/prise-facecam";
 import { configR2, type ConfigR2 } from "@/fournisseurs/r2/stockage";
 import { lireReprise, partiesARefaire, signatureMontage } from "@/moteurs/montage-facecam/retouche";
@@ -17,6 +19,7 @@ import { creerVerrou, depots, ecrireParametre, ErreurStudio, journaliser, lirePa
 import { exigerSession } from "./auth";
 import { creerNotification } from "./notifications";
 import { lireReglageFacecam } from "./reglages-facecam";
+import { boucleGardeBranchee } from "./garde-prise-boucle";
 
 const JOUR_MS = 86_400_000;
 const REVUE_MS = 36 * 3_600_000;
@@ -174,6 +177,11 @@ async function sousVerrouDeLaVideo<T>(videoId: Id, f: () => Promise<T>): Promise
   return sousVerrouVideo(videoId, f);
 }
 
+/** Un « oui » réel sans boucle pour l'exécuter resterait « en cours » sans fin : il est refusé, la prise est gardée. */
+function exigerBoucle(): void {
+  if (!boucleGardeBranchee()) throw new ErreurStudio("EFFACEMENT_INDISPONIBLE", "L'effacement n'est pas encore disponible : la prise est gardée.");
+}
+
 /** « Oui, effacer » (ou « Réessayer ») et « Non, garder ». Aucun effacement ici : la boucle s'en charge. */
 export async function repondreEffacementPrise(videoId: Id, reponse: "oui" | "non"): Promise<EtatGardePrise> {
   await exigerSession();
@@ -190,7 +198,9 @@ export async function repondreEffacementPrise(videoId: Id, reponse: "oui" | "non
     // Un second oui (double toucher, deux onglets) rend l'état déjà écrit.
     if (etat.statut === "a-effacer" || etat.statut === "effacee") return etat;
     if (etat.statut === "echec") {
-      return (await permisDEffacer()) ? ecrireEtat(videoId, { statut: "a-effacer", ouiLe: maintenant(), cles: etat.cles, restes: etat.restes, entamees: etat.entamees, essais: 0 }) : etat;
+      if (!(await permisDEffacer())) return etat;
+      exigerBoucle();
+      return ecrireEtat(videoId, { statut: "a-effacer", ouiLe: maintenant(), cles: etat.cles, restes: etat.restes, entamees: etat.entamees, essais: 0 });
     }
     if (etat.statut !== "demandee") throw new ErreurStudio("PAS_DE_QUESTION", "Aucune question n'est posée pour cette prise.");
     if ((await finieLe(video)) === null || !(await videoFinieLa(video))) throw new ErreurStudio("VIDEO_PAS_PRETE", "La vidéo finie n'est pas disponible : la prise est gardée.");
@@ -201,6 +211,7 @@ export async function repondreEffacementPrise(videoId: Id, reponse: "oui" | "non
       await noter(videoId, cles.length, cles.reduce((n, x) => n + x.octets, 0), "les deux seaux", "essai à blanc, rien n'a été effacé");
       return ecrireEtat(videoId, { statut: "demandee", le: etat.le, aBlanc: inventaire });
     }
+    exigerBoucle();
     return ecrireEtat(videoId, { statut: "a-effacer", ouiLe: maintenant(), cles: cles.map((x) => x.cle), essais: 0 });
   });
 }
@@ -405,31 +416,47 @@ async function revoirVideo(videoId: Id): Promise<boolean> {
 
 const unSeulPassage = creerVerrou();
 
-/** Appelée par la boucle de fond : propose, puis efface UNE vidéo à la fois (après un oui, en mode réel seulement). */
+const sansArret = async (videoId: Id, f: () => Promise<unknown>) => {
+  try {
+    return await f();
+  } catch (e) {
+    console.error(`[garde des prises] vidéo ${videoId}`, e instanceof Error ? e.message : "échec");
+    return false;
+  }
+};
+
+/** Avis et questions, au plus une fois par heure. Sans durée réglée : rien. */
+async function passerLesQuestions(videos: Video[]): Promise<boolean> {
+  const jours = await joursRegles();
+  if (jours === null) return false;
+  const dernier = await lireParametre<string | null>(CLE_PASSAGE, null);
+  if (!dernier || Date.parse(maintenant()) - Date.parse(dernier) >= PASSAGE_MIN_MS) {
+    await ecrireParametre(CLE_PASSAGE, maintenant());
+    for (const v of videos) await sansArret(v.id, () => proposer(v, jours));
+  }
+  return true;
+}
+
+const videosFacecam = () => depots().videos.lister((v) => v.formatId === "facecam");
+
+/** Ce que la boucle de fond appelle aujourd'hui : avis et question SEULEMENT, aucun chemin vers un effacement. */
+export async function proposerGardePrises(): Promise<void> {
+  await unSeulPassage(async () => {
+    await passerLesQuestions(await videosFacecam());
+  });
+}
+
+/** La boucle complète : propose, puis efface UNE vidéo à la fois (après un oui, en mode réel seulement). PAS branchée. */
 export async function avancerGardePrises(): Promise<void> {
   await unSeulPassage(async () => {
-    const videos = await depots().videos.lister((v) => v.formatId === "facecam");
-    const sansArret = async (videoId: Id, f: () => Promise<unknown>) => {
-      try {
-        return await f();
-      } catch (e) {
-        console.error(`[garde des prises] vidéo ${videoId}`, e instanceof Error ? e.message : "échec");
-        return false;
-      }
-    };
+    const videos = await videosFacecam();
     // Avant tout le reste, durée vidée comprise : un oui qu'on ne peut plus exécuter ne reste pas en attente.
     const permis = !!(await permisDEffacer());
     for (const v of videos) {
       const etat = await lireEtat(v.id);
       if (etat?.statut === "a-effacer" && (!permis || ouiPerime(etat.ouiLe))) await sansArret(v.id, () => reposerLaQuestion(v.id));
     }
-    const jours = await joursRegles();
-    if (jours === null) return;
-    const dernier = await lireParametre<string | null>(CLE_PASSAGE, null);
-    if (!dernier || Date.parse(maintenant()) - Date.parse(dernier) >= PASSAGE_MIN_MS) {
-      await ecrireParametre(CLE_PASSAGE, maintenant());
-      for (const v of videos) await sansArret(v.id, () => proposer(v, jours));
-    }
+    if (!(await passerLesQuestions(videos))) return;
     if (!(await permisDEffacer())) return;
     const etats = await Promise.all(videos.map(async (v) => ({ id: v.id, etat: await lireEtat(v.id) })));
     const ouis = etats.flatMap(({ id, etat }) => (etat?.statut === "a-effacer" ? [{ id, le: etat.ouiLe }] : [])).sort((a, b) => a.le.localeCompare(b.le));
@@ -448,9 +475,10 @@ export async function avancerGardePrises(): Promise<void> {
 
 /**
  * À appeler AVANT toute réservation d'une retouche, d'un format ou d'une reprise. Prise effacée (ou en train de l'être) :
- * seule passe une retouche dont tout ce qui est à refaire est l'habillage (texte, sous-titres, cartes).
+ * seule passe une retouche dont tout ce qui est à refaire est l'habillage (texte, sous-titres, cartes) ou l'animation.
+ * `style` : le style figé de la nouvelle version ; absent, celui de la version choisie.
  */
-export async function exigerPrise(videoId: Id, entrees?: Record<string, unknown>): Promise<void> {
+export async function exigerPrise(videoId: Id, entrees?: Record<string, unknown>, style?: StyleVerrouille): Promise<void> {
   const etat = await lireEtat(videoId);
   if (!etat) return;
   const d = depots();
@@ -468,10 +496,21 @@ export async function exigerPrise(videoId: Id, entrees?: Record<string, unknown>
   if (!faite && !enCours) return;
   if (entrees && version) {
     const avant = lireReprise(version.projetMontage)?.signature;
-    const aRefaire = partiesARefaire(avant, signatureMontage(entrees, version.commande.styles?.styleVerrouille));
-    if ([...aRefaire].every((p) => p === "habillage")) return;
+    const aRefaire = partiesARefaire(avant, signatureMontage(entrees, style ?? version.commande.styles?.styleVerrouille));
+    if ([...aRefaire].every((p) => p === "habillage" || p === "animation")) return;
   }
   throw new ErreurStudio("PRISE_EFFACEE", faite ? REFUS_EFFACEE : REFUS_EN_COURS);
+}
+
+/**
+ * Les entrées à donner à `exigerPrise` pour passer de `base` à la commande `suivante`. Un format de plus ou une autre table
+ * de couleurs relisent la prise sans rien changer à la signature du montage : aucune entrée n'est alors rendue (la retouche
+ * et sa reprise).
+ */
+export async function entreesSansRelecture(base: VersionVideo, suivante: CommandeFabrication): Promise<Record<string, unknown> | undefined> {
+  const deja = new Set<string>([...lireFormatsFacecam(base.commande.entrees).ratios, ...(await depots().sorties.lister((s) => s.versionId === base.id)).map((s) => s.ratio)]);
+  const relit = lireFormatsFacecam(suivante.entrees).ratios.some((r) => !deja.has(r)) || suivante.styles?.lut?.id !== base.commande.styles?.lut?.id;
+  return relit ? undefined : suivante.entrees;
 }
 
 /** La carte de la page d'une vidéo (null : rien à montrer). */

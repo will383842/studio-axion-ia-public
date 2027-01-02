@@ -17,7 +17,7 @@ type VersionLue = Pick<VersionVideo, "id" | "videoId" | "numero" | "choisie" | "
 /** Versions de CETTE vidéo, triées par `numero`, sans `commande` ni `projetMontage`. */
 export function historiqueVersions(versions: readonly VersionLue[], videoId: string): LigneHistorique[] {
   return versions
-    .filter((v) => v.videoId === videoId)
+    .filter((v) => v.videoId === videoId && v.statut !== "maquette")
     .sort((a, b) => a.numero - b.numero)
     .map((v) => ({
       id: v.id,

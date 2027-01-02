@@ -10,7 +10,7 @@
  * Journal : nombre, poids, refus et raison ; ni nom ni phrase.
  */
 import "server-only";
-import { CAPTURES_MAX, estValidee, lireCaptures, NOM_CAPTURE_MAX, PHRASE_CAPTURE_MAX, type CaptureFacecam, type CaptureRangee } from "@/domaine/captures-facecam";
+import { CAPTURES_MAX, estValidee, lireCaptures, NOM_CAPTURE_MAX, PHRASE_CAPTURE_MAX, type CaptureFacecam, type CaptureRangee, lireZone, type Cadre01 } from "@/domaine/captures-facecam";
 import type { Fichier, Id, VarianteReseau, Video } from "@/domaine/types";
 import { nouvelId } from "@/lib/ids";
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant, sousVerrou } from "./_commun";
@@ -87,7 +87,7 @@ async function ecarter(fichier: Fichier): Promise<void> {
 
 export async function ajouterCapture(
   varianteId: Id,
-  x: { fichierId: Id; nom: string; phrase: string; rienACacher: boolean; zonesCachees: number; largeur?: number; hauteur?: number },
+  x: { fichierId: Id; nom: string; phrase: string; rienACacher: boolean; zonesCachees: number; largeur?: number; hauteur?: number; zone?: Cadre01 },
 ): Promise<CaptureFacecam[]> {
   const avant = await ouvrir(varianteId);
   const fichier = await depots().fichiers.obtenir(x.fichierId);
@@ -131,6 +131,7 @@ export async function ajouterCapture(
       return { raison };
     }
     const dimension = (v: number | undefined) => (v && Number.isFinite(v) && v > 0 ? Math.round(v) : 1);
+    const zone = lireZone(x.zone);
     const capture: CaptureFacecam = {
       id: nouvelId("cap"),
       fichierId: fichier.id,
@@ -141,6 +142,7 @@ export async function ajouterCapture(
       rienACacher: x.rienACacher === true && zonesCachees === 0,
       zonesCachees,
       valideLe,
+      ...(zone ? { zone } : {}),
     };
     if (video) await depots().videos.modifier(video.id, { entrees: { ...video.entrees, facecamCaptures: [...liste, capture] } });
     else await ecrireParametre(cleAttente(varianteId), [...liste, capture]);

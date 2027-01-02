@@ -12,10 +12,12 @@
  * - vitesse bornée à 0,5-2 ; arrêt sur image de 0,5 à 4 s ; générique de 2 à 8 s.
  * Toute opération corrigée ou refusée laisse une alerte lisible (rien n'est perdu en silence).
  */
+import type { ChoixPlan } from "@/briques/realisation/plans-imposes";
+import type { ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
 import type { CarteExpliquer } from "@/briques/motion/expliquer";
 import type { ConsigneFacecam, CranImage, EntreesFacecam, ImageFacecam, PassageFacecam } from "@/domaine/facecam";
 import type { CodeCarte, OperationFacecam } from "./operations";
-import { coupesActives, priseVersMontee, type CoupeDemandee, type Intervalle, type MotMonteur } from "./temps";
+import { coupesActives, finVersMontee, priseVersMontee, type CoupeDemandee, type Intervalle, type MotMonteur } from "./temps";
 import { appliquerEffetSpecial, estEffetSpecial } from "./effets";
 import { preparerEffetRealiste, type EffetAConfirmer } from "./effet-realiste";
 import type { AjustementCarteAuto } from "../cartes-video";
@@ -55,6 +57,8 @@ export interface ReglagesMonteur {
   teinte: "neutre" | "plus-chaud" | "plus-froid";
   son: { nettoyer: boolean; musique: string | null; volume: "normal" | "plus-fort" | "moins-fort"; bruitages: BruitageDemande[] };
   coupesDemandees: CoupeDemandee[];
+  /** B-11b : demandes à la main qu'un « rétablir » a retirées ; « retirer » les rend (absent : aucune). */
+  demandesMisesDeCote?: CoupeDemandee[];
   /** Vérif V1 : cartes automatiques retirées par Will (identifiants `auto-…` de `entrees.facecam.cartesAuto`). */
   cartesAutoRetirees: string[];
   /**
@@ -68,6 +72,8 @@ export interface ReglagesMonteur {
   cartesAuto: AjustementCarteAuto[];
   /** D-23 : ordres de sous-titres pour CETTE vidéo (absent : rien de changé). `retires` : secondes de la PRISE. */
   sousTitres?: OrdresSousTitres;
+  /** D-24b : plans choisis à la main, en secondes de la PRISE (absent : aucun). */
+  plansChoisis?: ChoixPlan[];
 }
 
 export interface OrdresSousTitres {
@@ -99,10 +105,16 @@ export interface CorrectionSousTitres {
 
 export interface TraceConsigne {
   consigneId: string;
+  /** D-24b : passages et plans d'avant la consigne, pour « Annuler ». */
+  retabliesAvant?: { coupeId: string; retablie: boolean }[];
+  coupesDemandeesAvant?: { coupeId: string; demande?: CoupeDemandee }[];
+  plansAvant?: { ajoutes: ChoixPlan[]; retires: ChoixPlan[] };
   imageAvant?: Partial<ImageFacecam>;
   teinteAvant?: ReglagesMonteur["teinte"];
   sonAvant?: Omit<ReglagesMonteur["son"], "bruitages">;
   retablies?: string[];
+  /** B-11b : demandes liées à un passage, retirées en le rétablissant : Annuler les rend. */
+  demandesRetirees?: CoupeDemandee[];
   /** Vérif V1 : cartes automatiques retirées par cette consigne. */
   cartesAutoRetirees?: string[];
   /** Cartes automatiques remises par cette consigne (« remets la carte … ») : Annuler les retire de nouveau. */
@@ -113,6 +125,22 @@ export interface TraceConsigne {
   modelesAvant?: Record<string, string>;
   /** Réglages de cartes automatiques d'avant un « remets la carte ». */
   ajustementsAvant?: AjustementCarteAuto[];
+  /** D-23 : ordres de sous-titres d'avant cette consigne ; `null` : aucun. */
+  sousTitresAvant?: OrdresSousTitres | null;
+  /** D-23 : niveau, place, bruitages d'avant (portés par les styles de la version, rendus par le service). */
+  reglagesAvant?: ReglagesEcran;
+}
+
+/** Complète la trace d'une consigne (créée au besoin) : ce qui était là AVANT elle reste. */
+export function tracer(etat: EtatMonteur, consigneId: string, avant: Pick<TraceConsigne, "sousTitresAvant" | "reglagesAvant">): EtatMonteur {
+  const traces = [...etat.reglages.traces];
+  const i = traces.findIndex((t) => t.consigneId === consigneId);
+  const t: TraceConsigne = i < 0 ? { consigneId } : { ...traces[i] };
+  if (avant.sousTitresAvant !== undefined && t.sousTitresAvant === undefined) t.sousTitresAvant = avant.sousTitresAvant;
+  if (avant.reglagesAvant) t.reglagesAvant = { ...avant.reglagesAvant, ...t.reglagesAvant };
+  if (i < 0) traces.push(t);
+  else traces[i] = t;
+  return { ...etat, reglages: { ...etat.reglages, traces } };
 }
 
 export interface EtatMonteur {
@@ -124,14 +152,31 @@ export function reglagesMonteurVides(): ReglagesMonteur {
   return { teinte: "neutre", son: { nettoyer: true, musique: null, volume: "normal", bruitages: [] }, coupesDemandees: [], cartesAutoRetirees: [], correctionsSousTitres: [], traces: [], cartesAuto: [] };
 }
 
+/** B-11b : range les demandes d'un passage qu'on rétablit (rien à ranger : le même objet). */
+export function mettreDeCote(r: ReglagesMonteur, coupeId: string, liees: CoupeDemandee[]): ReglagesMonteur {
+  if (!liees.length) return r;
+  return { ...r, demandesMisesDeCote: [...(r.demandesMisesDeCote ?? []).filter((d) => d.coupeId !== coupeId), ...liees] };
+}
+
+/** B-11b : oublie ce qui était rangé pour ce passage (il est repris, ou de nouvelles bornes le remplacent). */
+export function oublierDeCote(r: ReglagesMonteur, coupeId: string): ReglagesMonteur {
+  if (!r.demandesMisesDeCote?.some((d) => d.coupeId === coupeId)) return r;
+  const { demandesMisesDeCote, ...reste } = r;
+  const autres = demandesMisesDeCote.filter((d) => d.coupeId !== coupeId);
+  return autres.length ? { ...reste, demandesMisesDeCote: autres } : reste;
+}
+
 /** Lit `entrees.facecamMonteur` sans jamais lever (absent ou mal formé : valeurs par défaut). */
 export function lireReglagesMonteur(entrees: Record<string, unknown> | null | undefined): ReglagesMonteur {
   const v = reglagesMonteurVides();
   const b = (entrees?.facecamMonteur ?? {}) as Partial<ReglagesMonteur>;
   const son = (b.son ?? {}) as Partial<ReglagesMonteur["son"]>;
   const sousTitres = lireOrdresSousTitres(b.sousTitres);
+  const plansChoisis = (Array.isArray(b.plansChoisis) ? b.plansChoisis : []).filter((c) => (c?.plan === "large" || c?.plan === "serre") && Number.isFinite(c.priseDebutSec) && c.priseFinSec > c.priseDebutSec);
   return {
     ...(sousTitres ? { sousTitres } : {}),
+    ...(plansChoisis.length ? { plansChoisis } : {}),
+    ...(Array.isArray(b.demandesMisesDeCote) && b.demandesMisesDeCote.length ? { demandesMisesDeCote: b.demandesMisesDeCote } : {}),
     teinte: b.teinte === "plus-chaud" || b.teinte === "plus-froid" ? b.teinte : "neutre",
     son: {
       nettoyer: son.nettoyer !== false,
@@ -238,7 +283,8 @@ function typePassage(op: OperationFacecam): PassageFacecam["type"] | null {
 export function appliquerOperations(depart: EtatMonteur, operations: OperationFacecam[], ctx: ContexteApplication): ResultatApplication {
   const facecam: EntreesFacecam = {
     ...depart.facecam,
-    coupes: { auto: [...depart.facecam.coupes.auto], retablies: [...depart.facecam.coupes.retablies] },
+    // X-33b : le reste des coupes (doutes, phrase passée au début) suit la vidéo.
+    coupes: { ...depart.facecam.coupes, auto: [...depart.facecam.coupes.auto], retablies: [...depart.facecam.coupes.retablies] },
     image: { ...depart.facecam.image },
     passages: [...depart.facecam.passages],
     consignes: [...depart.facecam.consignes],
@@ -350,12 +396,20 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
       }
       case "retablir": {
         const coupeId = op.coupeId;
-        if (!facecam.coupes.auto.some((c) => c.id === coupeId)) {
+        // B-11b : un passage décalé ou un doute coupé tient à une demande liée, qui s'en va avec lui.
+        const liees = reglages.coupesDemandees.filter((d) => d.coupeId === coupeId);
+        const deLaListe = facecam.coupes.auto.some((c) => c.id === coupeId);
+        if (!deLaListe && !liees.length) {
           refusees.push(index);
           alertes.push("Passage à rétablir introuvable.");
           return;
         }
-        if (!facecam.coupes.retablies.includes(op.coupeId)) {
+        if (liees.length) {
+          reglages.coupesDemandees = reglages.coupesDemandees.filter((d) => d.coupeId !== coupeId);
+          reglages.demandesMisesDeCote = mettreDeCote(reglages, coupeId, liees).demandesMisesDeCote;
+          if (trace) trace.demandesRetirees = [...(trace.demandesRetirees ?? []), ...liees];
+        }
+        if (deLaListe && !facecam.coupes.retablies.includes(op.coupeId)) {
           facecam.coupes.retablies.push(op.coupeId);
           if (trace) trace.retablies = [...(trace.retablies ?? []), op.coupeId];
         }
@@ -497,7 +551,7 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
 
     const id = ctx.nouvelId("pas");
     const debutSec = priseVersMontee(debutPrise, coupesVues);
-    let finSec = Math.max(debutSec, priseVersMontee(finPrise, coupesVues));
+    let finSec = finVersMontee(debutPrise, finPrise, coupesVues);
     if (op.type === "generique" || op.type === "arretImage") finSec = debutSec + op.dureeSec;
     const parametres: Record<string, unknown> = {};
     if (op.type === "zoom" && op.style === "lent") parametres.vitesseMaxParSec = GRAMMAIRE_MONTAGE.zoomLentMaxParSec;
@@ -530,7 +584,7 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
     appliquees.push(op);
   });
 
-  if (trace && (trace.imageAvant || trace.teinteAvant || trace.sonAvant || trace.retablies || trace.cartesAutoRetirees || trace.cartesAutoRemises || trace.passagesRetires || trace.modelesAvant || trace.ajustementsAvant)) reglages.traces.push(trace);
+  if (trace && (trace.imageAvant || trace.teinteAvant || trace.sonAvant || trace.retablies || trace.demandesRetirees || trace.cartesAutoRetirees || trace.cartesAutoRemises || trace.passagesRetires || trace.modelesAvant || trace.ajustementsAvant)) reglages.traces.push(trace);
   return { etat: { facecam, reglages }, appliquees, alertes, aDeposer, refusees, aConfirmer, indisponibles };
 }
 
@@ -575,7 +629,7 @@ export function recalerPassages(etat: EtatMonteur): EtatMonteur {
         if (!a) return p;
         const op = (p as PassageMonteur).operation as { type?: string; dureeSec?: number } | undefined;
         const debutSec = priseVersMontee(a.debutPriseSec, coupes);
-        const finSec = op?.type === "generique" || op?.type === "arretImage" ? debutSec + (op.dureeSec ?? 0) : Math.max(debutSec, priseVersMontee(a.finPriseSec, coupes));
+        const finSec = op?.type === "generique" || op?.type === "arretImage" ? debutSec + (op.dureeSec ?? 0) : finVersMontee(a.debutPriseSec, a.finPriseSec, coupes);
         return { ...p, debutSec, finSec };
       }),
     },
@@ -599,15 +653,16 @@ function annulerSurPassages(etat: EtatMonteur, consigneId: string): { passages: 
   // Les autres traces ne doivent pas faire revenir un passage posé par la consigne annulée.
   const traces = etat.reglages.traces.map((t) => (t.passagesRetires ? { ...t, passagesRetires: t.passagesRetires.filter((p) => p.consigneId !== consigneId) } : t));
 
+  // Les passages reviennent d'abord : une consigne qui change le modèle puis enlève la carte rend le modèle d'avant.
+  for (const p of trace?.passagesRetires ?? []) {
+    if (p.consigneId !== consigneId && !passages.some((x) => x.id === p.id)) passages.push(p);
+  }
   for (const [id, modele] of Object.entries(trace?.modelesAvant ?? {})) {
     const suivante = traces.findIndex((t, i) => i > rang && (t.modelesAvant?.[id] !== undefined || t.passagesRetires?.some((p) => p.id === id)));
     const t = traces[suivante];
     if (!t) passages = passages.map((p) => (p.id === id ? avecModele(p, modele) : p));
     else if (t.modelesAvant?.[id] !== undefined) traces[suivante] = { ...t, modelesAvant: { ...t.modelesAvant, [id]: modele } };
     else traces[suivante] = { ...t, passagesRetires: t.passagesRetires!.map((p) => (p.id === id ? avecModele(p, modele) : p)) };
-  }
-  for (const p of trace?.passagesRetires ?? []) {
-    if (p.consigneId !== consigneId && !passages.some((x) => x.id === p.id)) passages.push(p);
   }
   return { passages, traces: traces.filter((t) => t.consigneId !== consigneId) };
 }
@@ -617,6 +672,60 @@ function annulerSurPassages(etat: EtatMonteur, consigneId: string): { passages: 
  * enlevées ou changées, et remet l'image, la teinte, le son et les coupes rétablies comme avant elle (sauf ce qu'une consigne plus récente a changé depuis). La consigne
  * reste visible, marquée « annulée ».
  */
+type DemandeLiee = CoupeDemandee & { coupeId?: string };
+const demandeLiee = (e: EtatMonteur, coupeId: string) => (e.reglages.coupesDemandees as DemandeLiee[]).find((d) => d.coupeId === coupeId);
+const memeChoix = (a: ChoixPlan, b: ChoixPlan) => JSON.stringify(a) === JSON.stringify(b);
+const seChevauchent = (a: ChoixPlan, b: ChoixPlan) => a.priseDebutSec < b.priseFinSec && b.priseDebutSec < a.priseFinSec;
+
+/** D-24b : ce qu'une consigne a changé aux coupes et aux plans, rangé dans sa trace. Rien de changé : le même état. */
+export function tracerMontage(avant: EtatMonteur, apres: EtatMonteur, consigneId: string): EtatMonteur {
+  const ids = new Set<string>([
+    ...[...(avant.reglages.coupesDemandees as DemandeLiee[]), ...(apres.reglages.coupesDemandees as DemandeLiee[])].flatMap((d) => (d.coupeId ? [d.coupeId] : [])),
+    ...avant.facecam.coupes.retablies,
+    ...apres.facecam.coupes.retablies,
+  ]);
+  const retablie = (e: EtatMonteur, id: string) => e.facecam.coupes.retablies.includes(id);
+  const touches = [...ids].filter((id) => retablie(avant, id) !== retablie(apres, id) || JSON.stringify(demandeLiee(avant, id)) !== JSON.stringify(demandeLiee(apres, id)));
+  const plans = (e: EtatMonteur) => e.reglages.plansChoisis ?? [];
+  const ajoutes = plans(apres).filter((p) => !plans(avant).some((x) => memeChoix(x, p)));
+  const retires = plans(avant).filter((p) => !plans(apres).some((x) => memeChoix(x, p)));
+  if (!touches.length && !ajoutes.length && !retires.length) return apres;
+
+  const traces = [...apres.reglages.traces];
+  const i = traces.findIndex((t) => t.consigneId === consigneId);
+  const t: TraceConsigne = i < 0 ? { consigneId } : { ...traces[i] };
+  if (touches.length) {
+    t.retabliesAvant = [...(t.retabliesAvant ?? []), ...touches.map((id) => ({ coupeId: id, retablie: retablie(avant, id) }))];
+    t.coupesDemandeesAvant = [...(t.coupesDemandeesAvant ?? []), ...touches.map((id) => ({ coupeId: id, demande: demandeLiee(avant, id) }))];
+  }
+  if (ajoutes.length || retires.length) t.plansAvant = { ajoutes, retires };
+  if (i < 0) traces.push(t);
+  else traces[i] = t;
+  return { ...apres, reglages: { ...apres.reglages, traces } };
+}
+
+/** Les passages et plans d'avant, sauf ceux qu'une consigne plus récente a touchés depuis. */
+function rendreMontage(etat: EtatMonteur, trace: TraceConsigne, plusRecentes: TraceConsigne[]): { retablies: string[]; coupesDemandees: CoupeDemandee[]; plansChoisis?: ChoixPlan[] } {
+  const libre = (id: string) => !plusRecentes.some((t) => t.retabliesAvant?.some((x) => x.coupeId === id));
+  let retablies = etat.facecam.coupes.retablies;
+  for (const x of trace.retabliesAvant ?? []) {
+    if (!libre(x.coupeId)) continue;
+    retablies = retablies.filter((id) => id !== x.coupeId);
+    if (x.retablie) retablies = [...retablies, x.coupeId];
+  }
+  let coupesDemandees = etat.reglages.coupesDemandees as DemandeLiee[];
+  for (const x of trace.coupesDemandeesAvant ?? []) {
+    if (!libre(x.coupeId)) continue;
+    coupesDemandees = [...coupesDemandees.filter((d) => d.coupeId !== x.coupeId), ...(x.demande ? [x.demande] : [])];
+  }
+  const p = trace.plansAvant;
+  if (!p) return { retablies, coupesDemandees, plansChoisis: etat.reglages.plansChoisis };
+  const reprisDepuis = (c: ChoixPlan) => plusRecentes.some((t) => t.plansAvant?.ajoutes.some((a) => seChevauchent(a, c)));
+  const restent = (etat.reglages.plansChoisis ?? []).filter((c) => !p.ajoutes.some((a) => memeChoix(a, c) && !reprisDepuis(a)));
+  const plansChoisis = [...restent, ...p.retires.filter((c) => !reprisDepuis(c))];
+  return { retablies, coupesDemandees, ...(plansChoisis.length ? { plansChoisis } : {}) };
+}
+
 export function annulerConsigne(etat: EtatMonteur, consigneId: string): EtatMonteur {
   const trace = etat.reglages.traces.find((t) => t.consigneId === consigneId);
   const plusRecentes = trace ? etat.reglages.traces.slice(etat.reglages.traces.indexOf(trace) + 1) : [];
@@ -629,11 +738,18 @@ export function annulerConsigne(etat: EtatMonteur, consigneId: string): EtatMont
   let son = { ...etat.reglages.son };
   if (trace?.sonAvant && !plusRecentes.some((t) => t.sonAvant)) son = { ...son, ...trace.sonAvant };
   son.bruitages = son.bruitages.filter((b) => b.consigneId !== consigneId);
-  const retablies = etat.facecam.coupes.retablies.filter((id) => !trace?.retablies?.includes(id));
+  const montage = trace ? rendreMontage(etat, trace, plusRecentes) : undefined;
+  const retablies = (montage?.retablies ?? etat.facecam.coupes.retablies).filter((id) => !trace?.retablies?.includes(id));
   const { passages, traces } = annulerSurPassages(etat, consigneId);
   const avant = trace?.ajustementsAvant ?? [];
   const cartesAuto = avant.length ? [...etat.reglages.cartesAuto.filter((a) => !avant.some((x) => x.cle === a.cle)), ...avant] : etat.reglages.cartesAuto;
   const consignes: ConsigneFacecam[] = etat.facecam.consignes.map((c) => (c.id === consigneId ? { ...c, etat: "annulee" } : c));
+  let sousTitres = etat.reglages.sousTitres;
+  if (trace?.sousTitresAvant !== undefined && !plusRecentes.some((t) => t.sousTitresAvant !== undefined)) sousTitres = trace.sousTitresAvant ?? undefined;
+  const { sousTitres: _remplaces, plansChoisis: _plans, ...reste } = etat.reglages;
+  void _remplaces;
+  void _plans;
+  const plansChoisis = montage ? montage.plansChoisis : etat.reglages.plansChoisis;
   return recalerPassages({
     facecam: {
       ...etat.facecam,
@@ -643,10 +759,16 @@ export function annulerConsigne(etat: EtatMonteur, consigneId: string): EtatMont
       consignes,
     },
     reglages: {
-      ...etat.reglages,
+      ...reste,
+      ...(sousTitres ? { sousTitres } : {}),
       teinte,
       son,
-      coupesDemandees: etat.reglages.coupesDemandees.filter((c) => c.consigneId !== consigneId),
+      ...(plansChoisis ? { plansChoisis } : {}),
+      // B-11b et D-24b réunis : une demande déjà rendue par la trace du montage n'est pas rendue deux fois.
+      coupesDemandees: [
+        ...(montage?.coupesDemandees ?? etat.reglages.coupesDemandees),
+        ...(trace?.demandesRetirees ?? []).filter((d) => !trace?.coupesDemandeesAvant?.some((x) => x.coupeId === (d as DemandeLiee).coupeId)),
+      ].filter((c) => c.consigneId !== consigneId),
       cartesAutoRetirees: [...(etat.reglages.cartesAutoRetirees ?? []).filter((id) => !trace?.cartesAutoRetirees?.includes(id)), ...(trace?.cartesAutoRemises ?? [])],
       cartesAuto,
       traces,

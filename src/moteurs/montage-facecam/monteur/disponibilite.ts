@@ -9,7 +9,7 @@
  */
 import type { DeclencheurBruitage } from "@/domaine/types";
 import { INTERDITS_FACECAM, interditOperation, reponseInterdit, type IdInterdit } from "./interdits";
-import type { OperationFacecam, TypeOperationFacecam } from "./operations";
+import type { OperationFacecam, OperationMontage, TypeOperationFacecam } from "./operations";
 
 export type Disponibilite = { rendu: true; par: string } | { rendu: false; phrase: string };
 
@@ -41,6 +41,15 @@ export const DISPONIBILITE_OPERATIONS: Record<TypeOperationFacecam, Disponibilit
   effetRealisteIA: { rendu: false, phrase: refusInterdit("effet-realiste") },
   changerTitreCouverture: { rendu: true, par: "miniature choisie : image de couverture refaite avec le nouveau titre (service miniatures), sans nouvelle version de la vidéo" },
   modifierCarte: { rendu: true, par: "passages : carte changée de modèle (même id, ancre, textes), habillage refait" },
+};
+
+/** D-24b : coupes et plans sont lus par la chaîne. */
+export const DISPONIBILITE_MONTAGE: Record<OperationMontage["type"], Disponibilite> = {
+  decalerCoupe: { rendu: true, par: "coupes : bornes choisies, montées telles quelles" },
+  autrePrise: { rendu: true, par: "coupes : l'autre prise de la phrase reprise" },
+  laisserRespirer: { rendu: true, par: "coupes : respiration remise" },
+  imposerPlan: { rendu: true, par: "plans : taille choisie, rejouée par la chaîne (visage vérifié)" },
+  retirerChangement: { rendu: true, par: "plans : changement retiré, rejoué par la chaîne" },
 };
 
 /** Musique : interdite en face caméra (`interdits.ts`). */

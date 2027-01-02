@@ -6,9 +6,12 @@
 import { DIMENSIONS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { couleurPeau, couleurPerte, couleurPresence, ecartE00, type CouleurImage } from "@/domaine/controle-image";
 import type { StyleVerrouille } from "@/domaine/facecam-style";
+import type { PisteVisage } from "@/briques/realisation";
 import type { FournisseurFacecam } from "@/fournisseurs/facecam/client";
 import type { EtatChaine, EtatHabillage } from "./chaine";
 import type { EtatControle, LigneControle } from "./controle-fin";
+import { controleVertical, mesurer } from "./mesures-relecture";
+import { elementsDeLaChaine } from "./relecture-deux-passes";
 
 type Passage = { debutSec: number; finSec: number };
 
@@ -67,6 +70,32 @@ function presence(m: MesuresBilanImage["presence"], caches: Passage[]): { pct: n
   return { pct: Math.round((1000 * (duree - absent)) / duree) / 10, pireSec: vues.length ? vues.reduce((a, b) => (b.reste > a.reste ? b : a)).debutSec : 0 };
 }
 
+/** Un élément posé sur le visage (relevé gardé par la chaîne) ou les sous-titres dessus (`releverSousTitres`). */
+function texteSurLeVisage(etat: EtatChaine): LigneControle | null {
+  const sousTitres = etat.sousTitresSurVisage ?? [];
+  if (!etat.visageCache?.length && !sousTitres.length) return null;
+  const defauts = mesurer({ elements: elementsDeLaChaine(etat, {}).elements, visageCache: etat.visageCache ?? [], format: null }).filter((d) => d.defaut === "visage-couvert");
+  // Le message parle de l'élément : le moment montré est le sien, les sous-titres seulement à défaut.
+  const instants = (defauts.length ? defauts.map((d) => d.instantSec) : sousTitres).filter((t) => t > 0);
+  // Élément relevé : la même phrase que l'alerte de la chaîne, elle n'est dite qu'une fois.
+  const message = defauts.length ? "Un élément cache votre visage." : "Les sous-titres passent sur votre visage.";
+  return { cle: "texte-visage", ratio: "9:16", etat: "rate", message, fichierLu: "piste-montee", mesure: defauts.length + sousTitres.length, ...(instants.length ? { instantSec: Math.min(...instants) } : {}) };
+}
+
+/**
+ * La piste du visage relue pour les sous-titres du 9:16 (`controleVertical`). Seulement avec les mesures de l'image
+ * (`facecam.bilanImage`) ; piste absente ou illisible : rien n'est affirmé.
+ */
+export async function releverSousTitres(etat: EtatChaine, o: { sousTitres: boolean; lire?: (cle: string) => Promise<unknown> }): Promise<void> {
+  delete etat.sousTitresSurVisage;
+  const mesures = (etat.travaux.cadrage?.resultat as { controles?: { bilanImage?: unknown } } | undefined)?.controles?.bilanImage;
+  const cle = (etat.travaux.visages?.resultat as { pisteVisageCle?: string } | undefined)?.pisteVisageCle;
+  if (!mesures || !o.sousTitres || !cle || !o.lire) return;
+  const piste = (await o.lire(cle).catch(() => null)) as PisteVisage | null | undefined;
+  const instants = (controleVertical(etat, piste, { sousTitres: true })?.defauts ?? []).filter((d) => d.type === "sous-titres-sur-visage").map((d) => +((d.debutSec + d.finSec) / 2).toFixed(3));
+  if (instants.length) etat.sousTitresSurVisage = instants;
+}
+
 export function lignesBilanImage(etat: EtatChaine): LigneControle[] {
   const lignes: LigneControle[] = [];
   const retoucheSautee = !!(etat.travaux.passe?.resultat as { retoucheSautee?: unknown } | undefined)?.retoucheSautee;
@@ -108,6 +137,9 @@ export function lignesBilanImage(etat: EtatChaine): LigneControle[] {
       else if (couleur === "vert") ajouter("visage-present", couleur, "Visage bien présent.", p.pct);
       else ajouter("visage-present", couleur, `On ne voit pas votre visage à ${horloge(p.pireSec)}.`, p.pct, p.pireSec);
     }
+
+    const surLeVisage = ratio === "9:16" ? texteSurLeVisage(etat) : null;
+    if (surLeVisage) lignes.push(surLeVisage);
 
     if (retoucheSautee) ajouter("retouche-visage", "orange", "Retouche du visage non appliquée.");
   }

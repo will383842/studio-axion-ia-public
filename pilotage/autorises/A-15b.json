@@ -7,7 +7,24 @@
     "tests/facecam/sorts-animee.test.ts",
     "docs/facecam/allumage.md",
     "src/domaine/facecam-allumage.ts",
-    "tests/facecam/allumage.test.ts"
+    "tests/facecam/allumage.test.ts",
+    "tests/facecam/generateur-unique.test.ts",
+    "src/services/cout-reel-video.ts",
+    "src/services/decor-ia.ts",
+    "src/services/envoi-remarques-facecam.ts",
+    "src/services/facecam-animee.ts",
+    "src/services/formats-facecam.ts",
+    "src/services/logos-outils.ts",
+    "src/services/presentation.ts",
+    "src/services/reglage-retouche-prise.ts",
+    "src/services/reglages-facecam.ts",
+    "src/services/relance-facecam.ts",
+    "src/services/remarques-facecam.ts",
+    "src/services/retouche-chat/historique.ts",
+    "src/services/vos-mots.ts",
+    "src/services/fabrication.ts",
+    "tests/facecam/lot-u-porte.test.ts",
+    "tests/facecam/lot-q2-monteur.test.ts"
   ],
   "accords": []
 }

@@ -11,6 +11,7 @@ import { accents, Anim, COULEURS, CoqueCarte, courbe, DESCENTE, INTER, lerp, MON
 import type { ClePrise, Palette } from "./commun-lot3";
 import { ajuster } from "../lot1/EtiquetteTete";
 import { mouvementUni, taille } from "../communs/mouvement";
+import { police } from "../communs/mouvement";
 
 export type PropsJaugePourcentage = {
   palette: Palette;
@@ -75,7 +76,7 @@ export function JaugePourcentage(props: PropsJaugePourcentage) {
         } droite={
           <div style={{ width: 22, height: 22, borderRadius: 11, background: uni || i % 20 < 10 ? E : ACCENT_2, border: `${TRAIT.FIN}px solid ${E}`, boxSizing: "border-box" }} />
         }>
-          <div style={{ position: "absolute", left: 36, top: 14, fontFamily: MONTSERRAT, fontWeight: 900, fontSize: 170, lineHeight: 1, color: E, fontVariantNumeric: "tabular-nums", transform: `scale(${(claque * (i >= dernier + 5 ? pulsation(i, { debut: dernier + 5, amp: 0.05 }) : 1)).toFixed(3)})`, transformOrigin: "0% 60%" }}>
+          <div style={{ position: "absolute", left: 36, top: 14, fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: 170, lineHeight: 1, color: E, fontVariantNumeric: "tabular-nums", transform: `scale(${(claque * (i >= dernier + 5 ? pulsation(i, { debut: dernier + 5, amp: 0.05 }) : 1)).toFixed(3)})`, transformOrigin: "0% 60%" }}>
             {uni ? <span data-plaque="pourcent" style={{ width: largeurNombre, display: "inline-block" }}>{pct}<span style={{ fontSize: 100 }}> %</span></span> : <>{pct}<span style={{ fontSize: 100 }}> %</span></>}
           </div>
           {pistes.map((p, n) => (

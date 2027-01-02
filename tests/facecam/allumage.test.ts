@@ -223,3 +223,22 @@ describe("le dernier palier, dans l'ordre (A-15b)", () => {
     expect(doc).toContain("## Le dernier palier, pas à pas");
   });
 });
+
+describe("RELECTURE-87 · estReservee est appelée à l'allumage", () => {
+  const tout: EtatAllumage = { valeurs: { "facecam.coutNonBloquant": true }, capacites: [], preuves: [], valides: [] };
+  it("l'écran et le chat n'allument jamais une clé réservée ; la session déployeuse garde la règle d'avant", () => {
+    const demande = [{ cle: "facecam.coutNonBloquant", valeur: true }];
+    for (const par of ["ecran", "chat"] as const) expect(raisonRefusAllumage(demande, tout, par)).toBe("Ce réglage ne se change ni à l'écran ni au chat : facecam.coutNonBloquant");
+    expect(raisonRefusAllumage(demande, { ...tout, valeurs: {} })).toBeNull();
+    expect(raisonRefusAllumage([{ cle: "facecam.coutNonBloquant", valeur: false }], tout, "chat")).toBeNull();
+  });
+});
+
+describe("D-16c · la scène inventée exige ses marches", () => {
+  it("animations à part, rendu sur piste, capacité du rendu, oui exprès", () => {
+    const l = ALLUMAGE.find((x) => x.cle === "facecam.animation.sceneOriginale")!;
+    expect(l.apres).toEqual(["facecam.animation.etape", "facecam.renduSurPiste"]);
+    expect(l.capacites).toEqual([{ nom: "facecam-animation.scene", conteneur: "rendu" }]);
+    expect(JSON.stringify(l)).toContain("oui exprès du propriétaire");
+  });
+});

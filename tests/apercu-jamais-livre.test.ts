@@ -220,11 +220,46 @@ describe("déclinaisons et site", () => {
 });
 
 /**
+ * X-22e : un aperçu FINI (version `maquette` numéro 0, sa sortie et ses fichiers) à côté de la vraie vidéo choisie.
+ * Chaque porte donne la vraie vidéo ou refuse.
+ */
+describe("un aperçu fini à côté de la vidéo choisie", () => {
+  async function avecApercu() {
+    await semer("a", "prete", { formatId: "facecam" });
+    const d = depots();
+    await d.versions.modifier("a-v", { commande: { formatId: "facecam" } } as never);
+    await d.versions.enregistrer({ ...base, id: "a-ap", videoId: "a", numero: 0, statut: "maquette", choisie: false, parentVersionId: "a-v", commande: { formatId: "facecam" } } as never);
+    await d.fichiers.enregistrer({ ...base, id: "f-ap", cleStockage: "studio/dev/video/a/apercu-v.mp4", nom: "apercu-v.mp4", mime: "video/mp4", taille: 2, origine: "fabrication", statut: "pret" } as never);
+    await d.sorties.enregistrer({ ...base, id: "s-ap", videoId: "a", versionId: "a-ap", ratio: "9:16", resolution: "540x960", fichierId: "f-ap", vignetteFichierId: "", reseaux: ["tiktok"], dureeSec: 30, taille: 2 } as never);
+  }
+  it("partage : refus de la sortie de l'aperçu ; par défaut, la vraie", async () => {
+    await avecApercu();
+    await expect(partages.creerPartage("a", { ...options, sortieId: "s-ap" })).rejects.toMatchObject(REFUS);
+    await expect(partages.creerPartage("a", options)).resolves.toMatchObject({ sortieId: "s-a" });
+  });
+  it("téléchargements : seulement la vraie", async () => {
+    await avecApercu();
+    const liens = await pub.telechargementsVideo("a");
+    expect(liens!.sorties.map((x) => x.url).join()).not.toContain("apercu-v.mp4");
+    expect(liens!.sorties).toHaveLength(1);
+  });
+  it("versions : absente de la liste, ni choisie ni regardée comme une version", async () => {
+    await avecApercu();
+    const versions = await import("@/services/versions-facecam");
+    expect((await versions.versionsDeLaVideo("a")).lignes.map((l) => l.id)).toEqual(["a-v"]);
+    const { choisirVersion } = await import("@/services/videos");
+    await expect(choisirVersion("a", "a-ap")).rejects.toMatchObject({ code: "VERSION_NON_PRETE" });
+    await expect(versions.lectureDeLaVersion("a", "a-ap")).rejects.toThrow();
+  });
+});
+
+/**
  * Balayage : tout service qui lit des sorties appelle la garde, ou figure ici avec sa raison. Un fichier neuf oublié
  * fait échouer l'essai.
  */
 const EXCEPTIONS: Record<string, string> = {
   "archive-extraits.ts": "Inscrit une fiche d'archive interne (interrupteurs éteints) ; ne livre aucun fichier.",
+  "garde-prise-facecam.ts": "Vérifie que le film de la version choisie (jamais un aperçu) est rangé avant de libérer la prise ; aucune adresse rendue.",
   "formats-facecam.ts": "Pastilles de formats : lit les ratios faits, ne rend aucune adresse ; le face caméra ne fait pas de maquette.",
   "import-buffer/lire-publies.ts": "Archive privée de publications déjà parties ; rien n'est diffusé.",
   "jaquettes-reseau.ts": "Fabrique des images de couverture rangées dans le studio, jamais choisies d'office.",

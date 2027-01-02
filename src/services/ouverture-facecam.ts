@@ -22,8 +22,11 @@ export interface VueOuvertures {
   versionId?: Id;
   propositions: Ouverture[];
   choisie: string | "origine" | null;
+  /** Ce que le choix n'a pas pu faire (titre non posé). */
+  phrase?: string;
 }
-type Rangement = { versionId: Id; propositions: Ouverture[]; choisie: string | null };
+/** `avantVersionId` : la version d'où le choix a été fait, tant que la nouvelle se fabrique. */
+type Rangement = { versionId: Id; avantVersionId?: Id; propositions: Ouverture[]; choisie: string | null };
 
 const CHAMP = "facecamOuvertures";
 const PHRASES_MIN = 3;
@@ -44,7 +47,7 @@ const rangementDe = (entrees: unknown) => (entrees as { [CHAMP]?: Rangement } | 
 
 function vueDe(range: Rangement | undefined, versionId: Id): VueOuvertures {
   if (!range) return { etat: "aucune", propositions: [], choisie: null };
-  const etat = range.versionId !== versionId ? "perimees" : range.propositions.length ? "pretes" : "rien-de-mieux";
+  const etat = range.versionId !== versionId && range.avantVersionId !== versionId ? "perimees" : range.propositions.length ? "pretes" : "rien-de-mieux";
   return { etat, versionId: range.versionId, propositions: range.propositions, choisie: range.choisie };
 }
 
@@ -97,19 +100,31 @@ export async function proposerOuvertures(videoId: Id): Promise<VueOuvertures> {
 }
 
 export async function choisirOuverture(videoId: Id, ouvertureId: string | "origine"): Promise<VueOuvertures> {
-  const { courante } = await ouvrir(videoId);
+  const { video: lue, courante } = await ouvrir(videoId);
+  const connu = rangementDe(lue.entrees);
+  const versionId = lue.versionChoisieId ?? courante.id;
+  // Rien n'a été cherché : le début d'origine est déjà en place, et « Chercher une phrase » doit rester.
+  if (!connu && ouvertureId === "origine") return vueDe(undefined, versionId);
+  const proposee = connu?.propositions.find((o) => o.id === ouvertureId);
+  if (ouvertureId !== "origine" && (!proposee || (connu!.versionId !== versionId && connu!.avantVersionId !== versionId)))
+    throw new ErreurStudio("INTROUVABLE", "Cette proposition n'est plus là. Cherchez à nouveau.");
+  // X-33b : le choix refait la vidéo, HORS du verrou (le lancement le prend lui-même). Refusé : rien n'est rangé.
+  const { versionId: neuve, propose, phrase } = await (await import("./monteur-facecam")).appliquerOuverture(videoId, proposee ?? "origine");
+  const dite = phrase ? { phrase } : {};
+  // Seulement proposé (« Lancer » attendu) : rien n'est encore choisi.
+  if (propose) return { ...vueDe(connu, versionId), ...dite };
   // Lu et écrit dans le même verrou : une recherche finie entre-temps n'est pas écrasée.
   return sousVerrouVideo(videoId, async () => {
     const video = await depots().videos.obtenir(videoId);
     if (!video) throw new ErreurStudio("INTROUVABLE", "Vidéo introuvable.");
     const range = rangementDe(video.entrees);
-    const versionId = video.versionChoisieId ?? courante.id;
-    // Rien n'a été cherché : le début d'origine est déjà en place, et « Chercher une phrase » doit rester.
-    if (!range && ouvertureId === "origine") return vueDe(undefined, versionId);
-    if (ouvertureId !== "origine" && (range?.versionId !== versionId || !range.propositions.some((o) => o.id === ouvertureId)))
-      throw new ErreurStudio("INTROUVABLE", "Cette proposition n'est plus là. Cherchez à nouveau.");
-    const suivant: Rangement = { versionId: range?.versionId ?? versionId, propositions: range?.propositions ?? [], choisie: ouvertureId };
+    const suivant: Rangement = {
+      versionId: neuve ?? range?.versionId ?? versionId,
+      ...(neuve ? { avantVersionId: versionId } : range?.avantVersionId ? { avantVersionId: range.avantVersionId } : {}),
+      propositions: range?.propositions ?? [],
+      choisie: ouvertureId,
+    };
     await depots().videos.enregistrer({ ...video, entrees: { ...video.entrees, [CHAMP]: suivant }, modifieLe: maintenant() });
-    return vueDe(suivant, versionId);
+    return { ...vueDe(suivant, versionId), ...dite };
   });
 }

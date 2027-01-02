@@ -2,6 +2,11 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { commandeEssai, passerCommande, scenarioComplet } from "./aide-chaine";
+import { resultatChaine } from "@/moteurs/montage-facecam/etapes-chaine";
+import { compteRenduMontage } from "@/domaine/compte-rendu-montage";
+import { NOMS_OUTILS } from "@/briques/sous-titres/noms-outils";
+import { LOGO_DES_OUTILS } from "@/briques/sous-titres/logos-des-outils";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { empreinteTexte, instantsTexte } from "../../studio-rendu/src/composition/texte-instants";
 import { parametresComposition, type EntreeComposition } from "@/briques/composition";
@@ -18,7 +23,7 @@ import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/ne
 import { preparerMotDePasse } from "../helpers/g1a";
 
 const DESSIN: DessinLogo = { vue: [0, 0, 24, 24], noeuds: [["path", { d: "M2 2L22 12L2 22Z", fill: "#1B5E9E" }]] };
-const essai = vi.hoisted(() => ({ entrees: [] as unknown[], panne: false }));
+const essai = vi.hoisted(() => ({ entrees: [] as unknown[], panne: false, dessins: ["notion"] as string[] }));
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
 vi.mock("@/briques/motion/logos-outils/manifeste", async (original) => {
@@ -27,7 +32,7 @@ vi.mock("@/briques/motion/logos-outils/manifeste", async (original) => {
 });
 vi.mock("@/briques/sous-titres/logos-des-outils", async (original) => {
   const vrai = await original<typeof import("@/briques/sous-titres/logos-des-outils")>();
-  return { ...vrai, vraiDessin: vrai.dessinLogoOutil, dessinLogoOutil: (id: string) => (id === "notion" ? DESSIN : null) };
+  return { ...vrai, vraiDessin: vrai.dessinLogoOutil, dessinLogoOutil: (id: string) => (essai.dessins.includes(id) ? DESSIN : null) };
 });
 
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
@@ -47,6 +52,7 @@ beforeEach(async () => {
   await auth.seConnecter("essai-logos-discrets", false);
   essai.entrees = [ENTREE];
   essai.panne = false;
+  essai.dessins = ["notion"];
 });
 
 describe("D-12 · la table des logos permis", () => {
@@ -180,5 +186,40 @@ describe("D-12 · les couleurs restent celles du recueil", () => {
     const fichiers = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? fichiers(join(d, e.name)) : [join(d, e.name)]));
     const face = [...fichiers("src/moteurs/montage-facecam"), "studio-rendu/compositions/sous-titres/CalqueSousTitres.tsx", "studio-rendu/compositions/sous-titres/PastilleLogo.tsx"];
     for (const f of face) expect(readFileSync(f, "utf8"), f).not.toMatch(/import[^;]*LogosAnimes/);
+  });
+});
+
+describe("D-12 · étape 6 : la ligne « logos » du compte rendu", () => {
+  const TEXTE = "Bonjour à tous, voici la méthode. Notion range toutes les idées chaque matin. Ensuite Canva prépare les images de la semaine sans effort.";
+  const jouer = async (entrees: Record<string, unknown>) => {
+    const m = scenarioComplet();
+    const c = { ...commandeEssai({ ...entrees }), script: { blocs: [], texteComplet: TEXTE }, styles: { styleVerrouille: maison, lut: null } } as unknown as CommandeFabrication;
+    const { etat } = await passerCommande(() => ({ ...m, commande: c, deps: { ...m.deps, habillage: { ...m.deps.habillage!, recette: recetteFacecam(c) } } }));
+    const projet = resultatChaine(c, etat, false).projetMontage as Record<string, unknown>;
+    return { etat, projet, cr: compteRenduMontage({ entrees: c.entrees ?? {}, projet, effetsRates: [], phraseCout: null }) };
+  };
+
+  it("les logos posés sont dits ; un outil cité dont le logo attend une réponse est dit « à valider »", async () => {
+    const { cr } = await jouer({ facecamLogos: { table: { notion: DESSIN }, aValider: ["canva", "gmail"] } });
+    expect(cr.ajoute.find((a) => a.sorte === "logo")).toMatchObject({ libelle: "1 logo montré : Notion." });
+    expect(cr.ajoute.find((a) => a.sorte === "logo")!.instantsSec).toHaveLength(1);
+    expect(cr.pasPuFaire.filter((p) => p.quoi.startsWith("Logo"))).toEqual([{ quoi: "Logo de Canva", pourquoi: "À valider." }]);
+  });
+
+  it("sans réglage : rien de plus dans l'état ni dans le compte rendu", async () => {
+    const { etat, projet, cr } = await jouer({});
+    expect(etat.habillage).not.toHaveProperty("logos");
+    expect(projet).not.toHaveProperty("logos");
+    expect(cr.ajoute.some((a) => a.sorte === "logo")).toBe(false);
+  });
+
+  it("allumé, un logo qui attend sa réponse est figé à part ; éteint, rien", async () => {
+    const nouveau = NOMS_OUTILS.find((o) => !(o.id in LOGO_DES_OUTILS))!.id;
+    essai.dessins = ["notion", nouveau];
+    essai.entrees = [ENTREE, { ...ENTREE, id: "outil-essai-2", outil: nouveau }];
+    expect(await avecLogosFacecam({ autre: 1 })).toEqual({ autre: 1 });
+    await ecrireParametre("logosOutils.actif", true);
+    expect(await avecLogosFacecam({ autre: 1 })).toEqual({ autre: 1, facecamLogos: { table: { notion: DESSIN }, aValider: [nouveau] } });
+    expect(await avecLogosFacecam({ facecamLogos: { choix: "aucun" } })).toEqual({ facecamLogos: { choix: "aucun" } });
   });
 });

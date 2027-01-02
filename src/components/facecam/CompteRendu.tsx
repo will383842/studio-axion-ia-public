@@ -24,7 +24,7 @@ function instant(sec: number) {
 
 /** `surEcouter` : ouvre la liste des passages à écouter, quand elle est à l'écran. */
 export function CompteRendu({ compte, reessayer, surEcouter }: { compte: Donnees; reessayer: (passageId: string) => void; surEcouter?: () => void }) {
-  const { coupe, ajoute, pasPuFaire, inconnu, aSurveiller, cout, phrase } = compte;
+  const { coupe, ajoute, pasPuFaire, inconnu, notes = [], aSurveiller, cout, phrase } = compte;
   const aEcouter = coupe?.aVerifier ? `${coupe.aVerifier} ${coupe.aVerifier > 1 ? "passages à écouter" : "passage à écouter"}` : null;
 
   return (
@@ -59,7 +59,7 @@ export function CompteRendu({ compte, reessayer, surEcouter }: { compte: Donnees
             </ul>
           </>
         )}
-        {inconnu.map((i) => (
+        {[...notes, ...inconnu].map((i) => (
           <p key={i} className="mt-2 flex items-start gap-2 text-sm">
             <Icone nom="info" size={18} className="mt-0.5 shrink-0" />
             <span className="min-w-0 break-words">{i}</span>

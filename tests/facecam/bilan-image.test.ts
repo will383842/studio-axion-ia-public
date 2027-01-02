@@ -1,5 +1,6 @@
 /** C-17 : les lignes « peau », « netteté du visage », « visage présent » du bilan. */
 import { describe, expect, it } from "vitest";
+import { passerAccroches } from "@/moteurs/montage-facecam/accroches";
 import { lignesBilanImage, type MesuresBilanImage } from "@/moteurs/montage-facecam/bilan-image";
 import { avancerChaine, etatChaineInitial, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import type { OutilsMontage } from "@/briques/composition/montage";
@@ -153,5 +154,61 @@ describe("bilan de l'image et effets plein écran", () => {
       expect(de(etat(mesures), "visage-present")!.etat).not.toBe("reussi");
       expect(de(etat(mesures, { habillage: e.habillage }), "visage-present")!.etat, x.id).toBe("reussi");
     }
+  });
+});
+
+describe("C-17 : texte sur le visage", () => {
+  const habillage = { cartes: [{ id: "c1", demande: { sortie: { cle: "k1" } } }], base: { plans: [], segments: [], dureeSec: 20, supplements: { cartesPleinEcran: [], ecransPartages: [{ carteCle: "k1", debutSec: 10, finSec: 14 }] } } };
+  const avec = (e: EtatChaine, visageCache: { elementId: string }[]) => ({ ...e, visageCache }) as EtatChaine;
+
+  it("un élément cache le visage : rouge, avec son moment, dit une seule fois", () => {
+    const e = avec(etat({ nettete: nettete(0.4) }, { habillage }), [{ elementId: "c1" }]);
+    expect(de(e, "texte-visage")).toMatchObject({ etat: "rate", message: "Un élément cache votre visage.", instantSec: 12 });
+    const deja = { code: "defaut-visuel", gravite: "attention", message: "Un élément cache votre visage." } as const;
+    const alertes = alertesAvecBilan(bilanDeLaChaine(e, { sousTitresDemandes: false }), "9:16", [deja]);
+    expect(alertes.filter((a) => a.message === deja.message)).toHaveLength(1);
+  });
+
+  it("rien de relevé : aucune ligne (les sous-titres ne sont pas mesurés ici, rien n'est affirmé)", () => {
+    expect(de(etat({ nettete: nettete(0.4) }, { habillage }), "texte-visage")).toBeUndefined();
+  });
+
+  it("bilan de l'image éteint : aucune ligne, même avec un élément relevé", () => {
+    expect(lignesBilanImage(avec(etat(undefined, { habillage }), [{ elementId: "c1" }]))).toEqual([]);
+  });
+});
+
+describe("C-17 : les sous-titres sur le visage comptent aussi", () => {
+  const plans = [{ debutSec: 0, finSec: 20, priseDebutSec: 0, priseFinSec: 20, cadre: { x: 0, y: 0, largeur: 2160, hauteur: 3840 }, yeuxHauteur: 0.34, taille: 1 }];
+  const echantillons = Array.from({ length: 100 }, (_, i) => ({ t: i / 5, yeuxX: 0.5, yeuxY: 0.34, boite: [0.35, 0.27, 0.3, 0.2], confiance: 1 }));
+  async function bilan(centrePct: number, o: { allume?: boolean; sousTitres?: boolean; mesures?: boolean } = {}) {
+    const e = etat(o.mesures === false ? undefined : { nettete: nettete(0.4) }, { habillage: { base: { supplements: { positionSousTitresPct: centrePct } } } });
+    e.plans = plans as never;
+    e.travaux.visages = { idTravail: "v", essais: 0, statut: "termine", resultat: { pisteVisageCle: "piste" } } as never;
+    let lectures = 0;
+    const deps = { controleCommun: async () => o.allume !== false, lireJsonGz: async () => (lectures++, { largeurSource: 2160, hauteurSource: 3840, echantillons }) };
+    const commande = { briques: { "sous-titres": o.sousTitres !== false }, entrees: {}, styles: {}, reglages: {} };
+    await passerAccroches("avantControle", { etat: e, commande, deps, ctx: {} } as never);
+    return { ligne: e.controleFin?.lignes.find((l) => l.cle === "texte-visage"), lectures };
+  }
+
+  it("la ligne des sous-titres sur la bouche : rouge, avec son moment", async () => {
+    expect((await bilan(38)).ligne).toMatchObject({ etat: "rate", message: "Les sous-titres passent sur votre visage.", instantSec: 10 });
+  });
+
+  it("élément ET sous-titres sur le visage : le moment montré est celui de l'élément", () => {
+    const habillage = { cartes: [{ id: "c1", demande: { sortie: { cle: "k1" } } }], base: { plans: [], segments: [], dureeSec: 20, supplements: { cartesPleinEcran: [], ecransPartages: [{ carteCle: "k1", debutSec: 10, finSec: 14 }] } } };
+    const e = { ...etat({ nettete: nettete(0.4) }, { habillage }), visageCache: [{ elementId: "c1" }], sousTitresSurVisage: [3] } as EtatChaine;
+    expect(de(e, "texte-visage")).toMatchObject({ message: "Un élément cache votre visage.", instantSec: 12 });
+  });
+
+  it("sous le visage, ou sous-titres non demandés : aucune ligne", async () => {
+    expect((await bilan(75)).ligne).toBeUndefined();
+    expect((await bilan(38, { sousTitres: false })).ligne).toBeUndefined();
+  });
+
+  it("contrôle de fin ou bilan de l'image éteint : la piste n'est pas relue", async () => {
+    expect((await bilan(38, { allume: false })).lectures).toBe(0);
+    expect(await bilan(38, { mesures: false })).toEqual({ ligne: undefined, lectures: 0 });
   });
 });

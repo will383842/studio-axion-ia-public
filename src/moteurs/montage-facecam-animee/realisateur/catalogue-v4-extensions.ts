@@ -50,6 +50,8 @@ export const ID_BARRE_RECHERCHE = "barre-recherche";
 export const ID_CAPTURE = "capture-inclinee";
 /** D-10b : égal au nom du rendu dans `lot7/rendus-lot7`. */
 export const ID_ETAPES = "etapes-cochees";
+/** D-16 : égal à `MODELE_SCENE` (`domaine/scene-inventee`) et au nom du rendu. */
+export const ID_SCENE = "scene-inventee";
 export interface FicheLot7 extends Omit<FicheCatalogueV4, "lot" | "actif"> { lot: 7; actif: boolean }
 
 const LOT7 = "studio-rendu/compositions/interface-claire/motion-v4/lot7";
@@ -138,6 +140,25 @@ export const FICHES_FACE_CAMERA: readonly Readonly<FicheLot7>[] = Object.freeze(
     instants: [0, 0] as const,
     contenu: "2 à 4 étapes dites dans l'ordre ; « lignes » : le texte dit et l'heure de chacune ; « mots[0] » : un titre dit, facultatif",
     quand: "quand la personne filmée déroule une méthode en 2 à 4 étapes",
+    actif: false,
+  }),
+  Object.freeze({
+    ...COMMUN_LOT7,
+    id: ID_SCENE,
+    composant: "SceneInventee",
+    fichier: `${LOT7}/SceneInventee.tsx`,
+    nom: "Scène inventée",
+    famille: "carte" as const,
+    slot: "carte" as const,
+    gabarit: "M2" as const,
+    descente: DESCENTE_V4.D2,
+    sousTitres: "carte" as const,
+    textes: [0, 0] as const,
+    dureeSec: [3, 7] as const,
+    evts: [0, 11, -6],
+    instants: [2, 6] as const,
+    contenu: "des mots dits, des icônes et des gestes sur une grille, décrits pour une seule vidéo",
+    quand: "jamais choisie par le réalisateur : posée seulement avec le « oui » de la personne filmée",
     actif: false,
   }),
 ]);

@@ -135,6 +135,7 @@ const PALIER_2 = suite("2", [
   ["facecam.expliquer.captureTelephone", "la capture de téléphone est lisible et bien placée"],
   ["facecam.expliquer.jaugeChiffre", "la jauge montre le chiffre dit, pas un autre"],
   ["facecam.rythmeControle", "un passage trop lent ou trop haché est signalé"],
+  ["facecam.cartesIvoire", "les cartes sont ivoire et lisibles ; à n'allumer qu'une fois tous les modèles couverts"],
 ]);
 
 const PALIER_3 = suite("3", [
@@ -172,7 +173,10 @@ const HORS_PALIER: readonly LigneAllumage[] = [
     ["facecam.seuilAlerteCentimes", "seuil d'alerte réglé à la main, jamais un refus", { retour: "remettre la valeur par défaut" }],
     ["facecam.modele.*", "choix d'un modèle pour un rôle, hors calendrier", { reservee: true, retour: "vider le réglage" }],
     ["facecam.effort.*", "choix d'un niveau d'effort pour un rôle, hors calendrier", { reservee: true, retour: "vider le réglage" }],
-    ["facecam.animation.sceneOriginale", "hors calendrier"],
+    ["facecam.animation.sceneOriginale", "oui exprès du propriétaire, planche de la scène vue, hors calendrier", {
+      apres: ["facecam.animation.etape", "facecam.renduSurPiste"],
+      capacites: [{ nom: "facecam-animation.scene", conteneur: "rendu" }],
+    }],
   ]),
   ...REGLAGES_FACECAM.filter((r) => r.existant).map((r, i) =>
     ligne("hors-palier", 7 + i, r.cle, "inchangé", { retour: "remettre la valeur d'avant" }),
@@ -253,7 +257,7 @@ const retireSeulement = (cle: string, valeur: unknown, etat: EtatAllumage) =>
   cle === MASQUES && Array.isArray(valeur) && valeur.every((f) => liste(etat.valeurs[MASQUES]).includes(f));
 
 /** `null` = allumage permis ; sinon la première raison du refus. Éteindre n'est jamais refusé. */
-export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unknown }[], etat: EtatAllumage): string | null {
+export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unknown }[], etat: EtatAllumage, par?: "ecran" | "chat"): string | null {
   const allumage = demande.find((d) => estAllume(d.cle, d.valeur) && !retireSeulement(d.cle, d.valeur, etat));
   if (!allumage) return null;
 
@@ -262,6 +266,8 @@ export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unk
   if (new Set(demande.map((d) => d.cle)).size > 1) return "Un seul réglage à la fois.";
 
   const { cle } = allumage;
+  // Toute porte de l'écran ou du chat dit d'où elle vient ; absent : la session déployeuse.
+  if (par && estReservee(cle)) return `Ce réglage ne se change ni à l'écran ni au chat : ${cle}`;
   const cible = ligneDe(cle)!;
   const eteinte = (autre: string) => !estAllume(autre, etat.valeurs[autre]);
 

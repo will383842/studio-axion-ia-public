@@ -12,6 +12,7 @@ import { continueRender, delayRender } from "remotion";
 import { GAIN_BRUITAGES, mediaV4, rendu4DeProduction } from "./medias-v4";
 import { aspire, avancementSortie, courbe, debutSortie, freinCubique, mouvementUni, remonteeDouce, ressort, RESSORTS, sortieRetrecit, tailleDepart, COULEURS_2027, type NomRessort } from "./mouvement";
 import { bordGaucheSousTitres, largeurMaxSousTitres, ZONE_SURE_916 } from "./zone-sure-v4";
+import { police } from "./mouvement";
 
 /**
  * Police : Montserrat Black (900). INTERPRÉTATION : le standard (§ B.5) demande `@remotion/google-fonts` ; le bac à sable de rendu bloque
@@ -56,11 +57,21 @@ chargerPolice();
 
 /* ------------------------------------------------------------------ Jetons (§ B.1, à l'identique) ------------------------------------------------------------------ */
 
-export const COULEURS = {
-  ENCRE: "#141413", IVOIRE: "#FAF9F5", IVOIRE_CLAIR: "#FAF9F5", BLANC: "#FFFFFF",
-  GRIS: "#B0AEA5", TEXTE_SECONDAIRE: "#5E5D59", ORANGE_MARQUE: "#B23F16",
-  ORANGE_VIF: "#D97757",
-} as const;
+/**
+ * X-47b : chaque couleur est lue À L'APPEL (jamais recopiée au chargement). Éteint : les valeurs d'avant ; mode uni : la
+ * charte 2027. Le gris n'a pas d'équivalent en 2027 : il reste, à trancher sur planche.
+ */
+const ton = <A extends string, N extends string>(avant: A, uni: N): A | N => (mouvementUni() ? uni : avant);
+export const COULEURS = Object.freeze({
+  get ENCRE(): string { return ton("#141413", COULEURS_2027.encre); },
+  get IVOIRE(): string { return ton("#FAF9F5", COULEURS_2027.ivoire); },
+  get IVOIRE_CLAIR(): string { return ton("#FAF9F5", COULEURS_2027.ivoire); },
+  get BLANC(): string { return ton("#FFFFFF", COULEURS_2027.texteClair); },
+  get GRIS(): string { return "#B0AEA5"; },
+  get TEXTE_SECONDAIRE(): string { return ton("#5E5D59", COULEURS_2027.contour); },
+  get ORANGE_MARQUE(): string { return ton("#B23F16", COULEURS_2027.orangeBrique); },
+  get ORANGE_VIF(): string { return ton("#D97757", COULEURS_2027.corail); },
+});
 /** Palette unique (standard § L) : accent 1 = terracotta #B23F16 (fond de plaque, texte #FFFFFF 5,81 ; l'orange #D97757 reste réservé au noir) ; accent 2 (chiffres, états) = blanc sur contour encre. Le paramètre est conservé (ignoré) pour les appels existants. */
 export type Palette = "B";
 /** Deux rôles d'accent : `ACCENT_1` (= `ACCENT_CLAIR`, terracotta) pour les fonds de plaque (texte BLANC) ; `ACCENT_SOMBRE` (orange #D97757) pour le NOIR seulement (barres, textes à contour). */
@@ -80,10 +91,9 @@ export const DESCENTE = { D0: 0, D1: 0.06, D2: 0.26, D3: 0.32 };
 export const W = 1080;
 export const H = 1920;
 export const FPS = 30;
-const { ENCRE } = COULEURS;
 
-export const ombreBoite = (t: "S" | "M" | "L") => `${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 0 ${ENCRE}`;
-export const ombreTexte = (t: "S" | "M" | "L") => `drop-shadow(${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 ${ENCRE})`;
+export const ombreBoite = (t: "S" | "M" | "L") => `${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 0 ${COULEURS.ENCRE}`;
+export const ombreTexte = (t: "S" | "M" | "L") => `drop-shadow(${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 ${COULEURS.ENCRE})`;
 
 /* ------------------------------------------------------------------ Ressorts nommés (§ D.1) ------------------------------------------------------------------ */
 
@@ -128,7 +138,7 @@ export function largeurTexte(texte: string, corps: number, interlettrage = 0.01,
   if (typeof document === "undefined") return texte.length * corps * 0.78;
   if (!ctxMesure) ctxMesure = document.createElement("canvas").getContext("2d");
   if (!ctxMesure) return texte.length * corps * 0.78;
-  ctxMesure.font = `${poids} ${corps}px ${MONTSERRAT}`;
+  ctxMesure.font = `${poids} ${corps}px ${police(MONTSERRAT)}`;
   return ctxMesure.measureText(texte).width + interlettrage * corps * texte.length;
 }
 /** Corps (px) qui fait tenir `texte` dans `largeurMax`, borné. */
@@ -137,14 +147,14 @@ export function corpsAjuste(texte: string, largeurMax: number, max: number, min 
   return Math.max(min, Math.min(max, (100 * largeurMax) / l1));
 }
 /** Contour de texte v4 (§ B.2) : `paint-order: stroke fill`, trait de 0,14 em par défaut (≈ 0,07 em visible à l'extérieur). */
-export const contourTexte = (corps: number, couleur: string = ENCRE, epaisseurEm = 0.14): React.CSSProperties => ({
+export const contourTexte = (corps: number, couleur: string = COULEURS.ENCRE, epaisseurEm = 0.14): React.CSSProperties => ({
   WebkitTextStroke: `${epaisseurEm * corps}px ${couleur}`,
   paintOrder: "stroke fill",
   strokeLinejoin: "round",
 } as React.CSSProperties);
 
 export const styleMontserrat = (corps: number, couleur: string, extra?: React.CSSProperties): React.CSSProperties => ({
-  fontFamily: MONTSERRAT, fontWeight: 900, fontSize: corps, lineHeight: 1, letterSpacing: "0.01em", color: couleur,
+  fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: corps, lineHeight: 1, letterSpacing: "0.01em", color: couleur,
   textTransform: "uppercase", whiteSpace: "nowrap", ...extra,
 });
 
@@ -165,7 +175,8 @@ export type PropsPlaque = {
   style?: React.CSSProperties;
 };
 /** Rectangle à rayon 10, contour 5, ombre S, padding 0,16 em × 0,30 em, texte Montserrat 900 capitales. */
-export function Plaque({ texte, fond, couleurTexte = fond === COULEURS.ORANGE_MARQUE ? COULEURS.BLANC : ENCRE, corps, inclinaison = 0, echelle = 1, echelleX = 1, opacite = 1, ombre = "S", contour = TRAIT.MOYEN, style }: PropsPlaque) {
+export function Plaque({ texte, fond, couleurTexte = fond === COULEURS.ORANGE_MARQUE ? COULEURS.BLANC : COULEURS.ENCRE, corps, inclinaison = 0, echelle = 1, echelleX = 1, opacite = 1, ombre = "S", contour = TRAIT.MOYEN, style }: PropsPlaque) {
+  const { ENCRE } = COULEURS;
   return (
     <div
       style={{
@@ -220,6 +231,7 @@ export const PRISE_VIDEO = "prise-commune-15s.mp4";
 export type FondTest = "prise" | "blanc" | "noir" | "broll";
 export const BROLL_FOND = "broll/lotE-m1.mp4";
 export function Prise({ D, depuisSec = 0, mode = "normal", volume = 1, fond = "prise" }: { D: number; depuisSec?: number; mode?: "normal" | "visage"; volume?: number; /** Test des 4 fonds (standard J.5) : la prise est remplacée par un aplat ou un B-roll chargé. Jamais utilisé en production. */ fond?: FondTest }) {
+  const { ENCRE } = COULEURS;
   if (fond !== "prise" && mode === "normal") {
     return (
       <AbsoluteFill style={{ background: fond === "blanc" ? COULEURS.BLANC : ENCRE }}>
@@ -243,6 +255,7 @@ export function Prise({ D, depuisSec = 0, mode = "normal", volume = 1, fond = "p
 /* ------------------------------------------------------------------ Barre de progression (§ B.7) ------------------------------------------------------------------ */
 
 export function BarreProgression({ frame, duree, palette }: { frame: number; duree: number; palette: Palette }) {
+  const { ENCRE } = COULEURS;
   const { ACCENT_SOMBRE } = accents(palette);
   const p = borne((frame + 1) / duree);
   return (
@@ -283,6 +296,7 @@ export function grouperMots(mots: MotDemo[], finVideo: number): GroupeST[] {
 export type PositionST = (frame: number) => number | null;
 
 export function SousTitresV4({ frame, groupes, palette, position, tailleBase = 84, masquer, bande }: { frame: number; groupes: GroupeST[]; palette: Palette; position: PositionST; tailleBase?: number; /** Bande [x min, x max] (fractions de L) imposée à l'image `frame` (ex. à gauche d'une carte), ou null : largeur habituelle. */ bande?: (frame: number) => readonly [number, number] | null; /** Vrai : le groupe est masqué (une étiquette posée affiche déjà ces mots). */ masquer?: (g: GroupeST) => boolean }) {
+  const { ENCRE } = COULEURS;
   const { ACCENT_1, ACCENT_2, ACCENT_SOMBRE } = accents(palette);
   const t = frame / FPS;
   const g = groupes.find((x) => t >= x.debut - 1e-6 && t < x.fin - 1e-6);
@@ -337,6 +351,7 @@ export function SousTitresV4({ frame, groupes, palette, position, tailleBase = 8
 
 /** Étiquette au-dessus de la tête (M1, D1) : pop 4 i, sortie S-RETRECIT 3 i. Sert de remplissage de l'enchaînement. */
 export function EtiquetteTete({ frame, debut, fin, texte, palette, alterne = 0, surEtiquette, corps = 72 }: { frame: number; debut: number; fin: number; texte: string; palette: Palette; alterne?: number; surEtiquette?: string; corps?: number }) {
+  const { ENCRE } = COULEURS;
   const { ACCENT_1 } = accents(palette);
   const i = frame - debut;
   if (i < 0 || frame >= fin) return null;
@@ -387,6 +402,7 @@ export function Sons({ liste }: { liste: Bruitage[] }) {
 
 /** Traits d'impact (rectangles ENCRE 14 × 70 px, sans flou) qui jaillissent d'un point en `n` images. */
 export function TraitsImpact({ cx, cy, rayon, k, angles, duree = 4 }: { cx: number; cy: number; rayon: number; k: number; angles: number[]; duree?: number }) {
+  const { ENCRE } = COULEURS;
   if (k < 0 || k >= duree) return null;
   const p = k / duree;
   return (
@@ -401,7 +417,7 @@ export function TraitsImpact({ cx, cy, rayon, k, angles, duree = 4 }: { cx: numb
 }
 
 /** Coche ENCRE tracée (`strokeDashoffset`) dans une boîte `t` px. */
-export function Coche({ t, p, couleur = ENCRE, epaisseur = 8 }: { t: number; p: number; couleur?: string; epaisseur?: number }) {
+export function Coche({ t, p, couleur = COULEURS.ENCRE, epaisseur = 8 }: { t: number; p: number; couleur?: string; epaisseur?: number }) {
   return (
     <svg width={t} height={t} viewBox="0 0 24 24" fill="none" stroke={couleur} strokeWidth={epaisseur / (t / 24)} strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 12.5l5 5L20 6.5" strokeDasharray={20} strokeDashoffset={20 * (1 - borne(p))} />

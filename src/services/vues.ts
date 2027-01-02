@@ -108,6 +108,8 @@ export interface VueDistribution {
 
 export interface VueVideoDetail {
   video: Video;
+  /** L'aperçu rapide en route, s'il y en a un : `travail` ne le porte jamais. */
+  travailApercu?: VueTravail;
   carte: VueVideoCarte;
   versions: VersionVideo[];
   versionCourante: VersionVideo | null;

@@ -1,0 +1,8 @@
+{
+  "fichiers": [
+    "pilotage/journal/D-16c.md",
+    "src/services/scene-inventee-facecam.ts",
+    "tests/facecam/scene-inventee-pose.test.ts",
+    "tests/facecam/scene-inventee-service.test.ts"
+  ]
+}

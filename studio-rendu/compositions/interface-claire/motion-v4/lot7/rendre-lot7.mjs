@@ -2,7 +2,7 @@
  * Planche du lot 7 : trois images fixes par modèle (9:16). Usage, depuis `studio-rendu/` :
  *   node compositions/interface-claire/motion-v4/lot7/rendre-lot7.mjs <dossier-sortie> <dossier-temporaire>
  */
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { bundle } from "@remotion/bundler";
 import { renderStill, selectComposition } from "@remotion/renderer";
@@ -31,4 +31,14 @@ for (const [id, images] of planches) {
   const composition = await selectComposition({ serveUrl, id, ...opts });
   for (const image of images) await renderStill({ composition, serveUrl, ...opts, frame: image, scale: 0.5, imageFormat: "png", output: resolve(sortie, `${id}-${image}.png`) });
   console.log(id, "ok");
+}
+
+// D-16b : les quatre scènes d'essai, trois images chacune (un tiers, deux tiers, fin de pose).
+const { bonnes } = JSON.parse(readFileSync(resolve(racine, "../tests/fixtures/scene-inventee/scenes.json"), "utf8"));
+for (const [n, { attendu }] of bonnes.entries()) {
+  const duree = Math.round((attendu.fin - attendu.debut) * 30);
+  const inputProps = { scene: attendu.scene, instants: attendu.instants.map((t) => Math.round((t - attendu.debut) * 30)), duree };
+  const composition = await selectComposition({ serveUrl, id: "PlancheScene", inputProps, ...opts });
+  for (const image of [Math.round(duree / 3), Math.round((2 * duree) / 3), duree - 8]) await renderStill({ composition, serveUrl, inputProps, ...opts, frame: image, scale: 0.5, imageFormat: "png", output: resolve(sortie, `PlancheScene-${n + 1}-${image}.png`) });
+  console.log("PlancheScene", n + 1, "ok");
 }

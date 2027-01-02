@@ -117,3 +117,23 @@ describe("X-22d · BarreLancer", () => {
     expect(controlerEcran(readFileSync(fichier, "utf-8"), fichier)).toEqual([]);
   });
 });
+
+describe("X-37 · la barre et l'animation témoin", () => {
+  const base = { changements: 1, enFabrication: false, premiereVideo: false, apercu: null, enApercu: "aucun" as const, perime: false };
+  const libelles = (e: Parameters<typeof gestesDeLaBarre>[0]) => gestesDeLaBarre(e).map((g) => [g.libelle, g.principal]);
+
+  it("sans témoin (réglage éteint), rien ne change", () => {
+    expect(gestesDeLaBarre({ ...base, temoin: null })).toEqual(gestesDeLaBarre(base));
+  });
+
+  it("proposé en second, jamais pour une première vidéo", () => {
+    expect(libelles({ ...base, temoin: "aucun" })).toEqual([["Faire la vidéo", true], ["Voir une animation d'abord", false]]);
+    expect(libelles({ ...base, premiereVideo: true, temoin: "aucun" })).toEqual([["Faire la vidéo", true]]);
+  });
+
+  it("en route, prêt, raté", () => {
+    expect(libelles({ ...base, temoin: "en-cours" })).toEqual([["Faire la vidéo maintenant", true], ["Annuler l'animation témoin", false]]);
+    expect(libelles({ ...base, temoin: "pret" })).toEqual([["C'est bon, faire la vidéo", true], ["Autre style", false]]);
+    expect(libelles({ ...base, temoin: "echec" })).toEqual([["Faire la vidéo", true], ["Réessayer", false]]);
+  });
+});

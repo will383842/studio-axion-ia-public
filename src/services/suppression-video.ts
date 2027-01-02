@@ -18,7 +18,7 @@ import type { Depot, Depots, LotEcritures } from "@/domaine/depots";
 import type { Fichier, Id, Parametre, Video } from "@/domaine/types";
 import { additionner, formaterMontant } from "@/lib/montants";
 import { appliquerLot, bailTenu, oublierBailExpire } from "@/donnees/memoire";
-import { depots, fournisseur, horodatage, lireParametre, maintenant } from "./_commun";
+import { depots, ecrireParametre, fournisseur, horodatage, lireParametre, maintenant } from "./_commun";
 import { nouvelId } from "@/lib/ids";
 import { CLE_CODES_SUPPRIMES } from "./partages";
 import { tacheDe, tachesEnCours } from "./tableau-taches";
@@ -27,6 +27,9 @@ import { DELAI_ABSENCE_MS } from "@/domaine/buffer";
 import { familleDe } from "@/domaine/journal-echecs";
 import { cleDeCetteVideo, cleProtegee, dossierFacecamValide, dossierPropreValide, prefixeFacecam, prefixesDeVideo } from "@/domaine/dossiers-video";
 import { lireReglageFacecam } from "./reglages-facecam";
+import { echeance, lireJoursGarde, type EtatGardePrise } from "@/domaine/garde-prise";
+import { presencePrise } from "@/fournisseurs/r2/prise-facecam";
+import { configR2 } from "@/fournisseurs/r2/stockage";
 
 
 export type Traitement = "efface" | "detache" | "efface-si-exclusif" | "garde-comptabilite" | "garde-journal" | "garde-publiees" | "sans-lien";
@@ -146,6 +149,7 @@ const PREFIXES_PROPRES = [
   "illustrations.economique.",
   "credits.lancementPret.",
   "corbeille.refusNotifie.",
+  "gardePriseFacecam.",
 ];
 
 /** Durée maximale d'un refus pour un envoi Buffer incertain : délai d'absence (30 min) et deux relectures de Buffer. */
@@ -607,4 +611,55 @@ export async function effacerDuStockage(cles: string[]): Promise<void> {
     }
   }
   for (const [dossier, n] of facecamRestes) console.error("[suppression] fichiers face caméra non effacés", dossier, n);
+}
+
+/* ------------------------------------------------------------------ */
+/* X-18b : retrait de la prise brute, SIMULATION seulement             */
+/* ------------------------------------------------------------------ */
+
+const CLE_PASSAGE_SIMULATION = "gardePriseFacecam.passageSimulation";
+
+/**
+ * Dit, au plus une fois par heure, quelles prises arrivées au terme de leur durée de garde SERAIENT retirées.
+ * Lectures seules, quel que soit le mode réglé : rien n'est effacé ni demandé à la personne. Sans durée réglée : rien.
+ * L'effacement réel reste impossible (`boucleGardeBranchee`) : il attend un accord à part.
+ */
+export async function direRetraitPrises(): Promise<string[]> {
+  const jours = lireJoursGarde(await lireReglageFacecam("facecam.gardeJours.prises"));
+  if (jours === null) return [];
+  const instant = Date.parse(maintenant());
+  const dernier = await lireParametre<string | null>(CLE_PASSAGE_SIMULATION, null);
+  if (dernier && instant - Date.parse(dernier) < 3_600_000) return [];
+  await ecrireParametre(CLE_PASSAGE_SIMULATION, maintenant());
+
+  const d = depots();
+  const principal = configR2();
+  if (!principal) return [];
+  const { inventorierPrise } = await import("./garde-prise-facecam");
+  const dits: string[] = [];
+  for (const video of await d.videos.lister((v) => v.formatId === "facecam" && v.statut === "prete" && !v.corbeilleLe && !!v.versionChoisieId)) {
+    const etat = await lireParametre<EtatGardePrise | null>(`gardePriseFacecam.${video.id}`, null);
+    if (etat?.statut === "effacee" || (etat?.statut === "gardee" && instant < Date.parse(etat.jusquAu))) continue;
+    const travaux = await d.travaux.lister((t) => t.cibleId === video.id);
+    if (travaux.some((t) => t.statut === "en_file" || t.statut === "en_cours")) continue;
+    const fin = travaux.flatMap((t) => (t.statut === "termine" && t.termineLe ? [t.termineLe] : [])).sort().at(-1);
+    if (!fin || instant < Date.parse(echeance(fin, jours).question)) continue;
+    // La vidéo finie doit être là, entière : sinon la prise est le seul original.
+    const sorties = await d.sorties.lister((s) => s.versionId === video.versionChoisieId);
+    let finie = sorties.length > 0;
+    for (const sortie of sorties) {
+      const fichier = await d.fichiers.obtenir(sortie.fichierId);
+      const la = fichier ? await presencePrise(principal, fichier.cleStockage) : null;
+      finie &&= la?.presence === "present" && la.octets > 0;
+    }
+    if (!finie) continue;
+    const { aEffacer } = await inventorierPrise(video.id);
+    const prises = aEffacer.filter((x) => x.principal !== "absent" || x.secours !== "absent");
+    if (!prises.length) continue;
+    const go = (prises.reduce((n, x) => n + x.octets, 0) / 1_000_000_000).toFixed(1).replace(".", ",");
+    const message = `Simulation : la prise de la vidéo ${video.id} : ${prises.length} fichier(s), ${go} Go, serait retirée. Rien n'est effacé.`;
+    console.info(`[garde des prises] ${message}`);
+    dits.push(message);
+  }
+  return dits;
 }

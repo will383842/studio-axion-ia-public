@@ -15,7 +15,6 @@ import type { MesuresElement, Palette } from "./commun-lot4";
 export const ID_AVANT_APRES = "avant-apres";
 const W4 = { x: 0.06 * L, y: 0.09 * H, l: 0.88 * L, h: 0.54 * H };
 const SORTIE = 4;
-const { ENCRE, GRIS } = COULEURS;
 
 export type PropsAvantApres = { f: number; duree: number; palette: Palette; srcAvant: string; srcApres?: string; depuisAvant?: number; depuisApres?: number; iBalaie: number; etiqAvant?: string; etiqApres?: string; etiqAuto?: string; iAuto?: number };
 
@@ -38,6 +37,7 @@ export const mesuresAvantApres = (iBalaie: number): MesuresElement => ({
 });
 
 export function AvantApres(p: PropsAvantApres) {
+  const { ENCRE, GRIS } = COULEURS;
   const { ACCENT_1 } = accents(p.palette);
   const { f, duree } = p;
   const g = geo(f, duree, p.iBalaie);

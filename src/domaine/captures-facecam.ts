@@ -27,7 +27,7 @@ export interface CaptureFacecam {
   rienACacher: boolean;
   zonesCachees: number;
   valideLe: string;
-  /** D-10 : « ce qu'il faut regarder ». Aucun écran ne la remplit encore. */
+  /** D-10, X-23d : « ce qu'il faut regarder », dessiné à l'ajout. Absente : toute la capture. */
   zone?: Cadre01;
 }
 
@@ -42,7 +42,7 @@ export function estValidee(c: Partial<CaptureFacecam>): boolean {
 }
 
 /** D-10 : un rectangle non vide, tout entier dans l'image ; sinon rien. */
-function lireZone(v: unknown): Cadre01 | undefined {
+export function lireZone(v: unknown): Cadre01 | undefined {
   const { x, y, l, h } = (v ?? {}) as Partial<Cadre01>;
   const nombre = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
   if (!nombre(x) || !nombre(y) || !nombre(l) || !nombre(h)) return undefined;

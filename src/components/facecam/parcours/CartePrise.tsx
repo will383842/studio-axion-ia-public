@@ -50,7 +50,17 @@ export function CartePrise({ etat, octets, secoursAbsent, confirmationOuverte, r
 
   if (etat.statut === "gardee") return null;
   const cadre = "space-y-3 rounded-2xl border border-charte-noir/15 bg-charte-ivoire p-4 text-[15px] text-charte-noir";
-  if (etat.statut === "a-effacer") return <p className={cadre}>Effacement en cours…</p>;
+  // « Non, garder » reste possible tant qu'aucun fichier n'est parti ; après, le service le refuse et le dit.
+  if (etat.statut === "a-effacer")
+    return (
+      <section className={cadre}>
+        <p>Effacement en cours…</p>
+        {erreur && <p className="text-brique">{erreur}</p>}
+        <Bouton variante="secondaire" chargement={envoi} onClick={() => dire("non")}>
+          Non, garder
+        </Bouton>
+      </section>
+    );
   if (etat.statut === "effacee") return <p className={cadre}>Prise effacée le {formateurDate("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" }).format(new Date(etat.le))}.</p>;
   if (etat.statut === "echec")
     return (

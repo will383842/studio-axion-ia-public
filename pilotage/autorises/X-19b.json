@@ -10,7 +10,21 @@
     "src/app/(studio)/videos/actions-facecam.ts",
     "tests/face-camera-parcours.test.tsx",
     "tests/facecam/chat-montage.test.ts",
-    "docs/facecam/SORTS-ANIMEE.json"
+    "docs/facecam/SORTS-ANIMEE.json",
+    "src/app/(studio)/videos/actions-apprentissage-facecam.ts",
+    "src/app/(studio)/videos/actions-ouverture-facecam.ts",
+    "src/app/(studio)/videos/actions-remarques-facecam.ts",
+    "src/components/facecam/parcours/AvantApresLie.tsx",
+    "src/components/facecam/parcours/BoutonMontageComplet.tsx",
+    "src/components/facecam/parcours/CarteOuvertureLiee.tsx",
+    "src/components/facecam/parcours/CarteReglesLiee.tsx",
+    "src/components/facecam/parcours/resultat-ecran.ts",
+    "src/services/envoi-remarques-facecam.ts",
+    "src/services/mon-style-facecam.ts",
+    "tests/facecam/avant-apres-lie.test.tsx",
+    "tests/facecam/cartes-liees.test.tsx",
+    "tests/facecam/envoi-remarques.test.ts",
+    "tests/facecam/planche-visage-service.test.ts"
   ],
   "accords": []
 }

@@ -6,9 +6,11 @@ import React from "react";
  * Les pages sont des mises en page FACTICES sans texte inventé (grand chiffre de page + blocs de lignes + pictogramme).
  * E-COTE droite ; sortie S-COTE gauche 4 i. Palette : pages ACCENT_1 / IVOIRE / ENCRE / BLANC en alternance.
  */
-import { Easing, useCurrentFrame } from "remotion";
+import { useCurrentFrame } from "remotion";
+import { freinCubique, mouvementUni } from "../communs/mouvement";
 import { accents, Anim, COULEURS, courbe, DESCENTE, INTER, MONTSERRAT, melange, ombre, Plaque, RAYON, Son, TRAIT } from "./commun-lot3";
 import type { ClePrise, Palette } from "./commun-lot3";
+import { police } from "../communs/mouvement";
 
 export type PropsCarrouselFeuillete = {
   palette: Palette;
@@ -44,19 +46,21 @@ export function CarrouselFeuillete(props: PropsCarrouselFeuillete) {
   const iS = duree - 4;
   // position de défilement en nombre de pages
   let n = 0;
-  for (let k = 0; k < pages - 1; k++) n += courbe(i, I_FEUILLE + PAS * k, GLISSE, Easing.out(Easing.cubic));
+  // D-08, mode uni : la publication posée ne se feuillette plus (ni ses pages, ni leur bruit).
+  const feuillets = mouvementUni() ? 0 : pages - 1;
+  for (let k = 0; k < feuillets; k++) n += courbe(i, I_FEUILLE + PAS * k, GLISSE, freinCubique);
   const sons: React.ReactNode[] = [<Son key="w" i0={0} fichier="whoosh-in" volume={0.45} />];
-  for (let k = 0; k < pages - 1; k += 2) sons.push(<Son key={`p${k}`} i0={I_FEUILLE + PAS * k} fichier="select_002" volume={0.22} />);
+  for (let k = 0; k < feuillets; k += 2) sons.push(<Son key={`p${k}`} i0={I_FEUILLE + PAS * k} fichier="select_002" volume={0.22} />);
   const fonds = [ACCENT_1, COULEURS.IVOIRE, E, COULEURS.BLANC, ACCENT_2, ACCENT_1];
   const textes = [E, E, COULEURS.BLANC, E, E, E];
   const page = (k: number) => (
     <div key={k} style={{ position: "absolute", left: 48 + k * (PAGE + GAP) - 0, top: 0, width: PAGE, height: PAGE, boxSizing: "border-box", background: fonds[k % fonds.length], border: `${TRAIT.MOYEN}px solid ${E}`, borderRadius: RAYON.CARTE, overflow: "hidden" }}>
-      <div style={{ position: "absolute", left: 50, top: 30, fontFamily: MONTSERRAT, fontWeight: 900, fontSize: 380, lineHeight: 1, color: textes[k % textes.length] }}>{Array.from({ length: (k % 3) + 1 }, (_, m) => <span key={m} style={{ display: "inline-block", width: 90, height: 90, borderRadius: m % 2 ? 20 : 45, background: textes[k % textes.length], marginRight: 26, marginTop: 120 }} />)}</div>
+      <div style={{ position: "absolute", left: 50, top: 30, fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: 380, lineHeight: 1, color: textes[k % textes.length] }}>{Array.from({ length: (k % 3) + 1 }, (_, m) => <span key={m} style={{ display: "inline-block", width: 90, height: 90, borderRadius: m % 2 ? 20 : 45, background: textes[k % textes.length], marginRight: 26, marginTop: 120 }} />)}</div>
       <div style={{ position: "absolute", left: 50, top: 470, width: 480, height: 34, borderRadius: 8, background: textes[k % textes.length] }} />
       <div style={{ position: "absolute", left: 50, top: 540, width: 640, height: 22, borderRadius: 6, background: textes[k % textes.length], opacity: 1 }} />
       <div style={{ position: "absolute", left: 50, top: 590, width: 560, height: 22, borderRadius: 6, background: textes[k % textes.length] }} />
       <div style={{ position: "absolute", right: 50, top: 60, width: 190, height: 190, borderRadius: k % 2 ? 36 : 95, background: fonds[(k + 2) % fonds.length], border: `${TRAIT.MOYEN}px solid ${E}`, boxSizing: "border-box" }} />
-      <div style={{ position: "absolute", right: 50, bottom: 50, width: 110, height: 110, borderRadius: 55, background: E, display: "flex", alignItems: "center", justifyContent: "center", color: COULEURS.BLANC, fontFamily: MONTSERRAT, fontWeight: 900, fontSize: 60 }}>→</div>
+      <div style={{ position: "absolute", right: 50, bottom: 50, width: 110, height: 110, borderRadius: 55, background: E, display: "flex", alignItems: "center", justifyContent: "center", color: COULEURS.BLANC, fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: 60 }}>→</div>
     </div>
   );
   const actif = Math.min(pages - 1, Math.round(n));
@@ -67,7 +71,7 @@ export function CarrouselFeuillete(props: PropsCarrouselFeuillete) {
       <Anim i={i} i0={0} iSortie={iS} sortie="coteG" entree="coteD" incl={2} x={X} y={Y} w={LF} h={HF} z={4} id="fenetre-carrousel">
         <div style={{ position: "relative", width: LF, height: HF, boxSizing: "border-box", border: `${TRAIT.FORT}px solid ${E}`, borderRadius: RAYON.FENETRE, boxShadow: ombre("L"), background: COULEURS.IVOIRE_CLAIR, overflow: "hidden" }}>
           <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: ENTETE, display: "flex", alignItems: "center", gap: 22, padding: "0 34px", boxSizing: "border-box", borderBottom: `${TRAIT.FIN}px solid ${E}`, background: COULEURS.BLANC }}>
-            <div style={{ width: 70, height: 70, borderRadius: 35, background: ACCENT_1, border: `${TRAIT.MOYEN}px solid ${E}`, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: MONTSERRAT, fontWeight: 900, fontSize: 30, color: COULEURS.BLANC }}><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={COULEURS.BLANC} strokeWidth={2.6} strokeLinecap="round"><circle cx="12" cy="8" r="3.6" /><path d="M4.5 20c.6-4.2 3.5-6.2 7.5-6.2s6.9 2 7.5 6.2z" /></svg></div>
+            <div style={{ width: 70, height: 70, borderRadius: 35, background: ACCENT_1, border: `${TRAIT.MOYEN}px solid ${E}`, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: 30, color: COULEURS.BLANC }}><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={COULEURS.BLANC} strokeWidth={2.6} strokeLinecap="round"><circle cx="12" cy="8" r="3.6" /><path d="M4.5 20c.6-4.2 3.5-6.2 7.5-6.2s6.9 2 7.5 6.2z" /></svg></div>
             <div style={{ width: 230, height: 24, borderRadius: 12, background: E }} />
             <div style={{ width: 90, height: 18, borderRadius: 9, background: E, opacity: 0.45 }} />
           </div>

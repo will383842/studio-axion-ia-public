@@ -7,7 +7,10 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { visageDuPlan } from "@/briques/formats-facecam/cadrage";
 import type { PlanCamera } from "@/briques/realisation";
-import { CAS, pisteDessinee, TEXTES, VISAGES } from "../../outils/references-facecam/cas-images.mjs";
+import { controlerFormat } from "@/briques/formats-facecam/controle";
+import { mesurer } from "@/moteurs/montage-facecam/mesures-relecture";
+import type { ElementRelu } from "@/moteurs/montage-facecam/relecture-deux-passes";
+import { CAS, DEFAUTS_SEMES, dessinDeDefaut, pisteDessinee, TEXTES, VISAGES } from "../../outils/references-facecam/cas-images.mjs";
 import { comparerCas, nonAcceptes, SEUIL_BANDE, SEUIL_IMAGE } from "../../outils/references-facecam/comparer-images.mjs";
 
 const RACINE = resolve(__dirname, "../..");
@@ -112,5 +115,59 @@ describe("le contrôle reste lancé et sans image rangée", () => {
     expect(w).not.toContain("secrets.");
     expect(w).toMatch(/permissions:\s*\n\s*contents: read\s*\n/);
     expect(w).toContain("studio-rendu/compositions/(commune|sous-titres)/");
+  });
+});
+
+describe("D-15 · étape 6 : les défauts semés", () => {
+  const trouves = (d: (typeof DEFAUTS_SEMES)[number]) => {
+    const format = controlerFormat(d.format as Parameters<typeof controlerFormat>[0]);
+    return mesurer({ elements: d.elements as ElementRelu[], visageCache: d.visageCache, format }).map((x) => x.defaut);
+  };
+
+  it("dix défauts, trois images saines, chacun dit qui doit le trouver", () => {
+    expect(DEFAUTS_SEMES.filter((d) => d.qui !== "personne")).toHaveLength(10);
+    expect(DEFAUTS_SEMES.filter((d) => d.qui === "personne")).toHaveLength(3);
+    expect(new Set(DEFAUTS_SEMES.map((d) => d.id)).size).toBe(13);
+    // Les défauts semés ne changent pas les images comparées.
+    expect(CAS.some((c) => DEFAUTS_SEMES.some((d) => d.id === c.id))).toBe(false);
+  });
+
+  it("mesures seules : les défauts marqués « code » tous trouvés, zéro sur les images saines", () => {
+    const code = DEFAUTS_SEMES.filter((d) => d.qui === "code");
+    expect(code.length).toBeGreaterThan(0);
+    for (const d of code) expect(trouves(d), d.id).toContain(d.attendu);
+    for (const d of DEFAUTS_SEMES.filter((x) => x.qui === "personne")) expect(trouves(d), d.id).toEqual([]);
+  });
+});
+
+describe("D-15 · étape 6 : les défauts semés sont dessinés, sans personne réelle", () => {
+  const dessin = (id: string) => dessinDeDefaut(DEFAUTS_SEMES.find((d) => d.id === id)!);
+  const textes = (svg: string) => [...svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+  const attribut = (svg: string, objet: string, nom: string) => Number(new RegExp(`data-objet="${objet}"[^>]* ${nom}="(-?[\\d.]+)"`).exec(svg)?.[1]);
+
+  it("treize images de 1 080 × 1 920, sans photo ni lien", () => {
+    const tous = DEFAUTS_SEMES.map(dessinDeDefaut);
+    for (const svg of tous) {
+      expect(svg).toMatch(/^<svg [^>]*width="1080" height="1920"/);
+      expect(svg).not.toMatch(/<image|href=|url\(/);
+    }
+    // Une image fixe ne montre pas une durée : les deux titres de dix mots sont les mêmes, les douze autres diffèrent.
+    expect(new Set(tous).size).toBe(12);
+    expect(dessin("titre-trop-court")).toBe(dessin("sain-titre"));
+  });
+
+  it("chaque défaut se voit dans le dessin", () => {
+    expect(attribut(dessin("carte-sur-visage"), "carte", "y")).toBeLessThan(0.5 * 1920);
+    expect(attribut(dessin("sain-carte"), "carte", "y")).toBeGreaterThan(0.55 * 1920);
+    expect(attribut(dessin("sous-titre-sur-bouche"), "sous-titre", "y")).toBeCloseTo(0.43 * 1920, 0);
+    expect(attribut(dessin("texte-hors-cadre"), "sous-titre", "y")).toBeGreaterThan(0.95 * 1920);
+    expect(attribut(dessin("texte-coupe"), "carte", "x") + attribut(dessin("texte-coupe"), "carte", "width")).toBeGreaterThan(1080);
+    expect(attribut(dessin("plaquette-a-demi-sortie"), "carte", "x")).toBeLessThan(0);
+    expect(textes(dessin("page-vide"))).toEqual([]);
+    expect(dessin("page-vide")).toContain('data-objet="page"');
+    expect(dessin("image-noire")).not.toContain("data-objet");
+    expect(textes(dessin("texte-jamais-dit"))).toContain("Inventé");
+    expect(textes(dessin("sous-titre-en-retard"))).toContain("il y a trois secondes");
+    expect(textes(dessin("sain-seul"))).toEqual(["voici un exemple"]);
   });
 });

@@ -7,6 +7,7 @@ import { EtapeEnvoi } from "@/components/facecam/parcours/EtapeEnvoi";
 import { EtapeJeLis } from "@/components/facecam/parcours/EtapeJeLis";
 import { FriseParcours } from "@/components/facecam/parcours/FriseParcours";
 import { Bouton } from "@/components/ui/Bouton";
+import { lienEcrireTexte } from "@/domaine/retour-video";
 import { etapeCourante, type EtapeParcours } from "@/domaine/facecam-parcours";
 import { texteDepuisPrompteur } from "@/domaine/teleprompteur";
 import { depots } from "@/services/_commun";
@@ -106,7 +107,8 @@ async function EtapeTexte({ nom }: { nom: string }) {
           </ul>
         )}
         <Bouton asChild taille="xl" pleineLargeur>
-          <Link href="/nouvelle/facecam">Commencer</Link>
+          {/* X-14 : `/nouvelle/facecam` renvoie ici, « Commencer » mène donc à l'écriture du texte. */}
+          <Link href={lienEcrireTexte({ retour: "/face-camera" })}>Commencer</Link>
         </Bouton>
         <DejaFilme prefixeEnvoi="/face-camera?etape=envoi&variante=" />
       </div>

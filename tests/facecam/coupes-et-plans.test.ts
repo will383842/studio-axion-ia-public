@@ -204,3 +204,23 @@ describe("D-24b · « retirer » ne coupe pas le visage", () => {
     expect(r.etat).toBe(e);
   });
 });
+
+describe("D-24b · « J'ai retiré » n'est pas dit avant un refus", () => {
+  // Le visage sort du cadre serré du plan d'avant : « retirer » reprendrait ce cadre et le couperait.
+  const visage = { source: SOURCE, tailleMaxPct: 115 as const, piste: piste([0.75, 0.2, 0.24, 0.3]) };
+  const plans = [plan(0, 2.4, 115, "debut"), plan(2.4, 4.8, 100, "punch-in"), plan(4.8, 12, 100, "coupe")];
+  const ops = [{ type: "retirerChangement" as const, debutMot: 5 }];
+
+  it("refusé : la seule phrase est le refus, rien n'est rangé", () => {
+    const depart = etat();
+    const r = appliquerMontage(depart, ops, { ...X, plans, visage });
+    expect(r.faits).toEqual([]);
+    expect(r.refus).toEqual(["Le visage serait coupé : je garde le plan large."]);
+    expect(r.etat).toBe(depart);
+  });
+  it("visage au centre : fait", () => {
+    const r = appliquerMontage(etat(), ops, { ...X, plans, visage: { ...visage, piste: piste([0.35, 0.2, 0.3, 0.3]) } });
+    expect(r.faits).toEqual(["J'ai retiré ce changement de plan."]);
+    expect(r.refus).toEqual([]);
+  });
+});

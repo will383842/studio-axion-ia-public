@@ -22,11 +22,15 @@ import { gardesSiTropCourt, motifArret, PHRASES_ARRET, priseEntiere } from "./ar
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
 import { preparerRecalcul } from "./recalcul-coupes";
 import { relireReprises } from "./reprises-claude";
+import { releverSousTitres } from "./bilan-image";
 import { bilanDeLaChaine } from "./controle-fin";
 import { arreterSiDisquePlein } from "./place-disque";
 import { texteMonteDesGardes } from "./retouche";
 import { noterExportSoigne } from "./qualite-image";
 import { controlerVertical } from "./controle-zone";
+import { deuxPersonnesVues } from "./cas-limites";
+import { reecouter } from "./reecoute";
+import { mesurerSynchro, noterRaccords } from "./synchro-livree";
 
 export type NomAccroche = "apresMiseEnTexte" | "apresCoupes" | "apresSon" | "apresImage" | "apresCadrage" | "apresHabillage" | "avantControle";
 
@@ -45,9 +49,9 @@ export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
   /** La transcription est terminée ou ratée ; avant les coupes. */
   apresMiseEnTexte: [arreterSiDisquePlein, preparerRecalcul, arretSiRienDit],
   /** Les coupes sont posées ; avant le monteur. */
-  apresCoupes: [resteAssez, relireReprises, avisPrise],
+  apresCoupes: [resteAssez, relireReprises, avisPrise, direCasLimites],
   /** Le son est terminé. */
-  apresSon: [],
+  apresSon: [noterRaccords],
   /** L'image est prête et les plans posés ; avant le cadrage. */
   apresImage: [],
   /** Le cadrage est terminé ; avant le calage des mots. */
@@ -55,7 +59,7 @@ export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
   /** L'habillage est réglé (fait, abandonné, ou non branché) ; avant les autres formats. */
   apresHabillage: [controlerVertical],
   /** L'habillage et les autres formats sont réglés ; juste avant la relecture. */
-  avantControle: [controlerVisageCache, controleDeFin],
+  avantControle: [controlerVisageCache, reecouter, mesurerSynchro, controleDeFin],
 };
 
 /** Un élément posé à un endroit connu de l'image finie (1080 × 1920), dans le temps du montage. */
@@ -184,15 +188,32 @@ async function resteAssez({ etat, deps }: ContexteAccroche): Promise<"continuer"
 }
 
 /**
+ * X-27 : une seconde personne est vue. Dit une fois, jamais d'attente. Sans `autrePersonnePct` (réglage éteint ou
+ * aligneur ancien) : rien.
+ */
+async function direCasLimites({ etat }: ContexteAccroche): Promise<"continuer"> {
+  const r = etat.travaux.visages?.resultat as { autrePersonnePct?: number } | undefined;
+  if (!deuxPersonnesVues(r?.autrePersonnePct) || etat.constatsPrise?.some((c) => c.id === ID_DEUX_PERSONNES)) return "continuer";
+  etat.constatsPrise = [...(etat.constatsPrise ?? []), { id: ID_DEUX_PERSONNES, source: "image", message: PHRASE_DEUX_PERSONNES, gestes: [] }];
+  return "continuer";
+}
+
+const ID_DEUX_PERSONNES = "image-deux-personnes";
+const PHRASE_DEUX_PERSONNES = "Deux personnes sont à l'image : le studio suit et soigne la plus proche.";
+
+/**
  * A-13 : contrôle de fin, réglage `facecam.controleCommun` éteint par défaut. Recalculé à chaque passage ; un réglage
  * ou un calcul en erreur ne retient jamais la vidéo (pas de bilan, les coches d'avant).
  */
 async function controleDeFin({ etat, commande, deps }: ContexteAccroche): Promise<"continuer"> {
   // Un bilan d'un passage précédent ne fixe jamais les coches : réglage coupé ou illisible, il n'y en a plus.
   delete etat.controleFin;
+  delete etat.sousTitresSurVisage;
   try {
     noterExportSoigne(etat, commande);
-    if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false, ...(lumiereStableDeLaCommande(commande).stabiliserLumiere ? { lumiereStable: true } : {}) });
+    const allume = (await deps.controleCommun?.()) === true;
+    if (allume) await releverSousTitres(etat, { sousTitres: commande.briques["sous-titres"] !== false, lire: deps.lireJsonGz });
+    if (allume) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false, ...(lumiereStableDeLaCommande(commande).stabiliserLumiere ? { lumiereStable: true } : {}) });
   } catch (e) {
     console.warn("[facecam] contrôle de fin impossible :", e instanceof Error ? e.message : e);
   }

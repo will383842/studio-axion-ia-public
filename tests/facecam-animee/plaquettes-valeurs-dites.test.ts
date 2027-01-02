@@ -1,7 +1,7 @@
 /**
  * GV2-49 : plaquettes chiffrées de la face caméra animée v4 : seulement des valeurs DITES.
  * La jauge ne montre que le pourcentage dit (aucun palier inventé) ; les barres ont les hauteurs des valeurs dites ;
- * D15l refuse des barres sans valeurs dites (plan du réalisateur) ; un plan ancien reste rendu comme avant.
+ * D15l refuse des barres sans valeurs dites (plan du réalisateur) ; un plan ancien est rendu sans barres inventées (X-47).
  * AUCUN rendu vidéo, aucun réseau.
  */
 import { existsSync } from "node:fs";
@@ -33,8 +33,6 @@ const rendre = (e: ElementV4Plan, image: number): string => {
 };
 const jauge = (extra: Partial<ElementV4Plan> = {}): ElementV4Plan => ({ id: "JaugePourcentage", debut: 5, fin: 8, mots: ["MONTAGE"], instants: [5.5, 6.2, 6.8], ...extra });
 const barres = (extra: Partial<ElementV4Plan> = {}): ElementV4Plan => ({ id: "GraphiqueBarres", debut: 5, fin: 8.5, mots: ["TAUX"], instants: [5.2, 6.5, 7.5], ...extra });
-/** Les hauteurs relatives des barres rendues (rapport hauteur / hauteur maximale de 340 px). */
-const hauteursBarres = (html: string): number[] => [...html.matchAll(/height:\s*([\d.]+)px/g)].map((m) => Number(m[1]));
 const d15l = (e: ElementV4Plan, dit: number[]): string[] => {
   const mots = dit.map((n, k) => ({ w: String(n), a: 5.5 + k * 0.5 }));
   const r = resoudreElementsV4([e], 30);
@@ -64,11 +62,11 @@ describe.skipIf(!AVEC_RENDU)("GV2-49 · barres : les hauteurs sont celles des va
     expect(rendre(barres({ valeurs: [{ valeur: 20 }, { valeur: 40 }] }), 80)).not.toBe(rendre(barres(), 80));
   });
 
-  it("plan ancien (sans valeurs) : rendu identique à celui d'avant (les barres par défaut du composant)", () => {
+  it("plan ancien (sans valeurs) : rendu identique sans le champ, et aucune barre inventée (X-47)", () => {
     const ancien = rendre(barres(), 80);
     const sansChamp = rendre({ ...barres(), valeurs: undefined }, 80);
     expect(sansChamp).toBe(ancien);
-    expect(hauteursBarres(ancien).filter((h) => h > 100).length).toBeGreaterThanOrEqual(5);
+    expect(ancien).not.toContain("border-radius:10px 10px 0 0"); // X-47
   });
 });
 

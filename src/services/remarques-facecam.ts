@@ -1,7 +1,7 @@
 import "server-only";
 /**
  * X-19b : le carnet de remarques, rangé dans `facecam.remarques.<vidéo>`. Lire puis écrire sous le verrou de la vidéo.
- * L'envoi groupé au monteur (étape 5) n'est pas ici : rien n'appelle encore ce service.
+ * L'envoi groupé au monteur (étape 5) est dans `envoi-remarques-facecam.ts`.
  */
 import { z } from "zod";
 import { lireEntreesFacecam } from "@/domaine/facecam";
@@ -10,10 +10,10 @@ import type { Id } from "@/domaine/types";
 import { lireReglagesMonteur, type EtatMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
 import { coupesActives, monteeVersPrise } from "@/moteurs/montage-facecam/monteur/temps";
 import { nouvelId } from "@/lib/ids";
-import { depots, ecrireParametre, ErreurStudio, journaliser, maintenant } from "./_commun";
+import { depots, ErreurStudio, journaliser, maintenant } from "./_commun";
 import { exigerSession } from "./auth";
 import { sousVerrouVideo } from "./fabrication";
-import { lireReglageFacecam } from "./reglages-facecam";
+import { lireReglageFacecam, ecrireReglageFacecam } from "./reglages-facecam";
 
 export interface VueRemarque extends RemarqueFacecam {
   place: { sec: number } | { retire: true };
@@ -74,7 +74,7 @@ async function changer(videoId: Id, geste: (liste: RemarqueFacecam[]) => Remarqu
   const video = await ouvrir(videoId);
   const liste = await sousVerrouVideo(videoId, async () => {
     const suivante = await geste(await lire(videoId));
-    await ecrireParametre(`facecam.remarques.${videoId}`, suivante);
+    await ecrireReglageFacecam(`facecam.remarques.${videoId}`, suivante);
     return suivante;
   });
   // Jamais le texte d'une remarque au journal.

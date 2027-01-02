@@ -24,6 +24,8 @@ export interface CompteRendu {
   ajoute: { sorte: SorteElement; libelle: string; instantsSec: number[] }[];
   pasPuFaire: { quoi: string; pourquoi: string; instantSec?: number; reessayer?: string }[];
   inconnu: string[];
+  /** D-15 : ce que le studio a contrôlé avant de livrer. Absent : rien à dire. */
+  notes?: string[];
   cout: string | null;
   phrase: string;
   /** X-35 : ce qui se remarquera à l'image. Jamais un blocage. */
@@ -35,10 +37,12 @@ export interface EntreeCompteRendu {
   projet: Record<string, unknown> | undefined;
   effetsRates: readonly string[];
   phraseCout: string | null;
+  /** X-25b : les images d'Internet de la vidéo, pour citer la source de celles qui sont montrées. */
+  images?: readonly { id: string; source: string; auteur?: string }[];
   /** X-35 : les choix FIGÉS de la version. Absent : le contrôle du rythme est éteint. */
   rythme?: { niveau: DosageMotion; densite: DensitePlans | null; unSeulPlan: boolean };
 }
-export type LigneCompteRendu = (x: EntreeCompteRendu) => Partial<Pick<CompteRendu, "ajoute" | "pasPuFaire" | "inconnu" | "aSurveiller">>;
+export type LigneCompteRendu = (x: EntreeCompteRendu) => Partial<Pick<CompteRendu, "ajoute" | "pasPuFaire" | "inconnu" | "aSurveiller" | "notes">>;
 
 const NOMS: Record<SorteElement, { un: string; plusieurs: string; seul: string; rate: string }> = {
   carte: { un: "carte", plusieurs: "cartes", seul: "Une carte", rate: "Une animation n'a pas pu être rendue : la vidéo est livrée sans elle." },
@@ -142,6 +146,49 @@ const ligneRythme: LigneCompteRendu = (x) => {
   };
 };
 
+/** D-12 : les logos réellement montrés ; un outil cité dont le logo attend une réponse est dit. */
+const ligneLogos: LigneCompteRendu = (x) => {
+  const logos = objet(x.projet?.logos);
+  if (!logos) return {};
+  const montres = (Array.isArray(logos.montres) ? logos.montres : []).map(objet).filter((l) => typeof l?.nom === "string" && nombreFini(l.debutSec));
+  const attente = (Array.isArray(logos.aValider) ? logos.aValider : []).filter((n): n is string => typeof n === "string");
+  const n = montres.length;
+  return {
+    ajoute: n ? [{ sorte: "logo", libelle: `${n} ${n > 1 ? "logos montrés" : "logo montré"} : ${montres.map((l) => l!.nom).join(", ")}.`, instantsSec: montres.map((l) => l!.debutSec as number) }] : [],
+    pasPuFaire: attente.map((nom) => ({ quoi: `Logo de ${nom}`, pourquoi: "À valider." })),
+  };
+};
+
+/** D-15 : la relecture en deux passes dit ce qu'elle a fait. Une passe ou aucune : rien. */
+const ligneRelecture: LigneCompteRendu = (x) => {
+  const r = objet(x.projet?.relecture);
+  if (!r || !nombreFini(r.passes)) return {};
+  if (r.raison === "sans-reponse") return { notes: ["Non relue : Claude n'a pas répondu."] };
+  const nombre = (v: unknown, nom: string, fait: string) => (nombreFini(v) && v > 0 ? [`${v} ${nom}${v > 1 ? "s" : ""} ${fait}${v > 1 ? "s" : ""}`] : []);
+  const faits = [...nombre(r.corriges, "défaut", "corrigé"), ...nombre(r.retires, "élément", "retiré")].join(", ");
+  if (r.raison === "sans-image") return { notes: [`Mesurée par le studio, pas regardée en image.${faits ? ` ${faits}.` : ""}`] };
+  const rien = Array.isArray(r.defauts) && r.defauts.length ? "aucune correction faite" : "aucun défaut";
+  const d = nombreFini(r.demandeesRetirees) && r.demandeesRetirees > 0 ? r.demandeesRetirees : 0;
+  const demandees = d ? `, dont ${d} que vous aviez demandé${d > 1 ? "s" : ""}` : "";
+  return { notes: [`Relue avant vous : ${faits || rien}${demandees}.${r.raison === "non-revue" ? " La dernière correction n'a pas été relue." : ""}`] };
+};
+
+const BANQUES: Record<string, string> = { pexels: "Pexels", pixabay: "Pixabay" };
+
+/** X-25b : la source de chaque image d'Internet montrée, comptée d'après les cartes posées, pas d'après les oui. */
+const ligneImagesInternet: LigneCompteRendu = (x) => {
+  if (!x.images?.length) return {};
+  const posees = new Set((elementsDe(x) ?? []).filter((e) => e.etat === "pose").map((e) => e.id));
+  const montrees = new Set(
+    lireEntreesFacecam(entreesDe(x)).passages.flatMap((p) => {
+      const capture = (p as { expliquer?: { captureId?: string } }).expliquer?.captureId;
+      return capture && posees.has(p.id) ? [capture] : [];
+    }),
+  );
+  const notes = x.images.filter((i) => montrees.has(i.id)).map((i) => `Image d'Internet : ${BANQUES[i.source] ?? i.source}${i.auteur ? `, par ${i.auteur}` : ""}.`);
+  return notes.length ? { notes } : {};
+};
+
 /** Une fonction par ligne : les fiches suivantes en ajoutent une chacune. */
 export const LIGNES_COMPTE_RENDU: readonly LigneCompteRendu[] = [
   ligneAjoutes,
@@ -150,6 +197,9 @@ export const LIGNES_COMPTE_RENDU: readonly LigneCompteRendu[] = [
   ligneRates,
   ligneSauts,
   ligneRythme,
+  ligneLogos,
+  ligneRelecture,
+  ligneImagesInternet,
 ];
 
 function coupeDe(x: EntreeCompteRendu): CompteRendu["coupe"] {
@@ -188,6 +238,7 @@ export function compteRenduMontage(x: EntreeCompteRendu): CompteRendu {
   const pasPuFaire: CompteRendu["pasPuFaire"] = [];
   const inconnu: string[] = [];
   const aSurveiller: CompteRendu["aSurveiller"] = [];
+  const notes: string[] = [];
   const panne = (e: unknown) => {
     console.warn("[studio] compte rendu : ligne en panne :", e instanceof Error ? e.message : e);
     inconnu.push("Une partie du compte rendu n'a pas pu être lue.");
@@ -199,6 +250,7 @@ export function compteRenduMontage(x: EntreeCompteRendu): CompteRendu {
       pasPuFaire.push(...(r.pasPuFaire ?? []));
       inconnu.push(...(r.inconnu ?? []));
       aSurveiller.push(...(r.aSurveiller ?? []));
+      notes.push(...(r.notes ?? []));
     } catch (e) {
       panne(e);
     }
@@ -210,7 +262,7 @@ export function compteRenduMontage(x: EntreeCompteRendu): CompteRendu {
     panne(e);
   }
   const uniques = <T,>(l: T[]) => [...new Map(l.map((v) => [JSON.stringify(v), v])).values()];
-  const cr = { coupe, ajoute, pasPuFaire: uniques(pasPuFaire), inconnu: uniques(inconnu), cout: x.phraseCout, aSurveiller };
+  const cr = { coupe, ajoute, pasPuFaire: uniques(pasPuFaire), inconnu: uniques(inconnu), cout: x.phraseCout, aSurveiller, ...(notes.length ? { notes } : {}) };
   // Le rythme non mesuré ne change pas le résumé.
   return { ...cr, phrase: phraseDe({ ...cr, inconnu: cr.inconnu.filter((i) => i !== RYTHME_INCONNU) }) };
 }

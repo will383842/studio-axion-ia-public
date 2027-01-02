@@ -2,10 +2,57 @@
  * X-27 : deux personnes, prise très longue. Enveloppe pure du fournisseur : ce qu'elle ajoute, et surtout ce qu'elle
  * n'ajoute pas. Aucun réseau.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CommandeFabrication } from "@/domaine/types";
 import { creerFacecamSimule, type DemandeFacecam, type FournisseurFacecam, type RouteFacecam } from "@/fournisseurs/facecam";
+import { STYLE_NEUTRE } from "@/domaine/facecam-style";
 import { BUDGET_RETOUCHE_SEC_PAR_MINUTE, deuxPersonnesVues, facecamAvecCasLimites, versionCompleteDemandee } from "@/moteurs/montage-facecam/cas-limites";
+
+vi.mock("server-only", () => ({}));
+
+/** Les dépendances réelles de la chaîne, services branchés, sur des doublures. */
+function demonterBranchements(): void {
+  vi.doUnmock("@/fournisseurs");
+  vi.doUnmock("@/fournisseurs/facecam");
+  vi.doUnmock("@/services/capacites-conteneurs");
+  vi.doUnmock("@/services/reglages-facecam");
+  vi.resetModules();
+}
+
+async function monterBranchements(o: { reglages?: Record<string, unknown>; capacites?: string[] | "panne"; sansServices?: boolean } = {}) {
+  vi.resetModules();
+  delete (globalThis as Record<symbol, unknown>)[Symbol.for("studio-axion-ia.facecam-services")];
+  const recues: DemandeFacecam[] = [];
+  const annuler = vi.fn(async () => {});
+  const fournisseur = {
+    id: "studio-aligneur",
+    mode: "reel",
+    soumettre: async (_route: RouteFacecam, demande: DemandeFacecam) => void recues.push(demande),
+    suivre: async () => ({ statut: "en_cours" as const, progression: 1 }),
+    annuler,
+  } as unknown as FournisseurFacecam;
+  vi.doMock("@/fournisseurs", async (original) => ({
+    ...(await original<object>()),
+    resoudreFournisseur: () => ({ urlLecture: async () => "", urlDepotDuree: async (cle: string) => `https://depot.invalide/${cle}` }),
+  }));
+  vi.doMock("@/fournisseurs/facecam", async (original) => ({ ...(await original<object>()), fournisseurFacecam: () => fournisseur }));
+  vi.doMock("@/services/capacites-conteneurs", () => ({
+    capaciteDisponible: async (nom: string) => {
+      if (o.capacites === "panne") throw new Error("aligneur muet");
+      return { etat: (o.capacites ?? []).includes(nom) ? "disponible" : "indisponible" };
+    },
+  }));
+  vi.doMock("@/services/reglages-facecam", async (original) => ({ ...(await original<object>()), lireReglageFacecam: async (cle: string) => o.reglages?.[cle] }));
+  if (!o.sansServices) await import("@/services/facecam-branchements");
+  const { dependancesChaineParDefaut } = await import("@/moteurs/montage-facecam/dependances");
+  const commande = { entrees: { facecamAligneurReel: true }, styles: { styleVerrouille: structuredClone(STYLE_NEUTRE) } } as unknown as CommandeFabrication;
+  const deps = dependancesChaineParDefaut(commande, { STUDIO_ALIGNEUR_URL: "http://aligneur.invalide" })!;
+  const envoyer = async (route: RouteFacecam, demande: DemandeFacecam) => {
+    await deps.facecam.soumettre(route, demande);
+    return recues.at(-1)!;
+  };
+  return { deps, envoyer, annuler, facecam: deps.facecam as FournisseurFacecam & { annuler?: (r: RouteFacecam, id: string) => Promise<void> } };
+}
 
 const VISAGES: DemandeFacecam = { idTravail: "t-visages", source: "https://r2.exemple/lire/prise", parametres: { cles: { piste: "p" } } };
 const PASSE: DemandeFacecam = { idTravail: "t-passe", source: "https://r2.exemple/lire/prise", parametres: { etape: "passe" } };
@@ -87,5 +134,49 @@ describe("version complète et seconde personne", () => {
   it("un passant n'est pas une seconde personne : dès 5 % des images seulement", () => {
     expect([undefined, 2, 4.9].map(deuxPersonnesVues)).toEqual([false, false, false]);
     expect([5, 100].map(deuxPersonnesVues)).toEqual([true, true]);
+  });
+});
+
+describe("posée par `dependancesChaineParDefaut`, à l'extérieur des autres enveloppes", () => {
+  afterEach(demonterBranchements);
+  const visages = (): DemandeFacecam => ({ idTravail: "t", source: "s", depots: {}, parametres: { cles: { piste: "p" } } });
+
+  it("réglage allumé et conteneur capable : deux visages demandés, « Arrêter » relayé", async () => {
+    const { envoyer, facecam, annuler } = await monterBranchements({ reglages: { "facecam.casLimites": true }, capacites: ["visages.deux-visages"] });
+    expect((await envoyer("visages", visages())).parametres).toEqual({ cles: { piste: "p" }, deuxVisages: true });
+    // Budget encore `null` : la passe image part telle quelle.
+    const passe: DemandeFacecam = { ...visages(), parametres: { etape: "passe" } };
+    expect(await envoyer("image", passe)).toBe(passe);
+    await facecam.annuler!("visages", "t");
+    expect(annuler).toHaveBeenCalledWith("visages", "t");
+  });
+
+  it.each([
+    ["réglage éteint", { capacites: ["visages.deux-visages"] }],
+    ["réglage « oui » en toutes lettres", { reglages: { "facecam.casLimites": "oui" }, capacites: ["visages.deux-visages"] }],
+    ["capacité absente", { reglages: { "facecam.casLimites": true } }],
+    ["capacité illisible", { reglages: { "facecam.casLimites": true }, capacites: "panne" as const }],
+    ["aucun service branché", { reglages: { "facecam.casLimites": true }, capacites: ["visages.deux-visages"], sansServices: true }],
+  ])("%s : le même objet part", async (_nom, options) => {
+    const { envoyer } = await monterBranchements(options);
+    const demande = visages();
+    expect(await envoyer("visages", demande)).toBe(demande);
+  });
+});
+
+describe("réglage `facecam.hauteurUtile`, remis à la chaîne", () => {
+  afterEach(demonterBranchements);
+  const lire = async (options: Parameters<typeof monterBranchements>[0]) => {
+    const { deps } = await monterBranchements(options);
+    return (deps as { hauteurUtile?: () => Promise<boolean> }).hauteurUtile;
+  };
+
+  it("seul `true` exact allume", async () => {
+    expect(await (await lire({ reglages: { "facecam.hauteurUtile": true } }))!()).toBe(true);
+    for (const valeur of [undefined, false, "oui", 1]) expect(await (await lire({ reglages: { "facecam.hauteurUtile": valeur } }))!()).toBe(false);
+  });
+
+  it("aucun service branché : rien n'est remis", async () => {
+    expect(await lire({ sansServices: true })).toBeUndefined();
   });
 });

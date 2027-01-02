@@ -8,6 +8,7 @@ import React from "react";
  */
 import { AbsoluteFill } from "remotion";
 import { accents, Bruitage, contourTexte, corpsAjuste, courbe, COULEURS, FPS, freinCubique, gestesDeVie, H, MONTSERRAT, Palette, Plaque, Pose, ressort, secousse, sortieRapide, tick, W } from "./commun-lot5";
+import { police } from "../communs/mouvement";
 
 export const ID_RAFALE = "rafale-trois-mots";
 export const DUREE_RAFALE = 52; // ≈ 1,73 s
@@ -44,7 +45,7 @@ export function RafaleTroisMots({ frame, debut, palette, mots, ecarts = [12, 25]
       <AbsoluteFill style={{ background: fond }} />
       {idx < 3 ? (
         <Pose x={W / 2 + dx} y={0.45 * H} rotation={idx % 2 === 0 ? -2 : 1.5} echelle={s}>
-          <div style={{ fontFamily: MONTSERRAT, fontWeight: 900, fontSize: corps, lineHeight: 1, letterSpacing: "-0.01em", color: couleurTexte, whiteSpace: "nowrap", filter: `drop-shadow(11px 12px 0 ${COULEURS.ENCRE})`, ...contourTexte(corps, contour, 0.2) }}>{motCourant}</div>
+          <div style={{ fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: corps, lineHeight: 1, letterSpacing: "-0.01em", color: couleurTexte, whiteSpace: "nowrap", filter: `drop-shadow(11px 12px 0 ${COULEURS.ENCRE})`, ...contourTexte(corps, contour, 0.2) }}>{motCourant}</div>
         </Pose>
       ) : (
         mots.map((m, n) => {

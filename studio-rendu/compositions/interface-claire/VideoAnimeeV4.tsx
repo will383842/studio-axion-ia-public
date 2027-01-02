@@ -2,9 +2,10 @@ import React, { useMemo } from "react";
 import { AbsoluteFill, OffthreadVideo, useCurrentFrame, useVideoConfig } from "remotion";
 import { CalquePlanScenes } from "../plan-scenes/CalquePlanScenes";
 import type { PlanValide } from "../../../src/briques/plan-scenes/schema";
+import { aplatDuModele, geometrieDeTaille } from "./motion-v4/communs/geometrie-formats";
 import { mediaV4 } from "./motion-v4/communs/medias-v4";
 import type { PlanFacecamAnimee } from "../../../src/domaine/facecam-animee/plan";
-import { BarreProgression, chargerPolice, COULEURS, grouperMots, SousTitresV4 } from "./motion-v4/communs/briques-v4";
+import { accents, BarreProgression, chargerPolice, COULEURS, grouperMots, SousTitresV4 } from "./motion-v4/communs/briques-v4";
 import type { GroupeST, MotDemo } from "./motion-v4/communs/briques-v4";
 import { Polices } from "./motion-v4/lot1/commun-lot1";
 import { chargerPolicesV4 } from "./motion-v4/lot2/commun-lot2";
@@ -21,14 +22,23 @@ import { bandeSousTitresV4, clesDescenteV4, descenteReelleV4, groupeDoubleV4, po
  *  - les sous-titres sont `SousTitresV4` des briques communes : 1 à 2 mots, calés sur les instants des mots de la vraie voix, position
  *    recalculée à CHAQUE image depuis la descente réelle de la prise (jamais sur les yeux).
  */
-export function VideoAnimeeV4(plan: PlanFacecamAnimee) {
+export function VideoAnimeeV4(plan: PlanFacecamAnimee & {
+  /** Fiche A-09a : pas de barre de progression sur une vidéo déjà montée. Absent : dessin inchangé. */
+  sansBarre?: boolean;
+}) {
   chargerPolicesV4();
   chargerMontserratBlack();
   chargerPolice();
   const frame = useCurrentFrame();
   const { fps, width: W, height: H } = useVideoConfig();
   const elements = useMemo(() => [...(plan.elementsV4 ?? [])].sort((a, b) => a.debut - b.debut), [plan.elementsV4]);
-  const cles = useMemo(() => clesDescenteV4(elements), [elements]);
+  // A-10b : hors 9:16, les plaquettes sont dessinées dans un plan de 1 080 × 1 920 réduit ; en 9:16, `null` : dessin d'avant.
+  const format = geometrieDeTaille(W, H);
+  // Le registre des plaquettes reste tel quel : seule la hauteur de chaque descente est corrigée ici.
+  const cles = useMemo(() => {
+    const g = geometrieDeTaille(W, H);
+    return clesDescenteV4(elements).map((c) => (g ? { ...c, D: g.descente(c.D) } : c));
+  }, [elements, W, H]);
   const groupes = useMemo(() => groupesDuPlan(plan.groupes, plan.duree), [plan.groupes, plan.duree]);
   const d = descenteReelleV4(frame, cles);
 
@@ -41,13 +51,27 @@ export function VideoAnimeeV4(plan: PlanFacecamAnimee) {
             <OffthreadVideo src={mediaV4(plan.prise.src)} style={{ position: "absolute", left: 0, top: 0, width: W, height: H, objectFit: "cover" }} pauseWhenBuffering={false} />
           </div>
         </AbsoluteFill>
-        {elements.map((e, k) => rendreElementV4(e, { rang: k }))}
+        {format ? elements.map((e, k) => <Aplat key={`aplat-${k}`} couleur={aplatDuModele(e.id)} de={Math.round(e.debut * fps)} images={Math.max(1, Math.round((e.fin - e.debut) * fps))} />) : null}
+        {format ? (
+          <div style={{ position: "absolute", left: (W - 1080 * format.echelle) / 2, top: 0, width: 1080, height: 1920, transform: `scale(${format.echelle})`, transformOrigin: "top left" }}>
+            {elements.map((e, k) => rendreElementV4(e, { rang: k }))}
+          </div>
+        ) : (
+          elements.map((e, k) => rendreElementV4(e, { rang: k }))
+        )}
         {plan.planScenes ? <CalquePlanScenes plan={plan.planScenes as PlanValide} /> : null}
         <SousTitresV4 frame={frame} groupes={groupes} palette={PALETTE_V4} position={(f) => positionSousTitresV4(elements, cles, f)} masquer={(g) => groupeDoubleV4(elements, frame, g.mots.map((m) => m.mot))} bande={(f) => bandeSousTitresV4(elements, f)} />
-        <BarreProgression frame={frame} duree={Math.round(plan.duree * fps)} palette={PALETTE_V4} />
+        {plan.sansBarre ? null : <BarreProgression frame={frame} duree={Math.round(plan.duree * fps)} palette={PALETTE_V4} />}
       </AbsoluteFill>
     </Polices>
   );
+}
+
+/** D-08 étape 6 : il entre et sort avec sa plaquette, et ne touche pas à la prise hors de ce temps. */
+function Aplat({ couleur, de, images }: { couleur: "ivoire" | "accent" | null; de: number; images: number }) {
+  const i = useCurrentFrame();
+  if (!couleur || i < de || i >= de + images) return null;
+  return <div data-aplat={couleur} style={{ position: "absolute", inset: 0, background: couleur === "ivoire" ? COULEURS.IVOIRE : accents(PALETTE_V4).ACCENT_1 }} />;
 }
 
 /** Liste des mots interdits à l'écran (copie de `realisateur/mots.ts`, le conteneur de rendu n'importe rien de `src/` à l'exécution ; test d'égalité : `tests/facecam-animee/mots-interdits-ecran.test.ts`). */

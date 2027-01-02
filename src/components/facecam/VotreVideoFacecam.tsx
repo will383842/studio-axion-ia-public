@@ -14,7 +14,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
-import { annulerConsigneAction, basculerCoupeAction, reessayerEffetAction, retoucherImageAction, revenirVersionAvantAction, validerMonLookAction } from "@/app/(studio)/videos/actions-facecam";
+import { annulerConsigneAction, basculerCoupeAction, lancerVersionCompleteAction, reessayerEffetAction, retoucherImageAction, revenirVersionAvantAction, validerMonLookAction } from "@/app/(studio)/videos/actions-facecam";
 import { Bouton } from "@/components/ui/Bouton";
 import { CaseACocher } from "@/components/ui/CaseACocher";
 import { Dialogue } from "@/components/ui/Dialogue";
@@ -32,6 +32,7 @@ import { CartesVideoFacecam } from "./CartesVideoFacecam";
 import { CompteRendu } from "./CompteRendu";
 import { FilMonteur } from "./FilMonteur";
 import { FormatsFacecam } from "./FormatsFacecam";
+import { VersionComplete, type TravailVersionComplete } from "./VersionComplete";
 
 type Feuille = "coupes" | "image" | "cartes" | null;
 
@@ -54,7 +55,7 @@ function allerAuxSousTitres() {
 }
 
 /** `avecOngletSousTitres` : la fiche porte l'onglet Sous-titres ; sinon la puce « Sous-titres » n'est pas montrée. */
-export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres = true }: { videoId: string; vue: VueVotreVideo; possible: boolean; avecOngletSousTitres?: boolean }) {
+export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres = true, passagesAilleurs = false }: { videoId: string; vue: VueVotreVideo & { versionComplete?: TravailVersionComplete }; possible: boolean; avecOngletSousTitres?: boolean; passagesAilleurs?: boolean }) {
   const router = useRouter();
   const [feuille, setFeuille] = useState<Feuille>(null);
   const [confirmerRetour, setConfirmerRetour] = useState(false);
@@ -113,16 +114,18 @@ export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres
       )}
 
       {vue.bilan && <BilanFin bilan={vue.bilan} videoId={videoId} enCours={!possible} />}
+      {/* X-27 : seulement quand le bilan dit que le visage n'a pas été retouché. */}
+      <VersionComplete retoucheSautee={!!vue.bilan?.lignes.some((l) => l.cle === "retouche-sautee")} demander={() => lancerVersionCompleteAction(videoId)} travail={vue.versionComplete ?? null} />
       {vue.compteRendu && (
         <CompteRendu
           compte={vue.compteRendu}
           reessayer={(id) => possible && geste(() => reessayerEffetAction(videoId, id), "Effet relancé")}
-          surEcouter={() => setFeuille("coupes")}
+          surEcouter={() => (passagesAilleurs ? document.getElementById("a-verifier")?.scrollIntoView({ behavior: "smooth" }) : setFeuille("coupes"))}
         />
       )}
 
       {/* Résumé des coupes */}
-      {!vue.compteRendu && <button
+      {!vue.compteRendu && !passagesAilleurs && <button
         type="button"
         onClick={() => setFeuille("coupes")}
         className="flex min-h-14 w-full items-center gap-3 rounded-carte border border-trait bg-surface-1 px-4 py-3 text-left transition-colors hover:bg-surface-2"
@@ -195,9 +198,11 @@ export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres
 
       {/* Feuilles facultatives */}
       <nav aria-label="Retoucher si besoin" className="sans-barre -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        <Puce icone="ciseaux" onClick={() => setFeuille("coupes")}>
-          Coupes
-        </Puce>
+        {!passagesAilleurs && (
+          <Puce icone="ciseaux" onClick={() => setFeuille("coupes")}>
+            Coupes
+          </Puce>
+        )}
         <Puce icone="contraste" onClick={() => setFeuille("image")}>
           Retoucher l&apos;image
         </Puce>

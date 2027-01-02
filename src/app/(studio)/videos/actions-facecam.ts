@@ -6,11 +6,15 @@
  * sérialisable ; la session est vérifiée par chaque service.
  */
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { rafraichirFaceCamera } from "@/app/(studio)/face-camera/rafraichir";
 import type { ImageFacecam } from "@/domaine/facecam";
+import type { ChoixPassage } from "@/moteurs/montage-facecam/monteur/choix-passages";
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
 import { repondreAvisPrise } from "@/services/envoi-facecam";
+import { repondreEffacementPrise } from "@/services/garde-prise-facecam";
+import { lancerVersionComplete } from "@/services/version-complete-facecam";
 import { livrerSansMontage, reessayerMiseEnTexte, relancerHabillage } from "@/services/arret-clair-facecam";
 import { reglerSeuilAlerte } from "@/services/cout-reel-video";
 import { transcrireRemarque, type ResultatDictee } from "@/services/dictee-facecam";
@@ -18,7 +22,7 @@ import { deciderLogo, type VueLogo } from "@/services/logos-outils";
 import {
   ajouterHabitude,
   annulerConsigneMonteur,
-  basculerCoupe,
+  basculerPassage,
   changerAnimationCarte,
   changerTexteCarte,
   deplacerCarte,
@@ -27,18 +31,22 @@ import {
   renommerAnimation,
   retirerAnimation,
   lireInstant,
+  preparerReglages,
   remettreCarteAuto,
   retirerCarteAuto,
   retirerHabitude,
   retirerPassage,
   reessayerEffetPassage,
   retoucherImage,
+  trierPassages,
   validerMonLook,
   revenirVersionAvant,
   type AnimationGardee,
   type HabitudeMonteur,
+  type PassagesTries,
   type ReponseFil,
 } from "@/services/monteur-facecam";
+import { annulerApercu, autreStyle, lancerApercu } from "@/services/apercu-facecam";
 import { lectureDeLaVersion, revenirAVersion, versionsDeLaVideo, type VueVersions } from "@/services/versions-facecam";
 
 function rafraichir(videoId?: string) {
@@ -61,7 +69,28 @@ export async function annulerConsigneAction(videoId: string, consigneId: string)
 }
 
 export async function basculerCoupeAction(videoId: string, coupeId: string, retablir: boolean): Promise<Resultat<{ travailId: string }>> {
-  const r = await essayer(() => basculerCoupe(videoId, coupeId, retablir));
+  const r = await essayer(() => basculerPassage(videoId, coupeId, retablir));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+const idPassage = z.string().min(1).max(200);
+const schemaChoix = z.array(
+  z.discriminatedUnion("choix", [
+    z.strictObject({ id: idPassage, choix: z.literal("couper") }),
+    z.strictObject({ id: idPassage, choix: z.literal("garder") }),
+    z.strictObject({ id: idPassage, choix: z.literal("decaler"), debutSec: z.number(), finSec: z.number() }),
+  ]),
+);
+
+/** B-11b : plusieurs passages réglés d'un coup, un seul montage. */
+export async function trierPassagesAction(videoId: string, choix: ChoixPassage[], versionId?: string): Promise<Resultat<PassagesTries>> {
+  const r = await essayer(async () => {
+    const lus = schemaChoix.safeParse(choix);
+    if (!lus.success || (versionId !== undefined && typeof versionId !== "string")) throw new ErreurStudio("CHOIX_INVALIDES", "Choix illisibles : rouvrez la liste.");
+    return trierPassages(videoId, lus.data, { versionId });
+  });
   rafraichir(videoId);
   if (r.ok) rafraichirFaceCamera(videoId);
   return r;
@@ -245,4 +274,58 @@ export async function transcrireRemarqueAction(donnees: FormData): Promise<Resul
     const videoId = donnees.get("videoId");
     return transcrireRemarque(typeof videoId === "string" && videoId ? videoId : null, son, Number(donnees.get("dureeSec")));
   });
+}
+
+/** X-27 : la vidéo livrée sans retouche du visage est refaite en entier ; l'actuelle reste en place. */
+export async function lancerVersionCompleteAction(videoId: string): Promise<Resultat<{ travailId: string }>> {
+  const r = await essayer(() => lancerVersionComplete(videoId));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+/** X-18b : « Oui, effacer » ou « Non, garder ». Aucun effacement dans la requête de l'écran. */
+export async function repondreEffacementPriseAction(videoId: string, reponse: "oui" | "non"): Promise<Resultat<{ statut: string }>> {
+  const r = await essayer(async () => ({ statut: (await repondreEffacementPrise(videoId, reponse)).statut }));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+/** X-22d : voir une petite version avant de lancer la vraie. Les choix de l'écran ne sont pas appliqués. */
+export async function lancerApercuAction(videoId: string, changements: unknown): Promise<Resultat<{ travailId: string; pretVers?: string }>> {
+  const r = await essayer(async () => {
+    const p = await preparerReglages(videoId, changements);
+    if ("rien" in p) throw new ErreurStudio("APERCU_INUTILE", "Il n'y a rien à voir : rien n'a changé.");
+    const { travailId, pretVers } = await lancerApercu(videoId, { styles: p.styles, entrees: p.entrees });
+    return { travailId, ...(pretVers ? { pretVers } : {}) };
+  });
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+export async function annulerApercuAction(videoId: string): Promise<Resultat<{ annule: boolean }>> {
+  const r = await essayer(() => annulerApercu(videoId));
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+/** X-37 : une animation, sur quelques secondes. Elle s'annule comme un aperçu (`annulerApercuAction`). */
+export async function lancerTemoinAction(videoId: string, changements: unknown): Promise<Resultat<{ travailId: string; pretVers?: string }>> {
+  const r = await essayer(async () => {
+    const p = await preparerReglages(videoId, changements);
+    const { travailId, pretVers } = await lancerApercu(videoId, "rien" in p ? {} : { styles: p.styles, entrees: p.entrees }, { temoin: true });
+    return { travailId, ...(pretVers ? { pretVers } : {}) };
+  });
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+export async function autreStyleAction(videoId: string): Promise<Resultat<{ travailId: string; pretVers?: string }>> {
+  const r = await essayer(async () => {
+    const { travailId, pretVers } = await autreStyle(videoId);
+    return { travailId, ...(pretVers ? { pretVers } : {}) };
+  });
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
 }

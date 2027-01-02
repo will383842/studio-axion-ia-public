@@ -11,6 +11,10 @@ vi.mock("next/navigation", () => mockNavigation);
 // Le premier chargement des services de fabrication dépasse le délai par défaut.
 vi.setConfig({ testTimeout: 30_000 });
 
+// La boucle d'effacement n'est pas encore branchée : les essais du mode réel la supposent branchée.
+const boucle = vi.hoisted(() => ({ branchee: true }));
+vi.mock("@/services/garde-prise-boucle", () => ({ boucleGardeBranchee: () => boucle.branchee }));
+
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const { ecrireParametre, lireParametre } = await import("@/services/_commun");
@@ -495,6 +499,19 @@ describe("mode réel : après un oui seulement", () => {
     return { cles, r };
   }
 
+  describe("tant que la boucle n'est pas branchée", () => {
+    beforeEach(() => void (boucle.branchee = false));
+    afterEach(() => void (boucle.branchee = true));
+
+    it("le oui réel est refusé clairement : rien n'est mis en attente, rien ne bloque", async () => {
+      await expect(direOui()).rejects.toMatchObject({ code: "EFFACEMENT_INDISPONIBLE" });
+      expect(await etat("v-a")).toMatchObject({ statut: "demandee" });
+      expect(deletes()).toEqual([]);
+      await expect(service.exigerPrise("v-a")).resolves.toBeUndefined();
+      expect(await service.repondreEffacementPrise("v-a", "non")).toMatchObject({ statut: "gardee" });
+    });
+  });
+
   it("rien dans la requête de l'écran ; la boucle efface le principal PUIS le secours, et rien d'autre", async () => {
     await poser("v-b12");
     const { r } = await direOui();
@@ -809,5 +826,261 @@ describe("la ligne des réglages", () => {
     expect((await service.reglagesGardePrises()).reel).toBe(false);
     enProduction();
     expect(await service.reglagesGardePrises()).toEqual({ jours: 30, reel: true });
+  });
+});
+
+describe("le retrait branché : SIMULATION seulement", () => {
+  const dire = async () => (await import("@/services/suppression-video")).direRetraitPrises();
+  const dits = () => vi.mocked(console.info).mock.calls.map((c) => String(c[0])).filter((m) => m.includes("serait retirée"));
+
+  it("sans durée réglée : aucun appel au stockage, aucune écriture", async () => {
+    await ecrireParametre("facecam.gardeJours.prises", null);
+    await poser("v-a");
+    avancer(400);
+    const avant = JSON.stringify(await depots().parametres.lister());
+    expect(await dire()).toEqual([]);
+    expect(appels).toEqual([]);
+    expect(JSON.stringify(await depots().parametres.lister())).toBe(avant);
+  });
+
+  it("au terme, dit ce qu'il retirerait ; avant le terme ou prise gardée, rien", async () => {
+    await poser("v-a");
+    avancer(29);
+    expect(await dire()).toEqual([]);
+    avancer(2);
+    expect(await dire()).toEqual([expect.stringContaining("v-a : 1 fichier(s), 4,2 Go")]);
+    await ecrireParametre("gardePriseFacecam.v-a", { statut: "gardee", jusquAu: new Date(Date.now() + 10 * JOUR).toISOString() });
+    avancer(1);
+    expect(await dire()).toEqual([]);
+  });
+
+  it("vidéo finie manquante : rien n'est annoncé", async () => {
+    await poser("v-a", { sansFini: true });
+    avancer(31);
+    expect(await dire()).toEqual([]);
+  });
+
+  it("tout allumé, oui en attente compris : la boucle le dit et n'appelle JAMAIS l'effacement", async () => {
+    enProduction();
+    await modeReelAllume();
+    const [k] = await poser("v-a");
+    await ecrireParametre("gardePriseFacecam.v-a", { statut: "a-effacer", ouiLe: new Date(Date.now() + 31 * JOUR).toISOString(), cles: [k], essais: 0 });
+    avancer(31);
+    const avant = contenu();
+    const { contenuDuTour } = await import("@/services/boucle");
+    await contenuDuTour();
+    await vi.waitFor(() => expect(dits().length).toBe(1));
+    expect(deletes()).toEqual([]);
+    expect(contenu()).toEqual(avant);
+    expect(dits()[0]).not.toContain(k);
+  });
+
+  it("l'état de la garde part avec la vidéo supprimée", async () => {
+    await poser("v-a");
+    await ecrireParametre("gardePriseFacecam.v-a", { statut: "demandee", le: new Date().toISOString() });
+    await ecrireParametre("gardePriseFacecam.avis.v-a", { pour: "x", le: "x" });
+    const { appliquerSuppression } = await import("@/services/suppression-video");
+    await appliquerSuppression((await depots().videos.obtenir("v-a"))!);
+    expect(await etat("v-a")).toBeNull();
+    expect(await lireParametre("gardePriseFacecam.avis.v-a", null)).toBeNull();
+    expect(deletes()).toEqual([]);
+  });
+});
+
+describe("la boucle branchée, effacement réel impossible (lot Q1)", () => {
+  const vraieGarde = async () => (await vi.importActual<typeof import("@/services/garde-prise-boucle")>("@/services/garde-prise-boucle")).boucleGardeBranchee();
+
+  async function tourDeFond() {
+    const b = await import("@/services/boucle");
+    await b.contenuDuTour();
+    await Promise.all(b.annexesEnVol().values());
+  }
+
+  it("un tour de la boucle de fond pose l'avis, puis la question", async () => {
+    await poser("v-a");
+    avancer(23);
+    await tourDeFond();
+    expect(await notifications("v-a")).toEqual([expect.stringContaining("Dans 7 jours")]);
+    avancer(7);
+    await tourDeFond();
+    expect((await etat("v-a"))?.statut).toBe("demandee");
+    expect(deletes()).toEqual([]);
+  });
+
+  it("en production, ni le mode par défaut ni « reel » n'efface quoi que ce soit", async () => {
+    // La vraie réponse de `garde-prise-boucle`, pas celle que les autres essais supposent.
+    boucle.branchee = await vraieGarde();
+    expect(boucle.branchee).toBe(false);
+    enProduction();
+    await poser("v-a");
+    await jusquAlaQuestion("v-a");
+    const avant = contenu();
+    // Mode absent : essai à blanc.
+    await service.repondreEffacementPrise("v-a", "oui");
+    // Mode « reel » : le oui est refusé.
+    await modeReelAllume();
+    await expect(service.repondreEffacementPrise("v-a", "oui")).rejects.toThrow("pas encore disponible");
+    for (let i = 0; i < 5; i++) {
+      avancer(2);
+      await tourDeFond();
+    }
+    expect((await etat("v-a"))?.statut).toBe("demandee");
+    expect(deletes()).toEqual([]);
+    expect(contenu()).toEqual(avant);
+    boucle.branchee = true;
+  });
+
+  it("durée non réglée : la boucle n'écrit rien et n'appelle pas le stockage", async () => {
+    await ecrireParametre("facecam.gardeJours.prises", null);
+    await poser("v-a");
+    avancer(400);
+    const avant = JSON.stringify([await depots().parametres.lister(), await depots().notifications.lister()]);
+    await service.proposerGardePrises();
+    expect(JSON.stringify([await depots().parametres.lister(), await depots().notifications.lister()])).toBe(avant);
+    expect(appels).toEqual([]);
+  });
+});
+
+describe("étape 9 : la retouche, les formats et la reprise refusent avant toute réservation", () => {
+  const CODE = { code: "PRISE_EFFACEE", message: "La prise a été effacée : renvoyez-la pour changer les coupes, le son, l'image ou les formats." };
+
+  async function prete(effacee = true, entrees: Record<string, unknown> = {}) {
+    const { signatureMontage } = await import("@/moteurs/montage-facecam/retouche");
+    await poser("v-a");
+    await depots().videos.modifier("v-a", { estDemo: true });
+    const ver = (await depots().versions.obtenir("ver-v-a"))!;
+    await depots().versions.enregistrer({
+      ...ver,
+      commande: { ...ver.commande, entrees, briques: {}, styles: {}, reglages: {} } as never,
+      projetMontage: { moteur: "montage-facecam", reprise: { version: 1, signature: signatureMontage(entrees), travaux: {}, dureeSec: 30 } },
+    });
+    if (effacee) await ecrireParametre("gardePriseFacecam.v-a", { statut: "effacee", le: new Date().toISOString(), cles: [cle("v-a")] });
+    await connecter();
+  }
+
+  const compte = async () => ({
+    travaux: (await depots().travaux.lister((t) => t.cibleId === "v-a")).length,
+    versions: (await depots().versions.lister((v) => v.videoId === "v-a")).length,
+    reservations: (await depots().reservations.lister()).length,
+    commande: JSON.stringify((await depots().versions.obtenir("ver-v-a"))!.commande),
+  });
+
+  /** Code d'erreur rendu, ou « autre » : seul le refus de la garde nous intéresse. */
+  const codeDe = (p: Promise<unknown>) => p.then(() => "aucun", (e: { code?: string }) => e.code ?? "autre");
+
+  const echec = (type: "retouche" | "reexport" | "recalque-sous-titres", versionId = "ver-v-a") =>
+    depots().travaux.enregistrer({ id: "trav-echec", type, cibleId: "v-a", versionId, titre: "x", etapes: [], statut: "echec", progression: 0, tentatives: 0, cleIdempotence: "trav-echec", fournisseurUtilise: "simulation", parametres: {}, ...h() } as never);
+
+  it("retouche des coupes : refusée, rien n'est créé ni réservé", async () => {
+    await prete();
+    const { lancerRetouche } = await import("@/services/fabrication");
+    const avant = await compte();
+    await expect(lancerRetouche("v-a", [], "coupe", { entrees: { facecam: { coupes: { auto: [{ debutSec: 1, finSec: 2 }] } } } })).rejects.toMatchObject(CODE);
+    expect(await compte()).toEqual(avant);
+  });
+
+  it("retouche qui ajoute un format : refusée ; habillage seul : pas refusée par la garde", async () => {
+    await prete();
+    const { lancerRetouche } = await import("@/services/fabrication");
+    const { entreesAvecFormats } = await import("@/briques/formats-facecam");
+    await expect(lancerRetouche("v-a", [], "formats", { entrees: entreesAvecFormats({}, ["1:1"]) })).rejects.toMatchObject(CODE);
+    expect(await codeDe(lancerRetouche("v-a", [], "texte", { entrees: {} }))).not.toBe("PRISE_EFFACEE");
+  });
+
+  it("format ajouté : refusé sans rien changer ; format retiré : accepté", async () => {
+    await prete();
+    const { changerFormatsFacecam } = await import("@/services/formats-facecam");
+    const avant = await compte();
+    await expect(changerFormatsFacecam("v-a", ["1:1"])).rejects.toMatchObject(CODE);
+    expect(await compte()).toEqual(avant);
+    await expect(changerFormatsFacecam("v-a", [])).resolves.toMatchObject({ travaux: [] });
+  });
+
+  it("« Ce format » : refusé avant toute réservation", async () => {
+    await prete();
+    const { reexporter } = await import("@/services/fabrication");
+    const avant = await compte();
+    await expect(reexporter("v-a", "1:1")).rejects.toMatchObject(CODE);
+    expect(await compte()).toEqual(avant);
+  });
+
+  it.each(["retouche", "reexport"] as const)("reprise d'un travail %s en échec : refusée, il reste en échec", async (type) => {
+    await prete(true, { facecam: {} });
+    const ver = (await depots().versions.obtenir("ver-v-a"))!;
+    await depots().versions.enregistrer({ ...ver, id: "ver-2", numero: 2, commande: { ...ver.commande, entrees: { facecam: { image: { lumiere: "plus" } } } } });
+    await echec(type, "ver-2");
+    const { reessayerTravail } = await import("@/services/travaux");
+    const avant = await compte();
+    await expect(reessayerTravail("trav-echec")).rejects.toMatchObject(CODE);
+    expect((await depots().travaux.obtenir("trav-echec"))!.statut).toBe("echec");
+    expect(await compte()).toEqual(avant);
+  });
+
+  /** Version de la reprise en échec : la commande de « ver-v-a », changée comme demandé. */
+  async function echecAvec(type: "retouche" | "recalque-sous-titres", changee: object) {
+    const ver = (await depots().versions.obtenir("ver-v-a"))!;
+    await depots().versions.enregistrer({ ...ver, id: "ver-2", numero: 2, choisie: false, commande: { ...ver.commande, ...changee } });
+    await echec(type, "ver-2");
+  }
+
+  it("reprise d'une correction de sous-titres : pas refusée par la garde", async () => {
+    await prete();
+    await echecAvec("recalque-sous-titres", {});
+    const { reessayerTravail } = await import("@/services/travaux");
+    expect(await codeDe(reessayerTravail("trav-echec"))).not.toBe("PRISE_EFFACEE");
+  });
+
+  it("reprise d'une correction de sous-titres sans reprise d'avant : refusée", async () => {
+    await prete();
+    const ver = (await depots().versions.obtenir("ver-v-a"))!;
+    await depots().versions.enregistrer({ ...ver, projetMontage: undefined });
+    await echecAvec("recalque-sous-titres", {});
+    const { reessayerTravail } = await import("@/services/travaux");
+    await expect(reessayerTravail("trav-echec")).rejects.toMatchObject(CODE);
+  });
+
+  it.each([
+    ["ajoute un format", async () => ({ entrees: (await import("@/briques/formats-facecam")).entreesAvecFormats({}, ["1:1"]) })],
+    ["change la table de couleurs", async () => ({ styles: { lut: { id: "lut-essai" } } })],
+  ])("reprise d'une retouche qui %s : refusée avant toute réservation", async (_n, changee) => {
+    await prete();
+    await echecAvec("retouche", await changee());
+    const { reessayerTravail } = await import("@/services/travaux");
+    const avant = await compte();
+    await expect(reessayerTravail("trav-echec")).rejects.toMatchObject(CODE);
+    expect((await depots().travaux.obtenir("trav-echec"))!.statut).toBe("echec");
+    expect(await compte()).toEqual(avant);
+  });
+
+  it.each(["retouche", "recalque-sous-titres"] as const)("réglages éteints : la reprise (%s) qui relirait la prise n'est pas refusée", async (type) => {
+    await prete(false);
+    await echecAvec(type, { styles: { lut: { id: "lut-essai" } } });
+    const { reessayerTravail } = await import("@/services/travaux");
+    expect(await codeDe(reessayerTravail("trav-echec"))).not.toBe("PRISE_EFFACEE");
+    expect(appels).toEqual([]);
+  });
+
+  it("aucune question posée (réglages éteints) : la garde ne refuse rien", async () => {
+    await prete(false);
+    const { lancerRetouche, reexporter } = await import("@/services/fabrication");
+    const { reessayerTravail } = await import("@/services/travaux");
+    const { changerFormatsFacecam } = await import("@/services/formats-facecam");
+    await echec("retouche");
+    for (const p of [() => lancerRetouche("v-a", [], "coupe", { entrees: { facecam: { image: { lumiere: "plus" } } } }), () => reessayerTravail("trav-echec"), () => changerFormatsFacecam("v-a", ["1:1"]), () => reexporter("v-a", "4:5")])
+      expect(await codeDe(p())).not.toBe("PRISE_EFFACEE");
+    expect(appels).toEqual([]);
+  });
+
+  it("animation seule : acceptée", async () => {
+    await prete();
+    const { exigerPrise } = await import("@/services/garde-prise-facecam");
+    const { signatureMontage, partiesARefaire } = await import("@/moteurs/montage-facecam/retouche");
+    const ver = (await depots().versions.obtenir("ver-v-a"))!;
+    const marque = (plus: object) => ({ facecamAnimation: { etape: 1, ...plus } });
+    const avant = signatureMontage(marque({}));
+    await depots().versions.enregistrer({ ...ver, projetMontage: { moteur: "montage-facecam", reprise: { version: 1, signature: avant, travaux: {}, dureeSec: 30 } } });
+    const apres = marque({ mouvementUni: 1 });
+    expect([...partiesARefaire(avant, signatureMontage(apres))].sort()).toEqual(["animation", "habillage"]);
+    await expect(exigerPrise("v-a", apres)).resolves.toBeUndefined();
   });
 });

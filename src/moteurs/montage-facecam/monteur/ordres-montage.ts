@@ -20,6 +20,7 @@ export type OrdreMontage =
   | { sorte: "annuler" } // D-25 : la phrase ENTIÈRE seulement
   | { sorte: "avant" }
   | { sorte: "ouverture"; geste: "proposer" | "origine" | "titre" } // X-33
+  | { sorte: "extraits"; geste: "proposer" | "modifier" } // X-38
   | { sorte: "retenir" } // X-34
   | { sorte: "oublier" }
   | { sorte: "demander"; phrase: string } // ambigu : on demande, on ne fait rien
@@ -36,10 +37,10 @@ export const ORDRE_DU_CHAMP: Record<CleReglage, { exemple: string } | { renvoi: 
   rythmeCoupes: { exemple: "coupes plus serrées" },
   profilSon: { exemple: "voix plus nette" },
   rythmePlans: { exemple: "plans plus calmes" },
-  look: { renvoi: pasEncore("les couleurs d'ambiance ne se choisissent") },
-  cadence: { renvoi: pasEncore("le nombre d'images par seconde ne se règle") },
-  lumiereStable: { renvoi: pasEncore("la lumière stable ne se règle") },
-  dents: { renvoi: pasEncore("les dents ne se règlent") },
+  look: { exemple: "couleurs d'intérieur" },
+  cadence: { exemple: "30 images par seconde" },
+  lumiereStable: { exemple: "lumière stable" },
+  dents: { exemple: "dents claires" },
   montrerVisage: { renvoi: pasEncore("la validation du visage avant / après ne se règle") },
   volumeBruitages: { renvoi: pasEncore("le volume des bruitages ne se règle") },
 };
@@ -50,7 +51,6 @@ const normaliser = (t: string) =>
 
 const regler = (valeurs: ReglagesEcran): OrdreMontage => ({ sorte: "regler", valeurs });
 const voisin = (champ: "retouche" | "rythmePlans" | "rythmeCoupes", sens: "plus" | "moins"): OrdreMontage => ({ sorte: "voisin", champ, sens });
-const renvoiDe = (cle: CleReglage): OrdreMontage => ({ sorte: "renvoi", phrase: (ORDRE_DU_CHAMP[cle] as { renvoi: string }).renvoi });
 
 const VISAGE = "(?:(?:mets |je veux )?(?:le |mon )?visage )";
 const PEU = "(?:un (?:petit )?peu )?";
@@ -63,6 +63,9 @@ const REGLES: readonly [RegExp, (m: RegExpExecArray) => OrdreMontage | null][] =
   [/^commence par une phrase (?:plus )?forte$/, () => ({ sorte: "ouverture", geste: "proposer" })],
   [/^(?:remets|reprends|garde) mon debut$/, () => ({ sorte: "ouverture", geste: "origine" })],
   [/^change le titre du debut$/, () => ({ sorte: "ouverture", geste: "titre" })],
+  [/^(?:propose(?: moi)?|fais(?: moi)?|tire(?: moi)?) (?:des|trois) (?:extraits|videos courtes)(?: de (?:la|ma|cette) video)?$/, () => ({ sorte: "extraits", geste: "proposer" })],
+  [/^(?:enleve|retire|supprime) cet extrait$/, () => ({ sorte: "extraits", geste: "modifier" })],
+  [/^(?:commence|finis|termine) l extrait (?:un peu )?plus (?:tot|tard)$/, () => ({ sorte: "extraits", geste: "modifier" })],
   [/^retiens (?:ca|cela) pour la suite$/, () => ({ sorte: "retenir" })],
   [/^oublie cette regle$/, () => ({ sorte: "oublier" })],
   [/^change la regle des sous titres$/, () => ({ sorte: "renvoi", phrase: "Pas encore possible par message : changez-la dans Mon style." })],
@@ -83,8 +86,14 @@ const REGLES: readonly [RegExp, (m: RegExpExecArray) => OrdreMontage | null][] =
   [/^(?:mets |je veux )?(?:les |des )?animations (posees|rythmees|intenses)$/, (m) => regler({ niveauAnimation: m[1] === "posees" ? "sobre" : m[1] === "rythmees" ? "equilibre" : "dynamique" })],
   [/^(?:enleve|retire|supprime) (?:le |la |l )?(?:(?:version|format) )?(carree?|portrait|horizontale?|1:1|4:5|16:9)$/, (m) => ({ sorte: "format", retirer: [FORMATS[m[1]]] })],
   [/^(?:(?:reviens|retourne) a|remets|reprends|je prefere|je veux) la version (\d+)$/, (m) => ({ sorte: "version", numero: Number(m[1]) })],
-  [/^(?:en |mets )?\d+ images (?:par|a la) seconde$/, () => renvoiDe("cadence")],
-  [/^(?:mets )?(?:la )?lumiere stable$/, () => renvoiDe("lumiereStable")],
+  [/^(?:(?:mets |je veux )?(?:les |des )?couleurs (?:d |de l |a l )?|(?:mets )?(?:l |une )?ambiance )?(interieur|exterieur)$/, (m) => regler({ look: m[1] as "interieur" | "exterieur" })],
+  [/^(?:(?:enleve|retire|supprime) (?:les couleurs|l ambiance)(?: d ambiance)?|(?:sans|aucune) ambiance)$/, () => regler({ look: "aucune" })],
+  [/^(?:en |mets )?(\d+) images (?:par|a la) seconde$/, (m) => (m[1] === "25" || m[1] === "30" ? regler({ cadence: m[1] === "25" ? 25 : 30 }) : { sorte: "renvoi", phrase: "Le studio fait 25 ou 30 images par seconde." })],
+  [/^(?:mets |garde )?(?:les |la )?(?:images par seconde|cadence) comme le film$/, () => regler({ cadence: "comme-le-film" })],
+  [/^(?:mets |je veux )?(?:la |une )?lumiere stable$/, () => regler({ lumiereStable: true })],
+  [/^(?:(?:enleve|retire|supprime) (?:la )?|sans )lumiere stable$/, () => regler({ lumiereStable: false })],
+  [/^(?:mets |je veux )?(?:les |des )?dents (claires|naturelles)$/, (m) => regler({ dents: m[1] === "claires" ? "claire" : "naturelle" })],
+  [/^(?:mets |je veux )?(?:les |des )?dents sans retouche$/, () => regler({ dents: "aucune" })],
 ];
 
 /* D-24b : coupes et plans. Le moment est « à M:SS » en fin de partie, sinon l'instant du lecteur. */
@@ -161,6 +170,19 @@ function lirePartie(partie: string, x: ContexteOrdres): OrdreMontage | null {
 /* D-25 : ces phrases ne partent plus chez Claude. Lues sur le message ENTIER : « annule le zoom à 0:20 » n'en est pas une. */
 const ANNULER = /^(?:annule(?: ca)?|arrete)$/;
 const AVANT = /^(?:reviens a (?:avant|la version d avant)|remets comme avant)$/;
+
+/* X-37 : les trois ordres de l'animation témoin, la phrase ENTIÈRE seulement, sans Claude. */
+const TEMOIN: readonly [RegExp, "voir" | "annuler" | "autre-style"][] = [
+  [/^montre moi une animation d abord$/, "voir"],
+  [/^annule l animation temoin$/, "annuler"],
+  [/^essaie un autre style$/, "autre-style"],
+];
+
+export function ordreTemoin(demande: string): "voir" | "annuler" | "autre-style" | null {
+  if (/\?[\s!.]*$/.test(demande)) return null;
+  const entiere = normaliser(demande);
+  return TEMOIN.find(([motif]) => motif.test(entiere))?.[1] ?? null;
+}
 
 /** `null` : Claude décide. Une seule partie non comprise suffit. */
 export function ordresMontage(demande: string, x: ContexteOrdres): OrdreMontage[] | null {

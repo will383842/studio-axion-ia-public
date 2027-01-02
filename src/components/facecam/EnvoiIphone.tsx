@@ -8,7 +8,7 @@
  * - écran maintenu allumé pendant l'envoi (Wake Lock), repris quand on revient sur l'onglet ;
  * - reprise : une coupure met l'envoi en pause (« Envoi en pause à 63 % — Reprendre ») ; il repart où il s'est arrêté,
  *   même après fermeture (envoi multipart existant), et l'accueil le rappelle ;
- * - case facultative « Une demande pour le monteur ? », au clavier ou au micro ;
+ * - case facultative « Une demande pour le monteur ? », au clavier ou au micro maison ;
  * - lot E2 (raccord du lot E) : « Depuis mon Google Drive », même chemin de dépôt (copie par morceaux vers R2), puis
  *   la même réception que l'iPhone.
  * Puis le montage part tout seul et l'écran mène à l'attente.
@@ -19,7 +19,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recevoirVideoFacecamAction } from "@/app/(studio)/envoyer/actions";
 import { SelecteurDrive } from "@/components/google-drive/SelecteurDrive";
-import { ajouterDicte, BoutonMicro, useDictee } from "@/components/matieres/Dictee";
+import { ajouterTexte, DicteeMaison, useEtatChat } from "@/components/facecam/dictee-maison";
 import { Bouton } from "@/components/ui/Bouton";
 import { Icone } from "@/components/ui/Icone";
 import { notifier } from "@/components/ui/Toast";
@@ -216,7 +216,8 @@ export function EnvoiIphone({ vue, prefixeVideo = "/videos/", reglages }: { vue:
     demandeCourante.current = demande;
     pourcentageCourant.current = pourcentage;
   }, [demande, pourcentage]);
-  const { ecoute, basculer } = useDictee((m) => setDemande((t) => ajouterDicte(t, m)), champ);
+  // X-19a : le micro maison seulement ; la voix ne part jamais au service du navigateur.
+  const { dictee } = useEtatChat();
   useEcranAllume(etape.nom === "envoi");
 
   /** La trace en mémoire double celle de l'appareil (navigation privée). */
@@ -512,8 +513,8 @@ export function EnvoiIphone({ vue, prefixeVideo = "/videos/", reglages }: { vue:
                   longueurMax={1000}
                   className="flex-1"
                 />
-                <BoutonMicro ecoute={ecoute} onClick={basculer} taille="md" libelle="" />
               </div>
+              {dictee && <DicteeMaison onTexte={(t) => setDemande((d) => ajouterTexte(d, t))} />}
               <p className="mt-1 text-sm text-texte-faible">Elle partira avec la vidéo.</p>
             </div>
           )}

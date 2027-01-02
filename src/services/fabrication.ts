@@ -5,7 +5,9 @@
  * Le moteur est FIGÉ au lancement (`commande.moteurId`) : tout travail lancé lit `moteurDeCommande`.
  */
 import "server-only";
+import { sansRelectureDemandee } from "@/moteurs/montage-facecam/relecture-deux-passes";
 import { estVideoImportee, IMPORTEE_PAS_REFABRICABLE } from "@/domaine/import-video-externe";
+import { marqueAnimation } from "@/moteurs/montage-facecam/animation";
 import type {
   CommandeFabrication,
   DistributionResolue,
@@ -332,8 +334,10 @@ export const PARAM_FACECAM_REEL = "facecam.aligneur.reel";
  */
 export async function avecLogosFacecam(entrees: Record<string, unknown>): Promise<Record<string, unknown>> {
   const avant = entrees.facecamLogos as { choix?: unknown } | undefined;
-  const table = avant?.choix === "aucun" ? {} : await (await import("./logos-outils")).tableLogosPermis();
-  const suivant = { ...(avant?.choix !== undefined ? { choix: avant.choix } : {}), ...(Object.keys(table).length ? { table } : {}) };
+  const logos = avant?.choix === "aucun" ? null : await import("./logos-outils");
+  const table = logos ? await logos.tableLogosPermis() : {};
+  const aValider = logos ? await logos.logosAValider() : [];
+  const suivant = { ...(avant?.choix !== undefined ? { choix: avant.choix } : {}), ...(Object.keys(table).length ? { table } : {}), ...(aValider.length ? { aValider } : {}) };
   const vide = !Object.keys(suivant).length;
   if (!avant && vide) return entrees;
   const { facecamLogos: _ancien, ...reste } = entrees;
@@ -353,7 +357,17 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   const deuxPasses = (await lireReglageFacecam<boolean>("facecam.relectureDeuxPasses")) === true;
   // C-14 : zone du texte unique, éteinte par défaut ; figée ici, une retouche recopie les entrées.
   const zoneTexte = (await lireReglageFacecam<boolean>("facecam.zoneSureUnique")) === true;
-  return { ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
+  // D-08b : cartes ivoire, éteintes par défaut ; figées ici, une vidéo déjà faite garde ses cartes noires.
+  const cartesIvoire = (await lireReglageFacecam<boolean>("facecam.cartesIvoire")) === true;
+  // A-10a : les DEUX réglages, éteints par défaut, figés en une marque ; la chaîne ne lit qu'elle.
+  const animation = (await lireReglageFacecam<boolean>("facecam.animation.etape")) === true && (await lireReglageFacecam<boolean>("facecam.renduSurPiste")) === true;
+  const mouvementUni = animation && (await lireReglageFacecam<boolean>("facecam.mouvementUni")) === true;
+  // D-08, D-10, D-11 : chacun son réglage, éteint par défaut, lu seulement quand la marque d'animation est posée.
+  const incrustation = animation && (await lireReglageFacecam<boolean>("facecam.animation.incrustation")) === true;
+  const captures = animation && (await lireReglageFacecam<boolean>("facecam.captures")) === true;
+  const bruitages = animation && (await lireReglageFacecam<boolean>("facecam.bruitages")) === true;
+  const marqueDAnimation = { etape: 1, ...(mouvementUni ? { mouvementUni: 1 } : {}), ...(incrustation ? { incrustation: 1 } : {}), ...(captures ? { captures: 1 } : {}) };
+  return { ...(animation ? { facecamAnimation: marqueDAnimation } : {}), ...(bruitages ? { facecamBruitages: 1 } : {}), ...(cartesIvoire ? { facecamCartesIvoire: 1 } : {}), ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
 }
 
 /** D-20c : étalonnage coupé, la couleur choisie avant l'envoi n'entre pas dans le style (l'image ne la porterait pas). */
@@ -885,7 +899,7 @@ async function lancerSousVerrou(videoId: Id, options: OptionsLancement): Promise
   const video = await d.videos.obtenir(videoId);
   if (!video) throw new ErreurStudio("INTROUVABLE", "Cette vidéo n'existe plus.");
   if (estVideoImportee(video)) throw new ErreurStudio("FABRICATION_INDISPONIBLE", IMPORTEE_PAS_REFABRICABLE);
-  const deja = await d.travaux.trouver((t) => t.cibleId === videoId && (t.statut === "en_cours" || t.statut === "en_file"));
+  const deja = await d.travaux.trouver((t) => t.cibleId === videoId && t.type !== "apercu" && (t.statut === "en_cours" || t.statut === "en_file"));
   if (deja) return { travailId: deja.id, versionId: deja.versionId ?? "" };
   // Brique 6 : le texte fabriqué est celui que Will a relu (une lettre changée depuis : refus, avant toute dépense).
   if (options.exigerScriptRelu) {
@@ -1031,7 +1045,7 @@ export async function maquetteRapide(videoId: Id, options: { confirme?: AccordPr
 async function maquetteSousVerrou(videoId: Id, confirme: AccordPrix, origine?: OrigineLancement): Promise<{ url: string; vignette: string; dureeSec: number; ratio: Ratio; versionId: Id; audioUrl: string }> {
   const d = depots();
   // Une fabrication déjà lancée lira (et paiera) la voix elle-même : une maquette maintenant la paierait deux fois.
-  const fabrique = await d.travaux.trouver((t) => t.cibleId === videoId && (t.statut === "en_cours" || t.statut === "en_file"));
+  const fabrique = await d.travaux.trouver((t) => t.cibleId === videoId && t.type !== "apercu" && (t.statut === "en_cours" || t.statut === "en_file"));
   if (fabrique) throw new ErreurStudio("EN_FABRICATION", "Cette vidéo est déjà en fabrication : l'aperçu rapide n'est plus utile, la vidéo arrive.");
   const commande = await construireCommande(videoId, origine ? { origine } : {});
   if (origine) commande.origine = origine;
@@ -1169,7 +1183,7 @@ export const RETOUCHE_PAS_DISPONIBLE = "Refaire une seule phrase n'est pas possi
  */
 /** Ce qu'une retouche peut changer dans la commande recopiée. */
 type CommandeChangee = { entrees?: Record<string, unknown>; styles?: CommandeFabrication["styles"]; dosageMotion?: CommandeFabrication["dosageMotion"] };
-type OptionsRetouche = { confirme?: AccordPrix; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"] } & CommandeChangee;
+type OptionsRetouche = { confirme?: AccordPrix; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"]; /** D-24c : la personne filmée vient de demander cette relecture. */ relecture?: true } & CommandeChangee;
 
 export async function lancerRetouche(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche = {}): Promise<{ retoucheId: Id; travailId: Id }> {
   await exigerSession();
@@ -1194,9 +1208,19 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   // D-12 : un logo retiré depuis le lancement ne revient pas par une retouche.
   if (courante.commande.formatId === "facecam") {
     const figes = courante.commande.entrees?.facecamLogos;
-    const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...(options.entrees ?? courante.commande.entrees ?? {}) };
-    const suivantes = await avecLogosFacecam(entrees);
-    if (suivantes !== entrees) options = { ...options, entrees: suivantes };
+    const recopiees = options.entrees ?? courante.commande.entrees ?? {};
+    // D-10 : captures allumées pour cette version, la liste est celle d'aujourd'hui (une capture retirée depuis le sait).
+    const captures = marqueAnimation(recopiees)?.captures ? video.entrees?.facecamCaptures : undefined;
+    const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...recopiees, ...(captures ? { facecamCaptures: captures } : {}) };
+    // D-24c : la marque de relecture ne vaut que pour la version demandée ; recopiée, elle repaierait sans oui.
+    // X-37 : le style refusé et le choix montré par le dernier témoin suivent la vraie vidéo (réglage éteint : rien).
+    const { facecamChoixTemoin: _ancienChoix, ...sansChoix } = entrees as Record<string, unknown>;
+    void _ancienChoix;
+    const pourTemoin: CommandeFabrication = { ...courante.commande, entrees: sansChoix, ...(options.styles ? { styles: options.styles } : {}), ...(options.dosageMotion ? { dosageMotion: options.dosageMotion } : {}) };
+    const montre = await (await import("./apercu-facecam")).repriseDuTemoin(videoId, courante.id, pourTemoin).catch(() => ({}));
+    const avecTemoin = Object.keys(montre).length ? { ...sansChoix, ...montre } : entrees;
+    const suivantes = await avecLogosFacecam(options.relecture ? avecTemoin : sansRelectureDemandee(avecTemoin));
+    if (suivantes !== entrees || captures) options = { ...options, entrees: suivantes };
   }
   const moteur = moteurDeCommande(courante.commande);
   // CORRECTEUR 1 — B1 : un moteur qui ne sait pas retoucher un passage pour de vrai ne rend jamais une vidéo
@@ -1214,6 +1238,7 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   if (medias) commandeRetouche.medias = medias;
   const refusRetouche = video.estDemo ? null : moteur.refusRetouche?.(commandeRetouche);
   if (refusRetouche) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", RETOUCHE_PAS_DISPONIBLE);
+  if (courante.commande.formatId === "facecam") await exigerPrisePourRetouche(videoId, courante, commandeRetouche);
   const idsCommande = await plansDeLaCommande(courante.id, courante.commande, planIds);
   const versionId = nouvelId("ver");
   const travailId = nouvelId("trav");
@@ -1230,6 +1255,12 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
     await libererReservation(travailId, "liberee");
     throw e;
   }
+}
+
+/** X-18b étape 9 : prise effacée, seule passe une retouche qui ne la relit pas. */
+async function exigerPrisePourRetouche(videoId: Id, courante: VersionVideo, suivante: CommandeFabrication): Promise<void> {
+  const { exigerPrise, entreesSansRelecture } = await import("./garde-prise-facecam");
+  await exigerPrise(videoId, await entreesSansRelecture(courante, suivante), suivante.styles?.styleVerrouille);
 }
 
 async function creerRetouche(video: Video, courante: VersionVideo, moteur: MoteurVideo, idsCommande: Id[], planIds: Id[], consigne: string, versionId: Id, travailId: Id, operations?: OperationMontage[]): Promise<{ retoucheId: Id; travailId: Id }> {
@@ -1276,6 +1307,8 @@ async function reexportSousVerrou(videoId: Id, ratio: Ratio, options: { confirme
   if (estVideoImportee(video)) throw new ErreurStudio("REEXPORT_INDISPONIBLE", IMPORTEE_PAS_REFABRICABLE);
   const deja = await d.travaux.trouver((t) => t.cibleId === videoId && t.type === "reexport" && t.parametres?.ratio === ratio && (t.statut === "en_cours" || t.statut === "en_file"));
   if (deja) return { travailId: deja.id };
+  // X-18b étape 9 : un format de plus relit la prise.
+  if (courante.commande.formatId === "facecam") await (await import("./garde-prise-facecam")).exigerPrise(videoId);
   const moteur = moteurDeCommande(courante.commande);
   const travailId = nouvelId("trav");
   // E2E-1 n° 6 : un format ajouté RÉSERVE son crédit comme un lancement (contrôle et réservation d'un seul tenant).

@@ -15,6 +15,7 @@ import { ICONES, type NomIcone } from "../../../../src/briques/motion/icones";
 import { APPROCHE_EM, avecOpacite, CAMERA, COULEURS, DUREES, FORMES, GRAISSES, INTERLIGNE, POLICE_MOTION, taillePx, ZONES_SURES, type NiveauTexte } from "../../../../src/briques/motion/jetons";
 import { hauteurTexte, tailleQuiTient } from "../../../../src/briques/motion/mesure";
 import type { MiseEnPageCarte } from "../../../../src/briques/motion/types";
+import { couleursDe, type CouleursCarte } from "../../../../src/briques/motion/palette";
 import { facteurTaille, placementDe, ZONES_PLEIN } from "../../../../src/briques/motion/style";
 import { chargerPolicesMotion } from "./polices";
 
@@ -47,6 +48,14 @@ export interface ContexteMotion {
   taille: (n: NiveauTexte) => number;
   /** Hauteur (px) d'un texte d'un niveau, coupé dans `largeur` (mesure réelle de Poppins). */
   mesurer: (texte: string, n: NiveauTexte, largeur: number, graisse?: number, taillePx?: number) => number;
+  /** D-08b : les couleurs de la carte ; sans palette, `COULEURS`. */
+  couleurs: CouleursCarte;
+  /** D-08b : carte ivoire : fond uni, ni lueur, ni particules, ni grain. */
+  claire: boolean;
+  /** Texte ou icône posé sur un aplat orange. */
+  surAccent: string;
+  /** Ombre portée : fond profond sur noir, encre à 18 % au plus sur ivoire. */
+  ombre: (opacite: number) => string;
 }
 
 /** Graisse par défaut d'un niveau. */
@@ -85,6 +94,8 @@ export function CarteMotion({ mp, children, intensiteLumiere = 1 }: { mp: MiseEn
   const t = image / mp.fps;
   const duree = mp.images / mp.fps;
   const { zone, zoneCentree } = zonesCarte(mp);
+  const couleurs = couleursDe(mp.palette);
+  const claire = mp.palette === "claire";
   const ctx: ContexteMotion = {
     t,
     duree,
@@ -98,13 +109,17 @@ export function CarteMotion({ mp, children, intensiteLumiere = 1 }: { mp: MiseEn
     moitie: mp.disposition === "moitie-haute",
     taille: (n) => Math.round(taillePx(n, mp.hauteurVideo) * facteurTaille(placementDe(mp), n)),
     mesurer: (texte, n, largeur, graisse, taille) => hauteurTexte(texte, n, taille ?? Math.round(taillePx(n, mp.hauteurVideo) * facteurTaille(placementDe(mp), n)), graisse ?? graisseDe(n), largeur),
+    couleurs,
+    claire,
+    surAccent: claire ? couleurs.fond : couleurs.creme,
+    ombre: (opacite) => (claire ? avecOpacite(couleurs.creme, Math.min(0.18, opacite * 0.3)) : avecOpacite(couleurs.fondProfond, opacite)),
   };
   return (
     <Contexte.Provider value={ctx}>
-      <AbsoluteFill style={{ backgroundColor: COULEURS.fond, overflow: "hidden", fontFamily: `"${POLICE_MOTION}", sans-serif`, color: COULEURS.creme }}>
-        <FondVivant intensite={intensiteLumiere} />
+      <AbsoluteFill style={{ backgroundColor: couleurs.fond, overflow: "hidden", fontFamily: `"${POLICE_MOTION}", sans-serif`, color: couleurs.creme }}>
+        {!claire && <FondVivant intensite={intensiteLumiere} />}
         <Camera>{children}</Camera>
-        <Grain />
+        {!claire && <Grain />}
       </AbsoluteFill>
     </Contexte.Provider>
   );
@@ -335,7 +350,7 @@ export function TexteCinetique(p: ProprietesTexte) {
   const lettres = p.mode === "lettres";
   let rang = 0;
   const elements = mots.map((mot, i) => {
-    const couleurMot = marques.has(i) || accents.has(nettoyer(mot)) ? COULEURS.orangeVif : (p.couleur ?? COULEURS.creme);
+    const couleurMot = marques.has(i) || accents.has(nettoyer(mot)) ? ctx.couleurs.orangeVif : (p.couleur ?? ctx.couleurs.creme);
     const morceaux = lettres ? Array.from(mot) : [mot];
     const enfants = morceaux.map((m, j) => {
       const r = rang++;
@@ -390,14 +405,14 @@ export function TexteCinetique(p: ProprietesTexte) {
 /* ------------------------------------------------------------------ */
 
 /** Icône Lucide dessinée trait par trait (chaque tracé avec 80 ms d'écart), puis qui respire légèrement. */
-export function IconeTracee({ nom, taille, debut, couleur = COULEURS.creme, epaisseur = 2, duree = 0.62, chute }: { nom: NomIcone; taille: number; debut: number; couleur?: string; epaisseur?: number; duree?: number; chute?: number }) {
+export function IconeTracee({ nom, taille, debut, couleur, epaisseur = 2, duree = 0.62, chute }: { nom: NomIcone; taille: number; debut: number; couleur?: string; epaisseur?: number; duree?: number; chute?: number }) {
   const ctx = useMotion();
   const { t } = ctx;
   const noeuds = ICONES[nom];
   const s = progres(t, chute ?? ctx.chute, DUREES.sortie, "sortie");
   const respire = 1 + 0.025 * Math.sin((t - debut) * 2.6) * progres(t, debut + duree, 0.4);
   return (
-    <svg width={taille} height={taille} viewBox="0 0 24 24" fill="none" stroke={couleur} strokeWidth={epaisseur} strokeLinecap="round" strokeLinejoin="round" style={{ overflow: "visible", opacity: 1 - s, transform: `scale(${respire.toFixed(4)})` }}>
+    <svg width={taille} height={taille} viewBox="0 0 24 24" fill="none" stroke={couleur ?? ctx.couleurs.creme} strokeWidth={epaisseur} strokeLinecap="round" strokeLinejoin="round" style={{ overflow: "visible", opacity: 1 - s, transform: `scale(${respire.toFixed(4)})` }}>
       {(noeuds as readonly (readonly [string, Record<string, string | number>])[]).map(([balise, attrs], i) => {
         const k = progres(t, debut + i * 0.08, duree, "glisse");
         const commun = { key: i, pathLength: 1, strokeDasharray: "1 1", strokeDashoffset: (1 - k).toFixed(4), opacity: k > 0.06 ? 1 : 0 };
@@ -442,7 +457,15 @@ export function valeurCompteur(t: number, debut: number, depuis: number, vers: n
 /* ------------------------------------------------------------------ */
 
 /** Panneau en relief : dégradé chaud, filet clair en haut, ombre portée profonde. */
-export function stylePanneau(u: number, actif = 0): CSSProperties {
+export function stylePanneau(u: number, actif = 0, couleurs: CouleursCarte = COULEURS): CSSProperties {
+  if (couleurs !== COULEURS) {
+    // Carte ivoire : une ombre d'encre légère et un filet, sans lueur.
+    return {
+      background: couleurs.surface,
+      borderRadius: FORMES.rayon * 1080 * u,
+      boxShadow: `0 ${(10 * u).toFixed(1)}px ${(30 * u).toFixed(1)}px ${avecOpacite(couleurs.creme, 0.12)}, 0 0 0 ${(1.5 * u).toFixed(1)}px ${avecOpacite(actif > 0 ? couleurs.orange : couleurs.filet, actif > 0 ? 0.55 * actif + 0.18 : 0.18)}`,
+    };
+  }
   return {
     background: `linear-gradient(180deg, ${COULEURS.surfaceHaute}, ${COULEURS.surface})`,
     borderRadius: FORMES.rayon * 1080 * u,
@@ -456,11 +479,12 @@ export function stylePanneau(u: number, actif = 0): CSSProperties {
 }
 
 /** Trait qui se dessine (soulignement, liaison) : largeur de 0 à 100 % avec la courbe « glisse ». */
-export function Trait({ debut, largeur, epaisseur, couleur = COULEURS.orange, duree = 0.55, style }: { debut: number; largeur: number; epaisseur: number; couleur?: string; duree?: number; style?: CSSProperties }) {
+export function Trait({ debut, largeur, epaisseur, couleur, duree = 0.55, style }: { debut: number; largeur: number; epaisseur: number; couleur?: string; duree?: number; style?: CSSProperties }) {
   const ctx = useMotion();
   const k = progres(ctx.t, debut, duree, "glisse");
   const s = progres(ctx.t, ctx.chute, DUREES.sortie, "sortie");
-  return <div style={{ width: largeur * k * (1 - s), height: epaisseur, borderRadius: epaisseur, background: couleur, boxShadow: `0 0 ${epaisseur * 3}px ${avecOpacite(couleur, 0.55)}`, ...style }} />;
+  const teinte = couleur ?? ctx.couleurs.orange;
+  return <div style={{ width: largeur * k * (1 - s), height: epaisseur, borderRadius: epaisseur, background: teinte, boxShadow: ctx.claire ? undefined : `0 0 ${epaisseur * 3}px ${avecOpacite(teinte, 0.55)}`, ...style }} />;
 }
 
 /**
@@ -468,7 +492,7 @@ export function Trait({ debut, largeur, epaisseur, couleur = COULEURS.orange, du
  * donne la profondeur et remplit l'espace sans rien dire de plus.
  */
 export function Filigrane({ texte, x, y, taille, debut = 0 }: { texte: string; x: number; y: number; taille: number; debut?: number }) {
-  const { t, u, chute } = useMotion();
+  const { t, u, chute, couleurs } = useMotion();
   const e = progres(t, debut, 1.1, "signature");
   const s = progres(t, chute, DUREES.sortie * 1.5, "sortie");
   const dy = derive(t * 0.4, 11) * 18 * u - t * 9 * u;
@@ -482,7 +506,7 @@ export function Filigrane({ texte, x, y, taille, debut = 0 }: { texte: string; x
         fontWeight: 800,
         lineHeight: 0.8,
         color: "transparent",
-        WebkitTextStroke: `${Math.max(2, 3 * u)}px ${avecOpacite(COULEURS.orange, 0.5)}`,
+        WebkitTextStroke: `${Math.max(2, 3 * u)}px ${avecOpacite(couleurs.orange, 0.5)}`,
         opacity: 0.32 * e * (1 - s),
         transform: `translateY(${(dy + (1 - e) * 120 * u).toFixed(2)}px) scale(${(0.92 + 0.08 * e + 0.01 * t).toFixed(4)})`,
         transformOrigin: "50% 50%",

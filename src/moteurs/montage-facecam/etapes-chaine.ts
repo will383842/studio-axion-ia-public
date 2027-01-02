@@ -54,7 +54,10 @@ export function etapesSelonChaine(etapes: EtapeTravail[], etat: EtatChaine): Eta
   const cartesFaites = hab ? hab.cartes.filter((x) => x.statut !== "soumise").length / Math.max(1, hab.cartes.length) : 0;
   const compo = hab?.composition?.["9:16"];
   const progressionCompo = compo?.phase === "faite" ? 100 : (compo as { progression?: number } | undefined)?.progression ?? 0;
+  const animation = etat.animation?.statut;
   const parCle: Record<string, { statut: Statut; progression: number }> = {
+    // A-10a : sans animation compte comme fait (la vidéo est livrée sans elle).
+    animations: animation === "fait" || animation === "sans" ? fait : animation ? enCours(50) : { statut: "en_attente", progression: 0 },
     // Aucune vidéo reçue : l'échec « transcrire » se voit sur la première étape (sinon le travail resterait « en cours »).
     reception: etat.echec?.brique === "transcrire" ? { statut: "echec", progression: 50 } : fait,
     // A-11c : tant que le recalcul est à faire, les coupes gardées ne sont pas le résultat.
@@ -68,6 +71,8 @@ export function etapesSelonChaine(etapes: EtapeTravail[], etat: EtatChaine): Eta
     // 10/10 : export refusé par le garde-fou des couleurs (jamais livré).
     export: etat.echec?.brique === "export" ? { statut: "echec", progression: 99 } : etat.fini ? fait : hab?.composition ? enCours(Math.max(1, Math.min(99, progressionCompo))) : { statut: "en_attente", progression: 0 },
     controle: etat.fini ? fait : { statut: "en_attente", progression: 0 },
+    // B-16 : non faite ou faite, l'étape est close ; jamais en échec.
+    reecoute: etat.fini || (etat.reecoute && etat.reecoute.statut !== "en-cours") ? fait : etat.reecoute ? enCours(statutTravail(etat, "reecoute").progression || 1) : { statut: "en_attente", progression: 0 },
   };
   return etapes.map((e) => {
     if (e.statut === "ignoree") return e;
@@ -206,6 +211,8 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       ...(etat.decor && etat.decor.statut !== "ignore" ? { decor: { statut: etat.decor.statut, message: etat.decor.message } } : {}),
       // V6 P0 n° 4 : peau et mur mesurés par la passe image (référence du look si Will a gardé cette version).
       ...(lookMesure(etat) ? { lookMesure: lookMesure(etat) } : {}),
+      // D-12 : logos posés et logos en attente (compte rendu) ; réglage éteint : clé absente.
+      ...(habille && etat.habillage?.logos ? { logos: etat.habillage.logos } : {}),
       // Numéro du style verrouillé figé dans la commande.
       ...(commande.styles?.styleVerrouille ? { styleNumero: commande.styles.styleVerrouille.numero } : {}),
       // Lot G : entrées de la version finie et reprise (clés R2, petits résultats) pour les retouches suivantes.
@@ -214,7 +221,7 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       reprise: repriseDeLaChaine(etat, signatureRangee(signatureMontage(entrees, commande.styles?.styleVerrouille), etat.recalcul), l.dureeSec),
       ...(bilan ? { controleFin: bilan } : {}),
       ...(etat.relecture
-        ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null, ...(bilanRelu ? { passes: bilanRelu.passes, relues: bilanRelu.relues, corriges: bilanRelu.corriges, retires: bilanRelu.retires, ...(bilanRelu.raison ? { raison: bilanRelu.raison } : {}) } : {}) } }
+        ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null, ...(bilanRelu ? { passes: bilanRelu.passes, relues: bilanRelu.relues, corriges: bilanRelu.corriges, retires: bilanRelu.retires, ...(bilanRelu.demandeesRetirees ? { demandeesRetirees: bilanRelu.demandeesRetirees } : {}), ...(bilanRelu.raison ? { raison: bilanRelu.raison } : {}) } : {}) } }
         : {}),
     },
   };

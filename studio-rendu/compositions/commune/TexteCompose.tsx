@@ -6,6 +6,7 @@
  * refait le RECALQUE gratuit après la correction d'un mot.
  */
 import { AbsoluteFill, Img, useCurrentFrame, useVideoConfig } from "remotion";
+import { PALETTE } from "../../../src/briques/charte/axion-2026";
 import { encadreVisible, incrustationsAuTemps, type ProprietesTexteComposition } from "../../../src/briques/composition/scene";
 import { CalqueSousTitres } from "../sous-titres";
 import { PlanSousTexte } from "./PlanSousTexte";
@@ -77,6 +78,11 @@ export function TexteCompose(p: ProprietesTexteComposition) {
       )}
       {p.planScenes && <PlanSousTexte plan={p.planScenes} t={t} largeur={p.largeur} hauteur={p.hauteur} />}
       {p.sousTitres && <CalqueSousTitres donnees={p.sousTitres} instantSec={t} />}
+      {p.mention && (
+        <div style={{ position: "absolute", right: 40 * k, top: p.hauteur * 0.145, background: PALETTE.ivoire, color: PALETTE.noir, fontFamily: `"${FAMILLE_TITRE}"`, fontWeight: 700, fontSize: 34 * k, lineHeight: 1, padding: `${12 * k}px ${18 * k}px`, borderRadius: 10 * k }}>
+          {p.mention}
+        </div>
+      )}
     </AbsoluteFill>
   );
 }

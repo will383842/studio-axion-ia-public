@@ -19,7 +19,12 @@ const SECONDAIRE = "min-h-11 bg-(--charte-ivoire) text-(--charte-noir)";
 /** Ce que la barre annonce (lu à voix haute quand il change) ; rien sur l'aperçu quand il est éteint. */
 function annonce({ etat, finPrevue }: Proprietes): string {
   if (etat.enFabrication) return finPrevue ? `Vidéo en fabrication : prête vers ${finPrevue}.` : "Vidéo en fabrication.";
-  if (!etat.apercu || etat.premiereVideo) return "";
+  if (etat.premiereVideo) return "";
+  if (etat.temoin === "en-file") return "Animation témoin en attente de son tour.";
+  if (etat.temoin === "en-cours") return "Animation témoin en préparation.";
+  if (etat.temoin === "echec") return "L'animation témoin n'a pas pu se faire. Votre vidéo n'est pas touchée.";
+  if (etat.temoin === "pret") return "Animation témoin prête.";
+  if (!etat.apercu) return "";
   if (etat.enApercu === "en-file") return "Aperçu en attente de son tour.";
   if (etat.enApercu === "en-cours") return "Aperçu en préparation.";
   if (etat.enApercu === "echec") return "L'aperçu n'a pas pu se faire. Votre vidéo n'est pas touchée.";

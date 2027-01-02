@@ -1,0 +1,9 @@
+{
+  "fichiers": [
+    "pilotage/journal/D-16b.md",
+    "deploiement/studio-rendu/Dockerfile",
+    "tests/briques/habillage-commun/planches.test.ts",
+    "tests/stk-02-mes-textes.test.tsx",
+    "tests/facecam/demande-animation.test.ts"
+  ]
+}

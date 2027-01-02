@@ -8,7 +8,10 @@ import type { ControleFormat } from "@/briques/formats-facecam/controle";
 import { jugerRegard, normaliser, type InstantRegard, type LectureRegard } from "@/briques/regardeur";
 import { PLAFOND_IMAGES_MASQUEES } from "@/briques/regardeur/porte-visage";
 import { lireEntreesFacecam } from "@/domaine/facecam";
+import { animationFaite } from "./animation";
+import { lireRetouches } from "./animation-retouches";
 import type { EtatChaine } from "./chaine";
+import { placeDe } from "./disposition-carte";
 import { mesurer } from "./mesures-relecture";
 import { appliquerOperations, lireReglagesMonteur, type EtatMonteur, type PassageMonteur } from "./monteur/appliquer";
 import type { OperationFacecam } from "./monteur/operations";
@@ -20,7 +23,12 @@ export interface ElementRelu {
   finSec: number;
   textes: string[];
   pleinEcran: boolean;
+  /** Une capture de la personne : son texte est inconnu, ses phrases ne sont pas contrôlées. */
+  capture?: true;
 }
+
+/** Les animations ont leurs propres identifiants : « p1 » pourrait aussi être celui d'un passage. */
+const PREFIXE_ANIMATION = "anim:";
 
 export interface DefautRelu {
   elementId: string | null;
@@ -43,6 +51,23 @@ export interface BilanRelecture {
 /** La marque figée au lancement (`entrees.facecamRelecture`). */
 export function deuxPassesDemandees(entrees: unknown): boolean {
   return (entrees as { facecamRelecture?: { passes?: unknown } } | undefined)?.facecamRelecture?.passes === 2;
+}
+
+/** D-24c : « relis la vidéo » (`entrees.facecamRelecture.demandee`), pour la version qui la porte seulement. */
+export function relectureDemandee(entrees: unknown): boolean {
+  return (entrees as { facecamRelecture?: { demandee?: unknown } } | undefined)?.facecamRelecture?.demandee === true;
+}
+
+export function avecRelectureDemandee(entrees: Record<string, unknown>): Record<string, unknown> {
+  return { ...entrees, facecamRelecture: { passes: 2, demandee: true } };
+}
+
+/** Toute autre demande ôte la marque (sinon chaque retouche relirait de nouveau) ; rien à ôter : le MÊME objet. */
+export function sansRelectureDemandee(entrees: Record<string, unknown>): Record<string, unknown> {
+  if (!relectureDemandee(entrees)) return entrees;
+  const { demandee: _demandee, ...reste } = entrees.facecamRelecture as Record<string, unknown>;
+  void _demandee;
+  return { ...entrees, facecamRelecture: reste };
 }
 
 const horloge = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -110,7 +135,9 @@ export function juger(x: {
     decor.add(texte);
     return true;
   };
-  const vus = (verdict?.defauts ?? []).filter((d) => d.code !== "non-relue" && d.code !== "illisible" && !duDecor(d)).map((d): DefautRelu => ({ elementId: d.partieId, defaut: d.code, detail: d.detail }));
+  const captures = new Set(x.elements?.filter((e) => e.capture).map((e) => e.id));
+  const deCapture = (d: { code: string; partieId: string | null }) => d.partieId !== null && captures.has(d.partieId) && (d.code === "phrase-non-choisie" || d.code === "texte-coupe" || d.code === "hors-cadre");
+  const vus = (verdict?.defauts ?? []).filter((d) => d.code !== "non-relue" && d.code !== "illisible" && !deCapture(d) && !duDecor(d)).map((d): DefautRelu => ({ elementId: d.partieId, defaut: d.code, detail: d.detail }));
   const defauts = [...vus, ...x.mesures.map((m): DefautRelu => ({ elementId: m.elementId, defaut: m.defaut, detail: "Mesuré par le studio." }))];
   const fautifs = [...new Set(defauts.filter((d) => d.elementId !== null && d.defaut !== "lecture-trop-courte").map((d) => d.elementId!))];
   return { defauts, fautifs, relues: (verdict?.relues ?? 0) - illisibles, decor: [...decor] };
@@ -147,17 +174,24 @@ export function appliquerCorrections(
       return false;
     }
   };
+  const animations: string[] = [];
   for (const op of operations) {
     if (op.type !== "modifierCarte" && op.type !== "retirer") continue;
     const id = op.passageId;
-    if (ctx.autos.has(id)) {
+    if (id.startsWith(PREFIXE_ANIMATION)) {
+      // Une animation ne se corrige pas, elle se retire : par la retouche d'animation, sans rappeler le choix.
+      animations.push(id.slice(PREFIXE_ANIMATION.length));
+      retires.push(id);
+    } else if (ctx.autos.has(id)) {
       // Carte automatique : posée par l'habillage, elle se retire par son identifiant stable.
       etat = { ...etat, reglages: { ...etat.reglages, cartesAutoRetirees: [...new Set([...(etat.reglages.cartesAutoRetirees ?? []), id])] } };
       retires.push(id);
     } else if (op.type === "modifierCarte" && appliquer(op)) corriges.push(id);
     else if (appliquer({ type: "retirer", passageId: id })) retires.push(id);
   }
-  return { entrees: { ...entrees, facecam: etat.facecam, facecamMonteur: etat.reglages }, corriges, retires };
+  const dejaDites = Array.isArray(entrees.facecamAnimationRetouches) ? entrees.facecamAnimationRetouches : [];
+  const retouches = animations.length ? { facecamAnimationRetouches: [...dejaDites, ...animations.map((id) => ({ type: "retirer", id }))] } : {};
+  return { entrees: { ...entrees, facecam: etat.facecam, facecamMonteur: etat.reglages, ...retouches }, corriges, retires };
 }
 
 /** Les éléments de la vidéo finie (9:16), sous l'identifiant qui permet de les retirer. */
@@ -186,6 +220,27 @@ export function elementsDeLaChaine(etat: EtatChaine, entrees: Record<string, unk
   for (const x of hab?.base.supplementsMiseEnPage?.misesEnPage ?? []) poser(x.carteCle, x.debutSec, x.finSec, false);
   for (const p of etat.monteur?.effets ?? []) {
     if (!elements.has(p.id) && p.finSec > p.debutSec) elements.set(p.id, { id: p.id, sorte: "effet", debutSec: p.debutSec, finSec: p.finSec, textes: [], pleinEcran: false });
+  }
+  const animation = animationFaite(etat);
+  const ajoutees = new Set(lireRetouches(entrees).flatMap((r) => (r.type === "ajouter" ? [r.plaquette.id] : [])));
+  // Les poses portent le nom du MODÈLE, dans l'ordre du bloc : chacune retrouve sa plaquette dans cet ordre.
+  let rang = 0;
+  for (const pose of animation?.posees ?? []) {
+    const plaquettes = animation!.bloc?.plaquettes ?? [];
+    const i = plaquettes.findIndex((x, k) => k >= rang && x.modele === pose.id);
+    if (i < 0) continue;
+    rang = i + 1;
+    const p = plaquettes[i]!;
+    const id = `${PREFIXE_ANIMATION}${p.id}`;
+    if (ajoutees.has(p.id)) demandes.add(id);
+    const textes: string[] = [];
+    const lire = (v: unknown): void => {
+      if (typeof v === "string") textes.push(v);
+      else if (typeof v === "number") textes.push(String(v));
+      else if (v && typeof v === "object") Object.values(v).forEach(lire);
+    };
+    lire(p.contenu);
+    elements.set(id, { id, sorte: "animation", debutSec: pose.debut, finSec: pose.fin, textes, pleinEcran: placeDe(p.modele) === "plein-ecran", ...(pose.id === "capture-inclinee" ? { capture: true as const } : {}) });
   }
   return { elements: [...elements.values()], autos, demandes };
 }
@@ -230,15 +285,16 @@ export function conclurePasse(x: {
   const passe = avant.passe ?? 1;
   const reponse = avant.reponse;
   const { elements, autos, demandes } = elementsDeLaChaine(x.etat, x.entrees);
-  const mesures = mesurer({ elements, visageCache: x.etat.visageCache ?? [], format: x.format });
+  const mesures = mesurer({ elements, visageCache: x.etat.visageCache ?? [], format: x.format, finie: x.etat.habillage?.sortie?.mesures });
   const j = juger({ instants: avant.regard ?? [], lecture: reponse?.lecture ?? null, mesures, textesPermis: textesPermis(x.etat, x.entrees, elements), elements, ...(avant.decor ? { decor: avant.decor } : {}) });
   const retirables = new Set(elements.map((e) => e.id));
-  const visageCouvert = new Set(mesures.filter((m) => m.defaut === "visage-couvert").map((m) => m.elementId));
+  // Visage couvert, clignotement, image noire (D-15b) : retrait direct.
+  const retraitDirect = new Set(mesures.filter((m) => m.defaut === "visage-couvert" || m.defaut === "clignote" || m.defaut === "noir").map((m) => m.elementId));
   const suite = suiteDeLaPasse({
     passe,
     fautifs: j.fautifs.filter((id) => retirables.has(id)),
-    // Visage couvert : retrait direct, aucune correction n'est suivie.
-    corrections: (reponse?.corrections ?? []).filter((op) => !("passageId" in op && visageCouvert.has(op.passageId))),
+    // Aucune correction n'est suivie pour ces éléments.
+    corrections: (reponse?.corrections ?? []).filter((op) => !("passageId" in op && retraitDirect.has(op.passageId))),
   });
   const operations = suite.type === "corriger" ? suite.operations : suite.type === "retirer" ? suite.ids.map((id): OperationFacecam => ({ type: "retirer", passageId: id })) : [];
   const r = operations.length ? appliquerCorrections(x.entrees, operations, { autos, dureePriseSec: x.dureePriseSec, nouvelId: x.nouvelId }) : null;

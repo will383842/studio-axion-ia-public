@@ -383,3 +383,55 @@ function enCarteSurMesure(op: unknown): OperationFacecam | null {
     animationGardeeId: null,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* D-23 : les mêmes, plus l'habillage (réglage du chat allumé)         */
+/* ------------------------------------------------------------------ */
+
+const SCHEMAS_HABILLAGE_DIT = [schemaStyleSousTitres, schemaNiveauAnimation, schemaVolumeBruitages] as const;
+export type OperationHabillageDite = z.infer<(typeof SCHEMAS_HABILLAGE_DIT)[number]>;
+export type OperationHabillee = OperationFacecam | OperationHabillageDite;
+const TYPES_HABILLAGE_DIT = new Set<string>(SCHEMAS_HABILLAGE_DIT.map((s) => s.shape.type.value));
+export const estHabillage = (op: { type: string }): op is OperationHabillageDite => TYPES_HABILLAGE_DIT.has(op.type);
+
+/** Le vocabulaire de base PLUS des opérations à part : forme jugée, forme envoyée, lecture. */
+function vocabulaireEtendu(extras: readonly (typeof SCHEMAS_HABILLAGE_DIT[number] | typeof SCHEMAS_MONTAGE[number])[]) {
+  const types = new Set<string>(extras.map((s) => s.shape.type.value));
+  const schemaOperation = z.union([...SCHEMAS_OPERATION, ...extras]);
+  const enveloppe = schemaEnveloppeOperation([...TYPES_OPERATION_FACECAM, ...types] as [string, ...string[]]);
+  /** Un champ facultatif d'une opération à part rendu `null` vaut « absent ». */
+  const aPlatEtendue = (op: unknown): unknown => {
+    const plat = deplierOperation(op) as Record<string, unknown>;
+    if (!plat || typeof plat !== "object" || !types.has(plat.type as string)) return aPlat(op);
+    return Object.fromEntries(Object.entries(plat).filter(([, v]) => v !== null));
+  };
+  const lire = (brut: unknown): LectureOperations<OperationEtendue> | null => {
+    const o = brut as { operations?: unknown } | null;
+    const aLire = o && typeof o === "object" && Array.isArray(o.operations) ? { ...o, operations: o.operations.map(aPlatEtendue) } : brut;
+    return lireReponseOperations<OperationEtendue>(aLire, schemaOperation as never, REPARATEURS_FACECAM);
+  };
+  const lireEnvoi = (brut: unknown): { valeur: unknown; remarques: string[] } => {
+    const lu = lire(brut);
+    if (!lu || !Array.isArray((brut as { operations?: unknown }).operations)) return { valeur: brut, remarques: [] };
+    const ops = (brut as { operations: unknown[] }).operations;
+    return { valeur: { reponse: lu.reponse, operations: lu.operations, consignes: lu.consignes }, remarques: lu.ecartees.map((e) => motifEcartee(ops, e)) };
+  };
+  return { schema: schemaReponsePour(schemaOperation), schemaEnvoye: schemaReponsePour(enveloppe), lire, lireEnvoi };
+}
+
+export type OperationEtendue = OperationFacecam | OperationHabillageDite | OperationMontage;
+
+const HABILLE = vocabulaireEtendu(SCHEMAS_HABILLAGE_DIT);
+export const schemaOperationHabillee = z.union([...SCHEMAS_OPERATION, ...SCHEMAS_HABILLAGE_DIT]);
+export const schemaReponseHabillee = HABILLE.schema;
+export const schemaReponseHabilleeEnvoyee = HABILLE.schemaEnvoye;
+export const lireReponseHabillee = HABILLE.lire as (brut: unknown) => LectureOperations<OperationHabillee> | null;
+export const lireEnvoiHabille = HABILLE.lireEnvoi;
+
+/* D-24b : coupes et plans, réglage `facecam.chat.ordresMontage` allumé. */
+export const VOCABULAIRE_MONTAGE = vocabulaireEtendu(SCHEMAS_MONTAGE);
+export const VOCABULAIRE_HABILLAGE_MONTAGE = vocabulaireEtendu([...SCHEMAS_HABILLAGE_DIT, ...SCHEMAS_MONTAGE]);
+export const SIGNATURES_HABILLAGE = signaturesOperations(SCHEMAS_HABILLAGE_DIT);
+export const SIGNATURES_MONTAGE = signaturesOperations(SCHEMAS_MONTAGE);
+const TYPES_MONTAGE = new Set<string>(SCHEMAS_MONTAGE.map((s) => s.shape.type.value));
+export const estMontage = (op: { type: string }): op is OperationMontage => TYPES_MONTAGE.has(op.type);

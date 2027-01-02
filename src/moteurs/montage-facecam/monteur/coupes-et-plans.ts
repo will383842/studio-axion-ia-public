@@ -8,20 +8,18 @@ import { serrePossible } from "@/briques/realisation/choix-taille";
 import { echantillonsEntre, type PisteVisage } from "@/briques/realisation/piste";
 import { imposerPlan, rejouerChoixPlans, retirerChangement, type ChoixPlan } from "@/briques/realisation/plans-imposes";
 import type { MotHorodate } from "@/domaine/types";
-import type { EtatMonteur, ReglagesMonteur } from "./appliquer";
+import type { EtatMonteur } from "./appliquer";
 import { choisirPrise, decalerCoupe as decalerLaCoupe, remettreRespiration, type ResultatChoix } from "./choix-passages";
 import type { OperationMontage } from "./operations";
 import { coupesActives, priseVersMontee, type CoupeDemandee, type MotMonteur } from "./temps";
 
-/** `plansChoisis` (secondes de la PRISE) rejoindra `ReglagesMonteur` et son lecteur avec le branchement. */
-type AvecPlans = ReglagesMonteur & { plansChoisis?: ChoixPlan[] };
 type Demande = CoupeDemandee & { coupeId?: string; exacte?: true };
 
 const PROCHE_SEC = 2;
 export const PLANS_INCONNUS = "Je ne connais pas les plans de cette version.";
 export const VISAGE_COUPE = "Le visage serait coupé : je garde le plan large.";
 
-const plansChoisis = (etat: EtatMonteur): ChoixPlan[] => (etat.reglages as AvecPlans).plansChoisis ?? [];
+const plansChoisis = (etat: EtatMonteur): ChoixPlan[] => etat.reglages.plansChoisis ?? [];
 const coupesDuStudio = (etat: EtatMonteur) => [...etat.facecam.coupes.auto, ...(etat.facecam.coupes.doutes ?? [])];
 const demandeDe = (etat: EtatMonteur, id: string) => (etat.reglages.coupesDemandees as Demande[]).find((d) => d.coupeId === id);
 
@@ -93,7 +91,7 @@ function planVise(plans: readonly PlanCamera[], c: ChoixPlan): number {
 function appliquerPlan(
   etat: EtatMonteur,
   op: Extract<OperationMontage, { debutMot: number }>,
-  x: { motsPrise: readonly MotHorodate[]; plans: readonly PlanCamera[] | null },
+  x: { motsPrise: readonly MotHorodate[]; plans: readonly PlanCamera[] | null; visage?: OptionsPlans },
 ): { etat: EtatMonteur; fait?: string; refus?: string } {
   if (!x.plans) return { etat, refus: PLANS_INCONNUS };
   const mot = x.motsPrise[op.debutMot];
@@ -115,15 +113,18 @@ function appliquerPlan(
   }
   const garde = choix!;
   const liste = [...plansChoisis(etat).filter((c) => !memePassage(c, garde)), garde];
-  const reglages: AvecPlans = { ...etat.reglages, plansChoisis: liste };
-  return { etat: { ...etat, reglages }, fait };
+  const suivant = { ...etat, reglages: { ...etat.reglages, plansChoisis: liste } };
+  // Le visage est vérifié AVANT de dire « fait » : un choix refusé n'est pas rangé.
+  if (x.visage && choixSerreRefuses(x.plans, suivant, x.visage).some((c) => memePassage(c, garde))) return { etat, refus: VISAGE_COUPE };
+  return { etat: suivant, fait };
 }
 
 /** Dans l'ordre dit ; un refus n'arrête pas les suivantes. Rien de fait : l'état rendu est celui reçu. */
 export function appliquerMontage(
   etat: EtatMonteur,
   ops: readonly OperationMontage[],
-  x: { motsPrise: readonly MotHorodate[]; dureePriseSec: number; plans: readonly PlanCamera[] | null },
+  /** `visage` : sans lui, l'appelant doit lire `choixSerreRefuses` avant de dire « fait ». */
+  x: { motsPrise: readonly MotHorodate[]; dureePriseSec: number; plans: readonly PlanCamera[] | null; visage?: OptionsPlans },
 ): { etat: EtatMonteur; faits: string[]; refus: string[] } {
   const faits: string[] = [];
   const refus: string[] = [];

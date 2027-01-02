@@ -1,10 +1,10 @@
 /**
- * Fiche X-25a : chercher une image libre, la faire contrôler par l'aligneur, garder la preuve de sa licence. Aucun
- * appelant : rien n'entre dans une vidéo. Réglage `facecam.imagesInternet` éteint par défaut (seul l'effacement des
+ * Fiche X-25a : chercher une image libre, la faire contrôler par l'aligneur, garder la preuve de sa licence. X-25b :
+ * la liste des images acceptées et la vue pour l'écran ; rien n'entre encore dans une vidéo. Réglage `facecam.imagesInternet` éteint par défaut (seul l'effacement des
  * images non retenues tourne quand même). Le journal ne reçoit que la banque, un nombre et une raison.
  */
 import "server-only";
-import { imageUtilisable, motsDeRecherche, type ImageInternet, type RaisonEcart } from "@/domaine/images-internet";
+import { imageUtilisable, motsDeRecherche, type EtatImage, type ImageInternet, type RaisonEcart } from "@/domaine/images-internet";
 import type { Id, Video } from "@/domaine/types";
 import { fournisseurFacecam, type DemandeFacecam, type EtatTravailFacecam } from "@/fournisseurs/facecam";
 import { ADRESSE_LICENCE, BANQUES_IMAGES, banqueOuverte, chercherImagesBanque, CONDITIONS_LUES_LE, HOTES_IMAGES, LARGEUR_MIN, type CandidatImage } from "@/fournisseurs/illustration/images-libres";
@@ -275,4 +275,44 @@ export async function effacerImagesNonRetenues(): Promise<number> {
   if (!panne) g[clePassage] = heure;
   if (effacees) await journaliser("video", `Images d'internet non retenues effacées : ${effacees}.`);
   return effacees;
+}
+
+const DUREE_APERCU_SEC = 600;
+export const PREFIXE_IMAGE = "internet-";
+
+/**
+ * Les seules images qu'une vidéo peut montrer : `imageUtilisable` SEULEMENT. Sans session (le montage tourne en fond).
+ * Éteint : aucune lecture de la vidéo.
+ */
+export async function imagesAcceptees(videoId: Id): Promise<{ id: string; cle: string; largeur: number; hauteur: number }[]> {
+  if (!(await lireReglageFacecam<boolean>("facecam.imagesInternet"))) return [];
+  return lireListe(await depots().videos.obtenir(videoId))
+    .filter(imageUtilisable)
+    .map((i) => ({ id: `${PREFIXE_IMAGE}${i.id}`, cle: i.cle!, largeur: i.largeur, hauteur: i.hauteur }));
+}
+
+/** Ce que l'écran reçoit : jamais la clé de stockage ni l'empreinte. */
+export interface VueImageInternet {
+  id: string;
+  etat: EtatImage;
+  raison?: RaisonEcart;
+  apercu?: string;
+  source: string;
+  page: string;
+  auteur?: string;
+  licence: string;
+  adresseLicence: string;
+}
+
+export async function vueImages(videoId: Id): Promise<VueImageInternet[]> {
+  const images = await imagesDeLaVideo(videoId);
+  const s = await fournisseur("stockage");
+  return Promise.all(
+    images.map(async (i) => {
+      const visible = (i.etat === "en-attente" || i.etat === "acceptee") && !!i.cle;
+      const apercu = !visible ? undefined : s.urlLectureDuree ? await s.urlLectureDuree(i.cle!, DUREE_APERCU_SEC) : await s.urlLecture(i.cle!);
+      const { source, page, auteur, licence, adresseLicence } = i.preuve;
+      return { id: i.id, etat: i.etat, ...(i.raison ? { raison: i.raison } : {}), ...(apercu ? { apercu } : {}), source, page, ...(auteur ? { auteur } : {}), licence, adresseLicence };
+    }),
+  );
 }

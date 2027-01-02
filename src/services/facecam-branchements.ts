@@ -9,6 +9,7 @@
  *     X-01a : en mode « aucune » (défaut de `facecam.imagesClaude`), aucune image n'est même lue.
  * Aucun de ces raccords ne bloque la livraison (règle de panne, v4 n° 24).
  */
+import { servicesAnimationFacecam } from "./animation-facecam";
 import "server-only";
 // X-07b : porte du jeton de calcul (`rendu.jetonCommun`, ÉTEINT par défaut). Chargé pour son effet.
 import "./jeton-calcul";
@@ -25,6 +26,7 @@ import { lireReglageFacecam } from "./reglages-facecam";
 import { vosMotsPourTranscription } from "./vos-mots";
 import { lireVarieteCommune } from "./variete-commune/lire-reglage";
 import { memoireCartesCommune } from "./variete-commune/memoire-cartes-commune";
+import type { Id } from "@/domaine/types";
 
 /** Début du travail (le plafond du monteur pour cette version court depuis lui) ; inconnu : maintenant. */
 async function debutDuTravail(travailId?: string): Promise<string> {
@@ -87,6 +89,16 @@ brancherServicesFacecam({
   capacite: capable,
 });
 
+// X-27 : cas limites (`facecam.casLimites`, ÉTEINT par défaut) ; rien à un conteneur qui ne sait pas voir deux visages.
+brancherServicesFacecam({
+  casLimites: async () => (await lireReglageFacecam("facecam.casLimites")) === true && (await capable("visages.deux-visages")),
+});
+
+// C-08a : hauteur utile (`facecam.hauteurUtile`, ÉTEINT par défaut).
+brancherServicesFacecam({
+  hauteurUtile: async () => (await lireReglageFacecam("facecam.hauteurUtile")) === true,
+});
+
 // B-04 : modèle de calage. `facecam.unifie` éteint et style `actuel` : la demande d'aujourd'hui, à l'identique.
 brancherServicesFacecam({
   calage: {
@@ -100,9 +112,23 @@ brancherServicesFacecam({
   recalculCoupes: () => lireReglageFacecam<boolean>("facecam.recalculCoupes"),
 });
 
-// X-23 : les captures validées de la vidéo (rien sans `facecam.captures`), lues au montage et à chaque envoi au rendu.
+/**
+ * X-23 et X-25b : vos captures validées (rien sans `facecam.captures`), puis les images d'Internet qui ont votre oui
+ * (rien sans `facecam.imagesInternet`). Une des deux lectures en panne n'efface pas l'autre.
+ */
+export async function capturesDuMontage(videoId: Id) {
+  const images = await (await import("./images-internet")).imagesAcceptees(videoId).catch(() => []);
+  const commeCaptures = images.map((i) => ({ ...i, fichierId: "", nom: "image d'Internet", phrase: "", rienACacher: true, zonesCachees: 0, valideLe: "" }));
+  try {
+    return [...(await (await import("./captures-facecam")).capturesPourVideo(videoId)), ...commeCaptures];
+  } catch (e) {
+    if (!commeCaptures.length) throw e;
+    return commeCaptures;
+  }
+}
+
 brancherServicesFacecam({
-  captures: async (c) => (await import("./captures-facecam")).capturesPourVideo(c.videoId),
+  captures: async (c) => capturesDuMontage(c.videoId),
 });
 
 // A-13 : un seul contrôle de fin (`facecam.controleCommun`, ÉTEINT par défaut).
@@ -307,3 +333,6 @@ async function reseauDeLaVideo(videoId: string): Promise<string[]> {
 }
 // Ordre : la mémoire propre D'ABORD ; si elle lève, l'erreur remonte telle quelle (GV-FIN-01).
 brancherServicesFacecam({ memoireCartes: async (c) => memoireCartesCommune({ memoire: await memoireCartesFacecam(c.videoId), reseaux: await reseauDeLaVideo(c.videoId), videoIdEnCours: c.videoId, lire: lireVarieteCommune }) });
+
+// A-10a : Claude et l'historique des animations ; ne servent que si la commande porte la marque.
+brancherServicesFacecam({ animation: (c, travailId) => (c.entrees as { facecamAnimation?: unknown } | undefined)?.facecamAnimation ? servicesAnimationFacecam(c, travailId) : undefined });

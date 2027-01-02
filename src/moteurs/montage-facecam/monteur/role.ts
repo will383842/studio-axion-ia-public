@@ -28,6 +28,13 @@ import {
   schemaReponseMonteur,
   schemaReponseMonteurEnvoyee,
   SIGNATURES_OPERATIONS_FACECAM,
+  lireEnvoiHabille,
+  schemaReponseHabillee,
+  schemaReponseHabilleeEnvoyee,
+  SIGNATURES_HABILLAGE,
+  SIGNATURES_MONTAGE,
+  VOCABULAIRE_MONTAGE,
+  VOCABULAIRE_HABILLAGE_MONTAGE,
   type ModeleCarte,
   type OperationFacecam,
   type ReponseMonteur,
@@ -58,6 +65,8 @@ export interface DonneesMonteur {
   titre: string;
   mots: MotMonteur[];
   coupes: { id: string; type: string; debutSec: number; finSec: number; libelle?: string; retablie: boolean }[];
+  /** D-24b : un plan par ligne (premier mot, large ou serré). Absent : réglage éteint ou plans inconnus. */
+  plans?: { debutMot: number; plan: "large" | "serre" }[];
   passages: { id: string; type: string; debutSec: number; finSec: number; texte?: string; modele?: string }[];
   consignes: ConsigneATraiter[];
   fil: MessageFil[];
@@ -80,6 +89,7 @@ export function variableMonteur(d: DonneesMonteur): string {
     `<transcription>\n${d.mots.map(ligneMot).join("\n")}\n</transcription>`,
     `<coupes>\n${d.coupes.map((c) => `${c.id} · ${c.type} · ${c.retablie ? "rétablie" : "retirée"} · ${c.debutSec.toFixed(2)}-${c.finSec.toFixed(2)} s (prise)${c.libelle ? ` · ${c.libelle}` : ""}`).join("\n")}\n</coupes>`,
     `<elements>\n${d.passages.map((p) => `${p.id} · ${p.type}${p.modele ? ` (${p.modele})` : ""} · ${horloge(p.debutSec)}-${horloge(p.finSec)}${p.texte ? ` · ${p.texte}` : ""}`).join("\n")}\n</elements>`,
+    d.plans ? `<plans>\n${d.plans.map((p) => `mot ${p.debutMot} · ${p.plan === "large" ? "large" : "serré"}`).join("\n")}\n</plans>` : "",
     `<image>${Object.entries(d.image).map(([k, v]) => `${k}=${v}`).join(", ")}</image>`,
     d.couverture === undefined ? "" : `<couverture>\n${d.couverture ? `titre : « ${d.couverture.titre} » · écrit sur l'image : ${d.couverture.ecrite ? "oui" : "non (posé à côté)"}` : "aucune image de couverture"}\n</couverture>`,
     d.animations.length ? `<mes_animations>\n${d.animations.map((a) => `${a.id} · ${a.nom} · ${a.description}`).join("\n")}\n</mes_animations>` : "",
@@ -141,6 +151,31 @@ export const roleMonteurFacecam: DefinitionRole<typeof schemaReponseMonteur> = {
   // Panne du 10/10 : l'enveloppe part à l'API (grammaire fixe), le vocabulaire complet juge à la réception.
   envoi: { schema: schemaReponseMonteurEnvoyee, lire: lireEnvoiMonteur },
 };
+
+/* D-23 : réglage `facecam.chat.ordresHabillage` allumé, le même rôle avec l'habillage en plus. Éteint : jamais lu. */
+const SANS_SOUS_TITRES = "- Sous-titres : ils ne sont pas dans ton vocabulaire (le studio corrige les mots lui-même) ; ne pose JAMAIS une carte pour eux.";
+const BLOC_HABILLAGE = `- Habillage : « styleSousTitres » règle la taille, la hauteur, la couleur (corail ou sans, aucune autre) ou retire les sous-titres d'un passage ; « niveauAnimation » change la quantité d'animations ; « volumeBruitages » le volume des bruitages (plus ou moins). Ne pose JAMAIS une carte pour les sous-titres ; les mots se corrigent ailleurs. Les champs inutiles sont absents.`;
+
+export const roleMonteurHabillage: DefinitionRole<typeof schemaReponseMonteur> = {
+  ...roleMonteurFacecam,
+  consigne: `${CONSIGNE.replace(SANS_SOUS_TITRES, BLOC_HABILLAGE)}
+${SIGNATURES_HABILLAGE}`,
+  schema: schemaReponseHabillee as unknown as typeof schemaReponseMonteur,
+  envoi: { schema: schemaReponseHabilleeEnvoyee, lire: lireEnvoiHabille },
+};
+
+/* D-24b : réglage `facecam.chat.ordresMontage` allumé, le même rôle avec les coupes et les plans. Éteint : jamais lu. */
+const BLOC_MONTAGE = `Coupes et plans : « decalerCoupe » (bord « debut » ou « fin », de −0,5 à 0,5 seconde), « autrePrise » et « laisserRespirer » prennent un coupeId de <coupes> ; « imposerPlan » et « retirerChangement » prennent le debutMot d'un plan de <plans>. Un plan large ou serré s'obtient par imposerPlan, jamais par zoom.`;
+
+const avecMontage = (role: DefinitionRole<typeof schemaReponseMonteur>, v: typeof VOCABULAIRE_MONTAGE): DefinitionRole<typeof schemaReponseMonteur> => ({
+  ...role,
+  consigne: `${role.consigne}\n${SIGNATURES_MONTAGE}\n\n${BLOC_MONTAGE}`,
+  schema: v.schema as unknown as typeof schemaReponseMonteur,
+  envoi: { schema: v.schemaEnvoye, lire: v.lireEnvoi },
+});
+
+export const roleMonteurMontage = avecMontage(roleMonteurFacecam, VOCABULAIRE_MONTAGE);
+export const roleMonteurHabillageMontage = avecMontage(roleMonteurHabillage, VOCABULAIRE_HABILLAGE_MONTAGE);
 
 /* ------------------------------------------------------------------ */
 /* Relecture des images de contrôle (1 correction au plus)            */

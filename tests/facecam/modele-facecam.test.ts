@@ -208,9 +208,26 @@ describe("monteur branché", () => {
     expect(alertes()).toEqual([]);
   });
 
+  it.each([
+    ["sans les ordres d'habillage", false],
+    ["avec les ordres d'habillage (autre rôle)", true],
+  ])("discussion %s : un réglage posé change le modèle et l'effort de l'appel", async (_nom, ordres) => {
+    base.set("facecam.chat.ordresHabillage", ordres);
+    base.set("facecam.modele.monteur", NOUVEAU);
+    base.set("facecam.effort.monteur", "low");
+    await depots().videos.enregistrer({ id: "v-1", titre: "Essai", dureeCibleSec: 20, versionChoisieId: "ver-1" } as never);
+    await depots().versions.enregistrer({ id: "ver-1", videoId: "v-1", numero: 1, statut: "prete", commande: { formatId: ID_FORMAT_FACECAM, entrees: {} } } as never);
+    reponse = chere("fil");
+    await discuterAvecMonteur("v-1", "ajoute un zoom sur mot2");
+    expect(appels.map((a) => [a.etape, a.role.modele, a.role.effort])).toEqual([["Monteur · discussion", NOUVEAU, "low"]]);
+    // Preuve que chaque cas prend bien son rôle : seul celui de l'habillage connaît « styleSousTitres ».
+    expect(appels[0].role.consigne.includes("styleSousTitres")).toBe(ordres);
+  });
+
   it("les deux appels du monteur sont réglés ; la relecture ne change pas", () => {
     const source = readFileSync("src/services/monteur-facecam.ts", "utf8");
-    expect(source.match(/await roleRegle\("monteur", roleMonteurFacecam\)/g)).toHaveLength(2);
+    // D-24b : le rôle du tour de discussion dépend des réglages (`role`) ; les deux appels restent réglés.
+    expect(source.match(/await roleRegle\("monteur", (role|roleMonteurFacecam)\)/g)).toHaveLength(2);
     expect(source).toContain("executerRolePourVideo(videoId, roleRelectureFacecam,");
   });
 });

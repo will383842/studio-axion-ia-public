@@ -11,6 +11,8 @@ export interface LigneBilan {
   titre: string;
   message: string;
   format?: string;
+  /** C-17 : le moment du défaut, au temps du montage. */
+  instantSec?: number;
 }
 export interface VueBilan {
   phrase: string;
@@ -36,6 +38,17 @@ const TITRES = new Map<string, string>([
   ["synchronisation", "Son et image ensemble"],
   ["coupes-prudence", "Passages laissés"],
   ["lumiere", "Lumière"],
+  ["reecoute", "Réécoute"],
+  ["raccords", "Raccords du son"],
+  ["synchro-livree", "Lèvres et voix"],
+  ["retouche-sautee", "Visage"],
+  ["peau", "Peau"],
+  ["nettete-visage", "Netteté du visage"],
+  ["visage-present", "Visage à l'image"],
+  ["retouche-visage", "Retouche du visage"],
+  ["texte-visage", "Texte sur le visage"],
+  ["nettete", "Netteté de l'image"],
+  ["reprises-claude", "Aide de Claude"],
 ]);
 
 /** Les contrôles qui valent une case « Avant de publier », sur la vidéo verticale. */
@@ -69,18 +82,18 @@ export function vueBilan(projetMontage: unknown, alertes: readonly AlerteQualite
 
   const lignes: LigneBilan[] = [];
   const dites = new Set<string>();
-  const ajouter = (cle: string, etat: EtatLigneBilan, message: string, titre?: string, format?: string) => {
+  const ajouter = (cle: string, etat: EtatLigneBilan, message: string, titre?: string, format?: string, instantSec?: unknown) => {
     dites.add(message);
     if (options.sansManques && message.startsWith("1 élément non fait")) return;
     if (MONTANT.test(message.replace(/«[^»]*»?/g, ""))) return;
     const court = message.slice(0, LONGUEUR_MAX);
-    lignes.push({ cle, etat, titre: titre ?? court, message: court, ...(format ? { format } : {}) });
+    lignes.push({ cle, etat, titre: titre ?? court, message: court, ...(format ? { format } : {}), ...(typeof instantSec === "number" && Number.isFinite(instantSec) && instantSec >= 0 ? { instantSec } : {}) });
   };
 
   const brutes = bilan.lignes.map(objet).filter((l) => l !== null);
   for (const l of brutes) {
     if (typeof l.cle !== "string" || typeof l.message !== "string" || !l.message) continue;
-    ajouter(l.cle, ETATS.get(l.etat) ?? "non-verifie", l.message, TITRES.get(l.cle), typeof l.ratio === "string" ? l.ratio : undefined);
+    ajouter(l.cle, ETATS.get(l.etat) ?? "non-verifie", l.message, TITRES.get(l.cle), typeof l.ratio === "string" ? l.ratio : undefined, l.instantSec);
   }
 
   // Même phrase que l'alerte posée par la chaîne pour le même manque : elle n'est donc dite qu'une fois.

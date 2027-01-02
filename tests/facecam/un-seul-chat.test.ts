@@ -235,3 +235,10 @@ describe("X-43 · chaque exemple faisable est pris par le monteur", () => {
     expect(TYPES_OPERATION_FACECAM).toContain("niveauAnimation");
   });
 });
+
+describe("X-33b · le début se choisit sur la page", () => {
+  it("réglage allumé : « Commencer plus fort » ; éteint : la phrase d'aujourd'hui", () => {
+    expect(reponseSansEquivalent("mets cette phrase au début", { ouverture: true })).toContain("Commencer plus fort");
+    expect(reponseSansEquivalent("mets cette phrase au début")).toBe("Pas encore possible : je garde l'ordre de votre prise.");
+  });
+});

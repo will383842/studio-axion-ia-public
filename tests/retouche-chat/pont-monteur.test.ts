@@ -28,6 +28,6 @@ describe("réglage « un seul chat » (C7-11-a, X-43)", () => {
     expect(src).not.toContain("lireParametre(");
     const autres = fichiers("src").filter((f) => !f.endsWith("pont-monteur.ts"));
     expect(autres.filter((f) => readFileSync(f, "utf8").includes(CLE_REGLAGE_PONT_MONTEUR))).toEqual([]);
-    expect(autres.filter((f) => /from "@\/services\/retouche-chat\/pont-monteur"/.test(readFileSync(f, "utf8")))).toEqual([join("src", "app", "(studio)", "videos", "[id]", "page.tsx")]);
+    expect(autres.filter((f) => /from "@\/services\/retouche-chat\/pont-monteur"/.test(readFileSync(f, "utf8")))).toEqual([join("src", "app", "(studio)", "face-camera", "[videoId]", "page.tsx"), join("src", "app", "(studio)", "videos", "[id]", "page.tsx"), join("src", "services", "monteur-facecam.ts")]);
   });
 });

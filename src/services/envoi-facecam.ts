@@ -191,6 +191,20 @@ async function avisDeLaReception(fichierId: Id): Promise<{ avis?: string }> {
   return lu === "log" ? { avis: AVIS_LOG } : lu === "dolby-5" ? { avis: AVIS_DOLBY_5 } : lu === "image-plate" ? { avis: AVIS_IMAGE_PLATE } : {};
 }
 
+/** C-10 : le même avis dans l'encart « Votre prise » du montage qui vient de partir. Ne fait jamais échouer la réception. */
+export async function porterALEncart(travailId: Id | undefined, avis: string | undefined): Promise<void> {
+  if (!travailId || !avis) return;
+  try {
+    // Lu et écrit SOUS le verrou de la boucle : ses écritures ne passent pas entre les deux.
+    await sousVerrou(async () => {
+      const t = await depots().travaux.obtenir(travailId);
+      if (t) await depots().travaux.modifier(travailId, { parametres: { ...t.parametres, avisEnvoi: avis } });
+    });
+  } catch {
+    console.warn("Face caméra : avis de réception non porté à l'encart.");
+  }
+}
+
 /**
  * B-14 : la réponse aux avis « prévenir tôt ». Rien tant que le montage en cours n'en porte aucun. La prise n'est jamais
  * effacée et la vidéo jamais mise à la corbeille.
@@ -232,6 +246,18 @@ async function rangerReglages(videoId: Id, choisis: unknown): Promise<void> {
   }
 }
 
+/** Le montage TERMINÉ de cette vidéo qui portait déjà ce fichier ; `undefined` : il n'y en a pas. */
+async function montageFiniDeLaPrise(videoId: Id, fichierId: Id): Promise<Id | undefined> {
+  const d = depots();
+  const cle = (await d.fichiers.obtenir(fichierId))?.cleStockage;
+  if (!cle) return undefined;
+  for (const t of await d.travaux.lister((x) => x.cibleId === videoId && x.type === "fabrication" && x.statut === "termine")) {
+    const version = t.versionId ? await d.versions.obtenir(t.versionId) : null;
+    if (version?.commande?.prises?.some((p) => p.cle === cle)) return t.id;
+  }
+  return undefined;
+}
+
 export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeSec: number, demande?: string, reglages?: unknown): Promise<ResultatReception> {
   await exigerSession();
   const d = depots();
@@ -260,10 +286,14 @@ export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeS
   await journaliser("tournage", "Vidéo face caméra reçue depuis l'iPhone", { type: "video", id: videoId });
 
   const avis = await avisDeLaReception(fichierId);
+  // « Reprendre » après une réponse perdue : la prise déjà montée rend son montage, aucun second ne part.
+  const fini = await montageFiniDeLaPrise(videoId, fichierId);
+  if (fini) return { videoId, travailId: fini, ...avis };
   try {
     const { monterJeLis } = await import("./fabrication-reseaux");
     // Format sans prix : l'accord est donné d'office côté serveur (`accordDuFormat`), aucun accord écrit en dur ici.
     const r = await monterJeLis(varianteId, { confirme: false });
+    await porterALEncart(r.travailId, avis.avis);
     return { videoId: r.videoId, travailId: r.travailId, ...avis };
   } catch (e) {
     if (e instanceof ErreurStudio) {

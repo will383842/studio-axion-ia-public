@@ -4,6 +4,7 @@
  * que `studio-rendu` (vidéo habillée) ou le `studio-aligneur` (piste montée) ont déjà rendues. Le contrôle avertit, il
  * ne bloque jamais.
  */
+import { phraseBruitages } from "./effets-chaine";
 import { DIMENSIONS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
@@ -15,6 +16,7 @@ import type { ControlesMontage, EtatChaine, EtatHabillage } from "./chaine";
 import { pisteAnimable, sourceDeLaPasse } from "./piste-animable";
 import { lignesQualiteImage, NOTE_MIN } from "./qualite-image";
 import { ligneReprises } from "./reprises-claude";
+import { jugerRaccords, jugerSynchro } from "./synchro-livree";
 
 /** Numéro propre au contrôle de fin, sans lien avec `VERSION_CONTROLES` (contrôles du studio-aligneur). */
 export const VERSION_CONTROLE_FIN = 1;
@@ -86,6 +88,7 @@ const LIBELLES: Record<string, string> = {
   "animations-hors-cadre": "Animations dans le cadre",
   synchronisation: "Synchronisation",
   "couleurs-prise": "Couleurs de la prise",
+  animation: "Animations",
 };
 
 type Verdict = { etat: EtatControle; mesure?: number | string; attendu?: number | string; detail?: string };
@@ -196,6 +199,38 @@ function lignesCouleursPrise(etat: EtatChaine, ratios: readonly RatioFacecam[]):
 }
 controlesSupplementaires.push(lignesCouleursPrise);
 
+/** A-10a : une ligne pour l'animation du 9:16 ; commande sans marque : aucune. Jamais « en défaut ». */
+function lignesAnimation(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  return [...ligneAnimationVerticale(etat, ratios), ...lignesAnimationFormats(etat, ratios)];
+}
+
+const phrasePosees = (n: number) => (n === 1 ? "1 animation posée" : `${n} animations posées`);
+
+/** A-10b : une ligne par autre format ; ce qu'il ne montre pas est compté. */
+function lignesAnimationFormats(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  return (Object.entries(etat.animation?.formats ?? {}) as [RatioFacecam, NonNullable<NonNullable<EtatChaine["animation"]>["formats"]>["4:5"]][]).flatMap(([ratio, f]) => {
+    if (!f || !ratios.includes(ratio) || (f.statut !== "fait" && f.statut !== "sans")) return [];
+    const l = ligne("animation", ratio, { etat: f.statut === "fait" ? "reussi" : "averti" }, "piste-montee");
+    const n = f.retirees ?? 0;
+    const retirees = n ? `, ${n === 1 ? "1 retirée car elle occupe" : `${n} retirées car elles occupent`} tout l'écran` : "";
+    return [{ ...l, message: f.statut === "fait" ? `${ratio} : ${phrasePosees(f.gardees ?? 0)}${retirees}.` : (f.phrase ?? "") }];
+  });
+}
+
+function ligneAnimationVerticale(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  const a = etat.animation;
+  if (!a || !ratios.includes("9:16") || (a.statut !== "fait" && a.statut !== "sans") || (a.statut === "sans" && !a.phrase)) return [];
+  const n = a.posees?.length ?? 0;
+  const simple = a.statut !== "fait" || a.cause === "credit-epuise";
+  const l = ligne("animation", "9:16", { etat: simple ? "averti" : "reussi" }, "piste-montee");
+  const posees = `${phrasePosees(n)}.`;
+  const message = a.statut === "sans" ? a.phrase! : a.cause === "credit-epuise" ? `${posees} ${a.phrase}` : posees;
+  // D-10 et D-11 : leurs lignes suivent ; sans capture ni bruitage, la phrase d'avant, à l'octet.
+  const suites = [...(a.phrasesCaptures ?? []), ...(a.statut === "fait" && a.bruitages ? [phraseBruitages(a.bruitages)] : [])].filter(Boolean);
+  return [{ ...l, message: [message, ...suites].join(" ") }];
+}
+controlesSupplementaires.push(lignesAnimation);
+
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** C-04 : un saut dans un passage coupé ne se dit pas ; constat absent ou mesure impossible : « non contrôlé ». */
@@ -217,6 +252,37 @@ controlesSupplementaires.push((etat) => {
   const message = `Votre prise a ${n} défaut${n > 1 ? "s" : ""} : voyez « Votre prise ».`;
   return n ? [{ cle: "prise", ratio: "9:16", etat: "averti", fichierLu: "piste-montee", mesure: n, message }] : [];
 });
+
+const ligneVideo = (cle: string, e: EtatControle, message: string, instantSec?: number): LigneControle => ({ cle, ratio: "9:16", etat: e, message, fichierLu: "video-livree", ...(instantSec !== undefined ? { instantSec } : {}) });
+const instantDit = (s: number) => `${Math.floor(s / 60)} min ${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** B-16 : jamais le mot dit, seulement où réécouter (trois instants au plus). Réglage éteint : aucune ligne. */
+controlesSupplementaires.push((etat) => {
+  const r = etat.reecoute;
+  if (!r || r.statut === "en-cours") return [];
+  if (r.statut === "non-faite") return [ligneVideo("reecoute", "non-fait", "Contrôle non fait : la vidéo n'a pas pu être réécoutée.")];
+  if (!r.fautes.length) return [ligneVideo("reecoute", "reussi", "Vidéo réécoutée : aucun mot mangé.")];
+  const n = r.fautes.length;
+  const dits = r.fautes.slice(0, 3).map((f) => instantDit(f.instantSec)).join(", ");
+  return [ligneVideo("reecoute", "averti", `${n} passage${n > 1 ? "s" : ""} à réécouter : vers ${dits}.`, r.fautes[0].instantSec)];
+});
+
+/** B-17 : raccords restants et synchro du fichier livré. Réglage éteint : aucune ligne. */
+controlesSupplementaires.push((etat) => {
+  if (!etat.controleRaccords) return [];
+  const restants = etat.travaux.son?.resultat?.raccords;
+  const raccords = jugerRaccords(restants);
+  const lignes = raccords ? [ligneVideo("raccords", raccords.etat, raccords.message, (restants as { instantSec?: number }[])[0]?.instantSec)] : [];
+  // Sans habillage, la piste montée est le fichier livré : elle est déjà mesurée par le cadrage.
+  if (etat.habillage?.sortie) {
+    const synchro = jugerSynchro((etat.travaux["synchro-livree"]?.resultat as { synchro?: { ms?: number } | null } | undefined)?.synchro);
+    lignes.push(ligneVideo("synchro-livree", synchro.etat, synchro.message));
+  }
+  return lignes;
+});
+
+/** X-27 : la retouche du visage a été sautée (budget de temps). La phrase ne donne aucune durée. */
+controlesSupplementaires.push((etat) => (etat.travaux.passe?.resultat?.retoucheSautee ? [ligneVideo("retouche-sautee", "averti", "Visage non retouché : la prise est longue.")] : []));
 
 /** Bilan des fichiers livrés par la chaîne. `ratios` absent : le 9:16 et les formats de la vidéo. */
 export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes: boolean; ratios?: readonly RatioFacecam[]; lumiereStable?: boolean }): BilanFin {
@@ -297,6 +363,8 @@ export function alertesAvecBilan(bilan: BilanFin, ratio: RatioFacecam, alertes: 
     .filter((l) => l.ratio === ratio && (l.etat === "averti" || l.etat === "rate"))
     // La netteté n'est doublée par l'alerte de l'export que sous sa note moyenne : un passage flou seul reste dit.
     .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel") || (l.cle === "nettete" && !(typeof l.mesure === "number" && l.mesure < NOTE_MIN)) || LIGNES_IMAGE.has(l.cle))
+    // La chaîne dit déjà « Un élément cache votre visage. » : la ligne du bilan ne le redit pas en alerte.
+    .filter((l) => l.cle !== "texte-visage" || !alertes.some((a) => a.message === l.message))
     .map((l): AlerteQualite => ({ code: CODES[l.cle] ?? "defaut-visuel", gravite: "attention", message: l.message }));
   return [...alertes, ...ajouts];
 }

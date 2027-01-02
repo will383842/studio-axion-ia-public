@@ -11,6 +11,7 @@ import { CaptureInclinee } from "./CaptureInclinee";
 import { EtapesCochees } from "./EtapesCochees";
 import { CarteChecklist } from "../lot2/CarteChecklist";
 import { PALETTE_V4 } from "../registre-v4";
+import { DEFAUTS_SCENE_SEULE, FORMAT_SCENE_SEULE, metaSceneSeule, SceneSeule } from "./SceneSeule";
 
 export const DUREE_PLANCHE_LOT7 = 90;
 export const IMAGES_PLANCHE_LOT7 = { debut: 3, milieu: 60, fin: 88 } as const;
@@ -52,6 +53,7 @@ export function RacineLot7() {
       <Composition id="PlancheTitreFixe" component={SceneTitre} {...format} defaultProps={{ texte: "Axion-IA.com répond à vos clients la nuit" }} />
       <Composition id="PlancheBarreRecherche" component={SceneBarre} {...format} defaultProps={{ texte: "comment répondre à un client ?" }} />
       <Composition id="PlancheCaptureInclinee" component={SceneCapture} {...format} defaultProps={{ zone: false }} />
+      <Composition id="PlancheScene" component={SceneSeule} {...FORMAT_SCENE_SEULE} defaultProps={DEFAUTS_SCENE_SEULE} calculateMetadata={metaSceneSeule} />
       <Composition id="PlancheCaptureZone" component={SceneCapture} {...format} defaultProps={{ zone: true }} />
       {FORMATS_PLANCHE.flatMap(([nom, width, height]) =>
         ([["PlancheEtapes", SceneEtapes], ["PlancheChecklist", SceneChecklist]] as const).map(([id, Scene]) => (

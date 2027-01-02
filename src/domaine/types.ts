@@ -1413,6 +1413,7 @@ export type TypeTravail =
   | "maquette"
   | "retouche"
   | "reexport"
+  | "apercu"
   | "preparation-visage"
   | "preparation-voix"
   | "generation-script"
@@ -1466,6 +1467,8 @@ export interface Travail extends EntiteBase {
   finEstimee?: DateIso;
   /** Reprise automatique après une panne d'un fournisseur (lot M1b, B.9 ter). Absent : aucune panne en cours. */
   reprise?: RepriseTravail;
+  /** Marque durable : une panne (ou un manque de crédit) a retardé ce travail. `reprise` s'efface, elle non (D-25b). */
+  reprisApresPanne?: true;
   /** Passe devant la file (« urgent », B.9 ter). */
   urgent?: boolean;
   /**
