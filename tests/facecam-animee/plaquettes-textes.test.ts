@@ -131,7 +131,6 @@ function largeurs(html: string): { texte: string; corps: number; largeur: number
 }
 const LONG = "LES CLIENTS ATTENDENT TOUJOURS UNE SUITE";
 const SANS_ESPACE = "ANTICONSTITUTIONNELLEMENTANTICONSTITUTIO";
-const COURT = ["ZAZA", "ZOZO"];
 /** Largeur utile (px) de chaque zone des trois plaquettes, au plus large des mots qui y entrent. */
 const PLACE: Record<string, number> = { CarteCommande: 860, GraphiqueBarres: 860, FenetreTelephone: 972 };
 const longs = (id: string, texte: string) => plan(id, { mots: Array.from({ length: 6 }, () => texte), valeurs: id === "GraphiqueBarres" ? [{ valeur: 40 }, { valeur: 20 }] : undefined });
