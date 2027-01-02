@@ -128,7 +128,7 @@ describe("lignesSousPlaquettes", () => {
 });
 
 describe("motsAvecPrise", () => {
-  const mot = (texte: string, debutSec: number, finSec: number): MotHorodate => ({ texte, debutSec, finSec }) as MotHorodate;
+  const mot = (texte: string, debutSec: number, finSec: number): MotHorodate => ({ mot: texte, debutSec, finSec });
   const gardes = [{ debutSec: 5, finSec: 7 }, { debutSec: 10, finSec: 13 }];
 
   it("chaque mot reçoit son début dans la prise, le reste est inchangé", () => {
