@@ -4,11 +4,14 @@
  */
 import { DOSAGES, type DosageMotion } from "@/briques/dosage-motion/types";
 import { estRatioFacecam, formatsDemandes, type RatioFacecam } from "@/briques/formats-facecam/ratios";
+import { NOMS_DENSITE, type DensitePlans } from "@/briques/realisation/mots-forts";
+import { LUT_AUCUNE } from "@/donnees/luts-axion";
+import { INTENSITE_DEPART, lutPourAmbiance, NOMS_AMBIANCE, type Ambiance } from "./ambiance-image";
 import { STYLE_NEUTRE, type StyleVerrouille } from "./facecam-style";
 import { NIVEAUX_ANIMATION } from "./facecam-style/animation";
 import { figerSousTitres } from "./facecam-style/sous-titres";
 import type { NiveauRetouche } from "./retouche-visage";
-import type { CommandeFabrication } from "./types";
+import type { CommandeFabrication, StylesResolus } from "./types";
 
 export type CleReglage =
   | "niveauAnimation" | "retouche" | "placeSousTitres" | "formats"
@@ -21,6 +24,9 @@ export interface ReglagesEcran {
   formats?: RatioFacecam[];
   rythmeCoupes?: StyleVerrouille["coupes"]["rythmeCoupes"];
   profilSon?: StyleVerrouille["son"]["profilSon"];
+  rythmePlans?: "un-seul" | DensitePlans;
+  look?: Ambiance;
+  cadence?: 25 | 30 | "comme-le-film";
 }
 
 type Visibilite = "toujours" | "plus" | "pas-encore";
@@ -33,9 +39,9 @@ export const CHAMPS: readonly { cle: CleReglage; chemin: string; libelle: string
   champ("formats", "sortie.formats", "Formats", "D-20a", "plus"),
   champ("rythmeCoupes", "coupes.rythmeCoupes", "Rythme des coupes", "D-20b", "plus"),
   champ("profilSon", "son.profilSon", "Son", "D-20b", "plus"),
-  champ("rythmePlans", "plans.densite", "Rythme des plans", "D-20c", "pas-encore"),
-  champ("look", "couleurs.lutId", "Couleurs", "D-20c", "pas-encore"),
-  champ("cadence", "sortie.cadence", "Images par seconde", "D-20c", "pas-encore"),
+  champ("rythmePlans", "plans.densite", "Rythme des plans", "D-20c", "plus"),
+  champ("look", "couleurs.lutId", "Couleurs", "D-20c", "plus"),
+  champ("cadence", "sortie.cadence", "Images par seconde", "D-20c", "plus"),
   champ("lumiereStable", "visage.stabiliserLumiere", "Lumière stable", "D-20d", "pas-encore"),
   champ("dents", "visage.dents", "Dents", "D-20d", "pas-encore"),
   champ("montrerVisage", "visage.demanderValidation", "Me montrer le visage avant / après", "D-20d", "pas-encore"),
@@ -47,7 +53,10 @@ const NOMS_PLACE = { bas: "sous la bouche", milieu: "au milieu" } as const;
 const NOMS_RYTHME = { actuel: "comme d'habitude", serre: "plus serrées", naturel: "naturelles", pose: "posées" } as const;
 const NOMS_SON = { actuel: "comme d'habitude", clair: "clair", naturel: "naturel", aucun: "ma voix telle quelle" } as const;
 
-const parmi = <T extends string>(valeurs: readonly T[], v: unknown): T | undefined => (valeurs.includes(v as T) ? (v as T) : undefined);
+const NOMS_PLANS: Record<NonNullable<ReglagesEcran["rythmePlans"]>, string> = { "un-seul": "un seul plan", calme: NOMS_DENSITE.calme.toLowerCase(), normal: NOMS_DENSITE.normal.toLowerCase(), vif: NOMS_DENSITE.vif.toLowerCase() };
+const NOMS_CADENCE = { 25: "25 images par seconde", 30: "30 images par seconde", "comme-le-film": "comme le film" } as const;
+
+const parmi = <T extends string | number>(valeurs: readonly T[], v: unknown): T | undefined => (valeurs.includes(v as T) ? (v as T) : undefined);
 
 const LECTEURS: { [C in keyof ReglagesEcran]-?: (v: unknown) => ReglagesEcran[C] | undefined } = {
   niveauAnimation: (v) => parmi(DOSAGES, v),
@@ -56,7 +65,26 @@ const LECTEURS: { [C in keyof ReglagesEcran]-?: (v: unknown) => ReglagesEcran[C]
   formats: (v) => (Array.isArray(v) && v.every(estRatioFacecam) ? formatsDemandes(v) : undefined),
   rythmeCoupes: (v) => parmi(Object.keys(NOMS_RYTHME) as (keyof typeof NOMS_RYTHME)[], v),
   profilSon: (v) => parmi(Object.keys(NOMS_SON) as (keyof typeof NOMS_SON)[], v),
+  rythmePlans: (v) => parmi(Object.keys(NOMS_PLANS) as (keyof typeof NOMS_PLANS)[], v),
+  look: (v) => parmi(Object.keys(NOMS_AMBIANCE) as Ambiance[], v),
+  cadence: (v) => parmi([25, 30, "comme-le-film"] as const, v),
 };
+
+/**
+ * La couleur d'UNE vidéo pour une ambiance (D-20c). `null` : étalonnage coupé pour cette vidéo, il le reste. La valeur
+ * et le fichier de la couleur viennent du service.
+ */
+export function couleurDeLAmbiance(a: Ambiance, actuelle: StylesResolus["lut"]): StylesResolus["lut"] {
+  if (actuelle === null) return null;
+  const id = lutPourAmbiance(a);
+  return {
+    id,
+    nom: id === LUT_AUCUNE ? "Sans LUT" : NOMS_AMBIANCE[a],
+    intensite: INTENSITE_DEPART,
+    cible: actuelle?.cible ?? ["personnage", "illustrations", "rushs", "decor", "accessoire"],
+    origine: "video",
+  };
+}
 
 /** Chaque champ est jugé seul. Une clé inconnue n'est pas un champ : le service la refuse. */
 export function lireReglages(brut: unknown): { valeurs: ReglagesEcran; erreurs: Partial<Record<CleReglage, string>> } {
@@ -88,6 +116,10 @@ export function champsOuverts(x: { style: StyleVerrouille; reglages: Record<stri
     rythmeCoupes: x.reglages["facecam.recalculCoupes"] === true && x.style.coupes.coupeAuCreux === true,
     // Un aligneur trop ancien garderait le son d'aujourd'hui sans le dire.
     profilSon: x.reglages["capacite.son.profils"] === true,
+    // D-20c : l'interrupteur de chacun est un champ du style lui-même.
+    rythmePlans: x.style.plans.auBonMoment === true,
+    look: x.style.couleurs.lutId !== null,
+    cadence: x.style.sortie.cadence !== undefined,
   };
   return CHAMPS.filter((c) => ouverts[c.cle] === true).map((c) => c.cle);
 }
@@ -102,8 +134,10 @@ export function seulement(valeurs: ReglagesEcran, cles: readonly CleReglage[]): 
  * style allumé dans le style courant est recopié avec la valeur ; rien n'est allumé qui ne le soit déjà.
  */
 export function appliquerReglages(x: { styles: CommandeFabrication["styles"]; valeurs: ReglagesEcran; courant: StyleVerrouille }): CommandeFabrication["styles"] {
-  const { niveauAnimation, retouche, placeSousTitres, formats, rythmeCoupes, profilSon } = x.valeurs;
-  if (!niveauAnimation && !retouche && !placeSousTitres && !formats && !rythmeCoupes && !profilSon) return x.styles;
+  const { niveauAnimation, retouche, placeSousTitres, formats, rythmeCoupes, profilSon, rythmePlans, cadence } = x.valeurs;
+  // Étalonnage coupé pour la vidéo : la couleur n'est écrite nulle part (style et image disent toujours la même chose).
+  const look = x.styles.lut === null ? undefined : x.valeurs.look;
+  if (!niveauAnimation && !retouche && !placeSousTitres && !formats && !rythmeCoupes && !profilSon && !rythmePlans && !look && !cadence) return x.styles;
   let s = structuredClone(x.styles.styleVerrouille ?? STYLE_NEUTRE);
   const origine = { ...x.styles.styleOrigine };
   if (niveauAnimation) {
@@ -132,7 +166,23 @@ export function appliquerReglages(x: { styles: CommandeFabrication["styles"]; va
     s.son = { ...s.son, profilSon };
     origine["son.profilSon"] = "video";
   }
-  return { ...x.styles, styleVerrouille: s, styleOrigine: origine, ...(niveauAnimation ? { dosageMotion: niveauAnimation } : {}) };
+  if (rythmePlans) {
+    // « Un seul plan » est un choix du rythme : la densité gardée n'est alors pas lue.
+    const choix = rythmePlans === "un-seul" ? { plusieurs: false } : { plusieurs: true, densite: rythmePlans };
+    s.plans = { ...s.plans, ...choix, ...(x.courant.plans.auBonMoment === true ? { auBonMoment: true } : {}) };
+    origine["plans.plusieurs"] = "video";
+    origine["plans.densite"] = "video";
+  }
+  if (look) {
+    s.couleurs = { lutId: lutPourAmbiance(look), intensite: INTENSITE_DEPART };
+    origine["couleurs.lutId"] = "video";
+    origine["couleurs.intensite"] = "video";
+  }
+  if (cadence) {
+    s.sortie = { ...s.sortie, cadence };
+    origine["sortie.cadence"] = "video";
+  }
+  return { ...x.styles, ...(look ? { lut: couleurDeLAmbiance(look, x.styles.lut) } : {}), styleVerrouille: s, styleOrigine: origine, ...(niveauAnimation ? { dosageMotion: niveauAnimation } : {}) };
 }
 
 /** « Animations : posé ; visage : soigné. » Sert aussi de consigne : elle dit les VALEURS. */
@@ -144,6 +194,9 @@ export function phraseReglages(v: ReglagesEcran): string {
     v.formats && `formats : ${v.formats.join(", ")}`,
     v.rythmeCoupes && `coupes : ${NOMS_RYTHME[v.rythmeCoupes]}`,
     v.profilSon && `son : ${NOMS_SON[v.profilSon]}`,
+    v.rythmePlans && `plans : ${NOMS_PLANS[v.rythmePlans]}`,
+    v.look && `couleurs : ${NOMS_AMBIANCE[v.look].toLowerCase()}`,
+    v.cadence && `fluidité : ${NOMS_CADENCE[v.cadence]}`,
   ].filter(Boolean);
   const phrase = parts.join(" ; ");
   return phrase ? `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}.` : "";
