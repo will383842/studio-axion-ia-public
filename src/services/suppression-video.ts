@@ -140,6 +140,7 @@ const PREFIXES_PROPRES = [
   "imageVideo.decisions.",
   "facecam.fil.",
   "facecam.effetsRealistes.",
+  "facecam.remarques.",
   "modifications.",
   "illustrations.rang.",
   "illustrations.economique.",
