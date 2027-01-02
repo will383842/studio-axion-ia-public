@@ -67,7 +67,7 @@ const transcrire = (): DemandeFacecam => ({ idTravail: "t", source: "s", depots:
 
 const TOUTES = ["image.gardes-visage", "image.peau-cible", "son.profil", "son.profils"];
 const toutAllume = (s: Style) => {
-  s.visage.peauCible = { L: 62, a: 14, b: 19 };
+  s.visage.peauCible = { L: 62, a: 14, b: 19, mesure: "apres-lut-bt709", version: 1 };
   s.son.profilSon = "clair";
   s.coupes.niveauxDeConfiance = true;
 };
