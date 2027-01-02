@@ -324,6 +324,21 @@ async function mediasDeLaCommande(c: Pick<CommandeFabrication, "styles" | "acces
  */
 export const PARAM_FACECAM_REEL = "facecam.aligneur.reel";
 
+/**
+ * D-12 : la table des logos permis, refigée au lancement ET à chaque retouche (un logo retiré ne revient pas). Table
+ * vide : rien n'est écrit. Le choix « aucun » est gardé, sans table. Rien à changer : le MÊME objet est rendu.
+ */
+export async function avecLogosFacecam(entrees: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const avant = entrees.facecamLogos as { choix?: unknown } | undefined;
+  const table = avant?.choix === "aucun" ? {} : await (await import("./logos-outils")).tableLogosPermis();
+  const suivant = { ...(avant?.choix !== undefined ? { choix: avant.choix } : {}), ...(Object.keys(table).length ? { table } : {}) };
+  const vide = !Object.keys(suivant).length;
+  if (!avant && vide) return entrees;
+  const { facecamLogos: _ancien, ...reste } = entrees;
+  void _ancien;
+  return vide ? reste : { ...reste, facecamLogos: suivant };
+}
+
 async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   // Mise en ligne : allumé par défaut (le réel n'est pris que si STUDIO_ALIGNEUR_URL est posée) ; `false` en base le coupe.
   const reel = (await lireParametre<boolean>(PARAM_FACECAM_REEL, true)) === true;
@@ -446,7 +461,8 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
     styles,
     briques,
     // Lot M5 : mode « économique » (banques seulement, rien n'est fabriqué) lu par le moteur.
-    entrees: {
+    // D-12 : logos des outils cités, éteints par défaut ; seul `facecamLogos` change, jamais les réglages figés.
+    entrees: await (format.id === "facecam" ? avecLogosFacecam : async (e: Record<string, unknown>) => e)({
       ...video.entrees,
       ...((await modeEconomique(videoId)) ? { illustrationsEconomique: true } : {}),
       // Le fournisseur d'illustrations choisi dans Réglages (le moteur ne lit pas les réglages).
@@ -466,7 +482,7 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
       // ET montage final.
       ...(format.id === "tableau-anime" || format.id === "cas-concret" || format.id === "avocat" ? { [ENTREE_RESSEMBLANCE_VOIX]: await reglageRessemblanceVoix() } : {}),
       ...(await entreeBibliothequeDuLancement(video, { estimation: !!options.sansPlans })),
-    },
+    }),
     reglages: reglages.reglages,
     plans: plans.map((p) => ({
       id: p.id,
@@ -1159,6 +1175,13 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   }
   // Réglage `casConcret.retouches` : relu avant d'interroger le moteur (son refus est synchrone).
   await preparerReglagesMoteur(courante.commande);
+  // D-12 : un logo retiré depuis le lancement ne revient pas par une retouche.
+  if (courante.commande.formatId === "facecam") {
+    const figes = courante.commande.entrees?.facecamLogos;
+    const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...(options.entrees ?? courante.commande.entrees ?? {}) };
+    const suivantes = await avecLogosFacecam(entrees);
+    if (suivantes !== entrees) options = { ...options, entrees: suivantes };
+  }
   const moteur = moteurDeCommande(courante.commande);
   // CORRECTEUR 1 — B1 : un moteur qui ne sait pas retoucher un passage pour de vrai ne rend jamais une vidéo
   // d'essai à la place de la vraie : refus clair, AVANT toute réservation (rien n'est payé, la vidéo ne change pas).
