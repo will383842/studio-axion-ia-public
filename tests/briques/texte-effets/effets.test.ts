@@ -190,9 +190,17 @@ describe("garde statique : rien n'appelle le code neuf", () => {
       .filter((f) => !f.endsWith("texte-effets/effets.ts"))
       .filter((f) => !f.endsWith("studio-rendu/compositions/commune/texte-effets/TexteEffets.tsx"))
       .filter((f) => /texte-effets\/effets/.test(readFileSync(f, "utf8")));
-    // MAJ 25/11 (FIX-ROUGES-ECRAN-EFFETS-v21s, voulue, à relire) : `src/briques/sous-titres/apparition.ts` (C11-T4-a #1256) lit la seule constante `FLOU_MAX_PX` ; il n'appelle aucun effet.
-    expect(fautes).toEqual([join(process.cwd(), "src/briques/sous-titres/apparition.ts")]);
-    const lignes = readFileSync(fautes[0], "utf8").split("\n").filter((l) => /texte-effets\/effets/.test(l));
-    expect(lignes).toEqual(['import { FLOU_MAX_PX } from "../motion/texte-effets/effets";']);
+    // Liste FERMÉE, ligne d'import exacte : `apparition.ts` lit la seule constante `FLOU_MAX_PX` ; les planches d'aperçu des effets V4
+    // (jamais appelées par un générateur) montrent l'intonation. Le champ `source:` du catalogue cite le chemin sans importer.
+    const permis: Record<string, string> = {
+      "src/briques/sous-titres/apparition.ts": 'import { FLOU_MAX_PX } from "../motion/texte-effets/effets";',
+      "studio-rendu/compositions/commune/effets-v4/Compositions.tsx": 'import { effetIntonation } from "../../../../src/briques/motion/texte-effets/effets";',
+      "studio-rendu/compositions/commune/effets-v4/exemples.ts": 'import type { OptionsIntonation } from "../../../../src/briques/motion/texte-effets/effets";',
+    };
+    const importent = fautes.flatMap((f) => {
+      const lignes = readFileSync(f, "utf8").split("\n").filter((l) => /(\bfrom\s|\bimport\b|\brequire\()[^\n]*texte-effets\/effets/.test(l) && !/^\s*(\*|\/\/|\/\*)/.test(l));
+      return lignes.map((l) => `${f.slice(process.cwd().length + 1)} · ${l}`);
+    });
+    expect(importent.sort()).toEqual(Object.entries(permis).map(([f, l]) => `${f} · ${l}`).sort());
   });
 });
