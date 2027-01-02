@@ -90,7 +90,6 @@ import type { LectureRegard } from "@/briques/regardeur/types";
 import { lancerRetouche } from "./fabrication";
 import { roleRegle, surveillerCout } from "./modele-facecam";
 import { lireReglageFacecam, ecrireReglageFacecam } from "./reglages-facecam";
-import { lireReglageFacecam } from "./reglages-facecam";
 import { AVIS_IMAGE_PLATE, AVIS_LOG } from "@/domaine/avant-de-filmer";
 import { origineDuBudget } from "./mode-budget";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";

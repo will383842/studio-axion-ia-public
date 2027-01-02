@@ -839,6 +839,9 @@ describe("X-37 · les ordres de l'animation témoin", () => {
     expect(claude.appels).toBe(0);
     await dire("essaie un autre style");
     expect(claude.appels).toBe(1);
+  });
+});
+
 describe("B-11b · la fiche de la vidéo dit vrai sur un passage décalé ou coupé à la main", () => {
   const decale = { id: "choix-s1", coupeId: "s1", debutSec: 5, finSec: 5.8, exacte: true };
   async function avecChoix(demandes: object[]) {
