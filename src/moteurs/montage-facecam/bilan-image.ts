@@ -9,6 +9,8 @@ import type { StyleVerrouille } from "@/domaine/facecam-style";
 import type { FournisseurFacecam } from "@/fournisseurs/facecam/client";
 import type { EtatChaine, EtatHabillage } from "./chaine";
 import type { EtatControle, LigneControle } from "./controle-fin";
+import { mesurer } from "./mesures-relecture";
+import { elementsDeLaChaine } from "./relecture-deux-passes";
 
 type Passage = { debutSec: number; finSec: number };
 
@@ -67,6 +69,18 @@ function presence(m: MesuresBilanImage["presence"], caches: Passage[]): { pct: n
   return { pct: Math.round((1000 * (duree - absent)) / duree) / 10, pireSec: vues.length ? vues.reduce((a, b) => (b.reste > a.reste ? b : a)).debutSec : 0 };
 }
 
+/**
+ * Un élément posé sur le visage (relevé gardé par la chaîne), au moment du premier. Les sous-titres sur le visage ne
+ * sont pas mesurables ici (la piste du visage n'est pas lue) : sans relevé, aucune ligne, rien n'est affirmé.
+ */
+function texteSurLeVisage(etat: EtatChaine): LigneControle | null {
+  if (!etat.visageCache?.length) return null;
+  const defauts = mesurer({ elements: elementsDeLaChaine(etat, {}).elements, visageCache: etat.visageCache, format: null }).filter((d) => d.defaut === "visage-couvert");
+  const instants = defauts.map((d) => d.instantSec).filter((t) => t > 0);
+  // La même phrase que l'alerte de la chaîne : elle n'est dite qu'une fois.
+  return { cle: "texte-visage", ratio: "9:16", etat: "rate", message: "Un élément cache votre visage.", fichierLu: "piste-montee", mesure: defauts.length, ...(instants.length ? { instantSec: Math.min(...instants) } : {}) };
+}
+
 export function lignesBilanImage(etat: EtatChaine): LigneControle[] {
   const lignes: LigneControle[] = [];
   const retoucheSautee = !!(etat.travaux.passe?.resultat as { retoucheSautee?: unknown } | undefined)?.retoucheSautee;
@@ -108,6 +122,9 @@ export function lignesBilanImage(etat: EtatChaine): LigneControle[] {
       else if (couleur === "vert") ajouter("visage-present", couleur, "Visage bien présent.", p.pct);
       else ajouter("visage-present", couleur, `On ne voit pas votre visage à ${horloge(p.pireSec)}.`, p.pct, p.pireSec);
     }
+
+    const surLeVisage = ratio === "9:16" ? texteSurLeVisage(etat) : null;
+    if (surLeVisage) lignes.push(surLeVisage);
 
     if (retoucheSautee) ajouter("retouche-visage", "orange", "Retouche du visage non appliquée.");
   }

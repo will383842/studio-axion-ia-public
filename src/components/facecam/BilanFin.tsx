@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useVideoFacultatif } from "@/components/publication/ContexteVideo";
 import { Icone, type NomIcone } from "@/components/ui/Icone";
+import { EVENEMENT_LIRE_FORMAT } from "@/components/videos/LecteurVersions";
 import { allerAuTemps } from "@/components/videos/tempsLecture";
 import type { EtatLigneBilan, LigneBilan, VueBilan } from "@/domaine/bilan-facecam";
 import { cn } from "@/lib/cn";
@@ -23,6 +24,16 @@ const FOCUS = "focus-visible:outline-3 focus-visible:outline-charte-orange";
 const VOIR = cn("min-h-11 min-w-11 shrink-0 rounded-carte border border-charte-noir/30 px-3 text-sm font-semibold", FOCUS);
 const ACTION = cn("mt-3 flex min-h-14 w-full items-center justify-center rounded-carte border-2 border-charte-orange px-4 text-base font-semibold text-charte-orange", FOCUS);
 
+/** Le format d'abord (le lecteur remonte à l'écran et se recrée), puis le moment, une fois le nouveau lecteur en place. */
+function voir(l: LigneBilan) {
+  const t = l.instantSec!;
+  if (!l.format) return allerAuTemps(t);
+  window.dispatchEvent(new CustomEvent(EVENEMENT_LIRE_FORMAT, { detail: { ratio: l.format } }));
+  window.setTimeout(() => allerAuTemps(t), 60);
+}
+
+const horloge = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
 function rangee(l: LigneBilan, i: number, avecFormat: boolean) {
   const etat = ETATS[l.etat];
   return (
@@ -35,7 +46,7 @@ function rangee(l: LigneBilan, i: number, avecFormat: boolean) {
         <span className="block">{l.message}</span>
       </span>
       {l.instantSec !== undefined && l.etat !== "bon" && (
-        <button type="button" onClick={() => allerAuTemps(l.instantSec!)} className={VOIR}>
+        <button type="button" onClick={() => voir(l)} aria-label={`Voir ${l.titre} à ${horloge(l.instantSec)}`} className={VOIR}>
           Voir
         </button>
       )}

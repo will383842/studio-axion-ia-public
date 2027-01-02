@@ -259,6 +259,8 @@ services:
       STUDIO_RENDU_HOTES: ${STUDIO_RENDU_HOTES:-}
       # Pages du navigateur en parallèle : vide = automatique (la moitié des cœurs donnés ci-dessous, de 1 à 4, lot M4b).
       STUDIO_RENDU_CONCURRENCE: ${STUDIO_RENDU_CONCURRENCE:-}
+      # Paquet des compositions construit par un processus à part (exigé par les animations face caméra) : « 1 » ; vide = éteint.
+      STUDIO_RENDU_PAQUET_SEPARE: ${STUDIO_RENDU_PAQUET_SEPARE:-}
       # Note VMAF de l'export (09/10, docs/JOURNAL-FFMPEG8-QUALITE.md) : seuil caché (vide = 93) ; « non » coupe la note.
       STUDIO_RENDU_VMAF_MIN: ${STUDIO_RENDU_VMAF_MIN:-}
       STUDIO_RENDU_VMAF: ${STUDIO_RENDU_VMAF:-}

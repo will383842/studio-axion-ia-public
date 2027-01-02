@@ -155,3 +155,24 @@ describe("bilan de l'image et effets plein écran", () => {
     }
   });
 });
+
+describe("C-17 : texte sur le visage", () => {
+  const habillage = { cartes: [{ id: "c1", demande: { sortie: { cle: "k1" } } }], base: { plans: [], segments: [], dureeSec: 20, supplements: { cartesPleinEcran: [], ecransPartages: [{ carteCle: "k1", debutSec: 10, finSec: 14 }] } } };
+  const avec = (e: EtatChaine, visageCache: { elementId: string }[]) => ({ ...e, visageCache }) as EtatChaine;
+
+  it("un élément cache le visage : rouge, avec son moment, dit une seule fois", () => {
+    const e = avec(etat({ nettete: nettete(0.4) }, { habillage }), [{ elementId: "c1" }]);
+    expect(de(e, "texte-visage")).toMatchObject({ etat: "rate", message: "Un élément cache votre visage.", instantSec: 12 });
+    const deja = { code: "defaut-visuel", gravite: "attention", message: "Un élément cache votre visage." } as const;
+    const alertes = alertesAvecBilan(bilanDeLaChaine(e, { sousTitresDemandes: false }), "9:16", [deja]);
+    expect(alertes.filter((a) => a.message === deja.message)).toHaveLength(1);
+  });
+
+  it("rien de relevé : aucune ligne (les sous-titres ne sont pas mesurés ici, rien n'est affirmé)", () => {
+    expect(de(etat({ nettete: nettete(0.4) }, { habillage }), "texte-visage")).toBeUndefined();
+  });
+
+  it("bilan de l'image éteint : aucune ligne, même avec un élément relevé", () => {
+    expect(lignesBilanImage(avec(etat(undefined, { habillage }), [{ elementId: "c1" }]))).toEqual([]);
+  });
+});

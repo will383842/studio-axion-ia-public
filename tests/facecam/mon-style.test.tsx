@@ -15,7 +15,7 @@ const auth = await import("@/services/auth");
 const { construireCommande } = await import("@/services/fabrication");
 const { ecrireStyle, lireStyleCourant } = await import("@/services/style-facecam");
 const { ajouterHabitude, refuserRegle } = await import("@/services/monteur-facecam");
-const { ecrireParametre } = await import("@/services/_commun");
+const { ecrireParametre, lireParametre } = await import("@/services/_commun");
 const { vueMonStyle } = await import("@/services/mon-style-facecam");
 const { EcranMonStyle } = await import("@/components/facecam/parcours/MonStyle");
 
@@ -89,5 +89,35 @@ describe("D-20d · Mon style", () => {
     const html = rendre((await vueMonStyle(VIDEO))!);
     for (const t of ["Ce que j’ai retenu", "moins de cartes", "Retirer", "coupes : ", "Me le reproposer"]) expect(html.toLowerCase()).toContain(t.toLowerCase());
     expect(html).not.toContain("reglage:");
+  });
+});
+
+describe("D-20d · polices, couleurs et dates", () => {
+  it("les noms de la charte, en lecture : aucune valeur de couleur", async () => {
+    const vue = (await vueMonStyle(VIDEO))!;
+    expect(vue.charte).toEqual(["Police : Manrope", "Couleurs : ivoire, noir, orange, terracotta"]);
+    await ecrireStyle({ ...STYLE_NEUTRE, texte: { police: "Fraunces", graisses: [600], couleurs: { accent: "orangeBrique", clair: "ivoire", sombre: "encre" } } }, STYLE_NEUTRE.numero);
+    const apres = (await vueMonStyle(VIDEO))!;
+    expect(apres.charte).toEqual(["Police : Fraunces", "Couleurs : orange brique, ivoire, encre"]);
+    const html = rendre(apres);
+    for (const t of apres.charte) expect(html).toContain(t);
+    expect(html).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("un style d'avant porte sa date quand elle a été gardée, et rien sinon", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-05T10:00:00Z") });
+    await ecrireStyle({ ...STYLE_NEUTRE }, STYLE_NEUTRE.numero);
+    const premier = (await lireStyleCourant()).numero;
+    await ecrireStyle({ ...STYLE_NEUTRE }, premier);
+    vi.useRealTimers();
+    const vue = (await vueMonStyle(VIDEO))!;
+    expect(vue.precedents.map((p) => [p.numero, p.date])).toEqual([[premier, "5 mars 2026"], [STYLE_NEUTRE.numero, undefined]]);
+    expect(rendre(vue)).toContain(`n° ${premier}, du 5 mars 2026 : `);
+  });
+
+  it("écran unique éteint : la valeur enregistrée n'a pas de champ neuf", async () => {
+    await ecrireParametre("facecam.ecranUnique", false);
+    await ecrireStyle({ ...STYLE_NEUTRE }, STYLE_NEUTRE.numero);
+    expect(Object.keys((await lireParametre<Record<string, unknown>>("facecam.styleVerrouille", {}))).sort()).toEqual(["courant", "historique"]);
   });
 });
