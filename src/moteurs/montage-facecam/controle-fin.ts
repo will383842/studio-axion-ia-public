@@ -329,6 +329,8 @@ export function alertesAvecBilan(bilan: BilanFin, ratio: RatioFacecam, alertes: 
     .filter((l) => l.ratio === ratio && (l.etat === "averti" || l.etat === "rate"))
     // La netteté n'est doublée par l'alerte de l'export que sous sa note moyenne : un passage flou seul reste dit.
     .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel") || (l.cle === "nettete" && !(typeof l.mesure === "number" && l.mesure < NOTE_MIN)) || LIGNES_IMAGE.has(l.cle))
+    // La chaîne dit déjà « Un élément cache votre visage. » : la ligne du bilan ne le redit pas en alerte.
+    .filter((l) => l.cle !== "texte-visage" || !alertes.some((a) => a.message === l.message))
     .map((l): AlerteQualite => ({ code: CODES[l.cle] ?? "defaut-visuel", gravite: "attention", message: l.message }));
   return [...alertes, ...ajouts];
 }

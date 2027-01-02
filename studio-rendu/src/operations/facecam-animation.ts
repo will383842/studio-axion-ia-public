@@ -77,6 +77,8 @@ const FACTEUR_PLACE = 4;
 export function optionsRenduAnimation(crf: number, bruitages: boolean) {
   return {
     ...REGLAGES_RENDU,
+    // Une seule page : la mémoire n'a été mesurée que pour une.
+    concurrency: 1,
     codec: "h264" as const,
     crf,
     pixelFormat: "yuv420p" as const,

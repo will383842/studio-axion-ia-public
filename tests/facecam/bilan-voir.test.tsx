@@ -18,3 +18,25 @@ describe("C-17 · « Voir »", () => {
     expect(vus).toEqual([42]);
   });
 });
+
+describe("C-17b · « Voir » dans le bon format", () => {
+  const ligne = { cle: "nettete-visage", etat: "defaut", titre: "Netteté du visage", message: "Visage un peu flou.", format: "1:1", instantSec: 42 } as const;
+  const bilan: VueBilan = { phrase: "1 point à regarder.", defauts: 0, casesACocher: [], lignes: [ligne] };
+
+  it("ouvre d'abord le format, puis va au moment ; nom complet pour les lecteurs d'écran", () => {
+    vi.useFakeTimers();
+    const vus: unknown[] = [];
+    const cible = new EventTarget();
+    cible.addEventListener("studio:lire-format", (e) => vus.push((e as CustomEvent).detail));
+    vi.stubGlobal("window", Object.assign(cible, { setTimeout }));
+    enregistrerAller((t) => vus.push(t));
+    const [bouton] = trouver(BilanFin({ bilan, videoId: "v" }), (e) => e.type === "button" && texteDe(e) === "Voir");
+    expect(bouton.props["aria-label"]).toBe("Voir Netteté du visage à 0:42");
+    (bouton.props.onClick as () => void)();
+    expect(vus).toEqual([{ ratio: "1:1" }]);
+    vi.advanceTimersByTime(60);
+    expect(vus).toEqual([{ ratio: "1:1" }, 42]);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+});

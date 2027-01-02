@@ -46,6 +46,9 @@ const TITRES = new Map<string, string>([
   ["nettete-visage", "Netteté du visage"],
   ["visage-present", "Visage à l'image"],
   ["retouche-visage", "Retouche du visage"],
+  ["texte-visage", "Texte sur le visage"],
+  ["nettete", "Netteté de l'image"],
+  ["reprises-claude", "Aide de Claude"],
 ]);
 
 /** Les contrôles qui valent une case « Avant de publier », sur la vidéo verticale. */

@@ -52,3 +52,10 @@ describe("avis avant l'envoi", () => {
     expect(faux.info).toHaveBeenCalledWith("Avis sur votre prise", AVIS_LOG);
   });
 });
+
+describe("C-10 · libellé de l'état HDR", () => {
+  it("ne promet plus la conversion du Log", async () => {
+    const { EtatFacecam, LIBELLES_ETAT_FACECAM } = await import("@/domaine/facecam");
+    expect(LIBELLES_ETAT_FACECAM[EtatFacecam.HdrOuLog].libelle).toBe("Vidéo filmée en HDR : le studio la convertit, l'image peut changer un peu.");
+  });
+});
