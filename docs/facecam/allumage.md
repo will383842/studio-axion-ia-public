@@ -56,7 +56,7 @@ cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consu
 | 5 | `facecam.captures` | Utiliser des captures d'écran. | — | les captures montrées sont les bonnes, sans donnée à cacher | éteindre le réglage |
 | 6 | `facecam.animation.incrustation` | Incruster les animations dans l'image. | — | l'animation ne cache ni le visage ni les sous-titres | éteindre le réglage |
 | 7 | `facecam.chat.ordresHabillage` | Changer l'habillage depuis le chat. **Réservé.** | — | l'habillage demandé au chat est appliqué, le reste ne bouge pas | éteindre le réglage |
-| 8 | `formats.masques` | Formats masqués. **Réservé.** | — | les formats masqués ne sont plus proposés | vider la liste |
+| 8 | `formats.masques` | Formats masqués. **Réservé.** | `facecam-animee` : seulement après `facecam.unifie` | les formats masqués ne sont plus proposés | vider la liste |
 | 9 | `logosOutils.actif` | Montrer les logos des outils cités. | — | seuls les logos acceptés apparaissent, au bon moment | éteindre le réglage |
 | 10 | `logosOutils.decisions` | Accord ou refus donné pour chaque logo d'outil, daté. | — | chaque accord ou refus est daté et respecté | vider la liste |
 | 11 | `facecam.animation.exemples` | Proposer des exemples d'animation. | — | les exemples proposés correspondent à ce qui est dit | éteindre le réglage |
@@ -81,10 +81,37 @@ cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consu
 | 3 | `facecam.vosMots` | Utiliser votre vocabulaire. | — | les mots de votre liste sont bien écrits | éteindre le réglage |
 | 4 | `facecam.vosMots.liste` | Votre liste de mots, privée. | — | la liste reste privée | vider la liste |
 | 5 | `facecam.animation.temoin` | Montrer une animation témoin. | — | l'animation témoin est conforme avant la fabrication entière | éteindre le réglage |
-| 6 | `facecam.chat.confirmation` | Demander une confirmation dans le chat. **Réservé.** | — | le chat demande confirmation avant d'agir | éteindre le réglage |
+| 6 | `facecam.chat.confirmation` | Demander une confirmation dans le chat. **Réservé.** | `facecam.ecranUnique`, `facecam.chat.ordresMontage` | le chat demande confirmation avant d'agir | éteindre le réglage |
 | 7 | `facecam.ouvertureForte` | Soigner l'ouverture de la vidéo. | — | les premières secondes restent fidèles à ce qui est dit | éteindre le réglage |
 | 8 | `facecam.styleApprend` | Laisser le style apprendre des choix faits. | — | le style ne retient que les choix faits par vous | éteindre le réglage |
-| 9 | `facecam.unifie` | Utiliser le parcours face caméra unifié. **Réservé.** | — | les anciennes et les nouvelles vidéos s'ouvrent dans le parcours unique | éteindre le réglage |
+| 9 | `facecam.unifie` | Utiliser le parcours face caméra unifié. **Réservé.** | `facecam.controleCommun`, `facecam.styleVerrouille`, `facecam.renduSurPiste`, `facecam.animation.etape`, `facecam.chat.confirmation` ; capacité `aligner.modele` (aligneur) | les anciennes et les nouvelles vidéos s'ouvrent dans le parcours unique | éteindre le réglage |
+
+## Le dernier palier, pas à pas
+
+Pour aller vers un seul générateur « Face caméra ». Une marche à la fois, avec les prises et les vidéos de la règle commune.
+Quand éteindre : les cas de la règle commune. Pour revenir : éteindre le réglage, sans remise en ligne. Un réglage déjà
+allumé n'est pas rallumé. **Une vidéo ancienne garde son réglage d'origine.**
+
+La cadence est un champ du style (`sortie.cadence`, voir la dernière partie) : elle se règle après le style et se vérifie à la main.
+
+Avant chaque marche, demander au propriétaire la phrase écrite ici, après lui avoir montré une vraie vidéo.
+
+1. **Contrôle commun** : allumer `facecam.controleCommun`. Regarder le bilan de contrôle et le niveau sonore. Revenir : éteindre.
+   « Puis-je allumer le contrôle commun ? »
+2. **Style** : allumer `facecam.styleVerrouille`. Regarder que deux vidéos de suite gardent le même style. Revenir : vider le réglage.
+   « Puis-je verrouiller ce style ? »
+3. **Rendu sur piste** : allumer `facecam.renduSurPiste`. Regarder qu'une version animée sort identique à l'œil. Revenir : éteindre.
+   « Puis-je allumer le rendu sur la piste ? »
+4. **Animations à part** : allumer `facecam.animation.etape`. Regarder qu'une animation se refait sans refaire le montage. Revenir : éteindre.
+   « Puis-je faire des animations une étape à part ? »
+5. **Confirmation dans le chat** : `facecam.ecranUnique` et `facecam.chat.ordresMontage` d'abord, puis `facecam.chat.confirmation`.
+   Regarder que le chat demande avant d'agir. Revenir : éteindre. « Puis-je allumer la confirmation dans le chat ? »
+6. **Générateur unique** : allumer `facecam.unifie`. Regarder le calage des sous-titres (il change avec ce réglage) et l'ouverture
+   d'une vidéo ancienne puis d'une neuve. Revenir : éteindre. « Puis-je faire de Face caméra le seul générateur ? »
+7. **Ancien format masqué** : ajouter `facecam-animee` à `formats.masques`. Regarder qu'il n'est plus proposé et que les anciennes
+   vidéos s'ouvrent. Revenir : le retirer de la liste. « Puis-je retirer l'ancien format animé du menu ? »
+
+Retour complet, dans l'ordre inverse : retirer `facecam-animee` de la liste, éteindre `facecam.unifie`, puis le reste si besoin.
 
 ## Palier 4
 
