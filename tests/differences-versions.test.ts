@@ -6,7 +6,7 @@ import { IMAGE_FACECAM_PAR_DEFAUT } from "@/domaine/facecam";
 import { STYLE_NEUTRE } from "@/domaine/facecam-style";
 import { reglagesMonteurVides } from "@/moteurs/montage-facecam/monteur/appliquer";
 
-const compte = (p: Partial<CompteRendu> = {}): CompteRendu => ({ coupe: { nombre: 2, gagneSec: 4, avantSec: 60, apresSec: 56, details: [], aVerifier: 0 }, ajoute: [], pasPuFaire: [], inconnu: [], cout: null, phrase: "", ...p });
+const compte = (p: Partial<CompteRendu> = {}): CompteRendu => ({ coupe: { nombre: 2, gagneSec: 4, avantSec: 60, apresSec: 56, details: [], aVerifier: 0 }, ajoute: [], pasPuFaire: [], inconnu: [], cout: null, phrase: "", aSurveiller: [], ...p });
 const version = (p: Partial<VersionComparable> = {}): VersionComparable => ({ compteRendu: compte(), reglages: structuredClone(STYLE_NEUTRE), image: { ...IMAGE_FACECAM_PAR_DEFAUT }, monteur: reglagesMonteurVides(), formats: [], ...p });
 const coupe = (nombre: number, apresSec = 56) => compte({ coupe: { nombre, gagneSec: 60 - apresSec, avantSec: 60, apresSec, details: [], aVerifier: 0 } });
 const elements = (n: Partial<Record<"carte" | "animation", number>>) =>
