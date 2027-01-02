@@ -9,7 +9,6 @@ import { accents, CARTE, CoqueCarte, COULEURS, courbe, Ico, melange, PastilleEnt
 import type { Palette } from "./commun-lot2";
 import { decaler, freinCubique, mouvementUni, taille } from "../communs/mouvement";
 
-const { ENCRE, GRIS, BLANC } = COULEURS;
 
 export type PropsGraphiqueBarres = {
   palette: Palette;
@@ -33,6 +32,7 @@ export function evenementsGraphique(decl: number[], duree: number, nBarres = 5):
 const corpsTenu = (texte: string, largeur: number, voulu: number, chasse = 0.79): number => Math.min(voulu, Math.floor(largeur / (Math.max(1, texte.length) * chasse)));
 
 export function GraphiqueBarres({ palette, duree, decl, titre = "TAUX DE RÉPONSE", barres: barresDites, puce = "×2", avecSons = true, pastille = "RÉPONSES" }: PropsGraphiqueBarres) {
+  const { ENCRE, GRIS, BLANC } = COULEURS;
   const i = useCurrentFrame();
   // X-47 : sans valeurs dites, aucune barre (elles diraient une proportion que personne n'a dite) : le titre et la puce restent.
   const barres = barresDites ?? [];

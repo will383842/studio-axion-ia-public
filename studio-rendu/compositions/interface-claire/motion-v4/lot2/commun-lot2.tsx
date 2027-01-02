@@ -24,13 +24,13 @@ export const H = 1920;
 import { COULEURS, accents, TRAIT, OMBRE, RAYON, DESCENTE } from "../communs/briques-v4";
 import type { Palette } from "../communs/briques-v4";
 import { placerDansZoneSure } from "../communs/zone-sure-v4";
+import { police } from "../communs/mouvement";
 export { COULEURS, accents, TRAIT, OMBRE, RAYON, DESCENTE };
 export type { Palette };
 
-const { ENCRE, IVOIRE, IVOIRE_CLAIR, BLANC, GRIS } = COULEURS;
 /** Liseré IVOIRE_CLAIR de 3 px entre le contour et l'ombre d'une surface ENCRE (lisible sur fond sombre ; test des 4 fonds). */
-export const LISERE = `0 0 0 3px ${IVOIRE_CLAIR}`;
-export const ombre = (t: keyof typeof OMBRE): string => `${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 0 ${ENCRE}`;
+export const lisere = (): string => `0 0 0 3px ${COULEURS.IVOIRE_CLAIR}`;
+export const ombre = (t: keyof typeof OMBRE): string => `${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 0 ${COULEURS.ENCRE}`;
 
 /* ------------------------------------------------------------------ Polices (B.5) ------------------------------------------------------------------ */
 
@@ -130,7 +130,7 @@ export const SONS_CLICK = ["click_001", "click_002", "click_003"];
 /* ------------------------------------------------------------------ Texte, plaques ------------------------------------------------------------------ */
 
 export const styleMontserrat = (corps: number, extra?: CSSProperties): CSSProperties => ({
-  fontFamily: `"${MONTSERRAT}", sans-serif`,
+  fontFamily: `"${police(MONTSERRAT)}", sans-serif`,
   fontWeight: 900,
   fontSize: corps,
   lineHeight: 1,
@@ -145,12 +145,13 @@ export const styleInter = (corps: number, poids = 700, extra?: CSSProperties): C
   fontSize: corps,
   lineHeight: 1.1,
   whiteSpace: "nowrap",
-  color: ENCRE,
+  color: COULEURS.ENCRE,
   ...extra,
 });
 
 /** `Plaque` (B.7) : rayon 10, contour 5, ombre S, padding 0,16 em × 0,30 em, texte Montserrat 900 capitales. */
 export function Plaque(p: { fond: string; texte?: string; couleur?: string; corps?: number; inclinaison?: number; style?: CSSProperties; children?: ReactNode; ombreTaille?: "S" | "M" }) {
+  const { BLANC, ENCRE } = COULEURS;
   const corps = p.corps ?? 60;
   return (
     <div
@@ -163,7 +164,7 @@ export function Plaque(p: { fond: string; texte?: string; couleur?: string; corp
         color: p.couleur ?? (p.fond === COULEURS.ORANGE_MARQUE ? BLANC : ENCRE),
         border: `${TRAIT.MOYEN}px solid ${ENCRE}`,
         borderRadius: RAYON.PLAQUE,
-        boxShadow: p.fond === ENCRE ? `${LISERE}, ${ombre(p.ombreTaille ?? "S")}` : ombre(p.ombreTaille ?? "S"),
+        boxShadow: p.fond === ENCRE ? `${lisere()}, ${ombre(p.ombreTaille ?? "S")}` : ombre(p.ombreTaille ?? "S"),
         padding: `${(corps * 0.16).toFixed(1)}px ${(corps * 0.3).toFixed(1)}px`,
         transform: p.inclinaison ? `rotate(${p.inclinaison}deg)` : undefined,
         ...styleMontserrat(corps),
@@ -235,7 +236,7 @@ const CHEMINS: Record<NomIcone, ReactNode> = {
   appel: <path d="M6.500 4h3l1.500 4-2 1.500a11 11 0 005 5l1.500-2 4 1.500v3a2 2 0 01-2 2C10.500 19 5 13.500 4.500 6a2 2 0 012-2z" />,
 };
 /** Icône à trait ENCRE (≥ 44 px dans les cartes), remplissage optionnel. */
-export function Ico({ nom, taille = 44, fond = "none", trait = ENCRE, epaisseur = 2.4 }: { nom: NomIcone; taille?: number; fond?: string; trait?: string; epaisseur?: number }) {
+export function Ico({ nom, taille = 44, fond = "none", trait = COULEURS.ENCRE, epaisseur = 2.4 }: { nom: NomIcone; taille?: number; fond?: string; trait?: string; epaisseur?: number }) {
   return (
     <svg width={taille} height={taille} viewBox="0 0 24 24" fill={fond} stroke={trait} strokeWidth={epaisseur} strokeLinecap="round" strokeLinejoin="round" style={{ display: "block", flex: "none" }}>
       {CHEMINS[nom]}
@@ -244,12 +245,14 @@ export function Ico({ nom, taille = 44, fond = "none", trait = ENCRE, epaisseur 
 }
 /** Pastille ronde à contour (pictogramme sur ACCENT_1 ou BLANC). */
 export function PastilleRonde({ taille, fond, children, contour = TRAIT.MOYEN, style }: { taille: number; fond: string; children?: ReactNode; contour?: number; style?: CSSProperties }) {
+  const { ENCRE } = COULEURS;
   return (
     <div style={{ boxSizing: "border-box", width: taille, height: taille, borderRadius: "50%", border: `${contour}px solid ${ENCRE}`, background: fond, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", ...style }}>{children}</div>
   );
 }
 /** Case à cocher (D.3 « Coche ») : remplissage ACCENT_1 en 2 i, puis la coche ENCRE se trace en 4 i. `i0` = image de la coche. */
 export function Case({ i, i0, taille = 52, fond }: { i: number; i0: number; taille?: number; fond: string }) {
+  const { ENCRE, BLANC } = COULEURS;
   const rempli = courbe(i, i0, 2);
   const trace = courbe(i, i0 + 2, 4, freinCubique);
   return (
@@ -265,6 +268,7 @@ export function Case({ i, i0, taille = 52, fond }: { i: number; i0: number; tail
 export const tape = (texte: string, i: number, i0: number, cps = 2): string => texte.slice(0, Math.max(0, Math.min(texte.length, Math.floor((i - i0) * cps))));
 /** Curseur ENCRE 4 × 0,9 em, 15 i allumé / 15 i éteint. */
 export function Curseur({ i, corps }: { i: number; corps: number }) {
+  const { ENCRE } = COULEURS;
   return <span style={{ display: "inline-block", width: 4, height: corps * 0.9, marginLeft: 3, verticalAlign: "-0.12em", background: Math.floor(i / 15) % 2 === 0 ? ENCRE : "transparent" }} />;
 }
 
@@ -303,8 +307,9 @@ export function mouvementCarte(i: number, duree: number) {
 
 /** Pastille « n/N » ou étiquette de l'en-tête : ENCRE, texte BLANC, Montserrat 800 30. */
 export function PastilleEntete({ children }: { children: ReactNode }) {
+  const { ENCRE, BLANC } = COULEURS;
   return (
-    <div style={{ boxSizing: "border-box", background: ENCRE, color: BLANC, borderRadius: RAYON.PILULE, padding: "0 22px", height: 56, display: "flex", alignItems: "center", fontFamily: `"${MONTSERRAT_800}", sans-serif`, fontWeight: 800, fontSize: 30, textTransform: "uppercase", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{children}</div>
+    <div style={{ boxSizing: "border-box", background: ENCRE, color: BLANC, borderRadius: RAYON.PILULE, padding: "0 22px", height: 56, display: "flex", alignItems: "center", fontFamily: `"${police(MONTSERRAT_800)}", sans-serif`, fontWeight: 800, fontSize: 30, textTransform: "uppercase", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{children}</div>
   );
 }
 
@@ -314,6 +319,7 @@ export function PastilleEntete({ children }: { children: ReactNode }) {
  * déborder de ses bords (coordonnées relatives à la carte).
  */
 export function CoqueCarte(p: { palette: Palette; titre: ReactNode; pastille?: ReactNode; i: number; duree: number; haute?: boolean; children?: ReactNode; debord?: ReactNode; extraTransform?: string; vie?: number[] }) {
+  const { ENCRE, IVOIRE_CLAIR, BLANC } = COULEURS;
   const { ACCENT_1 } = accents(p.palette);
   const m = mouvementCarte(p.i, p.duree);
   if (!m.visible) return null;
@@ -397,6 +403,7 @@ export function cibleD(frame: number, changements: ChangementD[]): number {
  */
 export type FondTest = "prise" | "blanc" | "noir" | `broll:${string}`;
 export function Prise({ D, depuis = 0, video = true, fond = "prise" }: { D: number; depuis?: number; video?: boolean; fond?: FondTest }) {
+  const { IVOIRE } = COULEURS;
   if (fond !== "prise") {
     // Test des 4 fonds (J.5) : la prise est remplacée par un aplat ou un B-roll en plein cadre ; le fond de la prise elle-même n'est jamais modifié.
     return (
@@ -420,6 +427,7 @@ export function Prise({ D, depuis = 0, video = true, fond = "prise" }: { D: numb
 
 /** Barre de progression du haut : y 0 → 10 px, fond ENCRE, rempli ACCENT_1, trait BLANC de 4 px au bout. */
 export function BarreProgression({ frame, total, palette }: { frame: number; total: number; palette: Palette }) {
+  const { ENCRE, BLANC } = COULEURS;
   const p = borne01((frame + 1) / total);
   return (
     <div style={{ position: "absolute", left: 0, top: 0, width: L, height: 10, background: ENCRE, zIndex: 50 }}>
@@ -466,6 +474,7 @@ function corpsGroupe(g: Groupe): number {
  * chiffre : plaque ACCENT_2), contour de texte ENCRE 0,14 em, ombre dure. `y(frame)` renvoie le centre vertical (px) selon la mise en page à l'image courante (coupe sèche quand la cible de D change).
  */
 export function SousTitresV4({ mots, frame, palette, y }: { mots: Mot[]; frame: number; palette: Palette; y: (frame: number) => number }) {
+  const { BLANC, ENCRE } = COULEURS;
   const { ACCENT_1, ACCENT_2, ACCENT_SOMBRE } = accents(palette);
   const groupes = React.useMemo(() => grouper(mots), [mots]);
   const t = frame / FPS;
@@ -550,6 +559,7 @@ export function motsSur(texte: string, t0: number, t1: number, forts: number[] =
  * rouleau. `textes[k]` s'affiche à partir de l'image `changes[k]`. Elle appartient au lot 1 : ceci n'est qu'une version de remplissage.
  */
 export function EtiquetteTete(p: { palette: Palette; textes: string[]; changes?: number[]; i: number; duree: number; blanc?: boolean; inclinaison?: number; sur?: string; avecSons: boolean }) {
+  const { BLANC, ENCRE } = COULEURS;
   const { ACCENT_1 } = accents(p.palette);
   if (p.i < 0 || p.i >= p.duree) return null;
   const rot = p.inclinaison ?? -3;

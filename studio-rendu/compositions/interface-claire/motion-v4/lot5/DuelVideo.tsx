@@ -12,6 +12,7 @@ import React from "react";
 import { AbsoluteFill, OffthreadVideo, Sequence } from "remotion";
 import { mediaV4 } from "../communs/medias-v4";
 import { accents, Bruitage, borne, courbe, COULEURS, FPS, freinCubique, gestesDeVie, H, MONTSERRAT, Palette, Plaque, Pose, ressort, secousse, sortieRapide, tick, W } from "./commun-lot5";
+import { police } from "../communs/mouvement";
 
 export const ID_DUEL_VIDEO = "duel-video";
 export const DUREE_DUEL_VIDEO = 54; // ≈ 1,8 s
@@ -82,7 +83,7 @@ export function DuelVideo({ frame, debut, palette, motA, motB, videoA, videoB, i
       </Pose>
       {/* disque VS */}
       <Pose x={W / 2 + sh * 0.4} y={H / 2} echelle={Math.max(0, (1 - sortie) * (0.3 + 0.7 * ressort("CLAQUE", i - 4))) * tick(i, 12, 3, 0.07)} opacite={i >= 4 ? 1 : 0} z={10}>
-        <div style={{ width: dDisque, height: dDisque, borderRadius: 999, boxSizing: "border-box", background: COULEURS.ENCRE, border: `5px solid ${COULEURS.ENCRE}`, boxShadow: `0 0 0 3px ${COULEURS.IVOIRE_CLAIR}, 8px 9px 0 0 ${COULEURS.ENCRE}`, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: MONTSERRAT, fontWeight: 900, fontSize: 64, color: ACCENT_SOMBRE, letterSpacing: "0.01em" }}><svg width={80} height={80} viewBox="0 0 64 64" style={{ display: "block" }}><path d="M36 4 L12 36 H30 L26 60 L52 26 H34 Z" fill={ACCENT_SOMBRE} stroke={ACCENT_SOMBRE} strokeWidth={4} strokeLinejoin="round" /></svg></div>
+        <div style={{ width: dDisque, height: dDisque, borderRadius: 999, boxSizing: "border-box", background: COULEURS.ENCRE, border: `5px solid ${COULEURS.ENCRE}`, boxShadow: `0 0 0 3px ${COULEURS.IVOIRE_CLAIR}, 8px 9px 0 0 ${COULEURS.ENCRE}`, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: 64, color: ACCENT_SOMBRE, letterSpacing: "0.01em" }}><svg width={80} height={80} viewBox="0 0 64 64" style={{ display: "block" }}><path d="M36 4 L12 36 H30 L26 60 L52 26 H34 Z" fill={ACCENT_SOMBRE} stroke={ACCENT_SOMBRE} strokeWidth={4} strokeLinejoin="round" /></svg></div>
       </Pose>
     </AbsoluteFill>
   );

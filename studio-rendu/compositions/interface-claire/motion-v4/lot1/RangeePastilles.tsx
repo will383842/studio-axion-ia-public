@@ -9,6 +9,7 @@ import { Anim, BAS_M1, COULEURS, MONTSERRAT, Picto, Plaque, Son, Tuile, W, accen
 import type { NomPicto, Palette } from "./commun-lot1";
 import { ajuster } from "./EtiquetteTete";
 import { decaler, mouvementUni } from "../communs/mouvement";
+import { police } from "../communs/mouvement";
 
 export type RangeePastillesProps = {
   palette: Palette;
@@ -91,7 +92,7 @@ export function RangeePastilles({ palette, titre, contenus, nb, actives = [22], 
             return (
               <Anim key={k} etat={etat}>
                 <Tuile taille={taille} fond={fond} style={{ width: largeurs[k] }}>
-                  {typeof c === "string" ? <span style={{ fontFamily: `${MONTSERRAT}, sans-serif`, fontWeight: 900, fontSize: corps, textTransform: "uppercase", color: actives[k] !== undefined ? melange(COULEURS.ENCRE, COULEURS.BLANC, courbe(i, actives[k], 3)) : COULEURS.ENCRE, lineHeight: 1 }}>{c}</span> : <Picto nom={c.picto} taille={62} fond={ACCENT_1} />}
+                  {typeof c === "string" ? <span style={{ fontFamily: `${police(MONTSERRAT)}, sans-serif`, fontWeight: 900, fontSize: corps, textTransform: "uppercase", color: actives[k] !== undefined ? melange(COULEURS.ENCRE, COULEURS.BLANC, courbe(i, actives[k], 3)) : COULEURS.ENCRE, lineHeight: 1 }}>{c}</span> : <Picto nom={c.picto} taille={62} fond={ACCENT_1} />}
                 </Tuile>
               </Anim>
             );

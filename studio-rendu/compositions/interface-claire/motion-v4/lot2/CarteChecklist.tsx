@@ -10,7 +10,6 @@ import type { Palette } from "./commun-lot2";
 import { ajuster } from "../lot1/EtiquetteTete";
 import { mouvementUni, taille } from "../communs/mouvement";
 
-const { ENCRE, BLANC } = COULEURS;
 const DELAI_COCHE = 6;
 
 export type PropsCarteChecklist = {
@@ -34,6 +33,7 @@ export function evenementsChecklist(decl: number[], duree: number): number[] {
 }
 
 export function CarteChecklist({ palette, duree, decl, titre = "CE QUI S'AUTOMATISE", lignes = ["Les relances", "Les devis", "Les rendez-vous"], memoire = false, avecSons = true, pastilles = "texte" }: PropsCarteChecklist) {
+  const { ENCRE, BLANC } = COULEURS;
   const i = useCurrentFrame();
   const { ACCENT_1 } = accents(palette);
   const n = lignes.length;

@@ -4,6 +4,7 @@
  * (`mouvementUni`), jamais dans un réglage. Éteint : les valeurs d'avant, à l'identique.
  */
 import { Easing, getInputProps, interpolate, spring } from "remotion";
+import { chargerPoliceManrope, FAMILLE_MANROPE } from "../../../visuels/police-manrope";
 
 /*
  * RECOPIES de `src/briques/charte/` : les plaquettes v4 n'importent aucune valeur de `src/` (essai `lot-i`), comme pour
@@ -11,7 +12,7 @@ import { Easing, getInputProps, interpolate, spring } from "remotion";
  */
 export const COURBE_UNIE = [0.05, 0.7, 0.1, 1] as const;
 export const TAILLE_DEPART = 0.92;
-export const COULEURS_2027 = { orangeBrique: "#B23F16", corail: "#EB8560", texteClair: "#F7F3EA" } as const;
+export const COULEURS_2027 = { orangeBrique: "#B23F16", corail: "#EB8560", texteClair: "#F7F3EA", encre: "#14100E", ivoire: "#FAF8F3", contour: "#2A2520" } as const;
 
 /** Bézier cubique CSS (x1, y1, x2, y2) → y pour x dans ]0, 1[, par dichotomie. */
 function bezier([x1, y1, x2, y2]: readonly [number, number, number, number]): (x: number) => number {
@@ -88,4 +89,11 @@ export const debutSortie = (i0: number, n: number): number => (mouvementUni() ? 
 /** Avancement 0 → 1 de cette sortie. */
 export function avancementSortie(i: number, i0: number, n: number, easing: (x: number) => number): number {
   return mouvementUni() ? 1 - sortir(i - debutSortie(i0, n), IMAGES_SORTIE) : courbe(i, i0, n, easing);
+}
+
+/** X-47b : la police d'une plaquette, lue à l'appel : la sienne, ou Manrope en mode uni (800 au plus). */
+export function police(avant: string): string {
+  if (!mouvementUni()) return avant;
+  chargerPoliceManrope();
+  return FAMILLE_MANROPE;
 }

@@ -11,7 +11,6 @@ import { accents, CARTE, CoqueCarte, COULEURS, courbe, corpsH, Curseur, Ico, Pas
 import { vieEntre } from "./commun-lot2";
 import type { Palette } from "./commun-lot2";
 
-const { ENCRE, BLANC } = COULEURS;
 
 export type PropsCarteCommande = {
   palette: Palette;
@@ -46,6 +45,7 @@ function tenir(texte: string, largeur: number, voulu: number, chasse = 0.62, max
 const ETIQUETTE = { x: 615, largeur: 560 };
 
 export function CarteCommande({ palette, duree, decl, commandes = ["/relance", "/devis", "/rdv", "/facture"], commande = "/relance", etiquette = "UNE SEULE COMMANDE", reponse = "L'agent relance s'en occupe", avecSons = true }: PropsCarteCommande) {
+  const { BLANC, ENCRE } = COULEURS;
   const i = useCurrentFrame();
   const { ACCENT_1, ACCENT_2 } = accents(palette);
   const [iB, iU, iT, iE, iR] = decl;

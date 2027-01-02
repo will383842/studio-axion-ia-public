@@ -10,6 +10,7 @@ import React from "react";
 import { Easing, useCurrentFrame } from "remotion";
 import { accents, Anim, onde, COULEURS, contourTexte, courbe, H, lerp, MONTSERRAT, Plaque, ressort, Son, TRAIT, W } from "./commun-lot3";
 import type { ClePrise, Palette } from "./commun-lot3";
+import { police } from "../communs/mouvement";
 
 export type PropsEclatChiffre = {
   palette: Palette;
@@ -71,7 +72,7 @@ export function EclatChiffre(props: PropsEclatChiffre) {
   for (let k = 0; k < 12; k += 2) sons.push(<Son key={`t${k}`} i0={1 + k} fichier={k % 4 ? "tick_002" : "tick_001"} volume={0.4} />);
   sons.push(<Son key="e" i0={iC} fichier="eclats" volume={0.5} />);
   const chiffreStyle = {
-    fontFamily: MONTSERRAT, fontWeight: 900, fontSize: taille, lineHeight: 1, color: COULEURS.BLANC, fontVariantNumeric: "tabular-nums" as const, whiteSpace: "nowrap" as const,
+    fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: taille, lineHeight: 1, color: COULEURS.BLANC, fontVariantNumeric: "tabular-nums" as const, whiteSpace: "nowrap" as const,
     ...contourTexte(taille, E, 0.05), filter: `drop-shadow(11px 12px 0 ${E})`,
   };
   return (
