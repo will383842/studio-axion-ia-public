@@ -10,6 +10,11 @@ Route `/son` (plan facecam v4, lot B ; n° 20) : le son de la vidéo face camér
   4. chaîne voix : passe-haut 80 Hz, présence +2,5 dB vers 4 kHz, dé-esseur, compression douce (plage ≤ 4 LU),
      puis −14 LUFS et −1,5 dBTP en deux passes (`loudnorm` mesuré puis linéaire).
 Résultat : { fichierCle, niveauLufs, cretedBTP, plageLU, dureeSec, debruitage: "deepfilternet" | "afftdn" }.
+
+`parametres.profil: "clair"` (absent = tout ce qui précède, inchangé) : bon canal d'une prise à deux canaux, nettoyage
+dosé selon l'écart voix / fond, morceaux gardés ramenés au même niveau, puis mise au niveau qui reste LINÉAIRE
+(`chaine_claire`). Le résultat porte en plus `profil`, `doseNettoyage`, `ecartVoixFondDb`, `canal`, `niveauAvantLufs`,
+`modeNiveau`, `limiteDb` et `gainsMorceaux` (debruitage "aucun" quand la dose est nulle).
 """
 from __future__ import annotations
 
@@ -28,6 +33,26 @@ FONDU_FIN_SEC = 0.05
 CIBLE_LUFS = -14.0
 CRETE_DBTP = -1.5
 PLAGE_LU = 4.0
+
+# Profil « clair ».
+PROFILS = ("clair",)
+NIVEAU_AVANT = -20.0  # niveau posé avant la chaîne voix, pour que la compression travaille toujours pareil
+PLAFOND_DB = -2.0  # plafond du limiteur, sous la crête livrée
+RECHERCHES_MAX = 8
+ECART_LU = 0.3
+RECHERCHE_DB = 18.0
+PLAGE_MAX_LU = 50.0  # plus grande plage que `loudnorm` accepte
+DOSES_NETTOYAGE = (0.0, 0.40, 0.85)
+ECART_PROPRE_DB = 40.0
+ECART_BRUITE_DB = 25.0
+ECART_SANS_FOND_DB = 96.0  # les silences sont numériques : aucun fond à mesurer
+PART_SILENCES_NUMERIQUES = 0.15
+SILENCES_NUMERIQUES_MIN = 3
+ECART_SANS_BRUIT_DB = 15.0  # sous cet écart hors zéros, les blancs à zéro cachent une voix bruitée (porte de bruit)
+ECART_MORCEAU_DB = 4.0
+VOIX_MIN_SEC = 1.0
+CANAL_FAIBLE_DB = 12.0
+PAS_NIVEAU_SEC = 0.05
 CHAINE_VOIX = "highpass=f=80:poles=2,equalizer=f=4000:t=q:w=1.2:g=2.5,deesser=i=0.35:m=0.5:f=0.5,acompressor=threshold=-22dB:ratio=2.5:attack=8:release=160:makeup=2"
 
 
@@ -37,6 +62,115 @@ def lire_son(source: str, frequence: int = FREQUENCE):
 
     r = executer(["ffmpeg", "-v", "error", "-nostdin", *entree(source), "-vn", "-af", FILTRE_SON_ALIGNE, "-ac", "1", "-ar", str(frequence), "-f", "f32le", "pipe:1"])
     return np.frombuffer(r.stdout, dtype=np.float32).copy()
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Mesures par pas de 50 ms (profil « clair »)
+# --------------------------------------------------------------------------------------------------------------------
+
+def _pas(signal):
+    """Le signal découpé en pas entiers de 50 ms (la queue incomplète est laissée de côté)."""
+    import numpy as np
+
+    n = int(PAS_NIVEAU_SEC * FREQUENCE)
+    x = np.asarray(signal, dtype=np.float64)
+    return x[: len(x) // n * n].reshape(-1, n)
+
+
+def _db(puissance):
+    import numpy as np
+
+    return 10 * np.log10(np.asarray(puissance) + 1e-20)
+
+
+def _sonores(pas):
+    """Les pas qui ne sont pas du silence numérique (des zéros, ou sous −120 dB)."""
+    import numpy as np
+
+    return np.max(np.abs(pas), axis=1) > 1e-6 if len(pas) else np.zeros(0, dtype=bool)
+
+
+def canal_utile(gauche, droite) -> str:
+    """« gauche » ou « droite » si l'autre est 12 dB plus bas sur les instants de voix ; « les-deux » sinon. PUR."""
+    import numpy as np
+
+    g, d = (np.mean(_pas(c) ** 2, axis=1) for c in (gauche, droite))
+    fort = _db(np.maximum(g, d))
+    if not len(fort) or fort.max() < -90:
+        return "les-deux"
+    voix = fort >= np.percentile(fort[fort >= -90], 90) - 20
+    ecart = float(_db(np.mean(g[voix])) - _db(np.mean(d[voix])))
+    if ecart >= CANAL_FAIBLE_DB:
+        return "gauche"
+    return "droite" if ecart <= -CANAL_FAIBLE_DB else "les-deux"
+
+
+def canaux_premier_flux(source: str) -> int:
+    r = executer(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", source])
+    try:
+        return int(r.stdout.split()[0].strip(b","))
+    except (IndexError, ValueError):
+        return 1
+
+
+def lire_son_utile(source: str):
+    """(son mono, canal retenu). Deux canaux dont un faible : le bon seul ; sinon le mélange de `lire_son`."""
+    import numpy as np
+
+    if canaux_premier_flux(source) == 2:
+        r = executer(["ffmpeg", "-v", "error", "-nostdin", *entree(source), "-map", "0:a:0", "-af", FILTRE_SON_ALIGNE, "-ac", "2", "-ar", str(FREQUENCE), "-f", "f32le", "pipe:1"])
+        x = np.frombuffer(r.stdout, dtype=np.float32).reshape(-1, 2)
+        canal = canal_utile(x[:, 0], x[:, 1])
+        if canal != "les-deux":
+            return x[:, 0 if canal == "gauche" else 1].copy(), canal
+    return lire_son(source), "les-deux"
+
+
+def _silences_numeriques(sonores) -> bool:
+    """Vrai si les blancs de la prise sont des zéros (synthèse, porte de bruit) : plusieurs plages, et une part réelle."""
+    muets = [not s for s in sonores]
+    plages = sum(1 for i, m in enumerate(muets) if m and (i == 0 or not muets[i - 1]))
+    return plages >= SILENCES_NUMERIQUES_MIN and sum(muets) >= PART_SILENCES_NUMERIQUES * len(muets)
+
+
+def dose_nettoyage(signal) -> tuple[float, float]:
+    """(dose du nettoyage, écart voix / fond en dB). Voix : 90e centile des pas ; fond : 10e, hors silence numérique. PUR."""
+    import numpy as np
+
+    pas = _pas(signal)
+    sonores = _sonores(pas)
+    if not sonores.any():
+        return DOSES_NETTOYAGE[0], 0.0
+    niveaux = _db(np.mean(pas[sonores] ** 2, axis=1))
+    ecart = float(np.percentile(niveaux, 90) - np.percentile(niveaux, 10))
+    if _silences_numeriques(sonores) and ecart >= ECART_SANS_BRUIT_DB:
+        return DOSES_NETTOYAGE[0], ECART_SANS_FOND_DB
+    if ecart > ECART_PROPRE_DB:
+        dose = DOSES_NETTOYAGE[0]
+    else:
+        dose = DOSES_NETTOYAGE[1] if ecart >= ECART_BRUITE_DB else DOSES_NETTOYAGE[2]
+    return dose, round(ecart, 1)
+
+
+def gains_morceaux(signal, gardes: list[dict]) -> list[float]:
+    """Gain (dB) de chaque passage gardé vers la médiane des niveaux de voix, borné à ±4. PUR."""
+    import numpy as np
+
+    pas = _pas(signal)
+    tous = _db(np.mean(pas**2, axis=1))
+    sonores = _sonores(pas)
+    plancher = float(np.percentile(tous[sonores], 90)) - 30 if sonores.any() else 0.0
+    niveaux: list[float | None] = []
+    for g in gardes:
+        a = max(0, int(round(float(g["debutSec"]) / PAS_NIVEAU_SEC)))
+        b = int(round(float(g["finSec"]) / PAS_NIVEAU_SEC))
+        x = tous[a:b][sonores[a:b]]
+        voix = x[x >= max(plancher, float(np.percentile(x, 90)) - 20)] if len(x) else x
+        assez = len(voix) * PAS_NIVEAU_SEC >= VOIX_MIN_SEC - 1e-9
+        niveaux.append(float(_db(np.mean(10 ** (voix / 10)))) if assez else None)
+    connus = [n for n in niveaux if n is not None]
+    mediane = float(np.median(connus)) if connus else 0.0
+    return [0.0 if n is None else float(max(-ECART_MORCEAU_DB, min(ECART_MORCEAU_DB, mediane - n))) for n in niveaux]
 
 
 def ecrire_wav(chemin: str, signal, frequence: int = FREQUENCE) -> str:
@@ -82,8 +216,18 @@ def charger_deepfilternet():
     return _dfn
 
 
-def debruiter_deepfilternet(signal, progression: Callable[[int, int], None] | None = None):
-    """DeepFilterNet par tranches de 30 s (recouvrement de 0,5 s en fondu enchaîné), mélangé à 85 %."""
+def melanger(propre, signal, dose: float):
+    """`dose` du son nettoyé, le reste de l'original (même longueur, celle de l'original)."""
+    import numpy as np
+
+    n = min(len(propre), len(signal))
+    sortie = np.array(signal, dtype=np.float32)
+    sortie[:n] = dose * propre[:n] + (1 - dose) * signal[:n]
+    return sortie
+
+
+def debruiter_deepfilternet(signal, progression: Callable[[int, int], None] | None = None, dose: float = MELANGE_DFN):
+    """DeepFilterNet par tranches de 30 s (recouvrement de 0,5 s en fondu enchaîné), mélangé à 85 % (ou à `dose`)."""
     import numpy as np
     import torch
     from df.enhance import enhance
@@ -109,7 +253,7 @@ def debruiter_deepfilternet(signal, progression: Callable[[int, int], None] | No
         if progression:
             progression(i + 1, len(debuts))
     propre = sortie / np.maximum(poids, 1e-6)
-    return (MELANGE_DFN * propre + (1 - MELANGE_DFN) * signal).astype(np.float32)
+    return (dose * propre + (1 - dose) * signal).astype(np.float32)
 
 
 FILTRE_AFFTDN = "afftdn=nr=12:nf=-40:tn=1"
@@ -188,8 +332,9 @@ def boucle(ton, longueur: int):
     return sortie[:longueur]
 
 
-def monter(signal, gardes: list[dict], ton=None, fondu_fin_sec: float = FONDU_FIN_SEC):
-    """Assemble les passages gardés : fondu de 15 ms de part et d'autre de chaque coupe, ton de pièce dans le creux."""
+def monter(signal, gardes: list[dict], ton=None, fondu_fin_sec: float = FONDU_FIN_SEC, gains: list[float] | None = None):
+    """Assemble les passages gardés : fondu de 15 ms de part et d'autre de chaque coupe, ton de pièce dans le creux.
+    `gains` (dB, un par passage) : gain constant sur le morceau, le ton de pièce n'en reçoit pas."""
     import numpy as np
 
     f = int(FONDU_COUPE_SEC * FREQUENCE)
@@ -200,6 +345,8 @@ def monter(signal, gardes: list[dict], ton=None, fondu_fin_sec: float = FONDU_FI
         if b <= a:
             continue
         m = signal[a:b].astype(np.float32).copy()
+        if gains and gains[k]:
+            m *= 10 ** (gains[k] / 20)
         env = np.ones(b - a, dtype=np.float32)
         if k > 0 and len(m) > 2 * f:
             env[:f] = np.linspace(0, 1, f, dtype=np.float32)
@@ -294,41 +441,142 @@ def chaine_pro(chemin_entree: str, chemin_sortie: str, cible: float = CIBLE_LUFS
     return mesurer_ebur128(chemin_sortie)
 
 
+def mode_niveau(stderr: str) -> str:
+    """Le mode réellement suivi par la SECONDE passe de `loudnorm` ; illisible : « dynamic » (rien n'est promis)."""
+    m = re.search(r'"normalization_type"\s*:\s*"(\w+)"', stderr)
+    return "linear" if m and m.group(1).lower() == "linear" else "dynamic"
+
+
+def _limiteur(gain_db: float) -> str:
+    """Gain puis limiteur suréchantillonné. `level=0` : sans lui il remonte tout seul ; `latency=1` : aucun retard."""
+    return f"volume={gain_db:.4f}dB,aresample=192000,alimiter=limit={10 ** (PLAFOND_DB / 20):.6f}:attack=5:release=50:level=0:latency=1,aresample={FREQUENCE}"
+
+
+def _filtrer_en_wav(entree_wav: str, filtre: str, sortie: str) -> str:
+    executer(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", entree_wav, "-af", filtre, "-c:a", "pcm_f32le", "-ar", str(FREQUENCE), sortie])
+    return sortie
+
+
+def chaine_claire(entree_wav: str, sortie: str, cible: float = CIBLE_LUFS) -> dict:
+    """
+    Niveau fixe, chaîne voix, puis juste assez de gain sous le limiteur pour atteindre la cible : la dernière passe de
+    `loudnorm` n'a plus qu'un petit écart à rattraper et reste linéaire (elle compresse dès que crête + gain dépasse la
+    crête permise, ou dès que la plage mesurée dépasse `LRA`). Rend les mesures du fichier final, plus `mode`,
+    `tours`, `limiteDb` (de combien les pics ont été baissés) et `niveauAvantLufs`.
+    """
+    avant = mesurer_ebur128(entree_wav)["lufs"]
+    if avant is None or avant <= -69:  # rien à mettre au niveau
+        return {**chaine_pro(entree_wav, sortie, cible), "mode": "dynamic", "tours": 0, "limiteDb": 0.0, "niveauAvantLufs": avant}
+    chaine = _filtrer_en_wav(entree_wav, f"volume={NIVEAU_AVANT - avant:.4f}dB,{CHAINE_VOIX}", f"{sortie}.chaine.wav")
+    mesures_chaine = mesurer_ebur128(chaine)
+
+    bas = cible - mesures_chaine["lufs"]
+    haut = bas + RECHERCHE_DB
+    gain, tours = bas, 0
+    while True:
+        # La mesure de `loudnorm` lui-même : c'est elle qui décide du mode, et elle s'écarte de `ebur128`.
+        mesure = mesurer_loudnorm(chaine, _limiteur(gain), cible)
+        tours += 1
+        ecart = float(mesure["input_i"]) - cible
+        lineaire = float(mesure["input_tp"]) - ecart <= CRETE_DBTP  # crête après le rattrapage
+        if (abs(ecart) <= ECART_LU and lineaire) or tours >= RECHERCHES_MAX:
+            break
+        if ecart < 0:
+            bas = gain
+        else:
+            haut = gain
+        gain = (bas + haut) / 2
+    limite = _filtrer_en_wav(chaine, _limiteur(gain), f"{sortie}.limite.wav")
+
+    plage = min(PLAGE_MAX_LU, max(PLAGE_LU, float(mesure["input_lra"])))
+    if float(mesure["input_lra"]) == 0:  # `loudnorm` prend une plage mesurée nulle pour une mesure absente : dynamique
+        mesure = {**mesure, "input_lra": "0.01"}
+    filtre = filtre_normalisation(mesure, cible).replace(f":LRA={PLAGE_LU}:", f":LRA={plage}:")
+    r = executer(["ffmpeg", "-v", "info", "-nostdin", "-y", "-i", limite, "-af", f"{filtre}:print_format=json,aresample={FREQUENCE}", "-c:a", "flac", "-sample_fmt", "s32", "-ar", str(FREQUENCE), sortie])
+    os.remove(chaine)
+    os.remove(limite)
+    crete = mesures_chaine["crete"]
+    return {
+        **mesurer_ebur128(sortie),
+        "mode": mode_niveau(r.stderr.decode("utf-8", "replace")),
+        "tours": tours,
+        "limiteDb": round(max(0.0, crete + gain - PLAFOND_DB), 1) if crete is not None else 0.0,
+        "niveauAvantLufs": avant,
+    }
+
+
+def profil_demande(demande: dict) -> str | None:
+    """`parametres.profil` : absent → le son d'aujourd'hui ; un nom inconnu est refusé."""
+    valeur = parametre(demande, "profil")
+    if valeur is not None and valeur not in PROFILS:
+        raise ErreurTravail("refuse", "Profil de son inconnu.", False)
+    return valeur
+
+
 def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
     normaliser = faut_normaliser(demande)
+    profil = profil_demande(demande)
     sonde = sonder(demande["source"])
     if not sonde["son"]:
         raise ErreurTravail("refuse", "La prise n'a pas de son.", False)
-    signal = lire_son(demande["source"])
+    if profil:
+        signal, canal = lire_son_utile(demande["source"])
+    else:
+        signal = lire_son(demande["source"])
     progression(10)
     brut = ecrire_wav(os.path.join(dossier, "brut.wav"), signal)
     voix = parametre(demande, "voix") or {}
     voix = voix if isinstance(voix, dict) else {}
     methode = "deepfilternet"
+    dose, ecart_fond = dose_nettoyage(signal) if profil else (MELANGE_DFN, None)
     if voix.get("nettoyer") is False:
+        dose = 0.0
+    if voix.get("nettoyer") is False or dose == 0:
         # Lot G : Will a demandé le son tel quel (aucun débruitage) ; la chaîne voix et le niveau restent.
         methode = "aucun"
         propre = signal
     else:
         try:
-            propre = debruiter_deepfilternet(signal, lambda i, n: progression(10 + int(50 * i / n)))
+            propre = debruiter_deepfilternet(signal, lambda i, n: progression(10 + int(50 * i / n)), dose)
         except Exception:  # noqa: BLE001 — une brique ratée n'empêche jamais la livraison : secours afftdn
             methode = "afftdn"
             propre = lire_son(debruiter_afftdn(brut, os.path.join(dossier, "afftdn.wav")))
+            if profil:
+                propre = melanger(propre, signal, dose)
     progression(62)
     gardes = parametre(demande, "gardes")
+    gains: list[float] = []
     if isinstance(gardes, list) and gardes:
         plaque = parametre(demande, "plaqueSec")
         ton = ton_de_piece(propre, tuple(plaque) if isinstance(plaque, list) and len(plaque) == 2 else None)
         fondu = parametre(demande, "fonduFinSec")
         fondu = float(fondu) if isinstance(fondu, (int, float)) and not isinstance(fondu, bool) and 0 <= fondu <= 1 else FONDU_FIN_SEC
-        propre = monter(propre, [g for g in gardes if isinstance(g, dict)], ton, fondu)
+        passages = [g for g in gardes if isinstance(g, dict)]
+        gains = gains_morceaux(propre, passages) if profil else []
+        propre = monter(propre, passages, ton, fondu, gains)
     if len(propre) < FREQUENCE // 10:
         raise ErreurTravail("refuse", "Son trop court après les coupes.", False)
     monte = ecrire_wav(os.path.join(dossier, "monte.wav"), propre)
     progression(75)
     final = os.path.join(dossier, "son.flac")
-    mesures = chaine_pro(monte, final, CIBLES_VOLUME.get(str(voix.get("volume")), CIBLE_LUFS), normaliser)
+    cible = CIBLES_VOLUME.get(str(voix.get("volume")), CIBLE_LUFS)
+    ajouts: dict = {}
+    if profil and normaliser:
+        mesures = chaine_claire(monte, final, cible)
+        ajouts = {"niveauAvantLufs": mesures["niveauAvantLufs"], "modeNiveau": mesures["mode"], "limiteDb": mesures["limiteDb"]}
+    else:
+        if profil:  # sans mise au niveau : seul le niveau d'entrée est mesuré
+            ajouts = {"niveauAvantLufs": mesurer_ebur128(monte)["lufs"]}
+        mesures = chaine_pro(monte, final, cible, normaliser)
+    if profil:
+        ajouts = {
+            "profil": profil,
+            "doseNettoyage": dose,
+            "ecartVoixFondDb": ecart_fond,
+            "canal": canal,
+            **ajouts,
+            "gainsMorceaux": {"min": round(min(gains, default=0.0), 1), "max": round(max(gains, default=0.0), 1)},
+        }
     progression(92)
     deposer_fichier(depot(demande, "son"), final, "audio/flac")
     duree = len(propre) / FREQUENCE
@@ -340,4 +588,5 @@ def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]
         **({"plageLU": mesures["lra"]} if mesures["lra"] is not None else {}),
         "dureeSec": round(duree, 3),
         "debruitage": methode,
+        **ajouts,
     }
