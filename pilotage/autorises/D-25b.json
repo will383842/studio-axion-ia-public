@@ -7,7 +7,8 @@
     "tests/facecam/marques-remarques.test.ts",
     "src/domaine/attente-retouche.ts",
     "tests/facecam/attente-retouche.test.ts",
-    "src/services/travaux.ts"
+    "src/services/travaux.ts",
+    "tests/facecam/reprise-apres-panne.test.ts"
   ],
   "accords": []
 }
