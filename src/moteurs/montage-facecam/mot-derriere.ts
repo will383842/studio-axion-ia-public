@@ -12,7 +12,7 @@ export interface DemandeDerriere {
 }
 export type RaisonTitreFixe = "eteint" | "incapable" | "cadence" | "plan" | "place" | "masque" | "panne" | "trop-long";
 
-/** Un chiffre avec son unité (« 80 % », « 2 700 € ») compte pour un seul mot. */
+/** Un chiffre avec son unité (« 80 % », « 3 k ») compte pour un seul mot. */
 const CHIFFRE = /^\d[\d\s.,]*(%|€|k)?$/;
 
 /** Un seul mot ou chiffre, de 2 à 8 signes. */
