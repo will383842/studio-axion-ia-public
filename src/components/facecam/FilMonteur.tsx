@@ -14,7 +14,7 @@
  * - « Appliquer aux prochaines vidéos » range la demande dans Réglages › Mes habitudes.
  */
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, useSyncExternalStore } from "react";
 import { discuterAvecMonteurAction, garderAnimationAction, revenirVersionAvantAction } from "@/app/(studio)/videos/actions-facecam";
 import { lancerPropositionAction, oublierPropositionAction, retirerLigneAction } from "@/app/(studio)/videos/actions-proposition";
 import { CarteProposition } from "@/components/facecam/CarteProposition";
@@ -35,10 +35,9 @@ import { marquerEnvoi } from "@/lib/mise-a-jour-studio";
 import type { EchangeMonteur } from "@/services/monteur-facecam";
 
 /** D-24c : le bloc « avant / après » de la page, fermé (son bouton) ou déjà ouvert. */
-function descendreAvantApres() {
-  const bloc = document.querySelector('[aria-label="Moment de la prise"]') ?? [...document.querySelectorAll("button")].find((b) => b.textContent === "Voir avant / après");
-  bloc?.scrollIntoView({ block: "center", behavior: "smooth" });
-}
+const blocAvantApres = () => document.querySelector('[aria-label="Moment de la prise"]') ?? [...document.querySelectorAll("button")].find((b) => b.textContent === "Voir avant / après");
+const descendreAvantApres = () => blocAvantApres()?.scrollIntoView({ block: "center", behavior: "smooth" });
+const sansAbonnement = () => () => undefined;
 
 export function FilMonteur({
   videoId,
@@ -54,6 +53,8 @@ export function FilMonteur({
   exemplesEffets?: { texte: string; mention: string }[];
   possible: boolean;
 }) {
+  // D-24c : bloc absent de la page, pas de bouton.
+  const avantApresLa = useSyncExternalStore(sansAbonnement, () => typeof document !== "undefined" && !!blocAvantApres(), () => false);
   const router = useRouter();
   const [fil, setFil] = useState(initial);
   const [texte, setTexte] = useState("");
@@ -241,7 +242,7 @@ export function FilMonteur({
                     </button>
                   )}
                 </div>
-                {e.voir === "avant-apres" && (
+                {e.voir === "avant-apres" && avantApresLa && (
                   <button type="button" onClick={descendreAvantApres} className="min-h-11 text-sm font-semibold text-orange-vif hover:underline">
                     Voir l&apos;avant / après
                   </button>

@@ -26,6 +26,7 @@ export const crochets = {
   useMemo: <T>(f: () => T) => f(),
   useCallback: <T>(f: T) => f,
   useEffect: () => undefined,
+  useSyncExternalStore: <T>(_abonner: unknown, lire: () => T) => lire(),
   useTransition: () => [false, (f: () => unknown) => void f()] as const,
 };
 
