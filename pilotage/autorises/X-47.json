@@ -5,7 +5,9 @@
     "tests/facecam-animee/plaquettes-valeurs-dites.test.ts",
     "studio-rendu/compositions/interface-claire/motion-v4/lot2/GraphiqueBarres.tsx",
     "studio-rendu/compositions/interface-claire/motion-v4/lot4/FenetreTelephone.tsx",
-    "tests/facecam-animee/remise-a-niveau-1.test.ts"
+    "tests/facecam-animee/remise-a-niveau-1.test.ts",
+    "tests/facecam-animee/fixtures/chantier4/empreintes-rendus.json",
+    "tests/facecam-animee/non-regression-chantier4.test.ts"
   ],
   "accords": []
 }

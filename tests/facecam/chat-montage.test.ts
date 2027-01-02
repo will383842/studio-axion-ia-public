@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MODELE_FACE_CAMERA_2027 } from "@/briques/sous-titres/face-camera-2027";
+import { AVIS_IMAGE_PLATE, AVIS_LOG } from "@/domaine/avant-de-filmer";
 import type { Video } from "@/domaine/types";
 import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
 import { preparerMotDePasse } from "../helpers/g1a";
@@ -838,5 +839,60 @@ describe("X-37 · les ordres de l'animation témoin", () => {
     expect(claude.appels).toBe(0);
     await dire("essaie un autre style");
     expect(claude.appels).toBe(1);
+  });
+});
+
+describe("B-11b · la fiche de la vidéo dit vrai sur un passage décalé ou coupé à la main", () => {
+  const decale = { id: "choix-s1", coupeId: "s1", debutSec: 5, finSec: 5.8, exacte: true };
+  async function avecChoix(demandes: object[]) {
+    await preparerMontage();
+    const v = (await depots().versions.obtenir("ver-chat"))!;
+    const facecam = v.commande!.entrees.facecam as ReturnType<typeof entreesFacecamVides>;
+    await depots().versions.enregistrer({ ...v, commande: { ...v.commande!, entrees: { ...v.commande!.entrees, facecam: { ...facecam, coupes: { ...facecam.coupes, retablies: ["s1"] } }, facecamMonteur: { coupesDemandees: demandes } } } });
+  }
+
+  it("une demande exacte tient lieu du passage : il n'est pas « rétabli »", async () => {
+    await avecChoix([decale]);
+    expect((await service.vueVotreVideo(VIDEO))!.coupes.map((c) => c.retablie)).toEqual([false]);
+  });
+
+  it("sans demande exacte : rétabli, comme avant", async () => {
+    await avecChoix([]);
+    expect((await service.vueVotreVideo(VIDEO))!.coupes.map((c) => c.retablie)).toEqual([true]);
+  });
+
+  it("« Rétablir » retire la demande à la main", async () => {
+    await avecChoix([decale]);
+    await service.basculerCoupe(VIDEO, "s1", true);
+    const [v] = await nouvelles();
+    expect(lireReglagesMonteur(v!.commande.entrees).coupesDemandees).toEqual([]);
+    expect((v!.commande.entrees.facecam as ReturnType<typeof entreesFacecamVides>).coupes.retablies).toEqual(["s1"]);
+  });
+});
+
+describe("D-24 · « Pourquoi mon image est grise ? » lit l'avis de la prise (C-10)", () => {
+  async function avecAvis(avis: string, cle = "prise/essai.mov") {
+    await ecrireParametre("facecam.chat.ordresMontage", true);
+    await preparerMontage();
+    const v = (await depots().versions.obtenir("ver-chat"))!;
+    await depots().versions.enregistrer({ ...v, commande: { ...v.commande!, prises: [{ cle: "prise/essai.mov" }] as never } });
+    await depots().versions.enregistrer({ ...v, id: "ver-reception", numero: 1, choisie: false, commande: { ...v.commande!, prises: [{ cle }] as never } });
+    deja.add("ver-reception");
+    await depots().travaux.enregistrer({ id: "t-reception", type: "fabrication", cibleId: VIDEO, versionId: "ver-reception", statut: "termine", etapes: [], parametres: { avisEnvoi: avis }, creeLe: new Date().toISOString(), modifieLe: new Date().toISOString() } as never);
+  }
+  const grise = async () => (await dire("pourquoi mon image est grise ?")).texte;
+
+  it.each([AVIS_LOG, AVIS_IMAGE_PLATE])("avis allumé : l'avis est redit", async (avis) => {
+    await ecrireParametre("facecam.avisLog", true);
+    await avecAvis(avis);
+    expect(await grise()).toBe(avis);
+  });
+
+  it("éteint, ou avis d'une autre prise : comme avant", async () => {
+    await avecAvis(AVIS_LOG);
+    expect(await grise()).toBe("Je ne sais pas le dire pour cette prise.");
+    await ecrireParametre("facecam.avisLog", true);
+    await avecAvis(AVIS_LOG, "prise/remplacee.mov");
+    expect(await grise()).toBe("Je ne sais pas le dire pour cette prise.");
   });
 });

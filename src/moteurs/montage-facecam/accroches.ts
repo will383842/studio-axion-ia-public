@@ -22,6 +22,7 @@ import { gardesSiTropCourt, motifArret, PHRASES_ARRET, priseEntiere } from "./ar
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
 import { preparerRecalcul } from "./recalcul-coupes";
 import { relireReprises } from "./reprises-claude";
+import { releverSousTitres } from "./bilan-image";
 import { bilanDeLaChaine } from "./controle-fin";
 import { arreterSiDisquePlein } from "./place-disque";
 import { texteMonteDesGardes } from "./retouche";
@@ -207,9 +208,12 @@ const PHRASE_DEUX_PERSONNES = "Deux personnes sont à l'image : le studio suit e
 async function controleDeFin({ etat, commande, deps }: ContexteAccroche): Promise<"continuer"> {
   // Un bilan d'un passage précédent ne fixe jamais les coches : réglage coupé ou illisible, il n'y en a plus.
   delete etat.controleFin;
+  delete etat.sousTitresSurVisage;
   try {
     noterExportSoigne(etat, commande);
-    if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false, ...(lumiereStableDeLaCommande(commande).stabiliserLumiere ? { lumiereStable: true } : {}) });
+    const allume = (await deps.controleCommun?.()) === true;
+    if (allume) await releverSousTitres(etat, { sousTitres: commande.briques["sous-titres"] !== false, lire: deps.lireJsonGz });
+    if (allume) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false, ...(lumiereStableDeLaCommande(commande).stabiliserLumiere ? { lumiereStable: true } : {}) });
   } catch (e) {
     console.warn("[facecam] contrôle de fin impossible :", e instanceof Error ? e.message : e);
   }

@@ -265,6 +265,8 @@ export interface EtatChaine {
   recalcul?: Recalcul;
   /** X-01b : éléments qui cachent le visage ; remplacé à chaque passage avant la relecture. */
   visageCache?: { elementId: string }[];
+  /** C-17 : moments du 9:16 où les sous-titres passent sur le visage, relevés pour le bilan de fin. */
+  sousTitresSurVisage?: number[];
 }
 
 export interface EtatHabillage {

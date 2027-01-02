@@ -11,7 +11,8 @@
     "tests/facecam/fil-proposition.test.tsx",
     "tests/facecam/lot-q2-monteur.test.ts",
     "tests/facecam/lot-q2-relecture-ouverture.test.ts",
-    "tests/facecam/ouverture-appliquee.test.ts"
+    "tests/facecam/ouverture-appliquee.test.ts",
+    "src/app/(studio)/face-camera/actions-chat.ts"
   ],
   "accords": []
 }
