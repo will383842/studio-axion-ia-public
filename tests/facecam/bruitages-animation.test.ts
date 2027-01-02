@@ -6,6 +6,9 @@ import { mockHeaders, mockNavigation } from "../helpers/next-mocks";
 import { PALETTE } from "@/briques/bruitages/palette";
 import * as dosage from "@/briques/dosage-motion/budgets";
 import { depuisElements, type MotMonte } from "@/domaine/facecam-animation";
+import { avancerReexportFacecam, completerAvecDeclinaisons, etatRepriseFormats } from "@/moteurs/montage-facecam/declinaisons";
+import { TOURS_MAX } from "./aide-chaine";
+import type { Travail } from "@/domaine/types";
 import { bruitagesDemandes, bruitagesDesAnimations, commandeAvecVerre, phraseBruitages } from "@/moteurs/montage-facecam/effets-chaine";
 import { mesurerEcarts, poserBruitages } from "../../studio-rendu/src/son/bruitages";
 import { jusquAuBout, scenarioAnime } from "./animation-chaine.test";
@@ -135,5 +138,39 @@ describe("D-11 · les sons du monteur et des effets dans les autres formats", ()
     // La composition elle-même n'est pas l'objet : les outils vides la font échouer après le tri des sons.
     await avancerHabillagesFormats(rate, c, { travailId: "t", versionId: "v" }, outils).catch(() => {});
     expect(rate.declinaisons!.habillages!["1:1"]!.base.bruitages!.map((b) => b.planId)).toEqual(["bru1"]);
+  });
+});
+
+describe("D-11 · un format ajouté après coup garde les bruitages", () => {
+  async function ajoute(entrees: Record<string, unknown>) {
+    const monteur = { son: { bruitages: [{ id: "bru1", nom: "impact", monteeSec: 9, famille: "impact" }] } };
+    const noms = (b: { elementId: string }[] | undefined) => (b ?? []).map((x) => x.elementId).sort();
+    const prepare = (formats?: string[]) => {
+      const s = scenarioAnime({ ...(formats ? { formats } : {}), entrees: { facecamMonteur: monteur, ...entrees } });
+      s.commande.styles.styleVerrouille!.bruitages = { niveau: "discrets", volume: 0 };
+      return s;
+    };
+    const avant = await jusquAuBout(prepare(["1:1"]));
+    const s = prepare();
+    const etat = await jusquAuBout(s);
+    const fabrication = completerAvecDeclinaisons({ sorties: [], noteQualite: { globale: 1, alertes: [] }, lignesReelles: [], projetMontage: {} } as never, etat);
+    const chaine = etatRepriseFormats(JSON.parse(JSON.stringify(fabrication.projetMontage)), ["1:1"])!;
+    let travail = { id: "t-2", type: "reexport", etapes: [], creeLe: new Date(0).toISOString(), parametres: { chaine } } as unknown as Travail;
+    for (let i = 0; i < TOURS_MAX; i++) {
+      const r = await avancerReexportFacecam(travail, s.commande, s.deps, i * 5_000);
+      travail = r.travail;
+      if (r.resultat) return { fabrique: noms(avant.declinaisons!.habillages!["1:1"]!.base.bruitages), ajoute: noms((travail.parametres!.chaine as EtatChaine).declinaisons!.habillages!["1:1"]!.base.bruitages) };
+    }
+    throw new Error("format ajouté jamais fini");
+  }
+
+  it("avec la marque : les mêmes sons que fabriqué d'emblée, plaquettes comprises", async () => {
+    const r = await ajoute({ facecamBruitages: 1 });
+    expect(r.fabrique).toEqual(["bruit-impact-1", "souffle-1"]);
+    expect(r.ajoute).toEqual(r.fabrique);
+  });
+
+  it("sans la marque : muet comme avant", async () => {
+    expect((await ajoute({})).ajoute).toEqual([]);
   });
 });

@@ -22,6 +22,7 @@
  */
 import type { AlerteQualite, CommandeFabrication, Travail } from "@/domaine/types";
 import { lireEntreesFacecam } from "@/domaine/facecam";
+import { STYLE_NEUTRE } from "@/domaine/facecam-style";
 import { parametresCadence } from "@/domaine/facecam-style/sortie";
 import { demandeRetouche } from "@/domaine/retouche-visage";
 import type { EntreeComposition } from "@/briques/composition";
@@ -73,8 +74,9 @@ import { alertesControles, bandeDesPlans, cleResultat, dimensionsSource, ESSAIS_
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
 import type { AjustementCarteAutoMonte } from "./cartes-video";
-import { commandeAvecVerre } from "./effets-chaine";
-import { animationDuFormat, avancerAnimationsFormats, pisteAHabiller, poserAnimation } from "./animation";
+import { bruitagesDemandes, bruitagesDesAnimations, commandeAvecVerre } from "./effets-chaine";
+import { lireReglagesMonteur } from "./monteur/appliquer";
+import { animationDuFormat, avancerAnimationsFormats, blocDuFormat, marqueAnimation, pisteAHabiller, poserAnimation } from "./animation";
 import { retireesAvecDosage } from "./dosage";
 import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, lignesDuFormat, outilsAvecSonLivre, tailleDemandee, planUnique, peindreCarte, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
 import { placementDeLaCommande } from "./placement-sous-titres";
@@ -609,10 +611,14 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
       const lut = commande.styles.lut && commande.styles.lut.id !== "aucune" ? commande.medias?.[commande.styles.lut.id] : undefined;
       // D-04 : allumée, la hauteur suit le visage dans le format ajouté aussi.
       const placement = await placementDeLaCommande(commande, etat, simule ? undefined : deps.lireJsonGz);
+      // D-11 : les sons demandés au monteur, que la fabrication en 9:16 seul n'a pas eu à garder.
+      const demandes = commande.entrees?.facecamBruitages === 1 ? bruitagesDemandes(lireReglagesMonteur(commande.entrees).son.bruitages, h.dureeSec) : [];
+      if (demandes.length) d.sonsCommuns ??= demandes;
       await preparerHabillagesFormats(
         etat,
         { ...placement, dureeSec: h.dureeSec, mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes: permises } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
         outils,
+        sonsDesFormats(etat, commande, h.mots, h.dureeSec),
       );
     }
     await avancerHabillagesFormats(etat, commande, ctx, outils);
@@ -806,6 +812,16 @@ export interface HabillageDuFormat {
   alertesControle: AlerteQualite[];
 }
 
+/** D-11 : les sons des plaquettes qu'un format montre, mêmes règles qu'au 9:16 (sans la marque figée : aucun). */
+function sonsDesFormats(etat: EtatChaine, c: CommandeFabrication, mots: Parameters<typeof bruitagesDesAnimations>[0]["mots"], dureeSec: number) {
+  return (r: RatioDeclinaison) => {
+    const bloc = etat.animation?.bloc;
+    if (!bloc) return [];
+    const style = (c.styles?.styleVerrouille ?? STYLE_NEUTRE).bruitages;
+    return bruitagesDesAnimations({ entrees: c.entrees, style, bloc: blocDuFormat(bloc, r, etat.animation?.formats?.[r as "4:5"]?.pleinEcran === 1), mots, dureeSec, mouvementUni: marqueAnimation(c.entrees)?.mouvementUni === 1, dejaPoses: etat.declinaisons?.sonsCommuns }).places;
+  };
+}
+
 /**
  * Pendant l'habillage du 9:16 (mêmes mots montés, mêmes raccords, mêmes cartes du monteur) : l'habillage de chaque
  * format fait, ses cartes soumises (une carte identique d'un format à l'autre n'est rendue qu'une fois).
@@ -871,7 +887,7 @@ export async function avancerHabillagesFormats(etat: EtatChaine, c: CommandeFabr
   const d = etat.declinaisons;
   if (!d?.habillages) return;
   // Un format coché après l'habillage du 9:16 est habillé à son tour, avec la même entrée.
-  if (d.entreeHabillage) await preparerHabillagesFormats(etat, d.entreeHabillage, outils);
+  if (d.entreeHabillage) await preparerHabillagesFormats(etat, d.entreeHabillage, outils, sonsDesFormats(etat, c, d.entreeHabillage.mots, d.entreeHabillage.dureeSec));
   for (const carte of Object.values(d.cartes ?? {})) {
     if (carte.statut !== "soumise") continue;
     let s: Awaited<ReturnType<typeof suivreRendu>>;

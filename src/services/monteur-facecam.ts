@@ -90,6 +90,8 @@ import type { LectureRegard } from "@/briques/regardeur/types";
 import { lancerRetouche } from "./fabrication";
 import { roleRegle, surveillerCout } from "./modele-facecam";
 import { lireReglageFacecam, ecrireReglageFacecam } from "./reglages-facecam";
+import { lireReglageFacecam } from "./reglages-facecam";
+import { AVIS_IMAGE_PLATE, AVIS_LOG } from "@/domaine/avant-de-filmer";
 import { origineDuBudget } from "./mode-budget";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 import { choisirMiniature, choisirVersion, renommerVideo } from "./videos";
@@ -725,7 +727,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   if (montageAllume) {
     const q = separerQuestion(demandePermise);
     if (q.questions.length) {
-      const donnees = await donneesReponse(courante, (await versionCourante(videoId)).choisie);
+      const donnees = await donneesReponse(videoId, courante, (await versionCourante(videoId)).choisie);
       reponses.push(...q.questions.map((x) => repondre(x, donnees)));
       demandePermise = q.reste;
       if (!demandePermise) return finir({ texte: "" });
@@ -1436,7 +1438,21 @@ async function montageDepuisLeFil(video: Video, courante: { commande: CommandeFa
 }
 
 /** Les seules données que les six questions lisent ; une donnée absente reste absente. */
-async function donneesReponse(courante: { statut: StatutVersion; travailId?: Id }, choisie: { commande: CommandeFabrication; projetMontage?: unknown; travailId?: Id }): Promise<DonneesReponse> {
+/** C-10 : l'avis de couleurs donné à la réception de CETTE prise (Apple Log, image très plate) ; réglage `facecam.avisLog`. */
+async function avisDeCouleurs(videoId: Id, prises: CommandeFabrication["prises"]): Promise<string | null> {
+  if ((await lireReglageFacecam("facecam.avisLog").catch(() => false)) !== true || !prises?.length) return null;
+  const d = depots();
+  const cles = new Set(prises.map((p) => p.cle));
+  for (const t of await d.travaux.lister((x) => x.cibleId === videoId)) {
+    const avis = (t.parametres as { avisEnvoi?: string } | undefined)?.avisEnvoi;
+    if ((avis !== AVIS_LOG && avis !== AVIS_IMAGE_PLATE) || !t.versionId) continue;
+    const version = await d.versions.obtenir(t.versionId);
+    if (version?.commande?.prises?.some((p) => cles.has(p.cle))) return avis;
+  }
+  return null;
+}
+
+async function donneesReponse(videoId: Id, courante: { statut: StatutVersion; travailId?: Id }, choisie: { commande: CommandeFabrication; projetMontage?: unknown; travailId?: Id }): Promise<DonneesReponse> {
   const d = depots();
   const enCours = courante.statut === "en_fabrication" && courante.travailId ? await d.travaux.obtenir(courante.travailId) : null;
   const fait = choisie.travailId ? await d.travaux.obtenir(choisie.travailId) : null;
@@ -1445,6 +1461,7 @@ async function donneesReponse(courante: { statut: StatutVersion; travailId?: Id 
   const projet = choisie.projetMontage as (Record<string, unknown> & { controleFin?: { lignes?: DonneesReponse["lignes"] } }) | undefined;
   const heure = heurePrete(enCours?.finEstimee);
   return {
+    avisLog: await avisDeCouleurs(videoId, choisie.commande.prises),
     enCours: enCours ? { etape: enCours.etapes.find((e) => e.statut === "en_cours")?.nom ?? "préparation", ...(heure ? { heure: heure.replace(/^Prête vers /, "") } : {}) } : null,
     constatsPrise: verifiee || constats.length ? constats : null,
     lignes: projet?.controleFin?.lignes ?? null,
@@ -2042,7 +2059,9 @@ export async function basculerCoupe(videoId: Id, coupeId: string, retablir: bool
   const retablies = new Set(etat.facecam.coupes.retablies);
   if (retablir) retablies.add(coupeId);
   else retablies.delete(coupeId);
-  const suivant = recalerPassages({ ...etat, facecam: { ...etat.facecam, coupes: { ...etat.facecam.coupes, retablies: [...retablies] } } });
+  // B-11b : « rétablir » retire aussi la demande faite à la main sur ce passage, sinon rien ne reviendrait.
+  const coupesDemandees = retablir ? etat.reglages.coupesDemandees.filter((x) => x.coupeId !== coupeId) : etat.reglages.coupesDemandees;
+  const suivant = recalerPassages({ facecam: { ...etat.facecam, coupes: { ...etat.facecam.coupes, retablies: [...retablies] } }, reglages: { ...etat.reglages, coupesDemandees } });
   const v = await nouvelleVersion(videoId, entreesAvec(entrees, suivant), `${retablir ? "Passage rétabli" : "Passage retiré"} : ${coupe.libelle ?? coupe.type}`);
   return { travailId: v.travailId };
 }
@@ -2365,7 +2384,9 @@ export async function vueVotreVideo(videoId: Id): Promise<VueVotreVideo | null> 
   if (!video || !courante || courante.commande.formatId !== ID_FORMAT_FACECAM) return null;
   const etat = etatDe(courante.commande.entrees ?? {});
   const fil = await filMonteur(videoId);
-  const retablies = new Set(etat.facecam.coupes.retablies);
+  // B-11b : un passage décalé ou coupé à la main est remplacé par sa demande exacte : il n'est pas « rétabli ».
+  const aLaMain = new Set(etat.reglages.coupesDemandees.flatMap((x) => (x.coupeId && x.exacte ? [x.coupeId] : [])));
+  const retablies = new Set(etat.facecam.coupes.retablies.filter((x) => !aLaMain.has(x)));
   const resumes = new Map(fil.flatMap((e) => e.resumes ?? []).map((r) => [r.consigneId, r.resume]));
   const mots = await transcription(etat.facecam.transcriptionCle);
   const effetsRates = await (await import("./effet-realiste-ia")).effetsRealistesRates(videoId).catch(() => new Set<string>());
