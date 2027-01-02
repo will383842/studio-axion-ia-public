@@ -79,6 +79,14 @@ brancherServicesFacecam({
   poidsVariable: () => lirePoidsVariable("facecam", lireParametre),
 });
 
+// C-05, C-03, B-13 : gardes du visage (`facecam.gardesVisage`, ÉTEINT par défaut) ; peau visée et profil de son (champs
+// du style, vides par défaut). Rien n'est envoyé à un conteneur qui n'annonce pas la capacité.
+const capable = async (nom: string) => (await capaciteDisponible(nom)).etat === "disponible";
+brancherServicesFacecam({
+  gardesVisage: async () => (await lireReglageFacecam("facecam.gardesVisage")) === true && (await capable("image.gardes-visage")),
+  capacite: capable,
+});
+
 // B-04 : modèle de calage. `facecam.unifie` éteint et style `actuel` : la demande d'aujourd'hui, à l'identique.
 brancherServicesFacecam({
   calage: {
