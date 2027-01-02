@@ -1,0 +1,37 @@
+/** X-33 : la carte « Commencer plus fort ». Aucune action : l'écran qui la pose décide. */
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { CarteOuverture, type ProprietesCarteOuverture } from "@/components/facecam/parcours/CarteOuverture";
+
+const o = { id: "ouv-6-12", premierMot: 6, dernierMot: 12, debutPriseSec: 65, finPriseSec: 69, phrase: "Votre équipe perd deux heures.", titre: "Deux heures perdues" };
+const rien = () => {};
+const rendre = (plus: Partial<ProprietesCarteOuverture> = {}) =>
+  renderToStaticMarkup(<CarteOuverture vue={{ etat: "pretes", propositions: [o], choisie: null }} onChercher={rien} onChoisir={rien} onEcouter={rien} {...plus} />);
+
+describe("X-33 · la carte", () => {
+  it("« Garder mon début » est premier et coché tant que rien n'est choisi", () => {
+    const html = rendre();
+    const radios = html.match(/<input[^>]*type="radio"[^>]*>/g)!;
+    expect(radios).toHaveLength(2);
+    expect(radios[0]).toContain("checked");
+    expect(radios[1]).not.toContain("checked");
+    expect(html.indexOf("Garder mon début")).toBeLessThan(html.indexOf(o.phrase));
+  });
+  it("montre la phrase entière, le titre et le moment d'où elle vient", () => {
+    const html = rendre({ vue: { etat: "pretes", propositions: [o], choisie: o.id } });
+    for (const t of [o.phrase, o.titre, "1:05", "Écouter"]) expect(html).toContain(t);
+    expect(html.match(/<input[^>]*checked[^>]*>/g)).toHaveLength(1);
+  });
+  it.each([
+    [{ vue: { etat: "aucune", propositions: [], choisie: null } }, "Chercher une phrase"],
+    [{ enRecherche: true }, "Recherche en cours"],
+    [{ vue: { etat: "rien-de-mieux", propositions: [], choisie: null } }, "Rien de plus fort que votre début"],
+    [{ vue: { etat: "perimees", propositions: [o], choisie: o.id } }, "Chercher à nouveau"],
+    [{ erreur: "Je n'ai pas pu chercher. Votre début est gardé." }, "Réessayer"],
+  ] as const)("état %#", (plus, texte) => {
+    expect(rendre(plus as Partial<ProprietesCarteOuverture>)).toContain(texte);
+  });
+  it("périmées : plus aucun choix à cocher", () => {
+    expect(rendre({ vue: { etat: "perimees", propositions: [o], choisie: null } })).not.toContain("radio");
+  });
+});

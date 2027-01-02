@@ -19,6 +19,7 @@ export type OrdreMontage =
   | { sorte: "montage"; operations: OperationMontage[]; remarque?: string }
   | { sorte: "annuler" } // D-25 : la phrase ENTIÈRE seulement
   | { sorte: "avant" }
+  | { sorte: "ouverture"; geste: "proposer" | "origine" | "titre" } // X-33
   | { sorte: "demander"; phrase: string } // ambigu : on demande, on ne fait rien
   | { sorte: "renvoi"; phrase: string }; // réglable à l'écran seulement, ou pas encore
 
@@ -57,6 +58,9 @@ const FORMATS: Record<string, RatioFacecam> = { carre: "1:1", carree: "1:1", "1:
 
 /** Chaque règle lit la partie ENTIÈRE : un mot de trop la laisse à Claude. */
 const REGLES: readonly [RegExp, (m: RegExpExecArray) => OrdreMontage | null][] = [
+  [/^commence par une phrase (?:plus )?forte$/, () => ({ sorte: "ouverture", geste: "proposer" })],
+  [/^(?:remets|reprends|garde) mon debut$/, () => ({ sorte: "ouverture", geste: "origine" })],
+  [/^change le titre du debut$/, () => ({ sorte: "ouverture", geste: "titre" })],
   [new RegExp(`^${VISAGE}?${PEU}(moins|plus) (?:bronze|maquille|retouche)$`), (m) => voisin("retouche", m[1] as "plus" | "moins")],
   // « plus naturel » sans « visage » peut parler de la voix : Claude décide.
   [new RegExp(`^${VISAGE}${PEU}plus naturel$`), () => voisin("retouche", "moins")],

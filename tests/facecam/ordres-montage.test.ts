@@ -135,3 +135,13 @@ describe("D-25 · « annule » et « reviens à avant », sans Claude", () => {
     expect(dire(d)).toBeNull();
   });
 });
+
+describe("X-33 · l'ouverture, dite au chat", () => {
+  it.each([
+    ["Commence par une phrase forte", "proposer"],
+    ["remets mon début", "origine"],
+    ["Change le titre du début", "titre"],
+  ])("« %s »", (demande, geste) => {
+    expect(ordresMontage(demande, { mots: [] } as unknown as Parameters<typeof ordresMontage>[1])).toEqual([{ sorte: "ouverture", geste }]);
+  });
+});
