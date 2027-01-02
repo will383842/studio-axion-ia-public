@@ -19,6 +19,8 @@ export interface ReglagesEcran {
   retouche?: NiveauRetouche;
   placeSousTitres?: StyleVerrouille["sousTitres"]["position"];
   formats?: RatioFacecam[];
+  rythmeCoupes?: StyleVerrouille["coupes"]["rythmeCoupes"];
+  profilSon?: StyleVerrouille["son"]["profilSon"];
 }
 
 type Visibilite = "toujours" | "plus" | "pas-encore";
@@ -29,8 +31,8 @@ export const CHAMPS: readonly { cle: CleReglage; chemin: string; libelle: string
   champ("retouche", "visage.retouche", "Visage", "D-20a", "toujours"),
   champ("placeSousTitres", "sousTitres.position", "Sous-titres", "D-20a", "toujours"),
   champ("formats", "sortie.formats", "Formats", "D-20a", "plus"),
-  champ("rythmeCoupes", "coupes.rythmeCoupes", "Rythme des coupes", "D-20b", "pas-encore"),
-  champ("profilSon", "son.profilSon", "Son", "D-20b", "pas-encore"),
+  champ("rythmeCoupes", "coupes.rythmeCoupes", "Rythme des coupes", "D-20b", "plus"),
+  champ("profilSon", "son.profilSon", "Son", "D-20b", "plus"),
   champ("rythmePlans", "plans.densite", "Rythme des plans", "D-20c", "pas-encore"),
   champ("look", "couleurs.lutId", "Couleurs", "D-20c", "pas-encore"),
   champ("cadence", "sortie.cadence", "Images par seconde", "D-20c", "pas-encore"),
@@ -42,6 +44,8 @@ export const CHAMPS: readonly { cle: CleReglage; chemin: string; libelle: string
 
 const NOMS_RETOUCHE: Record<NiveauRetouche, string> = { aucun: "aucun", naturel: "naturel", soigne: "soigné" };
 const NOMS_PLACE = { bas: "sous la bouche", milieu: "au milieu" } as const;
+const NOMS_RYTHME = { actuel: "comme d'habitude", serre: "plus serrées", naturel: "naturelles", pose: "posées" } as const;
+const NOMS_SON = { actuel: "comme d'habitude", clair: "clair", naturel: "naturel", aucun: "ma voix telle quelle" } as const;
 
 const parmi = <T extends string>(valeurs: readonly T[], v: unknown): T | undefined => (valeurs.includes(v as T) ? (v as T) : undefined);
 
@@ -50,6 +54,8 @@ const LECTEURS: { [C in keyof ReglagesEcran]-?: (v: unknown) => ReglagesEcran[C]
   retouche: (v) => parmi(Object.keys(NOMS_RETOUCHE) as NiveauRetouche[], v),
   placeSousTitres: (v) => parmi(["bas", "milieu"] as const, v),
   formats: (v) => (Array.isArray(v) && v.every(estRatioFacecam) ? formatsDemandes(v) : undefined),
+  rythmeCoupes: (v) => parmi(Object.keys(NOMS_RYTHME) as (keyof typeof NOMS_RYTHME)[], v),
+  profilSon: (v) => parmi(Object.keys(NOMS_SON) as (keyof typeof NOMS_SON)[], v),
 };
 
 /** Chaque champ est jugé seul. Une clé inconnue n'est pas un champ : le service la refuse. */
@@ -78,6 +84,10 @@ export function champsOuverts(x: { style: StyleVerrouille; reglages: Record<stri
     retouche: x.style.visage.retoucheActive === true,
     placeSousTitres: x.reglages["facecam.sousTitresMaison"] === true,
     formats: true,
+    // Sans recalcul, un autre rythme referait le montage avec les mêmes coupes.
+    rythmeCoupes: x.reglages["facecam.recalculCoupes"] === true && x.style.coupes.coupeAuCreux === true,
+    // Un aligneur trop ancien garderait le son d'aujourd'hui sans le dire.
+    profilSon: x.reglages["capacite.son.profils"] === true,
   };
   return CHAMPS.filter((c) => ouverts[c.cle] === true).map((c) => c.cle);
 }
@@ -92,8 +102,8 @@ export function seulement(valeurs: ReglagesEcran, cles: readonly CleReglage[]): 
  * style allumé dans le style courant est recopié avec la valeur ; rien n'est allumé qui ne le soit déjà.
  */
 export function appliquerReglages(x: { styles: CommandeFabrication["styles"]; valeurs: ReglagesEcran; courant: StyleVerrouille }): CommandeFabrication["styles"] {
-  const { niveauAnimation, retouche, placeSousTitres, formats } = x.valeurs;
-  if (!niveauAnimation && !retouche && !placeSousTitres && !formats) return x.styles;
+  const { niveauAnimation, retouche, placeSousTitres, formats, rythmeCoupes, profilSon } = x.valeurs;
+  if (!niveauAnimation && !retouche && !placeSousTitres && !formats && !rythmeCoupes && !profilSon) return x.styles;
   let s = structuredClone(x.styles.styleVerrouille ?? STYLE_NEUTRE);
   const origine = { ...x.styles.styleOrigine };
   if (niveauAnimation) {
@@ -113,6 +123,15 @@ export function appliquerReglages(x: { styles: CommandeFabrication["styles"]; va
     s.sortie = { ...s.sortie, formats };
     origine["sortie.formats"] = "video";
   }
+  if (rythmeCoupes) {
+    // La coupe au creux accompagne le rythme : sans elle, seules les marges et les durées changeraient.
+    s.coupes = { ...s.coupes, rythmeCoupes, ...(x.courant.coupes.coupeAuCreux === true ? { coupeAuCreux: true } : {}) };
+    origine["coupes.rythmeCoupes"] = "video";
+  }
+  if (profilSon) {
+    s.son = { ...s.son, profilSon };
+    origine["son.profilSon"] = "video";
+  }
   return { ...x.styles, styleVerrouille: s, styleOrigine: origine, ...(niveauAnimation ? { dosageMotion: niveauAnimation } : {}) };
 }
 
@@ -123,6 +142,8 @@ export function phraseReglages(v: ReglagesEcran): string {
     v.retouche && `visage : ${NOMS_RETOUCHE[v.retouche]}`,
     v.placeSousTitres && `sous-titres : ${NOMS_PLACE[v.placeSousTitres]}`,
     v.formats && `formats : ${v.formats.join(", ")}`,
+    v.rythmeCoupes && `coupes : ${NOMS_RYTHME[v.rythmeCoupes]}`,
+    v.profilSon && `son : ${NOMS_SON[v.profilSon]}`,
   ].filter(Boolean);
   const phrase = parts.join(" ; ");
   return phrase ? `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}.` : "";

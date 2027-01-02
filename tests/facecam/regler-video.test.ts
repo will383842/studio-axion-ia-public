@@ -210,7 +210,7 @@ describe("D-20a · reglerVideoFacecam", () => {
     await ouvrirTout();
     await preparerVersion();
     const v = await vueReglagesVideo(VIDEO);
-    expect(v).toMatchObject({ valeurs: { niveauAnimation: "equilibre", retouche: "naturel", placeSousTitres: "bas", formats: ["9:16"] }, ouverts: ["niveauAnimation", "retouche", "placeSousTitres", "formats"], possible: true });
+    expect(v).toMatchObject({ valeurs: { niveauAnimation: "equilibre", retouche: "naturel", placeSousTitres: "bas", formats: ["9:16"], rythmeCoupes: "actuel", profilSon: "actuel" }, ouverts: ["niveauAnimation", "retouche", "placeSousTitres", "formats"], possible: true });
   });
 });
 
