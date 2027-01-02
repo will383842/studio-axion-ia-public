@@ -58,7 +58,7 @@ import { rythmeFacecam } from "./rythme";
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
 // Lot I : effets spéciaux du lot F3 branchés dans l'habillage.
-import { avancerEffetsChaine, bruitagesDemandes, commandeAvecVerre, effetsDesPassages, preparerEffetsChaine, type EffetChaine, type ImageRvb } from "./effets-chaine";
+import { avancerEffetsChaine, bruitagesDemandes, bruitagesDesAnimations, commandeAvecVerre, effetsDesPassages, preparerEffetsChaine, type EffetChaine, type ImageRvb } from "./effets-chaine";
 import type { CarteAutoFacecam, PassageFacecam } from "@/domaine/facecam";
 import { lireReglagesMonteur } from "./monteur/appliquer";
 import { coupesActives } from "./monteur/temps";
@@ -88,7 +88,9 @@ import { couleursBloquent, MESSAGE_COULEURS, pairesCouleurs } from "./garde-coul
 import { arretClairAllume, etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
 import { BRIQUE_SANS_SOUS_TITRES, PHRASE_SOUS_TITRES_MANQUANTS, type MotifArret } from "./arret-clair";
 import type { BilanFin } from "./controle-fin";
-import { animationFaite, avancerAnimation, avancerAnimationsFormats, marqueAnimation, poserAnimation, type ServicesAnimation } from "./animation";
+import type { BlocAnimation } from "@/domaine/facecam-animation";
+import { STYLE_NEUTRE } from "@/domaine/facecam-style";
+import { animationFaite, avancerAnimation, avancerAnimationsFormats, blocDuFormat, marqueAnimation, poserAnimation, type ServicesAnimation } from "./animation";
 
 export const VERSION_CHAINE_FACECAM = "chaine-facecam-1";
 /** Format du plan de scènes de la vidéo maître (9:16, 25 i/s). */
@@ -1302,7 +1304,13 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // Lot I : effets spéciaux (après les cartes) ; leur carte révélée part avec les autres cartes.
       const fx = etat.monteur?.effets?.length ? await effetsDeLaChaine(montage, coupesSec, dureeSec, outils, pisteEffets) : null;
       // V6 : bruitages demandés au monteur (banque du studio), posés au mixage avec ceux des effets.
-      const bruitages = [...(fx?.bruitages ?? []), ...bruitagesDemandes(lireReglagesMonteur(c.entrees).son.bruitages, dureeSec)];
+      const dejaPoses = [...(fx?.bruitages ?? []), ...bruitagesDemandes(lireReglagesMonteur(c.entrees).son.bruitages, dureeSec)];
+      // D-11 : les sons des animations passent après ceux du monteur et des effets ; commande sans marque : aucun.
+      const sonsDesPlaquettes = (bloc: BlocAnimation | null | undefined) =>
+        bruitagesDesAnimations({ entrees: c.entrees, style: (c.styles?.styleVerrouille ?? STYLE_NEUTRE).bruitages, bloc: bloc ?? null, mots, dureeSec, mouvementUni: marqueAnimation(c.entrees)?.mouvementUni === 1, dejaPoses });
+      const sons916 = sonsDesPlaquettes(anime?.bloc);
+      if (etat.animation && (sons916.places.length || sons916.retires)) etat.animation.bruitages = sons916;
+      const bruitages = [...dejaPoses, ...sons916.places];
       for (const carte of fx?.cartes ?? []) {
         await outils.rendu().soumettre(carte.demande);
         demandes.push({ ...carte, statut: "soumise", essais: 0 });
@@ -1312,7 +1320,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // BR-DESSIN-FACECAM-a : éteint (option sans `dessin`, ou entrée bibliothèque qui ne permet pas `plan-scenes.facecam`) = plan tel quel (même objet).
       const dessine = dessinFacecamPermis({ planScenesFacecam: true, dessin: optionPlan?.dessin, entrees: c.entrees }) ? planFacecamPourSupplements(etat.planScenes?.plan ?? undefined, { permis: true, bande: bandeSousTitres("9:16", FORMAT_PLAN_FACECAM, e.positionSousTitresPct), occupes: [...(e.cartesPleinEcran ?? []), ...(fx?.cartesPleinEcran ?? []), ...(e.ecransPartages ?? [])] }) : undefined;
       if (dessine?.retirees.length) etat.planScenesRetirees = dessine.retirees;
-      if (etat.declinaisons) await preparerHabillagesFormats(etat, { ...placement, dureeSec, mots, coupesSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...cartesAutoRetirees, ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}), ...(emphase.length ? { emphase } : {}), versionSimple: !!c.plafondClaudeAtteint, ...sousTitresMaisonDe(c), ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(c.styles.lut) / 100 } : {}), prefixeCartes: cle("cartes") }, outils);
+      if (etat.declinaisons) await preparerHabillagesFormats(etat, { ...placement, dureeSec, mots, coupesSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...cartesAutoRetirees, ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}), ...(emphase.length ? { emphase } : {}), versionSimple: !!c.plafondClaudeAtteint, ...sousTitresMaisonDe(c), ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(c.styles.lut) / 100 } : {}), prefixeCartes: cle("cartes") }, outils, (r) => (anime?.bloc ? sonsDesPlaquettes(blocDuFormat(anime.bloc, r)).places : []));
       etat.habillage = {
         ...(fx?.effets.length ? { effets: fx.effets } : {}),
         ...(h.cartesAuto.length ? { cartesAuto: h.cartesAuto } : {}),

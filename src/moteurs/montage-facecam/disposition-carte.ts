@@ -48,19 +48,20 @@ function pleinsPermis(niveau: DosageMotion, dureeSec: number): number {
  */
 export function disposer(
   elements: readonly ElementV4Plan[],
-  x: { niveau: DosageMotion; dureeSec: number; demandees?: ReadonlySet<ElementV4Plan>; mouvementUni?: boolean },
+  x: { niveau: DosageMotion; dureeSec: number; demandees?: ReadonlySet<ElementV4Plan>; mouvementUni?: boolean; suivre?: (rang: number) => void },
 ): { elements: ElementV4Plan[]; changees: number; ecartees: number } {
   const demandee = (e: ElementV4Plan) => x.demandees?.has(e) === true;
   let libres = pleinsPermis(x.niveau, x.dureeSec) - elements.filter((e) => demandee(e) && placeDe(e.id) === "plein-ecran").length;
   let changees = 0;
   let ecartees = 0;
-  const sortie = elements.flatMap((e) => {
-    if (demandee(e)) return [e];
+  const garde = (e: ElementV4Plan, rang: number) => (x.suivre?.(rang), [e]);
+  const sortie = elements.flatMap((e, rang) => {
+    if (demandee(e)) return garde(e, rang);
     const toujours = TOUJOURS_ECARTEES.includes(e.id);
-    if (!toujours && placeDe(e.id) === "incrustee") return [e];
+    if (!toujours && placeDe(e.id) === "incrustee") return garde(e, rang);
     if (!toujours && libres > 0) {
       libres--;
-      return [e];
+      return garde(e, rang);
     }
     const autre = toujours ? null : versIncrustation(e);
     const adapte = autre && adapterPlaquette(autre, x.dureeSec, x.mouvementUni === true);
@@ -69,7 +70,7 @@ export function disposer(
       return [];
     }
     changees++;
-    return [adapte.element];
+    return garde(adapte.element, rang);
   });
   return { elements: sortie, changees, ecartees };
 }

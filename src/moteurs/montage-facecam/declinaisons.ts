@@ -73,6 +73,7 @@ import { alertesControles, bandeDesPlans, cleResultat, dimensionsSource, ESSAIS_
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
 import type { AjustementCarteAutoMonte } from "./cartes-video";
+import { commandeAvecVerre } from "./effets-chaine";
 import { animationDuFormat, avancerAnimationsFormats, pisteAHabiller, poserAnimation } from "./animation";
 import { retireesAvecDosage } from "./dosage";
 import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, lignesDuFormat, outilsAvecSonLivre, tailleDemandee, planUnique, peindreCarte, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
@@ -807,7 +808,7 @@ export interface HabillageDuFormat {
  * Pendant l'habillage du 9:16 (mêmes mots montés, mêmes raccords, mêmes cartes du monteur) : l'habillage de chaque
  * format fait, ses cartes soumises (une carte identique d'un format à l'autre n'est rendue qu'une fois).
  */
-export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<EntreeHabillageFacecam, "pisteMonteeCle">, outils: OutilsMontage): Promise<void> {
+export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<EntreeHabillageFacecam, "pisteMonteeCle">, outils: OutilsMontage, sons?: (r: RatioDeclinaison) => NonNullable<BaseComposition["bruitages"]>): Promise<void> {
   const d = etat.declinaisons;
   if (!d) return;
   d.habillages ??= {};
@@ -839,9 +840,12 @@ export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<E
       continue;
     }
     const { entree: e } = poserAnimation(anime, h.entree, r);
+    // D-11 : les mêmes sons que le 9:16, moins les plaquettes que ce format ne montre pas.
+    const bruitages = anime ? (sons?.(r) ?? []) : [];
     d.habillages[r] = {
       cartes: h.cartes.map((x) => x.cle),
       base: {
+        ...(bruitages.length ? { bruitages } : {}),
         plans: e.plans,
         segments: e.segments,
         dureeSec: e.dureeSec,
@@ -900,7 +904,7 @@ export async function avancerHabillagesFormats(etat: EtatChaine, c: CommandeFabr
     if (!h || h.sortie || h.abandonne) continue;
     if (h.cartes.some((k) => d.cartes?.[k]?.statut === "soumise")) continue;
     try {
-      h.composition = await avancerCompositions(h.composition ?? {}, commandeALaCadence(c, (etat as EtatCadence).cadence ?? 25), [r], h.base, "complet", `${ctx.travailId}-facecam`, outils);
+      h.composition = await avancerCompositions(h.composition ?? {}, commandeALaCadence(commandeAvecVerre(c, h.base), (etat as EtatCadence).cadence ?? 25), [r], h.base, "complet", `${ctx.travailId}-facecam`, outils);
     } catch (e) {
       if (!(e instanceof ErreurRendu)) throw e;
       if (renduPassager(etat, e)) continue;

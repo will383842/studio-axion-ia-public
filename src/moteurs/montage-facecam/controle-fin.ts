@@ -4,6 +4,7 @@
  * que `studio-rendu` (vidéo habillée) ou le `studio-aligneur` (piste montée) ont déjà rendues. Le contrôle avertit, il
  * ne bloque jamais.
  */
+import { phraseBruitages } from "./effets-chaine";
 import { DIMENSIONS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
@@ -223,7 +224,10 @@ function ligneAnimationVerticale(etat: EtatChaine, ratios: readonly RatioFacecam
   const simple = a.statut !== "fait" || a.cause === "credit-epuise";
   const l = ligne("animation", "9:16", { etat: simple ? "averti" : "reussi" }, "piste-montee");
   const posees = `${phrasePosees(n)}.`;
-  return [{ ...l, message: a.statut === "sans" ? a.phrase! : a.cause === "credit-epuise" ? `${posees} ${a.phrase}` : posees }];
+  const message = a.statut === "sans" ? a.phrase! : a.cause === "credit-epuise" ? `${posees} ${a.phrase}` : posees;
+  // D-10 et D-11 : leurs lignes suivent ; sans capture ni bruitage, la phrase d'avant, à l'octet.
+  const suites = [...(a.phrasesCaptures ?? []), ...(a.statut === "fait" && a.bruitages ? [phraseBruitages(a.bruitages)] : [])].filter(Boolean);
+  return [{ ...l, message: [message, ...suites].join(" ") }];
 }
 controlesSupplementaires.push(lignesAnimation);
 

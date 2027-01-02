@@ -360,7 +360,12 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   // A-10a : les DEUX réglages, éteints par défaut, figés en une marque ; la chaîne ne lit qu'elle.
   const animation = (await lireReglageFacecam<boolean>("facecam.animation.etape")) === true && (await lireReglageFacecam<boolean>("facecam.renduSurPiste")) === true;
   const mouvementUni = animation && (await lireReglageFacecam<boolean>("facecam.mouvementUni")) === true;
-  return { ...(animation ? { facecamAnimation: { etape: 1, ...(mouvementUni ? { mouvementUni: 1 } : {}) } } : {}), ...(cartesIvoire ? { facecamCartesIvoire: 1 } : {}), ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
+  // D-08, D-10, D-11 : chacun son réglage, éteint par défaut, lu seulement quand la marque d'animation est posée.
+  const incrustation = animation && (await lireReglageFacecam<boolean>("facecam.animation.incrustation")) === true;
+  const captures = animation && (await lireReglageFacecam<boolean>("facecam.captures")) === true;
+  const bruitages = animation && (await lireReglageFacecam<boolean>("facecam.bruitages")) === true;
+  const marqueDAnimation = { etape: 1, ...(mouvementUni ? { mouvementUni: 1 } : {}), ...(incrustation ? { incrustation: 1 } : {}), ...(captures ? { captures: 1 } : {}) };
+  return { ...(animation ? { facecamAnimation: marqueDAnimation } : {}), ...(bruitages ? { facecamBruitages: 1 } : {}), ...(cartesIvoire ? { facecamCartesIvoire: 1 } : {}), ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
 }
 
 /** D-20c : étalonnage coupé, la couleur choisie avant l'envoi n'entre pas dans le style (l'image ne la porterait pas). */

@@ -14,8 +14,8 @@ import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
 import { realiser, type EntreeRealisateur, type ReponseRealisateur, type RequeteRealisateur } from "../montage-facecam-animee/realisateur";
 import { catalogueV4Ouvert, ficheV4Ouverte, ID_TITRE_FIXE } from "../montage-facecam-animee/realisateur/catalogue-v4-extensions";
 import { controlerSuiteV4, resoudreElementsV4 } from "../montage-facecam-animee/realisateur/regles-v4";
-import { plaquettesPermises } from "./animation-pure";
-import { placeDe } from "./disposition-carte";
+import { plaquettesCandidates, plaquettesPermises } from "./animation-pure";
+import { disposer, placeDe } from "./disposition-carte";
 import { choisirRepli, type CauseRepli } from "./animation-replis";
 import { consigneChoix, messageChoix } from "./choix-animations-consigne";
 import { adapterPlaquette, HORS_FACE_CAMERA } from "./plaquettes-face-camera";
@@ -171,6 +171,8 @@ export interface EntreeChoix {
   appeler?: (r: RequeteRealisateur) => Promise<ReponseRealisateur>;
   nomsInterdits?: readonly string[];
   mouvementUni?: boolean;
+  /** D-08 (marque) : les pleins écrans en trop changent de place AVANT le partage posées / réserve. */
+  incrustation?: boolean;
   /** Modèles des dernières vidéos : un conseil pour varier. */
   historique?: readonly (readonly string[])[];
   /** La première réponse déjà payée, rangée par `garderPremiere` avant un redémarrage. */
@@ -198,14 +200,18 @@ export async function choisirAnimations(x: EntreeChoix): Promise<ResultatChoix> 
   /** Le plan des règles de la maison, dans les mêmes limites (budget, passages pris, plaquettes permises). */
   const parLesRegles = async (cause: CauseRepli, appels: number): Promise<ResultatChoix> => {
     const r = await realiser(x.entree, {});
-    const permises = plaquettesPermises({ elements: r.plan.elementsV4 ?? [], occupes, niveau, dureeSec }).flatMap((e) => {
+    const candidates = plaquettesCandidates({ elements: r.plan.elementsV4 ?? [], occupes, dureeSec }).flatMap((e) => {
       const a = adapterPlaquette(e, dureeSec, x.mouvementUni === true);
       return "element" in a ? [a.element] : [];
     });
-    const bloc = depuisElements(permises, mots, { moteur: "plaquettes-v4", niveau, numeroStyle });
-    for (const p of bloc.plaquettes) p.raison = RAISON_MAISON;
+    const tous = x.incrustation ? disposer(candidates, { niveau, dureeSec, mouvementUni: x.mouvementUni }).elements : candidates;
+    const posees = new Set(plaquettesPermises({ elements: tous, occupes, niveau, dureeSec }));
+    const complet = depuisElements(tous, mots, { moteur: "plaquettes-v4", niveau, numeroStyle });
+    for (const p of complet.plaquettes) p.raison = RAISON_MAISON;
+    const bloc = { ...complet, plaquettes: complet.plaquettes.filter((_p, k) => posees.has(tous[k])) };
+    const reserve = complet.plaquettes.filter((_p, k) => !posees.has(tous[k]));
     const suite = choisirRepli(cause, niveau, 0);
-    return { ...rien, bloc, cause, phrase: suite.phrase, appels };
+    return { ...rien, bloc, reserve, cause, phrase: suite.phrase, appels };
   };
   if (x.entree.plafondAtteint) return parLesRegles("credit-epuise", 0);
 
@@ -251,19 +257,26 @@ export async function choisirAnimations(x: EntreeChoix): Promise<ResultatChoix> 
   }
   if (illisible) return parLesRegles("plan-refuse", appels);
 
-  const elements = bons.map((c) => {
+  let retenus = bons;
+  let elements = bons.map((c) => {
     const e = elementDuChoix(c, mots)!;
     const a = adapterPlaquette(e, dureeSec, x.mouvementUni === true);
     return "element" in a ? a.element : e;
   });
-  const tous = depuisElements(elements, mots, { moteur: "plaquettes-v4", niveau, numeroStyle }).plaquettes.map((p, k) => ({ ...p, raison: bons[k].raison.trim() }));
+  if (x.incrustation) {
+    // L'ordre de Claude est l'ordre d'utilité ; chaque élément gardé reste lié à son choix (raison).
+    const rangs: number[] = [];
+    elements = disposer(elements, { niveau, dureeSec, mouvementUni: x.mouvementUni, suivre: (k) => rangs.push(k) }).elements;
+    retenus = rangs.map((k) => bons[k]);
+  }
+  const tous = depuisElements(elements, mots, { moteur: "plaquettes-v4", niveau, numeroStyle }).plaquettes.map((p, k) => ({ ...p, raison: retenus[k].raison.trim() }));
   // Le budget garde les premiers de la liste de Claude : chacun est essayé à son tour contre ceux déjà posés.
   const candidat = (k: number) => ({
     id: tous[k].id,
     debutSec: elements[k].debut,
     finSec: elements[k].fin,
-    pleinEcran: placeDe(bons[k].modele) === "plein-ecran",
-    titre: bons[k].modele === ID_TITRE_FIXE,
+    pleinEcran: placeDe(elements[k].id) === "plein-ecran",
+    titre: elements[k].id === ID_TITRE_FIXE,
   });
   const posees: number[] = [];
   tous.forEach((_p, k) => {

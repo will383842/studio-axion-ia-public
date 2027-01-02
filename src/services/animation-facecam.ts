@@ -5,11 +5,12 @@
 import type { CommandeFabrication, Travail } from "@/domaine/types";
 import type { ServicesAnimation } from "@/moteurs/montage-facecam/animation";
 import { historiqueDuPlan, type HistoriqueVideo } from "@/moteurs/montage-facecam-animee/realisateur/regles";
-import { entreeRoleRealisateurV4, roleRealisateurV4 } from "@/moteurs/montage-facecam-animee/realisateur/role-v4";
+import { roleChoixAnimations } from "@/moteurs/montage-facecam/choix-animations-consigne";
+import { lireReglageFacecam } from "./reglages-facecam";
 import { versTemps, lireBlocAnimation } from "@/domaine/facecam-animation";
 import { depots, maintenant } from "./_commun";
 
-const ETAPE = "Monteur · mise en scène";
+const ETAPE = "Monteur · choix des animations";
 
 /** Les plans gardés dans les travaux de ce moteur, la vidéo en cours exclue, un par vidéo, les 5 plus récents. */
 export function historiqueDesTravaux(travaux: readonly Travail[], videoIdEnCours: string): HistoriqueVideo[] {
@@ -36,12 +37,22 @@ export function servicesAnimationFacecam(c: CommandeFabrication, travailId?: str
   return {
     async appeler(requete) {
       const [{ roleRegle, surveillerCout }, { executerRolePourVideo }] = await Promise.all([import("./modele-facecam"), import("./depense-claude-video")]);
-      const role = await roleRegle("realisateur", roleRealisateurV4());
+      // D-14 : les exemples ne rejoignent la consigne que réglage allumé.
+      const exemples = (await lireReglageFacecam("facecam.animation.exemples").catch(() => false)) === true;
+      const role = await roleRegle("realisateur", roleChoixAnimations({ exemples }));
       const t = travailId ? await depots().travaux.obtenir(travailId) : null;
-      const r = await executerRolePourVideo(c.videoId, role, entreeRoleRealisateurV4(requete), { etape: ETAPE, facecam: { depuis: t?.creeLe ?? maintenant() } });
+      const r = await executerRolePourVideo(c.videoId, role, { contexte: {}, variable: requete.message }, { etape: ETAPE, facecam: { depuis: t?.creeLe ?? maintenant() } });
       const lu = await surveillerCout("realisateur", c.videoId, r);
       const { reponseRealisateurDe } = await import("./facecam-animee");
       return reponseRealisateurDe(lu);
+    },
+    async nomsInterdits() {
+      return (await depots().personnages.lister()).map((p) => p.nom);
+    },
+    async captures() {
+      const { capaciteDisponible } = await import("./capacites-conteneurs");
+      if ((await capaciteDisponible("facecam-animation.captures", "rendu")).etat !== "disponible") return [];
+      return (await import("./captures-facecam")).capturesPourVideo(c.videoId);
     },
     async formats() {
       const { capaciteDisponible } = await import("./capacites-conteneurs");

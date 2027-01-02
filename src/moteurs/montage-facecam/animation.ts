@@ -19,14 +19,18 @@ import type { CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/doma
 import { ErreurRendu } from "@/fournisseurs/rendu/client";
 import type { VeilleRendu } from "@/fournisseurs/rendu/garde";
 import type { DemandeRendu, EtatRendu } from "@/fournisseurs/types";
-import { realiser, type DependancesRealisateur } from "../montage-facecam-animee/realisateur";
+import type { DependancesRealisateur } from "../montage-facecam-animee/realisateur";
 import { entreeRealisateurDepuis } from "../montage-facecam-animee/realisateur/entree-depuis";
 import type { HistoriqueVideo } from "../montage-facecam-animee/realisateur/regles";
-import { lignesSousPlaquettes, motsAvecPrise, plaquettesCandidates, plaquettesPermises } from "./animation-pure";
+import { lignesSousPlaquettes, motsAvecPrise } from "./animation-pure";
 import { positionSousTitresFormat } from "@/briques/formats-facecam/sous-titres";
 import { appliquerRetouches, lireRetouches, RESERVE_MAX } from "./animation-retouches";
 import { choisirRepli, PHRASES_REPLI, type CauseRepli, type NiveauAnime } from "./animation-replis";
+import { choisirAnimations } from "./choix-animations";
+import { cadreCapture, phrasesBilanCaptures, plaquettesCaptures } from "./captures-animation";
+import type { CaptureFacecam } from "@/domaine/captures-facecam";
 import { demandeAnimation } from "./demande-animation";
+import type { phraseBruitages } from "./effets-chaine";
 import { pisteAnimable, sourceDeLaPasse } from "./piste-animable";
 import { lireCarteGardee } from "./reprise";
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
@@ -34,6 +38,10 @@ import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
 export interface MarqueAnimation {
   etape: 1;
   mouvementUni?: 1;
+  /** D-08. */
+  incrustation?: 1;
+  /** D-10. */
+  captures?: 1;
 }
 
 export interface EtatAnimation {
@@ -67,6 +75,10 @@ export interface EtatAnimation {
   demandees?: number;
   cause?: CauseRepli;
   phrase?: string;
+  /** D-10 : les lignes du bilan des captures, écrites au plan. */
+  phrasesCaptures?: string[];
+  /** D-11 : les sons posés au mixage du 9:16, pour le bilan. */
+  bruitages?: Parameters<typeof phraseBruitages>[0];
 }
 
 export interface AnimationDuFormat {
@@ -95,13 +107,18 @@ declare module "./chaine" {
 export interface ServicesAnimation {
   appeler?: DependancesRealisateur["appeler"];
   historique?: () => Promise<HistoriqueVideo[]>;
+  /** D-06 : les noms des personnages du studio, qu'un titre n'affiche pas. */
+  nomsInterdits?: () => Promise<string[]>;
+  /** D-10 : les captures validées de la vidéo ; vide si le rendu ne sait pas les recevoir. */
+  captures?: () => Promise<(CaptureFacecam & { cle: string })[]>;
   /** A-10b : le conteneur de rendu sait-il les autres formats ? Absent : oui. */
   formats?: () => Promise<boolean>;
 }
 
 export function marqueAnimation(entrees: Record<string, unknown> | undefined): MarqueAnimation | null {
-  const m = entrees?.facecamAnimation as { etape?: unknown; mouvementUni?: unknown } | undefined;
-  return m?.etape === 1 ? { etape: 1, ...(m.mouvementUni === 1 ? { mouvementUni: 1 as const } : {}) } : null;
+  const m = entrees?.facecamAnimation as Partial<Record<keyof MarqueAnimation, unknown>> | undefined;
+  if (m?.etape !== 1) return null;
+  return { etape: 1, ...(m.mouvementUni === 1 ? { mouvementUni: 1 as const } : {}), ...(m.incrustation === 1 ? { incrustation: 1 as const } : {}), ...(m.captures === 1 ? { captures: 1 as const } : {}) };
 }
 
 const DUREE_MIN_SEC = 5;
@@ -179,7 +196,7 @@ function refusDeLaPiste(etat: EtatChaine): "couleurs-inconnues" | "sens" | null 
   return juge.ok ? null : juge.raison;
 }
 
-/** Le plan de la vidéo, une fois : Claude (ou les règles), puis le budget du niveau. */
+/** Le plan de la vidéo, une fois : les captures d'abord (D-10), puis Claude ou les règles (D-06). */
 async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[], dureeSec: number, niveau: NiveauAnime): Promise<EtatAnimation> {
   const { etat, commande, deps } = x;
   const style = commande.styles?.styleVerrouille ?? STYLE_NEUTRE;
@@ -187,26 +204,59 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
   const historique = await deps.animation?.historique?.().catch(() => []);
   const entree = entreeRealisateurDepuis(commande, mots, style, { dureeSec, piste: { src: a.pisteCle! }, ...(historique?.length ? { historique } : {}) });
   const credit = commande.plafondClaudeAtteint === true;
-  const appeler = a.sansAppel || credit ? undefined : deps.animation?.appeler;
-  let resultat = await realiser(entree, appeler ? { appeler } : {}).catch(() => null);
-  resultat ??= await realiser(entree, {});
-  const elements = resultat.plan.elementsV4 ?? [];
-  const reglage = { elements, occupes: passagesOccupes(etat), niveau, dureeSec, ...(marque.mouvementUni ? { mouvementUni: true } : {}) };
-  const candidates = plaquettesCandidates(reglage);
-  const permises = new Set(plaquettesPermises(reglage));
   const montes = motsAvecPrise(mots, etat.coupes!.gardes);
-  const tout = depuisElements(candidates, montes, { moteur: "plaquettes-v4", niveau, numeroStyle: style.numero });
-  const plaquettes = tout.plaquettes.filter((_, i) => permises.has(candidates[i]));
-  const reserve = tout.plaquettes.filter((_, i) => !permises.has(candidates[i])).slice(0, RESERVE_MAX);
+  const captures = marque.captures ? ((await deps.animation?.captures?.().catch(() => [])) ?? []) : [];
+  const posees = captures.length ? plaquettesCaptures({ captures, mots: montes, dureeSec, occupes: passagesOccupes(etat) }) : null;
+  const prises = posees ? versTemps({ version: 1, moteur: "plaquettes-v4", niveau, numeroStyle: style.numero, plaquettes: posees.plaquettes }, montes) : [];
+  const choix = await choisirAnimations({
+    entree: { ...entree, ...(credit ? { plafondAtteint: true } : {}) },
+    mots: montes,
+    niveau,
+    numeroStyle: style.numero,
+    occupes: [...passagesOccupes(etat), ...prises.map((e) => ({ debutSec: e.debut, finSec: e.fin }))],
+    // Une retouche ne rappelle jamais Claude.
+    appeler: a.sansAppel ? undefined : deps.animation?.appeler,
+    nomsInterdits: (await deps.animation?.nomsInterdits?.().catch(() => [])) ?? [],
+    mouvementUni: marque.mouvementUni === 1,
+    incrustation: marque.incrustation === 1,
+    historique: historique?.map((h) => h.types),
+  });
+  const plaquettes = [...choix.bloc.plaquettes, ...(posees?.plaquettes ?? [])].sort((p, q) => p.motDebut - q.motDebut);
+  const phrases = posees
+    ? phrasesBilanCaptures({
+        montrees: posees.plaquettes.length,
+        absentes: posees.absentes,
+        illisibles: captures.filter((c) => posees.lectures[`capture/${c.id}`] && cadreCapture(c).texteLisible === false).map((c) => c.id),
+        noms: Object.fromEntries(captures.map((c) => [c.id, c.nom])),
+      })
+    : [];
   return {
     ...a,
     rejouees: 0,
-    bloc: { ...tout, plaquettes },
-    reserve,
-    demandees: elements.length,
+    bloc: { ...choix.bloc, moteur: plaquettes.length ? "plaquettes-v4" : choix.bloc.moteur, plaquettes },
+    reserve: choix.reserve.slice(0, RESERVE_MAX),
+    demandees: plaquettes.length + choix.reserve.length + choix.retirees,
     gardes: etat.coupes!.gardes,
     ...(etat.mots?.cle ? { motsCle: etat.mots.cle } : {}),
-    ...(credit ? { cause: "credit-epuise" as const, phrase: PHRASES_REPLI.creditEpuise } : resultat.phrase ? { phrase: resultat.phrase } : {}),
+    ...(phrases.length ? { phrasesCaptures: phrases } : {}),
+    // Une retouche garde sa propre phrase : « Claude indisponible » n'y aurait pas de sens.
+    ...(a.sansAppel || !choix.phrase ? {} : { cause: choix.cause, phrase: choix.phrase }),
+  };
+}
+
+/** D-10 : les captures à joindre à la demande de rendu ; commande sans marque : rien. */
+const capturesJointes = async (x: AppelAnimation) =>
+  marqueAnimation(x.commande.entrees)!.captures ? { captures: (await x.deps.animation?.captures?.().catch(() => [])) ?? [] } : {};
+
+/** A-10b : les plaquettes que ce format sait montrer. */
+export function blocDuFormat(bloc: BlocAnimation, ratio: RatioDeclinaison): BlocAnimation {
+  const slots = geometrieAnimation(ratio).slots;
+  return {
+    ...bloc,
+    plaquettes: bloc.plaquettes.filter((p) => {
+      const fiche = ficheV4(p.modele);
+      return !!fiche && "slot" in fiche && slots.includes(fiche.slot);
+    }),
   };
 }
 
@@ -320,8 +370,7 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   if (a.bloc!.niveau === "aucun") return finir(clore(a, undefined, undefined));
   if (nombrePermis(niveauAnime(a.bloc!.niveau), dureeSec).max === 0 || !a.bloc!.plaquettes.length) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
 
-  const style = commande.styles?.styleVerrouille ?? STYLE_NEUTRE;
-  const demande = demandeAnimation({ allume: true, bloc: a.bloc!, mots: montes, pisteCle, dureeSec, cadence: 30, ratio: "9:16", bruitages: style.bruitages.niveau !== "aucun" });
+  const demande = demandeAnimation({ allume: true, bloc: a.bloc!, mots: montes, pisteCle, dureeSec, cadence: 30, ratio: "9:16", ...(await capturesJointes(x)) });
   if (!("demande" in demande)) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
   const parametres = demande.demande.parametres as { plan: Record<string, unknown> };
   if (marqueAnimation(commande.entrees)!.mouvementUni) parametres.plan.mouvementUni = true;
@@ -505,17 +554,12 @@ export async function avancerAnimationsFormats(x: AppelAnimation): Promise<void>
         continue;
       }
       const montes = await x.mots();
-      const slots = geometrieAnimation(ratio).slots;
-      const plaquettes = a.bloc.plaquettes.filter((p) => {
-        const fiche = ficheV4(p.modele);
-        return !!fiche && "slot" in fiche && slots.includes(fiche.slot);
-      });
-      const bloc = { ...a.bloc, plaquettes };
+      const bloc = blocDuFormat(a.bloc, ratio);
+      const plaquettes = bloc.plaquettes;
       const posees = versTemps(bloc, montes).map((e) => ({ id: e.id, debut: arrondi(e.debut), fin: arrondi(e.fin) }));
       f = { ...f, gardees: posees.length, retirees: a.bloc.plaquettes.length - plaquettes.length };
-      const style = commande.styles?.styleVerrouille ?? STYLE_NEUTRE;
       const dureeSec = Number((etat.travaux.cadrage?.resultat as { dureeSec?: number } | undefined)?.dureeSec) || etat.coupes?.dureeSortieSec || 0;
-      const demande = demandeAnimation({ allume: true, bloc, mots: montes, pisteCle: piste.fichierCle, dureeSec, cadence: 30, ratio, bruitages: style.bruitages.niveau !== "aucun" });
+      const demande = demandeAnimation({ allume: true, bloc, mots: montes, pisteCle: piste.fichierCle, dureeSec, cadence: 30, ratio, ...(await capturesJointes(x)) });
       if (!("demande" in demande) || !posees.length) {
         formats[ratio] = formatSans(f, "sans-plaquette", PHRASES_REPLI.sansPlaquette);
         continue;
