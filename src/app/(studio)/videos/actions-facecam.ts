@@ -24,7 +24,6 @@ import {
   renommerAnimation,
   retirerAnimation,
   lireInstant,
-  releverPlafond,
   remettreCarteAuto,
   retirerCarteAuto,
   retirerHabitude,
@@ -173,13 +172,6 @@ export async function reessayerEffetAction(videoId: string, passageId: string): 
   const r = await essayer(() => reessayerEffetPassage(videoId, passageId));
   rafraichir(videoId);
   if (r.ok) rafraichirFaceCamera(videoId);
-  return r;
-}
-
-export async function releverPlafondAction(nouveauUsd: number): Promise<Resultat<void>> {
-  const r = await essayer(() => releverPlafond(nouveauUsd));
-  revalidatePath("/reglages");
-  if (r.ok) rafraichirFaceCamera();
   return r;
 }
 
