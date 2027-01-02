@@ -328,31 +328,54 @@ class TestEcritureVideo(unittest.TestCase):
 @unittest.skipUnless(AVEC_CV2 and AVEC_FFMPEG, "numpy / OpenCV / FFmpeg absents")
 class TestTropBlanc(unittest.TestCase):
     def _chaine(self):
-        """Passe image sur la prise « trop blanc » (peau foncée) : écart ΔE00 avec la même prise sans défaut."""
+        """Passe image sur la prise « trop blanc » (peau foncée) vers la cible : écart ΔE00 avec la même prise sans défaut."""
         import numpy as np
-        from aligneur.image import Passe, Points, delta_e00, mesurer_image, reglages_video
-        from aligneur.visages import INDICES_POINTS
+        from aligneur.image import (
+            DECODAGE_BT709, Passe, Points, delta_e00, filtre_lut, mesurer_image, mesurer_zones_peau, reglages_video,
+        )
+        from aligneur.teint import cible_deplacee, regler_vers_cible
+        from aligneur.visages import INDICES_POINTS, OVALE
 
         def lire(exposition):
             p = _fabriquer(carnation="foncee", exposition=exposition)
             img = p.images[0].astype(np.float32) / 255.0
             donnees = {"indices": INDICES_POINTS, "t": p.piste["t"], "points": p.piste["points"], "confiance": p.piste["trouve"]}
             P = Points(donnees, img.shape[1], img.shape[0], 0)
-            t = float(p.temps_sec[0])
-            return img, P, t, P.a(t)
+            pts = P.a(float(p.temps_sec[0]))
+            ovale = P.liste(pts, OVALE)
+            (x0, y0), (x1, y1) = ovale.min(0), ovale.max(0)
+            return img, P, pts, (float(x0), float(y0), float(x1 - x0), float(y1 - y0))
 
-        img, P, _, pts = lire(0.0)
-        temoin = mesurer_image(img, P, pts)["peauLab"]
-        img, P, t, pts = lire(0.25)
-        reglages = reglages_video([mesurer_image(img, P, pts)], {}, {"peauLab": temoin})
-        sortie = Passe(P, reglages, {}, img.shape).traiter(img.copy(), t, 0.0)
-        return delta_e00(mesurer_image(sortie, P, pts)["peauLab"], temoin)
+        def finie(img, P, pts, boite, reglages):
+            """Lab des zones de peau là où l'image finit : passe, puis la conversion de l'export, relue en BT.709."""
+            passe = Passe(P, reglages, {}, img.shape)
+            sortie = passe.visage(passe.lumiere(img.copy(), pts), pts, 0.0)
+            h, w = img.shape[:2]
+            brut = (np.clip(sortie, 0, 1) * 65535.0 + 0.5).astype(np.uint16).tobytes()
+            r = subprocess.run(
+                ["ffmpeg", "-v", "error", "-nostdin", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{w}x{h}", "-i", "pipe:0",
+                 "-filter_complex", f"[0:v]{filtre_lut(None, 0)},{DECODAGE_BT709},format=rgb48le[v]", "-map", "[v]",
+                 "-f", "rawvideo", "-pix_fmt", "rgb48le", "pipe:1"],
+                input=brut, capture_output=True, check=True,
+            )
+            return mesurer_zones_peau(np.frombuffer(r.stdout, np.uint16).reshape(h, w, 3).astype(np.float32) / 65535.0, boite)
+
+        temoin = finie(*lire(0.0), {"gain": 1.0, "balance": [1.0, 1.0, 1.0], "decalagePeau": [0.0, 0.0]})
+        img, P, pts, boite = lire(0.25)
+        depart = reglages_video([mesurer_image(img, P, pts)], {}, None)
+        cible = cible_deplacee(dict(zip(("L", "a", "b"), temoin)), None)
+        sorties = {}
+
+        def mesurer(reglages):
+            sorties[repr(reglages)] = finie(img, P, pts, boite, reglages)
+            return sorties[repr(reglages)]
+
+        reglages, _ = regler_vers_cible(mesurer, depart, cible)
+        return delta_e00(tuple(sorties[repr(reglages)]), tuple(temoin))
 
     def test_la_chaine_de_correction_s_execute(self):
         self.assertTrue(math.isfinite(self._chaine()))
 
-    # Échec constaté avec OpenCV et FFmpeg : la passe vise encore une clarté fixe, quelle que soit la peau.
-    @unittest.expectedFailure  # levé par C-03
     def test_trop_blanc_est_corrige(self):
         self.assertLessEqual(self._chaine(), 3.0)
 
