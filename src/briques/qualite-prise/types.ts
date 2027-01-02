@@ -16,7 +16,10 @@ export type CleCritere =
   | "bruit-fond"
   | "cadrage"
   | "yeux"
-  | "hdr";
+  | "hdr"
+  | "vent"
+  | "echo"
+  | "canal-muet";
 
 /** Un critère évalué ; `conseil` reste `null` quand tout va bien ou quand rien n'a été mesuré. */
 export interface CritereQualite {
@@ -53,6 +56,17 @@ export interface MesuresPrise {
   };
   /** HDR actif au tournage. */
   hdr?: boolean;
+  // Mesures du son d'une prise BRUTE (B-14), lues par `evaluerPriseBrute` seulement.
+  /** Part du temps de parole qui sature, de 0 à 1. */
+  partSaturee?: number;
+  /** Écart entre la voix et le fond des blancs, en dB ; absent : les blancs sont vides. */
+  ecartVoixFondDb?: number;
+  /** Vent dans le micro. */
+  vent?: boolean;
+  /** Temps pour perdre 20 dB après un mot, en millisecondes. */
+  retombeeMs?: number;
+  /** 0 : tout va ; 1 : un canal sur deux muet ; 2 : on n'entend rien. */
+  canalMuet?: number;
 }
 
 /** Avis rendu : toujours utilisable, jamais bloquant. */
