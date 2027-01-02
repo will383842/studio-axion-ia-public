@@ -19,7 +19,13 @@
     "tests/facecam/barre-lancer.test.tsx",
     "tests/facecam/apercu-actions.test.ts",
     "tests/facecam/ordres-montage.test.ts",
-    "tests/facecam/chat-montage.test.ts"
+    "tests/facecam/chat-montage.test.ts",
+    "src/components/facecam/parcours/ReglagesSimples.tsx",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/retouche.ts",
+    "src/services/vues.ts",
+    "tests/facecam/reglages-simples.test.tsx",
+    "tests/facecam/avis-envoi-simultane.test.ts"
   ],
   "accords": []
 }

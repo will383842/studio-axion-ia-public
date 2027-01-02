@@ -6,7 +6,10 @@
     "src/domaine/types.ts",
     "src/services/travaux.ts",
     "src/services/apercu-facecam.ts",
-    "tests/apercu-jamais-livre.test.ts"
+    "tests/apercu-jamais-livre.test.ts",
+    "src/services/scripts.ts",
+    "src/services/videos.ts",
+    "tests/facecam/lot-u-apercu.test.ts"
   ],
   "accords": []
 }
