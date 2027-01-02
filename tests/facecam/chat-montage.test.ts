@@ -389,6 +389,19 @@ describe("D-25 · proposer, puis lancer", () => {
       expect((await depots().travaux.lister((t) => t.cibleId === VIDEO && t.statut !== "termine")).length).toBe(0);
     });
 
+    it("deux habillages : chaque réglage sur SA ligne, jamais répété dans le résumé", async () => {
+      await preparer({ maison: true });
+      const p = await proposer("sous-titres plus gros et plus d'animations");
+      expect(p.lignes.map((l) => l.texte)).toEqual(["Sous-titres à 110 %.", expect.stringMatching(/^Animations/)]);
+    });
+
+    it("phrase mêlée chez Claude : le réglage n'est pas répété dans le résumé de la consigne", async () => {
+      await preparer({ maison: true });
+      claude.reponse = repondClaude([{ type: "styleSousTitres", taille: "plus" }, { type: "niveauAnimation", sens: "plus" }], "Sous-titres et animations.");
+      const p = await proposer("grossis un peu le texte en bas et remue tout ça");
+      expect(p.lignes.map((l) => l.texte)).toEqual(["Sous-titres à 110 %.", expect.stringMatching(/^Animations/)]);
+    });
+
     it("« Lancer » deux fois : une seule version ; `suite` ne part jamais à l'écran", async () => {
       await preparerMontage();
       const p = await proposer("laisse respirer à 0:05");

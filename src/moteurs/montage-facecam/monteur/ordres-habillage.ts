@@ -146,6 +146,8 @@ export interface IssueHabillages {
   /** Tout ce qui est à dire, dans l'ordre. */
   phrases: string[];
   faits: string[];
+  /** Les faits qui ne sont pas un réglage : le réglage a sa propre ligne quand on propose. */
+  faitsEtat: string[];
   refus: string[];
 }
 
@@ -157,6 +159,7 @@ export function appliquerHabillages(depart: EtatMonteur, ops: readonly Operation
   const phrases: string[] = [];
   const faits: string[] = [];
   const refus: string[] = [];
+  const faitsEtat: string[] = [];
   const refuser = (p: string) => void (phrases.push(p), refus.push(p));
   const regler = <C extends "niveauAnimation" | "placeSousTitres" | "volumeBruitages">(cle: C, valeur: NonNullable<ReglagesEcran[C]>) => {
     if (x.actuel[cle] !== undefined) avant[cle] ??= x.actuel[cle];
@@ -189,13 +192,14 @@ export function appliquerHabillages(depart: EtatMonteur, ops: readonly Operation
         etat = issue.etat;
         phrases.push(issue.phrase);
         faits.push(issue.phrase);
+        faitsEtat.push(issue.phrase);
       }
     }
   }
   const sousTitres = etat !== depart;
   if (consigneId && (sousTitres || Object.keys(avant).length))
     etat = tracer(etat, consigneId, { ...(sousTitres ? { sousTitresAvant: depart.reglages.sousTitres ?? null } : {}), ...(Object.keys(avant).length ? { reglagesAvant: avant } : {}) });
-  return { etat, reglages, phrases, faits, refus };
+  return { etat, reglages, phrases, faits, faitsEtat, refus };
 }
 
 const POUR_TOUTES = /[,\s]+(?:et )?(?:pour|sur) toutes (?:mes |les )?vid[ée]os[\s.!]*$/i;
