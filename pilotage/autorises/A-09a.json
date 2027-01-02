@@ -11,7 +11,18 @@
     "studio-rendu/compositions/interface-claire/VideoAnimeeV4.tsx",
     "tests/segments-rendu/recollage-plages-contrat.test.ts",
     "tests/capacites-conteneurs.test.ts",
-    "tests/visuels/rendu-contrat.test.ts"
+    "tests/visuels/rendu-contrat.test.ts",
+    "studio-rendu/src/operations/facecam-v4.ts",
+    "studio-rendu/src/paquet-separe.ts",
+    "studio-rendu/src/remotion.ts",
+    "tests/facecam/couleur-v4.test.ts",
+    "tests/facecam/paquet-separe.test.ts",
+    "docs/facecam/SORTS-ANIMEE.md",
+    "docs/facecam/SORTS-ANIMEE.json",
+    "docs/facecam/allumage.md",
+    "src/domaine/facecam-allumage.ts",
+    "src/domaine/facecam-reglages.ts",
+    "tests/facecam-reglages.test.ts"
   ],
   "accords": []
 }

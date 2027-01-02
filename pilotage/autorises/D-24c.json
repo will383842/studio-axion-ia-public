@@ -1,0 +1,8 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/monteur/ordres-version.ts",
+    "tests/facecam/ordres-version.test.ts",
+    "tests/facecam/relecture-retouche.test.ts"
+  ],
+  "accords": []
+}
