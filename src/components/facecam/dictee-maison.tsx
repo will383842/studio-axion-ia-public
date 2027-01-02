@@ -6,21 +6,22 @@ import { etatChatAction } from "@/app/(studio)/face-camera/actions-chat";
 import { transcrireRemarqueAction } from "@/app/(studio)/videos/actions-facecam";
 import { MicroMaison } from "./parcours/MicroMaison";
 
-const AUCUN = { dictee: false, confirmation: false };
+type EtatChat = Extract<Awaited<ReturnType<typeof etatChatAction>>, { ok: true }>["donnees"];
+const AUCUN: EtatChat = { dictee: false, confirmation: false };
 
 /** Tant que le serveur n'a pas répondu, ou s'il ne répond pas : ni micro ni confirmation. */
-export function useEtatChat() {
+export function useEtatChat(videoId?: string) {
   const [etat, setEtat] = useState(AUCUN);
   useEffect(() => {
     let parti = false;
     void (async () => {
-      const r = await etatChatAction().catch(() => null);
+      const r = await etatChatAction(videoId).catch(() => null);
       if (!parti && r?.ok) setEtat(r.donnees);
     })();
     return () => {
       parti = true;
     };
-  }, []);
+  }, [videoId]);
   return etat;
 }
 

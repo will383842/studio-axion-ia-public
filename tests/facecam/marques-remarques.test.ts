@@ -1,5 +1,8 @@
 /** X-19c : les marques sous la vidéo et le magasin du lecteur. PUR, sans DOM. */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { LecteurVideo } from "@/components/ui/LecteurVideo";
 import { marques } from "@/domaine/marques-remarques";
 import { allerAuTemps, enregistrerLecteur, lireTemps, mettreEnPause, publierDuree, publierTemps } from "@/components/videos/tempsLecture";
 
@@ -48,5 +51,12 @@ describe("X-19c · le magasin du lecteur", () => {
     expect(lireTemps()).toBe(0);
     mettreEnPause();
     expect(pause).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("X-19c · les autres vidéos", () => {
+  it("le HTML du lecteur est le même avec ou sans les nouvelles propriétés", () => {
+    const rendre = (x: object) => renderToStaticMarkup(createElement(LecteurVideo, { src: "/v.mp4", titre: "V", ...x }));
+    expect(rendre({ onPret: () => undefined, onDuree: () => undefined })).toBe(rendre({}));
   });
 });

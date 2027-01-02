@@ -32,7 +32,26 @@ interface Copie {
   hauteur: number;
 }
 
-export function CapturesFacecam({ varianteId, actif, initiales = [] }: { varianteId: string; actif: boolean; initiales?: CaptureFacecam[] }) {
+/** Le nom tel que le chat le relit : sans guillemets, qui couperaient la phrase. */
+const nomPropre = (n: string) => n.replace(/[«»"“”]/g, " ").replace(/\s+/g, " ").trim();
+/** Deux noms que le chat confondrait (accents, majuscules, apostrophes, traits d'union). */
+const memeNom = (a: string, b: string) => {
+  const plat = (t: string) => nomPropre(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’'-]/g, " ");
+  return plat(a) === plat(b);
+};
+
+export function CapturesFacecam({
+  varianteId,
+  actif,
+  initiales = [],
+  pourLeChat,
+}: {
+  varianteId: string;
+  actif: boolean;
+  initiales?: CaptureFacecam[];
+  /** D-25b : dans le chat, ni champ « phrase » ni grand titre, et le nom est obligatoire. */
+  pourLeChat?: { onAjoutee: (c: CaptureFacecam) => void };
+}) {
   const [captures, setCaptures] = useState(initiales);
   const [original, setOriginal] = useState<{ fichier: File; adresse: string } | null>(null);
   const [zones, setZones] = useState<Cadre01[]>([]);
@@ -84,15 +103,21 @@ export function CapturesFacecam({ varianteId, actif, initiales = [] }: { variant
 
   async function valider() {
     if (!copie || (!zones.length && !rien)) return;
+    if (pourLeChat) {
+      if (!nomPropre(nom)) return;
+      if (captures.some((c) => memeNom(c.nom, nom))) return setErreur("Une image porte déjà ce nom.");
+    }
     setEnCours(true);
     setErreur(undefined);
     oublierOriginal();
     try {
       const { fichierId } = await envoyerFichier(copie.fichier, { typeEntite: "element", entiteId: varianteId });
-      const r = await ajouterCaptureAction(varianteId, { fichierId, nom: nom.trim() || `Capture ${captures.length + 1}`, phrase, rienACacher: zones.length === 0 && rien, zonesCachees: zones.length, largeur: copie.largeur, hauteur: copie.hauteur });
+      const r = await ajouterCaptureAction(varianteId, { fichierId, nom: pourLeChat ? nomPropre(nom) : nom.trim() || `Capture ${captures.length + 1}`, phrase, rienACacher: zones.length === 0 && rien, zonesCachees: zones.length, largeur: copie.largeur, hauteur: copie.hauteur });
       if (r.ok) {
         setCaptures(r.donnees);
         recommencer();
+        const neuve = r.donnees.find((c) => c.fichierId === fichierId);
+        if (neuve) pourLeChat?.onAjoutee(neuve);
       } else setErreur(r.message);
     } catch {
       setErreur(MESSAGE_ENVOI_RATE);
@@ -128,8 +153,8 @@ export function CapturesFacecam({ varianteId, actif, initiales = [] }: { variant
   const pourcent = (v: number) => `${(v * 100).toFixed(2)}%`;
 
   return (
-    <section aria-labelledby="captures-titre" className="space-y-4 rounded-carte border border-charte-noir/15 bg-charte-ivoire p-4">
-      <h2 id="captures-titre" className="text-base font-semibold text-charte-noir">Vos captures d&apos;écran</h2>
+    <section aria-labelledby={pourLeChat ? undefined : "captures-titre"} aria-label={pourLeChat ? "Ajouter une image" : undefined} className="space-y-4 rounded-carte border border-charte-noir/15 bg-charte-ivoire p-4">
+      {pourLeChat ? null : <h2 id="captures-titre" className="text-base font-semibold text-charte-noir">Vos captures d&apos;écran</h2>}
       <p className="text-sm text-charte-noir">Cachez les noms, les adresses, les montants et les visages. Ce que vous cachez ne quitte pas votre appareil.</p>
 
       {captures.length === 0 ? <p className="text-sm text-charte-noir">Aucune capture pour l&apos;instant.</p> : (
@@ -178,12 +203,12 @@ export function CapturesFacecam({ varianteId, actif, initiales = [] }: { variant
             <img src={copie.adresse} alt="La copie masquée, telle qu'elle sera envoyée" className={grand ? "block max-w-none" : "block w-full"} />
           </div>
           <Bouton variante="discret" onClick={() => setGrand((g) => !g)}>{grand ? "Réduire" : "Agrandir"}</Bouton>
-          <Champ libelle="À montrer quand je dis…" value={phrase} maxLength={PHRASE_CAPTURE_MAX} onChange={(e) => setPhrase(e.target.value)} />
-          <Champ libelle="Nom" value={nom} placeholder={`Capture ${captures.length + 1}`} maxLength={NOM_CAPTURE_MAX} onChange={(e) => setNom(e.target.value)} />
+          {pourLeChat ? null : <Champ libelle="À montrer quand je dis…" value={phrase} maxLength={PHRASE_CAPTURE_MAX} onChange={(e) => setPhrase(e.target.value)} />}
+          <Champ libelle="Nom" value={nom} placeholder={pourLeChat ? "Devis" : `Capture ${captures.length + 1}`} maxLength={NOM_CAPTURE_MAX} onChange={(e) => setNom(e.target.value)} />
           {zones.length === 0 ? <Bouton variante="contour" aria-pressed={rien} onClick={() => setRien((r) => !r)}>Rien à cacher sur cette image</Bouton> : null}
           <div className="flex flex-wrap gap-3">
             <Bouton variante="fantome" onClick={recommencer} disabled={enCours}>Annuler</Bouton>
-            <Bouton onClick={valider} chargement={enCours} disabled={enCours || (!zones.length && !rien)}>C&apos;est bon</Bouton>
+            <Bouton onClick={valider} chargement={enCours} disabled={enCours || (!zones.length && !rien) || (!!pourLeChat && !nomPropre(nom))}>C&apos;est bon</Bouton>
           </div>
         </div>
       ) : null}

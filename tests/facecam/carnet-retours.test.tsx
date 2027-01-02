@@ -1,6 +1,5 @@
 /** X-19c : le carnet à l'écran. Sans DOM (crochets factices) : on lit l'arbre et on appelle nous-mêmes les gestes. */
-import { createElement, type ReactElement, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { VueRemarque } from "@/services/remarques-facecam";
 
