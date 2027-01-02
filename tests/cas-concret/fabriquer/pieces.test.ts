@@ -117,7 +117,7 @@ describe("M8 · écrans de la brique", () => {
     const fin = finDiagnostic("facebook", "IA", "I.A.");
     const [diagnostic, lien] = fin.ecrans.map((e) => contenuEcran(e, fin, {}));
     expect(diagnostic).toEqual({ type: "promesse", invite: "Faites votre", cadeau: "*diagnostic gratuit*", ligne: "en quelques minutes" });
-    expect(lien).toEqual({ type: "lien", titre: "Le lien est en commentaire", lien: "Diagnostic gratuit · lien en commentaire", signature: "Axion-*IA*" });
+    expect(lien).toEqual({ type: "lien", titre: "Le lien est en commentaire", lien: "Diagnostic gratuit · lien en commentaire", signature: "Axion-*IA*.com" });
   });
 
   it("fin au mot : l'appel au mot, puis « Je vous envoie » et « *la structure* complète »", () => {
