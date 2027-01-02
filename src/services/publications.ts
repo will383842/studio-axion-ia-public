@@ -59,7 +59,7 @@ import { storiesActives } from "./zernio";
 import { reseauxParDefautNeufs } from "@/domaine/reseaux-par-defaut";
 import { urlsFichiers } from "./fichiers";
 import { versCarte } from "./presentation";
-import { creditsVideo, obtenirVideo } from "./videos";
+import { creditsVideo, obtenirVideo, sousTitresCourants } from "./videos";
 import { synchroniserEtats, versionDeVideo } from "./generateur";
 import { estApercu, exigerVersionFinale } from "./apercu-facecam";
 import { versionsCourantes } from "@/domaine/derivations-generateur";
@@ -68,7 +68,7 @@ import { lireFamilles } from "./hashtags";
 import { listerSeries, serieDeVideo, votreMarqueDeVideo } from "./series";
 import { creerNotification } from "./notifications";
 import { premierCommentaireDeVideo } from "./premier-commentaire";
-import { choisirSourceTextePost, scriptGardeEcrans, scriptGardeFacecam, scriptGardeTableau, type OrigineSourcePost } from "./source-texte-post";
+import { choisirSourceTextePost, scriptGardeEcrans, scriptGardeFacecam, scriptGardeSousTitres, scriptGardeTableau, type OrigineSourcePost } from "./source-texte-post";
 import { formatSansRedacteur, textesDeLaVersion, type TextesDeVersion } from "./textes-version-generateur";
 import { liensSousTitresParReseau } from "./sous-titres-par-reseau";
 import { sousVerrouKit } from "./verrou-kit";
@@ -99,7 +99,7 @@ interface SourceTextes {
 
 /**
  * TXT-SOURCE : les scripts que le générateur de la vidéo a gardés (brouillon du tableau, script validé de la face caméra
- * animée, écrans du cas concret, fiche de l'image → vidéo). Lecture seule, tolérante : au moindre doute, rien.
+ * animée, écrans du cas concret, fiche de l'image → vidéo, sous-titres de la face caméra). Lecture seule, tolérante : au moindre doute, rien.
  */
 async function scriptsGardesParLeGenerateur(video: Video): Promise<(string | null)[]> {
   const gardes: (string | null)[] = [scriptGardeTableau(video.entrees)];
@@ -117,6 +117,8 @@ async function scriptsGardesParLeGenerateur(video: Video): Promise<(string | nul
   } catch {
     // Illisible : ces sources comptent comme absentes, le titre ne sert qu'à défaut.
   }
+  // En dernier : ce que la face caméra dit vraiment, d'après les sous-titres de la version choisie.
+  if (video.formatId === "facecam") gardes.push(scriptGardeSousTitres((video.versionChoisieId ? await sousTitresCourants(video.versionChoisieId).catch(() => null) : null)?.segments));
   return gardes;
 }
 

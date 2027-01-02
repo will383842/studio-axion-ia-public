@@ -125,7 +125,8 @@ function elementsLivres(etat: EtatChaine, entrees: Record<string, unknown>): Ele
   for (const b of mixes) ajouter("bruitage", b.planId ?? b.elementId, b.debutSec, b.debutSec + b.dureeSec, true);
   for (const b of lireReglagesMonteur(entrees).son.bruitages) if (!mixes.some((x) => x.planId === b.id)) ajouter("bruitage", b.id, b.monteeSec, undefined, false);
 
-  // Pièces du plan de scènes retirées.
+  // Pièces du plan de scènes : celles envoyées au rendu (X-42 : interdites aux extraits), puis les retirées.
+  for (const s of hab?.base.supplements?.planScenes?.scenes ?? []) ajouter("animation", s.id, s.debutMs / 1000, s.finMs / 1000, livre);
   for (const r of etat.planScenesRetirees ?? []) {
     const s = etat.planScenes?.plan?.scenes.find((x) => x.id === r.id);
     if (s) ajouter("animation", r.id, s.debutMs / 1000, s.finMs / 1000, false);
