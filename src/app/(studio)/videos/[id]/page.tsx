@@ -79,6 +79,10 @@ import { vueVotreVideo } from "@/services/monteur-facecam";
 import { OptionsPayantesVideo } from "@/components/options-payantes/CarteOptionPayante";
 import { cartesEnAttente } from "@/services/options-payantes";
 import { PorteUniqueChat } from "@/components/retouche-chat/PorteUniqueChat";
+import { AnciennesDemandes } from "@/components/videos/fiche/AnciennesDemandes";
+import { chatsDeLaFiche } from "@/domaine/un-seul-chat-facecam";
+import { lireParametre } from "@/services/_commun";
+import { unSeulChatFacecam } from "@/services/retouche-chat/pont-monteur";
 import { BlocSurLeSite } from "@/components/videos/fiche/BlocSurLeSite";
 import { LibererPlace } from "@/components/videos/fiche/LibererPlace";
 import { ExtraitsDeLaVideo } from "@/components/bibliotheque/ExtraitsDeLaVideo";
@@ -133,6 +137,8 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
   const exemplesRetouche = prete && !facecam && !estVideoImportee(v) ? await exemplesModification(id) : { exemples: [] };
   // Lot J : options payantes qui attendent « Confirmer » (Décor IA, 3 caméras réelles…), tous formats.
   const optionsPayantes = await cartesEnAttente(v.id);
+  // X-43 (éteint : rien ne change) : un seul chat pour la face caméra, le réglage lu une fois.
+  const chats = chatsDeLaFiche({ formatId: v.formatId, unSeul: (v.formatId === "facecam" || v.formatId === "facecam-animee") && (await unSeulChatFacecam(lireParametre)) });
   const extraits = await proprietesExtraitsDeLaVideo(v.id).catch(() => null); // X4-13b : éteint → rien, jamais bloquant
   const plansPhrases = d.plans.map((p) => ({ id: p.id, debutSec: p.debutSec, finSec: p.finSec, texte: p.texte }));
   const format = trouverFormat(v.formatId);
@@ -225,8 +231,9 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
             contenu: (
               <div className="space-y-4">
                 {/* S-14-b : porte unique du chat (interrupteur "retoucheChat.porteUnique" eteint : rendu d'aujourd'hui, rien ne change). */}
-                <PorteUniqueChat videoId={v.id} formatId={v.formatId} {...(d.versionCourante ? { versionId: d.versionCourante.id } : {})} />
-                {!facecam && !estVideoImportee(v) && <DemanderModification videoId={v.id} historique={modifications} possible={prete && !enFabrication} essai={fabricationSimulee} sansPrix={trouverFormat(v.formatId)?.sansPrix === true} {...exemplesRetouche} />}
+                <PorteUniqueChat videoId={v.id} formatId={v.formatId} {...(d.versionCourante ? { versionId: d.versionCourante.id } : {})} cache={!chats.commun} />
+                {chats.demander === "lecture" && <AnciennesDemandes historique={modifications} avecMonteur={!!facecam && prete} />}
+                {chats.demander !== "lecture" && !facecam && !estVideoImportee(v) && <DemanderModification videoId={v.id} historique={modifications} possible={prete && !enFabrication} essai={fabricationSimulee} sansPrix={trouverFormat(v.formatId)?.sansPrix === true} {...exemplesRetouche} />}
                 <OngletRetouches
                 videoId={v.id}
                 possible={prete && !enFabrication}
