@@ -87,7 +87,7 @@ type CommandeRythme = Pick<CommandeFabrication, "dosageMotion"> & Partial<Pick<C
 /** C-12 : les mots forts de la vidéo, ou `null` si le style ne le demande pas. */
 function momentsForts(c: CommandeRythme, mots: readonly MotHorodate[]): { regles: ReglesPlans; forts: MotFort[] } | null {
   const style = styleDeLaCommande({ styles: c.styles ?? {} }).plans;
-  if (style.auBonMoment !== true) return null;
+  if (style?.auBonMoment !== true) return null;
   const blocs = (c.script?.blocs ?? []).map((b) => b.segments.map((s) => s.texte).join(" "));
   const emphase = emphaseDuScript({ script: c.script ?? { blocs: [], texteComplet: "" }, plans: c.plans ?? [] } as Pick<CommandeFabrication, "script" | "plans">);
   const debuts = debutsIdee(mots, blocs);
