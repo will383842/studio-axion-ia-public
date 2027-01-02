@@ -1,6 +1,8 @@
 /** Fiche D-24 (étapes 1 et 2) : les ordres de réglage et de version, purs. Aucun réseau, aucun appel Claude. */
 import { describe, expect, it } from "vitest";
+import { entreesFacecamVides as facecamVide } from "@/domaine/facecam";
 import { CHAMPS } from "@/domaine/reglages-facecam-ecran";
+import { reglagesMonteurVides } from "@/moteurs/montage-facecam/monteur/appliquer";
 import { ORDRE_DU_CHAMP, ordresMontage } from "@/moteurs/montage-facecam/monteur/ordres-montage";
 
 const dire = (demande: string) => ordresMontage(demande, { mots: [] });
@@ -65,5 +67,58 @@ describe("D-24 · ordres de montage", () => {
 
   it("aucune phrase ne dit un prix", () => {
     expect(JSON.stringify(ORDRE_DU_CHAMP)).not.toMatch(/€|\$|euro|dollar|centime/i);
+  });
+});
+
+describe("D-24b · coupes et plans dits simplement", () => {
+  // Dix mots d'une seconde, aucun coupé : le mot n commence à n secondes.
+  const mots = Array.from({ length: 30 }, (_, index) => ({ index, mot: "mot", debutPriseSec: index, finPriseSec: index + 0.9, monteeSec: index }));
+  const facecam = facecamVide();
+  const etat = { facecam: { ...facecam, coupes: { ...facecam.coupes, auto: [{ id: "s1", type: "silence" as const, debutSec: 20, finSec: 21 }] } }, reglages: reglagesMonteurVides() };
+  const lire = (demande: string, instantSec?: number) => ordresMontage(demande, { mots, etat, instantSec });
+  const montage = (...operations: unknown[]) => [{ sorte: "montage", operations }];
+
+  it.each([
+    ["prends l'autre prise à 0:20", { type: "autrePrise", coupeId: "s1" }],
+    ["laisse respirer à 0:21", { type: "laisserRespirer", coupeId: "s1" }],
+    ["décale la coupe un peu plus tard à 0:20", { type: "decalerCoupe", coupeId: "s1", bord: "debut", secondes: 0.2 }],
+    ["décale la coupe un peu plus tôt à 0:20", { type: "decalerCoupe", coupeId: "s1", bord: "debut", secondes: -0.2 }],
+    ["décale la coupe de 0,3 seconde plus tard à 0:20", { type: "decalerCoupe", coupeId: "s1", bord: "debut", secondes: 0.3 }],
+    ["plan large à 0:05", { type: "imposerPlan", debutMot: 5, plan: "large" }],
+    ["reste en plan large à 0:20", { type: "imposerPlan", debutMot: 20, plan: "large" }],
+    ["plan serré à 0:05", { type: "imposerPlan", debutMot: 5, plan: "serre" }],
+    ["retire ce changement de plan à 0:05", { type: "retirerChangement", debutMot: 5 }],
+  ])("« %s »", (demande, operation) => {
+    expect(lire(demande as string)).toEqual(montage(operation));
+  });
+
+  it("l'instant du lecteur remplace le moment", () => {
+    expect(lire("laisse respirer ici", 20)).toEqual(montage({ type: "laisserRespirer", coupeId: "s1" }));
+    expect(lire("plan serré", 5.4)).toEqual(montage({ type: "imposerPlan", debutMot: 5, plan: "serre" }));
+  });
+
+  it("plus d'une demi-seconde : une demi-seconde, et c'est dit", () => {
+    expect(lire("décale la coupe de 2 secondes plus tard à 0:20")).toEqual([
+      { sorte: "montage", operations: [{ type: "decalerCoupe", coupeId: "s1", bord: "debut", secondes: 0.5 }], remarque: "J'ai décalé d'une demi-seconde, redites-le pour aller plus loin." },
+    ]);
+  });
+
+  it("sans moment ni instant : une question", () => {
+    for (const d of ["prends l'autre prise", "laisse respirer ici", "plan large", "retire ce changement de plan"]) {
+      expect(lire(d)).toEqual([{ sorte: "demander", phrase: "À quel moment ? Dites par exemple « à 0:20 »." }]);
+    }
+  });
+
+  it("aucune coupe à 2 s près, ou moment hors de la vidéo : dit", () => {
+    expect(lire("prends l'autre prise à 0:05")).toEqual([{ sorte: "renvoi", phrase: "Je ne vois pas de coupe à cet endroit." }]);
+    expect(lire("plan large à 9:00")).toEqual([{ sorte: "renvoi", phrase: "Ce moment n'existe pas dans la vidéo." }]);
+  });
+
+  it.each(["plan serré quand je dis « devis »", "zoom lent et plan large à 0:20", "annule le zoom à 0:20", "fais un plan large de la ville"])("« %s » : Claude décide", (d) => {
+    expect(lire(d)).toBeNull();
+  });
+
+  it("sans l'état du montage, les coupes restent à Claude", () => {
+    expect(ordresMontage("prends l'autre prise à 0:20", { mots })).toBeNull();
   });
 });
