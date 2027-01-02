@@ -33,7 +33,7 @@ export async function repondreImageAction(videoId: string, imageId: string, repo
 }
 
 /** Une image déjà acceptée, pas encore dans la vidéo : la mettre à l'instant du lecteur. */
-export async function poserImageAction(videoId: string, imageId: string, instantSec: number): Promise<Resultat<string>> {
+export async function poserImageAction(videoId: string, imageId: string, instantSec?: number): Promise<Resultat<string>> {
   const r = await essayer(() => poserImage(videoId, imageId, instantSec));
   if (r.ok) rafraichirFaceCamera(videoId);
   return r;

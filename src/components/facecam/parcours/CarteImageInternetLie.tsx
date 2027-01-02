@@ -9,6 +9,12 @@ import { CarteImageInternet, type ProprietesCarteImageInternet } from "./CarteIm
 
 const RELECTURE_MS = 5000;
 
+/** 0 = lecteur jamais avancé : aucun instant n'est envoyé, la réponse demande « Où ? ». */
+function instantDuLecteur(): number | undefined {
+  const t = lireTemps();
+  return t > 0 ? t : undefined;
+}
+
 export function CarteImageInternetLie({ videoId, initiales, dans }: { videoId: string; initiales: VueImageInternet[]; dans: string[] }) {
   const [images, setImages] = useState(initiales);
   const [erreur, setErreur] = useState<ProprietesCarteImageInternet["erreur"]>();
@@ -28,7 +34,7 @@ export function CarteImageInternetLie({ videoId, initiales, dans }: { videoId: s
   async function repondre(imageId: string, reponse: "oui" | "non") {
     setErreur(undefined);
     setPhrase(undefined);
-    const r = await repondreImageAction(videoId, imageId, reponse, lireTemps()).catch(() => null);
+    const r = await repondreImageAction(videoId, imageId, reponse, instantDuLecteur()).catch(() => null);
     if (!r?.ok) return setErreur({ imageId, message: r?.message ?? "La connexion a coupé.", reponse });
     setImages(r.donnees);
     setPhrase(r.phrase);
@@ -36,7 +42,7 @@ export function CarteImageInternetLie({ videoId, initiales, dans }: { videoId: s
 
   async function poser(imageId: string) {
     setErreur(undefined);
-    const r = await poserImageAction(videoId, imageId, lireTemps()).catch(() => null);
+    const r = await poserImageAction(videoId, imageId, instantDuLecteur()).catch(() => null);
     setPhrase(r?.ok ? r.donnees : (r?.message ?? "La connexion a coupé."));
   }
 
