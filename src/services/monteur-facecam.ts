@@ -63,7 +63,7 @@ import {
 } from "@/moteurs/montage-facecam/monteur";
 import { depots, ecrireParametre, ErreurStudio, fournisseur, journaliser, lireParametre, maintenant } from "./_commun";
 import { exigerSession } from "./auth";
-import { coutReelVideo } from "./cout-reel-video";
+import { coutReelVideo, seuilAlerteCentimes } from "./cout-reel-video";
 import { executerRolePourVideo } from "./depense-claude-video";
 import { imagesPermises, modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { lancerRetouche } from "./fabrication";
@@ -1024,6 +1024,8 @@ export interface VueReglagesMonteur {
   atteint: boolean;
   habitudes: HabitudeMonteur[];
   look: LookGarde | null;
+  /** Seuil d'alerte en centimes ; absent : réglage `facecam.coutNonBloquant` éteint, le bloc n'est pas montré. */
+  alerteDepense?: { centimes: number };
 }
 
 export async function vueReglagesMonteur(): Promise<VueReglagesMonteur> {
@@ -1037,6 +1039,7 @@ export async function vueReglagesMonteur(): Promise<VueReglagesMonteur> {
     atteint: engageCentimes >= Math.round(plafondUsd * 100),
     habitudes,
     look,
+    ...((await lireReglageFacecam<boolean>("facecam.coutNonBloquant")) ? { alerteDepense: { centimes: await seuilAlerteCentimes() } } : {}),
   };
 }
 

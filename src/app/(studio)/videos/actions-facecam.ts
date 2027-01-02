@@ -10,6 +10,7 @@ import { rafraichirFaceCamera } from "@/app/(studio)/face-camera/rafraichir";
 import type { ImageFacecam } from "@/domaine/facecam";
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
+import { reglerSeuilAlerte } from "@/services/cout-reel-video";
 import {
   ajouterHabitude,
   annulerConsigneMonteur,
@@ -177,5 +178,13 @@ export async function releverPlafondAction(nouveauUsd: number): Promise<Resultat
   const r = await essayer(() => releverPlafond(nouveauUsd));
   revalidatePath("/reglages");
   if (r.ok) rafraichirFaceCamera();
+  return r;
+}
+
+/** X-03 : seuil d'alerte sur le coût d'une vidéo, en centimes ; `null` : le seuil habituel. */
+export async function reglerSeuilAlerteAction(centimes: number | null, videoId?: string): Promise<Resultat<number>> {
+  const r = await essayer(() => reglerSeuilAlerte(centimes));
+  revalidatePath("/reglages");
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }

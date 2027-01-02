@@ -6,8 +6,9 @@
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ajouterHabitudeAction, retirerHabitudeAction } from "@/app/(studio)/videos/actions-facecam";
+import { ajouterHabitudeAction, reglerSeuilAlerteAction, retirerHabitudeAction } from "@/app/(studio)/videos/actions-facecam";
 import { Bouton } from "@/components/ui/Bouton";
+import { Champ } from "@/components/ui/Champ";
 import { Icone } from "@/components/ui/Icone";
 import { notifier } from "@/components/ui/Toast";
 import { ZoneTexte } from "@/components/ui/ZoneTexte";
@@ -70,6 +71,13 @@ export function MonMonteur({ vue }: { vue: VueReglagesMonteur }) {
         </form>
       </div>
 
+      {vue.alerteDepense && (
+        <>
+          <div className="h-px bg-trait" />
+          <AlerteDepense centimes={vue.alerteDepense.centimes} />
+        </>
+      )}
+
       {vue.look && (
         <>
           <div className="h-px bg-trait" />
@@ -86,6 +94,46 @@ export function MonMonteur({ vue }: { vue: VueReglagesMonteur }) {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** X-03 : « Me prévenir au-delà de … » en centimes. Case vide : le seuil habituel. Refus : l'ancienne valeur revient. */
+function AlerteDepense({ centimes }: { centimes: number }) {
+  const router = useRouter();
+  const [envoi, demarrer] = useTransition();
+  const [saisie, setSaisie] = useState(String(centimes));
+
+  function enregistrer() {
+    demarrer(async () => {
+      const r = await reglerSeuilAlerteAction(saisie.trim() ? Number(saisie) : null);
+      if (!r.ok) {
+        setSaisie(String(centimes));
+        notifier.erreur(r.message);
+        return;
+      }
+      setSaisie(String(r.donnees));
+      notifier.succes("Seuil enregistré");
+      router.refresh();
+    });
+  }
+
+  return (
+    <div>
+      <p className="mb-1 text-sm font-semibold text-texte-doux">Alerte de dépense</p>
+      <p className="mb-3 text-sm text-texte-faible">Une cloche quand une vidéo dépasse ce seuil. Rien n&apos;est arrêté.</p>
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          enregistrer();
+        }}
+      >
+        <Champ libelle="Me prévenir au-delà de (centimes)" type="number" inputMode="numeric" min={1} max={10_000} step={1} value={saisie} onChange={(e) => setSaisie(e.target.value)} className="flex-1" />
+        <Bouton type="submit" chargement={envoi} disabled={envoi} className="shrink-0">
+          Enregistrer
+        </Bouton>
+      </form>
     </div>
   );
 }

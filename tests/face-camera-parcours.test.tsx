@@ -200,6 +200,8 @@ describe("les actions face caméra", () => {
     changerAnimationCarteAction: { toujours: VIDEO, nouveau: NOUVEAU },
     reessayerEffetAction: { toujours: VIDEO, nouveau: NOUVEAU },
     releverPlafondAction: { toujours: ["/reglages"], nouveau: SANS_VIDEO },
+    // Le second argument est la vidéo.
+    reglerSeuilAlerteAction: { toujours: ["/reglages"], nouveau: ["/videos", "/videos/x", "/face-camera", "/face-camera/x"] },
     changerFormatsFacecamAction: { toujours: VIDEO, nouveau: NOUVEAU },
     recevoirVideoFacecamAction: { toujours: ["/videos", "/"], nouveau: NOUVEAU },
     creerVersionDejaFilmeeAction: { toujours: [], reussite: ["/"], nouveau: SANS_VIDEO },
