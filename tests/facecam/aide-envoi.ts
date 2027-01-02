@@ -54,7 +54,7 @@ export function elements(n: ReactNode): ReactElement<Props>[] {
 }
 export const texte = (n: ReactNode) => renderToStaticMarkup(n as ReactElement).replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
 
-export function monter(vue: Record<string, unknown> = {}) {
+export function monter(vue: Record<string, unknown> = {}, props: Record<string, unknown> = {}) {
   const etat = { cases: [] as unknown[], i: 0, effets: [] as (() => void)[] };
   const rendre = () => {
     etat.i = 0;
@@ -62,7 +62,7 @@ export function monter(vue: Record<string, unknown> = {}) {
     h.actif = etat;
     let arbre: ReactNode;
     try {
-      arbre = EnvoiIphone({ vue: { varianteId: "var-1", titre: "Essai", dejaRecue: false, ...vue } as never });
+      arbre = EnvoiIphone({ vue: { varianteId: "var-1", titre: "Essai", dejaRecue: false, ...vue } as never, ...props });
     } finally {
       h.actif = null;
     }

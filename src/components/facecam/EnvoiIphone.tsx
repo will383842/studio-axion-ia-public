@@ -197,7 +197,8 @@ async function lireVideo(fichier: File): Promise<{ meta: MetaVideo; luminanceDeb
   }
 }
 
-export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi; prefixeVideo?: string }) {
+/** `reglages` (D-20a) : les choix faits avant l'envoi, lus au moment de la réception ; `undefined` : aucun. */
+export function EnvoiIphone({ vue, prefixeVideo = "/videos/", reglages }: { vue: VueEnvoi; prefixeVideo?: string; reglages?: () => unknown }) {
   const router = useRouter();
   const [etape, setEtape] = useState<Etape>({ nom: "choix" });
   const [pourcentage, setPourcentage] = useState(0);
@@ -243,7 +244,8 @@ export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi;
       noterRecue({ fichierId, dureeSec, demande: texte, le: new Date().toISOString() });
       noterPause(null);
       setEtape({ nom: "montage" });
-      const r = await recevoirVideoFacecamAction(vue.varianteId, fichierId, dureeSec, texte);
+      const choisis = reglages?.();
+      const r = await recevoirVideoFacecamAction(vue.varianteId, fichierId, dureeSec, texte, ...(choisis === undefined ? [] : [choisis]));
       if (!r.ok) {
         setEtape({ nom: "refuse", message: r.message, fichierId, dureeSec });
         return;
@@ -253,7 +255,7 @@ export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi;
       if (r.donnees.enAttente) notifier.info("Vidéo bien reçue", r.donnees.enAttente);
       router.push(prefixeVideo + r.donnees.videoId);
     },
-    [router, prefixeVideo, vue.varianteId, noterRecue],
+    [router, prefixeVideo, vue.varianteId, noterRecue, reglages],
   );
 
   const envoyer = useCallback(async () => {
