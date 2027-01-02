@@ -24,7 +24,7 @@ import { lignesParPlan, partageVertical } from "@/briques/formats-facecam/placer
 import type { PlacementSousTitres } from "./placement-sous-titres";
 import { TAILLE_SOUS_TITRES_REFERENCE_PX } from "@/briques/composition";
 import { dispositionQuiTient, type MemoireCartesAuto, ligneSousTitresEcranPartage, positionSousTitresFacecam, SOUS_TITRES_FACECAM, sourceYMoitieBasse, textesAffichesDesCartes, type PhraseHorodatee } from "@/briques/habillage-facecam";
-import { calerCarteTous, miseEnPage, preparerCarteTous, type CarteMotionTous, type CodeSurMesure, type ParametresRenduCarte, type StyleMotion } from "@/briques/motion";
+import { calerCarteTous, miseEnPage, preparerCarteTous, paletteDe, type CarteMotionTous, type CodeSurMesure, type MiseEnPageCarte, type ParametresRenduCarte, type StyleMotion } from "@/briques/motion";
 import { grouperSousTitresFacecam, marqueDansLeTexte, type SousTitresMaison } from "@/briques/habillage-facecam/sous-titres";
 import { preparerExpliquer, type CarteExpliquer } from "@/briques/motion/expliquer";
 import { reseauxDeCommande } from "@/briques/declinaison";
@@ -93,9 +93,13 @@ export function recetteFacecam(c: Pick<CommandeFabrication, "styles">): RecetteC
 /** D-03 : seule la valeur figée dans la commande compte (le réglage n'est lu qu'à sa construction). */
 const sousTitresFigesMaison = (c: Pick<CommandeFabrication, "styles">): boolean => c.styles?.styleVerrouille?.sousTitres.modeleId === MODELE_FACE_CAMERA_2027;
 
-/** D-03 : ce que l'habillage reçoit quand la commande porte les sous-titres maison ; sinon rien. */
-export function sousTitresMaisonDe(c: CommandeFabrication): Pick<EntreeHabillageFacecam, "sousTitresMaison" | "sousTitresOrdres"> {
-  const ordres = ordresAuMontage(c);
+/**
+ * D-03 : ce que l'habillage reçoit quand la commande porte les sous-titres maison ; sinon rien. D-08b : la marque des
+ * cartes ivoire passe par le même chemin (la chaîne répand ce résultat dans l'entrée de l'habillage, tous formats).
+ */
+export function sousTitresMaisonDe(c: CommandeFabrication): Pick<EntreeHabillageFacecam, "sousTitresMaison" | "sousTitresOrdres" | "cartesIvoire"> {
+  const marque = (c.entrees as { facecamCartesIvoire?: unknown } | undefined)?.facecamCartesIvoire === 1;
+  const ordres = { ...ordresAuMontage(c), ...(marque ? { cartesIvoire: true as const } : {}) };
   if (!sousTitresFigesMaison(c)) return ordres;
   const motsParGroupe = c.styles.styleVerrouille!.sousTitres.motsParGroupe;
   return { ...ordres, sousTitresMaison: { reseaux: reseauxDeCommande(c, trouverFormat(c.formatId)?.reseauxConseilles ?? []), motsMax: Math.min(4, Math.max(1, motsParGroupe)) } };
@@ -184,6 +188,14 @@ export interface EntreeHabillageFacecam {
   lookLutIntensite?: number;
   /** Préfixe des clés R2 des cartes rendues (ex. `studio/prod/videos/<id>/<version>/cartes`). */
   prefixeCartes: string;
+  /** D-08b : cartes ivoire figées sur la vidéo (absent : les cartes noires). */
+  cartesIvoire?: true;
+}
+
+/** D-08b : la palette s'ajoute à la mise en page d'une carte d'un modèle couvert ; sinon la mise en page telle quelle. */
+export function peindreCarte(mp: MiseEnPageCarte, modele: string | undefined, allume: boolean | undefined): MiseEnPageCarte {
+  const palette = paletteDe(modele, !!allume);
+  return palette ? { ...mp, palette } : mp;
 }
 
 export interface RenduCarte {
@@ -346,7 +358,8 @@ export function habillageFacecam(e: EntreeHabillageFacecam): HabillageFacecam {
     const base = miseEnPage(ratio, c.miseEnPage ? "plein-ecran" : c.disposition, duree);
     const mp = { ...base, ...(cote ? { largeur: cote.largeurCarte } : {}), ...(c.style ? { style: c.style } : {}) };
     const carte = c.carte ? calerCarteTous(c.carte, e.mots, c.debutSec, mp.images / mp.fps) : undefined;
-    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: positionSousTitresFacecam(e.visage?.bouchePct) }) : preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
+    const code = e.versionSimple ? undefined : c.code;
+    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: positionSousTitresFacecam(e.visage?.bouchePct) }) : preparerCarteTous({ carte, code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, peindreCarte(mp, code ? undefined : carte?.modele, e.cartesIvoire));
     if (!r.parametres) continue;
     const cle = `${e.prefixeCartes}/${c.id}.mp4`;
     const fin = +(c.debutSec + mp.images / mp.fps).toFixed(3);

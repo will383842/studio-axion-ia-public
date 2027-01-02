@@ -6,7 +6,7 @@
 import type { MiseEnPageCarte } from "../../../../src/briques/motion/types";
 import type { DonneesIconeMot } from "../../../../src/briques/motion/types-etendus";
 import { couperLignes, tailleQuiTient } from "../../../../src/briques/motion/mesure";
-import { avecOpacite, CarteMotion, COULEURS, DUREES, echelleRessort, IconeTracee, progres, TexteCinetique, Trait, useMotion, type Zone } from "./noyau";
+import { avecOpacite, CarteMotion, DUREES, echelleRessort, IconeTracee, progres, TexteCinetique, Trait, useMotion, type Zone } from "./noyau";
 import { IconeMotSpectaculaire } from "./spectaculaire/IconeMotSpectaculaire";
 
 /** Le mot avec son marquage orange : tel quel s'il porte des *astérisques*, sinon tout entier. */
@@ -48,7 +48,7 @@ export function geometrieIconeMot(d: DonneesIconeMot, z: Zone, cote: boolean, u:
 }
 
 function Contenu({ d }: { d: DonneesIconeMot }) {
-  const { t, u, zoneCentree: z, taille, chute, largeur, mesurer, moitie } = useMotion();
+  const { t, u, zoneCentree: z, taille, chute, largeur, mesurer, moitie, couleurs, claire } = useMotion();
   const tMot = Math.max(0.85, d.aSec ?? 0.85);
   const g = geometrieIconeMot(d, z, moitie, u, { affiche: taille("affiche"), titre: taille("titre"), corps: taille("corps"), legende: taille("legende") }, (tx, ta, gr, l, n) => mesurer(tx, n, l, gr, ta));
   const { R, cx, cy, icone } = g;
@@ -60,11 +60,11 @@ function Contenu({ d }: { d: DonneesIconeMot }) {
   const finMot = tMot + nbLettres * DUREES.decalageLettre + DUREES.entreeLongue;
   return (
     <>
-      <div style={{ position: "absolute", left: cx - R * 1.9, top: cy - R * 1.9, width: R * 3.8, height: R * 3.8, borderRadius: "50%", background: `radial-gradient(circle, ${avecOpacite(COULEURS.orange, 0.32 * (0.7 + 0.3 * Math.sin(t * 2.2)))}, ${avecOpacite(COULEURS.orange, 0)} 62%)`, opacity: progres(t, 0.1, 0.8) * (1 - s) }} />
+      {!claire && <div style={{ position: "absolute", left: cx - R * 1.9, top: cy - R * 1.9, width: R * 3.8, height: R * 3.8, borderRadius: "50%", background: `radial-gradient(circle, ${avecOpacite(couleurs.orange, 0.32 * (0.7 + 0.3 * Math.sin(t * 2.2)))}, ${avecOpacite(couleurs.orange, 0)} 62%)`, opacity: progres(t, 0.1, 0.8) * (1 - s) }} />}
       {d.surTitre && (
         <div style={{ position: "absolute", left: g.sur.x, width: g.sur.largeur, top: g.haut, display: "flex", alignItems: "center", justifyContent: g.texte.centre ? "center" : "flex-start", gap: 22 * u, opacity: 1 - s }}>
           {g.texte.centre && <Trait debut={0.05} largeur={70 * u} epaisseur={Math.max(3, 4 * u)} style={{ transform: "scaleX(-1)" }} />}
-          <TexteCinetique texte={d.surTitre.toUpperCase()} niveau="legende" debut={0.1} couleur={COULEURS.orangeVif} graisse={700} style={{ letterSpacing: "0.16em" }} />
+          <TexteCinetique texte={d.surTitre.toUpperCase()} niveau="legende" debut={0.1} couleur={couleurs.orangeVif} graisse={700} style={{ letterSpacing: "0.16em" }} />
           <Trait debut={0.05} largeur={70 * u} epaisseur={Math.max(3, 4 * u)} />
         </div>
       )}
@@ -74,28 +74,28 @@ function Contenu({ d }: { d: DonneesIconeMot }) {
             const a = (i / 48) * Math.PI * 2;
             const r1 = R + 26 * u;
             const r2 = r1 + (i % 4 === 0 ? 20 : 9) * u;
-            return <line key={i} x1={cx + r1 * Math.cos(a)} y1={cy + r1 * Math.sin(a)} x2={cx + r2 * Math.cos(a)} y2={cy + r2 * Math.sin(a)} stroke={i % 4 === 0 ? COULEURS.cremeAttenuee : COULEURS.filet} strokeWidth={Math.max(1.5, 2.5 * u)} strokeLinecap="round" />;
+            return <line key={i} x1={cx + r1 * Math.cos(a)} y1={cy + r1 * Math.sin(a)} x2={cx + r2 * Math.cos(a)} y2={cy + r2 * Math.sin(a)} stroke={i % 4 === 0 ? couleurs.cremeAttenuee : couleurs.filet} strokeWidth={Math.max(1.5, 2.5 * u)} strokeLinecap="round" />;
           })}
         </g>
-        <circle cx={cx} cy={cy} r={R} fill={avecOpacite(COULEURS.surface, 0.85)} stroke={COULEURS.surfaceHaute} strokeWidth={Math.max(4, 6 * u)} />
-        <circle cx={cx} cy={cy} r={R} fill="none" stroke={COULEURS.orangeVif} strokeWidth={Math.max(5, 8 * u)} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={(1 - anneau).toFixed(4)} transform={`rotate(-90 ${cx} ${cy})`} style={{ filter: `drop-shadow(0 0 ${12 * u}px ${avecOpacite(COULEURS.orangeVif, 0.6)})` }} />
+        <circle cx={cx} cy={cy} r={R} fill={avecOpacite(couleurs.surface, 0.85)} stroke={couleurs.surfaceHaute} strokeWidth={Math.max(4, 6 * u)} />
+        <circle cx={cx} cy={cy} r={R} fill="none" stroke={couleurs.orangeVif} strokeWidth={Math.max(5, 8 * u)} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={(1 - anneau).toFixed(4)} transform={`rotate(-90 ${cx} ${cy})`} style={{ filter: claire ? undefined : `drop-shadow(0 0 ${12 * u}px ${avecOpacite(couleurs.orangeVif, 0.6)})` }} />
       </svg>
       <div style={{ position: "absolute", left: cx - icone * 0.5, top: cy - icone * 0.5, width: icone, height: icone, opacity: 1 - s, transform: `scale(${respire.toFixed(4)})` }}>
-        <IconeTracee nom={d.icone} taille={icone} debut={0.3} couleur={COULEURS.creme} epaisseur={1.9} duree={0.85} />
+        <IconeTracee nom={d.icone} taille={icone} debut={0.3} couleur={couleurs.creme} epaisseur={1.9} duree={0.85} />
       </div>
       <div style={{ position: "absolute", left: g.texte.x, width: g.texte.largeur, top: g.texte.y, display: "flex", flexDirection: "column", alignItems: g.texte.centre ? "center" : "flex-start", gap: 26 * u }}>
-        <div style={{ textShadow: `0 ${8 * u}px ${40 * u}px ${avecOpacite(COULEURS.fondProfond, 0.8)}` }}>
+        <div style={{ textShadow: claire ? undefined : `0 ${8 * u}px ${40 * u}px ${avecOpacite(couleurs.fondProfond, 0.8)}` }}>
           <TexteCinetique texte={motMarque(d.mot)} niveau="affiche" mode="lettres" debut={tMot} alignement={g.texte.centre ? "center" : "left"} graisse={800} taillePx={g.tailleMot} largeurMax={g.texte.largeur} />
         </div>
         <Trait debut={finMot - 0.25} largeur={g.texte.largeur * (g.texte.centre ? 0.24 : 0.4)} epaisseur={Math.max(5, 8 * u)} />
-        {d.sousTitre && <TexteCinetique texte={d.sousTitre} niveau="corps" debut={finMot - 0.05} alignement={g.texte.centre ? "center" : "left"} couleur={COULEURS.cremeAttenuee} graisse={600} largeurMax={g.texte.largeur * (g.texte.centre ? 0.9 : 1)} />}
+        {d.sousTitre && <TexteCinetique texte={d.sousTitre} niveau="corps" debut={finMot - 0.05} alignement={g.texte.centre ? "center" : "left"} couleur={couleurs.cremeAttenuee} graisse={600} largeurMax={g.texte.largeur * (g.texte.centre ? 0.9 : 1)} />}
       </div>
     </>
   );
 }
 
 export function MotionIconeMot(p: MiseEnPageCarte & { donnees: DonneesIconeMot }) {
-  if (p.style === "spectaculaire") return <IconeMotSpectaculaire {...p} />;
+  if (p.style === "spectaculaire" && !p.palette) return <IconeMotSpectaculaire {...p} />;
   return (
     <CarteMotion mp={p} intensiteLumiere={1.15}>
       <Contenu d={p.donnees} />

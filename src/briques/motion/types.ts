@@ -7,6 +7,7 @@
  */
 import type { NomIcone } from "./icones";
 import type { RatioMotion } from "./jetons";
+import type { PaletteCarte } from "./palette";
 import type { PlacementCarte, StyleMotion } from "./style";
 
 /** Les 6 modèles d'excellence de la v1 (correctif du 09/10). Les modèles 7 à 13 suivront. */
@@ -129,6 +130,8 @@ export type MiseEnPageCarte = {
   style?: StyleMotion;
   /** Placement (lot C2) : absent = « plein » en plein écran (recentré, agrandi), « haut » en moitié haute. */
   placement?: PlacementCarte;
+  /** D-08b : absent = les couleurs d'aujourd'hui ; « claire » = carte ivoire (`palette.ts`). */
+  palette?: PaletteCarte;
 };
 
 /** Propriétés d'une composition de modèle (`MotionListe`…) : la carte et sa mise en page. */
