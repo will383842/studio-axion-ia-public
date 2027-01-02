@@ -7,14 +7,17 @@
 import { DIMENSIONS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
+import { lireConstatLumiere } from "@/domaine/lumiere-stable";
 import type { AlerteQualite, CodeAlerteQualite } from "@/domaine/types";
+import { versMontage } from "@/briques/coupes";
 import type { ControlesMontage, EtatChaine, EtatHabillage } from "./chaine";
 import { pisteAnimable, sourceDeLaPasse } from "./piste-animable";
+import { ligneReprises } from "./reprises-claude";
 
 /** Numéro propre au contrôle de fin, sans lien avec `VERSION_CONTROLES` (contrôles du studio-aligneur). */
 export const VERSION_CONTROLE_FIN = 1;
 
-/** Levée par C-15b, avec celle de chaine.ts. */
+/** Cadence d'une vidéo dont l'état n'en garde pas (C-15b : l'état ne la garde qu'à 30). */
 export const CADENCE_ATTENDUE = CADENCE_CHAINE_FACECAM;
 
 export type EtatControle = "reussi" | "averti" | "rate" | "non-fait";
@@ -189,8 +192,30 @@ function lignesCouleursPrise(etat: EtatChaine, ratios: readonly RatioFacecam[]):
 }
 controlesSupplementaires.push(lignesCouleursPrise);
 
+const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** C-04 : un saut dans un passage coupé ne se dit pas ; constat absent ou mesure impossible : « non contrôlé ». */
+function ligneLumiere(etat: EtatChaine): LigneControle {
+  const dire = (e: EtatControle, message: string, mesure?: number): LigneControle => ({ cle: "lumiere", ratio: "9:16", etat: e, message, fichierLu: "piste-montee", ...(mesure !== undefined ? { mesure } : {}) });
+  const constat = lireConstatLumiere(etat.travaux.passe?.resultat);
+  if (!constat || constat.raison === "mesure-impossible") return dire("non-fait", "La lumière n'a pas été vérifiée.");
+  const saut = constat.sauts.map((t) => versMontage(t, etat.coupes?.gardes ?? [])).find((t) => t !== null);
+  return saut === undefined || saut === null ? dire("reussi", "La lumière est stable.") : dire("averti", `La lumière change d'un coup à ${minutes(saut)}.`, saut);
+}
+
+/** B-12, C-13 : rien d'écrit (réglages éteints) : aucune ligne. */
+controlesSupplementaires.push((etat) => {
+  const reprises = ligneReprises(etat.avisReprises);
+  return reprises ? [{ cle: "reprises-claude", ratio: "9:16", fichierLu: "piste-montee", ...reprises }] : [];
+});
+controlesSupplementaires.push((etat) => {
+  const n = (etat.constatsPrise ?? []).filter((c) => c.id.startsWith("image-")).length;
+  const message = `Votre prise a ${n} défaut${n > 1 ? "s" : ""} : voyez « Votre prise ».`;
+  return n ? [{ cle: "prise", ratio: "9:16", etat: "averti", fichierLu: "piste-montee", mesure: n, message }] : [];
+});
+
 /** Bilan des fichiers livrés par la chaîne. `ratios` absent : le 9:16 et les formats de la vidéo. */
-export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes: boolean; ratios?: readonly RatioFacecam[] }): BilanFin {
+export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes: boolean; ratios?: readonly RatioFacecam[]; lumiereStable?: boolean }): BilanFin {
   const ratios = options.ratios ?? (["9:16", ...(etat.declinaisons?.ratios ?? [])] as const);
   const lignes: LigneControle[] = [];
   const sousTitres: BilanFin["sousTitres"] = {};
@@ -204,7 +229,7 @@ export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes:
     const fichier = sortie ? "video-livree" : "piste-montee";
     const mesures = sortie ? sortie.mesures : mesuresDeLaPiste(cadrage);
     const dureeSec = (sortie ? habillage.base.dureeSec : etat.coupes?.dureeSortieSec) ?? Number.NaN;
-    const duFichier = controlerLivraison(mesures, { ratio, ...DIMENSIONS_FACECAM[ratio], dureeSec, cadence: CADENCE_ATTENDUE }).map((l) => ({ ...l, fichierLu: fichier }) as LigneControle);
+    const duFichier = controlerLivraison(mesures, { ratio, ...DIMENSIONS_FACECAM[ratio], dureeSec, cadence: etat.cadence ?? CADENCE_ATTENDUE }).map((l) => ({ ...l, fichierLu: fichier }) as LigneControle);
     // Les passages noirs ne sont cherchés que sur la piste montée.
     const noirs = cadrage?.controles?.noirs;
     const i = duFichier.findIndex((l) => l.cle === "image-noire");
@@ -224,6 +249,8 @@ export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes:
     sousTitres[ratio] = !!sortie && !!habillage.base.segments.length && options.sousTitresDemandes;
   }
   for (const controle of controlesSupplementaires) lignes.push(...controle(etat, ratios));
+  // C-04 : seulement quand la commande a demandé la lumière stable.
+  if (options.lumiereStable && ratios.includes("9:16")) lignes.push(ligneLumiere(etat));
   return { version: VERSION_CONTROLE_FIN, lignes, sousTitres };
 }
 
