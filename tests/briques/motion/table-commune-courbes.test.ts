@@ -35,11 +35,7 @@ const EXCEPTIONS_EXISTANTES = [
   "studio-rendu/compositions/interface-claire/motion-v3/lotC/commun-lotC.tsx",
   "studio-rendu/compositions/interface-claire/motion-v3/lotD/communD.tsx",
   "studio-rendu/compositions/interface-claire/motion-v3/lotE/commun-lotE.tsx",
-  "studio-rendu/compositions/interface-claire/motion-v4/communs/briques-v4.tsx",
-  "studio-rendu/compositions/interface-claire/motion-v4/lot1/commun-lot1.tsx",
-  "studio-rendu/compositions/interface-claire/motion-v4/lot2/commun-lot2.tsx",
-  "studio-rendu/compositions/interface-claire/motion-v4/lot3/commun-lot3.tsx",
-  "studio-rendu/compositions/interface-claire/motion-v4/lot4/commun-lot4.tsx",
+  "studio-rendu/compositions/interface-claire/motion-v4/communs/mouvement.ts",
 ];
 
 /** Retire les commentaires : lignes en double barre et blocs ouverts puis fermés. Seul le code compte. */
