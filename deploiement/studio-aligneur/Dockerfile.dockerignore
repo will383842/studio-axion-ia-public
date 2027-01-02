@@ -1,4 +1,10 @@
-# Contexte de construction de studio-aligneur : son seul dossier (pas le studio, pas node_modules).
+# Contexte de construction de studio-aligneur : son dossier (pas le studio, pas node_modules), et les seuls fichiers que
+# ses essais lisent ailleurs.
 *
 !studio-aligneur
+!NOTICE.md
+!deploiement/docker-compose.yml
+!src/briques/qualite-prise/seuils.ts
+!studio-rendu/src/composition/ffmpeg.ts
+!tests/fixtures/banc-coupes
 studio-aligneur/**/__pycache__
