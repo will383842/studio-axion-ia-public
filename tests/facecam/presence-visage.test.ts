@@ -20,8 +20,9 @@ describe("présence du visage", () => {
     expect(visages).toContain("suivie: bool = False");
   });
 
-  it("personne ne pose encore la marque : la suite de X-27 le fera", () => {
-    expect(visages).not.toMatch(/construire_piste\([^)]*suivie=True/);
+  it("la marque suit la demande de deux visages", () => {
+    expect(visages).toContain('deux = parametre(demande, "deuxVisages") is True');
+    expect(visages).toMatch(/construire_piste\([^)]*suivie=deux\)/);
   });
 
   it("les mesures de la passe lisent la présence aux deux endroits", () => {

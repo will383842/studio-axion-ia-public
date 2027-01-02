@@ -1728,6 +1728,20 @@ def executer_images(demande: dict, dossier: str, progression: Callable[[int], No
     return {"images": images}
 
 
+def executer_synchro_livree(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
+    """B-17 : la synchro de la vidéo FINIE (la source) contre la prise. Aucun décodage d'image, rien de déposé."""
+    prise, plans = parametre(demande, "prise"), parametre(demande, "plans")
+    if not isinstance(prise, str) or not prise or not isinstance(plans, list):
+        raise ErreurTravail("refuse", "La prise et les plans du montage sont nécessaires.", False)
+    cadence = images_par_sec(demande)
+    try:
+        finie = telecharger(demande["source"], os.path.join(dossier, "finie.mp4"))
+        progression(30)
+        return {"synchro": decalage_synchro(finie, plans, prise, cadence)}
+    finally:
+        nettoyer_dossier(dossier)
+
+
 def executer_image(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
     etape = parametre(demande, "etape", "passe")
     if etape in ("extraire", "reposer", "mesurer"):
@@ -1743,4 +1757,10 @@ def executer_image(demande: dict, dossier: str, progression: Callable[[int], Non
         from .planche import executer_planche
 
         return executer_planche(demande, dossier, progression)
+    if parametre(demande, "etape") == "synchro-livree":
+        return executer_synchro_livree(demande, dossier, progression)
+    if parametre(demande, "etape") == "controle-image":  # X-25a : une image libre, pas une prise
+        from .image_libre import executer_controle_image
+
+        return executer_controle_image(demande, dossier, progression)
     return executer_passe(demande, dossier, progression)

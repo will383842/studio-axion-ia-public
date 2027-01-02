@@ -1,5 +1,10 @@
 /** Hauteur utile : l'échelle de la passe image, calculée sur ce que la vidéo finie peut montrer. Module pur. */
 import { describe, expect, it } from "vitest";
+import { VERSION_FORMATS_FACECAM, type PlanFormat } from "@/briques/formats-facecam";
+import type { CommandeFabrication } from "@/domaine/types";
+import type { DemandeFacecam } from "@/fournisseurs/facecam";
+import type { DependancesChaine, EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { avancerDeclinaisons } from "@/moteurs/montage-facecam/declinaisons";
 import { echelleDeLaPasse, echelleInterdite, echelleSuffit, echelleUtile } from "@/moteurs/montage-facecam/hauteur-utile";
 
 const VERTICALE_4K = { largeur: 2160, hauteur: 3840 };
@@ -59,5 +64,60 @@ describe("echelleInterdite", () => {
   });
   it("effet réaliste demandé : interdite", () => {
     expect(echelleInterdite({ entrees: { facecam: { passages: [{ id: "p1", type: "effet", debutSec: 1, finSec: 3, operation: effet }] } } })).toBe(true);
+  });
+});
+
+describe("formats ajoutés (`declinaisons.ts`)", () => {
+  // Prise verticale 4K : le format carré la montre sur toute sa largeur (2 160 px → 1 080, soit 0,5).
+  const cadre = { x: 0, y: 840, largeur: 2160, hauteur: 2160 };
+  const plan = { debutSec: 0, finSec: 4, priseDebutSec: 0, priseFinSec: 4, taille: 100, yeuxHauteur: 0.34, cadre } as unknown as PlanFormat;
+  const ctx = { travailId: "trav", versionId: "ver" };
+  const commande = (entrees: Record<string, unknown> = {}) => ({ videoId: "v", ratios: ["9:16", "1:1"], entrees, styles: {}, briques: {}, prises: [{ partie: "version", cle: "prise.mov", dureeSec: 4 }] }) as unknown as CommandeFabrication;
+
+  async function soumise(o: { echellePasse?: number; allume?: unknown; entrees?: Record<string, unknown>; bande?: { x: number; largeur: number } } = {}) {
+    const soumises: DemandeFacecam[] = [];
+    const deps = {
+      facecam: { id: "studio-aligneur", mode: "simulation", soumettre: async (_r: string, d: DemandeFacecam) => (soumises.push(d), { statut: "en_file" }), suivre: async () => ({ statut: "en_file" }) },
+      ...(o.allume === undefined ? {} : { hauteurUtile: async () => o.allume }),
+    } as unknown as DependancesChaine;
+    const resultat = { fichierCle: "image.mp4", bande: o.bande ?? { x: 0, largeur: 2160 }, ...(o.echellePasse ? { echelle: o.echellePasse } : {}) };
+    const etat = {
+      plans: [plan],
+      travaux: { son: { id: "s", statut: "termine", essais: 0, resultat: { fichierCle: "son.flac" } }, passe: { id: "p", statut: "termine", essais: 0, resultat } },
+      declinaisons: { version: VERSION_FORMATS_FACECAM, ratios: ["1:1"], imposes: ["1:1"], source: VERTICALE_4K, plans: { "1:1": [plan] }, cadrages: {} },
+    } as unknown as EtatChaine;
+    await avancerDeclinaisons(etat, commande(o.entrees), ctx, deps);
+    return soumises[0].parametres as { etape: string; echelle?: number };
+  }
+
+  it("passe pleine taille : aucune échelle, que le réglage soit absent ou allumé", async () => {
+    for (const allume of [undefined, true]) {
+      const p = await soumise({ allume });
+      expect(p.etape).toBe("cadrage");
+      expect(p).not.toHaveProperty("echelle");
+    }
+  });
+
+  it("passe réduite et suffisante : le cadrage reçoit l'échelle RENDUE", async () => {
+    expect(await soumise({ echellePasse: 0.65 })).toMatchObject({ etape: "cadrage", echelle: 0.65 });
+  });
+
+  it("passe trop réduite pour le format : elle est refaite ; éteint, en pleine taille", async () => {
+    const p = await soumise({ echellePasse: 0.4 });
+    expect(p.etape).toBe("passe");
+    expect(p).not.toHaveProperty("echelle");
+  });
+
+  it("passe élargie, réglage allumé : réduite, jamais sous ce que demande chaque format", async () => {
+    const p = await soumise({ allume: true, echellePasse: 0.4 });
+    expect(p.etape).toBe("passe");
+    expect(p.echelle).toBeGreaterThanOrEqual(0.65);
+    expect(p.echelle).toBeLessThan(1);
+  });
+
+  it.each([["éteint", false, {}], ["« oui » en toutes lettres", "oui", {}], ["décor demandé", true, { facecamDecorIa: true }]])("%s : passe élargie sans échelle", async (_nom, allume, entrees) => {
+    const p = await soumise({ allume, entrees, echellePasse: 0.4 });
+    expect(p.etape).toBe("passe");
+    expect(p).not.toHaveProperty("echelle");
   });
 });
