@@ -26,6 +26,7 @@ import { lireReglageFacecam } from "./reglages-facecam";
 import { vosMotsPourTranscription } from "./vos-mots";
 import { lireVarieteCommune } from "./variete-commune/lire-reglage";
 import { memoireCartesCommune } from "./variete-commune/memoire-cartes-commune";
+import type { Id } from "@/domaine/types";
 
 /** Début du travail (le plafond du monteur pour cette version court depuis lui) ; inconnu : maintenant. */
 async function debutDuTravail(travailId?: string): Promise<string> {
@@ -111,9 +112,23 @@ brancherServicesFacecam({
   recalculCoupes: () => lireReglageFacecam<boolean>("facecam.recalculCoupes"),
 });
 
-// X-23 : les captures validées de la vidéo (rien sans `facecam.captures`), lues au montage et à chaque envoi au rendu.
+/**
+ * X-23 et X-25b : vos captures validées (rien sans `facecam.captures`), puis les images d'Internet qui ont votre oui
+ * (rien sans `facecam.imagesInternet`). Une des deux lectures en panne n'efface pas l'autre.
+ */
+export async function capturesDuMontage(videoId: Id) {
+  const images = await (await import("./images-internet")).imagesAcceptees(videoId).catch(() => []);
+  const commeCaptures = images.map((i) => ({ ...i, fichierId: "", nom: "image d'Internet", phrase: "", rienACacher: true, zonesCachees: 0, valideLe: "" }));
+  try {
+    return [...(await (await import("./captures-facecam")).capturesPourVideo(videoId)), ...commeCaptures];
+  } catch (e) {
+    if (!commeCaptures.length) throw e;
+    return commeCaptures;
+  }
+}
+
 brancherServicesFacecam({
-  captures: async (c) => (await import("./captures-facecam")).capturesPourVideo(c.videoId),
+  captures: async (c) => capturesDuMontage(c.videoId),
 });
 
 // A-13 : un seul contrôle de fin (`facecam.controleCommun`, ÉTEINT par défaut).

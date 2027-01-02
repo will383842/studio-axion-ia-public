@@ -6,6 +6,7 @@ import React from "react";
 import { useCurrentFrame } from "remotion";
 import { Anim, BAS_M1, COULEURS, MONTSERRAT, RAYON, TRAIT, W, ombre } from "../lot1/commun-lot1";
 import { CORPS_MAX, CORPS_MIN, LARGEUR_GABARIT, SIGNES_PAR_LIGNE, couperTitre, etatEntreeSortie } from "./TitreFixe";
+import { police } from "../communs/mouvement";
 
 const FPS = 30;
 const SIGNES_PAR_SECONDE = 12;
@@ -80,7 +81,7 @@ export function BarreRecherche({ question, instants, duree }: { question: string
           <circle cx="21" cy="21" r="15" fill="none" stroke={COULEURS.ENCRE} strokeWidth="6" />
           <path d="M32 32 L46 46" stroke={COULEURS.ENCRE} strokeWidth="7" strokeLinecap="round" />
         </svg>
-        <div style={{ width: texte + 2 * CURSEUR, flex: "none", fontFamily: `${MONTSERRAT}, sans-serif`, fontWeight: 900, fontSize: corps, lineHeight: `${interligne}px`, whiteSpace: "pre" }}>
+        <div style={{ width: texte + 2 * CURSEUR, flex: "none", fontFamily: `${police(MONTSERRAT)}, sans-serif`, fontWeight: 900, fontSize: corps, lineHeight: `${interligne}px`, whiteSpace: "pre" }}>
           {vues.map(({ vue }, k) => (
             <div key={k} style={{ height: interligne, transformOrigin: "left center", transform: serrage < 1 ? `scaleX(${serrage.toFixed(4)})` : undefined }}>
               {vue}

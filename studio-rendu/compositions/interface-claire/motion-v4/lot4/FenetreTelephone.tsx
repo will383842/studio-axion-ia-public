@@ -20,7 +20,6 @@ const I_DOIGT = 15;
 const I_TOUCHE = 21;
 const I_COCHE = 36; // 0,5 s après le toucher
 const SORTIE = 4;
-const { ENCRE, BLANC } = COULEURS;
 
 export type PropsFenetreTelephone = { f: number; duree: number; palette: Palette; src?: string; depuisSec?: number; etiquette: string; etiquette2?: string; bouton?: string; iEtiq?: number; /** Textes décor de l'écran [en-tête, cadre, case] ; absent : « DEVIS », « SIGNATURE », « J'ACCEPTE ». */ textesEcran?: [string, string, string] };
 
@@ -55,6 +54,7 @@ function texteBouton(texte: string): string {
 }
 
 export function FenetreTelephone(p: PropsFenetreTelephone) {
+  const { ENCRE, BLANC } = COULEURS;
   const { ACCENT_1 } = accents(p.palette);
   const { f, duree } = p;
   const d = decalage(f, duree);

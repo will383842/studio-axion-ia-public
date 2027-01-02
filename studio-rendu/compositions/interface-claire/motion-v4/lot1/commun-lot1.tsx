@@ -22,11 +22,11 @@ export const FPS = 30;
 
 import { COULEURS, accents, TRAIT, OMBRE, RAYON, DESCENTE } from "../communs/briques-v4";
 import type { Palette } from "../communs/briques-v4";
+import { police } from "../communs/mouvement";
 export { COULEURS, accents, TRAIT, OMBRE, RAYON, DESCENTE };
 export type { Palette };
 
-const { ENCRE, IVOIRE, BLANC, GRIS } = COULEURS;
-export const ombre = (t: "S" | "M" | "L"): string => `${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 0 ${ENCRE}`;
+export const ombre = (t: "S" | "M" | "L"): string => `${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 0 ${COULEURS.ENCRE}`;
 
 /** Zone interdite Z (visage + cheveux + marge) en pixels pour une descente `d` (fraction de H). */
 export const zoneVisage = (d: number) => ({ x0: 0.25 * W, x1: 0.75 * W, y0: (0.12 + d) * H, y1: (0.58 + d) * H });
@@ -172,15 +172,16 @@ export function Son({ t, fichier, volume = 0.25 }: { t: number; fichier: string;
 
 /* ------------------------------------------------------------------ Matière : Plaque, SurEtiquette, Puce ------------------------------------------------------------------ */
 
-const styleCapitales = (corps: number, interl = 0.01): CSSProperties => ({ fontFamily: `${MONTSERRAT}, sans-serif`, fontWeight: 900, fontSize: corps, lineHeight: 1, letterSpacing: `${interl}em`, textTransform: "uppercase", whiteSpace: "nowrap" });
+const styleCapitales = (corps: number, interl = 0.01): CSSProperties => ({ fontFamily: `${police(MONTSERRAT)}, sans-serif`, fontWeight: 900, fontSize: corps, lineHeight: 1, letterSpacing: `${interl}em`, textTransform: "uppercase", whiteSpace: "nowrap" });
 /** Hauteur extérieure d'une plaque à une ligne (padding 0,16 em × 2 + contour 2 × 5). */
 export const hauteurPlaque = (corps: number, padV = 0.16): number => Math.round(corps * (1 + 2 * padV) + 2 * TRAIT.MOYEN);
 /** Liseré extérieur IVOIRE_CLAIR de 3 px des surfaces ENCRE (lisibles sur fond noir) ; l'ombre dure ENCRE passe derrière. */
-export const ombreEncre = (t: "S" | "M" | "L" = "S"): string => `0 0 0 3px ${COULEURS.IVOIRE_CLAIR}, ${OMBRE[t][0] + 3}px ${OMBRE[t][1] + 3}px 0 0 ${ENCRE}`;
+export const ombreEncre = (t: "S" | "M" | "L" = "S"): string => `0 0 0 3px ${COULEURS.IVOIRE_CLAIR}, ${OMBRE[t][0] + 3}px ${OMBRE[t][1] + 3}px 0 0 ${COULEURS.ENCRE}`;
 
-export function Plaque({ fond, texte = fond === COULEURS.ORANGE_MARQUE || fond === ENCRE ? BLANC : ENCRE, corps = 66, children, style, ombreT = "S", interl = 0.01, largeur, padV = 0.16, padH = 0.3, lisere }: {
+export function Plaque({ fond, texte = fond === COULEURS.ORANGE_MARQUE || fond === COULEURS.ENCRE ? COULEURS.BLANC : COULEURS.ENCRE, corps = 66, children, style, ombreT = "S", interl = 0.01, largeur, padV = 0.16, padH = 0.3, lisere }: {
   fond: string; texte?: string; corps?: number; children?: ReactNode; style?: CSSProperties; ombreT?: "S" | "M" | "L"; interl?: number; largeur?: number; padV?: number; padH?: number; lisere?: boolean;
 }) {
+  const { ENCRE } = COULEURS;
   const avecLisere = lisere ?? fond === ENCRE;
   return (
     <div style={{ ...styleCapitales(corps, interl), boxSizing: "border-box", display: "inline-flex", alignItems: "center", justifyContent: "center", background: fond, color: texte, border: `${TRAIT.MOYEN}px solid ${ENCRE}`, borderRadius: RAYON.PLAQUE, padding: `${(padV * corps).toFixed(1)}px ${(padH * corps).toFixed(1)}px`, boxShadow: avecLisere ? ombreEncre(ombreT) : ombre(ombreT), width: largeur, ...style }}>
@@ -191,6 +192,7 @@ export function Plaque({ fond, texte = fond === COULEURS.ORANGE_MARQUE || fond =
 
 /** Petit titre posé à cheval sur le bord haut-gauche de l'étiquette principale (débord 55 % de sa hauteur, décalage x +0,04 L). */
 export function SurEtiquette({ texte, corps = 38, style }: { texte: string; corps?: number; style?: CSSProperties }) {
+  const { ENCRE, BLANC } = COULEURS;
   const h = hauteurPlaque(corps);
   return (
     <div style={{ position: "absolute", left: 0.04 * W, top: -0.55 * h, transform: "rotate(-1.5deg)", transformOrigin: "left bottom", ...style }}>
@@ -200,7 +202,8 @@ export function SurEtiquette({ texte, corps = 38, style }: { texte: string; corp
 }
 
 /** Pilule ronde, contour 5, ombre S (corps 34-40), icône optionnelle à gauche. */
-export function Puce({ fond, texte = fond === COULEURS.ORANGE_MARQUE ? BLANC : ENCRE, corps = 36, icone, children, style }: { fond: string; texte?: string; corps?: number; icone?: ReactNode; children?: ReactNode; style?: CSSProperties }) {
+export function Puce({ fond, texte = fond === COULEURS.ORANGE_MARQUE ? COULEURS.BLANC : COULEURS.ENCRE, corps = 36, icone, children, style }: { fond: string; texte?: string; corps?: number; icone?: ReactNode; children?: ReactNode; style?: CSSProperties }) {
+  const { ENCRE } = COULEURS;
   return (
     <div style={{ ...styleCapitales(corps, 0.02), boxSizing: "border-box", display: "inline-flex", alignItems: "center", gap: 0.3 * corps, background: fond, color: texte, border: `${TRAIT.MOYEN}px solid ${ENCRE}`, borderRadius: RAYON.PILULE, padding: `${0.2 * corps}px ${0.5 * corps}px`, boxShadow: ombre("S"), ...style }}>
       {icone}{children}
@@ -209,14 +212,16 @@ export function Puce({ fond, texte = fond === COULEURS.ORANGE_MARQUE ? BLANC : E
 }
 
 /** Texte libre posé sur la prise : contour de texte encre 0,14 em, ombre dure (état « dit » des sous-titres). */
-export function TexteContour({ children, corps, couleur = BLANC, style }: { children: ReactNode; corps: number; couleur?: string; style?: CSSProperties }) {
+export function TexteContour({ children, corps, couleur = COULEURS.BLANC, style }: { children: ReactNode; corps: number; couleur?: string; style?: CSSProperties }) {
+  const { ENCRE } = COULEURS;
   return (
     <span style={{ ...styleCapitales(corps), color: couleur, WebkitTextStroke: `${(0.14 * corps).toFixed(1)}px ${ENCRE}`, paintOrder: "stroke fill", filter: `drop-shadow(4px 5px 0 ${ENCRE})`, ...style }}>{children}</span>
   );
 }
 
 /** Tuile carrée (logo, chiffre, picto) : contour 5, ombre S, rayon 14. */
-export function Tuile({ taille, fond = BLANC, children, style }: { taille: number; fond?: string; children?: ReactNode; style?: CSSProperties }) {
+export function Tuile({ taille, fond = COULEURS.BLANC, children, style }: { taille: number; fond?: string; children?: ReactNode; style?: CSSProperties }) {
+  const { ENCRE } = COULEURS;
   return (
     <div style={{ boxSizing: "border-box", width: taille, height: taille, display: "flex", alignItems: "center", justifyContent: "center", background: fond, border: `${TRAIT.MOYEN}px solid ${ENCRE}`, borderRadius: RAYON.TUILE, boxShadow: ombre("S"), ...style }}>{children}</div>
   );
@@ -238,7 +243,7 @@ export function Rouleau({ ancien, nouveau, i, a }: { ancien: ReactNode; nouveau:
 
 export type NomPicto = "courriel" | "bulle" | "telephone" | "agenda" | "etoile" | "plume" | "personne" | "reseau" | "eclair" | "euro";
 /** Pictogrammes SVG maison : trait ENCRE, remplissage `fond`. Taille ≥ 44 px dans le standard. */
-export function Picto({ nom, taille = 56, fond = BLANC, trait = ENCRE }: { nom: NomPicto; taille?: number; fond?: string; trait?: string }) {
+export function Picto({ nom, taille = 56, fond = COULEURS.BLANC, trait = COULEURS.ENCRE }: { nom: NomPicto; taille?: number; fond?: string; trait?: string }) {
   const p = { fill: fond, stroke: trait, strokeWidth: 4, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
   const corps = (() => {
     switch (nom) {
@@ -289,6 +294,7 @@ export function descenteA(frame: number, cles: CleDescente[]): number {
 /** Prise de Williams en fond (vidéo avec sa voix), translatée de `d × H` — la SEULE transformation permise ; bande ivoire révélée en haut. */
 export type FondTest = "prise" | "blanc" | "noir" | string;
 export function FondPrise({ d, source, debutVideo = 0, fondTest = "prise" }: { d: number; source: string; debutVideo?: number; fondTest?: FondTest }) {
+  const { BLANC, ENCRE, IVOIRE } = COULEURS;
   if (fondTest === "blanc" || fondTest === "noir") return <AbsoluteFill style={{ background: fondTest === "blanc" ? BLANC : ENCRE }} />;
   if (fondTest !== "prise") return <AbsoluteFill style={{ background: ENCRE }}><OffthreadVideo src={mediaV4(fondTest)} muted style={{ width: W, height: H, objectFit: "cover" }} /></AbsoluteFill>;
   return (
@@ -302,6 +308,7 @@ export function FondPrise({ d, source, debutVideo = 0, fondTest = "prise" }: { d
 
 /** Barre de progression du haut : y 0 → 10 px, fond ENCRE, rempli ACCENT_1, trait BLANC de 4 px au bout du rempli. */
 export function BarreProgression({ palette, total }: { palette: Palette; total: number }) {
+  const { ENCRE, BLANC } = COULEURS;
   const frame = useCurrentFrame();
   const x = Math.min(1, (frame + 1) / total) * W;
   return (
@@ -337,6 +344,7 @@ export const centreSousTitres = (d: number): number => placerDansZoneSure(0.66 +
 export const centreSurs = (d: number, hauteurGroupe: number): number => centreSousTitres(d); // la zone sûre place déjà le groupe hors de la bande des yeux (hauteurGroupe n'est plus utilisé)
 
 export function SousTitresV4({ mots, palette, d }: { mots: Mot[]; palette: Palette; d: number }) {
+  const { BLANC } = COULEURS;
   const frame = useCurrentFrame();
   const { ACCENT_1, ACCENT_2, ACCENT_SOMBRE } = accents(palette);
   const groupes = React.useMemo(() => grouper(mots), [mots]);

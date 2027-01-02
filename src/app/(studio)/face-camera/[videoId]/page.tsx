@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { AttenteFacecam, PhraseRelance } from "@/components/facecam/AttenteFacecam";
@@ -7,6 +8,8 @@ import { EncartFormatFacecam } from "@/components/facecam/EncartFormatFacecam";
 import { ListeVersions } from "@/components/facecam/ListeVersions";
 import { AvantApresLie } from "@/components/facecam/parcours/AvantApresLie";
 import { BoutonMontageComplet } from "@/components/facecam/parcours/BoutonMontageComplet";
+import { CarteImageInternetLie } from "@/components/facecam/parcours/CarteImageInternetLie";
+import { CarteExtraitsLie } from "@/components/facecam/parcours/CarteExtraitsLie";
 import { CarteOuvertureLiee } from "@/components/facecam/parcours/CarteOuvertureLiee";
 import { CarteReglesLiee } from "@/components/facecam/parcours/CarteReglesLiee";
 import { MesMots, MotsAVerifier } from "@/components/facecam/parcours/MesMots";
@@ -24,6 +27,7 @@ import { unSeulChatFacecam } from "@/services/retouche-chat/pont-monteur";
 import { listerVosMots, motsAVerifierDeLaVideo } from "@/services/vos-mots";
 import { FriseParcours } from "@/components/facecam/parcours/FriseParcours";
 import { ReglagesSimples } from "@/components/facecam/parcours/ReglagesSimples";
+import { CarnetRetoursLie } from "@/components/facecam/retours/CarnetRetoursLie";
 import { VotrePrise } from "@/components/facecam/parcours/VotrePrise";
 import { VotreVideoFacecam } from "@/components/facecam/VotreVideoFacecam";
 import { LecteurVersions } from "@/components/videos/LecteurVersions";
@@ -35,6 +39,10 @@ import { titreAffiche } from "@/domaine/titres";
 import { phraseRelance } from "@/domaine/relance-facecam";
 import { raisonDeRefus } from "@/domaine/version-choisissable";
 import { exigerSession } from "@/services/auth";
+import { dicteePossible } from "@/services/dictee-facecam";
+import { extraitsDeLaVideo } from "@/services/extraits-facecam";
+import { vueImages } from "@/services/images-internet";
+import { listerRemarques } from "@/services/remarques-facecam";
 import { vueReglagesVideo, vueVotreVideo } from "@/services/monteur-facecam";
 import { lireReglageFacecam } from "@/services/reglages-facecam";
 import { attenteDeLaVideo } from "@/services/relance-facecam";
@@ -135,13 +143,20 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   const monStyle = style ? await vueMonStyle(v.id).catch(() => null) : null;
   // Réglages éteints : ces deux lectures sont refusées, rien n'est rendu.
   const ouvertures = prete ? await ouverturesDeLaVideo(v.id).catch(() => null) : null;
+  const extraits = prete ? await extraitsDeLaVideo(v.id).catch(() => null) : null;
   const regles = prete ? await proposerRegles(v.id).catch(() => null) : null;
   // La chaîne note le saut même réglages éteints : le bouton suit `facecam.arretClair`.
   const montageComplet = (await lireReglageFacecam<boolean>("facecam.arretClair")) === true;
+  const carnet = prete ? await carnetDe(d) : null;
+  // X-25b : réglage éteint, la lecture est refusée avant de toucher la vidéo.
+  const images = prete ? await vueImages(v.id).catch(() => null) : null;
   return (
     <>
       <LecteurEtTelechargements d={d} />
+      {images && <CarteImageInternetLie videoId={v.id} initiales={images} dans={imagesMontrees(d)} />}
+      {carnet && <CarnetRetoursLie videoId={v.id} {...carnet} possible={!enFabrication} />}
       {ouvertures && <CarteOuvertureLiee videoId={v.id} initiale={ouvertures} />}
+      {extraits && <CarteExtraitsLie videoId={v.id} initiale={extraits} />}
       {constats.length > 0 && <VotrePrise constats={constats} />}
       {montageComplet && <BoutonMontageComplet videoId={v.id} sauts={(d.versionCourante?.projetMontage as { sauts?: { brique: string }[] } | undefined)?.sauts} />}
       <MotsAVerifier videoId={v.id} douteux={douteux} />
@@ -155,7 +170,12 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
       )}
       {versions && <ListeVersions videoId={v.id} vue={versions} />}
       {autreFormat && <EncartFormatFacecam initial={autreFormat} />}
-      {vue && prete && <VotreVideoFacecam videoId={v.id} vue={vue} possible={!enFabrication} avecOngletSousTitres={false} />}
+      {vue && prete && (
+        // L'ancre n'existe que pour le carnet : sans lui, la page est celle d'avant.
+        <Ancre id={carnet ? "fil-monteur" : undefined}>
+          <VotreVideoFacecam videoId={v.id} vue={vue} possible={!enFabrication} avecOngletSousTitres={false} />
+        </Ancre>
+      )}
       {regles && <CarteReglesLiee videoId={v.id} initiale={regles} />}
       <AnciennesDemandes historique={anciennes} avecMonteur={!!vue && prete} />
       {prete && (
@@ -166,6 +186,23 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
       <LienFiche href={prete ? fiche : `${fiche}?fiche=1`}>Sous-titres, publication et détails</LienFiche>
     </>
   );
+}
+
+const allume = async (cle: string) => (await lireReglageFacecam<boolean>(cle).catch(() => false)) === true;
+const Ancre = ({ id, children }: { id?: string; children: ReactNode }) => (id ? <div id={id}>{children}</div> : <>{children}</>);
+
+/** X-19c : les trois réglages allumés, sinon rien n'est lu. Une panne ne cache que le carnet. */
+async function carnetDe(d: Detail) {
+  const versionId = d.video.versionChoisieId ?? d.versionCourante?.id;
+  if (!versionId || !(await allume("facecam.retours")) || !(await allume("facecam.ecranUnique")) || !(await allume("facecam.chat.confirmation"))) return null;
+  const remarques = await listerRemarques(d.video.id).catch(() => null);
+  return remarques ? { versionId, remarques, dictee: await dicteePossible().catch(() => false) } : null;
+}
+
+/** Identifiants (sans préfixe) des images d'Internet que la version choisie montre. */
+function imagesMontrees(d: Detail): string[] {
+  const entrees = d.versionCourante?.commande?.entrees as { facecam?: { passages?: { expliquer?: { captureId?: string } }[] } } | undefined;
+  return (entrees?.facecam?.passages ?? []).flatMap((p) => (p.expliquer?.captureId?.startsWith("internet-") ? [p.expliquer.captureId.slice("internet-".length)] : []));
 }
 
 function LecteurEtTelechargements({ d }: { d: Detail }) {

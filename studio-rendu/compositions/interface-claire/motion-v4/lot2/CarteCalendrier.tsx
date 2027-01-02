@@ -7,7 +7,6 @@ import { useCurrentFrame } from "remotion";
 import { accents, COULEURS, CoqueCarte, Ico, PastilleEntete, pulsation, ressort, Sons, styleInter, TRAIT, vieEntre } from "./commun-lot2";
 import type { NomIcone, Palette } from "./commun-lot2";
 
-const { ENCRE, BLANC, GRIS } = COULEURS;
 const JOURS = ["LUN", "MAR", "MER", "JEU", "VEN", "SAM", "DIM"];
 const ICONES: NomIcone[] = ["appel", "mail", "calendrier", "personne", "doc", "horloge", "bulle", "eclair", "etoile", "avion"];
 const CASES: [number, number][] = [[0, 0], [2, 1], [4, 0], [1, 2], [3, 1], [0, 2], [2, 0], [4, 2], [1, 1], [3, 0], [4, 1], [2, 2]];
@@ -30,6 +29,7 @@ export function evenementsCalendrier(decl: number[], duree: number): number[] {
 }
 
 export function CarteCalendrier({ palette, duree, decl, avecSons = true, titre = "MA SEMAINE", pastille = "SEMAINE", jours = "texte" }: PropsCarteCalendrier) {
+  const { GRIS, ENCRE, BLANC } = COULEURS;
   const i = useCurrentFrame();
   const { ACCENT_1, ACCENT_2 } = accents(palette);
   const plan = planPastilles(decl);

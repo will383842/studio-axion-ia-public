@@ -10,7 +10,7 @@ import React from "react";
  * Bruitages : `whoosh-in` (i0), `drop_001` (puce 1), `drop_002` (puce 2).
  */
 import { BoiteReception } from "./interfaces-lot4";
-import { EtiquetteBord, Impact, H, L, Sons, accents, aspire, bornePuce, prog, ress, TRAIT, ENCRE_BORD } from "./commun-lot4";
+import { EtiquetteBord, Impact, H, L, Sons, accents, aspire, bornePuce, prog, ress, TRAIT, encreBord } from "./commun-lot4";
 import type { MesuresElement, Palette } from "./commun-lot4";
 
 export const ID_BANDE_VIDEO = "bande-video";
@@ -59,8 +59,8 @@ export function BandeVideo(p: PropsBandeVideo) {
       <div style={{ position: "absolute", inset: 0, filter: `drop-shadow(11px 12px 0 #110A05)` }}>
         <div style={{ position: "absolute", left: (L - LONG) / 2, top: CY - EPAIS / 2, width: LONG, height: EPAIS, transform: `rotate(${ANGLE}deg) translateX(${u.toFixed(2)}px)`, transformOrigin: "50% 50%", overflow: "hidden", background: "#110A05" }}>
           <BoiteReception f={f} l={LONG} h={EPAIS} palette={p.palette} />
-          <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: TRAIT.FORT, background: ENCRE_BORD }} />
-          <div style={{ position: "absolute", left: 0, bottom: 0, width: "100%", height: TRAIT.FORT, background: ENCRE_BORD }} />
+          <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: TRAIT.FORT, background: encreBord() }} />
+          <div style={{ position: "absolute", left: 0, bottom: 0, width: "100%", height: TRAIT.FORT, background: encreBord() }} />
         </div>
       </div>
       <Impact f={f} f0={i1 + 2} x={a.x} y={a.y - 40} angles={[-100, -60, -20]} r0={50} />

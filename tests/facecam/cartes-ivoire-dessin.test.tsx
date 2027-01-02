@@ -20,6 +20,7 @@ const { renderToStaticMarkup } = requis("react-dom/server") as typeof import("re
 const etat = vi.hoisted(() => ({ image: 0 }));
 const faux = vi.hoisted(() => () => ({
   useCurrentFrame: () => etat.image,
+  Img: (p: { src?: string; style?: object }) => ({ $$typeof: Symbol.for("react.transitional.element"), type: "img", key: null, ref: null, props: { src: p.src, style: p.style } }),
   AbsoluteFill: (p: { children?: unknown; style?: object }) => ({ $$typeof: Symbol.for("react.transitional.element"), type: "div", key: null, ref: null, props: { style: p.style, children: p.children } }),
 }));
 vi.mock("remotion", () => faux());
@@ -30,13 +31,15 @@ const DOSSIER = "studio-rendu/compositions/commune/motion";
 const MODELES = [
   ["liste", "MotionListe"], ["chiffre", "MotionChiffre"], ["avant-apres", "MotionAvantApres"], ["ligne-de-temps", "MotionLigneDeTemps"],
   ["deux-colonnes", "MotionDeuxColonnes"], ["titre", "MotionTitre"], ["icone-mot", "MotionIconeMot"], ["probleme-solution", "MotionProblemeSolution"],
+  ["graphique", "MotionGraphique"], ["check-list", "MotionCheckList"], ["capture-annotee", "MotionCaptureAnnotee"], ["titre-plein-ecran", "MotionTitrePleinEcran"], ["documentaire", "MotionDocumentaire"],
 ] as const;
 type Modele = (typeof MODELES)[number][0];
+const ETENDUS: readonly Modele[] = ["icone-mot", "probleme-solution", "graphique", "check-list", "capture-annotee", "titre-plein-ecran", "documentaire"];
 const INSTANTS = [20, 60, 120];
 
 async function html(modele: Modele, fichier: string, disposition: "moitie-haute" | "plein-ecran", image: number, extra: object = {}): Promise<string> {
   const composant = (await import(/* @vite-ignore */ ["..", "..", DOSSIER, fichier].join("/"))) as Record<string, (p: object) => ReactElement>;
-  const carte = modele === "icone-mot" || modele === "probleme-solution" ? carteExempleEtendue(modele) : carteExemple(modele);
+  const carte = (ETENDUS as readonly string[]).includes(modele) ? carteExempleEtendue(modele as never) : carteExemple(modele as never);
   etat.image = image;
   return renderToStaticMarkup(createElement(composant[fichier], { ...miseEnPage("9:16", disposition, 6), donnees: carte.donnees, ...extra } as object));
 }
@@ -53,6 +56,7 @@ const empreinte = (s: string) => createHash("sha256").update(s).digest("hex").sl
 const AVANT: Record<string, string> = {
   liste: "eaf362d4b98e93a8", chiffre: "25ec8c214df4d79e", "avant-apres": "7c8999adb8907430", "ligne-de-temps": "1d031819a803657f",
   "deux-colonnes": "48fee658d3ba8e95", titre: "1f69711c99f827d6", "icone-mot": "668a49951305c049", "probleme-solution": "384db5ac8d915da0",
+  graphique: "1aeee2d84c6e9d10", "check-list": "3270d2d2d7249b70", "capture-annotee": "2a60151102d4844e", "titre-plein-ecran": "95807e8756758d23", documentaire: "55a6badbbf101b08",
 };
 
 describe("D-08b · sans palette, le dessin est celui d'avant", () => {
@@ -116,11 +120,11 @@ describe("D-08b · la palette claire", () => {
     for (const [texte, fond] of [[p.creme, p.fond], [p.cremeAttenuee, p.fond], [p.cremeAttenuee, p.surface], [p.orange, p.fond], [p.orange, p.surface], [p.fond, p.orange]]) expect(contrasteWcag(texte, fond)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("huit modèles seulement, et seulement si le réglage est allumé", () => {
+  it("treize modèles (D-08c), et et seulement si le réglage est allumé", () => {
     expect([...MODELES_CLAIRS]).toEqual(MODELES.map(([m]) => m).sort((a, b) => MODELES_CLAIRS.indexOf(a) - MODELES_CLAIRS.indexOf(b)));
     for (const m of MODELES_CLAIRS) expect(paletteDe(m, true)).toBe("claire");
     for (const m of MODELES_CLAIRS) expect(paletteDe(m, false)).toBeUndefined();
-    for (const m of ["graphique", "check-list", "capture-annotee", "titre-plein-ecran", "documentaire", undefined]) expect(paletteDe(m, true)).toBeUndefined();
+    for (const m of ["sur-mesure", "inconnu", undefined]) expect(paletteDe(m, true)).toBeUndefined();
   });
 
   it.each(MODELES)("%s : aucun noir, aucune lueur, textes lisibles", async (modele, fichier) => {
@@ -148,5 +152,18 @@ describe("D-08b · la palette claire", () => {
         for (const m of ombre.matchAll(/0 [\d.]+px [\d.]+px rgba\(20, 16, 14, ([\d.]+)\)/g)) expect(Number(m[1]), `${modele} ${ombre}`).toBeLessThanOrEqual(0.18);
       }
     }
+  });
+});
+
+/** D-08c : l'exemple du catalogue n'a qu'une variante de graphique ; les deux autres, ici. */
+describe("D-08c · courbe et camembert", () => {
+  const donnees = (variante: "courbe" | "camembert") => ({ ...(carteExempleEtendue("graphique").donnees as object), variante });
+  it.each([["courbe", "250dce79164b99d9"], ["camembert", "6dfb3158769866ba"]] as const)("%s : sans palette, comme avant ; claire, sans lueur et lisible", async (variante, avant) => {
+    expect(empreinte(await tout("graphique", "MotionGraphique", { donnees: donnees(variante) }))).toBe(avant);
+    const page = await tout("graphique", "MotionGraphique", { donnees: donnees(variante), palette: "claire" });
+    expect(page).not.toMatch(/radial-gradient|drop-shadow|mix-blend-mode/);
+    const charte = Object.values(CHARTE_2027.couleurs) as string[];
+    expect([...couleursEcrites(page)].filter((c) => !charte.includes(c))).toEqual([]);
+    expect(textes(page).filter((t) => contrasteWcag(t.couleur, t.fond) < 4.5)).toEqual([]);
   });
 });

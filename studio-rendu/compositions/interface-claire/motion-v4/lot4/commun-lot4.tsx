@@ -21,11 +21,11 @@ export const H = 1920;
 /* ------------------------------------------------------------------ Jetons (§ B.1) ------------------------------------------------------------------ */
 import { COULEURS, accents, TRAIT, OMBRE, RAYON, DESCENTE } from "../communs/briques-v4";
 import type { Palette } from "../communs/briques-v4";
+import { police } from "../communs/mouvement";
 export { COULEURS, accents, TRAIT, OMBRE, RAYON, DESCENTE };
 export type { Palette };
-const { ENCRE, IVOIRE, BLANC, GRIS } = COULEURS;
 
-export const ombre = (taille: "S" | "M" | "L", k = 1): string => `${OMBRE[taille][0] * k}px ${OMBRE[taille][1] * k}px 0 0 ${ENCRE}`;
+export const ombre = (taille: "S" | "M" | "L", k = 1): string => `${OMBRE[taille][0] * k}px ${OMBRE[taille][1] * k}px 0 0 ${COULEURS.ENCRE}`;
 
 /* ------------------------------------------------------------------ Police ------------------------------------------------------------------ */
 export const MONTSERRAT = "Axion Montserrat Black";
@@ -95,10 +95,11 @@ export function Clip({ nom, depuisSec = 0.3, style, gris }: { nom: string; depui
 }
 
 /* ------------------------------------------------------------------ Plaque / Puce (§ B.7) ------------------------------------------------------------------ */
-const styleTexteMontserrat = (corps: number): CSSProperties => ({ fontFamily: MONTSERRAT, fontWeight: 900, fontSize: corps, lineHeight: 1, textTransform: "uppercase", letterSpacing: "0.01em", whiteSpace: "nowrap" });
+const styleTexteMontserrat = (corps: number): CSSProperties => ({ fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: corps, lineHeight: 1, textTransform: "uppercase", letterSpacing: "0.01em", whiteSpace: "nowrap" });
 
 /** `Plaque` : rayon 10, contour 5, ombre S, padding 0,16 em × 0,30 em. */
 export function Plaque(p: { texte: ReactNode; fond: string; couleur?: string; corps?: number; inclinaison?: number; style?: CSSProperties; sansOmbre?: boolean }) {
+  const { BLANC, ENCRE } = COULEURS;
   const corps = p.corps ?? 60;
   return (
     <div
@@ -123,6 +124,7 @@ export function Plaque(p: { texte: ReactNode; fond: string; couleur?: string; co
 
 /** `Puce` : pilule ronde, contour 5, ombre S. */
 export function Puce(p: { texte: ReactNode; fond: string; couleur?: string; corps?: number; inclinaison?: number; style?: CSSProperties }) {
+  const { BLANC, ENCRE } = COULEURS;
   const corps = p.corps ?? 38;
   return (
     <div
@@ -170,6 +172,7 @@ export function EtiquetteBord(p: { f: number; debut: number; fin?: number; x: nu
 
 /** Traits d'impact ENCRE (12 × 0,05 L) qui jaillissent d'un point en 4 i puis disparaissent, sans flou : `f0` = image du choc. */
 export function Impact({ f, f0, x, y, angles, r0 = 40 }: { f: number; f0: number; x: number; y: number; angles: number[]; r0?: number }) {
+  const { ENCRE } = COULEURS;
   const k = f - f0;
   if (k < 0 || k > 6) return null;
   const p = prog(k, 0, 4, freinCubique);
@@ -189,6 +192,7 @@ export function Impact({ f, f0, x, y, angles, r0 = 40 }: { f: number; f0: number
  * Le contour est dessiné par-dessus le contenu (calque dédié) : le contenu occupe toute la boîte et ne se décale jamais.
  */
 export function CoqueFenetre(p: { x: number; y: number; l: number; h: number; rot?: number; rayon?: number; bord?: number; ombreK?: number; tx?: number; ty?: number; fond?: string; children?: ReactNode; dessus?: ReactNode; origine?: string; echelle?: number }) {
+  const { ENCRE } = COULEURS;
   const bord = p.bord ?? TRAIT.FORT;
   const rayon = p.rayon ?? RAYON.FENETRE;
   return (
@@ -236,6 +240,7 @@ export function valeurDescente(f: number, segs: SegDescente[]): number {
  * révélée en haut est IVOIRE, sans ombre ni filet. `debutSec` = point de départ dans la prise de 15 s.
  */
 export function Prise({ debutSec, descente, volume = 1 }: { debutSec: number; descente: number; volume?: number }) {
+  const { IVOIRE } = COULEURS;
   return (
     <div style={{ position: "absolute", inset: 0, background: IVOIRE, overflow: "hidden" }}>
       <div style={{ position: "absolute", left: 0, top: 0, width: L, height: H, transform: `translateY(${(descente * H).toFixed(2)}px)` }}>
@@ -247,6 +252,7 @@ export function Prise({ debutSec, descente, volume = 1 }: { debutSec: number; de
 
 /* ------------------------------------------------------------------ Barre de progression (§ B.7) ------------------------------------------------------------------ */
 export function BarreProgression({ f, total, palette }: { f: number; total: number; palette: Palette }) {
+  const { ENCRE, BLANC } = COULEURS;
   const w = borne(f / total) * L;
   const { ACCENT_1 } = accents(palette);
   return (
@@ -260,6 +266,7 @@ export function BarreProgression({ f, total, palette }: { f: number; total: numb
 /* ------------------------------------------------------------------ Étiquettes génériques (lot 1, version locale) ------------------------------------------------------------------ */
 /** `EtiquetteTete` générique (M1, D1) : plaque 0,40-0,72 L au-dessus de la tête, éventuellement coiffée d'une sur-étiquette. */
 export function EtiquetteTete(p: { f: number; debut: number; fin: number; palette: Palette; texte: string; sur?: string; blanc?: boolean; x?: number; inclinaison?: number; interjection?: boolean }) {
+  const { ENCRE, BLANC } = COULEURS;
   const { ACCENT_1, ACCENT_SOMBRE } = accents(p.palette);
   const x = p.x ?? L / 2;
   const inc = p.inclinaison ?? -3;
@@ -303,6 +310,7 @@ export type PositionSousTitres = { y: number; align?: "centre" | "gauche"; xGauc
  * `position(f)` donne le centre vertical (px) ; la position change par coupe sèche, jamais par glissement.
  */
 export function SousTitresV4({ f, mots, palette, position, exclure, masque }: { f: number; mots: MotDemo[]; palette: Palette; position: (f: number) => PositionSousTitres; exclure?: (m: MotDemo, f: number) => boolean; masque?: (f: number) => boolean }) {
+  const { ENCRE, BLANC } = COULEURS;
   const groupes = React.useMemo(() => grouper(mots), [mots]);
   const t = f / FPS;
   const g = groupes.find((x) => t >= x.debut && t < x.fin);
@@ -475,7 +483,7 @@ export type MesuresElement = {
 };
 
 /** Encre en chaîne de caractères (pour les calques de contour). */
-export const ENCRE_BORD = COULEURS.ENCRE;
+export const encreBord = (): string => COULEURS.ENCRE;
 
 /* ------------------------------------------------------------------ Tour 2 : marges et sous-titres hors des yeux ------------------------------------------------------------------ */
 /** Largeur estimée (px) d'une puce/étiquette de corps `corps` (Montserrat Black ≈ 0,80 em par lettre + padding de la `Plaque`). */
