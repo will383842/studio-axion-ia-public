@@ -1385,7 +1385,7 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
     progression(82)
     prise = parametre(demande, "prise")
     bilan = parametre(demande, "bilanImage") is True
-    controles = controles_machine(final, plans, parametre(demande, "piste"), dossier, bool(son), prise if isinstance(prise, str) and prise else None, (W, H), cadence, bilan)
+    controles = controles_machine(final, plans, parametre(demande, "piste"), dossier, bool(son), prise if isinstance(prise, str) and prise else None, (W, H), cadence, bilan_image=bilan)
     progression(95)
     deposer_fichier(depot(demande, "montage"), final, "video/quicktime")
     duree = cumul / cadence
