@@ -5,6 +5,9 @@
  */
 import type { RatioFacecam } from "@/briques/formats-facecam/ratios";
 import type { CleReglage, ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
+import type { EtatMonteur } from "./appliquer";
+import { coupeDuMoment } from "./coupes-et-plans";
+import type { OperationMontage } from "./operations";
 import type { MotMonteur } from "./temps";
 
 export type OrdreMontage =
@@ -12,6 +15,8 @@ export type OrdreMontage =
   | { sorte: "voisin"; champ: "retouche" | "rythmePlans" | "rythmeCoupes"; sens: "plus" | "moins" }
   | { sorte: "version"; numero: number }
   | { sorte: "format"; retirer: RatioFacecam[] }
+  // D-24b : `remarque` n'est à dire que si l'opération est faite.
+  | { sorte: "montage"; operations: OperationMontage[]; remarque?: string }
   | { sorte: "demander"; phrase: string } // ambigu : on demande, on ne fait rien
   | { sorte: "renvoi"; phrase: string }; // réglable à l'écran seulement, ou pas encore
 
@@ -71,7 +76,70 @@ const REGLES: readonly [RegExp, (m: RegExpExecArray) => OrdreMontage | null][] =
   [/^(?:mets )?(?:la )?lumiere stable$/, () => renvoiDe("lumiereStable")],
 ];
 
-function lirePartie(partie: string): OrdreMontage | null {
+/* D-24b : coupes et plans. Le moment est « à M:SS » en fin de partie, sinon l'instant du lecteur. */
+export interface ContexteOrdres {
+  mots: readonly MotMonteur[];
+  /** Absent : les ordres sur les coupes restent à Claude. */
+  etat?: EtatMonteur;
+  /** Instant du lecteur, dans la vidéo montée. */
+  instantSec?: number;
+}
+
+const MOMENT = /(?: a (\d{1,2}):([0-5]\d)| ici)$/;
+const PAS_MAX_SEC = 0.5;
+const UN_PEU_SEC = 0.2;
+
+const unMontage = (operation: OperationMontage, remarque?: string): OrdreMontage => ({ sorte: "montage", operations: [operation], ...(remarque ? { remarque } : {}) });
+
+function surUneCoupe(x: ContexteOrdres, instantSec: number, faire: (coupeId: string) => OrdreMontage): OrdreMontage | null {
+  if (!x.etat) return null;
+  const coupeId = coupeDuMoment(x.etat, { instantSec, mots: x.mots });
+  return coupeId ? faire(coupeId) : { sorte: "renvoi", phrase: "Je ne vois pas de coupe à cet endroit." };
+}
+
+function surUnMot(x: ContexteOrdres, instantSec: number, faire: (debutMot: number) => OrdreMontage): OrdreMontage {
+  const montes = x.mots.filter((m) => m.monteeSec !== null);
+  const fin = (m: MotMonteur) => m.monteeSec! + m.finPriseSec - m.debutPriseSec;
+  const dernier = montes.at(-1);
+  if (!dernier || instantSec > fin(dernier) + 2) return { sorte: "renvoi", phrase: "Ce moment n'existe pas dans la vidéo." };
+  return faire((montes.find((m) => fin(m) > instantSec) ?? dernier).index);
+}
+
+type Lecture = (x: ContexteOrdres, instantSec: number) => OrdreMontage | null;
+
+const REGLES_MOMENT: readonly [RegExp, (m: RegExpExecArray) => Lecture][] = [
+  [/^prends l autre prise$/, () => (x, t) => surUneCoupe(x, t, (coupeId) => unMontage({ type: "autrePrise", coupeId }))],
+  [/^laisse respirer$/, () => (x, t) => surUneCoupe(x, t, (coupeId) => unMontage({ type: "laisserRespirer", coupeId }))],
+  [
+    /^decale la coupe (?:un (?:petit )?peu|de (\d+(?:[.,]\d+)?) ?(?:s|secondes?)) plus (tard|tot)$/,
+    (m) => (x, t) => {
+      const dit = m[1] ? Number(m[1].replace(",", ".")) : UN_PEU_SEC;
+      const secondes = (m[2] === "tard" ? 1 : -1) * Math.min(dit, PAS_MAX_SEC);
+      const remarque = dit > PAS_MAX_SEC ? "J'ai décalé d'une demi-seconde, redites-le pour aller plus loin." : undefined;
+      return surUneCoupe(x, t, (coupeId) => unMontage({ type: "decalerCoupe", coupeId, bord: "debut", secondes }, remarque));
+    },
+  ],
+  [/^(?:(?:reste en|mets un|un) )?plan (large|serre)$/, (m) => (x, t) => surUnMot(x, t, (debutMot) => unMontage({ type: "imposerPlan", debutMot, plan: m[1] as "large" | "serre" }))],
+  [/^(?:retire|enleve|supprime) ce changement de plan$/, () => (x, t) => surUnMot(x, t, (debutMot) => unMontage({ type: "retirerChangement", debutMot }))],
+];
+
+/** `undefined` : pas un ordre de coupe ou de plan. */
+function lireMontage(partie: string, x: ContexteOrdres): OrdreMontage | null | undefined {
+  const moment = MOMENT.exec(partie);
+  const ordre = moment ? partie.slice(0, moment.index) : partie;
+  for (const [motif, regle] of REGLES_MOMENT) {
+    const m = motif.exec(ordre);
+    if (!m) continue;
+    const instantSec = moment?.[1] ? Number(moment[1]) * 60 + Number(moment[2]) : x.instantSec;
+    if (instantSec === undefined) return { sorte: "demander", phrase: "À quel moment ? Dites par exemple « à 0:20 »." };
+    return regle(m)(x, instantSec);
+  }
+  return undefined;
+}
+
+function lirePartie(partie: string, x: ContexteOrdres): OrdreMontage | null {
+  const montage = lireMontage(partie, x);
+  if (montage !== undefined) return montage;
   for (const [motif, lire] of REGLES) {
     const m = motif.exec(partie);
     if (m) return lire(m);
@@ -79,11 +147,12 @@ function lirePartie(partie: string): OrdreMontage | null {
   return null;
 }
 
-/** `null` : Claude décide. Une seule partie non comprise suffit. `x.mots` : réservé aux ordres sur les coupes et les plans. */
-export function ordresMontage(demande: string, x: { mots: readonly MotMonteur[] }): OrdreMontage[] | null {
-  void x;
+/** `null` : Claude décide. Une seule partie non comprise suffit. */
+export function ordresMontage(demande: string, x: ContexteOrdres): OrdreMontage[] | null {
   // Une question n'est jamais un ordre : elle referait la vidéo.
   if (/\?[\s!.]*$/.test(demande)) return null;
-  const ordres = normaliser(demande).split(" et ").map(lirePartie);
+  const ordres = normaliser(demande)
+    .split(" et ")
+    .map((partie) => lirePartie(partie, x));
   return ordres.every((o): o is OrdreMontage => o !== null) ? ordres : null;
 }
