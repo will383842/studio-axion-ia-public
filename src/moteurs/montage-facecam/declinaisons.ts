@@ -733,7 +733,7 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     const mp = { ...miseEnPage(rendu.ratioMotion, rendu.dispositionMotion, c.finSec - c.debutSec), ...(c.style ? { style: c.style } : {}) };
     const carte = c.carte ? calerCarteTous(c.carte, e.mots, c.debutSec, mp.images / mp.fps) : undefined;
     const code = e.versionSimple ? undefined : c.code;
-    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: position }) : preparerCarteTous({ carte, code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, peindreCarte(mp, code ? undefined : carte?.modele, e.cartesIvoire));
+    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: position }) : preparerCarteTous({ carte, code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, peindreCarte(mp, carte?.modele, e.cartesIvoire, !!code));
     if (!r.parametres) continue;
     // Clé d'après le rendu : une carte identique (4:5 plein écran en 4:5 et en 16:9) n'est rendue qu'une fois.
     const suffixe = `${nomRatio(rendu.ratioMotion)}${rendu.dispositionMotion === "moitie-haute" ? "-haut" : ""}`;

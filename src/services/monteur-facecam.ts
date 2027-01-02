@@ -1036,6 +1036,7 @@ async function preparerTour(x: {
   const role = contexte ? (x.montage ? roleMonteurHabillageMontage : roleMonteurHabillage) : x.montage ? roleMonteurMontage : roleMonteurFacecam;
   const effets = await import("./effet-realiste-ia");
   const entree = {
+    ...(sousTitresMaisonDe(courante.commande).cartesIvoire ? { cartesIvoire: true } : {}),
     titre: video.titre,
     mots,
     dureePriseSec,
@@ -2571,6 +2572,7 @@ export async function monteurPourFabrication(
   const depart: EtatMonteur = look && Object.values(etat.facecam.image).every((v) => v === "juste") ? { ...etat, facecam: { ...etat.facecam, image: { ...look.image } } } : etat;
   const resultat = await piloterMonteur(
     {
+      ...(commande.entrees?.facecamCartesIvoire === 1 ? { cartesIvoire: true } : {}),
       titre: options.titre,
       mots: options.mots,
       dureePriseSec: options.dureePriseSec,

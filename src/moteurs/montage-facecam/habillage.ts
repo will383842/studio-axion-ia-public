@@ -221,9 +221,9 @@ export interface EntreeHabillageFacecam {
   cartesIvoire?: true;
 }
 
-/** D-08b : la palette s'ajoute à la mise en page d'une carte d'un modèle couvert ; sinon la mise en page telle quelle. */
-export function peindreCarte(mp: MiseEnPageCarte, modele: string | undefined, allume: boolean | undefined): MiseEnPageCarte {
-  const palette = paletteDe(modele, !!allume);
+/** D-08b : la palette s'ajoute à la mise en page d'une carte sur mesure ou d'un modèle couvert ; sinon telle quelle. */
+export function peindreCarte(mp: MiseEnPageCarte, modele: string | undefined, allume: boolean | undefined, surMesure = false): MiseEnPageCarte {
+  const palette = surMesure && allume ? "claire" : paletteDe(modele, !!allume);
   return palette ? { ...mp, palette } : mp;
 }
 
@@ -388,7 +388,7 @@ export function habillageFacecam(e: EntreeHabillageFacecam): HabillageFacecam {
     const mp = { ...base, ...(cote ? { largeur: cote.largeurCarte } : {}), ...(c.style ? { style: c.style } : {}) };
     const carte = c.carte ? calerCarteTous(c.carte, e.mots, c.debutSec, mp.images / mp.fps) : undefined;
     const code = e.versionSimple ? undefined : c.code;
-    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: positionSousTitresFacecam(e.visage?.bouchePct) }) : preparerCarteTous({ carte, code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, peindreCarte(mp, code ? undefined : carte?.modele, e.cartesIvoire));
+    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: positionSousTitresFacecam(e.visage?.bouchePct) }) : preparerCarteTous({ carte, code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, peindreCarte(mp, carte?.modele, e.cartesIvoire, !!code));
     if (!r.parametres) continue;
     const cle = `${e.prefixeCartes}/${c.id}.mp4`;
     const fin = +(c.debutSec + mp.images / mp.fps).toFixed(3);

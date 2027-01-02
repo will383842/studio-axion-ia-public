@@ -9,6 +9,7 @@
  * `reglesFixes` est la VERSION SIMPLE : règles par mots-clés, modèles fixes, aucun appel Claude. Elle sert quand le
  * plafond est atteint, quand Claude n'est pas relié (simulation) et quand sa réponse est inutilisable.
  */
+import { couleursDe } from "@/briques/motion/palette";
 import { z } from "zod";
 import { CATALOGUE_MOTION_ETENDU, CONVENTION_TEXTES_TOUS, estModeleEtendu, lireDemandeModele, type IdModeleMotionEtendu } from "@/briques/motion";
 import type { ConsigneFacecam } from "@/domaine/facecam";
@@ -62,6 +63,8 @@ export interface ConsigneATraiter {
 }
 
 export interface DonneesMonteur {
+  /** Cartes ivoire figées sur la vidéo : les couleurs d'une carte sur mesure sont dites. Absent : rien. */
+  cartesIvoire?: boolean;
   titre: string;
   mots: MotMonteur[];
   coupes: { id: string; type: string; debutSec: number; finSec: number; libelle?: string; retablie: boolean }[];
@@ -82,6 +85,12 @@ export interface DonneesMonteur {
 const ligneMot = (m: MotMonteur) => `[${m.index}] ${m.monteeSec === null ? "--:--" : horloge(m.monteeSec)} ${m.mot}`;
 
 /** Partie variable de l'appel (balises de données ; les consignes en JSON, relues aussi par la simulation). */
+/** Les couleurs d'une carte sur mesure en ivoire, lues dans la palette même que le contrôle applique. */
+function blocCouleursCartes(): string {
+  const c = couleursDe("claire");
+  return `<couleurs_cartes>\nSur cette vidéo, une carte sur mesure est IVOIRE avec un texte encre et un accent orange brique. Couleurs par leurs variables : var(--axion-fond) = ivoire ${c.fond} ; var(--axion-surface) = panneau ${c.surface} ; var(--axion-creme) = texte encre ${c.creme} ; var(--axion-creme-attenuee) = second texte et filets ${c.cremeAttenuee} ; var(--axion-orange) = accent ${c.orange}. Toute autre couleur est refusée (corail compris). Ni fond noir ni lueur.\n</couleurs_cartes>`;
+}
+
 export function variableMonteur(d: DonneesMonteur): string {
   const consignes = d.consignes.map((c) => ({ id: c.id, origine: c.origine, texte: c.texte, debutMot: c.ancre.debutMot, finMot: c.ancre.finMot }));
   return [
@@ -95,6 +104,7 @@ export function variableMonteur(d: DonneesMonteur): string {
     d.animations.length ? `<mes_animations>\n${d.animations.map((a) => `${a.id} · ${a.nom} · ${a.description}`).join("\n")}\n</mes_animations>` : "",
     d.habitudes.length ? `<habitudes>\n${d.habitudes.map((h) => `- ${h}`).join("\n")}\n</habitudes>` : "",
     d.fil.length ? `<fil>\n${d.fil.map((m) => `${m.de === "will" ? "La personne filmée" : "Monteur"} : ${m.texte}`).join("\n")}\n</fil>` : "",
+    d.cartesIvoire ? blocCouleursCartes() : "",
     `<consignes>\n${JSON.stringify(consignes)}\n</consignes>`,
   ]
     .filter(Boolean)

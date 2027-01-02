@@ -29,7 +29,7 @@ export function preparerCarteTous(
   mp: MiseEnPageCarte,
 ): { parametres: ParametresRenduCarte | null; repli: boolean; erreurs: string[] } {
   if (entree.code) {
-    const verdict = verifierSurMesure(entree.code, mp.images / mp.fps, mp.hauteurVideo);
+    const verdict = verifierSurMesure(entree.code, mp.images / mp.fps, mp.hauteurVideo, { palette: mp.palette });
     if (verdict.ok) return { parametres: parametresCarteSurMesure(entree.code, mp), repli: false, erreurs: [] };
     const repli = entree.repli ?? entree.carte;
     return { parametres: repli ? parametresCarteTous(repli, mp) : null, repli: true, erreurs: verdict.erreurs };
