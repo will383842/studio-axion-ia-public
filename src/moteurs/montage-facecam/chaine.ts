@@ -37,18 +37,22 @@ import { appliquerAlignement, demandeAlignement, ESSAIS_ALIGNEMENT } from "@/bri
 import { horodaterMotsPrononces } from "@/briques/calage/report";
 import type { SourceMotsImportants } from "@/briques/sous-titres/mots-importants";
 import { avancerDeclinaisons, avancerHabillagesFormats, bandeAvecDeclinaisons, declinaisonsFinies, habillagesFormatsRegles, preparerDeclinaisons, preparerHabillagesFormats, type EtatDeclinaisons } from "./declinaisons";
+import { parametresComposition } from "@/briques/composition/parametres";
+import { motsOutils, NOMS_OUTILS } from "@/briques/sous-titres/noms-outils";
 import { avancerCompositions, type BaseComposition, type EtatMontage, type OutilsMontage } from "@/briques/composition/montage";
 import { stylesAvecPoidsVariable } from "@/services/poids-variable-reglage";
 import { ErreurRendu } from "@/fournisseurs/rendu/client";
 import type { VeilleRendu } from "@/fournisseurs/rendu/garde";
 import type { DemandeRendu } from "@/fournisseurs/types";
 import { multicameraPourComposition, type PisteMulticamera } from "@/briques/multicamera";
-import { corrigerMots, intensiteLutCommande, emphaseDuScript, habillageFacecam, marquerRetires, sousTitresMaisonDe, type CartePosee, type HabillageFacecam } from "./habillage";
+import { corrigerMots, intensiteLutCommande, emphaseDuScript, habillageFacecam, marquerRetires, outilsAvecSonLivre, sousTitresMaisonDe, type CartePosee, type HabillageFacecam } from "./habillage";
 import { ajustementsAuMontage, priseVersMonteeGardes, type AjustementCarteAutoMonte, type CarteAutoVue } from "./cartes-video";
 import { budgetDuStyle, retireesAvecDosage } from "./dosage";
 import { echelleDeLaPasse, echelleInterdite, echelleSuffit, echelleUtile } from "./hauteur-utile";
 import { placementDeLaCommande } from "./placement-sous-titres";
 import type { EtatReecoute } from "./reecoute";
+import { appliquerRecalcul, type Recalcul } from "./recalcul-coupes";
+import { plansAvecChoix } from "./monteur/coupes-et-plans";
 import { cadenceEffective, commandeALaCadence } from "./cadence";
 import { rythmeFacecam } from "./rythme";
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
@@ -238,6 +242,8 @@ export interface EtatChaine {
   controleRaccords?: true;
   /** B-17 : fichier livré dont la synchro est mesurée, et depuis quand. */
   synchroLivree?: { source: string; debut: string };
+  /** A-11c : recalcul des coupes d'une vidéo déjà montée. Absent : jamais demandé. */
+  recalcul?: Recalcul;
   /** X-01b : éléments qui cachent le visage ; remplacé à chaque passage avant la relecture. */
   visageCache?: { elementId: string }[];
 }
@@ -251,6 +257,8 @@ export interface EtatHabillage {
   sortie?: { fichierCle: string; masterCle?: string; vignetteCle: string; alertes: AlerteQualite[]; mesures?: Record<string, number> };
   /** Habillage abandonné (panne définitive) : la piste montée est livrée sans lui. */
   abandonne?: boolean;
+  /** D-12 : logos réellement posés sur la vidéo, et outils cités dont le logo attend une réponse. Absent : réglage éteint. */
+  logos?: { montres: { nom: string; debutSec: number }[]; aValider: string[] };
   /** S-04c : couleurs anormales déjà constatées une fois, habillage refait et remesuré ; un 2e constat est le refus définitif. */
   remesureCouleurs?: boolean;
   /**
@@ -322,6 +330,8 @@ export interface DependancesChaine {
   poidsVariable?: () => Promise<boolean>;
   /** A-13 : réglage `facecam.controleCommun`, éteint par défaut. Absent, faux ou en échec : anciennes coches. */
   controleCommun?: () => Promise<boolean>;
+  /** A-11c : réglage `facecam.recalculCoupes`, éteint par défaut. Absent, faux ou en erreur : les coupes restent. */
+  recalculCoupes?: () => Promise<boolean>;
   /** B-06 : réglage `facecam.arretClair`, éteint par défaut. Absent, faux ou en échec : comportement d'avant. */
   arretClair?: () => Promise<boolean>;
   /** GV-MD-05b : historique des cartes des dernières vidéos, lu une fois au premier habillage puis figé dans l'état ; absent : choix d'avant. */
@@ -644,6 +654,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   /** Mots de la prise, recalés sur la prise complète d'une reprise absorbée une fois les coupes posées. */
   const motsDeLaTranscription = async (): Promise<MotHorodate[]> => appliquerRecalages(await motsBruts(), etat.coupes?.recalages);
   if ((termine("transcrire") || rate("transcrire")) && (await attendre("apresMiseEnTexte"))) return etat;
+  // A-11c : tant que le recalcul attend la mise en texte, rien ne part avec les anciennes coupes.
+  if (etat.recalcul?.statut === "a-faire") return etat;
   // C-15b : décidée avant les coupes (elles se posent sur la grille des images) ; `null` = « comme le film », prise pas
   // encore analysée. Des coupes déjà posées sans cadence gardée restent à 25.
   const aDecider = etat.cadenceARevoir || !etat.coupes;
@@ -652,7 +664,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     if (voulue === 30) etat.cadence = 30;
     delete etat.cadenceARevoir;
   }
-  if (!etat.coupes && voulue !== null && (termine("transcrire") || rate("transcrire"))) {
+  const recalculPret = etat.recalcul?.statut === "pret";
+  if ((!etat.coupes || recalculPret) && voulue !== null && (termine("transcrire") || rate("transcrire"))) {
     const m = termine("transcrire") ? await motsBruts() : [];
     const resultat = etat.travaux.transcrire?.resultat as { dureeSec?: number; motsLibres?: unknown } | undefined;
     const duree = Number(resultat?.dureeSec) || prise.dureeSec;
@@ -678,6 +691,12 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       ...(mesureSon ? { mesureSon } : {}),
       regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true, ...(style.niveauxDeConfiance ? { niveauxDeConfiance: true } : {}), ...(mesureSon ? { coupeAuCreux: true } : {}), ...(style.rythmeCoupes !== "actuel" ? { rythmeCoupes: style.rythmeCoupes } : {}), ...(style.fauxPositifs ? { fauxPositifs: true } : {}), ...(style.reprisesAvecTexte ? { reprisesAvecTexte: true } : {}), ...(etat.cadence ? { imagesParSec: etat.cadence } : {}) },
     });
+    // A-11c : les choix déjà faits sont rejoués sur les coupes neuves, avant de calculer les passages gardés.
+    if (recalculPret) {
+      appliquerRecalcul(etat, c.entrees ?? {}, plan.coupes);
+      c.entrees = entreesEffectives();
+      entrees = lireEntreesFacecam(c.entrees);
+    }
     // Les coupes déjà rétablies par Will (retouche) restent rétablies ; celles qu'il a demandées (« coupe ce passage »)
     // s'ajoutent (lot G : avant, elles étaient ignorées par la chaîne).
     const retablies = new Set(entrees.coupes.retablies);
@@ -806,6 +825,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       choisi === 130
         ? appliquerZooms(r.plans, [...zoomsMonteur, ...zoomsImpacts], sourceDim, 9 / 16, tailleMaxPermise(choisi, sourceDim, { largeur: 1080, hauteur: 1920 }), piste)
         : appliquerZooms(r.plans, [...zoomsMonteur, ...zoomsImpacts], sourceDim);
+    // D-24b : les plans demandés à la main passent après les zooms, avant les autres formats (aucun choix : même tableau).
+    etat.plans = plansAvecChoix(etat.plans, { facecam: entrees, reglages: lireReglagesMonteur(c.entrees) }, { source: sourceDim, piste, tailleMaxPct: tailleMaxPermise(agrandissement ?? 115, sourceDim, { largeur: 1080, hauteur: 1920 }) });
     // Lot F1 : plans des autres formats demandés (aucun : rien n'est écrit).
     preparerDeclinaisons(etat, c, { piste, source: sourceDim });
   }
@@ -935,9 +956,11 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   await avancerDeclinaisons(etat, c, ctx, deps);
   if (termine("cadrage") && etat.mots?.statut === "fait" && declinaisonsFinies(etat)) {
     // 7. Habillage (lot C) : cartes puis composition finale ; panne définitive → piste montée livrée sans lui.
-    if (deps.habillage && !etat.habillage?.abandonne && !etat.habillage?.sortie && (!deps.monteur || etat.monteur)) {
+    // A-13 : contrôle de fin allumé, le son du fichier livré est visé (éteint : les MÊMES outils).
+    const outils = deps.habillage && outilsAvecSonLivre(deps.habillage, (await deps.controleCommun?.().catch(() => false)) === true);
+    if (outils && !etat.habillage?.abandonne && !etat.habillage?.sortie && (!deps.monteur || etat.monteur)) {
       try {
-        await habiller(deps.habillage);
+        await habiller(outils);
         delete etat.renduInjoignable;
       } catch (e) {
         if (!(e instanceof ErreurRendu)) throw e;
@@ -970,7 +993,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     }
     if ((!deps.habillage || etat.habillage?.sortie || etat.habillage?.abandonne) && (await attendre("apresHabillage"))) return etat;
     // Lot F1 : compositions des autres formats (aucun demandé : rien n'est fait).
-    if (deps.habillage && etat.habillage && etat.declinaisons) await avancerHabillagesFormats(etat, c, ctx, deps.habillage);
+    if (outils && etat.habillage && etat.declinaisons) await avancerHabillagesFormats(etat, c, ctx, outils);
     const habillageRegle = !deps.habillage || !!etat.habillage?.sortie || !!etat.habillage?.abandonne;
     if (habillageRegle && (!deps.habillage || !etat.habillage || habillagesFormatsRegles(etat))) {
       if (await attendre("avantControle")) return etat;
@@ -1313,6 +1336,28 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     hab.composition = await avancerCompositions(hab.composition ?? {}, commandeALaCadence(commandeAvecVerre(c, hab.base), etat.cadence ?? 25), ["9:16"], hab.base, "complet", `${ctx.travailId}-facecam${hab.remesureCouleurs ? "-remesure" : ""}${etat.relanceHabillage ? "-relance" : ""}${etat.reecoute?.tour === 1 ? "-reecoute" : ""}`, outils);
     const faite = hab.composition["9:16"];
     if (faite?.phase === "faite") hab.sortie = { fichierCle: faite.sortieCle, ...(faite.masterCle ? { masterCle: faite.masterCle } : {}), vignetteCle: faite.vignetteCle, alertes: faite.alertes, ...(faite.mesures ? { mesures: faite.mesures } : {}) };
+    if (faite?.phase === "faite") noterLogos(hab, outils);
+  }
+
+  /** D-12 (étape 6) : les poses lues sur la composition elle-même, jamais devinées. Ne bloque jamais la vidéo. */
+  function noterLogos(hab: EtatHabillage, outils: OutilsMontage): void {
+    const figes = (c.entrees as { facecamLogos?: { table?: object; aValider?: unknown } } | undefined)?.facecamLogos;
+    if (!figes) return;
+    try {
+      const nom = (id: string) => NOMS_OUTILS.find((o) => o.id === id)?.affiche ?? id;
+      const attendent = Array.isArray(figes.aValider) ? figes.aValider : [];
+      // `motsOutils` rend la première mention : fenêtre glissante de deux mots (le plus long nom du lexique).
+      const dits = hab.base.segments.flatMap((s) => s.mots);
+      const cites = new Set(dits.flatMap((_, k) => motsOutils({ mots: dits.slice(k, k + 2) }, () => false).map((m) => m.id)));
+      const base = hab.base;
+      const { texte } = parametresComposition(commandeALaCadence(commandeAvecVerre(c, base), etat.cadence ?? 25), { ratio: "9:16", plans: base.plans, segments: base.segments, dureeSec: base.dureeSec, mots: base.mots, audioCle: base.audioCle, pistesDouble: base.pistesDouble, ...(base.pistesDepuisLook ? { pistesDepuisLook: true } : {}), ...(base.supplements ?? {}), ...(base.supplementsMiseEnPage ?? {}), ...(base.multicamera ? { multicamera: base.multicamera } : {}) }, outils.recette);
+      const poses = (texte.sousTitres as { logosDiscrets?: { poses: { outil: string; debutSec: number }[] } } | undefined)?.logosDiscrets?.poses ?? [];
+      const montres = poses.map((p) => ({ nom: nom(p.outil), debutSec: p.debutSec }));
+      const aValider = [...cites].filter((id) => attendent.includes(id)).map(nom);
+      if (montres.length || aValider.length) hab.logos = { montres, aValider };
+    } catch (e) {
+      console.warn("[facecam] logos du compte rendu non relevés :", e instanceof Error ? e.message : e);
+    }
   }
 
   /** Lot I : effets spéciaux préparés (piste `/visages`, coupes actives, cadre des plans, raccords, lumière). */

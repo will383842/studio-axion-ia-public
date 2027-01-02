@@ -30,17 +30,6 @@ export interface Recalcul {
   attentes?: number;
 }
 
-// TEMPORAIRE : ces deux champs vont dans `chaine.ts`, avec les trois points de son étape 2 (branchement à venir).
-declare module "./chaine" {
-  interface EtatChaine {
-    recalcul?: Recalcul;
-  }
-  interface DependancesChaine {
-    /** Réglage `facecam.recalculCoupes`. Absent, faux ou en erreur : les coupes restent celles d'aujourd'hui. */
-    recalculCoupes?: () => Promise<boolean>;
-  }
-}
-
 type Bornes = { debutSec: number; finSec: number };
 const commun = (a: Bornes, b: Bornes) => Math.max(0, Math.min(a.finSec, b.finSec) - Math.max(a.debutSec, b.debutSec));
 const longueur = (a: Bornes) => a.finSec - a.debutSec;

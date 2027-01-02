@@ -153,10 +153,12 @@ export function signatureMontage(entrees: Record<string, unknown> | undefined, s
   });
   const effets = facecam.passages.map(effetDuPassage).filter(Boolean).map((e) => [e!.id, arrondi(e!.debutPriseSec), arrondi(e!.finPriseSec), e!.consigneVideo]);
   // V6 : un zoom change les plans (ancre dans la prise : les temps montés suivent les coupes).
+  const plansChoisis = lireReglagesMonteur(entrees).plansChoisis ?? [];
   const zooms = facecam.passages.filter((p) => (p as { operation?: { type?: string } }).operation?.type === "zoom").map((p) => [(p as { ancre?: unknown }).ancre ?? [p.debutSec, p.finSec]]);
   return {
     ...(effets.length ? { effetsRealistes: empreinte(JSON.stringify(effets)) } : {}),
-    ...(zooms.length ? { zooms: empreinte(JSON.stringify(zooms)) } : {}),
+    // D-24b : un plan demandé à la main refait les plans ; sans choix, même empreinte qu'avant.
+    ...(zooms.length || plansChoisis.length ? { zooms: empreinte(JSON.stringify(plansChoisis.length ? [zooms, plansChoisis] : zooms)) } : {}),
     coupes: coupesActives(facecam, reglages.coupesDemandees).map((c) => ({ debutSec: arrondi(c.debutSec), finSec: arrondi(c.finSec) })),
     image: { ...facecam.image },
     teinte: reglages.teinte,

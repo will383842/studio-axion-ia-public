@@ -332,8 +332,10 @@ export const PARAM_FACECAM_REEL = "facecam.aligneur.reel";
  */
 export async function avecLogosFacecam(entrees: Record<string, unknown>): Promise<Record<string, unknown>> {
   const avant = entrees.facecamLogos as { choix?: unknown } | undefined;
-  const table = avant?.choix === "aucun" ? {} : await (await import("./logos-outils")).tableLogosPermis();
-  const suivant = { ...(avant?.choix !== undefined ? { choix: avant.choix } : {}), ...(Object.keys(table).length ? { table } : {}) };
+  const logos = avant?.choix === "aucun" ? null : await import("./logos-outils");
+  const table = logos ? await logos.tableLogosPermis() : {};
+  const aValider = logos ? await logos.logosAValider() : [];
+  const suivant = { ...(avant?.choix !== undefined ? { choix: avant.choix } : {}), ...(Object.keys(table).length ? { table } : {}), ...(aValider.length ? { aValider } : {}) };
   const vide = !Object.keys(suivant).length;
   if (!avant && vide) return entrees;
   const { facecamLogos: _ancien, ...reste } = entrees;
