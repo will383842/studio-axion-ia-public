@@ -114,12 +114,15 @@ export function comparerReecoute(o: { attendus: readonly (MotHorodate & { proba?
 }
 
 /** Les raccords de la vidéo montée, début et fin compris, avec la zone retirée de la prise à cet endroit. */
-function raccords(gardes: readonly { debutSec: number; finSec: number }[]): { monteSec: number; debutSec: number; finSec: number }[] {
+function raccords(gardes: readonly { debutSec: number; finSec: number }[]): { monteSec: number; debutSec: number; finSec: number; saut: boolean }[] {
   let monte = 0;
-  const liste = [{ monteSec: 0, debutSec: 0, finSec: gardes[0]?.debutSec ?? 0 }];
+  // Un saut : les deux passages ne se suivent pas dans la prise (phrase déplacée) ; aucune coupe à rétablir là.
+  const parPrise = [...gardes].sort((a, b) => a.debutSec - b.debutSec);
+  const rang = (g?: { debutSec: number; finSec: number }) => (g ? parPrise.indexOf(g) : -1);
+  const liste = [{ monteSec: 0, debutSec: 0, finSec: gardes[0]?.debutSec ?? 0, saut: rang(gardes[0]) > 0 }];
   gardes.forEach((g, k) => {
     monte += g.finSec - g.debutSec;
-    liste.push({ monteSec: monte, debutSec: g.finSec, finSec: gardes[k + 1]?.debutSec ?? Number.POSITIVE_INFINITY });
+    liste.push({ monteSec: monte, debutSec: g.finSec, finSec: gardes[k + 1]?.debutSec ?? Number.POSITIVE_INFINITY, saut: k + 1 < gardes.length ? rang(gardes[k + 1]) !== rang(g) + 1 : rang(g) !== gardes.length - 1 });
   });
   return liste;
 }
@@ -137,6 +140,7 @@ export function decider(o: { fautes: readonly FauteReecoute[]; liste: readonly C
   for (const f of o.fautes) {
     if (!f.sure) continue;
     const p = points.reduce((m, x) => (Math.abs(x.monteSec - f.instantSec) < Math.abs(m.monteSec - f.instantSec) ? x : m));
+    if (p.saut) continue;
     const avant = f.instantSec < p.monteSec - EPS;
     const coupe = actives.find((c) => Math.abs(avant ? c.debutSec - p.debutSec : c.finSec - p.finSec) <= COUPE_AU_RACCORD_SEC);
     if (coupe && (coupe.type === "silence" || coupe.type === "hesitation")) retablir.add(coupe.id);

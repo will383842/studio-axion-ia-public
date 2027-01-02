@@ -74,6 +74,26 @@ export type PreparationObjetMain =
 const MARGE_FUITE_SEC = 0.36;
 
 /**
+ * Fin de l'objet dans la vidéo montée. Une phrase déplacée fait sauter la conversion : l'objet s'arrête alors à la fin
+ * du bloc où il commence. Sans déplacement (aucun saut possible) : `priseVersMontee(fin)`.
+ */
+export function finDeLObjet(debutPriseSec: number, finPriseSec: number, versMontee: (sec: number) => number): number {
+  const debut = versMontee(debutPriseSec);
+  const suit = (p: number) => {
+    const ecart = versMontee(p) - debut;
+    return ecart >= -2e-3 && ecart <= p - debutPriseSec + 2e-3;
+  };
+  if (suit(finPriseSec) && Math.abs(versMontee(finPriseSec) - versMontee(finPriseSec - 1e-3)) <= 2e-3) return versMontee(finPriseSec);
+  let [bas, haut] = [debutPriseSec, finPriseSec];
+  for (let i = 0; i < 30; i++) {
+    const milieu = (bas + haut) / 2;
+    if (suit(milieu)) bas = milieu;
+    else haut = milieu;
+  }
+  return versMontee(bas);
+}
+
+/**
  * Prépare le rendu de l'objet dans la main : analyse de la main sur le passage, poses image par image sur
  * l'intervalle MONTÉ (de l'ouverture de la main à sa fermeture, plus la disparition). Main introuvable ou trop brève :
  * `ok: false` (la vidéo sort sans l'effet, avec « Effet non réussi — Réessayer »).
@@ -85,7 +105,7 @@ export function preparerObjetMain(e: EntreeObjetMain): PreparationObjetMain {
   const analyse = analyserMain(e.mains, e.debutPriseSec, e.finPriseSec, { reessai: e.reessai, largeurSurHauteur });
   if (!analyse.trouvee) return { ok: false, analyse };
   const debutSec = Math.max(0, Math.floor(e.priseVersMontee(analyse.debutSec) * FPS_EFFETS) / FPS_EFFETS);
-  const finSec = Math.ceil((e.priseVersMontee(analyse.finSec) + MARGE_FUITE_SEC) * FPS_EFFETS) / FPS_EFFETS;
+  const finSec = Math.ceil((finDeLObjet(analyse.debutSec, analyse.finSec, e.priseVersMontee) + MARGE_FUITE_SEC) * FPS_EFFETS) / FPS_EFFETS;
   const images = Math.max(1, Math.round((finSec - debutSec) * FPS_EFFETS));
   const instantsPrise = Array.from({ length: images }, (_, i) => e.monteeVersPrise(debutSec + i / FPS_EFFETS));
   const cadres = Array.from({ length: images }, (_, i) => cadreA(e.cadre, debutSec + i / FPS_EFFETS));

@@ -8,6 +8,10 @@
 import type { CoupeFacecam, EntreesFacecam } from "@/domaine/facecam";
 import type { MotHorodate } from "@/domaine/types";
 
+import { montee, priseVersMontee, type CoupesMontage } from "./deplacement";
+
+export { finPriseDepuisMontee, finVersMontee, monteeVersPrise, priseVersMontee, type CoupesMontage } from "./deplacement";
+
 export interface Intervalle {
   debutSec: number;
   finSec: number;
@@ -20,7 +24,7 @@ export interface CoupeDemandee extends Intervalle {
 }
 
 /** Coupes en vigueur (studio, moins les rétablies, plus les demandées), fusionnées et triées, dans la prise. */
-export function coupesActives(facecam: Pick<EntreesFacecam, "coupes">, demandees: CoupeDemandee[] = []): Intervalle[] {
+export function coupesActives(facecam: Pick<EntreesFacecam, "coupes">, demandees: CoupeDemandee[] = []): CoupesMontage {
   const retablies = new Set(facecam.coupes.retablies);
   const toutes: Intervalle[] = [
     ...facecam.coupes.auto.filter((c) => !retablies.has(c.id)),
@@ -29,34 +33,23 @@ export function coupesActives(facecam: Pick<EntreesFacecam, "coupes">, demandees
     .filter((c) => Number.isFinite(c.debutSec) && Number.isFinite(c.finSec) && c.finSec > c.debutSec)
     .map((c) => ({ debutSec: c.debutSec, finSec: c.finSec }))
     .sort((a, b) => a.debutSec - b.debutSec);
-  const fusion: Intervalle[] = [];
+  const fusion: CoupesMontage = [];
   for (const c of toutes) {
     const der = fusion[fusion.length - 1];
     if (der && c.debutSec <= der.finSec) der.finSec = Math.max(der.finSec, c.finSec);
     else fusion.push({ ...c });
   }
+  const ouverture = facecam.coupes.ouverture;
+  if (ouverture) {
+    // Une borne tombée dans une coupe revient au bord gardé le plus proche ; phrase entièrement coupée : ignorée.
+    let { debutSec, finSec } = ouverture;
+    for (const c of fusion) {
+      if (debutSec >= c.debutSec && debutSec < c.finSec) debutSec = c.finSec;
+      if (finSec > c.debutSec && finSec <= c.finSec) finSec = c.debutSec;
+    }
+    if (finSec > debutSec) fusion.ouverture = { debutSec, finSec };
+  }
   return fusion;
-}
-
-/** Instant de la prise → instant de la vidéo montée. Dans une coupe : le raccord (début de la coupe, côté monté). */
-export function priseVersMontee(sec: number, coupes: Intervalle[]): number {
-  let retire = 0;
-  for (const c of coupes) {
-    if (c.debutSec >= sec) break;
-    if (sec < c.finSec) return Math.max(0, c.debutSec - retire);
-    retire += c.finSec - c.debutSec;
-  }
-  return Math.max(0, sec - retire);
-}
-
-/** Instant de la vidéo montée → instant de la prise (côté gauche d'un raccord). */
-export function monteeVersPrise(sec: number, coupes: Intervalle[]): number {
-  let t = sec;
-  for (const c of coupes) {
-    if (c.debutSec > t) break;
-    t += c.finSec - c.debutSec;
-  }
-  return t;
 }
 
 export function estCoupe(sec: number, coupes: Intervalle[]): boolean {
@@ -64,7 +57,7 @@ export function estCoupe(sec: number, coupes: Intervalle[]): boolean {
 }
 
 export function dureeMontee(dureePriseSec: number, coupes: Intervalle[]): number {
-  return Math.max(0, priseVersMontee(dureePriseSec, coupes.filter((c) => c.debutSec < dureePriseSec).map((c) => ({ debutSec: c.debutSec, finSec: Math.min(c.finSec, dureePriseSec) }))));
+  return Math.max(0, montee(dureePriseSec, coupes.filter((c) => c.debutSec < dureePriseSec).map((c) => ({ debutSec: c.debutSec, finSec: Math.min(c.finSec, dureePriseSec) }))));
 }
 
 /** « 2:11 » (minutes:secondes, arrondi à la seconde). */

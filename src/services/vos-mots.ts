@@ -7,7 +7,7 @@ import { cleDuMot, lireVosMots, motsAVerifier, nettoyerMot, refusDuMot, type Mot
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import type { Id, MotHorodate } from "@/domaine/types";
 import { lireReglagesMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
-import { coupesActives, estCoupe, priseVersMontee } from "@/moteurs/montage-facecam/monteur/temps";
+import { coupesActives, estCoupe, finVersMontee, priseVersMontee } from "@/moteurs/montage-facecam/monteur/temps";
 import { depots, ecrireParametre, ErreurStudio, journaliser, maintenant, sousVerrou } from "./_commun";
 import { exigerSession } from "./auth";
 import { lireReglageFacecam } from "./reglages-facecam";
@@ -75,5 +75,5 @@ export async function motsAVerifierDeLaVideo(videoId: Id): Promise<{ lu: string;
   const mots = (Array.isArray(lus) ? lus : []).filter((m) => typeof m?.mot === "string" && Number.isFinite(m.debutSec));
   const coupes = coupesActives(facecam, lireReglagesMonteur(source).coupesDemandees);
   const gardes = mots.filter((m) => !estCoupe((m.debutSec + m.finSec) / 2, coupes));
-  return motsAVerifier(gardes.map((m) => ({ ...m, debutSec: priseVersMontee(m.debutSec, coupes), finSec: priseVersMontee(m.finSec, coupes) })), vos);
+  return motsAVerifier(gardes.map((m) => ({ ...m, debutSec: priseVersMontee(m.debutSec, coupes), finSec: finVersMontee(m.debutSec, m.finSec, coupes) })).sort((a, b) => a.debutSec - b.debutSec), vos);
 }
