@@ -1,7 +1,6 @@
 /** Fiche 20 — liste qui se construit et liste en cascade : pièce pure non inscrite, disposition 9:16 / 16:9. */
 import { OBJET_LISTE_CASCADE } from "../../../src/briques/motion/petits-objets/liste-cascade";
-import { BRIQUES_OBJETS } from "../../../src/briques/plan-scenes/briques/objets-inscrits";
-import { estGardee } from "../../../src/briques/plan-scenes/pieces-gardees";
+import { BRIQUES_OBJETS, OBJETS_PLAN_SCENES } from "../../../src/briques/plan-scenes/briques/objets-inscrits";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -356,7 +355,7 @@ describe("fiche 20 garde statique", () => {
     expect(MOTIFS.filter(([, re]) => re.test(texte)).map(([n]) => n)).toEqual([]);
     expect(texte).not.toMatch(/cubic-bezier|Easing\.bezier|damping|stiffness/);
   });
-  it("inscrit au plan de scènes (BR-OBJETS-a) porte fermée ; aucun autre index ni registre ne le nomme", () => {
+  it("inscrit au plan de scènes (BR-OBJETS-a) hors catalogue du plan ; aucun autre index ni registre ne le nomme", () => {
     const catalogues = [
       join(SRC, "briques", "motion", "petits-objets", "index.ts"),
       join(SRC, "briques", "plan-scenes-objets", "index.ts"),
@@ -365,8 +364,8 @@ describe("fiche 20 garde statique", () => {
       join(SRC, "briques", "plan-scenes", "toiles.ts"),
     ];
     for (const chemin of catalogues) expect(readFileSync(chemin, "utf8")).not.toMatch(/liste-cascade|OBJET_LISTE_CASCADE/);
-    const inscrite = Object.values(BRIQUES_OBJETS).find((d) => d.id === OBJET_LISTE_CASCADE.id);
-    expect(inscrite).toBeDefined();
-    expect(estGardee(inscrite!)).toBe(true);
+    // Au registre du rendu, mais absente du catalogue du plan : Claude ne peut pas la demander.
+    expect(OBJETS_PLAN_SCENES.map((o) => o.id)).toContain(OBJET_LISTE_CASCADE.id);
+    expect(Object.keys(BRIQUES_OBJETS)).not.toContain(OBJET_LISTE_CASCADE.id);
   });
 });
