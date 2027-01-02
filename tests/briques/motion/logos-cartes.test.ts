@@ -43,6 +43,13 @@ const PAYSAGE = { largeur: 1920, hauteur: 1080 };
 const FORMATS = [PORTRAIT, PAYSAGE];
 const NOMBRE = [2, 3, 4, 5, 6];
 const DEBUT = 1;
+
+// Toute la base est « valide » (validation du 29/11/2026) : deux entrées « a-valider » fictives prouvent le refus hors aperçu.
+vi.mock("../../../src/briques/motion/logos-marques/donnees", async (importOriginal) => {
+  const actuel = await importOriginal<typeof import("../../../src/briques/motion/logos-marques/donnees")>();
+  const brouillon = (modele: string, id: string, nom: string) => ({ ...actuel.LOGOS_MARQUES[modele]!, id, nom, statut: "a-valider" as const });
+  return { ...actuel, LOGOS_MARQUES: { ...actuel.LOGOS_MARQUES, "brouillon-un": brouillon("claude", "brouillon-un", "Brouillon Un"), "brouillon-deux": brouillon("anthropic", "brouillon-deux", "Brouillon Deux") } };
+});
 /** Instant après toutes les entrées pour un début `DEBUT` (6 cartes : 5 décalages de 4 images + 0,4 s). */
 const APRES = DEBUT + DECALAGE_CARTES * (CARTES_MAX - 1) + DUREE_ENTREE + 0.1;
 
@@ -445,13 +452,14 @@ describe("logos et règle de statut", () => {
   });
 
   it("la base de logos fournit le tracé, la couleur, la vue et le nom", () => {
-    const logo = logoDeCarte("claude");
+    expect(logoDeCarte("claude")).toMatchObject({ statut: "valide", utilisable: true });
+    const logo = logoDeCarte("brouillon-un");
     expect(logo).not.toBeNull();
-    expect(logo?.id).toBe("claude");
-    expect(logo?.nom).toBe("Claude");
+    expect(logo?.id).toBe("brouillon-un");
+    expect(logo?.nom).toBe("Brouillon Un");
     expect(logo?.statut).toBe("a-valider");
     expect(logo?.utilisable).toBe(false);
-    expect(logoDeCarte("claude", true)?.utilisable).toBe(true);
+    expect(logoDeCarte("brouillon-un", true)?.utilisable).toBe(true);
     expect(logo?.d.length).toBeGreaterThan(0);
     expect(logo?.vue).toHaveLength(4);
     expect(logo?.couleur).toMatch(/^#[0-9A-Fa-f]{6}$/);
@@ -463,10 +471,10 @@ describe("logos et règle de statut", () => {
   });
 
   it("chaque carte du carrousel porte un logo + son nom, dans l'ordre demandé", () => {
-    const ids = ["claude", "anthropic"];
+    const ids = ["brouillon-un", "brouillon-deux"];
     const g = carrousel({ n: 2, t: APRES, debut: DEBUT, ...PORTRAIT, logos: ids });
     expect(g.cartes.map((c) => c.logo?.id)).toEqual(ids);
-    expect(g.cartes.map((c) => c.logo?.nom)).toEqual(["Claude", "Anthropic"]);
+    expect(g.cartes.map((c) => c.logo?.nom)).toEqual(["Brouillon Un", "Brouillon Deux"]);
     expect(g.cartes.every((c) => c.logo?.utilisable === false)).toBe(true);
     const apercu = carrousel({ n: 2, t: APRES, debut: DEBUT, ...PORTRAIT, logos: ids, apercu: true });
     expect(apercu.cartes.every((c) => c.logo?.utilisable === true)).toBe(true);
@@ -630,9 +638,10 @@ describe("composant CartesLogo", () => {
 
   it("chaque carte porte le nom de sa marque ; le tracé n'est dessiné qu'en aperçu", () => {
     etat = { image: 125, fps: 25, width: 1920, height: 1080, duration: 150 };
-    const sans = rendre({ logos: ["claude", "anthropic"], debut: 0 });
-    expect(sans).toContain("Claude");
-    expect(sans).toContain("Anthropic");
+    expect((rendre({ logos: ["claude", "anthropic"], debut: 0 }).match(/<path\b/g) ?? []).length).toBe(2);
+    const sans = rendre({ logos: ["brouillon-un", "brouillon-deux"], debut: 0 });
+    expect(sans).toContain("Brouillon Un");
+    expect(sans).toContain("Brouillon Deux");
     // « a-valider » hors aperçu : le nom reste, le tracé n'est pas dessiné.
     expect(sans).not.toContain("<path");
     const avec = rendre({ logos: ["claude", "anthropic"], debut: 0, apercu: true });

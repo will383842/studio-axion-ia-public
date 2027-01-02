@@ -22,8 +22,8 @@ import {
   logoPourRevelation,
 } from "../../../src/briques/motion/logos-marques/revelation";
 
-// `donnees.ts` ne contient que des logos « a-valider » (statut de la base générée) : on ajoute au catalogue
-// une entrée « valide » fictive, sans modifier le fichier, pour prouver le chemin « statut valide ⇒ dessin ».
+// Toute la base générée est « valide » (validation du 29/11/2026) : on ajoute au catalogue deux entrées fictives,
+// sans modifier le fichier, pour prouver les deux chemins « valide ⇒ dessin » et « a-valider ⇒ texte hors aperçu ».
 vi.mock("../../../src/briques/motion/logos-marques/donnees", async (importOriginal) => {
   const actuel = await importOriginal<typeof import("../../../src/briques/motion/logos-marques/donnees")>();
   return {
@@ -38,6 +38,7 @@ vi.mock("../../../src/briques/motion/logos-marques/donnees", async (importOrigin
         d: "M0 0h24v24H0Z",
         statut: "valide" as const,
       },
+      "marque-brouillon": { ...actuel.LOGOS_MARQUES["anthropic"]!, id: "marque-brouillon", nom: "Brouillon", statut: "a-valider" as const },
     },
   };
 });
@@ -266,17 +267,17 @@ describe("lettresAuTemps : une lettre toutes les 2 images", () => {
 
 describe("logoPourRevelation : statut, aperçu et repli", () => {
   it("un logo « a-valider » est refusé hors aperçu et replie sur le texte", () => {
-    expect(logoPourRevelation("anthropic")).toEqual({ repli: "texte", nom: "Anthropic" });
-    expect(logoPourRevelation("claude", { apercu: false })).toEqual({ repli: "texte", nom: "Claude" });
-    expect(logoPourRevelation("claude", null)).toEqual({ repli: "texte", nom: "Claude" });
+    expect(logoPourRevelation("marque-brouillon")).toEqual({ repli: "texte", nom: "Brouillon" });
+    expect(logoPourRevelation("marque-brouillon", { apercu: false })).toEqual({ repli: "texte", nom: "Brouillon" });
+    expect(logoPourRevelation("marque-brouillon", null)).toEqual({ repli: "texte", nom: "Brouillon" });
   });
 
   it("en aperçu, le dessin complet est rendu (statut a-valider conservé)", () => {
-    const resolution = logoPourRevelation("anthropic", { apercu: true });
+    const resolution = logoPourRevelation("marque-brouillon", { apercu: true });
     expect("repli" in resolution).toBe(false);
     if ("repli" in resolution) throw new Error("le repli ne devrait pas être choisi en aperçu");
-    expect(resolution.id).toBe("anthropic");
-    expect(resolution.nom).toBe("Anthropic");
+    expect(resolution.id).toBe("marque-brouillon");
+    expect(resolution.nom).toBe("Brouillon");
     expect(resolution.statut).toBe("a-valider");
     expect(resolution.d.length).toBeGreaterThan(0);
     expect(resolution.vue).toHaveLength(4);
@@ -293,7 +294,11 @@ describe("logoPourRevelation : statut, aperçu et repli", () => {
     expect(resolution.d).toBe("M0 0h24v24H0Z");
     expect(resolution.vue).toEqual([0, 0, 24, 24]);
     // Contraste : le même appel sans aperçu refuse bien un logo « a-valider ».
-    expect(logoPourRevelation("anthropic")).toEqual({ repli: "texte", nom: "Anthropic" });
+    expect(logoPourRevelation("marque-brouillon")).toEqual({ repli: "texte", nom: "Brouillon" });
+  });
+
+  it("la base réelle, validée, est dessinée hors aperçu", () => {
+    for (const id of ["anthropic", "claude"]) expect(logoPourRevelation(id)).toMatchObject({ id, statut: "valide" });
   });
 
   it("identifiant inconnu ou non textuel : repli en texte, jamais d'exception", () => {
@@ -393,9 +398,9 @@ describe("composant : dessin pur de l'état (cube et lettres)", () => {
   });
 
   it("hors aperçu : le dessin « a-valider » est remplacé par le texte seul", () => {
-    const html = rendre({ id: "anthropic", image: apres, ips: IPS, largeur: 1080, hauteur: 1920 });
+    const html = rendre({ id: "marque-brouillon", image: apres, ips: IPS, largeur: 1080, hauteur: 1920 });
     expect(html).not.toContain("<path");
-    expect(html.match(/data-lettre="/g)).toHaveLength("Anthropic".length);
+    expect(html.match(/data-lettre="/g)).toHaveLength("Brouillon".length);
   });
 
   it("au départ : cube sur la face 3 et lettres cachées, une hauteur plus bas", () => {
