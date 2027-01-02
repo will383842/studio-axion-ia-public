@@ -222,6 +222,8 @@ describe("les actions face caméra", () => {
     versionsDeLaVideoAction: { toujours: [], nouveau: [] },
     lectureDeLaVersionAction: { toujours: [], nouveau: [] },
     revenirAVersionAction: { toujours: VIDEO, nouveau: NOUVEAU },
+    // Le second argument est la vidéo.
+    reglerSeuilAlerteAction: { toujours: ["/reglages"], nouveau: ["/videos", "/videos/x", "/face-camera", "/face-camera/x"] },
     changerFormatsFacecamAction: { toujours: VIDEO, nouveau: NOUVEAU },
     recevoirVideoFacecamAction: { toujours: ["/videos", "/"], nouveau: NOUVEAU },
     creerVersionDejaFilmeeAction: { toujours: [], reussite: ["/"], nouveau: SANS_VIDEO },
