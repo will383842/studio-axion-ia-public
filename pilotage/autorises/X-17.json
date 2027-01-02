@@ -14,7 +14,9 @@
     "src/services/fabrication.ts",
     "tests/charte/jetons-charte.test.ts",
     "tests/capacites-conteneurs.test.ts",
-    "tests/segments-rendu/version-compositions.json"
+    "tests/segments-rendu/version-compositions.json",
+    "tests/facecam/niveau-livre.test.ts",
+    "tests/segments-rendu/apercu-export.test.ts"
   ],
   "accords": []
 }
