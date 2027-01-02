@@ -101,3 +101,11 @@ describe("D-06 · ce qui part chez Claude", () => {
     expect(r.simuler({ contexte: {}, variable: "" })).toEqual({ choix: [] });
   });
 });
+
+describe("D-06 · deux choix sur le même passage", () => {
+  it("le moins utile des deux est écarté (C5), l'autre reste", () => {
+    const r = verifier(chiffres.mots, [duree, { ...duree }, pourcent]);
+    expect(r.bons).toEqual([duree, pourcent]);
+    expect(r.fautes.map((f) => [f.rang, f.code])).toEqual([[2, "C5"]]);
+  });
+});

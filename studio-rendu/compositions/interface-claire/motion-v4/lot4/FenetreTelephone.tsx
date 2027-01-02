@@ -8,6 +8,7 @@ import React from "react";
  * recoloré + coche) · étiquette sur le bord droit (`POP`, i6) · sortie S-BAS 4 i (translateY +0,7 H, Easing.in cubique), sans reste.
  * Visage : couvert · bruitages : `maximize_004` (i0), `tick_001` (toucher).
  */
+import { mouvementUni, sortir } from "../communs/mouvement";
 import { Coche, EcranSignature } from "./interfaces-lot4";
 import { Ancre, bornePuce, Impact, CoqueFenetre, EtiquetteBord, H, L, Sons, accents, aspire, borne, COULEURS, lerp, MONTSERRAT, prog, ress, rectTourne, RAYON, TRAIT, ombre } from "./commun-lot4";
 import type { MesuresElement, Palette } from "./commun-lot4";
@@ -25,7 +26,8 @@ export type PropsFenetreTelephone = { f: number; duree: number; palette: Palette
 
 function decalage(f: number, duree: number) {
   const entree = 1 - Math.min(1.1, ress("CHUTE", f));
-  const sortie = prog(f, duree - SORTIE, SORTIE, aspire);
+  // D-08, mode uni : sortie en 6 images, finie à la même image.
+  const sortie = mouvementUni() ? 1 - sortir(f - (duree - 6), 6) : prog(f, duree - SORTIE, SORTIE, aspire);
   return { ty: entree * 0.6 * H + sortie * 0.7 * H, rot: entree * 4, sortie };
 }
 
@@ -73,7 +75,8 @@ export function FenetreTelephone(p: PropsFenetreTelephone) {
   const approche = prog(f, I_DOIGT, I_TOUCHE - I_DOIGT, (x) => 1 - Math.pow(1 - x, 2));
   const dx = lerp(150, 0, approche);
   const dy = lerp(170, 0, approche);
-  const frappe = f >= I_TOUCHE ? 1 - 0.15 * Math.sin(Math.PI * borne((f - I_TOUCHE) / 6)) : 1;
+  const uni = mouvementUni();
+  const frappe = !uni && f >= I_TOUCHE ? 1 - 0.15 * Math.sin(Math.PI * borne((f - I_TOUCHE) / 6)) : 1;
   const ring = prog(f, I_TOUCHE, 8);
   const cx = T.x + bez + bx + bl * 0.9;
   const cy = T.y + bez + by + bh / 2 + 16;
@@ -82,7 +85,7 @@ export function FenetreTelephone(p: PropsFenetreTelephone) {
       <div style={{ position: "absolute", left: 0, top: 0, width: L, height: H, transform: `translateY(${d.ty.toFixed(2)}px) rotate(${d.rot.toFixed(2)}deg)`, transformOrigin: `${T.x + T.l / 2}px ${T.y + T.h / 2}px` }}>
         {/* corps du téléphone : cadre ENCRE 24 px, anneau clair pour le détacher, ombre L */}
         <div style={{ position: "absolute", left: T.x, top: T.y, width: T.l, height: T.h, background: ENCRE, borderRadius: 64, border: `${TRAIT.MOYEN}px solid ${COULEURS.IVOIRE_CLAIR}`, boxSizing: "border-box", boxShadow: ombre("L") }} />
-        <div style={{ position: "absolute", left: T.x + bez, top: T.y + bez, width: ecranL, height: ecranH, borderRadius: 42, overflow: "hidden", background: ENCRE }}>
+        <div style={{ position: "absolute", left: T.x + bez, top: T.y + bez, width: ecranL, height: ecranH, borderRadius: 42, overflow: "hidden", background: uni ? COULEURS.IVOIRE_CLAIR : ENCRE }}>
           <EcranSignature f={f} l={ecranL} h={ecranH} palette={p.palette} iTrace={I_TRACE} iTouche={I_TOUCHE} bouton={texteBouton(p.bouton ?? "")} textes={p.textesEcran} />
           {/* îlot */}
           <div style={{ position: "absolute", left: (ecranL - 0.16 * L) / 2, top: 16, width: 0.16 * L, height: 0.02 * H, borderRadius: 999, background: ENCRE }} />
@@ -92,7 +95,7 @@ export function FenetreTelephone(p: PropsFenetreTelephone) {
             <Ancre x={T.x + T.l / 2} y={T.y + T.h * 0.5}>
               <Coche f={f} debut={I_COCHE} d={0.115 * L} fond={ACCENT_1} />
             </Ancre>
-            {[I_COCHE + 8, I_COCHE + 24].map((r0) => {
+            {(uni ? [] : [I_COCHE + 8, I_COCHE + 24]).map((r0) => {
               const q = prog(f, r0, 8);
               return q > 0 && q < 1 ? <div key={r0} style={{ position: "absolute", left: T.x + T.l / 2, top: T.y + T.h * 0.5, width: lerp(0.1 * L, 0.2 * L, q), height: lerp(0.1 * L, 0.2 * L, q), transform: "translate(-50%, -50%)", borderRadius: 999, border: `8px solid ${ACCENT_1}`, boxShadow: `0 0 0 3px ${ENCRE}`, boxSizing: "border-box", opacity: 1 - q }} /> : null;
             })}
@@ -101,7 +104,7 @@ export function FenetreTelephone(p: PropsFenetreTelephone) {
         {/* doigt et anneau du toucher (dans le repère du téléphone, donc solidaires) */}
         {kd >= 0 ? (
           <>
-            {ring > 0 && ring < 1 ? (
+            {!uni && ring > 0 && ring < 1 ? (
               <div
                 style={{
                   position: "absolute",
@@ -124,7 +127,7 @@ export function FenetreTelephone(p: PropsFenetreTelephone) {
           </>
         ) : null}
       </div>
-      <Impact f={f} f0={I_TOUCHE} x={T.x + bez + bx + bl * 0.8} y={T.y + bez + by + bh / 2 + 16 + d.ty - 60} angles={[-125, -90, -55]} r0={30} />
+      <Impact f={uni ? -1 : f} f0={I_TOUCHE} x={T.x + bez + bx + bl * 0.8} y={T.y + bez + by + bh / 2 + 16 + d.ty - 60} angles={[-125, -90, -55]} r0={30} />
       {p.etiquette ? <EtiquetteBord f={f} debut={p.iEtiq ?? 6} fin={I_TOUCHE + 5} x={bornePuce(T.x + T.l - 40, p.etiquette, corpsEtiquette(p.etiquette, 64))} y={T.y + 0.075 * T.h + d.ty} texte={p.etiquette} fond={ACCENT_1} corps={corpsEtiquette(p.etiquette, 64)} inclinaison={4} /> : null}
       {p.etiquette2 ? <EtiquetteBord f={f} debut={I_TOUCHE + 8} fin={duree - SORTIE - 2} x={bornePuce(T.x + T.l - 40, p.etiquette2, corpsEtiquette(p.etiquette2, 60))} y={T.y + 0.075 * T.h + d.ty} texte={p.etiquette2} fond={ACCENT_1} corps={corpsEtiquette(p.etiquette2, 60)} inclinaison={4} pulses={[52, 64]} /> : null}
       <Sons

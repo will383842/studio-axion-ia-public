@@ -9,8 +9,9 @@ import React from "react";
  * avec « REVIENT », puis « SIGNÉ » au tampon · un geste de vie toutes les 12 i au plus jusqu'à la sortie (R4) · B sort 4 i AVANT A (S-COTE droite) · A sort S-COTE gauche 4 i.
  * Visage : couvert · bruitages : `whoosh-in` (i0), `tick_001` (envoi), `drop_002` (pose de B), `vibreur` (tampon).
  */
+import { mouvementUni, sortir } from "../communs/mouvement";
 import { Coche, DocumentSigne, EmailEnvoi } from "./interfaces-lot4";
-import { Ancre, CoqueFenetre, EtiquetteBord, Impact, H, L, Sons, accents, aspire, bornePuce, borne, lerp, prog, ress, rectTourne, secousse } from "./commun-lot4";
+import { Ancre, CoqueFenetre, COULEURS, EtiquetteBord, Impact, H, L, Sons, accents, aspire, bornePuce, borne, lerp, prog, ress, rectTourne, secousse } from "./commun-lot4";
 import type { MesuresElement, Palette } from "./commun-lot4";
 
 export const ID_FENETRE_DOUBLE = "fenetre-double";
@@ -29,17 +30,20 @@ function geo(f: number, duree: number, I_B: number, I_T: number) {
   const iA = duree - SORTIE;
   const iB = iA - SORTIE;
   const eA = 1 - Math.min(1.05, ress("GLISSE", f));
-  const sA = prog(f, iA, SORTIE, aspire);
+  // D-08, mode uni : sorties en 6 images finies aux mêmes images, ni secousse ni pulsation.
+  const uni = mouvementUni();
+  const fuite = (i0: number) => (uni ? 1 - sortir(f - (i0 + SORTIE - 6), 6) : prog(f, i0, SORTIE, aspire));
+  const sA = fuite(iA);
   const txA = eA * L - sA * 1.12 * L;
   const rotA = -2 + (-4) * eA;
   const eB = 1 - Math.min(1.12, ress("CHUTE", f, I_B));
-  const sB = prog(f, iB, SORTIE, aspire);
-  const sec = secousse(f - (I_B + 7), 0.006 * L);
+  const sB = fuite(iB);
+  const sec = uni ? 0 : secousse(f - (I_B + 7), 0.006 * L);
   const txB = eB * 0.6 * L + sB * 0.6 * L + sec;
   const tyB = eB * 0.45 * H;
   const rotB = 4 + 4 * eB;
   // B pulse (CLAQUE 1 → 1,08 → 1) à la coche et deux fois ensuite
-  const pulseB = 1 + [I_T + 4, I_T + 20, I_T + 34].reduce((a, pf) => a + 0.08 * Math.sin(Math.PI * borne((f - pf) / 7)), 0);
+  const pulseB = 1 + (uni ? [] : [I_T + 4, I_T + 20, I_T + 34]).reduce((a, pf) => a + 0.08 * Math.sin(Math.PI * borne((f - pf) / 7)), 0);
   return { iA, iB, txA, rotA, txB, tyB, rotB, sA, sB, pulseB };
 }
 
@@ -68,12 +72,14 @@ export function FenetreDouble(p: PropsFenetreDouble) {
   const xLA = bornePuce(A.x + 0.78 * A.l, eA, 64) + g.txA;
   const yLA = A.y + 4;
   const xLB = bornePuce(B.x + 0.5 * B.l, eB0, 62) + g.txB;
+  const uni = mouvementUni();
+  const fond = uni ? COULEURS.IVOIRE_CLAIR : undefined;
   const yLB = B.y + B.h + g.tyB + 6;
   return (
     <>
       {g.sA < 1 ? (
         <>
-          <CoqueFenetre x={A.x} y={A.y} l={A.l} h={A.h} rot={g.rotA} tx={g.txA}>
+          <CoqueFenetre x={A.x} y={A.y} l={A.l} h={A.h} rot={g.rotA} tx={g.txA} fond={fond}>
             <EmailEnvoi f={f} l={A.l} h={A.h} palette={p.palette} iEnvoi={I_E} />
           </CoqueFenetre>
           <EtiquetteBord f={f} debut={4} fin={I_E + 1} x={xLA} y={yLA} texte={eA} fond={ACCENT_1} corps={64} inclinaison={-3} />
@@ -82,7 +88,7 @@ export function FenetreDouble(p: PropsFenetreDouble) {
       ) : null}
       {g.sB < 1 && f >= I_B ? (
         <>
-          <CoqueFenetre x={B.x} y={B.y} l={B.l} h={B.h} rot={g.rotB} tx={g.txB} ty={g.tyB} echelle={g.pulseB}>
+          <CoqueFenetre x={B.x} y={B.y} l={B.l} h={B.h} rot={g.rotB} tx={g.txB} ty={g.tyB} echelle={g.pulseB} fond={fond}>
             <DocumentSigne f={f} l={B.l} h={B.h} palette={p.palette} iTrace={I_B + 6} iTampon={I_T} />
           </CoqueFenetre>
           <EtiquetteBord f={f} debut={I_B + 3} fin={I_T - 1} x={xLB} y={yLB} texte={eB0} fond={ACCENT_2} corps={62} inclinaison={3} />
@@ -94,7 +100,7 @@ export function FenetreDouble(p: PropsFenetreDouble) {
           ) : null}
         </>
       ) : null}
-      {g.sB < 1 ? <Impact f={f} f0={I_B + 5} x={B.x + 20} y={B.y + 10} angles={[190, 225, 260]} r0={26} /> : null}
+      {!uni && g.sB < 1 ? <Impact f={f} f0={I_B + 5} x={B.x + 20} y={B.y + 10} angles={[190, 225, 260]} r0={26} /> : null}
       <Sons
         liste={[
           { f: 0, nom: "whoosh-in" },
