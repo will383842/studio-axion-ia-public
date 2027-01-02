@@ -13,7 +13,7 @@ import { habillageFacecam, recetteFacecam, sousTitresMaisonDe, type EntreeHabill
 import { lireReglagesMonteur, reglagesMonteurVides, type EtatMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
 import { avancerChaine, etatChaineInitial, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import { scenarioComplet, TOURS_MAX } from "./aide-chaine";
-import { appliquerHabillage, ordresSimples, TAILLE, type ContexteHabillage } from "@/moteurs/montage-facecam/monteur/ordres-habillage";
+import { appliquerHabillage, ordresSimples, PHRASE_COUT, reponseDirecte, TAILLE, type ContexteHabillage } from "@/moteurs/montage-facecam/monteur/ordres-habillage";
 import { motsPourMonteur } from "@/moteurs/montage-facecam/monteur/temps";
 import { partiesARefaire, signatureMontage } from "@/moteurs/montage-facecam/retouche";
 import { lireEntreesFacecam } from "@/domaine/facecam";
@@ -130,6 +130,26 @@ function commande(sousTitres?: EtatMonteur["reglages"]["sousTitres"], maison = t
 const entree = (c: CommandeFabrication, x: Partial<EntreeHabillageFacecam> = {}): EntreeHabillageFacecam => ({ pisteMonteeCle: "montage.mov", dureeSec: 10, mots: MOTS, prefixeCartes: "cartes", ...sousTitresMaisonDe(c), ...x });
 const image = (c: CommandeFabrication, e = habillageFacecam(entree(c)).entree) => parametresComposition(c, e, recetteFacecam(c)).texte.sousTitres!;
 const vus = (d: { segments: { mots: { mot: string }[] }[] }) => d.segments.flatMap((s) => s.mots.map((m) => m.mot)).join(" ");
+
+describe("D-23 · la question de coût, et elle seule", () => {
+  it.each(["Ajoute un texte : quel prix pour ta liberté ?", "Quel que soit le coût, enlève la dernière phrase", "Mets une carte : combien coûte une mauvaise décision"])(
+    "une demande qui parle d'un coût reste une demande : %s",
+    (demande) => expect(reponseDirecte(demande)).toBeNull(),
+  );
+
+  it.each([
+    "Combien a coûté cette vidéo ?",
+    "Combien ça coûte ?",
+    "Combien ça m'a coûté ?",
+    "Combien m'a coûté cette vidéo",
+    "Combien coûte la vidéo ?",
+    "Combien j'ai dépensé pour cette vidéo ?",
+    "Ça coûte combien ?",
+    "Quel est le coût de la vidéo ?",
+    "C'est quoi le prix de cette vidéo ?",
+    "Coût de la vidéo ?",
+  ])("la question seule a sa réponse toute faite : %s", (demande) => expect(reponseDirecte(demande)).toBe(PHRASE_COUT));
+});
 
 describe("D-23 · « retire-les ici »", () => {
   it("avec l'instant courant : la phrase dite à cet instant ; sans instant : Claude décide", () => {
