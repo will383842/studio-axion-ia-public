@@ -27,6 +27,7 @@ import { lireReglagesCoupesSon } from "./reglages-coupes-son";
 import { etapesSelonChaine, resultatChaine } from "./etapes-chaine";
 import { cartesDesPassages } from "./raccords";
 import { signatureComparable } from "./recalcul-coupes";
+import { relectureDemandee } from "./relecture-deux-passes";
 import { effetsDesEntrees, etapesRetouche, etatPourRetouche, lireReprise, partiesARefaire, signatureMontage } from "./retouche";
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import { RETOUCHE_PAS_DISPONIBLE } from "@/domaine/voix-phrases";
@@ -213,7 +214,9 @@ async function avancerAvecChaine(travail: Travail, commande: CommandeFabrication
   // Une panne imprévue (stockage, réseau) n'est plus avalée : elle sort, la boucle la compte (3 essais, puis toutes les
   // 10 min, échec avec notification à 24 h). La chaîne travaille sur une copie : l'état du dernier tour réussi est gardé.
   // Lot G : la vidéo finie est relue (images ciblées, 1 correction) à la fabrication en version complète seulement.
-  const relecture = (travail.type ?? "fabrication") === "fabrication" && versionSelonPlafond(commande) === "complete";
+  // D-24c : et à la retouche qui le demande (« relis la vidéo »).
+  const aRelire = (travail.type ?? "fabrication") === "fabrication" || (travail.type === "retouche" && relectureDemandee(commande.entrees));
+  const relecture = aRelire && versionSelonPlafond(commande) === "complete";
   const avance = await avancerChaine(precedent, commande, { travailId: travail.id, versionId: travail.versionId ?? commande.videoId, relecture }, deps);
   // B-16 : second montage perdu ou trop long : la première vidéo est rendue, et ses calculs restants sont arrêtés.
   const etat: EtatChaine = repliReecoute(avance, maintenant);
@@ -394,6 +397,8 @@ export function creerMoteurMontageFacecam(dependances: DependancesMoteurFacecam 
         const etat = reprise ? etatPourRetouche(reprise, commande, parties, cartes) : { ...etatChaineInitial(), monteur: { statut: "fait" as const, cartes, ...effetsDesEntrees(commande.entrees) } };
         const aRendre = Math.max(0, cartes.length - (reprise?.cartes.length ?? 0)) + (reprise && reprise.signature.habillage !== apres.habillage && cartes.length ? 1 : 0);
         const defs = reprise ? etapesRetouche(parties, reprise.dureeSec, aRendre, reecouteDemandee(commande)) : etapesFabrication(commande).filter((e) => e.cle !== "relecture");
+        // D-24c : relecture demandée (version complète) : son étape ferme la retouche.
+        if (relectureDemandee(commande.entrees) && versionSelonPlafond(commande) === "complete") defs.push({ cle: "relecture", nom: "La relecture", icone: "oeil", dependDe: [defs[defs.length - 1].cle], dureeEstimeeSec: 1.5 });
         const travail = nouveauTravail(defs, { ...contexte, type: "retouche" }, commande);
         return { ...travail, parametres: { planIds, version: versionSelonPlafond(commande), chaine: etat, refaire: [...(reprise ? parties : ["tout"])] } };
       }

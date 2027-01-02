@@ -45,6 +45,23 @@ export function deuxPassesDemandees(entrees: unknown): boolean {
   return (entrees as { facecamRelecture?: { passes?: unknown } } | undefined)?.facecamRelecture?.passes === 2;
 }
 
+/** D-24c : « relis la vidéo » (`entrees.facecamRelecture.demandee`), pour la version qui la porte seulement. */
+export function relectureDemandee(entrees: unknown): boolean {
+  return (entrees as { facecamRelecture?: { demandee?: unknown } } | undefined)?.facecamRelecture?.demandee === true;
+}
+
+export function avecRelectureDemandee(entrees: Record<string, unknown>): Record<string, unknown> {
+  return { ...entrees, facecamRelecture: { passes: 2, demandee: true } };
+}
+
+/** Toute autre demande ôte la marque (sinon chaque retouche relirait de nouveau) ; rien à ôter : le MÊME objet. */
+export function sansRelectureDemandee(entrees: Record<string, unknown>): Record<string, unknown> {
+  if (!relectureDemandee(entrees)) return entrees;
+  const { demandee: _demandee, ...reste } = entrees.facecamRelecture as Record<string, unknown>;
+  void _demandee;
+  return { ...entrees, facecamRelecture: reste };
+}
+
 const horloge = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** `n` éléments répartis sur toute la liste (jamais les `n` premiers). */
