@@ -19,7 +19,7 @@ import { CACHE_VIDEO_RENDU_OCTETS, paquetCompositions, REGLAGES_RENDU } from "..
 import { mesurerExport } from "./composition.js";
 import { argumentsCopieSansPerte, argumentsPoserSon, argumentsVmafPiste, DEBIT_SON, ETIQUETTES_BT709, plagesComparables, QUALITE_IMAGES_JPEG } from "./encodage-unique.js";
 import { ID_COMPOSITION_FACECAM_V4, preparerMediasV4 } from "./facecam-v4.js";
-import { controlerMediasPlaquettesV4, telechargerVideosIllustrationV4 } from "./medias-plaquettes-v4.js";
+import { controlerMediasPlaquettesV4, retirerCapturesAbsentes, telechargerCapturesV4, telechargerVideosIllustrationV4 } from "./medias-plaquettes-v4.js";
 
 /** Nom du fichier servi (avec l'extension de la voie). */
 export const PISTE_MONTEE = "piste-montee";
@@ -197,12 +197,14 @@ export async function executerAnimation(demande: DemandeRendu, contexte: Context
 
   // 2. Médias des plaquettes, paquet, serveur local.
   await telechargerVideosIllustrationV4(demande.entrees, medias, (u, f) => outils.telecharger(u, f, signal));
+  const captures = await telechargerCapturesV4(demande.entrees, medias, (u, f) => outils.telecharger(u, f, signal), signal);
+  const { elements: elementsV4, retirees: capturesRetirees } = retirerCapturesAbsentes(p.plan.elementsV4, captures);
   await outils.preparerMedias(medias);
   controlerMediasPlaquettesV4(p.plan.elementsV4, new Set(await readdir(medias)));
   const serveUrl = await outils.paquet(signal);
   const serveur = await outils.servir(medias);
   try {
-    const inputProps = { ...p.plan, fps: p.cadence, duree: p.dureeSec, largeur: p.largeur, hauteur: p.hauteur, groupes: [], sansBarre: true, prise: { src: `${PISTE_MONTEE}.mov`, finSec: p.dureeSec }, mediasBase: serveur.base };
+    const inputProps = { ...p.plan, elementsV4, fps: p.cadence, duree: p.dureeSec, largeur: p.largeur, hauteur: p.hauteur, groupes: [], sansBarre: true, prise: { src: `${PISTE_MONTEE}.mov`, finSec: p.dureeSec }, mediasBase: serveur.base };
     const tempsPreparationSec = secondes(depart);
     const debutRendu = Date.now();
     const bruitages = p.bruitages === true;
@@ -221,7 +223,7 @@ export async function executerAnimation(demande: DemandeRendu, contexte: Context
     const qualite = p.mesurerQualite ? await noterQualite(p, video, piste, dossier, signal, outils) : {};
     await outils.deposer(demande.sortie.urlDepot, video, "video/mp4", signal);
     const encodagesImage = 1 + copieAvecPerte;
-    return { mesures: { ...mesures, ...qualite, encodages: encodagesImage, encodagesImage, encodagesSon: 1, sonDeLaPiste: bruitages ? 0 : 1, ...(copieAvecPerte ? { copieAvecPerte } : {}), tempsPreparationSec, tempsRenduSec, plaquettes: p.plan.elementsV4.length } };
+    return { mesures: { ...mesures, ...qualite, encodages: encodagesImage, encodagesImage, encodagesSon: 1, sonDeLaPiste: bruitages ? 0 : 1, ...(copieAvecPerte ? { copieAvecPerte } : {}), tempsPreparationSec, tempsRenduSec, plaquettes: elementsV4.length, ...(capturesRetirees ? { "captures-retirees": capturesRetirees } : {}) } };
   } finally {
     await serveur.fermer();
   }

@@ -4,6 +4,7 @@ import type { MotMonte } from "@/domaine/facecam-animation";
 import { MODELE_ECRITURE } from "@/fournisseurs/claude/tarifs";
 import type { DefinitionRole } from "@/generateur/roles/types";
 import { catalogueV4Ouvert } from "../montage-facecam-animee/realisateur/catalogue-v4-extensions";
+import { blocExemples } from "./choix-animations-exemples";
 import { IDEES, modelesProposes, nombreDemande, RAISON_MAX, schemaChoix } from "./choix-animations";
 
 type Fiche = ReturnType<typeof catalogueV4Ouvert>[number];
@@ -12,8 +13,9 @@ const plage = (nom: string, [a, b]: readonly [number, number]) => (b === 0 ? "" 
 const ligne = (f: Fiche) =>
   `- ${f.id} [${[plage("mots", f.textes), plage("lignes", f.lignes)].join("").trim()}${f.exigeNombreDit ? ", nombre" : ""}] : ${f.contenu.split(" ; ")[0].replace(/\bWill\b/g, "la personne").slice(0, 150)}`;
 
-export function consigneChoix(): string {
-  return [
+/** D-14 : avec `exemples`, une seconde consigne fixe ; sans, celle de D-06 à l'octet. */
+export function consigneChoix(x: { exemples?: boolean } = {}): string {
+  const consigne = [
     "Tu choisis les quelques animations qui aident à comprendre une vidéo où une personne parle face à la caméra.",
     `Une animation = une idée DITE, parmi : ${IDEES.join(", ")}. Zéro animation est une bonne réponse.`,
     "Classe-les de la plus utile à la moins utile. Ne remplis jamais pour remplir.",
@@ -28,6 +30,7 @@ export function consigneChoix(): string {
     "Modèles permis (identifiant [ce qu'il faut remplir] : ce qu'il montre) :",
     ...modelesProposes().map(ligne),
   ].join("\n");
+  return x.exemples ? `${consigne}\n\n${blocExemples()}` : consigne;
 }
 
 /** Des numéros, des mots, un niveau et des passages pris : ni image, ni son, ni nom de vidéo. */
@@ -54,11 +57,11 @@ export function messageChoix(x: {
   ].join("\n");
 }
 
-export function roleChoixAnimations(): DefinitionRole {
+export function roleChoixAnimations(x: { exemples?: boolean } = {}): DefinitionRole {
   return {
     id: "choix-animations-facecam",
     version: 1,
-    consigne: consigneChoix(),
+    consigne: consigneChoix(x),
     schema: schemaChoix,
     modele: MODELE_ECRITURE,
     effort: "low",

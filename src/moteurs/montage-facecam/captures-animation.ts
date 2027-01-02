@@ -74,3 +74,19 @@ export function plaquettesCaptures(x: {
   const { plaquettes } = depuisElements(elements, x.mots, { moteur: "plaquettes-v4", niveau: "sobre", numeroStyle: 0 });
   return { plaquettes: plaquettes.map((p, k) => ({ ...p, id: `c${k + 1}` })), lectures, absentes };
 }
+
+/** D-10 : les lignes du bilan. `noms` : identifiant → nom donné par la personne, affiché en texte. */
+export function phrasesBilanCaptures(x: {
+  montrees: number;
+  absentes: readonly { id: string; raison: "introuvable" | "pas-de-place" }[];
+  /** Montrées, mais au texte trop petit (`texteLisible: false`). */
+  illisibles: readonly string[];
+  noms: Readonly<Record<string, string>>;
+}): string[] {
+  const nom = (id: string) => `Capture « ${(x.noms[id] ?? id).slice(0, 60)} »`;
+  return [
+    ...(x.montrees > 0 ? [`${x.montrees} capture${x.montrees > 1 ? "s montrées" : " montrée"}.`] : []),
+    ...x.absentes.map((a) => `${nom(a.id)} : ${a.raison === "introuvable" ? "je n'ai pas retrouvé la phrase" : "pas de place pour la montrer à ce moment"}.`),
+    ...x.illisibles.map((id) => `${nom(id)} : le texte est trop petit pour être lu sur un téléphone. Recadrez-la.`),
+  ];
+}
