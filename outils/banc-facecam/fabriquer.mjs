@@ -59,9 +59,12 @@ export function couleurDansLeSignal(hexa, couleurs) {
 
 const entre = (debut, fin) => `between(t,${debut},${fin})`;
 
+// Somme en arbre équilibré : FFmpeg 8 refuse une expression trop profonde.
+const somme = (t) => (t.length < 2 ? (t[0] ?? "0") : `(${somme(t.slice(0, t.length >> 1))}+${somme(t.slice(t.length >> 1))})`);
+
 function son(prise) {
-  const parole = prise.mots.map((m) => entre(m.debut, m.fin)).join("+");
-  const claques = prise.id === "longue-cadence-variable" ? `+0.8*sin(2*PI*3000*t)*(${CLAQUEMENTS_SEC.map((t) => entre(t, t + DUREE_CLAQUEMENT)).join("+")})` : "";
+  const parole = somme(prise.mots.map((m) => entre(m.debut, m.fin)));
+  const claques = prise.id === "longue-cadence-variable" ? `+0.8*sin(2*PI*3000*t)*(${somme(CLAQUEMENTS_SEC.map((t) => entre(t, t + DUREE_CLAQUEMENT)))})` : "";
   return `aevalsrc='0.2*sin(2*PI*220*t)*gt(${parole},0)${claques}':s=48000:d=${prise.dureeSec}`;
 }
 
@@ -85,7 +88,7 @@ function image(prise) {
   if (variable) suite.push("settb=1/600,setpts='round((floor(N/54)*2+if(lt(mod(N,54),30),mod(N,54)/30,1+(mod(N,54)-30)/24))/TB)'");
   suite.push(`scale=out_color_matrix=${c.matrice === "bt709" ? "bt709" : "bt2020"}:out_range=tv`, `format=${prise.couleurs === "sdr" ? "yuv420p" : "yuv420p10le"}`);
   if (prise.id === "longue-cadence-variable") {
-    suite.push(`drawbox=color=white:t=fill:enable='${CLAQUEMENTS_SEC.map((t) => entre(t, t + DUREE_CLAQUEMENT)).join("+")}'`);
+    suite.push(`drawbox=color=white:t=fill:enable='${somme(CLAQUEMENTS_SEC.map((t) => entre(t, t + DUREE_CLAQUEMENT)))}'`);
   }
   // Prise tournée : rangée couchée dans le fichier, redressée à la lecture par la métadonnée de rotation.
   if (prise.rotation === 90) suite.push("transpose=clock");

@@ -123,3 +123,26 @@ describe("calculs des mesures, sur des relevés écrits à la main", () => {
     await rm(d, { recursive: true });
   });
 });
+
+describe("le son d'essai tient dans les limites de FFmpeg", () => {
+  /** Plus grand nombre de « + » au même niveau de parenthèses : FFmpeg les empile en profondeur, et la version 8 refuse. */
+  const chaineMax = (expression: string) => {
+    const niveaux = [0];
+    let max = 0;
+    for (const c of expression) {
+      if (c === "(") niveaux.push(0);
+      else if (c === ")") niveaux.pop();
+      else if (c === "+") max = Math.max(max, ++niveaux[niveaux.length - 1]!);
+    }
+    return max;
+  };
+
+  it("aucune longue chaîne de sommes, même avec des centaines de mots", () => {
+    const mots = Array.from({ length: 400 }, (_, i) => ({ texte: "mot", debut: i * 0.45, fin: i * 0.45 + 0.3 }));
+    const args = commandeFabriquer({ ...prise("longue-cadence-variable"), mots }, "/dossier");
+    const expressions = args.filter((a) => a.includes("between("));
+    expect(expressions).toHaveLength(2);
+    for (const e of expressions) expect(chaineMax(e)).toBeLessThanOrEqual(2);
+    expect(expressions.join("").match(/between\(t,/g)!.length).toBeGreaterThanOrEqual(400);
+  });
+});
