@@ -76,12 +76,12 @@ export function AttenteFacecam({ initial, relance, detaille = false }: { initial
     <section aria-label="Montage en cours" className="space-y-4">
       {(detaille || arret) && (
         <div aria-live="polite" className="space-y-2">
-          {detaille && <EtatMontage travail={t} />}
+          {detaille && !arret && <EtatMontage travail={t} />}
           <VotrePrise constats={detaille ? constats : constats.filter((c) => c.source === "arret")} onGeste={geste} />
         </div>
       )}
 
-      <EnTeteSuivi etat={vue.etat} pret={heurePrete(t.finEstimee)} message={relance ?? t.erreur?.messagePourWill} />
+      <EnTeteSuivi etat={vue.etat} pret={heurePrete(t.finEstimee)} message={relance ?? (arret ? "Choisissez comment continuer avec les boutons ci-dessus." : t.erreur?.messagePourWill)} />
 
       <SuiviFabrication vue={vue} compacte />
 
