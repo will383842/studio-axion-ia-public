@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parametresComposition } from "@/briques/composition/parametres";
 import type { OutilsMontage } from "@/briques/composition/montage";
-import { commandeEssai } from "./aide-chaine";
+import { commandeEssai, passerCommande, scenarioComplet } from "./aide-chaine";
 import { habillageFacecam, outilsAvecSonLivre, RECETTE_COMPOSITION_FACECAM } from "@/moteurs/montage-facecam/habillage";
 import { capacitesRendu, VERSION } from "../../studio-rendu/src/capacites";
 import { argumentsNiveau, gainLivre, livrerSon } from "../../studio-rendu/src/son/niveau-livre";
@@ -92,5 +92,23 @@ describe("la cible part avec la recette, seulement allumé", () => {
     expect(capacitesRendu(["composition"])).toEqual(["carte.capture-telephone", "carte.ecran-en-grand", "carte.jauge-chiffre", "composition", "composition.son-livre"]);
     expect(capacitesRendu(["mixage"])).toEqual(["mixage"]);
     expect(VERSION).toBe("6");
+  });
+});
+
+describe("la chaîne passe le son visé au rendu (étape 7)", () => {
+  const sons = async (allume: boolean | undefined) => {
+    const m = scenarioComplet();
+    const deps = { ...m.deps, ...(allume === undefined ? {} : { controleCommun: async () => allume }) };
+    await passerCommande(() => ({ ...m, deps }));
+    return (m.demandes as [string, { parametres?: { mode?: string; export?: { sonLivre?: unknown } } }][])
+      .filter(([sorte, d]) => sorte === "rendu" && d.parametres?.mode === "complet")
+      .map(([, d]) => d.parametres!.export!.sonLivre);
+  };
+
+  it("allumé : le 9:16 et les autres formats ; éteint : rien de plus", async () => {
+    const allume = await sons(true);
+    expect(allume.length).toBeGreaterThan(1);
+    for (const s of allume) expect(s).toEqual(CIBLE);
+    for (const eteint of [await sons(false), await sons(undefined)]) expect(eteint.every((s) => s === undefined)).toBe(true);
   });
 });

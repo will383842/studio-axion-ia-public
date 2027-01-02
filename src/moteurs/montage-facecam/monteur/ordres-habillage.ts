@@ -2,7 +2,10 @@
  * D-23 : les ordres d'habillage dits au chat. PUR : aucun appel, aucun dépôt. Une demande simple est comprise ici, sans
  * Claude ; une phrase avec autre chose dedans rend `null`. Les animations et les bruitages sont lus, pas encore appliqués.
  */
-import { TAILLE, type EtatMonteur, type OrdresSousTitres } from "./appliquer";
+import type { DosageMotion } from "@/briques/dosage-motion/types";
+import { DOSAGES } from "@/briques/dosage-motion/types";
+import { CRANS_VOLUME, phraseReglages, type CleReglage, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
+import { TAILLE, tracer, type EtatMonteur, type OrdresSousTitres } from "./appliquer";
 import type { OperationHabillage } from "./operations";
 import { horloge, type MotMonteur } from "./temps";
 
@@ -125,4 +128,84 @@ export function appliquerHabillage(etat: EtatMonteur, op: OperationHabillage, x:
   }
   if (op.remettre) return st.retires?.length ? avec(etat, { ...st, retires: undefined }, "J'ai remis les sous-titres.") : { refus: "Aucun sous-titre n'est retiré." };
   return { refus: "Pas encore possible : la place se règle bientôt depuis le chat." };
+}
+
+const NIVEAU_AU_BOUT = { plus: "C'est déjà le niveau d'animations le plus haut.", moins: "Il n'y a déjà aucune animation." };
+
+export interface ContexteHabillages extends ContexteHabillage {
+  /** Réglages de la version sur laquelle on travaille. */
+  actuel: Pick<ReglagesEcran, "niveauAnimation" | "placeSousTitres" | "volumeBruitages">;
+  /** Champs ouverts à l'écran : le chat n'ouvre rien de plus. */
+  ouverts: readonly CleReglage[];
+}
+
+export interface IssueHabillages {
+  etat: EtatMonteur;
+  /** Niveau, place, bruitages : à écrire dans les styles de la nouvelle version. */
+  reglages: ReglagesEcran;
+  /** Tout ce qui est à dire, dans l'ordre. */
+  phrases: string[];
+  faits: string[];
+  /** Les faits qui ne sont pas un réglage : le réglage a sa propre ligne quand on propose. */
+  faitsEtat: string[];
+  refus: string[];
+}
+
+/** Plusieurs ordres d'habillage ; `consigneId` : de quoi « Annuler » plus tard. */
+export function appliquerHabillages(depart: EtatMonteur, ops: readonly OperationHabillage[], x: ContexteHabillages, consigneId?: string): IssueHabillages {
+  let etat = depart;
+  const reglages: ReglagesEcran = {};
+  const avant: ReglagesEcran = {};
+  const phrases: string[] = [];
+  const faits: string[] = [];
+  const refus: string[] = [];
+  const faitsEtat: string[] = [];
+  const refuser = (p: string) => void (phrases.push(p), refus.push(p));
+  const regler = <C extends "niveauAnimation" | "placeSousTitres" | "volumeBruitages">(cle: C, valeur: NonNullable<ReglagesEcran[C]>) => {
+    if (x.actuel[cle] !== undefined) avant[cle] ??= x.actuel[cle];
+    reglages[cle] = valeur;
+    const phrase = phraseReglages({ [cle]: valeur });
+    phrases.push(phrase);
+    faits.push(phrase);
+  };
+  for (const op of ops) {
+    if (op.type === "niveauAnimation") {
+      const actuel = (reglages.niveauAnimation ?? x.actuel.niveauAnimation) as DosageMotion;
+      const voulu = op.niveau ?? DOSAGES[DOSAGES.indexOf(actuel) + (op.sens === "plus" ? 1 : -1)];
+      if (!voulu || voulu === actuel) refuser(NIVEAU_AU_BOUT[op.sens ?? "moins"]);
+      else regler("niveauAnimation", voulu);
+    } else if (op.type === "styleSousTitres" && op.hauteur !== undefined) {
+      const place = reglages.placeSousTitres ?? x.actuel.placeSousTitres;
+      const voulue = op.hauteur === "plus-haut" ? "milieu" : "bas";
+      if (!x.ouverts.includes("placeSousTitres")) refuser("Pas encore possible : la place des sous-titres ne se règle pas encore.");
+      else if (place === voulue) refuser(voulue === "milieu" ? "Les sous-titres sont déjà au plus haut." : "Les sous-titres sont déjà en bas.");
+      else regler("placeSousTitres", voulue);
+    } else if (op.type === "volumeBruitages" && (op.sens === "plus" || op.sens === "moins") && x.ouverts.includes("volumeBruitages")) {
+      const volume = reglages.volumeBruitages ?? x.actuel.volumeBruitages ?? 0;
+      const voulu = CRANS_VOLUME[CRANS_VOLUME.indexOf(volume) + (op.sens === "plus" ? 1 : -1)];
+      if (voulu === undefined) refuser("C'est déjà le cran le plus loin dans ce sens.");
+      else regler("volumeBruitages", voulu);
+    } else {
+      const issue = appliquerHabillage(etat, op, x);
+      if ("refus" in issue) refuser(issue.refus);
+      else {
+        etat = issue.etat;
+        phrases.push(issue.phrase);
+        faits.push(issue.phrase);
+        faitsEtat.push(issue.phrase);
+      }
+    }
+  }
+  const sousTitres = etat !== depart;
+  if (consigneId && (sousTitres || Object.keys(avant).length))
+    etat = tracer(etat, consigneId, { ...(sousTitres ? { sousTitresAvant: depart.reglages.sousTitres ?? null } : {}), ...(Object.keys(avant).length ? { reglagesAvant: avant } : {}) });
+  return { etat, reglages, phrases, faits, faitsEtat, refus };
+}
+
+const POUR_TOUTES = /[,\s]+(?:et )?(?:pour|sur) toutes (?:mes |les )?vid[ée]os[\s.!]*$/i;
+
+/** « … pour toutes mes vidéos » : la demande sans ces mots, et la marque. */
+export function separerPourToutes(demande: string): { demande: string; pourToutes: boolean } {
+  const m = POUR_TOUTES.exec(demande);
+  return m && m.index > 0 ? { demande: demande.slice(0, m.index).trim(), pourToutes: true } : { demande, pourToutes: false };
 }

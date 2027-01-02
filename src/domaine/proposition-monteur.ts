@@ -12,7 +12,7 @@ export interface LigneProposition {
   sorte: "fait" | "impossible" | "preciser";
   texte: string;
   retiree?: true;
-  source: { consigneId: string } | { reglages: ReglagesEcran } | { formats: RatioFacecam[] } | { sousTitres: true } | null;
+  source: { consigneId: string } | { reglages: ReglagesEcran } | { formats: RatioFacecam[] } | { sousTitres: true } | { montage: true } | { couverture: true } | null;
 }
 
 export interface Proposition {
@@ -31,6 +31,8 @@ export interface SuiteProposition {
   garderPourLesProchaines: boolean;
   /** Corrections de sous-titres d'avant ce message : rendues si leur ligne est retirée. */
   correctionsAvant?: ReglagesMonteur["correctionsSousTitres"];
+  /** Titre de couverture demandé : changé au lancement seulement. */
+  titreCouverture?: string;
 }
 
 export function lignesDe(x: {
@@ -42,6 +44,10 @@ export function lignesDe(x: {
   formats?: RatioFacecam[];
   /** La phrase des corrections de sous-titres faites sans Claude. */
   sousTitres?: string;
+  /** Ce qui change l'état sans consigne (coupes, habillage, carte expliquée) : UNE ligne, retirée d'un bloc. */
+  montage?: readonly string[];
+  /** Nouveau titre de couverture. */
+  couverture?: string;
 }): LigneProposition[] {
   const fait = (texte: string, source: LigneProposition["source"]) => ({ sorte: "fait" as const, texte, source });
   const autre = (sorte: "impossible" | "preciser") => (texte: string) => ({ sorte, texte, source: null });
@@ -54,6 +60,9 @@ export function lignesDe(x: {
     ...reglages,
     ...(x.formats ?? []).map((f) => fait(`Ajouter le format ${f}.`, { formats: [f] })),
     ...(x.sousTitres ? [fait(x.sousTitres, { sousTitres: true })] : []),
+    // L'état proposé ne se découpe pas changement par changement : une seule ligne, sinon « Retirer » ne retirerait rien.
+    ...(x.montage?.length ? [fait(x.montage.join(" "), { montage: true })] : []),
+    ...(x.couverture ? [fait(`Titre de la couverture : « ${x.couverture} ».`, { couverture: true })] : []),
     ...[...x.dits, ...x.refus].map(autre("impossible")),
     ...[...x.resumes.filter((r) => !r.comprise).map((r) => r.resume), ...x.demandes].map(autre("preciser")),
   ].map((l, i) => ({ id: `l${i + 1}`, ...l }));
@@ -68,13 +77,13 @@ export function retirerLigne(p: Proposition, ligneId: string): Proposition {
  * Ce que « Lancer » fabrique ; `null` : plus rien à faire. Les consignes retirées sont annulées de la DERNIÈRE à la
  * première : deux consignes sur le même réglage rendent bien la valeur de départ.
  */
-export function aLancer(p: Proposition, s: SuiteProposition): { etat?: EtatMonteur; reglages?: ReglagesEcran; formats?: RatioFacecam[] } | null {
+export function aLancer(p: Proposition, s: SuiteProposition): { etat?: EtatMonteur; reglages?: ReglagesEcran; formats?: RatioFacecam[]; couverture?: true } | null {
   const gardees = p.lignes.filter((l) => l.sorte === "fait" && !l.retiree);
   if (!gardees.length) return null;
   const retirees = p.lignes.filter((l) => l.retiree).reverse();
 
   let etat: EtatMonteur | undefined;
-  if (s.etatApres && gardees.some((l) => l.source && ("consigneId" in l.source || "sousTitres" in l.source))) {
+  if (s.etatApres && gardees.some((l) => l.source && ("consigneId" in l.source || "sousTitres" in l.source || "montage" in l.source))) {
     etat = s.etatApres;
     for (const { source } of retirees) {
       if (source && "consigneId" in source) etat = annulerConsigne(etat, source.consigneId);
@@ -87,5 +96,6 @@ export function aLancer(p: Proposition, s: SuiteProposition): { etat?: EtatMonte
     ...(etat ? { etat } : {}),
     ...(Object.keys(reglages).length ? { reglages } : {}),
     ...(formats.length ? { formats } : {}),
+    ...(gardees.some((l) => l.source && "couverture" in l.source) ? { couverture: true as const } : {}),
   };
 }

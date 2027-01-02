@@ -37,7 +37,8 @@ export async function controlerVertical({ etat, commande, deps }: ContexteAccroc
       ratio: "9:16",
       plans: plans916PourControle(plans, source(etat, piste), piste),
       zone: { haut: z.haut / 100, droite: z.droite / 100, bas: z.bas / 100, gauche: z.gauche / 100 },
-      ...(sousTitres ? { sousTitres: { centrePct, jonctions: partages.flatMap((p) => (p.ligne ? [{ debutSec: p.debutSec, finSec: p.finSec, centrePct: p.ligne.centrePct }] : [])) } } : {}),
+      ...(sousTitres ? { sousTitres: { centrePct, jonctions: [...partages.flatMap((p) => (p.ligne ? [{ debutSec: p.debutSec, finSec: p.finSec, centrePct: p.ligne.centrePct }] : [])), ...(supplements?.lignesSousTitres ?? [])] } } : {}),
+      ...(supplements?.lignesSousTitres ? { placement: true } : {}),
       ecransPartages: partages.map((p) => ({ debutSec: p.debutSec, finSec: p.finSec, placement: { sourceY: p.sourceY } })),
       // Personne sur un côté ou en vignette : le contrôle ne sait pas la juger, comme un plein écran.
       cartesPleinEcran: [...(supplements?.cartesPleinEcran ?? []), ...(supplementsMiseEnPage?.misesEnPage ?? [])],

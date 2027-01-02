@@ -68,7 +68,7 @@ vi.mock("@/components/google-drive/SelecteurDrive", () => ({
 }));
 vi.mock("@/services/auth", async (original) => ({ ...(await original<object>()), exigerSession: async () => ({}) }));
 vi.mock("@/services/reglages-facecam", () => ({ lireReglageFacecam: async () => monde.allume }));
-vi.mock("@/services/style-facecam", () => ({ lireStyleCourant: async () => ({ nomAffiche: monde.nom }), ouvertureDesReglages: async () => ({ ouverts: ["formats"] }) }));
+vi.mock("@/services/style-facecam", () => ({ lireStyleCourant: async () => ({ nomAffiche: monde.nom }), ouvertureDesReglages: async () => ({ ouverts: ["formats"] }), stylesPrecedents: async () => ({ courant: { numero: 0 }, phrase: "", precedents: [] }) }));
 vi.mock("@/services/videos", async (original) => ({ ...(await original<object>()), obtenirVideo: async () => monde.video }));
 vi.mock("@/services/monteur-facecam", async (original) => ({ ...(await original<object>()), vueVotreVideo: async () => ({}), vueReglagesVideo: async () => ({ ouverts: ["formats"], valeurs: {}, derniers: {}, possible: true }) }));
 vi.mock("@/services/envoi-facecam", async (original) => ({
@@ -227,6 +227,8 @@ describe("les actions face caméra", () => {
     transcrireRemarqueAction: { toujours: [], nouveau: [] },
     validerLogoOutilAction: { toujours: [], nouveau: SANS_VIDEO },
     repondreAvisPriseAction: { toujours: VIDEO, nouveau: NOUVEAU },
+    lancerVersionCompleteAction: { toujours: VIDEO, nouveau: NOUVEAU },
+    repondreEffacementPriseAction: { toujours: VIDEO, nouveau: NOUVEAU },
     // X-21 : lire la liste ou regarder une version ne change rien, donc rien n'est rafraîchi.
     versionsDeLaVideoAction: { toujours: [], nouveau: [] },
     lectureDeLaVersionAction: { toujours: [], nouveau: [] },
@@ -299,7 +301,7 @@ describe("les écrans", () => {
     const html = await pageListe();
     expect(etapeMarquee(html)).toBe("Texte");
     expect(html).toContain("Aucune vidéo à filmer");
-    expect(html).toMatch(/href="\/nouvelle\/facecam"[^>]*>Commencer/);
+    expect(html).toMatch(/href="\/ecrire\/atelier\?retour=%2Fface-camera"[^>]*>Commencer/);
     expect(html).toContain("déjà filmé");
   });
 
@@ -364,7 +366,7 @@ describe("les écrans", () => {
 
   it("montage en échec : un lien mène à la fiche", async () => {
     monde.video = video({ statut: "echec" }, { id: "t", statut: "echec" });
-    expect(await pageVideo()).toContain('href="/videos/v1"');
+    expect(await pageVideo()).toContain('href="/videos/v1?fiche=1"');
   });
 
   it("montage en échec avec une version prête : lecteur et téléchargement, et le lien vers la fiche", async () => {
@@ -374,7 +376,7 @@ describe("les écrans", () => {
     expect(etapeMarquee(html)).toBe("Montage");
     expect(poses(html)).toEqual(["AttenteFacecam", "LecteurVersions"]);
     expect(html).toMatch(/href="\/f\/s1.mp4" download/);
-    expect(html).toContain('href="/videos/v1"');
+    expect(html).toContain('href="/videos/v1?fiche=1"');
   });
 
   it("montage en échec sans version prête : ni lecteur ni téléchargement", async () => {
@@ -387,7 +389,7 @@ describe("les écrans", () => {
 
   it("montage arrêté sans travail : « Réessayer » mène à la fiche", async () => {
     monde.video = video({ statut: "annulee" });
-    expect(await pageVideo()).toMatch(/href="\/videos\/v1"[^>]*>Réessayer/);
+    expect(await pageVideo()).toMatch(/href="\/videos\/v1\?fiche=1"[^>]*>Réessayer/);
   });
 
   it("prête : « Ma vidéo » pose le lecteur et les retouches, avec le téléchargement", async () => {

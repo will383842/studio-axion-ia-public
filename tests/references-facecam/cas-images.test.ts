@@ -7,7 +7,10 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { visageDuPlan } from "@/briques/formats-facecam/cadrage";
 import type { PlanCamera } from "@/briques/realisation";
-import { CAS, pisteDessinee, TEXTES, VISAGES } from "../../outils/references-facecam/cas-images.mjs";
+import { controlerFormat } from "@/briques/formats-facecam/controle";
+import { mesurer } from "@/moteurs/montage-facecam/mesures-relecture";
+import type { ElementRelu } from "@/moteurs/montage-facecam/relecture-deux-passes";
+import { CAS, DEFAUTS_SEMES, pisteDessinee, TEXTES, VISAGES } from "../../outils/references-facecam/cas-images.mjs";
 import { comparerCas, nonAcceptes, SEUIL_BANDE, SEUIL_IMAGE } from "../../outils/references-facecam/comparer-images.mjs";
 
 const RACINE = resolve(__dirname, "../..");
@@ -112,5 +115,27 @@ describe("le contrôle reste lancé et sans image rangée", () => {
     expect(w).not.toContain("secrets.");
     expect(w).toMatch(/permissions:\s*\n\s*contents: read\s*\n/);
     expect(w).toContain("studio-rendu/compositions/(commune|sous-titres)/");
+  });
+});
+
+describe("D-15 · étape 6 : les défauts semés", () => {
+  const trouves = (d: (typeof DEFAUTS_SEMES)[number]) => {
+    const format = controlerFormat(d.format as Parameters<typeof controlerFormat>[0]);
+    return mesurer({ elements: d.elements as ElementRelu[], visageCache: d.visageCache, format }).map((x) => x.defaut);
+  };
+
+  it("dix défauts, trois images saines, chacun dit qui doit le trouver", () => {
+    expect(DEFAUTS_SEMES.filter((d) => d.qui !== "personne")).toHaveLength(10);
+    expect(DEFAUTS_SEMES.filter((d) => d.qui === "personne")).toHaveLength(3);
+    expect(new Set(DEFAUTS_SEMES.map((d) => d.id)).size).toBe(13);
+    // Les défauts semés ne changent pas les images comparées.
+    expect(CAS.some((c) => DEFAUTS_SEMES.some((d) => d.id === c.id))).toBe(false);
+  });
+
+  it("mesures seules : les défauts marqués « code » tous trouvés, zéro sur les images saines", () => {
+    const code = DEFAUTS_SEMES.filter((d) => d.qui === "code");
+    expect(code.length).toBeGreaterThan(0);
+    for (const d of code) expect(trouves(d), d.id).toContain(d.attendu);
+    for (const d of DEFAUTS_SEMES.filter((x) => x.qui === "personne")) expect(trouves(d), d.id).toEqual([]);
   });
 });

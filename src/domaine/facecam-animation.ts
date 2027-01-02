@@ -37,6 +37,8 @@ export interface PlaquetteAncree {
   ancres: { champ: "lignes" | "instants" | "verdict"; rang: number; ancre: Ancre }[];
   /** Les instants internes y sont ceux d'origine, remplacés par `versTemps`. */
   contenu: Omit<ElementV4Plan, "id" | "debut" | "fin" | "motIndex">;
+  /** Pourquoi cette animation, en français simple (D-06) ; absente des blocs d'avant. */
+  raison?: string;
 }
 export interface BlocAnimation {
   version: 1;
@@ -227,6 +229,7 @@ const schemaPlaquette = z
     decalageFinSec: z.number(),
     ancres: z.array(z.object({ champ: z.enum(["lignes", "instants", "verdict"]), rang: indice, ancre: z.object({ mot: indice, decalageSec: z.number() }) })),
     contenu: schemaElementV4.omit({ id: true, debut: true, fin: true, motIndex: true }),
+    raison: z.string().max(120).optional(),
   })
   .refine((p) => p.motFin >= p.motDebut);
 

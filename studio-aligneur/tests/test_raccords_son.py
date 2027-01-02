@@ -315,3 +315,36 @@ class Monter(unittest.TestCase):
         x = np.ones(SR, dtype=np.float32)
         gardes = [{"debutSec": 0.0, "finSec": 0.04}, {"debutSec": 0.5, "finSec": 0.54}]
         np.testing.assert_array_equal(son.monter(x, gardes, fondus={0: 0.025}), son.monter(x, gardes))
+
+
+class EtapeSynchroLivree(unittest.TestCase):
+    """`/image`, étape `synchro-livree` : la vidéo FINIE comparée à la prise, sans rien décoder de l'image."""
+
+    def _lancer(self, parametres, mesure=None):
+        from aligneur import image
+
+        dossier = tempfile.mkdtemp(prefix="synchro-")
+        self.addCleanup(shutil.rmtree, dossier, ignore_errors=True)
+        demande = {"source": "finie.mp4", "parametres": {"etape": "synchro-livree", **parametres}}
+        with mock.patch.object(image, "decalage_synchro", return_value=mesure) as m, mock.patch.object(image, "executer_passe", side_effect=AssertionError):
+            r = image.executer_image(demande, dossier, lambda p: None)
+        return r, m
+
+    def test_rend_la_forme_de_decalage_synchro(self):
+        plans = [{"debutSec": 0, "finSec": 4, "priseDebutSec": 1}]
+        mesure = {"images": 2, "ms": 80}
+        r, m = self._lancer({"prise": "prise.mov", "plans": plans, "imagesParSec": 30}, mesure)
+        self.assertEqual(r, {"synchro": mesure})
+        m.assert_called_once_with("finie.mp4", plans, "prise.mov", 30)
+
+    def test_non_mesuree(self):
+        self.assertEqual(self._lancer({"prise": "p", "plans": []})[0], {"synchro": None})
+
+    def test_sans_prise_ou_sans_plans_refusee(self):
+        from aligneur.media import ErreurTravail
+
+        for parametres in ({"plans": []}, {"prise": "p"}):
+            with self.assertRaises(ErreurTravail):
+                self._lancer(parametres)
+
+

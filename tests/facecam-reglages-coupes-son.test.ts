@@ -171,13 +171,27 @@ async function fabriquer(c: CommandeFabrication) {
 }
 
 describe("rien ne change dans la vidéo", () => {
-  it("sans style, au style neutre ou tout allumé : mêmes demandes à l'aligneur et mêmes coupes", async () => {
+  it("sans style ou au style neutre : mêmes demandes ; tout allumé : mêmes coupes, seuls les réglages branchés s'ajoutent", async () => {
     const reference = await fabriquer(commande(undefined));
     expect(reference.demandes.length).toBeGreaterThan(0);
     // Sans coupe trouvée, la comparaison des coupes porterait sur des listes vides.
     expect(reference.coupes.auto.map((c) => c.type)).toEqual(expect.arrayContaining(["silence", "reprise"]));
     expect(reference.coupes.auto.length).toBeGreaterThan(0);
     const allume = avec({ aligneur: "libre", fauxPositifs: true, coupeAuCreux: true, rythmeCoupes: "serre", reprisesAvecTexte: true, niveauxDeConfiance: true, reprisesClaude: true, reecoute: true, controleRaccords: true }, { profilSon: "clair", alertesSon: true });
-    for (const style of [STYLE_NEUTRE, allume]) expect(await fabriquer(commande(style))).toStrictEqual(reference);
+    expect(await fabriquer(commande(STYLE_NEUTRE))).toStrictEqual(reference);
+    // B-16 et B-17 sont branchés : tout allumé ajoute `controleRaccords` au son, la mesure de la synchro livrée et
+    // l'écoute de la vidéo finie (et, si elle la fait refaire, son second montage) ; les demandes d'avant restent.
+    const tout = await fabriquer(commande(allume));
+    expect(tout.demandes.filter((d) => d.route === "son").map((d) => d.parametres?.controleRaccords)).toContain(true);
+    expect(tout.demandes.some((d) => d.parametres?.reecoute === true)).toBe(true);
+    expect(tout.demandes.some((d) => d.parametres?.etape === "synchro-livree")).toBe(true);
+    const sansAjout = tout.demandes
+      .filter((d) => d.parametres?.reecoute !== true && d.parametres?.etape !== "synchro-livree")
+      .map((d) => {
+        const { controleRaccords: _ajout, ...parametres } = d.parametres ?? {};
+        void _ajout;
+        return { ...d, parametres };
+      });
+    expect({ ...tout, demandes: sansAjout }).toStrictEqual(reference);
   });
 });

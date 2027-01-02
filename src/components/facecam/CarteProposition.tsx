@@ -2,7 +2,7 @@
 
 /**
  * « Voici ce que j'ai compris » (fiche D-25) : trois listes, « Retirer » par ligne, « Lancer » une fois, « Oublier ».
- * Sans état propre : tout arrive par les propriétés. Pas encore posé dans le fil.
+ * Sans état propre : tout arrive par les propriétés. Posée par `FilMonteur`.
  */
 import type { LigneProposition, Proposition } from "@/domaine/proposition-monteur";
 import { cn } from "@/lib/cn";

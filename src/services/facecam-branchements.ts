@@ -87,6 +87,16 @@ brancherServicesFacecam({
   capacite: capable,
 });
 
+// X-27 : cas limites (`facecam.casLimites`, ÉTEINT par défaut) ; rien à un conteneur qui ne sait pas voir deux visages.
+brancherServicesFacecam({
+  casLimites: async () => (await lireReglageFacecam("facecam.casLimites")) === true && (await capable("visages.deux-visages")),
+});
+
+// C-08a : hauteur utile (`facecam.hauteurUtile`, ÉTEINT par défaut).
+brancherServicesFacecam({
+  hauteurUtile: async () => (await lireReglageFacecam("facecam.hauteurUtile")) === true,
+});
+
 // B-04 : modèle de calage. `facecam.unifie` éteint et style `actuel` : la demande d'aujourd'hui, à l'identique.
 brancherServicesFacecam({
   calage: {

@@ -31,6 +31,7 @@ import { appliquerRecalages, recalerCoupesDemandees, texteSousTitresGardes } fro
 import { lireEntreesFacecam, type EntreesFacecam, type ImageFacecam } from "@/domaine/facecam";
 import type { DefinitionEtapeMoteur } from "../types";
 import type { CleTravailChaine, EtatChaine, SuiviTravail } from "./chaine";
+import { versionCompleteDemandee } from "./cas-limites";
 import type { SourceMotsImportants } from "@/briques/sous-titres/mots-importants";
 import { lireReglagesMonteur, type ReglagesMonteur } from "./monteur/appliquer";
 import { coupesActives, resumerCoupes, type Intervalle } from "./monteur/temps";
@@ -49,6 +50,8 @@ export interface SignatureMontage {
   son: Omit<ReglagesMonteur["son"], "bruitages">;
   /** Empreinte de tout ce que l'habillage lit (passages posés, bruitages). */
   habillage: string;
+  /** X-27 : la version complète (retouche du visage sans budget de temps) a été demandée ; absente sinon. */
+  complete?: true;
   /** Lot K : empreinte des effets réalistes par IA (morceaux reposés par le cadrage) ; absente : aucun. */
   effetsRealistes?: string;
   /** V6 : empreinte des zooms demandés (plans serrés posés par la réalisation) ; absente : aucun. */
@@ -76,6 +79,10 @@ export interface RepriseChaine {
   motsImportants?: { source: SourceMotsImportants; emphase: string[] };
   /** Cartes déjà rendues (empreinte des paramètres → clé R2 du MP4). */
   cartes: { empreinte: string; cle: string }[];
+  /** B-16 : réécoute faite, sans la première vidéo ; gardée tant que ni le son ni les passages ne changent. */
+  reecoute?: EtatChaine["reecoute"];
+  /** B-17 : le son repris a été demandé avec le contrôle des raccords. */
+  controleRaccords?: true;
   /** Durée de la vidéo montée (estimation du temps de la retouche). */
   dureeSec: number;
 }
@@ -146,13 +153,16 @@ export function signatureMontage(entrees: Record<string, unknown> | undefined, s
   });
   const effets = facecam.passages.map(effetDuPassage).filter(Boolean).map((e) => [e!.id, arrondi(e!.debutPriseSec), arrondi(e!.finPriseSec), e!.consigneVideo]);
   // V6 : un zoom change les plans (ancre dans la prise : les temps montés suivent les coupes).
+  const plansChoisis = lireReglagesMonteur(entrees).plansChoisis ?? [];
   const zooms = facecam.passages.filter((p) => (p as { operation?: { type?: string } }).operation?.type === "zoom").map((p) => [(p as { ancre?: unknown }).ancre ?? [p.debutSec, p.finSec]]);
   return {
     ...(effets.length ? { effetsRealistes: empreinte(JSON.stringify(effets)) } : {}),
-    ...(zooms.length ? { zooms: empreinte(JSON.stringify(zooms)) } : {}),
+    // D-24b : un plan demandé à la main refait les plans ; sans choix, même empreinte qu'avant.
+    ...(zooms.length || plansChoisis.length ? { zooms: empreinte(JSON.stringify(plansChoisis.length ? [zooms, plansChoisis] : zooms)) } : {}),
     coupes: coupesActives(facecam, reglages.coupesDemandees).map((c) => ({ debutSec: arrondi(c.debutSec), finSec: arrondi(c.finSec) })),
     image: { ...facecam.image },
     teinte: reglages.teinte,
+    ...(versionCompleteDemandee({ entrees: entrees ?? {} }) ? { complete: true as const } : {}),
     son: { nettoyer: reglages.son.nettoyer, musique: reglages.son.musique, volume: reglages.son.volume },
     // Vérif V1 (retraits et corrections du chat) et 10/10 (gestes sur les cartes automatiques depuis la fiche) : absents,
     // empreinte inchangée pour les versions d'avant.
@@ -171,7 +181,8 @@ export function partiesARefaire(avant: SignatureMontage | undefined, apres: Sign
   const r = new Set<PartieRefaite>(["habillage"]);
   if (!avant) return new Set<PartieRefaite>(["assemblage", "image", "son", "habillage"]);
   if (!memes(avant.coupes, apres.coupes)) r.add("assemblage");
-  if (!memes(avant.image, apres.image) || avant.teinte !== apres.teinte) r.add("image");
+  // X-27 : l'image est refaite quand la version complète APPARAÎT, jamais quand elle disparaît.
+  if (!memes(avant.image, apres.image) || avant.teinte !== apres.teinte || (apres.complete && !avant.complete)) r.add("image");
   if (!memes(avant.son, apres.son)) r.add("son");
   if ((avant.effetsRealistes ?? "") !== (apres.effetsRealistes ?? "")) r.add("effets");
   if ((avant.zooms ?? "") !== (apres.zooms ?? "")) r.add("plans");
@@ -215,7 +226,8 @@ export function lireReprise(projetMontage: Record<string, unknown> | undefined):
 export function repriseDeLaChaine(etat: EtatChaine, signature: SignatureMontage, dureeSec: number): RepriseChaine {
   const travaux: RepriseChaine["travaux"] = {};
   for (const [nom, t] of Object.entries(etat.travaux) as [CleTravailChaine, SuiviTravail][]) {
-    if (t?.statut !== "termine") continue;
+    // B-16, B-17 : la réécoute et la mesure de synchro portent sur UNE vidéo finie : jamais reprises.
+    if (t?.statut !== "termine" || nom === "reecoute" || nom === "synchro-livree") continue;
     const resultat = { ...(t.resultat ?? {}) };
     if (nom === "transcrire" && resultat.transcriptionCle) delete resultat.mots;
     travaux[nom] = { ...t, resultat };
@@ -232,6 +244,8 @@ export function repriseDeLaChaine(etat: EtatChaine, signature: SignatureMontage,
     ...(etat.decor ? { decor: etat.decor } : {}),
     ...(etat.declinaisons ? { declinaisons: declinaisonsSansHabillage(etat.declinaisons) } : {}),
     ...(etat.multicamera ? { multicamera: etat.multicamera } : {}),
+    ...(etat.reecoute && etat.reecoute.statut !== "en-cours" ? { reecoute: sansPremiere(etat.reecoute) } : {}),
+    ...(etat.controleRaccords ? { controleRaccords: true as const } : {}),
     ...(etat.habillage && !etat.habillage.abandonne && etat.habillage.motsImportants ? { motsImportants: { source: etat.habillage.motsImportants.source, emphase: etat.habillage.motsImportants.emphase ?? [] } } : {}),
     cartes: [...(etat.cartesReprises ?? []), ...cartes].filter((c, i, l) => l.findIndex((x) => x.empreinte === c.empreinte) === i).slice(-60),
     dureeSec,
@@ -270,6 +284,8 @@ export function etatPourRetouche(reprise: RepriseChaine, commande: Pick<Commande
     ...(reprise.motsImportants ? { emphaseValidee: [...reprise.motsImportants.emphase] } : {}),
     sauts: [],
     cartesReprises: reprise.cartes,
+    ...(reprise.controleRaccords && !parties.has("son") ? { controleRaccords: true as const } : {}),
+    ...(reprise.reecoute && !parties.has("son") && !parties.has("assemblage") ? { reecoute: structuredClone(reprise.reecoute) } : {}),
   };
   const entrees = (commande.entrees ?? {}) as Record<string, unknown>;
   const controles = (travaux.cadrage?.resultat as { controles?: { version?: number } } | undefined)?.controles;
@@ -341,7 +357,7 @@ export function etatPourRetouche(reprise: RepriseChaine, commande: Pick<Commande
  * durée, son ≈ 0,5 fois, piste montée ≈ 1 fois, une carte ≈ 3,5 min, composition finale ≈ 1,5 fois + 1 min) : il
  * donne « Prête vers 14 h 35 ».
  */
-export function etapesRetouche(parties: Set<PartieRefaite>, dureeSec: number, cartesARendre: number): DefinitionEtapeMoteur[] {
+export function etapesRetouche(parties: Set<PartieRefaite>, dureeSec: number, cartesARendre: number, reecoute = false): DefinitionEtapeMoteur[] {
   const d = Math.max(10, dureeSec);
   const e: DefinitionEtapeMoteur[] = [];
   const precedentes = () => e.map((x) => x.cle);
@@ -351,7 +367,14 @@ export function etapesRetouche(parties: Set<PartieRefaite>, dureeSec: number, ca
   if (parties.has("assemblage") || parties.has("image") || parties.has("son") || parties.has("effets") || parties.has("plans")) e.push({ cle: "montage", nom: "Le montage", icone: "ciseaux", dependDe: precedentes(), dureeEstimeeSec: Math.round(1 * d + 20) });
   e.push({ cle: "sous-titres", nom: "Les sous-titres et cartes", icone: "sous-titres", dependDe: precedentes(), dureeEstimeeSec: 15 + 210 * Math.max(0, cartesARendre) });
   e.push({ cle: "export", nom: "La vidéo finale", icone: "telecharger", dependDe: ["sous-titres"], dureeEstimeeSec: Math.round(1.5 * d + 60) });
+  if (reecoute && (parties.has("assemblage") || parties.has("son"))) e.push({ cle: "reecoute", nom: "La réécoute", icone: "oeil", dependDe: ["export"], dureeEstimeeSec: Math.round(0.5 * d + 20) });
   return e;
+}
+
+function sansPremiere(r: NonNullable<EtatChaine["reecoute"]>): NonNullable<EtatChaine["reecoute"]> {
+  const { premiere: _premiere, ...reste } = r;
+  void _premiere;
+  return reste;
 }
 
 /** Les formats sans leur habillage (toujours refait par une retouche) ni leurs échecs. */

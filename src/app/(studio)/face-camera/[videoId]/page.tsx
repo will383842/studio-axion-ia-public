@@ -1,9 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { AttenteFacecam, PhraseRelance } from "@/components/facecam/AttenteFacecam";
 import { EncartFormatFacecam } from "@/components/facecam/EncartFormatFacecam";
 import { ListeVersions } from "@/components/facecam/ListeVersions";
+import { AvantApresLie } from "@/components/facecam/parcours/AvantApresLie";
+import { BoutonMontageComplet } from "@/components/facecam/parcours/BoutonMontageComplet";
+import { CarteOuvertureLiee } from "@/components/facecam/parcours/CarteOuvertureLiee";
+import { CarteReglesLiee } from "@/components/facecam/parcours/CarteReglesLiee";
+import { MesMots, MotsAVerifier } from "@/components/facecam/parcours/MesMots";
+import { MonStyle } from "@/components/facecam/parcours/MonStyle";
+import { ValidationLogos } from "@/components/facecam/parcours/ValidationLogos";
+import { AnciennesDemandes } from "@/components/videos/fiche/AnciennesDemandes";
+import { validerLogoOutilAction } from "@/app/(studio)/videos/actions-facecam";
+import { lireParametre } from "@/services/_commun";
+import { proposerRegles } from "@/services/apprentissage-facecam";
+import { vueMonStyle } from "@/services/mon-style-facecam";
+import { ouverturesDeLaVideo } from "@/services/ouverture-facecam";
+import { listerLogos } from "@/services/logos-outils";
+import { historiqueModifications } from "@/services/modifications";
+import { unSeulChatFacecam } from "@/services/retouche-chat/pont-monteur";
+import { listerVosMots, motsAVerifierDeLaVideo } from "@/services/vos-mots";
 import { FriseParcours } from "@/components/facecam/parcours/FriseParcours";
 import { ReglagesSimples } from "@/components/facecam/parcours/ReglagesSimples";
 import { VotrePrise } from "@/components/facecam/parcours/VotrePrise";
@@ -20,7 +38,7 @@ import { exigerSession } from "@/services/auth";
 import { vueReglagesVideo, vueVotreVideo } from "@/services/monteur-facecam";
 import { lireReglageFacecam } from "@/services/reglages-facecam";
 import { attenteDeLaVideo } from "@/services/relance-facecam";
-import { lireStyleCourant } from "@/services/style-facecam";
+import { lireStyleCourant, stylesPrecedents } from "@/services/style-facecam";
 import { versionsDeLaVideo } from "@/services/versions-facecam";
 import { obtenirVideo } from "@/services/videos";
 
@@ -45,6 +63,8 @@ export default async function PageVideoFaceCamera({ params }: { params: Promise<
   const nom = (await lireStyleCourant()).nomAffiche.trim() || "Face caméra";
   const etape = etapeCourante({ etat: etatDeLaVideo(v), texteValide: true });
   const fiche = `/videos/${encodeURIComponent(v.id)}`;
+  // X-14 : la fiche renvoie ici une vidéo pas finie ; ce paramètre la garde ouverte (reprendre, réessayer).
+  const ficheOuverte = `${fiche}?fiche=1`;
   // Après une retouche ratée, la version choisie reste l'ancienne : elle se revoit et se télécharge encore.
   const versionPrete = !!d.versionCourante && !raisonDeRefus(d.versionCourante) && d.sorties.length > 0;
   // X-06 : réglage éteint, aucune attente n'est lue.
@@ -64,7 +84,7 @@ export default async function PageVideoFaceCamera({ params }: { params: Promise<
             {d.travail.statut === "echec" && (
               <>
                 {versionPrete && <LecteurEtTelechargements d={d} />}
-                <LienFiche href={fiche}>Ouvrir la fiche de la vidéo</LienFiche>
+                <LienFiche href={ficheOuverte}>Ouvrir la fiche de la vidéo</LienFiche>
               </>
             )}
           </>
@@ -80,7 +100,7 @@ export default async function PageVideoFaceCamera({ params }: { params: Promise<
             titre={etape === "montage" ? "Le montage est arrêté" : "Cette vidéo n'est pas encore envoyée"}
             action={
               <Bouton asChild taille="lg">
-                <Link href={fiche}>{etape === "montage" ? "Réessayer" : "Reprendre"}</Link>
+                <Link href={ficheOuverte}>{etape === "montage" ? "Réessayer" : "Reprendre"}</Link>
               </Bouton>
             }
           />
@@ -102,15 +122,48 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   const reglages = prete ? await vueReglagesVideo(v.id).catch(() => null) : null;
   const versions = prete && (await lireReglageFacecam<boolean>("facecam.listeVersions")) === true ? await versionsDeLaVideo(v.id).catch(() => null) : null;
   const constats = constatsDeLaPrise(d.travail?.parametres);
+  // « Mon style », « Mes mots », logos et anciennes demandes : une panne n'empêche jamais de regarder.
+  const style = reglages?.possible ? await stylesPrecedents().catch(() => null) : null;
+  const mots = style && (await lireReglageFacecam<boolean>("facecam.vosMots")) === true ? await listerVosMots().catch(() => null) : null;
+  const douteux = prete ? await motsAVerifierDeLaVideo(v.id).catch(() => []) : [];
+  const logos = style && (await lireReglageFacecam<boolean>("logosOutils.actif")) === true ? await listerLogos().catch(() => null) : null;
+  const anciennes = prete && (await unSeulChatFacecam(lireParametre)) ? await historiqueModifications(v.id).catch(() => []) : [];
+  // La phrase suit le réglage : ne jamais dire « aucune image » quand le studio en envoie.
+  const claude = modeImagesClaude(await lireReglageFacecam("facecam.imagesClaude").catch(() => undefined)) !== "aucune";
+  const barre = (await lireReglageFacecam<boolean>("facecam.apercuRapide")) === true;
+  // Vue détaillée de « Mon style » ; en panne, la phrase du style courant.
+  const monStyle = style ? await vueMonStyle(v.id).catch(() => null) : null;
+  // Réglages éteints : ces deux lectures sont refusées, rien n'est rendu.
+  const ouvertures = prete ? await ouverturesDeLaVideo(v.id).catch(() => null) : null;
+  const regles = prete ? await proposerRegles(v.id).catch(() => null) : null;
+  // La chaîne note le saut même réglages éteints : le bouton suit `facecam.arretClair`.
+  const montageComplet = (await lireReglageFacecam<boolean>("facecam.arretClair")) === true;
   return (
     <>
       <LecteurEtTelechargements d={d} />
+      {ouvertures && <CarteOuvertureLiee videoId={v.id} initiale={ouvertures} />}
       {constats.length > 0 && <VotrePrise constats={constats} />}
-      {reglages?.possible && <ReglagesSimples videoId={v.id} ouverts={reglages.ouverts} valeurs={reglages.valeurs} />}
+      {montageComplet && <BoutonMontageComplet videoId={v.id} sauts={(d.versionCourante?.projetMontage as { sauts?: { brique: string }[] } | undefined)?.sauts} />}
+      <MotsAVerifier videoId={v.id} douteux={douteux} />
+      {reglages?.possible && <ReglagesSimples videoId={v.id} ouverts={reglages.ouverts} valeurs={reglages.valeurs} conseilAmbiance={reglages.conseilAmbiance} barre={barre} />}
+      {reglages?.ouverts.includes("montrerVisage") && <AvantApresLie videoId={v.id} numeroStyle={(await lireStyleCourant()).numero} montrer={reglages.valeurs.montrerVisage === true} />}
+      {style && (
+        <MonStyle videoId={v.id} vue={monStyle ?? { numero: style.courant.numero, phrase: style.phrase, precedents: style.precedents }} teint={reglages?.teintDisponible === true} claude={claude}>
+          {mots && <MesMots mots={mots.map((m) => m.mot)} />}
+          {logos && <ValidationLogos logos={logos} decider={validerLogoOutilAction} />}
+        </MonStyle>
+      )}
       {versions && <ListeVersions videoId={v.id} vue={versions} />}
       {autreFormat && <EncartFormatFacecam initial={autreFormat} />}
       {vue && prete && <VotreVideoFacecam videoId={v.id} vue={vue} possible={!enFabrication} avecOngletSousTitres={false} />}
-      <LienFiche href={fiche}>Sous-titres, publication et détails</LienFiche>
+      {regles && <CarteReglesLiee videoId={v.id} initiale={regles} />}
+      <AnciennesDemandes historique={anciennes} avecMonteur={!!vue && prete} />
+      {prete && (
+        <Bouton asChild taille="lg" pleineLargeur>
+          <Link href={fiche}>Publier et partager</Link>
+        </Bouton>
+      )}
+      <LienFiche href={prete ? fiche : `${fiche}?fiche=1`}>Sous-titres, publication et détails</LienFiche>
     </>
   );
 }

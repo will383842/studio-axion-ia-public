@@ -12,6 +12,7 @@ import type { DemandeRendu } from "@/fournisseurs/types";
 import { creerFacecamSimule } from "@/fournisseurs/facecam";
 import { creerServiceRenduSimule } from "@/fournisseurs/simulation/rendu";
 import type { OutilsMontage } from "@/briques/composition/montage";
+import { DISPONIBILITE_MONTAGE } from "@/moteurs/montage-facecam/monteur/disponibilite";
 import { appliquerZooms, realiser, ZOOM_TAILLE } from "@/briques/realisation";
 import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import { RECETTE_COMPOSITION_FACECAM } from "@/moteurs/montage-facecam/habillage";
@@ -352,5 +353,12 @@ describe("V6 P0 n° 6 · retouche « zoome ici »", () => {
     const sig = (e: EtatMonteur) => signatureMontage({ facecam: e.facecam, facecamMonteur: e.reglages });
     expect([...partiesARefaire(sig(avant.etat), sig(apres.etat))].sort()).toEqual(["habillage", "plans"]);
     expect(lireEntreesFacecam({ facecam: apres.etat.facecam }).passages).toHaveLength(1);
+  });
+});
+
+describe("D-24b : les cinq opérations de coupes et de plans", () => {
+  it("les plans sont disponibles, et la chaîne les lit", () => {
+    expect(Object.entries(DISPONIBILITE_MONTAGE).filter(([, d]) => d.rendu).map(([t]) => t)).toEqual(["decalerCoupe", "autrePrise", "laisserRespirer", "imposerPlan", "retirerChangement"]);
+    expect(readFileSync("src/moteurs/montage-facecam/chaine.ts", "utf8")).toContain("plansAvecChoix(etat.plans");
   });
 });

@@ -11,6 +11,8 @@ import type { ImageFacecam } from "@/domaine/facecam";
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
 import { repondreAvisPrise } from "@/services/envoi-facecam";
+import { repondreEffacementPrise } from "@/services/garde-prise-facecam";
+import { lancerVersionComplete } from "@/services/version-complete-facecam";
 import { livrerSansMontage, reessayerMiseEnTexte, relancerHabillage } from "@/services/arret-clair-facecam";
 import { reglerSeuilAlerte } from "@/services/cout-reel-video";
 import { transcrireRemarque, type ResultatDictee } from "@/services/dictee-facecam";
@@ -245,4 +247,20 @@ export async function transcrireRemarqueAction(donnees: FormData): Promise<Resul
     const videoId = donnees.get("videoId");
     return transcrireRemarque(typeof videoId === "string" && videoId ? videoId : null, son, Number(donnees.get("dureeSec")));
   });
+}
+
+/** X-27 : la vidéo livrée sans retouche du visage est refaite en entier ; l'actuelle reste en place. */
+export async function lancerVersionCompleteAction(videoId: string): Promise<Resultat<{ travailId: string }>> {
+  const r = await essayer(() => lancerVersionComplete(videoId));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+/** X-18b : « Oui, effacer » ou « Non, garder ». Aucun effacement dans la requête de l'écran. */
+export async function repondreEffacementPriseAction(videoId: string, reponse: "oui" | "non"): Promise<Resultat<{ statut: string }>> {
+  const r = await essayer(async () => ({ statut: (await repondreEffacementPrise(videoId, reponse)).statut }));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
 }

@@ -332,6 +332,8 @@ export async function contenuDuTour(options: OptionsTour = {}): Promise<void> {
   void lancerAnnexe("archive des extraits", async () => (await import("./archive-extraits")).inscrireLesVideosPubliees(), 0);
   // Corbeille (18/10) : supprime les vidéos à la corbeille depuis 30 jours ou plus (au plus une fois par heure, sans session).
   void lancerAnnexe("corbeille", async () => (await import("./corbeille")).purgerCorbeille(), 0);
+  // X-18b : SIMULATION. Dit les prises qui seraient retirées (durée non réglée : retour immédiat). N'efface rien.
+  void lancerAnnexe("garde des prises", async () => (await import("./suppression-video")).direRetraitPrises(), 0);
   // X-25a : les images d'internet sans « oui » depuis 24 h sont effacées (au plus une fois par heure, même réglage éteint).
   void lancerAnnexe("images d'internet non retenues", async () => (await import("./images-internet")).effacerImagesNonRetenues(), 0);
   void lancerAnnexe("rendus de carrousels", async () => (await import("@/visuels/services/boucle-rendu")).reprendreRendusDeLaBoucle(), 0);

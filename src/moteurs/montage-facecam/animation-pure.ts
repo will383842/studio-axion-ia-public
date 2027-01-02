@@ -1,0 +1,83 @@
+/**
+ * LES ANIMATIONS DANS LA VIDÉO VERTICALE, partie pure (fiche A-10a). PUR : aucun réseau, aucune date, aucun hasard.
+ * Rien ne l'appelle encore : le branchement est noté dans `pilotage/journal/A-10a.md`.
+ */
+import { choisirDansBudget } from "@/briques/dosage-motion/budgets";
+import type { DosageMotion } from "@/briques/dosage-motion/types";
+import { versPrise, type Intervalle } from "@/briques/coupes";
+import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
+import type { MotMonte } from "@/domaine/facecam-animation";
+import type { MotHorodate } from "@/domaine/types";
+import {
+  DEMI_HAUTEUR_SOUS_TITRES_V4, ficheV4, sousTitresSurLesYeuxV4, ySousTitresV4, type FicheCatalogueV4,
+} from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4";
+import { idsPlaquettesAVideoOuvertes } from "@/moteurs/montage-facecam-animee/plaquettes-video-ouvertes";
+import { zoneTexte } from "@/reseaux/zone-texte";
+
+/** Air gardé de part et d'autre d'un passage occupé (s). */
+const ECART_OCCUPE_SEC = 1;
+
+const ficheActive = (id: string): Readonly<FicheCatalogueV4> | undefined => {
+  const f = ficheV4(id);
+  return f && "gabarit" in f ? f : undefined;
+};
+
+/**
+ * Les plaquettes à poser : sans vidéo (elles lancent une recherche en ligne), à 1 s au moins de tout passage occupé
+ * (cartes du monteur, effets, plan de scènes), dans le budget du niveau. Les éléments rendus sont ceux reçus.
+ */
+export function plaquettesPermises(e: { elements: readonly ElementV4Plan[]; occupes: readonly Intervalle[]; niveau: DosageMotion; dureeSec: number }): ElementV4Plan[] {
+  const aVideo = idsPlaquettesAVideoOuvertes({ telephoneVideo: true });
+  const candidats = e.elements
+    .filter((el) => !aVideo.includes(el.id))
+    .filter((el) => e.occupes.every((o) => el.fin <= o.debutSec - ECART_OCCUPE_SEC || el.debut >= o.finSec + ECART_OCCUPE_SEC))
+    .map((el) => ({ id: el.id, debutSec: el.debut, finSec: el.fin, pleinEcran: ficheActive(el.id)?.couvreVisage === true, element: el }));
+  return choisirDansBudget(candidats, e.niveau, e.dureeSec).gardes.map((c) => c.element);
+}
+
+/** Centre (fraction de H) pour la fiche, à la descente `d`, sans passer sous la zone du texte ; `null` : masqués. */
+function centreSous(fiche: Readonly<FicheCatalogueV4>, lignePct: number, d: number): number | null {
+  const y = ySousTitresV4({ sousTitres: fiche.sousTitres === "base" ? lignePct / 100 + d : fiche.sousTitres }, d);
+  if (y === null) return null;
+  const limite = (100 - zoneTexte("9:16").bas) / 100 - DEMI_HAUTEUR_SOUS_TITRES_V4;
+  const borne = Math.min(y, limite);
+  // Le bornage ne doit pas les poser sur les yeux : la règle du catalogue les remonte alors juste au-dessus.
+  return sousTitresSurLesYeuxV4(borne, d) ? ySousTitresV4({ sousTitres: 0 }, d) : borne;
+}
+
+/**
+ * La ligne des sous-titres pendant les plaquettes, même calcul que le rendu (`positionSousTitresV4`), en % de l'image.
+ * Entre deux plaquettes la personne reste descendue : la ligne de l'intervalle est donnée aussi. Hors de ces passages,
+ * la ligne habituelle vaut.
+ */
+export function lignesSousPlaquettes(elements: readonly ElementV4Plan[], lignePct: number): { lignes: { debutSec: number; finSec: number; centrePct: number }[]; masques: Intervalle[] } {
+  const lignes: { debutSec: number; finSec: number; centrePct: number }[] = [];
+  const masques: Intervalle[] = [];
+  const connues = elements
+    .flatMap((e) => {
+      const fiche = ficheActive(e.id);
+      return fiche ? [{ e, fiche }] : [];
+    })
+    .sort((a, b) => a.e.debut - b.e.debut);
+  const poser = (debutSec: number, finSec: number, y: number) => lignes.push({ debutSec, finSec, centrePct: Math.floor(y * 1000 + 1e-6) / 10 });
+  connues.forEach(({ e, fiche }, i) => {
+    const y = centreSous(fiche, lignePct, fiche.descente);
+    if (y === null) masques.push({ debutSec: e.debut, finSec: e.fin });
+    else poser(e.debut, e.fin, y);
+    const suivante = connues[i + 1]?.e;
+    if (suivante && suivante.debut > e.fin && fiche.descente > 0) {
+      // Sans plaquette, le rendu reprend la ligne habituelle, descendue d'autant.
+      poser(e.fin, suivante.debut, centreSous({ ...fiche, sousTitres: "base" }, lignePct, fiche.descente)!);
+    }
+  });
+  return { lignes, masques };
+}
+
+/** Les mots du montage, chacun avec son début dans la prise. Le milieu du mot désigne son passage : sûr au raccord. */
+export function motsAvecPrise(mots: readonly MotHorodate[], gardes: readonly Intervalle[]): MotMonte[] {
+  if (!gardes.length) return [...mots];
+  return mots.map((m) => {
+    const demi = Math.max(0, m.finSec - m.debutSec) / 2;
+    return { ...m, priseSec: Math.round((versPrise(m.debutSec + demi, [...gardes]) - demi) * 1000) / 1000 };
+  });
+}

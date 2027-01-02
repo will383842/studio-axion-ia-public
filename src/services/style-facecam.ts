@@ -109,7 +109,7 @@ function choixEnPhrase(s: StyleVerrouille): string {
 }
 
 /** Dix au plus, les plus récents d'abord ; les illisibles sont sautés. */
-export async function stylesPrecedents(): Promise<{ courant: StyleVerrouille; precedents: { numero: number; phrase: string }[] }> {
+export async function stylesPrecedents(): Promise<{ courant: StyleVerrouille; phrase: string; precedents: { numero: number; phrase: string }[] }> {
   const { courant, historique } = await lireEnregistre();
   const lisibles = historique.flatMap((v) => {
     const lu = schemaStyleVerrouille.safeParse(v);
@@ -119,7 +119,7 @@ export async function stylesPrecedents(): Promise<{ courant: StyleVerrouille; pr
   const precedents = await Promise.all(
     lisibles.slice(0, 10).map(async (s) => ({ numero: s.numero, phrase: choixEnPhrase(s.numero === STYLE_NEUTRE.numero ? await avecDefautsDuStudio(s) : s) })),
   );
-  return { courant, precedents };
+  return { courant, phrase: choixEnPhrase(courant.numero === STYLE_NEUTRE.numero ? await avecDefautsDuStudio(structuredClone(courant)) : courant), precedents };
 }
 
 /** « dents claires » : les mots de l'écran pour UN champ, dans le fil d'une phrase. */

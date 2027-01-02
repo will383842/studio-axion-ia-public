@@ -86,6 +86,33 @@ describe("réception", () => {
   });
 });
 
+describe("« Reprendre » après un montage fini", () => {
+  async function monte(statut: "termine" | "echec", cle: string) {
+    const r = await preparer();
+    const un = await r.envoi.recevoirVideoFacecam(r.varianteId, "f-1", 31);
+    for (const t of await r.depots().travaux.lister((x) => x.cibleId === un.videoId)) await r.depots().travaux.modifier(t.id, { statut: "annule" });
+    const t = "2027-01-01T00:00:00Z";
+    await r.depots().versions.enregistrer({ id: "ver-fini", videoId: un.videoId, numero: 9, commande: { prises: [{ cle }] }, statut: "prete", travailId: "t-fini", choisie: true, creeLe: t, modifieLe: t } as never);
+    await r.depots().travaux.enregistrer({ id: "t-fini", type: "fabrication", cibleId: un.videoId, versionId: "ver-fini", titre: "Montage", etapes: [], statut, progression: 100, tentatives: 0, cleIdempotence: "t-fini", fournisseurUtilise: "simulation", creeLe: t, modifieLe: t } as never);
+    const avant = (await r.depots().travaux.lister()).length;
+    const deux = await r.envoi.recevoirVideoFacecam(r.varianteId, "f-1", 31);
+    return { r, deux, neufs: (await r.depots().travaux.lister()).length - avant };
+  }
+
+  it("la même prise déjà montée : le montage fini est rendu, rien ne repart", async () => {
+    const { deux, neufs } = await monte("termine", "studio/prod/rushs/f-1.mov");
+    expect(deux.travailId).toBe("t-fini");
+    expect(neufs).toBe(0);
+  });
+
+  it("montage en échec, ou d'une autre prise : il repart", async () => {
+    for (const [statut, cle] of [["echec", "studio/prod/rushs/f-1.mov"], ["termine", "studio/prod/rushs/autre.mov"]] as const) {
+      const { deux } = await monte(statut, cle);
+      expect(deux.travailId).not.toBe("t-fini");
+    }
+  });
+});
+
 describe("réponse aux avis de la prise", () => {
   const travail = (constats: unknown[], statut = "en_cours") => ({ id: "t-1", type: "montage", cibleId: "vid-1", titre: "Montage", etapes: [], statut, progression: 0, tentatives: 0, cleIdempotence: "t-1", fournisseurUtilise: "simulation", parametres: { chaine: { constatsPrise: constats } }, creeLe: "2027-01-01T00:00:00Z", modifieLe: "2027-01-01T00:00:00Z" });
   const avis = [{ id: "son-vent", source: "son", message: "Du vent.", gestes: [{ id: "prise-monter", libelle: "Monter quand même" }, { id: "prise-refilmer", libelle: "Je refilme" }] }];

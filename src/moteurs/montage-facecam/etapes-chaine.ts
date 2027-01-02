@@ -68,6 +68,8 @@ export function etapesSelonChaine(etapes: EtapeTravail[], etat: EtatChaine): Eta
     // 10/10 : export refusé par le garde-fou des couleurs (jamais livré).
     export: etat.echec?.brique === "export" ? { statut: "echec", progression: 99 } : etat.fini ? fait : hab?.composition ? enCours(Math.max(1, Math.min(99, progressionCompo))) : { statut: "en_attente", progression: 0 },
     controle: etat.fini ? fait : { statut: "en_attente", progression: 0 },
+    // B-16 : non faite ou faite, l'étape est close ; jamais en échec.
+    reecoute: etat.fini || (etat.reecoute && etat.reecoute.statut !== "en-cours") ? fait : etat.reecoute ? enCours(statutTravail(etat, "reecoute").progression || 1) : { statut: "en_attente", progression: 0 },
   };
   return etapes.map((e) => {
     if (e.statut === "ignoree") return e;
@@ -206,6 +208,8 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       ...(etat.decor && etat.decor.statut !== "ignore" ? { decor: { statut: etat.decor.statut, message: etat.decor.message } } : {}),
       // V6 P0 n° 4 : peau et mur mesurés par la passe image (référence du look si Will a gardé cette version).
       ...(lookMesure(etat) ? { lookMesure: lookMesure(etat) } : {}),
+      // D-12 : logos posés et logos en attente (compte rendu) ; réglage éteint : clé absente.
+      ...(habille && etat.habillage?.logos ? { logos: etat.habillage.logos } : {}),
       // Numéro du style verrouillé figé dans la commande.
       ...(commande.styles?.styleVerrouille ? { styleNumero: commande.styles.styleVerrouille.numero } : {}),
       // Lot G : entrées de la version finie et reprise (clés R2, petits résultats) pour les retouches suivantes.

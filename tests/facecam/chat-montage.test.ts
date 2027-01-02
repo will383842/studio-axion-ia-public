@@ -10,12 +10,41 @@ import { preparerMotDePasse } from "../helpers/g1a";
 
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
+const claude = vi.hoisted(() => ({ appels: 0, reponse: null as unknown, consigne: "" }));
+const couverture = vi.hoisted(() => ({ titres: [] as string[] }));
+const ouverture = vi.hoisted(() => ({ proposees: 0, choisies: [] as string[] }));
+vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
+vi.mock("@/services/videos", async (original) => ({ ...(await original<typeof import("@/services/videos")>()), choisirMiniature: async (_v: string, _m: string, titre: string) => void couverture.titres.push(titre) }));
+vi.mock("@/services/ouverture-facecam", () => ({
+  proposerOuvertures: async () => (ouverture.proposees++, { etat: "pretes", propositions: [{ id: "o1", phrase: "Une phrase essai.", titre: "Un titre" }], choisie: null }),
+  choisirOuverture: async (_v: string, id: string) => void ouverture.choisies.push(id),
+}));
+const conteneur = vi.hoisted(() => ({ cartes: false }));
+vi.mock("@/services/capacites-conteneurs", async (original) => {
+  const reel = await original<typeof import("@/services/capacites-conteneurs")>();
+  return { ...reel, capacitesDisponibles: (async (noms, c) => (conteneur.cartes ? noms.map(() => ({ etat: "disponible" as const })) : reel.capacitesDisponibles(noms, c))) as typeof reel.capacitesDisponibles };
+});
+vi.mock("@/services/depense-claude-video", async (original) => {
+  const reel = await original<typeof import("@/services/depense-claude-video")>();
+  return {
+    ...reel,
+    executerRolePourVideo: (async (...a: Parameters<typeof reel.executerRolePourVideo>) => {
+      claude.appels++;
+      claude.consigne = (a[1] as { consigne: string }).consigne;
+      const r = await reel.executerRolePourVideo(...a);
+      // Réponse de Claude doublée : les opérations que l'essai veut voir traitées.
+      return claude.reponse ? { ...r, ok: true, simule: false, donnees: claude.reponse } : r;
+    }) as typeof reel.executerRolePourVideo,
+  };
+});
 
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const { construireCommande } = await import("@/services/fabrication");
 const service = await import("@/services/monteur-facecam");
-const { ecrireParametre } = await import("@/services/_commun");
+const { ecrireParametre, lireParametre } = await import("@/services/_commun");
+const { roleMonteurFacecam } = await import("@/moteurs/montage-facecam/monteur/role");
+const { lutPourAmbiance } = await import("@/domaine/ambiance-image");
 const { lireReglagesMonteur } = await import("@/moteurs/montage-facecam/monteur/appliquer");
 
 const MDP = "essai-chat-montage";
@@ -47,6 +76,13 @@ afterAll(() => vi.unstubAllGlobals());
 beforeEach(async () => {
   reinitialiserDepots();
   reinitialiserRequete();
+  claude.appels = 0;
+  claude.reponse = null;
+  claude.consigne = "";
+  couverture.titres = [];
+  ouverture.proposees = 0;
+  ouverture.choisies = [];
+  conteneur.cartes = false;
   await auth.seConnecter(MDP, false);
   await depots().videos.modifier(VIDEO, { formatId: "facecam", styles: {}, entrees: {}, ratios: ["9:16"], estDemo: true } as Partial<Video>);
 });
@@ -140,5 +176,503 @@ describe("X-03 : plus de plafond à relever", () => {
     expect(service).not.toHaveProperty("releverPlafond");
     const vue = await service.vueReglagesMonteur();
     expect(Object.keys(vue).sort()).toEqual(["habitudes", "look"]);
+  });
+});
+
+const { entreesFacecamVides } = await import("@/domaine/facecam");
+const { listerVosMots } = await import("@/services/vos-mots");
+
+const MOTS = "nous préparons votre devis merci beaucoup et à bientôt sur place".split(" ").map((mot, i) => ({ mot, debutSec: i, finSec: i + 0.8 }));
+
+/** Une version avec une prise transcrite et un silence coupé de 4,8 à 5,95 s. */
+async function preparerMontage(o: { numero?: number } = {}) {
+  await service.deposerJsonGz("essai/mots.json.gz", MOTS);
+  await preparer({ maison: true });
+  const v = (await depots().versions.obtenir("ver-chat"))!;
+  const facecam = { ...entreesFacecamVides(), transcriptionCle: "essai/mots.json.gz", coupes: { auto: [{ id: "s1", type: "silence" as const, debutSec: 4.8, finSec: 5.95 }], retablies: [] } };
+  await depots().versions.enregistrer({ ...v, numero: o.numero ?? v.numero, commande: { ...v.commande, entrees: { ...v.commande.entrees, facecam } } });
+}
+
+describe("D-24 · réglage éteint", () => {
+  it.each(["qu'as-tu coupé ?", "coupes plus serrées", "reviens à la version 3"])("« %s » part chez Claude, comme avant", async (texte) => {
+    await preparerMontage();
+    await dire(texte);
+    expect(claude.appels).toBeGreaterThan(0);
+  });
+});
+
+describe("D-24 · réglage allumé", () => {
+  beforeEach(async () => {
+    await ecrireParametre("facecam.chat.ordresMontage", true);
+  });
+
+  it.each(["où en est ma vidéo ?", "ma prise est-elle bonne ?", "qu'est-ce qui ne va pas dans l'image ?", "pourquoi mon image est grise ?", "qu'as-tu coupé ?", "combien a coûté cette vidéo ?"])("« %s » : une réponse, aucun appel, aucune version", async (texte) => {
+    await preparerMontage();
+    const r = await dire(texte);
+    expect(r.texte).not.toBe("");
+    expect(r.texte).not.toMatch(MONTANT);
+    expect(claude.appels).toBe(0);
+    expect(await nouvelles()).toEqual([]);
+  });
+
+  it("donnée absente : dite absente", async () => {
+    await preparerMontage();
+    expect((await dire("ma prise est-elle bonne ?")).texte).toBe("Je ne l'ai pas vérifié.");
+    expect((await dire("qu'as-tu coupé ?")).texte).toBe("Non mesuré pour cette version.");
+  });
+
+  it("« version 9 » : introuvable, rien ne change", async () => {
+    await preparerMontage();
+    expect((await dire("reviens à la version 9")).texte).toContain("Je ne trouve pas la version 9");
+    expect(await nouvelles()).toEqual([]);
+    expect(claude.appels).toBe(0);
+  });
+
+  it("« reviens à la version 89 » : choisie, aucune version de plus", async () => {
+    await preparerMontage();
+    const v = (await depots().versions.obtenir("ver-chat"))!;
+    await depots().versions.enregistrer({ ...v, id: "ver-89", numero: 89, choisie: false });
+    deja.add("ver-89");
+    expect((await dire("reviens à la version 89")).texte).toContain("La version 89 redevient la vidéo choisie.");
+    expect((await depots().videos.obtenir(VIDEO))!.versionChoisieId).toBe("ver-89");
+    expect(await nouvelles()).toEqual([]);
+  });
+
+  it("« moins de rythme » : une question, aucune version", async () => {
+    await preparerMontage();
+    expect((await dire("moins de rythme")).texte).toBe("Les animations, les plans ou les coupes ?");
+    expect(await nouvelles()).toEqual([]);
+  });
+
+  it("un champ fermé à l'écran est refusé au chat avec la même phrase", async () => {
+    await preparerMontage();
+    expect((await dire("voix plus nette")).texte).toContain("Pas encore possible");
+    expect(await nouvelles()).toEqual([]);
+    expect(claude.appels).toBe(0);
+  });
+
+  it("« laisse respirer à 0:05 » : une version, les coupes changées", async () => {
+    await preparerMontage();
+    const r = await dire("laisse respirer à 0:05");
+    expect(r.texte).toContain("J'ai remis une respiration.");
+    const [v, ...reste] = await nouvelles();
+    expect(reste).toEqual([]);
+    expect(lireReglagesMonteur(v!.commande.entrees).coupesDemandees.length).toBeGreaterThan(0);
+    expect(claude.appels).toBe(0);
+  });
+
+  it("version sans plans connus : refus clair, aucune version", async () => {
+    await preparerMontage();
+    expect((await dire("plan large à 0:02")).texte).toContain("Je ne connais pas les plans de cette version.");
+    expect(await nouvelles()).toEqual([]);
+  });
+
+  it("« plan large à 0:02 » : une version, le choix rangé, sans Claude", async () => {
+    await preparerMontage();
+    const v = (await depots().versions.obtenir("ver-chat"))!;
+    const plan = { debutSec: 0, finSec: 4.8, priseDebutSec: 0, priseFinSec: 4.8, taille: 115, ouverture: "debut", cadre: { x: 100, y: 100, largeur: 1000, hauteur: 1778 } };
+    const coupes = { mode: "libre", texteNonRetrouve: false, liste: [], gardes: [{ debutSec: 0, finSec: 11 }], consignes: [], dureeSourceSec: 11, dureeSortieSec: 11, resume: "", phrasesManquantes: [] };
+    await depots().versions.enregistrer({ ...v, projetMontage: { moteur: "montage-facecam", reprise: { version: 1, signature: {}, travaux: {}, coupes, plans: [plan], cartes: [], dureeSec: 11 } } } as never);
+    expect((await dire("plan large à 0:02")).texte).toContain("Plan large à cet endroit.");
+    const [nouvelle, ...reste] = await nouvelles();
+    expect(reste).toEqual([]);
+    expect(lireReglagesMonteur(nouvelle!.commande.entrees).plansChoisis).toMatchObject([{ plan: "large" }]);
+    expect(claude.appels).toBe(0);
+  });
+
+  it("la réponse, puis l'ordre", async () => {
+    await preparerMontage();
+    const r = await dire("qu'as-tu coupé ? et laisse respirer à 0:05");
+    expect(r.texte).toContain("Non mesuré");
+    expect(r.texte).toContain("respiration");
+    expect(await nouvelles()).toHaveLength(1);
+  });
+});
+
+describe("X-36 · vos mots par le chat", () => {
+  const AJOUT = "ajoute le mot Zorblex à ma liste";
+  it("éteint : la demande suit son chemin, la liste reste vide", async () => {
+    await preparer();
+    await dire(AJOUT);
+    expect(await listerVosMots()).toEqual([]);
+  });
+  it("allumé : ajouté puis retiré, sans Claude ni version", async () => {
+    await preparer();
+    await ecrireParametre("facecam.vosMots", true);
+    expect((await dire(AJOUT)).texte).toBe("Zorblex est dans votre liste. Il servira à partir de la prochaine vidéo.");
+    expect((await listerVosMots()).map((m) => m.mot)).toEqual(["Zorblex"]);
+    expect((await dire("retire le mot Zorblex de ma liste")).texte).toBe("Zorblex n'est plus dans votre liste.");
+    expect(await listerVosMots()).toEqual([]);
+    expect(claude.appels).toBe(0);
+    expect(await nouvelles()).toEqual([]);
+  });
+});
+
+describe("X-43 · ce que l'ancien chat savait faire et pas le monteur", () => {
+  const DEMANDE = "déplace la carte à 0:20";
+  it("éteint : chez Claude", async () => {
+    await preparer();
+    await dire(DEMANDE);
+    expect(claude.appels).toBeGreaterThan(0);
+  });
+  it("allumé : la phrase, sans appel ni version", async () => {
+    await preparer();
+    await ecrireParametre("retoucheChat.facecamMonteur", true);
+    expect((await dire(DEMANDE)).texte).toContain("Cartes et effets");
+    expect(claude.appels).toBe(0);
+    expect(await nouvelles()).toEqual([]);
+  });
+});
+
+describe("X-23 · expliquer en montrant", () => {
+  const DEMANDE = "montre ma capture en grand";
+  it("éteint : chez Claude", async () => {
+    await preparerMontage();
+    await dire(DEMANDE);
+    expect(claude.appels).toBeGreaterThan(0);
+  });
+  it("allumé, conteneur de rendu sans la capacité : « Pas encore possible », sans Claude ni version", async () => {
+    await preparerMontage();
+    await ecrireParametre("facecam.expliquer.ecranEnGrand", true);
+    expect((await dire(DEMANDE)).texte).toContain("Pas encore possible");
+    expect(claude.appels).toBe(0);
+    expect(await nouvelles()).toEqual([]);
+  });
+});
+
+describe("X-23 · conteneur à jour", () => {
+  it("la jauge d'un chiffre dit est posée, en UNE version, sans Claude", async () => {
+    await preparerMontage();
+    await service.deposerJsonGz("essai/mots.json.gz", MOTS.map((m, i) => (i === 3 ? { ...m, mot: "40 %" } : m)));
+    await ecrireParametre("facecam.expliquer.jaugeChiffre", true);
+    conteneur.cartes = true;
+    const r = await dire("affiche 40 % en jauge, source : mon enquête");
+    expect(claude.appels).toBe(0);
+    const [v, ...reste] = await nouvelles();
+    expect(reste).toEqual([]);
+    expect(JSON.stringify(v!.commande.entrees)).toContain("jauge-chiffre");
+    expect(r.travailId).toBeTruthy();
+  });
+});
+
+describe("D-25 · proposer, puis lancer", () => {
+  const ALLUME_CONFIRMATION = "facecam.chat.confirmation";
+  const proposer = async (texte: string) => (await dire(texte)).proposition!;
+
+  it("éteint : aucune proposition, la version part tout de suite ; « annule » part chez Claude", async () => {
+    await preparerMontage();
+    await ecrireParametre("facecam.chat.ordresMontage", true);
+    const r = await dire("laisse respirer à 0:05");
+    expect(r.proposition).toBeUndefined();
+    expect(await nouvelles()).toHaveLength(1);
+    await dire("annule");
+    expect(claude.appels).toBeGreaterThan(0);
+  });
+
+  describe("allumé", () => {
+    beforeEach(async () => {
+      await ecrireParametre(ALLUME_CONFIRMATION, true);
+      await ecrireParametre("facecam.chat.ordresMontage", true);
+      await ecrireParametre(ALLUME, true);
+    });
+
+    it.each([
+      ["coupes", "laisse respirer à 0:05"],
+      ["habillage", "sous-titres plus gros"],
+      ["formats", "fais-moi aussi une version carrée"],
+    ])("%s : proposé, rien n'est fabriqué", async (_chemin, texte) => {
+      await preparerMontage();
+      const p = await proposer(texte);
+      expect(p.etat).toBe("prete");
+      expect(p.lignes.some((l) => l.sorte === "fait")).toBe(true);
+      expect(await nouvelles()).toEqual([]);
+      expect((await depots().travaux.lister((t) => t.cibleId === VIDEO && t.statut !== "termine")).length).toBe(0);
+    });
+
+    it("deux habillages : chaque réglage sur SA ligne, jamais répété dans le résumé", async () => {
+      await preparer({ maison: true });
+      const p = await proposer("sous-titres plus gros et plus d'animations");
+      expect(p.lignes.map((l) => l.texte)).toEqual(["Sous-titres à 110 %.", expect.stringMatching(/^Animations/)]);
+    });
+
+    it("phrase mêlée chez Claude : le réglage n'est pas répété dans le résumé de la consigne", async () => {
+      await preparer({ maison: true });
+      claude.reponse = repondClaude([{ type: "styleSousTitres", taille: "plus" }, { type: "niveauAnimation", sens: "plus" }], "Sous-titres et animations.");
+      const p = await proposer("grossis un peu le texte en bas et remue tout ça");
+      expect(p.lignes.map((l) => l.texte)).toEqual(["Sous-titres à 110 %.", expect.stringMatching(/^Animations/)]);
+    });
+
+    it("« Lancer » deux fois : une seule version ; `suite` ne part jamais à l'écran", async () => {
+      await preparerMontage();
+      const p = await proposer("laisse respirer à 0:05");
+      const [a, b] = await Promise.all([service.lancerProposition(VIDEO, p.id), service.lancerProposition(VIDEO, p.id)]);
+      expect(b).toMatchObject({ travailId: (a as { travailId: string }).travailId, versionId: (a as { versionId: string }).versionId });
+      expect(await nouvelles()).toHaveLength(1);
+      expect(JSON.stringify(await service.filMonteur(VIDEO))).not.toContain('"suite"');
+      expect((await service.filMonteur(VIDEO)).at(-1)!.proposition!.etat).toBe("lancee");
+    });
+
+    it("la vidéo a changé : relue, rien de lancé", async () => {
+      await preparerMontage();
+      const p = await proposer("laisse respirer à 0:05");
+      const v = (await depots().versions.obtenir("ver-chat"))!;
+      await depots().versions.enregistrer({ ...v, id: "ver-91", numero: 91 });
+      await depots().videos.modifier(VIDEO, { versionChoisieId: "ver-91" });
+      deja.add("ver-91");
+      const r = await service.lancerProposition(VIDEO, p.id);
+      expect("relue" in r && r.relue.versionDepart).toBe("ver-91");
+      expect((await service.filMonteur(VIDEO)).at(-1)!.texte).toMatch(/^La vidéo a changé, je relis votre demande\./);
+      expect(await nouvelles()).toEqual([]);
+    });
+
+    it("une ligne retirée : plus rien à lancer ; proposition d'une autre vidéo refusée", async () => {
+      await preparerMontage();
+      const p = await proposer("laisse respirer à 0:05");
+      const q = await service.retirerLigneProposition(VIDEO, p.id, p.lignes[0]!.id);
+      expect(q.lignes[0]!.retiree).toBe(true);
+      await expect(service.lancerProposition(VIDEO, p.id)).rejects.toThrow("Plus rien à lancer");
+      await expect(service.lancerProposition("v-01", p.id)).rejects.toThrow();
+    });
+
+    it("« annule » avec une proposition en attente : elle est oubliée, sans appel", async () => {
+      await preparerMontage();
+      const p = await proposer("laisse respirer à 0:05");
+      expect((await dire("annule")).texte).toBe("C'est oublié : rien n'est changé.");
+      await expect(service.lancerProposition(VIDEO, p.id)).rejects.toThrow();
+      expect(claude.appels).toBe(0);
+    });
+
+    it("« annule » pendant une fabrication l'arrête : la vidéo reste prête, la version choisie inchangée", async () => {
+      await preparerMontage();
+      const p = await proposer("laisse respirer à 0:05");
+      const lancee = (await service.lancerProposition(VIDEO, p.id)) as { travailId: string };
+      expect((await dire("annule")).texte).toBe("J'arrête. Votre vidéo reste comme elle est.");
+      expect((await depots().travaux.obtenir(lancee.travailId))!.statut).toBe("annule");
+      const video = (await depots().videos.obtenir(VIDEO))!;
+      expect([video.statut, video.versionChoisieId]).toEqual(["prete", "ver-chat"]);
+      expect(claude.appels).toBe(0);
+    });
+
+    it("« reviens à avant » sur la première version : la raison, rien d'autre", async () => {
+      await preparerMontage();
+      expect((await dire("reviens à avant")).texte).toContain("première version");
+      expect(await nouvelles()).toEqual([]);
+    });
+
+    it("1 001 signes : refus clair", async () => {
+      await preparerMontage();
+      await expect(dire("a".repeat(1001))).rejects.toThrow("1 000 au plus");
+    });
+  });
+});
+
+const repondClaude = (operations: unknown[], resume = "Fait.") => ({ reponse: "C'est noté.", operations, consignes: [{ consigneId: "fil", comprise: true, resume, operations: operations.map((_, i) => i) }] });
+const CHAUD = { type: "couleurs", reglage: "couleurs", cran: "juste", teinte: "plus-chaud" };
+const styleCourant = async () => (await import("@/services/style-facecam")).lireStyleCourant();
+const derniereVersion = async () => (await nouvelles()).sort((a, b) => a.numero - b.numero).at(-1)!;
+
+describe("D-25 · relecture : titre de couverture, questions, actions", () => {
+  beforeEach(async () => {
+    await ecrireParametre("facecam.chat.confirmation", true);
+    await ecrireParametre("facecam.chat.ordresMontage", true);
+  });
+
+  const avecTitre = async () => {
+    await preparerMontage();
+    await depots().videos.modifier(VIDEO, { miniatureChoisieId: "mini-essai" });
+    await depots().miniatures.enregistrer({ id: "mini-essai", videoId: VIDEO, titre: "Ancien", incrustee: true, creeLe: new Date().toISOString(), majLe: new Date().toISOString() } as never);
+    claude.reponse = repondClaude([{ type: "changerTitreCouverture", texte: "Nouveau titre" }, CHAUD]);
+    return (await dire("change le titre de couverture et rends l'image plus chaude")).proposition!;
+  };
+
+  it("proposé : le titre ne change qu'au « Lancer »", async () => {
+    const p = await avecTitre();
+    expect(couverture.titres).toEqual([]);
+    expect(p.lignes.map((l) => l.texte)).toContain("Titre de la couverture : « Nouveau titre ».");
+    const r = await service.lancerProposition(VIDEO, p.id);
+    expect(couverture.titres).toEqual(["Nouveau titre"]);
+    expect("couverture" in r && r.couverture).toContain("couverture affiche");
+  });
+
+  it("la ligne du titre retirée : la version part, la couverture reste", async () => {
+    const p = await avecTitre();
+    await service.retirerLigneProposition(VIDEO, p.id, p.lignes.find((l) => l.texte.startsWith("Titre"))!.id);
+    await service.lancerProposition(VIDEO, p.id);
+    expect(await nouvelles()).toHaveLength(1);
+    expect(couverture.titres).toEqual([]);
+  });
+
+  it("une question et un ordre : la réponse est dans le texte, pas sous « Je ne peux pas »", async () => {
+    await preparerMontage();
+    const r = await dire("où en est ma vidéo ? et laisse respirer à 0:05");
+    expect(r.texte).toContain("Aucun calcul en cours.");
+    expect(r.texte).toContain("Voici ce que j'ai compris.");
+    expect(r.proposition!.lignes.filter((l) => l.sorte === "impossible")).toEqual([]);
+  });
+
+  it("les trois actions serveur : retirer, lancer, oublier", async () => {
+    const actions = await import("@/app/(studio)/videos/actions-proposition");
+    await preparerMontage();
+    const p = (await dire("laisse respirer à 0:05")).proposition!;
+    expect((await actions.oublierPropositionAction(VIDEO, p.id)).ok).toBe(true);
+    expect((await actions.lancerPropositionAction(VIDEO, p.id)).ok).toBe(false);
+    const q = (await dire("laisse respirer à 0:05")).proposition!;
+    expect((await actions.retirerLigneAction(VIDEO, q.id, q.lignes[0]!.id)).ok).toBe(true);
+    expect((await actions.lancerPropositionAction(VIDEO, q.id)).ok).toBe(false);
+    expect(await nouvelles()).toEqual([]);
+    const s = (await dire("laisse respirer à 0:05")).proposition!;
+    expect((await actions.lancerPropositionAction(VIDEO, s.id)).ok).toBe(true);
+    expect(await nouvelles()).toHaveLength(1);
+  });
+});
+
+describe("D-23 · « Annuler », place, « pour toutes mes vidéos », phrases mêlées", () => {
+  beforeEach(async () => {
+    await ecrireParametre(ALLUME, true);
+    await ecrireParametre("facecam.sousTitresMaison", true);
+  });
+
+  it("« Annuler » rend la taille d'avant", async () => {
+    await preparer({ maison: true });
+    const r = await dire("sous-titres plus gros");
+    await service.annulerConsigneMonteur(VIDEO, r.resumes![0]!.consigneId);
+    expect(lireReglagesMonteur((await derniereVersion()).commande.entrees).sousTitres).toBeUndefined();
+  });
+
+  it("« Annuler » rend le niveau d'animations d'avant", async () => {
+    await preparer();
+    const avant = (await depots().versions.obtenir("ver-chat"))!.commande.dosageMotion?.cran ?? "equilibre";
+    const r = await dire("moins d'animations");
+    await service.annulerConsigneMonteur(VIDEO, r.resumes![0]!.consigneId);
+    expect((await derniereVersion()).commande.dosageMotion?.cran).toBe(avant);
+    expect((await depots().videos.obtenir(VIDEO))!.styles.dosageMotion).toBe(avant);
+  });
+
+  it("« sous-titres plus haut » : la place change, en une version", async () => {
+    await preparer({ maison: true });
+    expect((await dire("sous-titres plus haut")).texte).toContain("Sous-titres :");
+    expect((await derniereVersion()).commande.styles.styleVerrouille!.sousTitres.position).toBe("milieu");
+  });
+
+  it("« pour toutes mes vidéos » : demandé d'abord, écrit au seul « oui, pour toutes »", async () => {
+    await preparer();
+    const avant = await styleCourant();
+    const r = await dire("moins d'animations pour toutes mes vidéos");
+    expect(r.texte).toContain("oui, pour toutes");
+    expect((await styleCourant()).numero).toBe(avant.numero);
+    expect(JSON.stringify(await service.filMonteur(VIDEO))).not.toContain("aGarder");
+    await dire("oui, pour toutes");
+    expect((await styleCourant()).animation.niveauParDefaut).toBe("sobre");
+    expect(claude.appels).toBe(0);
+  });
+
+  it("un « oui » tardif n'écrit rien", async () => {
+    await preparer();
+    const avant = await styleCourant();
+    await dire("moins d'animations pour toutes mes vidéos");
+    await dire("combien a coûté cette vidéo");
+    await dire("oui, pour toutes");
+    expect((await styleCourant()).numero).toBe(avant.numero);
+  });
+
+  it("phrase mêlée : Claude reçoit l'habillage dans sa consigne, et il est appliqué", async () => {
+    await preparer({ maison: true });
+    claude.reponse = repondClaude([{ type: "styleSousTitres", taille: "plus" }, CHAUD]);
+    await dire("grossis un peu le texte en bas et réchauffe l'image");
+    expect(claude.consigne).toContain("styleSousTitres");
+    const v = await derniereVersion();
+    expect(lireReglagesMonteur(v.commande.entrees).sousTitres).toEqual({ taillePct: 110 });
+    expect(lireReglagesMonteur(v.commande.entrees).teinte).toBe("plus-chaud");
+  });
+
+  it("éteint : la consigne de Claude n'a rien de plus, et l'habillage n'est pas lu", async () => {
+    await ecrireParametre(ALLUME, false);
+    await preparer({ maison: true });
+    claude.reponse = repondClaude([{ type: "styleSousTitres", taille: "plus" }]);
+    await dire("grossis un peu le texte en bas");
+    expect(claude.consigne).toBe(roleMonteurFacecam.consigne);
+    expect(await nouvelles()).toEqual([]);
+  });
+});
+
+describe("X-33 et X-34 au chat", () => {
+  it("éteint : la demande part chez Claude, comme avant", async () => {
+    for (const texte of ["commence par une phrase forte", "retiens ça pour la suite", "oublie cette règle", "efface ma prise", "oui, retiens"]) {
+      claude.appels = 0;
+      await preparer();
+      await dire(texte);
+      expect(claude.appels, texte).toBeGreaterThan(0);
+    }
+    expect(ouverture.proposees).toBe(0);
+  });
+
+  it("ouverture allumée : proposer et garder son début, sans version", async () => {
+    await ecrireParametre("facecam.ouvertureForte", true);
+    await preparer();
+    expect((await dire("commence par une phrase forte")).texte).toContain("« Une phrase essai. »");
+    expect((await dire("remets mon début")).texte).toBe("Votre début est gardé.");
+    expect([ouverture.proposees, ouverture.choisies, claude.appels]).toEqual([1, ["origine"], 0]);
+    expect(await nouvelles()).toEqual([]);
+  });
+
+  it("montage allumé, ouverture et style éteints : « Pas encore possible. », sans appel", async () => {
+    await ecrireParametre("facecam.chat.ordresMontage", true);
+    await preparer();
+    expect((await dire("commence par une phrase forte")).texte).toBe("Pas encore possible.");
+    expect((await dire("retiens ça pour la suite")).texte).toBe("Pas encore possible.");
+    expect(claude.appels).toBe(0);
+  });
+
+  it("« retiens ça » n'écrit rien ; « oui, retiens » garde la demande ; « oublie » la retire", async () => {
+    await ecrireParametre("facecam.styleApprend", true);
+    await preparer();
+    claude.reponse = repondClaude([CHAUD]);
+    await dire("rends toujours l'image plus chaleureuse");
+    expect((await dire("retiens ça pour la suite")).texte).toContain("oui, retiens");
+    expect(await service.listerHabitudes()).toEqual([]);
+    await dire("oui, retiens");
+    expect((await service.listerHabitudes()).map((h) => h.texte)).toEqual(["rends toujours l'image plus chaleureuse"]);
+    expect((await dire("oublie cette règle")).texte).toContain("Je ne retiens plus");
+    expect(await service.listerHabitudes()).toEqual([]);
+  });
+});
+
+describe("X-18b · la prise, au chat", () => {
+  const etatPrise = async () => lireParametre<{ statut: string } | null>(`gardePriseFacecam.${VIDEO}`, null);
+
+  it("durée réglée : la carte est demandée ou la prise gardée, rien n'est effacé, aucun appel", async () => {
+    await ecrireParametre("facecam.gardeJours.prises", 30);
+    await ecrireParametre("facecam.gardeJours.mode", "reel");
+    await preparer();
+    expect((await dire("efface ma prise")).texte).toContain("Oui, effacer");
+    expect((await etatPrise())?.statut).toBe("demandee");
+    expect((await dire("garde ma prise")).texte).toBe("La prise est gardée.");
+    expect((await etatPrise())?.statut).toBe("gardee");
+    expect(claude.appels).toBe(0);
+  });
+});
+
+describe("D-24 · couleurs et avant / après", () => {
+  beforeEach(async () => {
+    await ecrireParametre("facecam.chat.ordresMontage", true);
+    await ecrireParametre("facecam.ecranUnique", true);
+    conteneur.cartes = true;
+    const { ecrireStyle, lireStyleCourant } = await import("@/services/style-facecam");
+    const s = await lireStyleCourant();
+    await ecrireStyle({ ...s, visage: { ...s.visage, retoucheActive: true }, couleurs: { ...s.couleurs, lutId: lutPourAmbiance("aucune") } }, s.numero);
+  });
+
+  it("« couleurs d'extérieur » : la couleur change, avec « avant / après »", async () => {
+    await preparerMontage();
+    const r = await dire("couleurs d'extérieur");
+    expect(r.texte).toContain("Couleurs : extérieur.");
+    expect(r.texte).toContain("avant / après");
+    expect(await nouvelles()).toHaveLength(1);
+  });
+
+  it("sans planche possible : la phrase n'est pas dite", async () => {
+    await preparerMontage();
+    conteneur.cartes = false;
+    expect((await dire("couleurs d'extérieur")).texte).not.toContain("avant / après");
   });
 });

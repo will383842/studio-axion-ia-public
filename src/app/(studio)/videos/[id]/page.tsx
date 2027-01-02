@@ -48,6 +48,10 @@ import { dureeDeLaVideo, libelleDureeVideo } from "@/domaine/duree-video";
 import { titreAffiche } from "@/domaine/titres";
 import { raisonDeRefus } from "@/domaine/version-choisissable";
 import { exigerSession } from "@/services/auth";
+import Link from "next/link";
+import { Bouton } from "@/components/ui/Bouton";
+import { destinationVideo } from "@/domaine/adresses-facecam";
+import { lireReglageFacecam } from "@/services/reglages-facecam";
 import { listerPartages } from "@/services/partages";
 import { obtenirKit, resultatsVideo, telechargementsVideo } from "@/services/publications";
 import { listerConnexions, lireReglages } from "@/services/reglages";
@@ -60,6 +64,10 @@ import { vueEnvoiZernio } from "@/services/comptes-envoi-zernio";
 import { AttenteFacecam, PhraseRelance } from "@/components/facecam/AttenteFacecam";
 import { EncartFormatFacecam } from "@/components/facecam/EncartFormatFacecam";
 import { VotreVideoFacecam } from "@/components/facecam/VotreVideoFacecam";
+import { CartePrise } from "@/components/facecam/parcours/CartePrise";
+import { repondreEffacementPriseAction } from "@/app/(studio)/videos/actions-facecam";
+import { vueGardePrise } from "@/services/garde-prise-facecam";
+import { travailVersionComplete } from "@/services/version-complete-facecam";
 import { SuiviTableau } from "@/components/formats/tableau-anime/SuiviTableau";
 import { SuiviCasConcret } from "@/components/formats/cas-concret/fiche-video/SuiviCasConcret";
 import { ecranTableauVisible } from "@/components/formats/tableau-anime/aiguillage";
@@ -107,13 +115,19 @@ const compact = new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFra
  * seules Durée et Vues en chiffres, sujet replié, 6 onglets : Publier · Retouches · Sous-titres · Texte · Résultats · Détails.
  * Actions collées en bas : Télécharger · Lien privé · Publier (en Essai).
  */
-export default async function PageVideo({ params }: { params: Promise<{ id: string }> }) {
+export default async function PageVideo({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ fiche?: string }> }) {
   // Session vérifiée ICI, avant toute lecture : le layout est rendu en parallèle (cookie révoqué → aucune donnée).
   await exigerSession();
   const { id } = await params;
   const d = await obtenirVideo(id);
   if (!d) notFound();
   const v = d.video;
+  // X-14 : écran unique allumé, une face caméra pas finie s'y suit (`?fiche=1` : la fiche est demandée, on reste).
+  const ecranUnique = v.formatId === "facecam" && (await lireReglageFacecam<boolean>("facecam.ecranUnique")) === true;
+  if (ecranUnique && !(await searchParams)?.fiche) {
+    const destination = destinationVideo(v);
+    if (destination) redirect(destination);
+  }
   // Image → vidéo : sa page à elle (carte, script, fabrication, vos vidéos) est la seule fiche.
   if (v.formatId === ID_FORMAT_IMAGE_VIDEO) redirect(`/image-video/${encodeURIComponent(v.id)}`);
   // Un brouillon se reprend dans l'assistant.
@@ -135,7 +149,11 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
   const envoiBuffer = prete ? await vueEnvoiZernio() : null;
   // Plan facecam v4 (lot D) : « Votre vidéo » face caméra (null pour tous les autres formats : page inchangée).
   const facecam = v.formatId === "facecam" ? await vueVotreVideo(v.id) : null;
+  // X-27 : lu seulement quand le bilan dit que le visage n'a pas été retouché.
+  if (facecam?.bilan?.lignes.some((l) => l.cle === "retouche-sautee")) Object.assign(facecam, { versionComplete: await travailVersionComplete(v.id).catch(() => null) });
   // X-06 : réglage éteint, aucune attente n'est lue.
+  // X-18b : la carte n'existe que si une question a été posée pour la prise ; sinon rien n'est montré.
+  const gardePrise = facecam ? await vueGardePrise(v.id).catch(() => null) : null;
   const attente = v.formatId === "facecam" ? await attenteDeLaVideo(v.id).catch(() => null) : null;
   const relance = attente ? phraseRelance(attente) : undefined;
   // « Demander une modification » (17/10) : exemples que le format et la vidéo permettent vraiment.
@@ -388,7 +406,13 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
               {d.noteQualite && !facecam?.bilan && <CarteQualite note={d.noteQualite} />}
               {ajoutees && <AlerteAjouteesDepuis videoId={v.id} ajoutees={prononciationsAjoutees} plans={plansPhrases} />}
               {etatVide && <EtatVide compact icone={STATUTS_VIDEO[v.statut].icone} titre={STATUTS_VIDEO[v.statut].libelle} phrase="Le kit de publication arrive avec la vidéo." action={statutAnnulable(v.statut) && !v.versionChoisieId ? <BoutonAnnuler videoId={v.id} apres="/videos" /> : undefined} />}
-              {facecam && prete && <VotreVideoFacecam videoId={v.id} vue={facecam} possible={prete && !enFabrication} avecOngletSousTitres={aOnglet(onglets, "sous-titres")} />}
+              {facecam && prete && !ecranUnique && <VotreVideoFacecam videoId={v.id} vue={facecam} possible={prete && !enFabrication} avecOngletSousTitres={aOnglet(onglets, "sous-titres")} />}
+              {facecam && prete && ecranUnique && (
+                <Bouton asChild taille="lg" pleineLargeur>
+                  <Link href={`/face-camera/${encodeURIComponent(v.id)}`}>Corriger ma vidéo</Link>
+                </Bouton>
+              )}
+              {gardePrise && prete && <CartePrise {...gardePrise} repondre={repondreEffacementPriseAction.bind(null, v.id)} />}
               {tableau && vueTab && <VotreFicheTableau videoId={v.id} vue={vueTab} possible={prete && !enFabrication} />}
               {tableau && histoTab && <HistoriqueTableau videoId={v.id} vue={histoTab} />}
               {vueCas && prete && <VosFichiers vue={vueCas} lienPrive={{ videoId: v.id, titre: v.titre, partages }} />}

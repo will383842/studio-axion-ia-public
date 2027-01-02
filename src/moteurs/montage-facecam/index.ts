@@ -22,8 +22,11 @@ import { avancerChaine, etatChaineInitial, type CleTravailChaine, type Dependanc
 import { fournisseurFacecam, type FournisseurFacecam, type RouteFacecam } from "@/fournisseurs/facecam";
 import { dependancesChaineParDefaut, servicesFacecam, type ContexteRelecture } from "./dependances";
 import { imagesControleEffets } from "./effets-chaine"; // Lot I
+import { repliReecoute } from "./reecoute";
+import { lireReglagesCoupesSon } from "./reglages-coupes-son";
 import { etapesSelonChaine, resultatChaine } from "./etapes-chaine";
 import { cartesDesPassages } from "./raccords";
+import { mesurerAuDepart } from "./alertes-prise";
 import { signatureComparable } from "./recalcul-coupes";
 import { effetsDesEntrees, etapesRetouche, etatPourRetouche, lireReprise, partiesARefaire, signatureMontage } from "./retouche";
 import { lireEntreesFacecam } from "@/domaine/facecam";
@@ -50,7 +53,7 @@ export interface DependancesMoteurFacecam {
 }
 
 /** Route de chaque travail de la chaîne (même table que `ROUTE` de `chaine.ts`, non exportée). */
-const ROUTE_ANNULATION: Record<CleTravailChaine, RouteFacecam> = { transcrire: "transcrire", visages: "visages", son: "son", passe: "image", cadrage: "image", controle: "image" };
+const ROUTE_ANNULATION: Record<CleTravailChaine, RouteFacecam> = { transcrire: "transcrire", visages: "visages", son: "son", passe: "image", cadrage: "image", controle: "image", reecoute: "transcrire", "synchro-livree": "image" };
 
 /** Arrête les calculs en cours au serveur de montage. Un échec n'empêche jamais l'annulation. */
 async function arreterLesCalculs(travail: Travail, injecte?: FournisseurFacecam): Promise<void> {
@@ -60,6 +63,8 @@ async function arreterLesCalculs(travail: Travail, injecte?: FournisseurFacecam)
     ...(Object.keys(chaine?.travaux ?? {}) as CleTravailChaine[]).map((cle) => ({ route: ROUTE_ANNULATION[cle], suivi: chaine!.travaux[cle] })),
     // Les autres formats (passe élargie et cadrages) sont aussi des travaux d'image.
     ...[d?.passeLarge, ...Object.values(d?.cadrages ?? {})].map((suivi) => ({ route: "image" as const, suivi })),
+    // B-14 : la mesure du son n'est pas dans `travaux`.
+    { route: "son" as const, suivi: chaine?.alertesSon },
   ].flatMap(({ route, suivi }) => (suivi?.statut === "soumis" ? [{ route, id: suivi.id }] : []));
   if (!enCours.length) return;
   const facecam = injecte ?? fournisseurFacecam({ reel: true });
@@ -90,6 +95,8 @@ const RESOLUTIONS: Record<Ratio, string> = { "9:16": "1080x1920", "1:1": "1080x1
 /** Sorties du squelette : vidéos de démonstration (le lancement réel est refusé tant que le montage n'est pas prêt). */
 const DEMO = "/demo/avocat-droits";
 
+const reecouteDemandee = (c: Pick<CommandeFabrication, "styles">) => lireReglagesCoupesSon(c.styles?.styleVerrouille).coupes.reecoute;
+
 function etapesFabrication(commande: CommandeFabrication): DefinitionEtapeMoteur[] {
   const b = commande.briques;
   const avecVoix = commande.distribution.length > 0;
@@ -106,7 +113,9 @@ function etapesFabrication(commande: CommandeFabrication): DefinitionEtapeMoteur
   if (b["sous-titres"]) e.push({ cle: "sous-titres", nom: "Les sous-titres et cartes", icone: "sous-titres", dependDe: ["montage"], dureeEstimeeSec: 3 });
   const avantExport = ["montage", ...e.filter((x) => x.cle === "sous-titres").map((x) => x.cle)];
   e.push({ cle: "export", nom: "La vidéo finale", icone: "telecharger", dependDe: avantExport, dureeEstimeeSec: 2 });
-  e.push({ cle: "controle", nom: "La vérification", icone: "bouclier", dependDe: ["export"], dureeEstimeeSec: 1.5 });
+  const reecoute = reecouteDemandee(commande);
+  if (reecoute) e.push({ cle: "reecoute", nom: "La réécoute", icone: "oeil", dependDe: ["export"], dureeEstimeeSec: 2 });
+  e.push({ cle: "controle", nom: "La vérification", icone: "bouclier", dependDe: [reecoute ? "reecoute" : "export"], dureeEstimeeSec: 1.5 });
   // Relecture Claude : seulement sous le plafond (sinon version simple, sans aucun appel Claude).
   if (versionSelonPlafond(commande) === "complete") e.push({ cle: "relecture", nom: "La relecture", icone: "oeil", dependDe: ["controle"], dureeEstimeeSec: 1.5 });
   return e;
@@ -208,7 +217,13 @@ async function avancerAvecChaine(travail: Travail, commande: CommandeFabrication
   // 10 min, échec avec notification à 24 h). La chaîne travaille sur une copie : l'état du dernier tour réussi est gardé.
   // Lot G : la vidéo finie est relue (images ciblées, 1 correction) à la fabrication en version complète seulement.
   const relecture = (travail.type ?? "fabrication") === "fabrication" && versionSelonPlafond(commande) === "complete";
-  const etat: EtatChaine = await avancerChaine(precedent, commande, { travailId: travail.id, versionId: travail.versionId ?? commande.videoId, relecture }, deps);
+  const ctx = { travailId: travail.id, versionId: travail.versionId ?? commande.videoId, relecture };
+  // B-14 : avant la chaîne, pour que la mesure passe en premier au serveur. Éteint : `precedent` tel quel.
+  const mesure = await mesurerAuDepart({ etat: precedent, commande, ctx, deps });
+  const avance = await avancerChaine(mesure, commande, ctx, deps);
+  // B-16 : second montage perdu ou trop long : la première vidéo est rendue, et ses calculs restants sont arrêtés.
+  const etat: EtatChaine = repliReecoute(avance, maintenant);
+  if (etat !== avance) await arreterLesCalculs({ ...travail, parametres: { ...travail.parametres, chaine: avance } }, deps.facecam);
   let etapes = etapesSelonChaine(travail.etapes, etat);
   const simple = versionSelonPlafond(commande) === "simple";
   if (etat.fini) {
@@ -384,7 +399,7 @@ export function creerMoteurMontageFacecam(dependances: DependancesMoteurFacecam 
         const cartes = cartesDesPassages(lireEntreesFacecam(commande.entrees).passages as PassageMonteur[]);
         const etat = reprise ? etatPourRetouche(reprise, commande, parties, cartes) : { ...etatChaineInitial(), monteur: { statut: "fait" as const, cartes, ...effetsDesEntrees(commande.entrees) } };
         const aRendre = Math.max(0, cartes.length - (reprise?.cartes.length ?? 0)) + (reprise && reprise.signature.habillage !== apres.habillage && cartes.length ? 1 : 0);
-        const defs = reprise ? etapesRetouche(parties, reprise.dureeSec, aRendre) : etapesFabrication(commande).filter((e) => e.cle !== "relecture");
+        const defs = reprise ? etapesRetouche(parties, reprise.dureeSec, aRendre, reecouteDemandee(commande)) : etapesFabrication(commande).filter((e) => e.cle !== "relecture");
         const travail = nouveauTravail(defs, { ...contexte, type: "retouche" }, commande);
         return { ...travail, parametres: { planIds, version: versionSelonPlafond(commande), chaine: etat, refaire: [...(reprise ? parties : ["tout"])] } };
       }
@@ -406,7 +421,7 @@ export function creerMoteurMontageFacecam(dependances: DependancesMoteurFacecam 
       const cartes = cartesDesPassages(lireEntreesFacecam(commande.entrees).passages as PassageMonteur[]);
       // Version d'avant le lot G (sans reprise) : tout est refait, avec ces sous-titres.
       const etat = { ...(reprise ? etatPourRetouche(reprise, commande, parties, cartes) : { ...etatChaineInitial(), monteur: { statut: "fait" as const, cartes, ...effetsDesEntrees(commande.entrees) } }), sousTitres: segments };
-      const defs = reprise ? etapesRetouche(parties, reprise.dureeSec, 0) : etapesFabrication(commande).filter((e) => e.cle !== "relecture");
+      const defs = reprise ? etapesRetouche(parties, reprise.dureeSec, 0, reecouteDemandee(commande)) : etapesFabrication(commande).filter((e) => e.cle !== "relecture");
       const travail = nouveauTravail(defs, { ...contexte, type: "recalque-sous-titres" }, commande);
       return { ...travail, parametres: { version: versionSelonPlafond(commande), chaine: etat, refaire: reprise ? ["habillage"] : ["tout"] } };
     },

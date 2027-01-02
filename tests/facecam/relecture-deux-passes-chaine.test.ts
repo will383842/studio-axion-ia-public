@@ -7,6 +7,7 @@ import { lireReglagesMonteur } from "@/moteurs/montage-facecam/monteur";
 import type { MotMonteur } from "@/moteurs/montage-facecam/monteur/temps";
 import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import { lireEntreesFacecam } from "@/domaine/facecam";
+import { compteRenduMontage } from "@/domaine/compte-rendu-montage";
 import type { DependancesChaine, EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import { resultatChaine } from "@/moteurs/montage-facecam/etapes-chaine";
 import { passerCommande, scenarioComplet, TOURS_MAX, type Montage } from "./aide-chaine";
@@ -285,5 +286,25 @@ describe("D-15 · la porte des images et le réglage figé", () => {
     expect((await construireCommande(v.id)).entrees).not.toHaveProperty("facecamRelecture");
     await ecrireParametre("facecam.relectureDeuxPasses", true);
     expect((await construireCommande(v.id)).entrees).toMatchObject({ facecamRelecture: { passes: 2 } });
+  });
+});
+
+describe("D-15 · étape 5 : la ligne « Relue avant vous » du compte rendu", () => {
+  const notes = (relecture: Record<string, unknown> | undefined) => compteRenduMontage({ entrees: {}, projet: relecture ? { relecture } : {}, effetsRates: [], phraseCout: null }).notes;
+  const bilan = (x: Record<string, unknown>) => ({ defauts: [], correction: null, passes: 1, relues: 6, corriges: 0, retires: 0, ...x });
+
+  it("dit ce qui a été fait, sans montant", () => {
+    expect(notes(bilan({ corriges: 2, retires: 1 }))).toEqual(["Relue avant vous : 2 défauts corrigés, 1 élément retiré."]);
+    expect(notes(bilan({}))).toEqual(["Relue avant vous : aucun défaut."]);
+    expect(notes(bilan({ defauts: [{}] }))).toEqual(["Relue avant vous : aucune correction faite."]);
+    expect(notes(bilan({ relues: 0, raison: "sans-image" }))).toEqual(["Mesurée par le studio, pas regardée en image."]);
+    expect(notes(bilan({ relues: 0, raison: "sans-reponse" }))).toEqual(["Non relue : Claude n'a pas répondu."]);
+    expect(notes(bilan({ passes: 2, corriges: 1, raison: "non-revue" }))).toEqual(["Relue avant vous : 1 défaut corrigé. La dernière correction n'a pas été relue."]);
+  });
+
+  it("relecture éteinte ou en une passe : aucune note, la clé est absente", () => {
+    for (const r of [undefined, { defauts: [], correction: null }]) {
+      expect(compteRenduMontage({ entrees: {}, projet: r ? { relecture: r } : {}, effetsRates: [], phraseCout: null })).not.toHaveProperty("notes");
+    }
   });
 });

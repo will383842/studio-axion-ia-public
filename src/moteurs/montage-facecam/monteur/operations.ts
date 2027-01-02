@@ -383,3 +383,39 @@ function enCarteSurMesure(op: unknown): OperationFacecam | null {
     animationGardeeId: null,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* D-23 : les mêmes, plus l'habillage (réglage du chat allumé)         */
+/* ------------------------------------------------------------------ */
+
+const SCHEMAS_HABILLAGE_DIT = [schemaStyleSousTitres, schemaNiveauAnimation, schemaVolumeBruitages] as const;
+export type OperationHabillageDite = z.infer<(typeof SCHEMAS_HABILLAGE_DIT)[number]>;
+export type OperationHabillee = OperationFacecam | OperationHabillageDite;
+const TYPES_HABILLAGE_DIT = new Set<string>(SCHEMAS_HABILLAGE_DIT.map((s) => s.shape.type.value));
+export const estHabillage = (op: { type: string }): op is OperationHabillageDite => TYPES_HABILLAGE_DIT.has(op.type);
+
+export const schemaOperationHabillee = z.union([...SCHEMAS_OPERATION, ...SCHEMAS_HABILLAGE_DIT]);
+const schemaEnveloppeHabillee = schemaEnveloppeOperation([...TYPES_OPERATION_FACECAM, ...TYPES_HABILLAGE_DIT] as [string, ...string[]]);
+export const SIGNATURES_HABILLAGE = signaturesOperations(SCHEMAS_HABILLAGE_DIT);
+export const schemaReponseHabillee = schemaReponsePour(schemaOperationHabillee);
+export const schemaReponseHabilleeEnvoyee = schemaReponsePour(schemaEnveloppeHabillee);
+
+/** Un champ d'habillage facultatif rendu `null` vaut « absent ». */
+function aPlatHabillee(op: unknown): unknown {
+  const plat = deplierOperation(op) as Record<string, unknown>;
+  if (!plat || typeof plat !== "object" || !estHabillage(plat as { type: string })) return aPlat(op);
+  return Object.fromEntries(Object.entries(plat).filter(([, v]) => v !== null));
+}
+
+export function lireReponseHabillee(brut: unknown): LectureOperations<OperationHabillee> | null {
+  const o = brut as { operations?: unknown } | null;
+  const aLire = o && typeof o === "object" && Array.isArray(o.operations) ? { ...o, operations: o.operations.map(aPlatHabillee) } : brut;
+  return lireReponseOperations<OperationHabillee>(aLire, schemaOperationHabillee, REPARATEURS_FACECAM);
+}
+
+export function lireEnvoiHabille(brut: unknown): { valeur: unknown; remarques: string[] } {
+  const lu = lireReponseHabillee(brut);
+  if (!lu || !Array.isArray((brut as { operations?: unknown }).operations)) return { valeur: brut, remarques: [] };
+  const ops = (brut as { operations: unknown[] }).operations;
+  return { valeur: { reponse: lu.reponse, operations: lu.operations, consignes: lu.consignes }, remarques: lu.ecartees.map((e) => motifEcartee(ops, e)) };
+}

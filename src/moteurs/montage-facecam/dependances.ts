@@ -19,6 +19,7 @@ import type { OutilsMontage } from "@/briques/composition/montage";
 import type { MemoireCartesAuto } from "@/briques/habillage-facecam";
 import { alignementFacecam, type ServicesCalage } from "./alignement-modele";
 import { facecamAvecBilanImage } from "./bilan-image";
+import { facecamAvecCasLimites, versionCompleteDemandee } from "./cas-limites";
 import type { DependancesChaine } from "./chaine";
 import { facecamAvecGardes } from "./gardes-visage";
 import { GLOSSAIRE_FACECAM } from "./glossaire";
@@ -57,6 +58,10 @@ export interface ServicesFacecam {
   relireReprises?: (c: CommandeFabrication, travailId?: string) => DependancesChaine["relireReprises"];
   /** C-13 : avis sur la prise (`facecam.avisPrise`, éteint par défaut). */
   avisPrise?: (c: CommandeFabrication) => DependancesChaine["avisPrise"];
+  /** X-27 : cas limites (`facecam.casLimites`, éteint par défaut, ET conteneur capable). Absent : comme avant. */
+  casLimites?: () => Promise<boolean>;
+  /** C-08a : échelle de la passe image (`facecam.hauteurUtile`, éteint par défaut). Lu par la chaîne. */
+  hauteurUtile?: () => Promise<boolean>;
   /** Agent monteur (lot D, `monteurPourFabrication`). `travailId` (lot G) : le plafond du monteur court depuis son début. */
   monteur?: (c: CommandeFabrication, travailId?: string) => DependancesChaine["monteur"];
   /** Décor IA (lot E1, `passeDecorFacecam`) ; appelé seulement si la commande l'a demandé. */
@@ -174,6 +179,16 @@ function fournisseurEnveloppe(base: FournisseurFacecam, commande: CommandeFabric
   return f === base || !annuler ? f : Object.assign({ ...f }, { annuler: annuler.bind(base) });
 }
 
+/**
+ * X-27, enveloppe EXTÉRIEURE : les deux passes et les visages la traversent. Durée de la prise inconnue : aucun budget de
+ * retouche. Service absent ou réglage éteint : la demande part telle quelle.
+ */
+function fournisseurCasLimites(f: FournisseurFacecam, commande: CommandeFabrication, allume: ServicesFacecam["casLimites"]): FournisseurFacecam {
+  if (!allume) return f;
+  const dureeSec = (commande.prises?.find((p) => p.partie === "version") ?? commande.prises?.[0])?.dureeSec;
+  return facecamAvecCasLimites(f, { allume, versionComplete: versionCompleteDemandee(commande), dureePriseSec: dureeSec ?? 0, ...(dureeSec ? {} : { budgetParMinute: null }) });
+}
+
 export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees"> & Partial<CommandeFabrication>, env: Record<string, string | undefined> = process.env, travailId = ""): DependancesChaine | null {
   if (!aligneurReelDemande(c)) return null;
   const facecam = fournisseurFacecam({ reel: true }, env);
@@ -199,17 +214,22 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   const captures = services.captures ? () => services.captures!(commande) : undefined;
   return {
     // C-17 : mesures de l'image demandées au cadrage (`facecam.bilanImage`, éteint). Tout doute : demandes inchangées.
-    facecam: facecamAvecBilanImage(
-      fournisseurEnveloppe(facecam, commande, services, urlDepot),
-      async () => (await import("@/services/reglages-facecam")).lireReglageFacecam<boolean>("facecam.bilanImage"),
-      async () => (await (await import("@/services/capacites-conteneurs")).capaciteDisponible("image.bilan")).etat === "disponible",
-      commande.styles?.styleVerrouille?.visage.peauCible ?? null,
+    facecam: fournisseurCasLimites(
+      facecamAvecBilanImage(
+        fournisseurEnveloppe(facecam, commande, services, urlDepot),
+        async () => (await import("@/services/reglages-facecam")).lireReglageFacecam<boolean>("facecam.bilanImage"),
+        async () => (await (await import("@/services/capacites-conteneurs")).capaciteDisponible("image.bilan")).etat === "disponible",
+        commande.styles?.styleVerrouille?.visage.peauCible ?? null,
+      ),
+      commande,
+      services.casLimites,
     ),
     ...(captures ? { captures } : {}),
     ...(services.poidsVariable ? { poidsVariable: services.poidsVariable } : {}),
     ...(services.recalculCoupes ? { recalculCoupes: services.recalculCoupes } : {}),
     ...(services.controleCommun ? { controleCommun: services.controleCommun } : {}),
     ...(services.arretClair ? { arretClair: services.arretClair } : {}),
+    ...(services.hauteurUtile ? { hauteurUtile: services.hauteurUtile } : {}),
     urlLecture,
     urlDepot,
     lireJsonGz: async (cle) => {

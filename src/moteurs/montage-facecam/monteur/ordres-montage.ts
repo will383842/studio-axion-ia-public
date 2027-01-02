@@ -36,7 +36,7 @@ export const ORDRE_DU_CHAMP: Record<CleReglage, { exemple: string } | { renvoi: 
   rythmeCoupes: { exemple: "coupes plus serrées" },
   profilSon: { exemple: "voix plus nette" },
   rythmePlans: { exemple: "plans plus calmes" },
-  look: { renvoi: pasEncore("les couleurs d'ambiance ne se choisissent") },
+  look: { exemple: "couleurs d'intérieur" },
   cadence: { renvoi: pasEncore("le nombre d'images par seconde ne se règle") },
   lumiereStable: { renvoi: pasEncore("la lumière stable ne se règle") },
   dents: { renvoi: pasEncore("les dents ne se règlent") },
@@ -83,6 +83,8 @@ const REGLES: readonly [RegExp, (m: RegExpExecArray) => OrdreMontage | null][] =
   [/^(?:mets |je veux )?(?:les |des )?animations (posees|rythmees|intenses)$/, (m) => regler({ niveauAnimation: m[1] === "posees" ? "sobre" : m[1] === "rythmees" ? "equilibre" : "dynamique" })],
   [/^(?:enleve|retire|supprime) (?:le |la |l )?(?:(?:version|format) )?(carree?|portrait|horizontale?|1:1|4:5|16:9)$/, (m) => ({ sorte: "format", retirer: [FORMATS[m[1]]] })],
   [/^(?:(?:reviens|retourne) a|remets|reprends|je prefere|je veux) la version (\d+)$/, (m) => ({ sorte: "version", numero: Number(m[1]) })],
+  [/^(?:(?:mets |je veux )?(?:les |des )?couleurs (?:d |de l |a l )?|(?:mets )?(?:l |une )?ambiance )?(interieur|exterieur)$/, (m) => regler({ look: m[1] as "interieur" | "exterieur" })],
+  [/^(?:(?:enleve|retire|supprime) (?:les couleurs|l ambiance)(?: d ambiance)?|(?:sans|aucune) ambiance)$/, () => regler({ look: "aucune" })],
   [/^(?:en |mets )?\d+ images (?:par|a la) seconde$/, () => renvoiDe("cadence")],
   [/^(?:mets )?(?:la )?lumiere stable$/, () => renvoiDe("lumiereStable")],
 ];

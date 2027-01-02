@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useVideoFacultatif } from "@/components/publication/ContexteVideo";
 import { Icone, type NomIcone } from "@/components/ui/Icone";
+import { allerAuTemps } from "@/components/videos/tempsLecture";
 import type { EtatLigneBilan, LigneBilan, VueBilan } from "@/domaine/bilan-facecam";
 import { cn } from "@/lib/cn";
 
@@ -19,6 +20,7 @@ const ETATS: Record<EtatLigneBilan, { mot: string; icone: NomIcone; couleur: str
 };
 
 const FOCUS = "focus-visible:outline-3 focus-visible:outline-charte-orange";
+const VOIR = cn("min-h-11 min-w-11 shrink-0 rounded-carte border border-charte-noir/30 px-3 text-sm font-semibold", FOCUS);
 const ACTION = cn("mt-3 flex min-h-14 w-full items-center justify-center rounded-carte border-2 border-charte-orange px-4 text-base font-semibold text-charte-orange", FOCUS);
 
 function rangee(l: LigneBilan, i: number, avecFormat: boolean) {
@@ -32,6 +34,11 @@ function rangee(l: LigneBilan, i: number, avecFormat: boolean) {
         {avecFormat && l.format && <span> · {l.format}</span>}
         <span className="block">{l.message}</span>
       </span>
+      {l.instantSec !== undefined && l.etat !== "bon" && (
+        <button type="button" onClick={() => allerAuTemps(l.instantSec!)} className={VOIR}>
+          Voir
+        </button>
+      )}
     </li>
   );
 }
