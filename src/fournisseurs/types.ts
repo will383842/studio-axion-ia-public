@@ -741,6 +741,8 @@ export interface DemandeAlignement {
   langue: "fr";
   /** Horodatage renvoyé par la voix, pour mesurer l'écart (facultatif). */
   reference?: MotHorodate[];
+  /** Modèle de calage (face caméra). Absent = `actuel`. */
+  modele?: "actuel" | "libre" | "sans";
 }
 
 export interface ResultatAlignement {

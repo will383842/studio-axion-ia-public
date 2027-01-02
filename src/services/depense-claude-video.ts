@@ -22,9 +22,10 @@
 import "server-only";
 import type { z } from "zod";
 import { depenseDuFournisseur, eurVersUsd, totalReserve } from "@/domaine/credits";
-import type { DepenseEnregistree, Id } from "@/domaine/types";
+import type { DepenseEnregistree, Id, LigneCout } from "@/domaine/types";
 import { ErreurClaude, type ReponseClaude } from "@/fournisseurs/claude/client";
 import { masquerSecretsClaude } from "@/fournisseurs/claude/secret";
+import { tarifConnu } from "@/fournisseurs/claude/tarifs";
 import { pireCasRole, type DefinitionRole, type EntreeRole, type MarqueurArret } from "@/generateur/roles/types";
 import { cleMois } from "@/lib/dates";
 import { nouvelId } from "@/lib/ids";
@@ -241,7 +242,7 @@ async function solderAppelsInterrompus(): Promise<void> {
 
 /**
  * Exécute UN rôle pour une vidéo, avec plafond par vidéo, limite du mois, pré-vol, réservation et coût réel (voir
- * l'en-tête). `ok: false` : rien n'est parti, rien n'est payé (sauf coupure après l'envoi, comptée et plafonnée).
+ * l'en-tête). `ok: false` : rien n'est parti, rien n'est payé (sauf coupure ou flux rompu après l'envoi, compté et plafonné).
  */
 /**
  * ORIGINE DE LA DÉPENSE. Chemin automatique (fabrication, relecture lancée par la fabrication) : `options.origine` est celle de
@@ -370,16 +371,19 @@ export async function executerRolePourVideo<S extends z.ZodType>(videoId: Id, ro
 
   // 3. Appel, hors verrou (3 essais sur surcharge seulement).
   let essai = 0;
+  // Un essai rompu ailleurs qu'en refus avant le flux (`horsFlux`) a pu être facturé : la réservation n'est alors ni rendue ni consommée.
+  let incertain = false;
   try {
     for (;;) {
       essai++;
       try {
         const r = await appelerAvecRotation(actif, role, entree, { type: "video", id: videoId });
         const cout = coutReelUsd(r.reponse);
-        const lignesReelles = [ligne(options.etape, cout, t, "reel")];
+        const lignesReelles: LigneCout[] = [{ ...ligne(options.etape, cout, t, "reel"), ...(tarifConnu(r.reponse.modele) && tarifConnu(r.reponse.modeleDemande) ? {} : { tarifInconnu: true as const }) }];
         const depense: DepenseEnregistree = { id: nouvelId("dep"), videoId, lignes: lignesReelles, total: lignesReelles[0].total, date: maintenant(), estDemo: video.estDemo, sourceClaude: actif.source, appelId, ...horodatage() };
         await d.depenses.enregistrer(depense);
-        await libererReservation(appelId, "consommee");
+        // Sans raison d'arrêt, le flux s'est fermé avant son décompte final : le coût enregistré peut être trop bas.
+        if (!incertain && r.reponse.stopReason) await libererReservation(appelId, "consommee");
         if (r.reponse.replis.length) {
           // Détail technique (modèles) au journal du serveur seulement ; le studio dit l'essentiel.
           console.info(`[studio] textes de publication : « ${options.etape} » servi par ${r.reponse.modele} (repli après ${r.reponse.replis.join(", ")})`);
@@ -400,11 +404,12 @@ export async function executerRolePourVideo<S extends z.ZodType>(videoId: Id, ro
         };
       } catch (e) {
         const err = e instanceof ErreurClaude ? e : null;
+        if (!err?.horsFlux) incertain = true;
         if (err?.code === "surcharge" && essai < ESSAIS_SURCHARGE) {
           await attendre(Math.max(attenteSurcharge(essai), (err.attenteSec ?? 0) * 1000));
           continue;
         }
-        return await traiterEchec(videoId, appelId, options.etape, err, e, actif.cle, video.estDemo);
+        return await traiterEchec(videoId, appelId, options.etape, err, e, actif.cle, !incertain, video.estDemo);
       }
     }
   } finally {
@@ -412,11 +417,10 @@ export async function executerRolePourVideo<S extends z.ZodType>(videoId: Id, ro
   }
 }
 
-async function traiterEchec(videoId: Id, appelId: string, libelle: string, err: ErreurClaude | null, brute: unknown, cle: string, estDemo?: boolean): Promise<ResultatVideo<never>> {
+async function traiterEchec(videoId: Id, appelId: string, libelle: string, err: ErreurClaude | null, brute: unknown, cle: string, refusNet: boolean, estDemo?: boolean): Promise<ResultatVideo<never>> {
   const message = masquerSecretsClaude(err?.message ?? (brute instanceof Error ? brute.message : "Erreur inconnue."), [cle], envClaude());
   const lien = { type: "video" as const, id: videoId };
-  // Refus net de l'API : rien n'a été produit, la réservation est rendue au solde.
-  const refusNet = err?.code === "facturation" || err?.code === "modele-introuvable" || err?.code === "cle-refusee" || err?.code === "surcharge" || err?.code === "requete" || err?.code === "illisible";
+  // Refus net (tous les essais refusés avant le flux) : rien n'a été produit, la réservation est rendue au solde.
   if (refusNet) await libererReservation(appelId, "liberee");
   // Le message de l'API (déjà masqué) ne va qu'au journal du serveur ; le studio dit l'essentiel en mots simples.
   console.warn(`[studio] textes de publication : « ${libelle} » : ${err?.code ?? "erreur"} — ${message}`);
@@ -434,7 +438,7 @@ async function traiterEchec(videoId: Id, appelId: string, libelle: string, err: 
     await journaliser("publication", "Textes de publication : Claude refuse la clé du studio", lien);
     throw new ErreurStudio("CLE_REFUSEE", MESSAGE_CLE_REFUSEE);
   }
-  // Coupure après l'envoi : la réponse a pu être produite et facturée ; la réservation reste comptée (plafonnée).
+  // Coupure ou flux rompu après l'envoi : la réponse a pu être produite et facturée ; la réservation reste comptée (plafonnée).
   await journaliser("publication", `${libelle} : le texte n'a pas pu être écrit${refusNet ? "" : " ; son estimation reste comptée pour cette vidéo"}`, lien);
   return { ok: false, arret: "indisponible", message: "Claude n'a pas pu écrire ce texte : le texte actuel est gardé. Réessayez dans un instant." };
 }

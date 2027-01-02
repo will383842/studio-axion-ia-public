@@ -9,6 +9,7 @@
 import type { DemandeRendu, EtatRendu, ErreurFournisseur, ServiceRendu } from "../types";
 import { serviceRenduSimule } from "../simulation/rendu";
 import { refusRenduSansCle } from "@/lib/demarrage";
+import { renduAvecJeton } from "../jeton";
 
 export const DELAI_RENDU_MS = 30_000;
 
@@ -102,7 +103,7 @@ export function obtenirServiceRendu(env: Record<string, string | undefined> = pr
   // Relecture sécurité R45 n° 3 : jamais de demande sans clé en production (le démarrage le refuse déjà).
   const refus = refusRenduSansCle(env);
   if (refus) throw new Error(refus);
-  return url ? creerServiceRenduHttp(url, { cle: env.STUDIO_RENDU_CLE?.trim() || undefined }) : serviceRenduSimule;
+  return url ? renduAvecJeton(creerServiceRenduHttp(url, { cle: env.STUDIO_RENDU_CLE?.trim() || undefined })) : serviceRenduSimule;
 }
 
 export function renduSimule(env: Record<string, string | undefined> = process.env): boolean {

@@ -4,6 +4,7 @@
  * réglage en base) ET que `STUDIO_ALIGNEUR_URL` existe (même adresse et même clé `STUDIO_RENDU_CLE` que le calage des
  * sous-titres). Aucune variable d'environnement nouvelle : le déploiement ne change pas.
  */
+import { facecamAvecJeton } from "../jeton";
 import { creerFacecamHttp, type FournisseurFacecam } from "./client";
 import { creerFacecamSimule } from "./simulation";
 
@@ -15,7 +16,7 @@ export { creerFacecamSimule } from "./simulation";
 export function fournisseurFacecam(options: { reel?: boolean } = {}, env: Record<string, string | undefined> = process.env): FournisseurFacecam {
   const url = env.STUDIO_ALIGNEUR_URL?.trim();
   if (options.reel && url && /^https?:\/\//.test(url)) {
-    return creerFacecamHttp(url, { cle: env.STUDIO_RENDU_CLE?.trim() || undefined });
+    return facecamAvecJeton(creerFacecamHttp(url, { cle: env.STUDIO_RENDU_CLE?.trim() || undefined }));
   }
   return creerFacecamSimule();
 }
