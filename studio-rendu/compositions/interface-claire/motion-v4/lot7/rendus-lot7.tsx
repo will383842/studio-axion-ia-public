@@ -5,17 +5,24 @@ import React from "react";
  */
 import { Sequence } from "remotion";
 import type { ElementV4Plan } from "../../../../../src/domaine/facecam-animee/plan";
+import { mediaV4 } from "../communs/medias-v4";
 import { REPLIS_V4 } from "../registre-v4";
 import { TitreFixe } from "./TitreFixe";
 import { BarreRecherche } from "./BarreRecherche";
+import { CaptureInclinee, type Cadre } from "./CaptureInclinee";
 
 const FPS_LOT7 = 30;
 type Rendu = (e: ElementV4Plan, duree: number) => React.ReactNode;
+/** D-10 : la taille et la zone de la capture, posées à côté du plan par le transport. Absentes : l'image entière, sans déborder. */
+type AvecCapture = ElementV4Plan & { capture?: { largeur?: number; hauteur?: number; zone?: Cadre } };
 
 export const RENDUS_LOT7: Readonly<Record<string, Rendu>> = Object.freeze({
   "titre-fixe": (e: ElementV4Plan, D: number) => <TitreFixe texte={e.mots?.[0] ?? ""} duree={D} />,
   "barre-recherche": (e: ElementV4Plan, D: number) => (
     <BarreRecherche question={e.mots?.[0] ?? ""} instants={(e.instants ?? []).map((t) => Math.max(0, Math.round((t - e.debut) * FPS_LOT7)))} duree={D} />
+  ),
+  "capture-inclinee": (e: AvecCapture, D: number) => (
+    <CaptureInclinee src={e.medias?.[0] ? mediaV4(e.medias[0]) : undefined} largeur={e.capture?.largeur ?? 1} hauteur={e.capture?.hauteur ?? 1} zone={e.capture?.zone} duree={D} />
   ),
 });
 
