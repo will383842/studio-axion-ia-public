@@ -221,7 +221,7 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       reprise: repriseDeLaChaine(etat, signatureRangee(signatureMontage(entrees, commande.styles?.styleVerrouille), etat.recalcul), l.dureeSec),
       ...(bilan ? { controleFin: bilan } : {}),
       ...(etat.relecture
-        ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null, ...(bilanRelu ? { passes: bilanRelu.passes, relues: bilanRelu.relues, corriges: bilanRelu.corriges, retires: bilanRelu.retires, ...(bilanRelu.raison ? { raison: bilanRelu.raison } : {}) } : {}) } }
+        ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null, ...(bilanRelu ? { passes: bilanRelu.passes, relues: bilanRelu.relues, corriges: bilanRelu.corriges, retires: bilanRelu.retires, ...(bilanRelu.demandeesRetirees ? { demandeesRetirees: bilanRelu.demandeesRetirees } : {}), ...(bilanRelu.raison ? { raison: bilanRelu.raison } : {}) } : {}) } }
         : {}),
     },
   };

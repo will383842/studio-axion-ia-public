@@ -294,3 +294,12 @@ describe("X-25b · la source d'une image d'Internet", () => {
     expect(avec(null).notes).toBeUndefined();
   });
 });
+
+describe("la relecture et ce que la personne avait demandé", () => {
+  const notes = (relecture: Record<string, unknown>) => compteRenduMontage(entree({ relecture })).notes.join(" ");
+  it("un élément demandé puis retiré est dit à part ; aucun : la phrase d'avant", () => {
+    expect(notes({ passes: 1, relues: 3, corriges: 0, retires: 2, demandeesRetirees: 1 })).toContain("2 éléments retirés, dont 1 que vous aviez demandé.");
+    expect(notes({ passes: 1, relues: 3, corriges: 0, retires: 3, demandeesRetirees: 2 })).toContain("dont 2 que vous aviez demandés.");
+    expect(notes({ passes: 1, relues: 3, corriges: 0, retires: 2 })).toContain("Relue avant vous : 2 éléments retirés.");
+  });
+});
