@@ -282,3 +282,13 @@ describe("RELECTURE-92 · « coupe les bruitages pour toutes mes vidéos »", ()
     expect(texte).toContain("pas encore pour toutes vos vidéos");
   });
 });
+
+describe("le rôle avec l'habillage garde ses signatures", () => {
+  it("les trois types d'habillage sont dans la consigne, sans « undefined »", async () => {
+    const { roleMonteurHabillage, roleMonteurHabillageMontage } = await import("@/moteurs/montage-facecam/monteur/role");
+    for (const r of [roleMonteurHabillage, roleMonteurHabillageMontage]) {
+      expect(r.consigne).not.toMatch(/undefined/);
+      expect(r.consigne).toContain("volumeBruitages : {");
+    }
+  });
+});

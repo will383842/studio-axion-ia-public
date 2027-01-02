@@ -81,6 +81,8 @@ COPY --chown=rendu:rendu src/moteurs/montage-demo-facecam/proprietes.ts src/mote
 COPY --chown=rendu:rendu src/visuels/proprietes-page.ts /app/src/visuels/proprietes-page.ts
 COPY --chown=rendu:rendu src/domaine/visuels /app/src/domaine/visuels
 COPY --chown=rendu:rendu src/briques/visuels /app/src/briques/visuels
+# D-16b : la forme de la scène inventée, importée par son dessin.
+COPY --chown=rendu:rendu src/domaine/scene-inventee.ts /app/src/domaine/
 COPY --chown=rendu:rendu src/lib/lut3d.ts src/lib/qc-lut.ts src/lib/erreur-lisible.ts /app/src/lib/
 
 # Contrôle à la construction : la construction ÉCHOUE si l'opération `visuel-page` ou `assemblage-pdf` ne se charge pas (import nu introuvable…).
