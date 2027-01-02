@@ -8,6 +8,7 @@
 import { revalidatePath } from "next/cache";
 import { rafraichirFaceCamera } from "@/app/(studio)/face-camera/rafraichir";
 import type { ImageFacecam } from "@/domaine/facecam";
+import { livrerSansMontage, reessayerMiseEnTexte, relancerHabillage } from "@/services/arret-clair-facecam";
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
 import {
@@ -178,4 +179,24 @@ export async function releverPlafondAction(nouveauUsd: number): Promise<Resultat
   revalidatePath("/reglages");
   if (r.ok) rafraichirFaceCamera();
   return r;
+}
+
+/** B-06 : les trois gestes de l'arrêt clair. */
+async function geste(videoId: string, f: (id: string) => Promise<{ travailId: string }>): Promise<Resultat<{ travailId: string }>> {
+  const r = await essayer(() => f(videoId));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+export async function reessayerMiseEnTexteAction(videoId: string): Promise<Resultat<{ travailId: string }>> {
+  return geste(videoId, reessayerMiseEnTexte);
+}
+
+export async function livrerSansMontageAction(videoId: string): Promise<Resultat<{ travailId: string }>> {
+  return geste(videoId, livrerSansMontage);
+}
+
+export async function relancerHabillageAction(videoId: string): Promise<Resultat<{ travailId: string }>> {
+  return geste(videoId, relancerHabillage);
 }

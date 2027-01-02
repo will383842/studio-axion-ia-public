@@ -1,4 +1,4 @@
-/** Fiche B-06 : les trois gestes (service ; les actions d'écran ne sont pas encore écrites). Dépôts en mémoire, moteur simulé, aucun réseau. */
+/** Fiche B-06 : les trois gestes (service et actions). Dépôts en mémoire, moteur simulé, aucun réseau. */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Travail, Video, VersionVideo } from "@/domaine/types";
 import { BRIQUE_SANS_SOUS_TITRES, PHRASES_ARRET, type MotifArret } from "@/moteurs/montage-facecam/arret-clair";
@@ -14,6 +14,7 @@ const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const { construireCommande } = await import("@/services/fabrication");
 const { reessayerMiseEnTexte, livrerSansMontage, relancerHabillage } = await import("@/services/arret-clair-facecam");
+const actions = await import("@/app/(studio)/videos/actions-facecam");
 
 const MDP = "essai-arret-clair";
 const VIDEO = "v-04";
@@ -97,6 +98,15 @@ describe("B-06 · réessayer et livrer sans montage", () => {
     await depots().videos.modifier(VIDEO, { corbeilleLe: undefined });
     await depots().travaux.enregistrer({ ...(await travailDe("trav-b06")), parametres: {} });
     await expect(livrerSansMontage(VIDEO)).rejects.toMatchObject({ code: "PAS_EN_ECHEC" });
+  });
+
+  it("les actions rendent un résultat sérialisable", async () => {
+    const id = await poserArret();
+    expect(await actions.livrerSansMontageAction(VIDEO)).toEqual({ ok: true, donnees: { travailId: id } });
+    await poserArret("illisible");
+    expect((await actions.livrerSansMontageAction(VIDEO)).ok).toBe(false);
+    expect((await actions.reessayerMiseEnTexteAction(VIDEO)).ok).toBe(true);
+    expect((await actions.relancerHabillageAction(VIDEO)).ok).toBe(false);
   });
 });
 
