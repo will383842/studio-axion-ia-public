@@ -105,7 +105,8 @@ export function nettoyerSchema(x: unknown): unknown {
   for (const [k, v] of Object.entries(x)) {
     if (CLES_REFUSEES.has(k)) continue;
     if (k === "minItems" && typeof v === "number" && v > 1) continue;
-    o[k] = nettoyerSchema(v);
+    // `z.discriminatedUnion` émet `oneOf`, refusé par l'API (400) : même union en `anyOf`, zod juge la réponse comme avant.
+    o[k === "oneOf" && Array.isArray(v) ? "anyOf" : k] = nettoyerSchema(v);
   }
   return o;
 }
