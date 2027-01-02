@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 from aligneur.facecam import TravauxFacecam
 from aligneur.serveur import FileAlignement
@@ -153,6 +154,26 @@ class TestDisque(unittest.TestCase):
         self.assertTrue(attendre(lambda: (t.etat("image", "rate-1") or {}).get("statut") == "echec"))
         self.assertEqual(sorted(os.listdir(os.path.join(self.dossier, "image", "rate-1"))), ["etat.json"])
 
+    def test_ROUGE_fichiers_lourds_effaces_avant_que_l_echec_soit_lisible(self):
+        """Avant : l'état « echec » se lisait alors que les tranches étaient encore là (effacées juste après)."""
+        def rate(demande, dossier, progression):
+            with open(os.path.join(dossier, "tranche-000.mp4"), "w") as f:
+                f.write("x")
+            raise RuntimeError("panne")
+
+        t = TravauxFacecam(self.dossier, {"image": rate})
+        ecrire, a_la_publication = t._ecrire, []
+
+        def observer(route, ident, etat):
+            ecrire(route, ident, etat)
+            if etat["statut"] == "echec":
+                a_la_publication.append(sorted(os.listdir(os.path.join(self.dossier, route, ident))))
+
+        t._ecrire = observer
+        t.soumettre("image", {"idTravail": "rate-2", "source": "https://a"})
+        self.assertTrue(attendre(lambda: a_la_publication))
+        self.assertEqual(a_la_publication, [["etat.json"]])
+
     def test_ROUGE_vieux_travaux_finis_oublies_sans_redemarrage(self):
         """Avant : les travaux finis de plus de 24 h n'étaient oubliés qu'au DÉMARRAGE (conteneur ouvert des semaines)."""
         horloge = [1_000_000.0]
@@ -177,6 +198,35 @@ class TestDisque(unittest.TestCase):
         t.purger_anciens()
         self.assertTrue(os.path.exists(os.path.join(self.dossier, "image", "attend", "etat.json")))
         bloque.set()
+
+
+class TestCompteDesCalculs(unittest.TestCase):
+    def test_ROUGE_un_calcul_lu_pendant_son_demarrage_reste_compte(self):
+        """Avant : `calculs()` lu entre l'inscription du fil et son départ le retirait pour de bon (`/sante` disait 0)."""
+        dossier = tempfile.mkdtemp(prefix="v5-compte-")
+        self.addCleanup(shutil.rmtree, dossier, ignore_errors=True)
+        lacher = threading.Event()
+        self.addCleanup(lacher.set)
+        t = TravauxFacecam(dossier, {"son": lambda d, dos, p: (lacher.wait(5), {"sonCle": "s"})[1]})
+        Fil = threading.Thread
+        partis = threading.Event()
+
+        class FilLu(Fil):
+            def start(fil):
+                if not fil.name.startswith("travail-"):
+                    return super().start()
+                lecteur = Fil(target=t.calculs, daemon=True)
+                lecteur.start()
+                lecteur.join(0.2)  # corrigé : le lecteur attend le verrou jusqu'après le départ
+                super().start()
+                partis.set()
+
+        with mock.patch.object(threading, "Thread", FilLu):
+            t.soumettre("son", {"idTravail": "s-1", "source": "https://a"})
+            self.assertTrue(partis.wait(5))
+        self.assertEqual(t.calculs(), (1, 0))
+        lacher.set()
+        self.assertTrue(attendre(lambda: (t.etat("son", "s-1") or {}).get("statut") == "termine"))
 
 
 class TestDelaiCommande(unittest.TestCase):

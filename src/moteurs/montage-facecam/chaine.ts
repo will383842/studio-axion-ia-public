@@ -22,6 +22,8 @@
  * visages ratés : cadre centré ; passe image ratée : la prise est recadrée telle quelle (préparée). Seuls le son et
  * le montage final sont indispensables (une vidéo sans son n'est pas livrable) : leur échec est réessayable.
  */
+import type { CaptureFacecam } from "@/domaine/captures-facecam";
+import { expliquerEncorePermis } from "./monteur/expliquer";
 import type { AlerteQualite, CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/domaine/types";
 import { lireEntreesFacecam, type CoupeFacecam, type EntreesFacecam } from "@/domaine/facecam";
 import { CADENCE_CHAINE_FACECAM, parametresCadence } from "@/domaine/facecam-style/sortie";
@@ -293,6 +295,8 @@ export interface ResultatDecorChaine {
 }
 
 export interface DependancesChaine {
+  /** X-23 : les captures validées et non retirées de cette vidéo (D-13). Absente : aucune. */
+  captures?: () => Promise<(CaptureFacecam & { cle: string })[]>;
   facecam: FournisseurFacecam;
   /**
    * X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, ÉTEINT par défaut). Absent, faux ou en échec : la
@@ -1116,6 +1120,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
           if (posee) cartes.push(posee);
         }
       }
+      // X-23 : une capture retirée depuis ne sort plus, même reprise d'une version d'avant ; lecture en panne : retirée.
+      if (cartes?.some((x) => x.expliquer)) cartes = expliquerEncorePermis(cartes, { captures: await deps.captures?.().catch(() => undefined), mots });
       const lut = c.styles.lut && c.styles.lut.id !== "aucune" ? c.medias?.[c.styles.lut.id] : undefined;
       // Vérif V1 : les cartes automatiques retirées depuis le chat ne reviennent pas.
       const retirees = lireReglagesMonteur(c.entrees).cartesAutoRetirees;

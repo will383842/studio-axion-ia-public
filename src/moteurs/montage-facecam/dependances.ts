@@ -8,6 +8,7 @@
  * Aucune variable d'environnement nouvelle. L'habillage (lot C) n'est branché que si `studio-rendu` est réel
  * (`STUDIO_RENDU_URL`) : sinon la piste montée est livrée telle quelle.
  */
+import { REFERENCE_CAPTURE } from "@/briques/motion/expliquer";
 import type { CommandeFabrication } from "@/domaine/types";
 import { resoudreFournisseur } from "@/fournisseurs";
 import { fournisseurFacecam } from "@/fournisseurs/facecam";
@@ -59,6 +60,8 @@ export interface ServicesFacecam {
   effetsRealistes?: (c: CommandeFabrication, travailId: string) => DependancesChaine["effetsRealistes"];
   /** GV-MD-05b : historique des cartes des 5 dernières vidéos (lecture de la base seulement), lu une fois au premier habillage. */
   memoireCartes?: (c: CommandeFabrication) => Promise<MemoireCartesAuto>;
+  /** X-23 : captures de la vidéo (D-13 ; réglage éteint : aucune). */
+  captures?: (c: CommandeFabrication) => NonNullable<ReturnType<NonNullable<DependancesChaine["captures"]>>>;
 }
 
 /** Ce que la relecture Claude reçoit à la fin de la chaîne (Lot I : une image au milieu de chaque effet). */
@@ -104,6 +107,33 @@ export function outilsHabillage(env: Record<string, string | undefined> = proces
 }
 
 
+/**
+ * X-23 : les propriétés d'une carte ne portent que `capture:<id>`. L'adresse est posée à CHAQUE envoi (nouvel essai
+ * compris) et jamais gardée ; capture introuvable ou lecture en panne : `src` vide, le rendu refuse, la carte est retirée.
+ */
+export function avecCaptures(outils: OutilsMontage, captures: () => Promise<{ id: string; cle: string }[]>, urlLecture: (cle: string) => Promise<string>): OutilsMontage {
+  return {
+    ...outils,
+    rendu: () => {
+      const service = outils.rendu();
+      return {
+        etat: (id) => service.etat(id),
+        soumettre: async (demande) => {
+          const proprietes = (demande.parametres as { proprietes?: { src?: unknown } } | undefined)?.proprietes;
+          const src = proprietes?.src;
+          if (typeof src !== "string" || !src.startsWith(REFERENCE_CAPTURE)) return service.soumettre(demande);
+          const id = src.slice(REFERENCE_CAPTURE.length);
+          const adresse = await captures()
+            .then((liste) => liste.find((c) => c.id === id))
+            .then((c) => (c ? urlLecture(c.cle) : ""))
+            .catch(() => "");
+          return service.soumettre({ ...demande, parametres: { ...demande.parametres, proprietes: { ...proprietes, src: adresse } } });
+        },
+      };
+    },
+  };
+}
+
 /** Le service a-t-il demandé le vrai `studio-aligneur` pour cette commande ? */
 export function aligneurReelDemande(c: Pick<CommandeFabrication, "entrees">): boolean {
   return (c.entrees as { facecamAligneurReel?: unknown } | undefined)?.facecamAligneurReel === true;
@@ -125,8 +155,10 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   const planScenes = habillage ? services.planScenes : undefined;
   const stockage = resoudreFournisseur("stockage");
   const urlLecture = async (cle: string) => (stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_LECTURE_SEC) : stockage.urlLecture(cle));
+  const captures = services.captures ? () => services.captures!(commande) : undefined;
   return {
     facecam: services.vosMots ? facecamAvecVosMots(facecam, services.vosMots) : facecam,
+    ...(captures ? { captures } : {}),
     ...(services.poidsVariable ? { poidsVariable: services.poidsVariable } : {}),
     ...(services.recalculCoupes ? { recalculCoupes: services.recalculCoupes } : {}),
     ...(services.controleCommun ? { controleCommun: services.controleCommun } : {}),
@@ -157,7 +189,7 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
     ...(relire ? { relire } : {}),
     ...(decor ? { decor } : {}),
     ...(effetsRealistes ? { effetsRealistes } : {}),
-    ...(habillage ? { habillage } : {}),
+    ...(habillage ? { habillage: captures ? avecCaptures(habillage, captures, urlLecture) : habillage } : {}),
     ...(multicamera ? { multicamera } : {}),
     ...(planScenes ? { planScenes } : {}),
     ...(habillage && services.memoireCartes ? { memoireCartes: () => services.memoireCartes!(commande) } : {}),

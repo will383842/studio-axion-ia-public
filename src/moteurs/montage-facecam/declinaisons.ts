@@ -29,6 +29,7 @@ import { avancerCompositions, type BaseComposition, type EtatMontage, type Outil
 import { ErreurRendu, suivreRendu } from "@/fournisseurs/rendu/client";
 import { dispositionQuiTient, type MemoireCartesAuto, SOUS_TITRES_FACECAM, textesAffichesDesCartes } from "@/briques/habillage-facecam";
 import { calerCarteTous, miseEnPage, preparerCarteTous } from "@/briques/motion";
+import { preparerExpliquer } from "@/briques/motion/expliquer";
 import { grouperSousTitresFacecam } from "@/briques/habillage-facecam/sous-titres";
 import { recalerSurCoupes } from "@/briques/sous-titres/groupement";
 import type { PisteVisage, PlanCamera } from "@/briques/realisation";
@@ -62,6 +63,7 @@ import {
 import type { DemandeFacecam } from "@/fournisseurs/facecam/client";
 import { ZERO } from "@/lib/montants";
 import type { ResultatFabrication, SortieProduite } from "../types";
+import { expliquerEncorePermis } from "./monteur/expliquer";
 import { cadenceDeLaReprise, commandeALaCadence, type EtatCadence } from "./cadence";
 import { alertesAvecBilan, bilanDeLaChaine, cochesDuBilan, niveauDuBilan, type BilanFin } from "./controle-fin";
 import { noterExportSoigne } from "./qualite-image";
@@ -536,10 +538,12 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
         const posee = cartePosee(m, code, commande.intensite?.niveau);
         if (posee) cartes.push(posee);
       }
+      // X-23 : mêmes règles qu'au montage (chiffre encore dit, capture toujours là).
+      const permises = cartes.some((c) => c.expliquer) ? expliquerEncorePermis(cartes, { captures: await deps.captures?.().catch(() => undefined), mots: h.mots })! : cartes;
       const lut = commande.styles.lut && commande.styles.lut.id !== "aucune" ? commande.medias?.[commande.styles.lut.id] : undefined;
       await preparerHabillagesFormats(
         etat,
-        { dureeSec: h.dureeSec, mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
+        { dureeSec: h.dureeSec, mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes: permises } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
         deps.habillage,
       );
     }
@@ -654,7 +658,7 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     // Même style de carte que le 9:16 (lot C2 : Sobre ou Spectaculaire).
     const mp = { ...miseEnPage(rendu.ratioMotion, rendu.dispositionMotion, c.finSec - c.debutSec), ...(c.style ? { style: c.style } : {}) };
     const carte = c.carte ? calerCarteTous(c.carte, e.mots, c.debutSec, mp.images / mp.fps) : undefined;
-    const r = preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
+    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: position }) : preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
     if (!r.parametres) continue;
     // Clé d'après le rendu : une carte identique (4:5 plein écran en 4:5 et en 16:9) n'est rendue qu'une fois.
     const suffixe = `${nomRatio(rendu.ratioMotion)}${rendu.dispositionMotion === "moitie-haute" ? "-haut" : ""}`;

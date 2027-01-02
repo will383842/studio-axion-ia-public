@@ -23,6 +23,7 @@ import {
   type IdModeleMotionTous,
   type IntensiteMotion,
 } from "@/briques/motion";
+import type { CarteExpliquer } from "@/briques/motion/expliquer";
 import type { CartePosee, RenduCarte } from "./habillage";
 import type { PassageMonteur } from "./monteur/appliquer";
 import type { CodeCarte } from "./monteur/operations";
@@ -44,6 +45,8 @@ export interface CarteMonteur {
   codeCle?: string;
   /** Lot G : Will sur un côté ou en vignette pendant la carte (opération `miseEnPage`). */
   miseEnPage?: CartePosee["miseEnPage"];
+  /** X-23 : carte « expliquer » (capture…) ; la personne en vignette derrière elle en 9:16. */
+  expliquer?: CarteExpliquer;
 }
 
 /**
@@ -68,6 +71,8 @@ export function cartesDesPassages(passages: PassageMonteur[]): CarteMonteur[] {
       continue;
     }
     if (op.type !== "ajouterCarte") continue;
+    // X-23 : « Changer d'animation » écrit `operation.modele` : la capture ne compte que sans modèle ni code.
+    const expliquer = op.modele === null && !p.contenuCle ? p.expliquer : undefined;
     cartes.push({
       id: p.id,
       debutSec: p.debutSec,
@@ -77,6 +82,9 @@ export function cartesDesPassages(passages: PassageMonteur[]): CarteMonteur[] {
       textes: op.textes,
       description: op.description,
       ...(p.contenuCle ? { codeCle: p.contenuCle } : {}),
+      ...(expliquer ? { expliquer } : {}),
+      // La personne n'est gardée en vignette que derrière la capture en grand.
+      ...(expliquer?.sorte === "ecran-en-grand" ? { miseEnPage: { mode: "vignette" as const, cote: expliquer.cote } } : {}),
     });
   }
   for (const p of passages) {
@@ -130,6 +138,7 @@ function carteDuModele(c: CarteMonteur, modele: IdModeleMotionTous): CarteMotion
  * demande de Will lue dans la description (« plus spectaculaire »), sinon l'intensité de la vidéo, sinon Sobre.
  */
 export function cartePosee(c: CarteMonteur, code?: CodeCarte | null, intensite?: IntensiteMotion | null): CartePosee | null {
+  if (c.expliquer) return { id: c.id, debutSec: c.debutSec, finSec: c.finSec, disposition: c.disposition, expliquer: c.expliquer, ...(c.miseEnPage ? { miseEnPage: c.miseEnPage } : {}) };
   const carte = c.modele ? (carteDuModele(c, c.modele) ?? undefined) : undefined;
   const surMesure = c.modele ? undefined : codeSurMesure(code);
   const repli = carte ? undefined : repliDe(c);
