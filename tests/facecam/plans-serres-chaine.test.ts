@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as realisation from "@/briques/realisation";
-import { STYLE_NEUTRE, type StyleFacecam } from "@/domaine/facecam-style";
+import { STYLE_NEUTRE, type StyleVerrouille } from "@/domaine/facecam-style";
 import type { CommandeFabrication } from "@/domaine/types";
 import { creerFacecamSimule } from "@/fournisseurs/facecam";
 import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
@@ -22,12 +22,12 @@ const PISTE = {
   mains: [],
 };
 
-function commande(style?: Partial<{ [K in keyof StyleFacecam]: Partial<StyleFacecam[K]> }>): CommandeFabrication {
+function commande(style?: Partial<{ [K in keyof StyleVerrouille]: Partial<StyleVerrouille[K]> }>): CommandeFabrication {
   const c = commandeEssai();
   if (!style) return c;
   const s = structuredClone(STYLE_NEUTRE) as unknown as Record<string, Record<string, unknown>>;
   for (const [k, v] of Object.entries(style)) s[k] = { ...s[k], ...(v as Record<string, unknown>) };
-  return { ...c, styles: { ...c.styles, styleVerrouille: s as unknown as StyleFacecam } };
+  return { ...c, styles: { ...c.styles, styleVerrouille: s as unknown as StyleVerrouille } };
 }
 
 async function passer(c: CommandeFabrication, mode: "reel" | "simulation" = "simulation"): Promise<{ etat: EtatChaine; passe: Record<string, unknown> }> {
