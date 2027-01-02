@@ -18,6 +18,10 @@
  */
 import { PALETTE } from "@/briques/charte/axion-2026";
 import type { EntreeComposition, RecetteComposition } from "@/briques/composition";
+import type { OutilsMontage } from "@/briques/composition/montage";
+import { visagePx, type PlanFormat, type RatioFacecam } from "@/briques/formats-facecam";
+import { lignesParPlan, partageVertical } from "@/briques/formats-facecam/placer-sous-titres";
+import type { PlacementSousTitres } from "./placement-sous-titres";
 import { TAILLE_SOUS_TITRES_REFERENCE_PX } from "@/briques/composition";
 import { dispositionQuiTient, type MemoireCartesAuto, ligneSousTitresEcranPartage, positionSousTitresFacecam, SOUS_TITRES_FACECAM, sourceYMoitieBasse, textesAffichesDesCartes, type PhraseHorodatee } from "@/briques/habillage-facecam";
 import { calerCarteTous, miseEnPage, preparerCarteTous, type CarteMotionTous, type CodeSurMesure, type ParametresRenduCarte, type StyleMotion } from "@/briques/motion";
@@ -52,6 +56,32 @@ export const RECETTE_COMPOSITION_FACECAM: RecetteComposition = {
   realisme: { grainPct: 2, grainTaillePx: 1.5, vignettePct: 0 },
   lutIntensiteParDefaut: 100, // jamais lu pour la face caméra : la commande donne toujours l'intensité
 };
+
+/** A-13 : son du fichier livré visé quand le contrôle de fin est allumé. */
+export const SON_LIVRE_FACECAM = { lufs: -14, toleranceLufs: 0.5, creteMaxDbtp: -1 } as const;
+
+/** A-13 : la cible part avec la recette. Éteint : les MÊMES outils. */
+export function outilsAvecSonLivre(outils: OutilsMontage, allume: boolean): OutilsMontage {
+  return allume ? { ...outils, recette: { ...outils.recette, exportSonLivre: { ...SON_LIVRE_FACECAM } } } : outils;
+}
+
+/** D-04 : écran partagé vertical d'après le visage, médiane des plans qui recouvrent la carte ; sans plan : rien. */
+function partageDuPassage(plans: PlanFormat[], debutSec: number, finSec: number): { sourceY: number; centrePct: number } | undefined {
+  const sur = plans.filter((p) => Math.min(p.finSec, finSec) - Math.max(p.debutSec, debutSec) > 1e-3).map(visagePx);
+  if (!sur.length) return undefined;
+  const med = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
+  return partageVertical({ yeuxX: med(sur.map((v) => v.yeuxX)), yeuxY: med(sur.map((v) => v.yeuxY)) }, { haut: Math.min(...sur.map((v) => v.y - 0.12 * v.hauteur)), bas: Math.max(...sur.map((v) => v.y + v.hauteur)) });
+}
+
+/**
+ * D-04 : une hauteur par groupe de mots. Un groupe entièrement sous un écran partagé a déjà sa ligne : il ne pèse pas.
+ * `echelle` vaut 0.85 quand toute la vidéo doit être réduite pour tenir, sinon 1.
+ */
+export function lignesDuFormat(ratio: RatioFacecam, plans: readonly PlanFormat[], segments: readonly { debutSec: number; finSec: number }[], partages: readonly { debutSec: number; finSec: number }[], position: "bas" | "milieu", taille = 1): { lignes: NonNullable<EntreeComposition["lignesSousTitres"]>; echelle: number } {
+  const libres = segments.filter((s) => !partages.some((p) => p.debutSec <= s.debutSec + 1e-3 && p.finSec >= s.finSec - 1e-3));
+  const lignes = lignesParPlan(ratio, plans, libres, position, taille);
+  return { lignes: lignes.map(({ debutSec, finSec, centrePct }) => ({ debutSec, finSec, centrePct })), echelle: lignes[0]?.echelle ?? 1 };
+}
 
 /** La recette de la vidéo : sans grain quand la retouche est allumée au niveau « Aucun ». */
 export function recetteFacecam(c: Pick<CommandeFabrication, "styles">): RecetteComposition {
@@ -129,6 +159,8 @@ export interface EntreeHabillageFacecam {
   sousTitresOrdres?: OrdresSousTitres;
   /** Raccords du montage (s) : les groupes de sous-titres s'y calent. */
   coupesSec?: number[];
+  /** D-04 : plans du 9:16 avec le visage (absent : les positions d'avant). Les autres formats n'en lisent que `position`. */
+  placement?: PlacementSousTitres;
   /** Visage médian dans la piste montée (% de la hauteur) : yeux et bouche. */
   visage?: { yeuxPct: number; bouchePct: number };
   /** Cartes posées par le monteur (les cartes automatiques s'y ajoutent, sans les chevaucher). */
@@ -320,7 +352,10 @@ export function habillageFacecam(e: EntreeHabillageFacecam): HabillageFacecam {
     if (c.miseEnPage) {
       const geometrie = cote ? { cote } : { vignette: geometrieVignette(1080, hauteur, c.miseEnPage.cote, e.visage ? { yeuxPct: e.visage.yeuxPct / 100 } : {}) };
       misesEnPage.push({ debutSec: c.debutSec, finSec: Math.min(e.dureeSec, fin), carteCle: cle, mode: c.miseEnPage.mode, cote: c.miseEnPage.cote, geometrie });
-    } else if (c.disposition === "moitie-haute") ecransPartages.push({ debutSec: c.debutSec, finSec: Math.min(e.dureeSec, fin), carteCle: cle, sourceY, ligne });
+    } else if (c.disposition === "moitie-haute") {
+      const pose = e.placement ? partageDuPassage(e.placement.plans, c.debutSec, Math.min(e.dureeSec, fin)) : undefined;
+      ecransPartages.push({ debutSec: c.debutSec, finSec: Math.min(e.dureeSec, fin), carteCle: cle, sourceY: pose?.sourceY ?? sourceY, ligne: pose ? { centrePct: pose.centrePct } : ligne });
+    }
     else cartesPleinEcran.push({ debutSec: c.debutSec, finSec: Math.min(e.dureeSec, fin), carteCle: cle });
   }
   // 2. Sous-titres : 1 à 4 mots coupés par le sens, calés sur les raccords à moins de 0,2 s.
@@ -331,6 +366,8 @@ export function habillageFacecam(e: EntreeHabillageFacecam): HabillageFacecam {
   const segments = marquerRetires(marques, e.sousTitresOrdres?.retires);
   // Un titre affiché (appel à l'action, carte plein écran) n'est pas répété en sous-titre pendant la carte.
   const textesAffiches = textesAffichesDesCartes(affichees);
+  const pose = e.placement ? lignesDuFormat(ratio, e.placement.plans, segments, ecransPartages, e.placement.position, taille ?? 1) : undefined;
+  const lettre = pose && pose.echelle !== 1 ? (taille ?? 1) * pose.echelle : taille;
   // 3. Entrée de la composition : piste pré-cadrée 10 bits, cartes, ligne des sous-titres, Look sur les B-roll.
   const entree: EntreeComposition = {
     ratio,
@@ -344,7 +381,8 @@ export function habillageFacecam(e: EntreeHabillageFacecam): HabillageFacecam {
     sourcePreCadree: true,
     source10bits: true,
     positionSousTitresPct: positionSousTitresFacecam(e.visage?.bouchePct),
-    ...(taille ? { echelleSousTitres: taille } : {}),
+    ...(lettre ? { echelleSousTitres: lettre } : {}),
+    ...(pose?.lignes.length ? { lignesSousTitres: pose.lignes } : {}),
     ...(e.sousTitresMaison && e.sousTitresOrdres?.accent === "aucun" ? { accentSousTitres: "aucun" as const } : {}),
     ...(ecransPartages.length ? { ecransPartages } : {}),
     ...(cartesPleinEcran.length ? { cartesPleinEcran } : {}),

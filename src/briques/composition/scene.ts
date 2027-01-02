@@ -449,6 +449,8 @@ export interface ParametresSon {
 }
 
 export interface ParametresExport {
+  /** A-13 : son du fichier livré, baissé une seule fois s'il dépasse (image recopiée). Absent : rien. */
+  sonLivre?: { lufs: number; toleranceLufs: number; creteMaxDbtp: number };
   fps: number;
   /** Débit moyen visé (VBR 2 passes) et plafond, kb/s. */
   debitKbps: number;

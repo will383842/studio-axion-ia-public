@@ -4,9 +4,10 @@
  */
 
 /** À augmenter quand la liste des capacités change. */
-export const VERSION = "2";
+export const VERSION = "3";
 
 /** Liste triée, sans doublon. PUR. */
 export function capacitesRendu(operations: readonly string[]): string[] {
-  return [...new Set(operations)].sort();
+  // A-13 : la composition sait baisser le son du fichier livré.
+  return [...new Set([...operations, ...(operations.includes("composition") ? ["composition.son-livre"] : [])])].sort();
 }

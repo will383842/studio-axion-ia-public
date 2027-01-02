@@ -349,7 +349,9 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   const multicamera = (await lireReglageMulticameraFormat("facecam")).actif === true;
   // D-15 : relecture en deux passes, éteinte par défaut ; le réglage n'est lu qu'ici.
   const deuxPasses = (await lireReglageFacecam<boolean>("facecam.relectureDeuxPasses")) === true;
-  return { ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
+  // C-14 : zone du texte unique, éteinte par défaut ; figée ici, une retouche recopie les entrées.
+  const zoneTexte = (await lireReglageFacecam<boolean>("facecam.zoneSureUnique")) === true;
+  return { ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
 }
 
 /** Construit la commande de fabrication versionnée (AV2.2-1, contrat v2). */

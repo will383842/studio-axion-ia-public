@@ -2,13 +2,21 @@
  * Fiche C-14 : la zone du texte en vertical, l'option `zone` du contrôle par format et les plans 9:16 à contrôler.
  * Les autres générateurs lisent des zones qui ne bougent pas : leurs valeurs sont écrites en dur ici.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ZONES_SURES } from "@/briques/motion/jetons";
 import type { PisteVisage, PlanCamera } from "@/briques/realisation";
-import { controlerFormat, plans916PourControle, visagePx, zoneSure, type EntreeControleFormat, type PlanFormat, type ZoneSure } from "@/briques/formats-facecam";
+import { controlerFormat, plans916PourControle, plansDuFormat, visagePx, zoneSure, type EntreeControleFormat, type PlanFormat, type ZoneSure } from "@/briques/formats-facecam";
 import { listerReseaux } from "@/reseaux";
 import { zoneSure as zoneSortie } from "@/reseaux/sorties";
 import { zoneTexte, ZONE_TEXTE_PRUDENTE } from "@/reseaux/zone-texte";
+
+import { mockHeaders, mockNavigation } from "../helpers/next-mocks";
+
+vi.mock("next/headers", () => mockHeaders);
+vi.mock("next/navigation", () => mockNavigation);
+const { depots } = await import("@/donnees/memoire");
+const { construireCommande } = await import("@/services/fabrication");
+const { ecrireParametre } = await import("@/services/_commun");
 
 const SOURCE = { largeur: 3840, hauteur: 2160 };
 const H = 1920;
@@ -122,5 +130,28 @@ describe("C-14 : écran partagé en vertical", () => {
     const dessus = ((bouche - 10) / H) * 100;
     expect(partage(dessous).defauts.map((d) => d.type)).not.toContain("sous-titres-sur-visage");
     expect(partage(dessus).defauts.map((d) => d.type)).toContain("sous-titres-sur-visage");
+  });
+});
+
+describe("C-14, étape 5 · 16:9 : plan à 115 au plus", () => {
+  const plan = (debutSec: number, taille: 100 | 115 | 130) => ({ debutSec, finSec: debutSec + 2, priseDebutSec: debutSec, priseFinSec: debutSec + 2, taille, cadre: { x: 1312, y: 0, largeur: 1214, hauteur: 2160 }, ouverture: "coupe" as const, yeuxHauteur: 0.34 });
+  const plans = [plan(0, 115), plan(2, 130), plan(4, 130)];
+  it("130 devient 115, ou 100 après un 115 : jamais deux plans de même taille par cette règle", () => {
+    expect(plansDuFormat("16:9", plans, { largeur: 3840, hauteur: 2160 }).map((p) => p.taille)).toEqual([115, 100, 115]);
+  });
+  it("les autres formats gardent leurs tailles", () => {
+    for (const r of ["4:5", "1:1"] as const) expect(plansDuFormat(r, plans, { largeur: 3840, hauteur: 2160 }).map((p) => p.taille)).toEqual([115, 130, 130]);
+  });
+});
+
+describe("C-14, étape 6 · la marque figée au lancement", () => {
+  it("seulement si `facecam.zoneSureUnique` est allumé", async () => {
+    const modele = (await depots().videos.obtenir("v-04"))!;
+    const v = { ...modele, id: "v-c14", formatId: "facecam" as const };
+    await depots().videos.enregistrer(v);
+    expect((await construireCommande(v.id)).entrees).not.toHaveProperty("facecamZoneTexte");
+    await ecrireParametre("facecam.zoneSureUnique", true);
+    expect((await construireCommande(v.id)).entrees).toMatchObject({ facecamZoneTexte: 1 });
+    await ecrireParametre("facecam.zoneSureUnique", false);
   });
 });

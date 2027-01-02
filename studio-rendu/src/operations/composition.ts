@@ -29,6 +29,7 @@ import { PREFIXE_ENTREE, tailleAccessoire, type ParametresDemandeComposition, ty
 import { ErreurRendu, type ContexteOperation, type DemandeRendu, type Operation } from "../contrat.js";
 import { argumentsExport, argumentsMaster, argumentsVmaf, exportRelance, grapheCouleurs, imageNoireEnTete, lireExport, lireVmaf, listeConcatTexte, moovAvantMdat, seuilVmaf, sourceGrain, type NoteVmaf } from "../composition/ffmpeg.js";
 import { controlerCouleurs, type PaireCouleurs } from "../composition/couleurs.js";
+import { livrerSon } from "../son/niveau-livre.js";
 import { argumentsImageFfmpeg, filtresFonduFin, imageParFfmpeg, tailleCanevas, type FichierDouble, type FichiersImage } from "../composition/image-ffmpeg.js";
 import { instantsTexte } from "../composition/texte-instants.js";
 import { mesurerFinVideo } from "../composition/fin-video.js";
@@ -335,6 +336,15 @@ export async function mesurerExport(video: string, pauses: [number, number][], s
   };
 }
 
+/** A-13 : le son livré, avec FFmpeg et la mesure de l'export (mêmes options qu'à l'export). */
+function corrigerSonLivre(video: string, mesures: Record<string, number>, exportP: ParametresDemandeComposition["export"], dossier: string, pauses: [number, number][], signal?: AbortSignal) {
+  return livrerSon(video, mesures, exportP, join(dossier, "video-niveau.mp4"), {
+    executer: (args) => executer(FFMPEG, args, signal),
+    mesurer: (v) => mesurerExport(v, pauses, signal, { bords: !!exportP.mesurerBords, instantsBords: exportP.instantsBords, figes: exportP.mesurerFiges }),
+    signal,
+  });
+}
+
 /**
  * Texte posé sur le master puis export final en deux passes (dossier de travail = répertoire courant de FFmpeg).
  * Le dossier du texte contient soit une image par image (`t-%06d.png`), soit (lot M4b) une image par état et sa
@@ -556,6 +566,8 @@ export const composition: Operation = async (demande, contexte) => {
       chrono("tempsExportSec", t);
       // 7 bis (09/10). Note de qualité VMAF ; sous le seuil, une seule relance plus fine.
       ({ video, mesures } = await noterEtRelancer(video, master, dossierTexte, params.export, dossier, pauses, mesures, contexte.signal));
+      // A-13 : son trop fort, baissé une fois (demandé par `export.sonLivre`), avant les couleurs et le dépôt.
+      ({ video, mesures } = await corrigerSonLivre(video, mesures, params.export, dossier, pauses, contexte.signal));
       // 7 ter (10/10). Garde-fou des couleurs : l'export contre la prise étalonnée (le master peut être déjà faux).
       if (controleCouleurs) mesures = { ...mesures, ...(await couleursDeLExport(video, demande.entrees[controleCouleurs.entree], controleCouleurs.paires, contexte.signal)) };
       arreterProgression();
@@ -606,7 +618,8 @@ export const composition: Operation = async (demande, contexte) => {
     t = Date.now();
     const exporte = await exporter(master, dossierTexte, params.export, dossier, contexte.signal);
     chrono("tempsExportSec", t);
-    const { video, mesures } = await noterEtRelancer(exporte, master, dossierTexte, params.export, dossier, pauses, await mesurerExport(exporte, pauses, contexte.signal, { bords: !!params.export.mesurerBords, instantsBords: params.export.instantsBords, figes: params.export.mesurerFiges }), contexte.signal);
+    const notee = await noterEtRelancer(exporte, master, dossierTexte, params.export, dossier, pauses, await mesurerExport(exporte, pauses, contexte.signal, { bords: !!params.export.mesurerBords, instantsBords: params.export.instantsBords, figes: params.export.mesurerFiges }), contexte.signal);
+    const { video, mesures } = await corrigerSonLivre(notee.video, notee.mesures, params.export, dossier, pauses, contexte.signal);
     const vign = await vignette(video, dossier, Math.min(params.dureeSec - 0.1, 1), contexte.signal);
     await deposer(demande.sortie.urlDepot, video, "video/mp4", contexte.signal);
     await deposer(params.depots.vignette.urlDepot, vign, "image/jpeg", contexte.signal);
