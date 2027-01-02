@@ -1,0 +1,9 @@
+{
+  "fichiers": [
+    "src/domaine/bilan-facecam.ts",
+    "src/components/facecam/BilanFin.tsx",
+    "tests/facecam/bilan-fin.test.ts",
+    "tests/facecam/bilan-fin-ecran.test.tsx",
+    "pilotage/journal/C-17b.md"
+  ]
+}

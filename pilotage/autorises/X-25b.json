@@ -5,7 +5,15 @@
     "src/moteurs/montage-facecam/monteur/image-internet.ts",
     "tests/facecam/actions-images.test.ts",
     "tests/facecam/carte-image-internet.test.tsx",
-    "tests/facecam/image-internet-chat.test.ts"
+    "tests/facecam/image-internet-chat.test.ts",
+    "src/components/facecam/JoindreImage.tsx",
+    "src/services/images-internet.ts",
+    "tests/facecam/images-internet-service.test.ts",
+    "tests/facecam/joindre-image.test.tsx",
+    "src/components/facecam/parcours/CarteImageInternetLie.tsx",
+    "src/services/pose-image-facecam.ts",
+    "tests/facecam/carte-image-internet-lie.test.tsx",
+    "tests/facecam/image-internet-montage.test.ts"
   ],
   "accords": []
 }

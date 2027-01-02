@@ -4,7 +4,10 @@
     "src/components/facecam/dictee-maison.tsx",
     "src/services/attente-retouche.ts",
     "tests/facecam/carnet-retours.test.tsx",
-    "tests/facecam/marques-remarques.test.ts"
+    "tests/facecam/marques-remarques.test.ts",
+    "src/domaine/attente-retouche.ts",
+    "tests/facecam/attente-retouche.test.ts",
+    "src/services/travaux.ts"
   ],
   "accords": []
 }
