@@ -1413,6 +1413,7 @@ export type TypeTravail =
   | "maquette"
   | "retouche"
   | "reexport"
+  | "apercu"
   | "preparation-visage"
   | "preparation-voix"
   | "generation-script"
