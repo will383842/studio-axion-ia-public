@@ -8,7 +8,6 @@ import { useCurrentFrame } from "remotion";
 import { accents, CARTE, CoqueCarte, COULEURS, courbe, lerp, melange, PastilleEntete, Plaque, Pop, pulsation, ressort, Rouleau, Sons, SONS_TICK, styleInter, styleMontserrat, TRAIT, vieEntre } from "./commun-lot2";
 import type { Palette } from "./commun-lot2";
 
-const { ENCRE, BLANC, GRIS } = COULEURS;
 
 export type PropsFriseEtapes = {
   palette: Palette;
@@ -25,6 +24,7 @@ export function evenementsFrise(decl: number[], duree: number): number[] {
 }
 
 export function FriseEtapes({ palette, duree, decl, etapes = ["La demande arrive", "Le devis part", "La relance suit", "Le client signe"], badge = "SIGNÉ", avecSons = true }: PropsFriseEtapes) {
+  const { ENCRE, GRIS, BLANC } = COULEURS;
   const i = useCurrentFrame();
   const { ACCENT_1, ACCENT_2 } = accents(palette);
   const n = etapes.length;

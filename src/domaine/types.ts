@@ -1413,6 +1413,7 @@ export type TypeTravail =
   | "maquette"
   | "retouche"
   | "reexport"
+  | "apercu"
   | "preparation-visage"
   | "preparation-voix"
   | "generation-script"
@@ -1466,6 +1467,8 @@ export interface Travail extends EntiteBase {
   finEstimee?: DateIso;
   /** Reprise automatique après une panne d'un fournisseur (lot M1b, B.9 ter). Absent : aucune panne en cours. */
   reprise?: RepriseTravail;
+  /** Marque durable : une panne (ou un manque de crédit) a retardé ce travail. `reprise` s'efface, elle non (D-25b). */
+  reprisApresPanne?: true;
   /** Passe devant la file (« urgent », B.9 ter). */
   urgent?: boolean;
   /**
@@ -1525,6 +1528,8 @@ export interface LigneCout {
    * des crédits. Faute de crédit le moment venu, son propre chemin garde la version d'essai.
    */
   facultative?: boolean;
+  /** Le modèle qui a répondu n'a pas de tarif enregistré : le montant est un repère prudent, pas le coût réel. */
+  tarifInconnu?: true;
 }
 
 export interface DepenseEnregistree extends EntiteBase {
@@ -1793,6 +1798,8 @@ export interface StylesResolus {
   /** Face caméra : copie figée du style verrouillé (`domaine/facecam-style.ts`) et origine de chaque champ. */
   styleVerrouille?: StyleVerrouille;
   styleOrigine?: Record<string, "video" | "style" | "defaut">;
+  /** D-20a : niveau d'animation choisi dans les réglages simples d'une version face caméra. */
+  dosageMotion?: import("@/briques/dosage-motion/types").DosageMotion;
 }
 
 /** Plan tel que transmis au moteur. */

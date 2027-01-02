@@ -1,0 +1,22 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/monteur/coupes-et-plans.ts",
+    "tests/facecam/coupes-et-plans.test.ts",
+    "src/moteurs/montage-facecam/monteur/operations.ts",
+    "src/moteurs/montage-facecam/monteur/ordres-montage.ts",
+    "tests/facecam/ordres-montage.test.ts",
+    "tests/facecam/plans-choisis-chaine.test.ts",
+    "src/moteurs/montage-facecam/monteur/appliquer.ts",
+    "src/moteurs/montage-facecam/monteur/disponibilite.ts",
+    "src/moteurs/montage-facecam/monteur/index.ts",
+    "src/moteurs/montage-facecam/monteur/role.ts",
+    "src/moteurs/montage-facecam/monteur/agent.ts",
+    "src/moteurs/montage-facecam/retouche.ts",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/services/monteur-facecam.ts",
+    "tests/facecam-monteur-honnete.test.ts",
+    "tests/facecam/chat-montage.test.ts",
+    "tests/facecam/modele-facecam.test.ts"
+  ],
+  "accords": []
+}

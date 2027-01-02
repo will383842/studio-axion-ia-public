@@ -12,7 +12,9 @@ import { resolve } from "node:path";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 
-const [publicDir, sortie, bundleDir, ...taches] = process.argv.slice(2);
+const uni = process.argv.includes("--uni"); // D-07 : planche du mode « un seul mouvement »
+const unis = uni ? { mouvementUni: true } : {};
+const [publicDir, sortie, bundleDir, ...taches] = process.argv.slice(2).filter((a) => a !== "--uni");
 mkdirSync(sortie, { recursive: true });
 const serveUrl = await bundle({ entryPoint: resolve(import.meta.dirname, "entree-planche.tsx"), publicDir: resolve(publicDir), outDir: resolve(bundleDir) });
 const browserExecutable = process.env.NAVIGATEUR_CHROMIUM || undefined; // chemin d'un Chromium local si le téléchargement est impossible
@@ -21,23 +23,23 @@ for (const tache of taches) {
   const [genre, a, b, c] = tache.split(":");
   const debut = Date.now();
   if (genre === "extrait") {
-    const props = { element: a, palette: "B", fond: "prise", audit: false };
+    const props = { ...unis, element: a, palette: "B", fond: "prise", audit: false };
     const composition = await selectComposition({ serveUrl, browserExecutable, id: "ExtraitLot3", inputProps: props });
     await renderMedia({ composition, serveUrl, ...commun, outputLocation: resolve(sortie, `${a}-B.mp4`), inputProps: props });
   } else if (genre === "ench") {
-    const props = { palette: "B", audit: false };
+    const props = { ...unis, palette: "B", audit: false };
     const composition = await selectComposition({ serveUrl, browserExecutable, id: "EnchainementLot3", inputProps: props });
     await renderMedia({ composition, serveUrl, ...commun, outputLocation: resolve(sortie, `lot3-enchainement-15s-B.mp4`), inputProps: props });
   } else if (genre === "still") {
     for (const n of c.split(",").map(Number)) {
-      const props = { element: a, palette: "B", fond: b, audit: false };
+      const props = { ...unis, element: a, palette: "B", fond: b, audit: false };
       const composition = await selectComposition({ serveUrl, browserExecutable, id: "ExtraitLot3", inputProps: props });
       await renderStill({ composition, serveUrl, browserExecutable, output: resolve(sortie, `${a}-${b}-i${n}.png`), inputProps: props, frame: n, scale: 0.5 });
     }
   } else if (genre === "audit") {
     const journal = [];
     const ench = a === "ench";
-    const props = ench ? { palette: "B", audit: true } : { element: a, palette: "B", fond: "prise", audit: true };
+    const props = ench ? { ...unis, palette: "B", audit: true } : { ...unis, element: a, palette: "B", fond: "prise", audit: true };
     const composition = await selectComposition({ serveUrl, browserExecutable, id: ench ? "EnchainementLot3" : "ExtraitLot3", inputProps: props });
     await renderMedia({ composition, serveUrl, codec: "h264", crf: 40, scale: 0.25, muted: true, browserExecutable, concurrency: 2, outputLocation: resolve(bundleDir, "audit.mp4"), inputProps: props,
       onBrowserLog: (l) => { if (l.text.startsWith("AUDIT ")) journal.push(JSON.parse(l.text.slice(6))); } });

@@ -13,7 +13,9 @@ import { lireParametre } from "@/services/_commun";
 import type { LireReglage } from "@/services/retouche-chat/generateurs";
 import { CLE_REGLAGE_PORTE_UNIQUE, choisirPorte } from "@/services/retouche-chat/routeur";
 
-export async function PorteUniqueChat({ videoId, formatId, versionId }: { videoId: string; formatId: string; versionId?: string }) {
+export async function PorteUniqueChat({ videoId, formatId, versionId, cache = false }: { videoId: string; formatId: string; versionId?: string; cache?: boolean }) {
+  // X-43 : la fiche garde un seul chat ; rien n'est lu ni rendu ici.
+  if (cache) return null;
   // Une seule lecture de réglage, par le routeur (S-14-a) : il ne lit QUE la clé de la porte, lue ici sans détour, avec son
   // défaut éteint. Le jugement « seul `true` exact ouvre » reste dans `porteUniqueActive` (routeur.ts), jamais recopié.
   const lireLaPorte: LireReglage = () => lireParametre<unknown>(CLE_REGLAGE_PORTE_UNIQUE, false);

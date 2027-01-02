@@ -1,0 +1,20 @@
+{
+  "fichiers": [
+    "src/briques/effets-speciaux/demande.ts",
+    "src/moteurs/montage-facecam/cartes-video.ts",
+    "src/moteurs/montage-facecam/monteur/deplacement.ts",
+    "tests/facecam/deplacement-partout.test.ts",
+    "tests/facecam/deplacement.test.ts",
+    "src/briques/coupes/index.ts",
+    "src/briques/realisation/index.ts",
+    "src/moteurs/montage-facecam/monteur/temps.ts",
+    "src/domaine/types.ts",
+    "src/moteurs/montage-facecam/declinaisons.ts",
+    "src/moteurs/montage-facecam/index.ts",
+    "src/moteurs/montage-facecam/monteur/appliquer.ts",
+    "src/moteurs/montage-facecam/ouverture.ts",
+    "src/moteurs/montage-facecam/retouche.ts",
+    "src/services/fabrication.ts"
+  ],
+  "accords": []
+}

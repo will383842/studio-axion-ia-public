@@ -12,6 +12,7 @@ import { creerMoteurMontageFacecam } from "@/moteurs/montage-facecam";
 import { ACCROCHES, type ContexteAccroche } from "@/moteurs/montage-facecam/accroches";
 import { etatChaineInitial, type CleTravailChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import { arreterSiDisquePlein, MESSAGE_DISQUE_PLEIN } from "@/moteurs/montage-facecam/place-disque";
+import { preparerRecalcul } from "@/moteurs/montage-facecam/recalcul-coupes";
 import { lirePlaceAligneur } from "@/services/place-aligneur";
 import { commandeEssai, TOURS_MAX } from "./aide-chaine";
 
@@ -39,7 +40,7 @@ describe("X-27b · accroche", () => {
   const passer = async (etat: EtatChaine) => arreterSiDisquePlein({ etat } as unknown as ContexteAccroche);
 
   it("est branchée après la mise en texte", () => {
-    expect(ACCROCHES.apresMiseEnTexte).toEqual([arreterSiDisquePlein]);
+    expect(ACCROCHES.apresMiseEnTexte).toEqual([arreterSiDisquePlein, preparerRecalcul, expect.any(Function)]);
   });
 
   for (const nom of ["transcrire", "visages", "son", "passe", "cadrage"] as const) {

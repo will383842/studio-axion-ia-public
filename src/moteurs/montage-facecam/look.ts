@@ -12,6 +12,8 @@
  *     `facecamLookWill` (la référence), que la passe image applique et contrôle (alerte ΔE00 ≥ 4).
  */
 import { lireEntreesFacecam, type CranImage, type ImageFacecam } from "@/domaine/facecam";
+import type { StyleVerrouille } from "@/domaine/facecam-style";
+import type { ControlesMontage } from "./chaine";
 
 export type TeinteLook = "neutre" | "plus-chaud" | "plus-froid";
 
@@ -38,6 +40,13 @@ const CRANS: CranImage[] = ["moins", "juste", "plus"];
 const REGLAGES = ["lumiere", "couleurs", "mine", "dents"] as const;
 const estLab = (x: unknown): x is number[] => Array.isArray(x) && x.length === 3 && x.every((v) => typeof v === "number" && Number.isFinite(v));
 
+/** Les champs que ce code ne connaît pas (écrits par une version plus récente) : recopiés, jamais perdus. */
+function inconnus(look: object): Record<string, unknown> {
+  const { image: _i, teinte: _t, le: _l, reference: _r, aMesurer: _a, ...reste } = look as Record<string, unknown>;
+  void [_i, _t, _l, _r, _a];
+  return reste;
+}
+
 /** Lit le réglage `facecam.look` (ancienne forme `{ image, le }` comprise) ; mal formé : null. */
 export function lireLook(brut: unknown): LookWill | null {
   if (!brut || typeof brut !== "object") return null;
@@ -46,6 +55,7 @@ export function lireLook(brut: unknown): LookWill | null {
   const image = Object.fromEntries(REGLAGES.map((k) => [k, CRANS.includes(b.image![k] as CranImage) ? b.image![k] : "juste"])) as unknown as ImageFacecam;
   const ref = b.reference;
   return {
+    ...inconnus(b),
     image,
     teinte: b.teinte === "plus-chaud" || b.teinte === "plus-froid" ? b.teinte : "neutre",
     le: typeof b.le === "string" ? b.le : "",
@@ -60,6 +70,7 @@ export function lireLook(brut: unknown): LookWill | null {
  */
 export function lookAGarder(precedent: LookWill | null, image: ImageFacecam, teinte: TeinteLook, cible: { videoId: string; versionId?: string }, le: string): LookWill {
   return {
+    ...(precedent ? inconnus(precedent) : {}),
     image: { ...image },
     teinte,
     le,
@@ -79,6 +90,18 @@ export function lookMesure(look: LookWill | null, versionId: string, mesures: Me
   if (!look?.aMesurer || look.aMesurer.versionId !== versionId || !estLab(mesures?.peauLab)) return null;
   const { aMesurer, ...reste } = look;
   return { ...reste, reference: { peauLab: mesures!.peauLab!.map((x) => +x.toFixed(2)), ...(estLab(mesures!.murLab) ? { murLab: mesures!.murLab!.map((x) => +x.toFixed(2)) } : {}), videoId: aMesurer.videoId, versionId, le } };
+}
+
+/**
+ * Cible de teint (`visage.peauCible`) lue sur une vidéo finie : la peau mesurée sur le montage, après la LUT. Null sans
+ * contrôles de version 2, sans mesure, ou hors des bornes que la passe image accepte.
+ */
+export function cibleDuMontage(controles: ControlesMontage | undefined): NonNullable<StyleVerrouille["visage"]["peauCible"]> | null {
+  const lab = controles?.visage?.peauLab;
+  if (!controles || !((controles.version ?? 1) >= 2) || !estLab(lab)) return null;
+  const [L, a, b] = lab;
+  if (L < 20 || L > 90 || a < -10 || a > 40 || b < -10 || b > 40) return null;
+  return { L, a, b, mesure: "apres-lut-bt709", version: 1 };
 }
 
 /**

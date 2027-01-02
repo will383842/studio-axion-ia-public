@@ -91,12 +91,14 @@ export const REGLAGES_FACECAM: readonly ReglageFacecam[] = [
   neuf("facecam.animation.temoin", "X-37", "Montrer une animation témoin."),
   neuf("facecam.extraitsCourts", "X-38", "Proposer des extraits courts."),
   neuf("facecam.animation.etape", "A-10a", "Faire des animations une étape à part."),
+  neuf("facecam.cartesIvoire", "D-08b", "Mettre les cartes au-dessus de la personne en ivoire."),
   neuf("rendu.jetonCommun", "X-07b", "Partager un jeton de rendu commun."),
   neuf("logosOutils.actif", "D-12", "Montrer les logos des outils cités."),
   neuf("habillage.finDeMarque", "X-17", "Terminer par la fin de marque."),
 
   // Données neuves
   donnee("facecam.styleVerrouille", null, "A-02", "Style verrouillé ; vide : style neutre."),
+  donnee("facecam.attentesMontage", {}, "X-06", "Vidéos qui attendent leur montage : raison et prochain essai."),
   donnee("facecam.seuilAlerteCentimes", 10, "A-05", "Seuil d'alerte sur le coût d'une vidéo, en centimes ; jamais un refus."),
   donnee("facecam.imagesClaude", "aucune", "X-01a", "Images jointes aux demandes à Claude : « aucune » ou « masquees » (aussi X-01b)."),
   donnee("facecam.bruitagesVolume", 0, "D-11", "Volume des bruitages, en décibels, de -6 à +6."),

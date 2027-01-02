@@ -1,0 +1,21 @@
+{
+  "fichiers": [
+    "src/services/dictee-facecam.ts",
+    "src/components/facecam/parcours/MicroMaison.tsx",
+    "tests/facecam/dictee-service.test.ts",
+    "tests/facecam/micro-maison.test.tsx",
+    "studio-aligneur/tests/test_dictee.py",
+    "studio-aligneur/aligneur/facecam.py",
+    "studio-aligneur/aligneur/transcrire.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "tests/face-camera-parcours.test.tsx",
+    "src/components/facecam/FilMonteur.tsx",
+    "src/components/facecam/EnvoiIphone.tsx",
+    "tests/facecam-sans-micro.test.tsx",
+    "studio-aligneur/tests/test_niveaux_retouche.py",
+    "tests/facecam/envoi-service.test.ts"
+  ],
+  "accords": []
+}

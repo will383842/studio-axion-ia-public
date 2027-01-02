@@ -20,7 +20,9 @@ import { mockHeaders, mockNavigation, reinitialiserRequete } from "./helpers/nex
 import { preparerMotDePasse } from "./helpers/g1a";
 import { exemplesCommeVraies } from "./helpers/videos-reelles";
 import { CLE_ESSAI_CLAUDE, fluxReussi, reponseErreur, reponseFlux } from "./helpers/g0";
-import { CANAUX, fauxBuffer, type Comportement } from "./helpers/r1-buffer";
+import { CANAUX } from "./helpers/r1-buffer";
+import { CLE_FICTIVE, type AppelEnregistre, type ReponsePreparee } from "./zernio/aides/faux-zernio";
+import { serveurSimule } from "./zernio/aides/serveur-simule";
 import type { GenerationScript, Travail, Video } from "@/domaine/types";
 import { SUJETS_BANC } from "./generateur/banc/registre-banc-g4";
 
@@ -37,6 +39,8 @@ Object.assign(process.env, {
   R2_SECRET_ACCESS_KEY: "secret-essai",
   R2_BUCKET: "seau-essai",
   FOURNISSEUR_STOCKAGE: "r2",
+  // Buffer est retiré du produit (L0-13a) : tout envoi par le service part chez Zernio (faux serveur, clé fictive).
+  ZERNIO_API_KEY: CLE_FICTIVE,
 });
 
 vi.mock("next/headers", () => mockHeaders);
@@ -113,66 +117,105 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const VIDEO_BUFFER = "v-15";
 const DEMAIN = new Date(Date.now() + 26 * 3600_000).toISOString();
 
-function brancherBuffer(options: Parameters<typeof fauxBuffer>[0] = {}) {
-  const b = fauxBuffer(options);
-  vi.stubGlobal("fetch", b.appeler);
-  return b;
+/**
+ * Faux Zernio « à état » derrière le fournisseur inscrit (`fetch` global remplacé). `surPost` répond à la n-ième écriture
+ * (`undefined` : le faux serveur crée le post) ; `surLecture` à une lecture des posts.
+ */
+async function brancherZernio(options: { surPost?: (n: number) => ReponsePreparee | "perdue" | undefined; surLecture?: () => ReponsePreparee | undefined; delaiPostMs?: number } = {}) {
+  const ecritures: AppelEnregistre[] = [];
+  let actif = false;
+  const serveur = serveurSimule({
+    surmesure: (a) => {
+      if (a.methode === "GET" && a.url.endsWith("/v1/accounts")) return { statut: 200, corps: { accounts: [{ _id: "exemple-compte-1", platform: "instagram", displayName: "Exemple IG" }] } };
+      if (actif && a.methode === "GET" && a.url.includes("/v1/posts")) return options.surLecture?.();
+      return undefined;
+    },
+  });
+  vi.stubGlobal("fetch", async (url: unknown, init: RequestInit = {}) => {
+    const u = String(url);
+    // Média source (vidéo du studio) : un octet suffit.
+    if (!u.startsWith("https://zernio.com/") && !u.startsWith("https://exemple-stockage.test")) return new Response(new Uint8Array([1]), { headers: { "content-length": "1" } });
+    const corps = typeof init.body === "string" ? init.body : undefined;
+    const a: AppelEnregistre = { url: u, methode: String(init.method ?? "GET"), entetes: { ...(init.headers as Record<string, string>) }, corps, json: corps ? JSON.parse(corps) : undefined };
+    let r: ReponsePreparee | undefined;
+    if (a.methode === "POST" && u.endsWith("/v1/posts")) {
+      ecritures.push(a);
+      if (options.delaiPostMs) await pause(options.delaiPostMs);
+      const prevue = options.surPost?.(ecritures.length);
+      if (prevue === "perdue") throw coupureEconnreset();
+      r = prevue;
+    }
+    const reponse = r ?? serveur.repondre(a);
+    if ("erreur" in reponse) throw coupureEconnreset();
+    return new Response(reponse.corps === undefined ? null : JSON.stringify(reponse.corps), { status: reponse.statut, headers: { "content-type": "application/json", ...(reponse.entetes ?? {}) } });
+  });
+  const { PARAM_ENVOI_CALENDRIER } = await import("@/services/zernio");
+  await ecrireParametre(PARAM_ENVOI_CALENDRIER, true);
+  await ecrireParametre((await import("@/services/promotion-envois")).REGLAGE_EDITORIALE_ACTIVE, true);
+  // Le client inscrit vit autant que le fichier : une lecture lève l'exigence de relecture laissée par un test précédent.
+  await (await import("@/fournisseurs")).fournisseurParId("publication", "zernio").publicationsRecentes?.({ organisationId: "zernio", canalId: "exemple-compte-1", depuis: "2000-01-01T00:00:00Z" });
+  actif = true;
+  return { ecritures, posts: serveur.posts };
 }
-const suite =
-  (...c: Comportement[]) =>
-  (n: number) =>
-    c[n - 1] ?? "ok";
+/** 429 avec une attente d'une seconde : le client rejoue UNE fois la même demande, puis refuse. */
+const LIMITE: ReponsePreparee = { statut: 429, corps: { error: "Too Many Requests" }, entetes: { "retry-after": "1" } };
+const clesDe = (appels: AppelEnregistre[]) => new Set(appels.map((a) => a.entetes["Idempotency-Key"]));
+const REFUS_NET = "L'outil de publication a refusé l'envoi : rien n'est parti.";
 
 async function cocherTout(videoId = VIDEO_BUFFER) {
   for (const c of ["image", "son", "sousTitres", "mentionIA", "droits"] as const) await pub.cocherAvantDePublier(videoId, c, true);
 }
 
 async function publicationsInstagram() {
-  return depots().publications.lister((x) => x.videoId === VIDEO_BUFFER && x.reseau === "instagram" && x.via === "buffer");
+  return depots().publications.lister((x) => x.videoId === VIDEO_BUFFER && x.reseau === "instagram" && x.via === "zernio");
 }
 
-describe("1 · Quotas Buffer", () => {
+describe("1 · Quotas de l'outil de publication", () => {
 
   it("HTTP 429 à l'envoi : phrase française, publication « refusée » (jamais « envoyée »), aucun renvoi automatique", async () => {
-    const buffer = brancherBuffer({ creation: suite({ http: 429 }) });
+    const z = await brancherZernio({ surPost: () => LIMITE });
     await cocherTout();
     const e = await pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN).catch((x: Error & { code?: string }) => x);
-    expect(e).toMatchObject({ code: "BUFFER_REFUSE", message: PHRASES_BUFFER.limite });
+    expect(e).toMatchObject({ code: "BUFFER_REFUSE", message: REFUS_NET });
     lisibleEnFrancais((e as Error).message);
-    // UNE seule tentative : le studio ne réessaie pas tout seul derrière un 429.
-    expect(buffer.mutations()).toHaveLength(1);
+    // La demande et son unique rejeu, sous la MÊME clé ; rien d'autre ne part derrière un 429.
+    expect(z.ecritures).toHaveLength(2);
+    expect(clesDe(z.ecritures).size).toBe(1);
+    expect(z.posts.size).toBe(0);
     const [p] = await publicationsInstagram();
-    expect(p).toMatchObject({ etatEnvoi: "refuse", statut: "echec", erreur: PHRASES_BUFFER.limite });
+    expect(p).toMatchObject({ etatEnvoi: "refuse", statut: "echec", erreur: REFUS_NET });
     expect(p.idExterne).toBeUndefined();
     // La vidéo n'est PAS passée « programmée ».
     expect((await depots().videos.obtenir(VIDEO_BUFFER))?.etapeEditoriale).not.toBe("programmee");
   });
 
   it("limite levée : Will renvoie, UN nouvel envoi part (le refus n'occupe pas le compte), pas deux", async () => {
-    const buffer = brancherBuffer({ creation: suite({ http: 429 }, "ok") });
+    const z = await brancherZernio({ surPost: (n) => (n <= 2 ? LIMITE : undefined) });
     await cocherTout();
     await pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN).catch(() => undefined);
     const r = await pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN);
-    expect(buffer.mutations()).toHaveLength(2);
+    expect(z.ecritures).toHaveLength(3);
     expect(r.publications).toHaveLength(1);
-    expect(r.publications[0]).toMatchObject({ etatEnvoi: "envoye", via: "buffer" });
+    expect(r.publications[0]).toMatchObject({ etatEnvoi: "envoye", via: "zernio" });
     // Une troisième touche ne renvoie rien : la publication envoyée est rendue telle quelle.
     await pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN);
-    expect(buffer.mutations()).toHaveLength(2);
+    expect(z.ecritures).toHaveLength(3);
+    expect(z.posts.size).toBe(1);
     const pubs = await publicationsInstagram();
     expect(pubs.filter((x) => x.etatEnvoi === "envoye")).toHaveLength(1);
     expect(pubs.filter((x) => x.etatEnvoi === "refuse")).toHaveLength(1);
   });
 
   it("quota du compte atteint (`LimitReachedError`, publications programmées) : phrase dédiée, « refusée », rien d'incertain", async () => {
-    const buffer = brancherBuffer({ creation: suite({ union: "LimitReachedError", message: "You have reached the limit of scheduled posts for this channel" }) });
+    // Chez Zernio : un 403, rendu par la phrase neutre de refus.
+    const z = await brancherZernio({ surPost: () => ({ statut: 403, corps: { error: "You have reached the limit of scheduled posts for this channel" } }) });
     await cocherTout();
     const e = await pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN).catch((x: Error & { code?: string }) => x);
-    expect(e).toMatchObject({ code: "BUFFER_REFUSE", message: PHRASES_BUFFER.limiteCompte });
+    expect(e).toMatchObject({ code: "BUFFER_REFUSE", message: REFUS_NET });
     lisibleEnFrancais((e as Error).message);
-    // Le message anglais de Buffer ne remonte jamais à l'écran.
+    // Le message anglais du fournisseur ne remonte jamais à l'écran.
     expect((e as Error).message).not.toMatch(/scheduled posts/i);
-    expect(buffer.mutations()).toHaveLength(1);
+    expect(z.ecritures).toHaveLength(1);
     const [p] = await publicationsInstagram();
     expect(p).toMatchObject({ etatEnvoi: "refuse", statut: "echec" });
   });
@@ -189,20 +232,32 @@ describe("1 · Quotas Buffer", () => {
   });
 
   it("429 pendant la RELECTURE d'un envoi à vérifier : rien n'est renvoyé, l'état reste « à vérifier »", async () => {
-    // 1er envoi : Buffer crée puis la réponse se perd ; ensuite toutes ses lectures répondent 429.
-    const buffer = brancherBuffer({ creation: suite("coupure-apres") });
+    // 1er envoi : la réponse se perd ; ensuite toutes les lectures des posts répondent 429.
+    let limite = false;
+    const z = await brancherZernio({ surPost: () => "perdue", surLecture: () => (limite ? LIMITE : undefined) });
     await cocherTout();
     await pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN);
-    const base = buffer.appeler;
-    vi.stubGlobal("fetch", (async (url: string, init?: RequestInit) => {
-      const op = /^\s*(?:query|mutation)\s+(\w+)/.exec(JSON.parse(String(init?.body ?? "{}")).query ?? "")?.[1];
-      if (op === "PublicationsRecentes") return new Response("", { status: 429 });
-      return base(url, init);
-    }) as typeof fetch);
+    limite = true;
     const e = await pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN).catch((x: Error & { code?: string }) => x);
     expect(e).toMatchObject({ code: "ENVOI_A_VERIFIER" });
     lisibleEnFrancais((e as Error).message);
-    expect(buffer.mutations()).toHaveLength(1);
+    expect(z.ecritures).toHaveLength(1);
+    expect((await publicationsInstagram())[0]).toMatchObject({ etatEnvoi: "a-verifier" });
+  });
+
+  // DÉFAUT : la réponse de l'envoi se perd puis la relecture IMMÉDIATE répond 429 ; le studio écrit « refusée, rien n'est
+  // parti » alors que la demande a pu arriver. Attendu : « à vérifier ». Voir `pilotage/journal/X-20.md`.
+  it.fails("429 à la relecture immédiate après une réponse perdue : « à vérifier », jamais « rien n'est parti »", async () => {
+    let limite = false;
+    await brancherZernio({
+      surPost: () => {
+        limite = true;
+        return "perdue";
+      },
+      surLecture: () => (limite ? LIMITE : undefined),
+    });
+    await cocherTout();
+    await pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN).catch(() => undefined);
     expect((await publicationsInstagram())[0]).toMatchObject({ etatEnvoi: "a-verifier" });
   });
 });
@@ -280,6 +335,7 @@ describe("2 · Crédits HeyGen à 0", () => {
     const apres = (await depots().travaux.obtenir(t.id))!;
     expect(apres.statut).toBe("en_cours");
     expect(apres.reprise).toMatchObject({ motif: "credit", fournisseurCredit: "heygen", echecs: 1 });
+    expect(apres.reprisApresPanne).toBe(true);
     expect(Date.parse(apres.reprise!.prochainEssai) - instant).toBe(credits.RELANCE_ATTENTE_CREDIT_MS);
     const notifs = async () => (await depots().notifications.lister()).filter((n) => /Crédit HeyGen épuisé/.test(n.titre)).length;
     expect(await notifs()).toBe(1);
@@ -470,32 +526,27 @@ describe("4 · Réseau coupé", () => {
     const apres = (await depots().travaux.obtenir(t.id))!;
     expect(apres.statut).toBe("en_cours");
     expect(apres.reprise).toMatchObject({ echecs: 1 });
+    // La marque reste une fois la panne finie : `reprise` s'efface quand le travail avance, pas elle.
+    expect(apres.reprisApresPanne).toBe(true);
+    await travaux.ecrireAvancement({ travail: apres, commande: {} as never, moteur: { lignesPayees: async () => [] } as never }, { travail: { ...apres, reprisApresPanne: undefined, progression: 20 } });
+    const ensuite = (await depots().travaux.obtenir(t.id))!;
+    expect(ensuite.reprise).toBeUndefined();
+    expect(ensuite.reprisApresPanne).toBe(true);
     expect(apres.reprise?.motif).not.toBe("credit");
     expect(Date.parse(apres.reprise!.prochainEssai)).toBeGreaterThan(Date.now() - 1000);
   });
 
   describe("Buffer", () => {
     it("coupure (TypeError « fetch failed ») pendant l'envoi → « à vérifier », phrase française, aucun second envoi à la retouche", async () => {
-      const buffer = brancherBuffer();
+      const z = await brancherZernio({ surPost: (n) => (n === 1 ? "perdue" : undefined) });
       await cocherTout();
-      const base = buffer.appeler;
-      let coupe = true;
-      vi.stubGlobal("fetch", (async (url: string, init?: RequestInit) => {
-        const op = /^\s*(?:query|mutation)\s+(\w+)/.exec(JSON.parse(String(init?.body ?? "{}")).query ?? "")?.[1];
-        if (op === "CreerPublication" && coupe) {
-          coupe = false;
-          buffer.appels.push({ operation: op, variables: {}, query: "", autorisation: null });
-          throw coupureEconnreset();
-        }
-        return base(url, init);
-      }) as typeof fetch);
       const r = await pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN);
       expect(r.publications[0]).toMatchObject({ etatEnvoi: "a-verifier" });
       expect(r.problemes?.[0]).toMatchObject({ code: "ENVOI_A_VERIFIER" });
       lisibleEnFrancais(r.problemes![0].message);
-      // Retouche immédiate : Buffer relu (rien trouvé, trop tôt pour conclure) → aucun renvoi.
+      // Retouche immédiate : outil relu (rien trouvé, trop tôt pour conclure) → aucun renvoi.
       await expect(pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN)).rejects.toMatchObject({ code: "ENVOI_A_VERIFIER" });
-      expect(buffer.mutations()).toHaveLength(1);
+      expect(z.ecritures).toHaveLength(1);
     });
   });
 
@@ -572,10 +623,10 @@ describe("5 · Double clic", () => {
 
   describe("« Envoyer vers Buffer »", () => {
     it("touché deux fois pendant un envoi lent : UN seul message dans Buffer, le second dit « déjà en cours »", async () => {
-      const buffer = brancherBuffer({ delaiMutationMs: 40 });
+      const z = await brancherZernio({ delaiPostMs: 400 });
       await cocherTout();
       const r = await Promise.allSettled([pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN), pub.envoyerVersBuffer(VIDEO_BUFFER, ["instagram"], DEMAIN)]);
-      expect(buffer.mutations()).toHaveLength(1);
+      expect(z.ecritures).toHaveLength(1);
       expect(r.map((x) => x.status).sort()).toEqual(["fulfilled", "rejected"]);
       const refus = r.find((x) => x.status === "rejected") as PromiseRejectedResult;
       expect(refus.reason).toMatchObject({ code: "ENVOI_EN_COURS" });

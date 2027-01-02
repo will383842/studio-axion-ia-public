@@ -14,9 +14,17 @@
 import { EtatFacecam, MENTION_PLAFOND_FACECAM, type ConsigneFacecam } from "@/domaine/facecam";
 import { comprendreDemandeFormats } from "@/briques/formats-facecam/demande";
 import type { EntreeRole } from "@/generateur/roles/types";
+import { verifierSurMesure } from "@/briques/motion/sur-mesure";
+import { codeSurMesure } from "../raccords";
 import { appliquerOperations, cartesAutoActives, recalerPassages, type EtatMonteur, type PassageMonteur } from "./appliquer";
 import type { EffetAConfirmer } from "./effet-realiste";
-import { lireReponseMonteur, type OperationFacecam, type ReponseMonteur } from "./operations";
+import { estHabillage, lireReponseHabillee, lireReponseMonteur, type OperationFacecam, type OperationHabillageDite, type OperationHabillee, type ReponseMonteur,
+  estMontage,
+  VOCABULAIRE_MONTAGE,
+  VOCABULAIRE_HABILLAGE_MONTAGE,
+  type OperationEtendue,
+  type OperationMontage,
+} from "./operations";
 import { ancreConsigne, instantDans, PHRASE_NON_COMPRIS, reglesFixes, resumeOperation, variableMonteur, type ConsigneATraiter, type DonneesMonteur, type MessageFil, type SortieRelecture } from "./role";
 import { menagerCartesAuto, nommeCarte, planCartesAuto, recalerReponse, sansMarqueurs } from "./cartes-chat";
 import { texteCarteMotion, type CarteAutoVue } from "../cartes-video";
@@ -30,11 +38,42 @@ export type ReponseAppel = { ok: true; simule: boolean; donnees?: unknown; inval
 /** Phrase dite à Will quand la version complète n'a rien pu rendre (jamais un « souci » sans explication). */
 export const PHRASE_VERSION_SIMPLE_PANNE = "Le monteur complet n'a pas pu traiter cette demande ; j'ai appliqué la version simple. Réessayez dans un instant pour la version complète.";
 
-/** Variable du nouvel essai : la même, plus les erreurs exactes de la réponse précédente. */
-export function variableAvecErreurs(variable: string, erreurs: string[]): string {
-  return `${variable}\n<erreurs_reponse_precedente>\n${erreurs.map((e) => `- ${e}`).join("\n")}\n</erreurs_reponse_precedente>\nTa réponse précédente avait ces opérations illisibles. Rends la réponse COMPLÈTE corrigée : chaque « parametres » est un objet JSON valide qui suit exactement la signature de son type.`;
+/**
+ * Variable du nouvel essai : la même, plus les erreurs exactes de la réponse précédente (opérations illisibles, et
+ * cartes sur mesure refusées). Sans carte refusée, le texte ne change pas d'un octet.
+ */
+export function variableAvecErreurs(variable: string, erreurs: string[], cartes: string[] = []): string {
+  const illisibles = "Ta réponse précédente avait ces opérations illisibles. Rends la réponse COMPLÈTE corrigée : chaque « parametres » est un objet JSON valide qui suit exactement la signature de son type.";
+  const consigne = !cartes.length
+    ? illisibles
+    : `${erreurs.length ? illisibles : "Rends la réponse COMPLÈTE corrigée."} Les lignes « carte N » disent pourquoi le code de la N-ième carte « ajouterCarte » a été refusé : réécris-le en respectant ces règles.`;
+  return `${variable}\n<erreurs_reponse_precedente>\n${[...erreurs, ...cartes].map((e) => `- ${e}`).join("\n")}\n</erreurs_reponse_precedente>\n${consigne}`;
 }
 
+/**
+ * Cartes sur mesure d'une réponse dont le code est refusé (Poppins comprise : la carte vient d'être écrite). La durée
+ * est fixée à 5 s : la vraie est bornée plus tard, elle ne peut pas être la faute.
+ */
+function cartesRefusees(r: ReponseMonteur): { operation: OperationFacecam; erreur: string }[] {
+  let rang = 0;
+  return r.operations.flatMap((operation) => {
+    if (operation.type !== "ajouterCarte") return [];
+    rang++;
+    const code = operation.modele === null ? codeSurMesure(operation.html) : undefined;
+    if (!code) return [];
+    const v = verifierSurMesure(code, 5, 1920, { policeStricte: true });
+    return v.ok ? [] : [{ operation, erreur: `carte ${rang} : ${v.erreurs.join(" ; ")}`.slice(0, 200) }];
+  });
+}
+
+/** Les raisons à renvoyer à Claude : cinq au plus, jamais le code de la carte. */
+export function erreursDesCartes(r: ReponseMonteur): string[] {
+  return cartesRefusees(r)
+    .slice(0, 5)
+    .map((c) => c.erreur);
+}
+
+const nbCartes = (l: ReponseMonteur) => l.operations.filter((o) => o.type === "ajouterCarte").length;
 const nbEcartees = (r: ReponseAppel) => (r.ok ? (r.ecartees?.length ?? 0) : 0);
 
 export interface DependancesMonteur {
@@ -48,9 +87,24 @@ export interface DependancesMonteur {
   /** Lot K : image de référence d'un effet réaliste → clé R2 ; part de plan large (bon endroit). */
   imageReference?: (ref: string) => string | undefined;
   largeurPlan?: (priseSec: number) => number;
+  /** Carte sur mesure refusée : la raison revient à Claude dans le second essai. Absent ou faux : rien de tout cela. */
+  renvoyerCartes?: boolean;
+  /** D-23 : réglage allumé, les opérations d'habillage sont lues et appliquées par celui-ci. Absent : rien de tout cela. */
+  habillage?: (etat: EtatMonteur, ops: OperationHabillageDite[], consigneId: string) => { etat: EtatMonteur; faits: string[]; faitsEtat?: string[]; reglages?: object; refus: string[] };
+  /** D-24b : réglage allumé, coupes et plans sont lus et appliqués par celui-ci. Absent : rien de tout cela. */
+  montage?: (etat: EtatMonteur, ops: OperationMontage[], consigneId: string) => { etat: EtatMonteur; faits: string[]; refus: string[] };
+  /** D-23b : « retirer » sur une ligne « anim: » des éléments (identifiants sans le préfixe). */
+  animations?: (ids: string[]) => { faits: string[]; refus: string[] };
 }
 
+/** D-23b : le préfixe d'une animation dans <elements>. */
+export const PREFIXE_ANIMATION = "anim:";
+
 export interface EntreeMonteur {
+  /** D-24b : les plans de la version, pour <plans>. */
+  plans?: DonneesMonteur["plans"];
+  /** D-23b : les animations à l'écran, temps du montage. */
+  animationsPosees?: { id: string; nom: string; debutSec: number; finSec: number; texte?: string }[];
   titre: string;
   /** Transcription de la prise d'origine, au mot. */
   mots: MotHorodate[];
@@ -80,7 +134,8 @@ export interface ResultatMonteur {
   comprises: number;
   nonComprises: number;
   /** Ce que le monteur a fait, une ligne par consigne comprise (« J'ai compris 3 consignes »). */
-  resumes: { consigneId: string; resume: string; comprise: boolean }[];
+  /** `sansReglages` : le résumé privé des réglages (ils ont leur ligne) ; absent : la consigne n'en règle aucun. */
+  resumes: { consigneId: string; resume: string; comprise: boolean; sansReglages?: string }[];
   alertes: string[];
   aDeposer: { cle: string; contenu: { html: string; css: string; timeline: string } }[];
   /** État à montrer (plafond atteint, consigne non comprise, effet raté) ; absent : tout va bien. */
@@ -129,10 +184,12 @@ function donnees(entree: EntreeMonteur, mots: MotMonteur[], consignes: ConsigneA
   return {
     titre: entree.titre,
     mots,
+    ...(entree.plans ? { plans: entree.plans } : {}),
     coupes: entree.etat.facecam.coupes.auto.map((c) => ({ id: c.id, type: c.type, debutSec: c.debutSec, finSec: c.finSec, libelle: c.libelle, retablie: retablies.has(c.id) })),
     passages: [
       ...entree.etat.facecam.passages.map((p) => ({ id: p.id, type: p.type, debutSec: p.debutSec, finSec: p.finSec, texte: p.texte, modele: p.modele })),
       // Vérif V1 : les cartes automatiques posées par l'habillage, nommables par Will (« enlève la carte sur … »).
+      ...(entree.animationsPosees ?? []).map((a) => ({ id: `${PREFIXE_ANIMATION}${a.id}`, type: "animation", debutSec: a.debutSec, finSec: a.finSec, modele: a.nom, texte: a.texte })),
       ...actives.map((c) => ({ id: c.id, type: "carte-auto", debutSec: c.debutSec, finSec: c.finSec, texte: c.texte, modele: c.modele })),
       ...absentes.map((v) => ({ id: v.idStable, type: v.etat === "retiree" ? "carte-auto-retiree" : "carte-auto-effacee", debutSec: v.debutSec, finSec: v.finSec, texte: texteCarteMotion(v.carte), modele: v.modele })),
     ].sort((a, b) => a.debutSec - b.debutSec),
@@ -157,6 +214,8 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
   let appelsClaude = 0;
   let reponse: ReponseMonteur | null = null;
   let alertes: string[] = [];
+  // Cartes dites « simplifiées » : l'application ne les redit pas « à composer ».
+  const cartesSimplifiees = new Set<OperationFacecam>();
   let mention: string | undefined;
   let panne: string | undefined;
 
@@ -175,7 +234,8 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     };
     const lire = (x: ReponseAppel) => {
       if (!x.ok || x.donnees === undefined) return null;
-      const l = lireReponseMonteur(x.donnees);
+      const etendu = deps.montage ? (deps.habillage ? VOCABULAIRE_HABILLAGE_MONTAGE.lire : VOCABULAIRE_MONTAGE.lire) : deps.habillage ? lireReponseHabillee : null;
+      const l = etendu ? (etendu(x.donnees) as ReturnType<typeof lireReponseMonteur>) : lireReponseMonteur(x.donnees);
       return l && (l.operations.length || l.consignes.length) ? l : null;
     };
     let r = await appeler(variable);
@@ -183,16 +243,30 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     // Panne du 10/10 : UN nouvel essai, guidé par l'erreur exacte, quand Claude a répondu mais que des opérations
     // sont illisibles (ou la réponse entière). Il passe par le même chemin de dépense (plafonds, réservation).
     const erreurs = r.ok && !r.simule ? [...(r.ecartees ?? []), ...(r.invalide ? [r.invalide] : [])] : [];
-    if (erreurs.length) {
-      const r2 = await appeler(variableAvecErreurs(variable, erreurs));
+    // Les cartes sur mesure sont jugées ici, tant que Claude peut encore les réécrire : même second essai.
+    const juger = !!deps.renvoyerCartes && r.ok && !r.simule;
+    const cartes = juger && lu ? erreursDesCartes(lu) : [];
+    if (erreurs.length || cartes.length) {
+      const r2 = await appeler(variableAvecErreurs(variable, erreurs, cartes));
       const lu2 = lire(r2);
-      if (lu2 && (!lu || nbEcartees(r2) + lu2.ecartees.length < nbEcartees(r) + lu!.ecartees.length)) {
+      const fautes = (x: ReponseAppel, l: NonNullable<typeof lu2>) => nbEcartees(x) + l.ecartees.length + (deps.renvoyerCartes ? cartesRefusees(l).length : 0);
+      // Moins de fautes en rendant moins de cartes n'est pas mieux : une carte demandée serait perdue.
+      if (lu2 && (!lu || (fautes(r2, lu2) < fautes(r, lu) && (!deps.renvoyerCartes || nbCartes(lu2) >= nbCartes(lu))))) {
         r = r2;
         lu = lu2;
       }
     }
     if (lu) {
-      reponse = { reponse: lu.reponse, operations: lu.operations, consignes: lu.consignes };
+      // Carte encore refusée : son code est retiré, la carte simple de repli la remplace.
+      const refusees = deps.renvoyerCartes && r.ok && !r.simule ? new Set(cartesRefusees(lu).map((c) => c.operation)) : new Set<OperationFacecam>();
+      const operations = lu.operations.map((op) => {
+        if (!refusees.has(op) || op.type !== "ajouterCarte") return op;
+        const simple = { ...op, html: null };
+        cartesSimplifiees.add(simple);
+        return simple;
+      });
+      reponse = { reponse: lu.reponse, operations, consignes: lu.consignes };
+      if (refusees.size) alertes.push(refusees.size > 1 ? `${refusees.size} cartes ont été simplifiées.` : "1 carte a été simplifiée.");
       const n = nbEcartees(r) + lu.ecartees.length;
       if (n) alertes.push(`${n} demande${n > 1 ? "s" : ""} mal formée${n > 1 ? "s" : ""} écartée${n > 1 ? "s" : ""}.`);
       if (r.ok && r.ecartees?.length) console.warn(`[studio] monteur : opérations écartées — ${r.ecartees.join(" | ").slice(0, 500)}`);
@@ -231,6 +305,8 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
   const pasEncore: string[] = [];
   const faitsReels: string[] = [];
   const remises: string[] = [];
+  /** D-23b et D-24b : faits par le studio hors des opérations ordinaires ; la réponse les dit avec ses mots. */
+  const faitsDuStudio: string[] = [];
   let titreCouverture: string | undefined;
   const noterRemises = (ops: OperationFacecam[]) =>
     ops.forEach((op) => {
@@ -245,34 +321,59 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     const ops = index.map((i) => reponse!.operations[i]);
     let comprise = !!lue?.comprise && ops.length > 0;
     let honnete: string | undefined;
+    // D-23 : l'habillage s'applique à part, après les opérations de montage de la même consigne.
+    const habillees = deps.habillage ? (ops as unknown as OperationHabillee[]).filter(estHabillage) : [];
+    const coupesEtPlans = deps.montage ? (ops as unknown as OperationEtendue[]).filter(estMontage) : [];
+    const animees = deps.animations ? ops.flatMap((op) => (op.type === "retirer" && op.passageId.startsWith(PREFIXE_ANIMATION) ? [op.passageId.slice(PREFIXE_ANIMATION.length)] : [])) : [];
+    const aPart = (op: OperationFacecam) => (!!deps.habillage && estHabillage(op)) || (!!deps.montage && estMontage(op as OperationEtendue)) || (!!deps.animations && op.type === "retirer" && op.passageId.startsWith(PREFIXE_ANIMATION));
+    const montage = ops.filter((op) => !aPart(op));
+    const faitsAPart: string[] = [];
+    const faitsHabillage: string[] = [];
+    let sansReglages: string | undefined;
     if (comprise) {
-      const res = appliquerOperations(etat, ops, { mots, dureePriseSec: entree.dureePriseSec, origine: "demande", consigneId: c.id, nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, ...extras });
+      const res = appliquerOperations(etat, montage, { mots, dureePriseSec: entree.dureePriseSec, origine: "demande", consigneId: c.id, nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, cartesSimplifiees, ...extras });
       etat = res.etat;
       noterRemises(res.appliquees);
       aDeposer.push(...res.aDeposer);
       aConfirmer.push(...res.aConfirmer);
       alertes = alertes.concat(res.alertes);
-      if (res.appliquees.length === 0) comprise = false;
+      const h = habillees.length ? deps.habillage!(etat, habillees, c.id) : null;
+      if (h) {
+        etat = h.etat;
+        faitsHabillage.push(...h.faits);
+        if (Object.keys(h.reglages ?? {}).length) sansReglages = [...res.appliquees.map(resumeOperation), ...(h.faitsEtat ?? [])].join(" ");
+      }
+      const m = coupesEtPlans.length ? deps.montage!(etat, coupesEtPlans, c.id) : null;
+      const a = animees.length ? deps.animations!(animees) : null;
+      if (m) etat = m.etat;
+      faitsAPart.push(...(m?.faits ?? []), ...(a?.faits ?? []));
+      faitsDuStudio.push(...faitsAPart);
+      if (res.appliquees.length === 0 && !faitsHabillage.length && !faitsAPart.length) comprise = false;
       // V6 « interdit de mentir » : ce qui n'est pas rendu est dit tel quel, le résumé de Claude n'est pas repris.
-      if (res.indisponibles.length) {
-        const phrases = [...new Set(res.indisponibles.map((x) => x.phrase))];
+      const phrases = [...new Set([...res.indisponibles.map((x) => x.phrase), ...(h?.refus ?? []), ...(m?.refus ?? []), ...(a?.refus ?? [])])];
+      if (phrases.length) {
         pasEncore.push(...phrases);
-        const faits = res.appliquees.map(resumeOperation);
+        const faits = [...res.appliquees.map(resumeOperation), ...faitsHabillage, ...faitsAPart];
         faitsReels.push(...faits);
-        honnete = [faits.length ? `${faits.join(", ")}.` : null, ...phrases].filter(Boolean).join(" ");
-      } else if (comprise) faitsReels.push(lue?.resume?.trim() || resumeOperation(ops[0]));
+        honnete = [faits.length ? `${faits.join(", ").replace(/\.$/, "")}.` : null, ...phrases].filter(Boolean).join(" ");
+      } else if (comprise && faitsAPart.length) {
+        // La phrase du studio, jamais celle de Claude : elle dit ce qui a vraiment changé.
+        honnete = [...res.appliquees.map(resumeOperation), ...faitsHabillage, ...faitsAPart].join(" ");
+        faitsReels.push(honnete);
+      } else if (comprise) faitsReels.push(lue?.resume?.trim() || (montage[0] ? resumeOperation(montage[0]) : faitsHabillage.join(" ")));
     }
-    const resume = honnete ?? (comprise ? (lue?.resume?.trim() || resumeOperation(ops[0])) : (lue?.resume?.trim() || "Je n'ai pas compris cette consigne : pouvez-vous la reformuler ?"));
-    resumes.push({ consigneId: c.id, resume, comprise });
+    const parDefaut = () => (montage[0] ? resumeOperation(montage[0]) : faitsHabillage.join(" "));
+    const resume = honnete ?? (comprise ? (lue?.resume?.trim() || parDefaut()) : (lue?.resume?.trim() || "Je n'ai pas compris cette consigne : pouvez-vous la reformuler ?"));
+    resumes.push({ consigneId: c.id, resume, comprise, ...(comprise && sansReglages !== undefined ? { sansReglages } : {}) });
     const consigne: ConsigneFacecam = { id: c.id, origine: c.origine === "fil" ? "ecrite" : c.origine, texte: c.texte, etat: comprise ? "appliquee" : "non-comprise", le: maintenant };
     const existante = entree.consignes?.find((x) => x.id === c.id);
     if (existante?.dansPriseSec !== undefined) consigne.dansPriseSec = existante.dansPriseSec;
     nouvellesConsignes.push(consigne);
   }
   // Opérations décidées seules par Claude (sans consigne : « auto ») : garde-fous plus stricts (pas de détourage).
-  const libres = reponse.operations.filter((_, i) => !dejaAppliquees.has(i));
+  const libres = reponse.operations.filter((op, i) => !dejaAppliquees.has(i) && !(deps.habillage && estHabillage(op)) && !(deps.montage && estMontage(op as OperationEtendue)) && !(op.type === "retirer" && op.passageId.startsWith(PREFIXE_ANIMATION)));
   if (libres.length && version === "complete") {
-    const res = appliquerOperations(etat, libres, { mots, dureePriseSec: entree.dureePriseSec, origine: "auto", nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, cartesAutoConnues });
+    const res = appliquerOperations(etat, libres, { mots, dureePriseSec: entree.dureePriseSec, origine: "auto", nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, cartesAutoConnues, cartesSimplifiees });
     etat = res.etat;
     noterRemises(res.appliquees);
     aDeposer.push(...res.aDeposer);
@@ -335,7 +436,7 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
   const comprises = resumes.filter((r) => r.comprise).length;
   const nonComprises = resumes.length - comprises;
   const phraseClaude = dementi ? phraseCouverture(couverture!) : reponse.reponse;
-  const base = [panne, ...(pasEncore.length ? reponseHonnete(faitsReels, pasEncore) : [phraseClaude || (comprises ? "C'est fait." : PHRASE_NON_COMPRIS)]).map(recaler)].filter(Boolean).join(" ");
+  const base = [panne, ...(pasEncore.length ? reponseHonnete(faitsReels, pasEncore) : [faitsDuStudio.length ? [...new Set(faitsReels)].join(" ") : phraseClaude || (comprises ? "C'est fait." : PHRASE_NON_COMPRIS)]).map(recaler)].filter(Boolean).join(" ");
   const phrasesCartes = placees.phrases.filter((p) => p.remplace || !nommeCarte(base, p.carte)).map((p) => p.texte);
   const etatFacecam = mention ? EtatFacecam.PlafondAtteint : effetsRates.length ? EtatFacecam.EffetRate : nonComprises ? EtatFacecam.ConsigneNonComprise : undefined;
   return {

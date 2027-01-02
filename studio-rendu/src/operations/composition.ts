@@ -29,9 +29,11 @@ import { PREFIXE_ENTREE, tailleAccessoire, type ParametresDemandeComposition, ty
 import { ErreurRendu, type ContexteOperation, type DemandeRendu, type Operation } from "../contrat.js";
 import { argumentsExport, argumentsMaster, argumentsVmaf, exportRelance, grapheCouleurs, imageNoireEnTete, lireExport, lireVmaf, listeConcatTexte, moovAvantMdat, seuilVmaf, sourceGrain, type NoteVmaf } from "../composition/ffmpeg.js";
 import { controlerCouleurs, type PaireCouleurs } from "../composition/couleurs.js";
+import { livrerSon } from "../son/niveau-livre.js";
 import { argumentsImageFfmpeg, filtresFonduFin, imageParFfmpeg, tailleCanevas, type FichierDouble, type FichiersImage } from "../composition/image-ffmpeg.js";
 import { instantsTexte } from "../composition/texte-instants.js";
 import { mesurerFinVideo } from "../composition/fin-video.js";
+import { mesurerFinie, type Zone } from "../composition/mesure-finie.js";
 import { fichierEntree, remplacerReferences } from "../composition/entrees.js";
 import { servirDossier } from "../composition/serveur-fichiers.js";
 import { compositionFacecamV4 } from "./facecam-v4.js";
@@ -117,6 +119,7 @@ async function rendreTexte(
   sortie: string,
   contexte: ContexteOperation,
   progression: (p: number) => void,
+  echelle = 1,
 ): Promise<{ images: number; coutLambdaUsd?: number }> {
   await mkdir(sortie, { recursive: true });
   const lambda = configLambda();
@@ -141,6 +144,8 @@ async function rendreTexte(
     outputDir: sortie,
     inputProps: proprietes,
     cancelSignal,
+    // X-22c : aperçu, calques à demi-taille (absent sinon : options d'avant).
+    ...(echelle !== 1 ? { scale: echelle } : {}),
     onStart: () => undefined,
     onFrameUpdate: () => progression(++faites / composition.durationInFrames),
   });
@@ -156,6 +161,21 @@ async function rendreTexte(
   await writeFile(join(sortie, "liste.txt"), listeConcatTexte(noms, durees, texte.fps));
   return { images: noms.length };
 }
+
+/** X-22c : échelle du rendu des calques texte (demi-taille en aperçu). PUR. */
+/** Les dépôts d'une composition complète. En aperçu, le master 1080 (sans mention) ne quitte pas le serveur de rendu. */
+export async function deposerComposition(
+  d: { sortie: string; master: { urlDepot: string }; vignette: { urlDepot: string }; apercu: boolean },
+  f: { video: string; master: string; vignette: string },
+  envoyer: (url: string, fichier: string, mime: string, signal?: AbortSignal) => Promise<unknown>,
+  signal?: AbortSignal,
+): Promise<void> {
+  await envoyer(d.sortie, f.video, "video/mp4", signal);
+  if (!d.apercu) await envoyer(d.master.urlDepot, f.master, "video/quicktime", signal);
+  await envoyer(d.vignette.urlDepot, f.vignette, "image/jpeg", signal);
+}
+
+export const echelleTexte = (e: ParametresDemandeComposition["export"] | undefined): number => (e?.apercu ? 0.5 : 1);
 
 /** Nom de l'entrée désignée par une référence `entree:<nom>` (sinon null). */
 const nomEntree = (valeur: string | undefined): string | null => (valeur?.startsWith(PREFIXE_ENTREE) ? valeur.slice(PREFIXE_ENTREE.length) : null);
@@ -304,7 +324,7 @@ async function remplacerSonMaster(master: string, son: string, dossier: string, 
  * 14/10 (fin propre) : niveau du son sur la dernière 0,1 s (`sonDerniere100msDb`) et écart moyen entre les deux
  * dernières images (`mouvementDerniereImage`), relus par `controleFinPropre` ; une mesure en panne est omise.
  */
-export async function mesurerExport(video: string, pauses: [number, number][], signal?: AbortSignal, options: { bords?: boolean; instantsBords?: readonly number[]; figes?: { seuilSec: number; finSec: number } } = {}): Promise<Record<string, number>> {
+export async function mesurerExport(video: string, pauses: [number, number][], signal?: AbortSignal, options: { bords?: boolean; instantsBords?: readonly number[]; figes?: { seuilSec: number; finSec: number }; finie?: { master: string; zones: readonly Zone[] } } = {}): Promise<Record<string, number>> {
   const probe = lireExport(await executer(FFPROBE, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", video], signal));
   const f = await open(video, "r");
   const entete = Buffer.alloc(4 * 1024 * 1024);
@@ -318,10 +338,13 @@ export async function mesurerExport(video: string, pauses: [number, number][], s
   const bords = options.bords ? await mesurerBordsNoirs({ ffmpeg: FFMPEG, fichier: video, largeur: probe.largeur, hauteur: probe.hauteur, dureeSec: probe.dureeSec, signal, ...(options.instantsBords?.length && probe.dureeSec > 0 ? { parts: options.instantsBords.map((s) => Math.min(1, Math.max(0, s / probe.dureeSec))) } : {}) }).then(mesuresBords, () => ({ bordNoirErreur: 1 })) : {};
   // FIX-RENDU-IMAGE-FIGEE (demandé par `export.mesurerFiges`) : une mesure en panne est omise, le contrôle reste « non fait ».
   const figes = options.figes && probe.dureeSec > 0 ? await executerAvecErreurs(FFMPEG, argumentsFiges(video, options.figes.seuilSec), signal).then((r) => mesuresFiges(r.erreurs, probe.dureeSec, options.figes!.finSec), () => ({})) : {};
+  // D-15b (demandé par `export.mesurerFinie`) : panne, arrêt ou délai dépassé, la mesure est omise et l'export livré.
+  const finie: Record<string, number> = options.finie ? await mesurerFinie({ ffmpeg: FFMPEG, fichier: video, master: options.finie.master, zones: options.finie.zones, signal }).catch(() => ({})) : {};
   return {
     ...probe,
     ...bords,
     ...figes,
+    ...finie,
     faststart: moovAvantMdat(entete.subarray(0, bytesRead)) ? 1 : 0,
     imageNoireTete: imageNoireEnTete(erreurs) ? 1 : 0,
     lufs: son.lufs,
@@ -333,6 +356,17 @@ export async function mesurerExport(video: string, pauses: [number, number][], s
     ...(Number.isFinite(fin.sonDerniere100msDb) ? { sonDerniere100msDb: fin.sonDerniere100msDb } : {}),
     ...(Number.isFinite(fin.mouvementDerniereImage) ? { mouvementDerniereImage: fin.mouvementDerniereImage } : {}),
   };
+}
+
+/** D-15b : la mesure de la vidéo finie, seulement si la demande la porte (`undefined` sinon : rien ne change). */
+const demandeFinie = (exportP: ParametresDemandeComposition["export"], master: string) => (exportP.mesurerFinie ? { master, zones: exportP.mesurerFinie.zonesTexte } : undefined);
+/** A-13 : le son livré, avec FFmpeg et la mesure de l'export (mêmes options qu'à l'export). */
+function corrigerSonLivre(video: string, mesures: Record<string, number>, exportP: ParametresDemandeComposition["export"], dossier: string, pauses: [number, number][], signal?: AbortSignal) {
+  return livrerSon(video, mesures, exportP, join(dossier, "video-niveau.mp4"), {
+    executer: (args) => executer(FFMPEG, args, signal),
+    mesurer: (v) => mesurerExport(v, pauses, signal, { bords: !!exportP.mesurerBords, instantsBords: exportP.instantsBords, figes: exportP.mesurerFiges }),
+    signal,
+  });
 }
 
 /**
@@ -369,7 +403,8 @@ export async function mesurerVmaf(video: string, master: string, dossierTexte: s
  * bloque jamais la livraison (`vmafErreur` = 1).
  */
 export async function noterEtRelancer(video: string, master: string, dossierTexte: string, exportP: ParametresDemandeComposition["export"], dossier: string, pauses: [number, number][], mesures: Record<string, number>, signal?: AbortSignal): Promise<{ video: string; mesures: Record<string, number> }> {
-  const seuil = seuilVmaf(exportP);
+  // X-22c : un aperçu n'est ni noté ni réexporté.
+  const seuil = exportP.apercu ? null : seuilVmaf(exportP);
   if (seuil === null) return { video, mesures };
   const debut = Date.now();
   try {
@@ -382,7 +417,7 @@ export async function noterEtRelancer(video: string, master: string, dossierText
       const suivi = { vmafRelance: 1, vmafAvantRelance: note.vmaf, ...(relance.mode === "crf" ? { crfRelance: relance.crf ?? 17 } : { debitRelanceKbps: relance.debitKbps }) };
       if (note2.vmaf >= note.vmaf) {
         await rename(autre, video);
-        sortie = { ...(await mesurerExport(video, pauses, signal, { bords: !!exportP.mesurerBords, instantsBords: exportP.instantsBords, figes: exportP.mesurerFiges })), ...note2, vmafSeuil: seuil, ...suivi };
+        sortie = { ...(await mesurerExport(video, pauses, signal, { bords: !!exportP.mesurerBords, instantsBords: exportP.instantsBords, figes: exportP.mesurerFiges, finie: demandeFinie(exportP, master) })), ...note2, vmafSeuil: seuil, ...suivi };
       } else sortie = { ...sortie, ...suivi, vmafRelanceGardee: 0 };
     }
     return { video, mesures: { ...sortie, tempsVmafSec: +((Date.now() - debut) / 1000).toFixed(1) } };
@@ -529,7 +564,7 @@ export const composition: Operation = async (demande, contexte) => {
       };
       const texte = async () => {
         const t0 = Date.now();
-        const r = await rendreTexte(params.texte, { locales: adresses, signees: demande.entrees }, dossierTexte, contexte, (x) => contexte.progression(8 + x * 20));
+        const r = await rendreTexte(params.texte, { locales: adresses, signees: demande.entrees }, dossierTexte, contexte, (x) => contexte.progression(8 + x * 20), echelleTexte(params.export));
         mesuresSon.imagesTexte = r.images;
         if (r.coutLambdaUsd !== undefined) mesuresSon.coutLambdaUsd = r.coutLambdaUsd;
         temps.tempsTexteSec = +((Date.now() - t0) / 1000).toFixed(1);
@@ -543,28 +578,28 @@ export const composition: Operation = async (demande, contexte) => {
       // 6-7. Export, mesures ; le son est refait plus bas si la crête vraie dépasse (au plus deux fois).
       t = Date.now();
       let video = await exporter(master, dossierTexte, params.export, dossier, contexte.signal);
-      let mesures = await mesurerExport(video, pauses, contexte.signal, { bords: !!params.export.mesurerBords, instantsBords: params.export.instantsBords, figes: params.export.mesurerFiges });
+      let mesures = await mesurerExport(video, pauses, contexte.signal, { bords: !!params.export.mesurerBords, instantsBords: params.export.instantsBords, figes: params.export.mesurerFiges, finie: demandeFinie(params.export, master) });
       let correctionDb = 0;
       for (let essai = 1; essai <= 2 && voix && mesures.creteVraieDbtp > params.son.creteVraieMaxDbtp; essai++) {
         correctionDb += params.son.creteVraieMaxDbtp - mesures.creteVraieDbtp - 0.3;
         son = await preparerSon({ ...reglagesSon, correctionDb });
         await remplacerSonMaster(master, son.chemin, dossier, contexte.signal, params.image.fonduFinSec ? filtresFonduFin(params.dureeSec, params.image.fonduFinSec).audio : undefined);
         video = await exporter(master, dossierTexte, params.export, dossier, contexte.signal);
-        mesures = await mesurerExport(video, pauses, contexte.signal, { bords: !!params.export.mesurerBords, instantsBords: params.export.instantsBords, figes: params.export.mesurerFiges });
+        mesures = await mesurerExport(video, pauses, contexte.signal, { bords: !!params.export.mesurerBords, instantsBords: params.export.instantsBords, figes: params.export.mesurerFiges, finie: demandeFinie(params.export, master) });
         mesuresSon.corrections = essai;
       }
       chrono("tempsExportSec", t);
       // 7 bis (09/10). Note de qualité VMAF ; sous le seuil, une seule relance plus fine.
       ({ video, mesures } = await noterEtRelancer(video, master, dossierTexte, params.export, dossier, pauses, mesures, contexte.signal));
+      // A-13 : son trop fort, baissé une fois (demandé par `export.sonLivre`), avant les couleurs et le dépôt.
+      ({ video, mesures } = await corrigerSonLivre(video, mesures, params.export, dossier, pauses, contexte.signal));
       // 7 ter (10/10). Garde-fou des couleurs : l'export contre la prise étalonnée (le master peut être déjà faux).
-      if (controleCouleurs) mesures = { ...mesures, ...(await couleursDeLExport(video, demande.entrees[controleCouleurs.entree], controleCouleurs.paires, contexte.signal)) };
+      if (controleCouleurs && !params.export.apercu) mesures = { ...mesures, ...(await couleursDeLExport(video, demande.entrees[controleCouleurs.entree], controleCouleurs.paires, contexte.signal)) };
       arreterProgression();
       contexte.progression(95);
       const premierDouble = params.image.plans.find((x) => x.type === "double");
       const vign = await vignette(video, dossier, Math.min(params.dureeSec - 0.1, Math.max(0.5, (premierDouble?.debutSec ?? 0) + 0.5)), contexte.signal);
-      await deposer(demande.sortie.urlDepot, video, "video/mp4", contexte.signal);
-      await deposer(params.depots.master.urlDepot, master, "video/quicktime", contexte.signal);
-      await deposer(params.depots.vignette.urlDepot, vign, "image/jpeg", contexte.signal);
+      await deposerComposition({ sortie: demande.sortie.urlDepot, ...params.depots, apercu: !!params.export.apercu }, { video, master, vignette: vign }, deposer, contexte.signal);
       temps.tempsTotalSec = +((Date.now() - debut) / 1000).toFixed(1);
       return { mesures: { ...mesures, ...mesuresSon, ...temps, images: params.image.images } };
     }
@@ -600,13 +635,14 @@ export const composition: Operation = async (demande, contexte) => {
       chrono("tempsSonSec", t);
       t = Date.now();
     }
-    const rt = await rendreTexte(params.texte, { locales: adresses, signees: demande.entrees }, dossierTexte, contexte, (x) => contexte.progression(5 + x * 60));
+    const rt = await rendreTexte(params.texte, { locales: adresses, signees: demande.entrees }, dossierTexte, contexte, (x) => contexte.progression(5 + x * 60), echelleTexte(params.export));
     const imagesTexte = rt.images;
     chrono("tempsTexteSec", t);
     t = Date.now();
     const exporte = await exporter(master, dossierTexte, params.export, dossier, contexte.signal);
     chrono("tempsExportSec", t);
-    const { video, mesures } = await noterEtRelancer(exporte, master, dossierTexte, params.export, dossier, pauses, await mesurerExport(exporte, pauses, contexte.signal, { bords: !!params.export.mesurerBords, instantsBords: params.export.instantsBords, figes: params.export.mesurerFiges }), contexte.signal);
+    const notee = await noterEtRelancer(exporte, master, dossierTexte, params.export, dossier, pauses, await mesurerExport(exporte, pauses, contexte.signal, { bords: !!params.export.mesurerBords, instantsBords: params.export.instantsBords, figes: params.export.mesurerFiges, finie: demandeFinie(params.export, master) }), contexte.signal);
+    const { video, mesures } = await corrigerSonLivre(notee.video, notee.mesures, params.export, dossier, pauses, contexte.signal);
     const vign = await vignette(video, dossier, Math.min(params.dureeSec - 0.1, 1), contexte.signal);
     await deposer(demande.sortie.urlDepot, video, "video/mp4", contexte.signal);
     await deposer(params.depots.vignette.urlDepot, vign, "image/jpeg", contexte.signal);

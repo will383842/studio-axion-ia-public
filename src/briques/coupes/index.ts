@@ -24,9 +24,15 @@
 import type { CoupeFacecam } from "@/domaine/facecam";
 import type { MotHorodate } from "@/domaine/types";
 import { reprisesAbsorbees } from "./absorbees";
+import { recalerCoupesAuCreux, type MesureSon } from "./au-creux";
+import { trierCoupes } from "./confiance";
 import { reperesConsignes, type ConsigneReperee } from "./consignes";
 import { corrigerLexique } from "./lexique";
+import { motsSuspects, type MotSuspect } from "./mal-prononces";
 import { choisirMeilleurEssai } from "./meilleure-prise";
+import { passagesImprovises, reprisesPartielles } from "./raccord-reprise";
+import { estRepetitionVoulue, jugerMarqueur, jugerMotDHesitation } from "./repetitions-voulues";
+import { coupeDuBlanc, finirAuRythme, RYTHMES_COUPES, type RythmeCoupes } from "./rythme-coupes";
 import { estHesitation, estMotInacheve, finitPhrase, jetonsDits, memeMot, normaliser, occurrences, phrasesDuTexte, tokens, type Occurrence } from "./texte";
 
 export { reperesConsignes, versConsignesFacecam, type ConsigneReperee } from "./consignes";
@@ -60,6 +66,18 @@ export interface ReglesCoupes {
   bavardageStrict: boolean;
   /** COUPES-MEILLEURE-PRISE : entre plusieurs essais COMPLETS d'une phrase, garder le meilleur (meilleure-prise.ts) au lieu du dernier. Éteint par défaut. */
   meilleurePrise: boolean;
+  /** COUPES-MOTS-MAL-PRONONCES : signaler, phrase par phrase, les mots du texte que la transcription libre n'a pas entendus tels quels. Éteint par défaut. */
+  motsMalPrononces: boolean;
+  /** B-10 : seule une coupe sûre est faite, les autres deviennent des doutes (confiance.ts). Absent : éteint. */
+  niveauxDeConfiance?: boolean;
+  /** B-07 : chaque coupe est posée au creux du son (au-creux.ts), avec `mesureSon`. Absent : éteint. */
+  coupeAuCreux?: boolean;
+  /** B-08 : marges et rythme des coupes (rythme-coupes.ts). Absent : les durées d'aujourd'hui. */
+  rythmeCoupes?: RythmeCoupes;
+  /** B-09a : ne plus couper les mots voulus (repetitions-voulues.ts) ; dans le doute, signaler. Absent : éteint. */
+  fauxPositifs?: boolean;
+  /** B-09b : meilleure prise, raccord d'une reprise partielle, phrase improvisée gardée (raccord-reprise.ts). Absent : éteint. */
+  reprisesAvecTexte?: boolean;
 }
 
 export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
@@ -76,6 +94,7 @@ export const REGLES_COUPES_PAR_DEFAUT: ReglesCoupes = {
   diteAutrementAuxBords: false,
   bavardageStrict: false,
   meilleurePrise: false,
+  motsMalPrononces: false,
 };
 
 export interface EntreeCoupes {
@@ -91,6 +110,8 @@ export interface EntreeCoupes {
    * elle situe exactement le départ d'une reprise absorbée. Absente : départ estimé au débit de la personne.
    */
   motsLibres?: MotHorodate[];
+  /** Mesure du son écrite par l'aligneur ; lue seulement si `coupeAuCreux` est allumé. */
+  mesureSon?: MesureSon;
   regles?: Partial<ReglesCoupes>;
 }
 
@@ -140,6 +161,10 @@ export interface PlanCoupes {
   chutes: Intervalle[];
   /** Mode texte : mots recalés après une reprise absorbée (à appliquer aux mots de la prise : `appliquerRecalages`). */
   recalages: RecalageMot[];
+  /** Mots à réécouter (signal, jamais une coupe). Absent : règle éteinte, pas de transcription libre, ou rien à signaler. */
+  motsSuspects?: { phrase: number; mots: MotSuspect[] }[];
+  /** Passages signalés, jamais retirés (niveau et raisons). Absent : aucun. */
+  doutes?: CoupeFacecam[];
   dureeSourceSec: number;
   dureeSortieSec: number;
 }
@@ -147,6 +172,13 @@ export interface PlanCoupes {
 type Statut = "garde" | Exclude<CoupeFacecam["type"], "silence">;
 
 const arrondi = (x: number) => +x.toFixed(3);
+
+/** B-09a : un passage qu'on n'ose pas retirer (index des mots) ; il reste dans la vidéo et il est signalé. */
+interface DouteDeMots {
+  type: "hesitation" | "reprise";
+  idx: number[];
+  raison: string;
+}
 
 /* ------------------------------------------------------------------ */
 /* Mode texte : dernière occurrence complète de chaque phrase          */
@@ -161,11 +193,13 @@ interface ChoixTexte {
    * la même phrase. Vide si la règle est éteinte, ou si l'essai choisi est le dernier.
    */
   ecartes: number[];
+  /** B-10 : les essais non choisis d'une phrase entendue au moins deux fois (temps de la prise). */
+  essais: Intervalle[];
 }
 
-function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<number>, parLigne = false, meilleurePrise = false): ChoixTexte {
+function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<number>, parLigne = false, meilleurePrise = false, voulus: ReadonlySet<number> = new Set()): ChoixTexte {
   const phrasesTexte = parLigne ? phrasesDuTexte(texte, { parLigne: true }) : phrasesDuTexte(texte);
-  const dits = jetonsDits(mots, (i) => !exclus.has(i) && !estHesitation(mots[i].mot));
+  const dits = jetonsDits(mots, (i) => !exclus.has(i) && (!estHesitation(mots[i].mot) || voulus.has(i)));
   const occ = phrasesTexte.map((p) => occurrences(tokens(p), dits));
   const choix: (Occurrence | null)[] = phrasesTexte.map(() => null);
   const ecartes: number[] = [];
@@ -191,6 +225,11 @@ function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<numb
     choix[j] = meilleure;
     limite = meilleure.debut;
   }
+  const essais = occ.flatMap((liste, j) => {
+    const o = choix[j];
+    if (!o || liste.length < 2) return [];
+    return liste.filter((x) => x.fin < o.debut || x.debut > o.fin).map((x) => ({ debutSec: mots[dits[x.debut].mot].debutSec, finSec: mots[dits[x.fin].mot].finSec }));
+  });
   return {
     phrases: phrasesTexte.map((texteP, index) => {
       const o = choix[index];
@@ -204,6 +243,7 @@ function choisirOccurrences(mots: MotHorodate[], texte: string, exclus: Set<numb
     }),
     bornes: choix.map((o) => (o ? { premier: dits[o.debut].mot, dernier: dits[o.fin].mot } : null)),
     ecartes,
+    essais,
   };
 }
 
@@ -317,7 +357,7 @@ function toutEstDeLaListe(re: RegExp, forme: string): boolean {
 
 const BLANC_BAVARDAGE_SEC = 0.8;
 
-function statutsLibres(mots: MotHorodate[], statut: Statut[], exclus: Set<number>, strict = false): number[][] {
+function statutsLibres(mots: MotHorodate[], statut: Statut[], exclus: Set<number>, strict = false, faux?: { silenceSec: number; doutes: DouteDeMots[] }): number[][] {
   const phrases = phrasesDites(mots, exclus);
   const marquer = (idx: number[], s: Statut) => idx.forEach((i) => (statut[i] = s));
   // GV2-27 (bavardageStrict) : une phrase n'est du bavardage que si elle est faite UNIQUEMENT de mots de la liste (4 mots
@@ -344,20 +384,32 @@ function statutsLibres(mots: MotHorodate[], statut: Statut[], exclus: Set<number
     }
     const m = MARQUEURS_REPRISE.exec(forme);
     if (!m) continue;
-    if (t.length <= 5) {
-      // « Pardon, je recommence. » : la phrase et celle d'avant (abandonnée) sont retirées.
-      marquer(idx, "reprise");
-      if (p > p0 && statut[phrases[p - 1][0]] === "garde") marquer(phrases[p - 1], "reprise");
-      continue;
-    }
-    // Marqueur au milieu : on retire du début de la phrase jusqu'au marqueur compris.
-    const motsMarqueur = tokens(m[0]).length;
+    // Les mots du marqueur, et ceux qui le précèdent dans la phrase.
+    const avantMarqueur = tokens(forme.slice(0, m.index)).length;
+    const finMarqueur = avantMarqueur + tokens(m[0]).length;
+    const jusquAuMarqueur: number[] = [];
+    const marqueur: number[] = [];
     let lus = 0;
     for (const i of idx) {
-      statut[i] = "reprise";
+      jusquAuMarqueur.push(i);
       lus += tokens(mots[i].mot).length;
-      if (lus >= tokens(forme.slice(0, m.index)).length + motsMarqueur) break;
+      if (lus > avantMarqueur) marqueur.push(i);
+      if (lus >= finMarqueur) break;
     }
+    // 5 mots au plus (« Pardon, je recommence. ») : la phrase et celle d'avant (abandonnée) sont retirées. Marqueur au
+    // milieu : du début de la phrase jusqu'au marqueur compris.
+    const courte = t.length <= 5;
+    const passage = courte ? [...(p > p0 && statut[phrases[p - 1][0]] === "garde" ? phrases[p - 1] : []), ...idx] : jusquAuMarqueur;
+    // B-09a : un « attendez » ou un « pardon » sans preuve ne retire rien.
+    if (faux) {
+      const suite: number[] = [];
+      for (let i = marqueur[marqueur.length - 1] + 1; i < mots.length && suite.length < 12; i++) if (!exclus.has(i)) suite.push(i);
+      if (jugerMarqueur(mots, passage, marqueur, suite, faux) !== "ratee") {
+        faux.doutes.push({ type: "reprise", idx: passage, raison: "marqueur" });
+        continue;
+      }
+    }
+    marquer(passage, "reprise");
   }
   return phrases;
 }
@@ -366,9 +418,12 @@ function statutsLibres(mots: MotHorodate[], statut: Statut[], exclus: Set<number
 /* Hésitations dans ce qui est gardé                                   */
 /* ------------------------------------------------------------------ */
 
-function marquerHesitations(mots: MotHorodate[], statut: Statut[]): void {
+function marquerHesitations(mots: MotHorodate[], statut: Statut[], faux?: { texteValide?: string; silenceSec: number; doutes: DouteDeMots[] }): void {
   const gardes = statut.map((s, i) => (s === "garde" ? i : -1)).filter((i) => i >= 0);
-  for (const i of gardes) if (estHesitation(mots[i].mot) || estMotInacheve(mots[i].mot)) statut[i] = "hesitation";
+  for (const i of gardes) {
+    const verdict = faux ? jugerMotDHesitation(mots, i, faux) : null;
+    if (verdict === "coupe" || (verdict === null && (estHesitation(mots[i].mot) || estMotInacheve(mots[i].mot)))) statut[i] = "hesitation";
+  }
   // Bégaiement : « le le », « il faut il faut » → le premier est retiré.
   const restants = statut.map((s, i) => (s === "garde" ? i : -1)).filter((i) => i >= 0);
   for (const taille of [2, 1]) {
@@ -379,7 +434,11 @@ function marquerHesitations(mots: MotHorodate[], statut: Statut[]): void {
       const fa = a.map((i) => normaliser(mots[i].mot)).join(" ");
       const fb = b.map((i) => normaliser(mots[i].mot)).join(" ");
       const proches = mots[b[0]].debutSec - mots[a[taille - 1]].finSec < 0.6;
-      if (fa && fa === fb && proches && (taille > 1 || fa.length <= 4) && !finitPhrase(mots[a[taille - 1]].mot)) a.forEach((i) => (statut[i] = "hesitation"));
+      if (fa && fa === fb && proches && (taille > 1 || fa.length <= 4) && !finitPhrase(mots[a[taille - 1]].mot)) {
+        const verdict = faux ? estRepetitionVoulue(restants.map((i) => mots[i]), k, faux.texteValide, taille as 1 | 2) : "ratee";
+        if (verdict === "ratee") a.forEach((i) => (statut[i] = "hesitation"));
+        else if (verdict === "doute") faux!.doutes.push({ type: "hesitation", idx: a, raison: "repetition" });
+      }
     }
   }
 }
@@ -644,7 +703,9 @@ export function texteSousTitresGardes(plan: { phrases: Pick<PhraseRetrouvee, "in
   }
   const sortie: string[] = [];
   const faites = new Set<number>();
-  for (const m of mots) {
+  // Une phrase déplacée : les mots sont lus dans l'ordre des passages gardés.
+  const passage = (m: MotHorodate) => g.findIndex((x) => milieu(m) >= x.debutSec - 1e-6 && milieu(m) <= x.finSec + 1e-6);
+  for (const m of estReordonne(g) ? [...mots].sort((a, b) => passage(a) - passage(b)) : mots) {
     if (!gardeA(milieu(m)) || !compte(m)) continue;
     const k = plages.findIndex((x) => dansPlage(m, x.debutSec, x.finSec));
     if (k < 0) {
@@ -731,14 +792,20 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   /** Reprises absorbées : première tentative retirée, mots recalés sur la prise complète. */
   const absorbees: { debutSec: number; finSec: number; idx: number[] }[] = [];
   let bornes: ChoixTexte["bornes"] = [];
+  let essaisPhrases: Intervalle[] = [];
+  const faux = r.fauxPositifs === true;
+  const doutesDeMots: DouteDeMots[] = [];
   if (e.texteValide?.trim()) {
-    const choix = choisirOccurrences(mots, e.texteValide, exclus, r.phrasesParLigne, r.meilleurePrise);
+    // B-09a : un « ben » écrit dans le texte reste un mot dit, sinon la phrase qui commence par lui le perd.
+    const voulus = new Set(faux ? mots.flatMap((_, i) => (jugerMotDHesitation(mots, i, { texteValide: e.texteValide, silenceSec: r.seuilSilenceSec }) === "garde" ? [i] : [])) : []);
+    const choix = choisirOccurrences(mots, e.texteValide, exclus, r.phrasesParLigne, r.meilleurePrise || r.reprisesAvecTexte === true, voulus);
     if (r.garderBordsMalEntendus) etendreBordsMalEntendus(mots, e.texteValide, exclus, choix.bornes, r.phrasesParLigne);
     bornes = choix.bornes;
     const trouvees = choix.bornes.filter(Boolean).length;
     if (choix.phrases.length && trouvees / choix.phrases.length >= r.phrasesTrouveesMin) {
       mode = "texte";
       phrases = choix.phrases;
+      essaisPhrases = choix.essais;
       const gardesTexte = new Set<number>();
       choix.bornes.forEach((b) => {
         if (b) for (let i = b.premier; i <= b.dernier; i++) gardesTexte.add(i);
@@ -752,6 +819,21 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
       garderCeQuiNEstPasRedit(mots, statut, exclus);
       // COUPES-MEILLEURE-PRISE : un essai plus tardif non choisi reste coupé (sinon il serait regardé comme non redit, puis l'essai choisi serait coupé comme doublon).
       for (const i of choix.ecartes) if (!gardesTexte.has(i) && !exclus.has(i)) statut[i] = "reprise";
+      // B-09b : une phrase improvisée qu'on allait couper comme reprise reste, et se signale. Un essai écarté reste coupé.
+      if (r.reprisesAvecTexte === true) {
+        const ecartes = new Set(choix.ecartes);
+        const passages: number[][] = [];
+        statut.forEach((st, i) => {
+          if (st !== "reprise" || ecartes.has(i) || exclus.has(i)) return;
+          const dernier = passages[passages.length - 1];
+          if (dernier && dernier[dernier.length - 1] === i - 1) dernier.push(i);
+          else passages.push([i]);
+        });
+        for (const idx of passagesImprovises(mots, passages, statut.flatMap((st, i) => (st === "garde" ? [i] : [])))) {
+          for (const i of idx) statut[i] = "garde";
+          doutesDeMots.push({ type: "reprise", idx, raison: "dite-autrement" });
+        }
+      }
       debutsPhrases = choix.bornes.flatMap((b, index) => (b ? [{ mot: b.premier, texte: choix.phrases[index].texte, index }] : []));
       // 2 bis. Reprises absorbées par l'alignement forcé : mots recalés sur la prise complète (copies, jamais l'entrée).
       const gardesTexte2 = statut.map((st, i) => (st === "garde" && !exclus.has(i) ? i : -1)).filter((i) => i >= 0);
@@ -775,7 +857,7 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
     }
   }
   if (mode === "libre") {
-    const dites = statutsLibres(mots, statut, exclus, r.bavardageStrict);
+    const dites = statutsLibres(mots, statut, exclus, r.bavardageStrict, faux ? { silenceSec: r.seuilSilenceSec, doutes: doutesDeMots } : undefined);
     debutsPhrases = dites
       .map((idx, index) => ({ idx, index }))
       .filter(({ idx }) => statut[idx[0]] === "garde")
@@ -784,7 +866,18 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   for (const i of exclus) statut[i] = "consigne";
 
   // 4. Hésitations dans ce qui est gardé.
-  marquerHesitations(mots, statut);
+  // Le texte ne juge les mots voulus que s'il a été retrouvé.
+  marquerHesitations(mots, statut, faux ? { texteValide: mode === "texte" ? e.texteValide : undefined, silenceSec: r.seuilSilenceSec, doutes: doutesDeMots } : undefined);
+  // B-09b : une fin de phrase redite après un blanc ne s'entend qu'une fois.
+  if (r.reprisesAvecTexte === true) {
+    const partielles = reprisesPartielles(mots, statut.flatMap((st, i) => (st === "garde" ? [i] : [])), mode === "texte" ? e.texteValide : undefined);
+    for (const idx of partielles.retirer) {
+      for (const i of idx) statut[i] = "reprise";
+      // Pour B-10 : avec un texte, la première fois est un essai prouvé (sinon une reprise courte serait « probable »).
+      if (mode === "texte") essaisPhrases.push({ debutSec: mots[idx[0]].debutSec, finSec: mots[idx[idx.length - 1]].finSec });
+    }
+    for (const idx of partielles.doutes) doutesDeMots.push({ type: "reprise", idx, raison: "reprise-partielle" });
+  }
   // 4 bis. (V6) Aucune phrase en double : la première fois est coupée (on garde le dernier essai, comme en mode texte).
   for (const d of doublesParmi(mots, statut.map((st, i) => (st === "garde" ? i : -1)).filter((i) => i >= 0), e.texteValide)) {
     for (const i of d.premier) statut[i] = "reprise";
@@ -823,73 +916,123 @@ export function calculerCoupes(e: EntreeCoupes): PlanCoupes {
   const image = 1 / r.imagesParSec;
   const versLeHaut = (x: number) => Math.ceil(x / image - 1e-6) * image;
   const versLeBas = (x: number) => Math.floor(x / image + 1e-6) * image;
-  const coupes: CoupeFacecam[] = [];
-  const chutes: Intervalle[] = [];
-  const ajouter = (type: CoupeFacecam["type"], debut: number, fin: number, idx: number[]) => {
-    const d = arrondi(Math.max(0, versLeHaut(debut)));
-    const f = arrondi(Math.min(duree, fin >= duree - 1e-6 ? duree : versLeBas(fin)));
-    if (f - d < image - 1e-6) return;
-    const precedente = coupes[coupes.length - 1];
-    if (precedente && precedente.type === type && Math.abs(precedente.finSec - d) < 1e-6) {
-      precedente.finSec = f;
-      precedente.libelle = libelleDe(type, precedente.debutSec, f, mots, idx);
-      return;
-    }
-    coupes.push({ id: `${type}-${Math.round(d * 100)}`, type, debutSec: d, finSec: f, libelle: libelleDe(type, d, f, mots, idx) });
-  };
-  /** Découpe une zone retirée [debut, fin] selon les mots retirés qu'elle contient (consigne, reprise, hésitation…). */
-  const retirerZone = (debut: number, fin: number, retires: number[], typeVide: CoupeFacecam["type"], idxLibelle: number[] = []) => {
-    if (!retires.length) return ajouter(typeVide, debut, fin, idxLibelle);
-    const groupes: { type: Statut; idx: number[] }[] = [];
-    for (const i of retires) {
-      const g = groupes[groupes.length - 1];
-      if (g && g.type === statut[i]) g.idx.push(i);
-      else groupes.push({ type: statut[i], idx: [i] });
-    }
-    let d = debut;
-    groupes.forEach((g, k) => {
-      const suivant = groupes[k + 1];
-      const f = suivant ? (mots[g.idx[g.idx.length - 1]].finSec + mots[suivant.idx[0]].debutSec) / 2 : fin;
-      ajouter(g.type as CoupeFacecam["type"], d, f, g.idx);
-      d = f;
-    });
-  };
+  /** Section 6, appelée une fois, deux avec un rythme (la coupe d'aujourd'hui donne les identifiants). */
+  const construire = (rythme?: RythmeCoupes) => {
+    const coupes: CoupeFacecam[] = [];
+    const chutes: Intervalle[] = [];
+    const ajouter = (type: CoupeFacecam["type"], debut: number, fin: number, idx: number[]) => {
+      const d = arrondi(Math.max(0, versLeHaut(debut)));
+      const f = arrondi(Math.min(duree, fin >= duree - 1e-6 ? duree : versLeBas(fin)));
+      if (f - d < image - 1e-6) return;
+      const precedente = coupes[coupes.length - 1];
+      if (precedente && precedente.type === type && Math.abs(precedente.finSec - d) < 1e-6) {
+        precedente.finSec = f;
+        precedente.libelle = libelleDe(type, precedente.debutSec, f, mots, idx);
+        return;
+      }
+      coupes.push({ id: `${type}-${Math.round(d * 100)}`, type, debutSec: d, finSec: f, libelle: libelleDe(type, d, f, mots, idx) });
+    };
+    /** Découpe une zone retirée [debut, fin] selon les mots retirés qu'elle contient (consigne, reprise, hésitation…). */
+    const retirerZone = (debut: number, fin: number, retires: number[], typeVide: CoupeFacecam["type"], idxLibelle: number[] = []) => {
+      if (!retires.length) return ajouter(typeVide, debut, fin, idxLibelle);
+      const groupes: { type: Statut; idx: number[] }[] = [];
+      for (const i of retires) {
+        const g = groupes[groupes.length - 1];
+        if (g && g.type === statut[i]) g.idx.push(i);
+        else groupes.push({ type: statut[i], idx: [i] });
+      }
+      let d = debut;
+      groupes.forEach((g, k) => {
+        const suivant = groupes[k + 1];
+        const f = suivant ? (mots[g.idx[g.idx.length - 1]].finSec + mots[suivant.idx[0]].debutSec) / 2 : fin;
+        ajouter(g.type as CoupeFacecam["type"], d, f, g.idx);
+        d = f;
+      });
+    };
 
-  const premier = gardes[0];
-  retirerZone(0, mots[premier].debutSec - r.margeDebutSec, range(0, premier), "debut");
-  for (let k = 0; k + 1 < gardes.length; k++) {
-    const a = gardes[k];
-    const b = gardes[k + 1];
-    const retires = range(a + 1, b);
-    const blanc = mots[b].debutSec - mots[a].finSec;
-    // Première tentative d'une reprise absorbée : plus aucun mot dedans, c'est une `reprise` (pas un blanc).
-    const absorbee = absorbees.find((z) => z.idx[0] === b);
-    const finDePhrase = finitPhrase(mots[a].mot) || debutsPhrases.some((d) => d.mot === b);
-    let cible = finDePhrase ? r.respirationSec[1] : r.respirationSec[0];
-    if (fortes.has(b) && !retires.length && !absorbee) {
-      cible = Math.min(blanc, r.chuteSec[1]);
-      chutes.push({ debutSec: arrondi(mots[b].debutSec - cible), finSec: arrondi(mots[b].debutSec) });
+    const premier = gardes[0];
+    retirerZone(0, mots[premier].debutSec - r.margeDebutSec, range(0, premier), "debut");
+    for (let k = 0; k + 1 < gardes.length; k++) {
+      const a = gardes[k];
+      const b = gardes[k + 1];
+      const retires = range(a + 1, b);
+      const blanc = mots[b].debutSec - mots[a].finSec;
+      // Première tentative d'une reprise absorbée : plus aucun mot dedans, c'est une `reprise` (pas un blanc).
+      const absorbee = absorbees.find((z) => z.idx[0] === b);
+      const finDePhrase = finitPhrase(mots[a].mot) || debutsPhrases.some((d) => d.mot === b);
+      const rythmee = rythme ? RYTHMES_COUPES[rythme] : undefined;
+      let cible = rythmee ? (finDePhrase ? rythmee.entrePhrasesSec : rythmee.dansLaPhraseSec) : finDePhrase ? r.respirationSec[1] : r.respirationSec[0];
+      const chute = fortes.has(b) && !retires.length && !absorbee;
+      if (chute) {
+        cible = Math.min(blanc, r.chuteSec[1]);
+        chutes.push({ debutSec: arrondi(mots[b].debutSec - cible), finSec: arrondi(mots[b].debutSec) });
+      }
+      // B-08 : les marges du rythme ; la pause d'une chute reste celle d'aujourd'hui.
+      if (rythme && !chute) {
+        const z = coupeDuBlanc({ finAvant: mots[a].finSec, debutApres: mots[b].debutSec, retires: retires.map((i) => mots[i]), cibleSec: cible, seuilSilenceSec: r.seuilSilenceSec, imagesParSec: r.imagesParSec });
+        if (z) retirerZone(z.debutSec, z.finSec, retires, absorbee ? "reprise" : "silence", absorbee?.idx ?? []);
+        continue;
+      }
+      if (!retires.length && blanc <= r.seuilSilenceSec) continue;
+      if (!retires.length && blanc <= cible + image) continue;
+      const apresA = retires.length ? Math.min(cible / 2, Math.max(0.02, mots[retires[0]].debutSec - mots[a].finSec - 0.02)) : cible / 2;
+      const avantB = retires.length ? Math.min(cible / 2, Math.max(0.02, mots[b].debutSec - mots[retires[retires.length - 1]].finSec - 0.02)) : cible / 2;
+      retirerZone(mots[a].finSec + apresA, mots[b].debutSec - avantB, retires, absorbee ? "reprise" : "silence", absorbee?.idx ?? []);
     }
-    if (!retires.length && blanc <= r.seuilSilenceSec) continue;
-    if (!retires.length && blanc <= cible + image) continue;
-    const apresA = retires.length ? Math.min(cible / 2, Math.max(0.02, mots[retires[0]].debutSec - mots[a].finSec - 0.02)) : cible / 2;
-    const avantB = retires.length ? Math.min(cible / 2, Math.max(0.02, mots[b].debutSec - mots[retires[retires.length - 1]].finSec - 0.02)) : cible / 2;
-    retirerZone(mots[a].finSec + apresA, mots[b].debutSec - avantB, retires, absorbee ? "reprise" : "silence", absorbee?.idx ?? []);
+    const dernier = gardes[gardes.length - 1];
+    retirerZone(mots[dernier].finSec + r.margeFinSec, duree, range(dernier + 1, mots.length), "fin");
+    return { coupes, chutes };
+  };
+  const { coupes: dAujourdhui, chutes: chutesDAujourdhui } = construire();
+  const auRythme = r.rythmeCoupes ? construire(r.rythmeCoupes) : undefined;
+  const chutes = auRythme?.chutes ?? chutesDAujourdhui;
+
+  // B-07 : avant les passages gardés, chaque coupe est recalée sur le creux du son ; un bord incertain devient un doute.
+  // Avec un rythme (B-08), les passes qui le suivent contiennent déjà le creux.
+  const motsGardes = gardes.map((i) => mots[i]);
+  const mesure = r.coupeAuCreux === true ? e.mesureSon : undefined;
+  const creux = auRythme
+    ? finirAuRythme({ coupes: auRythme.coupes, motsGardes, euhs: mots.filter((m, i) => statut[i] === "hesitation" && estHesitation(m.mot)), mesureSon: mesure, chutes, dureeSec: duree, imagesParSec: r.imagesParSec, coupesDAujourdhui: dAujourdhui })
+    : mesure
+      ? recalerCoupesAuCreux({ coupes: dAujourdhui, mesureSon: mesure, motsGardes, dureeSec: duree, imagesParSec: r.imagesParSec })
+      : { coupes: dAujourdhui, doutes: [] };
+  // B-10 : le tri passe en TOUT DERNIER ; un passage douteux n'est pas retiré, il est signalé.
+  const tri = r.niveauxDeConfiance === true ? trierCoupes(creux.coupes, { mots, mode, essaisPhrases, mesureSon: e.mesureSon }) : { coupes: creux.coupes, doutes: [] };
+  const incertaines: CoupeFacecam[] = creux.doutes.map((c) => (c.niveau ? c : { ...c, niveau: "doute", raisons: ["parole-probable"] }));
+  // B-09a : un doute dont tous les mots sont coupés par une autre règle n'a plus d'objet.
+  const deMots: CoupeFacecam[] = doutesDeMots
+    .filter((d) => d.idx.some((i) => statut[i] === "garde"))
+    .map((d) => ({ id: `${d.type}-${Math.round(mots[d.idx[0]].debutSec * 100)}`, type: d.type, debutSec: arrondi(mots[d.idx[0]].debutSec), finSec: arrondi(mots[d.idx[d.idx.length - 1]].finSec), niveau: "doute", raisons: [d.raison] }));
+  const doutes = [...incertaines, ...tri.doutes, ...deMots].sort((a, b) => a.debutSec - b.debutSec);
+  const gardesSec = complement(tri.coupes, duree);
+  // COUPES-MOTS-MAL-PRONONCES : signal phrase par phrase, jamais une coupe.
+  const liste: { phrase: number; mots: MotSuspect[] }[] = [];
+  const libresTous = e.motsLibres;
+  if (r.motsMalPrononces === true && mode === "texte" && libresTous?.length) {
+    for (const p of phrases) {
+      const { debutSec, finSec } = p;
+      if (typeof debutSec !== "number" || typeof finSec !== "number" || !Number.isFinite(debutSec) || !Number.isFinite(finSec)) continue;
+      // La fenêtre va jusqu'à la phrase suivante (la dernière : jusqu'au bout) : un dernier mot mal prononcé, souvent
+      // plus long à la transcription libre, dépasse de plus de 0,3 s la fin alignée.
+      const suivante = phrases.find((x) => x.index > p.index && typeof x.debutSec === "number" && x.debutSec >= finSec);
+      const limite = Math.max(finSec + 0.3, suivante?.debutSec ?? duree);
+      const libres = libresTous.filter((m) => m.debutSec >= debutSec - 0.3 && m.finSec <= limite);
+      const s = motsSuspects(p.texte, libres);
+      if (s.length > 0) liste.push({ phrase: p.index, mots: s });
+    }
   }
-  const dernier = gardes[gardes.length - 1];
-  retirerZone(mots[dernier].finSec + r.margeFinSec, duree, range(dernier + 1, mots.length), "fin");
-
-  const gardesSec = complement(coupes, duree);
   return {
     version: VERSION_BRIQUE_COUPES,
     mode,
     texteNonRetrouve,
-    coupes,
+    coupes: tri.coupes,
     gardes: gardesSec,
     consignes,
     phrases,
     chutes,
     recalages,
+    ...(liste.length ? { motsSuspects: liste } : {}),
+    ...(doutes.length ? { doutes } : {}),
     dureeSourceSec: arrondi(duree),
     dureeSortieSec: arrondi(gardesSec.reduce((s, g) => s + g.finSec - g.debutSec, 0)),
   };
@@ -927,8 +1070,17 @@ export function gardesApres(plan: Pick<PlanCoupes, "coupes" | "dureeSourceSec">,
   return complement(coupesAppliquees(plan.coupes, retablies), plan.dureeSourceSec);
 }
 
+/** Ouverture forte : les passages gardés ne suivent plus l'ordre de la prise. */
+const estReordonne = (gardes: readonly Intervalle[]) => gardes.some((g, i) => i > 0 && g.debutSec < gardes[i - 1].debutSec);
+
 /** Instant du montage correspondant à un instant de la prise ; `null` s'il tombe dans un passage retiré. */
 export function versMontage(tSec: number, gardes: Intervalle[]): number | null {
+  // Une phrase déplacée : on cherche le passage qui CONTIENT l'instant (à une borne partagée, celui qui commence).
+  if (estReordonne(gardes)) {
+    const k = gardes.findIndex((g) => tSec >= g.debutSec - 1e-6 && tSec < g.finSec - 1e-6);
+    const i = k >= 0 ? k : gardes.findIndex((g) => tSec >= g.debutSec - 1e-6 && tSec <= g.finSec + 1e-6);
+    return i < 0 ? null : arrondi(gardes.slice(0, i).reduce((s, g) => s + g.finSec - g.debutSec, 0) + Math.min(tSec, gardes[i].finSec) - gardes[i].debutSec);
+  }
   let cumul = 0;
   for (const g of gardes) {
     if (tSec < g.debutSec - 1e-6) return null;
@@ -956,12 +1108,11 @@ export function motsDuMontage(mots: MotHorodate[], gardes: Intervalle[]): MotHor
     const milieu = (m.debutSec + m.finSec) / 2;
     const g = gardes.find((x) => milieu >= x.debutSec && milieu <= x.finSec);
     if (!g) continue;
-    const d = versMontage(Math.max(m.debutSec, g.debutSec), gardes);
-    const f = versMontage(Math.min(m.finSec, g.finSec), gardes);
-    if (d === null || f === null) continue;
-    sortie.push({ ...m, debutSec: d, finSec: f });
+    // Dans SON passage : à une borne partagée par deux passages déplacés, l'instant seul ne suffit pas.
+    const avant = gardes.slice(0, gardes.indexOf(g)).reduce((s, x) => s + x.finSec - x.debutSec, 0);
+    sortie.push({ ...m, debutSec: arrondi(avant + Math.max(m.debutSec, g.debutSec) - g.debutSec), finSec: arrondi(avant + Math.min(m.finSec, g.finSec) - g.debutSec) });
   }
-  return sortie;
+  return estReordonne(gardes) ? sortie.sort((a, b) => a.debutSec - b.debutSec) : sortie;
 }
 
 /** Écart maximal dont une borne demandée peut être déplacée vers un blanc (GV2-27). */
@@ -972,7 +1123,7 @@ const RECALAGE_DEMANDE_SEC = 0.4;
  * du blanc le plus proche entre deux mots (à 0,4 s au plus) ; sans blanc assez près, elle est laissée. Une coupe qui
  * deviendrait vide est laissée telle quelle. Fonction pure, qui ne modifie pas ses entrées.
  */
-export function recalerCoupesDemandees<T extends { debutSec: number; finSec: number }>(coupes: T[], motsPrise: MotHorodate[]): T[] {
+export function recalerCoupesDemandees<T extends { debutSec: number; finSec: number; exacte?: boolean }>(coupes: T[], motsPrise: MotHorodate[]): T[] {
   const mots = [...motsPrise].sort((a, b) => a.debutSec - b.debutSec);
   const milieux: number[] = [];
   for (let i = 0; i + 1 < mots.length; i++) {
@@ -991,6 +1142,8 @@ export function recalerCoupesDemandees<T extends { debutSec: number; finSec: num
     return arrondi(meilleur);
   };
   return coupes.map((c) => {
+    // B-11b : des bornes choisies à la main (`exacte`) sortent telles quelles.
+    if (c.exacte) return c;
     const debutSec = recaler(c.debutSec);
     const finSec = recaler(c.finSec);
     return finSec > debutSec ? { ...c, debutSec, finSec } : c;

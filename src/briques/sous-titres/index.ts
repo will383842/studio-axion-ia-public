@@ -19,6 +19,7 @@ import type { CibleMarqueur, ReglagesTexteEcran, TeinteMarqueur } from "@/domain
 import { motsSousTitres } from "@/domaine/derivations";
 import { phrasesTropDenses } from "@/domaine/lecture";
 import { sourceMotif } from "@/domaine/prononciations";
+import { caracteresParSeconde, RYTHME_FACE_CAMERA_2027 } from "./face-camera-2027";
 import { grouperMots, recalerSurCoupes, sansChevauchement, type OptionsGroupement } from "./groupement";
 import { dimensions, largeurLibrePx, positionsVerticales } from "./largeur";
 import { melanger, reporterVerrouilles, type ContexteMelange, type VariationSousTitres } from "./melange";
@@ -247,6 +248,8 @@ export function controlerSousTitres(
   options: { texte?: string; occupe?: ContexteMelange["occupe"]; dureeVideoSec?: number; fps?: number; motsScript?: string[]; motsVoulusMasques?: number } = {},
 ): AlerteQualite[] {
   const alertes: AlerteQualite[] = [];
+  const rapides = donnees.modele ? donnees.segments.filter((s) => caracteresParSeconde(s) > RYTHME_FACE_CAMERA_2027.alerteCps) : [];
+  if (rapides.length) alertes.push({ code: "vitesse-lecture", gravite: "info", message: `${rapides.length} groupe(s) de sous-titres passe(nt) vite.` });
   const debordants = donnees.segments.filter((s) => {
     const el = elementDe(donnees, s, s.finSec);
     return largeurElement(el) * el.echelle > donnees.largeurMaxPx + 1;

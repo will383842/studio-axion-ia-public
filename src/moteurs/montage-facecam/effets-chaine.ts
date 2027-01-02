@@ -14,6 +14,12 @@
 import type { BaseComposition, OutilsMontage } from "@/briques/composition/montage";
 import type { Intervalle } from "@/briques/coupes";
 import { caracterePrise, carteEnvironnement, estimerLumiere, visagePx, type CadreMontage, type CaracterePrise, type CarteEnvironnement, type FenetreSource, type Lumiere } from "@/briques/effets-speciaux";
+import { choisirBruitages, ECART_MIN_SEC } from "@/briques/bruitages/choisir";
+import { PALETTE } from "@/briques/bruitages/palette";
+import { BUDGETS_ANIMATION } from "@/briques/dosage-motion/budgets";
+import { versTemps, type BlocAnimation, type MotMonte } from "@/domaine/facecam-animation";
+import { estNombreDit } from "@/moteurs/montage-facecam-animee/realisateur/mots";
+import { ficheV4 } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4";
 import { GAIN_SOUS_VOIX_DB } from "@/briques/intensite/bruitages";
 import type { BruitagePlace } from "@/briques/intensite/types";
 import { miseEnPage, preparerCarte } from "@/briques/motion";
@@ -53,6 +59,56 @@ export function bruitagesDemandes(demandes: BruitageDemande[], dureeSec: number)
     if (!m || !(b.monteeSec < dureeSec - m.dureeSec)) return [];
     return [{ elementId: m.elementId, declencheur: b.famille === "verre" ? "illustration-forte" : b.famille!, debutSec: Math.max(0, b.monteeSec), dureeSec: m.dureeSec, gainDb: GAIN_SOUS_VOIX_DB, planId: b.id }];
   });
+}
+
+/** D-11 : « marqués » ajoute 2 dB ; la borne reste celle du volume (+6, soit 12 dB sous la voix). */
+const PLUS_MARQUES_DB = 2;
+/** Fin d'une entrée unie (`IMAGES_UNI.GLISSE` du rendu), à 30 images par seconde. */
+const IMAGES_ENTREE_UNIE = 11;
+
+/**
+ * D-11 : les sons des animations, posés au mixage avec ceux du monteur et des effets (`dejaPoses`, qui passent d'abord).
+ * Sans la marque figée `entrees.facecamBruitages`, ou avec le style « aucun » : rien.
+ */
+export function bruitagesDesAnimations(x: {
+  entrees?: Record<string, unknown>;
+  style: { niveau: "aucun" | "discrets" | "marques"; volume: number };
+  /** Le bloc du format rendu : les plaquettes qu'il a retirées n'y sont plus. */
+  bloc: BlocAnimation | null;
+  mots: readonly MotMonte[];
+  dureeSec: number;
+  mouvementUni?: boolean;
+  dejaPoses?: readonly BruitagePlace[];
+}): { places: BruitagePlace[]; retires: number } {
+  const { bloc, style } = x;
+  if (x.entrees?.facecamBruitages !== 1 || style.niveau === "aucun" || !bloc) return { places: [], retires: 0 };
+  const plaquettes = bloc.plaquettes.flatMap((p) => {
+    const element = versTemps({ ...bloc, plaquettes: [p] }, x.mots)[0];
+    const fiche = ficheV4(p.modele);
+    if (!element || !fiche || !("evts" in fiche)) return [];
+    const images = x.mouvementUni ? IMAGES_ENTREE_UNIE : (fiche.evts[1] ?? 0);
+    return [{ id: p.id, modele: p.modele, debutSec: element.debut, poseSec: element.debut + images / 30 }];
+  });
+  const base = Number.isFinite(style.volume) && style.volume >= -6 && style.volume <= 6 ? style.volume : 0;
+  const choisis = choisirBruitages({
+    plaquettes,
+    chiffresDits: x.mots.filter((m) => /\d/.test(m.mot) || estNombreDit(m.mot)).map((m) => ({ debutSec: m.debutSec, finSec: m.finSec })),
+    niveau: bloc.niveau,
+    parMinute: BUDGETS_ANIMATION[bloc.niveau].bruitagesParMinute.max,
+    dureeSec: x.dureeSec,
+    volume: style.niveau === "marques" ? Math.min(6, base + PLUS_MARQUES_DB) : base,
+  });
+  const places = choisis.places.filter((b) => !x.dejaPoses?.some((d) => Math.abs(d.debutSec - b.debutSec) < ECART_MIN_SEC));
+  return { places, retires: choisis.retires + choisis.places.length - places.length };
+}
+
+/** D-11 : la phrase du bilan ; rien si aucun son n'était prévu. */
+export function phraseBruitages(x: { places: readonly BruitagePlace[]; retires: number }): string {
+  const n = x.places.length;
+  if (!n && !x.retires) return "";
+  const poses = n ? `${n} bruitage${n > 1 ? "s posés" : " posé"}` : "Aucun bruitage posé";
+  if (!x.retires) return `${poses}.`;
+  return `${poses} ; ${x.retires} retiré${x.retires > 1 ? "s" : ""} pour ne pas couvrir un chiffre ou un autre son.`;
 }
 
 /**
@@ -144,6 +200,8 @@ export interface EntreeEffetsChaine {
   mots?: readonly MotHorodate[];
   /** EFFETS-V4 fiche 30 : ratio de sortie des compositions (défaut « 9:16 », celui de la chaîne face caméra). */
   ratio?: RatioEffet;
+  /** Cadence de la vidéo montée : à 30, les effets du rythme la relisent et se comptent à 30 (absente ou 25 : rien de plus). */
+  imagesParSec?: 25 | 30;
   piste?: PisteVisage | null;
   /** Passages gardés (temps de la prise) et durée de la prise : les coupes actives s'en déduisent. */
   gardes: Intervalle[];
@@ -213,13 +271,14 @@ export async function preparerEffetsChaine(e: EntreeEffetsChaine, outils: Pick<O
   }
   // EFFETS-V4 fiche 30 : les effets qui enveloppent la vidéo (poses du rythme) sont rendus par plages, une composition
   // par effet ; une plage tenue par un effet spécial du monteur reste à l'effet spécial. Sans pose : rien de plus.
-  const enveloppes = enveloppesRythme({ poses: e.poses, ratio: e.ratio ?? "9:16", dureeSec: e.dureeSec, prefixe: e.prefixe, sourceCle: e.pisteMonteeCle, occupees: rendus.map((x) => ({ debutSec: x.debutSec, finSec: x.finSec })) });
+  const cadence = e.imagesParSec === 30 ? { imagesParSec: e.imagesParSec } : {};
+  const enveloppes = enveloppesRythme({ ...cadence, poses: e.poses, ratio: e.ratio ?? "9:16", dureeSec: e.dureeSec, prefixe: e.prefixe, sourceCle: e.pisteMonteeCle, occupees: rendus.map((x) => ({ debutSec: x.debutSec, finSec: x.finSec })) });
   if (enveloppes.demandes.length) {
     const signeEnv = await outils.signer({}, enveloppes.demandes.map((d) => ({ cle: d.cle, mime: "video/mp4" })));
     for (const d of enveloppes.demandes) effets.push(effetEnveloppeChaine(d, signeEnv.depots[d.cle] ?? ""));
   }
   // Fiche br-feutre-pose-v1 : le trait au feutre (poses du rythme) se pose en carte, sans lire la vidéo source.
-  const feutres = feutresRythme({ poses: e.poses, mots: e.mots, ratio: e.ratio ?? "9:16", dureeSec: e.dureeSec, prefixe: e.prefixe });
+  const feutres = feutresRythme({ ...cadence, poses: e.poses, mots: e.mots, ratio: e.ratio ?? "9:16", dureeSec: e.dureeSec, prefixe: e.prefixe });
   if (feutres.demandes.length) {
     const signeFeutre = await outils.signer({}, feutres.demandes.map((d) => ({ cle: d.cle, mime: "video/mp4" })));
     for (const d of feutres.demandes) effets.push(effetFeutreChaine(d, signeFeutre.depots[d.cle] ?? ""));
@@ -335,7 +394,9 @@ export async function avancerEffetsChaine(
  * monteur) ajoutés aux médias.
  */
 export function commandeAvecVerre<C extends Pick<CommandeFabrication, "medias">>(c: C, base: BaseComposition): C {
-  const manquants = Object.values(MEDIAS_BANQUE).filter((m) => base.bruitages?.some((b) => b.elementId === m.elementId) && !c.medias?.[m.elementId]);
+  // D-11 : la palette des animations suit la même règle que la banque.
+  const connus = [...Object.values(MEDIAS_BANQUE), ...PALETTE.filter((s) => s.cle).map((s) => ({ elementId: s.id, cle: s.cle, mime: s.mime, dureeSec: s.dureeSec }))];
+  const manquants = connus.filter((m) => base.bruitages?.some((b) => b.elementId === m.elementId) && !c.medias?.[m.elementId]);
   if (!manquants.length) return c;
   return { ...c, medias: { ...(c.medias ?? {}), ...Object.fromEntries(manquants.map((m) => [m.elementId, { cle: m.cle, mime: m.mime, dureeSec: m.dureeSec }])) } };
 }

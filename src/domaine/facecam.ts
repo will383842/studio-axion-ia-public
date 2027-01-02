@@ -63,7 +63,7 @@ export interface EntreesFacecam {
   /** Masques (peau, dents, segmentation à la demande) (json.gz sur R2). */
   masquesCle?: string;
   /** `doutes` : passages signalés mais jamais retirés de la vidéo (donnée de la vidéo, pas un réglage). */
-  coupes: { auto: CoupeFacecam[]; retablies: string[]; doutes?: CoupeFacecam[] };
+  coupes: { auto: CoupeFacecam[]; retablies: string[]; doutes?: CoupeFacecam[]; ouverture?: OuvertureFacecam };
   image: ImageFacecam;
   passages: PassageFacecam[];
   consignes: ConsigneFacecam[];
@@ -77,6 +77,21 @@ export interface EntreesFacecam {
    * la même vidéo donne toujours les mêmes cartes après une retouche. Absente : aucune mémoire.
    */
   memoireCartes?: { dejaServis: string[]; ouverturePrecedente?: string };
+}
+
+/** La phrase déplacée au début de la vidéo : temps de la PRISE, et son titre. Absente : ordre de la prise. */
+export interface OuvertureFacecam {
+  debutSec: number;
+  finSec: number;
+  titre: string;
+}
+
+/** Une ouverture lue en entier, sinon ignorée. */
+function lireOuverture(v: unknown): OuvertureFacecam | undefined {
+  const o = (v ?? {}) as Partial<Record<keyof OuvertureFacecam, unknown>>;
+  if (!Number.isFinite(o.debutSec) || !Number.isFinite(o.finSec) || typeof o.titre !== "string") return undefined;
+  const { debutSec, finSec } = o as { debutSec: number; finSec: number };
+  return debutSec >= 0 && finSec > debutSec ? { debutSec, finSec, titre: o.titre } : undefined;
 }
 
 /** Carte automatique posée par l'habillage (temps de la vidéo montée). L'identifiant `auto-…` est tiré du contenu. */
@@ -129,7 +144,8 @@ function estCoupe(v: unknown): v is CoupeFacecam {
 export function lireEntreesFacecam(entrees: Record<string, unknown> | null | undefined): EntreesFacecam {
   const brut = (entrees?.facecam ?? {}) as Partial<Record<keyof EntreesFacecam, unknown>>;
   const vide = entreesFacecamVides();
-  const coupes = (brut.coupes ?? {}) as { auto?: unknown; retablies?: unknown; doutes?: unknown };
+  const coupes = (brut.coupes ?? {}) as { auto?: unknown; retablies?: unknown; doutes?: unknown; ouverture?: unknown };
+  const ouverture = lireOuverture(coupes.ouverture);
   const image = (brut.image ?? {}) as Partial<Record<keyof ImageFacecam, unknown>>;
   const m = lireMemoireCartes(brut.memoireCartes);
   return {
@@ -140,6 +156,7 @@ export function lireEntreesFacecam(entrees: Record<string, unknown> | null | und
       auto: Array.isArray(coupes.auto) ? (coupes.auto as CoupeFacecam[]) : vide.coupes.auto,
       retablies: Array.isArray(coupes.retablies) ? (coupes.retablies as unknown[]).filter((x): x is string => typeof x === "string") : vide.coupes.retablies,
       ...(Array.isArray(coupes.doutes) ? { doutes: (coupes.doutes as unknown[]).filter(estCoupe) } : {}),
+      ...(ouverture ? { ouverture } : {}),
     },
     image: { lumiere: cran(image.lumiere), couleurs: cran(image.couleurs), mine: cran(image.mine), dents: cran(image.dents) },
     passages: Array.isArray(brut.passages) ? (brut.passages as PassageFacecam[]) : vide.passages,
@@ -166,6 +183,21 @@ export enum EtatFacecam {
   ConsigneNonComprise = "consigne-non-comprise",
   Prete = "prete",
   Publiee = "publiee",
+  MiseEnTexteRatee = "mise-en-texte-ratee",
+  AucuneVoix = "aucune-voix",
+  PriseIllisible = "prise-illisible",
+  SousTitresManquants = "sous-titres-manquants",
+  EnFile = "en-file",
+  Annulee = "annulee",
+  EnvoiRefuse = "envoi-refuse",
+  ControleNonFait = "controle-non-fait",
+  PriseSignalee = "prise-signalee",
+  AVerifier = "a-verifier",
+  LogConverti = "log-converti",
+  ReecouteEnCours = "reecoute-en-cours",
+  AnimationsEnCours = "animations-en-cours",
+  AnimationRepliee = "animation-repliee",
+  ApercuPret = "apercu-pret",
 }
 
 /** Les 4 étapes parlantes du montage (« Montage en 4 étapes »), dans l'ordre. */
@@ -183,15 +215,31 @@ export const LIBELLES_ETAT_FACECAM: Record<EtatFacecam, LibelleEtatFacecam> = {
   [EtatFacecam.EnvoiEnCours]: { libelle: "Envoi en cours. Gardez l'écran allumé.", ton: "attente" },
   [EtatFacecam.EnvoiCoupe]: { libelle: "Envoi en pause.", geste: "Reprendre", ton: "orange" },
   [EtatFacecam.FichierReduitIos]: { libelle: "Votre iPhone a réduit la vidéo : renvoyez-la depuis l'app Fichiers.", geste: "Renvoyer", ton: "orange" },
-  [EtatFacecam.HdrOuLog]: { libelle: "Vidéo filmée en HDR ou en Log : le studio la convertit, l'image peut changer un peu.", ton: "attente" },
+  [EtatFacecam.HdrOuLog]: { libelle: "Vidéo filmée en HDR : le studio la convertit, l'image peut changer un peu.", ton: "attente" },
   [EtatFacecam.Montage]: { libelle: "Montage en cours. Vous pouvez fermer.", ton: "attente" },
   [EtatFacecam.TexteNonRetrouve]: { libelle: "Le texte n'a pas été retrouvé dans la vidéo : elle est montée comme une vidéo libre.", ton: "orange" },
   [EtatFacecam.VisageIntrouvable]: { libelle: "Visage introuvable ou image trop sombre.", geste: "Renvoyer une autre prise", ton: "orange" },
-  [EtatFacecam.PlafondAtteint]: { libelle: "Plafond du mois atteint : la vidéo sort en version simple.", geste: "Relever le plafond", ton: "orange" },
+  [EtatFacecam.PlafondAtteint]: { libelle: "Claude n'est pas disponible : la vidéo sort en version simple.", ton: "orange" },
   [EtatFacecam.EffetRate]: { libelle: "Effet non réussi : la vidéo est livrée sans lui.", geste: "Réessayer", ton: "orange" },
   [EtatFacecam.ConsigneNonComprise]: { libelle: "Une consigne n'a pas été comprise.", geste: "Reformuler", ton: "orange" },
   [EtatFacecam.Prete]: { libelle: "Votre vidéo est prête.", geste: "Regarder", ton: "pret" },
   [EtatFacecam.Publiee]: { libelle: "Publiée.", ton: "pret" },
+  // Les trois phrases d'arrêt sont celles du moteur (le domaine ne l'importe pas : un essai les compare).
+  [EtatFacecam.MiseEnTexteRatee]: { libelle: "La mise en texte n'a pas abouti. Votre prise est gardée.", geste: "Réessayer", ton: "orange" },
+  [EtatFacecam.AucuneVoix]: { libelle: "Aucune voix entendue. Votre prise est gardée.", geste: "Réessayer", ton: "orange" },
+  [EtatFacecam.PriseIllisible]: { libelle: "Cette vidéo n'a pas pu être lue. Votre prise est gardée.", geste: "Choisir une autre vidéo", ton: "orange" },
+  [EtatFacecam.SousTitresManquants]: { libelle: "Sous-titres manquants : vous pouvez les relancer.", geste: "Relancer", ton: "orange" },
+  [EtatFacecam.EnFile]: { libelle: "En file : votre vidéo attend son tour.", ton: "attente" },
+  [EtatFacecam.Annulee]: { libelle: "Montage annulé. Votre prise est gardée.", geste: "Reprendre", ton: "orange" },
+  [EtatFacecam.EnvoiRefuse]: { libelle: "Votre vidéo n'a pas été acceptée.", geste: "Choisir une autre vidéo", ton: "orange" },
+  [EtatFacecam.ControleNonFait]: { libelle: "Un contrôle n'a pas pu être fait : regardez la vidéo avant de publier.", ton: "orange" },
+  [EtatFacecam.PriseSignalee]: { libelle: "Votre prise a un défaut : voyez « Votre prise ».", ton: "orange" },
+  [EtatFacecam.AVerifier]: { libelle: "Un passage est à vérifier.", ton: "orange" },
+  [EtatFacecam.LogConverti]: { libelle: "Vidéo filmée en couleurs plates (Apple Log) : le studio l'a convertie.", ton: "attente" },
+  [EtatFacecam.ReecouteEnCours]: { libelle: "Le studio réécoute votre vidéo.", ton: "attente" },
+  [EtatFacecam.AnimationsEnCours]: { libelle: "Les animations se préparent.", ton: "attente" },
+  [EtatFacecam.AnimationRepliee]: { libelle: "Une animation n'a pas abouti : la vidéo est livrée sans elle.", ton: "orange" },
+  [EtatFacecam.ApercuPret]: { libelle: "Votre aperçu est prêt.", geste: "Regarder", ton: "pret" },
 };
 
 /** Libellé de l'état « montage », avec l'étape parlante en cours (« Montage · L'image (3 sur 4) »). */
@@ -200,5 +248,5 @@ export function libelleMontageFacecam(indexEtape: number): string {
   return `Montage · ${ETAPES_MONTAGE_FACECAM[i]} (${i + 1} sur ${ETAPES_MONTAGE_FACECAM.length})`;
 }
 
-/** Mention montrée quand le plafond du mois est atteint (la vidéo sort quand même, en version simple). */
-export const MENTION_PLAFOND_FACECAM = "Plafond du mois atteint — relever ?";
+/** Mention montrée quand Claude n'est pas disponible (la vidéo sort quand même, en version simple). */
+export const MENTION_PLAFOND_FACECAM = "Claude n'est pas disponible : version simple.";

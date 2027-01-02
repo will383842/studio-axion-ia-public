@@ -5,6 +5,10 @@
  */
 import type { AvisQualitePrise, CleCritere, CritereQualite, EtatCritere, MesuresPrise } from "./types";
 import {
+  BRUTE_ECART_VOIX_FOND_MIN_DB,
+  BRUTE_PART_SATUREE_MAX,
+  BRUTE_RETOMBEE_MAX_MS,
+  BRUTE_SONIE_MIN,
   BRUIT_FOND_MAX_DB,
   BRUIT_VISAGE_MAX,
   CRETE_MAX_DBTP,
@@ -23,8 +27,8 @@ import {
   YEUX_CENTRE_Y_MIN,
 } from "./seuils";
 
-/** Ordre fixe des critères dans le rapport. */
-export const CLES_CRITERES: readonly CleCritere[] = Object.freeze([
+/** Les neuf critères d'une vidéo finie. */
+const CLES_FINIE: readonly CleCritere[] = Object.freeze([
   "luminosite",
   "bruit-visage",
   "couleur-peau",
@@ -35,6 +39,9 @@ export const CLES_CRITERES: readonly CleCritere[] = Object.freeze([
   "yeux",
   "hdr",
 ]);
+
+/** Ordre fixe de toutes les clés : les neuf d'une vidéo finie, puis celles de la prise brute. */
+export const CLES_CRITERES: readonly CleCritere[] = Object.freeze([...CLES_FINIE, "vent", "echo", "canal-muet"]);
 
 /** Une mesure n'est exploitable que si c'est un nombre fini (ni NaN, ni Infinity). */
 function nombreFini(valeur: unknown): valeur is number {
@@ -169,7 +176,34 @@ export function evaluerQualitePrise(mesures: MesuresPrise = {}): AvisQualitePris
     ];
     return { criteres, resume: resumeDe(criteres) };
   } catch {
-    const criteres = CLES_CRITERES.map((cle) => critere(cle, "non-mesure"));
+    const criteres = CLES_FINIE.map((cle) => critere(cle, "non-mesure"));
     return { criteres: [...criteres], resume: "Aucune mesure exploitable : cet avis ne peut pas encore vous conseiller." };
   }
+}
+
+/** `null` : pas de mesure ; `true` : le souci est là. */
+function souci(cle: CleCritere, present: boolean | null, conseil: string): CritereQualite {
+  if (present === null) return critere(cle, "non-mesure");
+  return present ? critere(cle, "a-ameliorer", conseil) : critere(cle, "bon");
+}
+
+/**
+ * Carte d'une prise BRUTE (B-14), dans l'ordre d'importance. Un micro coupé dit tout à lui seul ; le vent explique le
+ * bruit et la résonance.
+ */
+export function evaluerPriseBrute(mesures: MesuresPrise): AvisQualitePrise {
+  const m = mesures;
+  const muet = m.canalMuet === 2;
+  const vent = m.vent === true;
+  const juger = (valeur: number | undefined, mauvais: (v: number) => boolean, tu = false) =>
+    !tu && !muet && nombreFini(valeur) ? mauvais(valeur) : null;
+  const criteres = [
+    souci("canal-muet", nombreFini(m.canalMuet) ? muet : null, "On ne vous entend presque pas : le micro était peut-être coupé."),
+    souci("crete", juger(m.partSaturee, (v) => v > BRUTE_PART_SATUREE_MAX), "Le son sature : il grésille quand vous parlez fort. Éloignez un peu le micro."),
+    souci("vent", muet || typeof m.vent !== "boolean" ? null : vent, "Il y a du vent dans le micro. Mettez-vous à l'abri ou ajoutez une protection."),
+    souci("sonie", juger(m.sonieLufs, (v) => v < BRUTE_SONIE_MIN), "Votre voix est très faible : rapprochez le micro."),
+    souci("bruit-fond", juger(m.ecartVoixFondDb, (v) => v < BRUTE_ECART_VOIX_FOND_MIN_DB, vent), "Il y a beaucoup de bruit autour de vous."),
+    souci("echo", juger(m.retombeeMs, (v) => v > BRUTE_RETOMBEE_MAX_MS, vent), "La pièce résonne. Une pièce avec des tissus ira mieux."),
+  ];
+  return { criteres, resume: resumeDe(criteres) };
 }

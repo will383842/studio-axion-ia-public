@@ -1,0 +1,25 @@
+{
+  "fichiers": [
+    "tests/facecam/reglages-style.test.ts",
+    "tests/facecam/garder-style.test.ts",
+    "src/domaine/reglages-facecam-ecran.ts",
+    "src/services/style-facecam.ts",
+    "src/services/monteur-facecam.ts",
+    "tests/facecam/reglages-ecran.test.ts",
+    "tests/facecam/regler-video.test.ts",
+    "src/components/facecam/parcours/MonStyle.tsx",
+    "tests/facecam/mon-style.test.tsx",
+    "src/components/facecam/parcours/ReglagesSimples.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/facecam/reglages-simples.test.tsx",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "src/services/capacites-conteneurs.ts",
+    "src/components/facecam/parcours/MonStyleDetaille.tsx",
+    "tests/facecam/ecrans-lot-t10b.test.tsx",
+    "tests/facecam/ma-video-lot-m.test.tsx",
+    "src/app/(studio)/face-camera/page.tsx",
+    "src/services/mon-style-facecam.ts",
+    "src/services/vos-mots.ts"
+  ],
+  "accords": []
+}

@@ -262,7 +262,7 @@ export function reporterTexteDit(fiche: FicheEcrans, texte: string): FicheEcrans
 export const ETIQUETTE_LISTE_AVANT = "Avant";
 export const TITRE_LISTE_AVANT = "C'était *ça.*";
 export const ETIQUETTE_RESULTAT = "Résultat";
-export const SIGNATURE_LIEN = "Axion-*IA*";
+export const SIGNATURE_LIEN = "Axion-*IA*.com";
 /** Début de la phrase dite du cadeau quand l'écran ne la reprend pas. */
 const INVITE_PROMESSE = "On vous envoie";
 

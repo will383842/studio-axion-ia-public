@@ -20,6 +20,7 @@ peut pas le finir : échec `disque_plein`, la prise et le travail déjà fait so
 from __future__ import annotations
 
 import errno
+import itertools
 import json
 import math
 import multiprocessing
@@ -42,6 +43,9 @@ ROUTES_FACECAM = ("transcrire", "visages", "image", "son", "segmenter")
 IDENT_VALIDE = re.compile(r"^[A-Za-z0-9_-]{1,200}$")
 DOSSIER_PAR_DEFAUT = "/tmp/studio-aligneur-travaux"
 DUREE_GARDE_SEC = 24 * 3600
+# X-19a : un travail éphémère (dictée) jamais lu s'efface au bout de 10 minutes.
+DUREE_GARDE_EPHEMERE_SEC = 10 * 60
+RANG_ORDINAIRE = 1
 # Durée maximale d'un travail lourd (60 min) : au-delà, échec réessayable et verrou rendu aux travaux suivants.
 DELAI_TRAVAIL_SEC = 60 * 60
 # X-07a, calcul séparé, passe image : la première tranche a 20 min ; la suivante 4 fois le temps de la dernière, 20 min au plus.
@@ -95,6 +99,26 @@ def _plus_de_place(e: BaseException | None) -> bool:
     return False
 
 
+def _pic_mo() -> int | None:
+    """Pic de mémoire (Mo) : le plus grand de ce processus et de ses enfants finis (ffmpeg). Juste seulement à part."""
+    try:
+        import resource
+    except ImportError:
+        return None
+    pic = max(resource.getrusage(qui).ru_maxrss for qui in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN))
+    return round(pic / 1024)  # Linux : ru_maxrss en Kio
+
+
+def _mesurer(travail: "_Travail", resultat: Any, pic_mo: int | None) -> Any:
+    """X-07b : `parametres.mesurerCalcul` ajoute `calcul` au résultat et une ligne de journal ; sinon rien ne change."""
+    if parametre(travail.demande, "mesurerCalcul") is not True or not isinstance(resultat, dict):
+        return resultat
+    duree = round(time.monotonic() - travail.debut, 3)
+    attente = round(max(0.0, travail.debut - travail.depuis), 3)
+    print(f"calcul mesuré : {travail.route}/{travail.ident} durée {duree} s, attente {attente} s, pic {'non mesuré' if pic_mo is None else f'{pic_mo} Mo'}", flush=True)
+    return {**resultat, "calcul": {"dureeSec": duree, "attenteSec": attente, "picMo": pic_mo}}
+
+
 def _calcul_separe(tuyau: Any, fabrique: "Fabrique | None", route: str, demande: dict, dossier: str) -> None:
     """Corps du sous-processus (au niveau du module : `spawn` le retrouve par son nom)."""
     # Son propre groupe : l'arrêt tue aussi ses ffmpeg.
@@ -109,7 +133,8 @@ def _calcul_separe(tuyau: Any, fabrique: "Fabrique | None", route: str, demande:
     try:
         if fabrique is None:
             from .__main__ import executants_facecam as fabrique
-        tuyau.send(("resultat", fabrique()[route](demande, dossier, lambda p: tuyau.send(("progression", p)))))
+        resultat = fabrique()[route](demande, dossier, lambda p: tuyau.send(("progression", p)))
+        tuyau.send(("resultat", resultat, _pic_mo() if parametre(demande, "mesurerCalcul") is True else None))
     except MemoryError:
         tuyau.send(("memoire_python",))
     except ErreurTravail as e:
@@ -157,14 +182,26 @@ def _tranches_finies(dossier: str) -> set[str]:
 Fabrique = Callable[[], "dict[str, Executant]"]
 
 
+def _ephemere(demande: dict) -> bool:
+    return parametre(demande, "ephemere") is True
+
+
+def _rang(demande: dict) -> int:
+    rang = parametre(demande, "rang")
+    return rang if isinstance(rang, int) and not isinstance(rang, bool) else RANG_ORDINAIRE
+
+
 class _Travail:
     """Un travail en file ou en cours, que `DELETE` peut retrouver."""
 
     def __init__(self, route: str, demande: dict):
         self.route = route
         self.demande = demande
+        self.priorite: tuple[int, int] = (RANG_ORDINAIRE, 0)  # (rang, ordre d'arrivée)
         self.ident: str = demande["idTravail"]
         self.demarre = False  # le verrou lourd est pris, le calcul part
+        self.depuis = time.monotonic()  # mise en file (X-07b : attente mesurée)
+        self.debut = self.depuis  # départ du calcul
         self.annule = threading.Event()
         self.fini = threading.Event()
 
@@ -200,7 +237,9 @@ class TravauxFacecam:
         self._verrou = threading.Lock()
         # Vérif V5 : verrou PARTAGÉ avec le calage (`FileAlignement`) : un seul calcul lourd à la fois dans le conteneur.
         self._lourd = verrou_lourd or threading.Lock()
-        self._attente: "queue.Queue[_Travail]" = queue.Queue()
+        # X-19a : file à priorité, rang 0 d'abord, puis l'ordre d'arrivée.
+        self._attente: "queue.PriorityQueue[tuple[tuple[int, int], _Travail]]" = queue.PriorityQueue()
+        self._arrivees = itertools.count()
         os.makedirs(dossier, exist_ok=True)
         if self._coefficient:
             self._effacer_sans_etat()
@@ -316,7 +355,8 @@ class TravauxFacecam:
         effaces = []
         limite = self._horloge() - DUREE_GARDE_SEC
         for route, ident, etat in list(self._travaux_sur_disque()):
-            if etat is not None and etat.get("statut") in ("termine", "echec") and etat.get("depuis", 0) < limite:
+            fin = limite if etat is None or not etat.get("ephemere") else self._horloge() - DUREE_GARDE_EPHEMERE_SEC
+            if etat is not None and etat.get("statut") in ("termine", "echec") and etat.get("depuis", 0) < fin:
                 shutil.rmtree(self._chemin(route, ident), ignore_errors=True)
                 effaces.append(f"{route}/{ident}")
         return effaces
@@ -325,6 +365,10 @@ class TravauxFacecam:
         """Un travail resté « en_cours » ou « en_file » au redémarrage repasse en file ; les vieux finis s'oublient."""
         self.purger_anciens()
         for route, ident, etat in list(self._travaux_sur_disque()):
+            # X-19a : un travail éphémère n'est jamais repris, et rien de lui ne survit au redémarrage.
+            if etat is not None and (etat.get("ephemere") or (isinstance(etat.get("demande"), dict) and _ephemere(etat["demande"]))):
+                shutil.rmtree(self._chemin(route, ident), ignore_errors=True)
+                continue
             if etat is not None and etat.get("statut") in ("en_file", "en_cours") and isinstance(etat.get("demande"), dict):
                 try:
                     self._ecrire(route, ident, {"statut": "en_file", "demande": etat["demande"]})
@@ -336,7 +380,16 @@ class TravauxFacecam:
     def _mettre_en_file(self, route: str, demande: dict) -> None:
         travail = _Travail(route, demande)
         self._travaux[(route, travail.ident)] = travail
-        self._attente.put(travail)
+        travail.priorite = (_rang(demande), next(self._arrivees))
+        self._remettre_en_file(travail)
+
+    def _remettre_en_file(self, travail: _Travail) -> None:
+        self._attente.put((travail.priorite, travail))
+
+    def _doit_ceder(self, travail: _Travail) -> bool:
+        """Un travail plus prioritaire attend-il ? (un seul fil consomme la file : sa tête ne peut que s'améliorer)."""
+        with self._attente.mutex:
+            return bool(self._attente.queue) and self._attente.queue[0][0][0] < travail.priorite[0]
 
     def soumettre(self, route: str, demande: dict) -> tuple[int, dict]:
         if route not in self._executants:
@@ -359,8 +412,12 @@ class TravauxFacecam:
     def etat(self, route: str, ident: str) -> dict | None:
         if not IDENT_VALIDE.match(ident):
             return None
-        e = self._lire(route, ident)
-        return None if e is None else {k: v for k, v in e.items() if k not in ("depuis", "demande", "reprises")}
+        with self._verrou:
+            e = self._lire(route, ident)
+            # X-19a : l'état final d'un travail éphémère (il porte des mots) n'est lu qu'une fois.
+            if e is not None and e.get("ephemere") and e.get("statut") in ("termine", "echec"):
+                shutil.rmtree(self._chemin(route, ident), ignore_errors=True)
+        return None if e is None else {k: v for k, v in e.items() if k not in ("depuis", "demande", "reprises", "ephemere")}
 
     def annuler(self, route: str, ident: str) -> bool:
         """Retire un travail en file, ou tue son calcul séparé. Faux : absent, fini, ou calcul en fil (impossible à arrêter)."""
@@ -392,6 +449,18 @@ class TravauxFacecam:
                     del self._travaux[cle]
                     shutil.rmtree(self._chemin(*cle), ignore_errors=True)
                 return
+            if _ephemere(travail.demande):
+                etat = {**etat, "ephemere": True}
+                # Sans autre travail, rien n'appellerait le ménage : un rappel l'efface s'il n'est jamais lu.
+                rappel = threading.Timer(DUREE_GARDE_EPHEMERE_SEC + 1, self.purger_anciens)
+                rappel.daemon = True
+                rappel.start()
+            # Vérif V5 : un travail ROUTÉ en échec ne sert plus (le studio resoumet sous un autre identifiant). Ses
+            # fichiers lourds (tranches, vidéos) sont effacés AVANT que l'échec soit lisible ; seul l'état reste (24 h).
+            # X-07b : sauf `adresse_perimee`, que le studio resoumet sous le MÊME identifiant : les tranches finies resservent.
+            dossier = self._chemin(*cle)
+            if etat.get("statut") == "echec" and (etat.get("erreur") or {}).get("code") != "adresse_perimee" and os.path.isdir(dossier):
+                nettoyer_dossier(dossier)
             self._ecrire_final(travail, etat)
             if self._travaux.get(cle) is travail:
                 del self._travaux[cle]
@@ -401,16 +470,9 @@ class TravauxFacecam:
             if not travail.annule.is_set():
                 self._ecrire(travail.route, travail.ident, {"statut": "en_cours", "progression": max(0, min(99, int(p))), "demande": travail.demande})
 
-    def _effacer_si_echec(self, travail: _Travail) -> None:
-        # Vérif V5 : un travail ROUTÉ en échec ne sert plus (le studio resoumet sous un autre identifiant) : ses
-        # fichiers lourds (tranches, vidéos) sont effacés tout de suite ; seul l'état reste (24 h).
-        dossier = self._chemin(travail.route, travail.ident)
-        if (self._lire(travail.route, travail.ident) or {}).get("statut") == "echec" and os.path.isdir(dossier):
-            nettoyer_dossier(dossier)
-
     def _boucle(self) -> None:
         while True:
-            travail = self._attente.get()
+            travail = self._attente.get()[1]
             if travail.annule.is_set():
                 continue
             try:
@@ -420,7 +482,6 @@ class TravauxFacecam:
             # X-27b : avant le verrou lourd et avant le départ du calcul ; `reprises` n'est pas touché.
             if self._coefficient and self._manque_de_place(travail):
                 self._conclure(travail, _echec_disque_plein())
-                self._effacer_si_echec(travail)
                 continue
             try:
                 self._progresser(travail, 1)
@@ -428,12 +489,20 @@ class TravauxFacecam:
                 if not (self._coefficient and _plus_de_place(e)):
                     raise
                 self._conclure(travail, _echec_disque_plein())
-                self._effacer_si_echec(travail)
                 continue
             self._lourd.acquire()
+            # X-19a : une dictée arrivée pendant l'attente du verrou passe devant ; rien de ce qui tourne n'est coupé.
+            if self._doit_ceder(travail):
+                with self._verrou:
+                    if not travail.annule.is_set():
+                        self._ecrire(travail.route, travail.ident, {"statut": "en_file", "demande": travail.demande})
+                        self._remettre_en_file(travail)
+                self._lourd.release()
+                continue
             with self._verrou:
                 if not travail.annule.is_set():
                     travail.demarre = True
+                    travail.debut = time.monotonic()
             if not travail.demarre:
                 self._lourd.release()
             elif self._separee:
@@ -470,7 +539,8 @@ class TravauxFacecam:
         fil = threading.Thread(target=calculer, daemon=True, name=f"travail-{route}-{ident[:40]}")
         with self._verrou:
             self._fils[fil] = abandonne
-        fil.start()
+            # Démarré sous le verrou : `calculs()` retirerait sinon ce fil, pas encore vivant, du compte.
+            fil.start()
         fil.join(self._delai_travail)
         try:
             if fil.is_alive():
@@ -481,7 +551,7 @@ class TravauxFacecam:
             elif "panne" in boite:
                 raise boite["panne"]
             else:
-                self._conclure(travail, {"statut": "termine", "resultat": avec_parametres_recus(boite.get("resultat"), demande)})
+                self._conclure(travail, {"statut": "termine", "resultat": avec_parametres_recus(_mesurer(travail, boite.get("resultat"), None), demande)})
         except MemoryError:
             self._conclure(travail, _echec("indisponible", "Mémoire insuffisante."))
         except ErreurTravail as e:
@@ -490,7 +560,6 @@ class TravauxFacecam:
         except Exception as e:  # noqa: BLE001 — toute panne devient un échec typé, jamais un plantage
             traceback.print_exc()
             self._conclure(travail, self._echec_de(_plus_de_place(e), _echec("inconnu", f"Travail impossible ({type(e).__name__}).")))
-        self._effacer_si_echec(travail)
 
     def _executer_a_part(self, travail: _Travail) -> None:
         remettre = False
@@ -498,7 +567,7 @@ class TravauxFacecam:
             try:
                 issue = self._calculer_a_part(travail)
                 if issue[0] == "resultat":
-                    self._conclure(travail, {"statut": "termine", "resultat": avec_parametres_recus(issue[1], travail.demande)})
+                    self._conclure(travail, {"statut": "termine", "resultat": avec_parametres_recus(_mesurer(travail, issue[1], issue[2]), travail.demande)})
                 elif issue[0] == "memoire_systeme":
                     remettre = self._compter_la_mort(travail)
                 elif issue[0] == "memoire_python":
@@ -514,13 +583,12 @@ class TravauxFacecam:
             except Exception as e:  # noqa: BLE001 — la boucle ne s'arrête jamais
                 traceback.print_exc()
                 self._conclure(travail, self._echec_de(_plus_de_place(e), _echec("inconnu", f"Travail impossible ({type(e).__name__}).")))
-            self._effacer_si_echec(travail)
         finally:
             self._lourd.release()
             if not remettre:
                 travail.fini.set()
         if remettre:
-            self._attente.put(travail)
+            self._remettre_en_file(travail)
 
     def _compter_la_mort(self, travail: _Travail) -> bool:
         """Calcul tué par le système, service vivant : une relance automatique, puis échec `memoire`. Vrai : à remettre en file."""

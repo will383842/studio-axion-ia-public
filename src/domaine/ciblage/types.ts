@@ -19,6 +19,12 @@ export const TAILLES: readonly { id: TailleId; libelle: string; effectif: string
   { id: "ETI", libelle: "ETI (250 à 4 999 salariés)", effectif: "250 à 4 999 salariés" },
 ];
 
+/** Les tailles des écrans : on n'écrit plus pour les ETI, mais la liste connue (`TAILLES`) ne perd rien. */
+export const TAILLES_PROPOSEES = TAILLES.filter((t) => t.id !== "ETI");
+
+/** Les tailles proposées, plus celle déjà choisie si elle ne l'est plus : un ancien choix reste montré et gardé. */
+export const taillesProposees = (valeur?: string) => TAILLES.filter((t) => t.id === valeur || TAILLES_PROPOSEES.includes(t));
+
 export const TYPES_AUTOMATISATION = [
   { id: "devis-factures", libelle: "Devis et factures" },
   { id: "relances-impayes", libelle: "Relances clients et impayés" },

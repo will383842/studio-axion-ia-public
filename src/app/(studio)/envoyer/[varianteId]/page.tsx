@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { EnvoiIphone } from "@/components/facecam/EnvoiIphone";
+import { destinationEnvoi } from "@/domaine/adresses-facecam";
 import { vueEnvoiFacecam } from "@/services/envoi-facecam";
+import { lireReglageFacecam } from "@/services/reglages-facecam";
 import { exigerSession } from "@/services/auth";
 
 export const metadata: Metadata = { title: "Envoyer ma vidéo" };
@@ -12,5 +14,7 @@ export default async function PageEnvoyer({ params }: { params: Promise<{ varian
   await exigerSession();
   const vue = await vueEnvoiFacecam((await params).varianteId);
   if (!vue) notFound();
+  // X-14 : écran unique allumé, l'envoi s'y fait.
+  if (await lireReglageFacecam<boolean>("facecam.ecranUnique")) redirect(destinationEnvoi(vue.varianteId));
   return <EnvoiIphone vue={vue} />;
 }

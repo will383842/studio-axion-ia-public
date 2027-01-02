@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACCROCHES, elementsAvecRectangle, etapesOptionnellesPermises, passerAccroches, type Accroche, type ContexteAccroche, type NomAccroche } from "@/moteurs/montage-facecam/accroches";
 import { imagesPermises } from "@/briques/regardeur/porte-visage";
 import { avancerChaine, etatChaineInitial, livraisonChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { preparerRecalcul } from "@/moteurs/montage-facecam/recalcul-coupes";
 import { passerCommande, scenarioComplet, scenarioNu, TOURS_MAX, type Scenario } from "./aide-chaine";
 
 vi.mock("@/moteurs/montage-facecam/accroches", async (importOriginal) => {
@@ -49,9 +50,10 @@ describe("X-02 · sortie de référence", () => {
 describe("X-02 · passerAccroches", () => {
   const contexte = () => ({ etat: etatChaineInitial() }) as unknown as ContexteAccroche;
 
-  it("les sept emplacements existent ; vides sauf la place sur le disque (X-27b) et « avantControle » (X-01b, A-13)", () => {
+  it("les sept emplacements existent ; posées : la place sur le disque (X-27b), le recalcul des coupes (A-11c), l'arrêt clair et la coupe trop courte (B-06), la relecture des reprises (B-12), l'avis sur la prise (C-13), le contrôle du 9:16 (C-14) et « avantControle » (X-01b, A-13)", () => {
     expect(NOMS).toEqual(["apresMiseEnTexte", "apresCoupes", "apresSon", "apresImage", "apresCadrage", "apresHabillage", "avantControle"]);
-    for (const n of NOMS) expect(LIVREES[n]).toHaveLength(n === "avantControle" ? 2 : n === "apresMiseEnTexte" ? 1 : 0);
+    for (const n of NOMS) expect(LIVREES[n]).toHaveLength(n === "apresMiseEnTexte" ? 3 : n === "avantControle" || n === "apresCoupes" ? 4 : n === "apresHabillage" || n === "apresSon" ? 1 : 0);
+    expect(LIVREES.apresMiseEnTexte).toContain(preparerRecalcul);
   });
 
   it("liste vide : « continuer », rien n'est modifié", async () => {

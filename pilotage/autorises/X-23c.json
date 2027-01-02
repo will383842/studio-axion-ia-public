@@ -1,0 +1,18 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/monteur/jauge-chiffre.ts",
+    "studio-rendu/compositions/commune/motion/expliquer/JaugeChiffre.tsx",
+    "tests/facecam/jauge-chiffre.test.tsx",
+    "src/briques/motion/expliquer.ts",
+    "src/moteurs/montage-facecam/monteur/expliquer.ts",
+    "studio-rendu/compositions/commune/motion/expliquer/InscriptionsExpliquer.tsx",
+    "studio-rendu/src/capacites.ts",
+    "src/services/monteur-facecam.ts",
+    "tests/facecam/expliquer.test.ts",
+    "tests/facecam/expliquer-chaine.test.ts",
+    "tests/capacites-conteneurs.test.ts",
+    "tests/segments-rendu/version-compositions.json",
+    "src/moteurs/montage-facecam/declinaisons.ts"
+  ],
+  "accords": []
+}

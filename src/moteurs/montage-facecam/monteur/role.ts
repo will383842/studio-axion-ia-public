@@ -17,6 +17,7 @@ import type { DefinitionRole, EntreeRole } from "@/generateur/roles/types";
 import { catalogueTexte } from "./catalogue";
 import { estEffetSpecial, operationEffetParRegles, resumeEffetSpecial } from "./effets";
 import { INTERDITS_FACECAM } from "./interdits";
+import { CONSIGNE_REGARD, schemaLectureRegard } from "@/briques/regardeur/role";
 import { operationEffetRealisteParRegles } from "./effet-realiste";
 import { CONSIGNE_ENVELOPPE } from "@/briques/monteur/enveloppe";
 import {
@@ -27,6 +28,13 @@ import {
   schemaReponseMonteur,
   schemaReponseMonteurEnvoyee,
   SIGNATURES_OPERATIONS_FACECAM,
+  lireEnvoiHabille,
+  schemaReponseHabillee,
+  schemaReponseHabilleeEnvoyee,
+  SIGNATURES_HABILLAGE,
+  SIGNATURES_MONTAGE,
+  VOCABULAIRE_MONTAGE,
+  VOCABULAIRE_HABILLAGE_MONTAGE,
   type ModeleCarte,
   type OperationFacecam,
   type ReponseMonteur,
@@ -57,6 +65,8 @@ export interface DonneesMonteur {
   titre: string;
   mots: MotMonteur[];
   coupes: { id: string; type: string; debutSec: number; finSec: number; libelle?: string; retablie: boolean }[];
+  /** D-24b : un plan par ligne (premier mot, large ou serré). Absent : réglage éteint ou plans inconnus. */
+  plans?: { debutMot: number; plan: "large" | "serre" }[];
   passages: { id: string; type: string; debutSec: number; finSec: number; texte?: string; modele?: string }[];
   consignes: ConsigneATraiter[];
   fil: MessageFil[];
@@ -79,6 +89,7 @@ export function variableMonteur(d: DonneesMonteur): string {
     `<transcription>\n${d.mots.map(ligneMot).join("\n")}\n</transcription>`,
     `<coupes>\n${d.coupes.map((c) => `${c.id} · ${c.type} · ${c.retablie ? "rétablie" : "retirée"} · ${c.debutSec.toFixed(2)}-${c.finSec.toFixed(2)} s (prise)${c.libelle ? ` · ${c.libelle}` : ""}`).join("\n")}\n</coupes>`,
     `<elements>\n${d.passages.map((p) => `${p.id} · ${p.type}${p.modele ? ` (${p.modele})` : ""} · ${horloge(p.debutSec)}-${horloge(p.finSec)}${p.texte ? ` · ${p.texte}` : ""}`).join("\n")}\n</elements>`,
+    d.plans ? `<plans>\n${d.plans.map((p) => `mot ${p.debutMot} · ${p.plan === "large" ? "large" : "serré"}`).join("\n")}\n</plans>` : "",
     `<image>${Object.entries(d.image).map(([k, v]) => `${k}=${v}`).join(", ")}</image>`,
     d.couverture === undefined ? "" : `<couverture>\n${d.couverture ? `titre : « ${d.couverture.titre} » · écrit sur l'image : ${d.couverture.ecrite ? "oui" : "non (posé à côté)"}` : "aucune image de couverture"}\n</couverture>`,
     d.animations.length ? `<mes_animations>\n${d.animations.map((a) => `${a.id} · ${a.nom} · ${a.description}`).join("\n")}\n</mes_animations>` : "",
@@ -141,6 +152,31 @@ export const roleMonteurFacecam: DefinitionRole<typeof schemaReponseMonteur> = {
   envoi: { schema: schemaReponseMonteurEnvoyee, lire: lireEnvoiMonteur },
 };
 
+/* D-23 : réglage `facecam.chat.ordresHabillage` allumé, le même rôle avec l'habillage en plus. Éteint : jamais lu. */
+const SANS_SOUS_TITRES = "- Sous-titres : ils ne sont pas dans ton vocabulaire (le studio corrige les mots lui-même) ; ne pose JAMAIS une carte pour eux.";
+const BLOC_HABILLAGE = `- Habillage : « styleSousTitres » règle la taille, la hauteur, la couleur (corail ou sans, aucune autre) ou retire les sous-titres d'un passage ; « niveauAnimation » change la quantité d'animations ; « volumeBruitages » le volume des bruitages (plus ou moins). Ne pose JAMAIS une carte pour les sous-titres ; les mots se corrigent ailleurs. Les champs inutiles sont absents.`;
+
+export const roleMonteurHabillage: DefinitionRole<typeof schemaReponseMonteur> = {
+  ...roleMonteurFacecam,
+  consigne: `${CONSIGNE.replace(SANS_SOUS_TITRES, BLOC_HABILLAGE)}
+${SIGNATURES_HABILLAGE}`,
+  schema: schemaReponseHabillee as unknown as typeof schemaReponseMonteur,
+  envoi: { schema: schemaReponseHabilleeEnvoyee, lire: lireEnvoiHabille },
+};
+
+/* D-24b : réglage `facecam.chat.ordresMontage` allumé, le même rôle avec les coupes et les plans. Éteint : jamais lu. */
+const BLOC_MONTAGE = `Coupes et plans : « decalerCoupe » (bord « debut » ou « fin », de −0,5 à 0,5 seconde), « autrePrise » et « laisserRespirer » prennent un coupeId de <coupes> ; « imposerPlan » et « retirerChangement » prennent le debutMot d'un plan de <plans>. Un plan large ou serré s'obtient par imposerPlan, jamais par zoom.`;
+
+const avecMontage = (role: DefinitionRole<typeof schemaReponseMonteur>, v: typeof VOCABULAIRE_MONTAGE): DefinitionRole<typeof schemaReponseMonteur> => ({
+  ...role,
+  consigne: `${role.consigne}\n${SIGNATURES_MONTAGE}\n\n${BLOC_MONTAGE}`,
+  schema: v.schema as unknown as typeof schemaReponseMonteur,
+  envoi: { schema: v.schemaEnvoye, lire: v.lireEnvoi },
+});
+
+export const roleMonteurMontage = avecMontage(roleMonteurFacecam, VOCABULAIRE_MONTAGE);
+export const roleMonteurHabillageMontage = avecMontage(roleMonteurHabillage, VOCABULAIRE_HABILLAGE_MONTAGE);
+
 /* ------------------------------------------------------------------ */
 /* Relecture des images de contrôle (1 correction au plus)            */
 /* ------------------------------------------------------------------ */
@@ -184,6 +220,32 @@ ${SIGNATURES_OPERATIONS_FACECAM}`,
   maxTokens: 4000,
   simuler: () => ({ ok: true, defauts: [], corrections: [] }),
   envoi: { schema: schemaRelectureEnvoyee, lire: lireEnvoiRelecture },
+};
+
+/* ------------------------------------------------------------------ */
+/* D-15 : relecture en deux passes (Claude recopie, le code juge)      */
+/* ------------------------------------------------------------------ */
+
+const schemaRelectureDeuxPasses = z.object({ images: schemaLectureRegard.shape.images, corrections: z.array(schemaOperationFacecam) });
+
+export const roleRelectureDeuxPasses: DefinitionRole<typeof schemaRelectureDeuxPasses> = {
+  id: "relecture-deux-passes-facecam",
+  version: 1,
+  consigne: `${CONSIGNE_REGARD}
+À part de cette recopie, tu proposes dans « corrections » au plus UNE correction par élément qui semble en défaut : « retirer » l'élément, ou « modifierCarte » pour un modèle plus simple. Le nom entre crochets dans la liste des éléments est son identifiant. Le studio ne suit une correction que s'il mesure lui-même un défaut.
+
+Vocabulaire des corrections :
+${catalogueTexte()}
+
+${CONSIGNE_ENVELOPPE}
+Signatures :
+${SIGNATURES_OPERATIONS_FACECAM}`,
+  schema: schemaRelectureDeuxPasses,
+  modele: MODELE_JUGE,
+  effort: "medium",
+  maxTokens: 8000,
+  simuler: () => ({ images: [], corrections: [] }),
+  envoi: { schema: schemaRelectureDeuxPasses.extend({ corrections: z.array(schemaOperationEnvoyee) }), lire: lireEnvoiRelecture },
 };
 
 /* ------------------------------------------------------------------ */

@@ -1,0 +1,29 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/monteur/ordres-montage.ts",
+    "tests/facecam/ordres-montage.test.ts",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "tests/facecam/proposer-lancer.test.ts",
+    "src/services/monteur-facecam.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "src/components/facecam/FilMonteur.tsx",
+    "tests/facecam/chat-montage.test.ts",
+    "tests/facecam-sans-micro.test.tsx",
+    "tests/face-camera-parcours.test.tsx",
+    "src/components/facecam/JoindreImage.tsx",
+    "src/domaine/attente-retouche.ts",
+    "tests/facecam/joindre-image.test.tsx",
+    "tests/facecam/attente-retouche.test.ts",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "src/services/captures-facecam.ts",
+    "tests/facecam/captures-service.test.ts",
+    "src/domaine/proposition-monteur.ts",
+    "src/components/facecam/CarteProposition.tsx",
+    "tests/facecam/proposition-monteur.test.ts",
+    "tests/facecam/carte-proposition.test.tsx",
+    "src/moteurs/montage-facecam/monteur/appliquer.ts",
+    "src/app/(studio)/videos/actions-proposition.ts",
+    "tests/facecam/fil-proposition.test.tsx"
+  ],
+  "accords": []
+}

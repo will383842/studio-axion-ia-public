@@ -52,6 +52,9 @@ import { lireInterrupteursEcriture } from "@/services/interrupteurs-ecriture";
 import { ADAPTATIONS_BRANCHEES } from "@/reseaux/branchement-adaptations";
 import { GardeSujetsReglage } from "@/components/reglages/GardeSujetsReglage";
 import { lireGardeSujets } from "@/services/sujets-traites";
+import { GardePrises } from "@/components/facecam/GardePrises";
+import { boucleGardeBranchee } from "@/services/garde-prise-boucle";
+import { reglagesGardePrises } from "@/services/garde-prise-facecam";
 import { optionRetiree } from "@/briques/options-payantes";
 import { trouverFormat } from "@/formats";
 import { SurLeSite } from "@/components/reglages/SurLeSite";
@@ -159,6 +162,8 @@ export default async function PageReglages() {
   const aPublierAllumee = await pageAPublierAllumee();
   const chaine = await lireChaineReglee();
   const gardeSujets = await lireGardeSujets();
+  // X-18b : une lecture en panne ne casse pas la page.
+  const gardePrises = await reglagesGardePrises().catch(() => null);
   const [interrupteursEcriture, videoLongueActive] = await Promise.all([lireInterrupteursEcriture(), lireVideoLongueActif()]);
   const autonomieUsine = await vueAutonomieUsine();
   const youtube = await vueYoutubeZernio();
@@ -207,6 +212,14 @@ export default async function PageReglages() {
                   resterConnecte: s.resterConnecte,
                 }))}
               />
+              {gardePrises && (
+                <>
+                  <div className="my-4 h-px bg-trait" />
+                  <h3 className="mb-1 text-[15px] font-semibold text-texte">Prises filmées</h3>
+                  {/* « Réel » seulement si un effacement peut vraiment partir. */}
+                  <GardePrises jours={gardePrises.jours} reel={gardePrises.reel && boucleGardeBranchee()} />
+                </>
+              )}
             </CartePliante>
           </Apparition>
           <Apparition index={1}>

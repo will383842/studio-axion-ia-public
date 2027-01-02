@@ -231,9 +231,9 @@ export async function varianteOrigineDeLaVideo(videoId: Id): Promise<Id | undefi
   return typeof id === "string" && id ? id : undefined;
 }
 
-/** Un travail est déjà en cours ou en file pour cette vidéo (`lancerFabrication` le rend tel quel, sans rien dépenser). */
+/** Un travail est déjà en cours ou en file pour cette vidéo (`lancerFabrication` le rend tel quel, sans rien dépenser). Un aperçu n'en est pas un. */
 export async function travailDejaParti(videoId: Id): Promise<boolean> {
-  return !!(await depots().travaux.trouver((t) => t.cibleId === videoId && (t.statut === "en_cours" || t.statut === "en_file")));
+  return !!(await depots().travaux.trouver((t) => t.cibleId === videoId && t.type !== "apercu" && (t.statut === "en_cours" || t.statut === "en_file")));
 }
 
 /** La version la plus récente (non archivée) du même code que `varianteId`. */

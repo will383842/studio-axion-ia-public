@@ -1,0 +1,112 @@
+# images-facecam : un sous-titre ou un élément d'écran déplacé par un changement se voit avant la fusion. Les images
+# sont dessinées avec l'ancien code puis avec le nouveau, dans le même passage, et comparées. Le personnage est un
+# dessin, les textes sont inventés : aucune image n'est rangée dans le dépôt.
+# Ce contrôle ne voit NI la retouche du visage, NI les coupes, NI le son.
+# AUCUN filtre de chemins : un contrôle exigé qui ne se lance pas bloquerait la demande pour toujours. Hors de la zone,
+# la tâche finit verte en le disant. Un écart voulu s'écrit dans outils/references-facecam/images-acceptees.json.
+# À la main (`workflow_dispatch`) : en plus, un extrait de 10 s avant et après, sans son.
+name: images-facecam
+
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-facecam-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images-facecam:
+    name: images-facecam
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Zone touchée ?
+        id: zone
+        env:
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git merge-base HEAD "${BASE_PR:-origin/master}")
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          MOTIF='^(src/moteurs/montage-facecam/|src/briques/(coupes|calage|sous-titres|composition|habillage-facecam|formats-facecam)/|src/domaine/facecam-|src/fournisseurs/facecam/|studio-aligneur/aligneur/|outils/(banc-facecam|references-facecam)/|tests/(banc-facecam|references-facecam)/|studio-rendu/compositions/(commune|sous-titres)/|\.github/workflows/images-facecam\.yml$)'
+          git diff --name-only "$BASE" HEAD > "$RUNNER_TEMP/modifies.txt"
+          if [ -z "$BASE_PR" ] || grep -Eq "$MOTIF" "$RUNNER_TEMP/modifies.txt"; then
+            echo "dedans=oui" >> "$GITHUB_OUTPUT"
+          else
+            echo "dedans=non" >> "$GITHUB_OUTPUT"
+            echo "Zone non touchée : aucune image à comparer." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: pnpm/action-setup@v4
+        if: steps.zone.outputs.dedans == 'oui'
+      - uses: actions/setup-node@v4
+        if: steps.zone.outputs.dedans == 'oui'
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: ffmpeg
+        if: steps.zone.outputs.dedans == 'oui'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Rendu de la demande
+        if: steps.zone.outputs.dedans == 'oui'
+        env:
+          A_LA_MAIN: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          (cd studio-rendu && npm ci)
+          IMAGES_SORTIE="$RUNNER_TEMP/scenes-apres" pnpm exec vitest run tests/references-facecam/scenes-images.test.ts
+          extrait=()
+          if [ "$A_LA_MAIN" = "true" ]; then extrait=(--extrait); fi
+          pnpm exec tsx outils/references-facecam/rendre-images.mts --scenes "$RUNNER_TEMP/scenes-apres/scenes.json" --sortie "$RUNNER_TEMP/apres" "${extrait[@]}"
+      - name: Rendu de la base commune
+        id: base
+        if: steps.zone.outputs.dedans == 'oui'
+        env:
+          BASE: ${{ steps.zone.outputs.base }}
+          A_LA_MAIN: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          git worktree add "$RUNNER_TEMP/base" "$BASE"
+          cd "$RUNNER_TEMP/base"
+          if [ ! -f outils/references-facecam/rendre-images.mts ]; then
+            echo "faite=non" >> "$GITHUB_OUTPUT"
+            echo "La base n'a pas encore ces outils : la demande est rendue seule, et acceptée." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          pnpm install --frozen-lockfile --ignore-scripts
+          (cd studio-rendu && npm ci)
+          IMAGES_SORTIE="$RUNNER_TEMP/scenes-avant" pnpm exec vitest run tests/references-facecam/scenes-images.test.ts
+          extrait=()
+          if [ "$A_LA_MAIN" = "true" ]; then extrait=(--extrait); fi
+          pnpm exec tsx outils/references-facecam/rendre-images.mts --scenes "$RUNNER_TEMP/scenes-avant/scenes.json" --sortie "$RUNNER_TEMP/avant" "${extrait[@]}"
+          echo "faite=oui" >> "$GITHUB_OUTPUT"
+      - name: Comparaison
+        if: steps.zone.outputs.dedans == 'oui' && steps.base.outputs.faite == 'oui'
+        run: |
+          set -o pipefail
+          pnpm exec tsx outils/references-facecam/rendre-images.mts --comparer "$RUNNER_TEMP/avant" --avec "$RUNNER_TEMP/apres" --sortie "$RUNNER_TEMP/changees" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Images changées, avant et après côte à côte (dessins seulement)
+        if: always() && steps.zone.outputs.dedans == 'oui'
+        uses: actions/upload-artifact@v4
+        with:
+          name: images-changees
+          path: ${{ runner.temp }}/changees
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Extraits de 10 s, sans son
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: extraits-10s
+          path: |
+            ${{ runner.temp }}/avant/extrait-10s.mp4
+            ${{ runner.temp }}/apres/extrait-10s.mp4
+          if-no-files-found: ignore
+          retention-days: 14

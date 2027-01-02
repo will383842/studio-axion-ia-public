@@ -22,14 +22,17 @@
  */
 import type { AlerteQualite, CommandeFabrication, Travail } from "@/domaine/types";
 import { lireEntreesFacecam } from "@/domaine/facecam";
+import { STYLE_NEUTRE } from "@/domaine/facecam-style";
+import { parametresCadence } from "@/domaine/facecam-style/sortie";
 import { demandeRetouche } from "@/domaine/retouche-visage";
 import type { EntreeComposition } from "@/briques/composition";
 import { avancerCompositions, type BaseComposition, type EtatMontage, type OutilsMontage } from "@/briques/composition/montage";
 import { ErreurRendu, suivreRendu } from "@/fournisseurs/rendu/client";
-import { dispositionQuiTient, GROUPEMENT_FACECAM, type MemoireCartesAuto, SOUS_TITRES_FACECAM, textesAffichesDesCartes } from "@/briques/habillage-facecam";
+import { dispositionQuiTient, type MemoireCartesAuto, SOUS_TITRES_FACECAM, textesAffichesDesCartes } from "@/briques/habillage-facecam";
 import { calerCarteTous, miseEnPage, preparerCarteTous } from "@/briques/motion";
-import { grouperMots, recalerSurCoupes } from "@/briques/sous-titres/groupement";
-import { recollerElisionsHorodatees } from "@/briques/sous-titres/recollage";
+import { preparerExpliquer } from "@/briques/motion/expliquer";
+import { grouperSousTitresFacecam } from "@/briques/habillage-facecam/sous-titres";
+import { recalerSurCoupes } from "@/briques/sous-titres/groupement";
 import type { PisteVisage, PlanCamera } from "@/briques/realisation";
 import {
   bandeCouvre,
@@ -58,21 +61,33 @@ import {
   type RatioDeclinaison,
   type RatioFacecam,
 } from "@/briques/formats-facecam";
-import type { DemandeFacecam } from "@/fournisseurs/facecam/client";
+import type { DemandeFacecam, EtatTravailFacecam } from "@/fournisseurs/facecam/client";
 import { ZERO } from "@/lib/montants";
 import type { ResultatFabrication, SortieProduite } from "../types";
+import { expliquerEncorePermis } from "./monteur/expliquer";
+import { cadenceDeLaReprise, commandeALaCadence, type EtatCadence } from "./cadence";
 import { alertesAvecBilan, bilanDeLaChaine, cochesDuBilan, niveauDuBilan, type BilanFin } from "./controle-fin";
+import { echelleDeLaPasse, echelleInterdite, echelleSuffit, echelleUtile } from "./hauteur-utile";
+import { noterExportSoigne } from "./qualite-image";
 import { aSoumettre, apresSoumission, delaiSansProgresMs, lireCarteGardee, prochaineSoumission, sansReprise, sansVeille, suiviFige, suiviSansEssai, veilleProgres } from "./reprise";
 import { alertesControles, bandeDesPlans, cleResultat, dimensionsSource, ESSAIS_MAX, renduPassager, priseDe, type ContexteChaine, type ControlesMontage, type DependancesChaine, type EtatChaine, type EtatHabillage, type SuiviTravail } from "./chaine";
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
 import type { AjustementCarteAutoMonte } from "./cartes-video";
+import { bruitagesDemandes, bruitagesDesAnimations, commandeAvecVerre } from "./effets-chaine";
+import { lireReglagesMonteur } from "./monteur/appliquer";
+import { animationDuFormat, avancerAnimationsFormats, blocDuFormat, marqueAnimation, pisteAHabiller, poserAnimation } from "./animation";
+import { retireesAvecDosage } from "./dosage";
 import { aLaFin, avecFin, estCarteDeFin, sansFin } from "./fin-de-marque";
-import { cartesPosees, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, planUnique, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
+import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, lignesDuFormat, outilsAvecSonLivre, tailleDemandee, planUnique, peindreCarte, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
+import { placementDeLaCommande } from "./placement-sous-titres";
+import { lumiereStableDeLaCommande } from "@/domaine/lumiere-stable";
 
 
 /** Ce que la chaîne garde pour les déclinaisons (petit : clés, plans, identifiants ; jamais d'image). */
 export interface EtatDeclinaisons {
+  /** D-11 : les sons du monteur et des effets, les mêmes dans chaque format ; commande sans marque : absent. */
+  sonsCommuns?: NonNullable<BaseComposition["bruitages"]>;
   version: string;
   /** Formats à fabriquer (sans le 9:16). */
   ratios: RatioDeclinaison[];
@@ -150,6 +165,41 @@ export function declinaisonsFinies(etat: Pick<EtatChaine, "declinaisons">): bool
 /* Pistes pré-cadrées par format                                       */
 /* ------------------------------------------------------------------ */
 
+/** X-07b : un fichier par essai. Le premier essai du tour 0 garde le nom d'aujourd'hui, les autres portent son suffixe. */
+export function nomParEssai(nom: string, essai: number, tour = 0): string {
+  const suffixe = `${tour > 0 ? `-t${tour}` : ""}${essai ? `-e${essai}` : ""}`;
+  return nom.replace(/\.[^.]+$/, (extension) => `${suffixe}${extension}`);
+}
+
+/** X-07b : attente du jeton de calcul, gardée sur le travail tant qu'il n'est pas parti. */
+function sansAttente(s: SuiviTravail): SuiviTravail {
+  const copie = { ...s };
+  delete copie.attente;
+  return copie;
+}
+
+const avecAttente = (s: SuiviTravail, r: EtatTravailFacecam): SuiviTravail => (r.statut === "en_file" && r.attente ? { ...s, attente: r.attente } : s);
+
+type PlansParFormat = Partial<Record<RatioDeclinaison, PlanFormat[]>>;
+
+/** Chaque cadre des formats demandés avec la taille de sortie de son format. */
+const cadresEtSorties = (ratios: readonly RatioDeclinaison[], plans: PlansParFormat) => ratios.flatMap((r) => (plans[r] ?? []).map((p) => ({ cadre: p.cadre, sortie: DIMENSIONS_FACECAM[r] })));
+
+/** C-08a : échelle demandée à une passe élargie ; `undefined` : pleine taille (éteint, interdit, illisible ou inutile). */
+async function echelleDeLaPasseElargie(c: CommandeFabrication, source: { largeur: number; hauteur: number }, cadresFormats: ReturnType<typeof cadresEtSorties>, deps: DependancesChaine): Promise<number | undefined> {
+  const { hauteurUtile } = deps as DependancesChaine & { hauteurUtile?: () => Promise<boolean> };
+  if (!hauteurUtile || echelleInterdite(c) || (await hauteurUtile().catch(() => false)) !== true) return undefined;
+  // Taille maximale : la plus serrée permise, faute de la connaître ici (C-11).
+  const s = echelleUtile({ source, tailleMaxPct: 130, cadresFormats });
+  return s < 1 ? s : undefined;
+}
+
+/** C-08a : l'image gardée est assez grande pour les formats demandés (aucun n'y serait agrandi). */
+function echelleCouvre(passe: SuiviTravail | undefined, cadresFormats: ReturnType<typeof cadresEtSorties>): boolean {
+  const besoin = Math.min(1, Math.max(0, ...cadresFormats.map((f) => f.sortie.largeur / f.cadre.largeur)));
+  return echelleSuffit(echelleDeLaPasse(passe), besoin);
+}
+
 const identifiant = (base: string, nom: string, essai: number, tour = 0) => `${base}-${nom}${tour > 0 ? `-t${tour}` : ""}${essai ? `-e${essai}` : ""}`.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 200);
 
 /**
@@ -184,9 +234,10 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
   const rate = (s?: SuiviTravail) => s?.statut === "echec" && !aRelancer(s);
   const maintenant = () => deps.maintenant?.() ?? Date.now();
 
-  async function suivre(s: SuiviTravail | undefined, route: "image"): Promise<SuiviTravail | undefined> {
-    if (!s || s.statut !== "soumis") return s;
-    const r = await deps.facecam.suivre(route, s.id);
+  async function suivre(suivi: SuiviTravail | undefined, route: "image"): Promise<SuiviTravail | undefined> {
+    if (!suivi || suivi.statut !== "soumis") return suivi;
+    const r = await deps.facecam.suivre(route, suivi.id);
+    const s = sansAttente(suivi);
     // Vérif V5 : conteneur qui redémarre ou recréé pendant la passe « formats » → aucun essai consommé.
     const repris = suiviSansEssai(s, r, maintenant());
     if (repris) return repris;
@@ -197,14 +248,18 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
       return v.fige ? suiviFige(s, v.depuisMin, ESSAIS_MAX) : v.suivi;
     }
     if (r.statut === "echec") return { ...sansReprise(s), statut: "echec", erreur: { code: r.erreur.code, message: r.erreur.message, reessayable: r.erreur.reessayable && s.essais < ESSAIS_MAX } };
-    return sansVeille(s);
+    return avecAttente(sansVeille(s), r);
   }
-  async function soumettre(precedent: SuiviTravail | undefined, id: (essai: number) => string, demande: Omit<DemandeFacecam, "idTravail">): Promise<SuiviTravail> {
+  /** `demande` reçoit le fabricant de clés de CET essai. */
+  async function soumettre(precedent: SuiviTravail | undefined, id: (essai: number) => string, demande: (fichier: (nom: string) => string) => Promise<Omit<DemandeFacecam, "idTravail">>): Promise<SuiviTravail> {
     const s = prochaineSoumission(precedent, id);
-    const r = await deps.facecam.soumettre("image", { ...demande, idTravail: s.id });
-    return apresSoumission(s, precedent, r, maintenant());
+    const corps = await demande((nom) => cle(nomParEssai(nom, s.essais, etat.tour ?? 0)));
+    const r = await deps.facecam.soumettre("image", { ...corps, idTravail: s.id });
+    return avecAttente(apresSoumission(s, precedent && sansAttente(precedent), r, maintenant()), r);
   }
 
+  // La cadence de la vidéo, gardée dans l'état : les autres formats la suivent, sinon ils sortiraient décalés.
+  const cadence = (etat as EtatCadence).cadence ?? 25;
   d.passeLarge = await suivre(d.passeLarge, "image");
   for (const r of d.ratios) d.cadrages[r] = await suivre(d.cadrages[r], "image");
 
@@ -220,9 +275,12 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
   const bandeFaite = passe?.bande ?? d.bande ?? bandeDesPlans(etat.plans, d.source);
   const cadres = (r: RatioDeclinaison) => (d.plans[r] ?? []).map((p) => p.cadre);
   const avecImage = fini(t.passe) && !!passe?.fichierCle;
-  const aElargir = avecImage && d.ratios.some((r) => !bandeCouvre(bandeFaite, cadres(r)));
+  const aElargir = avecImage && (d.ratios.some((r) => !bandeCouvre(bandeFaite, cadres(r))) || !echelleCouvre(t.passe, cadresEtSorties(d.ratios, d.plans)));
   if (aElargir && aRelancer(d.passeLarge)) {
-    const tous = RATIOS_DECLINAISON.flatMap((r) => (d.plans[r] ?? plansDuFormat(r, etat.plans!, d.source)).map((p) => p.cadre));
+    const plansTous: PlansParFormat = Object.fromEntries(RATIOS_DECLINAISON.map((r) => [r, d.plans[r] ?? plansDuFormat(r, etat.plans!, d.source)]));
+    const formats = cadresEtSorties(RATIOS_DECLINAISON, plansTous);
+    const tous = formats.map((f) => f.cadre);
+    const echelle = await echelleDeLaPasseElargie(c, d.source, formats, deps);
     const b916 = bandeDesPlans(etat.plans, d.source);
     const bf = bandeDesFenetres(tous, d.source)!;
     const x = Math.min(b916.x, bf.x);
@@ -232,20 +290,23 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
     const lut = c.styles.lut && c.styles.lut.id !== "aucune" ? c.medias?.[c.styles.lut.id] : undefined;
     const look = (c.entrees as { facecamLookWill?: { peauLab?: number[]; murLab?: number[] } } | undefined)?.facecamLookWill;
     // Mêmes réglages que la passe du 9:16 (chaîne, étape 5), seule la bande change.
-    d.passeLarge = await soumettre(d.passeLarge, (e) => identifiant(ctx.versionId, "passe-formats", e, etat.tour ?? 0), {
+    d.passeLarge = await soumettre(d.passeLarge, (e) => identifiant(ctx.versionId, "passe-formats", e, etat.tour ?? 0), async (fichier) => ({
       source: await lire(prise.cle),
-      depots: { image: await deposer(cle("image-10bits-formats.mp4"), "video/mp4") },
+      depots: { image: await deposer(fichier("image-10bits-formats.mp4"), "video/mp4") },
       parametres: {
         etape: "passe",
+        ...parametresCadence(cadence),
         bande,
+        ...(echelle !== undefined ? { echelle } : {}),
         image: entrees.image,
         ...demandeRetouche(c),
+        ...lumiereStableDeLaCommande(c),
         ...(fini(t.visages) && visages?.pointsCle ? { points: await lire(visages.pointsCle), ...(visages.pisteVisageCle ? { piste: await lire(visages.pisteVisageCle) } : {}) } : {}),
         ...(lut ? { lut: { adresse: await lire(lut.cle), intensite: intensiteLutCommande(c.styles.lut) } } : {}),
         ...(look?.peauLab ? { lookWill: look } : {}),
-        cles: { image: cle("image-10bits-formats.mp4") },
+        cles: { image: fichier("image-10bits-formats.mp4") },
       },
-    });
+    }));
   }
   const large = d.passeLarge?.resultat as { fichierCle?: string; bande?: { x: number; largeur: number } } | undefined;
   if (aElargir && !fini(d.passeLarge) && !rate(d.passeLarge)) return;
@@ -263,20 +324,24 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
     // Passe élargie ratée : la prise est recadrée telle quelle (préparée), comme la piste 9:16 quand la passe rate.
     const imageSource = depuisLarge ? large!.fichierCle! : avecImage && !aElargir ? passe!.fichierCle! : null;
     const { largeur, hauteur } = DIMENSIONS_FACECAM[r];
-    d.cadrages[r] = await soumettre(d.cadrages[r], (e) => identifiant(ctx.travailId, `cadrage-${nom}`, e, etat.tour ?? 0), {
+    // C-08a : le cadrage reçoit l'échelle que la passe lue a RENDUE.
+    const echelle = imageSource ? echelleDeLaPasse(depuisLarge ? d.passeLarge : t.passe) : 1;
+    d.cadrages[r] = await soumettre(d.cadrages[r], (e) => identifiant(ctx.travailId, `cadrage-${nom}`, e, etat.tour ?? 0), async (fichier) => ({
       source: imageSource ? await lire(imageSource) : await lire(prise.cle),
-      depots: { montage: await deposer(cle(`montage-${nom}.mov`), "video/quicktime"), vignette: await deposer(cle(`vignette-${nom}.jpg`), "image/jpeg") },
+      depots: { montage: await deposer(fichier(`montage-${nom}.mov`), "video/quicktime"), vignette: await deposer(fichier(`vignette-${nom}.jpg`), "image/jpeg") },
       parametres: {
         etape: "cadrage",
+        ...parametresCadence(cadence),
         ...(imageSource ? { bande: (depuisLarge ? (large!.bande ?? d.bandeLarge) : (passe!.bande ?? bandeFaite)) ?? { x: 0 } } : { preparer: true, bande: { x: 0 } }),
+        ...(echelle < 1 ? { echelle } : {}),
         plans: plans.map((p) => ({ debutSec: p.debutSec, finSec: p.finSec, priseDebutSec: p.priseDebutSec, priseFinSec: p.priseFinSec, cadre: p.cadre })),
         son: await lire(sonCle),
         prise: await lire(prise.cle),
         ...(fini(t.visages) && visages?.pisteVisageCle ? { piste: await lire(visages.pisteVisageCle) } : {}),
         sortie: { largeur, hauteur },
-        cles: { montage: cle(`montage-${nom}.mov`), vignette: cle(`vignette-${nom}.jpg`) },
+        cles: { montage: fichier(`montage-${nom}.mov`), vignette: fichier(`vignette-${nom}.jpg`) },
       },
-    });
+    }));
   }
 }
 
@@ -288,6 +353,8 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
 export interface RepriseFormats {
   version: string;
   travaux: Pick<EtatChaine["travaux"], "son" | "passe" | "visages" | "cadrage">;
+  /** A-10b : le bloc des animations (déjà payé) : un format ajouté le reçoit sans rappeler Claude. */
+  animation?: { bloc: NonNullable<NonNullable<EtatChaine["animation"]>["bloc"]> };
   plans: PlanCamera[];
   bande?: { x: number; largeur: number };
   source?: { largeur: number; hauteur: number };
@@ -299,10 +366,7 @@ export interface RepriseFormats {
 }
 
 export interface RepriseHabillage {
-  /** Durée SANS la fin de marque. */
   dureeSec: number;
-  /** X-17 : la vidéo finit par la marque, un format ajouté aussi. */
-  fin?: true;
   mots: EntreeHabillageFacecam["mots"];
   coupesSec: number[];
   cartesMonteur?: CarteMonteur[];
@@ -314,6 +378,8 @@ export interface RepriseHabillage {
   memoireCartes?: MemoireCartesAuto;
   /** GV-ST-10 : mots désignés dans le script : mêmes mots colorés dans le format ajouté. */
   emphase?: string[];
+  /** X-17 : la vidéo finit par la marque, un format ajouté aussi. */
+  fin?: true;
 }
 
 /** Contrôle machine d'un format sur ses plans seuls (visage et ligne des sous-titres par défaut). */
@@ -374,6 +440,7 @@ export function completerAvecDeclinaisons(resultat: ResultatFabrication, etat: E
     ...(d?.source ? { source: d.source } : {}),
     faits: d ? d.ratios.filter((r) => d.cadrages[r]?.statut === "termine") : [],
     ...(d?.passeLarge?.statut === "termine" ? { passeLarge: d.passeLarge } : {}),
+    ...(etat.animation?.bloc ? { animation: { bloc: etat.animation.bloc } } : {}),
     ...(etat.habillage && !etat.habillage.abandonne && etat.habillage.base.mots
       ? { habillage: { dureeSec: sansFin(etat.habillage.base).dureeSec, ...(aLaFin(etat.habillage.base) ? { fin: true as const } : {}), mots: etat.habillage.base.mots, coupesSec: raccordsDesGardes(etat.coupes?.gardes ?? []), ...(etat.monteur?.cartes.length ? { cartesMonteur: etat.monteur.cartes } : {}), ...(etat.habillage.cartesAutoFiche?.ajustements.length ? { cartesAuto: etat.habillage.cartesAutoFiche.ajustements } : {}), ...(etat.habillage.cartesAutoFiche?.retirees?.length ? { cartesAutoRetirees: etat.habillage.cartesAutoFiche.retirees } : {}), ...(etat.memoireCartes ? { memoireCartes: etat.memoireCartes } : {}), ...(etat.habillage.motsImportants?.emphase?.length ? { emphase: etat.habillage.motsImportants.emphase } : {}) } }
       : {}),
@@ -402,18 +469,22 @@ export function completerAvecDeclinaisons(resultat: ResultatFabrication, etat: E
 /* ------------------------------------------------------------------ */
 
 /** État de chaîne d'un format ajouté après coup, depuis ce que la fabrication a gardé (rien n'est refait). */
-export function etatRepriseFormats(projetMontage: Record<string, unknown> | undefined, ratios: RatioFacecam[]): EtatChaine | null {
+export function etatRepriseFormats(projetMontage: Record<string, unknown> | undefined, ratios: RatioFacecam[]): (EtatChaine & EtatCadence) | null {
   const reprise = projetMontage?.repriseFormats as RepriseFormats | undefined;
   if (!reprise?.plans?.length || !reprise.travaux?.son || reprise.travaux.son.statut !== "termine") return null;
   const voulus = ratios.filter((r): r is RatioDeclinaison => r !== "9:16");
   if (!voulus.length) return null;
   const visages = reprise.travaux.visages?.resultat as { largeurSource?: number; hauteurSource?: number } | undefined;
   const source = reprise.source ?? { largeur: visages?.largeurSource ?? 3840, hauteur: visages?.hauteurSource ?? 2160 };
+  const cadence = cadenceDeLaReprise(reprise.travaux);
   return {
     version: "reprise-formats-1",
+    ...(cadence === 30 ? { cadence } : {}),
     travaux: { ...reprise.travaux },
     plans: reprise.plans,
     sauts: [],
+    // Le 9:16 n'est pas refait : son animation est tenue pour réglée, seuls les formats ajoutés se rendent.
+    ...(reprise.animation ? { animation: { statut: "fait" as const, essais: {}, sansAppel: true as const, bloc: reprise.animation.bloc } } : {}),
     mots: { statut: "fait", essais: 0 },
     declinaisons: {
       version: VERSION_FORMATS_FACECAM,
@@ -464,7 +535,7 @@ export function estimationNouveauFormat(etat: EtatChaine): EstimationNouveauForm
   const resultat = passe?.resultat as { fichierCle?: string; bande?: { x: number; largeur: number } } | undefined;
   const avecImage = passe?.statut === "termine" && !!resultat?.fichierCle;
   const bande = resultat?.bande ?? d?.bande ?? (d && plans.length ? bandeDesPlans(plans, d.source) : undefined);
-  const passeElargie = !!d && avecImage && d.passeLarge?.statut !== "termine" && d.ratios.some((r) => !bandeCouvre(bande, (d.plans[r] ?? []).map((p) => p.cadre)));
+  const passeElargie = !!d && avecImage && d.passeLarge?.statut !== "termine" && (d.ratios.some((r) => !bandeCouvre(bande, (d.plans[r] ?? []).map((p) => p.cadre))) || !echelleCouvre(passe, cadresEtSorties(d.ratios, d.plans)));
   const n = Math.max(1, d?.ratios.length ?? 1);
   const D = DUREES_NOUVEAU_FORMAT;
   const passeSec = passeElargie ? Math.round(D.passeParSecPrise * dureePrise) : 0;
@@ -520,9 +591,16 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
     d.pisteLue = true;
   }
   await avancerDeclinaisons(etat, commande, ctx, deps);
+  // A-10b : les animations du format ajouté, depuis le bloc gardé.
+  if (declinaisonsFinies(etat) && d.repriseHabillage) {
+    const mots = d.repriseHabillage.mots ?? [];
+    await avancerAnimationsFormats({ etat, commande, ctx, deps, mots: async () => mots, cle: (nom) => cleResultat(commande, ctx.versionId, nom) });
+  }
   // Puis l'habillage du format (mêmes sous-titres, mêmes cartes, composition finale), comme à la fabrication.
   if (declinaisonsFinies(etat) && deps.habillage && d.repriseHabillage) {
-    if (!d.habillages) {
+    // A-13 : le format ajouté livre le son visé quand le contrôle de fin est allumé (lu à chaque tour, en panne : non).
+    const outils = outilsAvecSonLivre(deps.habillage, (await deps.controleCommun?.().catch(() => false)) === true);
+    if (!d.habillages || d.ratios.some((r) => !d.habillages![r])) {
       const h = d.repriseHabillage;
       const simule = deps.facecam.mode === "simulation";
       const cartes: CartePosee[] = [];
@@ -531,14 +609,22 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
         const posee = cartePosee(m, code, commande.intensite?.niveau);
         if (posee) cartes.push(posee);
       }
+      // X-23 : mêmes règles qu'au montage (chiffre encore dit, capture toujours là).
+      const permises = cartes.some((c) => c.expliquer) ? expliquerEncorePermis(cartes, { captures: await deps.captures?.().catch(() => undefined), mots: h.mots })! : cartes;
       const lut = commande.styles.lut && commande.styles.lut.id !== "aucune" ? commande.medias?.[commande.styles.lut.id] : undefined;
+      // D-04 : allumée, la hauteur suit le visage dans le format ajouté aussi.
+      const placement = await placementDeLaCommande(commande, etat, simule ? undefined : deps.lireJsonGz);
+      // D-11 : les sons demandés au monteur, que la fabrication en 9:16 seul n'a pas eu à garder.
+      const demandes = commande.entrees?.facecamBruitages === 1 ? bruitagesDemandes(lireReglagesMonteur(commande.entrees).son.bruitages, h.dureeSec) : [];
+      if (demandes.length) d.sonsCommuns ??= demandes;
       await preparerHabillagesFormats(
         etat,
-        { dureeSec: h.dureeSec, ...(h.fin ? { fin: true } : {}), mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
-        deps.habillage,
+        { ...placement, dureeSec: h.dureeSec, ...(h.fin ? { fin: true } : {}), mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes: permises } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
+        outils,
+        sonsDesFormats(etat, commande, h.mots, h.dureeSec),
       );
     }
-    await avancerHabillagesFormats(etat, commande, ctx, deps.habillage);
+    await avancerHabillagesFormats(etat, commande, ctx, outils);
   }
   const fini = declinaisonsFinies(etat) && (!deps.habillage || !d.repriseHabillage || habillagesFormatsRegles(etat));
   const faits = d.ratios.filter((r) => d.cadrages[r]?.statut === "termine");
@@ -575,6 +661,7 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
   // A-13 : un format ajouté ne passe pas par les accroches ; son bilan ne juge que lui (le 9:16 n'est pas refait).
   delete etat.controleFin;
   try {
+    noterExportSoigne(etat, commande);
     if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false, ratios: d.ratios });
   } catch (e) {
     console.warn("[facecam] contrôle de fin impossible :", e instanceof Error ? e.message : e);
@@ -649,7 +736,8 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     // Même style de carte que le 9:16 (lot C2 : Sobre ou Spectaculaire).
     const mp = { ...miseEnPage(rendu.ratioMotion, rendu.dispositionMotion, c.finSec - c.debutSec), ...(c.style ? { style: c.style } : {}) };
     const carte = c.carte ? calerCarteTous(c.carte, e.mots, c.debutSec, mp.images / mp.fps) : undefined;
-    const r = preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
+    const code = e.versionSimple ? undefined : c.code;
+    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: position }) : preparerCarteTous({ carte, code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, peindreCarte(mp, code ? undefined : carte?.modele, e.cartesIvoire));
     if (!r.parametres) continue;
     // Clé d'après le rendu : une carte identique (4:5 plein écran en 4:5 et en 16:9) n'est rendue qu'une fois.
     const suffixe = `${nomRatio(rendu.ratioMotion)}${rendu.dispositionMotion === "moitie-haute" ? "-haut" : ""}`;
@@ -667,10 +755,16 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     if (disposition.type === "gauche" && "sourceX" in placement) ecransPartages.push({ debutSec: c.debutSec, finSec: fin, carteCle: cle, sourceY: 0, cote: "gauche", largeurCarte: disposition.largeurCarte, sourceX: placement.sourceX, ligne });
     else if ("sourceY" in placement) ecransPartages.push({ debutSec: c.debutSec, finSec: fin, carteCle: cle, sourceY: placement.sourceY, ligne });
   }
-  const groupes = grouperMots(recollerElisionsHorodatees(e.mots), GROUPEMENT_FACECAM);
+  // D-23 : la même taille demandée pour chaque format, par-dessus la lettre du format.
+  const taille = tailleDemandee(e);
+  const demandee = taille ? (echelleTexteFormat(ratio) ?? W / 1080) * taille : echelleTexteFormat(ratio);
+  const groupes = grouperSousTitresFacecam(e.mots, ratio, e.sousTitresMaison && { ...e.sousTitresMaison, echelle: demandee });
   // Mots importants : une règle unique avec repli (emphase du script, sinon mots forts de la transcription), dans le style choisi.
-  const { segments, source: sourceMotsImportants } = marquerMotsDuScript(e.coupesSec?.length ? recalerSurCoupes(groupes, e.coupesSec, { fenetreSec: SOUS_TITRES_FACECAM.fenetreCoupeSec }) : groupes, e.emphase);
-  const echelle = echelleTexteFormat(ratio);
+  const { segments: marques, source: sourceMotsImportants } = marquerMotsDuScript(e.coupesSec?.length ? recalerSurCoupes(groupes, e.coupesSec, { fenetreSec: SOUS_TITRES_FACECAM.fenetreCoupeSec }) : groupes, emphaseAffichee(e));
+  const segments = marquerRetires(marques, e.sousTitresOrdres?.retires);
+  // D-04 : la hauteur suit le visage, plan par plan. L'écran partagé des autres formats ne change pas.
+  const pose = e.placement && plans.length ? lignesDuFormat(ratio, plans, segments, ecransPartages, e.placement.position, taille ?? 1) : undefined;
+  const echelle = pose && pose.echelle !== 1 ? (demandee ?? W / 1080) * pose.echelle : demandee;
   // Finitions du 10/10 : un titre affiché n'est pas répété en sous-titre (comme en 9:16).
   const textesAffiches = textesAffichesDesCartes(posees.map((c) => ({ ...c, disposition: renduCarteFormat(ratio, c.disposition).posee === "plein-ecran" ? ("plein-ecran" as const) : ("moitie-haute" as const) })));
   const entree: EntreeComposition = {
@@ -685,17 +779,20 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     sourcePreCadree: true,
     source10bits: true,
     positionSousTitresPct: position,
+    ...(pose?.lignes.length ? { lignesSousTitres: pose.lignes } : {}),
     ...(ecransPartages.length ? { ecransPartages } : {}),
     ...(cartesPleinEcran.length ? { cartesPleinEcran } : {}),
     ...(e.lookLutCle ? { lookBroll: { lutCle: e.lookLutCle, ...(e.lookLutIntensite !== undefined ? { intensite: e.lookLutIntensite } : {}) } } : {}),
     ...(echelle !== undefined ? { echelleSousTitres: echelle } : {}),
+    ...(e.sousTitresMaison && e.sousTitresOrdres?.accent === "aucun" ? { accentSousTitres: "aucun" as const } : {}),
     ...(textesAffiches.length ? { textesAffiches } : {}),
   };
   const controle = plans.length
     ? controlerFormat({
         ratio,
         plans,
-        sousTitres: { centrePct: position, jonctions: ecransPartages.map((x) => ({ debutSec: x.debutSec, finSec: x.finSec, centrePct: x.ligne!.centrePct, ...(x.ligne?.colonne ? { colonne: x.ligne.colonne } : {}) })) },
+        sousTitres: { centrePct: position, jonctions: [...ecransPartages.map((x) => ({ debutSec: x.debutSec, finSec: x.finSec, centrePct: x.ligne!.centrePct, ...(x.ligne?.colonne ? { colonne: x.ligne.colonne } : {}) })), ...(pose?.lignes ?? [])] },
+        ...(pose ? { placement: true } : {}),
         ecransPartages: passagesControle,
         cartesPleinEcran,
       })
@@ -721,11 +818,21 @@ export interface HabillageDuFormat {
   alertesControle: AlerteQualite[];
 }
 
+/** D-11 : les sons des plaquettes qu'un format montre, mêmes règles qu'au 9:16 (sans la marque figée : aucun). */
+function sonsDesFormats(etat: EtatChaine, c: CommandeFabrication, mots: Parameters<typeof bruitagesDesAnimations>[0]["mots"], dureeSec: number) {
+  return (r: RatioDeclinaison) => {
+    const bloc = etat.animation?.bloc;
+    if (!bloc) return [];
+    const style = (c.styles?.styleVerrouille ?? STYLE_NEUTRE).bruitages;
+    return bruitagesDesAnimations({ entrees: c.entrees, style, bloc: blocDuFormat(bloc, r, etat.animation?.formats?.[r as "4:5"]?.pleinEcran === 1), mots, dureeSec, mouvementUni: marqueAnimation(c.entrees)?.mouvementUni === 1, dejaPoses: etat.declinaisons?.sonsCommuns }).places;
+  };
+}
+
 /**
  * Pendant l'habillage du 9:16 (mêmes mots montés, mêmes raccords, mêmes cartes du monteur) : l'habillage de chaque
  * format fait, ses cartes soumises (une carte identique d'un format à l'autre n'est rendue qu'une fois).
  */
-export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<EntreeHabillageFacecam, "pisteMonteeCle">, outils: OutilsMontage): Promise<void> {
+export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<EntreeHabillageFacecam, "pisteMonteeCle">, outils: OutilsMontage, sons?: (r: RatioDeclinaison) => NonNullable<BaseComposition["bruitages"]>): Promise<void> {
   const d = etat.declinaisons;
   if (!d) return;
   d.habillages ??= {};
@@ -734,7 +841,11 @@ export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<E
   for (const r of d.ratios) {
     const montage = d.cadrages[r]?.statut === "termine" ? (d.cadrages[r]!.resultat as { fichierCle?: string } | undefined)?.fichierCle : undefined;
     if (!montage || d.habillages[r]) continue;
-    const h = habillageFacecamRatio({ ...entree, pisteMonteeCle: montage, plansFormat: d.plans[r] }, r);
+    // A-10b : tant que l'animation du format se rend, il attend (sans erreur) ; faite, ses cartes automatiques partent.
+    if (pisteAHabiller(etat, r, montage) === "attendre") continue;
+    const anime = animationDuFormat(etat, r);
+    const retirees = anime ? retireesAvecDosage("aucun", entree.cartesAutoRetirees ?? [], entree) : [];
+    const h = habillageFacecamRatio({ ...entree, ...(retirees.length ? { cartesAutoRetirees: retirees } : {}), pisteMonteeCle: montage, plansFormat: d.plans[r] }, r);
     try {
       for (const carte of h.cartes) {
         if (d.cartes[carte.cle]) continue;
@@ -752,10 +863,13 @@ export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<E
       (d.rates ??= []).push({ ratio: r, message: "L'habillage de ce format n'a pas abouti : il est livré sans sous-titres ni cartes." });
       continue;
     }
-    const e = h.entree;
+    const { entree: e } = poserAnimation(anime, h.entree, r);
+    // D-11 : les mêmes sons que le 9:16, moins les plaquettes que ce format ne montre pas.
+    const bruitages = [...(d.sonsCommuns ?? []), ...(anime ? (sons?.(r) ?? []) : [])];
     d.habillages[r] = {
       cartes: h.cartes.map((x) => x.cle),
       base: {
+        ...(bruitages.length ? { bruitages } : {}),
         plans: e.plans,
         segments: e.segments,
         dureeSec: e.dureeSec,
@@ -763,7 +877,7 @@ export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<E
         audioCle: e.audioCle,
         pistesDouble: e.pistesDouble,
         pistesDepuisLook: true,
-        supplements: { sourcePreCadree: e.sourcePreCadree, source10bits: e.source10bits, positionSousTitresPct: e.positionSousTitresPct, ecransPartages: e.ecransPartages, cartesPleinEcran: e.cartesPleinEcran, lookBroll: e.lookBroll, ...(e.echelleSousTitres !== undefined ? { echelleSousTitres: e.echelleSousTitres } : {}), ...(e.textesAffiches?.length ? { textesAffiches: e.textesAffiches } : {}) },
+        supplements: { sourcePreCadree: e.sourcePreCadree, source10bits: e.source10bits, positionSousTitresPct: e.positionSousTitresPct, ...(e.lignesSousTitres ? { lignesSousTitres: e.lignesSousTitres } : {}), ecransPartages: e.ecransPartages, cartesPleinEcran: e.cartesPleinEcran, lookBroll: e.lookBroll, ...(e.echelleSousTitres !== undefined ? { echelleSousTitres: e.echelleSousTitres } : {}), ...(e.textesAffiches?.length ? { textesAffiches: e.textesAffiches } : {}) },
       },
       alertesControle: h.controle?.alertes ?? [],
     };
@@ -779,7 +893,7 @@ export async function avancerHabillagesFormats(etat: EtatChaine, c: CommandeFabr
   const d = etat.declinaisons;
   if (!d?.habillages) return;
   // Un format coché après l'habillage du 9:16 est habillé à son tour, avec la même entrée.
-  if (d.entreeHabillage) await preparerHabillagesFormats(etat, d.entreeHabillage, outils);
+  if (d.entreeHabillage) await preparerHabillagesFormats(etat, d.entreeHabillage, outils, sonsDesFormats(etat, c, d.entreeHabillage.mots, d.entreeHabillage.dureeSec));
   for (const carte of Object.values(d.cartes ?? {})) {
     if (carte.statut !== "soumise") continue;
     let s: Awaited<ReturnType<typeof suivreRendu>>;
@@ -814,8 +928,14 @@ export async function avancerHabillagesFormats(etat: EtatChaine, c: CommandeFabr
     const h = d.habillages[r];
     if (!h || h.sortie || h.abandonne) continue;
     if (h.cartes.some((k) => d.cartes?.[k]?.statut === "soumise")) continue;
+    // D-11 : un effet raté n'a pas de son ici non plus ; tant qu'un effet se rend, le format attend de le savoir.
+    if (c.entrees?.facecamBruitages === 1 && h.base.bruitages) {
+      const effets = etat.habillage?.effets ?? [];
+      if (!etat.habillage?.abandonne && !etat.habillage?.sortie && effets.some((x) => x.statut === "attente" || x.statut === "soumise")) continue;
+      h.base.bruitages = h.base.bruitages.filter((b) => !effets.some((x) => x.statut === "echec" && x.id === b.planId));
+    }
     try {
-      h.composition = await avancerCompositions(h.composition ?? {}, c, [r], h.base, "complet", `${ctx.travailId}-facecam`, outils);
+      h.composition = await avancerCompositions(h.composition ?? {}, commandeALaCadence(commandeAvecVerre(c, h.base), (etat as EtatCadence).cadence ?? 25), [r], h.base, "complet", `${ctx.travailId}-facecam`, outils);
     } catch (e) {
       if (!(e instanceof ErreurRendu)) throw e;
       if (renduPassager(etat, e)) continue;

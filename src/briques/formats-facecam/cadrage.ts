@@ -146,7 +146,12 @@ function visageDansImage(v: VisageSource, cadre: CadreSource, source: { largeur:
  */
 export function plansDuFormat(ratio: RatioFacecam, plans916: PlanCamera[], source: { largeur: number; hauteur: number }, piste?: PisteVisage | null): PlanFormat[] {
   const derniers = new Map<number, VisageSource>();
-  return plans916.map((p) => {
+  let precedente = 0;
+  return plans916.map((plan) => {
+    // C-14 : en 16:9, jamais au-delà de 115 ; après un 115, le plan redescend à 100 (une coupe garde son saut de taille).
+    const taille = ratio === "16:9" && plan.taille > 115 ? (precedente === 115 ? 100 : 115) : plan.taille;
+    precedente = taille;
+    const p = { ...plan, taille } as PlanCamera;
     let v = visageDuPlan(p, source, piste);
     const dernier = derniers.get(p.taille);
     if (dernier && Math.abs(dernier.yeuxX - v.yeuxX) < CADRAGE_FORMATS.zoneMorte && Math.abs(dernier.yeuxY - v.yeuxY) < CADRAGE_FORMATS.zoneMorte) v = dernier;
@@ -154,6 +159,19 @@ export function plansDuFormat(ratio: RatioFacecam, plans916: PlanCamera[], sourc
     const f = fenetreFormat(ratio, p.taille, v, source);
     return { ...p, ratio, cadre: f.cadre, yeuxHauteur: f.yeuxHauteur, agrandissement: f.agrandissement, ...visageDansImage(v, f.cadre, source) };
   });
+}
+
+/**
+ * Les plans du 9:16 tels qu'ils sont (même cadre, même hauteur des yeux), avec le visage et l'agrandissement que le
+ * contrôle par format attend. Rien n'est recadré : le 9:16 n'est jamais recalculé.
+ */
+export function plans916PourControle(plans: PlanCamera[], source: { largeur: number; hauteur: number }, piste?: PisteVisage | null): PlanFormat[] {
+  return plans.map((p) => ({
+    ...p,
+    ratio: "9:16" as const,
+    agrandissement: arrondi(DIMENSIONS_FACECAM["9:16"].hauteur / p.cadre.hauteur),
+    ...visageDansImage(visageDuPlan(p, source, piste), p.cadre, source),
+  }));
 }
 
 /** Bande de la passe image (colonne de la source) couvrant toutes ces fenêtres, avec une marge, en pixels pairs. */

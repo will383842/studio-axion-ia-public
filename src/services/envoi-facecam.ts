@@ -12,17 +12,25 @@
 import "server-only";
 import { assemblerBlocs, codeVariante, empreinte, empreinteCorps, texteDesBlocs } from "@/domaine/derivations-generateur";
 import { lireEntreesFacecam, type ConsigneFacecam } from "@/domaine/facecam";
+import { AVIS_DOLBY_5, AVIS_IMAGE_PLATE, AVIS_LOG } from "@/domaine/avant-de-filmer";
+import { constatsDeLaPrise } from "@/domaine/facecam-constats";
 import type { BlocScript, Id, ReseauDeclinaison, Script, VarianteReseau } from "@/domaine/types";
 import { formatGenerateur } from "@/formats";
 import { miseEnFormePrompteur } from "@/generateur/chaine";
+import { GESTES_AVIS } from "@/moteurs/montage-facecam/alertes-prise";
 import { nouvelId } from "@/lib/ids";
 import { depots, ErreurStudio, horodatage, journaliser, maintenant, sousVerrou } from "./_commun";
 import { exigerSession } from "./auth";
+import { rattacherCaptures } from "./captures-facecam";
+import { avisDeLaPrise } from "./etiquettes-prise";
 import { attribuerNumero, creerSujet, validerVariante } from "./generateur";
 import { ID_FORMAT_FACECAM } from "./monteur-facecam";
 import { lirePlaceAligneur } from "./place-aligneur";
 import { lireReglageFacecam } from "./reglages-facecam";
 import { creerSeance, enregistrerPrise } from "./tournage";
+import { entreesAvecFormats } from "@/briques/formats-facecam/ratios";
+import { lireReglages, seulement } from "@/domaine/reglages-facecam-ecran";
+import { ouvertureDesReglages } from "./style-facecam";
 
 export interface VueEnvoi {
   varianteId: Id;
@@ -33,6 +41,9 @@ export interface VueEnvoi {
   videoId?: Id;
   /** X-27b : la plus grosse prise que le serveur peut monter maintenant (octets) ; absent : pas de mesure. */
   placeMontageOctets?: number;
+  /** C-10 et C-13 : présents seulement réglage allumé. */
+  avisLog?: true;
+  avisPrise?: true;
 }
 
 export async function vueEnvoiFacecam(varianteId: Id): Promise<VueEnvoi | null> {
@@ -43,7 +54,11 @@ export async function vueEnvoiFacecam(varianteId: Id): Promise<VueEnvoi | null> 
   const m = await d.scriptsMaitres.obtenir(v.scriptMaitreId);
   // X-27b : réglage `facecam.controlePlace`, éteint par défaut (aucun appel). Il ne commande que le conseil avant l'envoi.
   const place = (await lireReglageFacecam<boolean>("facecam.controlePlace")) ? await lirePlaceAligneur() : null;
+  const avisLog = (await lireReglageFacecam<boolean>("facecam.avisLog")) === true;
+  const avisPrise = (await lireReglageFacecam<boolean>("facecam.avisPrise")) === true;
   return {
+    ...(avisLog ? { avisLog: true as const } : {}),
+    ...(avisPrise ? { avisPrise: true as const } : {}),
     varianteId: v.id,
     code: v.code,
     titre: m?.angle?.titre ?? m?.brief.idee ?? v.code,
@@ -165,9 +180,85 @@ export interface ResultatReception {
   travailId?: Id;
   /** Le montage n'a pas pu partir : pourquoi, en mots simples (la vidéo est bien reçue). */
   enAttente?: string;
+  /** C-10 : la phrase d'avis sur la prise reçue ; réglage `facecam.avisLog`. */
+  avis?: string;
 }
 
-export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeSec: number, demande?: string): Promise<ResultatReception> {
+/** C-10 : seul contrôle possible d'un envoi depuis Google Drive. Éteint : aucune lecture. */
+async function avisDeLaReception(fichierId: Id): Promise<{ avis?: string }> {
+  if ((await lireReglageFacecam<boolean>("facecam.avisLog")) !== true) return {};
+  const lu = await avisDeLaPrise(fichierId);
+  return lu === "log" ? { avis: AVIS_LOG } : lu === "dolby-5" ? { avis: AVIS_DOLBY_5 } : lu === "image-plate" ? { avis: AVIS_IMAGE_PLATE } : {};
+}
+
+/** C-10 : le même avis dans l'encart « Votre prise » du montage qui vient de partir. Ne fait jamais échouer la réception. */
+export async function porterALEncart(travailId: Id | undefined, avis: string | undefined): Promise<void> {
+  if (!travailId || !avis) return;
+  try {
+    // Lu et écrit SOUS le verrou de la boucle : ses écritures ne passent pas entre les deux.
+    await sousVerrou(async () => {
+      const t = await depots().travaux.obtenir(travailId);
+      if (t) await depots().travaux.modifier(travailId, { parametres: { ...t.parametres, avisEnvoi: avis } });
+    });
+  } catch {
+    console.warn("Face caméra : avis de réception non porté à l'encart.");
+  }
+}
+
+/**
+ * B-14 : la réponse aux avis « prévenir tôt ». Rien tant que le montage en cours n'en porte aucun. La prise n'est jamais
+ * effacée et la vidéo jamais mise à la corbeille.
+ */
+export async function repondreAvisPrise(videoId: Id, reponse: "monter" | "refilmer"): Promise<{ etat: "rien" | "continue" | "annulee" }> {
+  await exigerSession();
+  const gestes: string[] = [GESTES_AVIS.monter.id, GESTES_AVIS.refilmer.id];
+  const travail = (await depots().travaux.lister((t) => t.cibleId === videoId && t.statut !== "termine" && t.statut !== "annule" && t.statut !== "echec")).find((t) =>
+    constatsDeLaPrise(t.parametres).some((c) => c.gestes.some((g) => gestes.includes(g.id))),
+  );
+  if (!travail) return { etat: "rien" };
+  if (reponse === "monter") {
+    await journaliser("fabrication", "Avis sur la prise : « Monter quand même »", { type: "video", id: videoId });
+    return { etat: "continue" };
+  }
+  const { annulerTravail } = await import("./travaux");
+  if (!(await annulerTravail(travail.id))) return { etat: "rien" };
+  await journaliser("fabrication", "Avis sur la prise : « Je refilme », montage arrêté", { type: "video", id: videoId });
+  return { etat: "annulee" };
+}
+
+/** D-20a : les réglages choisis avant l'envoi, rangés sur la vidéo. Ils ne font jamais échouer une réception. */
+async function rangerReglages(videoId: Id, choisis: unknown): Promise<void> {
+  const d = depots();
+  try {
+    const { valeurs, erreurs } = lireReglages(choisis);
+    if (Object.keys(erreurs).length) await journaliser("tournage", "Réglages choisis avant l'envoi : une partie n'est pas lisible, elle est ignorée", { type: "video", id: videoId });
+    const retenues = seulement(valeurs, (await ouvertureDesReglages()).ouverts);
+    const video = await d.videos.obtenir(videoId);
+    if (!video || !Object.keys(retenues).length) return;
+    const entrees = { ...video.entrees, facecamReglages: retenues } as Record<string, unknown>;
+    await d.videos.modifier(videoId, {
+      entrees: retenues.formats ? entreesAvecFormats(entrees, retenues.formats) : entrees,
+      ...(retenues.niveauAnimation ? { styles: { ...video.styles, dosageMotion: retenues.niveauAnimation } } : {}),
+      ...(retenues.formats ? { ratios: retenues.formats } : {}),
+    });
+  } catch {
+    console.warn("Face caméra : réglages d'avant l'envoi non rangés.");
+  }
+}
+
+/** Le montage TERMINÉ de cette vidéo qui portait déjà ce fichier ; `undefined` : il n'y en a pas. */
+async function montageFiniDeLaPrise(videoId: Id, fichierId: Id): Promise<Id | undefined> {
+  const d = depots();
+  const cle = (await d.fichiers.obtenir(fichierId))?.cleStockage;
+  if (!cle) return undefined;
+  for (const t of await d.travaux.lister((x) => x.cibleId === videoId && x.type === "fabrication" && x.statut === "termine")) {
+    const version = t.versionId ? await d.versions.obtenir(t.versionId) : null;
+    if (version?.commande?.prises?.some((p) => p.cle === cle)) return t.id;
+  }
+  return undefined;
+}
+
+export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeSec: number, demande?: string, reglages?: unknown): Promise<ResultatReception> {
   await exigerSession();
   const d = depots();
   const v = await d.variantes.obtenir(varianteId);
@@ -178,24 +269,38 @@ export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeS
   const seances = (await d.sessionsTournage.lister((s) => !s.archiveLe && s.varianteIds.includes(varianteId))).sort((a, b) => b.creeLe.localeCompare(a.creeLe));
   const seance = seances[0] ?? (await creerSeance([varianteId]));
   const { videoId } = await enregistrerPrise({ seanceId: seance.id, varianteId, fichierId, dureeSec });
+  // D-13 : les captures en attente suivent la vidéo ; leur panne n'arrête jamais la réception (réglage éteint : rien).
+  await rattacherCaptures(videoId, varianteId).catch(() => journaliser("tournage", "Les captures en attente n'ont pas pu être rattachées à la vidéo", { type: "video", id: videoId }));
 
   const texte = demande?.trim().slice(0, 1000);
   if (texte) {
     const video = await d.videos.obtenir(videoId);
     const entrees = (video?.entrees ?? {}) as Record<string, unknown>;
     const facecam = lireEntreesFacecam(entrees);
+    // Réception refaite après une coupure (D-18) : la même demande n'est pas notée deux fois.
+    const deja = facecam.consignes.some((c) => c.origine === "ecrite" && c.texte === texte);
     const consigne: ConsigneFacecam = { id: nouvelId("csg"), origine: "ecrite", texte, etat: "comprise", le: maintenant() };
-    await d.videos.modifier(videoId, { entrees: { ...entrees, facecam: { ...facecam, consignes: [...facecam.consignes, consigne] } } });
+    if (!deja) await d.videos.modifier(videoId, { entrees: { ...entrees, facecam: { ...facecam, consignes: [...facecam.consignes, consigne] } } });
   }
+  if (reglages !== undefined) await rangerReglages(videoId, reglages);
   await journaliser("tournage", "Vidéo face caméra reçue depuis l'iPhone", { type: "video", id: videoId });
 
+  const avis = await avisDeLaReception(fichierId);
+  // « Reprendre » après une réponse perdue : la prise déjà montée rend son montage, aucun second ne part.
+  const fini = await montageFiniDeLaPrise(videoId, fichierId);
+  if (fini) return { videoId, travailId: fini, ...avis };
   try {
     const { monterJeLis } = await import("./fabrication-reseaux");
     // Format sans prix : l'accord est donné d'office côté serveur (`accordDuFormat`), aucun accord écrit en dur ici.
     const r = await monterJeLis(varianteId, { confirme: false });
-    return { videoId: r.videoId, travailId: r.travailId };
+    await porterALEncart(r.travailId, avis.avis);
+    return { videoId: r.videoId, travailId: r.travailId, ...avis };
   } catch (e) {
-    if (e instanceof ErreurStudio) return { videoId, enAttente: e.message };
+    if (e instanceof ErreurStudio) {
+      // X-06 : réglage allumé, l'attente est gardée et la boucle relancera. La noter ne fait jamais échouer la réception.
+      await import("./relance-facecam").then((m) => m.noterAttente(videoId, varianteId, e)).catch(() => undefined);
+      return { videoId, enAttente: e.message, ...avis };
+    }
     throw e;
   }
 }

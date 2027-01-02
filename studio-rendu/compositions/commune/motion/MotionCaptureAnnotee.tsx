@@ -9,7 +9,7 @@ import { mixer } from "../../../../src/briques/motion/courbes";
 import { largeurMotMotion } from "../../../../src/briques/motion/mesure";
 import type { MiseEnPageCarte } from "../../../../src/briques/motion/types";
 import type { AnnotationCapture, DonneesCaptureAnnotee } from "../../../../src/briques/motion/types-etendus";
-import { avecOpacite, CarteMotion, COULEURS, DUREES, echelleRessort, progres, TexteCinetique, useMotion, type Zone } from "./noyau";
+import { avecOpacite, CarteMotion, DUREES, echelleRessort, progres, TexteCinetique, useMotion, type Zone } from "./noyau";
 import { ImageCapture, tailleTitreAjustee } from "./outils-etendus";
 import { CaptureAnnoteeSpectaculaire } from "./spectaculaire/CaptureAnnoteeSpectaculaire";
 
@@ -120,26 +120,26 @@ export function positionEtiquette(b: { x: number; y: number; largeur: number; ha
 /* ------------------------------------------------------------------ */
 
 function Annotation({ a, i, h, W, H, s, actif }: { a: AnnotationCapture; i: number; h: number; W: number; H: number; s: number; actif: number }) {
-  const { t, u } = useMotion();
+  const { t, u, couleurs, claire } = useMotion();
   const x = a.x * W;
   const y = a.y * H;
   const l = a.largeur * W;
   const ht = a.hauteur * H;
   const ep = (Math.max(5, 7 * u) / s).toFixed(2);
   const k = progres(t, h, a.type === "surligne" ? 0.45 : 0.6, "glisse");
-  const lueur = { filter: `drop-shadow(0 0 ${(8 * u) / s}px ${avecOpacite(COULEURS.orangeVif, 0.7)})` };
+  const lueur = claire ? undefined : { filter: `drop-shadow(0 0 ${(8 * u) / s}px ${avecOpacite(couleurs.orangeVif, 0.7)})` };
   const opacite = 0.55 + 0.45 * actif;
   if (k <= 0) return null;
   switch (a.type) {
     case "cercle":
-      return <path d={cheminCercle(x, y, l, ht, i)} fill="none" stroke={COULEURS.orangeVif} strokeWidth={ep} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={(1 - k).toFixed(4)} opacity={opacite} style={lueur} />;
+      return <path d={cheminCercle(x, y, l, ht, i)} fill="none" stroke={couleurs.orangeVif} strokeWidth={ep} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={(1 - k).toFixed(4)} opacity={opacite} style={lueur} />;
     case "cadre":
-      return <rect x={x - 8} y={y - 8} width={l + 16} height={ht + 16} rx={18 / s} fill="none" stroke={COULEURS.orangeVif} strokeWidth={ep} pathLength={1} strokeDasharray="1 1" strokeDashoffset={(1 - k).toFixed(4)} opacity={opacite} style={lueur} />;
+      return <rect x={x - 8} y={y - 8} width={l + 16} height={ht + 16} rx={18 / s} fill="none" stroke={couleurs.orangeVif} strokeWidth={ep} pathLength={1} strokeDasharray="1 1" strokeDashoffset={(1 - k).toFixed(4)} opacity={opacite} style={lueur} />;
     case "surligne":
       return (
         <g opacity={opacite}>
-          <rect x={x} y={y} width={l * k} height={ht} rx={10 / s} fill={COULEURS.orangeVif} opacity={0.3} style={{ mixBlendMode: "multiply" }} />
-          <rect x={x} y={y + ht - (6 * u) / s} width={l * k} height={(6 * u) / s} rx={3 / s} fill={COULEURS.orangeVif} />
+          <rect x={x} y={y} width={l * k} height={ht} rx={10 / s} fill={couleurs.orangeVif} opacity={0.3} style={claire ? undefined : { mixBlendMode: "multiply" }} />
+          <rect x={x} y={y + ht - (6 * u) / s} width={l * k} height={(6 * u) / s} rx={3 / s} fill={couleurs.orangeVif} />
         </g>
       );
     case "fleche": {
@@ -148,12 +148,12 @@ function Annotation({ a, i, h, W, H, s, actif }: { a: AnnotationCapture; i: numb
       const taillePointe = (30 * u) / s;
       return (
         <g opacity={opacite} style={lueur}>
-          <path d={f.d} fill="none" stroke={COULEURS.orangeVif} strokeWidth={ep} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={(1 - k).toFixed(4)} />
+          <path d={f.d} fill="none" stroke={couleurs.orangeVif} strokeWidth={ep} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={(1 - k).toFixed(4)} />
           {pointe > 0 && (
             <path
               d={`M ${-taillePointe} ${-taillePointe * 0.7} L 0 0 L ${-taillePointe} ${taillePointe * 0.7}`}
               fill="none"
-              stroke={COULEURS.orangeVif}
+              stroke={couleurs.orangeVif}
               strokeWidth={ep}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -167,7 +167,7 @@ function Annotation({ a, i, h, W, H, s, actif }: { a: AnnotationCapture; i: numb
 }
 
 function Contenu({ d }: { d: DonneesCaptureAnnotee }) {
-  const { t, u, zoneCentree: zc, taille, chute, duree, mesurer, moitie } = useMotion();
+  const { t, u, zoneCentree: zc, taille, chute, duree, mesurer, moitie, couleurs, claire, surAccent, ombre } = useMotion();
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   // Le titre se resserre (moitié haute) pour laisser la place à la capture.
   const tTitre = d.titre ? tailleTitreAjustee([taille("titre"), taille("corps"), taille("legende")], (ta) => mesurer(d.titre!, "titre", zc.largeur, 800, ta), zc.hauteur * (moitie ? 0.14 : 0.25)) : 0;
@@ -193,7 +193,7 @@ function Contenu({ d }: { d: DonneesCaptureAnnotee }) {
         </div>
       )}
       <div style={{ position: "absolute", left: cadre.x, top: cadre.y, width: W, height: H, perspective: `${(2000 * u).toFixed(0)}px`, opacity: Math.min(1, entree * 1.5) * (1 - s) }}>
-        <div style={{ position: "absolute", inset: 0, borderRadius: rayon, overflow: "hidden", transform: `rotateX(${(10 * (1 - kEntree)).toFixed(3)}deg) translateY(${((1 - kEntree) * 90 * u - s * 50 * u).toFixed(2)}px) scale(${(0.92 + 0.08 * Math.min(1, entree)).toFixed(4)})`, boxShadow: `0 ${30 * u}px ${80 * u}px ${avecOpacite(COULEURS.fondProfond, 0.8)}, 0 0 0 ${2 * u}px ${COULEURS.filet}`, background: COULEURS.surface }}>
+        <div style={{ position: "absolute", inset: 0, borderRadius: rayon, overflow: "hidden", transform: `rotateX(${(10 * (1 - kEntree)).toFixed(3)}deg) translateY(${((1 - kEntree) * 90 * u - s * 50 * u).toFixed(2)}px) scale(${(0.92 + 0.08 * Math.min(1, entree)).toFixed(4)})`, boxShadow: `0 ${30 * u}px ${80 * u}px ${ombre(0.8)}, 0 0 0 ${2 * u}px ${couleurs.filet}`, background: couleurs.surface }}>
           <div style={{ position: "absolute", left: 0, top: 0, width: W, height: H, transformOrigin: "0 0", transform: `translate(${z.tx.toFixed(2)}px, ${z.ty.toFixed(2)}px) scale(${z.s.toFixed(5)})` }}>
             <ImageCapture src={d.image.src} />
             <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0, overflow: "visible" }}>
@@ -211,7 +211,7 @@ function Contenu({ d }: { d: DonneesCaptureAnnotee }) {
                   <rect x={boite.x - 24 * u} y={boite.y - 24 * u} width={boite.largeur + 48 * u} height={boite.hauteur + 48 * u} rx={28 * u} fill="black" style={{ filter: `blur(${14 * u}px)` }} />
                 </mask>
               </defs>
-              <rect x={0} y={0} width={W} height={H} fill={COULEURS.fondProfond} opacity={projecteur} mask={`url(#trou${id})`} />
+              <rect x={0} y={0} width={W} height={H} fill={claire ? couleurs.creme : couleurs.fondProfond} opacity={claire ? projecteur * 0.4 : projecteur} mask={`url(#trou${id})`} />
             </svg>
           )}
           {/* Étiquettes : hors du zoom, toujours à taille lisible. */}
@@ -224,7 +224,7 @@ function Contenu({ d }: { d: DonneesCaptureAnnotee }) {
             const p = positionEtiquette(b, largeurEtiquette, hauteurEtiquette, W, H);
             const e = echelleRessort(t, heures[i] + 0.15, chute + 9);
             return (
-              <div key={i} style={{ position: "absolute", left: p.x, top: p.y, height: hauteurEtiquette, padding: `0 ${28 * u}px`, display: "flex", alignItems: "center", borderRadius: 999, whiteSpace: "nowrap", background: `linear-gradient(180deg, ${COULEURS.orangeVif}, ${COULEURS.orange})`, boxShadow: `0 ${10 * u}px ${30 * u}px ${avecOpacite(COULEURS.fondProfond, 0.55)}, 0 0 ${30 * u}px ${avecOpacite(COULEURS.orangeVif, 0.5)}`, transform: `scale(${e.toFixed(4)})`, transformOrigin: "50% 100%", opacity: vis, fontSize: tLeg, fontWeight: 800, color: COULEURS.creme }}>
+              <div key={i} style={{ position: "absolute", left: p.x, top: p.y, height: hauteurEtiquette, padding: `0 ${28 * u}px`, display: "flex", alignItems: "center", borderRadius: 999, whiteSpace: "nowrap", background: claire ? couleurs.orange : `linear-gradient(180deg, ${couleurs.orangeVif}, ${couleurs.orange})`, boxShadow: `0 ${10 * u}px ${30 * u}px ${ombre(0.55)}${claire ? "" : `, 0 0 ${30 * u}px ${avecOpacite(couleurs.orangeVif, 0.5)}`}`, transform: `scale(${e.toFixed(4)})`, transformOrigin: "50% 100%", opacity: vis, fontSize: tLeg, fontWeight: 800, color: surAccent }}>
                 {a.texte}
               </div>
             );
@@ -236,7 +236,7 @@ function Contenu({ d }: { d: DonneesCaptureAnnotee }) {
 }
 
 export function MotionCaptureAnnotee(p: MiseEnPageCarte & { donnees: DonneesCaptureAnnotee }) {
-  if (p.style === "spectaculaire") return <CaptureAnnoteeSpectaculaire {...p} />;
+  if (p.style === "spectaculaire" && !p.palette) return <CaptureAnnoteeSpectaculaire {...p} />;
   return (
     <CarteMotion mp={p} intensiteLumiere={0.85}>
       <Contenu d={p.donnees} />

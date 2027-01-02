@@ -12,6 +12,7 @@
  * profil de réalisme, recette de montage (angles). La recette donne alors la valeur PAR DÉFAUT, quand la commande
  * n'en dit rien.
  */
+import type { MODELE_FACE_CAMERA_2027 } from "../sous-titres/face-camera-2027";
 import type { AngleVisage } from "@/domaine/types";
 import type { EncadreOuverture } from "@/formats/types";
 import type { DecorScene, RatioScene, ReductionLarge } from "./scene";
@@ -35,6 +36,8 @@ export interface GeometrieIncrustations {
 export const GEOMETRIE_INCRUSTATIONS_PAR_DEFAUT: GeometrieIncrustations = { hautPct: 50, montantTaillePx: 96, objetLargeurPct: 33, dureeMinSec: 0.4 };
 
 export interface RecetteComposition {
+  /** D-03 : sous-titres maison du face caméra (un seul dessin). Absent : les styles d'avant. */
+  modeleSousTitres?: typeof MODELE_FACE_CAMERA_2027;
   /** Identifiant du format (journal, tests). */
   id: string;
   /** Angles du double quand la commande n'a pas de recette de montage (`commande.recetteMontage.angles` prime). */
@@ -57,6 +60,10 @@ export interface RecetteComposition {
   exportBordsSurs?: boolean;
   /** FIX-RENDU-IMAGE-FIGEE (ajout pur) : mesurer les images figées du fichier exporté, passages d'au moins `seuilSec`. Absent : non mesuré. */
   exportFiges?: { seuilSec: number };
+  /** D-15b (ajout pur) : en 9:16 et pour une vidéo marquée à relire, demander la mesure de la vidéo finie. */
+  exportFinie?: true;
+  /** A-13 (ajout pur) : niveau et crête du son LIVRÉ, baissé une fois au besoin (`ParametresExport.sonLivre`). */
+  exportSonLivre?: { lufs: number; toleranceLufs: number; creteMaxDbtp: number };
   /**
    * 14/10, « la vidéo s'arrête net » (ajout pur) : fin propre à l'export — image finale tenue puis fondu image + son
    * (`ParametresExport.finPropre`). Absent : coupe sèche d'avant (face caméra : sa boucle en dépend).

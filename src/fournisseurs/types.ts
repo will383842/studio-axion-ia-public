@@ -627,7 +627,8 @@ export type OperationRendu =
   | "assemblage-pdf" // file courte (carrousels V2-A, M2-02) : les JPEG des pages assemblés en un PDF (810 × 1012,5 pt)
   | "recollage-plages" // file longue : tronçons du fichier d'avant recollés sans réencoder + morceaux muets neufs, voix posée (52c)
   | "collage-chapitres" // file longue (vidéo longue) : morceaux muets rendus par chapitre collés sans réencoder, voix entière posée (VL-05)
-  | "toile-continue"; // file courte : toile large rendue puis découpée
+  | "toile-continue" // file courte : toile large rendue puis découpée
+  | "facecam-animation"; // file longue (A-09a) : animations posées sur la vidéo déjà montée ; voie de lecture pas encore mesurée
 
 export interface DemandeRendu {
   idRendu: string;
@@ -741,6 +742,8 @@ export interface DemandeAlignement {
   langue: "fr";
   /** Horodatage renvoyé par la voix, pour mesurer l'écart (facultatif). */
   reference?: MotHorodate[];
+  /** Modèle de calage (face caméra). Absent = `actuel`. */
+  modele?: "actuel" | "libre" | "sans";
 }
 
 export interface ResultatAlignement {

@@ -10,6 +10,8 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from contextlib import redirect_stdout
+from io import StringIO
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
@@ -631,6 +633,76 @@ class TestPlace(unittest.TestCase):
         t = TravauxFacecam(self.dossier, fabrique_pleine(), fabrique=fabrique_pleine, place_libre=lambda d: 100 * GO, taille_source=lambda a: GO)
         for ident, route in (("sos", "son"), ("sff", "image")):
             self.assertEqual(self._jouer(t, ident, route), PLEIN)
+
+# --- X-07b : adresse périmée (dossier gardé) et mesure du calcul ------------------------------------------------------
+
+def executant_adresse_perimee(demande, dossier, progression):
+    with open(os.path.join(dossier, "tranche-000.mp4"), "wb") as f:
+        f.write(b"x")
+    raise ErreurTravail("adresse_perimee", "Adresse de dépôt périmée.", True)
+
+
+def fabrique_perimee():
+    return {"son": executant_adresse_perimee}
+
+
+def executant_mesure(demande, dossier, progression):
+    return {"sonCle": "s"}
+
+
+def fabrique_mesure():
+    return {"son": executant_mesure}
+
+
+class TestAdressePerimeeDossier(unittest.TestCase):
+    def _jouer(self):
+        dossier = tempfile.mkdtemp(prefix="facecam-perimee-")
+        t = TravauxFacecam(dossier, fabrique_perimee(), fabrique=fabrique_perimee)
+        t.soumettre("son", {"idTravail": "p", "source": "https://a"})
+        self.assertEqual(_fin(t, "son", "p")["erreur"]["code"], "adresse_perimee")
+        # L'effacement suit l'écriture de l'état : attendre le travail suivant, la file n'a qu'un fil.
+        t.soumettre("son", {"idTravail": "q", "source": "https://a"})
+        _fin(t, "son", "q")
+        return sorted(os.listdir(os.path.join(dossier, "son", "p")))
+
+    def test_les_tranches_finies_restent(self):
+        self.assertEqual(self._jouer(), ["etat.json", "tranche-000.mp4"])
+
+    @unittest.skipUnless(hasattr(os, "setsid") and os.path.isdir("/proc"), "groupes de processus : Linux seulement")
+    def test_les_tranches_finies_restent_calcul_separe(self):
+        with mock.patch.dict(os.environ, {"STUDIO_ALIGNEUR_EXECUTION_SEPAREE": "1"}):
+            self.assertEqual(self._jouer(), ["etat.json", "tranche-000.mp4"])
+
+
+class TestMesureDuCalcul(unittest.TestCase):
+    def _jouer(self, parametres):
+        t = TravauxFacecam(tempfile.mkdtemp(prefix="facecam-mesure-"), fabrique_mesure(), fabrique=fabrique_mesure)
+        demande = {"idTravail": "m-1", "source": "https://exemple.invalid/secret"}
+        t.soumettre("son", {**demande, "parametres": parametres} if parametres else demande)
+        return _fin(t, "son", "m-1")["resultat"]
+
+    def test_sans_la_demande_resultat_d_aujourd_hui(self):
+        self.assertEqual(self._jouer(None), {"sonCle": "s"})
+        self.assertEqual(self._jouer({"mesurerCalcul": False}), {"sonCle": "s", "parametresRecus": {"mesurerCalcul": False}})
+
+    def test_en_fil_durees_sans_pic(self):
+        journal = StringIO()
+        with redirect_stdout(journal):
+            r = self._jouer({"mesurerCalcul": True})
+        self.assertEqual(sorted(r["calcul"]), ["attenteSec", "dureeSec", "picMo"])
+        self.assertGreaterEqual(r["calcul"]["dureeSec"], 0)
+        self.assertGreaterEqual(r["calcul"]["attenteSec"], 0)
+        self.assertIsNone(r["calcul"]["picMo"])
+        ligne = [l for l in journal.getvalue().splitlines() if l.startswith("calcul mesuré")]
+        self.assertEqual(len(ligne), 1)
+        self.assertIn("son/m-1", ligne[0])
+        self.assertNotIn("invalid", journal.getvalue())
+
+    @unittest.skipUnless(hasattr(os, "setsid") and os.path.isdir("/proc"), "groupes de processus : Linux seulement")
+    def test_a_part_pic_memoire(self):
+        with mock.patch.dict(os.environ, {"STUDIO_ALIGNEUR_EXECUTION_SEPAREE": "1"}):
+            r = self._jouer({"mesurerCalcul": True})
+        self.assertGreater(r["calcul"]["picMo"], 0)
 
 
 class TestTailleDistante(unittest.TestCase):

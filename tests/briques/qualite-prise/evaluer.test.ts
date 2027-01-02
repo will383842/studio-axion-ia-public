@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  CLES_CRITERES,
+  CLES_CRITERES as TOUTES_LES_CLES,
   evaluerQualitePrise,
   type AvisQualitePrise,
   type CleCritere,
@@ -27,7 +27,16 @@ function visage(centreX: number, centreY: number): MesuresPrise {
   return { visage: { centreX, centreY, largeur: 0.3 } };
 }
 
+/** Les neuf critères d'une vidéo finie : les trois suivants (B-14) ne servent qu'à la prise brute. */
+const CLES_CRITERES: readonly CleCritere[] = [
+  "luminosite", "bruit-visage", "couleur-peau", "sonie", "crete", "bruit-fond", "cadrage", "yeux", "hdr",
+];
+
 describe("carte de qualité de la prise", () => {
+  it("les clés de la prise brute viennent à la fin", () => {
+    expect(TOUTES_LES_CLES).toEqual([...CLES_CRITERES, "vent", "echo", "canal-muet"]);
+  });
+
   it("rend les neuf critères « non-mesure » et aucun conseil pour une entrée vide", () => {
     const avis = evaluerQualitePrise({});
     expect(avis.criteres.map((c) => c.cle)).toEqual([...CLES_CRITERES]);

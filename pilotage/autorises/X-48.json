@@ -1,0 +1,30 @@
+{
+  "fichiers": [
+    "tests/derniers-textes-marque-et-public.test.ts",
+    "studio-rendu/compositions/visuels/continu/commun/Entete.tsx",
+    "studio-rendu/compositions/cas-concret/plans/TelephoneNotification.ts",
+    "studio-rendu/compositions/cas-concret/plans/PileNotifications.ts",
+    "studio-rendu/compositions/interface-claire/VideoAnimee.tsx",
+    "src/moteurs/montage-cas-concret/etapes.ts",
+    "src/moteurs/montage-facecam-animee/realisateur/regles-fixes.ts",
+    "tests/segments-rendu/version-compositions.json",
+    "tests/cas-concret/fabriquer/pieces.test.ts",
+    "src/services/tableau-scripts/consignes.ts",
+    "src/domaine/ciblage/types.ts",
+    "src/components/ciblage/ChoixCible.tsx",
+    "src/components/formats/cas-concret/ajouter/FormulaireCas.tsx",
+    "src/services/source-idees.ts",
+    "tests/tableau-scripts/methode-courte.test.ts",
+    "tests/ciblage/socle.test.ts",
+    "src/visuels/services/carrousels.ts",
+    "tests/cas-concret/variete/l3a-sons-fins.test.ts",
+    "tests/cas-concret/compositions/lot3.test.ts",
+    "tests/ciblage/ecran-sujet.test.tsx",
+    "tests/ciblage/cas-concret-formulaire.test.ts",
+    "tests/facecam-animee/catalogue-v3.test.ts",
+    "tests/cas-concret/variete/objets-v4.json",
+    "src/services/collaborateurs/collaborateurs-posts-auto.ts",
+    "src/services/collaborateurs/retrait-collaborateurs.ts"
+  ],
+  "accords": []
+}

@@ -1,7 +1,8 @@
 # Allumer le face caméra
 
 Pour la session qui allume. La règle et la liste sont dans `src/domaine/facecam-allumage.ts` ; un essai garde l'accord entre
-cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consulter à la main avant chaque allumage.**
+cette page et la liste. L'écran et le chat écrivent par `ecrireReglageFacecam`, qui refuse d'allumer une clé réservée. **Le reste de la règle
+(marches d'avant, preuves, capacités) n'est jugé par aucun code : la consulter à la main avant chaque allumage.**
 
 ## Règle commune
 
@@ -56,7 +57,7 @@ cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consu
 | 5 | `facecam.captures` | Utiliser des captures d'écran. | — | les captures montrées sont les bonnes, sans donnée à cacher | éteindre le réglage |
 | 6 | `facecam.animation.incrustation` | Incruster les animations dans l'image. | — | l'animation ne cache ni le visage ni les sous-titres | éteindre le réglage |
 | 7 | `facecam.chat.ordresHabillage` | Changer l'habillage depuis le chat. **Réservé.** | — | l'habillage demandé au chat est appliqué, le reste ne bouge pas | éteindre le réglage |
-| 8 | `formats.masques` | Formats masqués. **Réservé.** | — | les formats masqués ne sont plus proposés | vider la liste |
+| 8 | `formats.masques` | Formats masqués. **Réservé.** | `facecam-animee` : seulement après `facecam.unifie` | les formats masqués ne sont plus proposés | vider la liste |
 | 9 | `logosOutils.actif` | Montrer les logos des outils cités. | — | seuls les logos acceptés apparaissent, au bon moment | éteindre le réglage |
 | 10 | `logosOutils.decisions` | Accord ou refus donné pour chaque logo d'outil, daté. | — | chaque accord ou refus est daté et respecté | vider la liste |
 | 11 | `facecam.animation.exemples` | Proposer des exemples d'animation. | — | les exemples proposés correspondent à ce qui est dit | éteindre le réglage |
@@ -71,6 +72,7 @@ cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consu
 | 20 | `facecam.expliquer.captureTelephone` | Expliquer avec une capture de téléphone. | — | la capture de téléphone est lisible et bien placée | éteindre le réglage |
 | 21 | `facecam.expliquer.jaugeChiffre` | Expliquer un chiffre avec une jauge. | — | la jauge montre le chiffre dit, pas un autre | éteindre le réglage |
 | 22 | `facecam.rythmeControle` | Contrôler le rythme du montage. | — | un passage trop lent ou trop haché est signalé | éteindre le réglage |
+| 23 | `facecam.cartesIvoire` | Mettre les cartes au-dessus de la personne en ivoire. | — | les cartes sont ivoire et lisibles ; à n'allumer qu'une fois tous les modèles couverts | éteindre le réglage |
 
 ## Palier 3
 
@@ -81,10 +83,37 @@ cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consu
 | 3 | `facecam.vosMots` | Utiliser votre vocabulaire. | — | les mots de votre liste sont bien écrits | éteindre le réglage |
 | 4 | `facecam.vosMots.liste` | Votre liste de mots, privée. | — | la liste reste privée | vider la liste |
 | 5 | `facecam.animation.temoin` | Montrer une animation témoin. | — | l'animation témoin est conforme avant la fabrication entière | éteindre le réglage |
-| 6 | `facecam.chat.confirmation` | Demander une confirmation dans le chat. **Réservé.** | — | le chat demande confirmation avant d'agir | éteindre le réglage |
+| 6 | `facecam.chat.confirmation` | Demander une confirmation dans le chat. **Réservé.** | `facecam.ecranUnique`, `facecam.chat.ordresMontage` | le chat demande confirmation avant d'agir | éteindre le réglage |
 | 7 | `facecam.ouvertureForte` | Soigner l'ouverture de la vidéo. | — | les premières secondes restent fidèles à ce qui est dit | éteindre le réglage |
 | 8 | `facecam.styleApprend` | Laisser le style apprendre des choix faits. | — | le style ne retient que les choix faits par vous | éteindre le réglage |
-| 9 | `facecam.unifie` | Utiliser le parcours face caméra unifié. **Réservé.** | — | les anciennes et les nouvelles vidéos s'ouvrent dans le parcours unique | éteindre le réglage |
+| 9 | `facecam.unifie` | Utiliser le parcours face caméra unifié. **Réservé.** | `facecam.controleCommun`, `facecam.styleVerrouille`, `facecam.renduSurPiste`, `facecam.animation.etape`, `facecam.chat.confirmation` ; capacité `aligner.modele` (aligneur) | les anciennes et les nouvelles vidéos s'ouvrent dans le parcours unique | éteindre le réglage |
+
+## Le dernier palier, pas à pas
+
+Pour aller vers un seul générateur « Face caméra ». Une marche à la fois, avec les prises et les vidéos de la règle commune.
+Quand éteindre : les cas de la règle commune. Pour revenir : éteindre le réglage, sans remise en ligne. Un réglage déjà
+allumé n'est pas rallumé. **Une vidéo ancienne garde son réglage d'origine.**
+
+La cadence est un champ du style (`sortie.cadence`, voir la dernière partie) : elle se règle après le style et se vérifie à la main.
+
+Avant chaque marche, demander au propriétaire la phrase écrite ici, après lui avoir montré une vraie vidéo.
+
+1. **Contrôle commun** : allumer `facecam.controleCommun`. Regarder le bilan de contrôle et le niveau sonore. Revenir : éteindre.
+   « Puis-je allumer le contrôle commun ? »
+2. **Style** : allumer `facecam.styleVerrouille`. Regarder que deux vidéos de suite gardent le même style. Revenir : vider le réglage.
+   « Puis-je verrouiller ce style ? »
+3. **Rendu sur piste** : allumer `facecam.renduSurPiste`. Regarder qu'une version animée sort identique à l'œil. Revenir : éteindre.
+   « Puis-je allumer le rendu sur la piste ? »
+4. **Animations à part** : allumer `facecam.animation.etape`. Regarder qu'une animation se refait sans refaire le montage. Revenir : éteindre.
+   « Puis-je faire des animations une étape à part ? »
+5. **Confirmation dans le chat** : `facecam.ecranUnique` et `facecam.chat.ordresMontage` d'abord, puis `facecam.chat.confirmation`.
+   Regarder que le chat demande avant d'agir. Revenir : éteindre. « Puis-je allumer la confirmation dans le chat ? »
+6. **Générateur unique** : allumer `facecam.unifie`. Regarder le calage des sous-titres (il change avec ce réglage) et l'ouverture
+   d'une vidéo ancienne puis d'une neuve. Revenir : éteindre. « Puis-je faire de Face caméra le seul générateur ? »
+7. **Ancien format masqué** : ajouter `facecam-animee` à `formats.masques`. Regarder qu'il n'est plus proposé et que les anciennes
+   vidéos s'ouvrent. Revenir : le retirer de la liste. « Puis-je retirer l'ancien format animé du menu ? »
+
+Retour complet, dans l'ordre inverse : retirer `facecam-animee` de la liste, éteindre `facecam.unifie`, puis le reste si besoin.
 
 ## Palier 4
 
@@ -104,7 +133,7 @@ cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consu
 | 3 | `facecam.seuilAlerteCentimes` | Seuil d'alerte sur le coût d'une vidéo, en centimes ; jamais un refus. | — | seuil d'alerte réglé à la main, jamais un refus | remettre la valeur par défaut |
 | 4 | `facecam.modele.*` | Modèle choisi pour un rôle. **Réservé.** | — | choix d'un modèle pour un rôle, hors calendrier | vider le réglage |
 | 5 | `facecam.effort.*` | Niveau d'effort choisi pour un rôle. **Réservé.** | — | choix d'un niveau d'effort pour un rôle, hors calendrier | vider le réglage |
-| 6 | `facecam.animation.sceneOriginale` | Permettre une scène animée originale. | — | hors calendrier | éteindre le réglage |
+| 6 | `facecam.animation.sceneOriginale` | Permettre une scène animée originale. | `facecam.animation.etape`, `facecam.renduSurPiste` ; capacité `facecam-animation.scene` (rendu) | oui exprès du propriétaire, planche de la scène vue, hors calendrier | éteindre le réglage |
 | 7 | `facecam.aligneur.reel` | Monter réellement la vidéo face caméra. | — | inchangé | remettre la valeur d'avant |
 | 8 | `facecamAnimee.calageAuMot` | Caler les animations sur le début du mot dit. | — | inchangé | remettre la valeur d'avant |
 | 9 | `facecamAnimee.finDouce` | Terminer le montage en douceur. | — | inchangé | remettre la valeur d'avant |
@@ -133,6 +162,7 @@ cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consu
 | 32 | `dosageMotion.defauts` | Dosage de l'animation proposé par générateur. | — | inchangé | remettre la valeur d'avant |
 | 33 | `facecam.fil.*` | Fil des échanges avec le monteur, par vidéo. | — | inchangé | remettre la valeur d'avant |
 | 34 | `facecam.effetsRealistes.*` | Effets réalistes déjà fabriqués, par vidéo. | — | inchangé | remettre la valeur d'avant |
+| 35 | `facecam.attentesMontage` | Vidéos qui attendent leur montage : raison et prochain essai. | — | mémoire tenue par le studio, jamais réglée à la main | éteindre facecam.relanceAuto : elle n'est plus lue |
 
 ## Champs du style et variables de conteneur
 
@@ -140,6 +170,7 @@ Ce ne sont pas des réglages du registre : la fonction ne les juge pas, la capac
 
 | Champ | Avant | Capacité | Revenir |
 |---|---|---|---|
+| `animation.parMinute` | rien | — | remettre la valeur d'avant |
 | `coupes.coupeAuCreux` | rien | — | remettre la valeur d'avant |
 | `coupes.rythmeCoupes` | coupes.coupeAuCreux | — | remettre la valeur d'avant |
 | `coupes.fauxPositifs` | coupes.rythmeCoupes | — | remettre la valeur d'avant |

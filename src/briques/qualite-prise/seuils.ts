@@ -40,3 +40,12 @@ export const VISAGE_ECART_X_MAX = 0.15;
 /** Centre vertical attendu du visage (yeux dans le tiers supérieur), bornes incluses. */
 export const YEUX_CENTRE_Y_MIN = 0.25;
 export const YEUX_CENTRE_Y_MAX = 0.45;
+
+/**
+ * Prise BRUTE (B-14) : seuils à part, ceux du dessus valent pour une vidéo finie.
+ * PROVISOIRES : réglés sur des sons de synthèse, aucune vraie prise n'a été entendue.
+ */
+export const BRUTE_PART_SATUREE_MAX = 0.001;
+export const BRUTE_SONIE_MIN = -35;
+export const BRUTE_ECART_VOIX_FOND_MIN_DB = 32;
+export const BRUTE_RETOMBEE_MAX_MS = 150;

@@ -9,15 +9,28 @@
  * ajouté à `EtatChaine` reste facultatif. Une erreur levée remonte telle quelle, comme celle d'une étape de la chaîne.
  */
 import { VERROUS_FACECAM } from "@/domaine/facecam-verrous";
-import type { CommandeFabrication } from "@/domaine/types";
+import { lumiereStableDeLaCommande } from "@/domaine/lumiere-stable";
+import { resumeCoupes } from "@/briques/coupes";
+import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
 import { visageDuPlan } from "@/briques/formats-facecam/cadrage";
 import type { RectanglePx } from "@/briques/formats-facecam/zones";
 import { ZONES } from "@/briques/plan-scenes/zones";
 import { echantillonsEntre, type PisteVisage } from "@/briques/realisation";
 import { visageCache } from "@/briques/regardeur/porte-visage";
+import { avisPrise } from "./avis-prise";
+import { gardesSiTropCourt, motifArret, PHRASES_ARRET, priseEntiere } from "./arret-clair";
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
+import { preparerRecalcul } from "./recalcul-coupes";
+import { relireReprises } from "./reprises-claude";
+import { releverSousTitres } from "./bilan-image";
 import { bilanDeLaChaine } from "./controle-fin";
 import { arreterSiDisquePlein } from "./place-disque";
+import { texteMonteDesGardes } from "./retouche";
+import { noterExportSoigne } from "./qualite-image";
+import { controlerVertical } from "./controle-zone";
+import { deuxPersonnesVues } from "./cas-limites";
+import { reecouter } from "./reecoute";
+import { mesurerSynchro, noterRaccords } from "./synchro-livree";
 
 export type NomAccroche = "apresMiseEnTexte" | "apresCoupes" | "apresSon" | "apresImage" | "apresCadrage" | "apresHabillage" | "avantControle";
 
@@ -34,19 +47,19 @@ export type Accroche = (x: ContexteAccroche) => Promise<"continuer" | "attendre"
 
 export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
   /** La transcription est terminée ou ratée ; avant les coupes. */
-  apresMiseEnTexte: [arreterSiDisquePlein],
+  apresMiseEnTexte: [arreterSiDisquePlein, preparerRecalcul, arretSiRienDit],
   /** Les coupes sont posées ; avant le monteur. */
-  apresCoupes: [],
+  apresCoupes: [resteAssez, relireReprises, avisPrise, direCasLimites],
   /** Le son est terminé. */
-  apresSon: [],
+  apresSon: [noterRaccords],
   /** L'image est prête et les plans posés ; avant le cadrage. */
   apresImage: [],
   /** Le cadrage est terminé ; avant le calage des mots. */
   apresCadrage: [],
   /** L'habillage est réglé (fait, abandonné, ou non branché) ; avant les autres formats. */
-  apresHabillage: [],
+  apresHabillage: [controlerVertical],
   /** L'habillage et les autres formats sont réglés ; juste avant la relecture. */
-  avantControle: [controlerVisageCache, controleDeFin],
+  avantControle: [controlerVisageCache, reecouter, mesurerSynchro, controleDeFin],
 };
 
 /** Un élément posé à un endroit connu de l'image finie (1080 × 1920), dans le temps du montage. */
@@ -107,6 +120,87 @@ async function controlerVisageCache(x: ContexteAccroche): Promise<"continuer"> {
   return "continuer";
 }
 
+/** B-06 : `facecam.arretClair`, éteint par défaut. Absent ou en erreur : comportement d'avant. */
+export async function arretClairAllume(deps: DependancesChaine): Promise<boolean> {
+  try {
+    return (await deps.arretClair?.()) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Tours d'attente (au plus) quand la mise en texte a réussi mais que ses mots ne se lisent pas. */
+const ATTENTE_TEXTE_TOURS = 6;
+
+const SAUT_COUPES = "Les coupes";
+
+/** Les mots de la mise en texte réussie ; `null` : le fichier existe mais ne se lit pas ; `undefined` : rien à lire. */
+async function motsLus(resultat: Record<string, unknown> | undefined, deps: DependancesChaine): Promise<MotHorodate[] | null | undefined> {
+  const r = resultat as { mots?: MotHorodate[]; transcriptionCle?: string } | undefined;
+  if (Array.isArray(r?.mots)) return r.mots;
+  if (!r?.transcriptionCle || !deps.lireJsonGz) return undefined;
+  const lu = (await deps.lireJsonGz(r.transcriptionCle).catch(() => null)) as { mots?: MotHorodate[] } | null;
+  return Array.isArray(lu?.mots) ? lu.mots : null;
+}
+
+/**
+ * B-06 : sans parole écrite, le montage s'arrête clairement au lieu de livrer la prise brute. « Livrer sans montage »
+ * (`sansMontage`) reprend le chemin d'avant ; la vidéo le dit.
+ */
+async function arretSiRienDit({ etat, commande, deps }: ContexteAccroche): Promise<"continuer" | "attendre"> {
+  const transcription = etat.travaux.transcrire;
+  if (etat.sansMontage) {
+    if (transcription?.statut === "termine" && !etat.sauts.some((s) => s.brique === SAUT_COUPES)) etat.sauts.push({ brique: SAUT_COUPES, message: "Vidéo livrée sans montage, à votre demande." });
+    return "continuer";
+  }
+  if (etat.coupes || !transcription || !(await arretClairAllume(deps))) return "continuer";
+  const mots = transcription.statut === "termine" ? await motsLus(transcription.resultat, deps) : [];
+  if (mots === undefined) return "continuer";
+  // Import de TYPES seulement depuis `chaine.ts` (elle importe ce fichier) : la durée de la prise est relue ici.
+  const prise = commande.prises?.find((p) => p.partie === "version") ?? commande.prises?.[0];
+  // Cette accroche n'est appelée sur un échec que s'il est définitif : le dernier refus a pu être noté « réessayable ».
+  const definitive = transcription.erreur ? { ...transcription, erreur: { ...transcription.erreur, reessayable: false } } : transcription;
+  let motif = motifArret({ transcription: definitive, mots, dureeSec: Number(transcription.resultat?.dureeSec) || prise?.dureeSec || 0 });
+  if (mots === null) {
+    const tours = (etat.attentePiste?.texte ?? 0) + 1;
+    etat.attentePiste = { ...etat.attentePiste, texte: tours };
+    if (tours <= ATTENTE_TEXTE_TOURS) return "attendre";
+    motif = "mise-en-texte";
+  }
+  delete etat.attentePiste?.texte;
+  if (!motif) return "continuer";
+  etat.echec = { brique: "transcrire", message: PHRASES_ARRET[motif], motif, reessayable: true };
+  return "attendre";
+}
+
+/** B-06 : des coupes qui ne laissent presque rien sont abandonnées ; « sans montage » garde la prise entière. */
+async function resteAssez({ etat, deps }: ContexteAccroche): Promise<"continuer"> {
+  const coupes = etat.coupes;
+  // Après le monteur (retouche comprise), les coupes demandées à la main font foi : son et plans les suivent déjà.
+  if (!coupes || etat.monteur) return "continuer";
+  const remplacement = etat.sansMontage ? priseEntiere(coupes.dureeSourceSec) : (await arretClairAllume(deps)) ? gardesSiTropCourt(coupes) : null;
+  if (!remplacement) return "continuer";
+  Object.assign(coupes, remplacement);
+  coupes.resume = resumeCoupes({ coupes: coupes.liste, dureeSourceSec: coupes.dureeSourceSec });
+  if (coupes.mode === "texte") coupes.texteMonte = texteMonteDesGardes(coupes, coupes.gardes);
+  if (!etat.sansMontage && !etat.sauts.some((s) => s.brique === SAUT_COUPES)) etat.sauts.push({ brique: SAUT_COUPES, message: "Il restait moins de 5 secondes après les coupes : votre prise est gardée entière." });
+  return "continuer";
+}
+
+/**
+ * X-27 : une seconde personne est vue. Dit une fois, jamais d'attente. Sans `autrePersonnePct` (réglage éteint ou
+ * aligneur ancien) : rien.
+ */
+async function direCasLimites({ etat }: ContexteAccroche): Promise<"continuer"> {
+  const r = etat.travaux.visages?.resultat as { autrePersonnePct?: number } | undefined;
+  if (!deuxPersonnesVues(r?.autrePersonnePct) || etat.constatsPrise?.some((c) => c.id === ID_DEUX_PERSONNES)) return "continuer";
+  etat.constatsPrise = [...(etat.constatsPrise ?? []), { id: ID_DEUX_PERSONNES, source: "image", message: PHRASE_DEUX_PERSONNES, gestes: [] }];
+  return "continuer";
+}
+
+const ID_DEUX_PERSONNES = "image-deux-personnes";
+const PHRASE_DEUX_PERSONNES = "Deux personnes sont à l'image : le studio suit et soigne la plus proche.";
+
 /**
  * A-13 : contrôle de fin, réglage `facecam.controleCommun` éteint par défaut. Recalculé à chaque passage ; un réglage
  * ou un calcul en erreur ne retient jamais la vidéo (pas de bilan, les coches d'avant).
@@ -114,8 +208,12 @@ async function controlerVisageCache(x: ContexteAccroche): Promise<"continuer"> {
 async function controleDeFin({ etat, commande, deps }: ContexteAccroche): Promise<"continuer"> {
   // Un bilan d'un passage précédent ne fixe jamais les coches : réglage coupé ou illisible, il n'y en a plus.
   delete etat.controleFin;
+  delete etat.sousTitresSurVisage;
   try {
-    if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false });
+    noterExportSoigne(etat, commande);
+    const allume = (await deps.controleCommun?.()) === true;
+    if (allume) await releverSousTitres(etat, { sousTitres: commande.briques["sous-titres"] !== false, lire: deps.lireJsonGz });
+    if (allume) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false, ...(lumiereStableDeLaCommande(commande).stabiliserLumiere ? { lumiereStable: true } : {}) });
   } catch (e) {
     console.warn("[facecam] contrôle de fin impossible :", e instanceof Error ? e.message : e);
   }

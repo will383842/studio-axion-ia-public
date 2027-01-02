@@ -9,7 +9,7 @@
  */
 import type { DeclencheurBruitage } from "@/domaine/types";
 import { INTERDITS_FACECAM, interditOperation, reponseInterdit, type IdInterdit } from "./interdits";
-import type { OperationFacecam, TypeOperationFacecam } from "./operations";
+import type { OperationFacecam, OperationMontage, TypeOperationFacecam } from "./operations";
 
 export type Disponibilite = { rendu: true; par: string } | { rendu: false; phrase: string };
 
@@ -20,7 +20,7 @@ const refusInterdit = (id: IdInterdit) => reponseInterdit(INTERDITS_FACECAM.find
 
 export const DISPONIBILITE_OPERATIONS: Record<TypeOperationFacecam, Disponibilite> = {
   ajouterCarte: { rendu: true, par: "habillage : carte rendue (Remotion) puis posée par la composition" },
-  zoom: { rendu: true, par: "réalisation : plan serré (115 %) sur le passage, rendu au cadrage" },
+  zoom: { rendu: true, par: "réalisation : plan serré (115 %, ou 130 % si le style le demande et que la prise le permet) sur le passage, rendu au cadrage" },
   ecranPartage: { rendu: true, par: "habillage : écran partagé (carte en haut, Will en bas)" },
   miseEnPage: { rendu: true, par: "habillage : Will sur un côté ou en vignette" },
   couleurs: { rendu: true, par: "passe image : crans et teinte" },
@@ -43,6 +43,15 @@ export const DISPONIBILITE_OPERATIONS: Record<TypeOperationFacecam, Disponibilit
   modifierCarte: { rendu: true, par: "passages : carte changée de modèle (même id, ancre, textes), habillage refait" },
 };
 
+/** D-24b : coupes et plans sont lus par la chaîne. */
+export const DISPONIBILITE_MONTAGE: Record<OperationMontage["type"], Disponibilite> = {
+  decalerCoupe: { rendu: true, par: "coupes : bornes choisies, montées telles quelles" },
+  autrePrise: { rendu: true, par: "coupes : l'autre prise de la phrase reprise" },
+  laisserRespirer: { rendu: true, par: "coupes : respiration remise" },
+  imposerPlan: { rendu: true, par: "plans : taille choisie, rejouée par la chaîne (visage vérifié)" },
+  retirerChangement: { rendu: true, par: "plans : changement retiré, rejoué par la chaîne" },
+};
+
 /** Musique : interdite en face caméra (`interdits.ts`). */
 export const PHRASE_MUSIQUE_INDISPONIBLE = refusInterdit("musique");
 
@@ -59,6 +68,12 @@ const BRUITAGES_BANQUE: { declencheur: DeclencheurBruitage | "verre"; mots: RegE
   { declencheur: "verre", mots: /verre|vitre/ },
 ];
 
+/**
+ * D-11 : mots de la palette des animations dont le son n'est pas encore rangé ni branché au mixage. Reconnus pour le
+ * dire clairement ; ils entreront dans la banque ci-dessus quand la chaîne saura les jouer.
+ */
+const BRUITAGES_PAS_RANGES = /\bding\b|\bgoutte\b|\bfeutre\b|\bcoche\b/;
+
 /** Famille de la banque d'un bruitage demandé ; null : pas dans la banque. Sans nom : le « whoosh » (souffle court). */
 export function bruitageDeLaBanque(nom: string | null | undefined): DeclencheurBruitage | "verre" | null {
   const t = (nom ?? "").trim().toLowerCase();
@@ -73,6 +88,9 @@ export function disponibiliteOperation(op: OperationFacecam): Disponibilite {
   const base = DISPONIBILITE_OPERATIONS[op.type];
   if (!base?.rendu) return base ?? { rendu: false, phrase: `${PAS_ENCORE_POSSIBLE} : cette demande n'est pas encore branchée dans la vidéo.` };
   if (op.type === "son" && op.action === "bruitage" && !bruitageDeLaBanque(op.precision)) {
+    if (BRUITAGES_PAS_RANGES.test(op.precision?.toLowerCase() ?? "")) {
+      return { rendu: false, phrase: `${PAS_ENCORE_POSSIBLE} : le son « ${op.precision?.trim().slice(0, 40)} » n'est pas encore rangé dans la banque du studio.` };
+    }
     return { rendu: false, phrase: `${PAS_ENCORE_POSSIBLE} : le bruitage « ${op.precision?.trim().slice(0, 40)} » n'est pas dans la banque du studio (disponibles : whoosh, pop, tic, papier, vibration, verre).` };
   }
   return base;

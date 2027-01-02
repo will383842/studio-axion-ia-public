@@ -125,11 +125,23 @@ describe("S-14-b · la porte unique est posée et reste éteinte", () => {
   });
 });
 
+describe("X-43 · la porte se cache quand la fiche garde un seul chat", () => {
+  it("cachée : rien n'est rendu ni lu, porte éteinte ou allumée", async () => {
+    etat.allumes = ["facecam-animee"];
+    for (const porte of [false, true]) {
+      etat.porte = porte;
+      etat.lues = [];
+      expect(await PorteUniqueChat({ videoId: "v-1", formatId: "facecam-animee", cache: true })).toBeNull();
+      expect(etat.lues).toEqual([]);
+    }
+  });
+});
+
 describe("S-14-b · inventaire et gardes", () => {
   it("(f) l'inventaire des interrupteurs porte la clé neuve, éteinte, avec son lecteur (R-9)", () => {
     const inv = readFileSync(INVENTAIRE, "utf8");
     expect(inv).toMatch(/\{ cle: "retoucheChat\.porteUnique", etat: "eteint", appel: "src\/components\/retouche-chat\/PorteUniqueChat\.tsx", declare: "src\/services\/retouche-chat\/routeur\.ts"/);
-    expect(inv).toMatch(/nombre: \{ litterales: 1, constantes: 7, gabarits: 0, planScenes: 0, retouche: 6, exclusCles: 0, parExpression: 3, env: 0 \}/);
+    expect(inv).toMatch(/nombre: \{ litterales: 1, constantes: 8, gabarits: 0, planScenes: 0, retouche: 6, exclusCles: 0, parExpression: 3, env: 0 \}/);
     expect(inv).not.toMatch(/retoucheChat\.porteUnique", etat: "allume"/);
   });
 

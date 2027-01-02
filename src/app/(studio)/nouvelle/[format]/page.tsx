@@ -22,6 +22,8 @@ import { decorInitial } from "@/assistant/express/logique";
 import type { VueVideoCarte, VuePersonnage } from "@/services/vues";
 import type { OrigineBrouillon } from "./actions";
 import { exigerSession } from "@/services/auth";
+import { destinationNouvelle } from "@/domaine/adresses-facecam";
+import { lireReglageFacecam } from "@/services/reglages-facecam";
 import { choisirMoi } from "@/domaine/moi";
 import { DejaFilme } from "@/components/facecam/DejaFilme";
 import { ID_FORMAT_IMAGE_VIDEO } from "@/formats/image-video";
@@ -87,6 +89,12 @@ export default async function PageAssistant({ params, searchParams }: { params: 
   const ecranCasConcret = adresseNouvelleVideoCasConcret(format);
   // Idem : pas de faux `?brouillon=`.
   if (ecranCasConcret) redirect(ecranCasConcret);
+  // X-14 : écran unique allumé ; le réglage n'est lu que pour la face caméra.
+  if (format.id === "facecam" && (await lireReglageFacecam<boolean>("facecam.ecranUnique"))) {
+    const v = sp.brouillon ? (await obtenirVideo(sp.brouillon))?.video : undefined;
+    const destination = destinationNouvelle(sp, v?.formatId === "facecam" ? v : undefined);
+    if (destination) redirect(destination);
+  }
 
   const [personnages, elements, idees, reglages, adresse, express, habituel, ecritureReelle, recentsVideos] = await Promise.all([
     listerPersonnages(),

@@ -5,7 +5,7 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { capaciteDisponible, refusAllumage } from "@/services/capacites-conteneurs";
-import { VERSION } from "../studio-rendu/src/capacites";
+import { capacitesRendu, VERSION } from "../studio-rendu/src/capacites";
 import { FilesRendu } from "../studio-rendu/src/files";
 import { creerServeur } from "../studio-rendu/src/serveur";
 
@@ -94,10 +94,17 @@ describe("/sante de studio-rendu", () => {
   it("ajoute la version et les capacités, triées et sans doublon, aux champs d'avant", async () => {
     const { statut, corps } = await sante({ operations: ["mixage", "composition", "mixage"] });
     expect(statut).toBe(200);
-    expect(corps).toMatchObject({ ok: true, files: expect.anything(), version: VERSION, capacites: ["composition", "composition.fin-facecam", "mixage"] });
+    expect(corps).toMatchObject({ ok: true, files: expect.anything(), version: VERSION, capacites: ["carte.capture-telephone", "carte.ecran-en-grand", "carte.jauge-chiffre", "composition", "composition.apercu", "composition.fin-facecam", "composition.son-livre", "mixage"] });
   });
 
   it("option absente : liste vide", async () => {
     expect((await sante({})).corps).toMatchObject({ capacites: [] });
+  });
+});
+
+describe("D-08 étape 6 · la capacité du plein écran hors 9:16", () => {
+  it("annoncée avec l'animation, jamais sans", () => {
+    expect(capacitesRendu(["facecam-animation"])).toContain("facecam-animation.plein-ecran");
+    expect(capacitesRendu(["composition"])).not.toContain("facecam-animation.plein-ecran");
   });
 });

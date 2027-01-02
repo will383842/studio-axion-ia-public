@@ -9,6 +9,7 @@
  *     prise), puis une seconde fois quand le dossier servi est prêt (le fichier doit y être), avec une phrase qui cite la plaquette et l'instant.
  * La table des plaquettes à vidéo reprend `videos[0]` des fiches du catalogue v4 du studio (un test la compare à ce catalogue).
  */
+import { open, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { ErreurRendu } from "../contrat.js";
 
@@ -67,4 +68,62 @@ export async function telechargerVideosIllustrationV4(entrees: Readonly<Record<s
   }
   for (const v of aTelecharger) await telecharger(v.url, join(dossier, v.nom));
   return aTelecharger.length;
+}
+
+/** D-10 : les captures de la personne, entrées « capture:<id>.png|jpg ». */
+export const PREFIXE_ENTREE_CAPTURE = "capture:";
+export const CAPTURE_MAX_OCTETS = 10 * 1024 * 1024;
+const NOM_CAPTURE = /^[a-z0-9_-]{1,40}\.(png|jpg)$/;
+const SIGNATURES = { png: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), jpg: Buffer.from([0xff, 0xd8, 0xff]) } as const;
+
+async function imageAdmise(fichier: string, signature: Buffer): Promise<boolean> {
+  if ((await stat(fichier)).size > CAPTURE_MAX_OCTETS) return false;
+  const f = await open(fichier, "r");
+  try {
+    const debut = Buffer.alloc(signature.length);
+    await f.read(debut, 0, debut.length, 0);
+    return debut.equals(signature);
+  } finally {
+    await f.close();
+  }
+}
+
+/**
+ * Range les captures sous « capture-<nom> ». Une capture douteuse (nom, taille, type, lecture) n'est pas gardée : jamais un
+ * rendu arrêté pour elle, sauf si le travail lui-même est annulé. Rend les noms rangés.
+ */
+export async function telechargerCapturesV4(
+  entrees: Readonly<Record<string, string>>,
+  dossier: string,
+  telecharger: (url: string, fichier: string) => Promise<void>,
+  signal?: AbortSignal,
+): Promise<Set<string>> {
+  const ranges = new Set<string>();
+  for (const [cle, url] of Object.entries(entrees)) {
+    if (!cle.startsWith(PREFIXE_ENTREE_CAPTURE)) continue;
+    const nom = cle.slice(PREFIXE_ENTREE_CAPTURE.length);
+    const type = NOM_CAPTURE.exec(nom)?.[1] as keyof typeof SIGNATURES | undefined;
+    if (!type) continue;
+    const fichier = join(dossier, `capture-${nom}`);
+    try {
+      await telecharger(url, fichier);
+      if (await imageAdmise(fichier, SIGNATURES[type])) ranges.add(`capture-${nom}`);
+      else await rm(fichier, { force: true });
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      await rm(fichier, { force: true });
+    }
+  }
+  return ranges;
+}
+
+/** Les plaquettes de capture sans leur image sont retirées (jamais un cadre vide). PUR. */
+export function retirerCapturesAbsentes(elements: readonly unknown[], ranges: ReadonlySet<string>): { elements: unknown[]; retirees: number } {
+  const gardes = elements.filter((brut) => {
+    const e = brut as ElementMedias;
+    if (e?.id !== "capture-inclinee") return true;
+    const media = Array.isArray(e.medias) ? e.medias[0] : undefined;
+    return typeof media === "string" && ranges.has(media);
+  });
+  return { elements: gardes, retirees: elements.length - gardes.length };
 }

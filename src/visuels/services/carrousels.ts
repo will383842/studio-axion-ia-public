@@ -66,6 +66,8 @@ const SUJET_MAX = 200;
 const SESSION_MAX = 100_000;
 /** Schémas (http, mailto…), « www. », « // » et tout domaine nu : un sujet ne porte aucun lien. */
 const LIEN = /(?:https?|ftp|mailto|file):|www\.|\/\/|[\p{L}\p{N}][\p{L}\p{N}-]*\.\p{L}{2,}/iu;
+/** La marque écrite « Axion-IA.com », SEULE, n'est pas un lien. Même motif que la publication (un essai les compare). */
+const MARQUE_ECRITE = /(?<![\p{L}\p{N}_.@\/-])Axion-IA\.com(?![\/\p{L}\p{N}_@-]|\.[.@-]*[\p{L}\p{N}_]|[?#:][.@:/?#=-]*[\p{L}\p{N}_])/gu;
 
 const refus = (code: CodeErreurVisuel, message: string, details?: string[]) => new ErreurVisuel(code, message, details);
 const normaliser = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -217,7 +219,7 @@ async function demarrer(entree: Visuel["entree"], demande: DemandeTexteCarrousel
 export async function creerDepuisSujet(sujet: string, deps: DependancesCarrousels, intention?: Intention): Promise<{ id: string }> {
   await exigerAllume(deps);
   const net = sujet.trim();
-  if (net.length < SUJET_MIN || net.length > SUJET_MAX || LIEN.test(net)) {
+  if (net.length < SUJET_MIN || net.length > SUJET_MAX || LIEN.test(net.replace(MARQUE_ECRITE, "Axion-IA"))) {
     throw refus("SUJET_INVALIDE", `Le sujet fait de ${SUJET_MIN} à ${SUJET_MAX} signes, sans lien`);
   }
   const avecIntention = intention ? { intention } : {};

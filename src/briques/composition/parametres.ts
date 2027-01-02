@@ -14,9 +14,16 @@ import { REGLES_BRUITAGES, type BruitagePlace } from "@/briques/intensite/types"
 import { baseRetenue, controlerSousTitres, donneesCalque } from "@/briques/sous-titres";
 import { lireEntreeBandeau, poserBandeauNom } from "@/briques/sous-titres/bandeau-nom";
 import { etiquettesAutonomes } from "@/briques/sous-titres/noms-outils";
+import { marqueDansLesMots } from "@/briques/habillage-facecam/sous-titres";
+import { COULEURS_FACE_CAMERA_2027 } from "@/briques/sous-titres/face-camera-2027";
 import { tableLogosOutils } from "@/briques/sous-titres/logos-des-outils";
-import { escalierPermis, etiquettesOutilPermises, logosOutilsPermis, pavePermis, selectifPermis, sortieAnimeePermise } from "./porte-texte";
+import { escalierPermis, etiquettesOutilPermises, logosOutilsPermis, modeCartePermis, pavePermis, selectifPermis, sortieAnimeePermise } from "./porte-texte";
+import { plansSansVisage } from "./plans-sans-visage";
+import { choisirGroupesCarte } from "@/briques/sous-titres/choix-cartes";
 import { segmentsSelectifs } from "./selectif-calque";
+import { poserLogos } from "@/briques/sous-titres/logos-discrets";
+import type { DessinLogo } from "@/briques/motion/logos-outils/types";
+import { zoneTexte } from "@/reseaux/zone-texte";
 import { SORTIE_PAR_DEFAUT } from "../sous-titres/sortie";
 import { fondFlouObjets } from "../motion/habillage-commun/fond-flou-objets";
 import { largeurLibrePct, positionsVerticales, zoneDe } from "@/briques/sous-titres/largeur";
@@ -83,6 +90,8 @@ export interface EntreeComposition {
   pistesDepuisLook?: boolean;
   /** Lot « bruitages » (02/10, D1) : sons posés par le chef d'orchestre (absents : piste de bruitages vide). */
   bruitages?: BruitagePlace[];
+  /** D-12 : dessins permis (absent : ceux figés dans la commande). Lus par les seuls sous-titres maison. */
+  logosDiscrets?: Record<string, DessinLogo>;
   /**
    * Facecam lot C (plan v4 B.9, ajout pur) : la piste du visage est DÉJÀ au format du ratio (cadrage par calque fait
    * en amont) : ni bandes ni second recadrage. Absent : comportement d'avant (l'avocat ne change pas).
@@ -137,6 +146,10 @@ export interface EntreeComposition {
   multicamera?: MulticameraComposition;
   /** Facecam lot F1 (ajout pur) : échelle de la lettre des sous-titres (16:9 : 0,9). Absente : largeur / 1 080. */
   echelleSousTitres?: number;
+  /** D-04 : hauteur de la ligne par passage (d'après le visage). Passe APRÈS les écrans partagés et les colonnes. */
+  lignesSousTitres?: { debutSec: number; finSec: number; centrePct: number }[];
+  /** D-23 : le mot dit sans couleur (« aucun »). Sous-titres maison seulement ; absent : le corail. */
+  accentSousTitres?: "corail" | "aucun";
   /**
    * Tableau animé, sous-titres dynamiques du 17/10 (ajout pur) : `false`, un accent (Impact, Bandeau) entre sans glisser,
    * pour ne jamais sortir de la bande réservée. Absent : glissement d'entrée, comme avant.
@@ -187,6 +200,12 @@ export interface ParametresComposition {
   controleCouleurs?: ControleCouleurs;
 }
 
+/** Mots du texte à retrouver à l'écran ; D-03 : la marque s'y écrit comme dans les sous-titres maison. */
+function motsDuScript(texte: string, maison: boolean): string[] {
+  const mots = texte.split(/\s+/).filter(Boolean);
+  return maison ? marqueDansLesMots(mots.map((mot) => ({ mot, debutSec: 0, finSec: 0 }))).map((m) => m.mot) : mots;
+}
+
 const ref = (nom: string) => `${PREFIXE_ENTREE}${nom}`;
 
 function hache(s: string): number {
@@ -206,7 +225,24 @@ export function pausesDesMots(mots: MotHorodate[] | undefined): [number, number]
   return p;
 }
 
+/** D-23 : taille et couleur demandées pour cette vidéo (`entrees.facecamMonteur.sousTitres`, figées dans la commande). */
+function ordreDeSousTitres(entrees: Record<string, unknown> | undefined): { taillePct?: number; accent?: "corail" | "aucun" } {
+  const x = (entrees as { facecamMonteur?: { sousTitres?: { taillePct?: unknown; accent?: unknown } } } | undefined)?.facecamMonteur?.sousTitres;
+  const taille = typeof x?.taillePct === "number" && Number.isFinite(x.taillePct) ? Math.min(120, Math.max(85, x.taillePct)) : undefined;
+  return { ...(taille ? { taillePct: taille } : {}), ...(x?.accent === "aucun" ? { accent: "aucun" as const } : {}) };
+}
+
 /** Paramètres complets de la composition d'UN format d'image, selon la recette du format. */
+/** D-15b : 24 zones au plus, prises au milieu de groupes répartis sur toute la durée (parts de l'image). */
+function zonesDuTexte(segments: readonly { debutSec: number; finSec: number }[], centrePct: (t: number) => number) {
+  const n = Math.min(24, segments.length);
+  return Array.from({ length: n }, (_, i) => {
+    const s = segments[Math.floor(((i + 0.5) * segments.length) / n)]!;
+    const t = +((s.debutSec + s.finSec) / 2).toFixed(3);
+    return { t, x: 0.1, y: +Math.min(0.9, Math.max(0, centrePct(t) / 100 - 0.05)).toFixed(4), largeur: 0.8, hauteur: 0.1 };
+  });
+}
+
 export function parametresComposition(c: CommandeFabrication, e: EntreeComposition, recette: RecetteComposition): ParametresComposition {
   const ratio = e.ratio;
   const { largeur, hauteur } = DIMENSIONS_SCENE[ratio];
@@ -363,12 +399,14 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   // Facecam : un groupe qui répète le texte d'une carte affichée en même temps n'est pas écrit une seconde fois, et
   // aucun groupe n'est posé pendant une carte plein écran (il couvrait la dernière ligne du titre).
   const selectif = selectifPermis(c.entrees);
-  const segmentsImage = segmentsSelectifs(masquerPendantCartesPleinEcran(masquerTextesAffiches(masquerMontantsDits(segments, inc.incrustations), e.textesAffiches), e.cartesPleinEcran), selectif);
+  // D-23 : un groupe retiré à la demande n'est pas dessiné (il reste dans le fichier de sous-titres).
+  const segmentsImage = segmentsSelectifs(masquerPendantCartesPleinEcran(masquerTextesAffiches(masquerMontantsDits(segments.filter((s) => !(s as { masque?: boolean }).masque), inc.incrustations), e.textesAffiches), e.cartesPleinEcran), selectif);
   const avecSousTitres = c.briques["sous-titres"] !== false && c.styles.sousTitres !== null && segmentsImage.length > 0;
   // Facecam lot G : pendant un passage « côté », la ligne se tient dans la colonne de Will (même hauteur).
   const colonnesCote = (e.misesEnPage ?? []).filter((mp) => mp.mode === "cote" && mp.geometrie.cote).map((mp) => ({ debutSec: mp.debutSec, finSec: mp.finSec, centrePct: e.positionSousTitresPct ?? recette.centreSousTitres[ratio] ?? 60, colonne: { gauchePx: mp.geometrie.cote!.xPersonne, largeurPx: mp.geometrie.cote!.largeurPersonne } }));
   const jonctionsEcrans = e.ecransPartages?.length ? e.ecransPartages.map((ep) => ({ debutSec: ep.debutSec, finSec: ep.finSec, ...(ep.ligne ? { centrePct: ep.ligne.centrePct, ...(ep.ligne.colonne ? { colonne: ep.ligne.colonne } : {}) } : { centrePct: centreJonctionPct(hauteurHaut, hauteur) }) })) : undefined;
-  const jonctions = jonctionsEcrans || colonnesCote.length ? [...(jonctionsEcrans ?? []), ...colonnesCote] : undefined;
+  const lignes = e.lignesSousTitres ?? [];
+  const jonctions = jonctionsEcrans || colonnesCote.length || lignes.length ? [...(jonctionsEcrans ?? []), ...colonnesCote, ...lignes] : undefined;
   // C2-U11 : bandeau « nom et fonction » (entrée figée au lancement, absente = rien ; sans sous-titres, pas de bandeau).
   const entreeBandeau = lireEntreeBandeau(c.entrees);
   const bandeauNom = entreeBandeau && avecSousTitres ? poserBandeauNom({ ...entreeBandeau, dureeVideoSec: e.dureeSec, encadreFinSec: instantsEncadre?.a, largeur, hauteur, zone: zoneDe(ratio, reseaux), basPct: positionsVerticales(ratio, reseaux).basPct }) ?? undefined : undefined;
@@ -376,6 +414,8 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   const etiquettesOutils = avecSousTitres && etiquettesOutilPermises(c.entrees) ? etiquettesAutonomes(segmentsImage, e.dureeSec, { actif: true, ...(bandeauNom ? { bandeau: { debutSec: bandeauNom.debutSec, finSec: bandeauNom.finSec } } : {}), ...(instantsEncadre ? { ouvertureFinSec: instantsEncadre.a } : {}) }) : [];
   // C8-L12 pièce B : logos validés des outils étiquetés, seulement si texte.logo-outil est permis ; sinon rien, vidéo identique.
   const logosOutils = etiquettesOutils.length && logosOutilsPermis(c.entrees) ? Object.fromEntries(Object.entries(tableLogosOutils()).filter(([id]) => etiquettesOutils.some((x) => x.id === id))) : {};
+  // C11-C1 : cartes plein cadre, seulement si texte.mode-carte est permis, jamais sur un visage (plans « double » ou « rush », écrans partagés, mises en page, multicaméra) ; sinon rien, vidéo identique.
+  const cartes = avecSousTitres && !e.multicamera && modeCartePermis(c.entrees) ? choisirGroupesCarte({ segments: segmentsImage, plansSansVisage: plansSansVisage(plans, [...(e.ecransPartages ?? []), ...(e.misesEnPage ?? [])].map((x) => ({ debutSec: x.debutSec, finSec: x.finSec }))) }) : {};
   // BR-FACECAM-TEXTE : escalier (zone = la bande des sous-titres, 24 % de l'image au plus, jamais plus haut que le centre de la ligne - 12 %) et plaque animée + marque, seulement si le profil figé les permet ; sinon rien, vidéo identique.
   const centreLignePct = styleRatio?.positionPct ?? 48;
   const largeurZonePct = largeurLibrePct(ratio, reseaux);
@@ -384,7 +424,29 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   const marque = aPlaque.length ? tirerMarqueMot(`${c.videoId}`) : null;
   const pave = aPlaque.length ? { paveAnime: true as const, plaques: Object.fromEntries(aPlaque), ...(marque ? { marques: Object.fromEntries(aPlaque.map(([id]) => [id, marque])) } : {}) } : {};
   const calque = (ouverture?: DonneesCalque["ouverture"]): DonneesCalque | undefined =>
-    avecSousTitres ? { ...pave, ...donneesCalque({ segments: segmentsImage, base, ratio, reseaux, style: styleRatio, plansPoitrine, ...(encre ? { couleurs: { texte: encre.texte, accent: encre.accent ?? encre.texte, contour: encre.page } } : {}) }), facteurOmbre: regle.facteurOmbre, ...(encre ? { encre: true } : {}), ...(sortieAnimeePermise(c.entrees) ? { sortie: SORTIE_PAR_DEFAUT } : {}), ...escalier, ouverture, ...(jonctions ? { passagesJonction: jonctions } : {}), ...(e.passagesClairs?.length ? { passagesClairs: e.passagesClairs } : {}), ...(e.echelleSousTitres !== undefined ? { echelleTexte: e.echelleSousTitres } : {}), ...(e.glissementSousTitres === false ? { glissement: false as const } : {}), ...(e.bandeFondSousTitres ? { bandeFond: e.bandeFondSousTitres } : {}), ...(bandeauNom ? { bandeauNom } : {}), ...(etiquettesOutils.length ? { etiquettesOutils } : {}), ...(Object.keys(logosOutils).length ? { logosOutils } : {}) } : undefined;
+    !avecSousTitres ? undefined : recette.modeleSousTitres ? calqueMaison(ouverture) : { ...pave, ...donneesCalque({ segments: segmentsImage, base, ratio, reseaux, style: styleRatio, plansPoitrine, ...(encre ? { couleurs: { texte: encre.texte, accent: encre.accent ?? encre.texte, contour: encre.page } } : {}) }), facteurOmbre: regle.facteurOmbre, ...(encre ? { encre: true } : {}), ...(sortieAnimeePermise(c.entrees) ? { sortie: SORTIE_PAR_DEFAUT } : {}), ...escalier, ouverture, ...(jonctions ? { passagesJonction: jonctions } : {}), ...(e.passagesClairs?.length ? { passagesClairs: e.passagesClairs } : {}), ...(e.echelleSousTitres !== undefined ? { echelleTexte: e.echelleSousTitres } : {}), ...(e.glissementSousTitres === false ? { glissement: false as const } : {}), ...(e.bandeFondSousTitres ? { bandeFond: e.bandeFondSousTitres } : {}), ...(bandeauNom ? { bandeauNom } : {}), ...(etiquettesOutils.length ? { etiquettesOutils } : {}), ...(Object.keys(logosOutils).length ? { logosOutils } : {}), ...(Object.keys(cartes).length ? { cartes } : {}) };
+  // D-23 : la chaîne 9:16 ne recopie pas la taille ni la couleur de l'entrée : l'ordre figé dans la commande les donne.
+  const ordre = recette.modeleSousTitres ? ordreDeSousTitres(c.entrees) : {};
+  const echelleMaison = e.echelleSousTitres ?? (ordre.taillePct ? (largeur / 1080) * (ordre.taillePct / 100) : undefined);
+  const couleursMaison = (e.accentSousTitres ?? ordre.accent) === "aucun" ? { ...COULEURS_FACE_CAMERA_2027, accent: COULEURS_FACE_CAMERA_2027.texte } : COULEURS_FACE_CAMERA_2027;
+  // D-03 : un seul calque, aux couleurs du modèle, le style réduit à sa position ; aucun pavé, escalier, étiquette ni bandeau.
+  const calqueMaison = (ouverture?: DonneesCalque["ouverture"]): DonneesCalque => ({
+    ...donneesCalque({ segments: segmentsImage, base: "karaoke", ratio, reseaux, couleurs: couleursMaison, style: styleRatio && { ...styleRatio, pastille: undefined, texteEcran: undefined, surlignage: undefined, boiteArrondie: undefined, poidsVariable: undefined, tailleRelative: 1, largeurMaxPct: undefined } }),
+    modele: recette.modeleSousTitres,
+    ouverture,
+    ...(jonctions ? { passagesJonction: jonctions } : {}),
+    ...(echelleMaison !== undefined ? { echelleTexte: echelleMaison } : {}),
+    ...logosDiscrets(),
+  });
+  // D-12 : jamais pendant une carte, un écran partagé, une mise en page, une scène du plan ni l'encadré d'ouverture ;
+  // jamais sur un passage sans sous-titres (les mots lus sont ceux des groupes réellement dessinés).
+  const logosDiscrets = (): Pick<DonneesCalque, "logosDiscrets"> => {
+    const table = e.logosDiscrets ?? (c.entrees as { facecamLogos?: { table?: Record<string, DessinLogo> } } | undefined)?.facecamLogos?.table;
+    if (!table || !Object.keys(table).length) return {};
+    const occupes = [...(e.cartesPleinEcran ?? []), ...(e.ecransPartages ?? []), ...(e.misesEnPage ?? []), ...(e.planScenes?.scenes ?? []).map((s) => ({ debutSec: s.debutMs / 1000, finSec: s.finMs / 1000 })), ...(instantsEncadre ? [{ debutSec: instantsEncadre.de, finSec: instantsEncadre.a }] : [])];
+    const poses = poserLogos({ segments: segmentsImage, table, dureeSec: e.dureeSec, occupes });
+    return poses.length ? { logosDiscrets: { table, poses, basMaxPx: ((100 - zoneTexte(ratio, reseaux).bas) / 100) * hauteur } } : {};
+  };
   let sousTitres = calque();
 
   // Encadré d'ouverture SOUS les sous-titres réellement dessinés (≥ 80 px), au-dessus de la zone protégée du bas
@@ -417,7 +479,7 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
     // GV2-21 : les mots masqués exprès (cartes, montants) sont comptés avant/après masquage, pour ne pas être signalés.
     const nbMots = (l: { mots: unknown[] }[]) => l.reduce((n, x) => n + x.mots.length, 0);
     const motsVoulusMasques = Math.max(0, nbMots(segments) - nbMots(segmentsImage));
-    for (const a of controlerSousTitres(calqueFinal, { texte: c.script.texteComplet, occupe, dureeVideoSec: e.dureeSec, fps, motsScript: c.script.texteComplet.split(/\s+/).filter(Boolean), motsVoulusMasques })) {
+    for (const a of controlerSousTitres(calqueFinal, { texte: c.script.texteComplet, occupe, dureeVideoSec: e.dureeSec, fps, motsScript: motsDuScript(c.script.texteComplet, !!recette.modeleSousTitres), motsVoulusMasques })) {
       if (!alertes.some((x) => x.code === a.code && x.message === a.message)) alertes.push(a);
     }
   } catch { /* contrôle informatif : ne bloque jamais la composition */ }
@@ -498,6 +560,13 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   if (e.source10bits) exportP.source10bits = true;
   if (recette.finPropre) exportP.finPropre = { ...recette.finPropre, dureeSec: e.dureeSec };
   if (recette.exportFiges) exportP.mesurerFiges = { seuilSec: recette.exportFiges.seuilSec, finSec: recette.finPropre ? recette.finPropre.tenueSec + recette.finPropre.fonduSec : 0 };
+  if (recette.exportSonLivre) exportP.sonLivre = { ...recette.exportSonLivre };
+  // D-15b : seulement avec la marque figée au lancement (`entrees.facecamRelecture`), et en 9:16.
+  const aRelire = (c.entrees as { facecamRelecture?: { passes?: unknown } } | undefined)?.facecamRelecture?.passes === 2;
+  if (recette.exportFinie && ratio === "9:16" && aRelire) {
+    const centre = (t: number) => e.lignesSousTitres?.find((l) => t >= l.debutSec && t < l.finSec)?.centrePct ?? styleRatio?.positionPct ?? recette.centreSousTitres[ratio] ?? 60;
+    exportP.mesurerFinie = { zonesTexte: zonesDuTexte(avecSousTitres ? segmentsImage : [], centre) };
+  }
   if (recette.exportBordsSurs) Object.assign(exportP, { conversionRvbSure: true, mesurerBords: true, ...(e.instantsBords?.length ? { instantsBords: [...e.instantsBords] } : {}) });
 
   // 10/10 : garde-fou des couleurs — la prise étalonnée est une entrée de plus (lue à distance par studio-rendu).

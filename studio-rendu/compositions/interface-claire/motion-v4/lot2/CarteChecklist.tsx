@@ -7,8 +7,9 @@ import React from "react";
 import { useCurrentFrame } from "remotion";
 import { accents, Case, CARTE, CoqueCarte, corpsH, COULEURS, courbe, Ico, PastilleEntete, Plaque, Pop, pulsation, ressort, Rouleau, Sons, SONS_TICK, styleInter, TRAIT, vieEntre } from "./commun-lot2";
 import type { Palette } from "./commun-lot2";
+import { ajuster } from "../lot1/EtiquetteTete";
+import { mouvementUni, taille } from "../communs/mouvement";
 
-const { ENCRE, BLANC } = COULEURS;
 const DELAI_COCHE = 6;
 
 export type PropsCarteChecklist = {
@@ -32,9 +33,12 @@ export function evenementsChecklist(decl: number[], duree: number): number[] {
 }
 
 export function CarteChecklist({ palette, duree, decl, titre = "CE QUI S'AUTOMATISE", lignes = ["Les relances", "Les devis", "Les rendez-vous"], memoire = false, avecSons = true, pastilles = "texte" }: PropsCarteChecklist) {
+  const { ENCRE, BLANC } = COULEURS;
   const i = useCurrentFrame();
   const { ACCENT_1 } = accents(palette);
   const n = lignes.length;
+  const uni = mouvementUni();
+  const entete = uni ? ajuster(titre, 690, 38) : null;
   const hLigne = Math.min(92, (corpsH() - 44 - (n - 1) * 10) / n);
   const derniereCoche = decl[n - 1] + DELAI_COCHE;
   const vie = vieEntre(evenementsChecklist(decl, duree), duree);
@@ -45,7 +49,7 @@ export function CarteChecklist({ palette, duree, decl, titre = "CE QUI S'AUTOMAT
     <>
       <CoqueCarte
         palette={palette}
-        titre={titre}
+        titre={entete ? <span style={{ fontSize: entete.corps }}>{entete.texte}</span> : titre}
         i={i}
         duree={duree}
         vie={vie}
@@ -71,7 +75,8 @@ export function CarteChecklist({ palette, duree, decl, titre = "CE QUI S'AUTOMAT
         }
       >
         <div style={{ position: "absolute", left: 38, right: 38, top: 22 }}>
-          {lignes.map((texte, k) => {
+          {lignes.map((dit, k) => {
+            const { texte, corps } = uni ? ajuster(dit, 690, 38, 0.62) : { texte: dit, corps: 38 };
             const d = decl[k];
             const ouverture = courbe(i, d, 3);
             const flash = i >= d && i < d + 12;
@@ -79,7 +84,7 @@ export function CarteChecklist({ palette, duree, decl, titre = "CE QUI S'AUTOMAT
               <div key={k} style={{ height: ouverture * (hLigne + 10), overflow: "hidden" }}>
                 <div style={{ boxSizing: "border-box", height: hLigne, display: "flex", alignItems: "center", gap: 22, padding: "0 24px", background: flash ? ACCENT_1 : BLANC, border: `${TRAIT.FIN}px solid ${ENCRE}`, borderLeft: flash ? undefined : `8px solid ${ACCENT_1}`, borderRadius: 12 }}>
                   <Case i={i} i0={d + DELAI_COCHE} fond={ACCENT_1} />
-                  <div style={styleInter(38, 700, { color: flash ? BLANC : ENCRE, transform: `scale(${0.8 + 0.2 * ressort("POP", i - d - 1)})`, transformOrigin: "0% 50%", opacity: i > d ? 1 : 0 })}>{texte}</div>
+                  <div style={styleInter(corps, 700, { color: flash ? BLANC : ENCRE, transform: `scale(${uni ? taille(ressort("POP", i - d - 1)) : 0.8 + 0.2 * ressort("POP", i - d - 1)})`, transformOrigin: "0% 50%", opacity: i > d ? 1 : 0 })}>{texte}</div>
                 </div>
               </div>
             );

@@ -1,0 +1,32 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/animation-temoin.ts",
+    "tests/facecam/animation-temoin.test.ts",
+    "tests/facecam/temoin-chaine.test.ts",
+    "src/services/apercu-facecam.ts",
+    "src/moteurs/montage-facecam/qualite-rendu.ts",
+    "src/moteurs/montage-facecam/animation.ts",
+    "src/moteurs/montage-facecam/monteur/ordres-montage.ts",
+    "src/services/monteur-facecam.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "src/domaine/barre-lancer.ts",
+    "src/components/facecam/parcours/BarreLancer.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/apercu-facecam.test.ts",
+    "tests/apercu-jamais-livre.test.ts",
+    "tests/facecam/qualite-rendu.test.ts",
+    "tests/facecam/animation-chaine.test.ts",
+    "tests/facecam/barre-lancer.test.tsx",
+    "tests/facecam/apercu-actions.test.ts",
+    "tests/facecam/ordres-montage.test.ts",
+    "tests/facecam/chat-montage.test.ts",
+    "src/components/facecam/parcours/ReglagesSimples.tsx",
+    "src/moteurs/montage-facecam/chaine.ts",
+    "src/moteurs/montage-facecam/retouche.ts",
+    "src/services/vues.ts",
+    "tests/facecam/reglages-simples.test.tsx",
+    "tests/facecam/avis-envoi-simultane.test.ts",
+    "tests/face-camera-parcours.test.tsx"
+  ],
+  "accords": []
+}

@@ -25,15 +25,15 @@ export interface StyleVerrouille {
   numero: number;
   nomAffiche: string;
   marqueEcrite: string;
-  visage: { retouche: "aucun" | "naturel" | "soigne"; peauCible: { L: number; a: number; b: number; mesure: "apres-lut-bt709"; version: 1 } | null; dents: "aucune" | "naturelle" | "claire"; stabiliserLumiere: boolean; demanderValidation: boolean; retoucheActive?: true };
+  visage: { retouche: "aucun" | "naturel" | "soigne"; peauCible: { L: number; a: number; b: number; mesure: "apres-lut-bt709"; version: 1 } | null; dents: "aucune" | "naturelle" | "claire"; stabiliserLumiere: boolean; demanderValidation: boolean; retoucheActive?: true; dentsActives?: true };
   couleurs: { lutId: string | null; intensite: number }; // 0-100
-  plans: { plusieurs: boolean; densite: "calme" | "normal" | "vif"; agrandissementMaxPct: 100 | 115 | 130 };
+  plans: { plusieurs: boolean; densite: "calme" | "normal" | "vif"; agrandissementMaxPct: 100 | 115 | 130; auBonMoment?: boolean /* absent = éteint : `plusieurs` et `densite` ne sont pas lus */ };
   son: { profilSon: "actuel" | "clair" | "naturel" | "aucun"; alertesSon: boolean };
   coupes: { aligneur: "actuel" | "libre" | "sans"; miseEnTexte: string /* "small" aujourd'hui */; fauxPositifs: boolean; coupeAuCreux: boolean; rythmeCoupes: "actuel" | "serre" | "naturel" | "pose"; reprisesAvecTexte: boolean; niveauxDeConfiance: boolean; reprisesClaude: boolean; reecoute: boolean; controleRaccords: boolean };
   texte?: { police: PoliceCharte2027; graisses: number[]; couleurs: { accent: CouleurCharte2027; clair: CouleurCharte2027; sombre: CouleurCharte2027 } }; // absent = polices et couleurs d'aujourd'hui
   sousTitres: { modeleId: string; motsParGroupe: number; position: "bas" | "milieu" };
   bruitages: { niveau: "aucun" | "discrets" | "marques"; volume: number }; // dB -6..+6, 0 par défaut
-  animation: { niveauParDefaut: "aucun" | "sobre" | "equilibre" | "dynamique" }; // défaut "equilibre"
+  animation: { niveauParDefaut: "aucun" | "sobre" | "equilibre" | "dynamique" /* défaut "equilibre" */; parMinute?: boolean /* absent = éteint : le niveau ne compte pas les animations par minute */ };
   sortie: { cadence?: 25 | 30 | "comme-le-film" /* absent = 25, comme aujourd'hui */; formats?: FormatFacecam[] /* absent = entrees.facecamFormats */; exportSoigne: boolean };
 }
 

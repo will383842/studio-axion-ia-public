@@ -15,7 +15,8 @@
     "src/services/monteur-facecam.ts",
     "tests/facecam-monteur-honnete.test.ts",
     "tests/facecam-empreinte-style.test.ts",
-    "src/moteurs/montage-facecam/chaine.ts"
+    "src/moteurs/montage-facecam/chaine.ts",
+    "tests/facecam/chat-montage.test.ts"
   ],
   "accords": []
 }

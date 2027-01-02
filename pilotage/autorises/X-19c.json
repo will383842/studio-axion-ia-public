@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "pilotage/annonces/ANNONCE-X-19c-lecteur.md",
+    "src/components/facecam/retours/BarreRetours.tsx",
+    "src/components/facecam/retours/CarnetRetours.tsx",
+    "src/components/ui/LecteurVideo.tsx",
+    "src/components/videos/tempsLecture.ts",
+    "src/domaine/marques-remarques.ts",
+    "src/components/videos/LecteurVersions.tsx",
+    "tests/facecam/envoi-service.test.ts",
+    "src/components/facecam/retours/CarnetRetoursLie.tsx"
+  ],
+  "accords": []
+}

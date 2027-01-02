@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TAILLES, TYPES_AUTOMATISATION, type Ciblage } from "@/domaine/ciblage/types";
+import { TAILLES, TAILLES_PROPOSEES, TYPES_AUTOMATISATION, type Ciblage } from "@/domaine/ciblage/types";
 import { appliquerChoix, beneficeClair, cibleNommee, debutParle, deduireCiblage, deduireTypeAutomatisation, libelleCibleValide, normaliser } from "@/domaine/ciblage/controles";
 import { doublonsPossibles } from "@/domaine/ciblage/doublons";
 import { ChoixCible, gererChoix } from "@/components/ciblage/ChoixCible";
@@ -26,6 +26,7 @@ describe("types", () => {
   });
   it("3 tailles avec effectif en clair", () => {
     expect(TAILLES.map((t) => t.id)).toEqual(["TPE", "PME", "ETI"]);
+    expect(TAILLES_PROPOSEES.map((t) => t.id)).toEqual(["TPE", "PME"]);
     expect(TAILLES[0].libelle).toContain("moins de 10 salariés");
     expect(TAILLES[1].libelle).toContain("10 à 249");
     expect(TAILLES[2].libelle).toContain("250 à 4 999");
@@ -121,10 +122,11 @@ describe("composants", () => {
     for (const l of ["Un métier", "Un secteur", "Une taille d'entreprise"]) expect(h.replace(/&#x27;/g, "'")).toContain(l);
     expect(h.match(/type="radio"/g)).toHaveLength(3);
   });
-  it("taille : TPE/PME/ETI avec effectif", () => {
+  it("taille : TPE/PME avec effectif, et une ancienne ETI reste montrée", () => {
     const h = renderToStaticMarkup(createElement(ChoixCible, { niveau: "taille" }));
     expect(h).toContain("moins de 10 salariés");
-    expect(h).toContain("250 à 4 999");
+    expect(h).not.toContain("250 à 4 999");
+    expect(renderToStaticMarkup(createElement(ChoixCible, { niveau: "taille", valeur: "ETI" }))).toContain("250 à 4 999");
   });
   it("métier : champ libre, aide et 4 états", () => {
     const rendu = (p: object) => renderToStaticMarkup(createElement(ChoixCible, { niveau: "metier", ...p }));

@@ -6,10 +6,9 @@ import React from "react";
  * `decl` = [début de la frappe, publication, notification].
  */
 import { useCurrentFrame } from "remotion";
-import { accents, CoqueCarte, COULEURS, courbe, Curseur, Ico, LISERE, PastilleEntete, PastilleRonde, pulsation, ressort, Rouleau, secousse, Sons, styleInter, tape, TRAIT, vieEntre } from "./commun-lot2";
+import { accents, CoqueCarte, COULEURS, courbe, Curseur, Ico, lisere, PastilleEntete, PastilleRonde, pulsation, ressort, Rouleau, secousse, Sons, styleInter, tape, TRAIT, vieEntre } from "./commun-lot2";
 import type { Palette } from "./commun-lot2";
 
-const { ENCRE, BLANC, GRIS } = COULEURS;
 
 export type PropsCarteCommentaire = {
   palette: Palette;
@@ -26,6 +25,7 @@ export function evenementsCommentaire(decl: number[], duree: number): number[] {
 }
 
 export function CarteCommentaire({ palette, duree, decl, motCle = "RELANCE", notification = "Nouveau message : votre guide", avecSons = true }: PropsCarteCommentaire) {
+  const { BLANC, ENCRE } = COULEURS;
   const i = useCurrentFrame();
   const { ACCENT_1, ACCENT_2 } = accents(palette);
   const [iT, iP, iN] = decl;
@@ -79,7 +79,7 @@ export function CarteCommentaire({ palette, duree, decl, motCle = "RELANCE", not
         </div>
         {/* notification : arrive de la droite, glisse sous le commentaire */}
         {i >= iN && (
-          <div style={{ position: "absolute", left: 38, right: 38, top: 288, height: 104, transform: `translate(${(1 - notif) * 1080 + vibre}px, 0) rotate(${(1 - notif) * 4}deg)`, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 20, padding: "0 24px", background: ENCRE, border: `${TRAIT.FIN}px solid ${ENCRE}`, borderRadius: 18, boxShadow: `${LISERE}, 5px 6px 0 0 ${ENCRE}` }}>
+          <div style={{ position: "absolute", left: 38, right: 38, top: 288, height: 104, transform: `translate(${(1 - notif) * 1080 + vibre}px, 0) rotate(${(1 - notif) * 4}deg)`, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 20, padding: "0 24px", background: ENCRE, border: `${TRAIT.FIN}px solid ${ENCRE}`, borderRadius: 18, boxShadow: `${lisere()}, 5px 6px 0 0 ${ENCRE}` }}>
             <PastilleRonde taille={64} fond={ACCENT_1}>
               <Ico nom="mail" taille={40} />
             </PastilleRonde>

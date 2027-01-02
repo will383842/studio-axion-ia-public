@@ -259,6 +259,8 @@ services:
       STUDIO_RENDU_HOTES: ${STUDIO_RENDU_HOTES:-}
       # Pages du navigateur en parallèle : vide = automatique (la moitié des cœurs donnés ci-dessous, de 1 à 4, lot M4b).
       STUDIO_RENDU_CONCURRENCE: ${STUDIO_RENDU_CONCURRENCE:-}
+      # Paquet des compositions construit par un processus à part (exigé par les animations face caméra) : « 1 » ; vide = éteint.
+      STUDIO_RENDU_PAQUET_SEPARE: ${STUDIO_RENDU_PAQUET_SEPARE:-}
       # Note VMAF de l'export (09/10, docs/JOURNAL-FFMPEG8-QUALITE.md) : seuil caché (vide = 93) ; « non » coupe la note.
       STUDIO_RENDU_VMAF_MIN: ${STUDIO_RENDU_VMAF_MIN:-}
       STUDIO_RENDU_VMAF: ${STUDIO_RENDU_VMAF:-}
@@ -302,6 +304,8 @@ services:
     stop_grace_period: 30s
     environment:
       PORT: "4200"
+      # B-04 : vide = modèle de calage chargé au démarrage (comme avant) ; `0` = chargé à la première demande seulement.
+      STUDIO_ALIGNEUR_PRECHARGER_CALAGE: ${STUDIO_ALIGNEUR_PRECHARGER_CALAGE:-}
       # Lot R6 : clé obligatoire — le serveur refuse de démarrer sans elle (aligneur/__main__.py).
       STUDIO_RENDU_CLE: ${STUDIO_RENDU_CLE:-}
       STUDIO_ALIGNEUR_FILS: "2"
@@ -312,6 +316,8 @@ services:
       STUDIO_ALIGNEUR_EXECUTION_SEPAREE: ${STUDIO_ALIGNEUR_EXECUTION_SEPAREE:-}
       # X-27b : nombre > 0 = un montage que le disque ne peut pas finir n'est pas commencé ; vide = éteint.
       STUDIO_ALIGNEUR_COEFFICIENT_PLACE: ${STUDIO_ALIGNEUR_COEFFICIENT_PLACE:-}
+      # C-10 : « 1 » = une prise en Apple Log est convertie ; vide = conversion d'avant.
+      STUDIO_ALIGNEUR_APPLE_LOG: ${STUDIO_ALIGNEUR_APPLE_LOG:-}
       # Vérif V5 : travaux face caméra (état JSON + tranches de 30 s) dans un VOLUME : une recréation du conteneur
       # (mise à jour, retour arrière) les reprend où ils en étaient au lieu de tout recalculer. Les travaux finis sont
       # oubliés au bout de 24 h, les fichiers lourds d'un travail fini ou raté sont effacés tout de suite.

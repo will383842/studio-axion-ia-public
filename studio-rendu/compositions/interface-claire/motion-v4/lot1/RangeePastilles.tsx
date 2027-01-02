@@ -7,6 +7,9 @@ import React from "react";
 import { useCurrentFrame } from "remotion";
 import { Anim, BAS_M1, COULEURS, MONTSERRAT, Picto, Plaque, Son, Tuile, W, accents, courbe, entreePop, largeurTexte, melange } from "./commun-lot1";
 import type { NomPicto, Palette } from "./commun-lot1";
+import { ajuster } from "./EtiquetteTete";
+import { decaler, mouvementUni } from "../communs/mouvement";
+import { police } from "../communs/mouvement";
 
 export type RangeePastillesProps = {
   palette: Palette;
@@ -45,6 +48,15 @@ export function mesurerPastilles(items: Array<string | { picto: NomPicto }>, { t
   }
   return { corps, largeurs, largeurRangee: total(largeurs) };
 }
+/** D-07, mode uni : la rangée tient dans 0,8 L, chaque mot coupé entre deux mots plutôt que réduit sous 40 px. */
+function ajusterPastilles(items: Array<string | { picto: NomPicto }>, taille: number, ecart: number) {
+  const dispo = (0.8 * W - (items.length - 1) * ecart) / items.length - 2 * Math.round(0.3 * 58);
+  const ajustes = items.map((c) => (estCourt(c) ? null : ajuster(c as string, dispo, 58)));
+  const corps = Math.min(58, ...ajustes.flatMap((a) => (a ? [a.corps] : [])));
+  const textes = items.map((c, k) => ajustes[k]?.texte ?? c);
+  const largeurs = textes.map((c) => (estCourt(c) ? taille : Math.max(taille, Math.ceil(largeurTexte((c as string).toUpperCase(), corps)) + 2 * Math.round(0.3 * corps))));
+  return { textes, corps, largeurs, largeurRangee: largeurs.reduce((s, l) => s + l, 0) + (items.length - 1) * ecart };
+}
 export const evenements = (p: Pick<RangeePastillesProps, "contenus" | "nb" | "actives" | "sortie">): number[] => {
   const n = liste(p).length;
   const e = [0, ...Array.from({ length: n }, (_, k) => 4 + 2 * k), ...(p.actives ?? [22]), p.sortie ?? 42];
@@ -58,24 +70,29 @@ export function RangeePastilles({ palette, titre, contenus, nb, actives = [22], 
   const n = items.length;
   const taille = 100;
   const ecart = n > 6 ? 10 : 14;
-  const decal = (k: number) => Math.round((n - 1 - k) * 0.4); // cascade serrée : sortie totale ≤ 5 i
+  const uni = mouvementUni();
+  const decal = (k: number) => (uni ? decaler(n - 1 - k) : Math.round((n - 1 - k) * 0.4)); // cascade serrée : sortie totale ≤ 5 i
   const sortieTitre = sortie + decal(-1); // le titre part en dernier
   if (i >= sortieTitre + 3) return null;
-  const { corps, largeurs, largeurRangee } = mesurerPastilles(items, { taille, ecart });
+  const ajustee = uni ? ajusterPastilles(items, taille, ecart) : null;
+  const { corps, largeurs, largeurRangee } = ajustee ?? mesurerPastilles(items, { taille, ecart });
+  const montres = ajustee?.textes ?? items;
+  const gaucheTitre = (W - largeurRangee) / 2;
+  const titreMontre = uni ? ajuster(titre, 0.9 * W - gaucheTitre - 42, 52) : { texte: titre, corps: 52 };
   return (
     <>
       <div style={{ position: "absolute", left: (W - largeurRangee) / 2, top: BAS_M1 - taille - 12 - 88, width: largeurRangee }}>
         <Anim etat={entreePop(i, { incl: -2.5, sortie: sortieTitre })} origine="0% 100%" style={{ display: "inline-block", marginBottom: 12 }}>
-          <Plaque fond={ACCENT_1} corps={52} interl={0.02}>{titre}</Plaque>
+          <Plaque fond={ACCENT_1} corps={titreMontre.corps} interl={0.02}>{titreMontre.texte}</Plaque>
         </Anim>
         <div style={{ display: "flex", gap: ecart }}>
-          {items.map((c, k) => {
+          {montres.map((c, k) => {
             const etat = entreePop(i - (4 + 2 * k), { incl: k % 2 ? 2 : -2, sortie: sortie + decal(k) - (4 + 2 * k), nSortie: 3 });
             const fond = actives[k] !== undefined ? melange(COULEURS.BLANC, ACCENT_1, courbe(i, actives[k], 3)) : COULEURS.BLANC;
             return (
               <Anim key={k} etat={etat}>
                 <Tuile taille={taille} fond={fond} style={{ width: largeurs[k] }}>
-                  {typeof c === "string" ? <span style={{ fontFamily: `${MONTSERRAT}, sans-serif`, fontWeight: 900, fontSize: corps, textTransform: "uppercase", color: actives[k] !== undefined ? melange(COULEURS.ENCRE, COULEURS.BLANC, courbe(i, actives[k], 3)) : COULEURS.ENCRE, lineHeight: 1 }}>{c}</span> : <Picto nom={c.picto} taille={62} fond={ACCENT_1} />}
+                  {typeof c === "string" ? <span style={{ fontFamily: `${police(MONTSERRAT)}, sans-serif`, fontWeight: 900, fontSize: corps, textTransform: "uppercase", color: actives[k] !== undefined ? melange(COULEURS.ENCRE, COULEURS.BLANC, courbe(i, actives[k], 3)) : COULEURS.ENCRE, lineHeight: 1 }}>{c}</span> : <Picto nom={c.picto} taille={62} fond={ACCENT_1} />}
                 </Tuile>
               </Anim>
             );

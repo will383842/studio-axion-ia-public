@@ -31,7 +31,7 @@ import { empreinteAvantControle, PHRASE_VERIFICATION_EN_COURS, phraseRefusEmprei
 import { telephoneVideoActif } from "@/moteurs/montage-facecam-animee/realisateur/consigne-telephone-video";
 import { planScenesActif } from "@/briques/plan-scenes-generateurs/reglage";
 import { lireReglageVarieteCommune } from "@/briques/variete-commune/reglage";
-import { creerVerrou, depots, ecrireParametre, ErreurStudio, journaliser, lireParametre } from "./_commun";
+import { creerVerrou, depots, ErreurStudio, journaliser, lireParametre } from "./_commun";
 import { lireVarieteCommune } from "./variete-commune/lire-reglage";
 import type { SourcesSujets } from "./sujets-traites";
 import { phrasePrisesSautees } from "@/components/formats/facecam-animee/sujet-deja-traite";
@@ -42,6 +42,7 @@ import { PARAM_ZOOM_GRATUIT_FA } from "@/moteurs/montage-facecam-animee/zoom-gra
 import { nomMasterV4, PARAM_GARDER_MASTER_FA } from "@/moteurs/montage-facecam-animee/master-v4";
 import { listerScripts, obtenirScript } from "./scripts";
 import { TEXTE_DIT_MAX_FA, texteDitDuScript } from "@/components/formats/facecam-animee/scripts-valides";
+import { ecrireReglageFacecam } from "./reglages-facecam";
 
 export const ID_FORMAT_FACECAM_ANIMEE = "facecam-animee";
 /** Accord d'essai réel de Will tant que le format est masqué (même mécanisme que « Image → vidéo »). */
@@ -599,7 +600,7 @@ export async function deposerFacecamAnimee(d: DemandeDepotFA, dep: DependancesDe
   let accord = await (dep.accordEssai ?? (() => lireParametre<boolean>(PARAM_ACCORD_ESSAI_FA, false)))();
   if (accord !== true && d.accordEssai === true) {
     // Accord donné sur l'écran : gardé (réglage), comme pour « Image → vidéo ».
-    await (dep.enregistrerAccord ?? (() => ecrireParametre(PARAM_ACCORD_ESSAI_FA, true)))();
+    await (dep.enregistrerAccord ?? (() => ecrireReglageFacecam(PARAM_ACCORD_ESSAI_FA, true)))();
     accord = true;
   }
   if (accord !== true) return { statut: "refusee", phrase: PHRASES_FA.sansAccord };

@@ -1,0 +1,7 @@
+{
+  "fichiers": [
+    "src/services/variete-commune/empreintes-b.ts",
+    "src/services/variete-commune/voisines.ts",
+    "tests/facecam/variete-animations.test.ts"
+  ]
+}

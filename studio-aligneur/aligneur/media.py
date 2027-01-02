@@ -165,6 +165,30 @@ _HLG_A, _HLG_B, _HLG_C = 0.17883277, 0.28466892, 0.55991073
 _2020_VERS_709 = ((1.660491, -0.587641, -0.072850), (-0.124550, 1.132900, -0.008349), (-0.018151, -0.100579, 1.118730))
 
 
+# Apple Log : décodage de la courbe. Constantes de la bibliothèque publique `colour`, qui cite le document d'Apple ;
+# à confirmer sur ce document avant d'allumer la conversion.
+_AL_R0, _AL_RT, _AL_C = -0.05641088, 0.01, 47.28711236
+_AL_BETA, _AL_GAMMA, _AL_DELTA = 0.00964052, 0.08550479, 0.69336945
+VARIABLE_APPLE_LOG = "STUDIO_ALIGNEUR_APPLE_LOG"
+
+
+def apple_log_allume() -> bool:
+    """Conversion Apple Log : « 1 » seulement ; lue à chaque appel."""
+    return os.environ.get(VARIABLE_APPLE_LOG) == "1"
+
+
+def _apple_log(p: float) -> float:
+    """Signal Apple Log (0 à 1) → lumière linéaire de la scène (0,18 = gris, 1 = blanc diffus)."""
+    if p >= _AL_C * (_AL_RT - _AL_R0) ** 2:
+        return 2 ** ((p - _AL_DELTA) / _AL_GAMMA) - _AL_BETA
+    return math.sqrt(p / _AL_C) + _AL_R0 if p >= 0 else _AL_R0
+
+
+def _oetf_709(v: float) -> float:
+    """Courbe BT.709 d'une caméra (lumière de la scène → signal)."""
+    return 4.5 * v if v < 0.018 else 1.099 * v ** 0.45 - 0.099
+
+
 def profil_dolby_vision(video: dict) -> int:
     for d in video.get("side_data_list", []) or []:
         if "dv_profile" in d:
@@ -183,7 +207,9 @@ def max_cll(video: dict) -> float:
 
 
 def nature_couleurs(sonde: dict) -> str:
-    """« hlg », « pq », « bt2020 » (gamme large, transfert SDR) ou « » (SDR BT.709 : la prise passe inchangée)."""
+    """« hlg », « pq », « bt2020 » (gamme large, transfert SDR) ou « » (SDR BT.709 : la prise passe inchangée).
+
+    Variable `STUDIO_ALIGNEUR_APPLE_LOG` posée : BT.2020 sans courbe de transfert déclarée = « apple-log »."""
     transfert = sonde.get("transfert") or ""
     if transfert == "arib-std-b67":
         return "hlg"
@@ -192,17 +218,19 @@ def nature_couleurs(sonde: dict) -> str:
     if sonde.get("hdr"):  # sonde d'avant le 09/10 (sans transfert lisible) : HLG, le cas de l'iPhone
         return "hlg"
     if (sonde.get("primaires") or "") == "bt2020":
-        return "bt2020"
+        return "apple-log" if transfert in ("", "unknown") and apple_log_allume() else "bt2020"
     return ""
 
 
 def pic_relatif(sonde: dict, nature: str) -> float:
-    """Pic du signal en multiples du blanc SDR (203 cd/m²) : HLG 4,93 ; PQ selon MaxCLL ; SDR 1."""
+    """Pic du signal en multiples du blanc SDR (203 cd/m²) : HLG 4,93 ; PQ selon MaxCLL ; Apple Log ≈ 12 ; SDR 1."""
     if nature == "hlg":
         return PIC_HLG_NITS / BLANC_SDR_NITS
     if nature == "pq":
         nits = float(sonde.get("maxCll") or 0) or PIC_PQ_DEFAUT_NITS
         return max(1.0, min(nits, 10000.0) / BLANC_SDR_NITS)
+    if nature == "apple-log":
+        return _apple_log(1.0)
     return 1.0
 
 
@@ -217,7 +245,8 @@ def _hlg_scene(v: float) -> float:
 
 
 def point_sdr(r: float, g: float, b: float, nature: str, pic: float) -> tuple[float, float, float]:
-    """Un point de la table : R'G'B' BT.2020 (HLG, PQ ou SDR) → R'G'B' BT.709 SDR (BT.1886, gamma 2,4)."""
+    """Un point de la table : R'G'B' BT.2020 (HLG, PQ, SDR ou Apple Log) → R'G'B' BT.709 SDR (BT.1886, gamma 2,4 ;
+    Apple Log : courbe BT.709 d'une caméra)."""
     if nature == "hlg":
         e = (_hlg_scene(r), _hlg_scene(g), _hlg_scene(b))
         ys = 0.2627 * e[0] + 0.6780 * e[1] + 0.0593 * e[2]
@@ -226,6 +255,9 @@ def point_sdr(r: float, g: float, b: float, nature: str, pic: float) -> tuple[fl
         lin = (k * e[0], k * e[1], k * e[2])
     elif nature == "pq":
         lin = (_pq_nits(r) / BLANC_SDR_NITS, _pq_nits(g) / BLANC_SDR_NITS, _pq_nits(b) / BLANC_SDR_NITS)
+    elif nature == "apple-log":
+        # Une lumière négative (bruit sous le noir) vaut 0.
+        lin = (max(0.0, _apple_log(r)), max(0.0, _apple_log(g)), max(0.0, _apple_log(b)))
     else:
         lin = (r ** 2.4, g ** 2.4, b ** 2.4)
     m = _2020_VERS_709
@@ -237,6 +269,8 @@ def point_sdr(r: float, g: float, b: float, nature: str, pic: float) -> tuple[fl
         s, p = (haut - GENOU) / (1 - GENOU), (max(pic, haut) - GENOU) / (1 - GENOU)
         h2 = GENOU + (1 - GENOU) * min(1.0, s * (1 + s / (p * p)) / (1 + s))
         c = [v * h2 / haut for v in c]
+    if nature == "apple-log":
+        return tuple(min(1.0, max(0.0, _oetf_709(v))) for v in c)  # type: ignore[return-value]
     return tuple(min(1.0, max(0.0, v)) ** (1 / 2.4) for v in c)  # type: ignore[return-value]
 
 
@@ -353,6 +387,11 @@ def extraire_son(source: str, chemin: str, frequence: int = 16000, canaux: int =
 # Dépôts sur R2 (adresses signées reçues dans la demande) — jamais de données lourdes dans l'état du travail
 # --------------------------------------------------------------------------------------------------------------------
 
+def _adresse_perimee() -> ErreurTravail:
+    """403 sur une adresse signée : elle a expiré (longue file) ; le site en refait une et soumet à nouveau."""
+    return ErreurTravail("adresse_perimee", "Adresse de dépôt périmée.", True)
+
+
 def deposer_fichier(adresse: str, chemin: str, type_contenu: str = "application/octet-stream") -> None:
     """PUT de l'adresse signée, en flux (le fichier n'est jamais chargé en mémoire)."""
     if not adresse.startswith(("http://", "https://")):
@@ -368,6 +407,8 @@ def deposer_fichier(adresse: str, chemin: str, type_contenu: str = "application/
                 if r.status >= 300:
                     raise ErreurTravail("indisponible", f"Dépôt refusé ({r.status}).")
         except urllib.error.HTTPError as e:
+            if e.code == 403:
+                raise _adresse_perimee() from e
             raise ErreurTravail("indisponible", f"Dépôt refusé ({e.code}).") from e
         except OSError as e:
             raise ErreurTravail("indisponible", "Dépôt impossible (réseau).") from e
@@ -389,6 +430,8 @@ def lire_json_gz(adresse: str, dossier: str, nom: str) -> Any:
             with urllib.request.urlopen(adresse, timeout=120) as r, open(chemin, "wb") as f:
                 shutil.copyfileobj(r, f)
         except OSError as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code == 403:
+                raise _adresse_perimee() from e
             raise ErreurTravail("fichier-inaccessible", f"Lecture impossible ({nom}).") from e
     with gzip.open(chemin, "rt", encoding="utf-8") as f:
         return json.load(f)

@@ -332,10 +332,18 @@ export async function contenuDuTour(options: OptionsTour = {}): Promise<void> {
   void lancerAnnexe("archive des extraits", async () => (await import("./archive-extraits")).inscrireLesVideosPubliees(), 0);
   // Corbeille (18/10) : supprime les vidéos à la corbeille depuis 30 jours ou plus (au plus une fois par heure, sans session).
   void lancerAnnexe("corbeille", async () => (await import("./corbeille")).purgerCorbeille(), 0);
+  // X-18b : SIMULATION. Dit les prises qui seraient retirées (durée non réglée : retour immédiat). N'efface rien.
+  void lancerAnnexe("garde des prises", async () => (await import("./suppression-video")).direRetraitPrises(), 0);
+  // X-18b : avis et question sur les prises (durée non réglée : rien). Aucun effacement par cette boucle.
+  void lancerAnnexe("questions sur les prises", async () => (await import("./garde-prise-facecam")).proposerGardePrises(), 0);
+  // X-25a : les images d'internet sans « oui » depuis 24 h sont effacées (au plus une fois par heure, même réglage éteint).
+  void lancerAnnexe("images d'internet non retenues", async () => (await import("./images-internet")).effacerImagesNonRetenues(), 0);
   void lancerAnnexe("rendus de carrousels", async () => (await import("@/visuels/services/boucle-rendu")).reprendreRendusDeLaBoucle(), 0);
   // Image → vidéo, lot d'images (réglage éteint par défaut : sans lot en cours, ce tour ne fait rien) : le séquenceur lance
   // la vidéo suivante, une seule fabrication à la fois, sans session.
   await lancerAnnexe("lots d'images", async () => (await import("./image-video-lot")).avancerLotsIV(), DELAI_ANNEXE_MS);
+  // X-06 : montages face caméra refusés au lancement, relancés seuls (éteint par défaut : retour immédiat).
+  await lancerAnnexe("montages en attente", async () => (await import("./relance-facecam")).relancerVideosEnAttente(), DELAI_ANNEXE_MS);
   // Audit D, B10 : la file des notifications est en base ; un envoi raté est réessayé aux tours suivants.
   await lancerAnnexe("notifications", () => diffuserNotifications(), DELAI_ANNEXE_MS);
   void lancerAnnexe("surveillance heure H", async () => (await import("./surveillance-heure-h")).surveillerHeureH(), 0);

@@ -135,6 +135,7 @@ const PALIER_2 = suite("2", [
   ["facecam.expliquer.captureTelephone", "la capture de téléphone est lisible et bien placée"],
   ["facecam.expliquer.jaugeChiffre", "la jauge montre le chiffre dit, pas un autre"],
   ["facecam.rythmeControle", "un passage trop lent ou trop haché est signalé"],
+  ["facecam.cartesIvoire", "les cartes sont ivoire et lisibles ; à n'allumer qu'une fois tous les modèles couverts"],
 ]);
 
 const PALIER_3 = suite("3", [
@@ -143,10 +144,19 @@ const PALIER_3 = suite("3", [
   ["facecam.vosMots", "les mots de votre liste sont bien écrits"],
   ["facecam.vosMots.liste", "la liste reste privée", { retour: "vider la liste" }],
   ["facecam.animation.temoin", "l'animation témoin est conforme avant la fabrication entière"],
-  ["facecam.chat.confirmation", "le chat demande confirmation avant d'agir", { reservee: true }],
+  ["facecam.chat.confirmation", "le chat demande confirmation avant d'agir", {
+    // Sans écran unique, la carte n'a pas de place ; sans ordres de montage, rien à montrer.
+    apres: ["facecam.ecranUnique", "facecam.chat.ordresMontage"],
+    reservee: true,
+  }],
   ["facecam.ouvertureForte", "les premières secondes restent fidèles à ce qui est dit"],
   ["facecam.styleApprend", "le style ne retient que les choix faits par vous"],
-  ["facecam.unifie", "les anciennes et les nouvelles vidéos s'ouvrent dans le parcours unique", { reservee: true }],
+  ["facecam.unifie", "les anciennes et les nouvelles vidéos s'ouvrent dans le parcours unique", {
+    apres: ["facecam.controleCommun", "facecam.styleVerrouille", "facecam.renduSurPiste", "facecam.animation.etape", "facecam.chat.confirmation"],
+    // Allumé, ce réglage change aussi le calage des mots : « actuel » devient « sans ».
+    capacites: [{ nom: "aligner.modele", conteneur: "aligneur" }],
+    reservee: true,
+  }],
 ]);
 
 const PALIER_4 = suite("4", [
@@ -163,11 +173,16 @@ const HORS_PALIER: readonly LigneAllumage[] = [
     ["facecam.seuilAlerteCentimes", "seuil d'alerte réglé à la main, jamais un refus", { retour: "remettre la valeur par défaut" }],
     ["facecam.modele.*", "choix d'un modèle pour un rôle, hors calendrier", { reservee: true, retour: "vider le réglage" }],
     ["facecam.effort.*", "choix d'un niveau d'effort pour un rôle, hors calendrier", { reservee: true, retour: "vider le réglage" }],
-    ["facecam.animation.sceneOriginale", "hors calendrier"],
+    ["facecam.animation.sceneOriginale", "oui exprès du propriétaire, planche de la scène vue, hors calendrier", {
+      apres: ["facecam.animation.etape", "facecam.renduSurPiste"],
+      capacites: [{ nom: "facecam-animation.scene", conteneur: "rendu" }],
+    }],
   ]),
   ...REGLAGES_FACECAM.filter((r) => r.existant).map((r, i) =>
     ligne("hors-palier", 7 + i, r.cle, "inchangé", { retour: "remettre la valeur d'avant" }),
   ),
+  // X-06 : à la suite des réglages existants, pour ne renuméroter personne.
+  ligne("hors-palier", 7 + REGLAGES_FACECAM.filter((r) => r.existant).length, "facecam.attentesMontage", "mémoire tenue par le studio, jamais réglée à la main", { retour: "éteindre facecam.relanceAuto : elle n'est plus lue" }),
 ];
 
 export const ALLUMAGE: readonly LigneAllumage[] = [...ESSAIS, ...PUBLIABLE, ...PALIER_2, ...PALIER_3, ...PALIER_4, ...HORS_PALIER];
@@ -177,6 +192,7 @@ export const ALLUMAGE: readonly LigneAllumage[] = [...ESSAIS, ...PUBLIABLE, ...P
  * `raisonRefusAllumage` ne le juge pas. La capacité est à vérifier à la main.
  */
 export const HORS_REGISTRE: readonly { nom: string; avant: string; capacites?: LigneAllumage["capacites"] }[] = [
+  { nom: "animation.parMinute", avant: "rien" },
   { nom: "coupes.coupeAuCreux", avant: "rien" },
   { nom: "coupes.rythmeCoupes", avant: "coupes.coupeAuCreux" },
   { nom: "coupes.fauxPositifs", avant: "coupes.rythmeCoupes" },
@@ -230,10 +246,19 @@ export function estReservee(cle: string): boolean {
 }
 
 const COUT = "facecam.coutNonBloquant";
+const MASQUES = "formats.masques";
+/** L'ancien format animé : le masquer n'a de sens qu'une fois le générateur unique allumé. */
+const ANCIEN_FORMAT = "facecam-animee";
+
+const liste = (valeur: unknown): unknown[] => (Array.isArray(valeur) ? valeur : []);
+
+/** Une liste de formats masqués qui ne fait que rétrécir est un retour en arrière : jamais refusé. */
+const retireSeulement = (cle: string, valeur: unknown, etat: EtatAllumage) =>
+  cle === MASQUES && Array.isArray(valeur) && valeur.every((f) => liste(etat.valeurs[MASQUES]).includes(f));
 
 /** `null` = allumage permis ; sinon la première raison du refus. Éteindre n'est jamais refusé. */
-export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unknown }[], etat: EtatAllumage): string | null {
-  const allumage = demande.find((d) => estAllume(d.cle, d.valeur));
+export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unknown }[], etat: EtatAllumage, par?: "ecran" | "chat"): string | null {
+  const allumage = demande.find((d) => estAllume(d.cle, d.valeur) && !retireSeulement(d.cle, d.valeur, etat));
   if (!allumage) return null;
 
   const inconnue = demande.find((d) => !ligneDe(d.cle));
@@ -241,10 +266,15 @@ export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unk
   if (new Set(demande.map((d) => d.cle)).size > 1) return "Un seul réglage à la fois.";
 
   const { cle } = allumage;
+  // Toute porte de l'écran ou du chat dit d'où elle vient ; absent : la session déployeuse.
+  if (par && estReservee(cle)) return `Ce réglage ne se change ni à l'écran ni au chat : ${cle}`;
   const cible = ligneDe(cle)!;
   const eteinte = (autre: string) => !estAllume(autre, etat.valeurs[autre]);
 
   if (cle !== COUT && eteinte(COUT)) return "Allumez d'abord “ne jamais bloquer une vidéo pour son coût”.";
+  // Règle sur la VALEUR : les autres formats se masquent comme avant.
+  const ajouteAncien = cle === MASQUES && liste(allumage.valeur).includes(ANCIEN_FORMAT) && !liste(etat.valeurs[MASQUES]).includes(ANCIEN_FORMAT);
+  if (ajouteAncien && eteinte("facecam.unifie")) return "Il faut d'abord allumer : facecam.unifie";
   const manquantes = cible.apres.filter(eteinte);
   if (manquantes.length) return `Il faut d'abord allumer : ${manquantes.join(", ")}`;
 
