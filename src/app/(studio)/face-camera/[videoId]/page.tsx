@@ -8,6 +8,7 @@ import { EncartFormatFacecam } from "@/components/facecam/EncartFormatFacecam";
 import { ListeVersions } from "@/components/facecam/ListeVersions";
 import { AvantApresLie } from "@/components/facecam/parcours/AvantApresLie";
 import { BoutonMontageComplet } from "@/components/facecam/parcours/BoutonMontageComplet";
+import { CarteImageInternetLie } from "@/components/facecam/parcours/CarteImageInternetLie";
 import { CarteExtraitsLie } from "@/components/facecam/parcours/CarteExtraitsLie";
 import { CarteOuvertureLiee } from "@/components/facecam/parcours/CarteOuvertureLiee";
 import { CarteReglesLiee } from "@/components/facecam/parcours/CarteReglesLiee";
@@ -40,6 +41,7 @@ import { raisonDeRefus } from "@/domaine/version-choisissable";
 import { exigerSession } from "@/services/auth";
 import { dicteePossible } from "@/services/dictee-facecam";
 import { extraitsDeLaVideo } from "@/services/extraits-facecam";
+import { vueImages } from "@/services/images-internet";
 import { listerRemarques } from "@/services/remarques-facecam";
 import { vueReglagesVideo, vueVotreVideo } from "@/services/monteur-facecam";
 import { lireReglageFacecam } from "@/services/reglages-facecam";
@@ -146,9 +148,12 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   // La chaîne note le saut même réglages éteints : le bouton suit `facecam.arretClair`.
   const montageComplet = (await lireReglageFacecam<boolean>("facecam.arretClair")) === true;
   const carnet = prete ? await carnetDe(d) : null;
+  // X-25b : réglage éteint, la lecture est refusée avant de toucher la vidéo.
+  const images = prete ? await vueImages(v.id).catch(() => null) : null;
   return (
     <>
       <LecteurEtTelechargements d={d} />
+      {images && <CarteImageInternetLie videoId={v.id} initiales={images} dans={imagesMontrees(d)} />}
       {carnet && <CarnetRetoursLie videoId={v.id} {...carnet} possible={!enFabrication} />}
       {ouvertures && <CarteOuvertureLiee videoId={v.id} initiale={ouvertures} />}
       {extraits && <CarteExtraitsLie videoId={v.id} initiale={extraits} />}
@@ -192,6 +197,12 @@ async function carnetDe(d: Detail) {
   if (!versionId || !(await allume("facecam.retours")) || !(await allume("facecam.ecranUnique")) || !(await allume("facecam.chat.confirmation"))) return null;
   const remarques = await listerRemarques(d.video.id).catch(() => null);
   return remarques ? { versionId, remarques, dictee: await dicteePossible().catch(() => false) } : null;
+}
+
+/** Identifiants (sans préfixe) des images d'Internet que la version choisie montre. */
+function imagesMontrees(d: Detail): string[] {
+  const entrees = d.versionCourante?.commande?.entrees as { facecam?: { passages?: { expliquer?: { captureId?: string } }[] } } | undefined;
+  return (entrees?.facecam?.passages ?? []).flatMap((p) => (p.expliquer?.captureId?.startsWith("internet-") ? [p.expliquer.captureId.slice("internet-".length)] : []));
 }
 
 function LecteurEtTelechargements({ d }: { d: Detail }) {

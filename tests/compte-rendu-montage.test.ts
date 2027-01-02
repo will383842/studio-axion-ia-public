@@ -282,3 +282,15 @@ describe("X-35 · à surveiller", () => {
     expect(avec).toEqual(sans);
   });
 });
+
+describe("X-25b · la source d'une image d'Internet", () => {
+  const passages = [{ id: "p1", debutSec: 3, finSec: 7, expliquer: { sorte: "ecran-en-grand", captureId: "internet-x", largeur: 16, hauteur: 9, cote: "droite" } }];
+  const images = [{ id: "internet-x", source: "pexels", auteur: "Auteur inventé" }, { id: "internet-y", source: "pixabay" }];
+  const avec = (etat: "pose" | "rate" | null) => compteRenduMontage(entree({ elements: etat ? [{ sorte: "carte", id: "p1", debutSec: 3, etat }] : [] }, { entrees: { facecam: { passages } }, images }));
+
+  it("une ligne par image montrée ; acceptée mais pas montrée : aucune", () => {
+    expect(avec("pose").notes).toEqual(["Image d'Internet : Pexels, par Auteur inventé."]);
+    expect(avec("rate").notes).toBeUndefined();
+    expect(avec(null).notes).toBeUndefined();
+  });
+});
