@@ -33,6 +33,7 @@ import re
 import shutil
 import subprocess
 import time
+from types import SimpleNamespace
 import urllib.request
 from typing import Callable
 
@@ -881,7 +882,10 @@ def decider_budget(dossier: str, budget: float, chronometrer: Callable[[], float
     return saute
 
 
-def executer_passe(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
+def reglages_de_la_passe(demande: dict, dossier: str, mesures_lues: dict | None = None) -> SimpleNamespace:
+    """Tout ce que la passe décide AVANT sa première tranche (bande, points, gains, gardes, courbe, teint, dents). Partagé
+    avec la planche avant / après (C-07). `mesures_lues` : un dictionnaire gardé d'un appel à l'autre pour ne lire les
+    images de mesure qu'une fois (mêmes prise, bande, échelle et cadence)."""
     import numpy as np
 
     cadence = images_par_sec(demande)
@@ -933,16 +937,21 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
     avant: list[dict | None] = []
     zones: list[dict] = []  # la zone du visage de chaque image de mesure, pour le teint visé et les dents
     depart_mesure = time.perf_counter()
-    for t in instants:
+    lues = mesures_lues.get("lues") if mesures_lues is not None else None
+    if lues is not None:
+        avant, zones = list(lues[0]), list(lues[1])
+    for t in instants if lues is None else []:
         brut = next(lire_images(source, prep, w, h, t, 1.0 / cadence, profondeur16=True), None)
         if brut is None:
             avant.append(None)
             continue
         img = np.frombuffer(brut, np.uint16).reshape(h, w, 3).astype(np.float32) / 65535.0
         avant.append(mesurer_image(img, P, P.a(t)) if P is not None else None)
-        if P is not None and (cible is not None or dents_voulues is not None):
+        if P is not None and (cible is not None or dents_voulues is not None or mesures_lues is not None):
             zones.append(garder_zone(img, t, P))
             zones[-1]["bouche"] = float(np.interp(t, bouche_t, bouche_v)) if bouche_t else 0.0
+    if mesures_lues is not None:
+        mesures_lues["lues"] = (list(avant), list(zones))
     teinte = parametre(demande, "teinte")
     reglages = reglages_video([m for m in avant if m], crans, reference, teinte if isinstance(teinte, str) else None)
     # Gardes du visage : décidées AVANT la première tranche (deux tranches voisines lisent la même courbe). Seul `true`
@@ -1016,6 +1025,76 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
         options["dents"] = {**dents_voulues, "instants": [], "poids": [], "peauL": 0.0, "plafond": None}
     zones.clear()
     temps["mesure"] = time.perf_counter() - depart_mesure
+    return SimpleNamespace(
+        cadence=cadence,
+        lissage=lissage,
+        retouche=retouche,
+        source=source,
+        sonde=sonde,
+        bande=bande,
+        w=w,
+        h=h,
+        sx=sx,
+        sy=sy,
+        temps=temps,
+        crans=crans,
+        reference=reference,
+        P=P,
+        piste=piste,
+        bouche_t=bouche_t,
+        bouche_v=bouche_v,
+        chemin_lut=chemin_lut,
+        intensite_lut=intensite_lut,
+        prep=prep,
+        duree=duree,
+        instants=instants,
+        avant=avant,
+        teinte=teinte,
+        reglages=reglages,
+        gardes=gardes,
+        courbe=courbe,
+        options=options,
+        saute=saute,
+        teint=teint,
+        peau_lab=peau_lab,
+    )
+
+
+def executer_passe(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
+    import numpy as np
+
+    c = reglages_de_la_passe(demande, dossier)
+    cadence = c.cadence
+    lissage = c.lissage
+    retouche = c.retouche
+    source = c.source
+    sonde = c.sonde
+    bande = c.bande
+    w = c.w
+    h = c.h
+    sx = c.sx
+    sy = c.sy
+    temps = c.temps
+    crans = c.crans
+    reference = c.reference
+    P = c.P
+    piste = c.piste
+    bouche_t = c.bouche_t
+    bouche_v = c.bouche_v
+    chemin_lut = c.chemin_lut
+    intensite_lut = c.intensite_lut
+    prep = c.prep
+    duree = c.duree
+    instants = c.instants
+    avant = c.avant
+    teinte = c.teinte
+    reglages = c.reglages
+    gardes = c.gardes
+    courbe = c.courbe
+    options = c.options
+    saute = c.saute
+    teint = c.teint
+    peau_lab = c.peau_lab
 
     masques_refuses = 0
     mesures_gardes: list[dict] = []
@@ -1603,4 +1682,8 @@ def executer_image(demande: dict, dossier: str, progression: Callable[[int], Non
         return executer_images(demande, dossier, progression)
     if parametre(demande, "etape", "passe") == "cadrage":
         return executer_cadrage(demande, dossier, progression)
+    if parametre(demande, "etape", "passe") == "planche":
+        from .planche import executer_planche
+
+        return executer_planche(demande, dossier, progression)
     return executer_passe(demande, dossier, progression)
