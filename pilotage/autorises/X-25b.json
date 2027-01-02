@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "src/app/(studio)/face-camera/actions-images.ts",
+    "src/components/facecam/parcours/CarteImageInternet.tsx",
+    "src/moteurs/montage-facecam/monteur/image-internet.ts",
+    "tests/facecam/actions-images.test.ts",
+    "tests/facecam/carte-image-internet.test.tsx",
+    "tests/facecam/image-internet-chat.test.ts"
+  ],
+  "accords": []
+}

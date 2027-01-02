@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "src/components/facecam/parcours/CarteExtraits.tsx",
+    "src/moteurs/montage-facecam/extraits.ts",
+    "src/services/extraits-facecam.ts",
+    "tests/facecam/carte-extraits.test.tsx",
+    "tests/facecam/extraits-service.test.ts",
+    "tests/facecam/extraits.test.ts"
+  ],
+  "accords": []
+}
