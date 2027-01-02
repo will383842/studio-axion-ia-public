@@ -5,6 +5,7 @@
  * que traduire cette scène en éléments : un style ne peut donc jamais différer entre l'aperçu et la vidéo.
  */
 import { progres } from "../motion/courbes";
+import { GABARIT_FACE_CAMERA_2027, MODELE_FACE_CAMERA_2027 } from "./face-camera-2027";
 import { largeurLigne, largeurMot, tailleQuiTient, type NomPolice } from "./mesure";
 import { graisseAuTemps, largeurReservee } from "./poids-variable";
 import { cssLigne, facteurTaille, GABARITS, rgba, type CouleursSousTitres, type DefinitionGabarit } from "./style";
@@ -34,6 +35,8 @@ export interface DonneesCalque {
   positions: { milieuPct: number; hautPct: number; basPct: number; poitrinePct?: number };
   /** Plans poitrine : la ligne « auto » descend à `poitrinePct` pour ne pas couvrir la bouche (B.5). */
   plansPoitrine?: { debutSec: number; finSec: number }[];
+  /** D-03 : sous-titres maison du face caméra. Absent : les styles d'avant, rien ne change. */
+  modele?: typeof MODELE_FACE_CAMERA_2027;
   /** Taille relative du style de la Bibliothèque (1 = gabarit). */
   tailleRelative?: number;
   /**
@@ -99,6 +102,8 @@ export interface DonneesCalque {
   etiquettesOutils?: EtiquetteOutilPosee[];
   /** C8-L12 pièce B : dessin du logo validé de chaque outil étiqueté (id d'outil → dessin). Absent : étiquette en texte seul, comme avant. */
   logosOutils?: Record<string, DessinLogo>;
+  /** C11-C1 (K2-T7-b) : groupes dessinés en carte plein cadre (id du segment → fond). Absent : aucun changement. */
+  cartes?: Record<string, "ivoire" | "noir" | "terracotta">;
   /** C2-U19 (AM-08) : sortie animée des groupes (fondu 0,2 s, glissement court), seulement si `SORTIE_ACTIVE`. Absent : le groupe disparaît net, comme avant. */
   sortie?: SortieGroupe;
   /** BR-ESCALIER : absent = rien ne change. */
@@ -408,9 +413,12 @@ function avecGraisse(d: DonneesCalque, s: SegmentSousTitres, t: number, mots: Mo
 }
 
 /** Dessin d'un groupe donné à l'instant t (aperçu d'un groupe touché, captures). */
-export function elementDe(d: DonneesCalque, s: SegmentSousTitres, t: number): ElementDessine {
-  if (d.pastille) return elementPastille(d, d.pastille, s, t);
-  const g = GABARITS[s.style === "impact" ? "impact" : s.style === "bandeau" ? "bandeau" : d.base];
+export function elementDe(d: DonneesCalque, groupe: SegmentSousTitres, t: number): ElementDessine {
+  const maison = d.modele === MODELE_FACE_CAMERA_2027;
+  // D-03 : un seul dessin ; l'accent, l'importance, l'inclinaison et le trait du groupe sont ignorés.
+  const s: SegmentSousTitres = maison ? { ...groupe, style: "base", importance: 0, inclinaison: 0, souligne: null } : groupe;
+  if (d.pastille && !maison) return elementPastille(d, d.pastille, s, t);
+  const g = maison ? GABARIT_FACE_CAMERA_2027 : GABARITS[s.style === "impact" ? "impact" : s.style === "bandeau" ? "bandeau" : d.base];
   const echelleImage = echelleDe(d);
   const relative = s.style === "base" || !s.style ? (d.tailleRelative ?? 1) : 1;
   const voulue = g.taillePx * facteurTaille(s) * relative * echelleImage;

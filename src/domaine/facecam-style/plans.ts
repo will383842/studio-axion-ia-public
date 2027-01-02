@@ -6,6 +6,8 @@ export const schemaPlans = z.strictObject({
   plusieurs: z.boolean(),
   densite: z.enum(["calme", "normal", "vif"]),
   agrandissementMaxPct: z.union([z.literal(100), z.literal(115), z.literal(130)]),
+  // C-12 : absent = éteint. Jamais posé dans le neutre : les vidéos d'aujourd'hui ne changent pas.
+  auBonMoment: z.boolean().optional(),
 });
 
 export const PLANS_NEUTRES: z.infer<typeof schemaPlans> = {

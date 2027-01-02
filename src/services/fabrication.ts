@@ -75,6 +75,8 @@ import { accordCouvre, accordPropre, type AccordPrix } from "@/domaine/accord";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 // Facecam lot E : raccords de la chaîne vidéo (agent monteur, Décor IA, relecture), posés au chargement.
 import "./facecam-branchements";
+import { figerSousTitres } from "@/domaine/facecam-style/sous-titres";
+import { lireReglageFacecam } from "./reglages-facecam";
 // Mission H : raccords facultatifs de l'avocat (motion commune, monteur, multicaméra), coupés par défaut.
 import { entreesAvocatDuLancement } from "./avocat-branchements";
 import { entreeBibliothequeDuLancement } from "./bibliotheque-video";
@@ -383,6 +385,8 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
   if (!briques.son) styles.musique = null;
   // Face caméra : le style verrouillé est copié dans la commande (avant le dosage de l'animation, posé ensuite).
   if (format.id === "facecam") Object.assign(styles, await (await import("./style-facecam")).figerStylePourVideo(video));
+  // D-03 : le réglage des sous-titres maison n'est lu qu'ici ; ensuite seule la valeur figée compte.
+  if (format.id === "facecam" && styles.styleVerrouille) styles.styleVerrouille = figerSousTitres(styles.styleVerrouille, await lireReglageFacecam<boolean>("facecam.sousTitresMaison"));
   const budget = await lireParametre<Montant>("budget.mensuel", centimes(15000));
   // Lot R6 : calage choisi dans Réglages > Connexions, et calage de la voix de synthèse (coupé par défaut).
   const fournisseurAlignement = await lireParametre<string | null>("fournisseur.alignement", null);
@@ -1109,13 +1113,17 @@ export const RETOUCHE_PAS_DISPONIBLE = "Refaire une seule phrase n'est pas possi
  * `options.entrees` (plan facecam v4, lot D, FACULTATIF) : entrées de la nouvelle version (consignes du monteur
  * appliquées) ; absentes, la nouvelle version garde celles de la version courante, comme aujourd'hui.
  * `options.operations` (tableau animé, FACULTATIF) : opérations de retouche par boutons, transmises au moteur.
+ * `options.styleVerrouille` / `styleOrigine` (A-11c, FACULTATIFS) : remplacent le style FIGÉ de la nouvelle version ;
+ * absents, elle garde celui de la version courante.
  */
-export async function lancerRetouche(videoId: Id, planIds: Id[], consigne: string, options: { confirme?: AccordPrix; entrees?: Record<string, unknown>; operations?: OperationMontage[] } = {}): Promise<{ retoucheId: Id; travailId: Id }> {
+export async function lancerRetouche(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche = {}): Promise<{ retoucheId: Id; travailId: Id }> {
   await exigerSession();
   return sousVerrouVideo(videoId, () => retoucheSousVerrou(videoId, planIds, consigne, options));
 }
 
-async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, options: { confirme?: AccordPrix; entrees?: Record<string, unknown>; operations?: OperationMontage[] }): Promise<{ retoucheId: Id; travailId: Id }> {
+type OptionsRetouche = { confirme?: AccordPrix; entrees?: Record<string, unknown>; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"] };
+
+async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche): Promise<{ retoucheId: Id; travailId: Id }> {
   const d = depots();
   const video = await d.videos.obtenir(videoId);
   const courante = video?.versionChoisieId ? await d.versions.obtenir(video.versionChoisieId) : null;
@@ -1134,22 +1142,27 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   // CORRECTEUR 1 — B1 : un moteur qui ne sait pas retoucher un passage pour de vrai ne rend jamais une vidéo
   // d'essai à la place de la vraie : refus clair, AVANT toute réservation (rien n'est payé, la vidéo ne change pas).
   if (!moteur.capacites.retoucheParPlan && !video.estDemo) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", RETOUCHE_PAS_DISPONIBLE);
+  // La commande de la nouvelle version : celle de la courante, avec les entrées et le style remplacés s'ils sont donnés.
+  const commandeRetouche: CommandeFabrication = {
+    ...courante.commande,
+    ...(options.entrees ? { entrees: options.entrees } : {}),
+    ...(options.styleVerrouille ? { styles: { ...courante.commande.styles, styleVerrouille: options.styleVerrouille, ...(options.styleOrigine ? { styleOrigine: options.styleOrigine } : {}) } } : {}),
+  };
   // Facecam lot G : la retouche réelle n'existe que si la chaîne réelle est branchée pour cette commande.
-  const refusRetouche = video.estDemo ? null : moteur.refusRetouche?.(options.entrees ? { ...courante.commande, entrees: options.entrees } : courante.commande);
+  const refusRetouche = video.estDemo ? null : moteur.refusRetouche?.(commandeRetouche);
   if (refusRetouche) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", RETOUCHE_PAS_DISPONIBLE);
   const idsCommande = await plansDeLaCommande(courante.id, courante.commande, planIds);
   const versionId = nouvelId("ver");
   const travailId = nouvelId("trav");
   // E2E-1 n° 6 : une retouche RÉSERVE son crédit comme un lancement (contrôle et réservation d'un seul tenant).
   // Piste (a) : les opérations et le parent sont connus ICI, la réservation est le coût exact de l'aperçu.
-  const commandeRetouche = options.entrees ? { ...courante.commande, entrees: options.entrees } : courante.commande;
   const estimationRetouche = await moteur.estimerRetouche(commandeRetouche, idsCommande, options.operations?.length ? { operations: options.operations, parent: await parentDeLaVersion(courante) } : undefined);
   // CORRECTEUR 1 — B11 : même règle qu'au lancement.
   const refusEssai = await refusSimulationEnProduction(courante.commande, estimationRetouche.lignes);
   if (refusEssai) throw new ErreurStudio("SIMULATION_EN_PRODUCTION", refusEssai);
   await verifierEtReserverSelonOrigine(origineDuBudget(courante.commande.formatId, courante.commande.origine), estimationRetouche, accordDuFormat(courante.commande.formatId, options.confirme), "Cette retouche", { videoId, travailId });
   try {
-    return await creerRetouche(video, options.entrees ? { ...courante, commande: { ...courante.commande, entrees: options.entrees } } : courante, moteur, idsCommande, planIds, consigne, versionId, travailId, options.operations);
+    return await creerRetouche(video, { ...courante, commande: commandeRetouche }, moteur, idsCommande, planIds, consigne, versionId, travailId, options.operations);
   } catch (e) {
     await libererReservation(travailId, "liberee");
     throw e;

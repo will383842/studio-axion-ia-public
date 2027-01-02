@@ -14,8 +14,12 @@ import { REGLES_BRUITAGES, type BruitagePlace } from "@/briques/intensite/types"
 import { baseRetenue, controlerSousTitres, donneesCalque } from "@/briques/sous-titres";
 import { lireEntreeBandeau, poserBandeauNom } from "@/briques/sous-titres/bandeau-nom";
 import { etiquettesAutonomes } from "@/briques/sous-titres/noms-outils";
+import { marqueDansLesMots } from "@/briques/habillage-facecam/sous-titres";
+import { COULEURS_FACE_CAMERA_2027 } from "@/briques/sous-titres/face-camera-2027";
 import { tableLogosOutils } from "@/briques/sous-titres/logos-des-outils";
-import { escalierPermis, etiquettesOutilPermises, logosOutilsPermis, pavePermis, selectifPermis, sortieAnimeePermise } from "./porte-texte";
+import { escalierPermis, etiquettesOutilPermises, logosOutilsPermis, modeCartePermis, pavePermis, selectifPermis, sortieAnimeePermise } from "./porte-texte";
+import { plansSansVisage } from "./plans-sans-visage";
+import { choisirGroupesCarte } from "@/briques/sous-titres/choix-cartes";
 import { segmentsSelectifs } from "./selectif-calque";
 import { SORTIE_PAR_DEFAUT } from "../sous-titres/sortie";
 import { fondFlouObjets } from "../motion/habillage-commun/fond-flou-objets";
@@ -185,6 +189,12 @@ export interface ParametresComposition {
   alertes: AlerteQualite[];
   /** 10/10 : garde-fou des couleurs (absent sans `controleCouleurs` dans l'entrée). */
   controleCouleurs?: ControleCouleurs;
+}
+
+/** Mots du texte à retrouver à l'écran ; D-03 : la marque s'y écrit comme dans les sous-titres maison. */
+function motsDuScript(texte: string, maison: boolean): string[] {
+  const mots = texte.split(/\s+/).filter(Boolean);
+  return maison ? marqueDansLesMots(mots.map((mot) => ({ mot, debutSec: 0, finSec: 0 }))).map((m) => m.mot) : mots;
 }
 
 const ref = (nom: string) => `${PREFIXE_ENTREE}${nom}`;
@@ -376,6 +386,8 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   const etiquettesOutils = avecSousTitres && etiquettesOutilPermises(c.entrees) ? etiquettesAutonomes(segmentsImage, e.dureeSec, { actif: true, ...(bandeauNom ? { bandeau: { debutSec: bandeauNom.debutSec, finSec: bandeauNom.finSec } } : {}), ...(instantsEncadre ? { ouvertureFinSec: instantsEncadre.a } : {}) }) : [];
   // C8-L12 pièce B : logos validés des outils étiquetés, seulement si texte.logo-outil est permis ; sinon rien, vidéo identique.
   const logosOutils = etiquettesOutils.length && logosOutilsPermis(c.entrees) ? Object.fromEntries(Object.entries(tableLogosOutils()).filter(([id]) => etiquettesOutils.some((x) => x.id === id))) : {};
+  // C11-C1 : cartes plein cadre, seulement si texte.mode-carte est permis, jamais sur un visage (plans « double » ou « rush », écrans partagés, mises en page, multicaméra) ; sinon rien, vidéo identique.
+  const cartes = avecSousTitres && !e.multicamera && modeCartePermis(c.entrees) ? choisirGroupesCarte({ segments: segmentsImage, plansSansVisage: plansSansVisage(plans, [...(e.ecransPartages ?? []), ...(e.misesEnPage ?? [])].map((x) => ({ debutSec: x.debutSec, finSec: x.finSec }))) }) : {};
   // BR-FACECAM-TEXTE : escalier (zone = la bande des sous-titres, 24 % de l'image au plus, jamais plus haut que le centre de la ligne - 12 %) et plaque animée + marque, seulement si le profil figé les permet ; sinon rien, vidéo identique.
   const centreLignePct = styleRatio?.positionPct ?? 48;
   const largeurZonePct = largeurLibrePct(ratio, reseaux);
@@ -384,7 +396,15 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   const marque = aPlaque.length ? tirerMarqueMot(`${c.videoId}`) : null;
   const pave = aPlaque.length ? { paveAnime: true as const, plaques: Object.fromEntries(aPlaque), ...(marque ? { marques: Object.fromEntries(aPlaque.map(([id]) => [id, marque])) } : {}) } : {};
   const calque = (ouverture?: DonneesCalque["ouverture"]): DonneesCalque | undefined =>
-    avecSousTitres ? { ...pave, ...donneesCalque({ segments: segmentsImage, base, ratio, reseaux, style: styleRatio, plansPoitrine, ...(encre ? { couleurs: { texte: encre.texte, accent: encre.accent ?? encre.texte, contour: encre.page } } : {}) }), facteurOmbre: regle.facteurOmbre, ...(encre ? { encre: true } : {}), ...(sortieAnimeePermise(c.entrees) ? { sortie: SORTIE_PAR_DEFAUT } : {}), ...escalier, ouverture, ...(jonctions ? { passagesJonction: jonctions } : {}), ...(e.passagesClairs?.length ? { passagesClairs: e.passagesClairs } : {}), ...(e.echelleSousTitres !== undefined ? { echelleTexte: e.echelleSousTitres } : {}), ...(e.glissementSousTitres === false ? { glissement: false as const } : {}), ...(e.bandeFondSousTitres ? { bandeFond: e.bandeFondSousTitres } : {}), ...(bandeauNom ? { bandeauNom } : {}), ...(etiquettesOutils.length ? { etiquettesOutils } : {}), ...(Object.keys(logosOutils).length ? { logosOutils } : {}) } : undefined;
+    !avecSousTitres ? undefined : recette.modeleSousTitres ? calqueMaison(ouverture) : { ...pave, ...donneesCalque({ segments: segmentsImage, base, ratio, reseaux, style: styleRatio, plansPoitrine, ...(encre ? { couleurs: { texte: encre.texte, accent: encre.accent ?? encre.texte, contour: encre.page } } : {}) }), facteurOmbre: regle.facteurOmbre, ...(encre ? { encre: true } : {}), ...(sortieAnimeePermise(c.entrees) ? { sortie: SORTIE_PAR_DEFAUT } : {}), ...escalier, ouverture, ...(jonctions ? { passagesJonction: jonctions } : {}), ...(e.passagesClairs?.length ? { passagesClairs: e.passagesClairs } : {}), ...(e.echelleSousTitres !== undefined ? { echelleTexte: e.echelleSousTitres } : {}), ...(e.glissementSousTitres === false ? { glissement: false as const } : {}), ...(e.bandeFondSousTitres ? { bandeFond: e.bandeFondSousTitres } : {}), ...(bandeauNom ? { bandeauNom } : {}), ...(etiquettesOutils.length ? { etiquettesOutils } : {}), ...(Object.keys(logosOutils).length ? { logosOutils } : {}), ...(Object.keys(cartes).length ? { cartes } : {}) };
+  // D-03 : un seul calque, aux couleurs du modèle, le style réduit à sa position ; aucun pavé, escalier, étiquette ni bandeau.
+  const calqueMaison = (ouverture?: DonneesCalque["ouverture"]): DonneesCalque => ({
+    ...donneesCalque({ segments: segmentsImage, base: "karaoke", ratio, reseaux, couleurs: COULEURS_FACE_CAMERA_2027, style: styleRatio && { ...styleRatio, pastille: undefined, texteEcran: undefined, surlignage: undefined, boiteArrondie: undefined, poidsVariable: undefined, tailleRelative: 1, largeurMaxPct: undefined } }),
+    modele: recette.modeleSousTitres,
+    ouverture,
+    ...(jonctions ? { passagesJonction: jonctions } : {}),
+    ...(e.echelleSousTitres !== undefined ? { echelleTexte: e.echelleSousTitres } : {}),
+  });
   let sousTitres = calque();
 
   // Encadré d'ouverture SOUS les sous-titres réellement dessinés (≥ 80 px), au-dessus de la zone protégée du bas
@@ -417,7 +437,7 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
     // GV2-21 : les mots masqués exprès (cartes, montants) sont comptés avant/après masquage, pour ne pas être signalés.
     const nbMots = (l: { mots: unknown[] }[]) => l.reduce((n, x) => n + x.mots.length, 0);
     const motsVoulusMasques = Math.max(0, nbMots(segments) - nbMots(segmentsImage));
-    for (const a of controlerSousTitres(calqueFinal, { texte: c.script.texteComplet, occupe, dureeVideoSec: e.dureeSec, fps, motsScript: c.script.texteComplet.split(/\s+/).filter(Boolean), motsVoulusMasques })) {
+    for (const a of controlerSousTitres(calqueFinal, { texte: c.script.texteComplet, occupe, dureeVideoSec: e.dureeSec, fps, motsScript: motsDuScript(c.script.texteComplet, !!recette.modeleSousTitres), motsVoulusMasques })) {
       if (!alertes.some((x) => x.code === a.code && x.message === a.message)) alertes.push(a);
     }
   } catch { /* contrôle informatif : ne bloque jamais la composition */ }

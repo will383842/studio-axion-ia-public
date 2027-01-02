@@ -13,7 +13,7 @@ import { alertesAvecBilan, cochesDuBilan, niveauDuBilan } from "./controle-fin";
 import { priseVersMonteeGardes } from "./cartes-video";
 import { livraisonChaine, VERSION_CHAINE_FACECAM, type CleTravailChaine, type EtatChaine } from "./chaine";
 import { entreesAvecLivraison } from "./raccords";
-import { repriseDeLaChaine, signatureMontage } from "./retouche";
+import { repriseDeLaChaine, signatureMontage, type SignatureMontage } from "./retouche";
 
 /**
  * Lot G : entrées face caméra de la version FINIE (`facecam` + `facecamMonteur`) : celles de la commande, remplacées
@@ -57,7 +57,8 @@ export function etapesSelonChaine(etapes: EtapeTravail[], etat: EtatChaine): Eta
   const parCle: Record<string, { statut: Statut; progression: number }> = {
     // Aucune vidéo reçue : l'échec « transcrire » se voit sur la première étape (sinon le travail resterait « en cours »).
     reception: etat.echec?.brique === "transcrire" ? { statut: "echec", progression: 50 } : fait,
-    coupes: etat.coupes ? fait : statutTravail(etat, "transcrire").statut === "en_attente" ? { statut: "en_attente", progression: 0 } : enCours(statutTravail(etat, "transcrire").progression),
+    // A-11c : tant que le recalcul est à faire, les coupes gardées ne sont pas le résultat.
+    coupes: etat.recalcul?.statut === "a-faire" ? enCours(statutTravail(etat, "transcrire").progression) : etat.coupes ? fait : statutTravail(etat, "transcrire").statut === "en_attente" ? { statut: "en_attente", progression: 0 } : enCours(statutTravail(etat, "transcrire").progression),
     son: etat.echec?.brique === "son" ? { statut: "echec", progression: 50 } : statutTravail(etat, "son"),
     etalonnage: sautee("passe") || etat.travaux.passe?.statut === "termine" ? fait : etat.travaux.passe ? statutTravail(etat, "passe") : etat.travaux.visages ? enCours(Math.round(statutTravail(etat, "visages").progression / 3)) : { statut: "en_attente", progression: 0 },
     montage: etat.echec?.brique === "cadrage" ? { statut: "echec", progression: 50 } : montage,
@@ -122,6 +123,15 @@ function elementsLivres(etat: EtatChaine, entrees: Record<string, unknown>): Ele
     if (s) ajouter("animation", r.id, s.debutMs / 1000, s.finMs / 1000, false);
   }
   return elements.slice(0, ELEMENTS_MAX);
+}
+
+/** A-11c : un recalcul qui n'a pas abouti laisse les anciennes coupes : la reprise garde leur empreinte, pas la neuve. */
+function signatureRangee(signature: SignatureMontage, recalcul: EtatChaine["recalcul"]): SignatureMontage {
+  if (!recalcul || recalcul.statut === "fait" || !signature.style) return signature;
+  const style = { ...signature.style };
+  if (recalcul.empreinteAvant) style.coupes = recalcul.empreinteAvant;
+  else delete style.coupes;
+  return { ...signature, style };
 }
 
 /** Résultat de fabrication de la chaîne finie : la piste montée 9:16 et les données du face caméra (clés R2). */
@@ -198,7 +208,7 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       // Lot G : entrées de la version finie et reprise (clés R2, petits résultats) pour les retouches suivantes.
       entrees,
       elements: elementsLivres(etat, entrees.facecamMonteur ? entrees : { ...commande.entrees, ...entrees }),
-      reprise: repriseDeLaChaine(etat, signatureMontage(entrees, commande.styles?.styleVerrouille), l.dureeSec),
+      reprise: repriseDeLaChaine(etat, signatureRangee(signatureMontage(entrees, commande.styles?.styleVerrouille), etat.recalcul), l.dureeSec),
       ...(bilan ? { controleFin: bilan } : {}),
       ...(etat.relecture ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null } } : {}),
     },
