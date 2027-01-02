@@ -12,6 +12,21 @@ const ADRESSES: Record<Conteneur, string> = { aligneur: "STUDIO_ALIGNEUR_URL", r
 const NOMS: Record<Conteneur, string> = { aligneur: "Le conteneur de calage", rendu: "Le conteneur de rendu" };
 
 export async function capaciteDisponible(nom: string, conteneur: Conteneur = "aligneur"): Promise<ReponseCapacite> {
+  return (await capacitesDisponibles([nom], conteneur))[0];
+}
+
+/** Plusieurs capacités d'un même conteneur, dans l'ordre demandé, en UN seul appel. */
+export async function capacitesDisponibles(noms: readonly string[], conteneur: Conteneur = "aligneur"): Promise<ReponseCapacite[]> {
+  const repondu = await capacitesDites(conteneur);
+  return noms.map((nom) => {
+    if (!Array.isArray(repondu)) return repondu;
+    if (repondu[0].includes(nom)) return { etat: "disponible" };
+    return { etat: "absente", raison: `${NOMS[conteneur]} ne sait pas encore faire « ${nom} ».` };
+  }) as ReponseCapacite[];
+}
+
+/** Ce que le conteneur dit savoir faire (`[liste]`), ou pourquoi on ne le sait pas. */
+async function capacitesDites(conteneur: Conteneur): Promise<[unknown[]] | ReponseCapacite> {
   const nonFait = (raison: string): ReponseCapacite => ({ etat: "non-fait", raison: `${NOMS[conteneur]} ${raison}` });
   const adresse = process.env[ADRESSES[conteneur]]?.trim();
   if (!adresse || !/^https?:\/\//.test(adresse)) return nonFait("n'est pas relié au studio.");
@@ -26,8 +41,7 @@ export async function capaciteDisponible(nom: string, conteneur: Conteneur = "al
   }
 
   if (!Array.isArray(corps?.capacites)) return nonFait("est d'une version trop ancienne pour dire ce qu'il sait faire.");
-  if (corps.capacites.includes(nom)) return { etat: "disponible" };
-  return { etat: "absente", raison: `${NOMS[conteneur]} ne sait pas encore faire « ${nom} ».` };
+  return [corps.capacites];
 }
 
 /** `null` = allumage permis ; sinon la raison du refus. PUR. */
