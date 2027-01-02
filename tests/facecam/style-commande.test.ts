@@ -115,3 +115,80 @@ describe("A-02 · le style est figé dans la commande", () => {
     expect(styleDeLaCommande(versions[0].commande)).toMatchObject({ numero: 1, nomAffiche: "Avant" });
   });
 });
+
+describe("C-09 · la couleur choisie dans le style est appliquée", () => {
+  const couleur = (lutId: string | null, intensite = 40) => style({ couleurs: { lutId, intensite } });
+
+  it("style « Intérieur » : sa LUT à son intensité, avec son fichier", async () => {
+    await ecrireStyle(couleur("lut-axion-doux"), 0);
+    const c = await construireCommande(VIDEO);
+    expect(c.styles.lut).toMatchObject({ id: "lut-axion-doux", intensite: 40, origine: "format" });
+    expect(c.medias?.["lut-axion-doux"]?.cle).toBeTruthy();
+  });
+
+  it("la vidéo commande toujours : sa LUT, pas celle du style", async () => {
+    await ecrireStyle(couleur("lut-axion-doux"), 0);
+    await reglerVideo({ styles: { lutId: "lut-axion-nuit", intensiteLut: 55 } });
+    expect((await construireCommande(VIDEO)).styles.lut).toMatchObject({ id: "lut-axion-nuit", intensite: 55, origine: "video" });
+  });
+
+  it("LUT de la vidéo sans intensité : celle du style enregistré", async () => {
+    await ecrireStyle(couleur("lut-axion-doux"), 0);
+    await reglerVideo({ styles: { lutId: "lut-axion-nuit" } });
+    expect((await construireCommande(VIDEO)).styles.lut).toMatchObject({ id: "lut-axion-nuit", intensite: 40 });
+  });
+
+  it("style neutre, ou enregistré sans couleur : la LUT du format à 70, comme avant", async () => {
+    const neutre = await construireCommande(VIDEO);
+    expect(neutre.styles.lut).toMatchObject({ id: "lut-axion-naturel", intensite: 70 });
+    await ecrireStyle(couleur(null, 10), 0);
+    const regle = await construireCommande(VIDEO);
+    expect(regle.styles.lut).toEqual(neutre.styles.lut);
+  });
+
+  it("style « Aucune » : sans LUT", async () => {
+    await ecrireStyle(couleur("aucune"), 0);
+    const c = await construireCommande(VIDEO);
+    expect(c.styles.lut).toMatchObject({ id: "aucune", nom: "Sans LUT" });
+    expect(c.styles.lut?.fichierId).toBeUndefined();
+    expect(c.medias?.["lut-axion-naturel"]).toBeUndefined();
+  });
+
+  it("LUT inconnue ou rangée : celle d'avant, aucune erreur", async () => {
+    await ecrireStyle(couleur("lut-qui-n-existe-pas"), 0);
+    expect((await construireCommande(VIDEO)).styles.lut).toMatchObject({ id: "lut-axion-naturel", intensite: 70 });
+    await ecrireStyle(couleur("lut-axion-doux"), 1);
+    await depots().elements.modifier("lut-axion-doux", { archiveLe: "2026-12-31T00:00:00.000Z" });
+    expect((await construireCommande(VIDEO)).styles.lut).toMatchObject({ id: "lut-axion-naturel", intensite: 70 });
+  });
+
+  it("étalonnage coupé : toujours pas de LUT", async () => {
+    await ecrireStyle(couleur("lut-axion-doux"), 0);
+    await reglerVideo({ briquesCoupees: ["etalonnage"] });
+    expect((await construireCommande(VIDEO)).styles.lut).toBeNull();
+  });
+
+  it("les autres formats sont identiques avec une couleur enregistrée", async () => {
+    for (const formatId of ["avocat", "demo-facecam", "facecam-animee"] as const) {
+      reinitialiserDepots();
+      reinitialiserRequete();
+      await auth.seConnecter(MDP, false);
+      await reglerVideo({ formatId, styles: {}, entrees: {}, ratios: ["9:16"] });
+      const avant = await construireCommande(VIDEO);
+      await ecrireStyle(couleur("lut-axion-doux"), 0);
+      expect((await construireCommande(VIDEO)).styles).toEqual(avant.styles);
+    }
+  });
+
+  it("une retouche garde la couleur figée, même si le style change après", async () => {
+    await ecrireStyle(couleur("lut-axion-doux"), 0);
+    const video = (await depots().videos.obtenir(VIDEO))!;
+    const version = (await depots().versions.obtenir(video.versionChoisieId!))!;
+    await reglerVideo({ estDemo: true });
+    await depots().versions.modifier(version.id, { commande: { ...(await construireCommande(VIDEO)), moteurId: "simulation" } });
+    await ecrireStyle(couleur("lut-axion-nuit"), 1);
+    await lancerRetouche(VIDEO, [], "essai");
+    const [retouche] = await depots().versions.lister((v) => v.parentVersionId === version.id);
+    expect(retouche.commande.styles.lut).toMatchObject({ id: "lut-axion-doux", intensite: 40 });
+  });
+});

@@ -28,6 +28,8 @@ import type {
   VoixBrutePayee,
 } from "@/domaine/types";
 import { centimesBloquants } from "@/domaine/credits";
+import { lutPourAmbiance } from "@/domaine/ambiance-image";
+import { lireReglages } from "@/domaine/reglages-facecam-ecran";
 import { motsSousTitres, plansDepuisScript, texteScript } from "@/domaine/derivations";
 import { decorParDefaut } from "@/domaine/decors";
 import { baseRetenue, fabriquerSousTitres } from "@/briques/sous-titres";
@@ -352,6 +354,15 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   return { ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
 }
 
+/** D-20c : étalonnage coupé, la couleur choisie avant l'envoi n'entre pas dans le style (l'image ne la porterait pas). */
+function sansCouleurChoisie(video: Video): Video {
+  const entrees = video.entrees as { facecamReglages?: Record<string, unknown> } | undefined;
+  if (!entrees?.facecamReglages) return video;
+  const { look: _look, ...facecamReglages } = entrees.facecamReglages;
+  void _look;
+  return { ...video, entrees: { ...entrees, facecamReglages } } as Video;
+}
+
 /** Construit la commande de fabrication versionnée (AV2.2-1, contrat v2). */
 export async function construireCommande(videoId: Id, options: { simulerEchecEtape?: string; origine?: OrigineLancement } = {}): Promise<CommandeFabrication> {
   const video = await depots().videos.obtenir(videoId);
@@ -401,9 +412,29 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
   // « Musique et bruitages » coupée : plus de musique, mais la voix reste mixée selon le profil de son.
   if (!briques.son) styles.musique = null;
   // Face caméra : le style verrouillé est copié dans la commande (avant le dosage de l'animation, posé ensuite).
-  if (format.id === "facecam") Object.assign(styles, await (await import("./style-facecam")).figerStylePourVideo(video));
+  if (format.id === "facecam") Object.assign(styles, await (await import("./style-facecam")).figerStylePourVideo(styles.lut === null ? sansCouleurChoisie(video) : video));
   // D-03 : le réglage des sous-titres maison n'est lu qu'ici ; ensuite seule la valeur figée compte.
   if (format.id === "facecam" && styles.styleVerrouille) styles.styleVerrouille = figerSousTitres(styles.styleVerrouille, await lireReglageFacecam<boolean>("facecam.sousTitresMaison"));
+  // C-09 : la couleur du style enregistré est appliquée (vidéo > style > étoile > format). Étalonnage coupé : `null`, intact.
+  const couleurs = styles.styleVerrouille?.couleurs;
+  if (couleurs && styles.lut !== null) {
+    // D-20c : une couleur choisie avant l'envoi est appliquée comme celle du style.
+    const ambiance = lireReglages((video.entrees as { facecamReglages?: unknown } | undefined)?.facecamReglages).valeurs.look;
+    const choisie = !!ambiance && couleurs.lutId === lutPourAmbiance(ambiance) && styles.styleOrigine?.["couleurs.lutId"] === "video";
+    if ((choisie || styles.styleOrigine?.["couleurs.lutId"] === "style") && couleurs.lutId) {
+      const e = couleurs.lutId === LUT_AUCUNE ? null : await depots().elements.obtenir(couleurs.lutId);
+      if (couleurs.lutId === LUT_AUCUNE || (e && e.type === "lut" && !e.archiveLe)) {
+        styles.lut = {
+          ...(e ? styleResolu<Extract<ValeurElement, { type: "lut" }>>(e, couleurs.lutId) : { id: LUT_AUCUNE, nom: "Sans LUT" }),
+          intensite: couleurs.intensite,
+          cible: styles.lut?.cible ?? ["personnage", "illustrations", "rushs", "decor", "accessoire"],
+          origine: choisie ? "video" : "format",
+        };
+      } else console.warn("Couleur du style introuvable : la couleur habituelle est gardée.");
+    } else if (styles.lut && video.styles.lutId && video.styles.intensiteLut === undefined && styles.styleOrigine?.["couleurs.intensite"] === "style") {
+      styles.lut.intensite = couleurs.intensite;
+    }
+  }
   const budget = await lireParametre<Montant>("budget.mensuel", centimes(15000));
   // Lot R6 : calage choisi dans Réglages > Connexions, et calage de la voix de synthèse (coupé par défaut).
   const fournisseurAlignement = await lireParametre<string | null>("fournisseur.alignement", null);
@@ -1136,12 +1167,12 @@ export const RETOUCHE_PAS_DISPONIBLE = "Refaire une seule phrase n'est pas possi
  */
 /** Ce qu'une retouche peut changer dans la commande recopiée. */
 type CommandeChangee = { entrees?: Record<string, unknown>; styles?: CommandeFabrication["styles"]; dosageMotion?: CommandeFabrication["dosageMotion"] };
+type OptionsRetouche = { confirme?: AccordPrix; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"] } & CommandeChangee;
+
 export async function lancerRetouche(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche = {}): Promise<{ retoucheId: Id; travailId: Id }> {
   await exigerSession();
   return sousVerrouVideo(videoId, () => retoucheSousVerrou(videoId, planIds, consigne, options));
 }
-
-type OptionsRetouche = { confirme?: AccordPrix; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"] } & CommandeChangee;
 
 async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche): Promise<{ retoucheId: Id; travailId: Id }> {
   const d = depots();
@@ -1169,15 +1200,23 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   // CORRECTEUR 1 — B1 : un moteur qui ne sait pas retoucher un passage pour de vrai ne rend jamais une vidéo
   // d'essai à la place de la vraie : refus clair, AVANT toute réservation (rien n'est payé, la vidéo ne change pas).
   if (!moteur.capacites.retoucheParPlan && !video.estDemo) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", RETOUCHE_PAS_DISPONIBLE);
-  // La commande de la nouvelle version : celle de la courante, avec les entrées et le style remplacés s'ils sont donnés.
-  const commandeRetouche: CommandeFabrication = {
-    ...courante.commande,
+  // La commande de la nouvelle version : celle de la courante, avec les entrées, les styles et le dosage remplacés s'ils sont donnés.
+  const styles = options.styles ?? courante.commande.styles;
+  const changee: CommandeChangee = {
     ...(options.entrees ? { entrees: options.entrees } : {}),
-    ...(options.styles ? { styles: options.styles } : {}),
+    ...(options.styleVerrouille
+      ? { styles: { ...styles, styleVerrouille: options.styleVerrouille, ...(options.styleOrigine ? { styleOrigine: options.styleOrigine } : {}) } }
+      : options.styles
+        ? { styles: options.styles }
+        : {}),
     ...(options.dosageMotion ? { dosageMotion: options.dosageMotion } : {}),
-    ...(options.styleVerrouille ? { styles: { ...(options.styles ?? courante.commande.styles), styleVerrouille: options.styleVerrouille, ...(options.styleOrigine ? { styleOrigine: options.styleOrigine } : {}) } } : {}),
   };
+  const commandeRetouche: CommandeFabrication = { ...courante.commande, ...changee };
   // Facecam lot G : la retouche réelle n'existe que si la chaîne réelle est branchée pour cette commande.
+  // D-20c : une couleur changée part avec son fichier, sinon la chaîne n'en poserait aucune.
+  const lut = options.styles?.lut;
+  const medias = lut && lut.id !== courante.commande.styles.lut?.id ? { ...courante.commande.medias, ...(await mediasDeLaCommande({ styles: { lut }, accessoires: [], plans: [], distribution: [] })) } : undefined;
+  if (medias) commandeRetouche.medias = medias;
   const refusRetouche = video.estDemo ? null : moteur.refusRetouche?.(commandeRetouche);
   if (refusRetouche) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", RETOUCHE_PAS_DISPONIBLE);
   const idsCommande = await plansDeLaCommande(courante.id, courante.commande, planIds);
