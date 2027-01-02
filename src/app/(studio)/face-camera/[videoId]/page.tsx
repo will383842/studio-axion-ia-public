@@ -5,12 +5,19 @@ import { modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { AttenteFacecam, PhraseRelance } from "@/components/facecam/AttenteFacecam";
 import { EncartFormatFacecam } from "@/components/facecam/EncartFormatFacecam";
 import { ListeVersions } from "@/components/facecam/ListeVersions";
+import { AvantApresLie } from "@/components/facecam/parcours/AvantApresLie";
+import { BoutonMontageComplet } from "@/components/facecam/parcours/BoutonMontageComplet";
+import { CarteOuvertureLiee } from "@/components/facecam/parcours/CarteOuvertureLiee";
+import { CarteReglesLiee } from "@/components/facecam/parcours/CarteReglesLiee";
 import { MesMots, MotsAVerifier } from "@/components/facecam/parcours/MesMots";
 import { MonStyle } from "@/components/facecam/parcours/MonStyle";
 import { ValidationLogos } from "@/components/facecam/parcours/ValidationLogos";
 import { AnciennesDemandes } from "@/components/videos/fiche/AnciennesDemandes";
 import { validerLogoOutilAction } from "@/app/(studio)/videos/actions-facecam";
 import { lireParametre } from "@/services/_commun";
+import { proposerRegles } from "@/services/apprentissage-facecam";
+import { vueMonStyle } from "@/services/mon-style-facecam";
+import { ouverturesDeLaVideo } from "@/services/ouverture-facecam";
 import { listerLogos } from "@/services/logos-outils";
 import { historiqueModifications } from "@/services/modifications";
 import { unSeulChatFacecam } from "@/services/retouche-chat/pont-monteur";
@@ -124,14 +131,24 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   // La phrase suit le réglage : ne jamais dire « aucune image » quand le studio en envoie.
   const claude = modeImagesClaude(await lireReglageFacecam("facecam.imagesClaude").catch(() => undefined)) !== "aucune";
   const barre = (await lireReglageFacecam<boolean>("facecam.apercuRapide")) === true;
+  // Vue détaillée de « Mon style » ; en panne, la phrase du style courant.
+  const monStyle = style ? await vueMonStyle(v.id).catch(() => null) : null;
+  // Réglages éteints : ces deux lectures sont refusées, rien n'est rendu.
+  const ouvertures = prete ? await ouverturesDeLaVideo(v.id).catch(() => null) : null;
+  const regles = prete ? await proposerRegles(v.id).catch(() => null) : null;
+  // La chaîne note le saut même réglages éteints : le bouton suit `facecam.arretClair`.
+  const montageComplet = (await lireReglageFacecam<boolean>("facecam.arretClair")) === true;
   return (
     <>
       <LecteurEtTelechargements d={d} />
+      {ouvertures && <CarteOuvertureLiee videoId={v.id} initiale={ouvertures} />}
       {constats.length > 0 && <VotrePrise constats={constats} />}
+      {montageComplet && <BoutonMontageComplet videoId={v.id} sauts={(d.versionCourante?.projetMontage as { sauts?: { brique: string }[] } | undefined)?.sauts} />}
       <MotsAVerifier videoId={v.id} douteux={douteux} />
       {reglages?.possible && <ReglagesSimples videoId={v.id} ouverts={reglages.ouverts} valeurs={reglages.valeurs} conseilAmbiance={reglages.conseilAmbiance} barre={barre} />}
+      {reglages?.ouverts.includes("montrerVisage") && <AvantApresLie videoId={v.id} numeroStyle={(await lireStyleCourant()).numero} montrer={reglages.valeurs.montrerVisage === true} />}
       {style && (
-        <MonStyle videoId={v.id} vue={{ numero: style.courant.numero, phrase: style.phrase, precedents: style.precedents }} teint={reglages?.teintDisponible === true} claude={claude}>
+        <MonStyle videoId={v.id} vue={monStyle ?? { numero: style.courant.numero, phrase: style.phrase, precedents: style.precedents }} teint={reglages?.teintDisponible === true} claude={claude}>
           {mots && <MesMots mots={mots.map((m) => m.mot)} />}
           {logos && <ValidationLogos logos={logos} decider={validerLogoOutilAction} />}
         </MonStyle>
@@ -139,6 +156,7 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
       {versions && <ListeVersions videoId={v.id} vue={versions} />}
       {autreFormat && <EncartFormatFacecam initial={autreFormat} />}
       {vue && prete && <VotreVideoFacecam videoId={v.id} vue={vue} possible={!enFabrication} avecOngletSousTitres={false} />}
+      {regles && <CarteReglesLiee videoId={v.id} initiale={regles} />}
       <AnciennesDemandes historique={anciennes} avecMonteur={!!vue && prete} />
       {prete && (
         <Bouton asChild taille="lg" pleineLargeur>

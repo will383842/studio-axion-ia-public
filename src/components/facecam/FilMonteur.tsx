@@ -15,8 +15,8 @@
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { lancerPropositionAction, retirerLigneAction } from "@/app/(studio)/face-camera/actions-chat";
 import { discuterAvecMonteurAction, garderAnimationAction, revenirVersionAvantAction } from "@/app/(studio)/videos/actions-facecam";
+import { lancerPropositionAction, oublierPropositionAction, retirerLigneAction } from "@/app/(studio)/videos/actions-proposition";
 import { CarteProposition } from "@/components/facecam/CarteProposition";
 import { ajouterTexte, DicteeMaison, useEtatChat } from "@/components/facecam/dictee-maison";
 import { CarteConfirmation } from "@/components/options-payantes/CarteOptionPayante";
@@ -30,7 +30,6 @@ import { EtatFacecam, LIBELLES_ETAT_FACECAM } from "@/domaine/facecam";
 import { cleSaisie, useSaisieGardee } from "@/hooks/useSaisieGardee";
 import { cn } from "@/lib/cn";
 import { marquerEnvoi } from "@/lib/mise-a-jour-studio";
-import type { Proposition } from "@/domaine/proposition-monteur";
 import type { EchangeMonteur } from "@/services/monteur-facecam";
 
 export function FilMonteur({
@@ -116,22 +115,19 @@ export function FilMonteur({
     setEchecs((e) => ({ ...e, [propositionId]: !r ? "La connexion a coupé." : r.ok ? "" : r.message }));
   }
 
-  async function retirer(propositionId: string, ligneIds: string[]) {
-    for (const id of ligneIds) {
-      const r = await retirerLigneAction(videoId, propositionId, id);
-      if (!r.ok) {
-        notifier.erreur(r.message);
-        return;
-      }
-    }
+  async function retirer(propositionId: string, ligneId: string) {
+    const r = await retirerLigneAction(videoId, propositionId, ligneId);
+    if (!r.ok) return notifier.erreur(r.message);
     router.refresh();
   }
 
-  /** « Oublier » : plus rien de cette proposition ne peut être lancé. */
-  function oublier(p: Proposition) {
+  /** « Oublier » : la proposition ne peut plus être lancée, la carte s'en va. */
+  function oublier(propositionId: string) {
     demarrer(async () => {
-      setOubliees((s) => new Set(s).add(p.id));
-      await retirer(p.id, p.lignes.filter((l) => l.sorte === "fait" && !l.retiree).map((l) => l.id));
+      const r = await oublierPropositionAction(videoId, propositionId);
+      if (!r.ok) return notifier.erreur(r.message);
+      setOubliees((s) => new Set(s).add(propositionId));
+      router.refresh();
     });
   }
 
@@ -231,8 +227,8 @@ export function FilMonteur({
                           router.refresh();
                         })
                       }
-                      onRetirer={(ligne) => demarrer(() => retirer(e.proposition!.id, [ligne]))}
-                      onOublier={() => oublier(e.proposition!)}
+                      onRetirer={(ligne) => demarrer(async () => void (await retirer(e.proposition!.id, ligne)))}
+                      onOublier={() => oublier(e.proposition!.id)}
                     />
                   </div>
                 )}
