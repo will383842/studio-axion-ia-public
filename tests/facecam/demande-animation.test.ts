@@ -37,7 +37,9 @@ describe("A-09a · demande d'animation", () => {
 
   it("25 images par seconde, autre format, aucune animation : rien, avec la raison", () => {
     expect(demandeAnimation({ ...ENTREE, cadence: 25 })).toEqual({ rien: "cadence" });
-    expect(demandeAnimation({ ...ENTREE, ratio: "1:1" })).toEqual({ rien: "format" });
+    expect(demandeAnimation({ ...ENTREE, ratio: "2:1" as never })).toEqual({ rien: "format" });
+    // A-10b : chaque format part à sa taille.
+    expect(demandeAnimation({ ...ENTREE, ratio: "1:1" })).toMatchObject({ demande: { parametres: { largeur: 1080, hauteur: 1080 } } });
     expect(demandeAnimation({ ...ENTREE, bloc: null })).toEqual({ rien: "sans-animation" });
     expect(demandeAnimation({ ...ENTREE, bloc: { ...BLOC, plaquettes: [] } })).toEqual({ rien: "sans-animation" });
     expect(demandeAnimation({ ...ENTREE, mots: [] })).toEqual({ rien: "sans-animation" });

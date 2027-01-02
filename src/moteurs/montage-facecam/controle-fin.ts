@@ -200,12 +200,29 @@ controlesSupplementaires.push(lignesCouleursPrise);
 
 /** A-10a : une ligne pour l'animation du 9:16 ; commande sans marque : aucune. Jamais « en défaut ». */
 function lignesAnimation(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  return [...ligneAnimationVerticale(etat, ratios), ...lignesAnimationFormats(etat, ratios)];
+}
+
+const phrasePosees = (n: number) => (n === 1 ? "1 animation posée" : `${n} animations posées`);
+
+/** A-10b : une ligne par autre format ; ce qu'il ne montre pas est compté. */
+function lignesAnimationFormats(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  return (Object.entries(etat.animation?.formats ?? {}) as [RatioFacecam, NonNullable<NonNullable<EtatChaine["animation"]>["formats"]>["4:5"]][]).flatMap(([ratio, f]) => {
+    if (!f || !ratios.includes(ratio) || (f.statut !== "fait" && f.statut !== "sans")) return [];
+    const l = ligne("animation", ratio, { etat: f.statut === "fait" ? "reussi" : "averti" }, "piste-montee");
+    const n = f.retirees ?? 0;
+    const retirees = n ? `, ${n === 1 ? "1 retirée car elle occupe" : `${n} retirées car elles occupent`} tout l'écran` : "";
+    return [{ ...l, message: f.statut === "fait" ? `${ratio} : ${phrasePosees(f.gardees ?? 0)}${retirees}.` : (f.phrase ?? "") }];
+  });
+}
+
+function ligneAnimationVerticale(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
   const a = etat.animation;
   if (!a || !ratios.includes("9:16") || (a.statut !== "fait" && a.statut !== "sans") || (a.statut === "sans" && !a.phrase)) return [];
   const n = a.posees?.length ?? 0;
   const simple = a.statut !== "fait" || a.cause === "credit-epuise";
   const l = ligne("animation", "9:16", { etat: simple ? "averti" : "reussi" }, "piste-montee");
-  const posees = n === 1 ? "1 animation posée." : `${n} animations posées.`;
+  const posees = `${phrasePosees(n)}.`;
   return [{ ...l, message: a.statut === "sans" ? a.phrase! : a.cause === "credit-epuise" ? `${posees} ${a.phrase}` : posees }];
 }
 controlesSupplementaires.push(lignesAnimation);

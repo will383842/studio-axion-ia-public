@@ -69,7 +69,8 @@ describe("A-09a · lecture des paramètres", () => {
       { plan: { ...PARAMETRES.plan, sons: [[1, "clic", 0.5]] } },
       { cadence: 25 },
       { cadence: undefined },
-      { largeur: 1920, hauteur: 1080 },
+      // A-10b : les quatre formats sont acceptés ; tout autre taille est refusée.
+      { largeur: 1080, hauteur: 1200 },
       { dureeSec: undefined },
       { dureeSec: 0 },
       { dureeSec: 601 },

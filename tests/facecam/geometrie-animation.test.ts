@@ -74,3 +74,17 @@ describe("geometrieAnimation", () => {
     for (const f of animes) expect(["M1", "M2"], f.id).toContain(f.gabarit);
   });
 });
+
+describe("A-10b · les deux copies de la géométrie", () => {
+  it("le rendu et le studio calculent la même chose ; en 9:16, le rendu n'ajoute rien", async () => {
+    const { geometrieDeTaille } = await import("../../studio-rendu/compositions/interface-claire/motion-v4/communs/geometrie-formats");
+    const { DIMENSIONS_FACECAM } = await import("@/briques/formats-facecam/ratios");
+    const { geometrieAnimation: studio } = await import("@/moteurs/montage-facecam/geometrie-animation");
+    expect(geometrieDeTaille(1080, 1920)).toBeNull();
+    for (const ratio of ["4:5", "1:1", "16:9"] as const) {
+      const a = studio(ratio);
+      const b = geometrieDeTaille(DIMENSIONS_FACECAM[ratio].largeur, DIMENSIONS_FACECAM[ratio].hauteur)!;
+      expect([b.echelle, b.grossi, b.ligneCarte, b.descente(0), b.descente(0.06), b.descente(0.26)]).toEqual([a.echelle, a.grossi, a.ligneCarte, a.descente(0), a.descente(0.06), a.descente(0.26)]);
+    }
+  });
+});

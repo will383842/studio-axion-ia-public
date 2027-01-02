@@ -86,7 +86,7 @@ import { couleursBloquent, MESSAGE_COULEURS, pairesCouleurs } from "./garde-coul
 import { arretClairAllume, etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
 import { BRIQUE_SANS_SOUS_TITRES, PHRASE_SOUS_TITRES_MANQUANTS, type MotifArret } from "./arret-clair";
 import type { BilanFin } from "./controle-fin";
-import { animationFaite, avancerAnimation, marqueAnimation, poserAnimation, type ServicesAnimation } from "./animation";
+import { animationFaite, avancerAnimation, avancerAnimationsFormats, marqueAnimation, poserAnimation, type ServicesAnimation } from "./animation";
 
 export const VERSION_CHAINE_FACECAM = "chaine-facecam-1";
 /** Format du plan de scènes de la vidéo maître (9:16, 25 i/s). */
@@ -963,6 +963,13 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   }
   // Lot F1 : pistes pré-cadrées des autres formats (aucun demandé : rien n'est soumis).
   await avancerDeclinaisons(etat, c, ctx, deps);
+  // A-10b : leurs animations, après celle du 9:16 (commande sans marque ou sans format : rien).
+  if (marqueAnimation(c.entrees) && etat.animation && etat.declinaisons) {
+    await avancerAnimationsFormats({ etat, commande: c, ctx, deps, cle, mots: async () => corrigerMots(await motsMontesActuels(), lireReglagesMonteur(c.entrees).correctionsSousTitres).mots });
+    for (const [ratio, f] of Object.entries(etat.animation.formats ?? {})) {
+      if (f.statut === "sans" && f.phrase && etat.animation.statut === "fait" && !etat.sauts.some((s) => s.brique === `Les animations en ${ratio}`)) sauter(`Les animations en ${ratio}`, f.phrase);
+    }
+  }
   if (termine("cadrage") && etat.mots?.statut === "fait" && declinaisonsFinies(etat)) {
     // 7. Habillage (lot C) : cartes puis composition finale ; panne définitive → piste montée livrée sans lui.
     // A-13 : contrôle de fin allumé, le son du fichier livré est visé (éteint : les MÊMES outils).

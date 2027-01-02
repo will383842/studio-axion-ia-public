@@ -72,6 +72,8 @@ import { alertesControles, bandeDesPlans, cleResultat, dimensionsSource, ESSAIS_
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
 import type { AjustementCarteAutoMonte } from "./cartes-video";
+import { animationDuFormat, avancerAnimationsFormats, pisteAHabiller, poserAnimation } from "./animation";
+import { retireesAvecDosage } from "./dosage";
 import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, lignesDuFormat, outilsAvecSonLivre, tailleDemandee, planUnique, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
 import { placementDeLaCommande } from "./placement-sous-titres";
 import { lumiereStableDeLaCommande } from "@/domaine/lumiere-stable";
@@ -299,6 +301,8 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
 export interface RepriseFormats {
   version: string;
   travaux: Pick<EtatChaine["travaux"], "son" | "passe" | "visages" | "cadrage">;
+  /** A-10b : le bloc des animations (déjà payé) : un format ajouté le reçoit sans rappeler Claude. */
+  animation?: { bloc: NonNullable<NonNullable<EtatChaine["animation"]>["bloc"]> };
   plans: PlanCamera[];
   bande?: { x: number; largeur: number };
   source?: { largeur: number; hauteur: number };
@@ -382,6 +386,7 @@ export function completerAvecDeclinaisons(resultat: ResultatFabrication, etat: E
     ...(d?.source ? { source: d.source } : {}),
     faits: d ? d.ratios.filter((r) => d.cadrages[r]?.statut === "termine") : [],
     ...(d?.passeLarge?.statut === "termine" ? { passeLarge: d.passeLarge } : {}),
+    ...(etat.animation?.bloc ? { animation: { bloc: etat.animation.bloc } } : {}),
     ...(etat.habillage && !etat.habillage.abandonne && etat.habillage.base.mots
       ? { habillage: { dureeSec: etat.habillage.base.dureeSec, mots: etat.habillage.base.mots, coupesSec: raccordsDesGardes(etat.coupes?.gardes ?? []), ...(etat.monteur?.cartes.length ? { cartesMonteur: etat.monteur.cartes } : {}), ...(etat.habillage.cartesAutoFiche?.ajustements.length ? { cartesAuto: etat.habillage.cartesAutoFiche.ajustements } : {}), ...(etat.habillage.cartesAutoFiche?.retirees?.length ? { cartesAutoRetirees: etat.habillage.cartesAutoFiche.retirees } : {}), ...(etat.memoireCartes ? { memoireCartes: etat.memoireCartes } : {}), ...(etat.habillage.motsImportants?.emphase?.length ? { emphase: etat.habillage.motsImportants.emphase } : {}) } }
       : {}),
@@ -424,6 +429,8 @@ export function etatRepriseFormats(projetMontage: Record<string, unknown> | unde
     travaux: { ...reprise.travaux },
     plans: reprise.plans,
     sauts: [],
+    // Le 9:16 n'est pas refait : son animation est tenue pour réglée, seuls les formats ajoutés se rendent.
+    ...(reprise.animation ? { animation: { statut: "fait" as const, essais: {}, sansAppel: true as const, bloc: reprise.animation.bloc } } : {}),
     mots: { statut: "fait", essais: 0 },
     declinaisons: {
       version: VERSION_FORMATS_FACECAM,
@@ -530,11 +537,16 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
     d.pisteLue = true;
   }
   await avancerDeclinaisons(etat, commande, ctx, deps);
+  // A-10b : les animations du format ajouté, depuis le bloc gardé.
+  if (declinaisonsFinies(etat) && d.repriseHabillage) {
+    const mots = d.repriseHabillage.mots ?? [];
+    await avancerAnimationsFormats({ etat, commande, ctx, deps, mots: async () => mots, cle: (nom) => cleResultat(commande, ctx.versionId, nom) });
+  }
   // Puis l'habillage du format (mêmes sous-titres, mêmes cartes, composition finale), comme à la fabrication.
   if (declinaisonsFinies(etat) && deps.habillage && d.repriseHabillage) {
     // A-13 : le format ajouté livre le son visé quand le contrôle de fin est allumé (lu à chaque tour, en panne : non).
     const outils = outilsAvecSonLivre(deps.habillage, (await deps.controleCommun?.().catch(() => false)) === true);
-    if (!d.habillages) {
+    if (!d.habillages || d.ratios.some((r) => !d.habillages![r])) {
       const h = d.repriseHabillage;
       const simule = deps.facecam.mode === "simulation";
       const cartes: CartePosee[] = [];
@@ -757,7 +769,11 @@ export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<E
   for (const r of d.ratios) {
     const montage = d.cadrages[r]?.statut === "termine" ? (d.cadrages[r]!.resultat as { fichierCle?: string } | undefined)?.fichierCle : undefined;
     if (!montage || d.habillages[r]) continue;
-    const h = habillageFacecamRatio({ ...entree, pisteMonteeCle: montage, plansFormat: d.plans[r] }, r);
+    // A-10b : tant que l'animation du format se rend, il attend (sans erreur) ; faite, ses cartes automatiques partent.
+    if (pisteAHabiller(etat, r, montage) === "attendre") continue;
+    const anime = animationDuFormat(etat, r);
+    const retirees = anime ? retireesAvecDosage("aucun", entree.cartesAutoRetirees ?? [], entree) : [];
+    const h = habillageFacecamRatio({ ...entree, ...(retirees.length ? { cartesAutoRetirees: retirees } : {}), pisteMonteeCle: montage, plansFormat: d.plans[r] }, r);
     try {
       for (const carte of h.cartes) {
         if (d.cartes[carte.cle]) continue;
@@ -775,7 +791,7 @@ export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<E
       (d.rates ??= []).push({ ratio: r, message: "L'habillage de ce format n'a pas abouti : il est livré sans sous-titres ni cartes." });
       continue;
     }
-    const e = h.entree;
+    const { entree: e, couverts } = poserAnimation(anime, h.entree, r);
     d.habillages[r] = {
       cartes: h.cartes.map((x) => x.cle),
       base: {

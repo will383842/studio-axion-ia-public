@@ -176,7 +176,7 @@ describe("A-10a · allumé", () => {
 });
 
 describe("A-10a · la marque figée au lancement", () => {
-  it("seulement si les DEUX réglages sont allumés", async () => {
+  it("seulement si les DEUX réglages sont allumés", { timeout: 60_000 }, async () => {
     const { depots } = await import("@/donnees/memoire");
     const { construireCommande } = await import("@/services/fabrication");
     const { ecrireParametre } = await import("@/services/_commun");

@@ -8,6 +8,9 @@ import { depuisElements, recaler, versTemps } from "@/domaine/facecam-animation"
 import type { DosageMotion } from "@/briques/dosage-motion/types";
 import type { Intervalle } from "@/briques/coupes";
 import { nombrePermis } from "@/briques/dosage-motion/budgets";
+import type { RatioDeclinaison, RatioFacecam } from "@/briques/formats-facecam/ratios";
+import { ficheV4 } from "../montage-facecam-animee/realisateur/catalogue-v4";
+import { geometrieAnimation } from "./geometrie-animation";
 import type { OutilsMontage } from "@/briques/composition/montage";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
 import { STYLE_NEUTRE } from "@/domaine/facecam-style";
@@ -54,8 +57,26 @@ export interface EtatAnimation {
   motsCle?: string;
   /** Retouche : Claude n'est jamais rappelé (un plan qui manque est fait par les règles). */
   sansAppel?: true;
+  /** A-10b : le 4:5, le carré et le 16:9, chacun son rendu et sa panne. */
+  formats?: Partial<Record<RatioDeclinaison, AnimationDuFormat>>;
   /** Nombre de plaquettes que le plan demandait, avant budget (journal). */
   demandees?: number;
+  cause?: CauseRepli;
+  phrase?: string;
+}
+
+export interface AnimationDuFormat {
+  statut: "a-rendre" | "soumis" | "attente" | "fait" | "sans";
+  idRendu?: string;
+  repriseLe?: string;
+  essais: Partial<Record<CauseRepli, number>>;
+  demande?: DemandeRendu;
+  veille?: VeilleRendu;
+  /** Plaquettes posées dans ce format, et celles retirées parce qu'il ne les montre pas. */
+  gardees?: number;
+  retirees?: number;
+  posees?: EtatAnimation["posees"];
+  sortie?: EtatAnimation["sortie"];
   cause?: CauseRepli;
   phrase?: string;
 }
@@ -70,6 +91,8 @@ declare module "./chaine" {
 export interface ServicesAnimation {
   appeler?: DependancesRealisateur["appeler"];
   historique?: () => Promise<HistoriqueVideo[]>;
+  /** A-10b : le conteneur de rendu sait-il les autres formats ? Absent : oui. */
+  formats?: () => Promise<boolean>;
 }
 
 export function marqueAnimation(entrees: Record<string, unknown> | undefined): MarqueAnimation | null {
@@ -332,9 +355,9 @@ export function horsMasques(segments: SegmentSousTitres[], masques: readonly Int
 
 
 /** Ce que l'habillage du 9:16 change quand l'animation est faite ; sinon l'entrée reçue, la MÊME. */
-export function poserAnimation<E extends { segments: SegmentSousTitres[]; audioCle?: string; pistesDouble?: Partial<Record<"face", string>>; source10bits?: boolean; positionSousTitresPct?: number; lignesSousTitres?: Ligne[] }>(a: EtatAnimation | null, e: E): { entree: E; couverts: Intervalle[] } {
+export function poserAnimation<E extends { segments: SegmentSousTitres[]; audioCle?: string; pistesDouble?: Partial<Record<"face", string>>; source10bits?: boolean; positionSousTitresPct?: number; lignesSousTitres?: Ligne[] }>(a: EtatAnimation | null, e: E, ratio: RatioFacecam = "9:16"): { entree: E; couverts: Intervalle[] } {
   if (!a?.sortie) return { entree: e, couverts: [] };
-  const { lignes, masques } = lignesSousPlaquettes((a.posees ?? []) as ElementV4Plan[], e.positionSousTitresPct ?? positionSousTitresFormat("9:16"));
+  const { lignes, masques } = lignesSousPlaquettes((a.posees ?? []) as ElementV4Plan[], e.positionSousTitresPct ?? positionSousTitresFormat(ratio), ratio);
   const lignesSousTitres = fondreLignes(e.lignesSousTitres, lignes);
   return {
     entree: {
@@ -348,4 +371,153 @@ export function poserAnimation<E extends { segments: SegmentSousTitres[]; audioC
     },
     couverts: couvertsParAnimation(a.posees),
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Les autres formats (A-10b) : le MÊME bloc, sans aucun appel payant  */
+/* ------------------------------------------------------------------ */
+
+const NOM_FORMAT: Record<RatioDeclinaison, string> = { "4:5": "4x5", "1:1": "1x1", "16:9": "16x9" };
+
+const pisteDuFormat = (etat: EtatChaine, ratio: RatioDeclinaison) => {
+  const c = etat.declinaisons?.cadrages[ratio];
+  return c?.statut === "termine" ? (c.resultat as { fichierCle?: string; largeur?: number; hauteur?: number } | undefined) : undefined;
+};
+
+/** La piste à habiller pour ce format : l'animée quand elle est faite, la sienne sinon ; « attendre » tant qu'elle se rend. */
+export function pisteAHabiller(etat: EtatChaine, ratio: RatioDeclinaison, montageCle: string): string | "attendre" {
+  const a = etat.animation;
+  if (!a || etat.multicamera?.piste) return montageCle;
+  const f = a.formats?.[ratio];
+  if (f?.statut === "fait" && f.sortie) return f.sortie.fichierCle;
+  return f && f.statut !== "sans" ? "attendre" : montageCle;
+}
+
+/** L'animation posée dans ce format, sous la forme que lit `poserAnimation`. */
+export function animationDuFormat(etat: EtatChaine, ratio: RatioDeclinaison): EtatAnimation | null {
+  const f = etat.animation?.formats?.[ratio];
+  return f?.statut === "fait" && f.sortie && !etat.multicamera?.piste ? { statut: "fait", essais: {}, sortie: f.sortie, posees: f.posees ?? [] } : null;
+}
+
+const formatSans = (f: AnimationDuFormat, cause: CauseRepli, phrase: string): AnimationDuFormat => {
+  const { demande: _d, veille: _v, idRendu: _i, repriseLe: _r, sortie: _s, ...reste } = f;
+  void _d;
+  void _v;
+  void _i;
+  void _r;
+  void _s;
+  return { ...reste, statut: "sans", cause, phrase };
+};
+
+/** Un format attend, ou sort sans animation ; les autres ne sont pas touchés. */
+function echecDuFormat(f: AnimationDuFormat, cause: CauseRepli, niveau: NiveauAnime, maintenant: number): AnimationDuFormat {
+  const faits = f.essais[cause] ?? 0;
+  const repli = choisirRepli(cause, niveau, faits);
+  const suite = { ...f, essais: { ...f.essais, [cause]: faits + 1 } };
+  if (repli.suite !== "attendre") return formatSans(suite, cause, repli.phrase);
+  const { demande: _d, veille: _v, idRendu: _i, ...reste } = suite;
+  void _d;
+  void _v;
+  void _i;
+  return { ...reste, statut: "attente", cause, phrase: repli.phrase, repriseLe: new Date(maintenant + repli.delaiSec * 1000).toISOString() };
+}
+
+/**
+ * Un tour des animations des autres formats, un rendu à la fois (la file longue n'a qu'une place), après le 9:16.
+ * Écrit `etat.animation.formats`. Ne lève jamais : un format qui rate sort sans animation.
+ */
+export async function avancerAnimationsFormats(x: AppelAnimation): Promise<void> {
+  const { etat, commande, deps } = x;
+  const a = etat.animation;
+  const ratios = etat.declinaisons?.ratios ?? [];
+  if (!marqueAnimation(commande.entrees) || !a || !ratios.length || (a.statut !== "fait" && a.statut !== "sans")) return;
+  const maintenant = deps.maintenant?.() ?? Date.now();
+  const niveauDemande = niveauDeLaCommande(commande);
+  const niveau = niveauAnime(niveauDemande);
+  const formats = (a.formats ??= {});
+  // Tous annoncés d'abord : aucun n'est habillé avant que son tour de rendu soit passé.
+  for (const ratio of ratios) formats[ratio] ??= { statut: "a-rendre", essais: {} };
+  for (const ratio of ratios) {
+    let f: AnimationDuFormat = formats[ratio]!;
+    if (f.statut === "fait" || f.statut === "sans") continue;
+    try {
+      // Rien à poser nulle part : la même raison que le 9:16, sans rendu.
+      if (niveauDemande === "aucun" || !a.bloc?.plaquettes.length || (a.statut === "sans" && a.cause !== "rendu-impossible" && a.cause !== "service-en-panne")) {
+        formats[ratio] = formatSans(f, a.cause ?? "sans-plaquette", a.phrase ?? PHRASES_REPLI.sansPlaquette);
+        continue;
+      }
+      const piste = pisteDuFormat(etat, ratio);
+      if (!piste?.fichierCle) continue;
+      const outils = deps.habillage;
+      if (!outils) {
+        formats[ratio] = formatSans(f, "rendu-impossible", PHRASES_REPLI.renduImpossible);
+        continue;
+      }
+      if (f.statut === "soumis") {
+        const lu = await suivreAnimation(f, outils);
+        if (lu.statut === "termine") {
+          const empreinte = JSON.stringify(f.demande!.parametres);
+          const { demande: _d, veille: _v, repriseLe: _r, ...reste } = f;
+          void _d;
+          void _v;
+          void _r;
+          f = { ...reste, statut: "fait", sortie: { fichierCle: lu.sortieCle, sonDeLaPiste: lu.mesures?.sonDeLaPiste !== 0, ...(lu.mesures ? { mesures: lu.mesures } : {}), empreinte } };
+          console.info(`[facecam] animation ${commande.videoId} ${ratio} : ${f.gardees ?? 0} plaquettes, ${f.retirees ?? 0} retirées`);
+        } else if (lu.statut === "echec") f = echecDuFormat(f, lu.erreur.reessayable ? "service-en-panne" : "rendu-impossible", niveau, maintenant);
+        else if (lu.statut === "inconnu") await outils.rendu().soumettre(f.demande!);
+        formats[ratio] = f;
+        if (f.statut === "soumis") return;
+        continue;
+      }
+      if (f.statut === "attente" && f.repriseLe && maintenant < Date.parse(f.repriseLe)) return;
+      const juge = pisteAnimable({ source: sourceDeLaPasse(etat.travaux.passe?.resultat), piste: { largeur: piste.largeur, hauteur: piste.hauteur }, ratio });
+      if (!juge.ok) {
+        formats[ratio] = formatSans(f, juge.raison, `${ratio} : ${choisirRepli(juge.raison, niveau, 0).phrase}`);
+        continue;
+      }
+      if ((await deps.animation?.formats?.().catch(() => false)) === false) {
+        formats[ratio] = formatSans(f, "format-non-anime", PHRASES_REPLI.formatNonAnime);
+        continue;
+      }
+      const montes = await x.mots();
+      const slots = geometrieAnimation(ratio).slots;
+      const plaquettes = a.bloc.plaquettes.filter((p) => {
+        const fiche = ficheV4(p.modele);
+        return !!fiche && slots.includes(fiche.slot);
+      });
+      const bloc = { ...a.bloc, plaquettes };
+      const posees = versTemps(bloc, montes).map((e) => ({ id: e.id, debut: arrondi(e.debut), fin: arrondi(e.fin) }));
+      f = { ...f, gardees: posees.length, retirees: a.bloc.plaquettes.length - plaquettes.length };
+      const style = commande.styles?.styleVerrouille ?? STYLE_NEUTRE;
+      const dureeSec = Number((etat.travaux.cadrage?.resultat as { dureeSec?: number } | undefined)?.dureeSec) || etat.coupes?.dureeSortieSec || 0;
+      const demande = demandeAnimation({ allume: true, bloc, mots: montes, pisteCle: piste.fichierCle, dureeSec, cadence: 30, ratio, bruitages: style.bruitages.niveau !== "aucun" });
+      if (!("demande" in demande) || !posees.length) {
+        formats[ratio] = formatSans(f, "sans-plaquette", PHRASES_REPLI.sansPlaquette);
+        continue;
+      }
+      const parametres = demande.demande.parametres as { plan: Record<string, unknown> };
+      if (marqueAnimation(commande.entrees)!.mouvementUni) parametres.plan.mouvementUni = true;
+      if (f.sortie && f.sortie.empreinte === JSON.stringify(parametres)) {
+        formats[ratio] = { ...f, posees, statut: "fait" };
+        continue;
+      }
+      const essai = f.essais["service-en-panne"] ?? 0;
+      const suffixe = `${etat.tour ? `-t${etat.tour}` : ""}${essai ? `-e${essai}` : ""}`;
+      const sortieCle = x.cle(`animation-${NOM_FORMAT[ratio]}${suffixe}.mp4`);
+      const idRendu = identifiantRendu(`${x.ctx.travailId}-animation-${NOM_FORMAT[ratio]}${suffixe}`);
+      const signe = await outils.signer(demande.demande.lectures, [{ cle: sortieCle, mime: "video/mp4" }]);
+      const envoi: DemandeRendu = { idRendu, operation: "facecam-animation", file: demande.demande.file, entrees: signe.lectures, sortie: { urlDepot: signe.depots[sortieCle] ?? "", cle: sortieCle }, parametres };
+      await outils.rendu().soumettre(envoi);
+      const { sortie: _s, repriseLe: _r, ...reste } = f;
+      void _s;
+      void _r;
+      formats[ratio] = { ...reste, statut: "soumis", idRendu, demande: envoi, posees };
+      return;
+    } catch (e) {
+      console.warn(`[facecam] animation ${commande.videoId} ${ratio} :`, e instanceof Error ? e.message : e);
+      const passagere = e instanceof ErreurRendu && e.erreur.reessayable;
+      formats[ratio] = echecDuFormat(f, passagere ? "service-en-panne" : "rendu-impossible", niveau, maintenant);
+      if (formats[ratio]!.statut === "attente") return;
+    }
+  }
 }

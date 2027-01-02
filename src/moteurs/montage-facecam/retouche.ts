@@ -79,7 +79,7 @@ export interface RepriseChaine {
   /** GV-N2 : mots colorés validés à l'origine ; une retouche les garde au lieu de les recalculer depuis le script. */
   motsImportants?: { source: SourceMotsImportants; emphase: string[] };
   /** A-10a : le plan des animations et son rendu : une retouche ne repaie jamais. */
-  animation?: Pick<EtatAnimation, "bloc" | "reserve" | "pisteCle" | "sortie" | "posees" | "gardes" | "motsCle" | "demandees">;
+  animation?: Pick<EtatAnimation, "bloc" | "reserve" | "pisteCle" | "sortie" | "posees" | "gardes" | "motsCle" | "demandees" | "formats">;
   /** Cartes déjà rendues (empreinte des paramètres → clé R2 du MP4). */
   cartes: { empreinte: string; cle: string }[];
   /** B-16 : réécoute faite, sans la première vidéo ; gardée tant que ni le son ni les passages ne changent. */
@@ -293,7 +293,12 @@ export function etatPourRetouche(reprise: RepriseChaine, commande: Pick<Commande
   };
   const entrees = (commande.entrees ?? {}) as Record<string, unknown>;
   // A-10a : le bloc gardé repart, sans jamais rappeler Claude. Commande sans marque : rien.
-  if (marqueAnimation(entrees)) etat.animation = { ...structuredClone(reprise.animation ?? {}), statut: "a-rendre", essais: {}, sansAppel: true };
+  if (marqueAnimation(entrees)) {
+    const { formats, ...gardee } = structuredClone(reprise.animation ?? {});
+    // Les formats repartent aussi ; une sortie identique est reprise telle quelle.
+    const aRendre = Object.fromEntries(Object.entries(formats ?? {}).map(([r, f]) => [r, { statut: "a-rendre" as const, essais: {}, ...(f.sortie ? { sortie: f.sortie } : {}) }]));
+    etat.animation = { ...gardee, ...(formats ? { formats: aRendre } : {}), statut: "a-rendre", essais: {}, sansAppel: true };
+  }
   const controles = (travaux.cadrage?.resultat as { controles?: { version?: number } } | undefined)?.controles;
   if (travaux.cadrage && (controles?.version ?? 1) < VERSION_CONTROLES) delete travaux.cadrage;
   if (parties.has("assemblage")) {
@@ -379,8 +384,8 @@ export function etapesRetouche(parties: Set<PartieRefaite>, dureeSec: number, ca
 
 /** Ce qu'une version garde de son animation. */
 function animationGardee(a: EtatAnimation): NonNullable<RepriseChaine["animation"]> {
-  const { bloc, reserve, pisteCle, sortie, posees, gardes, motsCle, demandees } = a;
-  return { bloc, ...(reserve ? { reserve } : {}), ...(pisteCle ? { pisteCle } : {}), ...(sortie ? { sortie } : {}), ...(posees ? { posees } : {}), ...(gardes ? { gardes } : {}), ...(motsCle ? { motsCle } : {}), ...(demandees !== undefined ? { demandees } : {}) };
+  const { bloc, reserve, pisteCle, sortie, posees, gardes, motsCle, demandees, formats } = a;
+  return { bloc, ...(reserve ? { reserve } : {}), ...(pisteCle ? { pisteCle } : {}), ...(sortie ? { sortie } : {}), ...(posees ? { posees } : {}), ...(gardes ? { gardes } : {}), ...(motsCle ? { motsCle } : {}), ...(demandees !== undefined ? { demandees } : {}), ...(formats ? { formats } : {}) };
 }
 
 function sansPremiere(r: NonNullable<EtatChaine["reecoute"]>): NonNullable<EtatChaine["reecoute"]> {
