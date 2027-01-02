@@ -1,62 +1,60 @@
-/** A-11c : la demande « recalculer les coupes » (service). Dépôts mémoire, aucun réseau. */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+/**
+ * A-11c : demander des coupes plus serrées ou plus posées sur une vidéo déjà montée. Un seul chemin : le réglage
+ * « Rythme des coupes » de la vidéo (écran et chat). Dépôts en mémoire, moteur simulé, aucun réseau.
+ */
+import { existsSync } from "node:fs";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { STYLE_NEUTRE } from "@/domaine/facecam-style";
-import { depots } from "@/services/_commun";
-import { recalculerCoupes } from "@/services/recalcul-coupes-facecam";
+import type { Video } from "@/domaine/types";
+import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
+import { preparerMotDePasse } from "../helpers/g1a";
 
-const allume = vi.hoisted(() => ({ valeur: false }));
-vi.mock("@/services/auth", async (importOriginal) => ({ ...(await importOriginal<object>()), exigerSession: async () => {} }));
-vi.mock("@/services/reglages-facecam", () => ({ lireReglageFacecam: async () => allume.valeur }));
+vi.mock("next/headers", () => mockHeaders);
+vi.mock("next/navigation", () => mockNavigation);
 
-const HORODATAGE = { creeLe: "2027-01-01T00:00:00.000Z", modifieLe: "2027-01-01T00:00:00.000Z" };
-let n = 0;
+const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
+const auth = await import("@/services/auth");
+const { construireCommande } = await import("@/services/fabrication");
+const { ecrireStyle, lireStyleCourant } = await import("@/services/style-facecam");
+const { reglerVideoFacecam } = await import("@/services/monteur-facecam");
+const { ecrireParametre } = await import("@/services/_commun");
 
-async function video(plus: Record<string, unknown> = {}, styles: Record<string, unknown> = { lut: null }) {
-  const id = `vid-a11c-${++n}`;
-  await depots().videos.enregistrer({ id, titre: "Essai", formatId: "facecam", estDemo: true, statut: "prete", ratios: ["9:16"], versionChoisieId: `${id}-v1`, ...HORODATAGE, ...plus } as never);
-  await depots().versions.enregistrer({ id: `${id}-v1`, videoId: id, numero: 1, statut: "prete", choisie: true, commande: { videoId: id, formatId: "facecam", moteurId: "montage-facecam", ratios: ["9:16"], dureeCibleSec: 60, plans: [], entrees: {}, styles, briques: {}, reglages: {} }, ...HORODATAGE } as never);
-  return id;
-}
+const MDP = "essai-a11c-demande";
+const VIDEO = "v-04";
+let deja = new Set<string>();
+const versions = async () => depots().versions.lister((v) => v.videoId === VIDEO);
+const autres = async () => (await versions()).filter((v) => !deja.has(v.id));
 
-const nouvelleCommande = async (videoId: string) => (await depots().versions.lister((v) => v.videoId === videoId && v.id !== `${videoId}-v1`)).map((v) => v.commande!);
+beforeAll(async () => preparerMotDePasse(MDP));
+beforeEach(async () => {
+  reinitialiserDepots();
+  reinitialiserRequete();
+  await auth.seConnecter(MDP, false);
+  await depots().videos.modifier(VIDEO, { formatId: "facecam", styles: {}, entrees: {}, ratios: ["9:16"], estDemo: true } as Partial<Video>);
+  const style = structuredClone(STYLE_NEUTRE);
+  style.coupes.coupeAuCreux = true;
+  await ecrireStyle(style, (await lireStyleCourant()).numero);
+  await ecrireParametre("facecam.recalculCoupes", true);
+  await ecrireParametre("facecam.ecranUnique", true);
+  const commande = await construireCommande(VIDEO);
+  const t = new Date().toISOString();
+  await depots().versions.enregistrer({ id: "ver-a11c", videoId: VIDEO, numero: 90, statut: "prete", choisie: true, commande, creeLe: t, majLe: t } as never);
+  await depots().videos.modifier(VIDEO, { versionChoisieId: "ver-a11c", statut: "prete" });
+  deja = new Set((await versions()).map((v) => v.id));
+});
 
-beforeEach(() => void (allume.valeur = true));
-
-describe("A-11c · recalculerCoupes", () => {
-  it("réglage éteint : refus clair, rien n'est créé", async () => {
-    allume.valeur = false;
-    const id = await video();
-    await expect(recalculerCoupes(id, "serre")).rejects.toMatchObject({ message: "Cette vidéo garde ses coupes pour le moment." });
-    expect(await nouvelleCommande(id)).toEqual([]);
+describe("A-11c · la demande de recalcul", () => {
+  it("le service en double est retiré", () => {
+    expect(existsSync("src/services/recalcul-coupes-facecam.ts")).toBe(false);
   });
 
-  it("vidéo absente, à la corbeille ou d'un autre format : introuvable", async () => {
-    for (const id of ["vid-absente", await video({ corbeilleLe: HORODATAGE.creeLe }), await video({ formatId: "avocat" })]) {
-      await expect(recalculerCoupes(id, "serre")).rejects.toMatchObject({ code: "INTROUVABLE" });
-    }
-  });
-
-  it("la nouvelle version ne change que le rythme de son style figé", async () => {
-    const figé = { ...structuredClone(STYLE_NEUTRE), numero: 3 };
-    const id = await video({}, { lut: null, styleVerrouille: figé, styleOrigine: { "coupes.aligneur": "style" } });
-    const r = await recalculerCoupes(id, "pose");
-    expect(r.travailId).toBeTruthy();
-    const [commande] = await nouvelleCommande(id);
-    expect(commande.styles.styleVerrouille).toEqual({ ...figé, coupes: { ...figé.coupes, rythmeCoupes: "pose" } });
-    expect(commande.styles.styleOrigine).toEqual({ "coupes.aligneur": "style", "coupes.rythmeCoupes": "video" });
-    expect((await depots().versions.obtenir(`${id}-v1`))!.commande!.styles.styleVerrouille!.coupes.rythmeCoupes).toBe("actuel");
-  });
-
-  it("ancienne vidéo sans style : le style neutre avec le rythme demandé", async () => {
-    const id = await video();
-    await recalculerCoupes(id, "serre");
-    expect((await nouvelleCommande(id))[0].styles.styleVerrouille).toEqual({ ...STYLE_NEUTRE, coupes: { ...STYLE_NEUTRE.coupes, rythmeCoupes: "serre" } });
-  });
-
-  it("deux clics : un travail ; deux rythmes : deux travaux", async () => {
-    const id = await video();
-    const a = await recalculerCoupes(id, "serre");
-    expect(await recalculerCoupes(id, "serre")).toEqual(a);
-    expect((await recalculerCoupes(id, "naturel")).travailId).not.toBe(a.travailId);
+  it("le réglage de la vidéo crée une version qui ne change que le rythme ; l'ancienne reste", async () => {
+    const avant = structuredClone((await depots().versions.obtenir("ver-a11c"))!.commande!.styles.styleVerrouille!);
+    await reglerVideoFacecam(VIDEO, { rythmeCoupes: "pose" });
+    const [v, ...reste] = await autres();
+    expect(reste).toEqual([]);
+    expect(v!.commande!.styles.styleVerrouille).toEqual({ ...avant, coupes: { ...avant.coupes, rythmeCoupes: "pose", coupeAuCreux: true } });
+    expect(v!.commande!.styles.styleOrigine).toMatchObject({ "coupes.rythmeCoupes": "video" });
+    expect((await depots().versions.obtenir("ver-a11c"))!.commande!.styles.styleVerrouille).toEqual(avant);
   });
 });
