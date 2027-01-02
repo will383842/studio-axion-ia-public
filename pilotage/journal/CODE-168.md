@@ -15,3 +15,9 @@
 - L'accord sur les images avant toute fusion ou allumage.
 - Image de rendu à reconstruire.
 - L'écran des logos n'a été capturé qu'en rendu statique : clavier et clics non essayés, 1 280 px non regardé.
+
+## CODE-172 · format ajouté après coup
+- `declinaisons.ts`, `avancerReexportFacecam` : `cartesIvoire` est transmis à l'habillage du format ajouté (manque relevé en relecture). Éteint : aucune clé de palette.
+- Essai neuf `tests/facecam/formats-ivoire.test.ts` : le cas allumé vu rouge avant le correctif, puis vert.
+- Essais `facecam` et `segments-rendu` : 7 échecs dans 4 fichiers, mêmes noms avec et sans le correctif. `eslint` sans remarque sur les deux fichiers ; `tsc` sans erreur sur eux.
+- Reste : suite complète non lancée.

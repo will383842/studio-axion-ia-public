@@ -78,7 +78,7 @@ import { bruitagesDemandes, bruitagesDesAnimations, commandeAvecVerre } from "./
 import { lireReglagesMonteur } from "./monteur/appliquer";
 import { animationDuFormat, avancerAnimationsFormats, blocDuFormat, marqueAnimation, pisteAHabiller, poserAnimation } from "./animation";
 import { retireesAvecDosage } from "./dosage";
-import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, lignesDuFormat, outilsAvecSonLivre, tailleDemandee, planUnique, peindreCarte, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
+import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, lignesDuFormat, outilsAvecSonLivre, tailleDemandee, planUnique, peindreCarte, sousTitresMaisonDe, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
 import { placementDeLaCommande } from "./placement-sous-titres";
 import { lumiereStableDeLaCommande } from "@/domaine/lumiere-stable";
 
@@ -616,7 +616,7 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
       if (demandes.length) d.sonsCommuns ??= demandes;
       await preparerHabillagesFormats(
         etat,
-        { ...placement, dureeSec: h.dureeSec, mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes: permises } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
+        { ...placement, dureeSec: h.dureeSec, mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes: permises } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(sousTitresMaisonDe(commande).cartesIvoire ? { cartesIvoire: true as const } : {}), ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
         outils,
         sonsDesFormats(etat, commande, h.mots, h.dureeSec),
       );
