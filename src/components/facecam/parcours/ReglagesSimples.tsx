@@ -7,18 +7,27 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { reglerVideoAction } from "@/app/(studio)/face-camera/actions-reglages";
+import { BarreLancer } from "./BarreLancer";
+import { NOMS_AMBIANCE, type Ambiance } from "@/domaine/ambiance-image";
 import { RATIOS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { NIVEAUX_ANIMATION } from "@/domaine/facecam-style/animation";
-import type { CleReglage, ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
+import { CRANS_VOLUME, type CleReglage, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
 
 type Simple = Exclude<keyof ReglagesEcran, "formats">;
 
-const LIGNES: { cle: Simple; libelle: string; plus?: true; choix: readonly [string, string][] }[] = [
+const LIGNES: { cle: Simple; libelle: string; plus?: true; fin?: true; choix: readonly [string | number | boolean, string][] }[] = [
   { cle: "niveauAnimation", libelle: "Animations", choix: Object.entries(NIVEAUX_ANIMATION) },
   { cle: "retouche", libelle: "Visage", choix: [["aucun", "Aucun"], ["naturel", "Naturel"], ["soigne", "Soigné"]] },
   { cle: "placeSousTitres", libelle: "Sous-titres", choix: [["bas", "Sous la bouche"], ["milieu", "Au milieu"]] },
+  { cle: "rythmePlans", libelle: "Rythme des plans", plus: true, choix: [["un-seul", "Un seul plan"], ["calme", "Calme"], ["normal", "Normal"], ["vif", "Vif"]] },
+  { cle: "look", libelle: "Couleurs", plus: true, choix: Object.entries(NOMS_AMBIANCE) },
+  { cle: "cadence", libelle: "Images par seconde", plus: true, choix: [[25, "25"], [30, "30"], ["comme-le-film", "Comme le film"]] },
   { cle: "rythmeCoupes", libelle: "Rythme des coupes", plus: true, choix: [["actuel", "Comme d'habitude"], ["serre", "Plus serrées"], ["naturel", "Naturelles"], ["pose", "Posées"]] },
   { cle: "profilSon", libelle: "Son", plus: true, choix: [["actuel", "Comme d'habitude"], ["clair", "Clair"], ["naturel", "Naturel"], ["aucun", "Ma voix telle quelle"]] },
+  { cle: "lumiereStable", libelle: "Lumière stable", plus: true, fin: true, choix: [[true, "Oui"], [false, "Non"]] },
+  { cle: "dents", libelle: "Dents", plus: true, fin: true, choix: [["aucune", "Aucune retouche"], ["naturelle", "Naturelles"], ["claire", "Claires"]] },
+  { cle: "montrerVisage", libelle: "Me montrer le visage avant / après", plus: true, fin: true, choix: [[true, "Oui"], [false, "Non"]] },
+  { cle: "volumeBruitages", libelle: "Volume des bruitages", plus: true, fin: true, choix: CRANS_VOLUME.map((c, i): [number, string] => [c, ["Très doux", "Doux", "Normal", "Fort", "Très fort"][i]]) },
 ];
 
 const FOCUS = "focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-charte-orange";
@@ -31,7 +40,7 @@ export function changements(valeurs: ReglagesEcran, choix: ReglagesEcran): Regla
   return Object.fromEntries(Object.entries(choix).filter(([cle, v]) => JSON.stringify(v) !== JSON.stringify(valeurs[cle as keyof ReglagesEcran]))) as ReglagesEcran;
 }
 
-export function ReglagesSimples({ videoId, ouverts, valeurs, onChange }: { videoId?: string; ouverts: readonly CleReglage[]; valeurs: ReglagesEcran; onChange?: (choix: ReglagesEcran) => void }) {
+export function ReglagesSimples({ videoId, ouverts, valeurs, onChange, barre, conseilAmbiance }: { videoId?: string; ouverts: readonly CleReglage[]; valeurs: ReglagesEcran; onChange?: (choix: ReglagesEcran) => void; barre?: boolean; conseilAmbiance?: Ambiance }) {
   const router = useRouter();
   const [choix, setChoix] = useState<ReglagesEcran>({});
   const [issue, setIssue] = useState<{ echec: boolean; message: string } | null>(null);
@@ -69,11 +78,13 @@ export function ReglagesSimples({ videoId, ouverts, valeurs, onChange }: { video
       <legend className="text-sm font-semibold">{l.libelle}</legend>
       <div className="flex flex-wrap gap-2">
         {l.choix.map(([valeur, nom]) => (
-          <button key={valeur} type="button" aria-pressed={montres[l.cle] === valeur} className={montres[l.cle] === valeur ? PRIS : SIMPLE} onClick={() => choisir({ ...choix, [l.cle]: valeur })}>
+          <button key={String(valeur)} type="button" aria-pressed={montres[l.cle] === valeur} className={montres[l.cle] === valeur ? PRIS : SIMPLE} onClick={() => choisir({ ...choix, [l.cle]: valeur })}>
             {nom}
+            {l.cle === "look" && valeur === conseilAmbiance && <span className="ml-1 text-sm font-normal">· conseillé</span>}
           </button>
         ))}
       </div>
+      {l.cle === "rythmePlans" && montres.rythmePlans === "un-seul" && <p className="text-sm">L&apos;image reste sur le même cadre du début à la fin.</p>}
       {l.cle === "rythmeCoupes" && <p className="text-sm">Vos choix sur les passages sont gardés.</p>}
     </fieldset>
   );
@@ -90,7 +101,7 @@ export function ReglagesSimples({ videoId, ouverts, valeurs, onChange }: { video
         <details>
           <summary className={`flex min-h-11 cursor-pointer items-center text-sm font-semibold ${FOCUS}`}>Plus de choix</summary>
           <div className="space-y-3">
-            {plus.map(ligne)}
+            {plus.filter((l) => !l.fin).map(ligne)}
             {formats && (
               <fieldset className="space-y-1">
                 <legend className="text-sm font-semibold">Formats</legend>
@@ -110,11 +121,16 @@ export function ReglagesSimples({ videoId, ouverts, valeurs, onChange }: { video
                 </div>
               </fieldset>
             )}
+            {plus.filter((l) => l.fin).map(ligne)}
           </div>
         </details>
       )}
 
-      {videoId && (
+      {videoId && barre && (
+        // X-22d, étape 4 : la barre, tant que l'aperçu n'a pas d'action : « Faire la vidéo » applique.
+        <BarreLancer changements={nombre} etat={{ apercu: null, enFabrication: envoi, premiereVideo: false, enApercu: "aucun", perime: false }} onGeste={(g) => g === "video" && appliquer()} />
+      )}
+      {videoId && !barre && (
         <div className="space-y-2">
           {nombre > 0 && (
             <p className="text-sm">
