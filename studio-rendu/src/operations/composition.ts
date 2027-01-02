@@ -119,6 +119,7 @@ async function rendreTexte(
   sortie: string,
   contexte: ContexteOperation,
   progression: (p: number) => void,
+  echelle = 1,
 ): Promise<{ images: number; coutLambdaUsd?: number }> {
   await mkdir(sortie, { recursive: true });
   const lambda = configLambda();
@@ -143,6 +144,8 @@ async function rendreTexte(
     outputDir: sortie,
     inputProps: proprietes,
     cancelSignal,
+    // X-22c : aperçu, calques à demi-taille (absent sinon : options d'avant).
+    ...(echelle !== 1 ? { scale: echelle } : {}),
     onStart: () => undefined,
     onFrameUpdate: () => progression(++faites / composition.durationInFrames),
   });
@@ -158,6 +161,9 @@ async function rendreTexte(
   await writeFile(join(sortie, "liste.txt"), listeConcatTexte(noms, durees, texte.fps));
   return { images: noms.length };
 }
+
+/** X-22c : échelle du rendu des calques texte (demi-taille en aperçu). PUR. */
+export const echelleTexte = (e: ParametresDemandeComposition["export"] | undefined): number => (e?.apercu ? 0.5 : 1);
 
 /** Nom de l'entrée désignée par une référence `entree:<nom>` (sinon null). */
 const nomEntree = (valeur: string | undefined): string | null => (valeur?.startsWith(PREFIXE_ENTREE) ? valeur.slice(PREFIXE_ENTREE.length) : null);
@@ -385,7 +391,8 @@ export async function mesurerVmaf(video: string, master: string, dossierTexte: s
  * bloque jamais la livraison (`vmafErreur` = 1).
  */
 export async function noterEtRelancer(video: string, master: string, dossierTexte: string, exportP: ParametresDemandeComposition["export"], dossier: string, pauses: [number, number][], mesures: Record<string, number>, signal?: AbortSignal): Promise<{ video: string; mesures: Record<string, number> }> {
-  const seuil = seuilVmaf(exportP);
+  // X-22c : un aperçu n'est ni noté ni réexporté.
+  const seuil = exportP.apercu ? null : seuilVmaf(exportP);
   if (seuil === null) return { video, mesures };
   const debut = Date.now();
   try {
@@ -545,7 +552,7 @@ export const composition: Operation = async (demande, contexte) => {
       };
       const texte = async () => {
         const t0 = Date.now();
-        const r = await rendreTexte(params.texte, { locales: adresses, signees: demande.entrees }, dossierTexte, contexte, (x) => contexte.progression(8 + x * 20));
+        const r = await rendreTexte(params.texte, { locales: adresses, signees: demande.entrees }, dossierTexte, contexte, (x) => contexte.progression(8 + x * 20), echelleTexte(params.export));
         mesuresSon.imagesTexte = r.images;
         if (r.coutLambdaUsd !== undefined) mesuresSon.coutLambdaUsd = r.coutLambdaUsd;
         temps.tempsTexteSec = +((Date.now() - t0) / 1000).toFixed(1);
@@ -575,7 +582,7 @@ export const composition: Operation = async (demande, contexte) => {
       // A-13 : son trop fort, baissé une fois (demandé par `export.sonLivre`), avant les couleurs et le dépôt.
       ({ video, mesures } = await corrigerSonLivre(video, mesures, params.export, dossier, pauses, contexte.signal));
       // 7 ter (10/10). Garde-fou des couleurs : l'export contre la prise étalonnée (le master peut être déjà faux).
-      if (controleCouleurs) mesures = { ...mesures, ...(await couleursDeLExport(video, demande.entrees[controleCouleurs.entree], controleCouleurs.paires, contexte.signal)) };
+      if (controleCouleurs && !params.export.apercu) mesures = { ...mesures, ...(await couleursDeLExport(video, demande.entrees[controleCouleurs.entree], controleCouleurs.paires, contexte.signal)) };
       arreterProgression();
       contexte.progression(95);
       const premierDouble = params.image.plans.find((x) => x.type === "double");
@@ -618,7 +625,7 @@ export const composition: Operation = async (demande, contexte) => {
       chrono("tempsSonSec", t);
       t = Date.now();
     }
-    const rt = await rendreTexte(params.texte, { locales: adresses, signees: demande.entrees }, dossierTexte, contexte, (x) => contexte.progression(5 + x * 60));
+    const rt = await rendreTexte(params.texte, { locales: adresses, signees: demande.entrees }, dossierTexte, contexte, (x) => contexte.progression(5 + x * 60), echelleTexte(params.export));
     const imagesTexte = rt.images;
     chrono("tempsTexteSec", t);
     t = Date.now();

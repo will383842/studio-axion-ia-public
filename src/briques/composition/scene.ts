@@ -232,6 +232,8 @@ export interface IncrustationScene {
 }
 
 export type ProprietesTexteComposition = {
+  /** X-22c (ajout pur) : mention posée en haut à droite sur toute la durée (aperçu). Absente : rien. */
+  mention?: string;
   ratio: RatioScene;
   largeur: number;
   hauteur: number;
@@ -449,6 +451,8 @@ export interface ParametresSon {
 }
 
 export interface ParametresExport {
+  /** X-22c (ajout pur) : aperçu : tout est composé en grand, la sortie seule est réduite. Absent : export inchangé. */
+  apercu?: { largeur: number; hauteur: number };
   /** A-13 : son du fichier livré, baissé une seule fois s'il dépasse (image recopiée). Absent : rien. */
   sonLivre?: { lufs: number; toleranceLufs: number; creteMaxDbtp: number };
   fps: number;
