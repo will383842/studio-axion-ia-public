@@ -117,7 +117,10 @@ export function FilMonteur({
 
   async function retirer(propositionId: string, ligneId: string) {
     const r = await retirerLigneAction(videoId, propositionId, ligneId);
-    if (!r.ok) return notifier.erreur(r.message);
+    if (!r.ok) {
+      notifier.erreur(r.message);
+      return;
+    }
     router.refresh();
   }
 
@@ -125,7 +128,10 @@ export function FilMonteur({
   function oublier(propositionId: string) {
     demarrer(async () => {
       const r = await oublierPropositionAction(videoId, propositionId);
-      if (!r.ok) return notifier.erreur(r.message);
+      if (!r.ok) {
+        notifier.erreur(r.message);
+        return;
+      }
       setOubliees((s) => new Set(s).add(propositionId));
       router.refresh();
     });
@@ -227,7 +233,7 @@ export function FilMonteur({
                           router.refresh();
                         })
                       }
-                      onRetirer={(ligne) => demarrer(async () => void (await retirer(e.proposition!.id, ligne)))}
+                      onRetirer={(ligne) => demarrer(() => retirer(e.proposition!.id, ligne))}
                       onOublier={() => oublier(e.proposition!.id)}
                     />
                   </div>

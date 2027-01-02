@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { CarteProposition, type ProprietesCarteProposition } from "@/components/facecam/CarteProposition";
 import { FilMonteur } from "@/components/facecam/FilMonteur";
+import type { EchangeMonteur } from "@/services/monteur-facecam";
 import { attendre, monter, trouver } from "../aides/crochets-factices";
 
 const actions = vi.hoisted(() => ({
@@ -18,9 +19,9 @@ vi.mock("@/hooks/useSaisieGardee", () => ({ cleSaisie: () => "c", useSaisieGarde
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 
 const proposition = { id: "p1", versionDepart: "v1", message: "m", etat: "prete" as const, lignes: [{ id: "l1", sorte: "fait" as const, texte: "Images plus chaudes", source: { consigneId: "c1" } }] };
-const fil = [{ id: "e1", qui: "monteur" as const, texte: "Voici.", date: "2027-01-01T00:00:00.000Z", proposition }];
+const fil: EchangeMonteur[] = [{ id: "e1", de: "monteur", texte: "Voici.", le: "2027-01-01T00:00:00.000Z", proposition }];
 const monte = () => monter(FilMonteur, { videoId: "v", fil, exemples: [], possible: true });
-const carte = (m: ReturnType<typeof monte>) => trouver(m.rendre(), (e) => e.type === CarteProposition)[0] as ReactElement<ProprietesCarteProposition> | undefined;
+const carte = (m: ReturnType<typeof monte>) => trouver(m.rendre(), (e) => e.type === CarteProposition)[0] as unknown as ReactElement<ProprietesCarteProposition> | undefined;
 
 describe("D-25 · la carte dans le fil", () => {
   it("« Lancer » et « Retirer » appellent les actions de la proposition", async () => {

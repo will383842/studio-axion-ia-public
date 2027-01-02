@@ -22,7 +22,6 @@
  */
 import type { AlerteQualite, CommandeFabrication, Travail } from "@/domaine/types";
 import { lireEntreesFacecam } from "@/domaine/facecam";
-import type { AttenteJeton } from "@/fournisseurs/jeton";
 import { parametresCadence } from "@/domaine/facecam-style/sortie";
 import { demandeRetouche } from "@/domaine/retouche-visage";
 import type { EntreeComposition } from "@/briques/composition";
@@ -165,15 +164,13 @@ export function nomParEssai(nom: string, essai: number, tour = 0): string {
 }
 
 /** X-07b : attente du jeton de calcul, gardée sur le travail tant qu'il n'est pas parti. */
-type SuiviAttente = SuiviTravail & { attente?: AttenteJeton };
-
-function sansAttente(s: SuiviAttente): SuiviTravail {
+function sansAttente(s: SuiviTravail): SuiviTravail {
   const copie = { ...s };
   delete copie.attente;
   return copie;
 }
 
-const avecAttente = (s: SuiviTravail, r: EtatTravailFacecam): SuiviAttente => (r.statut === "en_file" && r.attente ? { ...s, attente: r.attente } : s);
+const avecAttente = (s: SuiviTravail, r: EtatTravailFacecam): SuiviTravail => (r.statut === "en_file" && r.attente ? { ...s, attente: r.attente } : s);
 
 type PlansParFormat = Partial<Record<RatioDeclinaison, PlanFormat[]>>;
 
