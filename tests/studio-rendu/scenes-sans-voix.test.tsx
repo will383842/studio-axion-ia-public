@@ -276,3 +276,31 @@ describe("sources du tutoriel sans voix (QUAL-3R)", () => {
     }
   });
 });
+
+// QUAL-5 · Vérifications TOUJOURS lancées : la CHAÎNE branche le plan composé sans voix (0 €) et son contrôle, sans
+// dépendre de studio-rendu. Lues comme texte : elles ne sautent jamais, même quand les compositions ne sont pas rendues.
+describe("chaîne du tutoriel sans voix (QUAL-5)", () => {
+  const CHAINE = "src/moteurs/montage-tutoriel-outil/chaine.ts";
+
+  it("déduit le plan composé du script (jamais de l'IA) et l'envoie au rendu", () => {
+    const source = lireSource(CHAINE);
+    expect(source).toContain('from "./plan-sans-voix"');
+    expect(source).toContain("composerPlanSansVoix(");
+    // La branche sans voix sort AVANT tout appel au générateur (plan déterministe, 0 €).
+    const sansVoix = source.indexOf("if (estSansVoix(commande.entrees)) return pasPlanSansVoix");
+    expect(sansVoix).toBeGreaterThan(0);
+    expect(source.indexOf("genererPlan(")).toBeGreaterThan(sansVoix);
+    // La composition est rangée dans l'état puis transmise aux propriétés de rendu.
+    expect(source).toContain("const compositionSansVoix = avecFinComposee(compose.plan, laFin)");
+    expect(source).toContain("compositionSansVoix,");
+    expect(source).toMatch(/\.\.\.\(compositionSansVoix \? \{ compositionSansVoix \} : \{\}\)/);
+  });
+
+  it("contrôle la composition sur la bande réservée aux sous-titres", () => {
+    const source = lireSource(CHAINE);
+    expect(source).toContain("controlerComposition({");
+    expect(source).toContain("imagesA: (tMs) => imageSansVoixA(compositionSansVoix, tMs)");
+    expect(source).toContain("sousTitresA: calque ? rectsSousTitresA(calque) : () => []");
+    expect(source).toContain("bande: zonesSansVoix(e.format, basPct).bande");
+  });
+});

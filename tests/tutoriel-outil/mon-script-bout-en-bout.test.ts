@@ -158,12 +158,19 @@ describe("« Mon script » sans voix : dépôt → lancement → rendu simulé, 
     expect(sansVoixReel.journal.claude).toEqual([]);
   });
 
-  it("contrôle positif : avec `tutoriel.claude` allumé, le même piège note l'appel (il détecte donc bien un appel Claude)", async () => {
+  it("contrôle positif : le piège note bien un appel Claude — et le tutoriel sans voix n'en fait AUCUN, même allumé", async () => {
     await ecrireParametre("tutoriel.claude", true);
     try {
-      const commande = await deposer("sans-voix");
-      await aller(commande, "t-ms-claude-allume");
+      // Le piège est réellement branché : un appel direct au chemin gardé est noté (il lève).
+      const depense = await import("@/services/depense-claude-video");
+      expect(() => (depense as unknown as { executerRolePourVideo: (...a: unknown[]) => unknown }).executerRolePourVideo()).toThrow();
       expect(pieges.appels.filter((a) => /depense|claude/.test(a))).toContain("depense.executerRolePourVideo");
+      // QUAL-5 : le plan sans voix est déduit du script (0 €), même avec `tutoriel.claude` allumé : aucun appel.
+      pieges.appels.length = 0;
+      const commande = await deposer("sans-voix");
+      const { t } = await aller(commande, "t-ms-claude-allume");
+      expect(t.statut).toBe("termine");
+      expect(pieges.appels.filter((a) => /depense|claude/.test(a))).toEqual([]);
     } finally {
       await ecrireParametre("tutoriel.claude", false); // remis éteint (la mémoire est aussi remise à zéro par `reinitialiserDepots`)
     }
