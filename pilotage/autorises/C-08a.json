@@ -10,7 +10,8 @@
     "src/moteurs/montage-facecam/temps-calcul.ts",
     "src/moteurs/montage-facecam/dependances.ts",
     "src/services/facecam-branchements.ts",
-    "tests/facecam/jeton-calcul.test.ts"
+    "tests/facecam/jeton-calcul.test.ts",
+    "tests/facecam/chaine-tour3.test.ts"
   ],
   "accords": []
 }

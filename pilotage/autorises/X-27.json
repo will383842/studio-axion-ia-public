@@ -17,7 +17,9 @@
     "src/app/(studio)/videos/actions-facecam.ts",
     "src/components/facecam/VotreVideoFacecam.tsx",
     "tests/facecam/garde-contrat-ecran.ts",
-    "tests/facecam/accroches-chaine.test.ts"
+    "tests/facecam/accroches-chaine.test.ts",
+    "tests/facecam/bilan-tour3.test.ts",
+    "tests/facecam/version-complete-service.test.ts"
   ],
   "accords": []
 }
