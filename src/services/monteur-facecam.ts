@@ -193,12 +193,34 @@ export interface HabitudeMonteur {
   id: Id;
   texte: string;
   le: string;
+  /** X-34 : une règle refusée (`texte` est alors son identifiant). Jamais montrée au monteur. */
+  refusee?: true;
 }
 const CLE_HABITUDES = "facecam.habitudes";
 
 /** « Mes habitudes » (Réglages) : les demandes « Appliquer aux prochaines vidéos ». */
+const HABITUDES_MAX = 50;
+const toutesLesHabitudes = () => lireParametre<HabitudeMonteur[]>(CLE_HABITUDES, []);
+
+/** Les habitudes ACCEPTÉES : tout ce qui est lu par le monteur passe par ici. */
 export async function listerHabitudes(): Promise<HabitudeMonteur[]> {
-  return lireParametre<HabitudeMonteur[]>(CLE_HABITUDES, []);
+  return (await toutesLesHabitudes()).filter((h) => !h.refusee);
+}
+
+/** 50 acceptées et 50 refusées, comptées à part : des refus n'effacent jamais une habitude. */
+async function ecrireHabitudes(liste: HabitudeMonteur[]): Promise<void> {
+  const garder = new Set([...liste.filter((h) => !h.refusee).slice(-HABITUDES_MAX), ...liste.filter((h) => h.refusee).slice(-HABITUDES_MAX)]);
+  await ecrireParametre(CLE_HABITUDES, liste.filter((h) => garder.has(h)));
+}
+
+export async function listerRefus(): Promise<string[]> {
+  return (await toutesLesHabitudes()).filter((h) => h.refusee).map((h) => h.texte);
+}
+
+export async function refuserRegle(regleId: string): Promise<void> {
+  await exigerSession();
+  const liste = await toutesLesHabitudes();
+  if (!liste.some((h) => h.refusee && h.texte === regleId)) await ecrireHabitudes([...liste, { id: nouvelId("hab"), texte: regleId, le: maintenant(), refusee: true }]);
 }
 
 export async function ajouterHabitude(texte: string): Promise<HabitudeMonteur> {
@@ -208,13 +230,13 @@ export async function ajouterHabitude(texte: string): Promise<HabitudeMonteur> {
   const h: HabitudeMonteur = { id: nouvelId("hab"), texte: t, le: maintenant() };
   const liste = await listerHabitudes();
   if (liste.some((x) => x.texte.toLowerCase() === t.toLowerCase())) return liste.find((x) => x.texte.toLowerCase() === t.toLowerCase())!;
-  await ecrireParametre(CLE_HABITUDES, [...liste, h].slice(-50));
+  await ecrireHabitudes([...(await toutesLesHabitudes()), h]);
   return h;
 }
 
 export async function retirerHabitude(id: Id): Promise<void> {
   await exigerSession();
-  await ecrireParametre(CLE_HABITUDES, (await listerHabitudes()).filter((h) => h.id !== id));
+  await ecrireParametre(CLE_HABITUDES, (await toutesLesHabitudes()).filter((h) => h.id !== id));
 }
 
 /**
@@ -357,6 +379,10 @@ async function etatReglages(videoId: Id) {
 }
 
 /** D-20c : une couleur ou une fluidité qui ne correspond à aucun choix de l'écran n'est pas donnée. */
+export async function valeursDeLaVersion(video: Video, commande: CommandeFabrication): Promise<ReglagesEcran> {
+  return valeursDe(video, commande);
+}
+
 function valeursDe(video: Video, commande: CommandeFabrication): ReglagesEcran {
   const style = styleDeLaCommande(commande);
   // La couleur vue à l'image, pas seulement celle du style ; étalonnage coupé : aucune.

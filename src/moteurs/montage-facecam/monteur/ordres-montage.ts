@@ -20,6 +20,8 @@ export type OrdreMontage =
   | { sorte: "annuler" } // D-25 : la phrase ENTIÈRE seulement
   | { sorte: "avant" }
   | { sorte: "ouverture"; geste: "proposer" | "origine" | "titre" } // X-33
+  | { sorte: "retenir" } // X-34
+  | { sorte: "oublier" }
   | { sorte: "demander"; phrase: string } // ambigu : on demande, on ne fait rien
   | { sorte: "renvoi"; phrase: string }; // réglable à l'écran seulement, ou pas encore
 
@@ -61,6 +63,9 @@ const REGLES: readonly [RegExp, (m: RegExpExecArray) => OrdreMontage | null][] =
   [/^commence par une phrase (?:plus )?forte$/, () => ({ sorte: "ouverture", geste: "proposer" })],
   [/^(?:remets|reprends|garde) mon debut$/, () => ({ sorte: "ouverture", geste: "origine" })],
   [/^change le titre du debut$/, () => ({ sorte: "ouverture", geste: "titre" })],
+  [/^retiens (?:ca|cela) pour la suite$/, () => ({ sorte: "retenir" })],
+  [/^oublie cette regle$/, () => ({ sorte: "oublier" })],
+  [/^change la regle des sous titres$/, () => ({ sorte: "renvoi", phrase: "Pas encore possible par message : changez-la dans Mon style." })],
   [new RegExp(`^${VISAGE}?${PEU}(moins|plus) (?:bronze|maquille|retouche)$`), (m) => voisin("retouche", m[1] as "plus" | "moins")],
   // « plus naturel » sans « visage » peut parler de la voix : Claude décide.
   [new RegExp(`^${VISAGE}${PEU}plus naturel$`), () => voisin("retouche", "moins")],
