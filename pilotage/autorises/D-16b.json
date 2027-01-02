@@ -1,5 +1,7 @@
 {
   "fichiers": [
-    "pilotage/journal/D-16b.md"
+    "pilotage/journal/D-16b.md",
+    "deploiement/studio-rendu/Dockerfile",
+    "tests/briques/habillage-commun/planches.test.ts"
   ]
 }
