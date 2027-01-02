@@ -5,6 +5,7 @@ valeurs de départ, à confirmer par mesure avant l'allumage.
 """
 import functools
 import importlib.util
+import json
 import os
 import tempfile
 import unittest
@@ -489,6 +490,197 @@ class PasseEntiere(unittest.TestCase):
         self.assertTrue(images == attendues, "images différentes du niveau « Aucun »")
         appliques = resultat["parametresAppliques"]
         self.assertEqual([appliques[k] for k in ("retoucheLumiere", "retoucheMine", "retoucheLissage", "retoucheCernesYeux", "retoucheDents")], [0.0] * 5)
+
+
+def _longue(secondes: int):
+    """Une prise courte dont la piste dure `secondes` : les images se répètent, le visage est suivi tout du long."""
+    import types
+
+    p = _prise(duree=1.0)[0]
+    n = len(p.piste["t"])
+    tours = [(d, k) for d in range(secondes) for k in range(n)]
+    piste = {**p.piste, "t": [d + p.piste["t"][k] for d, k in tours], "points": [p.piste["points"][k] for _, k in tours],
+             "trouve": [p.piste["trouve"][k] for _, k in tours], "mains": []}
+    return types.SimpleNamespace(images=p.images, piste=piste, duree=float(secondes))
+
+
+def _passe_t6(parametres, p=None, duree=None, clartes=None, reglages_gardes=None, sans_points=False, panne_mesure=False):
+    """`executer_passe` sans encodeur : (résultat, images écrites). `clartes(k)` : facteur de la k-ième mesure de lumière
+    (une par seconde). `reglages_gardes` : contenu d'un `reglages.json` déjà là."""
+    import numpy as np
+
+    from aligneur import image
+    from aligneur.visages import INDICES_POINTS
+    from tests.test_p06a_lissage import SONDE_PASSE
+
+    p = p or _prise(duree=0.4, bouche="dents")[0]
+    duree = duree or getattr(p, "duree", len(p.images) / IPS)
+    sonde = {**SONDE_PASSE, "largeur": LARGEUR, "hauteur": HAUTEUR, "duree": duree}
+    points = {"indices": INDICES_POINTS, "t": p.piste["t"], "points": p.piste["points"], "confiance": p.piste["trouve"]}
+    piste = {"mains": p.piste["mains"], "echantillons": [{"t": t, "bouche": 0.5} for t in p.piste["t"]]}
+    ecrites: list[bytes] = []
+
+    def lire(_source, filtre, _w, _h, debut, longueur, **_kw):
+        if filtre.startswith("fps=1:"):
+            if panne_mesure:
+                raise OSError("panne d'essai")
+            for k in range(int(duree)):
+                yield np.clip(p.images[0] * 257.0 * (clartes(k) if clartes else 1.0), 0, 65535).astype(np.uint16).tobytes()
+            return
+        premier = int(round(debut * IPS))
+        for k in range(premier, premier + max(1, int(round(longueur * IPS)))):
+            yield (p.images[k % len(p.images)].astype(np.uint16) * 257).tobytes()
+
+    def encodeur(chemin, *_a, **_kw):
+        with open(chemin, "wb"):
+            pass
+        faux = mock.Mock(returncode=0)
+        faux.stdin.write.side_effect = lambda a: ecrites.append(a.tobytes())
+        return faux
+
+    def executer(cmd, **_kw):
+        os.makedirs(os.path.dirname(cmd[-1]), exist_ok=True)
+        with open(cmd[-1], "wb"):
+            pass
+        return mock.Mock(stdout=b"", returncode=0)
+
+    with tempfile.TemporaryDirectory(prefix="t6-") as dossier:
+        if reglages_gardes is not None:
+            with open(os.path.join(dossier, "reglages.json"), "w", encoding="utf-8") as f:
+                f.write(reglages_gardes)
+        demande = {"source": os.path.join(dossier, "prise.mov"), "depots": {"image": os.path.join(dossier, "s", "i.mp4")},
+                   "parametres": {"etape": "passe", "piste": "piste", "cles": {"image": "x/image.mp4"},
+                                  **({} if sans_points else {"points": "points"}), **parametres}}
+        with mock.patch.object(image, "sonder", return_value=sonde), \
+                mock.patch.object(image, "lire_images", side_effect=lire), \
+                mock.patch.object(image, "lire_json_gz", side_effect=lambda a, *_: points if a == "points" else piste), \
+                mock.patch.object(image, "encodeur", side_effect=encodeur), \
+                mock.patch.object(image, "executer", side_effect=executer), \
+                mock.patch.object(image, "deposer_fichier", return_value=None), \
+                mock.patch.object(image, "nettoyer_dossier", return_value=None):
+            resultat = image.executer_passe(demande, dossier, lambda _p: None)
+    return resultat, ecrites
+
+
+CIBLE = {"L": 66.0, "a": 14.0, "b": 20.0}
+DENTS = {"jaune": 0.4, "clarte": 7.0}
+NIVEAU_AUCUN = {"lumiere": 0.0, "mine": 0.0, "lissage": 0.0, "cernesYeux": 0.0, "dents": 0.0}
+
+
+@unittest.skipUnless(AVEC_CV2, "numpy ou OpenCV absent")
+class BranchementT6a(unittest.TestCase):
+    """C-03, C-04 et C-06 dans `executer_passe`."""
+
+    def _refuse(self, parametres, mot):
+        from aligneur.media import ErreurTravail
+
+        with self.subTest(parametres=parametres):
+            with self.assertRaises(ErreurTravail) as c:
+                _passe_t6(parametres)
+            self.assertIn(mot, str(c.exception))
+
+    def test_parametres_absents_ou_eteints_image_identique(self):
+        reference, images = _passe_t6({})
+        for parametres in ({"peauCible": None}, {"dents": None}, {"stabiliserLumiere": False}, {"stabiliserLumiere": "true"}):
+            with self.subTest(parametres=parametres):
+                resultat, autres = _passe_t6(parametres)
+                self.assertTrue(autres == images)
+                self.assertEqual(resultat, reference)
+        self.assertFalse({"teint", "lumiereStable"} & set(reference))
+
+    def test_refus_hors_bornes(self):
+        for bloc in ({**CIBLE, "L": 95}, {**CIBLE, "L": 19}, {"a": 14, "b": 20}, "claire"):
+            self._refuse({"peauCible": bloc}, "peauCible")
+        self._refuse({"peauCible": {**CIBLE, "a": -11}}, "a")
+        self._refuse({"peauCible": {**CIBLE, "b": float("nan")}}, "b")
+        for bloc in ({**DENTS, "jaune": 0.41}, {**DENTS, "clarte": 7.5}, {"jaune": 0.2}, {**DENTS, "u": 1}, 3):
+            self._refuse({"dents": bloc}, "dents")
+
+    def test_teint_vise_rend_un_compte_et_change_l_image(self):
+        _, sans = _passe_t6({})
+        resultat, avec = _passe_t6({"peauCible": CIBLE, "lookWill": {"peauLab": [60, 10, 10]}})
+        self.assertEqual(set(resultat["teint"]), {"cible", "raison", "deltaE00", "tours"})
+        self.assertIn(resultat["teint"]["cible"], ("atteinte", "approchee"))
+        self.assertIsNotNone(resultat["teint"]["deltaE00"])
+        self.assertFalse(avec == sans)
+        self.assertNotIn("deltaE00Peau", resultat["mesures"])
+
+    def test_teint_vise_plus_chaud_deplace_la_cible_sans_toucher_la_balance(self):
+        neutre, _ = _passe_t6({"peauCible": CIBLE})
+        chaud, _ = _passe_t6({"peauCible": CIBLE, "teinte": "plus-chaud"})
+        self.assertEqual(chaud["reglages"]["balance"], neutre["reglages"]["balance"])
+
+    def test_teint_peau_illisible_calcul_d_aujourd_hui(self):
+        reference, images = _passe_t6({"teinte": "plus-chaud"}, sans_points=True)
+        resultat, autres = _passe_t6({"teinte": "plus-chaud", "peauCible": CIBLE}, sans_points=True)
+        self.assertEqual(resultat["teint"]["raison"], "peau-illisible")
+        self.assertTrue(autres == images)
+        self.assertEqual(resultat["reglages"], reference["reglages"])
+
+    def test_teint_reprise_les_reglages_sont_relus(self):
+        from aligneur import image
+
+        figes = {"reglages": {"gain": 1.2, "balance": [1, 1, 1], "decalagePeau": [1.0, 1.0], "peauY": 100.0},
+                 "teint": {"cible": "atteinte", "raison": None, "deltaE00": 1.0, "tours": 2}}
+        with mock.patch.object(image, "regler_vers_cible", side_effect=AssertionError("recalcul")):
+            resultat, _ = _passe_t6({"peauCible": CIBLE}, reglages_gardes=json.dumps(figes))
+        self.assertEqual((resultat["reglages"], resultat["teint"]), (figes["reglages"], figes["teint"]))
+        resultat, _ = _passe_t6({"peauCible": CIBLE}, reglages_gardes="{illisible")
+        self.assertIsNotNone(resultat["teint"]["deltaE00"])
+
+    def test_teint_retouche_coupee(self):
+        p = _prise(duree=2.0, perdu=(0.5, 0.75))[0]
+        resultat, _ = _passe_t6({"peauCible": CIBLE, "gardesVisage": True}, p)
+        self.assertEqual(resultat["teint"]["raison"], "retouche-coupee")
+
+    def test_dents_douces_remplacent_le_calcul_d_origine(self):
+        from aligneur import image
+
+        with mock.patch.object(image, "retoucher_dents", side_effect=AssertionError("ancien calcul")):
+            _, avec = _passe_t6({"dents": DENTS})
+            _, eteintes = _passe_t6({"dents": {"jaune": 0, "clarte": 0}})
+        self.assertFalse(avec == eteintes)
+        with mock.patch.object(image, "retoucher_dents", return_value=None):
+            _, sans_etape = _passe_t6({})
+        self.assertTrue(eteintes == sans_etape)
+
+    def test_dents_au_niveau_aucun_seule_la_bouche_change(self):
+        import numpy as np
+
+        p = _prise(duree=0.4, bouche="dents")[0]
+        _, sans = _passe_t6({"retouche": NIVEAU_AUCUN}, p)
+        _, avec = _passe_t6({"retouche": NIVEAU_AUCUN, "dents": DENTS}, p)
+        a, b = (np.frombuffer(x[0], np.uint16).reshape(HAUTEUR, LARGEUR, 3) for x in (sans, avec))
+        lignes, colonnes = np.nonzero((a != b).any(2))
+        self.assertGreater(lignes.size, 0)
+        self.assertLess(np.ptp(lignes), HAUTEUR * 0.1)
+        self.assertLess(np.ptp(colonnes), LARGEUR * 0.25)
+
+    def test_dents_main_devant_la_bouche_intactes(self):
+        p = _prise(duree=0.4, bouche="dents", main=True)[0]
+        _, sans = _passe_t6({"gardesVisage": True, "dents": {"jaune": 0, "clarte": 0}}, p)
+        _, avec = _passe_t6({"gardesVisage": True, "dents": DENTS}, p)
+        self.assertTrue(avec == sans)
+
+    def test_lumiere_qui_derive_est_corrigee(self):
+        derive = lambda k: 0.85 + 0.02 * k  # noqa: E731
+        long = _longue(14)
+        _, sans = _passe_t6({}, long)
+        resultat, avec = _passe_t6({"stabiliserLumiere": True}, long, clartes=derive)
+        constat = resultat["lumiereStable"]
+        self.assertEqual(set(constat), {"appliquee", "raison", "variationAvant", "variationApres", "sauts"})
+        self.assertTrue(constat["appliquee"])
+        self.assertLess(constat["variationApres"], constat["variationAvant"])
+        self.assertFalse(avec == sans)
+        resultat, fixe = _passe_t6({"stabiliserLumiere": True}, long)
+        self.assertEqual((resultat["lumiereStable"]["appliquee"], resultat["lumiereStable"]["raison"]), (False, "stable"))
+        self.assertTrue(fixe == sans)
+
+    def test_lumiere_mesure_impossible_la_passe_continue(self):
+        _, sans = _passe_t6({})
+        resultat, avec = _passe_t6({"stabiliserLumiere": True}, panne_mesure=True)
+        self.assertEqual(resultat["lumiereStable"]["raison"], "mesure-impossible")
+        self.assertTrue(avec == sans)
 
 
 if __name__ == "__main__":
