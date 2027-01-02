@@ -34,8 +34,9 @@ export interface ParametresFacecamAnimation {
   /** Lue aussi par le délai du rendu (`files.ts`) : obligatoire. */
   dureeSec: number;
   cadence: 30;
-  largeur: 1080;
-  hauteur: 1920;
+  /** Les tailles des quatre formats, et elles seules (copie de `DIMENSIONS_FACECAM`). */
+  largeur: 1080 | 1920;
+  hauteur: 1080 | 1350 | 1920;
   plan: { elementsV4: unknown[] } & Record<string, unknown>;
   /** 0 à 30, défaut 14. */
   crf?: number;
@@ -46,6 +47,7 @@ export interface ParametresFacecamAnimation {
 }
 
 const DUREE_MAX_SEC = 600;
+const TAILLES = ["1080x1920", "1080x1350", "1080x1080", "1920x1080"];
 const CRF_DEFAUT = 14;
 
 const refus = (message: string) => new ErreurRendu({ code: "refuse", reessayable: false, message });
@@ -57,7 +59,7 @@ export function lireParametresAnimation(p: Record<string, unknown>): ParametresF
   if (Array.isArray(plan.sons) ? plan.sons.length : plan.sons !== undefined) throw refus("Rendu refusé : aucune musique ni bande de sons.");
   // Les plaquettes calculent tout à 30 images par seconde.
   if (p.cadence !== 30) throw refus("Rendu refusé : les animations exigent 30 images par seconde.");
-  if (p.largeur !== 1080 || p.hauteur !== 1920) throw refus("Rendu refusé : les animations exigent une image de 1080 × 1920.");
+  if (!TAILLES.includes(`${p.largeur}x${p.hauteur}`)) throw refus("Rendu refusé : taille d'image hors des quatre formats.");
   const { dureeSec } = p;
   if (typeof dureeSec !== "number" || !(dureeSec > 0 && dureeSec <= DUREE_MAX_SEC)) throw refus("Rendu refusé : durée absente ou hors limites.");
   const crf = p.crf ?? CRF_DEFAUT;
@@ -65,7 +67,7 @@ export function lireParametresAnimation(p: Record<string, unknown>): ParametresF
   // Avant tout téléchargement : une plaquette à vidéo sans ses médias.
   controlerMediasPlaquettesV4(elements);
   const options = { ...(p.bruitages === true ? { bruitages: true } : {}), ...(p.mesurerQualite === true ? { mesurerQualite: true } : {}) };
-  return { dureeSec, cadence: 30, largeur: 1080, hauteur: 1920, plan: { ...plan, elementsV4: elements }, crf, ...options };
+  return { dureeSec, cadence: 30, largeur: p.largeur as ParametresFacecamAnimation["largeur"], hauteur: p.hauteur as ParametresFacecamAnimation["hauteur"], plan: { ...plan, elementsV4: elements }, crf, ...options };
 }
 
 /** Copie de travail avec perte, quand la place manque pour une copie sans perte. */

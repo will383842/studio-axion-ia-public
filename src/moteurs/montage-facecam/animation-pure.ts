@@ -1,6 +1,6 @@
 /**
  * LES ANIMATIONS DANS LA VIDÉO VERTICALE, partie pure (fiche A-10a). PUR : aucun réseau, aucune date, aucun hasard.
- * Rien ne l'appelle encore : le branchement est noté dans `pilotage/journal/A-10a.md`.
+ * Appelée par `animation.ts`.
  */
 import { choisirDansBudget } from "@/briques/dosage-motion/budgets";
 import type { DosageMotion } from "@/briques/dosage-motion/types";
@@ -13,6 +13,9 @@ import {
 } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4";
 import { idsPlaquettesAVideoOuvertes } from "@/moteurs/montage-facecam-animee/plaquettes-video-ouvertes";
 import { zoneTexte } from "@/reseaux/zone-texte";
+import type { RatioFacecam } from "@/briques/formats-facecam/ratios";
+import { geometrieAnimation } from "./geometrie-animation";
+import { adapterPlaquette } from "./plaquettes-face-camera";
 
 /** Air gardé de part et d'autre d'un passage occupé (s). */
 const ECART_OCCUPE_SEC = 1;
@@ -22,17 +25,39 @@ const ficheActive = (id: string): Readonly<FicheCatalogueV4> | undefined => {
   return f && "gabarit" in f ? f : undefined;
 };
 
+type Reglage = { elements: readonly ElementV4Plan[]; occupes: readonly Intervalle[]; niveau: DosageMotion; dureeSec: number; mouvementUni?: boolean };
+
 /**
- * Les plaquettes à poser : sans vidéo (elles lancent une recherche en ligne), à 1 s au moins de tout passage occupé
- * (cartes du monteur, effets, plan de scènes), dans le budget du niveau. Les éléments rendus sont ceux reçus.
+ * Les plaquettes qui peuvent se poser, avant budget : sans vidéo (elles lancent une recherche en ligne), à 1 s au moins
+ * de tout passage occupé (cartes du monteur, effets). `mouvementUni` (marque) : chacune passe d'abord par
+ * `adapterPlaquette` (D-07) ; absent, les éléments rendus sont ceux reçus.
  */
-export function plaquettesPermises(e: { elements: readonly ElementV4Plan[]; occupes: readonly Intervalle[]; niveau: DosageMotion; dureeSec: number }): ElementV4Plan[] {
+export function plaquettesCandidates(e: Omit<Reglage, "niveau">): ElementV4Plan[] {
   const aVideo = idsPlaquettesAVideoOuvertes({ telephoneVideo: true });
-  const candidats = e.elements
+  return e.elements
     .filter((el) => !aVideo.includes(el.id))
-    .filter((el) => e.occupes.every((o) => el.fin <= o.debutSec - ECART_OCCUPE_SEC || el.debut >= o.finSec + ECART_OCCUPE_SEC))
-    .map((el) => ({ id: el.id, debutSec: el.debut, finSec: el.fin, pleinEcran: ficheActive(el.id)?.couvreVisage === true, element: el }));
+    .flatMap((el) => {
+      if (!e.mouvementUni) return [el];
+      const adaptee = adapterPlaquette(el, e.dureeSec, true);
+      return "element" in adaptee ? [adaptee.element] : [];
+    })
+    .filter((el) => e.occupes.every((o) => el.fin <= o.debutSec - ECART_OCCUPE_SEC || el.debut >= o.finSec + ECART_OCCUPE_SEC));
+}
+
+/** Les candidates dans le budget du niveau. */
+export function plaquettesPermises(e: Reglage): ElementV4Plan[] {
+  const candidats = plaquettesCandidates(e).map((el) => ({ id: el.id, debutSec: el.debut, finSec: el.fin, pleinEcran: ficheActive(el.id)?.couvreVisage === true, element: el }));
   return choisirDansBudget(candidats, e.niveau, e.dureeSec).gardes.map((c) => c.element);
+}
+
+/** Hors 9:16 (A-10b) : la descente et la ligne de carte du format, sous la zone du texte, jamais sur les yeux. */
+function centreDuFormat(fiche: Readonly<FicheCatalogueV4>, lignePct: number, d: number, ratio: RatioFacecam): number | null {
+  if (fiche.sousTitres === null) return null;
+  const g = geometrieAnimation(ratio);
+  const D = g.descente(d);
+  const voulu = fiche.sousTitres === "base" ? lignePct / 100 + D : fiche.sousTitres === "carte" ? g.ligneCarte : fiche.sousTitres;
+  const borne = Math.min(voulu, (100 - zoneTexte(ratio).bas) / 100 - DEMI_HAUTEUR_SOUS_TITRES_V4);
+  return sousTitresSurLesYeuxV4(borne, D) ? ySousTitresV4({ sousTitres: 0 }, D) : borne;
 }
 
 /** Centre (fraction de H) pour la fiche, à la descente `d`, sans passer sous la zone du texte ; `null` : masqués. */
@@ -50,7 +75,7 @@ function centreSous(fiche: Readonly<FicheCatalogueV4>, lignePct: number, d: numb
  * Entre deux plaquettes la personne reste descendue : la ligne de l'intervalle est donnée aussi. Hors de ces passages,
  * la ligne habituelle vaut.
  */
-export function lignesSousPlaquettes(elements: readonly ElementV4Plan[], lignePct: number): { lignes: { debutSec: number; finSec: number; centrePct: number }[]; masques: Intervalle[] } {
+export function lignesSousPlaquettes(elements: readonly ElementV4Plan[], lignePct: number, ratio: RatioFacecam = "9:16"): { lignes: { debutSec: number; finSec: number; centrePct: number }[]; masques: Intervalle[] } {
   const lignes: { debutSec: number; finSec: number; centrePct: number }[] = [];
   const masques: Intervalle[] = [];
   const connues = elements
@@ -61,13 +86,14 @@ export function lignesSousPlaquettes(elements: readonly ElementV4Plan[], lignePc
     .sort((a, b) => a.e.debut - b.e.debut);
   const poser = (debutSec: number, finSec: number, y: number) => lignes.push({ debutSec, finSec, centrePct: Math.floor(y * 1000 + 1e-6) / 10 });
   connues.forEach(({ e, fiche }, i) => {
-    const y = centreSous(fiche, lignePct, fiche.descente);
+    const centre = (f: Readonly<FicheCatalogueV4>) => (ratio === "9:16" ? centreSous(f, lignePct, f.descente) : centreDuFormat(f, lignePct, f.descente, ratio));
+    const y = centre(fiche);
     if (y === null) masques.push({ debutSec: e.debut, finSec: e.fin });
     else poser(e.debut, e.fin, y);
     const suivante = connues[i + 1]?.e;
     if (suivante && suivante.debut > e.fin && fiche.descente > 0) {
       // Sans plaquette, le rendu reprend la ligne habituelle, descendue d'autant.
-      poser(e.fin, suivante.debut, centreSous({ ...fiche, sousTitres: "base" }, lignePct, fiche.descente)!);
+      poser(e.fin, suivante.debut, centre({ ...fiche, sousTitres: "base" })!);
     }
   });
   return { lignes, masques };

@@ -56,3 +56,11 @@ describe("A-10c · la table", () => {
     expect(n).toBe("aucun");
   });
 });
+
+describe("A-12 · les deux causes de la piste", () => {
+  it.each(["couleurs-inconnues", "sens"] as const)("%s : sans animation, la phrase de la piste", async (cause) => {
+    const { choisirRepli } = await import("@/moteurs/montage-facecam/animation-replis");
+    const { PHRASES_PISTE } = await import("@/moteurs/montage-facecam/piste-animable");
+    expect(choisirRepli(cause, "equilibre", 0)).toEqual({ suite: "sans-animation", phrase: PHRASES_PISTE[cause] });
+  });
+});

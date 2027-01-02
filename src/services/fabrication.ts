@@ -357,7 +357,10 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   const zoneTexte = (await lireReglageFacecam<boolean>("facecam.zoneSureUnique")) === true;
   // D-08b : cartes ivoire, éteintes par défaut ; figées ici, une vidéo déjà faite garde ses cartes noires.
   const cartesIvoire = (await lireReglageFacecam<boolean>("facecam.cartesIvoire")) === true;
-  return { ...(cartesIvoire ? { facecamCartesIvoire: 1 } : {}), ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
+  // A-10a : les DEUX réglages, éteints par défaut, figés en une marque ; la chaîne ne lit qu'elle.
+  const animation = (await lireReglageFacecam<boolean>("facecam.animation.etape")) === true && (await lireReglageFacecam<boolean>("facecam.renduSurPiste")) === true;
+  const mouvementUni = animation && (await lireReglageFacecam<boolean>("facecam.mouvementUni")) === true;
+  return { ...(animation ? { facecamAnimation: { etape: 1, ...(mouvementUni ? { mouvementUni: 1 } : {}) } } : {}), ...(cartesIvoire ? { facecamCartesIvoire: 1 } : {}), ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
 }
 
 /** D-20c : étalonnage coupé, la couleur choisie avant l'envoi n'entre pas dans le style (l'image ne la porterait pas). */

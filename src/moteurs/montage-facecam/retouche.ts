@@ -15,6 +15,9 @@
  * Ce que la chaîne a fait est rangé dans `projetMontage.reprise` de la version (clés, petits résultats, empreinte des
  * entrées) : la version suivante repart de là.
  */
+import { marqueAnimation, type EtatAnimation } from "./animation";
+import { lireRetouches } from "./animation-retouches";
+import { lireBlocAnimation } from "@/domaine/facecam-animation";
 import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
 import type { StyleVerrouille } from "@/domaine/facecam-style";
 import { empreinte as empreinteAnimation } from "@/domaine/facecam-style/animation";
@@ -61,6 +64,8 @@ export interface SignatureMontage {
   zooms?: string;
   /** Style verrouillé : une empreinte par partie présente ; absent : commande sans style. */
   style?: Record<string, string>;
+  /** A-11b : ce qui décide l'animation (marque, retouches, cartes posées) ; absente : commande sans marque. */
+  animation?: string;
 }
 
 /** Ce qu'une version garde pour que la suivante reparte de là (petit : clés R2 et petits résultats). */
@@ -80,6 +85,8 @@ export interface RepriseChaine {
   multicamera?: EtatChaine["multicamera"];
   /** GV-N2 : mots colorés validés à l'origine ; une retouche les garde au lieu de les recalculer depuis le script. */
   motsImportants?: { source: SourceMotsImportants; emphase: string[] };
+  /** A-10a : le plan des animations et son rendu : une retouche ne repaie jamais. */
+  animation?: Pick<EtatAnimation, "bloc" | "reserve" | "pisteCle" | "sortie" | "posees" | "gardes" | "motsCle" | "demandees" | "formats">;
   /** Cartes déjà rendues (empreinte des paramètres → clé R2 du MP4). */
   cartes: { empreinte: string; cle: string }[];
   /** B-16 : réécoute faite, sans la première vidéo ; gardée tant que ni le son ni les passages ne changent. */
@@ -91,7 +98,7 @@ export interface RepriseChaine {
 }
 
 /** Étape refaite par une retouche. Lot K : `effets` = effets réalistes changés → seule la piste montée est refaite. */
-export type PartieRefaite = "assemblage" | "image" | "son" | "habillage" | "effets" | "plans" | "coupes";
+export type PartieRefaite = "assemblage" | "image" | "son" | "habillage" | "effets" | "plans" | "coupes" | "animation";
 
 const arrondi = (x: number) => Math.round(x * 1000) / 1000;
 
@@ -173,6 +180,8 @@ export function signatureMontage(entrees: Record<string, unknown> | undefined, s
     // empreinte inchangée pour les versions d'avant.
     habillage: empreinte(JSON.stringify({ passages, bruitages: reglages.son.bruitages, ...(reglages.cartesAutoRetirees.length ? { cartesAutoRetirees: reglages.cartesAutoRetirees } : {}), ...(reglages.correctionsSousTitres.length ? { correctionsSousTitres: reglages.correctionsSousTitres } : {}), ...(reglages.cartesAuto.length ? { cartesAuto: reglages.cartesAuto } : {}), ...(reglages.sousTitres ? { sousTitres: reglages.sousTitres } : {}) })),
     ...(style ? { style: signatureStyle(style) } : {}),
+    // Ni bruitages (posés au mixage), ni numéro de style, ni heure, ni clé de fichier.
+    ...((marque) => (marque ? { animation: empreinte(JSON.stringify([marque, lireRetouches(entrees), facecam.passages.map((p) => [arrondi(p.debutSec), arrondi(p.finSec)])])) } : {}))(marqueAnimation(entrees)),
   };
 }
 
@@ -193,10 +202,16 @@ export function partiesARefaire(avant: SignatureMontage | undefined, apres: Sign
   if ((avant.zooms ?? "") !== (apres.zooms ?? "")) r.add("plans");
   // Style : une partie absente d'un côté compte comme changée.
   for (const [partie, refaites] of Object.entries(REFAIT_PAR_PARTIE)) {
-    if (avant.style?.[partie] !== apres.style?.[partie]) refaites.forEach((p) => r.add(p));
+    // A-11b : avec la marque, changer le niveau ne refait que l'animation, pas les plans ni la piste montée.
+    if (avant.style?.[partie] !== apres.style?.[partie]) (partie === "animation" && apres.animation ? (["animation"] as const) : refaites).forEach((p) => r.add(p));
   }
   // A-11c : réglage allumé seulement, la liste des coupes est recalculée (en plus de l'assemblage).
   if (options?.recalculCoupes && avant.style?.coupes !== apres.style?.coupes) r.add("coupes");
+  if (apres.animation) {
+    // Une reprise sans empreinte (d'avant) n'est pas refaite pour elle-même.
+    const changee = avant.animation !== undefined && avant.animation !== apres.animation;
+    if (changee || (["assemblage", "coupes", "image", "son", "plans", "effets"] as const).some((p) => r.has(p))) r.add("animation");
+  }
   return r;
 }
 
@@ -249,6 +264,7 @@ export function repriseDeLaChaine(etat: EtatChaine, signature: SignatureMontage,
     ...(etat.decor ? { decor: etat.decor } : {}),
     ...(etat.declinaisons ? { declinaisons: declinaisonsSansHabillage(etat.declinaisons) } : {}),
     ...(etat.multicamera ? { multicamera: etat.multicamera } : {}),
+    ...(etat.animation?.bloc ? { animation: animationGardee(etat.animation) } : {}),
     ...(etat.reecoute && etat.reecoute.statut !== "en-cours" ? { reecoute: sansPremiere(etat.reecoute) } : {}),
     ...(etat.controleRaccords ? { controleRaccords: true as const } : {}),
     ...(etat.habillage && !etat.habillage.abandonne && etat.habillage.motsImportants ? { motsImportants: { source: etat.habillage.motsImportants.source, emphase: etat.habillage.motsImportants.emphase ?? [] } } : {}),
@@ -293,6 +309,20 @@ export function etatPourRetouche(reprise: RepriseChaine, commande: Pick<Commande
     ...(reprise.reecoute && !parties.has("son") && !parties.has("assemblage") ? { reecoute: structuredClone(reprise.reecoute) } : {}),
   };
   const entrees = (commande.entrees ?? {}) as Record<string, unknown>;
+  // A-10a : le bloc gardé repart, sans jamais rappeler Claude. Commande sans marque : rien.
+  if (marqueAnimation(entrees)) {
+    const { formats, ...gardee } = structuredClone(reprise.animation ?? {});
+    // Les formats repartent aussi ; une sortie identique est reprise telle quelle.
+    const aRendre = Object.fromEntries(Object.entries(formats ?? {}).map(([r, f]) => [r, { statut: "a-rendre" as const, essais: {}, ...(f.sortie ? { sortie: f.sortie } : {}) }]));
+    if (!parties.has("animation") && gardee.sortie) etat.animation = { ...gardee, ...(formats ? { formats } : {}), statut: "fait", essais: {}, sansAppel: true };
+    else etat.animation = { ...gardee, ...(formats ? { formats: aRendre } : {}), statut: "a-rendre", essais: {}, sansAppel: true };
+    // Bloc gardé illisible : refait par les règles, sans frais.
+    if (etat.animation.bloc && !lireBlocAnimation(etat.animation.bloc)) {
+      delete etat.animation.bloc;
+      etat.animation.statut = "a-rendre";
+      etat.animation.phrase = "Les animations d'avant n'ont pas pu être relues : elles sont refaites simplement, sans frais.";
+    }
+  }
   const controles = (travaux.cadrage?.resultat as { controles?: { version?: number } } | undefined)?.controles;
   if (travaux.cadrage && (controles?.version ?? 1) < VERSION_CONTROLES) delete travaux.cadrage;
   if (parties.has("assemblage")) {
@@ -370,10 +400,18 @@ export function etapesRetouche(parties: Set<PartieRefaite>, dureeSec: number, ca
   if (parties.has("assemblage") || parties.has("son")) e.push({ cle: "son", nom: "Le son", icone: "son", dependDe: precedentes(), dureeEstimeeSec: Math.round(0.5 * d + 20) });
   if (parties.has("image")) e.push({ cle: "etalonnage", nom: "L'image", icone: "contraste", dependDe: [], dureeEstimeeSec: Math.round(9 * d + 30) });
   if (parties.has("assemblage") || parties.has("image") || parties.has("son") || parties.has("effets") || parties.has("plans")) e.push({ cle: "montage", nom: "Le montage", icone: "ciseaux", dependDe: precedentes(), dureeEstimeeSec: Math.round(1 * d + 20) });
+  // A-11b : durée provisoire (aucune mesure) : deux fois la vidéo, plus une minute.
+  if (parties.has("animation")) e.push({ cle: "animations", nom: "Les animations", icone: "image", dependDe: precedentes(), dureeEstimeeSec: Math.round(2 * d + 60) });
   e.push({ cle: "sous-titres", nom: "Les sous-titres et cartes", icone: "sous-titres", dependDe: precedentes(), dureeEstimeeSec: 15 + 210 * Math.max(0, cartesARendre) });
   e.push({ cle: "export", nom: "La vidéo finale", icone: "telecharger", dependDe: ["sous-titres"], dureeEstimeeSec: Math.round(1.5 * d + 60) });
   if (reecoute && (parties.has("assemblage") || parties.has("son"))) e.push({ cle: "reecoute", nom: "La réécoute", icone: "oeil", dependDe: ["export"], dureeEstimeeSec: Math.round(0.5 * d + 20) });
   return e;
+}
+
+/** Ce qu'une version garde de son animation. */
+function animationGardee(a: EtatAnimation): NonNullable<RepriseChaine["animation"]> {
+  const { bloc, reserve, pisteCle, sortie, posees, gardes, motsCle, demandees, formats } = a;
+  return { bloc, ...(reserve ? { reserve } : {}), ...(pisteCle ? { pisteCle } : {}), ...(sortie ? { sortie } : {}), ...(posees ? { posees } : {}), ...(gardes ? { gardes } : {}), ...(motsCle ? { motsCle } : {}), ...(demandees !== undefined ? { demandees } : {}), ...(formats ? { formats } : {}) };
 }
 
 function sansPremiere(r: NonNullable<EtatChaine["reecoute"]>): NonNullable<EtatChaine["reecoute"]> {

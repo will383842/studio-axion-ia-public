@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { AbsoluteFill, OffthreadVideo, useCurrentFrame, useVideoConfig } from "remotion";
 import { CalquePlanScenes } from "../plan-scenes/CalquePlanScenes";
 import type { PlanValide } from "../../../src/briques/plan-scenes/schema";
+import { geometrieDeTaille } from "./motion-v4/communs/geometrie-formats";
 import { mediaV4 } from "./motion-v4/communs/medias-v4";
 import type { PlanFacecamAnimee } from "../../../src/domaine/facecam-animee/plan";
 import { BarreProgression, chargerPolice, COULEURS, grouperMots, SousTitresV4 } from "./motion-v4/communs/briques-v4";
@@ -31,7 +32,13 @@ export function VideoAnimeeV4(plan: PlanFacecamAnimee & {
   const frame = useCurrentFrame();
   const { fps, width: W, height: H } = useVideoConfig();
   const elements = useMemo(() => [...(plan.elementsV4 ?? [])].sort((a, b) => a.debut - b.debut), [plan.elementsV4]);
-  const cles = useMemo(() => clesDescenteV4(elements), [elements]);
+  // A-10b : hors 9:16, les plaquettes sont dessinées dans un plan de 1 080 × 1 920 réduit ; en 9:16, `null` : dessin d'avant.
+  const format = geometrieDeTaille(W, H);
+  // Le registre des plaquettes reste tel quel : seule la hauteur de chaque descente est corrigée ici.
+  const cles = useMemo(() => {
+    const g = geometrieDeTaille(W, H);
+    return clesDescenteV4(elements).map((c) => (g ? { ...c, D: g.descente(c.D) } : c));
+  }, [elements, W, H]);
   const groupes = useMemo(() => groupesDuPlan(plan.groupes, plan.duree), [plan.groupes, plan.duree]);
   const d = descenteReelleV4(frame, cles);
 
@@ -44,7 +51,13 @@ export function VideoAnimeeV4(plan: PlanFacecamAnimee & {
             <OffthreadVideo src={mediaV4(plan.prise.src)} style={{ position: "absolute", left: 0, top: 0, width: W, height: H, objectFit: "cover" }} pauseWhenBuffering={false} />
           </div>
         </AbsoluteFill>
-        {elements.map((e, k) => rendreElementV4(e, { rang: k }))}
+        {format ? (
+          <div style={{ position: "absolute", left: (W - 1080 * format.echelle) / 2, top: 0, width: 1080, height: 1920, transform: `scale(${format.echelle})`, transformOrigin: "top left" }}>
+            {elements.map((e, k) => rendreElementV4(e, { rang: k }))}
+          </div>
+        ) : (
+          elements.map((e, k) => rendreElementV4(e, { rang: k }))
+        )}
         {plan.planScenes ? <CalquePlanScenes plan={plan.planScenes as PlanValide} /> : null}
         <SousTitresV4 frame={frame} groupes={groupes} palette={PALETTE_V4} position={(f) => positionSousTitresV4(elements, cles, f)} masquer={(g) => groupeDoubleV4(elements, frame, g.mots.map((m) => m.mot))} bande={(f) => bandeSousTitresV4(elements, f)} />
         {plan.sansBarre ? null : <BarreProgression frame={frame} duree={Math.round(plan.duree * fps)} palette={PALETTE_V4} />}

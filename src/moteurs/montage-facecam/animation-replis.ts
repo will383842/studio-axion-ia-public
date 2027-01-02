@@ -1,11 +1,12 @@
 /**
  * QUAND L'ANIMATION ÉCHOUE (fiche A-10c). PUR : ni réseau, ni horloge, ni base.
- * Qui appellera : la chaîne qui branchera les animations (A-10a). Personne ne l'appelle encore.
+ * Appelée par `animation.ts`.
  * Ce que la fonction ne fait pas : aucun plan, aucune attente réelle ; elle dit seulement QUOI faire.
  * La règle : aucune cause n'arrête la vidéo.
  */
 import type { DosageMotion } from "@/briques/dosage-motion/types";
 import { PHRASE_REALISATEUR_PANNE, PHRASE_REALISATEUR_REFUSE } from "../montage-facecam-animee/realisateur";
+import { PHRASES_PISTE } from "./piste-animable";
 
 export type CauseRepli =
   | "plan-refuse" // les contrôles ont refusé le plan de Claude
@@ -16,6 +17,8 @@ export type CauseRepli =
   | "sans-plaquette" // rien à animer : vidéo trop courte ou muette
   | "format-non-anime" // autre format que 9:16, jusqu'à A-10b
   | "cadence" // vidéo à 25 images par seconde : les animations en exigent 30 (A-09a)
+  | "couleurs-inconnues" // couleurs de la prise non reconnues (A-12)
+  | "sens" // piste pas dans le sens du format (A-12)
   | "inconnue";
 
 export type NiveauAnime = Exclude<DosageMotion, "aucun">;
@@ -61,6 +64,9 @@ export function choisirRepli(cause: unknown, niveau: NiveauAnime, essais: number
       return sans(PHRASES_REPLI.formatNonAnime);
     case "cadence":
       return sans(PHRASES_REPLI.cadence);
+    case "couleurs-inconnues":
+    case "sens":
+      return sans(PHRASES_PISTE[cause]);
     default:
       return sans(PHRASES_REPLI.renduImpossible);
   }
