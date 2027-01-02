@@ -26,7 +26,7 @@ export const PISTE_MONTEE = "piste-montee";
 export type VoiePiste = "directe" | "copie-h264";
 /**
  * Voie retenue d'après la mesure du 02/01/2027 : la voie directe tient la mémoire avec le paquet construit à part, 5
- * passages sur 5 à 10 s puis à 60 s (séries de 60 s sans l'option `colorSpace`).
+ * passages sur 5 à 10 s, puis à 60 s avec et sans l'option `colorSpace`.
  */
 export const VOIE_RETENUE: VoiePiste = "directe";
 
