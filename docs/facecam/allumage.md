@@ -141,6 +141,7 @@ Ce ne sont pas des réglages du registre : la fonction ne les juge pas, la capac
 
 | Champ | Avant | Capacité | Revenir |
 |---|---|---|---|
+| `animation.parMinute` | rien | — | remettre la valeur d'avant |
 | `coupes.coupeAuCreux` | rien | — | remettre la valeur d'avant |
 | `coupes.rythmeCoupes` | coupes.coupeAuCreux | — | remettre la valeur d'avant |
 | `coupes.fauxPositifs` | coupes.rythmeCoupes | — | remettre la valeur d'avant |
