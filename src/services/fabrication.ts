@@ -1133,12 +1133,14 @@ export const RETOUCHE_PAS_DISPONIBLE = "Refaire une seule phrase n'est pas possi
  * `options.styleVerrouille` / `styleOrigine` (A-11c, FACULTATIFS) : remplacent le style FIGÉ de la nouvelle version ;
  * absents, elle garde celui de la version courante.
  */
+/** Ce qu'une retouche peut changer dans la commande recopiée. */
+type CommandeChangee = { entrees?: Record<string, unknown>; styles?: CommandeFabrication["styles"]; dosageMotion?: CommandeFabrication["dosageMotion"] };
+type OptionsRetouche = { confirme?: AccordPrix; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"] } & CommandeChangee;
+
 export async function lancerRetouche(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche = {}): Promise<{ retoucheId: Id; travailId: Id }> {
   await exigerSession();
   return sousVerrouVideo(videoId, () => retoucheSousVerrou(videoId, planIds, consigne, options));
 }
-
-type OptionsRetouche = { confirme?: AccordPrix; entrees?: Record<string, unknown>; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"] };
 
 async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche): Promise<{ retoucheId: Id; travailId: Id }> {
   const d = depots();
@@ -1159,12 +1161,11 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   // CORRECTEUR 1 — B1 : un moteur qui ne sait pas retoucher un passage pour de vrai ne rend jamais une vidéo
   // d'essai à la place de la vraie : refus clair, AVANT toute réservation (rien n'est payé, la vidéo ne change pas).
   if (!moteur.capacites.retoucheParPlan && !video.estDemo) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", RETOUCHE_PAS_DISPONIBLE);
-  // La commande de la nouvelle version : celle de la courante, avec les entrées et le style remplacés s'ils sont donnés.
-  const commandeRetouche: CommandeFabrication = {
-    ...courante.commande,
-    ...(options.entrees ? { entrees: options.entrees } : {}),
-    ...(options.styleVerrouille ? { styles: { ...courante.commande.styles, styleVerrouille: options.styleVerrouille, ...(options.styleOrigine ? { styleOrigine: options.styleOrigine } : {}) } } : {}),
-  };
+  // La commande de la nouvelle version : celle de la courante, avec ce que les options remplacent (entrées, styles, dosage,
+  // puis le style figé seul s'il est donné).
+  const changee: CommandeChangee = { ...(options.entrees ? { entrees: options.entrees } : {}), ...(options.styles ? { styles: options.styles } : {}), ...(options.dosageMotion ? { dosageMotion: options.dosageMotion } : {}) };
+  if (options.styleVerrouille) changee.styles = { ...(changee.styles ?? courante.commande.styles), styleVerrouille: options.styleVerrouille, ...(options.styleOrigine ? { styleOrigine: options.styleOrigine } : {}) };
+  const commandeRetouche: CommandeFabrication = { ...courante.commande, ...changee };
   // Facecam lot G : la retouche réelle n'existe que si la chaîne réelle est branchée pour cette commande.
   const refusRetouche = video.estDemo ? null : moteur.refusRetouche?.(commandeRetouche);
   if (refusRetouche) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", RETOUCHE_PAS_DISPONIBLE);
