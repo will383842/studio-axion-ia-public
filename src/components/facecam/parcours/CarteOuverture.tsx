@@ -5,7 +5,7 @@ import { useId } from "react";
 import type { VueOuvertures } from "@/services/ouverture-facecam";
 
 export interface ProprietesCarteOuverture {
-  vue: Pick<VueOuvertures, "etat" | "propositions" | "choisie">;
+  vue: Pick<VueOuvertures, "etat" | "propositions" | "choisie" | "phrase">;
   enRecherche?: boolean;
   erreur?: string;
   onChercher: () => void;

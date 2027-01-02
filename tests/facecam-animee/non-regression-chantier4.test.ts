@@ -1,5 +1,7 @@
 /**
  * Filet C4-U4.0 : U4.1 à U4.13 le gardent vert. Une empreinte ne se régénère jamais sans accord écrit du relecteur.
+ * X-47 : les 6 empreintes de `CarteCommande` et `GraphiqueBarres` ont été refaites (pastille et barres que personne n'avait dites,
+ * retirées pour tous les formats, sans réglage). Les 24 autres plaquettes n'ont pas changé d'un caractère.
  *
  * Constat de l'existant, aucune correction : (1) la consigne du réalisateur, (2) le repli sans vidéo, (3) les contrôles v4,
  * (4) le rendu des 26 plaquettes actives à 3 images (empreinte sha256 du HTML). Lecture seule des fichiers v4 protégés.

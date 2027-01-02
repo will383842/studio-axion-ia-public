@@ -1,8 +1,9 @@
 /**
  * X-47b : en mode « un seul mouvement », les plaquettes passent à la charte 2027 (couleurs et police Manrope).
  * Éteint, rien ne change. HTML statique, aucun rendu vidéo.
+ * Les essais de dessin sautent sans les dépendances de `studio-rendu` ; la lecture du source, elle, tourne toujours.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { CHARTE_2027 } from "@/briques/charte/charte-2027";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
@@ -42,11 +43,33 @@ const plan = (id: string, x: Partial<ElementV4Plan> = {}): ElementV4Plan => ({
 const AVEC_VIDEO = new Set(["AvantApres", "MosaiqueVideos", "duel-video"]);
 const IDS = Object.keys(RENDUS_V4).filter((id) => !AVEC_VIDEO.has(id));
 
-const { COULEURS } = await import("../../studio-rendu/compositions/interface-claire/motion-v4/communs/briques-v4");
+const { COULEURS } = AVEC_RENDU ? await import("../../studio-rendu/compositions/interface-claire/motion-v4/communs/briques-v4") : ({} as { COULEURS: Record<string, string> });
 
 const { encre, ivoire, texteClair, contour, orangeBrique, corail } = CHARTE_2027.couleurs;
 const ANCIENNES = ["#141413", "#FAF9F5", "#FFFFFF", "#D97757", "#5E5D59"];
 const pages = () => IDS.map((id) => ({ id, html: [20, 45, 80].map((i) => dessin(plan(id), i)).join("") }));
+
+/** Une couleur recopiée au chargement du module : le mode n'est pas encore connu, elle resterait celle d'avant. */
+const COPIE_AU_CHARGEMENT = /^(?:export )?const (?:\{[^}]*\}|\w+) = COULEURS\b/m;
+const MOTION = "studio-rendu/compositions/interface-claire/motion-v4";
+
+describe("X-47b · lecture du source, sans Remotion", () => {
+  const sources = (readdirSync(MOTION, { recursive: true }) as string[]).filter((f) => f.endsWith(".tsx"));
+
+  it("aucune plaquette ne recopie une couleur au chargement", () => {
+    expect(sources.length).toBeGreaterThan(20);
+    expect(sources.filter((f) => COPIE_AU_CHARGEMENT.test(readFileSync(`${MOTION}/${f}`, "utf8")))).toEqual([]);
+    // La lecture voit bien une recopie.
+    expect(COPIE_AU_CHARGEMENT.test("const { ENCRE, BLANC } = COULEURS;")).toBe(true);
+  });
+
+  it("les couleurs recopiées dans le rendu sont celles de la charte 2027", () => {
+    const copie = /export const COULEURS_2027 = \{([^}]*)\}/.exec(readFileSync(`${MOTION}/communs/mouvement.ts`, "utf8"))![1];
+    const lues = Object.fromEntries([...copie.matchAll(/(\w+): "(#[0-9A-Fa-f]{6})"/g)].map((m) => [m[1], m[2].toUpperCase()]));
+    expect(lues).toEqual(Object.fromEntries(Object.keys(lues).map((k) => [k, (CHARTE_2027.couleurs as Record<string, string>)[k]?.toUpperCase()])));
+    expect(Object.keys(lues)).toHaveLength(6);
+  });
+});
 
 describe.skipIf(!AVEC_RENDU)("X-47b · les couleurs, lues à l'appel", () => {
   it("éteint : les valeurs d'avant", () => {

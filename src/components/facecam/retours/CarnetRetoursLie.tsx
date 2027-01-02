@@ -22,7 +22,7 @@ export function CarnetRetoursLie({ videoId, versionId, remarques, possible, dict
       ajouter={(x) => ajouterRemarqueAction(videoId, x)}
       modifier={(id, texte) => modifierRemarqueAction(videoId, id, texte)}
       retirer={(id) => retirerRemarqueAction(videoId, id)}
-      envoyer={(ids) => envoyerRemarquesAction(videoId, ids)}
+      envoyerRemarques={(ids) => envoyerRemarquesAction(videoId, ids)}
       onEnvoyee={() => {
         router.refresh();
         document.getElementById(ANCRE_FIL)?.scrollIntoView({ block: "nearest" });

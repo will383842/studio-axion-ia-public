@@ -36,7 +36,7 @@ const remarque = (id: string, x: Partial<VueRemarque> = {}): VueRemarque => ({
   id, versionId: "ver", dansPriseSec: 10, dansMontageSec: 10, texte: `texte ${id}`, etat: "a_envoyer", creeLe: "2026-01-01", place: { sec: 10 }, ...x,
 });
 const ok = async () => ({ ok: true as const, donnees: [] as VueRemarque[] });
-const props = (x: object = {}) => ({ versionId: "ver", remarques: [] as VueRemarque[], ajouter: vi.fn(ok), modifier: vi.fn(ok), retirer: vi.fn(ok), envoyer: vi.fn(async () => ({ ok: true as const, donnees: { remarques: [] as VueRemarque[] } })), possible: true, ...x });
+const props = (x: object = {}) => ({ versionId: "ver", remarques: [] as VueRemarque[], ajouter: vi.fn(ok), modifier: vi.fn(ok), retirer: vi.fn(ok), envoyerRemarques: vi.fn(async () => ({ ok: true as const, donnees: { remarques: [] as VueRemarque[] } })), possible: true, ...x });
 
 beforeEach(() => {
   lecteur.sec = 12.4;
@@ -101,16 +101,16 @@ describe("X-19c · la liste et l'envoi", () => {
     const ecran = monter(CarnetRetours, p);
     expect(texteDe(ecran.rendre())).toContain("Ce passage n'est plus dans la vidéo");
     await clic(bouton(ecran.rendre(), "Envoyer ma remarque")!);
-    expect(p.envoyer).toHaveBeenCalledWith(["a"]);
+    expect(p.envoyerRemarques).toHaveBeenCalledWith(["a"]);
   });
 
   it("quatre à envoyer ; double appui : une seule action", async () => {
-    const p = props({ remarques: ["a", "b", "c", "d"].map((i) => remarque(i)), envoyer: vi.fn(() => new Promise<never>(() => {})) });
+    const p = props({ remarques: ["a", "b", "c", "d"].map((i) => remarque(i)), envoyerRemarques: vi.fn(() => new Promise<never>(() => {})) });
     const ecran = monter(CarnetRetours, p);
     const envoyer = bouton(ecran.rendre(), "Envoyer mes 4 remarques")!;
     await clic(envoyer);
     await clic(envoyer);
-    expect(p.envoyer).toHaveBeenCalledTimes(1);
+    expect(p.envoyerRemarques).toHaveBeenCalledTimes(1);
   });
 
   it("envoi réussi : la page est prévenue ; après un départ de la page, elle ne l'est plus", async () => {

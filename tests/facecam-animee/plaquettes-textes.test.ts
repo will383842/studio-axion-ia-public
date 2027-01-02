@@ -1,9 +1,9 @@
 /**
  * X-47 : aucune plaquette ne cache un mot, n'en coupe un, ni n'affiche un mot que le plan ne donne pas.
  * AUCUN rendu vidéo : HTML statique, largeurs CALCULÉES (lettres × corps × chasse, comme `corpsPour`).
- * Les essais de dessin sautent sans les dépendances de `studio-rendu`.
+ * Les essais de dessin sautent sans les dépendances de `studio-rendu` ; la lecture des mots écrits en dur, elle, tourne toujours.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
 
@@ -67,6 +67,28 @@ function inconnus(e: ElementV4Plan, images = TOUTES): string[] {
  * `FenetreDouble` : un faux message avec son devis ; `JaugePourcentage` : des paliers de montage écrits en dur.
  */
 const RESTE = ["FenetreDouble : DEVIS", "FenetreDouble : ENVOYER", "FenetreDouble : ENVOYÉ", "FenetreDouble : MESSAGE", "FenetreDouble : NOUVEAU", "FenetreDouble : OBJET", "FenetreDouble : PDF", "FenetreDouble : VOTRE", "JaugePourcentage : PRÊT", "JaugePourcentage : SON", "JaugePourcentage : TEXTE", "JaugePourcentage : VIDÉO"];
+
+/** Mots écrits en dur dans le SOURCE d'une plaquette : texte entre deux balises, attribut `titre="…"` (les valeurs par défaut des propriétés ne sont pas lues), texte de repli `|| "…"` ou `? "" : "…"`. */
+function ecritsEnDur(source: string): string[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, "");
+  const motifs = [/[\w"'}/]>([^<>{}=;()|&]*)<\//g, /\btitre="([^"]*)"/g, /\|\|[ ]*"([^"]*)"/g, /\?[ ]*""[ ]*:[ ]*"([^"]*)"/g];
+  return motifs.flatMap((m) => [...code.matchAll(m)].map((x) => x[1].trim())).filter((t) => /\p{L}{3}/u.test(t));
+}
+
+describe("X-47 · mots écrits en dur dans les trois plaquettes (lecture du source, sans Remotion)", () => {
+  const lire = (chemin: string) => ecritsEnDur(readFileSync(`studio-rendu/compositions/interface-claire/motion-v4/${chemin}.tsx`, "utf8"));
+
+  it("seuls des mots d'interface de la liste blanche sont écrits", () => {
+    const trouves = ["lot2/CarteCommande", "lot2/GraphiqueBarres", "lot4/FenetreTelephone"].flatMap(lire);
+    expect(trouves.filter((t) => !BLANCHE.includes(t))).toEqual([]);
+    // La lecture voit bien les textes : sans ces deux-là, un « aucun mot » ne prouverait rien.
+    expect(trouves).toEqual(expect.arrayContaining(["COMMANDE", "Tapez une commande…"]));
+  });
+
+  it("un mot écrit entre deux balises serait vu", () => {
+    expect(ecritsEnDur('<div style={x}>AVANT</div> // <b>NON</b>')).toEqual(["AVANT"]);
+  });
+});
 
 describe.skipIf(!AVEC_RENDU)("X-47 · aucun mot que le plan ne donne pas", () => {
   it.each([false, true])("mode uni : %s, toutes les plaquettes, toutes les images", (uni) => {
