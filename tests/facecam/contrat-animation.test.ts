@@ -5,6 +5,9 @@
 import { describe, expect, it } from "vitest";
 import { depuisElements, lireBlocAnimation, recaler, versTemps, type BlocAnimation, type MotMonte } from "@/domaine/facecam-animation";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
+import { schemaSortieRealisateur } from "@/moteurs/montage-facecam-animee/realisateur";
+import { empreinteScene, sceneAcceptee, type SceneInventee } from "@/domaine/scene-inventee";
+import { z } from "zod";
 import { PRISES } from "../../outils/banc-facecam/prises.mjs";
 
 const X = { moteur: "plaquettes-v4", niveau: "equilibre", numeroStyle: 3 } as const;
@@ -226,5 +229,62 @@ describe("D-06 · la raison reste avec la plaquette", () => {
     expect(lireBlocAnimation(bloc)).toEqual(bloc);
     const avec = { ...bloc, plaquettes: bloc.plaquettes.map((p) => ({ ...p, raison: "La durée se retient mieux." })) };
     expect(lireBlocAnimation(JSON.parse(JSON.stringify(avec)))?.plaquettes[0].raison).toBe("La durée se retient mieux.");
+  });
+});
+
+describe("D-16 · la scène inventée voyage avec sa plaquette", () => {
+  const scene: SceneInventee = {
+    version: 1,
+    pieces: [
+      { id: "a", sorte: "mots", texte: "sept huit", case: { x: 0, y: 0, l: 4, h: 1 }, quand: 0, depuis: "place" },
+      { id: "b", sorte: "icone", icone: "coche", case: { x: 0, y: 1, l: 1, h: 1 }, quand: 1, depuis: "place" },
+    ],
+    gestes: [{ type: "barrer", piece: "a", quand: 1 }],
+  };
+  const accord = { le: "2027-01-02T10:00:00.000Z", empreinte: empreinteScene(scene) };
+  const element = { id: "scene-inventee", debut: 3, fin: 6.4, instants: [3.5, 4.5], scene, accord } as ElementV4Plan;
+
+  it("après une coupe, chaque moment suit son mot ; scène et accord intacts", () => {
+    const avant = monter(prise(DIX + " onze douze treize"));
+    const apres = monter(prise(DIX + " onze douze treize"), [2, 3]);
+    const bloc = lireBlocAnimation(JSON.parse(JSON.stringify(depuisElements([element], avant, X))))!;
+    const r = recaler(bloc, avant, apres);
+    expect(r.retirees).toEqual([]);
+    const [e] = versTemps(r.bloc, apres);
+    expect(e.debut).toBe(2);
+    expect(e.instants).toEqual([2.5, 3.5]);
+    expect(sceneAcceptee(e as { scene?: unknown; accord?: unknown })).toEqual(scene);
+  });
+
+  it("un mot montré par la scène est coupé : la scène est retirée et dite", () => {
+    const avant = monter(prise(DIX + " onze douze treize"));
+    const apres = monter(prise(DIX + " onze douze treize"), [6]);
+    // « sept » est affiché mais ne porte aucun moment : seul le texte le tient.
+    const tard = { ...element, debut: 2.5, instants: [3.5, 4.5] };
+    const r = recaler(depuisElements([tard], avant, X), avant, apres);
+    expect(r.retirees).toEqual([{ id: "p1", modele: "scene-inventee", raison: "mot-supprime" }]);
+  });
+
+  it("un mot non montré est coupé dans la scène : elle reste", () => {
+    const avant = monter(prise(DIX + " onze douze treize"));
+    const apres = monter(prise(DIX + " onze douze treize"), [10]);
+    expect(recaler(depuisElements([element], avant, X), avant, apres).retirees).toEqual([]);
+  });
+
+  it("une scène illisible est oubliée sans perdre le bloc", () => {
+    const bloc = depuisElements([element], monter(prise(DIX + " onze douze treize")), X);
+    const lu = lireBlocAnimation({ ...bloc, plaquettes: [{ ...bloc.plaquettes[0], contenu: { instants: [3.5], scene: { version: 9 } } }] });
+    expect(lu!.plaquettes[0].contenu).toEqual({ instants: [3.5] });
+  });
+
+  it("un bloc sans scène est relu à l'identique, à l'octet", () => {
+    const bloc = depuisElements([plaquette(3, 4.4, { mots: ["sept"] })], monter(prise(DIX)), X);
+    const texte = JSON.stringify(lireBlocAnimation(bloc));
+    expect(JSON.stringify(lireBlocAnimation(JSON.parse(texte)))).toBe(texte);
+    expect(texte).not.toMatch(/scene|accord/);
+  });
+
+  it("l'ancien format ne bouge pas", () => {
+    expect(JSON.stringify(z.toJSONSchema(schemaSortieRealisateur))).not.toContain('"scene"');
   });
 });
