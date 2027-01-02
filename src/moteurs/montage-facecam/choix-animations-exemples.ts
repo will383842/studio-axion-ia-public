@@ -65,9 +65,10 @@ export const MAUVAIS_EXEMPLES: readonly (ExempleChoix & { faute: string; code: s
     code: "D15d",
   },
   {
-    mots: "Bien. Alors. Voilà. Donc. Ensuite. Enfin. Merci. Nous allons parler simplement de notre façon de travailler.",
+    // Un mot à montrer toutes les quatre paroles : les passages ne se chevauchent pas, seul leur NOMBRE est fautif.
+    mots: "Bien. nous allons voir. Alors. nous allons voir. Voilà. nous allons voir. Donc. nous allons voir. Ensuite. nous allons voir. Enfin. nous allons voir. Merci. pour votre attention.",
     niveau: "sobre",
-    choix: [0, 1, 2, 3, 4, 5, 6].map((mot) => ({ modele: "Interjection", mot, motFin: mot, mots: [["Bien.", "Alors.", "Voilà.", "Donc.", "Ensuite.", "Enfin.", "Merci."][mot]!], idee: "preuve" as const, raison: "Un mot de plus." })),
+    choix: [0, 1, 2, 3, 4, 5, 6].map((k) => ({ modele: "Interjection", mot: k * 4, motFin: k * 4, mots: [["Bien.", "Alors.", "Voilà.", "Donc.", "Ensuite.", "Enfin.", "Merci."][k]!], idee: "preuve" as const, raison: "Un mot de plus." })),
     pourquoi: "une animation remplit au lieu d'aider",
     faute: "sept animations au niveau « sobre »",
     code: "C1",

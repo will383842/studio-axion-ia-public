@@ -51,3 +51,15 @@ Limite : aucune porte de l'écran ni du chat n'allume aujourd'hui un réglage `f
 - Les journaux D-20c, D-20d, D-25, X-14, X-19a, X-22d, X-36, X-43 : une ligne corrigée chacun.
 
 ## Essais et contrôles
+- Suite vitest en 12 parties (les parties 8 et 12 relancées avec une limite plus longue). Échecs hors
+  `scripts/echecs-connus.json`, rejoués sur `master`, puis sur `LOT-N` et sur chaque branche réunie :
+  - déjà rouges sur `master` ou sur `LOT-N` : la plupart (dont le recensement des interrupteurs et la liste des actions) ;
+  - déjà rouges sur une branche réunie : `cartes-ivoire-dessin` (29, sur LOT-P2), `stop-s6-garde` (2, sur AN3 et P1) ;
+  - venus de la réunion, corrigés ensuite : `garde-composants-clients` (un composant client tirait la chaîne ; la
+    constante est dans `arret-clair-brique.ts`) et un mauvais exemple de D-14 qui se chevauchait depuis la règle `C5` ;
+  - `registre-v4-repli-lot6` (4) : vert sur une copie propre du même commit, rouge dans le dossier de travail (remotion).
+  La suite entière n'a pas été rejouée après ces deux corrections, seulement les essais des fichiers touchés.
+- `tsc` : comparé à `LOT-N`, deux lignes différentes dans deux essais `tests/image-video/` déjà en erreur sur la base
+  (même erreur, types listés dans un autre ordre).
+- Hors listes en plus : `arret-clair.ts`, `arret-clair-brique.ts`, `BoutonMontageComplet.tsx`,
+  `choix-animations-exemples.ts` (liste D-14 à vérifier).
