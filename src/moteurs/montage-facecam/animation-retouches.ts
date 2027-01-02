@@ -83,8 +83,9 @@ export function appliquerRetouches(x: {
 
   const candidat = (p: PlaquetteAncree): CandidatAnimation => {
     const [e] = versTemps({ ...x.bloc, plaquettes: [p] }, mots);
+    const fiche = ficheV4(p.modele);
     // Un mot absent : instants illisibles, le budget l'écarte.
-    return { id: p.id, debutSec: e?.debut ?? NaN, finSec: e?.fin ?? NaN, pleinEcran: ficheV4(p.modele)?.couvreVisage === true };
+    return { id: p.id, debutSec: e?.debut ?? NaN, finSec: e?.fin ?? NaN, pleinEcran: fiche?.actif === true && fiche.couvreVisage };
   };
   const dansLOrdre = (l: PlaquetteAncree[]) => l.sort((a, b) => a.motDebut - b.motDebut);
 
