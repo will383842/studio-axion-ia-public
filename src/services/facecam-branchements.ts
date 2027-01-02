@@ -71,6 +71,11 @@ brancherServicesFacecam({
   poidsVariable: () => lirePoidsVariable("facecam", lireParametre),
 });
 
+// A-11c : recalcul des coupes d'une vidéo déjà montée (`facecam.recalculCoupes`, ÉTEINT par défaut).
+brancherServicesFacecam({
+  recalculCoupes: () => lireReglageFacecam<boolean>("facecam.recalculCoupes"),
+});
+
 // A-13 : un seul contrôle de fin (`facecam.controleCommun`, ÉTEINT par défaut).
 brancherServicesFacecam({
   controleCommun: () => lireReglageFacecam<boolean>("facecam.controleCommun"),

@@ -1013,9 +1013,12 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     const monteurEntrees = etat.monteur?.entrees;
     // D-15 : le choix des cartes automatiques reste le même au second habillage.
     const memoireCartes = relecture.passe && etat.memoireCartes ? { memoireCartes: etat.memoireCartes } : {};
+    // A-11c : un recalcul non abouti doit survivre à la correction, sinon la version rangerait l'empreinte neuve sur les anciennes coupes.
+    const recalcul = etat.recalcul;
     for (const k of Object.keys(etat) as (keyof EtatChaine)[]) delete etat[k];
     Object.assign(etat, suite, {
       sauts,
+      ...(recalcul ? { recalcul } : {}),
       tour: (etatPrecedent.tour ?? 0) + 1,
       monteur: { ...suite.monteur!, ...(monteurEntrees ? { entrees: monteurEntrees } : {}) },
       relecture,
