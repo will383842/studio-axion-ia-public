@@ -128,23 +128,23 @@ export function CapturesFacecam({ varianteId, actif, initiales = [] }: { variant
   const pourcent = (v: number) => `${(v * 100).toFixed(2)}%`;
 
   return (
-    <section aria-labelledby="captures-titre" className="space-y-4 rounded-carte border border-trait bg-surface-1 p-4">
-      <h2 id="captures-titre" className="text-base font-semibold text-texte">Vos captures d&apos;écran</h2>
-      <p className="text-sm text-texte-doux">Cachez les noms, les adresses, les montants et les visages. Ce que vous cachez ne quitte pas votre appareil.</p>
+    <section aria-labelledby="captures-titre" className="space-y-4 rounded-carte border border-charte-noir/15 bg-charte-ivoire p-4">
+      <h2 id="captures-titre" className="text-base font-semibold text-charte-noir">Vos captures d&apos;écran</h2>
+      <p className="text-sm text-charte-noir">Cachez les noms, les adresses, les montants et les visages. Ce que vous cachez ne quitte pas votre appareil.</p>
 
-      {captures.length === 0 ? <p className="text-sm text-texte-faible">Aucune capture pour l&apos;instant.</p> : (
+      {captures.length === 0 ? <p className="text-sm text-charte-noir">Aucune capture pour l&apos;instant.</p> : (
         <ul className="space-y-2">
           {captures.map((c) => (
             <li key={c.id} className="flex items-center justify-between gap-3">
-              <span className="min-w-0 break-words text-sm text-texte">{c.nom}{c.phrase ? ` : « ${c.phrase} »` : ""}</span>
+              <span className="min-w-0 break-words text-sm text-charte-noir">{c.nom}{c.phrase ? ` : « ${c.phrase} »` : ""}</span>
               <Bouton variante="discret" onClick={() => retirer(c.id)} disabled={enCours} aria-label={`Retirer ${c.nom}`}>Retirer</Bouton>
             </li>
           ))}
         </ul>
       )}
 
-      {captures.length >= CAPTURES_MAX ? <p className="text-sm text-texte-doux">{CAPTURES_MAX} captures au plus. Retirez-en une pour en ajouter.</p> : (
-        <label className="block text-sm font-semibold text-texte-doux">
+      {captures.length >= CAPTURES_MAX ? <p className="text-sm text-charte-noir">{CAPTURES_MAX} captures au plus. Retirez-en une pour en ajouter.</p> : (
+        <label className="block text-sm font-semibold text-charte-noir">
           Choisir une capture
           <input type="file" accept="image/*" className="mt-1.5 block w-full text-sm" disabled={enCours} onChange={(e) => { choisir(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
@@ -152,14 +152,14 @@ export function CapturesFacecam({ varianteId, actif, initiales = [] }: { variant
 
       {original && !copie ? (
         <div className="space-y-3">
-          <p className="text-sm text-texte-doux">Glissez le doigt sur ce qu&apos;il faut cacher.</p>
+          <p className="text-sm text-charte-noir">Glissez le doigt sur ce qu&apos;il faut cacher.</p>
           <div className="relative w-full touch-none select-none" onPointerDown={(e) => { depart.current = point(e); e.currentTarget.setPointerCapture(e.pointerId); }} onPointerUp={lacher} onPointerCancel={() => { depart.current = null; }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={original.adresse} alt="Votre capture, avant masquage" draggable={false} className="block w-full" />
             {zones.map((z, k) => (
               <div key={k} tabIndex={0} role="group" aria-label={`Zone cachée ${k + 1} : flèches pour déplacer, Majuscule et flèches pour redimensionner`} onKeyDown={clavier(k)} onPointerDown={(e) => e.stopPropagation()}
-                className="absolute bg-texte" style={{ left: pourcent(z.x), top: pourcent(z.y), width: pourcent(z.l), height: pourcent(z.h) }}>
-                <button type="button" aria-label={`Enlever la zone ${k + 1}`} onClick={() => setZones((a) => a.filter((_, j) => j !== k))} className="absolute -right-3 -top-3 flex h-7 w-7 items-center justify-center rounded-full border border-trait-fort bg-surface-1 text-texte">×</button>
+                className="absolute bg-charte-noir" style={{ left: pourcent(z.x), top: pourcent(z.y), width: pourcent(z.l), height: pourcent(z.h) }}>
+                <button type="button" aria-label={`Enlever la zone ${k + 1}`} onClick={() => setZones((a) => a.filter((_, j) => j !== k))} className="absolute -right-3 -top-3 flex h-7 w-7 items-center justify-center rounded-full border border-charte-noir/40 bg-charte-ivoire text-charte-noir">×</button>
               </div>
             ))}
           </div>
@@ -172,7 +172,7 @@ export function CapturesFacecam({ varianteId, actif, initiales = [] }: { variant
 
       {copie ? (
         <div className="space-y-3">
-          <p className="text-sm text-texte-doux">Voici ce qui sera envoyé. Agrandissez pour vérifier.</p>
+          <p className="text-sm text-charte-noir">Voici ce qui sera envoyé. Agrandissez pour vérifier.</p>
           <div className={grand ? "max-h-[70vh] overflow-auto" : ""}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={copie.adresse} alt="La copie masquée, telle qu'elle sera envoyée" className={grand ? "block max-w-none" : "block w-full"} />
@@ -188,7 +188,7 @@ export function CapturesFacecam({ varianteId, actif, initiales = [] }: { variant
         </div>
       ) : null}
 
-      {enCours && copie ? <p role="status" className="text-sm text-texte-doux">Envoi en cours…</p> : null}
+      {enCours && copie ? <p role="status" className="text-sm text-charte-noir">Envoi en cours…</p> : null}
       {erreur ? <p role="alert" className="text-sm text-brique">{erreur}</p> : null}
     </section>
   );
