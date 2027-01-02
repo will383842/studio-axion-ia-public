@@ -6,6 +6,7 @@
 import { DIMENSIONS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam/ratios";
 import type { Cadre01 } from "@/domaine/captures-facecam";
 import { versTemps, type BlocAnimation } from "@/domaine/facecam-animation";
+import { MODELE_SCENE, sceneAcceptee } from "@/domaine/scene-inventee";
 import type { MotHorodate } from "@/domaine/types";
 
 export interface EntreeDemandeAnimation {
@@ -28,7 +29,15 @@ export function demandeAnimation(e: EntreeDemandeAnimation): { demande: DemandeA
   const taille = DIMENSIONS_FACECAM[e.ratio];
   if (!taille) return { rien: "format" };
   const lectures: Record<string, string> = {};
+  let scene = false;
   const elementsV4 = versTemps(e.bloc, e.mots).flatMap((el) => {
+    // D-16b : une scène ne part qu'avec le « oui » donné pour elle, une seule par vidéo ; l'accord reste ici.
+    if (el.id === MODELE_SCENE) {
+      const { accord, ...reste } = el as typeof el & { scene?: unknown; accord?: unknown };
+      const acceptee = scene ? null : sceneAcceptee({ scene: reste.scene, accord });
+      scene ||= acceptee !== null;
+      return acceptee ? [{ ...reste, scene: acceptee }] : [];
+    }
     if (el.id !== "capture-inclinee") return [el];
     const id = el.medias?.[0]?.replace(/^capture\//, "");
     const c = e.captures?.find((x) => x.id === id);

@@ -3,6 +3,7 @@
  * puis rendu sur la piste montée. Tout suit la marque `entrees.facecamAnimation` figée dans la commande : absente, rien
  * d'ici ne s'exécute. Une animation ratée n'arrête jamais la vidéo.
  */
+import { MODELE_SCENE } from "@/domaine/scene-inventee";
 import type { BlocAnimation, MotMonte, PlaquetteAncree } from "@/domaine/facecam-animation";
 import { depuisElements, recaler, versTemps } from "@/domaine/facecam-animation";
 import type { DosageMotion } from "@/briques/dosage-motion/types";
@@ -374,7 +375,11 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   if (!("demande" in demande)) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
   const parametres = demande.demande.parametres as { plan: Record<string, unknown> };
   if (marqueAnimation(commande.entrees)!.mouvementUni) parametres.plan.mouvementUni = true;
-  const posees = versTemps(a.bloc!, montes).map((e) => ({ id: e.id, debut: arrondi(e.debut), fin: arrondi(e.fin) }));
+  // D-16b : une scène restée à la porte du rendu n'est pas posée : les sous-titres ne descendent pas pour elle.
+  const parties = parametres.plan.elementsV4 as ElementV4Plan[];
+  const posees = versTemps(a.bloc!, montes)
+    .filter((e) => e.id !== MODELE_SCENE || parties.some((p) => p.id === e.id && p.debut === e.debut))
+    .map((e) => ({ id: e.id, debut: arrondi(e.debut), fin: arrondi(e.fin) }));
 
   // Même piste et même demande qu'un rendu déjà fait : rien n'est refait.
   if (a.sortie && a.pisteCle === pisteCle && a.sortie.empreinte === JSON.stringify(parametres)) return finir({ ...a, posees, statut: "fait" });

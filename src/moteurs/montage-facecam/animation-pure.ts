@@ -7,9 +7,10 @@ import type { DosageMotion } from "@/briques/dosage-motion/types";
 import { versPrise, type Intervalle } from "@/briques/coupes";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
 import type { MotMonte } from "@/domaine/facecam-animation";
+import { MODELE_SCENE } from "@/domaine/scene-inventee";
 import type { MotHorodate } from "@/domaine/types";
 import {
-  DEMI_HAUTEUR_SOUS_TITRES_V4, ficheV4, sousTitresSurLesYeuxV4, ySousTitresV4, type FicheCatalogueV4,
+  DEMI_HAUTEUR_SOUS_TITRES_V4, DESCENTE_V4, ficheV4, sousTitresSurLesYeuxV4, ySousTitresV4, type FicheCatalogueV4,
 } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4";
 import { idsPlaquettesAVideoOuvertes } from "@/moteurs/montage-facecam-animee/plaquettes-video-ouvertes";
 import { zoneTexte } from "@/reseaux/zone-texte";
@@ -20,9 +21,23 @@ import { adapterPlaquette } from "./plaquettes-face-camera";
 /** Air gardé de part et d'autre d'un passage occupé (s). */
 const ECART_OCCUPE_SEC = 1;
 
-const ficheActive = (id: string): Readonly<FicheCatalogueV4> | undefined => {
+type FicheDeLigne = Pick<FicheCatalogueV4, "descente" | "sousTitres" | "couvreVisage">;
+/**
+ * Les modèles du lot 7, absents des 26 : de quoi faire suivre les sous-titres. RECOPIÉ du catalogue du lot 7,
+ * qui ne s'importe pas ici ; l'égalité est tenue par un essai.
+ */
+const SUR_LA_TETE: FicheDeLigne = { descente: DESCENTE_V4.D1, sousTitres: "base", couvreVisage: false };
+const EN_CARTE: FicheDeLigne = { descente: DESCENTE_V4.D2, sousTitres: "carte", couvreVisage: false };
+const FICHES_LOT7: ReadonlyMap<string, FicheDeLigne> = new Map([
+  ["titre-fixe", SUR_LA_TETE],
+  ["barre-recherche", SUR_LA_TETE],
+  ["capture-inclinee", EN_CARTE],
+  [MODELE_SCENE, EN_CARTE],
+]);
+
+const ficheActive = (id: string): Readonly<FicheDeLigne> | undefined => {
   const f = ficheV4(id);
-  return f && "gabarit" in f ? f : undefined;
+  return f && "gabarit" in f ? f : FICHES_LOT7.get(id);
 };
 
 type Reglage = { elements: readonly ElementV4Plan[]; occupes: readonly Intervalle[]; niveau: DosageMotion; dureeSec: number; mouvementUni?: boolean };
@@ -51,7 +66,7 @@ export function plaquettesPermises(e: Reglage): ElementV4Plan[] {
 }
 
 /** Hors 9:16 (A-10b) : la descente et la ligne de carte du format, sous la zone du texte, jamais sur les yeux. */
-function centreDuFormat(fiche: Readonly<FicheCatalogueV4>, lignePct: number, d: number, ratio: RatioFacecam): number | null {
+function centreDuFormat(fiche: Readonly<FicheDeLigne>, lignePct: number, d: number, ratio: RatioFacecam): number | null {
   if (fiche.sousTitres === null) return null;
   const g = geometrieAnimation(ratio);
   const D = g.descente(d);
@@ -61,7 +76,7 @@ function centreDuFormat(fiche: Readonly<FicheCatalogueV4>, lignePct: number, d: 
 }
 
 /** Centre (fraction de H) pour la fiche, à la descente `d`, sans passer sous la zone du texte ; `null` : masqués. */
-function centreSous(fiche: Readonly<FicheCatalogueV4>, lignePct: number, d: number): number | null {
+function centreSous(fiche: Readonly<FicheDeLigne>, lignePct: number, d: number): number | null {
   const y = ySousTitresV4({ sousTitres: fiche.sousTitres === "base" ? lignePct / 100 + d : fiche.sousTitres }, d);
   if (y === null) return null;
   const limite = (100 - zoneTexte("9:16").bas) / 100 - DEMI_HAUTEUR_SOUS_TITRES_V4;
@@ -86,7 +101,7 @@ export function lignesSousPlaquettes(elements: readonly ElementV4Plan[], lignePc
     .sort((a, b) => a.e.debut - b.e.debut);
   const poser = (debutSec: number, finSec: number, y: number) => lignes.push({ debutSec, finSec, centrePct: Math.floor(y * 1000 + 1e-6) / 10 });
   connues.forEach(({ e, fiche }, i) => {
-    const centre = (f: Readonly<FicheCatalogueV4>) => (ratio === "9:16" ? centreSous(f, lignePct, f.descente) : centreDuFormat(f, lignePct, f.descente, ratio));
+    const centre = (f: Readonly<FicheDeLigne>) => (ratio === "9:16" ? centreSous(f, lignePct, f.descente) : centreDuFormat(f, lignePct, f.descente, ratio));
     const y = centre(fiche);
     if (y === null) masques.push({ debutSec: e.debut, finSec: e.fin });
     else poser(e.debut, e.fin, y);
