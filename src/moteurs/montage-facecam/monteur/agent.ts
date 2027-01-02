@@ -84,7 +84,7 @@ export interface DependancesMonteur {
   /** Carte sur mesure refusée : la raison revient à Claude dans le second essai. Absent ou faux : rien de tout cela. */
   renvoyerCartes?: boolean;
   /** D-23 : réglage allumé, les opérations d'habillage sont lues et appliquées par celui-ci. Absent : rien de tout cela. */
-  habillage?: (etat: EtatMonteur, ops: OperationHabillageDite[], consigneId: string) => { etat: EtatMonteur; faits: string[]; refus: string[] };
+  habillage?: (etat: EtatMonteur, ops: OperationHabillageDite[], consigneId: string) => { etat: EtatMonteur; faits: string[]; faitsEtat?: string[]; reglages?: object; refus: string[] };
 }
 
 export interface EntreeMonteur {
@@ -117,7 +117,8 @@ export interface ResultatMonteur {
   comprises: number;
   nonComprises: number;
   /** Ce que le monteur a fait, une ligne par consigne comprise (« J'ai compris 3 consignes »). */
-  resumes: { consigneId: string; resume: string; comprise: boolean }[];
+  /** `sansReglages` : le résumé privé des réglages (ils ont leur ligne) ; absent : la consigne n'en règle aucun. */
+  resumes: { consigneId: string; resume: string; comprise: boolean; sansReglages?: string }[];
   alertes: string[];
   aDeposer: { cle: string; contenu: { html: string; css: string; timeline: string } }[];
   /** État à montrer (plafond atteint, consigne non comprise, effet raté) ; absent : tout va bien. */
@@ -302,6 +303,7 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     const habillees = deps.habillage ? (ops as unknown as OperationHabillee[]).filter(estHabillage) : [];
     const montage = habillees.length ? ops.filter((op) => !estHabillage(op)) : ops;
     const faitsHabillage: string[] = [];
+    let sansReglages: string | undefined;
     if (comprise) {
       const res = appliquerOperations(etat, montage, { mots, dureePriseSec: entree.dureePriseSec, origine: "demande", consigneId: c.id, nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, cartesSimplifiees, ...extras });
       etat = res.etat;
@@ -313,6 +315,7 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
       if (h) {
         etat = h.etat;
         faitsHabillage.push(...h.faits);
+        if (Object.keys(h.reglages ?? {}).length) sansReglages = [...res.appliquees.map(resumeOperation), ...(h.faitsEtat ?? [])].join(" ");
       }
       if (res.appliquees.length === 0 && !faitsHabillage.length) comprise = false;
       // V6 « interdit de mentir » : ce qui n'est pas rendu est dit tel quel, le résumé de Claude n'est pas repris.
@@ -326,7 +329,7 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     }
     const parDefaut = () => (montage[0] ? resumeOperation(montage[0]) : faitsHabillage.join(" "));
     const resume = honnete ?? (comprise ? (lue?.resume?.trim() || parDefaut()) : (lue?.resume?.trim() || "Je n'ai pas compris cette consigne : pouvez-vous la reformuler ?"));
-    resumes.push({ consigneId: c.id, resume, comprise });
+    resumes.push({ consigneId: c.id, resume, comprise, ...(comprise && sansReglages !== undefined ? { sansReglages } : {}) });
     const consigne: ConsigneFacecam = { id: c.id, origine: c.origine === "fil" ? "ecrite" : c.origine, texte: c.texte, etat: comprise ? "appliquee" : "non-comprise", le: maintenant };
     const existante = entree.consignes?.find((x) => x.id === c.id);
     if (existante?.dansPriseSec !== undefined) consigne.dansPriseSec = existante.dansPriseSec;

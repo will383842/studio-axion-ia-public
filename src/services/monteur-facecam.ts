@@ -865,7 +865,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     de: "monteur",
     ...(confirmationPayante ? { confirmation: confirmationPayante } : {}),
     texte: [...avant.map((x) => x.texte), refus ?? reponseMonteur, effet?.texte, r.mention, pretVers ? `Nouvelle version ${pretVers.charAt(0).toLowerCase()}${pretVers.slice(1)} ; l'actuelle reste visible d'ici là.` : undefined, formatsRepris ? `Le format ${formatsRepris.join(", ")} en cours sera refait avec elle.` : undefined].filter(Boolean).join(" "),
-    resumes: r.resumes,
+    ...(r.resumes ? { resumes: r.resumes.map(({ sansReglages: _, ...x }) => x) } : { resumes: r.resumes }),
     ...(versionId ? { versionId } : {}),
     ...(travailId ? { travailId } : {}),
     ...(r.etatFacecam ? { etat: r.etatFacecam } : {}),
@@ -873,10 +873,11 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     ...(cartes.length ? { cartes } : {}),
   };
   if (aProposer) {
-    const resumes = r.resumes ?? [];
+    // Le résumé d'une consigne ne redit pas un réglage : il a sa ligne.
+    const resumes = (r.resumes ?? []).flatMap(({ sansReglages, ...x }) => (sansReglages === undefined ? [x] : sansReglages ? [{ ...x, resume: sansReglages }] : []));
     // Une consigne qui n'a changé qu'un réglage a déjà sa ligne de réglage.
     const reglagesSeuls = Object.keys(cumul).length > 0 && !changementEtat;
-    const sansConsigne = !corrections && !reglagesSeuls && !resumes.some((x) => x.comprise);
+    const sansConsigne = !corrections && !reglagesSeuls && !(r.resumes ?? []).some((x) => x.comprise);
     const lignes = lignesDe({ dits, resumes: reglagesSeuls ? resumes.filter((x) => !x.comprise) : resumes, refus: [], demandes: [], sousTitres: phraseSousTitres, ...(sansConsigne ? { montage: [r.reponse] } : {}), ...(Object.keys(cumul).length ? { reglages: cumul } : {}), ...(r.titreCouverture ? { couverture: r.titreCouverture } : {}) });
     const proposition: Proposition = { id: nouvelId("prop"), versionDepart: courante.id, message: demande, lignes, etat: "prete" };
     const propose: EchangeMonteur = { id: monteur.id, le: monteur.le, de: "monteur", texte: [...reponses, COMPRIS, effet?.texte].filter(Boolean).join(" "), ...(monteur.confirmation ? { confirmation: monteur.confirmation } : {}), proposition };
@@ -950,7 +951,8 @@ async function habillageDepuisLeFil(video: Video, commande: CommandeFabrication,
   const consigne = { id: consigneId, origine: "ecrite" as const, texte: demande, etat: "appliquee" as const, le: will.le };
   const etat = { ...issue.etat, facecam: { ...issue.etat.facecam, consignes: [...issue.etat.facecam.consignes, consigne] } };
   const resumes = [{ consigneId, resume: faits.join(" "), comprise: true }];
-  if (confirmation) return { texte, ...garder, proposer: { etat, refus, lignes: { ...(etatChange ? { resumes } : {}), ...(reglagesChanges ? { reglages } : {}) } } };
+  const sansReglages = issue.faitsEtat.length ? [{ consigneId, resume: issue.faitsEtat.join(" "), comprise: true }] : [];
+  if (confirmation) return { texte, ...garder, proposer: { etat, refus, lignes: { ...(etatChange ? { resumes: sansReglages } : {}), ...(reglagesChanges ? { reglages } : {}) } } };
 
   const v = await nouvelleVersionOuRefus(video.id, entreesAvec(commande.entrees ?? {}, etat), `Monteur : ${demande}`, reglagesChanges ? await choixDeStyles(commande, reglages) : {});
   if (v.refus) return { texte: v.refus };
