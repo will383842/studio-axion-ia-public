@@ -50,6 +50,10 @@ import { cubeAuTemps, geometrieRevelationLogo, lettresAuTemps, logoPourRevelatio
 import { carrouselLogos, carteLogoTournante } from "@/briques/motion/logos-marques/cartes-logo";
 import { etatLogo, valeurPreset } from "@/briques/motion/logos-marques/animations";
 import { fondFlouPendantCartes } from "@/briques/motion/habillage-commun/fond-flou-carte";
+import { barreTemps } from "@/briques/motion/petits-objets/barre-temps";
+import { traitFeutre } from "@/briques/motion/petits-objets/trait-feutre";
+import { zoomMot, zoomMotDansCadre, ECHELLE_PLEIN_CADRE } from "@/briques/motion/habillage-commun/transition-zoom-mot";
+import { styleVerre, FLOU_MAX_PX } from "@/briques/motion/habillage-commun/verre";
 import { papierDecoupe, rubanAdhesif } from "@/briques/motion/petits-objets/papier-decoupe";
 import { dispositionListe, instantsLignes, type ModeListeCascade } from "@/briques/motion/petits-objets/liste-cascade";
 import { EXEMPLES_CARTES, OBJET_CARTES_COCHE } from "@/briques/motion/petits-objets/cartes";
@@ -793,6 +797,69 @@ const finLogoNoir: Adaptateur = (c) => {
 };
 
 /** La table locale id → fonction de géométrie (les 23 ids du catalogue). */
+/* Carte de verre : un STYLE sans géométrie propre (la boîte est celle de l'appelant, ici la place du calque) ; seul le flou est à elle. */
+const verre: Adaptateur = (c) => {
+  const style = styleVerre("noir", 400);
+  const flou = Number(/blur\((\d+)px\)/.exec(String(style.backdropFilter))?.[1]);
+  return {
+    formes: [cadreDe("calque", c.format)],
+    controles: [controle("flou demandé trop fort ramené au plafond", flou === FLOU_MAX_PX), controle("voile posé", Boolean(style.backgroundColor))],
+  };
+};
+
+/* Trait au feutre : les points réellement calculés, entourage et soulignement, dans la place du calque (1 % de marge pour le tremblement). */
+const feutre: Adaptateur = (c) => {
+  const place = placer("calque", c.format.ratio)!;
+  const zone = { x: place.x + 1, y: place.y + 1, largeur: place.largeur - 2, hauteur: place.hauteur - 2 };
+  const traits = (["entourage", "soulignement"] as const).map((genre) => traitFeutre({ genre, graine: 7, zone, visage: ZONE_VISAGE }));
+  return {
+    formes: traits.flatMap((t) => {
+      if (!t) return [];
+      const xs = t.points.map((p) => (p[0] / 100) * c.format.largeur);
+      const ys = t.points.map((p) => (p[1] / 100) * c.format.hauteur);
+      return [{ x: Math.min(...xs), y: Math.min(...ys), largeur: Math.max(...xs) - Math.min(...xs), hauteur: Math.max(...ys) - Math.min(...ys) }];
+    }),
+    controles: [controle("les deux traits sont acceptés", traits.every((t) => t !== null))],
+  };
+};
+
+/* Barre de temps : rail et barre posés avec les marges de la zone sûre du format. */
+const barre: Adaptateur = (c) => {
+  const sure = rectangleSur(c.format.ratio);
+  const zone = {
+    haut: (sure.y / c.format.hauteur) * 100,
+    gauche: (sure.x / c.format.largeur) * 100,
+    droite: 100 - ((sure.x + sure.largeur) / c.format.largeur) * 100,
+    bas: 100 - ((sure.y + sure.hauteur) / c.format.hauteur) * 100,
+  };
+  const b = barreTemps({ image: c.image, dureeImages: Math.round((c.dureeMs / 1000) * FPS), zone, fond: "noir" });
+  return {
+    // La barre de largeur nulle (t = 0) n'est pas une forme.
+    formes: [b.rail.boite, b.boite].filter((r) => r.largeur > 0).map((r) => rectEnPx(r, c.format)),
+    controles: [controle("progression dans [0, 1]", b.progression >= 0 && b.progression <= 1), controle("barre dans le rail", b.boite.largeur <= b.rail.boite.largeur + 1e-9)],
+  };
+};
+
+/* Zoom à travers un mot : le mot reste entier dans la zone sûre tant que la scène suivante ne l'a pas recouvert. */
+const zoomATraversMot: Adaptateur = (c) => {
+  const sure = rectangleSur(c.format.ratio);
+  const taille = taillePx("corps", c.format.hauteur);
+  const largeurMot = "formation".length * 0.62 * taille;
+  const t = c.tMs / c.dureeMs;
+  const etat = zoomMotDansCadre({ visageAvant: false, visageApres: false }, t, { largeurMot, largeurCadre: sure.largeur, marge: 0 });
+  const formes =
+    etat && etat.ouverture < 1
+      ? [{ x: sure.x + (sure.largeur - largeurMot * etat.echelleMot) / 2, y: sure.y + (sure.hauteur - taille * etat.echelleMot) / 2, largeur: largeurMot * etat.echelleMot, hauteur: taille * etat.echelleMot, textePx: taille * etat.echelleMot }]
+      : [];
+  return {
+    formes,
+    controles: [
+      controle("échelle dans [1, plein cadre]", etat !== null && etat.echelleMot >= 1 && etat.echelleMot <= ECHELLE_PLEIN_CADRE),
+      controle("refusé devant un visage", zoomMot({ visageAvant: true, visageApres: false }, t) === null),
+    ],
+  };
+};
+
 const GEOMETRIE_PAR_ID: Readonly<Record<string, Adaptateur | undefined>> = {
   "coupe-franche": coupeFranche,
   "pastille-montante": pastilleMontante,
@@ -817,6 +884,10 @@ const GEOMETRIE_PAR_ID: Readonly<Record<string, Adaptateur | undefined>> = {
   "defile-etiquettes": defileEtiquettesAdapter,
   "etape-fond-flou": etapeFondFlou,
   "fin-logo-noir": finLogoNoir,
+  verre,
+  feutre,
+  "barre-temps": barre,
+  "zoom-mot": zoomATraversMot,
 };
 
 /* --- Le contrat de la fiche 38 --------------------------------------------------------------------------------- */
