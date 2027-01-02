@@ -1,7 +1,11 @@
 """C-09 : une peau déjà juste n'est pas retouchée ; les ambiances donnent le même teint quand une cible existe."""
+import ast
 import importlib.util
 import shutil
 import unittest
+from pathlib import Path
+
+import aligneur
 
 from aligneur.teint import DELTA_E_ATTEINT, _luma, delta_e00, regler_vers_cible
 
@@ -81,6 +85,20 @@ class TestAmbiances(unittest.TestCase):
             reglages, _ = regler_vers_cible(mesurer, DEPART, CIBLE, sauter_si_juste=True)
             sorties.append(mesurer(reglages))
         self.assertLess(delta_e00(*sorties), DELTA_E_ATTEINT)
+
+
+class TestBranchement(unittest.TestCase):
+    def test_tout_appel_du_service_demande_l_essai_neutre(self):
+        """Rien n'appelle encore `regler_vers_cible` (le branchement de C-03 manque) : celui qui le posera, dans
+        `executer_passe`, doit passer `sauter_si_juste=True`, sinon une peau déjà juste est retouchée."""
+        oublis = []
+        for fichier in sorted(Path(aligneur.__file__).parent.rglob("*.py")):
+            for noeud in ast.walk(ast.parse(fichier.read_text(encoding="utf-8"))):
+                if not isinstance(noeud, ast.Call) or getattr(noeud.func, "attr", getattr(noeud.func, "id", "")) != "regler_vers_cible":
+                    continue
+                if not any(k.arg == "sauter_si_juste" and getattr(k.value, "value", None) is True for k in noeud.keywords):
+                    oublis.append(f"{fichier.name}:{noeud.lineno}")
+        self.assertEqual(oublis, [])
 
 
 @unittest.skipUnless(AVEC_FILTRE, "numpy, opencv ou ffmpeg absent")
