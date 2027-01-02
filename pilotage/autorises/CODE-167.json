@@ -1,0 +1,21 @@
+{
+  "fichiers": [
+    "pilotage/journal/CODE-167.md",
+    "pilotage/journal/CODE-170.md",
+    "tests/briques/motion/courbes-camera.test.ts",
+    "tests/briques/motion/liste-cascade.test.ts",
+    "tests/briques/motion/logos-cartes.test.ts",
+    "tests/briques/motion/logos-revelation.test.ts",
+    "tests/briques/motion/table-commune-courbes.test.ts",
+    "tests/briques/rythme-video/effets-deux-formats.test.ts",
+    "tests/briques/texte-effets/effets.test.ts",
+    "tests/facecam-animee/panne-passagere-rendu.test.ts",
+    "tests/j-options-payantes.test.ts",
+    "tests/k-chaine-effet-realiste.test.ts",
+    "tests/l3-0-garde-origine.test.ts",
+    "tests/rendu-garde/garde.test.ts",
+    "tests/schemas-claude-limites.test.ts",
+    "tests/studio-rendu/planches-effets-v4-racine.test.tsx"
+  ],
+  "accords": []
+}
