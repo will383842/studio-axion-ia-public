@@ -90,3 +90,14 @@ describe("reprise après l'envoi", () => {
     expect(page).toContain('target="_blank"');
   });
 });
+
+describe("choix faits avant l'envoi (D-20a)", () => {
+  it("fournis par l'écran : ils partent avec la réception", async () => {
+    await monter({}, { reglages: () => ({ retouche: "soigne" }) }).choisir();
+    expect(faux.recevoir).toHaveBeenCalledWith("var-1", "f-1", 0, "", { retouche: "soigne" });
+  });
+  it("aucun choix : le même appel qu'avant", async () => {
+    await monter({}, { reglages: () => undefined }).choisir();
+    expect(faux.recevoir.mock.calls[0]).toHaveLength(4);
+  });
+});
