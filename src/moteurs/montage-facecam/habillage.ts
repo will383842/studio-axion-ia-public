@@ -60,7 +60,7 @@ export function recetteFacecam(c: Pick<CommandeFabrication, "styles">): RecetteC
 }
 
 /** D-03 : seule la valeur figée dans la commande compte (le réglage n'est lu qu'à sa construction). */
-const sousTitresFigesMaison = (c: Pick<CommandeFabrication, "styles">): boolean => c.styles.styleVerrouille?.sousTitres.modeleId === MODELE_FACE_CAMERA_2027;
+const sousTitresFigesMaison = (c: Pick<CommandeFabrication, "styles">): boolean => c.styles?.styleVerrouille?.sousTitres.modeleId === MODELE_FACE_CAMERA_2027;
 
 /** D-03 : ce que l'habillage reçoit quand la commande porte les sous-titres maison ; sinon rien. */
 export function sousTitresMaisonDe(c: CommandeFabrication): Pick<EntreeHabillageFacecam, "sousTitresMaison" | "sousTitresOrdres"> {
