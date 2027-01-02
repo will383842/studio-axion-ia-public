@@ -92,5 +92,43 @@ class TestBancSurVideoSynthetique(unittest.TestCase):
         self.assertEqual(banc.iou(a, 1 - a), 0.0)
 
 
+@unittest.skipIf(cv2 is None, "numpy / cv2 absents")
+@unittest.skipUnless(BANC_PRESENT, SANS_BANC)
+class TestBancMulticlasse(unittest.TestCase):
+    def test_le_fond_est_la_premiere_classe(self):
+        banc = charger()
+
+        def classes(image):
+            fond = np.full(image.shape[:2], 0.8, "float32")
+            return [fond] + [np.full(image.shape[:2], 0.04, "float32")] * 5
+
+        masque = banc.segmenteur_multiclasse("inutile", classes=classes)(np.zeros((64, 48, 3), "uint8"))
+        np.testing.assert_allclose(masque, 0.2, atol=1e-5)
+
+    def test_modele_qui_a_change_refuse(self):
+        banc = charger()
+        with tempfile.TemporaryDirectory() as d:
+            chemin = os.path.join(d, "m.tflite")
+            with open(chemin, "wb") as f:
+                f.write(b"autre chose")
+            with self.assertRaisesRegex(ValueError, "somme"):
+                banc.segmenteur_multiclasse(chemin)
+            self.assertTrue(os.path.exists(chemin))
+
+    def test_les_cinq_mesures_sont_rendues(self):
+        banc = charger()
+        with tempfile.TemporaryDirectory() as d:
+            chemin = os.path.join(d, "synth.avi")
+            w = cv2.VideoWriter(chemin, cv2.VideoWriter_fourcc(*"MJPG"), 25, (160, 120))
+            for i in range(6):
+                im = np.full((120, 160, 3), 30, "uint8")
+                cv2.circle(im, (50 + 3 * i, 60), 25, (200, 180, 160), -1)
+                w.write(im)
+            w.release()
+            res = banc.mesurer(chemin, banc.segmenteur_fond_uni(), "multiclasse")
+            self.assertEqual(len(res["silhouette"]["mesures"]), 5)
+            self.assertIn("bon", res["silhouette"])
+
+
 if __name__ == "__main__":
     unittest.main()
