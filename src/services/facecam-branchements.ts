@@ -10,14 +10,18 @@
  * Aucun de ces raccords ne bloque la livraison (règle de panne, v4 n° 24).
  */
 import "server-only";
+// X-07b : porte du jeton de calcul (`rendu.jetonCommun`, ÉTEINT par défaut). Chargé pour son effet.
+import "./jeton-calcul";
 import { brancherServicesFacecam } from "@/moteurs/montage-facecam/dependances";
 import { modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import type { PassageMonteur } from "@/moteurs/montage-facecam/monteur";
 import type { ImageRvb } from "@/moteurs/montage-facecam/effets-chaine";
 import { depots, fournisseur, lireParametre, maintenant } from "./_commun";
+import { capaciteDisponible } from "./capacites-conteneurs";
 import { lirePoidsVariable } from "./poids-variable-reglage";
 import { lireReglageFacecam } from "./reglages-facecam";
+import { vosMotsPourTranscription } from "./vos-mots";
 import { lireVarieteCommune } from "./variete-commune/lire-reglage";
 import { memoireCartesCommune } from "./variete-commune/memoire-cartes-commune";
 
@@ -64,11 +68,22 @@ async function imageRvb(cle: string): Promise<ImageRvb | null> {
   }
 }
 
+// X-36 : vos mots dans la transcription (`facecam.vosMots`, ÉTEINT par défaut).
+brancherServicesFacecam({ vosMots: vosMotsPourTranscription });
+
 // Lot R2 : plan de scènes du face caméra (réglage `planScenes.facecam`, ÉTEINT par défaut ; allumé : pièces du stock, le
 // fournisseur du niveau 2 se branche par `executerRole`, comme le lot C).
 // X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, ÉTEINT par défaut ; seul `true` exact allume).
 brancherServicesFacecam({
   poidsVariable: () => lirePoidsVariable("facecam", lireParametre),
+});
+
+// B-04 : modèle de calage. `facecam.unifie` éteint et style `actuel` : la demande d'aujourd'hui, à l'identique.
+brancherServicesFacecam({
+  calage: {
+    unifie: async () => (await lireParametre("facecam.unifie", false)) === true,
+    disponible: async () => (await capaciteDisponible("aligner.modele")).etat === "disponible",
+  },
 });
 
 // A-11c : recalcul des coupes d'une vidéo déjà montée (`facecam.recalculCoupes`, ÉTEINT par défaut).
@@ -79,6 +94,11 @@ brancherServicesFacecam({
 // A-13 : un seul contrôle de fin (`facecam.controleCommun`, ÉTEINT par défaut).
 brancherServicesFacecam({
   controleCommun: () => lireReglageFacecam<boolean>("facecam.controleCommun"),
+});
+
+// B-06 : une mise en texte ratée ne livre plus la prise brute (`facecam.arretClair`, ÉTEINT par défaut).
+brancherServicesFacecam({
+  arretClair: () => lireReglageFacecam<boolean>("facecam.arretClair"),
 });
 
 brancherServicesFacecam({
@@ -168,16 +188,21 @@ brancherServicesFacecam({
   // `luminanceVisage` : le conteneur de l'application n'embarque pas FFmpeg aujourd'hui).
   lireImageRvb: async (cle) => imageRvb(cle),
   // Lot G : relecture CIBLÉE (images extraites de la vidéo finie), UN appel, 1 correction convertie en entrées.
-  relecture: (c, travailId) => async ({ images, entrees }) => {
-    if (c.plafondClaudeAtteint || (await aucuneImagePourClaude())) return null;
+  relecture: (c, travailId) => async ({ images, entrees, deuxPasses }) => {
+    // D-15 : en deux passes, « aucune image » est dit (les mesures se font quand même).
+    if (c.plafondClaudeAtteint || (await aucuneImagePourClaude())) return deuxPasses ? { defauts: [], sansImage: true } : null;
     const lues = (await Promise.all(images.map(async (i) => {
       const image = await imageBase64(i.cle);
       // La marque de masquage suit l'image quand elle est là ; elle n'est jamais posée ici.
-      return image ? { elementId: i.elementId, legende: i.legende, ...image, ...("masquee" in i && i.masquee === true ? { masquee: true } : {}) } : null;
+      return image ? { elementId: i.elementId, legende: i.legende, nom: i.nom ?? "", ...image, ...("masquee" in i && i.masquee === true ? { masquee: true } : {}) } : null;
     }))).filter((x): x is NonNullable<typeof x> => !!x);
     if (!lues.length) return null;
-    const { relireImagesControle, motsDeLaPrise } = await import("./monteur-facecam");
+    const { relireImagesControle, relireImagesDeuxPasses, motsDeLaPrise } = await import("./monteur-facecam");
     const { lireEntreesFacecam } = await import("@/domaine/facecam");
+    if (deuxPasses) {
+      const recu = await relireImagesDeuxPasses(c.videoId, lireEntreesFacecam(entrees).passages, lues, { passe: deuxPasses.passe, depuis: await debutDuTravail(travailId), ...(c.origine ? { origine: c.origine } : {}) });
+      return recu ? { defauts: [], ...recu } : null;
+    }
     const { lireReglagesMonteur } = await import("@/moteurs/montage-facecam/monteur");
     const { appliquerRelecture } = await import("@/moteurs/montage-facecam/relecture");
     const { nouvelId } = await import("@/lib/ids");

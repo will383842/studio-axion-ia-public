@@ -17,7 +17,7 @@ export function Entete({ index, rubrique, sombre }: { index: number; rubrique?: 
       ) : (
         <span />
       )}
-      <span style={{ ...police(400, TAILLES_CONTINU.marque, 1, POLICE_SERIF, true), whiteSpace: "nowrap" }}>Axion-IA</span>
+      <span style={{ ...police(400, TAILLES_CONTINU.marque, 1, POLICE_SERIF, true), whiteSpace: "nowrap" }}>Axion-IA.com</span>
     </div>
   );
 }

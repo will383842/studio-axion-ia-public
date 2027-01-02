@@ -60,7 +60,7 @@ class Bloc(unittest.TestCase):
     def test_capacite_annoncee(self):
         self.assertIn("image.retouche", capacites_aligneur(["image"]))
         self.assertNotIn("image.retouche", capacites_aligneur(["son"]))
-        self.assertEqual(VERSION, "2")
+        self.assertEqual(VERSION, "3")
 
 
 def _prise():

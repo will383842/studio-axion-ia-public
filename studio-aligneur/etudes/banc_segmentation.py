@@ -5,6 +5,7 @@ poste (jamais dans le dépôt). Sortie : un JSON de chiffres (+ au plus 5 images
 Le banc mesure un masque : il ne dessine rien sur le visage et ne publie rien.
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -98,6 +99,42 @@ def segmenteur_mediapipe(chemin_modele: str):
     return segmenter
 
 
+def _silhouette():
+    """Les calculs purs du service (le banc les lit ; le service n'importe jamais le banc)."""
+    parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if parent not in sys.path:
+        sys.path.insert(0, parent)
+    from aligneur import silhouette
+    return silhouette
+
+
+def segmenteur_multiclasse(chemin_modele: str, classes=None):
+    """Modèle à six classes : la première est le fond, donc personne = 1 − fond (et non le dernier masque).
+    Le modèle est refusé si sa somme n'est pas celle relevée. `classes` : faux modèle pour les essais."""
+    silhouette = _silhouette()
+    if classes is None:
+        with open(chemin_modele, "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != silhouette.MODELE_SHA256:
+                raise ValueError(f"somme du modèle différente de celle relevée : {chemin_modele}")
+        import mediapipe as mp
+        from mediapipe.tasks import python as mpt
+        from mediapipe.tasks.python import vision
+        seg = vision.ImageSegmenter.create_from_options(vision.ImageSegmenterOptions(
+            base_options=mpt.BaseOptions(model_asset_path=chemin_modele), output_confidence_masks=True, output_category_mask=False))
+
+        def classes(image):
+            import cv2
+            import numpy as np
+            rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+            res = seg.segment(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb))
+            return [np.array(m.numpy_view(), dtype="float32") for m in res.confidence_masks]
+
+    def segmenter(image):
+        return silhouette.masque_brut(image, classes)
+
+    return segmenter
+
+
 def mesurer(chemin: str, segmenter, methode: str, dossier_controle: str | None = None, max_images: int = 0) -> dict:
     import cv2
     import numpy as np
@@ -107,6 +144,7 @@ def mesurer(chemin: str, segmenter, methode: str, dossier_controle: str | None =
     temps, ious, bords, cheveux, mains, fuites, precedent, n = [], [], [], [], [], [], None, 0
     largeur = hauteur = 0
     controles = []
+    notation = _silhouette().Notation() if methode == "multiclasse" else None
     while True:
         ok, image = cap.read()
         if not ok or (max_images and n >= max_images):
@@ -115,6 +153,8 @@ def mesurer(chemin: str, segmenter, methode: str, dossier_controle: str | None =
         t0 = time.process_time()
         masque = np.asarray(segmenter(image), dtype="float32")
         temps.append((time.process_time() - t0) * 1000.0)
+        if notation:
+            notation.ajouter(image, masque)
         if precedent is not None:
             ious.append(iou(precedent, masque))
         precedent = masque
@@ -133,12 +173,15 @@ def mesurer(chemin: str, segmenter, methode: str, dossier_controle: str | None =
     def stat(v):
         return {"moyenne": float(np.mean(v)), "min": float(np.min(v)), "max": float(np.max(v))} if v else {"moyenne": 0.0, "min": 0.0, "max": 0.0}
 
-    return {
+    resultat = {
         "methode": methode, "images": n, "largeur": largeur, "hauteur": hauteur,
         "temps_par_image_ms": {**stat(temps), "p95": float(np.percentile(temps, 95)) if temps else 0.0},
         "iou_voisines": stat(ious), "bord_incertain": stat(bords),
         "zones_de_bord": {"cheveux": stat(cheveux), "mains": stat(mains)}, "fuites_tete": stat(fuites),
     }
+    if notation:
+        resultat["silhouette"] = notation.resultat()
+    return resultat
 
 
 def racine_du_depot() -> str:
@@ -162,8 +205,8 @@ def sortie_dans_le_depot(sortie: str) -> bool:
 def principal(argv=None) -> int:
     p = argparse.ArgumentParser(prog="banc_segmentation", add_help=False, description=AIDE)
     p.add_argument("prise", nargs="?")
-    p.add_argument("--methode", choices=("mediapipe", "fond-uni"), default="mediapipe")
-    p.add_argument("--modele", default=os.path.join(os.environ.get("STUDIO_MEDIAPIPE_DOSSIER", "/app/modeles/mediapipe"), MODELE_PAR_DEFAUT))
+    p.add_argument("--methode", choices=("mediapipe", "multiclasse", "fond-uni"), default="mediapipe")
+    p.add_argument("--modele")
     p.add_argument("--sortie", help="dossier HORS du dépôt pour le JSON et les images de contrôle")
     p.add_argument("--max-images", type=int, default=0)
     p.add_argument("--aide", "-h", "--help", action="store_true")
@@ -174,7 +217,13 @@ def principal(argv=None) -> int:
     if a.sortie and sortie_dans_le_depot(a.sortie):
         print("Refus : --sortie doit être HORS du dépôt (aucune image de prise ne doit y être écrite), ex. --sortie /tmp/banc", file=sys.stderr)
         return 2
-    segmenter = segmenteur_fond_uni() if a.methode == "fond-uni" else segmenteur_mediapipe(a.modele)
+    if a.methode == "fond-uni":
+        segmenter = segmenteur_fond_uni()
+    else:
+        multi = a.methode == "multiclasse"
+        modele = a.modele or os.path.join(os.environ.get("STUDIO_MEDIAPIPE_DOSSIER", "/app/modeles/mediapipe"),
+                                          _silhouette().MODELE_NOM if multi else MODELE_PAR_DEFAUT)
+        segmenter = (segmenteur_multiclasse if multi else segmenteur_mediapipe)(modele)
     res = mesurer(a.prise, segmenter, a.methode, a.sortie, a.max_images)
     texte = json.dumps(res, indent=2, ensure_ascii=False)
     if a.sortie:

@@ -2,7 +2,7 @@
 
 /**
  * Actions serveur de « Votre vidéo » face caméra (plan facecam v4, lot D) : fil « Discuter avec mon monteur »,
- * consignes, coupes, image, version d'avant, habitudes et animations gardées. Chaque action renvoie un Resultat
+ * consignes, coupes, image, version d'avant, liste des versions, habitudes et animations gardées. Chaque action renvoie un Resultat
  * sérialisable ; la session est vérifiée par chaque service.
  */
 import { revalidatePath } from "next/cache";
@@ -10,6 +10,9 @@ import { rafraichirFaceCamera } from "@/app/(studio)/face-camera/rafraichir";
 import type { ImageFacecam } from "@/domaine/facecam";
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
+import { livrerSansMontage, reessayerMiseEnTexte, relancerHabillage } from "@/services/arret-clair-facecam";
+import { reglerSeuilAlerte } from "@/services/cout-reel-video";
+import { transcrireRemarque, type ResultatDictee } from "@/services/dictee-facecam";
 import {
   ajouterHabitude,
   annulerConsigneMonteur,
@@ -35,6 +38,7 @@ import {
   type HabitudeMonteur,
   type ReponseFil,
 } from "@/services/monteur-facecam";
+import { lectureDeLaVersion, revenirAVersion, versionsDeLaVideo, type VueVersions } from "@/services/versions-facecam";
 
 function rafraichir(videoId?: string) {
   revalidatePath("/videos");
@@ -173,9 +177,63 @@ export async function reessayerEffetAction(videoId: string, passageId: string): 
   return r;
 }
 
+/** B-06 : les trois gestes de l'arrêt clair. */
+async function geste(videoId: string, f: (id: string) => Promise<{ travailId: string }>): Promise<Resultat<{ travailId: string }>> {
+  const r = await essayer(() => f(videoId));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+export async function reessayerMiseEnTexteAction(videoId: string): Promise<Resultat<{ travailId: string }>> {
+  return geste(videoId, reessayerMiseEnTexte);
+}
+
+export async function livrerSansMontageAction(videoId: string): Promise<Resultat<{ travailId: string }>> {
+  return geste(videoId, livrerSansMontage);
+}
+
+export async function relancerHabillageAction(videoId: string): Promise<Resultat<{ travailId: string }>> {
+  return geste(videoId, relancerHabillage);
+}
+
 export async function releverPlafondAction(nouveauUsd: number): Promise<Resultat<void>> {
   const r = await essayer(() => releverPlafond(nouveauUsd));
   revalidatePath("/reglages");
   if (r.ok) rafraichirFaceCamera();
   return r;
+}
+
+/** X-21 : la liste des versions (`toutes` : les changements de chaque ligne, pas seulement des dix premières). */
+export async function versionsDeLaVideoAction(videoId: string, toutes?: boolean): Promise<Resultat<VueVersions>> {
+  return essayer(() => versionsDeLaVideo(videoId, { toutes }));
+}
+
+export async function lectureDeLaVersionAction(videoId: string, versionId: string): Promise<Resultat<{ adresse: string; numero: number }>> {
+  return essayer(() => lectureDeLaVersion(videoId, versionId));
+}
+
+export async function revenirAVersionAction(videoId: string, versionId: string): Promise<Resultat<{ numero: number; phrase: string }>> {
+  const r = await essayer(() => revenirAVersion(videoId, versionId));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+/** X-03 : seuil d'alerte sur le coût d'une vidéo, en centimes ; `null` : le seuil habituel. */
+export async function reglerSeuilAlerteAction(centimes: number | null, videoId?: string): Promise<Resultat<number>> {
+  const r = await essayer(() => reglerSeuilAlerte(centimes));
+  revalidatePath("/reglages");
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+/** X-19a : la dictée maison. Rien n'est gardé, donc aucun écran à rafraîchir. */
+export async function transcrireRemarqueAction(donnees: FormData): Promise<Resultat<ResultatDictee>> {
+  return essayer(() => {
+    const son = donnees.get("son");
+    if (!(son instanceof Blob)) throw new ErreurStudio("DICTEE_TYPE", "Aucun enregistrement reçu.");
+    const videoId = donnees.get("videoId");
+    return transcrireRemarque(typeof videoId === "string" && videoId ? videoId : null, son, Number(donnees.get("dureeSec")));
+  });
 }

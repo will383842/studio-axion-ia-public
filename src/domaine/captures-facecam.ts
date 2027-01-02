@@ -27,6 +27,8 @@ export interface CaptureFacecam {
   rienACacher: boolean;
   zonesCachees: number;
   valideLe: string;
+  /** D-10 : « ce qu'il faut regarder ». Aucun écran ne la remplit encore. */
+  zone?: Cadre01;
 }
 
 /** Une capture retirée reste rangée (son fichier part avec la vidéo), mais n'est plus lue. */
@@ -39,12 +41,25 @@ export function estValidee(c: Partial<CaptureFacecam>): boolean {
   return typeof c.valideLe === "string" && c.valideLe !== "" && (c.rienACacher === true || (Number.isInteger(c.zonesCachees) && (c.zonesCachees as number) > 0));
 }
 
-/** Illisible, non validée ou retirée : écartée. */
+/** D-10 : un rectangle non vide, tout entier dans l'image ; sinon rien. */
+function lireZone(v: unknown): Cadre01 | undefined {
+  const { x, y, l, h } = (v ?? {}) as Partial<Cadre01>;
+  const nombre = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+  if (!nombre(x) || !nombre(y) || !nombre(l) || !nombre(h)) return undefined;
+  return x >= 0 && y >= 0 && l > 0 && h > 0 && x + l <= 1.001 && y + h <= 1.001 ? { x, y, l, h } : undefined;
+}
+
+/** Illisible, non validée ou retirée : écartée. Une zone illisible est oubliée, la capture reste. */
 export function lireCaptures(brut: unknown): CaptureFacecam[] {
   if (!Array.isArray(brut)) return [];
   return brut.filter((v): v is CaptureFacecam => {
     const c = (v ?? {}) as CaptureRangee;
     return !c.retireLe && !!c.id && typeof c.id === "string" && !!c.fichierId && typeof c.fichierId === "string" && texte(c.nom, NOM_CAPTURE_MAX) && texte(c.phrase, PHRASE_CAPTURE_MAX) && c.largeur > 0 && c.hauteur > 0 && estValidee(c);
+  }).map((c) => {
+    if (c.zone === undefined) return c;
+    const { zone, ...reste } = c;
+    const lue = lireZone(zone);
+    return lue ? { ...reste, zone: lue } : reste;
   });
 }
 

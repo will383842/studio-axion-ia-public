@@ -5,6 +5,7 @@ import type { Domaine } from "../interrupteurs-inventaire.test";
 export const DOMAINE: Domaine = {
   nom: "formats",
   litterales: {
+    "facecam.unifie": "eteint", // B-04 : modèle de calage, réservé
     afficherExemples: "allume",
     "alignement.voixSynthese": "eteint",
     "formats.prevenir": "valeur",
@@ -103,6 +104,7 @@ export const DOMAINE: Domaine = {
   planScenes: {},
   retouche: {},
   exclusCles: {
+    "facecam.monMateriel": "memoire", // D-18 : matériel déclaré (données)
     "tutoriel.index-scenes": "memoire",
     "facecam.habitudes": "memoire",
     "facecam.look": "memoire",
@@ -139,6 +141,6 @@ export const DOMAINE: Domaine = {
     "services/multicamera.ts:paramMulticamera(format)": { couvre: "facecam.multicamera" },
   },
   env: [],
-  nombre: { litterales: 9, constantes: 24, gabarits: 2, planScenes: 0, retouche: 0, exclusCles: 11, parExpression: 20, env: 0 }, // fusion master : parExpression 19 → 20 (cleParametrePlages) ; constantes 20 → 23 : 2 de cette branche + tutoriel.cap (master); constantes 23 → 24 : + imageVideo.preteAvecRemarques (S-13-g-v21q) ; litterales 8 → 9 : + tutoriel.voletAvantApres (N-05-VOLET-g2-v21r)
+  nombre: { litterales: 10, constantes: 24, gabarits: 2, planScenes: 0, retouche: 0, exclusCles: 12, parExpression: 20, env: 0 }, // fusion master : parExpression 19 → 20 (cleParametrePlages) ; constantes 20 → 23 : 2 de cette branche + tutoriel.cap (master); constantes 23 → 24 : + imageVideo.preteAvecRemarques (S-13-g-v21q) ; litterales 8 → 9 : + tutoriel.voletAvantApres (N-05-VOLET-g2-v21r)
   retirees: [],
 };

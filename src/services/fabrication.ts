@@ -75,6 +75,8 @@ import { accordCouvre, accordPropre, type AccordPrix } from "@/domaine/accord";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 // Facecam lot E : raccords de la chaîne vidéo (agent monteur, Décor IA, relecture), posés au chargement.
 import "./facecam-branchements";
+import { figerSousTitres } from "@/domaine/facecam-style/sous-titres";
+import { lireReglageFacecam } from "./reglages-facecam";
 // Mission H : raccords facultatifs de l'avocat (motion commune, monteur, multicaméra), coupés par défaut.
 import { entreesAvocatDuLancement } from "./avocat-branchements";
 import { entreeBibliothequeDuLancement } from "./bibliotheque-video";
@@ -322,6 +324,21 @@ async function mediasDeLaCommande(c: Pick<CommandeFabrication, "styles" | "acces
  */
 export const PARAM_FACECAM_REEL = "facecam.aligneur.reel";
 
+/**
+ * D-12 : la table des logos permis, refigée au lancement ET à chaque retouche (un logo retiré ne revient pas). Table
+ * vide : rien n'est écrit. Le choix « aucun » est gardé, sans table. Rien à changer : le MÊME objet est rendu.
+ */
+export async function avecLogosFacecam(entrees: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const avant = entrees.facecamLogos as { choix?: unknown } | undefined;
+  const table = avant?.choix === "aucun" ? {} : await (await import("./logos-outils")).tableLogosPermis();
+  const suivant = { ...(avant?.choix !== undefined ? { choix: avant.choix } : {}), ...(Object.keys(table).length ? { table } : {}) };
+  const vide = !Object.keys(suivant).length;
+  if (!avant && vide) return entrees;
+  const { facecamLogos: _ancien, ...reste } = entrees;
+  void _ancien;
+  return vide ? reste : { ...reste, facecamLogos: suivant };
+}
+
 async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   // Mise en ligne : allumé par défaut (le réel n'est pris que si STUDIO_ALIGNEUR_URL est posée) ; `false` en base le coupe.
   const reel = (await lireParametre<boolean>(PARAM_FACECAM_REEL, true)) === true;
@@ -330,7 +347,9 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   // Mission H : multicaméra du face caméra (réglage caché `facecam.multicamera`, coupé par défaut).
   const { lireReglageMulticameraFormat } = await import("./multicamera");
   const multicamera = (await lireReglageMulticameraFormat("facecam")).actif === true;
-  return { ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}) };
+  // D-15 : relecture en deux passes, éteinte par défaut ; le réglage n'est lu qu'ici.
+  const deuxPasses = (await lireReglageFacecam<boolean>("facecam.relectureDeuxPasses")) === true;
+  return { ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
 }
 
 /** Construit la commande de fabrication versionnée (AV2.2-1, contrat v2). */
@@ -383,6 +402,25 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
   if (!briques.son) styles.musique = null;
   // Face caméra : le style verrouillé est copié dans la commande (avant le dosage de l'animation, posé ensuite).
   if (format.id === "facecam") Object.assign(styles, await (await import("./style-facecam")).figerStylePourVideo(video));
+  // D-03 : le réglage des sous-titres maison n'est lu qu'ici ; ensuite seule la valeur figée compte.
+  if (format.id === "facecam" && styles.styleVerrouille) styles.styleVerrouille = figerSousTitres(styles.styleVerrouille, await lireReglageFacecam<boolean>("facecam.sousTitresMaison"));
+  // C-09 : la couleur du style enregistré est appliquée (vidéo > style > étoile > format). Étalonnage coupé : `null`, intact.
+  const couleurs = styles.styleVerrouille?.couleurs;
+  if (couleurs && styles.lut !== null) {
+    if (styles.styleOrigine?.["couleurs.lutId"] === "style" && couleurs.lutId) {
+      const e = couleurs.lutId === LUT_AUCUNE ? null : await depots().elements.obtenir(couleurs.lutId);
+      if (couleurs.lutId === LUT_AUCUNE || (e && e.type === "lut" && !e.archiveLe)) {
+        styles.lut = {
+          ...(e ? styleResolu<Extract<ValeurElement, { type: "lut" }>>(e, couleurs.lutId) : { id: LUT_AUCUNE, nom: "Sans LUT" }),
+          intensite: couleurs.intensite,
+          cible: styles.lut?.cible ?? ["personnage", "illustrations", "rushs", "decor", "accessoire"],
+          origine: "format",
+        };
+      } else console.warn("Couleur du style introuvable : la couleur habituelle est gardée.");
+    } else if (styles.lut && video.styles.lutId && video.styles.intensiteLut === undefined && styles.styleOrigine?.["couleurs.intensite"] === "style") {
+      styles.lut.intensite = couleurs.intensite;
+    }
+  }
   const budget = await lireParametre<Montant>("budget.mensuel", centimes(15000));
   // Lot R6 : calage choisi dans Réglages > Connexions, et calage de la voix de synthèse (coupé par défaut).
   const fournisseurAlignement = await lireParametre<string | null>("fournisseur.alignement", null);
@@ -423,7 +461,8 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
     styles,
     briques,
     // Lot M5 : mode « économique » (banques seulement, rien n'est fabriqué) lu par le moteur.
-    entrees: {
+    // D-12 : logos des outils cités, éteints par défaut ; seul `facecamLogos` change, jamais les réglages figés.
+    entrees: await (format.id === "facecam" ? avecLogosFacecam : async (e: Record<string, unknown>) => e)({
       ...video.entrees,
       ...((await modeEconomique(videoId)) ? { illustrationsEconomique: true } : {}),
       // Le fournisseur d'illustrations choisi dans Réglages (le moteur ne lit pas les réglages).
@@ -443,7 +482,7 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
       // ET montage final.
       ...(format.id === "tableau-anime" || format.id === "cas-concret" || format.id === "avocat" ? { [ENTREE_RESSEMBLANCE_VOIX]: await reglageRessemblanceVoix() } : {}),
       ...(await entreeBibliothequeDuLancement(video, { estimation: !!options.sansPlans })),
-    },
+    }),
     reglages: reglages.reglages,
     plans: plans.map((p) => ({
       id: p.id,
@@ -1112,12 +1151,14 @@ export const RETOUCHE_PAS_DISPONIBLE = "Refaire une seule phrase n'est pas possi
  * `options.styleVerrouille` / `styleOrigine` (A-11c, FACULTATIFS) : remplacent le style FIGÉ de la nouvelle version ;
  * absents, elle garde celui de la version courante.
  */
+/** Ce qu'une retouche peut changer dans la commande recopiée. */
+type CommandeChangee = { entrees?: Record<string, unknown>; styles?: CommandeFabrication["styles"]; dosageMotion?: CommandeFabrication["dosageMotion"] };
+type OptionsRetouche = { confirme?: AccordPrix; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"] } & CommandeChangee;
+
 export async function lancerRetouche(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche = {}): Promise<{ retoucheId: Id; travailId: Id }> {
   await exigerSession();
   return sousVerrouVideo(videoId, () => retoucheSousVerrou(videoId, planIds, consigne, options));
 }
-
-type OptionsRetouche = { confirme?: AccordPrix; entrees?: Record<string, unknown>; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"] };
 
 async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche): Promise<{ retoucheId: Id; travailId: Id }> {
   const d = depots();
@@ -1134,16 +1175,22 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   }
   // Réglage `casConcret.retouches` : relu avant d'interroger le moteur (son refus est synchrone).
   await preparerReglagesMoteur(courante.commande);
+  // D-12 : un logo retiré depuis le lancement ne revient pas par une retouche.
+  if (courante.commande.formatId === "facecam") {
+    const figes = courante.commande.entrees?.facecamLogos;
+    const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...(options.entrees ?? courante.commande.entrees ?? {}) };
+    const suivantes = await avecLogosFacecam(entrees);
+    if (suivantes !== entrees) options = { ...options, entrees: suivantes };
+  }
   const moteur = moteurDeCommande(courante.commande);
   // CORRECTEUR 1 — B1 : un moteur qui ne sait pas retoucher un passage pour de vrai ne rend jamais une vidéo
   // d'essai à la place de la vraie : refus clair, AVANT toute réservation (rien n'est payé, la vidéo ne change pas).
   if (!moteur.capacites.retoucheParPlan && !video.estDemo) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", RETOUCHE_PAS_DISPONIBLE);
-  // La commande de la nouvelle version : celle de la courante, avec les entrées et le style remplacés s'ils sont donnés.
-  const commandeRetouche: CommandeFabrication = {
-    ...courante.commande,
-    ...(options.entrees ? { entrees: options.entrees } : {}),
-    ...(options.styleVerrouille ? { styles: { ...courante.commande.styles, styleVerrouille: options.styleVerrouille, ...(options.styleOrigine ? { styleOrigine: options.styleOrigine } : {}) } } : {}),
-  };
+  // La commande de la nouvelle version : celle de la courante, avec ce que les options remplacent (entrées, styles, dosage,
+  // puis le style figé seul s'il est donné).
+  const changee: CommandeChangee = { ...(options.entrees ? { entrees: options.entrees } : {}), ...(options.styles ? { styles: options.styles } : {}), ...(options.dosageMotion ? { dosageMotion: options.dosageMotion } : {}) };
+  if (options.styleVerrouille) changee.styles = { ...(changee.styles ?? courante.commande.styles), styleVerrouille: options.styleVerrouille, ...(options.styleOrigine ? { styleOrigine: options.styleOrigine } : {}) };
+  const commandeRetouche: CommandeFabrication = { ...courante.commande, ...changee };
   // Facecam lot G : la retouche réelle n'existe que si la chaîne réelle est branchée pour cette commande.
   const refusRetouche = video.estDemo ? null : moteur.refusRetouche?.(commandeRetouche);
   if (refusRetouche) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", RETOUCHE_PAS_DISPONIBLE);

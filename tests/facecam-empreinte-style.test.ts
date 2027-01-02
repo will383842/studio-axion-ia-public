@@ -24,9 +24,10 @@ import type { PassageMonteur } from "@/moteurs/montage-facecam/monteur";
 /** Tous les champs, facultatifs compris. */
 const COMPLET: StyleVerrouille = {
   ...STYLE_NEUTRE,
-  visage: { ...STYLE_NEUTRE.visage, retoucheActive: true, peauCible: { L: 60, a: 12, b: 16, mesure: "apres-lut-bt709", version: 1 } },
+  visage: { ...STYLE_NEUTRE.visage, retoucheActive: true, dentsActives: true, peauCible: { L: 60, a: 12, b: 16, mesure: "apres-lut-bt709", version: 1 } },
   couleurs: { lutId: "lut-essai", intensite: 50 },
   animation: { ...STYLE_NEUTRE.animation, parMinute: false },
+  plans: { ...STYLE_NEUTRE.plans, auBonMoment: false },
   texte: { police: "Manrope", graisses: [400, 700], couleurs: { accent: "orangeBrique", clair: "ivoire", sombre: "encre" } },
   sortie: { cadence: 25, formats: ["9:16"], exportSoigne: false },
 };

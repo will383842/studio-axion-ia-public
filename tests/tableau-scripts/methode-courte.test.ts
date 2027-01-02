@@ -240,7 +240,7 @@ describe("règles de Will et témoin", () => {
     expect(REGLES_TABLEAU).toMatch(/Jamais conclure par « faites-le vous-même »/);
     expect(REGLES_TABLEAU).toMatch(/la fin dit qu'on le met en place/);
     expect(REGLES_TABLEAU).toMatch(/« cet outil vient de sortir », « nouvel outil »/);
-    expect(REGLES_TABLEAU).toMatch(/UNE cible : TPE, PME, ETI ou grand groupe/);
+    expect(REGLES_TABLEAU).toMatch(/UNE cible : TPE, PME, association ou fédération/);
     for (const m of ["complete", "courte"] as const) expect(requeteEcriture(DEMANDE_MODELE, ANGLE, undefined, {}, m).systeme[0].texte).toContain("UNE cible");
   });
 

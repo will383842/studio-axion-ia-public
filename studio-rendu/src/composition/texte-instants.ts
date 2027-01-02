@@ -8,8 +8,9 @@
  * répète ensuite (`concat` + `fps`). Le rendu est identique, image pour image.
  */
 import { APPARITION_ACTIVE, etatMotApparition } from "../../../src/briques/sous-titres/apparition.js";
-import { etiquetteAuTemps, opaciteBandeFond, paveAuTemps, sceneAuTemps } from "../../../src/briques/sous-titres/scene.js";
+import { etiquetteAuTemps, logoDiscretAuTemps, opaciteBandeFond, paveAuTemps, sceneAuTemps } from "../../../src/briques/sous-titres/scene.js";
 import { geometriePave } from "../../../src/briques/sous-titres/pave.js";
+import { empreintePastilleLogo } from "../../../src/briques/sous-titres/pastille-logo.js";
 import { bandeauAuTemps } from "../../../src/briques/sous-titres/bandeau-nom.js";
 import { encadreVisible, imagePlanAuTemps, incrustationsAuTemps, type ProprietesTexteComposition } from "../../../src/briques/composition/scene.js";
 
@@ -48,7 +49,9 @@ export function empreinteTexte(p: Pick<ProprietesTexteComposition, "sousTitres" 
   const gp = pave ? geometriePave(pave.boite, pave.taillePx, t - pave.debutS) : null;
   // BR-DESSIN-FACECAM-b-v20a : l'image du plan à l'instant entre dans l'empreinte seulement si le plan est posé (sans : inchangé).
   const imagePlan = p.planScenes ? imagePlanAuTemps(p.planScenes, t) : undefined;
-  return JSON.stringify([sous, encadreVisible(p.encadre, t), inc, ...(bandeau ? [[bandeau.visible, +bandeau.opacite.toFixed(4), +bandeau.decalageXPx.toFixed(2)]] : []), ...(etiquette ? [[etiquette.id, +etiquette.opacite.toFixed(4)]] : []), ...(bande === null ? [] : [["bande", bande]]), ...(gp && pave ? [["pave", +gp.echelle.toFixed(4), +gp.opacite.toFixed(4), pave.marque ?? null]] : []), ...(imagePlan === undefined ? [] : [["plan", imagePlan]]), ...(app.length ? [["apparition", app]] : [])]);
+  // D-12 : le logo discret entre, se tient puis sort ; il entre dans l'empreinte (sans `logosDiscrets` : inchangé).
+  const logo = p.sousTitres?.logosDiscrets ? logoDiscretAuTemps(p.sousTitres, t) : null;
+  return JSON.stringify([sous, encadreVisible(p.encadre, t), inc, ...(bandeau ? [[bandeau.visible, +bandeau.opacite.toFixed(4), +bandeau.decalageXPx.toFixed(2)]] : []), ...(etiquette ? [[etiquette.id, +etiquette.opacite.toFixed(4)]] : []), ...(bande === null ? [] : [["bande", bande]]), ...(gp && pave ? [["pave", +gp.echelle.toFixed(4), +gp.opacite.toFixed(4), pave.marque ?? null]] : []), ...(imagePlan === undefined ? [] : [["plan", imagePlan]]), ...(app.length ? [["apparition", app]] : []), ...(logo ? [["logo", empreintePastilleLogo(logo.geometrie, logo.etat)]] : [])]);
 }
 
 /** Suites d'images égales : une image rendue par suite, à l'instant de sa première image. */

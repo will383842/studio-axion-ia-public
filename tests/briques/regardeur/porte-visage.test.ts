@@ -137,7 +137,7 @@ describe("aucun autre chemin vers Claude pour les images de la face caméra", ()
       fautifs.push(...entreesHorsPorte(nom, texte));
     }
     expect(fautifs).toEqual([]);
-    expect(passages).toBe(2); // la relecture par la porte, et l'exception
+    expect(passages).toBe(3); // les deux relectures (une passe, D-15 en deux passes) par la porte, et l'exception
   });
 });
 

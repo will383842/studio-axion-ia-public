@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { GabaritCreation } from "@/components/creation/GabaritCreation";
 import { RecentsGenerateur } from "@/components/creation/RecentsGenerateur";
 import { DepotPrise } from "@/components/formats/facecam-animee/DepotPrise";
 import { versRecentsFacecamAnimee } from "@/components/formats/facecam-animee/vues-gabarit";
+import { remplacantDuFormat } from "@/domaine/formats-masques";
 import { dernieresFacecamAnimee, etatDepotFacecamAnimee } from "@/services/facecam-animee";
+import { formatsMasquesParReglage } from "@/services/formats-masques";
 
 export const metadata: Metadata = { title: "Face caméra animée" };
 export const dynamic = "force-dynamic";
@@ -15,6 +18,9 @@ export const dynamic = "force-dynamic";
  * en bas par `DepotPrise` (il porte l'état des prises), la page n'ajoute donc pas d'action.
  */
 export default async function PageFacecamAnimee() {
+  // A-14b : format masqué → la face caméra. Avant toute autre lecture.
+  const vers = remplacantDuFormat("facecam-animee", await formatsMasquesParReglage());
+  if (vers) redirect(vers);
   const [etat, dernieres] = await Promise.all([etatDepotFacecamAnimee(), dernieresFacecamAnimee()]);
   return (
     <GabaritCreation

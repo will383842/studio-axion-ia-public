@@ -27,7 +27,7 @@ export interface SourceIdees {
 }
 
 const METIERS = ["expert-comptable", "agent immobilier", "artisan plombier", "directeur d'usine", "DRH de groupe", "gérant de restaurant"];
-const TAILLES = ["TPE de 3 personnes", "PME de 40 salariés", "ETI de 400 salariés", "grand groupe"];
+const TAILLES = ["TPE de 3 personnes", "PME de 40 salariés", "association de 20 bénévoles", "fédération professionnelle"];
 const DOULEURS = ["relance les devis à la main chaque vendredi", "ressaisit les factures fournisseurs dans le logiciel", "trie les candidatures une par une", "répond aux mêmes mails clients toute la journée", "prépare le reporting mensuel à la main"];
 const CAS = ["assistant qui prépare la relance et la soumet", "lecture automatique des factures", "tri des candidatures avec résumé", "réponses préparées à valider d'un geste", "tableau de bord mis à jour seul"];
 const SUJETS = ["un nouveau modèle sait lire les PDF", "les agents IA dans les entreprises", "la facture électronique obligatoire"];

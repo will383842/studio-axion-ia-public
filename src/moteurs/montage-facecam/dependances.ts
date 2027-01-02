@@ -15,9 +15,11 @@ import { delaiSansNouvelleMs } from "@/fournisseurs/rendu/garde";
 import { obtenirServiceRendu, renduSimule } from "@/fournisseurs/rendu/client";
 import type { OutilsMontage } from "@/briques/composition/montage";
 import type { MemoireCartesAuto } from "@/briques/habillage-facecam";
+import { alignementFacecam, type ServicesCalage } from "./alignement-modele";
 import type { DependancesChaine } from "./chaine";
 import { GLOSSAIRE_FACECAM } from "./glossaire";
 import { recetteFacecam, RECETTE_COMPOSITION_FACECAM } from "./habillage";
+import { facecamAvecVosMots } from "./vos-mots-fournisseur";
 
 const DUREE_LECTURE_SEC = 24 * 3600;
 const DUREE_DEPOT_SEC = 6 * 3600;
@@ -27,12 +29,18 @@ const DUREE_DEPOT_SEC = 6 * 3600;
  * Posés une fois au chargement de `services/facecam-branchements.ts` ; absents (tests, simulation) : rien ne change.
  */
 export interface ServicesFacecam {
+  /** B-04 : choix du modèle de calage (réglages `coupes.aligneur` et `facecam.unifie`). Absent : calage d'aujourd'hui. */
+  calage?: ServicesCalage;
   /** X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, éteint par défaut). Absent : comme avant. */
   poidsVariable?: () => Promise<boolean>;
   /** A-11c : recalcul des coupes d'une vidéo déjà montée (`facecam.recalculCoupes`, éteint par défaut). */
   recalculCoupes?: () => Promise<boolean>;
   /** A-13 : un seul contrôle de fin (`facecam.controleCommun`, éteint par défaut). Absent : comme avant. */
   controleCommun?: () => Promise<boolean>;
+  /** B-06 : une mise en texte ratée arrête le montage (`facecam.arretClair`, éteint par défaut). Absent : comme avant. */
+  arretClair?: () => Promise<boolean>;
+  /** X-36 : vos mots pour la transcription, le plus récent d'abord (`facecam.vosMots`, éteint par défaut : aucun). */
+  vosMots?: () => Promise<string[]>;
   /** Agent monteur (lot D, `monteurPourFabrication`). `travailId` (lot G) : le plafond du monteur court depuis son début. */
   monteur?: (c: CommandeFabrication, travailId?: string) => DependancesChaine["monteur"];
   /** Décor IA (lot E1, `passeDecorFacecam`) ; appelé seulement si la commande l'a demandé. */
@@ -118,10 +126,11 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   const stockage = resoudreFournisseur("stockage");
   const urlLecture = async (cle: string) => (stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_LECTURE_SEC) : stockage.urlLecture(cle));
   return {
-    facecam,
+    facecam: services.vosMots ? facecamAvecVosMots(facecam, services.vosMots) : facecam,
     ...(services.poidsVariable ? { poidsVariable: services.poidsVariable } : {}),
     ...(services.recalculCoupes ? { recalculCoupes: services.recalculCoupes } : {}),
     ...(services.controleCommun ? { controleCommun: services.controleCommun } : {}),
+    ...(services.arretClair ? { arretClair: services.arretClair } : {}),
     urlLecture,
     urlDepot: async (cle, mime) => {
       if (!stockage.urlDepotDuree) throw new Error("Stockage sans dépôt signé : le face caméra réel exige R2.");
@@ -135,7 +144,7 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
     },
     glossaire: GLOSSAIRE_FACECAM,
     // Calage du texte validé sur le son monté : l'aligneur existant, même conteneur (`/alignements`).
-    alignement: resoudreFournisseur("alignement", "studio-aligneur"),
+    alignement: alignementFacecam(resoudreFournisseur("alignement", "studio-aligneur"), commande, services.calage),
     ecrireJsonGz: async (cle, donnees) => {
       if (!stockage.urlDepotDuree) return;
       const { gzipSync } = await import("node:zlib");

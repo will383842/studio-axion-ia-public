@@ -61,7 +61,8 @@ function phraseDuHaut(lignes: LigneBilan[]): string {
   return phrases.join(" ") || "Tout est vérifié.";
 }
 
-export function vueBilan(projetMontage: unknown, alertes: readonly AlerteQualite[] = []): VueBilan | null {
+/** `sansManques` : le compte rendu dit déjà les éléments non faits, le bilan ne les redit pas. */
+export function vueBilan(projetMontage: unknown, alertes: readonly AlerteQualite[] = [], options: { sansManques?: boolean } = {}): VueBilan | null {
   const projet = objet(projetMontage);
   const bilan = objet(projet?.controleFin);
   if (!projet || !bilan || !Array.isArray(bilan.lignes)) return null;
@@ -70,6 +71,7 @@ export function vueBilan(projetMontage: unknown, alertes: readonly AlerteQualite
   const dites = new Set<string>();
   const ajouter = (cle: string, etat: EtatLigneBilan, message: string, titre?: string, format?: string) => {
     dites.add(message);
+    if (options.sansManques && message.startsWith("1 élément non fait")) return;
     if (MONTANT.test(message.replace(/«[^»]*»?/g, ""))) return;
     const court = message.slice(0, LONGUEUR_MAX);
     lignes.push({ cle, etat, titre: titre ?? court, message: court, ...(format ? { format } : {}) });

@@ -160,3 +160,66 @@ describe("mode d'emploi", () => {
     expect(dansLeDoc).toEqual(dansLaTable);
   });
 });
+
+describe("le dernier palier, dans l'ordre (A-15b)", () => {
+  const UNIFIE = "facecam.unifie";
+  const CHAT = "facecam.chat.confirmation";
+  const AVANT_UNIFIE = ["facecam.controleCommun", "facecam.styleVerrouille", "facecam.renduSurPiste", "facecam.animation.etape", CHAT];
+  const MASQUE = "formats.masques";
+  const masquer = (formats: string[], etat: EtatAllumage) => demander(MASQUE, etat, formats);
+
+  it("le générateur unique ne s'allume pas juste après le coût", () => {
+    expect(demander(UNIFIE, apresAvoir(COUT))).toBe(`Il faut d'abord allumer : ${AVANT_UNIFIE.join(", ")}`);
+  });
+
+  it.each(AVANT_UNIFIE)("sans %s, le générateur unique est refusé et la marche est nommée", (manque) => {
+    const etat = apresAvoir(COUT, ...AVANT_UNIFIE.filter((c) => c !== manque));
+    expect(demander(UNIFIE, etat)).toBe(`Il faut d'abord allumer : ${manque}`);
+  });
+
+  it.each(["facecam.ecranUnique", "facecam.chat.ordresMontage"])("sans %s, la confirmation du chat est refusée", (manque) => {
+    const avant = ["facecam.ecranUnique", "facecam.chat.ordresMontage"];
+    const etat = apresAvoir(COUT, ...avant.filter((c) => c !== manque));
+    expect(demander(CHAT, etat)).toBe(`Il faut d'abord allumer : ${manque}`);
+    expect(demander(CHAT, apresAvoir(COUT, ...avant))).toBeNull();
+  });
+
+  it("le calage doit être lisible par le conteneur", () => {
+    const etat = apresAvoir(COUT, ...AVANT_UNIFIE);
+    expect(demander(UNIFIE, etat)).toBeNull();
+    expect(demander(UNIFIE, { ...etat, capacites: [] })).toBe("Le serveur ne sait pas encore faire : aligner.modele");
+    expect(demander(UNIFIE, { ...etat, capacites: ["rendu:aligner.modele"] })).toBe("Le serveur ne sait pas encore faire : aligner.modele");
+  });
+
+  it("l'ancien format ne se masque pas avant le générateur unique", () => {
+    expect(masquer(["facecam-animee"], apresAvoir(COUT))).toBe("Il faut d'abord allumer : facecam.unifie");
+    expect(masquer(["autre", "facecam-animee"], apresAvoir(COUT))).toBe("Il faut d'abord allumer : facecam.unifie");
+    expect(masquer(["autre"], apresAvoir(COUT))).toBeNull();
+    expect(masquer(["facecam-animee"], apresAvoir(COUT, UNIFIE))).toBeNull();
+  });
+
+  it("retirer un format de la liste n'est jamais refusé, même avec une marche non vérifiée", () => {
+    const etat: EtatAllumage = { ...vide, valeurs: { [MASQUE]: ["facecam-animee", "autre"], "facecam.controleCommun": true } };
+    expect(masquer(["facecam-animee"], etat)).toBeNull();
+    expect(masquer(["autre"], etat)).toBeNull();
+    expect(masquer([], etat)).toBeNull();
+  });
+
+  it("un format déjà masqué n'est pas rejugé quand la liste s'allonge d'un autre", () => {
+    const etat = apresAvoir(COUT);
+    etat.valeurs[MASQUE] = ["facecam-animee"];
+    etat.valides = [COUT, MASQUE];
+    expect(masquer(["facecam-animee", "autre"], etat)).toBeNull();
+  });
+
+  it("le mode d'emploi dit les mêmes marches d'avant", () => {
+    const doc = readFileSync(join(process.cwd(), "docs/facecam/allumage.md"), "utf8");
+    for (const cle of [UNIFIE, CHAT]) {
+      const rangee = doc.split("\n").find((l) => l.startsWith(`| ${ligne(cle).rang} | \`${cle}\``))!;
+      const avant = rangee.split("|")[4];
+      expect([...avant.matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((n) => n.startsWith("facecam."))).toEqual([...ligne(cle).apres]);
+      for (const c of ligne(cle).capacites ?? []) expect(avant).toContain(`\`${c.nom}\``);
+    }
+    expect(doc).toContain("## Le dernier palier, pas à pas");
+  });
+});
