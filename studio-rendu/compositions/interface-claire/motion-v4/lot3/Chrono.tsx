@@ -5,9 +5,11 @@ import React from "react";
  * (14 i, out cubic) ; CLAQUE à l'arrivée ; libellé en sur-étiquette. Option `trop-long` : le cadran passe GRIS et se fait barrer.
  * Cotes : cadran 250 px (fiche : 0,30 L ≈ 324 px, réduit pour tenir dans la zone M1 sous la bande ivoire), temps Montserrat 120.
  */
-import { Easing, useCurrentFrame } from "remotion";
-import { accents, Anim, COULEURS, courbe, DESCENTE, lerp, melange, MONTSERRAT, ombre, Plaque, ressort, secousse, Son, TRAIT } from "./commun-lot3";
+import { useCurrentFrame } from "remotion";
+import { accents, Anim, COULEURS, courbe, DESCENTE, lerp, melange, MONTSERRAT, ombre, Plaque, ressort, secousse, Son, TRAIT, W } from "./commun-lot3";
 import type { ClePrise, Palette } from "./commun-lot3";
+import { ajuster } from "../lot1/EtiquetteTete";
+import { freinCubique, mouvementUni } from "../communs/mouvement";
 
 export type PropsChrono = {
   palette: Palette;
@@ -47,10 +49,15 @@ export function Chrono(props: PropsChrono) {
   const duree = dureeChrono(props);
   const iSortie = duree - 3;
   const D = 250, cx = 80, cy = 100;
-  const p = courbe(i, d0, NB, Easing.out(Easing.cubic));
+  const p = courbe(i, d0, NB, freinCubique);
   const valeur = secondes * p;
   const angle = 720 * p;
-  const claque = i >= d0 + NB ? 1 + 0.12 * (1 - ressort("CLAQUE", i - (d0 + NB))) : 1;
+  const uni = mouvementUni();
+  const claque = !uni && i >= d0 + NB ? 1 + 0.12 * (1 - ressort("CLAQUE", i - (d0 + NB))) : 1;
+  // Mode uni : la plaque a dès la première image la largeur de la valeur finale ; arrêt net, sans secousse ni claque.
+  const final = fmt(secondes);
+  const corpsTemps = uni ? Math.min(120, Math.floor((0.9 * W - 352 - 72) / (final.length * 0.79))) : 120;
+  const enLibelle = uni ? ajuster(libelle, 0.9 * W - 360 - 34, 40) : { texte: libelle, corps: 40 };
   const iBarre = d0 + NB + 8;
   const gris = mode === "trop-long" ? courbe(i, iBarre + 5, 3) : 0;
   const pb = mode === "trop-long" ? courbe(i, iBarre, 5) : 0;
@@ -59,7 +66,7 @@ export function Chrono(props: PropsChrono) {
   for (let k = 0; k < NB; k += 2) sons.push(<Son key={`t${k}`} i0={d0 + k} fichier={k % 4 ? "tick_002" : "tick_001"} volume={0.4} />);
   if (mode === "gagne" && ding) sons.push(<Son key="d" i0={d0 + NB} fichier="ding-3" volume={0.35} />);
   if (mode === "trop-long") sons.push(<Son key="f" i0={iBarre} fichier="feutre" volume={0.4} />);
-  const sh = secousse(i - (d0 + NB), 0.006 * 1080) * (mode === "gagne" ? 1 : 0);
+  const sh = uni ? 0 : secousse(i - (d0 + NB), 0.006 * W) * (mode === "gagne" ? 1 : 0);
   return (
     <>
       {sons}
@@ -78,12 +85,14 @@ export function Chrono(props: PropsChrono) {
       </Anim>
       {/* temps sur plaque ACCENT_2 */}
       <Anim i={i} i0={2} iSortie={iSortie} entree="etire" incl={2} x={352 + sh} y={cy + 6} z={4} origine="0% 50%" w={600} vie={{ debut: d0 + NB + 6 }} id="temps">
-        <Plaque fond={ACCENT_2} corps={120} style={{ fontVariantNumeric: "tabular-nums" }} bord={TRAIT.MOYEN}>
-          {fmt(Math.min(secondes, Math.round(valeur)))}
+        <Plaque fond={ACCENT_2} corps={corpsTemps} style={{ fontVariantNumeric: "tabular-nums" }} bord={TRAIT.MOYEN}>
+          {uni ? (
+            <span data-plaque="temps" style={{ width: Math.ceil(final.length * corpsTemps * 0.79), display: "inline-block", textAlign: "center" }}>{fmt(Math.min(secondes, Math.round(valeur)))}</span>
+          ) : fmt(Math.min(secondes, Math.round(valeur)))}
         </Plaque>
       </Anim>
       <Anim i={i} i0={il} iSortie={iSortie} incl={-2} x={360} y={cy + 150} z={5} origine="0% 100%" vie={{ debut: il + 8 }} id="libelle-chrono">
-        <Plaque fond={E} texte={COULEURS.BLANC} corps={40}>{libelle}</Plaque>
+        <Plaque fond={E} texte={COULEURS.BLANC} corps={enLibelle.corps}>{enLibelle.texte}</Plaque>
       </Anim>
     </>
   );
