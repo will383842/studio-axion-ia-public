@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createElement } from "react";
+import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { ParametresExport, ProprietesTexteComposition } from "@/briques/composition/scene";
@@ -26,7 +26,9 @@ vi.mock("../../studio-rendu/node_modules/remotion/dist/esm/index.mjs", () => fau
 vi.mock("../../studio-rendu/compositions/sous-titres", () => ({ CalqueSousTitres: () => null }));
 vi.mock("../../studio-rendu/compositions/commune/PlanSousTexte", () => ({ PlanSousTexte: () => null }));
 vi.mock("../../studio-rendu/compositions/commune/polices", () => ({ chargerPoliceTitre: () => {}, FAMILLE_TITRE: "Titre" }));
-const { TexteCompose } = await import("../../studio-rendu/compositions/commune/TexteCompose");
+// Chemin tenu dans une variable : `tsc` à la racine ne suit pas le rendu, qui a ses propres dépendances (`remotion`).
+const CHEMIN = "../../studio-rendu/compositions/commune/TexteCompose";
+const { TexteCompose } = (await import(/* @vite-ignore */ CHEMIN)) as { TexteCompose: ComponentType<ProprietesTexteComposition> };
 
 const EXPORT: ParametresExport = { fps: 25, debitKbps: 14_000, debitMaxKbps: 16_000, audioKbps: 256, audioHz: 48_000, mode: "crf", crf: 17, source10bits: true };
 const FINI: ParametresExport = { ...EXPORT, finPropre: { dureeSec: 1, tenueSec: 0.4, fonduSec: 0.4, couleur: "black" } };

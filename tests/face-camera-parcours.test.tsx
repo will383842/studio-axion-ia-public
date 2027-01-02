@@ -248,6 +248,9 @@ describe("les actions face caméra", () => {
     // X-22d : l'aperçu ne change pas la fiche de la vidéo ; seul l'écran face caméra est rafraîchi.
     lancerApercuAction: { toujours: [], nouveau: NOUVEAU },
     annulerApercuAction: { toujours: [], nouveau: NOUVEAU },
+    // X-37 : le témoin et « un autre style » sont des aperçus.
+    lancerTemoinAction: { toujours: [], nouveau: NOUVEAU },
+    autreStyleAction: { toujours: [], nouveau: NOUVEAU },
     // Le second argument est la vidéo.
     reglerSeuilAlerteAction: { toujours: ["/reglages"], nouveau: ["/videos", "/videos/x", "/face-camera", "/face-camera/x"] },
     changerFormatsFacecamAction: { toujours: VIDEO, nouveau: NOUVEAU },

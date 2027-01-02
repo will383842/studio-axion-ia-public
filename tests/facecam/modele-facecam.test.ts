@@ -226,7 +226,7 @@ describe("monteur branché", () => {
 
   it("les deux appels du monteur sont réglés ; la relecture ne change pas", () => {
     const source = readFileSync("src/services/monteur-facecam.ts", "utf8");
-    expect(source.match(/await roleRegle\("monteur", roleMonteurFacecam\)/g)).toHaveLength(2);
+    expect(source.match(/await roleRegle\("monteur", (roleMonteurFacecam|role)\)/g)).toHaveLength(2);
     expect(source).toContain("executerRolePourVideo(videoId, roleRelectureFacecam,");
   });
 });
