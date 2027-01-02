@@ -87,6 +87,9 @@ function cleDeLaVideo(videoId: Id, cle: unknown): string {
 
 const calculDepuis = new Map<string, number>();
 const enCours = new Map<string, Promise<VuePlanche>>();
+/** Essais ratés par jeu de réglages : « Réessayer » part sous un identifiant neuf, trois fois au plus. */
+const rates = new Map<string, number>();
+const REPRISES_MAX = 3;
 
 export async function plancheVisage(videoId: Id, dep: DependancesPlanche = {}): Promise<VuePlanche> {
   const ouverte = await ouvrir(videoId);
@@ -174,7 +177,12 @@ async function preparer({ video, version }: Awaited<ReturnType<typeof ouvrir>>, 
     .update(JSON.stringify([reglages, (lutEnvoyee as { intensite?: number } | undefined)?.intensite, lut?.cle, prise.cle, pisteCle, pointsCle, passeCle, niveaux, niveauVideo, coupes, grain]))
     .digest("hex")
     .slice(0, 24);
-  const idTravail = cleTravailPlanche({ videoId: video.id, versionId: version.id, empreinte });
+  const reprises = rates.get(empreinte) ?? 0;
+  const idTravail = cleTravailPlanche({ videoId: video.id, versionId: version.id, empreinte: reprises ? `${empreinte}-${reprises}` : empreinte });
+  const rate = (raison: "echec" | "trop-long") => {
+    rates.set(empreinte, Math.min(reprises + 1, REPRISES_MAX));
+    return sans(raison);
+  };
   const dossier = `${prefixeFacecam(video.id)}${version.id}/planche/${empreinte}/`;
 
   let e = await facecam.suivre("image", idTravail);
@@ -206,10 +214,10 @@ async function preparer({ video, version }: Awaited<ReturnType<typeof ouvrir>>, 
     calculDepuis.set(idTravail, debut);
     if (maintenant() - debut <= CALCUL_MAX_MS) return { etat: "preparation" };
     await facecam.annuler?.("image", idTravail);
-    return sans("trop-long");
+    return rate("trop-long");
   }
   calculDepuis.delete(idTravail);
-  if (e.statut === "echec") return e.erreur.injoignable ? { etat: "preparation" } : sans("echec");
+  if (e.statut === "echec") return e.erreur.injoignable ? { etat: "preparation" } : rate("echec");
 
   const resultat = e.resultat as unknown as { images?: ImagePlanche[]; grain?: { avec: string; sans: string } | null };
   const images = resultat.images ?? [];

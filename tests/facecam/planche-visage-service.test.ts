@@ -190,6 +190,17 @@ describe("C-07 · la planche à la demande", () => {
   });
 });
 
+describe("C-07 · réessayer", () => {
+  it("après un échec, l'appel suivant soumet un travail neuf, trois fois au plus", async () => {
+    // Réglages propres à ce cas : les essais ratés sont comptés par jeu de réglages.
+    await preparerVersion((c) => void (c.styles.styleVerrouille!.visage.retouche = "soigne"));
+    const { soumis, dep } = conteneur(() => ({ statut: "echec", erreur: { code: "inconnu", message: "", reessayable: true } }));
+    for (let i = 0; i < 6; i++) expect(await plancheVisage(VIDEO, dep)).toEqual({ etat: "sans-planche", raison: "echec" });
+    expect(new Set(soumis.map((d) => d.idTravail)).size).toBe(soumis.length);
+    expect(soumis).toHaveLength(4);
+  });
+});
+
 describe("C-07 · garder le niveau", () => {
   it("écrit le style, pas la vidéo", async () => {
     await preparerVersion();

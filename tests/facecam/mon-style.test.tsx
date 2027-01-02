@@ -1,0 +1,87 @@
+/** D-20d, étape 6 : l'écran « Mon style » et sa vue. */
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { STYLE_NEUTRE } from "@/domaine/facecam-style";
+import type { Video } from "@/domaine/types";
+import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
+import { preparerMotDePasse } from "../helpers/g1a";
+
+vi.mock("next/headers", () => mockHeaders);
+vi.mock("next/navigation", () => ({ ...mockNavigation, useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
+const auth = await import("@/services/auth");
+const { construireCommande } = await import("@/services/fabrication");
+const { ecrireStyle, lireStyleCourant } = await import("@/services/style-facecam");
+const { ajouterHabitude, refuserRegle } = await import("@/services/monteur-facecam");
+const { ecrireParametre } = await import("@/services/_commun");
+const { vueMonStyle } = await import("@/services/mon-style-facecam");
+const { EcranMonStyle } = await import("@/components/facecam/parcours/MonStyle");
+
+const VIDEO = "v-04";
+const MDP = "essai-style-ecran";
+const rien = () => {};
+
+beforeAll(async () => {
+  await preparerMotDePasse(MDP);
+});
+
+beforeEach(async () => {
+  reinitialiserDepots();
+  reinitialiserRequete();
+  await auth.seConnecter(MDP, false);
+  await depots().videos.modifier(VIDEO, { formatId: "facecam", styles: {}, entrees: {}, ratios: ["9:16"], estDemo: true } as Partial<Video>);
+  const c = await construireCommande(VIDEO);
+  await depots().versions.enregistrer({ id: "ver-s", videoId: VIDEO, numero: 90, statut: "prete", choisie: true, commande: c, creeLe: new Date().toISOString(), majLe: new Date().toISOString() } as never);
+  await depots().videos.modifier(VIDEO, { versionChoisieId: "ver-s", statut: "prete" });
+  await ecrireParametre("facecam.ecranUnique", true);
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+type Vue = NonNullable<Awaited<ReturnType<typeof vueMonStyle>>>;
+const rendre = (vue: Vue, plus: { confirme?: number } = {}) =>
+  renderToStaticMarkup(<EcranMonStyle vue={vue} occupe={false} onGarder={rien} onTeint={rien} onDemanderRetour={rien} onRevenir={rien} onRetirer={rien} {...plus} />);
+
+describe("D-20d · Mon style", () => {
+  it("écran unique éteint : pas de vue", async () => {
+    await ecrireParametre("facecam.ecranUnique", false);
+    expect(await vueMonStyle(VIDEO)).toBeNull();
+  });
+
+  it("le numéro, une ligne par choix, les styles d'avant, replié", async () => {
+    await ecrireStyle({ ...STYLE_NEUTRE }, STYLE_NEUTRE.numero);
+    const vue = (await vueMonStyle(VIDEO))!;
+    expect(vue.numero).toBe((await lireStyleCourant()).numero);
+    expect(vue.lignes.length).toBeGreaterThan(3);
+    expect(vue.precedents.map((p) => p.numero)).toContain(STYLE_NEUTRE.numero);
+    const html = rendre(vue);
+    expect(html).toMatch(/^<details/);
+    expect(html).not.toMatch(/<details[^>]*open/);
+    for (const t of [`Mon style, n° ${vue.numero}`, "Garder les choix de cette vidéo", "Revenir à un style d’avant"]) expect(html).toContain(t);
+    expect(html).not.toContain("Garder ce teint");
+  });
+
+  it("images chez Claude : la phrase suit le réglage", async () => {
+    expect(rendre((await vueMonStyle(VIDEO))!)).toContain("Aucune image de vous ne part chez Claude.");
+    await ecrireParametre("facecam.imagesClaude", "masquees");
+    expect(rendre((await vueMonStyle(VIDEO))!)).toContain("12 images au plus partent, visage masqué.");
+  });
+
+  it("revenir demande une confirmation", async () => {
+    await ecrireStyle({ ...STYLE_NEUTRE }, STYLE_NEUTRE.numero);
+    const html = rendre((await vueMonStyle(VIDEO))!, { confirme: STYLE_NEUTRE.numero });
+    expect(html).toContain("Vos prochaines vidéos prendront le style n° 0. Celles déjà faites ne changent pas.");
+  });
+
+  it("X-34 : ce que j'ai retenu, et ce que j'ai refusé, seulement style qui apprend allumé", async () => {
+    await ajouterHabitude("moins de cartes");
+    await refuserRegle('reglage:rythmeCoupes:"serre"');
+    expect((await vueMonStyle(VIDEO))!).toMatchObject({ retenu: [], refuses: [] });
+    await ecrireParametre("facecam.styleApprend", true);
+    const html = rendre((await vueMonStyle(VIDEO))!);
+    for (const t of ["Ce que j’ai retenu", "moins de cartes", "Retirer", "coupes : ", "Me le reproposer"]) expect(html.toLowerCase()).toContain(t.toLowerCase());
+    expect(html).not.toContain("reglage:");
+  });
+});
