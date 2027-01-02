@@ -821,3 +821,22 @@ describe("X-20, étape 6 · un élément non fait n'est dit qu'une fois", () => 
     expect(await dits()).not.toContain("1 élément non fait");
   });
 });
+
+describe("X-37 · les ordres de l'animation témoin", () => {
+  it("chat des ordres éteint : la phrase suit son chemin d'avant, aucun témoin", async () => {
+    await preparer();
+    const r = await dire("montre-moi une animation d'abord");
+    expect(r.texte).not.toContain("Pas encore possible.");
+    expect((await versions()).filter((v) => v.statut === "maquette")).toEqual([]);
+  });
+
+  it("chat allumé, témoin éteint : « Pas encore possible », sans Claude ; « autre style » sans témoin va chez Claude", async () => {
+    await ecrireParametre("facecam.chat.ordresMontage", true);
+    await preparer();
+    expect((await dire("montre-moi une animation d'abord")).texte).toBe("Pas encore possible.");
+    expect((await dire("annule l'animation témoin")).texte).toBe("Pas encore possible.");
+    expect(claude.appels).toBe(0);
+    await dire("essaie un autre style");
+    expect(claude.appels).toBe(1);
+  });
+});

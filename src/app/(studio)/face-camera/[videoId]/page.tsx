@@ -29,7 +29,7 @@ import { unSeulChatFacecam } from "@/services/retouche-chat/pont-monteur";
 import { listerVosMots, motsAVerifierDeLaVideo } from "@/services/vos-mots";
 import { FriseParcours } from "@/components/facecam/parcours/FriseParcours";
 import { ReglagesSimples, type ApercuEcran } from "@/components/facecam/parcours/ReglagesSimples";
-import { apercuDeLaVideo, apercuPossible } from "@/services/apercu-facecam";
+import { apercuDeLaVideo, apercuPossible, temoinPossible } from "@/services/apercu-facecam";
 import { CarnetRetoursLie } from "@/components/facecam/retours/CarnetRetoursLie";
 import { VotrePrise } from "@/components/facecam/parcours/VotrePrise";
 import { VotreVideoFacecam } from "@/components/facecam/VotreVideoFacecam";

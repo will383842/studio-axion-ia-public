@@ -102,7 +102,7 @@ import { roleMonteurHabillage, roleMonteurHabillageMontage, roleMonteurMontage }
 import { lireJoursGarde } from "@/domaine/garde-prise";
 import { demandeDePriseAuChat } from "./garde-prise-facecam";
 import { choisirOuverture, proposerOuvertures } from "./ouverture-facecam";
-import { ordresMontage, type OrdreMontage } from "@/moteurs/montage-facecam/monteur/ordres-montage";
+import { ordresMontage, ordreTemoin, type OrdreMontage } from "@/moteurs/montage-facecam/monteur/ordres-montage";
 import { separerQuestion, repondre, type DonneesReponse } from "@/moteurs/montage-facecam/monteur/questions-montage";
 import { appliquerMontage } from "@/moteurs/montage-facecam/monteur/coupes-et-plans";
 import { DISPONIBILITE_MONTAGE } from "@/moteurs/montage-facecam/monteur/disponibilite";
@@ -709,6 +709,12 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     const o = ordresMontage(demandePermise, { mots: [] });
     if (o?.[0].sorte === "annuler" || o?.[0].sorte === "avant") return finir({ texte: await annulerDepuisLeFil(videoId, o[0].sorte) });
   }
+  // X-37 : l'animation témoin. Réglages du chat éteints : la phrase suit son chemin habituel.
+  const surTemoin = ordreTemoin(demandePermise);
+  if (surTemoin) {
+    const texte = await temoinDepuisLeFil(videoId, surTemoin);
+    if (texte) return finir({ texte });
+  }
   // X-36 : « ajoute le mot … à ma liste ».
   if (await allume("facecam.vosMots")) {
     const m = ordreMot(demandePermise);
@@ -1215,6 +1221,30 @@ async function regleARetenir(videoId: Id, courante: { id: Id; creeLe: string; pa
   if (!demande) return { texte: "Je n'ai rien à retenir : faites d'abord une demande ou un réglage sur cette vidéo." };
   if (!demandeGenerale(demande.texte)) return { texte: "Votre dernière demande ne vaut que pour cette vidéo : je ne la retiens pas." };
   return { texte: `Je peux retenir pour vos prochaines vidéos : « ${demande.texte} ». Répondez « oui, retiens » pour la garder.`, aGarder: { sorte: "habitude", question: "retiens", texte: demande.texte } };
+}
+
+/** X-37. `null` : la phrase suit son chemin (chat des ordres éteint, ou « autre style » sans témoin). */
+async function temoinDepuisLeFil(videoId: Id, geste: "voir" | "annuler" | "autre-style"): Promise<string | null> {
+  if ((await lireReglageFacecam("facecam.chat.ordresMontage").catch(() => false)) !== true) return null;
+  const apercus = await import("./apercu-facecam");
+  const vu = await apercus.apercuDeLaVideo(videoId);
+  // « Autre style » et « annule » ne parlent du témoin que s'il y en a un.
+  if (geste === "autre-style" && !vu.temoin) return null;
+  const allumes = (await lireReglageFacecam("facecam.apercuRapide").catch(() => false)) === true && (await lireReglageFacecam("facecam.animation.temoin").catch(() => false)) === true;
+  if (!allumes) return "Pas encore possible.";
+  try {
+    if (geste === "annuler") {
+      if (!vu.temoin || (vu.etat !== "en-file" && vu.etat !== "en-cours")) return "Aucune animation témoin en préparation.";
+      await apercus.annulerApercu(videoId);
+      return "J'ai arrêté l'animation témoin.";
+    }
+    if (geste === "voir") await apercus.lancerApercu(videoId, {}, { temoin: true });
+    else await apercus.autreStyle(videoId);
+    return "Je prépare une animation, pour voir. Votre vidéo n'est pas touchée.";
+  } catch (e) {
+    if (!(e instanceof ErreurStudio)) throw e;
+    return e.message;
+  }
 }
 
 async function oublierRegle(videoId: Id): Promise<string> {

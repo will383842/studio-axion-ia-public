@@ -586,7 +586,8 @@ function inchange(actuel: Travail | null, lu: Travail): actuel is Travail {
 function seulementReprogramme(actuel: Travail | null, lu: Travail): actuel is Travail {
   if (!actuel || actuel.statut !== lu.statut || actuel.tentatives !== lu.tentatives) return false;
   if (actuel.statut !== "en_cours" && actuel.statut !== "en_file") return false;
-  const sans = (t: Travail) => JSON.stringify({ ...t, modifieLe: undefined, reprise: undefined, reprisApresPanne: undefined, urgent: undefined });
+  // L'avis de réception, posé pendant le tour, n'avance rien non plus (`ecrireAvancement` le garde).
+  const sans = (t: Travail) => JSON.stringify({ ...t, modifieLe: undefined, reprise: undefined, reprisApresPanne: undefined, urgent: undefined, ...(t.parametres ? { parametres: { ...t.parametres, avisEnvoi: undefined } } : {}) });
   return sans(actuel) === sans(lu);
 }
 
@@ -635,7 +636,8 @@ export async function ecrireAvancement(lu: InstantaneTravail, sortie: { travail:
   // Mise en ligne (Will, 18/10) : un travail sorti de la file ne redevient jamais `en_file` (certains moteurs le
   // renvoient tant qu'aucune étape n'a commencé, alors que l'appel payant est déjà parti).
   const statut = sortie.travail.statut === "en_file" && actuel.statut === "en_cours" ? "en_cours" : sortie.travail.statut;
-  let travail: Travail = { ...sortie.travail, statut, reprise: undefined, estDemo: t.estDemo, urgent: actuel.urgent, ...(actuel.reprisApresPanne ? { reprisApresPanne: true as const } : {}) };
+  const avisEnvoi = actuel.parametres?.avisEnvoi;
+  let travail: Travail = { ...sortie.travail, ...(avisEnvoi ? { parametres: { ...sortie.travail.parametres, avisEnvoi } } : {}), statut, reprise: undefined, estDemo: t.estDemo, urgent: actuel.urgent, ...(actuel.reprisApresPanne ? { reprisApresPanne: true as const } : {}) };
   // Relecture finale : les suites d'une fabrication terminée sont notées DANS cette écriture (jamais perdues par un arrêt).
   if (sortie.resultat && travail.statut === "termine" && travail.versionId) {
     const video = await d.videos.obtenir(travail.cibleId);

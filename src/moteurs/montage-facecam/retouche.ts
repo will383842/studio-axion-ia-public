@@ -17,7 +17,7 @@
  */
 import { lireCaptures } from "@/domaine/captures-facecam";
 import { marqueAnimation, type EtatAnimation } from "./animation";
-import { estCleApercu, PREFIXE_APERCU, qualiteDe } from "./qualite-rendu";
+import { estCleApercu, PREFIXE_APERCU, qualiteDe, temoinDe } from "./qualite-rendu";
 import { lireRetouches } from "./animation-retouches";
 import { lireBlocAnimation } from "@/domaine/facecam-animation";
 import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
@@ -185,7 +185,7 @@ export function signatureMontage(entrees: Record<string, unknown> | undefined, s
     habillage: empreinte(JSON.stringify({ passages, bruitages: reglages.son.bruitages, ...(reglages.cartesAutoRetirees.length ? { cartesAutoRetirees: reglages.cartesAutoRetirees } : {}), ...(reglages.correctionsSousTitres.length ? { correctionsSousTitres: reglages.correctionsSousTitres } : {}), ...(reglages.cartesAuto.length ? { cartesAuto: reglages.cartesAuto } : {}), ...(reglages.sousTitres ? { sousTitres: reglages.sousTitres } : {}) })),
     ...(style ? { style: signatureStyle(style) } : {}),
     // Ni bruitages (posés au mixage), ni numéro de style, ni heure, ni clé de fichier.
-    ...((marque) => (marque ? { animation: empreinte(JSON.stringify([marque, lireRetouches(entrees), facecam.passages.map((p) => [arrondi(p.debutSec), arrondi(p.finSec)]), ...capturesSignees(marque, entrees)])) } : {}))(marqueAnimation(entrees)),
+    ...((marque) => (marque ? { animation: empreinte(JSON.stringify([marque, lireRetouches(entrees), facecam.passages.map((p) => [arrondi(p.debutSec), arrondi(p.finSec)]), ...capturesSignees(marque, entrees), ...ecartesSignes(entrees)])) } : {}))(marqueAnimation(entrees)),
     ...(qualiteDe({ entrees: entrees ?? {} }) === "apercu" ? { qualite: "apercu" as const } : {}),
   };
 }
@@ -194,6 +194,12 @@ export function signatureMontage(entrees: Record<string, unknown> | undefined, s
 function capturesSignees(marque: { captures?: 1 }, entrees: Record<string, unknown> | undefined): string[][] {
   const ids = marque.captures ? lireCaptures(entrees?.facecamCaptures).map((c) => c.id) : [];
   return ids.length ? [ids.sort()] : [];
+}
+
+/** X-37 : les modèles refusés après un témoin ; aucun : rien, l'empreinte d'avant est gardée. */
+function ecartesSignes(entrees: Record<string, unknown> | undefined): { ecartes: unknown[] }[] {
+  const lus = entrees?.facecamAnimationEcartes;
+  return Array.isArray(lus) && lus.length ? [{ ecartes: [...lus].sort() }] : [];
 }
 
 const memes = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -353,7 +359,12 @@ export function etatPourRetouche(reprise: RepriseChaine, commande: Pick<Commande
   const entrees = (commande.entrees ?? {}) as Record<string, unknown>;
   // A-10a : le bloc gardé repart, sans jamais rappeler Claude. Commande sans marque : rien.
   if (marqueAnimation(entrees)) {
-    const { formats, ...gardee } = structuredClone(reprise.animation ?? {});
+    // X-37 : sans choix gardé par la version, celui que le témoin a montré ; en témoin, rien n'est repris tel quel.
+    const montre = (entrees.facecamChoixTemoin ?? null) as RepriseChaine["animation"] | null;
+    const { formats: formatsGardes, ...deLaReprise } = structuredClone(reprise.animation?.bloc || !montre ? (reprise.animation ?? {}) : montre);
+    const temoin = temoinDe(commande) !== null;
+    const formats = temoin ? undefined : formatsGardes;
+    const gardee = temoin ? { ...deLaReprise, sortie: undefined } : deLaReprise;
     // Les formats repartent aussi ; une sortie identique est reprise telle quelle.
     const aRendre = Object.fromEntries(Object.entries(formats ?? {}).map(([r, f]) => [r, { statut: "a-rendre" as const, essais: {}, ...(f.sortie ? { sortie: f.sortie } : {}) }]));
     if (!parties.has("animation") && gardee.sortie) etat.animation = { ...gardee, ...(formats ? { formats } : {}), statut: "fait", essais: {}, sansAppel: true };
