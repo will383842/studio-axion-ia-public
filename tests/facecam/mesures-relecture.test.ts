@@ -78,3 +78,12 @@ describe("D-15 · les cartes posées du 9:16 sont mesurées", () => {
     expect(surVisage(560)).toBe(1);
   });
 });
+
+describe("D-15 · étape 4 : les animations parmi les éléments", () => {
+  it("un défaut de carte du format ne vise jamais une animation qui se chevauche", () => {
+    const animation: ElementRelu = { ...carte("anim:p1", 2, 6), sorte: "animation" };
+    const d = { type: "carte-hors-image" as const, debutSec: 2, finSec: 6 };
+    const r = mesurer({ elements: [animation, carte("a", 3, 6)], visageCache: [], format: format(d as ControleFormat["defauts"][number]) });
+    expect(r.map((x) => x.elementId)).toEqual(["a"]);
+  });
+});

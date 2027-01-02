@@ -11,6 +11,7 @@ import { compteRenduMontage } from "@/domaine/compte-rendu-montage";
 import type { DependancesChaine, EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import { resultatChaine } from "@/moteurs/montage-facecam/etapes-chaine";
 import { passerCommande, scenarioComplet, TOURS_MAX, type Montage } from "./aide-chaine";
+import { scenarioAnime } from "./animation-chaine.test";
 import { avancerChaine, etatChaineInitial } from "@/moteurs/montage-facecam/chaine";
 import { conclurePasse } from "@/moteurs/montage-facecam/relecture-deux-passes";
 import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
@@ -306,5 +307,72 @@ describe("D-15 · étape 5 : la ligne « Relue avant vous » du compte rendu", (
     for (const r of [undefined, { defauts: [], correction: null }]) {
       expect(compteRenduMontage({ entrees: {}, projet: r ? { relecture: r } : {}, effetsRates: [], phraseCout: null })).not.toHaveProperty("notes");
     }
+  });
+});
+
+describe("D-15 · étape 4 : les animations sont relues, et retirées sans rappeler le choix", () => {
+  const anime = (fautive: boolean) => {
+    const appels: Demande[] = [];
+    const s = scenarioAnime({ entrees: { facecamRelecture: { passes: 2 } } });
+    s.ctx.relecture = true;
+    const noms = new Map<string, string[]>();
+    const soumettre = s.deps.facecam.soumettre.bind(s.deps.facecam);
+    const suivre = s.deps.facecam.suivre.bind(s.deps.facecam);
+    s.deps.facecam.soumettre = (async (route, d) => {
+      const p = d.parametres as { etape?: string; instants?: { nom: string }[] } | undefined;
+      if (p?.etape === "images") noms.set(d.idTravail, p.instants!.map((i) => i.nom));
+      return soumettre(route, d);
+    }) as typeof s.deps.facecam.soumettre;
+    s.deps.facecam.suivre = (async (route, id) => {
+      const r = await suivre(route, id);
+      if (noms.has(id) && r.statut === "termine") return { ...r, resultat: { fichierCle: "", hdr: false, images: noms.get(id)!.map((nom) => ({ nom, cle: `${nom}.jpg`, instantSec: 0, masquee: true })) } };
+      return r;
+    }) as typeof s.deps.facecam.suivre;
+    let choix = 0;
+    const plaquette = { modele: "EtiquetteTete", mot: 25, motFin: 28, mots: ["formation"], idee: "outil", raison: "Le sujet se retient écrit." };
+    s.deps.animation = { appeler: async () => (choix++, { ok: true as const, donnees: { choix: [plaquette] } }) };
+    s.deps.relire = async (d) => {
+      appels.push(structuredClone(d));
+      return {
+        defauts: [],
+        corrections: [],
+        lecture: { images: d.images.map((i) => ({ nom: i.nom!, textes: fautive && i.elementId?.startsWith("anim:") ? [{ texte: "Gagnez le gros lot", coupe: false, horsCadre: false }] : [], sousTitre: null, pageVide: false, noire: false, illisible: false })) },
+      };
+    };
+    return { s, appels, choix: () => choix };
+  };
+
+  /** En simulation la transcription n'est pas relue sur le stockage : ses mots sont rendus après la correction. */
+  const jusquALaFin = async (s: ReturnType<typeof scenarioAnime>) => {
+    let etat = etatChaineInitial();
+    let transcrire: EtatChaine["travaux"]["transcrire"];
+    for (let i = 0; i < TOURS_MAX * 2 && !etat.fini && !etat.echec; i++) {
+      etat = JSON.parse(JSON.stringify(await avancerChaine(etat, s.commande, s.ctx, s.deps))) as EtatChaine;
+      if ((etat.travaux.transcrire?.resultat as { mots?: unknown[] } | undefined)?.mots) transcrire = etat.travaux.transcrire;
+      else if (transcrire) etat.travaux.transcrire = transcrire;
+      s.horloge.ms += 120_000;
+    }
+    return etat;
+  };
+
+  it("sans défaut : l'animation est montrée à la relecture et reste", async () => {
+    const m = anime(false);
+    const etat = await jusquALaFin(m.s);
+    expect(etat.fini).toBe(true);
+    expect(m.appels).toHaveLength(1);
+    expect(m.appels[0]!.images.map((i) => i.elementId)).toContain("anim:p1");
+    expect(etat.animation?.bloc?.plaquettes).toHaveLength(1);
+    expect(etat.relecture?.bilan).toMatchObject({ retires: 0 });
+  });
+
+  it("fautive : retirée par une retouche d'animation, vidéo livrée sans elle, aucun second choix", async () => {
+    const m = anime(true);
+    const etat = await jusquALaFin(m.s);
+    expect(etat.fini).toBe(true);
+    expect(m.choix()).toBe(1);
+    expect(etat.relecture?.entrees?.facecamAnimationRetouches).toEqual([{ type: "retirer", id: "p1" }]);
+    expect(etat.animation?.bloc?.plaquettes).toEqual([]);
+    expect(etat.animation?.retirees?.map((p) => p.id)).toEqual(["p1"]);
+    expect(etat.relecture?.bilan).toMatchObject({ retires: 1 });
   });
 });

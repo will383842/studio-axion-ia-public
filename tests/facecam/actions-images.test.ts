@@ -8,6 +8,8 @@ const service = {
   vueImages: vi.fn(async () => vue),
 };
 vi.mock("@/services/images-internet", () => service);
+const poser = vi.fn<() => Promise<string | undefined>>(async () => undefined);
+vi.mock("@/services/pose-image-facecam", () => ({ poserImage: poser }));
 const rafraichir = vi.fn();
 vi.mock("@/app/(studio)/face-camera/rafraichir", () => ({ rafraichirFaceCamera: rafraichir }));
 let ouverte = true;
@@ -39,6 +41,20 @@ describe("X-25b · les actions", () => {
     expect(await actions.repondreImageAction("v", "pexels-1", "oui", 4)).toEqual({ ok: true, donnees: vue });
     expect(service.repondreImage).toHaveBeenCalledWith("v", "pexels-1", "oui");
     expect(await actions.imagesDeLaVideoAction("v")).toEqual({ ok: true, donnees: vue });
+  });
+
+  it("un oui pose l'image à l'instant du lecteur, un non ne pose rien", async () => {
+    poser.mockResolvedValueOnce("Je la mets à 0:04.");
+    expect(await actions.repondreImageAction("v", "pexels-1", "oui", 4)).toMatchObject({ ok: true, phrase: "Je la mets à 0:04." });
+    expect(poser).toHaveBeenCalledWith("v", "pexels-1", 4);
+    poser.mockClear();
+    await actions.repondreImageAction("v", "pexels-1", "non", 4);
+    expect(poser).not.toHaveBeenCalled();
+  });
+
+  it("une pose en panne ne perd pas le oui", async () => {
+    poser.mockRejectedValueOnce(new Error("panne"));
+    expect(await actions.repondreImageAction("v", "pexels-1", "oui", 4)).toMatchObject({ ok: true, donnees: vue, phrase: "Notée. Elle n'est pas encore dans la vidéo." });
   });
 
   it("un refus du service devient une phrase, sans rafraîchir", async () => {

@@ -19,7 +19,7 @@ import { CACHE_VIDEO_RENDU_OCTETS, paquetCompositions, REGLAGES_RENDU } from "..
 import { mesurerExport } from "./composition.js";
 import { argumentsCopieSansPerte, argumentsPoserSon, argumentsVmafPiste, DEBIT_SON, ETIQUETTES_BT709, plagesComparables, QUALITE_IMAGES_JPEG } from "./encodage-unique.js";
 import { ID_COMPOSITION_FACECAM_V4, preparerMediasV4 } from "./facecam-v4.js";
-import { controlerMediasPlaquettesV4, telechargerVideosIllustrationV4 } from "./medias-plaquettes-v4.js";
+import { controlerMediasPlaquettesV4, retirerCapturesAbsentes, telechargerCapturesV4, telechargerVideosIllustrationV4 } from "./medias-plaquettes-v4.js";
 
 /** Nom du fichier servi (avec l'extension de la voie). */
 export const PISTE_MONTEE = "piste-montee";
@@ -34,8 +34,9 @@ export interface ParametresFacecamAnimation {
   /** Lue aussi par le délai du rendu (`files.ts`) : obligatoire. */
   dureeSec: number;
   cadence: 30;
-  largeur: 1080;
-  hauteur: 1920;
+  /** Les tailles des quatre formats, et elles seules (copie de `DIMENSIONS_FACECAM`). */
+  largeur: 1080 | 1920;
+  hauteur: 1080 | 1350 | 1920;
   plan: { elementsV4: unknown[] } & Record<string, unknown>;
   /** 0 à 30, défaut 14. */
   crf?: number;
@@ -46,6 +47,7 @@ export interface ParametresFacecamAnimation {
 }
 
 const DUREE_MAX_SEC = 600;
+const TAILLES = ["1080x1920", "1080x1350", "1080x1080", "1920x1080"];
 const CRF_DEFAUT = 14;
 
 const refus = (message: string) => new ErreurRendu({ code: "refuse", reessayable: false, message });
@@ -57,7 +59,7 @@ export function lireParametresAnimation(p: Record<string, unknown>): ParametresF
   if (Array.isArray(plan.sons) ? plan.sons.length : plan.sons !== undefined) throw refus("Rendu refusé : aucune musique ni bande de sons.");
   // Les plaquettes calculent tout à 30 images par seconde.
   if (p.cadence !== 30) throw refus("Rendu refusé : les animations exigent 30 images par seconde.");
-  if (p.largeur !== 1080 || p.hauteur !== 1920) throw refus("Rendu refusé : les animations exigent une image de 1080 × 1920.");
+  if (!TAILLES.includes(`${p.largeur}x${p.hauteur}`)) throw refus("Rendu refusé : taille d'image hors des quatre formats.");
   const { dureeSec } = p;
   if (typeof dureeSec !== "number" || !(dureeSec > 0 && dureeSec <= DUREE_MAX_SEC)) throw refus("Rendu refusé : durée absente ou hors limites.");
   const crf = p.crf ?? CRF_DEFAUT;
@@ -65,7 +67,7 @@ export function lireParametresAnimation(p: Record<string, unknown>): ParametresF
   // Avant tout téléchargement : une plaquette à vidéo sans ses médias.
   controlerMediasPlaquettesV4(elements);
   const options = { ...(p.bruitages === true ? { bruitages: true } : {}), ...(p.mesurerQualite === true ? { mesurerQualite: true } : {}) };
-  return { dureeSec, cadence: 30, largeur: 1080, hauteur: 1920, plan: { ...plan, elementsV4: elements }, crf, ...options };
+  return { dureeSec, cadence: 30, largeur: p.largeur as ParametresFacecamAnimation["largeur"], hauteur: p.hauteur as ParametresFacecamAnimation["hauteur"], plan: { ...plan, elementsV4: elements }, crf, ...options };
 }
 
 /** Copie de travail avec perte, quand la place manque pour une copie sans perte. */
@@ -199,12 +201,14 @@ export async function executerAnimation(demande: DemandeRendu, contexte: Context
 
   // 2. Médias des plaquettes, paquet, serveur local.
   await telechargerVideosIllustrationV4(demande.entrees, medias, (u, f) => outils.telecharger(u, f, signal));
+  const captures = await telechargerCapturesV4(demande.entrees, medias, (u, f) => outils.telecharger(u, f, signal), signal);
+  const { elements: elementsV4, retirees: capturesRetirees } = retirerCapturesAbsentes(p.plan.elementsV4, captures);
   await outils.preparerMedias(medias);
   controlerMediasPlaquettesV4(p.plan.elementsV4, new Set(await readdir(medias)));
   const serveUrl = await outils.paquet(signal);
   const serveur = await outils.servir(medias);
   try {
-    const inputProps = { ...p.plan, fps: p.cadence, duree: p.dureeSec, largeur: p.largeur, hauteur: p.hauteur, groupes: [], sansBarre: true, prise: { src: `${PISTE_MONTEE}.mov`, finSec: p.dureeSec }, mediasBase: serveur.base };
+    const inputProps = { ...p.plan, elementsV4, fps: p.cadence, duree: p.dureeSec, largeur: p.largeur, hauteur: p.hauteur, groupes: [], sansBarre: true, prise: { src: `${PISTE_MONTEE}.mov`, finSec: p.dureeSec }, mediasBase: serveur.base };
     const tempsPreparationSec = secondes(depart);
     const debutRendu = Date.now();
     const bruitages = p.bruitages === true;
@@ -223,8 +227,8 @@ export async function executerAnimation(demande: DemandeRendu, contexte: Context
     const qualite: Record<string, number> = p.mesurerQualite ? await noterQualite(p, video, piste, dossier, signal, outils) : {};
     await outils.deposer(demande.sortie.urlDepot, video, "video/mp4", signal);
     const encodagesImage = 1 + copieAvecPerte;
-    const rendues: Record<string, number> = { ...mesures, ...qualite, encodages: encodagesImage, encodagesImage, encodagesSon: 1, sonDeLaPiste: bruitages ? 0 : 1, ...(copieAvecPerte ? { copieAvecPerte } : {}), tempsPreparationSec, tempsRenduSec, plaquettes: p.plan.elementsV4.length };
-    return { mesures: rendues };
+    const releve: Record<string, number> = { ...mesures, ...qualite, encodages: encodagesImage, encodagesImage, encodagesSon: 1, sonDeLaPiste: bruitages ? 0 : 1, ...(copieAvecPerte ? { copieAvecPerte } : {}), tempsPreparationSec, tempsRenduSec, plaquettes: elementsV4.length };
+    return { mesures: capturesRetirees ? { ...releve, "captures-retirees": capturesRetirees } : releve };
   } finally {
     await serveur.fermer();
   }

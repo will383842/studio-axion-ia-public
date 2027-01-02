@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
 import { CATALOGUE_V4, DESCENTE_V4, elementsV4Actifs, EMPRISE_V4, ficheV4 } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4";
 import {
-  catalogueV4Ouvert, FICHES_FACE_CAMERA, ficheV4Ouverte, ID_BARRE_RECHERCHE, ID_CAPTURE, ID_TITRE_FIXE,
+  catalogueV4Ouvert, FICHES_FACE_CAMERA, ficheV4Ouverte, ID_BARRE_RECHERCHE, ID_CAPTURE, ID_SCENE, ID_TITRE_FIXE,
 } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4-extensions";
 import { controlerTitre, couperTitre, SIGNES_PAR_LIGNE, TITRE } from "@/moteurs/montage-facecam/regles-titre-fixe";
 
@@ -53,8 +53,8 @@ const texteDe = (h: string) => h.replace(/<[^>]*>/g, "").replace(/&#x27;/g, "'")
 beforeEach(() => { etat.image = 0; });
 
 describe("D-09 · éteint : les modèles ne sont pas choisissables", () => {
-  it("trois fiches, inactives, absentes du catalogue même avec faceCamera", () => {
-    expect(FICHES_FACE_CAMERA.map((f) => f.id)).toEqual([ID_TITRE_FIXE, ID_BARRE_RECHERCHE, ID_CAPTURE]);
+  it("quatre fiches, inactives, absentes du catalogue même avec faceCamera", () => {
+    expect(FICHES_FACE_CAMERA.map((f) => f.id)).toEqual([ID_TITRE_FIXE, ID_BARRE_RECHERCHE, ID_CAPTURE, ID_SCENE]);
     expect([ID_TITRE_FIXE, ID_BARRE_RECHERCHE]).toEqual(["titre-fixe", "barre-recherche"]);
     for (const f of FICHES_FACE_CAMERA) {
       expect(f.actif).toBe(false);

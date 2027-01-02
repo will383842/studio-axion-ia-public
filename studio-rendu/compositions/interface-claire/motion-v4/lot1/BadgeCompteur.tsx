@@ -7,6 +7,7 @@ import React from "react";
 import { Easing, useCurrentFrame } from "remotion";
 import { Anim, BAS_M1, COULEURS, MONTSERRAT, Picto, Plaque, Son, Tuile, W, accents, courbe, entreeEtire, entreePop, lerp, melange, ressort, hauteurPlaque, facteurSortie } from "./commun-lot1";
 import type { NomPicto, Palette } from "./commun-lot1";
+import { police } from "../communs/mouvement";
 
 export type BadgeCompteurProps = {
   palette: Palette;
@@ -71,7 +72,7 @@ export function BadgeCompteur({ palette, titre, pictos, valeur, inversion, debut
         <Anim etat={comptPop} origine="100% 50%" style={{ position: "absolute", right: 0, bottom: 0 }}>
           <div style={{ transform: `scale(${claque})`, transformOrigin: "100% 50%" }}>
             <Plaque fond={fondCompteur} texte={texteCompteur} corps={108} ombreT="M" interl={0} lisere={inv > 0.5}>
-              <span style={{ fontVariantNumeric: "tabular-nums", fontFamily: `${MONTSERRAT}, sans-serif` }}>{nombre(v)}</span>
+              <span style={{ fontVariantNumeric: "tabular-nums", fontFamily: `${police(MONTSERRAT)}, sans-serif` }}>{nombre(v)}</span>
             </Plaque>
           </div>
         </Anim>

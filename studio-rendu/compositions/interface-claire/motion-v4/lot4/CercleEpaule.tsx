@@ -16,13 +16,13 @@ const D = 0.46 * L;
 const R = D / 2;
 const CY = 0.69 * H;
 const I_PUCE = 9;
-const { ENCRE } = COULEURS;
 
 export type PropsCercleEpaule = { f: number; duree: number; palette: Palette; src?: string; depuisSec?: number; etiquette: string; cote?: "droite" | "gauche"; iBarre?: number; etiquetteBarre?: string };
 
 export const mesuresCercleEpaule: MesuresElement = { evenements: [0, 5, I_PUCE, I_PUCE + 9, 21, 30, 34, 42, 52, -3], couvre: () => [] };
 
 export function CercleEpaule(p: PropsCercleEpaule) {
+  const { ENCRE } = COULEURS;
   const { ACCENT_1 } = accents(p.palette);
   const { f, duree } = p;
   if (f < 0) return null;

@@ -19,7 +19,6 @@ const PX = TW + GAP;
 const PY = TH + GAP;
 const VITESSE = 0.006 * H; // px par image
 const SORTIE = 4;
-const { ENCRE, BLANC } = COULEURS;
 
 /** `sources[1]` est la source de la tuile qui sort de la grille (la rangée 0, colonne centrale) : y mettre la vidéo du mot fort. */
 export type PropsMosaiqueVideos = { f: number; duree: number; palette: Palette; sources: readonly string[]; iHeros: number; motFort: string };
@@ -33,6 +32,7 @@ function versEcran(px: number, py: number): { x: number; y: number } {
 export const mesuresMosaiqueVideos = (iHeros: number): MesuresElement => ({ evenements: [0, 1, 4, 8, 12, iHeros, iHeros + 4, iHeros + 8, -SORTIE], couvre: (f, duree) => (f < duree - SORTIE + 1 ? [{ x0: 0, y0: 0, x1: L, y1: H }] : []) });
 
 export function MosaiqueVideos(p: PropsMosaiqueVideos) {
+  const { BLANC, ENCRE } = COULEURS;
   const { ACCENT_1 } = accents(p.palette);
   const { f, duree } = p;
   const iS = duree - SORTIE;
@@ -99,6 +99,7 @@ const indexSource = (r: number, c: number, n: number): number => ((((r + 6) * 3 
 const iHerosScroll = (i: number): number => i * VITESSE;
 
 function Tuile({ nom, depuis, bord, epaisseur, depart }: { nom: string; depuis: number; bord: string; epaisseur?: number; depart?: number }) {
+  const { ENCRE } = COULEURS;
   return (
     <div style={{ position: "absolute", inset: 0, borderRadius: RAYON.TUILE, overflow: "hidden", background: ENCRE, boxShadow: ombre("S"), border: `${epaisseur ?? TRAIT.MOYEN}px solid ${bord}`, boxSizing: "border-box" }}>
       <Clip nom={nom} depuisSec={depuis + (depart ?? 0)} />

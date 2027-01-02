@@ -8,6 +8,7 @@ import type { MotHorodate } from "@/domaine/types";
 import { lignesSousPlaquettes, motsAvecPrise, plaquettesPermises } from "@/moteurs/montage-facecam/animation-pure";
 import { IDS_PLAQUETTES_A_VIDEO_V4 } from "@/moteurs/montage-facecam-animee/repli-sans-video-v4";
 import { CATALOGUE_V4, DEMI_HAUTEUR_SOUS_TITRES_V4, DESCENTE_V4, sousTitresSurLesYeuxV4 } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4";
+import { FICHES_FACE_CAMERA } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4-extensions";
 import { zoneTexte } from "@/reseaux/zone-texte";
 import { clesDescenteV4, positionSousTitresV4 } from "../../studio-rendu/compositions/interface-claire/motion-v4/registre-v4";
 
@@ -143,5 +144,18 @@ describe("motsAvecPrise", () => {
   it("sans passage gardé : aucun instant inventé", () => {
     const mots = [mot("un", 0.5, 0.9)];
     expect(motsAvecPrise(mots, [])).toEqual(mots);
+  });
+});
+
+describe("D-16b · les modèles du lot 7 font aussi suivre les sous-titres", () => {
+  it.each(FICHES_FACE_CAMERA.map((f) => [f.id, f] as const))("%s : la même ligne qu'un des 26 posé à la même place", (id, f) => {
+    const jumeau = CATALOGUE_V4.find((x) => "gabarit" in x && x.descente === f.descente && x.sousTitres === f.sousTitres)!;
+    const recu = lignesSousPlaquettes([el(id, 1, 3)], 62);
+    expect(recu.lignes).toHaveLength(1);
+    expect(recu).toEqual(lignesSousPlaquettes([el(jumeau.id, 1, 3)], 62));
+  });
+
+  it("une scène : la même ligne que la carte à cocher", () => {
+    expect(lignesSousPlaquettes([el("scene-inventee", 1, 3)], 62)).toEqual(lignesSousPlaquettes([el("CarteChecklist", 1, 3)], 62));
   });
 });

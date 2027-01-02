@@ -20,6 +20,7 @@ export type OrdreMontage =
   | { sorte: "annuler" } // D-25 : la phrase ENTIÈRE seulement
   | { sorte: "avant" }
   | { sorte: "ouverture"; geste: "proposer" | "origine" | "titre" } // X-33
+  | { sorte: "extraits"; geste: "proposer" | "modifier" } // X-38
   | { sorte: "retenir" } // X-34
   | { sorte: "oublier" }
   | { sorte: "demander"; phrase: string } // ambigu : on demande, on ne fait rien
@@ -37,9 +38,9 @@ export const ORDRE_DU_CHAMP: Record<CleReglage, { exemple: string } | { renvoi: 
   profilSon: { exemple: "voix plus nette" },
   rythmePlans: { exemple: "plans plus calmes" },
   look: { exemple: "couleurs d'intérieur" },
-  cadence: { renvoi: pasEncore("le nombre d'images par seconde ne se règle") },
-  lumiereStable: { renvoi: pasEncore("la lumière stable ne se règle") },
-  dents: { renvoi: pasEncore("les dents ne se règlent") },
+  cadence: { exemple: "30 images par seconde" },
+  lumiereStable: { exemple: "lumière stable" },
+  dents: { exemple: "dents claires" },
   montrerVisage: { renvoi: pasEncore("la validation du visage avant / après ne se règle") },
   volumeBruitages: { renvoi: pasEncore("le volume des bruitages ne se règle") },
 };
@@ -50,7 +51,6 @@ const normaliser = (t: string) =>
 
 const regler = (valeurs: ReglagesEcran): OrdreMontage => ({ sorte: "regler", valeurs });
 const voisin = (champ: "retouche" | "rythmePlans" | "rythmeCoupes", sens: "plus" | "moins"): OrdreMontage => ({ sorte: "voisin", champ, sens });
-const renvoiDe = (cle: CleReglage): OrdreMontage => ({ sorte: "renvoi", phrase: (ORDRE_DU_CHAMP[cle] as { renvoi: string }).renvoi });
 
 const VISAGE = "(?:(?:mets |je veux )?(?:le |mon )?visage )";
 const PEU = "(?:un (?:petit )?peu )?";
@@ -63,6 +63,9 @@ const REGLES: readonly [RegExp, (m: RegExpExecArray) => OrdreMontage | null][] =
   [/^commence par une phrase (?:plus )?forte$/, () => ({ sorte: "ouverture", geste: "proposer" })],
   [/^(?:remets|reprends|garde) mon debut$/, () => ({ sorte: "ouverture", geste: "origine" })],
   [/^change le titre du debut$/, () => ({ sorte: "ouverture", geste: "titre" })],
+  [/^(?:propose(?: moi)?|fais(?: moi)?|tire(?: moi)?) (?:des|trois) (?:extraits|videos courtes)(?: de (?:la|ma|cette) video)?$/, () => ({ sorte: "extraits", geste: "proposer" })],
+  [/^(?:enleve|retire|supprime) cet extrait$/, () => ({ sorte: "extraits", geste: "modifier" })],
+  [/^(?:commence|finis|termine) l extrait (?:un peu )?plus (?:tot|tard)$/, () => ({ sorte: "extraits", geste: "modifier" })],
   [/^retiens (?:ca|cela) pour la suite$/, () => ({ sorte: "retenir" })],
   [/^oublie cette regle$/, () => ({ sorte: "oublier" })],
   [/^change la regle des sous titres$/, () => ({ sorte: "renvoi", phrase: "Pas encore possible par message : changez-la dans Mon style." })],
@@ -85,8 +88,12 @@ const REGLES: readonly [RegExp, (m: RegExpExecArray) => OrdreMontage | null][] =
   [/^(?:(?:reviens|retourne) a|remets|reprends|je prefere|je veux) la version (\d+)$/, (m) => ({ sorte: "version", numero: Number(m[1]) })],
   [/^(?:(?:mets |je veux )?(?:les |des )?couleurs (?:d |de l |a l )?|(?:mets )?(?:l |une )?ambiance )?(interieur|exterieur)$/, (m) => regler({ look: m[1] as "interieur" | "exterieur" })],
   [/^(?:(?:enleve|retire|supprime) (?:les couleurs|l ambiance)(?: d ambiance)?|(?:sans|aucune) ambiance)$/, () => regler({ look: "aucune" })],
-  [/^(?:en |mets )?\d+ images (?:par|a la) seconde$/, () => renvoiDe("cadence")],
-  [/^(?:mets )?(?:la )?lumiere stable$/, () => renvoiDe("lumiereStable")],
+  [/^(?:en |mets )?(\d+) images (?:par|a la) seconde$/, (m) => (m[1] === "25" || m[1] === "30" ? regler({ cadence: m[1] === "25" ? 25 : 30 }) : { sorte: "renvoi", phrase: "Le studio fait 25 ou 30 images par seconde." })],
+  [/^(?:mets |garde )?(?:les |la )?(?:images par seconde|cadence) comme le film$/, () => regler({ cadence: "comme-le-film" })],
+  [/^(?:mets |je veux )?(?:la |une )?lumiere stable$/, () => regler({ lumiereStable: true })],
+  [/^(?:(?:enleve|retire|supprime) (?:la )?|sans )lumiere stable$/, () => regler({ lumiereStable: false })],
+  [/^(?:mets |je veux )?(?:les |des )?dents (claires|naturelles)$/, (m) => regler({ dents: m[1] === "claires" ? "claire" : "naturelle" })],
+  [/^(?:mets |je veux )?(?:les |des )?dents sans retouche$/, () => regler({ dents: "aucune" })],
 ];
 
 /* D-24b : coupes et plans. Le moment est « à M:SS » en fin de partie, sinon l'instant du lecteur. */

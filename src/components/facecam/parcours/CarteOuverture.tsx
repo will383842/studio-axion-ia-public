@@ -5,7 +5,7 @@ import { useId } from "react";
 import type { VueOuvertures } from "@/services/ouverture-facecam";
 
 export interface ProprietesCarteOuverture {
-  vue: Pick<VueOuvertures, "etat" | "propositions" | "choisie">;
+  vue: Pick<VueOuvertures, "etat" | "propositions" | "choisie" | "phrase">;
   enRecherche?: boolean;
   erreur?: string;
   onChercher: () => void;
@@ -74,6 +74,7 @@ export function CarteOuverture({ vue, enRecherche, erreur, onChercher, onChoisir
     <section aria-live="polite" className="space-y-3">
       <h2 className="text-base font-semibold text-(--charte-noir)">Commencer plus fort</h2>
       {corps()}
+      {vue.phrase && <p className={TEXTE}>{vue.phrase}</p>}
     </section>
   );
 }

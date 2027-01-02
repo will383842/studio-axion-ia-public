@@ -37,6 +37,8 @@ export interface EntreeCompteRendu {
   projet: Record<string, unknown> | undefined;
   effetsRates: readonly string[];
   phraseCout: string | null;
+  /** X-25b : les images d'Internet de la vidéo, pour citer la source de celles qui sont montrées. */
+  images?: readonly { id: string; source: string; auteur?: string }[];
   /** X-35 : les choix FIGÉS de la version. Absent : le contrôle du rythme est éteint. */
   rythme?: { niveau: DosageMotion; densite: DensitePlans | null; unSeulPlan: boolean };
 }
@@ -166,7 +168,25 @@ const ligneRelecture: LigneCompteRendu = (x) => {
   const faits = [...nombre(r.corriges, "défaut", "corrigé"), ...nombre(r.retires, "élément", "retiré")].join(", ");
   if (r.raison === "sans-image") return { notes: [`Mesurée par le studio, pas regardée en image.${faits ? ` ${faits}.` : ""}`] };
   const rien = Array.isArray(r.defauts) && r.defauts.length ? "aucune correction faite" : "aucun défaut";
-  return { notes: [`Relue avant vous : ${faits || rien}.${r.raison === "non-revue" ? " La dernière correction n'a pas été relue." : ""}`] };
+  const d = nombreFini(r.demandeesRetirees) && r.demandeesRetirees > 0 ? r.demandeesRetirees : 0;
+  const demandees = d ? `, dont ${d} que vous aviez demandé${d > 1 ? "s" : ""}` : "";
+  return { notes: [`Relue avant vous : ${faits || rien}${demandees}.${r.raison === "non-revue" ? " La dernière correction n'a pas été relue." : ""}`] };
+};
+
+const BANQUES: Record<string, string> = { pexels: "Pexels", pixabay: "Pixabay" };
+
+/** X-25b : la source de chaque image d'Internet montrée, comptée d'après les cartes posées, pas d'après les oui. */
+const ligneImagesInternet: LigneCompteRendu = (x) => {
+  if (!x.images?.length) return {};
+  const posees = new Set((elementsDe(x) ?? []).filter((e) => e.etat === "pose").map((e) => e.id));
+  const montrees = new Set(
+    lireEntreesFacecam(entreesDe(x)).passages.flatMap((p) => {
+      const capture = (p as { expliquer?: { captureId?: string } }).expliquer?.captureId;
+      return capture && posees.has(p.id) ? [capture] : [];
+    }),
+  );
+  const notes = x.images.filter((i) => montrees.has(i.id)).map((i) => `Image d'Internet : ${BANQUES[i.source] ?? i.source}${i.auteur ? `, par ${i.auteur}` : ""}.`);
+  return notes.length ? { notes } : {};
 };
 
 /** Une fonction par ligne : les fiches suivantes en ajoutent une chacune. */
@@ -179,6 +199,7 @@ export const LIGNES_COMPTE_RENDU: readonly LigneCompteRendu[] = [
   ligneRythme,
   ligneLogos,
   ligneRelecture,
+  ligneImagesInternet,
 ];
 
 function coupeDe(x: EntreeCompteRendu): CompteRendu["coupe"] {

@@ -1,4 +1,4 @@
-/** X-19b, étape 5 : l'envoi groupé. Le monteur est doublé : son option `remarques` n'est pas encore branchée. */
+/** X-19b, étape 5 : l'envoi groupé. Le monteur est doublé, sauf dans l'essai du branchement. */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Video } from "@/domaine/types";
 import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
@@ -59,10 +59,10 @@ describe("X-19b · envoyer les remarques", () => {
     expect(await etats()).toEqual(["a_envoyer"]);
   });
 
-  it("monteur pas encore branché : refus dit, rien de marqué", async () => {
+  it("monteur branché : l'échange est écrit au fil, la remarque envoyée", async () => {
     const id = await ajouter("une");
-    await expect(envoyerRemarques(VIDEO, [id])).rejects.toThrow("pas encore possible");
-    expect(await etats()).toEqual(["a_envoyer"]);
+    const r = await envoyerRemarques(VIDEO, [id]);
+    expect(r.remarques[0]).toMatchObject({ etat: "envoyee", echangeId: r.reponse!.monteur.id });
   });
 
   it("double appui : un seul appel ; déjà envoyée : rien n'est appelé", async () => {
@@ -94,7 +94,8 @@ describe("X-19b · envoyer les remarques", () => {
     const a = await actions.ajouterRemarqueAction(VIDEO, { versionId: "ver-r", dansMontageSec: 2, texte: "ici" });
     const id = a.ok ? a.donnees[0].id : "";
     expect(await actions.modifierRemarqueAction(VIDEO, id, "là")).toMatchObject({ ok: true, donnees: [{ texte: "là" }] });
-    expect(await actions.envoyerRemarquesAction(VIDEO, [id])).toMatchObject({ ok: false });
     expect(await actions.retirerRemarqueAction(VIDEO, id)).toMatchObject({ ok: true, donnees: [] });
+    const b = await actions.ajouterRemarqueAction(VIDEO, { versionId: "ver-r", dansMontageSec: 2, texte: "encore" });
+    expect(await actions.envoyerRemarquesAction(VIDEO, [b.ok ? b.donnees[0].id : ""])).toMatchObject({ ok: true, donnees: { remarques: [{ etat: "envoyee" }] } });
   });
 });

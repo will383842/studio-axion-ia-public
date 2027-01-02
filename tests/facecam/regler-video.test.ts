@@ -16,7 +16,7 @@ const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const { construireCommande, lancerRetouche } = await import("@/services/fabrication");
 const { ecrireStyle, figerStylePourVideo, lireStyleCourant } = await import("@/services/style-facecam");
-const { reglerVideoFacecam, retoucherImage, vueReglagesVideo } = await import("@/services/monteur-facecam");
+const { preparerReglages, reglerVideoFacecam, retoucherImage, vueReglagesVideo } = await import("@/services/monteur-facecam");
 const { ecrireParametre } = await import("@/services/_commun");
 const { creerVersionFacecamDepuisTexte, recevoirVideoFacecam } = await import("@/services/envoi-facecam");
 
@@ -214,6 +214,36 @@ describe("D-20a · reglerVideoFacecam", () => {
   });
 });
 
+describe("X-22d · preparerReglages, le chemin commun avec l'aperçu", () => {
+  it("rend les changements, les styles et les entrées sans rien écrire", async () => {
+    await ouvrirTout();
+    await preparerVersion();
+    const avant = [(await versions()).length, (await travaux()).length, (await lireStyleCourant()).numero];
+    const r = await preparerReglages(VIDEO, { retouche: "soigne" });
+    expect(r).toMatchObject({ changes: { retouche: "soigne" }, phrase: "Visage : soigné." });
+    expect("styles" in r && r.styles.styleVerrouille?.visage.retouche).toBe("soigne");
+    expect("entrees" in r && typeof r.entrees).toBe("object");
+    expect([(await versions()).length, (await travaux()).length, (await lireStyleCourant()).numero]).toEqual(avant);
+  });
+  it("mêmes valeurs, ou un geste sur « mon style » seul : rien", async () => {
+    await ouvrirTout();
+    await preparerVersion();
+    expect(await preparerReglages(VIDEO, {})).toEqual({ rien: true });
+    expect(await preparerReglages(VIDEO, { garderPourMesVideos: true, numeroLu: (await lireStyleCourant()).numero })).toEqual({ rien: true });
+  });
+  it("mêmes erreurs par champ que « Faire la vidéo »", async () => {
+    await preparerVersion();
+    const faux = { retouche: "faux", inconnu: 1 };
+    const attendu = await reglerVideoFacecam(VIDEO, faux).catch((e: Error) => e.message);
+    await expect(preparerReglages(VIDEO, faux)).rejects.toMatchObject({ message: attendu });
+  });
+  it("sans session : refus", async () => {
+    await preparerVersion();
+    reinitialiserRequete();
+    await expect(preparerReglages(VIDEO, { retouche: "soigne" })).rejects.toThrow();
+  });
+});
+
 describe("D-20a · choix faits avant l'envoi", () => {
   const video = async () => (await depots().videos.obtenir(VIDEO))!;
 
@@ -250,5 +280,28 @@ describe("D-20a · réception", () => {
     const v = (await depots().videos.obtenir(r2.videoId))!;
     expect(v.entrees).toMatchObject({ facecamReglages: { niveauAnimation: "sobre", formats: ["9:16", "1:1"] }, facecamFormats: { ratios: ["1:1"] } });
     expect([v.styles.dosageMotion, v.ratios]).toEqual(["sobre", ["9:16", "1:1"]]);
+  });
+});
+
+describe("D-20b · A-11c : le rythme choisi à l'écran relance les coupes", () => {
+  it("réglage allumé et coupe au creux : la version suivante porte le rythme, et ses coupes sont à refaire", async () => {
+    const { partiesARefaire, signatureMontage } = await import("@/moteurs/montage-facecam/retouche");
+    const s: StyleVerrouille = structuredClone(STYLE_NEUTRE);
+    s.coupes.coupeAuCreux = true;
+    await ecrireStyle(s, (await lireStyleCourant()).numero);
+    await ecrireParametre("facecam.recalculCoupes", true);
+    const parent = await preparerVersion();
+    const r = (await reglerVideoFacecam(VIDEO, { rythmeCoupes: "serre" })) as { versionId: string };
+    const [avant, apres] = [(await version(parent)).commande, (await version(r.versionId)).commande];
+    expect(apres.styles.styleVerrouille?.coupes.rythmeCoupes).toBe("serre");
+    const signature = (c: typeof avant) => signatureMontage(c.entrees ?? {}, c.styles.styleVerrouille);
+    expect([...partiesARefaire(signature(avant), signature(apres), { recalculCoupes: true })]).toContain("coupes");
+  });
+
+  it("réglage éteint : le rythme est refusé, rien n'est créé", async () => {
+    await preparerVersion();
+    const n = (await versions()).length;
+    await expect(reglerVideoFacecam(VIDEO, { rythmeCoupes: "serre" })).rejects.toThrow("Pas encore possible.");
+    expect((await versions()).length).toBe(n);
   });
 });

@@ -25,7 +25,12 @@ const REDUCTION_MIN = 0.7;
 const GROSSI = 1.25;
 const LIGNE_CARTE_916 = 0.375;
 
-export function geometrieAnimation(ratio: RatioFacecam): GeometrieAnimation {
+/** D-08 étape 6 : les modèles qui cachent la personne et ont un aplat derrière eux hors 9:16 (même liste au rendu). */
+const AVEC_APLAT: readonly string[] = ["FenetreTelephone", "FenetreDouble", "AvantApres", "CarrouselFeuillete", "EclatChiffre", "dalle-claquee"];
+export const aAplat = (modele: string): boolean => AVEC_APLAT.includes(modele);
+
+/** `pleinEcran` : le conteneur sait poser l'aplat et la commande porte la marque d'incrustation. */
+export function geometrieAnimation(ratio: RatioFacecam, pleinEcran = false): GeometrieAnimation {
   const reduction = DIMENSIONS_FACECAM[ratio].hauteur / PLAN.hauteur;
   const grossi = reduction < REDUCTION_MIN ? GROSSI : 1;
   return {
@@ -34,7 +39,7 @@ export function geometrieAnimation(ratio: RatioFacecam): GeometrieAnimation {
     // La tête garde la même marge sous la plaquette grossie : on ajoute ce dont son bas a descendu.
     descente: (d) => (d === 0 ? 0 : d + (grossi - 1) * EMPRISE_V4[d < DESCENTE_V4.D2 ? "M1" : "M2"].y1),
     ligneCarte: LIGNE_CARTE_916 + (grossi - 1) * EMPRISE_V4.M2.y1,
-    slots: ratio === "9:16" ? SLOTS_V4 : ["tete", "carte"],
+    slots: ratio === "9:16" ? SLOTS_V4 : pleinEcran ? ["tete", "carte", "fenetre", "plein-cadre"] : ["tete", "carte"],
   };
 }
 

@@ -132,7 +132,7 @@ Retour complet, dans l'ordre inverse : retirer `facecam-animee` de la liste, ét
 | 3 | `facecam.seuilAlerteCentimes` | Seuil d'alerte sur le coût d'une vidéo, en centimes ; jamais un refus. | — | seuil d'alerte réglé à la main, jamais un refus | remettre la valeur par défaut |
 | 4 | `facecam.modele.*` | Modèle choisi pour un rôle. **Réservé.** | — | choix d'un modèle pour un rôle, hors calendrier | vider le réglage |
 | 5 | `facecam.effort.*` | Niveau d'effort choisi pour un rôle. **Réservé.** | — | choix d'un niveau d'effort pour un rôle, hors calendrier | vider le réglage |
-| 6 | `facecam.animation.sceneOriginale` | Permettre une scène animée originale. | — | hors calendrier | éteindre le réglage |
+| 6 | `facecam.animation.sceneOriginale` | Permettre une scène animée originale. | `facecam.animation.etape`, `facecam.renduSurPiste` ; capacité `facecam-animation.scene` (rendu) | oui exprès du propriétaire, planche de la scène vue, hors calendrier | éteindre le réglage |
 | 7 | `facecam.aligneur.reel` | Monter réellement la vidéo face caméra. | — | inchangé | remettre la valeur d'avant |
 | 8 | `facecamAnimee.calageAuMot` | Caler les animations sur le début du mot dit. | — | inchangé | remettre la valeur d'avant |
 | 9 | `facecamAnimee.finDouce` | Terminer le montage en douceur. | — | inchangé | remettre la valeur d'avant |

@@ -10,7 +10,9 @@ import { resolve } from "node:path";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 
-const [publicDir, sortie, bundleDir, ...taches] = process.argv.slice(2);
+const uni = process.argv.includes("--uni"); // D-08 : planche du mode « un seul mouvement »
+const unis = uni ? { mouvementUni: true } : {};
+const [publicDir, sortie, bundleDir, ...taches] = process.argv.slice(2).filter((a) => a !== "--uni");
 mkdirSync(sortie, { recursive: true });
 const serveUrl = await bundle({ entryPoint: resolve(import.meta.dirname, "entree-lot4.tsx"), publicDir: resolve(publicDir), outDir: resolve(bundleDir) });
 const CHROME = process.env.CHROME_BIN || "/opt/pw-browsers/chromium_headless_shell-1194/chrome-linux/headless_shell";
@@ -22,23 +24,23 @@ for (const tache of taches) {
   const [genre, a, b] = tache.split(":");
   const debut = Date.now();
   if (genre === "extrait") {
-    const props = { element: a, palette: PAL, fond: "prise" };
+    const props = { ...unis, element: a, palette: PAL, fond: "prise" };
     const composition = await selectComposition({ serveUrl, browserExecutable: CHROME, id: "ExtraitLot4", inputProps: props });
     await renderMedia({ composition, serveUrl, ...commun, outputLocation: resolve(sortie, `${NOMS[a]}-B.mp4`), inputProps: props });
   } else if (genre === "ench") {
-    const props = { palette: PAL };
+    const props = { ...unis, palette: PAL };
     const composition = await selectComposition({ serveUrl, browserExecutable: CHROME, id: "EnchainementLot4", inputProps: props });
     await renderMedia({ composition, serveUrl, ...commun, outputLocation: resolve(sortie, `lot4-enchainement-15s-B.mp4`), inputProps: props });
   } else if (genre === "fonds") {
     mkdirSync(resolve(sortie, "fonds"), { recursive: true });
     for (const fond of ["prise", "blanc", "noir", "broll"]) {
-      const props = { element: a, palette: PAL, fond };
+      const props = { ...unis, element: a, palette: PAL, fond };
       const composition = await selectComposition({ serveUrl, browserExecutable: CHROME, id: "ExtraitLot4", inputProps: props });
       await renderStill({ composition, serveUrl, ...stillOpts, frame: Number(b), output: resolve(sortie, "fonds", `${NOMS[a]}-${fond}.jpg`), inputProps: props });
     }
   } else if (genre === "images") {
     mkdirSync(resolve(sortie, "images"), { recursive: true });
-    const props = { element: a, palette: PAL, fond: "prise" };
+    const props = { ...unis, element: a, palette: PAL, fond: "prise" };
     const composition = await selectComposition({ serveUrl, browserExecutable: CHROME, id: "ExtraitLot4", inputProps: props });
     for (const n of b.split(",")) await renderStill({ composition, serveUrl, ...stillOpts, frame: Number(n), output: resolve(sortie, "images", `${NOMS[a]}-${n}.jpg`), inputProps: props });
   }

@@ -246,3 +246,11 @@ describe("D-23 · à l'image", () => {
     expect(vus(image(c, h.entree))).toContain("repart");
   });
 });
+
+describe("la consigne du monteur habillé", () => {
+  it("décrit les opérations d'habillage au lieu d'écrire « undefined »", async () => {
+    const { roleMonteurHabillage } = await import("@/moteurs/montage-facecam/monteur/role");
+    for (const type of ["styleSousTitres", "niveauAnimation", "volumeBruitages"]) expect(roleMonteurHabillage.consigne).toContain(type);
+    expect(roleMonteurHabillage.consigne).not.toContain("undefined");
+  });
+});

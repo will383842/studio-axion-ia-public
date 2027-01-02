@@ -54,7 +54,10 @@ export function etapesSelonChaine(etapes: EtapeTravail[], etat: EtatChaine): Eta
   const cartesFaites = hab ? hab.cartes.filter((x) => x.statut !== "soumise").length / Math.max(1, hab.cartes.length) : 0;
   const compo = hab?.composition?.["9:16"];
   const progressionCompo = compo?.phase === "faite" ? 100 : (compo as { progression?: number } | undefined)?.progression ?? 0;
+  const animation = etat.animation?.statut;
   const parCle: Record<string, { statut: Statut; progression: number }> = {
+    // A-10a : sans animation compte comme fait (la vidéo est livrée sans elle).
+    animations: animation === "fait" || animation === "sans" ? fait : animation ? enCours(50) : { statut: "en_attente", progression: 0 },
     // Aucune vidéo reçue : l'échec « transcrire » se voit sur la première étape (sinon le travail resterait « en cours »).
     reception: etat.echec?.brique === "transcrire" ? { statut: "echec", progression: 50 } : fait,
     // A-11c : tant que le recalcul est à faire, les coupes gardées ne sont pas le résultat.
@@ -218,7 +221,7 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       reprise: repriseDeLaChaine(etat, signatureRangee(signatureMontage(entrees, commande.styles?.styleVerrouille), etat.recalcul), l.dureeSec),
       ...(bilan ? { controleFin: bilan } : {}),
       ...(etat.relecture
-        ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null, ...(bilanRelu ? { passes: bilanRelu.passes, relues: bilanRelu.relues, corriges: bilanRelu.corriges, retires: bilanRelu.retires, ...(bilanRelu.raison ? { raison: bilanRelu.raison } : {}) } : {}) } }
+        ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null, ...(bilanRelu ? { passes: bilanRelu.passes, relues: bilanRelu.relues, corriges: bilanRelu.corriges, retires: bilanRelu.retires, ...(bilanRelu.demandeesRetirees ? { demandeesRetirees: bilanRelu.demandeesRetirees } : {}), ...(bilanRelu.raison ? { raison: bilanRelu.raison } : {}) } : {}) } }
         : {}),
     },
   };

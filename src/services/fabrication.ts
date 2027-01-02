@@ -5,7 +5,9 @@
  * Le moteur est FIGÉ au lancement (`commande.moteurId`) : tout travail lancé lit `moteurDeCommande`.
  */
 import "server-only";
+import { sansRelectureDemandee } from "@/moteurs/montage-facecam/relecture-deux-passes";
 import { estVideoImportee, IMPORTEE_PAS_REFABRICABLE } from "@/domaine/import-video-externe";
+import { marqueAnimation } from "@/moteurs/montage-facecam/animation";
 import type {
   CommandeFabrication,
   DistributionResolue,
@@ -357,7 +359,15 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   const zoneTexte = (await lireReglageFacecam<boolean>("facecam.zoneSureUnique")) === true;
   // D-08b : cartes ivoire, éteintes par défaut ; figées ici, une vidéo déjà faite garde ses cartes noires.
   const cartesIvoire = (await lireReglageFacecam<boolean>("facecam.cartesIvoire")) === true;
-  return { ...(cartesIvoire ? { facecamCartesIvoire: 1 } : {}), ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
+  // A-10a : les DEUX réglages, éteints par défaut, figés en une marque ; la chaîne ne lit qu'elle.
+  const animation = (await lireReglageFacecam<boolean>("facecam.animation.etape")) === true && (await lireReglageFacecam<boolean>("facecam.renduSurPiste")) === true;
+  const mouvementUni = animation && (await lireReglageFacecam<boolean>("facecam.mouvementUni")) === true;
+  // D-08, D-10, D-11 : chacun son réglage, éteint par défaut, lu seulement quand la marque d'animation est posée.
+  const incrustation = animation && (await lireReglageFacecam<boolean>("facecam.animation.incrustation")) === true;
+  const captures = animation && (await lireReglageFacecam<boolean>("facecam.captures")) === true;
+  const bruitages = animation && (await lireReglageFacecam<boolean>("facecam.bruitages")) === true;
+  const marqueDAnimation = { etape: 1, ...(mouvementUni ? { mouvementUni: 1 } : {}), ...(incrustation ? { incrustation: 1 } : {}), ...(captures ? { captures: 1 } : {}) };
+  return { ...(animation ? { facecamAnimation: marqueDAnimation } : {}), ...(bruitages ? { facecamBruitages: 1 } : {}), ...(cartesIvoire ? { facecamCartesIvoire: 1 } : {}), ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
 }
 
 /** D-20c : étalonnage coupé, la couleur choisie avant l'envoi n'entre pas dans le style (l'image ne la porterait pas). */
@@ -1173,7 +1183,7 @@ export const RETOUCHE_PAS_DISPONIBLE = "Refaire une seule phrase n'est pas possi
  */
 /** Ce qu'une retouche peut changer dans la commande recopiée. */
 type CommandeChangee = { entrees?: Record<string, unknown>; styles?: CommandeFabrication["styles"]; dosageMotion?: CommandeFabrication["dosageMotion"] };
-type OptionsRetouche = { confirme?: AccordPrix; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"] } & CommandeChangee;
+type OptionsRetouche = { confirme?: AccordPrix; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"]; /** D-24c : la personne filmée vient de demander cette relecture. */ relecture?: true } & CommandeChangee;
 
 export async function lancerRetouche(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche = {}): Promise<{ retoucheId: Id; travailId: Id }> {
   await exigerSession();
@@ -1198,9 +1208,13 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   // D-12 : un logo retiré depuis le lancement ne revient pas par une retouche.
   if (courante.commande.formatId === "facecam") {
     const figes = courante.commande.entrees?.facecamLogos;
-    const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...(options.entrees ?? courante.commande.entrees ?? {}) };
-    const suivantes = await avecLogosFacecam(entrees);
-    if (suivantes !== entrees) options = { ...options, entrees: suivantes };
+    const recopiees = options.entrees ?? courante.commande.entrees ?? {};
+    // D-10 : captures allumées pour cette version, la liste est celle d'aujourd'hui (une capture retirée depuis le sait).
+    const captures = marqueAnimation(recopiees)?.captures ? video.entrees?.facecamCaptures : undefined;
+    const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...recopiees, ...(captures ? { facecamCaptures: captures } : {}) };
+    // D-24c : la marque de relecture ne vaut que pour la version demandée ; recopiée, elle repaierait sans oui.
+    const suivantes = await avecLogosFacecam(options.relecture ? entrees : sansRelectureDemandee(entrees));
+    if (suivantes !== entrees || captures) options = { ...options, entrees: suivantes };
   }
   const moteur = moteurDeCommande(courante.commande);
   // CORRECTEUR 1 — B1 : un moteur qui ne sait pas retoucher un passage pour de vrai ne rend jamais une vidéo

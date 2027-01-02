@@ -14,7 +14,7 @@
  * - « Appliquer aux prochaines vidéos » range la demande dans Réglages › Mes habitudes.
  */
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, useSyncExternalStore } from "react";
 import { discuterAvecMonteurAction, garderAnimationAction, revenirVersionAvantAction } from "@/app/(studio)/videos/actions-facecam";
 import { lancerPropositionAction, oublierPropositionAction, retirerLigneAction } from "@/app/(studio)/videos/actions-proposition";
 import { CarteProposition } from "@/components/facecam/CarteProposition";
@@ -34,6 +34,11 @@ import { cn } from "@/lib/cn";
 import { marquerEnvoi } from "@/lib/mise-a-jour-studio";
 import type { EchangeMonteur } from "@/services/monteur-facecam";
 
+/** D-24c : le bloc « avant / après » de la page, fermé (son bouton) ou déjà ouvert. */
+const blocAvantApres = () => document.querySelector('[aria-label="Moment de la prise"]') ?? [...document.querySelectorAll("button")].find((b) => b.textContent === "Voir avant / après");
+const descendreAvantApres = () => blocAvantApres()?.scrollIntoView({ block: "center", behavior: "smooth" });
+const sansAbonnement = () => () => undefined;
+
 export function FilMonteur({
   videoId,
   fil: initial,
@@ -48,6 +53,8 @@ export function FilMonteur({
   exemplesEffets?: { texte: string; mention: string }[];
   possible: boolean;
 }) {
+  // D-24c : bloc absent de la page, pas de bouton.
+  const avantApresLa = useSyncExternalStore(sansAbonnement, () => typeof document !== "undefined" && typeof document.querySelector === "function" && !!blocAvantApres(), () => false);
   const router = useRouter();
   const [fil, setFil] = useState(initial);
   const [texte, setTexte] = useState("");
@@ -57,7 +64,7 @@ export function FilMonteur({
   const [envoi, demarrer] = useTransition();
   const champ = useRef<HTMLTextAreaElement>(null);
   const bas = useRef<HTMLDivElement>(null);
-  const { dictee, confirmation, joindre, attente } = useEtatChat(videoId);
+  const { dictee, confirmation, joindre, attente, retours } = useEtatChat(videoId);
   // D-25b : l'heure annoncée au lancement compte plus que la durée habituelle.
   const [pretVers, setPretVers] = useState<string>();
   const [seule, setSeule] = useState(false);
@@ -235,6 +242,11 @@ export function FilMonteur({
                     </button>
                   )}
                 </div>
+                {e.voir === "avant-apres" && avantApresLa && (
+                  <button type="button" onClick={descendreAvantApres} className="min-h-11 text-sm font-semibold text-orange-vif hover:underline">
+                    Voir l&apos;avant / après
+                  </button>
+                )}
                 {e.proposition && !oubliees.has(e.proposition.id) && (
                   <div className="mt-2">
                     <CarteProposition
@@ -366,7 +378,7 @@ export function FilMonteur({
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {confirmation && (
+            {confirmation && !retours && (
               <Bouton type="button" variante="contour" onClick={joindreInstant}>
                 À cet instant
               </Bouton>

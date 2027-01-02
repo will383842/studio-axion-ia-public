@@ -4,6 +4,7 @@
  * que `studio-rendu` (vidéo habillée) ou le `studio-aligneur` (piste montée) ont déjà rendues. Le contrôle avertit, il
  * ne bloque jamais.
  */
+import { phraseBruitages } from "./effets-chaine";
 import { DIMENSIONS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
@@ -87,6 +88,7 @@ const LIBELLES: Record<string, string> = {
   "animations-hors-cadre": "Animations dans le cadre",
   synchronisation: "Synchronisation",
   "couleurs-prise": "Couleurs de la prise",
+  animation: "Animations",
 };
 
 type Verdict = { etat: EtatControle; mesure?: number | string; attendu?: number | string; detail?: string };
@@ -196,6 +198,38 @@ function lignesCouleursPrise(etat: EtatChaine, ratios: readonly RatioFacecam[]):
   return [inconnues ? { ...l, message: COULEURS_INCONNUES } : l];
 }
 controlesSupplementaires.push(lignesCouleursPrise);
+
+/** A-10a : une ligne pour l'animation du 9:16 ; commande sans marque : aucune. Jamais « en défaut ». */
+function lignesAnimation(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  return [...ligneAnimationVerticale(etat, ratios), ...lignesAnimationFormats(etat, ratios)];
+}
+
+const phrasePosees = (n: number) => (n === 1 ? "1 animation posée" : `${n} animations posées`);
+
+/** A-10b : une ligne par autre format ; ce qu'il ne montre pas est compté. */
+function lignesAnimationFormats(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  return (Object.entries(etat.animation?.formats ?? {}) as [RatioFacecam, NonNullable<NonNullable<EtatChaine["animation"]>["formats"]>["4:5"]][]).flatMap(([ratio, f]) => {
+    if (!f || !ratios.includes(ratio) || (f.statut !== "fait" && f.statut !== "sans")) return [];
+    const l = ligne("animation", ratio, { etat: f.statut === "fait" ? "reussi" : "averti" }, "piste-montee");
+    const n = f.retirees ?? 0;
+    const retirees = n ? `, ${n === 1 ? "1 retirée car elle occupe" : `${n} retirées car elles occupent`} tout l'écran` : "";
+    return [{ ...l, message: f.statut === "fait" ? `${ratio} : ${phrasePosees(f.gardees ?? 0)}${retirees}.` : (f.phrase ?? "") }];
+  });
+}
+
+function ligneAnimationVerticale(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  const a = etat.animation;
+  if (!a || !ratios.includes("9:16") || (a.statut !== "fait" && a.statut !== "sans") || (a.statut === "sans" && !a.phrase)) return [];
+  const n = a.posees?.length ?? 0;
+  const simple = a.statut !== "fait" || a.cause === "credit-epuise";
+  const l = ligne("animation", "9:16", { etat: simple ? "averti" : "reussi" }, "piste-montee");
+  const posees = `${phrasePosees(n)}.`;
+  const message = a.statut === "sans" ? a.phrase! : a.cause === "credit-epuise" ? `${posees} ${a.phrase}` : posees;
+  // D-10 et D-11 : leurs lignes suivent ; sans capture ni bruitage, la phrase d'avant, à l'octet.
+  const suites = [...(a.phrasesCaptures ?? []), ...(a.statut === "fait" && a.bruitages ? [phraseBruitages(a.bruitages)] : [])].filter(Boolean);
+  return [{ ...l, message: [message, ...suites].join(" ") }];
+}
+controlesSupplementaires.push(lignesAnimation);
 
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 

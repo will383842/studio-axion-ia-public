@@ -1,7 +1,7 @@
 import "server-only";
 /**
  * X-19b : le carnet de remarques, rangé dans `facecam.remarques.<vidéo>`. Lire puis écrire sous le verrou de la vidéo.
- * L'envoi groupé au monteur (étape 5) n'est pas ici : rien n'appelle encore ce service.
+ * L'envoi groupé au monteur (étape 5) est dans `envoi-remarques-facecam.ts`.
  */
 import { z } from "zod";
 import { lireEntreesFacecam } from "@/domaine/facecam";

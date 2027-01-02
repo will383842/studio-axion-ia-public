@@ -6,7 +6,7 @@
  * ÉTEINT par défaut.
  */
 import { STYLE_NEUTRE } from "@/domaine/facecam-style";
-import { lireEntreesFacecam, type CoupeFacecam } from "@/domaine/facecam";
+import { lireEntreesFacecam, type CoupeFacecam, type EntreesFacecam } from "@/domaine/facecam";
 import type { MotHorodate } from "@/domaine/types";
 import type { Accroche } from "./accroches";
 import type { EtatChaine, SuiviTravail } from "./chaine";
@@ -56,14 +56,32 @@ export function rejouerChoix(anciennes: CoupeFacecam[], retablies: string[], nou
  * les passages rétablis rejoués et les passages recalés : leurs temps montés changent avec les coupes.
  */
 export function entreesRejouees(entrees: Record<string, unknown>, nouvelles: CoupeFacecam[], retablies: string[]): Record<string, unknown> {
-  const coupes = { auto: nouvelles, retablies };
   const lues = lireEntreesFacecam(entrees);
+  // X-33b : la phrase passée au début reste ; `ouvertureGardee` dit si elle existe encore.
+  const coupes = { auto: nouvelles, retablies, ...(lues.coupes.ouverture ? { ouverture: lues.coupes.ouverture } : {}) };
   const recales = recalerPassages({ facecam: { ...lues, coupes }, reglages: lireReglagesMonteur(entrees) });
   const brut = (entrees.facecam ?? {}) as Record<string, unknown>;
   return {
     facecam: { ...brut, coupes, ...(Array.isArray(brut.passages) ? { passages: recales.facecam.passages } : {}) },
     ...(entrees.facecamMonteur ? { facecamMonteur: entrees.facecamMonteur } : {}),
   };
+}
+
+export const OUVERTURE_PARTIE = { brique: "Votre début", message: "La phrase choisie pour commencer a été coupée : la vidéo reprend l'ordre de votre prise." };
+
+/**
+ * X-33b : la phrase passée au début, si les coupes lui laissent quelque chose ; sinon elle part, et le compte rendu le
+ * dit (une seule fois).
+ */
+export function ouvertureGardee(etat: EtatChaine, entrees: EntreesFacecam, auto: CoupeFacecam[], retablies: Set<string>, demandees: readonly Bornes[]): Bornes | undefined {
+  const o = entrees.coupes.ouverture;
+  if (!o) return undefined;
+  const coupees = [...auto.filter((c) => !retablies.has(c.id)), ...demandees].sort((a, b) => a.debutSec - b.debutSec);
+  let t = o.debutSec;
+  for (const c of coupees) if (c.debutSec <= t + CONTACT_MIN_SEC) t = Math.max(t, c.finSec);
+  if (t < o.finSec - CONTACT_MIN_SEC) return o;
+  if (!etat.sauts.some((s) => s.brique === OUVERTURE_PARTIE.brique)) etat.sauts.push({ ...OUVERTURE_PARTIE });
+  return undefined;
 }
 
 /**

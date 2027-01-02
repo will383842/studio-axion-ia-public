@@ -622,7 +622,7 @@ const CLE_PASSAGE_SIMULATION = "gardePriseFacecam.passageSimulation";
 /**
  * Dit, au plus une fois par heure, quelles prises arrivées au terme de leur durée de garde SERAIENT retirées.
  * Lectures seules, quel que soit le mode réglé : rien n'est effacé ni demandé à la personne. Sans durée réglée : rien.
- * L'effacement réel (`avancerGardePrises`) n'est pas branché : il attend un accord à part.
+ * L'effacement réel reste impossible (`boucleGardeBranchee`) : il attend un accord à part.
  */
 export async function direRetraitPrises(): Promise<string[]> {
   const jours = lireJoursGarde(await lireReglageFacecam("facecam.gardeJours.prises"));

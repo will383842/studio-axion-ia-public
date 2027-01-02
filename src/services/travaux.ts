@@ -11,6 +11,8 @@ import "server-only";
 import type { CommandeFabrication, LigneCout, Montant, Notification, Plan, Ratio, Sortie, SuiteFabrication, Travail, VersionVideo, Video } from "@/domaine/types";
 import { TRAVAUX_SUR_VIDEO_FINIE } from "@/domaine/cas-traites";
 import { familleDe } from "@/domaine/journal-echecs";
+import { travailAnnexe } from "@/domaine/travail-annexe";
+import { APERCU } from "@/moteurs/montage-facecam/qualite-rendu";
 import { entreEnAttenteRendue, garderRepriseRendue, panneRendueQuiRepart, suiteDePanneRendue } from "@/domaine/pannes-rendues";
 import { apresPanne, calculerFile, CONCURRENCE_PAR_DEFAUT, delaiSansAvancementMs, depenseDesEtapes, empreinteAvancement, finEstimee, formaterHeure, minutesRestantes, peutAvancer } from "@/domaine/suivi";
 import { bailTenu } from "@/donnees/memoire";
@@ -123,7 +125,7 @@ const cleFinition = (travailId: string) => `${PREFIXE_FINITION}${travailId}`;
 
 /** Suites d'une fabrication terminée (vidéo prête) : finition, et pour une vidéo de version, la suite du générateur. */
 function suitesDeFinition(travail: Travail, video: Pick<Video, "id" | "titre" | "ratios"> & { varianteId?: string }): SuiteFabrication[] {
-  if (travail.type === "reexport") return [];
+  if (travailAnnexe(travail.type)) return [];
   return [{ type: "finition", videoId: video.id, titre: video.titre, ratio: video.ratios[0], textes: travail.type === "fabrication", travailId: travail.id }, ...(video.varianteId && travail.type === "fabrication" ? [{ type: "generateur" as const, videoId: video.id, travailId: travail.id }] : [])];
 }
 
@@ -183,7 +185,7 @@ async function appliquerResultat(travail: Travail, resultat: ResultatFabrication
       ratio: s.ratio,
       ...(s.reseaux?.length ? { reseaux: [...s.reseaux] } : {}),
       ...(s.appelAuMot !== undefined ? { appelAuMot: s.appelAuMot } : {}),
-      resolution: s.resolution,
+      resolution: travail.type === "apercu" ? `${APERCU.largeur}x${APERCU.hauteur}` : s.resolution,
       fichierId,
       vignetteFichierId,
       dureeSec: s.dureeSec,
@@ -203,7 +205,7 @@ async function appliquerResultat(travail: Travail, resultat: ResultatFabrication
   // GV2-38 : au rejeu, tant que la vidéo n'est pas « prête » (son coût est écrit avec ce statut), on ajoute ce que la
   // dépense de fin avait ajouté, noté AVANT la dépense (un arrêt entre la dépense et la note ne le perd pas). Format ajouté :
   // jamais de double.
-  if (rejeu && travail.type !== "reexport" && video.statut !== "prete") ajout = (await d.travaux.obtenir(travail.id))?.finAAppliquer?.ajout ?? ajout;
+  if (rejeu && !travailAnnexe(travail.type) && video.statut !== "prete") ajout = (await d.travaux.obtenir(travail.id))?.finAAppliquer?.ajout ?? ajout;
   // GV2-38 : au rejeu, une dépense VIDE déjà écrite compte comme une dépense (jamais une seconde).
   const aucuneDepense = rejeu ? !depensesDuTravail.length : !deja.length;
   if (!(rejeu && faits.includes("depense"))) {
@@ -227,6 +229,18 @@ async function appliquerResultat(travail: Travail, resultat: ResultatFabrication
     const ratios = resultat.sorties.map((s) => s.ratio).join(", ");
     await notifier({ type: "video-prete", titre: `Le format ${ratios} est prêt`, message: `« ${video.titre} »`, lien: `/videos/${video.id}`, estDemo: video.estDemo });
     await journaliser("fabrication", `Format ${ratios} ajouté : « ${video.titre} »`, { type: "video", id: video.id });
+    await retirerNoteDeFin(travail.id);
+    return [];
+  }
+
+  // X-22e : un aperçu range sur SA version (qui reste `maquette`) puis s'arrête : ni entrées, ni look, ni étape, ni
+  // version choisie, ni miniature, ni texte.
+  if (travail.type === "apercu") {
+    await d.versions.modifier(travail.versionId, { coutReel, projetMontage: resultat.projetMontage });
+    if (!(rejeu && faits.includes("produits"))) await d.videos.modifier(video.id, { coutReel: additionner(video.coutReel, ajout) });
+    await noterFaitDeFin(travail.id, "produits");
+    await notifier({ type: "video-prete", titre: "Votre aperçu est prêt", message: `« ${video.titre} »`, lien: `/videos/${video.id}`, estDemo: video.estDemo });
+    await journaliser("fabrication", `Aperçu prêt : « ${video.titre} »`, { type: "video", id: video.id });
     await retirerNoteDeFin(travail.id);
     return [];
   }
@@ -414,7 +428,8 @@ export async function rejouerFinsInterrompues(): Promise<SuiteFabrication[]> {
         continue;
       }
       const video = await d.videos.obtenir(lu.cibleId);
-      if (video && video.statut === "en_fabrication") {
+      // X-22e : un aperçu n'a jamais mis la vidéo « en fabrication » : celle qui l'est l'est par un autre travail.
+      if (video && video.statut === "en_fabrication" && lu.type !== "apercu") {
         await d.videos.modifier(video.id, { statut: "echec" });
         if (lu.versionId && (await d.versions.obtenir(lu.versionId))) await d.versions.modifier(lu.versionId, { statut: "echec" });
         await notifier({ type: "echec", titre: "La fin de la fabrication n'a pas pu être enregistrée", message: "Vous pouvez réessayer.", lien: `/videos/${video.id}`, estDemo: video.estDemo });
@@ -554,7 +569,7 @@ async function sortirDeLaFile(t: Travail, instant: number): Promise<Travail> {
   const d = depots();
   const iso = new Date(instant).toISOString();
   const pris = await d.travaux.enregistrer({ ...t, statut: "en_cours", debuteLe: t.debuteLe ?? iso, modifieLe: iso });
-  if (t.type !== "reexport" && (await d.videos.obtenir(t.cibleId))) await d.videos.modifier(t.cibleId, { statut: "en_fabrication" });
+  if (!travailAnnexe(t.type) && (await d.videos.obtenir(t.cibleId))) await d.videos.modifier(t.cibleId, { statut: "en_fabrication" });
   return pris;
 }
 
@@ -648,15 +663,16 @@ export async function ecrireAvancement(lu: InstantaneTravail, sortie: { travail:
     await journaliser("fabrication", "Fabrication ralentie chez un outil : reprise automatique", { type: "video", id: travail.cibleId });
     await notifier({ type: "info", titre: "Une vidéo attend un outil", message: `Votre vidéo « ${travail.titre} » attend un outil : elle reprendra seule.`, lien: `/videos/${travail.cibleId}`, estDemo: t.estDemo });
   }
-  // Un format ajouté ne touche ni le statut de la vidéo ni sa version : elle reste prête (et publiée).
+  // Un format ajouté ou un aperçu ne touche ni le statut de la vidéo ni sa version : elle reste prête (et publiée).
   const reexport = t.type === "reexport";
+  const annexe = travailAnnexe(t.type);
   if (travail.statut === "echec" && t.statut !== "echec") {
     // GV-EC-01b : une attente de validation n'est pas un échec : la réservation est GARDÉE (elle sert à la reprise).
     const attente = enAttenteDeValidation(travail);
     if (!attente) await libererReservation(t.id, "liberee");
     // E2E-1 n° 3 : les étapes déjà payées (la voix lue…) sont enregistrées, comme à « Arrêter ».
     await enregistrerDepensePayee(travail, await lignesPayeesDuTravail(lu.moteur, travail, lu.commande), { versionAussi: !reexport });
-    if (!reexport) {
+    if (!annexe) {
       await d.videos.modifier(travail.cibleId, { statut: "echec" });
       if (t.versionId && (await d.versions.obtenir(t.versionId))) await d.versions.modifier(t.versionId, { statut: "echec" });
     }
@@ -671,7 +687,7 @@ export async function ecrireAvancement(lu: InstantaneTravail, sortie: { travail:
     }
     // La ligne durable est écrite dans les deux cas ; pour une attente elle porte la famille `attente-validation`.
     await consignerEchec(travail, lu.commande);
-  } else if (travail.statut === "en_cours" && t.statut === "en_file" && !reexport) {
+  } else if (travail.statut === "en_cours" && t.statut === "en_file" && !annexe) {
     await d.videos.modifier(travail.cibleId, { statut: "en_fabrication" });
   }
   // E2E-1 n° 7 : pendant la fabrication, la réservation diminue de ce qui est déjà payé (la voix lue a déjà baissé le
@@ -821,7 +837,7 @@ export async function ecrirePanne(lu: InstantaneTravail, erreur: unknown, instan
     await libererReservation(t.id, "liberee");
     // E2E-1 n° 3 : ce qui est déjà payé (la voix lue…) est enregistré, comme à « Arrêter ».
     await enregistrerDepensePayee(travail, await lignesPayeesDuTravail(lu.moteur, travail, lu.commande), { versionAussi: t.type !== "reexport" });
-    if (t.type !== "reexport") {
+    if (!travailAnnexe(t.type)) {
       await d.videos.modifier(t.cibleId, { statut: "echec" });
       if (t.versionId && (await d.versions.obtenir(t.versionId))) await d.versions.modifier(t.versionId, { statut: "echec" });
     }
@@ -856,10 +872,20 @@ export async function avancerTravaux(): Promise<void> {
 /* Affichage                                                           */
 /* ------------------------------------------------------------------ */
 
+/** X-22e : la sortie de la version choisie ; sans elle, la première qui n'est pas d'un aperçu (`maquette`). */
+async function sortieDeVignette(video: Pick<Video, "id" | "versionChoisieId">): Promise<Sortie | null> {
+  const d = depots();
+  const toutes = await d.sorties.lister((s) => s.videoId === video.id);
+  const choisie = toutes.find((s) => s.versionId === video.versionChoisieId);
+  if (choisie) return choisie;
+  for (const s of toutes) if ((await d.versions.obtenir(s.versionId))?.statut !== "maquette") return s;
+  return null;
+}
+
 async function versVue(t: Travail, place?: { rang: number; debutEstime: number }): Promise<VueTravail> {
   const instant = Date.now();
   const video = await depots().videos.obtenir(t.cibleId);
-  const sortie = video ? await depots().sorties.trouver((s) => s.videoId === video.id) : null;
+  const sortie = video ? await sortieDeVignette(video) : null;
   const actif = t.statut === "en_cours" || t.statut === "en_file";
   const fin = actif ? finEstimee(t, instant) : instant;
   const vignetteParDefaut = video ? trouverFormat(video.formatId)?.exemples[0]?.vignette ?? null : null;
@@ -938,7 +964,7 @@ async function sansEchecsPerimes(travaux: Travail[]): Promise<Travail[]> {
   // Le travail le plus récent de chaque vidéo, tous statuts confondus (un ancien terminé compte aussi), SAUF les ré-exports de
   // format : ils n'effacent pas un échec de fabrication ou de retouche.
   const dernier = new Map<string, string>();
-  for (const x of await d.travaux.lister((t) => cibles.has(t.cibleId) && t.type !== "reexport", (t) => ({ id: t.id, cibleId: t.cibleId, creeLe: t.creeLe }) as Travail)) {
+  for (const x of await d.travaux.lister((t) => cibles.has(t.cibleId) && !travailAnnexe(t.type), (t) => ({ id: t.id, cibleId: t.cibleId, creeLe: t.creeLe }) as Travail)) {
     if ((dernier.get(x.cibleId) ?? "") < x.creeLe) dernier.set(x.cibleId, x.creeLe);
   }
   return travaux.filter((t) => travailAfficheALAccueil(t, videos.get(t.cibleId), (dernier.get(t.cibleId) ?? "") > t.creeLe));
@@ -1085,7 +1111,7 @@ export async function reessayerTravailSansSession(id: string, options: { confirm
       const r: Travail = { ...(await moteur.reessayer(t)), reprise: undefined };
       await reactiver();
       await d.travaux.enregistrer(r);
-      if (t.type !== "reexport") {
+      if (!travailAnnexe(t.type)) {
         await d.videos.modifier(t.cibleId, { statut: "en_fabrication" });
         if (version) await d.versions.modifier(version.id, { statut: "en_fabrication" });
       }
@@ -1177,8 +1203,8 @@ export async function annulerTravail(id: string, choisir: ChoixMoteur = moteurDe
     const total = additionner(...(await d.depenses.lister((x) => x.travailId === actuel.id)).map((x) => x.total));
     const video = await d.videos.obtenir(actuel.cibleId);
     const version = actuel.versionId ? await d.versions.obtenir(actuel.versionId) : null;
-    // Annuler un format ajouté laisse la vidéo telle qu'elle était.
-    if (actuel.type !== "reexport") {
+    // Annuler un format ajouté ou un aperçu laisse la vidéo telle qu'elle était.
+    if (!travailAnnexe(actuel.type)) {
       if (video) await d.videos.modifier(video.id, { statut: "annulee" });
       if (version) await d.versions.modifier(version.id, { statut: "annulee" });
     }

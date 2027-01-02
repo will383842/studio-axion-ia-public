@@ -18,11 +18,11 @@ export const H = 1920;
 import { COULEURS, accents, TRAIT, OMBRE, RAYON, DESCENTE } from "../communs/briques-v4";
 import type { Palette } from "../communs/briques-v4";
 import { Y_ST_MAX, Y_ST_MIN, ZONE_SURE_916 } from "../communs/zone-sure-v4";
+import { police } from "../communs/mouvement";
 export { COULEURS, accents, TRAIT, OMBRE, RAYON, DESCENTE };
 export type { Palette };
 
-const E = COULEURS.ENCRE;
-export const ombre = (t: "S" | "M" | "L"): string => `${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 0 ${E}`;
+export const ombre = (t: "S" | "M" | "L"): string => `${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 0 ${COULEURS.ENCRE}`;
 
 /* ------------------------------------------------------------------ Typographie ------------------------------------------------------------------ */
 export const MONTSERRAT = '"Axion Montserrat Black", "Montserrat", "Arial Black", sans-serif';
@@ -39,7 +39,7 @@ export function Polices(): null {
 }
 
 /** Contour de texte encre 0,14 em (la moitié, extérieure, est visible), peint sous le remplissage. */
-export const contourTexte = (corps: number, couleur: string = E, facteur = 0.14): CSSProperties => ({
+export const contourTexte = (corps: number, couleur: string = COULEURS.ENCRE, facteur = 0.14): CSSProperties => ({
   WebkitTextStroke: `${(facteur * corps).toFixed(1)}px ${couleur}`,
   paintOrder: "stroke fill",
 });
@@ -160,15 +160,16 @@ export function Prise({ D, depart = 0, fond = "prise" }: { D: number; depart?: n
 }
 
 /** Surface ENCRE : liseré IVOIRE_CLAIR de 3 px entre le contour et l'ombre dure, pour que la forme reste lisible sur un fond sombre (test des 4 fonds). */
-export const liserePlaque = (t: "S" | "M" | "L"): string => `0 0 0 3px ${COULEURS.IVOIRE_CLAIR}, ${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 3px ${E}`;
+export const liserePlaque = (t: "S" | "M" | "L"): string => `0 0 0 3px ${COULEURS.IVOIRE_CLAIR}, ${OMBRE[t][0]}px ${OMBRE[t][1]}px 0 3px ${COULEURS.ENCRE}`;
 
 /* ------------------------------------------------------------------ Primitives (§ B.7) ------------------------------------------------------------------ */
-export function Plaque({ fond, texte = fond === COULEURS.ORANGE_MARQUE ? COULEURS.BLANC : E, corps, children, incl = 0, style, ombreT = "S", bord = TRAIT.MOYEN }: {
+export function Plaque({ fond, texte = fond === COULEURS.ORANGE_MARQUE ? COULEURS.BLANC : COULEURS.ENCRE, corps, children, incl = 0, style, ombreT = "S", bord = TRAIT.MOYEN }: {
   fond: string; texte?: string; corps: number; children: ReactNode; incl?: number; style?: CSSProperties; ombreT?: "S" | "M" | "L"; bord?: number;
 }) {
+  const E = COULEURS.ENCRE;
   return (
     <div style={{ display: "inline-block", boxSizing: "border-box", background: fond, color: texte, border: `${bord}px solid ${E}`, borderRadius: RAYON.PLAQUE,
-      boxShadow: fond === E ? liserePlaque(ombreT) : ombre(ombreT), padding: `${(0.16 * corps).toFixed(1)}px ${(0.3 * corps).toFixed(1)}px`, fontFamily: MONTSERRAT, fontWeight: 900, fontSize: corps,
+      boxShadow: fond === E ? liserePlaque(ombreT) : ombre(ombreT), padding: `${(0.16 * corps).toFixed(1)}px ${(0.3 * corps).toFixed(1)}px`, fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: corps,
       lineHeight: 1, letterSpacing: "0.01em", textTransform: "uppercase", whiteSpace: "nowrap", transform: `rotate(${incl}deg)`, ...style }}>
       {children}
     </div>
@@ -179,13 +180,14 @@ export function Plaque({ fond, texte = fond === COULEURS.ORANGE_MARQUE ? COULEUR
 export function CoqueCarte({ palette, titre, droite, w, h, entete = 106, children, debord, corps = 38 }: {
   palette: Palette; titre: ReactNode; droite?: ReactNode; w: number; h: number; entete?: number; children?: ReactNode; debord?: ReactNode; corps?: number;
 }) {
+  const E = COULEURS.ENCRE;
   const { ACCENT_1 } = accents(palette);
   return (
     <div style={{ position: "relative", width: w, height: h }}>
       <div style={{ position: "absolute", inset: 0, boxSizing: "border-box", border: `${TRAIT.FORT}px solid ${E}`, borderRadius: RAYON.CARTE, boxShadow: ombre("M"), background: COULEURS.IVOIRE_CLAIR, overflow: "hidden" }}>
         <div style={{ position: "absolute", left: 0, top: 0, right: 0, height: entete, boxSizing: "border-box", background: ACCENT_1, borderBottom: `${TRAIT.MOYEN}px solid ${E}`,
           display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 30px", zIndex: 3 }}>
-          <div style={{ fontFamily: MONTSERRAT, fontWeight: 900, fontSize: corps, letterSpacing: "0.04em", color: COULEURS.BLANC, textTransform: "uppercase", whiteSpace: "nowrap" }}>{titre}</div>
+          <div style={{ fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: corps, letterSpacing: "0.04em", color: COULEURS.BLANC, textTransform: "uppercase", whiteSpace: "nowrap" }}>{titre}</div>
           {droite}
         </div>
         <div style={{ position: "absolute", left: 0, right: 0, top: entete, bottom: 0 }}>{children}</div>
@@ -196,7 +198,7 @@ export function CoqueCarte({ palette, titre, droite, w, h, entete = 106, childre
 }
 
 /** Coche (trait ENCRE) qui se trace : `p` de 0 à 1. */
-export function Coche({ taille, p, couleur = E, epaisseur = 8 }: { taille: number; p: number; couleur?: string; epaisseur?: number }) {
+export function Coche({ taille, p, couleur = COULEURS.ENCRE, epaisseur = 8 }: { taille: number; p: number; couleur?: string; epaisseur?: number }) {
   const L = 60;
   return (
     <svg width={taille} height={taille} viewBox="0 0 52 52" style={{ display: "block", overflow: "visible" }}>
@@ -208,6 +210,7 @@ export function Coche({ taille, p, couleur = E, epaisseur = 8 }: { taille: numbe
 
 /** Étoile à 5 branches (SVG), contour ENCRE. */
 export function Etoile({ taille, fond, trait = TRAIT.MOYEN }: { taille: number; fond: string; trait?: number }) {
+  const E = COULEURS.ENCRE;
   const pts: string[] = [];
   for (let k = 0; k < 10; k++) {
     const r = k % 2 === 0 ? 1 : 0.43;
@@ -225,6 +228,7 @@ export function Etoile({ taille, fond, trait = TRAIT.MOYEN }: { taille: number; 
 export function EtiquetteTete({ i, i0, iSortie, palette, texte, sur, alt = false, incl = -3, y = 150, corps = 66, x }: {
   i: number; i0: number; iSortie: number; palette: Palette; texte: string; sur?: string; alt?: boolean; incl?: number; y?: number; corps?: number; x?: number;
 }) {
+  const E = COULEURS.ENCRE;
   const { ACCENT_1 } = accents(palette);
   const largeur = Math.min(0.88 * W, Math.round(texte.length * 0.74 * corps + 0.6 * corps));
   const gauche = x ?? Math.round((W - largeur) / 2);
@@ -291,6 +295,7 @@ export function ySt(cles: CleSt[], i: number, D: number, h: number): number | nu
 const norme = (m: string): string => m.toUpperCase().replace(/[^A-ZÀ-ÖØ-Þ0-9']/g, "");
 
 export function SousTitresV4({ mots, palette, cles, prise, muets = [], items = [] }: { mots: MotDemo[]; palette: Palette; cles: CleSt[]; prise: ClePrise[]; muets?: Muet[]; items?: readonly { nom: string; debut: number; duree: number }[] }) {
+  const E = COULEURS.ENCRE;
   const frame = useCurrentFrame();
   const t = frame / FPS;
   const groupes = useMemo(() => grouper(mots), [mots]);
@@ -339,11 +344,11 @@ export function SousTitresV4({ mots, palette, cles, prise, muets = [], items = [
               <>
                 <div style={{ position: "absolute", inset: 0, boxSizing: "border-box", background: m.chiffre ? ACCENT_2 : ACCENT_1, border: `${TRAIT.MOYEN}px solid ${E}`, borderRadius: RAYON.PLAQUE,
                   boxShadow: ombre("S"), transform: `scaleX(${Math.min(1, etire).toFixed(3)})`, transformOrigin: "0% 50%" }} />
-                <div style={{ position: "relative", padding: `${(0.1 * corps).toFixed(1)}px ${(0.24 * corps).toFixed(1)}px`, fontFamily: MONTSERRAT, fontWeight: 900, fontSize: corps, lineHeight: 1,
+                <div style={{ position: "relative", padding: `${(0.1 * corps).toFixed(1)}px ${(0.24 * corps).toFixed(1)}px`, fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: corps, lineHeight: 1,
                   letterSpacing: "0.01em", color: m.chiffre ? E : COULEURS.BLANC, whiteSpace: "nowrap", transform: `scale(${(0.6 + 0.4 * texteP).toFixed(3)})`, opacity: visible ? 1 : 0 }}>{m.mot}</div>
               </>
             ) : (
-              <div style={{ fontFamily: MONTSERRAT, fontWeight: 900, fontSize: corps, lineHeight: 1, letterSpacing: "0.01em", color: couleurTexte, whiteSpace: "nowrap",
+              <div style={{ fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: corps, lineHeight: 1, letterSpacing: "0.01em", color: couleurTexte, whiteSpace: "nowrap",
                 ...contourTexte(corps), filter: `drop-shadow(4px 5px 0 ${E})` }}>{m.mot}</div>
             )}
           </div>

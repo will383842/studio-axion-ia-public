@@ -5,13 +5,14 @@ import React from "react";
  */
 import { Ancre, COULEURS, MONTSERRAT, TRAIT, accents, borne, lerp, prog, ress, secousse } from "./commun-lot4";
 import type { Palette } from "./commun-lot4";
+import { police } from "../communs/mouvement";
 
-const { ENCRE, IVOIRE_CLAIR, BLANC, GRIS } = COULEURS;
 
-const txt = (corps: number, couleur: string = ENCRE): React.CSSProperties => ({ fontFamily: MONTSERRAT, fontWeight: 900, fontSize: corps, lineHeight: 1, textTransform: "uppercase", letterSpacing: "0.01em", whiteSpace: "nowrap", color: couleur });
+const txt = (corps: number, couleur: string = COULEURS.ENCRE): React.CSSProperties => ({ fontFamily: police(MONTSERRAT), fontWeight: 900, fontSize: corps, lineHeight: 1, textTransform: "uppercase", letterSpacing: "0.01em", whiteSpace: "nowrap", color: couleur });
 
 /** Coche ronde (disque ACCENT, contour encre) qui CLAQUE à l'image `debut`, diamètre `d`. */
 export function Coche({ f, debut, d, fond, style }: { f: number; debut: number; d: number; fond: string; style?: React.CSSProperties }) {
+  const { ENCRE } = COULEURS;
   if (f < debut) return null;
   const e = lerp(0.2, 1, ress("CLAQUE", f, debut));
   return (
@@ -29,6 +30,7 @@ const PAS_DEMANDE = 9; // une demande tombe toutes les 9 images
 
 /** Boîte de réception qui se remplit : une ligne tombe en haut toutes les 9 i et pousse les autres vers le bas. Remplit une boîte `l` × `h`. */
 export function BoiteReception({ f, l, h, palette }: { f: number; l: number; h: number; palette: Palette }) {
+  const { BLANC, ENCRE, IVOIRE_CLAIR, GRIS } = COULEURS;
   const { ACCENT_1, ACCENT_2 } = accents(palette);
   const hl = 128; // hauteur d'une ligne
   const gap = 14;
@@ -70,6 +72,7 @@ const COMBINE = "M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.3
 
 /** Écran d'appel entrant : combiné qui sonne (secoué toutes les 3 i), ondes qui s'élargissent, bandeau « APPEL ». Remplit une boîte carrée `d`. */
 export function AppelEntrant({ f, d, palette, calme = 9999 }: { f: number; d: number; palette: Palette; calme?: number }) {
+  const { IVOIRE_CLAIR, ENCRE, BLANC } = COULEURS;
   const { ACCENT_1, ACCENT_2 } = accents(palette);
   const sonne = f < calme;
   const secoue = sonne ? Math.sin((f * 2 * Math.PI) / 4) * 14 * (f % 24 < 18 ? 1 : 0.2) : 0;
@@ -103,7 +106,7 @@ export function AppelEntrant({ f, d, palette, calme = 9999 }: { f: number; d: nu
 const TRACE_SIGNATURE = "M20 80 C 40 20, 70 20, 80 60 S 105 100, 120 55 C 128 30, 150 30, 150 62 S 190 90, 214 44 C 224 28, 238 40, 232 62 L 300 56";
 
 /** Trait de signature qui se trace entre `debut` et `debut + n` (viewBox 320 × 120). */
-export function Signature({ f, debut, n, largeur, epaisseur = 9, couleur = ENCRE }: { f: number; debut: number; n: number; largeur: number; epaisseur?: number; couleur?: string }) {
+export function Signature({ f, debut, n, largeur, epaisseur = 9, couleur = COULEURS.ENCRE }: { f: number; debut: number; n: number; largeur: number; epaisseur?: number; couleur?: string }) {
   const p = prog(f, debut, n);
   const LONGUEUR = 560;
   return (
@@ -116,6 +119,7 @@ export function Signature({ f, debut, n, largeur, epaisseur = 9, couleur = ENCRE
 /** Écran de signature d'un devis : lignes de texte grises, cadre de signature qui se remplit, bouton VALIDER qui passe ACCENT à `iTouche`. Boîte `l` × `h`. */
 /** `textes` : [en-tête, légende du cadre, case à cocher] ; absent : « DEVIS », « SIGNATURE », « J'ACCEPTE » ; "" : aucun texte (vidéo où ces mots ne sont pas dits). */
 export function EcranSignature({ f, l, h, palette, iTrace, iTouche, bouton, textes = ["DEVIS", "SIGNATURE", "J'ACCEPTE"] }: { f: number; l: number; h: number; palette: Palette; iTrace: number; iTouche: number; bouton: string; textes?: [string, string, string] }) {
+  const { IVOIRE_CLAIR, ENCRE, BLANC, GRIS } = COULEURS;
   const { ACCENT_1 } = accents(palette);
   const touche = f >= iTouche;
   const bl = l * 0.78;
@@ -179,6 +183,7 @@ export function EcranSignature({ f, l, h, palette, iTrace, iTouche, bouton, text
 /* ------------------------------------------------------------------ Envoi d'un devis par e-mail (FenetreDouble A) ------------------------------------------------------------------ */
 /** Fenêtre d'e-mail : objet, pièce jointe « DEVIS », bouton ENVOYER pressé à `iEnvoi`, puis un avion de papier qui part vers la droite. Boîte `l` × `h`. */
 export function EmailEnvoi({ f, l, h, palette, iEnvoi }: { f: number; l: number; h: number; palette: Palette; iEnvoi: number }) {
+  const { IVOIRE_CLAIR, ENCRE, BLANC, GRIS } = COULEURS;
   const { ACCENT_1, ACCENT_2 } = accents(palette);
   const k = f - iEnvoi;
   const parti = k >= 0;
@@ -223,6 +228,7 @@ export function EmailEnvoi({ f, l, h, palette, iEnvoi }: { f: number; l: number;
 
 /** Document signé, net : lignes grises, signature tracée à `iTrace`, tampon « SIGNÉ » qui CLAQUE à `iTampon`. Boîte `l` × `h`. */
 export function DocumentSigne({ f, l, h, palette, iTrace, iTampon }: { f: number; l: number; h: number; palette: Palette; iTrace: number; iTampon: number }) {
+  const { BLANC, GRIS, ENCRE } = COULEURS;
   const { ACCENT_1 } = accents(palette);
   const secoue = secousse(f - iTampon, 6);
   return (
@@ -246,6 +252,7 @@ const PAS_TACHE = 9;
 
 /** Liste de tâches qui se cochent seules, une toutes les 9 images à partir de `depuis`. Zone utile : x de `gauche` à `l`. */
 export function ListeAuto({ f, l, h, palette, depuis, gauche }: { f: number; l: number; h: number; palette: Palette; depuis: number; gauche: number }) {
+  const { IVOIRE_CLAIR, BLANC, ENCRE } = COULEURS;
   const { ACCENT_1 } = accents(palette);
   const hl = 150;
   const gap = 18;

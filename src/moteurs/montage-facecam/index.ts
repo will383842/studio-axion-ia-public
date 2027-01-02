@@ -29,6 +29,7 @@ import { cartesDesPassages } from "./raccords";
 import { mesurerAuDepart } from "./alertes-prise";
 import { signatureComparable } from "./recalcul-coupes";
 import { relectureDemandee } from "./relecture-deux-passes";
+import { marqueAnimation } from "./animation";
 import { effetsDesEntrees, etapesRetouche, etatPourRetouche, lireReprise, partiesARefaire, signatureMontage } from "./retouche";
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import { RETOUCHE_PAS_DISPONIBLE } from "@/domaine/voix-phrases";
@@ -111,8 +112,10 @@ function etapesFabrication(commande: CommandeFabrication): DefinitionEtapeMoteur
   if (decorIaDemande(commande) && etapesOptionnellesPermises().decor) e.push({ cle: "decor", nom: "Le décor", icone: "image", dependDe: [b.etalonnage ? "etalonnage" : "reception"], dureeEstimeeSec: 4 });
   const avantMontage = e.filter((x) => x.cle !== "reception").map((x) => x.cle);
   e.push({ cle: "montage", nom: "Le montage", icone: "ciseaux", dependDe: avantMontage, dureeEstimeeSec: 3 });
+  // A-10a : « Les animations », seulement avec la marque.
+  if (marqueAnimation(commande.entrees)) e.push({ cle: "animations", nom: "Les animations", icone: "image", dependDe: ["montage"], dureeEstimeeSec: 3 });
   if (b["sous-titres"]) e.push({ cle: "sous-titres", nom: "Les sous-titres et cartes", icone: "sous-titres", dependDe: ["montage"], dureeEstimeeSec: 3 });
-  const avantExport = ["montage", ...e.filter((x) => x.cle === "sous-titres").map((x) => x.cle)];
+  const avantExport = ["montage", ...e.filter((x) => x.cle === "sous-titres" || x.cle === "animations").map((x) => x.cle)];
   e.push({ cle: "export", nom: "La vidéo finale", icone: "telecharger", dependDe: avantExport, dureeEstimeeSec: 2 });
   const reecoute = reecouteDemandee(commande);
   if (reecoute) e.push({ cle: "reecoute", nom: "La réécoute", icone: "oeil", dependDe: ["export"], dureeEstimeeSec: 2 });

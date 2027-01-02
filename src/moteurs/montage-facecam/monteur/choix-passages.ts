@@ -1,5 +1,5 @@
 /**
- * PLUSIEURS CHOIX DE COUPES, UN SEUL MONTAGE (B-11b). PUR. Pas encore branché : aucun appelant.
+ * PLUSIEURS CHOIX DE COUPES, UN SEUL MONTAGE (B-11b). PUR. Appelé par `trierPassages` (service).
  *
  * Une coupe décalée = la coupe du studio rétablie + une coupe demandée à d'autres bornes (`exacte` : jamais recalées).
  * `coupeId` lie la demande au passage qu'elle remplace : tout nouveau choix sur ce passage la retire d'abord.
@@ -51,7 +51,7 @@ const RANG = { doute: 0, probable: 1, sur: 2 } as const;
 const INCONNU = "Ce passage n'existe plus.";
 const HORS_PRISE = "Ce moment n'existe pas dans la prise.";
 
-type Demande = CoupeDemandee & { coupeId?: string; exacte?: true };
+type Demande = CoupeDemandee;
 
 const arrondi = (x: number) => +x.toFixed(3);
 const demandesDe = (etat: EtatMonteur): Demande[] => etat.reglages.coupesDemandees;

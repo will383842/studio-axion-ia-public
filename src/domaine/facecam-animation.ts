@@ -9,6 +9,7 @@ import { z } from "zod";
 import { DOSAGES, type DosageMotion } from "@/briques/dosage-motion/types";
 import { normaliser } from "@/briques/coupes/texte";
 import { schemaElementV4, type ElementV4Plan } from "./facecam-animee/plan";
+import { schemaAccordScene, schemaScene, type AccordScene, type SceneInventee } from "./scene-inventee";
 import type { MotHorodate } from "./types";
 
 /** `priseSec` : début du même mot dans la PRISE ; l'appelant le donne quand il le connaît. */
@@ -36,7 +37,8 @@ export interface PlaquetteAncree {
   decalageFinSec: number;
   ancres: { champ: "lignes" | "instants" | "verdict"; rang: number; ancre: Ancre }[];
   /** Les instants internes y sont ceux d'origine, remplacés par `versTemps`. */
-  contenu: Omit<ElementV4Plan, "id" | "debut" | "fin" | "motIndex">;
+  /** `scene` et `accord` (D-16) : la scène inventée et le « oui » donné pour elle. */
+  contenu: Omit<ElementV4Plan, "id" | "debut" | "fin" | "motIndex"> & { scene?: SceneInventee; accord?: AccordScene };
   /** Pourquoi cette animation, en français simple (D-06) ; absente des blocs d'avant. */
   raison?: string;
 }
@@ -173,9 +175,12 @@ function correspondance(anciens: readonly MotMonte[], nouveaux: readonly MotMont
 }
 
 /** La plaquette portée sur les nouveaux mots, ou `null` si son début ou un instant interne n'est plus dit. */
-function porter(p: PlaquetteAncree, vers: readonly (number | undefined)[]): PlaquetteAncree | null {
+function porter(p: PlaquetteAncree, vers: readonly (number | undefined)[], anciens: readonly MotMonte[]): PlaquetteAncree | null {
   const motDebut = vers[p.motDebut];
   if (motDebut === undefined) return null;
+  // D-16 : une scène écrit des mots qui ne portent pas tous un moment ; l'un d'eux coupé, elle ne se montre plus.
+  const montres = new Set((p.contenu.scene?.pieces ?? []).flatMap((q) => (q.sorte === "icone" ? [] : q.texte.split(/\s+/).map(normaliser))));
+  for (let i = p.motDebut; montres.size && i <= p.motFin; i++) if (vers[i] === undefined && anciens[i] && montres.has(normaliser(anciens[i].mot))) return null;
   let motFin = motDebut;
   for (let i = p.motFin; i > p.motDebut; i--) {
     const j = vers[i];
@@ -197,7 +202,7 @@ function porter(p: PlaquetteAncree, vers: readonly (number | undefined)[]): Plaq
 
 export function recaler(bloc: BlocAnimation, anciens: readonly MotMonte[], nouveaux: readonly MotMonte[]): { bloc: BlocAnimation; retirees: PlaquetteRetiree[] } {
   const vers = correspondance(anciens, nouveaux);
-  const portees = bloc.plaquettes.map((p) => porter(p, vers));
+  const portees = bloc.plaquettes.map((p) => porter(p, vers, anciens));
   // Jamais de chevauchement : dans l'ordre du temps, la suivante commence à la fin de la précédente, ou disparaît.
   const ordre = portees
     .flatMap((p, k) => {
@@ -228,7 +233,8 @@ const schemaPlaquette = z
     reportDebutSec: z.number().min(0).optional(),
     decalageFinSec: z.number(),
     ancres: z.array(z.object({ champ: z.enum(["lignes", "instants", "verdict"]), rang: indice, ancre: z.object({ mot: indice, decalageSec: z.number() }) })),
-    contenu: schemaElementV4.omit({ id: true, debut: true, fin: true, motIndex: true }),
+    // Une scène ou un accord illisible s'oublie seul : les autres animations du bloc restent.
+    contenu: schemaElementV4.omit({ id: true, debut: true, fin: true, motIndex: true }).extend({ scene: schemaScene.optional().catch(undefined), accord: schemaAccordScene.optional().catch(undefined) }),
     raison: z.string().max(120).optional(),
   })
   .refine((p) => p.motFin >= p.motDebut);

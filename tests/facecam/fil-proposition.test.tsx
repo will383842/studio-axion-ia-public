@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CarteProposition, type ProprietesCarteProposition } from "@/components/facecam/CarteProposition";
 import { FilMonteur } from "@/components/facecam/FilMonteur";
 import type { EchangeMonteur } from "@/services/monteur-facecam";
-import { attendre, monter, trouver } from "../aides/crochets-factices";
+import { attendre, monter, texteDe, trouver } from "../aides/crochets-factices";
 
 const actions = vi.hoisted(() => ({
   lancerPropositionAction: vi.fn(async () => ({ ok: true, donnees: {} })),
@@ -74,5 +74,23 @@ describe("D-25 · la carte dans le fil", () => {
     carte(m)!.props.onOublier();
     await attendre();
     expect(carte(m)).toBeDefined();
+  });
+});
+
+describe("D-24c · « Voir l'avant / après » dans le fil", () => {
+  const avec = () => {
+    const m = monter(FilMonteur, { videoId: "v", fil: [{ id: "e2", de: "monteur", texte: "Le voici, dans la page.", le: "2027-01-01T00:00:00.000Z", voir: "avant-apres" }] as EchangeMonteur[], exemples: [], possible: true });
+    return trouver(m.rendre(), (e) => e.type === "button" && texteDe(e).includes("avant / après"));
+  };
+
+  it("bloc dans la page : le bouton y descend ; bloc absent : pas de bouton", () => {
+    const descendu = vi.fn();
+    vi.stubGlobal("document", { querySelector: () => ({ scrollIntoView: descendu }), querySelectorAll: () => [] });
+    const [bouton] = avec();
+    (bouton!.props as { onClick: () => void }).onClick();
+    expect(descendu).toHaveBeenCalled();
+    vi.stubGlobal("document", { querySelector: () => null, querySelectorAll: () => [] });
+    expect(avec()).toEqual([]);
+    vi.unstubAllGlobals();
   });
 });

@@ -25,6 +25,7 @@ import { gardesDepuisCoupes } from "../retouche";
 import type { EtatMonteur, PassageMonteur } from "./appliquer";
 import { passageEffetSpecial } from "./effets";
 import { coupesActives, dureeMontee, horloge, monteeVersPrise, priseVersMontee } from "./temps";
+import { finPriseDepuisMontee } from "./deplacement";
 
 /** Décalage le plus grand d'une carte à l'instant approximatif (« juste après » / « juste avant » la carte automatique). */
 export const DECALAGE_MAX_SEC = 3;
@@ -110,7 +111,7 @@ export function menagerCartesAuto(avant: EtatMonteur, apres: EtatMonteur, ctx: C
     ...etat,
     facecam: {
       ...etat.facecam,
-      passages: etat.facecam.passages.map((p) => (p.id === id ? { ...p, debutSec: +debutSec.toFixed(3), finSec: +finSec.toFixed(3), ancre: { debutPriseSec: +monteeVersPrise(debutSec, coupes).toFixed(3), finPriseSec: +monteeVersPrise(finSec, coupes).toFixed(3) } } : p)),
+      passages: etat.facecam.passages.map((p) => (p.id === id ? { ...p, debutSec: +debutSec.toFixed(3), finSec: +finSec.toFixed(3), ancre: { debutPriseSec: +monteeVersPrise(debutSec, coupes).toFixed(3), finPriseSec: +finPriseDepuisMontee(debutSec, finSec, coupes).toFixed(3) } } : p)),
     },
   });
   const cartesMonteur = (etat: EtatMonteur) => cartesDesPassages(etat.facecam.passages as PassageMonteur[]);

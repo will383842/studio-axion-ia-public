@@ -1,17 +1,22 @@
 /**
- * CHOISIR LES BONS MOMENTS (fiche D-06, partie pure) : la forme de la réponse, le nombre demandé et la vérification de
- * chaque choix. PUR : aucun réseau, aucune date, aucun hasard. Personne ne l'appelle encore.
+ * CHOISIR LES BONS MOMENTS (fiche D-06) : la forme de la réponse, le nombre demandé, la vérification de chaque choix et
+ * les deux appels au plus. PUR : aucun réseau (l'appel est reçu en argument), aucune date, aucun hasard.
  *
  * Claude donne des NUMÉROS DE MOTS, jamais des secondes : les instants sont calculés ici.
  */
 import { z } from "zod";
-import { BUDGETS_ANIMATION, nombrePermis } from "@/briques/dosage-motion/budgets";
+import { BUDGETS_ANIMATION, choisirDansBudget, nombrePermis } from "@/briques/dosage-motion/budgets";
 import type { DosageMotion } from "@/briques/dosage-motion/types";
 import { normaliser } from "@/briques/coupes/texte";
-import type { MotMonte } from "@/domaine/facecam-animation";
+import { depuisElements, type BlocAnimation, type MotMonte, type PlaquetteAncree } from "@/domaine/facecam-animation";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
+import { realiser, type EntreeRealisateur, type ReponseRealisateur, type RequeteRealisateur } from "../montage-facecam-animee/realisateur";
 import { catalogueV4Ouvert, ficheV4Ouverte, ID_TITRE_FIXE } from "../montage-facecam-animee/realisateur/catalogue-v4-extensions";
 import { controlerSuiteV4, resoudreElementsV4 } from "../montage-facecam-animee/realisateur/regles-v4";
+import { plaquettesCandidates, plaquettesPermises } from "./animation-pure";
+import { disposer, placeDe } from "./disposition-carte";
+import { choisirRepli, type CauseRepli } from "./animation-replis";
+import { consigneChoix, messageChoix } from "./choix-animations-consigne";
 import { adapterPlaquette, HORS_FACE_CAMERA } from "./plaquettes-face-camera";
 import { controlerTitre } from "./regles-titre-fixe";
 
@@ -84,13 +89,13 @@ interface Faute {
   message: string;
 }
 
-function fautesDUnChoix(c: ChoixAnimation, mots: readonly MotMonte[], dureeSec: number, occupes: readonly { debutSec: number; finSec: number }[], nomsInterdits: readonly string[], mouvementUni: boolean): Faute[] {
-  if (!motsDuChoixValides(c, mots)) return [{ code: "C3", message: `mot hors de la liste (les mots vont de 0 à ${mots.length - 1})` }];
+function fautesDUnChoix(c: ChoixAnimation, mots: readonly MotMonte[], dureeSec: number, occupes: readonly { debutSec: number; finSec: number }[], nomsInterdits: readonly string[], mouvementUni: boolean): { fautes: Faute[]; element?: ElementV4Plan } {
+  if (!motsDuChoixValides(c, mots)) return { fautes: [{ code: "C3", message: `mot hors de la liste (les mots vont de 0 à ${mots.length - 1})` }] };
   const fautes: Faute[] = [];
   const raison = c.raison?.trim() ?? "";
   if (!raison || raison.length > RAISON_MAX) fautes.push({ code: "C2", message: `raison absente ou de plus de ${RAISON_MAX} caractères` });
   const element = elementDuChoix(c, mots);
-  if (!element) return [...fautes, { code: "D0", message: `modèle « ${c.modele} » inconnu` }];
+  if (!element) return { fautes: [...fautes, { code: "D0", message: `modèle « ${c.modele} » inconnu` }] };
   const adapte = adapterPlaquette(element, dureeSec, mouvementUni);
   const fiche = ficheV4Ouverte(c.modele, OPTIONS)!;
   if (HORS_FACE_CAMERA.includes(c.modele) || (fiche.actif && fiche.videos[0] > 0)) fautes.push({ code: "C4", message: `le modèle « ${c.modele} » n'est pas permis ici` });
@@ -105,7 +110,7 @@ function fautesDUnChoix(c: ChoixAnimation, mots: readonly MotMonte[], dureeSec: 
     const code = /^[A-Z]\d+[a-z]?/.exec(message)?.[0] ?? "";
     if (FAUTE_GARDEE.test(code)) fautes.push({ code, message });
   }
-  return fautes;
+  return { fautes, element: e };
 }
 
 /** Chaque choix est jugé SEUL : un mauvais n'en condamne pas un bon. `rang` : place dans la réponse, à partir de 1. */
@@ -121,12 +126,174 @@ export function verifierChoix(x: {
 }): { bons: ChoixAnimation[]; fautes: { rang: number; code: string; message: string }[] } {
   const { max, reserve } = nombreDemande(x.niveau, x.dureeSec);
   const bons: ChoixAnimation[] = [];
+  /** Les éléments des bons choix, dans le même ordre : la réponse est classée par utilité, le premier garde le passage. */
+  const pris: ElementV4Plan[] = [];
   const fautes: { rang: number; code: string; message: string }[] = [];
   x.choix.forEach((c, i) => {
-    const trouvees = fautesDUnChoix(c, x.mots, x.dureeSec, x.occupes, x.nomsInterdits ?? [], x.mouvementUni === true);
+    const { fautes: trouvees, element } = fautesDUnChoix(c, x.mots, x.dureeSec, x.occupes, x.nomsInterdits ?? [], x.mouvementUni === true);
+    if (!trouvees.length && pris.some((p) => element!.debut < p.fin && element!.fin > p.debut)) trouvees.push({ code: "C5", message: "ce passage est déjà pris par un choix plus utile" });
     if (!trouvees.length && bons.length >= max + reserve) trouvees.push({ code: "C1", message: `trop d'animations : ${max + reserve} au plus` });
     if (trouvees.length) fautes.push(...trouvees.map((f) => ({ rang: i + 1, ...f })));
-    else bons.push(c);
+    else {
+      bons.push(c);
+      pris.push(element!);
+    }
   });
   return { bons, fautes };
+}
+
+/** La raison des plaquettes posées sans Claude. */
+export const RAISON_MAISON = "Posée par les règles de la maison.";
+/** En dessous, aucune animation et aucun appel. */
+export const DUREE_MIN_CHOIX_SEC = 5;
+
+export interface ResultatChoix {
+  bloc: BlocAnimation;
+  /** Bons choix hors budget, le plus utile d'abord : « plus d'animations » y puise sans rappeler Claude. */
+  reserve: PlaquetteAncree[];
+  cause?: CauseRepli;
+  /** Phrase à montrer avec `cause`. */
+  phrase?: string;
+  /** Appels payés pour cette vidéo, celui d'avant un redémarrage compris. */
+  appels: number;
+  retirees: number;
+  /** Codes seuls, pour le journal : ni mot dit ni raison. */
+  fautes: string[];
+  /** Renvoi différé : rien n'est conclu, cette première réponse est à ranger puis à rendre en `premiere`. */
+  aRanger?: ReponseRealisateur;
+}
+
+export interface EntreeChoix {
+  entree: EntreeRealisateur;
+  mots: readonly MotMonte[];
+  niveau: DosageMotion;
+  numeroStyle: number;
+  occupes: readonly { debutSec: number; finSec: number }[];
+  appeler?: (r: RequeteRealisateur) => Promise<ReponseRealisateur>;
+  nomsInterdits?: readonly string[];
+  mouvementUni?: boolean;
+  /** D-08 (marque) : les pleins écrans en trop changent de place AVANT le partage posées / réserve. */
+  incrustation?: boolean;
+  /** Modèles des dernières vidéos : un conseil pour varier. */
+  historique?: readonly (readonly string[])[];
+  /** La première réponse déjà payée, rangée par `garderPremiere` avant un redémarrage. */
+  premiere?: ReponseRealisateur;
+  garderPremiere?: (r: ReponseRealisateur) => void | Promise<void>;
+  /** Le renvoi attend le tour suivant : l'état est écrit entre les deux appels. */
+  differerRenvoi?: boolean;
+}
+
+type Lue = { choix: ChoixAnimation[] } | { illisible: string } | { panne: true };
+
+function lire(r: ReponseRealisateur): Lue {
+  if (!r.ok) return { panne: true };
+  if (r.erreur) return { illisible: r.erreur };
+  const lu = schemaChoix.safeParse(r.donnees);
+  return lu.success ? { choix: lu.data.choix } : { illisible: "réponse illisible : le JSON demandé n'y est pas" };
+}
+
+/** Deux appels au plus. Ne lève jamais pour une panne de Claude : la vidéo sort. */
+export async function choisirAnimations(x: EntreeChoix): Promise<ResultatChoix> {
+  const { mots, niveau, numeroStyle, occupes } = x;
+  const { dureeSec } = x.entree;
+  const vide = (): BlocAnimation => ({ version: 1, moteur: "aucun", niveau, numeroStyle, plaquettes: [] });
+  const rien: ResultatChoix = { bloc: vide(), reserve: [], appels: 0, retirees: 0, fautes: [] };
+  if (niveau === "aucun" || dureeSec < DUREE_MIN_CHOIX_SEC || !mots.length) return rien;
+
+  /** Le plan des règles de la maison, dans les mêmes limites (budget, passages pris, plaquettes permises). */
+  const parLesRegles = async (cause: CauseRepli, appels: number): Promise<ResultatChoix> => {
+    const r = await realiser(x.entree, {});
+    const candidates = plaquettesCandidates({ elements: r.plan.elementsV4 ?? [], occupes, dureeSec }).flatMap((e) => {
+      const a = adapterPlaquette(e, dureeSec, x.mouvementUni === true);
+      return "element" in a ? [a.element] : [];
+    });
+    const tous = x.incrustation ? disposer(candidates, { niveau, dureeSec, mouvementUni: x.mouvementUni }).elements : candidates;
+    const posees = new Set(plaquettesPermises({ elements: tous, occupes, niveau, dureeSec }));
+    const complet = depuisElements(tous, mots, { moteur: "plaquettes-v4", niveau, numeroStyle });
+    for (const p of complet.plaquettes) p.raison = RAISON_MAISON;
+    const bloc = { ...complet, plaquettes: complet.plaquettes.filter((_p, k) => posees.has(tous[k])) };
+    const reserve = complet.plaquettes.filter((_p, k) => !posees.has(tous[k]));
+    const suite = choisirRepli(cause, niveau, 0);
+    return { ...rien, bloc, reserve, cause, phrase: suite.phrase, appels };
+  };
+  // Une réponse déjà payée sert même si le plafond est atteint depuis ; aucun nouvel appel.
+  if (x.entree.plafondAtteint && !x.premiere) return parLesRegles("credit-epuise", 0);
+
+  const demandeClaude = { systeme: consigneChoix(), message: messageChoix({ niveau, mots, dureeSec, occupes, historique: x.historique }), schema: z.toJSONSchema(schemaChoix) as Record<string, unknown> };
+  const appeler = async (message: string): Promise<ReponseRealisateur> => {
+    try {
+      return await x.appeler!({ ...demandeClaude, message });
+    } catch {
+      return { ok: false, message: "Claude n'a pas répondu." };
+    }
+  };
+  if (!x.premiere && !x.appeler) return parLesRegles("claude-indisponible", 0);
+
+  const premiere = x.premiere ?? (await appeler(demandeClaude.message));
+  let appels = 1;
+  if (!x.premiere && premiere.ok) await x.garderPremiere?.(premiere);
+  const juger = (choix: readonly ChoixAnimation[]) => verifierChoix({ choix, mots, niveau, dureeSec, occupes, nomsInterdits: x.nomsInterdits, mouvementUni: x.mouvementUni });
+
+  const un = lire(premiere);
+  if ("panne" in un) return parLesRegles("claude-indisponible", appels);
+  const jugeUn = "choix" in un ? juger(un.choix) : undefined;
+  let bons = jugeUn?.bons ?? [];
+  let refus = jugeUn?.fautes ?? [];
+  let illisible = !jugeUn;
+
+  const renvoi = (illisible || refus.length > 0) && !!x.appeler && !x.entree.plafondAtteint;
+  if (renvoi && x.differerRenvoi && !x.premiere) return { ...rien, appels, aRanger: premiere };
+  if (renvoi) {
+    const fautes = "illisible" in un ? [`- ${un.illisible}`] : refus.map((f) => `- choix ${f.rang} : ${f.code} ${f.message.slice(0, 300)}`);
+    const message = [
+      demandeClaude.message,
+      "Ta réponse précédente a ces fautes :",
+      ...fautes.slice(0, 20),
+      ...(bons.length ? ["À garder tels quels, dans ta réponse :", JSON.stringify(bons)] : []),
+      "Rends la liste complète corrigée, en JSON seul.",
+    ].join("\n");
+    const deux = lire(await appeler(message));
+    appels++;
+    if ("choix" in deux) {
+      // Les choix déjà bons ne se perdent pas si Claude ne rend que les corrigés.
+      const rendus = new Set(deux.choix.map((c) => JSON.stringify(c)));
+      const j = juger([...deux.choix, ...bons.filter((c) => !rendus.has(JSON.stringify(c)))]);
+      [bons, refus, illisible] = [j.bons, j.fautes, false];
+    }
+  }
+  if (illisible) return parLesRegles("plan-refuse", appels);
+
+  let retenus = bons;
+  let elements = bons.map((c) => {
+    const e = elementDuChoix(c, mots)!;
+    const a = adapterPlaquette(e, dureeSec, x.mouvementUni === true);
+    return "element" in a ? a.element : e;
+  });
+  if (x.incrustation) {
+    // L'ordre de Claude est l'ordre d'utilité ; chaque élément gardé reste lié à son choix (raison).
+    const rangs: number[] = [];
+    elements = disposer(elements, { niveau, dureeSec, mouvementUni: x.mouvementUni, suivre: (k) => rangs.push(k) }).elements;
+    retenus = rangs.map((k) => bons[k]);
+  }
+  const tous = depuisElements(elements, mots, { moteur: "plaquettes-v4", niveau, numeroStyle }).plaquettes.map((p, k) => ({ ...p, raison: retenus[k].raison.trim() }));
+  // Le budget garde les premiers de la liste de Claude : chacun est essayé à son tour contre ceux déjà posés.
+  const candidat = (k: number) => ({
+    id: tous[k].id,
+    debutSec: elements[k].debut,
+    finSec: elements[k].fin,
+    pleinEcran: placeDe(elements[k].id) === "plein-ecran",
+    titre: elements[k].id === ID_TITRE_FIXE,
+  });
+  const posees: number[] = [];
+  tous.forEach((_p, k) => {
+    if (choisirDansBudget([candidat(k)], niveau, dureeSec, posees.map(candidat)).gardes.length) posees.push(k);
+  });
+  return {
+    ...rien,
+    bloc: { ...vide(), moteur: "plaquettes-v4", plaquettes: posees.map((k) => tous[k]).sort((a, b) => a.motDebut - b.motDebut) },
+    reserve: tous.filter((_p, k) => !posees.includes(k)),
+    appels,
+    retirees: new Set(refus.map((f) => f.rang)).size,
+    fautes: [...new Set([...(jugeUn?.fautes ?? []), ...refus].map((f) => f.code))],
+  };
 }

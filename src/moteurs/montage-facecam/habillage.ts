@@ -19,6 +19,8 @@
 import { PALETTE } from "@/briques/charte/axion-2026";
 import type { EntreeComposition, RecetteComposition } from "@/briques/composition";
 import type { OutilsMontage } from "@/briques/composition/montage";
+import type { ParametresExport } from "@/briques/composition/scene";
+import { APERCU, exportApercu } from "./qualite-rendu";
 import { visagePx, type PlanFormat, type RatioFacecam } from "@/briques/formats-facecam";
 import { lignesParPlan, partageVertical } from "@/briques/formats-facecam/placer-sous-titres";
 import type { PlacementSousTitres } from "./placement-sous-titres";
@@ -56,6 +58,8 @@ export const RECETTE_COMPOSITION_FACECAM: RecetteComposition = {
   // Le Look est déjà dans la piste (passe image du lot B) : grain très léger (tramage), aucune vignette ajoutée.
   realisme: { grainPct: 2, grainTaillePx: 1.5, vignettePct: 0 },
   lutIntensiteParDefaut: 100, // jamais lu pour la face caméra : la commande donne toujours l'intensité
+  // D-15b : sans effet tant que la vidéo n'est pas marquée à relire.
+  exportFinie: true,
 };
 
 /** A-13 : son du fichier livré visé quand le contrôle de fin est allumé. */
@@ -64,6 +68,31 @@ export const SON_LIVRE_FACECAM = { lufs: -14, toleranceLufs: 0.5, creteMaxDbtp: 
 /** A-13 : la cible part avec la recette. Éteint : les MÊMES outils. */
 export function outilsAvecSonLivre(outils: OutilsMontage, allume: boolean): OutilsMontage {
   return allume ? { ...outils, recette: { ...outils.recette, exportSonLivre: { ...SON_LIVRE_FACECAM } } } : outils;
+}
+
+/**
+ * X-22c : outils d'un aperçu. Chaque composition (pas les cartes ni les effets) part avec l'export réduit et la mention,
+ * sans le contrôle des couleurs. La demande est modifiée sur place : l'état de la chaîne garde ce qui est vraiment parti.
+ */
+export function outilsApercu(outils: OutilsMontage): OutilsMontage {
+  return {
+    ...outils,
+    rendu: () => {
+      const r = outils.rendu();
+      return {
+        etat: (id) => r.etat(id),
+        soumettre: (demande) => {
+          const p = demande.parametres as { mode?: string; export?: ParametresExport; texte?: object; controleCouleurs?: unknown };
+          if (demande.operation === "composition" && (p.mode === "complet" || p.mode === "recalque") && p.export) {
+            const { controleCouleurs: _c, ...reste } = p;
+            void _c;
+            demande.parametres = { ...reste, export: exportApercu(p.export), texte: { ...p.texte, mention: APERCU.mention } };
+          }
+          return r.soumettre(demande);
+        },
+      };
+    },
+  };
 }
 
 /** D-04 : écran partagé vertical d'après le visage, médiane des plans qui recouvrent la carte ; sans plan : rien. */

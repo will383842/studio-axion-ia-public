@@ -8,6 +8,7 @@ import { COULEURS, Polices } from "../lot1/commun-lot1";
 import { TitreFixe } from "./TitreFixe";
 import { BarreRecherche } from "./BarreRecherche";
 import { CaptureInclinee } from "./CaptureInclinee";
+import { DEFAUTS_SCENE_SEULE, FORMAT_SCENE_SEULE, metaSceneSeule, SceneSeule } from "./SceneSeule";
 
 export const DUREE_PLANCHE_LOT7 = 90;
 export const IMAGES_PLANCHE_LOT7 = { debut: 3, milieu: 60, fin: 88 } as const;
@@ -30,6 +31,7 @@ export function RacineLot7() {
       <Composition id="PlancheTitreFixe" component={SceneTitre} {...format} defaultProps={{ texte: "Axion-IA.com répond à vos clients la nuit" }} />
       <Composition id="PlancheBarreRecherche" component={SceneBarre} {...format} defaultProps={{ texte: "comment répondre à un client ?" }} />
       <Composition id="PlancheCaptureInclinee" component={SceneCapture} {...format} defaultProps={{ zone: false }} />
+      <Composition id="PlancheScene" component={SceneSeule} {...FORMAT_SCENE_SEULE} defaultProps={DEFAUTS_SCENE_SEULE} calculateMetadata={metaSceneSeule} />
       <Composition id="PlancheCaptureZone" component={SceneCapture} {...format} defaultProps={{ zone: true }} />
     </>
   );

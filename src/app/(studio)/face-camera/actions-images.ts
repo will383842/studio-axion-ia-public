@@ -4,6 +4,7 @@
 import { BANQUES_IMAGES, banqueOuverte } from "@/fournisseurs/illustration/images-libres";
 import { essayer, type Resultat } from "@/services/_commun";
 import { chercherImages, repondreImage, vueImages, type VueImageInternet } from "@/services/images-internet";
+import { poserImage } from "@/services/pose-image-facecam";
 import { rafraichirFaceCamera } from "./rafraichir";
 
 export async function chercherImagesAction(videoId: string, mots: string): Promise<Resultat<{ etat: "controle" | "rien" | "echec" | "ferme"; images: VueImageInternet[] }>> {
@@ -16,13 +17,24 @@ export async function chercherImagesAction(videoId: string, mots: string): Promi
   return r;
 }
 
-/** `instantSec` servira à poser l'image dans la vidéo (seconde demande) : pas encore utilisé. */
-export async function repondreImageAction(videoId: string, imageId: string, reponse: "oui" | "non", instantSec?: number): Promise<Resultat<VueImageInternet[]>> {
-  void instantSec;
+type Reponse = Resultat<VueImageInternet[]> & { phrase?: string };
+
+/** La réponse est gardée même si la pose échoue : l'image reste acceptée, et la phrase le dit. */
+export async function repondreImageAction(videoId: string, imageId: string, reponse: "oui" | "non", instantSec?: number): Promise<Reponse> {
+  let phrase: string | undefined;
   const r = await essayer(async () => {
     await repondreImage(videoId, imageId, reponse);
+    if (reponse === "oui") phrase = await poserImage(videoId, imageId, instantSec).catch(() => "Notée. Elle n'est pas encore dans la vidéo.");
     return vueImages(videoId);
   });
+  if (!r.ok) return r;
+  rafraichirFaceCamera(videoId);
+  return phrase ? { ...r, phrase } : r;
+}
+
+/** Une image déjà acceptée, pas encore dans la vidéo : la mettre à l'instant du lecteur. */
+export async function poserImageAction(videoId: string, imageId: string, instantSec?: number): Promise<Resultat<string>> {
+  const r = await essayer(() => poserImage(videoId, imageId, instantSec));
   if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }

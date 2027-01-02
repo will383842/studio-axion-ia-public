@@ -11,7 +11,7 @@ vi.mock("react", async (o) => {
   const vrai = await o<typeof import("react")>();
   const { crochets } = await import("../aides/crochets-factices");
   const choisir = <K extends keyof typeof crochets>(nom: K) => ((...a: unknown[]) => ((faux.actif ? crochets[nom] : vrai[nom]) as (...x: unknown[]) => unknown)(...a)) as never;
-  return { ...vrai, useState: choisir("useState"), useRef: choisir("useRef"), useEffect: choisir("useEffect"), useTransition: choisir("useTransition") };
+  return { ...vrai, useState: choisir("useState"), useRef: choisir("useRef"), useEffect: choisir("useEffect"), useTransition: choisir("useTransition"), useSyncExternalStore: choisir("useSyncExternalStore") };
 });
 const ajouter = vi.fn(async (_v: string, x: { fichierId: string; nom: string; phrase: string }) => ({ ok: true, donnees: [{ id: "cap-n", fichierId: x.fichierId, nom: x.nom, phrase: x.phrase }] }));
 vi.mock("@/app/(studio)/face-camera/actions-captures", () => ({ ajouterCaptureAction: ajouter, retirerCaptureAction: vi.fn() }));
