@@ -44,7 +44,7 @@ export async function noterAttente(videoId: Id, varianteId: Id, e: { code: strin
   await ecrireAttente(videoId, { ...a, prochain: prochainEssai(a, Date.parse(a.depuis)) });
 }
 
-const arreteFauteDePlace = (t: Travail) => t.statut === "echec" && (t.parametres?.chaine as { echec?: { message?: string } } | undefined)?.echec?.message === MESSAGE_DISQUE_PLEIN;
+const arreteFauteDePlace = (t: Travail) => t.type !== "apercu" && t.statut === "echec" && (t.parametres?.chaine as { echec?: { message?: string } } | undefined)?.echec?.message === MESSAGE_DISQUE_PLEIN;
 const enRoute = (t: Travail) => t.statut === "en_cours" || t.statut === "en_file";
 const miseDeCote = (video: Video | null): video is null => !video || !!video.corbeilleLe || video.statut === "archivee" || video.statut === "annulee" || !!video.versionChoisieId;
 
@@ -55,7 +55,7 @@ const miseDeCote = (video: Video | null): video is null => !video || !!video.cor
 async function sortDeLaPlace(videoId: Id, a: AttenteMontage, video: Video | null): Promise<"partie" | "en_route" | "arretee"> {
   if (miseDeCote(video)) return "partie";
   const t = a.travailId ? await depots().travaux.obtenir(a.travailId) : null;
-  if (!t || (await depots().travaux.trouver((x) => x.cibleId === videoId && x.id !== t.id && x.creeLe > t.creeLe))) return "partie";
+  if (!t || (await depots().travaux.trouver((x) => x.cibleId === videoId && x.type !== "apercu" && x.id !== t.id && x.creeLe > t.creeLe))) return "partie";
   if (enRoute(t)) return "en_route";
   return arreteFauteDePlace(t) ? "arretee" : "partie";
 }
@@ -69,7 +69,7 @@ async function noterLesPlaces(maintenantMs: number): Promise<void> {
     const a = attentes[t.cibleId];
     // Déjà notée (son compte est gardé), ou un refus plus récent que cet arrêt.
     if (a && (a.travailId === t.id || a.depuis > t.modifieLe)) continue;
-    if (await depots().travaux.trouver((x) => x.cibleId === t.cibleId && x.id !== t.id && x.creeLe > t.creeLe)) continue;
+    if (await depots().travaux.trouver((x) => x.cibleId === t.cibleId && x.type !== "apercu" && x.id !== t.id && x.creeLe > t.creeLe)) continue;
     const place: AttenteMontage = { genre: "place", travailId: t.id, code: "DISQUE_PLEIN", raison: MESSAGE_DISQUE_PLEIN, depuis: t.modifieLe, essais: 0, prochain: null };
     await ecrireAttente(t.cibleId, { ...place, prochain: prochainEssai(place, maintenantMs) });
   }
@@ -92,7 +92,7 @@ async function assezDePlace(video: Video): Promise<boolean> {
 /** La vidéo n'attend plus rien : disparue, mise de côté, déjà choisie, ou un montage a été lancé depuis le refus. */
 async function plusEnAttente(videoId: Id, a: AttenteMontage, video: Video | null): Promise<boolean> {
   if (miseDeCote(video)) return true;
-  return !!(await depots().travaux.trouver((t) => t.cibleId === videoId && (t.statut === "en_cours" || t.statut === "en_file" || t.creeLe >= a.depuis)));
+  return !!(await depots().travaux.trouver((t) => t.cibleId === videoId && t.type !== "apercu" && (t.statut === "en_cours" || t.statut === "en_file" || t.creeLe >= a.depuis)));
 }
 
 export async function attenteDeLaVideo(videoId: Id): Promise<AttenteMontage | null> {

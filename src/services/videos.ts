@@ -105,7 +105,8 @@ async function resoudreDistribution(distribution: Distribution[]): Promise<VueDi
  * « La fabrication s'est arrêtée » avec ses motifs périmés. `travaux` : du plus récent au plus ancien.
  */
 export function travailAffiche<T extends Pick<Travail, "cibleId" | "statut" | "type">>(travaux: readonly T[], videoId: Id): T | null {
-  const deLaVideo = travaux.filter((t) => t.cibleId === videoId);
+  // Un aperçu n'est pas une fabrication de la vidéo : il se lit à part (`travailApercu`).
+  const deLaVideo = travaux.filter((t) => t.cibleId === videoId && t.type !== "apercu");
   const dernierDeSaSorte = (t: T) => deLaVideo.find((x) => (x.type === "reexport") === (t.type === "reexport")) === t;
   const ouverts = deLaVideo.filter((t) => t.statut !== "termine" && (t.statut !== "echec" || dernierDeSaSorte(t)));
   return ouverts.find((t) => t.type !== "reexport") ?? ouverts[0] ?? null;
@@ -130,9 +131,11 @@ async function obtenirVideoSansCache(id: Id): Promise<VueVideoDetail | null> {
   const urlsMini = await urlsFichiers(miniatures.map((m) => m.fichierId));
   // La fabrication de la vidéo elle-même passe avant un format ajouté (« Nouveau format ») qui tourne en même temps.
   const travail = travailAffiche(travaux, id);
+  const travailApercu = travaux.find((t) => t.type === "apercu" && (t.statut === "en_file" || t.statut === "en_cours"));
   const depenses = await d.depenses.lister((x) => x.videoId === id);
   return {
     video,
+    ...(travailApercu ? { travailApercu } : {}),
     carte: await versCarte(video),
     versions,
     versionCourante,

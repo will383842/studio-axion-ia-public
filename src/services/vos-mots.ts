@@ -8,16 +8,16 @@ import { lireEntreesFacecam } from "@/domaine/facecam";
 import type { Id, MotHorodate } from "@/domaine/types";
 import { lireReglagesMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
 import { coupesActives, estCoupe, finVersMontee, priseVersMontee } from "@/moteurs/montage-facecam/monteur/temps";
-import { depots, ecrireParametre, ErreurStudio, journaliser, maintenant, sousVerrou } from "./_commun";
+import { depots, ErreurStudio, journaliser, maintenant, sousVerrou } from "./_commun";
 import { exigerSession } from "./auth";
-import { lireReglageFacecam } from "./reglages-facecam";
+import { lireReglageFacecam, ecrireReglageFacecam } from "./reglages-facecam";
 
 const LISTE = "facecam.vosMots.liste";
 const ID_FORMAT_FACECAM = "facecam";
 const lire = async () => lireVosMots(await lireReglageFacecam<unknown>(LISTE));
 
 async function enregistrer(liste: MotPersonnel[]): Promise<MotPersonnel[]> {
-  await ecrireParametre(LISTE, liste);
+  await ecrireReglageFacecam(LISTE, liste);
   await journaliser("reglages", `Vos mots : ${liste.length} dans la liste.`);
   return liste;
 }

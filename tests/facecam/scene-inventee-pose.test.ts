@@ -164,6 +164,18 @@ describe("D-16c · le « oui »", () => {
     expect((await jouer()).plaquettes.filter((p) => p.modele === MODELE_SCENE)).toHaveLength(1);
   });
 
+  it("confirmation allumée : « oui », puis « non » : « Lancer » est refusé, aucune version", async () => {
+    await ecrireParametre("facecam.chat.confirmation", true);
+    await preparer();
+    const vue = await service.proposerScene(VIDEO);
+    await service.repondreScene(VIDEO, vue.id!, "oui");
+    const proposition = (await monteur.filMonteur(VIDEO)).at(-1)!.proposition!;
+    expect((await service.repondreScene(VIDEO, vue.id!, "non")).vue.etat).toBe("refusee");
+    await expect(monteur.lancerProposition(VIDEO, proposition.id)).rejects.toThrow("n'attend plus");
+    expect((await monteur.filMonteur(VIDEO)).at(-1)!.proposition!.etat).toBe("perimee");
+    expect(await nouvelles()).toEqual([]);
+  });
+
   it("« oui » puis coupe avant la scène : une seule scène, sur ses mots", async () => {
     await preparer();
     const vue = await service.proposerScene(VIDEO);

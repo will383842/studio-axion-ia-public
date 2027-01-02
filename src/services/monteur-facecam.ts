@@ -16,6 +16,7 @@ import "server-only";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { optionsPayantesDemandees } from "@/briques/options-payantes/monteur";
 import type { VueCarteConfirmation } from "@/briques/options-payantes/carte";
+import { MODELE_SCENE } from "@/domaine/scene-inventee";
 import { heurePrete } from "@/domaine/facecam-parcours";
 import { dimensionsSource, priseDe } from "@/moteurs/montage-facecam/chaine";
 import { tailleMaxPermise, type PisteVisage } from "@/briques/realisation";
@@ -88,7 +89,7 @@ import { imagesPermises, modeImagesClaude } from "@/briques/regardeur/porte-visa
 import type { LectureRegard } from "@/briques/regardeur/types";
 import { lancerRetouche } from "./fabrication";
 import { roleRegle, surveillerCout } from "./modele-facecam";
-import { lireReglageFacecam } from "./reglages-facecam";
+import { lireReglageFacecam, ecrireReglageFacecam } from "./reglages-facecam";
 import { origineDuBudget } from "./mode-budget";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 import { choisirMiniature, choisirVersion, renommerVideo } from "./videos";
@@ -274,7 +275,7 @@ export async function listerHabitudes(): Promise<HabitudeMonteur[]> {
 /** 50 acceptées et 50 refusées, comptées à part : des refus n'effacent jamais une habitude. */
 async function ecrireHabitudes(liste: HabitudeMonteur[]): Promise<void> {
   const garder = new Set([...liste.filter((h) => !h.refusee).slice(-HABITUDES_MAX), ...liste.filter((h) => h.refusee).slice(-HABITUDES_MAX)]);
-  await ecrireParametre(CLE_HABITUDES, liste.filter((h) => garder.has(h)));
+  await ecrireReglageFacecam(CLE_HABITUDES, liste.filter((h) => garder.has(h)));
 }
 
 export async function listerRefus(): Promise<string[]> {
@@ -300,7 +301,7 @@ export async function ajouterHabitude(texte: string): Promise<HabitudeMonteur> {
 
 export async function retirerHabitude(id: Id): Promise<void> {
   await exigerSession();
-  await ecrireParametre(CLE_HABITUDES, (await toutesLesHabitudes()).filter((h) => h.id !== id));
+  await ecrireReglageFacecam(CLE_HABITUDES, (await toutesLesHabitudes()).filter((h) => h.id !== id));
 }
 
 /**
@@ -321,7 +322,7 @@ export async function lookGarde(): Promise<LookGarde | null> {
 export async function memoriserMesureLook(versionId: Id, projetMontage: Record<string, unknown> | undefined): Promise<boolean> {
   const suivant = lookMesure(await lookGarde(), versionId, (projetMontage as { lookMesure?: MesuresLook } | undefined)?.lookMesure, maintenant());
   if (!suivant) return false;
-  await ecrireParametre(CLE_LOOK, suivant);
+  await ecrireReglageFacecam(CLE_LOOK, suivant);
   return true;
 }
 
@@ -1540,6 +1541,18 @@ export async function lancerProposition(videoId: Id, propositionId: Id): Promise
   });
 }
 
+/** D-16c : « non » à la scène. Toute proposition qui attendait « Lancer » pour la poser est périmée. */
+export async function perimerPropositionsDeScene(videoId: Id): Promise<void> {
+  await exigerSession();
+  await unePropositionALaFois(videoId, async () => {
+    for (const e of await filEntier(videoId)) {
+      const pose = e.proposition?.etat === "prete" && e.proposition.lignes.some((l) => l.source && "animations" in l.source && l.source.animations.some((r) => r.type === "ajouter" && r.plaquette.modele === MODELE_SCENE));
+      if (!pose) continue;
+      await changerEchange(videoId, e.id, (x) => sansLaSuite({ ...x, proposition: { ...x.proposition!, etat: "perimee" } }));
+    }
+  });
+}
+
 /** « annule » : la proposition en attente, sinon la fabrication en cours, sinon la version d'avant. */
 async function annulerDepuisLeFil(videoId: Id, sorte: "annuler" | "avant"): Promise<string> {
   const attente = (await filEntier(videoId)).findLast((e) => e.proposition?.etat === "prete");
@@ -2023,7 +2036,7 @@ export async function retoucherImage(videoId: Id, image: Partial<ImageFacecam>, 
   const consigne = `Image retouchée : lumière ${nouvelle.lumiere}, couleurs ${nouvelle.couleurs}, mine ${nouvelle.mine}, dents ${nouvelle.dents} (après la version ${courante.numero})`;
   const v = enCours ? { travailId: enCours, versionId: courante.id } : await nouvelleVersion(videoId, entreesAvec(entrees, { ...etat, facecam: { ...etat.facecam, image: nouvelle } }), consigne);
   // V6 : crans ET teinte gardés ; la version qui part sera mesurée (référence de la peau et du mur, `facecamLookWill`).
-  if (options.garder) await ecrireParametre(CLE_LOOK, lookAGarder(await lookGarde(), nouvelle, etat.reglages.teinte, { videoId, versionId: v.versionId }, maintenant()));
+  if (options.garder) await ecrireReglageFacecam(CLE_LOOK, lookAGarder(await lookGarde(), nouvelle, etat.reglages.teinte, { videoId, versionId: v.versionId }, maintenant()));
   return { travailId: v.travailId };
 }
 
@@ -2036,7 +2049,7 @@ export async function validerMonLook(videoId: Id): Promise<{ reference: boolean 
   await exigerSession();
   const { courante } = await versionCourante(videoId);
   const etat = etatDe(courante.commande.entrees ?? {});
-  await ecrireParametre(CLE_LOOK, lookAGarder(await lookGarde(), etat.facecam.image, etat.reglages.teinte, { videoId, versionId: courante.id }, maintenant()));
+  await ecrireReglageFacecam(CLE_LOOK, lookAGarder(await lookGarde(), etat.facecam.image, etat.reglages.teinte, { videoId, versionId: courante.id }, maintenant()));
   const reference = await memoriserMesureLook(courante.id, courante.projetMontage as Record<string, unknown> | undefined);
   await journaliser("facecam", reference ? "Look validé : référence de la peau et du mur posée" : "Look validé : référence mesurée à la prochaine fabrication", { type: "video", id: videoId }).catch(() => undefined);
   return { reference };

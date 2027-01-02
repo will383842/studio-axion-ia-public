@@ -1,7 +1,8 @@
 # Allumer le face caméra
 
 Pour la session qui allume. La règle et la liste sont dans `src/domaine/facecam-allumage.ts` ; un essai garde l'accord entre
-cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consulter à la main avant chaque allumage.**
+cette page et la liste. L'écran et le chat écrivent par `ecrireReglageFacecam`, qui refuse d'allumer une clé réservée. **Le reste de la règle
+(marches d'avant, preuves, capacités) n'est jugé par aucun code : la consulter à la main avant chaque allumage.**
 
 ## Règle commune
 

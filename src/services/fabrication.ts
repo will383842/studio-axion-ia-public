@@ -899,7 +899,7 @@ async function lancerSousVerrou(videoId: Id, options: OptionsLancement): Promise
   const video = await d.videos.obtenir(videoId);
   if (!video) throw new ErreurStudio("INTROUVABLE", "Cette vidéo n'existe plus.");
   if (estVideoImportee(video)) throw new ErreurStudio("FABRICATION_INDISPONIBLE", IMPORTEE_PAS_REFABRICABLE);
-  const deja = await d.travaux.trouver((t) => t.cibleId === videoId && (t.statut === "en_cours" || t.statut === "en_file"));
+  const deja = await d.travaux.trouver((t) => t.cibleId === videoId && t.type !== "apercu" && (t.statut === "en_cours" || t.statut === "en_file"));
   if (deja) return { travailId: deja.id, versionId: deja.versionId ?? "" };
   // Brique 6 : le texte fabriqué est celui que Will a relu (une lettre changée depuis : refus, avant toute dépense).
   if (options.exigerScriptRelu) {
@@ -1045,7 +1045,7 @@ export async function maquetteRapide(videoId: Id, options: { confirme?: AccordPr
 async function maquetteSousVerrou(videoId: Id, confirme: AccordPrix, origine?: OrigineLancement): Promise<{ url: string; vignette: string; dureeSec: number; ratio: Ratio; versionId: Id; audioUrl: string }> {
   const d = depots();
   // Une fabrication déjà lancée lira (et paiera) la voix elle-même : une maquette maintenant la paierait deux fois.
-  const fabrique = await d.travaux.trouver((t) => t.cibleId === videoId && (t.statut === "en_cours" || t.statut === "en_file"));
+  const fabrique = await d.travaux.trouver((t) => t.cibleId === videoId && t.type !== "apercu" && (t.statut === "en_cours" || t.statut === "en_file"));
   if (fabrique) throw new ErreurStudio("EN_FABRICATION", "Cette vidéo est déjà en fabrication : l'aperçu rapide n'est plus utile, la vidéo arrive.");
   const commande = await construireCommande(videoId, origine ? { origine } : {});
   if (origine) commande.origine = origine;

@@ -8,7 +8,7 @@ import { FAUTIVE, MOTS, REPONSE, VIDEO } from "./aide-scene";
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
-const faux = vi.hoisted(() => ({ depot: false, appels: 0, reponses: [] as unknown[], rendus: [] as string[], imagesEnPanne: false, capacite: true, cout: 0.05, modele: "claude-inconnu", effaces: [] as string[] }));
+const faux = vi.hoisted(() => ({ depot: false, appels: 0, reponses: [] as unknown[], rendus: [] as string[], imagesEnPanne: false, capacite: true, cout: 0.05, modele: "claude-inconnu", effaces: [] as string[], auRendu: null as null | (() => Promise<void>) }));
 vi.mock("@/services/depense-claude-video", async (original) => ({
   ...(await original<typeof import("@/services/depense-claude-video")>()),
   executerRolePourVideo: async () => {
@@ -19,6 +19,7 @@ vi.mock("@/services/depense-claude-video", async (original) => ({
 }));
 vi.mock("@/fournisseurs/rendu/attente", () => ({
   executerRendu: async (_s: unknown, d: { sortie: { cle: string } }) => {
+    await faux.auRendu?.();
     if (faux.imagesEnPanne) throw new Error("délai");
     faux.rendus.push(d.sortie.cle);
     return { statut: "termine" };
@@ -74,7 +75,7 @@ afterAll(() => vi.unstubAllGlobals());
 beforeEach(async () => {
   reinitialiserDepots();
   reinitialiserRequete();
-  Object.assign(faux, { appels: 0, reponses: [], rendus: [], imagesEnPanne: false, capacite: true, cout: 0.05, modele: "claude-inconnu", effaces: [] });
+  Object.assign(faux, { appels: 0, reponses: [], rendus: [], imagesEnPanne: false, capacite: true, cout: 0.05, modele: "claude-inconnu", effaces: [], auRendu: null });
   await auth.seConnecter(MDP, false);
   await depots().videos.modifier(VIDEO, { formatId: "facecam", styles: {}, entrees: {}, ratios: ["9:16"], estDemo: true } as Partial<Video>);
 });
@@ -123,6 +124,23 @@ describe("D-16c · la recherche", () => {
     expect(vue.images).toHaveLength(3);
     expect(JSON.stringify(vue)).not.toContain("facecam/");
     expect(faux.rendus).toEqual([1, 2, 3].map((n) => `facecam/${VIDEO}/apercus/scene-${vue.id}-${n}.jpg`));
+    expect(faux.appels).toBe(1);
+  });
+
+  it("la bonne réponse est rangée AVANT les images : un redémarrage pendant le rendu ne la repaie pas", async () => {
+    await allumer();
+    await preparer();
+    faux.reponses = [REPONSE];
+    let pendant: Video | undefined;
+    faux.auRendu = async () => {
+      pendant ??= structuredClone((await depots().videos.obtenir(VIDEO))!);
+    };
+    await service.proposerScene(VIDEO);
+    expect((pendant!.entrees as { facecamScene?: unknown }).facecamScene).toMatchObject({ etat: "echec", sceneId: expect.any(String), plaquette: expect.anything() });
+    // Redémarrage pendant le rendu : l'état d'alors est tout ce qui reste.
+    await depots().videos.enregistrer(pendant!);
+    faux.auRendu = null;
+    expect((await service.proposerScene(VIDEO)).etat).toBe("en-attente");
     expect(faux.appels).toBe(1);
   });
 

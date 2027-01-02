@@ -23,9 +23,10 @@ import { garderHiggsfield, type GardeOptionPayante } from "@/briques/options-pay
 import { IPS_STUDIO } from "@/briques/decor/raccord";
 import { additionner } from "@/lib/montants";
 import { nouvelId } from "@/lib/ids";
-import { depots, ecrireParametre, horodatage, journaliser, lireParametre, maintenant } from "./_commun";
+import { depots, horodatage, journaliser, lireParametre, maintenant } from "./_commun";
 import { exigerSession } from "./auth";
 import { resumeBudget } from "./couts";
+import { ecrireReglageFacecam } from "./reglages-facecam";
 
 export const PARAM_DECOR_IA = "facecam.decorIa";
 
@@ -64,7 +65,7 @@ export async function lireReglageDecorIa(): Promise<ReglageDecorIa> {
 export async function definirReglageDecorIa(changement: Partial<ReglageDecorIa>): Promise<ReglageDecorIa> {
   await exigerSession();
   const suivant = lireReglageBrut({ ...(await lireReglageDecorIa()), ...changement });
-  await ecrireParametre(PARAM_DECOR_IA, suivant);
+  await ecrireReglageFacecam(PARAM_DECOR_IA, suivant);
   await journaliser("reglages", suivant.actif ? "Décor IA activé" : "Décor IA désactivé");
   return suivant;
 }

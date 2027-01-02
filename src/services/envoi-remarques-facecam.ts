@@ -5,10 +5,11 @@
 import "server-only";
 import type { RemarqueFacecam } from "@/domaine/remarques-facecam";
 import type { Id } from "@/domaine/types";
-import { ecrireParametre, ErreurStudio, journaliser, maintenant } from "./_commun";
+import { ErreurStudio, journaliser, maintenant } from "./_commun";
 import { sousVerrouVideo } from "./fabrication";
 import type { ReponseFil } from "./monteur-facecam";
 import { listerRemarques, type VueRemarque } from "./remarques-facecam";
+import { ecrireReglageFacecam } from "./reglages-facecam";
 
 export type DiscuterRemarques = (videoId: Id, texte: string, options: { remarques: readonly RemarqueFacecam[] }) => Promise<ReponseFil>;
 
@@ -42,7 +43,7 @@ async function envoyer(videoId: Id, ids: readonly Id[], discuter: DiscuterRemarq
   await sousVerrouVideo(videoId, async () => {
     // Relu : une remarque ajoutée ou retirée pendant l'appel est respectée.
     const suivante = sansPlace(await listerRemarques(videoId)).map((r) => (parties.has(r.id) ? { ...r, etat: "envoyee" as const, envoyeeLe: maintenant(), echangeId: reponse.monteur.id } : r));
-    await ecrireParametre(`facecam.remarques.${videoId}`, suivante);
+    await ecrireReglageFacecam(`facecam.remarques.${videoId}`, suivante);
   });
   await journaliser("facecam", `Remarques envoyées pour la vidéo ${videoId} : ${choisies.length}`).catch(() => undefined);
   return { remarques: await listerRemarques(videoId), reponse };

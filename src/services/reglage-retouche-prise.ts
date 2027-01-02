@@ -4,8 +4,9 @@
  * La chaîne lit la même clé avec la même règle : un `"true"` ou un `1` reste éteint.
  */
 import "server-only";
-import { ecrireParametre, lireParametre } from "./_commun";
+import { lireParametre } from "./_commun";
 import { PARAM_AMELIORER_PRISE_FA } from "./facecam-animee";
+import { ecrireReglageFacecam } from "./reglages-facecam";
 
 export async function lireRetouchePriseActive(): Promise<boolean> {
   try {
@@ -17,5 +18,5 @@ export async function lireRetouchePriseActive(): Promise<boolean> {
 
 export async function ecrireRetouchePriseActive(valeur: boolean): Promise<void> {
   if (valeur !== true && valeur !== false) throw new TypeError("facecamAnimee.ameliorerPrise : un booléen est attendu.");
-  await ecrireParametre(PARAM_AMELIORER_PRISE_FA, valeur);
+  await ecrireReglageFacecam(PARAM_AMELIORER_PRISE_FA, valeur);
 }
