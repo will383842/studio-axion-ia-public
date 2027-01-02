@@ -451,7 +451,7 @@ async function regler(videoId: Id, changements: unknown): ReturnType<typeof regl
   }
 
   const styles = appliquerReglages({ styles: courante.commande.styles, valeurs: changes, courant });
-  if (couleur?.type === "lut" && styles.lut) styles.lut = { ...styles.lut, nom: couleur.nom, valeur: couleur.valeur, fichierId: couleur.fichierId };
+  if (couleur?.type === "lut" && styles.lut) styles.lut = { ...styles.lut, nom: couleur.nom, valeur: couleur.valeur as NonNullable<typeof styles.lut>["valeur"], fichierId: couleur.fichierId };
   // Pendant une fabrication, la consigne dit aussi d'où l'on part : revenir à un choix d'avant n'est pas un double clic.
   const consigne = courante.id === choisie.id ? valeursDites : `${valeursDites} (après la version ${courante.numero})`;
   const r = await nouvelleVersion(videoId, courante.commande.entrees ?? {}, consigne, {
