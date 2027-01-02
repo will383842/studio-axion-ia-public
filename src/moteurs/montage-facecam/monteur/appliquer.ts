@@ -12,6 +12,7 @@
  * - vitesse bornée à 0,5-2 ; arrêt sur image de 0,5 à 4 s ; générique de 2 à 8 s.
  * Toute opération corrigée ou refusée laisse une alerte lisible (rien n'est perdu en silence).
  */
+import type { ChoixPlan } from "@/briques/realisation/plans-imposes";
 import type { CarteExpliquer } from "@/briques/motion/expliquer";
 import type { ConsigneFacecam, CranImage, EntreesFacecam, ImageFacecam, PassageFacecam } from "@/domaine/facecam";
 import type { CodeCarte, OperationFacecam } from "./operations";
@@ -68,6 +69,8 @@ export interface ReglagesMonteur {
   cartesAuto: AjustementCarteAuto[];
   /** D-23 : ordres de sous-titres pour CETTE vidéo (absent : rien de changé). `retires` : secondes de la PRISE. */
   sousTitres?: OrdresSousTitres;
+  /** D-24b : plans choisis à la main, en secondes de la PRISE (absent : aucun). */
+  plansChoisis?: ChoixPlan[];
 }
 
 export interface OrdresSousTitres {
@@ -130,8 +133,10 @@ export function lireReglagesMonteur(entrees: Record<string, unknown> | null | un
   const b = (entrees?.facecamMonteur ?? {}) as Partial<ReglagesMonteur>;
   const son = (b.son ?? {}) as Partial<ReglagesMonteur["son"]>;
   const sousTitres = lireOrdresSousTitres(b.sousTitres);
+  const plansChoisis = (Array.isArray(b.plansChoisis) ? b.plansChoisis : []).filter((c) => (c?.plan === "large" || c?.plan === "serre") && Number.isFinite(c.priseDebutSec) && c.priseFinSec > c.priseDebutSec);
   return {
     ...(sousTitres ? { sousTitres } : {}),
+    ...(plansChoisis.length ? { plansChoisis } : {}),
     teinte: b.teinte === "plus-chaud" || b.teinte === "plus-froid" ? b.teinte : "neutre",
     son: {
       nettoyer: son.nettoyer !== false,
@@ -599,15 +604,16 @@ function annulerSurPassages(etat: EtatMonteur, consigneId: string): { passages: 
   // Les autres traces ne doivent pas faire revenir un passage posé par la consigne annulée.
   const traces = etat.reglages.traces.map((t) => (t.passagesRetires ? { ...t, passagesRetires: t.passagesRetires.filter((p) => p.consigneId !== consigneId) } : t));
 
+  // Les passages reviennent d'abord : une consigne qui change le modèle puis enlève la carte rend le modèle d'avant.
+  for (const p of trace?.passagesRetires ?? []) {
+    if (p.consigneId !== consigneId && !passages.some((x) => x.id === p.id)) passages.push(p);
+  }
   for (const [id, modele] of Object.entries(trace?.modelesAvant ?? {})) {
     const suivante = traces.findIndex((t, i) => i > rang && (t.modelesAvant?.[id] !== undefined || t.passagesRetires?.some((p) => p.id === id)));
     const t = traces[suivante];
     if (!t) passages = passages.map((p) => (p.id === id ? avecModele(p, modele) : p));
     else if (t.modelesAvant?.[id] !== undefined) traces[suivante] = { ...t, modelesAvant: { ...t.modelesAvant, [id]: modele } };
     else traces[suivante] = { ...t, passagesRetires: t.passagesRetires!.map((p) => (p.id === id ? avecModele(p, modele) : p)) };
-  }
-  for (const p of trace?.passagesRetires ?? []) {
-    if (p.consigneId !== consigneId && !passages.some((x) => x.id === p.id)) passages.push(p);
   }
   return { passages, traces: traces.filter((t) => t.consigneId !== consigneId) };
 }
