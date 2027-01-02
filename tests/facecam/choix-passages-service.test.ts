@@ -146,6 +146,45 @@ describe("B-11b · remettre un passage décalé", () => {
     expect(await actives(t.versionId!)).toEqual([{ debutSec: AUTO[0].debutSec, finSec: AUTO[0].finSec }]);
   });
 
+  const MAIN = [{ debutSec: AUTO[0].debutSec, finSec: AUTO[0].finSec }, { debutSec: 3.6, finSec: 3.9 }];
+  const apres = async (travailId: string) => actives((await depots().travaux.obtenir(travailId))!.versionId!);
+
+  /** La version d'un travail devient la version choisie, comme une fois fabriquée. */
+  const choisir = (versionId: string) => depots().videos.modifier(VIDEO, { versionChoisieId: versionId });
+
+  it("« Rétablir » puis « Retirer » : les bornes faites à la main reviennent", async () => {
+    await choisir((await decale()).versionId);
+    const retabli = await basculerPassage(VIDEO, "c2", true);
+    await choisir((await depots().travaux.obtenir(retabli.travailId))!.versionId!);
+    const r = await basculerPassage(VIDEO, "c2", false);
+    expect(await apres(r.travailId)).toEqual(MAIN);
+  });
+
+  it("rétabli par le chat puis « Retirer » : de même", async () => {
+    const { versionId } = await decale();
+    const v = await version(versionId);
+    const op = appliquerOperations(etatDe(v.commande.entrees ?? {}), [{ type: "retablir", coupeId: "c2" }] as never, { mots: MOTS, dureePriseSec: 20, consigneId: "k", nouvelId: (p: string) => `${p}-1` } as never);
+    await depots().versions.modifier(versionId, { commande: { ...v.commande, entrees: { ...v.commande.entrees, facecam: op.etat.facecam, facecamMonteur: op.etat.reglages } } });
+    await depots().videos.modifier(VIDEO, { versionChoisieId: versionId });
+    const r = await basculerPassage(VIDEO, "c2", false);
+    expect(await apres(r.travailId)).toEqual(MAIN);
+  });
+
+  it("par la liste « À vérifier », un doute décalé : garder puis couper rend les bornes faites à la main", async () => {
+    await preparer();
+    await trierPassages(VIDEO, [{ id: "d1", choix: "decaler", debutSec: 5.6, finSec: 5.9 }]);
+    await trierPassages(VIDEO, [{ id: "d1", choix: "garder" }]);
+    const r = await trierPassages(VIDEO, [{ id: "d1", choix: "couper" }]);
+    expect(await actives(r.versionId!)).toEqual([AUTO[0], AUTO[1], { debutSec: 5.6, finSec: 5.9 }].map(({ debutSec, finSec }) => ({ debutSec, finSec })));
+  });
+
+  it("jamais touché à la main : les réglages rangés restent ceux d'avant", async () => {
+    await preparer([]);
+    await basculerPassage(VIDEO, "c2", true);
+    const v = (await versions()).at(-1)!;
+    expect(v.commande.entrees?.facecamMonteur).not.toHaveProperty("demandesMisesDeCote");
+  });
+
   it("la liste à vérifier : absente sans doute, présente avec ; la coupe décalée est dite non rétablie", async () => {
     await preparer([]);
     expect(await vuePassagesAVerifier(VIDEO)).toBeNull();

@@ -7,6 +7,7 @@
  * vidéo. Les journaux ne portent ni clé ni adresse.
  */
 import "server-only";
+import type { StyleVerrouille } from "@/domaine/facecam-style";
 import { clePriseValide, demandePrise, echeance, JOURS_AVIS, lireJoursGarde, modeReel, type EtatGardePrise, type InventaireEffacement, type Presence } from "@/domaine/garde-prise";
 import type { Depot } from "@/domaine/depots";
 import type { Id, Video } from "@/domaine/types";
@@ -473,9 +474,10 @@ export async function avancerGardePrises(): Promise<void> {
 
 /**
  * À appeler AVANT toute réservation d'une retouche, d'un format ou d'une reprise. Prise effacée (ou en train de l'être) :
- * seule passe une retouche dont tout ce qui est à refaire est l'habillage (texte, sous-titres, cartes).
+ * seule passe une retouche dont tout ce qui est à refaire est l'habillage (texte, sous-titres, cartes) ou l'animation.
+ * `style` : le style figé de la nouvelle version ; absent, celui de la version choisie.
  */
-export async function exigerPrise(videoId: Id, entrees?: Record<string, unknown>): Promise<void> {
+export async function exigerPrise(videoId: Id, entrees?: Record<string, unknown>, style?: StyleVerrouille): Promise<void> {
   const etat = await lireEtat(videoId);
   if (!etat) return;
   const d = depots();
@@ -493,8 +495,8 @@ export async function exigerPrise(videoId: Id, entrees?: Record<string, unknown>
   if (!faite && !enCours) return;
   if (entrees && version) {
     const avant = lireReprise(version.projetMontage)?.signature;
-    const aRefaire = partiesARefaire(avant, signatureMontage(entrees, version.commande.styles?.styleVerrouille));
-    if ([...aRefaire].every((p) => p === "habillage")) return;
+    const aRefaire = partiesARefaire(avant, signatureMontage(entrees, style ?? version.commande.styles?.styleVerrouille));
+    if ([...aRefaire].every((p) => p === "habillage" || p === "animation")) return;
   }
   throw new ErreurStudio("PRISE_EFFACEE", faite ? REFUS_EFFACEE : REFUS_EN_COURS);
 }

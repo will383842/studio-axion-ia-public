@@ -1046,11 +1046,20 @@ export async function reessayerTravail(id: string, options: { confirme?: AccordP
   return reessayerTravailSansSession(id, options);
 }
 
+async function exigerPrisePourReprise(t: Travail): Promise<void> {
+  const commande = t.versionId ? (await depots().versions.obtenir(t.versionId))?.commande : undefined;
+  if (commande?.formatId !== "facecam") return;
+  const { exigerPrise } = await import("./garde-prise-facecam");
+  await exigerPrise(t.cibleId, t.type === "retouche" ? commande.entrees : undefined, commande.styles?.styleVerrouille);
+}
+
 /** X-06 : le même geste pour la boucle de fond, qui n'a pas de session. Jamais importé par `src/app/` (essai). */
 export async function reessayerTravailSansSession(id: string, options: { confirme?: AccordPrix } = {}): Promise<VueTravail> {
   const avant = await depots().travaux.obtenir(id);
   if (!avant) throw new ErreurStudio("INTROUVABLE", "Ce travail n'existe plus.");
   if (avant.statut !== "echec") throw new ErreurStudio("PAS_EN_ECHEC", "Ce travail n'est pas en échec.");
+  // X-18b étape 9 : la reprise refait le travail, donc relit la prise (sauf retouche d'habillage). Avant toute réservation.
+  await exigerPrisePourReprise(avant);
   // Coût restant et origine lus hors verrous ; contrôlés plus bas, sous le verrou des crédits.
   const restant = await estimationRestante(avant);
   const versionAvant = avant.versionId ? await depots().versions.obtenir(avant.versionId) : null;

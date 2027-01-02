@@ -125,7 +125,7 @@ import { vueBilan, type VueBilan } from "@/domaine/bilan-facecam";
 import type { CompteRendu } from "@/domaine/compte-rendu-montage";
 import { compteRenduDeLaVersion } from "./compte-rendu-montage";
 import { consignesDesRemarques, manquantes, type RemarqueFacecam } from "@/domaine/remarques-facecam";
-import { appliquerOperations, tracerMontage } from "@/moteurs/montage-facecam/monteur/appliquer";
+import { appliquerOperations, tracerMontage, mettreDeCote, oublierDeCote } from "@/moteurs/montage-facecam/monteur/appliquer";
 import type { DependancesMonteur } from "@/moteurs/montage-facecam/monteur/agent";
 import type { PlanCamera } from "@/briques/realisation";
 import type { ModeleCarte, OperationFacecam } from "@/moteurs/montage-facecam/monteur/operations";
@@ -1224,7 +1224,7 @@ async function regleARetenir(videoId: Id, courante: { id: Id; creeLe: string; pa
   return { texte: `Je peux retenir pour vos prochaines vidéos : « ${demande.texte} ». Répondez « oui, retiens » pour la garder.`, aGarder: { sorte: "habitude", question: "retiens", texte: demande.texte } };
 }
 
-/** X-37. `null` : la phrase suit son chemin (chat des ordres éteint, ou « autre style » sans témoin). */
+/** X-37. `null` : la phrase suit son chemin (chat des ordres ou témoin éteint, ou « autre style » sans témoin). */
 async function temoinDepuisLeFil(videoId: Id, geste: "voir" | "annuler" | "autre-style"): Promise<string | null> {
   if ((await lireReglageFacecam("facecam.chat.ordresMontage").catch(() => false)) !== true) return null;
   const apercus = await import("./apercu-facecam");
@@ -1232,7 +1232,8 @@ async function temoinDepuisLeFil(videoId: Id, geste: "voir" | "annuler" | "autre
   // « Autre style » et « annule » ne parlent du témoin que s'il y en a un.
   if (geste === "autre-style" && !vu.temoin) return null;
   const allumes = (await lireReglageFacecam("facecam.apercuRapide").catch(() => false)) === true && (await lireReglageFacecam("facecam.animation.temoin").catch(() => false)) === true;
-  if (!allumes) return "Pas encore possible.";
+  // Témoin éteint : la phrase suit son chemin habituel.
+  if (!allumes) return null;
   try {
     if (geste === "annuler") {
       if (!vu.temoin || (vu.etat !== "en-file" && vu.etat !== "en-cours")) return "Aucune animation témoin en préparation.";
@@ -2058,9 +2059,15 @@ export async function basculerCoupe(videoId: Id, coupeId: string, retablir: bool
   const retablies = new Set(etat.facecam.coupes.retablies);
   if (retablir) retablies.add(coupeId);
   else retablies.delete(coupeId);
-  // B-11b : « rétablir » retire aussi la demande faite à la main sur ce passage, sinon rien ne reviendrait.
-  const coupesDemandees = retablir ? etat.reglages.coupesDemandees.filter((x) => x.coupeId !== coupeId) : etat.reglages.coupesDemandees;
-  const suivant = recalerPassages({ facecam: { ...etat.facecam, coupes: { ...etat.facecam.coupes, retablies: [...retablies] } }, reglages: { ...etat.reglages, coupesDemandees } });
+  // B-11b : « rétablir » retire aussi la demande faite à la main sur ce passage, sinon rien ne reviendrait. Elle est
+  // mise de côté : « retirer » la reprend, avec ses bornes.
+  const liees = etat.reglages.coupesDemandees.filter((x) => x.coupeId === coupeId);
+  const rendues = !retablir && !liees.length ? (etat.reglages.demandesMisesDeCote ?? []).filter((x) => x.coupeId === coupeId) : [];
+  // Des bornes à la main remplacent celles du studio : le passage reste « rétabli » sous elles.
+  if (rendues.some((x) => x.exacte)) retablies.add(coupeId);
+  const coupesDemandees = retablir ? etat.reglages.coupesDemandees.filter((x) => x.coupeId !== coupeId) : [...etat.reglages.coupesDemandees, ...rendues];
+  const reglages = retablir ? mettreDeCote(etat.reglages, coupeId, liees) : rendues.length ? oublierDeCote(etat.reglages, coupeId) : etat.reglages;
+  const suivant = recalerPassages({ facecam: { ...etat.facecam, coupes: { ...etat.facecam.coupes, retablies: [...retablies] } }, reglages: { ...reglages, coupesDemandees } });
   const v = await nouvelleVersion(videoId, entreesAvec(entrees, suivant), `${retablir ? "Passage rétabli" : "Passage retiré"} : ${coupe.libelle ?? coupe.type}`);
   return { travailId: v.travailId };
 }

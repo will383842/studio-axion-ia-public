@@ -9,7 +9,7 @@ import { memeMot, tokens } from "@/briques/coupes/texte";
 import type { CoupeFacecam } from "@/domaine/facecam";
 import type { MotHorodate } from "@/domaine/types";
 import { EPS } from "@/lib/tolerance";
-import { recalerPassages, type EtatMonteur } from "./appliquer";
+import { recalerPassages, type EtatMonteur, mettreDeCote, oublierDeCote } from "./appliquer";
 import { coupesActives, type CoupeDemandee } from "./temps";
 
 export type ChoixPassage = { id: string; choix: "couper" } | { id: string; choix: "garder" } | { id: string; choix: "decaler"; debutSec: number; finSec: number };
@@ -71,12 +71,20 @@ function trouver(etat: EtatMonteur, id: string): Passage | undefined {
 /** La demande qui tient aujourd'hui lieu de ce passage (coupé ou décalé à la main). */
 const exacteDe = (etat: EtatMonteur, id: string) => demandesDe(etat).find((d) => d.coupeId === id && d.exacte);
 
+const deCoteDe = (etat: EtatMonteur, id: string): Demande[] => (etat.reglages.demandesMisesDeCote ?? []).filter((d) => d.coupeId === id);
+
 /** Nouvel état : la demande liée s'en va, le passage est rétabli ou non, et `demande` prend sa place. */
 function remplacer(etat: EtatMonteur, id: string, retabli: boolean, demande?: Demande): EtatMonteur {
   const retablies = etat.facecam.coupes.retablies.filter((x) => x !== id);
   if (retabli) retablies.push(id);
-  const coupesDemandees = [...demandesDe(etat).filter((d) => d.coupeId !== id), ...(demande ? [demande] : [])];
-  return { facecam: { ...etat.facecam, coupes: { ...etat.facecam.coupes, retablies } }, reglages: { ...etat.reglages, coupesDemandees } };
+  const liees = demandesDe(etat).filter((d) => d.coupeId === id);
+  // B-11b : rétablir range la demande à la main ; recouper sans nouvelles bornes la reprend.
+  const rendues = !retabli && !demande && !liees.length ? deCoteDe(etat, id) : [];
+  // Des bornes à la main remplacent celles du studio : le passage automatique reste « rétabli » sous elles.
+  if (rendues.some((d) => d.exacte) && etat.facecam.coupes.auto.some((c) => c.id === id)) retablies.push(id);
+  const coupesDemandees = [...demandesDe(etat).filter((d) => d.coupeId !== id), ...(demande ? [demande] : rendues)];
+  const reglages = retabli && !demande ? mettreDeCote(etat.reglages, id, liees) : demande || rendues.length ? oublierDeCote(etat.reglages, id) : etat.reglages;
+  return { facecam: { ...etat.facecam, coupes: { ...etat.facecam.coupes, retablies } }, reglages: { ...reglages, coupesDemandees } };
 }
 
 const exacte = (id: string, debutSec: number, finSec: number): Demande => ({ id: `choix-${id}`, coupeId: id, debutSec, finSec, exacte: true });
@@ -146,7 +154,7 @@ export function appliquerChoix(etat: EtatMonteur, choix: readonly ChoixPassage[]
     } else if (c.choix === "garder") {
       suivant = remplacer(suivant, c.id, true);
     } else if (c.choix === "couper") {
-      suivant = remplacer(suivant, c.id, false, p.doute ? exacte(c.id, p.coupe.debutSec, p.coupe.finSec) : undefined);
+      suivant = remplacer(suivant, c.id, false, p.doute && !deCoteDe(suivant, c.id).length ? exacte(c.id, p.coupe.debutSec, p.coupe.finSec) : undefined);
     } else {
       const [debutSec, finSec] = [arrondi(c.debutSec), arrondi(c.finSec)];
       const message = refusDecalage(suivant, p.coupe, debutSec, finSec, mots, dureePriseSec);

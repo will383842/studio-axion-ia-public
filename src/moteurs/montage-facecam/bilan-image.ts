@@ -75,7 +75,8 @@ function texteSurLeVisage(etat: EtatChaine): LigneControle | null {
   const sousTitres = etat.sousTitresSurVisage ?? [];
   if (!etat.visageCache?.length && !sousTitres.length) return null;
   const defauts = mesurer({ elements: elementsDeLaChaine(etat, {}).elements, visageCache: etat.visageCache ?? [], format: null }).filter((d) => d.defaut === "visage-couvert");
-  const instants = [...defauts.map((d) => d.instantSec), ...sousTitres].filter((t) => t > 0);
+  // Le message parle de l'élément : le moment montré est le sien, les sous-titres seulement à défaut.
+  const instants = (defauts.length ? defauts.map((d) => d.instantSec) : sousTitres).filter((t) => t > 0);
   // Élément relevé : la même phrase que l'alerte de la chaîne, elle n'est dite qu'une fois.
   const message = defauts.length ? "Un élément cache votre visage." : "Les sous-titres passent sur votre visage.";
   return { cle: "texte-visage", ratio: "9:16", etat: "rate", message, fichierLu: "piste-montee", mesure: defauts.length + sousTitres.length, ...(instants.length ? { instantSec: Math.min(...instants) } : {}) };

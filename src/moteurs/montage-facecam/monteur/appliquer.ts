@@ -57,6 +57,8 @@ export interface ReglagesMonteur {
   teinte: "neutre" | "plus-chaud" | "plus-froid";
   son: { nettoyer: boolean; musique: string | null; volume: "normal" | "plus-fort" | "moins-fort"; bruitages: BruitageDemande[] };
   coupesDemandees: CoupeDemandee[];
+  /** B-11b : demandes à la main qu'un « rétablir » a retirées ; « retirer » les rend (absent : aucune). */
+  demandesMisesDeCote?: CoupeDemandee[];
   /** Vérif V1 : cartes automatiques retirées par Will (identifiants `auto-…` de `entrees.facecam.cartesAuto`). */
   cartesAutoRetirees: string[];
   /**
@@ -150,6 +152,20 @@ export function reglagesMonteurVides(): ReglagesMonteur {
   return { teinte: "neutre", son: { nettoyer: true, musique: null, volume: "normal", bruitages: [] }, coupesDemandees: [], cartesAutoRetirees: [], correctionsSousTitres: [], traces: [], cartesAuto: [] };
 }
 
+/** B-11b : range les demandes d'un passage qu'on rétablit (rien à ranger : le même objet). */
+export function mettreDeCote(r: ReglagesMonteur, coupeId: string, liees: CoupeDemandee[]): ReglagesMonteur {
+  if (!liees.length) return r;
+  return { ...r, demandesMisesDeCote: [...(r.demandesMisesDeCote ?? []).filter((d) => d.coupeId !== coupeId), ...liees] };
+}
+
+/** B-11b : oublie ce qui était rangé pour ce passage (il est repris, ou de nouvelles bornes le remplacent). */
+export function oublierDeCote(r: ReglagesMonteur, coupeId: string): ReglagesMonteur {
+  if (!r.demandesMisesDeCote?.some((d) => d.coupeId === coupeId)) return r;
+  const { demandesMisesDeCote, ...reste } = r;
+  const autres = demandesMisesDeCote.filter((d) => d.coupeId !== coupeId);
+  return autres.length ? { ...reste, demandesMisesDeCote: autres } : reste;
+}
+
 /** Lit `entrees.facecamMonteur` sans jamais lever (absent ou mal formé : valeurs par défaut). */
 export function lireReglagesMonteur(entrees: Record<string, unknown> | null | undefined): ReglagesMonteur {
   const v = reglagesMonteurVides();
@@ -160,6 +176,7 @@ export function lireReglagesMonteur(entrees: Record<string, unknown> | null | un
   return {
     ...(sousTitres ? { sousTitres } : {}),
     ...(plansChoisis.length ? { plansChoisis } : {}),
+    ...(Array.isArray(b.demandesMisesDeCote) && b.demandesMisesDeCote.length ? { demandesMisesDeCote: b.demandesMisesDeCote } : {}),
     teinte: b.teinte === "plus-chaud" || b.teinte === "plus-froid" ? b.teinte : "neutre",
     son: {
       nettoyer: son.nettoyer !== false,
@@ -389,6 +406,7 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
         }
         if (liees.length) {
           reglages.coupesDemandees = reglages.coupesDemandees.filter((d) => d.coupeId !== coupeId);
+          reglages.demandesMisesDeCote = mettreDeCote(reglages, coupeId, liees).demandesMisesDeCote;
           if (trace) trace.demandesRetirees = [...(trace.demandesRetirees ?? []), ...liees];
         }
         if (deLaListe && !facecam.coupes.retablies.includes(op.coupeId)) {

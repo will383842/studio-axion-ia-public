@@ -831,14 +831,20 @@ describe("X-37 · les ordres de l'animation témoin", () => {
     expect((await versions()).filter((v) => v.statut === "maquette")).toEqual([]);
   });
 
-  it("chat allumé, témoin éteint : « Pas encore possible », sans Claude ; « autre style » sans témoin va chez Claude", async () => {
+  it("chat allumé, témoin éteint : la phrase suit son chemin habituel", async () => {
+    await preparer();
+    const habituel = (await dire("montre-moi une animation d'abord")).texte;
+    const appels = claude.appels;
+    reinitialiserDepots();
+    await auth.seConnecter(MDP, false);
+    claude.appels = 0;
+    await depots().videos.modifier(VIDEO, { formatId: "facecam", styles: {}, entrees: {}, ratios: ["9:16"], estDemo: true } as Partial<Video>);
     await ecrireParametre("facecam.chat.ordresMontage", true);
     await preparer();
-    expect((await dire("montre-moi une animation d'abord")).texte).toBe("Pas encore possible.");
-    expect((await dire("annule l'animation témoin")).texte).toBe("Pas encore possible.");
-    expect(claude.appels).toBe(0);
-    await dire("essaie un autre style");
-    expect(claude.appels).toBe(1);
+    const r = await dire("montre-moi une animation d'abord");
+    expect(r.texte).not.toBe("Pas encore possible.");
+    expect([r.texte, claude.appels]).toEqual([habituel, appels]);
+    expect((await versions()).filter((v) => v.statut === "maquette")).toEqual([]);
   });
 });
 
