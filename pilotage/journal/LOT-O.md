@@ -59,7 +59,8 @@ Limite : aucune porte de l'écran ni du chat n'allume aujourd'hui un réglage `f
     constante est dans `arret-clair-brique.ts`) et un mauvais exemple de D-14 qui se chevauchait depuis la règle `C5` ;
   - `registre-v4-repli-lot6` (4) : vert sur une copie propre du même commit, rouge dans le dossier de travail (remotion).
   La suite entière n'a pas été rejouée après ces deux corrections, seulement les essais des fichiers touchés.
-- `tsc` : comparé à `LOT-N`, deux lignes différentes dans deux essais `tests/image-video/` déjà en erreur sur la base
-  (même erreur, types listés dans un autre ordre).
+- `tsc` final (paquets de `studio-rendu` installés) : des erreurs restent dans le dépôt ; une seule ligne absente du relevé
+  de `LOT-N` (fait avant cette installation) : `tests/studio-rendu/scenes-sans-voix.test.tsx` (TS7016, déclaration manquante),
+  fichier que mes commits ne touchent pas.
 - Hors listes en plus : `arret-clair.ts`, `arret-clair-brique.ts`, `BoutonMontageComplet.tsx`,
   `choix-animations-exemples.ts` (liste D-14 à vérifier).
