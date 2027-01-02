@@ -12,9 +12,9 @@ comportements gardés ; empreintes des compositions régénérées). Tous les r�
 - `appliquer.ts` perdait la phrase passée au début à la première opération du monteur : corrigé.
 
 ## À brancher, hors de ce lot
-- `actions-images.ts` : après un « oui », appeler `poserImageAcceptee(videoId, imageId, instantSec)`. Sans cet appel,
-  aucune image n'entre dans la vidéo. `facecam-branchements.ts` doit aussi ajouter `imagesAcceptees` à la liste des
-  captures envoyée au rendu, et le compte rendu sa ligne.
+- Images : `usine/LOT-P2` pose l'image par `pose-image-facecam.ts` et branche la liste du montage et le compte rendu.
+  Sa carte ne fabrique rien quand la confirmation du chat est allumée : `poserImageAcceptee` (ici) écrit alors la
+  proposition à « Lancer ». À la réunion, n'en garder qu'une : faire appeler celle-ci dans ce cas.
 - D-23b : la chaîne ne garde pas encore de bloc d'animations (A-10a) et ne rejoue pas les retouches (A-11b). Tant que
   les deux ne sont pas branchées, ne pas allumer `facecam.animation.etape` avec `facecam.chat.ordresHabillage` :
   le chat annoncerait un retrait sans effet. Recaler `deplacer.mot` avant de rejouer.
