@@ -261,5 +261,6 @@ export async function lancerVersionCompleteAction(videoId: string): Promise<Resu
 export async function repondreEffacementPriseAction(videoId: string, reponse: "oui" | "non"): Promise<Resultat<{ statut: string }>> {
   const r = await essayer(async () => ({ statut: (await repondreEffacementPrise(videoId, reponse)).statut }));
   rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
