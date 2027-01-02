@@ -249,3 +249,10 @@ describe("X-19b, étape 5 · l'envoi des remarques au monteur", () => {
     expect((await listerRemarques(VIDEO)).map((x) => x.etat)).toEqual(["envoyee", "envoyee"]);
   });
 });
+
+describe("LOT-R · la consigne de l'habillage", () => {
+  it("garde la signature de ses opérations : jamais « undefined »", async () => {
+    const { roleMonteurHabillage, roleMonteurHabillageMontage } = await import("@/moteurs/montage-facecam/monteur/role");
+    for (const r of [roleMonteurHabillage, roleMonteurHabillageMontage]) expect(r.consigne).not.toMatch(/^undefined$/m);
+  });
+});

@@ -120,7 +120,7 @@ function Contenu({ piece, e }: { piece: PieceScene; e: EtatPiece }) {
   if (piece.sorte === "icone") return <Ico nom={piece.icone} taille={Math.round(Math.min(e.l, e.h) * 0.8)} />;
   const m = mesurer(piece.texte, e.l, e.h, piece.sorte === "nombre" ? CORPS_NOMBRE : CORPS_MOTS);
   return (
-    <div style={{ flex: "none", width: m.naturelle, textAlign: "center", transform: m.serrage < 1 ? `scaleX(${m.serrage.toFixed(4)})` : undefined, fontFamily: `${police(MONTSERRAT)}, sans-serif`, fontWeight: 900, fontSize: m.corps, lineHeight: 1.12, whiteSpace: "pre", color: piece.fort ? accents().ACCENT_1 : COULEURS.ENCRE }}>
+    <div style={{ flex: "none", width: m.naturelle, textAlign: "center", transform: m.serrage < 1 ? `scaleX(${m.serrage.toFixed(4)})` : undefined, fontFamily: `${police(MONTSERRAT)}, sans-serif`, fontWeight: 900, fontSize: m.corps, lineHeight: 1.12, whiteSpace: "pre", color: piece.fort ? COULEURS.ORANGE_MARQUE : COULEURS.ENCRE }}>
       {m.lignes.join("\n")}
     </div>
   );
