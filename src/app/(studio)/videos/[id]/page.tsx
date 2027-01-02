@@ -64,6 +64,10 @@ import { vueEnvoiZernio } from "@/services/comptes-envoi-zernio";
 import { AttenteFacecam, PhraseRelance } from "@/components/facecam/AttenteFacecam";
 import { EncartFormatFacecam } from "@/components/facecam/EncartFormatFacecam";
 import { VotreVideoFacecam } from "@/components/facecam/VotreVideoFacecam";
+import { CartePrise } from "@/components/facecam/parcours/CartePrise";
+import { repondreEffacementPriseAction } from "@/app/(studio)/videos/actions-facecam";
+import { vueGardePrise } from "@/services/garde-prise-facecam";
+import { travailVersionComplete } from "@/services/version-complete-facecam";
 import { SuiviTableau } from "@/components/formats/tableau-anime/SuiviTableau";
 import { SuiviCasConcret } from "@/components/formats/cas-concret/fiche-video/SuiviCasConcret";
 import { ecranTableauVisible } from "@/components/formats/tableau-anime/aiguillage";
@@ -145,7 +149,11 @@ export default async function PageVideo({ params, searchParams }: { params: Prom
   const envoiBuffer = prete ? await vueEnvoiZernio() : null;
   // Plan facecam v4 (lot D) : « Votre vidéo » face caméra (null pour tous les autres formats : page inchangée).
   const facecam = v.formatId === "facecam" ? await vueVotreVideo(v.id) : null;
+  // X-27 : lu seulement quand le bilan dit que le visage n'a pas été retouché.
+  if (facecam?.bilan?.lignes.some((l) => l.cle === "retouche-sautee")) Object.assign(facecam, { versionComplete: await travailVersionComplete(v.id).catch(() => null) });
   // X-06 : réglage éteint, aucune attente n'est lue.
+  // X-18b : la carte n'existe que si une question a été posée pour la prise ; sinon rien n'est montré.
+  const gardePrise = facecam ? await vueGardePrise(v.id).catch(() => null) : null;
   const attente = v.formatId === "facecam" ? await attenteDeLaVideo(v.id).catch(() => null) : null;
   const relance = attente ? phraseRelance(attente) : undefined;
   // « Demander une modification » (17/10) : exemples que le format et la vidéo permettent vraiment.
@@ -404,6 +412,7 @@ export default async function PageVideo({ params, searchParams }: { params: Prom
                   <Link href={`/face-camera/${encodeURIComponent(v.id)}`}>Corriger ma vidéo</Link>
                 </Bouton>
               )}
+              {gardePrise && prete && <CartePrise {...gardePrise} repondre={repondreEffacementPriseAction.bind(null, v.id)} />}
               {tableau && vueTab && <VotreFicheTableau videoId={v.id} vue={vueTab} possible={prete && !enFabrication} />}
               {tableau && histoTab && <HistoriqueTableau videoId={v.id} vue={histoTab} />}
               {vueCas && prete && <VosFichiers vue={vueCas} lienPrive={{ videoId: v.id, titre: v.titre, partages }} />}
