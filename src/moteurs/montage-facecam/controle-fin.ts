@@ -8,8 +8,10 @@ import { DIMENSIONS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam
 import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
 import type { AlerteQualite, CodeAlerteQualite } from "@/domaine/types";
+import { lignesBilanImage } from "./bilan-image";
 import type { ControlesMontage, EtatChaine, EtatHabillage } from "./chaine";
 import { pisteAnimable, sourceDeLaPasse } from "./piste-animable";
+import { lignesQualiteImage, NOTE_MIN } from "./qualite-image";
 
 /** Numéro propre au contrôle de fin, sans lien avec `VERSION_CONTROLES` (contrôles du studio-aligneur). */
 export const VERSION_CONTROLE_FIN = 1;
@@ -27,6 +29,8 @@ export interface LigneControle {
   fichierLu: "video-livree" | "piste-montee";
   mesure?: number | string;
   attendu?: number | string;
+  /** C-17 : le moment du défaut, au temps du montage. */
+  instantSec?: number;
 }
 
 export interface BilanFin {
@@ -45,7 +49,7 @@ export interface AttenduLivraison {
 
 /** Contrôle ajouté par une autre partie du studio : ses lignes rejoignent le bilan. */
 export type ControleSupplementaire = (etat: EtatChaine, ratios: readonly RatioFacecam[]) => LigneControle[];
-export const controlesSupplementaires: ControleSupplementaire[] = [];
+export const controlesSupplementaires: ControleSupplementaire[] = [lignesQualiteImage, lignesBilanImage];
 
 /** B-10 : « réussi », pas « averti » : la prudence est voulue, la note ne baisse pas. Aucun doute : aucune ligne. */
 controlesSupplementaires.push((etat) => {
@@ -223,7 +227,8 @@ export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes:
     );
     sousTitres[ratio] = !!sortie && !!habillage.base.segments.length && options.sousTitresDemandes;
   }
-  for (const controle of controlesSupplementaires) lignes.push(...controle(etat, ratios));
+  // Un contrôle ajouté ne parle que des formats jugés ici (un format ajouté seul ne redit rien du 9:16).
+  for (const controle of controlesSupplementaires) lignes.push(...controle(etat, ratios).filter((l) => ratios.includes(l.ratio)));
   return { version: VERSION_CONTROLE_FIN, lignes, sousTitres };
 }
 
@@ -248,7 +253,12 @@ const CODES: Record<string, CodeAlerteQualite> = {
   "image-noire": "image-noire",
   "son-coupe": "niveau-sonore",
   "niveau-sonore": "niveau-sonore",
+  // Même code que la note VMAF de l'export : une note basse ne donne qu'une alerte.
+  nettete: "export",
 };
+
+/** C-17 : lignes de l'image, toujours dites (une autre alerte d'image ne les remplace pas). */
+const LIGNES_IMAGE: ReadonlySet<string> = new Set(["peau", "nettete-visage", "visage-present", "retouche-visage"]);
 
 /**
  * Alertes d'une sortie complétées par le bilan (jamais bloquantes). Un « raté » est toujours dit ; un « à surveiller »
@@ -258,7 +268,8 @@ export function alertesAvecBilan(bilan: BilanFin, ratio: RatioFacecam, alertes: 
   const presents = new Set(alertes.filter((a) => a.gravite !== "info").map((a) => a.code));
   const ajouts = bilan.lignes
     .filter((l) => l.ratio === ratio && (l.etat === "averti" || l.etat === "rate"))
-    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel"))
+    // La netteté n'est doublée par l'alerte de l'export que sous sa note moyenne : un passage flou seul reste dit.
+    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel") || (l.cle === "nettete" && !(typeof l.mesure === "number" && l.mesure < NOTE_MIN)) || LIGNES_IMAGE.has(l.cle))
     .map((l): AlerteQualite => ({ code: CODES[l.cle] ?? "defaut-visuel", gravite: "attention", message: l.message }));
   return [...alertes, ...ajouts];
 }
