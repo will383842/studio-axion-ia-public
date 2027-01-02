@@ -19,7 +19,7 @@ import type { CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/doma
 import { ErreurRendu } from "@/fournisseurs/rendu/client";
 import type { VeilleRendu } from "@/fournisseurs/rendu/garde";
 import type { DemandeRendu, EtatRendu } from "@/fournisseurs/types";
-import type { DependancesRealisateur } from "../montage-facecam-animee/realisateur";
+import type { DependancesRealisateur, ReponseRealisateur } from "../montage-facecam-animee/realisateur";
 import { entreeRealisateurDepuis } from "../montage-facecam-animee/realisateur/entree-depuis";
 import type { HistoriqueVideo } from "../montage-facecam-animee/realisateur/regles";
 import { lignesSousPlaquettes, motsAvecPrise } from "./animation-pure";
@@ -47,6 +47,8 @@ export interface MarqueAnimation {
 export interface EtatAnimation {
   statut: "a-rendre" | "soumis" | "attente" | "fait" | "sans";
   bloc?: BlocAnimation;
+  /** D-06 : la première réponse payée, rangée avant le second appel ; ôtée dès que le bloc est écrit. */
+  premiere?: ReponseRealisateur;
   /** Plaquettes acceptées mais hors budget : « plus d'animations » y puise sans rien payer. */
   reserve?: PlaquetteAncree[];
   pisteCle?: string;
@@ -208,6 +210,7 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
   const captures = marque.captures ? ((await deps.animation?.captures?.().catch(() => [])) ?? []) : [];
   const posees = captures.length ? plaquettesCaptures({ captures, mots: montes, dureeSec, occupes: passagesOccupes(etat) }) : null;
   const prises = posees ? versTemps({ version: 1, moteur: "plaquettes-v4", niveau, numeroStyle: style.numero, plaquettes: posees.plaquettes }, montes) : [];
+  const depart = Date.now();
   const choix = await choisirAnimations({
     entree: { ...entree, ...(credit ? { plafondAtteint: true } : {}) },
     mots: montes,
@@ -220,7 +223,13 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
     mouvementUni: marque.mouvementUni === 1,
     incrustation: marque.incrustation === 1,
     historique: historique?.map((h) => h.types),
+    premiere: a.premiere,
+    differerRenvoi: true,
   });
+  // Le tour s'arrête là : l'état est écrit avec la réponse, un redémarrage ne repaie pas.
+  if (choix.aRanger) return { ...a, premiere: choix.aRanger };
+  // Jamais un mot dit ni une raison : des nombres et des codes.
+  console.info(`[facecam] choix des animations ${commande.videoId} : niveau ${niveau}, ${choix.appels} appel(s), ${choix.bloc.plaquettes.length} posée(s), ${choix.reserve.length} en réserve, ${choix.retirees} retirée(s), fautes ${choix.fautes.join(" ") || "aucune"}, ${Date.now() - depart} ms`);
   const plaquettes = [...choix.bloc.plaquettes, ...(posees?.plaquettes ?? [])].sort((p, q) => p.motDebut - q.motDebut);
   const phrases = posees
     ? phrasesBilanCaptures({
@@ -230,8 +239,10 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
         noms: Object.fromEntries(captures.map((c) => [c.id, c.nom])),
       })
     : [];
+  const { premiere: _premiere, ...rangee } = a;
+  void _premiere;
   return {
-    ...a,
+    ...rangee,
     rejouees: 0,
     bloc: { ...choix.bloc, moteur: plaquettes.length ? "plaquettes-v4" : choix.bloc.moteur, plaquettes },
     reserve: choix.reserve.slice(0, RESERVE_MAX),
@@ -360,6 +371,7 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   if (!a.bloc) {
     // Le bloc est écrit dans l'état AVANT tout rendu : un redémarrage ne repaie pas.
     a = await planifier(x, { ...a, statut: "a-rendre", pisteCle }, mots, dureeSec, niveau);
+    if (!a.bloc) return finir(a, "attendre");
     return finir(a.bloc!.plaquettes.length ? a : clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette), a.bloc!.plaquettes.length ? "attendre" : "continuer");
   }
 

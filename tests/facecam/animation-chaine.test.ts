@@ -234,3 +234,38 @@ describe("A-12 · la garde de la piste", () => {
     } else expect(etat.animation?.statut).toBe("fait");
   });
 });
+
+describe("D-06 · la première réponse est rangée avant le second appel", () => {
+  const bon = { modele: "EtiquetteTete", mot: 25, motFin: 28, mots: ["formation"], idee: "outil", raison: "Le sujet se retient écrit." };
+
+  it("fautes au premier appel : un seul appel dans le tour ; après un redémarrage, un seul de plus", async () => {
+    const s = scenarioAnime();
+    const messages: string[] = [];
+    s.deps.animation = { appeler: async (r) => (messages.push(r.message), { ok: true as const, donnees: { choix: [{ ...bon, raison: messages.length === 1 ? "" : bon.raison }] } }) };
+    let etat = etatChaineInitial();
+    for (let i = 0; i < TOURS_MAX && !messages.length; i++) etat = await avancerChaine(etat, s.commande, s.ctx, s.deps);
+    expect(messages).toHaveLength(1);
+    expect(etat.animation?.premiere).toMatchObject({ ok: true });
+    expect(etat.animation?.bloc).toBeUndefined();
+
+    // Redémarrage : seul l'état écrit est relu.
+    const fin = await jusquAuBout(s, JSON.parse(JSON.stringify(etat)) as EtatChaine);
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toContain("C2");
+    expect(fin.animation?.premiere).toBeUndefined();
+    expect(fin.animation?.bloc?.plaquettes).toMatchObject([{ modele: "EtiquetteTete" }]);
+  });
+
+  it("le journal dit la vidéo, le niveau, les appels et les codes, jamais un mot ni une raison", async () => {
+    const s = scenarioAnime();
+    const lignes: string[] = [];
+    const journal = vi.spyOn(console, "info").mockImplementation((l: unknown) => void lignes.push(String(l)));
+    s.deps.animation = { appeler: async () => ({ ok: true as const, donnees: { choix: [bon] } }) };
+    await jusquAuBout(s);
+    journal.mockRestore();
+    const ligne = lignes.find((l) => l.includes("choix des animations"))!;
+    expect(ligne).toMatch(/niveau dynamique, 1 appel\(s\), 1 posée\(s\), 0 en réserve, 0 retirée\(s\), fautes aucune, \d+ ms/);
+    expect(ligne).toContain(s.commande.videoId);
+    expect(ligne).not.toMatch(/formation|retient/);
+  });
+});
