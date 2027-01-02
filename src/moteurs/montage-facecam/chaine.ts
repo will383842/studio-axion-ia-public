@@ -1504,7 +1504,9 @@ export function livraisonChaine(etat: EtatChaine): {
   const transcription = etat.travaux.transcrire?.resultat as { transcriptionCle?: string } | undefined;
   const coupes = etat.coupes;
   const consignesAudibles = coupes ? coupes.consignes.filter((x) => coupes.gardes.some((g) => x.finSec > g.debutSec + 0.02 && x.debutSec < g.finSec - 0.02)).length : 0;
-  const alertes = alertesControles(montage?.controles, passe?.mesures, coupes, consignesAudibles, !!etat.controleRaccords);
+  // Le décalage n'est plus bloquant que si le fichier LIVRÉ a vraiment été mesuré (sa ligne est au bilan).
+  const synchroMesuree = typeof (etat.travaux["synchro-livree"]?.resultat as { synchro?: { ms?: unknown } | null } | undefined)?.synchro?.ms === "number";
+  const alertes = alertesControles(montage?.controles, passe?.mesures, coupes, consignesAudibles, !!etat.controleRaccords && synchroMesuree);
   if (etat.travaux.transcrire?.statut === "echec") alertes.push({ code: "synchronisation", gravite: "attention", message: "Vidéo sans sous-titres : la transcription n'a pas abouti." });
   // GV2-33 : le calage fin a été tenté et n'a pas abouti : dit, jamais bloquant.
   if (etat.mots?.calageEchoue) alertes.push({ code: "synchronisation", gravite: "attention", message: "Sous-titres posés sur la transcription : le calage fin n'a pas abouti." });

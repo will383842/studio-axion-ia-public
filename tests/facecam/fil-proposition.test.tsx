@@ -44,6 +44,22 @@ describe("D-25 · la carte dans le fil", () => {
     expect(carte(m)).toBeUndefined();
   });
 
+  it("connexion coupée pendant « Retirer » ou « Oublier » : rattrapée, la carte reste", async () => {
+    actions.retirerLigneAction.mockRejectedValueOnce(new Error("réseau"));
+    actions.oublierPropositionAction.mockRejectedValueOnce(new Error("réseau"));
+    const perdus: unknown[] = [];
+    const noter = (e: unknown) => void perdus.push(e);
+    process.on("unhandledRejection", noter);
+    const m = monte();
+    carte(m)!.props.onRetirer("l1");
+    await attendre();
+    carte(m)!.props.onOublier();
+    await attendre();
+    process.off("unhandledRejection", noter);
+    expect(perdus).toEqual([]);
+    expect(carte(m)).toBeDefined();
+  });
+
   it("un refus d'oublier garde la carte", async () => {
     actions.oublierPropositionAction.mockResolvedValueOnce({ ok: false, message: "Cette proposition n'attend plus." } as never);
     const m = monte();
