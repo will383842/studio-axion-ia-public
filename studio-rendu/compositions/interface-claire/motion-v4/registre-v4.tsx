@@ -80,6 +80,11 @@ export const GEOMETRIE_V4: Readonly<Record<string, { slot: string; descente: num
   EclatChiffre: { slot: "plein-cadre", descente: DESCENTE.D0, sousTitres: null, couvre: true },
 });
 
+/** D-09 : modèles face caméra du lot 7 (rendus inscrits par `lot7/rendus-lot7`), hors des 26. */ // D-09
+export const GEOMETRIE_LOT7: typeof GEOMETRIE_V4 = Object.freeze({ // D-09
+  "titre-fixe": { slot: "tete", descente: DESCENTE.D1, sousTitres: "base", couvre: false }, // D-09
+  "barre-recherche": { slot: "tete", descente: DESCENTE.D1, sousTitres: "base", couvre: false }, // D-09
+}); // D-09
 export interface ContexteV4 {
   /** Rang de la plaquette dans le plan (alternance des fonds des étiquettes). */
   rang: number;
@@ -281,7 +286,7 @@ export function rendreElementV4(e: ElementV4Plan, c: ContexteV4): React.ReactNod
 
 /* ------------------------------------------------------------------ Descente de la prise et sous-titres ------------------------------------------------------------------ */
 
-const geometrie = (e: ElementV4Plan) => GEOMETRIE_V4[e.id];
+const geometrie = (e: ElementV4Plan) => GEOMETRIE_V4[e.id] ?? GEOMETRIE_LOT7[e.id]; // D-09 : géométrie
 
 /**
  * Clés de descente de la prise (standard § D.4) : D à l'entrée de chaque plaquette quand elle change ; les plaquettes qui COUVRENT le
