@@ -167,3 +167,18 @@ describe("le micro", () => {
     expect(source).not.toMatch(/SpeechRecognition|useDictee|matieres\/Dictee/);
   });
 });
+
+describe("un enregistreur en panne", () => {
+  const cas: [string, PortsMicro["enregistreur"]][] = [
+    ["la création lève", () => { throw new Error("format refusé"); }],
+    ["start lève", () => ({ state: "inactive", start() { throw new Error("refus"); }, stop() {} }) as unknown as MediaRecorder],
+  ];
+  it.each(cas)("%s : le micro est relâché, la panne est dite et on peut recommencer", async (_nom, enregistreur) => {
+    const b = banc(undefined, { enregistreur });
+    await expect(b.c.commencer()).resolves.toBeUndefined();
+    expect(b.dernier()).toEqual({ phase: "repos", message: PHRASES_DICTEE.panne });
+    expect(b.pistes.arretees).toBe(1);
+    await b.c.commencer();
+    expect(b.pistes.arretees).toBe(2);
+  });
+});
