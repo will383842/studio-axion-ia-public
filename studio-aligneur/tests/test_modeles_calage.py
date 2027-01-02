@@ -1,7 +1,12 @@
 """B-04 : registre des modèles de calage et mode « sans » (temps de Whisper resserrés sur les silences). Sans modèle."""
 import gc
 import importlib.util
+import json
+import os
+import threading
+import time
 import unittest
+import urllib.request
 import weakref
 from contextlib import redirect_stdout
 from io import StringIO
@@ -13,7 +18,7 @@ if AVEC_NUMPY:
 
     from aligneur import calage, modeles_calage as mc
     from aligneur.__main__ import prechargement_du_calage
-    from aligneur.serveur import ErreurAlignement
+    from aligneur.serveur import ErreurAlignement, FileAlignement, creer_serveur, verifier_demande
 
 FREQ = 16000
 TEXTE = "un deux"
@@ -195,6 +200,72 @@ class TestPrechargement(unittest.TestCase):
         self.assertFalse(prechargement_du_calage({"STUDIO_ALIGNEUR_PRECHARGER_CALAGE": "0"}))
         for env in ({}, *({"STUDIO_ALIGNEUR_PRECHARGER_CALAGE": v} for v in ("", "1", "non", " 0 "))):
             self.assertTrue(prechargement_du_calage(env))
+
+DEMANDE_HTTP = {"idAlignement": "a-1", "audio": "https://a", "texte": TEXTE}
+DEPOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+@unittest.skipUnless(AVEC_NUMPY, "numpy absent")
+class TestServeur(unittest.TestCase):
+    def test_modele_inconnu_refuse(self):
+        self.assertEqual(verifier_demande({**DEMANDE_HTTP, "modele": "autre"}), "modèle de calage inconnu")
+        self.assertEqual(verifier_demande({**DEMANDE_HTTP, "modele": None}), "modèle de calage inconnu")
+        for m in mc.CHOIX:
+            self.assertIsNone(verifier_demande({**DEMANDE_HTTP, "modele": m}))
+        self.assertIsNone(verifier_demande(DEMANDE_HTTP))
+
+    def _calculer(self, demande):
+        """Arguments reçus par le calcul de la file."""
+        recus = []
+        file = FileAlignement(lambda *a: recus.append(a) or {}, lambda a, d: "son")
+        file.soumettre(demande)
+        fin = time.time() + 5
+        while time.time() < fin and file.etat(demande["idAlignement"])["statut"] != "termine":
+            time.sleep(0.02)
+        return recus[0]
+
+    def test_modele_passe_au_calcul_seulement_s_il_est_dans_la_demande(self):
+        self.assertEqual(self._calculer(DEMANDE_HTTP), ("son", TEXTE, None))
+        self.assertEqual(self._calculer({**DEMANDE_HTTP, "modele": "sans"}), ("son", TEXTE, None, "sans"))
+
+    def _sante(self):
+        serveur = creer_serveur(FileAlignement(lambda *a: {}), ("127.0.0.1", 0), cle="secrete")
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{serveur.server_address[1]}/sante", timeout=5) as r:
+                return json.loads(r.read())
+        finally:
+            serveur.shutdown()
+            serveur.server_close()
+
+    def test_sante_dit_le_calage_charge(self):
+        faux = {"actuel": {**mc.MODELES["actuel"], "charger": lambda: ("m", {})}}
+        with mock.patch.dict(mc.MODELES, faux):
+            mc.lacher()
+            self.assertIsNone(self._sante()["calageCharge"])
+            mc.obtenir("actuel")
+            self.assertEqual(self._sante()["calageCharge"], "actuel")
+            mc.lacher()
+
+
+class TestLivraison(unittest.TestCase):
+    def _lire(self, *chemin):
+        complet = os.path.join(DEPOT, *chemin)
+        if not os.path.exists(complet):
+            self.skipTest("dépôt incomplet (image du conteneur)")
+        with open(complet, encoding="utf-8") as f:
+            return f.read()
+
+    def test_variable_du_prechargement_vide_par_defaut(self):
+        texte = self._lire("deploiement", "docker-compose.yml")
+        service = texte.split("\n  studio-aligneur:\n", 1)[1]
+        self.assertIn("\n      STUDIO_ALIGNEUR_PRECHARGER_CALAGE: ${STUDIO_ALIGNEUR_PRECHARGER_CALAGE:-}\n", service)
+
+    def test_avis_des_modeles_livres(self):
+        texte = self._lire("NOTICE.md")
+        for nom in ("Whisper `small`", "Silero VAD", "MediaPipe", "DeepFilterNet 3", "VOXPOPULI_ASR_BASE_10K_FR", "CC BY-NC 4.0", "retrait prévu"):
+            self.assertIn(nom, texte)
+        self.assertIn("Permanent Marker est sous licence Apache 2.0", texte)
 
 
 if __name__ == "__main__":

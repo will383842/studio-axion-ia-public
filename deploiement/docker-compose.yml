@@ -302,6 +302,8 @@ services:
     stop_grace_period: 30s
     environment:
       PORT: "4200"
+      # B-04 : vide = modèle de calage chargé au démarrage (comme avant) ; `0` = chargé à la première demande seulement.
+      STUDIO_ALIGNEUR_PRECHARGER_CALAGE: ${STUDIO_ALIGNEUR_PRECHARGER_CALAGE:-}
       # Lot R6 : clé obligatoire — le serveur refuse de démarrer sans elle (aligneur/__main__.py).
       STUDIO_RENDU_CLE: ${STUDIO_RENDU_CLE:-}
       STUDIO_ALIGNEUR_FILS: "2"

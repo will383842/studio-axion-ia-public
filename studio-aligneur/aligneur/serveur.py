@@ -2,7 +2,8 @@
 Serveur HTTP de `studio-aligneur` (réseau `interne` du compose, jamais exposé) — même protocole que `studio-rendu` :
   POST /alignements        → { idAlignement, nouveau }  (202, réponse immédiate ; idempotent)
   GET  /alignements/{id}   → EtatAlignement             (404 { statut: "inconnu" } : après un redémarrage, par ex.)
-  GET  /sante              → { ok, modele, file, version, capacites, placeLibreGo, coefficientPlace }
+  GET  /sante              → { ok, modele, file, version, capacites, placeLibreGo, coefficientPlace,
+                             calageCharge }
   POST /transcrire /visages /image /son /segmenter, GET /<route>/{id} → travaux face caméra (`facecam.py`, lot A :
                              501 « non-implemente » tant qu'une route n'a pas d'exécutant)
   DELETE /<route>/{id}     → { idTravail, annule: true } (retiré ou tué) ou { annule: false } (absent, fini, impossible)
@@ -43,8 +44,8 @@ DELAI_LECTURE_SEC = 120
 # Audit D : délai maximal d'un calcul (lecture du son + calage). Le studio abandonne de son côté au bout de 20 min.
 DELAI_CALCUL_SEC = 15 * 60
 
-# calculer(chemin_son, texte, reference) → résultat (dict au format ResultatAlignement du studio).
-Calcul = Callable[[str, str, "list[dict] | None"], dict]
+# calculer(chemin_son, texte, reference[, modele]) → résultat (dict au format ResultatAlignement du studio).
+Calcul = Callable[..., dict]
 
 
 class ErreurAlignement(Exception):
@@ -74,6 +75,10 @@ def verifier_demande(d: Any) -> str | None:
     ref = d.get("reference")
     if ref is not None and not (isinstance(ref, list) and all(isinstance(m, dict) for m in ref)):
         return "référence illisible"
+    if "modele" in d:
+        from .modeles_calage import verifier_modele
+
+        return verifier_modele(d)
     return None
 
 
@@ -182,7 +187,9 @@ class FileAlignement:
             with self._verrou:
                 if not abandonne.is_set():
                     self._etats[ident] = {"statut": "en_cours", "progression": 40, "depuis": self._horloge()}
-            resultat = self._calculer(son, demande["texte"], demande.get("reference"))
+            # B-04 : le modèle n'est passé au calcul que s'il est demandé ; sinon, appel à trois arguments.
+            choix = (demande["modele"],) if "modele" in demande else ()
+            resultat = self._calculer(son, demande["texte"], demande.get("reference"), *choix)
             return {"statut": "termine", "resultat": resultat}
         except ErreurAlignement as e:
             return {"statut": "echec", "erreur": e.en_json()}
@@ -280,7 +287,9 @@ def creer_serveur(file: FileAlignement, adresse: tuple[str, int], cle: str | Non
                     actifs, figes = actifs + actifs_facecam, figes + figes_facecam
                 # X-27b : réponse sans clé, donc ni chemin ni nom de fichier.
                 place = facecam.place() if facecam is not None else {"placeLibreGo": None, "coefficientPlace": None}
-                return self._repondre(200 if ok else 503, {"ok": ok, "modele": modele, "file": file.resume(), "version": VERSION, "capacites": capacites_aligneur(branchees), "calculsActifs": actifs, "calculsFiges": figes, **place})
+                from .modeles_calage import etat_calage
+
+                return self._repondre(200 if ok else 503, {**etat_calage(), "ok": ok, "modele": modele, "file": file.resume(), "version": VERSION, "capacites": capacites_aligneur(branchees), "calculsActifs": actifs, "calculsFiges": figes, **place})
             if not self._cle_valide():
                 return self._repondre(401, {"erreur": "clé invalide"})
             if chemin.startswith("/alignements/"):
