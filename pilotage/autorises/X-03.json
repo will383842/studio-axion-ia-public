@@ -13,8 +13,7 @@
     "pilotage/REGLES-DE-FER.md",
     "tests/facecam/cout-reel.test.ts",
     "tests/facecam/modele-facecam.test.ts",
-    "tests/phrase-cout.test.ts",
-    "tests/face-camera-parcours.test.tsx"
+    "tests/phrase-cout.test.ts"
   ],
   "accords": []
 }
