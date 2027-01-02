@@ -218,3 +218,13 @@ describe("A-07 · les 9 prises du banc", () => {
     }
   });
 });
+
+describe("D-06 · la raison reste avec la plaquette", () => {
+  it("écrite puis relue ; un bloc sans raison se lit encore", () => {
+    const mots = suite(DIX);
+    const bloc = depuisElements([plaquette(3, 4.4)], mots, X);
+    expect(lireBlocAnimation(bloc)).toEqual(bloc);
+    const avec = { ...bloc, plaquettes: bloc.plaquettes.map((p) => ({ ...p, raison: "La durée se retient mieux." })) };
+    expect(lireBlocAnimation(JSON.parse(JSON.stringify(avec)))?.plaquettes[0].raison).toBe("La durée se retient mieux.");
+  });
+});
