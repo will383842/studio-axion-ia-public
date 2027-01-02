@@ -21,6 +21,8 @@ export const DOMAINE: Domaine = {
   retouche: {},
   exclusCles: {
     "gardePriseFacecam.passage": "dedoublonnage", // X-18b : marque « dernier passage fait »
+    "gardePriseFacecam.passageSimulation": "dedoublonnage", // X-18b : marque « dernière simulation de retrait dite »
+    "gardePriseFacecam.*": "memoire", // X-18b : état de la garde d'une vidéo, relu par la simulation (donnée, pas un interrupteur)
     "epingles.articlesAuto.derniere": "memoire", // date du dernier tour (donnée, pas un interrupteur)
     "epingles.articlesAuto.faits": "memoire", // slugs déjà traités (donnée, pas un interrupteur)
     "epingles.articlesAuto.compteur": "valeur", // nombre entier d'épingles préparées (valeur, pas un interrupteur)
@@ -44,6 +46,6 @@ export const DOMAINE: Domaine = {
     { nom: "USINE_TOUT_ARRETER", fichier: "src/app/api/usine/commandes/route.ts" },
     { nom: "STUDIO_PORTE_SECRET", fichier: "src/usine/garde-porte.ts" },
   ],
-  nombre: { litterales: 0, constantes: 3, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 10, parExpression: 7, env: 2 },
+  nombre: { litterales: 0, constantes: 3, gabarits: 0, planScenes: 0, retouche: 0, exclusCles: 12, parExpression: 7, env: 2 },
   retirees: [],
 };
