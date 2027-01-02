@@ -50,7 +50,7 @@ describe("un fichier par essai", () => {
     await avancerDeclinaisons(etatPret({ tour: 1, cadrage: ECHEC }), commande, ctx, deps);
     expect(soumises[0].idTravail).toBe("trav-cadrage-1x1-t1-e1");
     expect(cles(soumises[0])).toEqual({ montage: "facecam/v/ver/montage-1x1-t1-e1.mov", vignette: "facecam/v/ver/vignette-1x1-t1-e1.jpg" });
-    expect(soumises[0].depots.montage).toContain("montage-1x1-t1-e1.mov");
+    expect(soumises[0].depots!.montage).toContain("montage-1x1-t1-e1.mov");
   });
 
   it("même travail renvoyé (il n'avait pas été reçu) : mêmes fichiers", async () => {
