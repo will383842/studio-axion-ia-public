@@ -6,6 +6,7 @@ import type { MiseEnPageCarte } from "./types";
 
 export const COMPOSITION_ECRAN_EN_GRAND = "EcranEnGrand";
 
+export const COMPOSITION_CAPTURE_TELEPHONE = "CaptureTelephone";
 export interface Place {
   x: number;
   y: number;
@@ -19,5 +20,18 @@ export type ProprietesEcranEnGrand = MiseEnPageCarte & {
   cadre: Place;
   /** L'image entière, dans la fenêtre (positions négatives : la partie cachée). */
   image: Place;
+  legende?: Place & { texte: string; taille: number };
+};
+
+export type ProprietesCaptureTelephone = MiseEnPageCarte & {
+  src: string;
+  telephone: Place;
+  /** Rien du téléphone n'est dessiné sous cette ligne : les sous-titres y passent. */
+  coupeY: number;
+  bord: number;
+  rayon: number;
+  encoche: { l: number; h: number; rayon: number };
+  /** L'image à la largeur de l'écran, posée en haut : plus longue, on n'en voit que le haut. */
+  image: { l: number; h: number };
   legende?: Place & { texte: string; taille: number };
 };
