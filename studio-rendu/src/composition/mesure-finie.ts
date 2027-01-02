@@ -128,7 +128,7 @@ export function passagesNoirs(images: readonly Image[]): Passage[] {
 }
 
 /** Des NOMBRES à plat, comme toutes les mesures d'un export. */
-export function mesuresFinies(x: { clignotements: readonly Passage[]; noirs: readonly Passage[]; fonds: readonly number[] }): Record<string, number> {
+export function mesuresFinies(x: { clignotements: readonly Passage[]; noirs: readonly Passage[]; fonds: readonly (number | undefined)[] }): Record<string, number> {
   const sortie: Record<string, number> = { clignotements: x.clignotements.length, noirs: x.noirs.length };
   const ecrire = (nom: string, liste: readonly Passage[]) =>
     liste.slice(0, REGLES_FINIE.passagesRendusMax).forEach((p, i) => {
@@ -137,7 +137,10 @@ export function mesuresFinies(x: { clignotements: readonly Passage[]; noirs: rea
     });
   ecrire("clignotement", x.clignotements);
   ecrire("noir", x.noirs);
-  x.fonds.forEach((clarte, i) => (sortie[`fondTexte${i + 1}`] = arrondi(clarte)));
+  // Un fond non lu laisse son numéro vide : les suivants gardent le leur.
+  x.fonds.forEach((clarte, i) => {
+    if (clarte !== undefined) sortie[`fondTexte${i + 1}`] = arrondi(clarte);
+  });
   return sortie;
 }
 
@@ -179,12 +182,12 @@ export async function mesurerFinie(o: { ffmpeg: string; fichier: string; master:
   if (!n) throw new Error("mesure de la vidéo finie : aucune image lue");
 
   // Fonds lus sur le master, AVANT le texte.
-  const fonds: number[] = [];
+  const fonds: (number | undefined)[] = [];
   for (const z of o.zones.slice(0, REGLES_FINIE.fondsMax)) {
     let valeur: number | undefined;
     await lancer(o.ffmpeg, ["-v", "error", "-nostdin", "-ss", Math.max(0, z.t).toFixed(3), "-i", o.master, "-frames:v", "1", "-an", "-vf", `crop=iw*${z.largeur}:ih*${z.hauteur}:iw*${z.x}:ih*${z.y},scale=1:1:flags=area:${GRIS}`, "-f", "rawvideo", "pipe:1"], signal, (d) => (valeur ??= d[0]));
-    if (valeur === undefined) throw new Error("mesure de la vidéo finie : fond illisible");
-    fonds.push(valeur / 255);
+    // Aucune image à cet instant (fin du master) : ce seul fond est omis.
+    fonds.push(valeur === undefined ? undefined : valeur / 255);
   }
   return { ...mesuresFinies({ ...suivi.fin(), fonds }), mesureFinieMs: Date.now() - depart };
 }

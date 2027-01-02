@@ -106,6 +106,16 @@ describe.skipIf(!avecFfmpeg)("sur un vrai fichier", () => {
     expect(m.mesureFinieMs).toBeGreaterThanOrEqual(0);
   }, 30_000);
 
+  it("une zone sans image n'omet que son fond, sans décaler les numéros", async () => {
+    const video = fabriquer("z.mp4", "null");
+    const zone = { x: 0.1, y: 0.1, largeur: 0.8, hauteur: 0.1 };
+    // t = 2,99 s sur 3 s : après la dernière image.
+    const m = await mesurerFinie({ ffmpeg, fichier: video, master: video, zones: [{ ...zone, t: 2.99 }, { ...zone, t: 0.5 }] });
+    expect(m).not.toHaveProperty("fondTexte1");
+    expect(m.fondTexte2).toBeGreaterThan(0.95);
+    expect(m.noirs).toBe(0);
+  }, 30_000);
+
   it("FFmpeg absent, fichier illisible ou arrêt : la mesure échoue, l'appelant l'omet", async () => {
     const video = fabriquer("c.mp4", "null");
     await expect(mesurerFinie({ ffmpeg: join(dossier, "absent"), fichier: video, master: video, zones: [] })).rejects.toThrow();
