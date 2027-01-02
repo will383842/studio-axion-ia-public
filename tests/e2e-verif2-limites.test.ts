@@ -137,12 +137,13 @@ async function brancherZernio(options: { surPost?: (n: number) => ReponsePrepare
     if (!u.startsWith("https://zernio.com/") && !u.startsWith("https://exemple-stockage.test")) return new Response(new Uint8Array([1]), { headers: { "content-length": "1" } });
     const corps = typeof init.body === "string" ? init.body : undefined;
     const a: AppelEnregistre = { url: u, methode: String(init.method ?? "GET"), entetes: { ...(init.headers as Record<string, string>) }, corps, json: corps ? JSON.parse(corps) : undefined };
-    let r: ReponsePreparee | "perdue" | undefined;
+    let r: ReponsePreparee | undefined;
     if (a.methode === "POST" && u.endsWith("/v1/posts")) {
       ecritures.push(a);
       if (options.delaiPostMs) await pause(options.delaiPostMs);
-      r = options.surPost?.(ecritures.length);
-      if (r === "perdue") throw coupureEconnreset();
+      const prevue = options.surPost?.(ecritures.length);
+      if (prevue === "perdue") throw coupureEconnreset();
+      r = prevue;
     }
     const reponse = r ?? serveur.repondre(a);
     if ("erreur" in reponse) throw coupureEconnreset();
@@ -152,7 +153,7 @@ async function brancherZernio(options: { surPost?: (n: number) => ReponsePrepare
   await ecrireParametre(PARAM_ENVOI_CALENDRIER, true);
   await ecrireParametre((await import("@/services/promotion-envois")).REGLAGE_EDITORIALE_ACTIVE, true);
   // Le client inscrit vit autant que le fichier : une lecture lève l'exigence de relecture laissée par un test précédent.
-  await (await import("@/fournisseurs")).fournisseurParId("publication", "zernio").publicationsRecentes?.({ canalId: "exemple-compte-1", depuis: "2000-01-01T00:00:00Z" });
+  await (await import("@/fournisseurs")).fournisseurParId("publication", "zernio").publicationsRecentes?.({ organisationId: "zernio", canalId: "exemple-compte-1", depuis: "2000-01-01T00:00:00Z" });
   actif = true;
   return { ecritures, posts: serveur.posts };
 }
