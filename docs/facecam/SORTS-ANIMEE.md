@@ -17,6 +17,7 @@ Une demande qui ajoute un fichier citant l'ancien format ajoute sa ligne.
 - Le texte du post sans script relié s'écrit d'après les sous-titres de la version choisie (20 mots au moins).
 - L'archive des extraits connaît l'accroche et les éléments posés de la version. Sans `elements` ni cartes : « à vérifier ».
 - Refaire la voix, la page du site, les réglages, les plafonds, les profils : les fichiers classés `liste` le sont d'après les lignes qui citent l'ancien format ; la présence du nouveau n'y est pas vérifiée table par table.
+- Les calculs des animations (A-10a, A-10b, A-10c, A-11b, D-06) réemploient le catalogue et les règles de l'ancien moteur : écrits et essayés, la chaîne ne les appelle pas encore (voir leurs journaux).
 
 ## Ce qui reste à brancher
 - La mémoire des animations, pour ne pas montrer deux fois la même (X-42b) ; ses plaquettes dans l'archive.
