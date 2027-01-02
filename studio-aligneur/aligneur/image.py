@@ -792,7 +792,7 @@ def teint_vise(cible: dict, teinte, P: Points | None, zones: list[dict], depart:
               "retoucheCoupee": bool(options.get("sans_retouche")) or bool(gardes is not None and gardes.coupee) or (retouche is not None and not any(retouche.values()))}
     if gardes is not None and gardes.coupee and len(utiles) < 3:
         return depart, {"cible": "approchee", "raison": "retouche-coupee", "deltaE00": None, "tours": 0}
-    return regler_vers_cible(mesurer, depart, cible_deplacee(cible, teinte))
+    return regler_vers_cible(mesurer, depart, cible_deplacee(cible, teinte), sauter_si_juste=True)
 
 
 def dents_de_la_video(bloc: dict, zones: list[dict], P: Points, reglages: dict, options: dict, peau_lab,

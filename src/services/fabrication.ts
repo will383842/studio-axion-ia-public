@@ -387,6 +387,23 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
   if (format.id === "facecam") Object.assign(styles, await (await import("./style-facecam")).figerStylePourVideo(video));
   // D-03 : le réglage des sous-titres maison n'est lu qu'ici ; ensuite seule la valeur figée compte.
   if (format.id === "facecam" && styles.styleVerrouille) styles.styleVerrouille = figerSousTitres(styles.styleVerrouille, await lireReglageFacecam<boolean>("facecam.sousTitresMaison"));
+  // C-09 : la couleur du style enregistré est appliquée (vidéo > style > étoile > format). Étalonnage coupé : `null`, intact.
+  const couleurs = styles.styleVerrouille?.couleurs;
+  if (couleurs && styles.lut !== null) {
+    if (styles.styleOrigine?.["couleurs.lutId"] === "style" && couleurs.lutId) {
+      const e = couleurs.lutId === LUT_AUCUNE ? null : await depots().elements.obtenir(couleurs.lutId);
+      if (couleurs.lutId === LUT_AUCUNE || (e && e.type === "lut" && !e.archiveLe)) {
+        styles.lut = {
+          ...(e ? styleResolu<Extract<ValeurElement, { type: "lut" }>>(e, couleurs.lutId) : { id: LUT_AUCUNE, nom: "Sans LUT" }),
+          intensite: couleurs.intensite,
+          cible: styles.lut?.cible ?? ["personnage", "illustrations", "rushs", "decor", "accessoire"],
+          origine: "format",
+        };
+      } else console.warn("Couleur du style introuvable : la couleur habituelle est gardée.");
+    } else if (styles.lut && video.styles.lutId && video.styles.intensiteLut === undefined && styles.styleOrigine?.["couleurs.intensite"] === "style") {
+      styles.lut.intensite = couleurs.intensite;
+    }
+  }
   const budget = await lireParametre<Montant>("budget.mensuel", centimes(15000));
   // Lot R6 : calage choisi dans Réglages > Connexions, et calage de la voix de synthèse (coupé par défaut).
   const fournisseurAlignement = await lireParametre<string | null>("fournisseur.alignement", null);
