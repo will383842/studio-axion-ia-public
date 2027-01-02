@@ -122,3 +122,16 @@ describe("D-24b · coupes et plans dits simplement", () => {
     expect(ordresMontage("prends l'autre prise à 0:20", { mots })).toBeNull();
   });
 });
+
+describe("D-25 · « annule » et « reviens à avant », sans Claude", () => {
+  const dire = (d: string) => ordresMontage(d, { mots: [] });
+  it.each(["annule", "Annule ça", "arrête", "Arrête !"])("« %s » : annuler", (d) => {
+    expect(dire(d)).toEqual([{ sorte: "annuler" }]);
+  });
+  it.each(["reviens à avant", "reviens à la version d'avant", "remets comme avant"])("« %s » : la version d'avant", (d) => {
+    expect(dire(d)).toEqual([{ sorte: "avant" }]);
+  });
+  it.each(["annule le zoom à 0:20", "annule et voix plus nette", "arrête les bruitages", "remets comme avant le générique"])("« %s » : ce n'est pas un retour", (d) => {
+    expect(dire(d)).toBeNull();
+  });
+});
