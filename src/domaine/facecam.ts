@@ -63,7 +63,7 @@ export interface EntreesFacecam {
   /** Masques (peau, dents, segmentation à la demande) (json.gz sur R2). */
   masquesCle?: string;
   /** `doutes` : passages signalés mais jamais retirés de la vidéo (donnée de la vidéo, pas un réglage). */
-  coupes: { auto: CoupeFacecam[]; retablies: string[]; doutes?: CoupeFacecam[] };
+  coupes: { auto: CoupeFacecam[]; retablies: string[]; doutes?: CoupeFacecam[]; ouverture?: OuvertureFacecam };
   image: ImageFacecam;
   passages: PassageFacecam[];
   consignes: ConsigneFacecam[];
@@ -77,6 +77,21 @@ export interface EntreesFacecam {
    * la même vidéo donne toujours les mêmes cartes après une retouche. Absente : aucune mémoire.
    */
   memoireCartes?: { dejaServis: string[]; ouverturePrecedente?: string };
+}
+
+/** La phrase déplacée au début de la vidéo : temps de la PRISE, et son titre. Absente : ordre de la prise. */
+export interface OuvertureFacecam {
+  debutSec: number;
+  finSec: number;
+  titre: string;
+}
+
+/** Une ouverture lue en entier, sinon ignorée. */
+function lireOuverture(v: unknown): OuvertureFacecam | undefined {
+  const o = (v ?? {}) as Partial<Record<keyof OuvertureFacecam, unknown>>;
+  if (!Number.isFinite(o.debutSec) || !Number.isFinite(o.finSec) || typeof o.titre !== "string") return undefined;
+  const { debutSec, finSec } = o as { debutSec: number; finSec: number };
+  return debutSec >= 0 && finSec > debutSec ? { debutSec, finSec, titre: o.titre } : undefined;
 }
 
 /** Carte automatique posée par l'habillage (temps de la vidéo montée). L'identifiant `auto-…` est tiré du contenu. */
@@ -129,7 +144,8 @@ function estCoupe(v: unknown): v is CoupeFacecam {
 export function lireEntreesFacecam(entrees: Record<string, unknown> | null | undefined): EntreesFacecam {
   const brut = (entrees?.facecam ?? {}) as Partial<Record<keyof EntreesFacecam, unknown>>;
   const vide = entreesFacecamVides();
-  const coupes = (brut.coupes ?? {}) as { auto?: unknown; retablies?: unknown; doutes?: unknown };
+  const coupes = (brut.coupes ?? {}) as { auto?: unknown; retablies?: unknown; doutes?: unknown; ouverture?: unknown };
+  const ouverture = lireOuverture(coupes.ouverture);
   const image = (brut.image ?? {}) as Partial<Record<keyof ImageFacecam, unknown>>;
   const m = lireMemoireCartes(brut.memoireCartes);
   return {
@@ -140,6 +156,7 @@ export function lireEntreesFacecam(entrees: Record<string, unknown> | null | und
       auto: Array.isArray(coupes.auto) ? (coupes.auto as CoupeFacecam[]) : vide.coupes.auto,
       retablies: Array.isArray(coupes.retablies) ? (coupes.retablies as unknown[]).filter((x): x is string => typeof x === "string") : vide.coupes.retablies,
       ...(Array.isArray(coupes.doutes) ? { doutes: (coupes.doutes as unknown[]).filter(estCoupe) } : {}),
+      ...(ouverture ? { ouverture } : {}),
     },
     image: { lumiere: cran(image.lumiere), couleurs: cran(image.couleurs), mine: cran(image.mine), dents: cran(image.dents) },
     passages: Array.isArray(brut.passages) ? (brut.passages as PassageFacecam[]) : vide.passages,

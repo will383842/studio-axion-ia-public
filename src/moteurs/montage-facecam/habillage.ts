@@ -38,7 +38,7 @@ import type { CarteAutoFacecam } from "@/domaine/facecam";
 import { retoucheDeLaCommande } from "@/domaine/retouche-visage";
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import { lireReglagesMonteur, type OrdresSousTitres } from "./monteur/appliquer";
-import { coupesActives, priseVersMontee } from "./monteur/temps";
+import { coupesActives, finVersMontee, priseVersMontee } from "./monteur/temps";
 import type { CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/domaine/types";
 import type { PlanProduit } from "@/moteurs/types";
 
@@ -106,7 +106,7 @@ function ordresAuMontage(c: CommandeFabrication): Pick<EntreeHabillageFacecam, "
   const reglages = lireReglagesMonteur(c.entrees);
   if (!reglages.sousTitres) return {};
   const coupes = coupesActives(lireEntreesFacecam(c.entrees ?? {}), reglages.coupesDemandees);
-  const retires = reglages.sousTitres.retires?.map((r) => ({ debutSec: priseVersMontee(r.debutSec, coupes), finSec: priseVersMontee(r.finSec, coupes) })).filter((r) => r.finSec > r.debutSec);
+  const retires = reglages.sousTitres.retires?.map((r) => ({ debutSec: priseVersMontee(r.debutSec, coupes), finSec: finVersMontee(r.debutSec, r.finSec, coupes) })).filter((r) => r.finSec > r.debutSec);
   return { sousTitresOrdres: { ...reglages.sousTitres, ...(retires ? { retires } : {}) } };
 }
 

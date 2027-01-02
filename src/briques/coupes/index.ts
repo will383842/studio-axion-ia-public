@@ -703,7 +703,9 @@ export function texteSousTitresGardes(plan: { phrases: Pick<PhraseRetrouvee, "in
   }
   const sortie: string[] = [];
   const faites = new Set<number>();
-  for (const m of mots) {
+  // Une phrase déplacée : les mots sont lus dans l'ordre des passages gardés.
+  const passage = (m: MotHorodate) => g.findIndex((x) => milieu(m) >= x.debutSec - 1e-6 && milieu(m) <= x.finSec + 1e-6);
+  for (const m of estReordonne(g) ? [...mots].sort((a, b) => passage(a) - passage(b)) : mots) {
     if (!gardeA(milieu(m)) || !compte(m)) continue;
     const k = plages.findIndex((x) => dansPlage(m, x.debutSec, x.finSec));
     if (k < 0) {
@@ -1068,8 +1070,17 @@ export function gardesApres(plan: Pick<PlanCoupes, "coupes" | "dureeSourceSec">,
   return complement(coupesAppliquees(plan.coupes, retablies), plan.dureeSourceSec);
 }
 
+/** Ouverture forte : les passages gardés ne suivent plus l'ordre de la prise. */
+const estReordonne = (gardes: readonly Intervalle[]) => gardes.some((g, i) => i > 0 && g.debutSec < gardes[i - 1].debutSec);
+
 /** Instant du montage correspondant à un instant de la prise ; `null` s'il tombe dans un passage retiré. */
 export function versMontage(tSec: number, gardes: Intervalle[]): number | null {
+  // Une phrase déplacée : on cherche le passage qui CONTIENT l'instant (à une borne partagée, celui qui commence).
+  if (estReordonne(gardes)) {
+    const k = gardes.findIndex((g) => tSec >= g.debutSec - 1e-6 && tSec < g.finSec - 1e-6);
+    const i = k >= 0 ? k : gardes.findIndex((g) => tSec >= g.debutSec - 1e-6 && tSec <= g.finSec + 1e-6);
+    return i < 0 ? null : arrondi(gardes.slice(0, i).reduce((s, g) => s + g.finSec - g.debutSec, 0) + Math.min(tSec, gardes[i].finSec) - gardes[i].debutSec);
+  }
   let cumul = 0;
   for (const g of gardes) {
     if (tSec < g.debutSec - 1e-6) return null;
@@ -1097,12 +1108,11 @@ export function motsDuMontage(mots: MotHorodate[], gardes: Intervalle[]): MotHor
     const milieu = (m.debutSec + m.finSec) / 2;
     const g = gardes.find((x) => milieu >= x.debutSec && milieu <= x.finSec);
     if (!g) continue;
-    const d = versMontage(Math.max(m.debutSec, g.debutSec), gardes);
-    const f = versMontage(Math.min(m.finSec, g.finSec), gardes);
-    if (d === null || f === null) continue;
-    sortie.push({ ...m, debutSec: d, finSec: f });
+    // Dans SON passage : à une borne partagée par deux passages déplacés, l'instant seul ne suffit pas.
+    const avant = gardes.slice(0, gardes.indexOf(g)).reduce((s, x) => s + x.finSec - x.debutSec, 0);
+    sortie.push({ ...m, debutSec: arrondi(avant + Math.max(m.debutSec, g.debutSec) - g.debutSec), finSec: arrondi(avant + Math.min(m.finSec, g.finSec) - g.debutSec) });
   }
-  return sortie;
+  return estReordonne(gardes) ? sortie.sort((a, b) => a.debutSec - b.debutSec) : sortie;
 }
 
 /** Écart maximal dont une borne demandée peut être déplacée vers un blanc (GV2-27). */

@@ -12,6 +12,7 @@ import { Champ } from "@/components/ui/Champ";
 import { CAPTURES_MAX, NOM_CAPTURE_MAX, PHRASE_CAPTURE_MAX, type Cadre01, type CaptureFacecam } from "@/domaine/captures-facecam";
 import { envoyerFichier, MESSAGE_ENVOI_RATE } from "@/lib/envoi-multipart";
 import { masquerCapture } from "./masquer-capture";
+import { ZoneCapture } from "./ZoneCapture";
 
 const PAS = 0.01;
 const ZONE_NEUVE: Cadre01 = { x: 0.35, y: 0.45, l: 0.3, h: 0.1 };
@@ -57,6 +58,7 @@ export function CapturesFacecam({
   const [zones, setZones] = useState<Cadre01[]>([]);
   const [copie, setCopie] = useState<Copie | null>(null);
   const [rien, setRien] = useState(false);
+  const [cadre, setCadre] = useState<Cadre01 | null>(null);
   const [grand, setGrand] = useState(false);
   const [phrase, setPhrase] = useState("");
   const [nom, setNom] = useState("");
@@ -76,6 +78,7 @@ export function CapturesFacecam({
     setCopie(null);
     setZones([]);
     setRien(false);
+    setCadre(null);
     setGrand(false);
     setPhrase("");
     setNom("");
@@ -112,7 +115,7 @@ export function CapturesFacecam({
     oublierOriginal();
     try {
       const { fichierId } = await envoyerFichier(copie.fichier, { typeEntite: "element", entiteId: varianteId });
-      const r = await ajouterCaptureAction(varianteId, { fichierId, nom: pourLeChat ? nomPropre(nom) : nom.trim() || `Capture ${captures.length + 1}`, phrase, rienACacher: zones.length === 0 && rien, zonesCachees: zones.length, largeur: copie.largeur, hauteur: copie.hauteur });
+      const r = await ajouterCaptureAction(varianteId, { fichierId, nom: pourLeChat ? nomPropre(nom) : nom.trim() || `Capture ${captures.length + 1}`, phrase, rienACacher: zones.length === 0 && rien, zonesCachees: zones.length, largeur: copie.largeur, hauteur: copie.hauteur, ...(cadre ? { zone: cadre } : {}) });
       if (r.ok) {
         setCaptures(r.donnees);
         recommencer();
@@ -198,10 +201,13 @@ export function CapturesFacecam({
       {copie ? (
         <div className="space-y-3">
           <p className="text-sm text-charte-noir">Voici ce qui sera envoyé. Agrandissez pour vérifier.</p>
-          <div className={grand ? "max-h-[70vh] overflow-auto" : ""}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={copie.adresse} alt="La copie masquée, telle qu'elle sera envoyée" className={grand ? "block max-w-none" : "block w-full"} />
-          </div>
+          {/* Pas de dessin pendant « Agrandir » : le doigt sert alors à se déplacer. */}
+          {grand ? (
+            <div className="max-h-[70vh] overflow-auto">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={copie.adresse} alt="La copie masquée, telle qu'elle sera envoyée" className="block max-w-none" />
+            </div>
+          ) : <ZoneCapture adresse={copie.adresse} zone={cadre} onZone={setCadre} />}
           <Bouton variante="discret" onClick={() => setGrand((g) => !g)}>{grand ? "Réduire" : "Agrandir"}</Bouton>
           {pourLeChat ? null : <Champ libelle="À montrer quand je dis…" value={phrase} maxLength={PHRASE_CAPTURE_MAX} onChange={(e) => setPhrase(e.target.value)} />}
           <Champ libelle="Nom" value={nom} placeholder={pourLeChat ? "Devis" : `Capture ${captures.length + 1}`} maxLength={NOM_CAPTURE_MAX} onChange={(e) => setNom(e.target.value)} />

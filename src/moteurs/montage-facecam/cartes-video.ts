@@ -19,6 +19,7 @@
 import { carteDepuisTextesTous, CONVENTION_TEXTES_TOUS, lireValeur, type CarteMotionTous, type IdModeleMotionTous } from "@/briques/motion";
 import { planifierCartesAuto, type MemoireCartesAuto, type MotCarte } from "@/briques/habillage-facecam";
 import type { CartePosee } from "./habillage";
+import { estReordonne, MORDU_SEC } from "./monteur/deplacement";
 
 /** Geste de Will sur une carte automatique, gardé dans les entrées (temps de la PRISE : stable après une coupe). */
 export interface AjustementCarteAuto {
@@ -291,6 +292,7 @@ export function cartesAutoDeLaVideo(mots: MotCarte[], dureeSec: number, ajusteme
 
 /** Instant de la prise → instant du montage, d'après les passages GARDÉS (dans une coupe : le raccord). */
 export function priseVersMonteeGardes(sec: number, gardes: { debutSec: number; finSec: number }[]): number {
+  if (estReordonne(gardes)) return priseVersMonteeDeplacee(sec, gardes);
   let t = 0;
   for (const g of gardes) {
     if (sec < g.debutSec) return +t.toFixed(3);
@@ -298,6 +300,22 @@ export function priseVersMonteeGardes(sec: number, gardes: { debutSec: number; f
     t += g.finSec - g.debutSec;
   }
   return +t.toFixed(3);
+}
+
+/** Une phrase déplacée : le passage qui contient l'instant ; dans une coupe, le raccord qui la précède dans la prise. */
+function priseVersMonteeDeplacee(sec: number, gardes: { debutSec: number; finSec: number }[]): number {
+  let t = 0;
+  const places = gardes.map((g) => {
+    const debut = t;
+    t += g.finSec - g.debutSec;
+    return { ...g, debut };
+  });
+  const dans =
+    places.find((g) => sec >= g.debutSec && sec < g.finSec) ??
+    places.find((g) => g.debutSec >= sec && g.debutSec - sec <= MORDU_SEC);
+  if (dans) return +(dans.debut + Math.max(0, sec - dans.debutSec)).toFixed(3);
+  const avant = places.filter((g) => g.finSec <= sec).sort((a, b) => b.finSec - a.finSec)[0];
+  return avant ? +(avant.debut + avant.finSec - avant.debutSec).toFixed(3) : +Math.min(...places.map((g) => g.debut)).toFixed(3);
 }
 
 /** Gestes de Will (temps de la prise) ramenés au temps du montage. */
