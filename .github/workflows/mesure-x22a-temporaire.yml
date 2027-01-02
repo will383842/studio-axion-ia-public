@@ -1,0 +1,18 @@
+# TEMPORAIRE : mesure hors production. Cette branche n'est jamais réunie.
+name: mesure-x22a-temporaire
+on:
+  push:
+    branches: ["usine/X-22a-mesure"]
+permissions:
+  contents: read
+concurrency:
+  group: mesure-x22a
+  cancel-in-progress: true
+jobs:
+  p60:
+    uses: ./.github/workflows/mesure-x22a-prise.yml
+    with: { prise: 60s }
+  p180:
+    needs: p60
+    uses: ./.github/workflows/mesure-x22a-prise.yml
+    with: { prise: 180s }

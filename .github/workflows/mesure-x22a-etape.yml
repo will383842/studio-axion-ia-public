@@ -1,0 +1,91 @@
+# TEMPORAIRE : une étape, un essai, un travail. Voir mesure-x22a-temporaire.yml.
+name: mesure-x22a-etape
+on:
+  workflow_call:
+    inputs:
+      prise: { type: string, required: true }
+      etape: { type: string, required: true }
+      outil: { type: string, required: true }
+      taille: { type: string, required: true }
+      essai: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  etape:
+    name: ${{ inputs.prise }} ${{ inputs.etape }} ${{ inputs.taille }} ${{ inputs.essai }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PRISE: ${{ inputs.prise }}
+      ETAPE: ${{ inputs.etape }}
+      OUTIL: ${{ inputs.outil }}
+      TAILLE: ${{ inputs.taille }}
+      ESSAI: ${{ inputs.essai }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: inputs.outil != 'aligneur'
+        run: docker build -q -f deploiement/studio-rendu/Dockerfile -t rendu:essai .
+      - if: inputs.outil != 'rendu'
+        run: docker build -q -f deploiement/studio-aligneur/Dockerfile -t aligneur:essai .
+      - if: inputs.outil != 'preparer'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ma-${{ inputs.prise }}-sortie-*
+          path: /tmp/entrees
+      - name: Reprendre les sorties des étapes précédentes
+        run: |
+          mkdir -p /tmp/ma
+          for f in /tmp/entrees/*/sortie.tar; do [ -f "$f" ] && tar -xf "$f" -C /tmp/ma && rm "$f"; done
+          mkdir -p /tmp/ma/$PRISE/normale /tmp/ma/$PRISE/reduite
+          sudo chmod -R a+rwX /tmp/ma
+          touch /tmp/marque
+      - name: Mesure
+        timeout-minutes: 18
+        run: |
+          aligneur() { docker run --rm --network none --cpus 2 --memory 6000m -v "$PWD/outils:/app/outils:ro" -v "$PWD/studio-aligneur/tests:/app/tests:ro" -v /tmp/ma:/travail aligneur:essai \
+            python /app/outils/mesure-apercu/mesurer.py --dossier /travail --prise $PRISE --son /travail/son-$PRISE.mp4 "$@"; }
+          case $OUTIL in
+            preparer)
+              docker run --rm --network none -v "$PWD/outils:/app/outils:ro" -v /tmp/ma:/travail rendu:essai node_modules/.bin/tsx /app/outils/mesure-apercu/composer.mts sons --dossier /travail
+              sudo chmod -R a+rwX /tmp/ma
+              aligneur --etapes "" ;;
+            aligneur)
+              aligneur --etapes $ETAPE --tailles $TAILLE --essai $ESSAI ;;
+            rendu)
+              docker run --rm --network none --cpus 4 --memory 3g --shm-size 1g -v "$PWD/outils:/app/outils:ro" -v /tmp/ma:/travail rendu:essai \
+                node_modules/.bin/tsx /app/outils/mesure-apercu/composer.mts rendre --dossier /travail --prise $PRISE --etapes $ETAPE --tailles $TAILLE --essai $ESSAI ;;
+          esac
+      - name: Mettre la mesure et les sorties de côté
+        if: always()
+        run: |
+          sudo chmod -R a+rwX /tmp/ma
+          cpu=$(lscpu | grep 'Model name' | cut -d: -f2 | xargs)
+          mkdir -p /tmp/mesure
+          if [ "$OUTIL" != preparer ]; then
+            if [ -s /tmp/ma/mesures.jsonl ]; then cp /tmp/ma/mesures.jsonl /tmp/mesure/;
+            else echo "{\"etape\":\"$ETAPE\",\"taille\":\"$TAILLE\",\"prise\":\"$PRISE\",\"essai\":$ESSAI,\"dureeSec\":0,\"picMo\":0,\"erreur\":\"arrêtée avant la fin (limite de temps ou entrée absente)\"}" > /tmp/mesure/mesures.jsonl; fi
+            echo "::notice title=mesure $PRISE $ETAPE $TAILLE $ESSAI::$cpu %0A$(head -c 600 /tmp/mesure/mesures.jsonl)"
+          fi
+          rm -f /tmp/ma/mesures.jsonl
+          if [ "$ESSAI" = 1 ]; then
+            cd /tmp/ma && find . -type f -newer /tmp/marque > /tmp/liste && [ -s /tmp/liste ] && tar -cf /tmp/sortie.tar -T /tmp/liste && du -h /tmp/sortie.tar || true
+          fi
+      - if: always() && inputs.outil != 'preparer'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ma-${{ inputs.prise }}-mesure-${{ inputs.etape }}-${{ inputs.taille }}-${{ inputs.essai }}
+          path: /tmp/mesure/mesures.jsonl
+          retention-days: 3
+      - if: always() && inputs.essai == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ma-${{ inputs.prise }}-sortie-${{ inputs.etape }}-${{ inputs.taille }}
+          path: /tmp/sortie.tar
+          if-no-files-found: ignore
+          compression-level: 1
+          retention-days: 1
+      - name: L'étape a-t-elle réussi ?
+        if: always() && inputs.outil != 'preparer'
+        run: "! grep -q '\"erreur\"' /tmp/mesure/mesures.jsonl"

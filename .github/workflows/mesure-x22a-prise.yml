@@ -1,0 +1,178 @@
+# TEMPORAIRE : les étapes d'une prise, une par travail. Voir mesure-x22a-temporaire.yml.
+name: mesure-x22a-prise
+on:
+  workflow_call:
+    inputs:
+      prise: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  preparer:
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: preparer, outil: preparer, taille: normale, essai: "${{ matrix.essai }}" }
+  texte:
+    needs: [preparer]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: texte, outil: aligneur, taille: normale, essai: "${{ matrix.essai }}" }
+  visages:
+    needs: [preparer]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: visages, outil: aligneur, taille: normale, essai: "${{ matrix.essai }}" }
+  son:
+    needs: [preparer]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: son, outil: aligneur, taille: normale, essai: "${{ matrix.essai }}" }
+  reduction:
+    needs: [preparer]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: reduction, outil: aligneur, taille: reduite, essai: "${{ matrix.essai }}" }
+  calage:
+    needs: [son]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: calage, outil: aligneur, taille: normale, essai: "${{ matrix.essai }}" }
+  passe-n:
+    needs: [visages]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: passe, outil: aligneur, taille: normale, essai: "${{ matrix.essai }}" }
+  passe-r:
+    needs: [visages, reduction]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: passe, outil: aligneur, taille: reduite, essai: "${{ matrix.essai }}" }
+  cadrage-n:
+    needs: [passe-n, son]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: cadrage, outil: aligneur, taille: normale, essai: "${{ matrix.essai }}" }
+  cadrage-r:
+    needs: [passe-r, son]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: cadrage, outil: aligneur, taille: reduite, essai: "${{ matrix.essai }}" }
+  cartes-n:
+    needs: [preparer]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: cartes, outil: rendu, taille: normale, essai: "${{ matrix.essai }}" }
+  cartes-r:
+    needs: [preparer]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: cartes, outil: rendu, taille: reduite, essai: "${{ matrix.essai }}" }
+  composition-n:
+    needs: [cadrage-n, cartes-n]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: composition, outil: rendu, taille: normale, essai: "${{ matrix.essai }}" }
+  composition-r:
+    needs: [cadrage-r, cartes-r]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: composition, outil: rendu, taille: reduite, essai: "${{ matrix.essai }}" }
+  controle-n:
+    needs: [composition-n]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: controle, outil: rendu, taille: normale, essai: "${{ matrix.essai }}" }
+  controle-r:
+    needs: [composition-r]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", etape: controle, outil: rendu, taille: reduite, essai: "${{ matrix.essai }}" }
+  bilan:
+    needs: [preparer, texte, visages, son, reduction, calage, passe-n, passe-r, cadrage-n, cadrage-r, cartes-n, cartes-r, composition-n, composition-r, controle-n, controle-r]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ma-${{ inputs.prise }}-mesure-*
+          path: /tmp/mesures
+      - name: Bilan (échoue si le premier essai d'une étape manque)
+        env:
+          PRISE: ${{ inputs.prise }}
+        run: |
+          cat /tmp/mesures/*/mesures.jsonl > /tmp/tout.jsonl
+          node outils/mesure-apercu/decider.mjs /tmp/tout.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+          texte=$(sed -e 's/%/%25/g' /tmp/tout.jsonl | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=bilan ${PRISE}::${texte}"
+          bons=$(jq -s '[.[] | select(.essai == 1 and (.erreur | not)) | .etape + .taille] | unique | length' /tmp/tout.jsonl)
+          echo "étapes réussies au premier essai : $bons sur 15"
+          [ "$bons" = 15 ]

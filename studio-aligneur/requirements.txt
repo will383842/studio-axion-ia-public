@@ -8,6 +8,8 @@ numpy==2.1.3
 #   MediaPipe (Apache 2.0) : /visages (FaceLandmarker, HandLandmarker), avec OpenCV (Apache 2.0) : /image.
 # MediaPipe 1.x accepte numpy 2 (0.10.21 l'interdisait) ; OpenCV épinglé en 4.x (MediaPipe tirerait la 5).
 faster-whisper==1.1.1
+# TEMPORAIRE (mesure) : PyAV 19 casse la mise en texte.
+av==18.1.1
 requests==2.32.3
 mediapipe==1.1.0
 opencv-contrib-python==4.11.0.86

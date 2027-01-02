@@ -179,6 +179,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--son", help="fichier dont on prend la piste sonore (composer.mts sons)")
     p.add_argument("--essais", type=int, default=3)
     p.add_argument("--etapes", default=",".join(ORDRE), help="sous-ensemble, pour un passage de vérification")
+    p.add_argument("--essai", type=int, help="un seul essai, sous ce numéro")
+    p.add_argument("--tailles", default="normale,reduite")
     p.add_argument("--une", help=argparse.SUPPRESS)
     p.add_argument("--taille", default="normale", help=argparse.SUPPRESS)
     args = p.parse_args(argv)
@@ -204,8 +206,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Fabrication de la prise…", flush=True)
         fabriquer(args.dossier, args.prise, args.son)
     journal = os.path.join(args.dossier, "mesures.jsonl")
-    for essai in range(1, args.essais + 1):
-        for etape, taille in etapes_a_mesurer(choisies):
+    for essai in [args.essai] if args.essai else range(1, args.essais + 1):
+        for etape, taille in [(e, t) for e, t in etapes_a_mesurer(choisies) if t in args.tailles.split(",")]:
             m = mesurer_une(args, etape, taille, essai)
             with open(journal, "a", encoding="utf-8") as f:
                 f.write(json.dumps(m, ensure_ascii=False) + "\n")

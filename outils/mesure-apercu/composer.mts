@@ -185,7 +185,7 @@ async function principal() {
   if (mode === "une") {
     const etape = option("--etape") as Etape;
     const taille = option("--taille") as Taille;
-    const travail = await { cartes, composition, controle }[etape](base, taille, await dureeDe(join(base, taille, "montage.mov")));
+    const travail = await { cartes, composition, controle }[etape](base, taille, await dureeDe(join(base, taille, "montage.mov")).catch(() => DUREES[prise]));
     const debut = performance.now();
     await travail();
     const duree = (performance.now() - debut) / 1000;
@@ -194,9 +194,10 @@ async function principal() {
     // Le serveur local du paquet peut garder le processus ouvert : la mesure est dite, on sort.
     process.exit(0);
   }
-  for (let essai = 1; essai <= Number(option("--essais") ?? 3); essai++) {
-    for (const etape of ETAPES) {
-      for (const taille of Object.keys(TAILLES) as Taille[]) {
+  const seul = Number(option("--essai") ?? 0);
+  for (let essai = seul || 1; essai <= (seul || Number(option("--essais") ?? 3)); essai++) {
+    for (const etape of ETAPES.filter((e) => (option("--etapes") ?? ETAPES.join()).split(",").includes(e))) {
+      for (const taille of (Object.keys(TAILLES) as Taille[]).filter((t) => (option("--tailles") ?? "normale,reduite").split(",").includes(t))) {
         const m = await mesurerUne(dossier, prise, etape, taille, essai);
         await appendFile(join(dossier, "mesures.jsonl"), JSON.stringify(m) + "\n");
         console.log(JSON.stringify(m));
