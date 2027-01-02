@@ -27,7 +27,7 @@ const V4 = "studio-rendu/compositions/interface-claire/motion-v4";
 /** Chemins CALCULÉS : le tsc racine ne suit pas `studio-rendu`. */
 const chemin = (f: string) => ["..", "..", V4, f].join("/");
 interface EtatPiece { id: string; x: number; y: number; l: number; h: number; echelle: number; opacite: number; barre: number; range: number }
-const module = async () => (await import(/* @vite-ignore */ chemin("lot7/SceneInventee"))) as {
+const dessin = async () => (await import(/* @vite-ignore */ chemin("lot7/SceneInventee"))) as {
   GRILLE: { x: number; y: number; colonne: number; rangee: number };
   EMPRISE: { x: number; y: number; l: number; h: number };
   etatScene(s: SceneInventee, instants: readonly number[], image: number, duree: number): EtatPiece[];
@@ -39,7 +39,7 @@ const scenes = CAS.bonnes.map((c) => {
   return { nom: c.nom, scene: a.scene as SceneInventee, instants: a.instants.map((t) => Math.round((t - a.debut) * 30)), duree: Math.round((a.fin - a.debut) * 30) };
 });
 const html = async (image: number, scene: unknown, instants: number[], duree: number) => {
-  const m = await module();
+  const m = await dessin();
   etat.image = image;
   return renderToStaticMarkup(createElement(m.SceneInventee, { scene, instants, duree }));
 };
@@ -68,7 +68,7 @@ describe("D-16b · la fiche, éteinte", () => {
 
 describe("D-16b · le dessin", () => {
   it.each(scenes.map((s) => [s.nom, s] as const))("%s : à toute image, chaque pièce visible reste dans la carte", async (_nom, s) => {
-    const { etatScene, EMPRISE } = await module();
+    const { etatScene, EMPRISE } = await dessin();
     expect(EMPRISE.l).toBeLessThanOrEqual(929);
     expect(EMPRISE.h).toBeLessThanOrEqual(567);
     for (let i = 0; i < s.duree; i++) {
@@ -92,7 +92,7 @@ describe("D-16b · le dessin", () => {
   });
 
   it("une pièce arrive à son moment, pas avant", async () => {
-    const { etatScene } = await module();
+    const { etatScene } = await dessin();
     const s = scenes[1];
     const b = (i: number) => etatScene(s.scene, s.instants, i, s.duree).find((p) => p.id === "b")!;
     const arrivee = s.instants[s.scene.pieces.find((p) => p.id === "b")!.quand];
@@ -102,7 +102,7 @@ describe("D-16b · le dessin", () => {
   });
 
   it("ranger finit à moitié taille, effacé dans l'icône ; barrer garde le mot ; déplacer arrive à sa case", async () => {
-    const { etatScene, GRILLE } = await module();
+    const { etatScene, GRILLE } = await dessin();
     const [range, barre, , deplace] = scenes;
     const apres = (s: (typeof scenes)[number], id: string) => etatScene(s.scene, s.instants, s.instants[s.scene.gestes[0].quand] + 14, s.duree).find((p) => p.id === id)!;
     expect(apres(range, "a")).toMatchObject({ opacite: 0, echelle: 0.5, range: 1 });
