@@ -3,9 +3,12 @@
  * fait. PUR, importable côté client et serveur. « Ajouté » se lit dans ce que la version livrée retient (`elements`),
  * jamais dans la commande. Ce qui n'a pas été mesuré est dit « non mesuré », jamais « 0 ».
  */
+import type { DosageMotion } from "@/briques/dosage-motion/types";
+import type { DensitePlans } from "@/briques/realisation/mots-forts";
 import { lireReglagesMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
-import { resumerCoupes } from "@/moteurs/montage-facecam/monteur/temps";
+import { horloge, resumerCoupes } from "@/moteurs/montage-facecam/monteur/temps";
 import { lireEntreesFacecam } from "./facecam";
+import { ecartsDeRythme } from "./rythme-montage";
 
 export type SorteElement = "carte" | "animation" | "capture" | "effet" | "bruitage" | "sous-titres" | "logo";
 export interface ElementLivre {
@@ -23,6 +26,8 @@ export interface CompteRendu {
   inconnu: string[];
   cout: string | null;
   phrase: string;
+  /** X-35 : ce qui se remarquera à l'image. Jamais un blocage. */
+  aSurveiller: { quoi: string; instantSec: number }[];
 }
 
 export interface EntreeCompteRendu {
@@ -30,8 +35,10 @@ export interface EntreeCompteRendu {
   projet: Record<string, unknown> | undefined;
   effetsRates: readonly string[];
   phraseCout: string | null;
+  /** X-35 : les choix FIGÉS de la version. Absent : le contrôle du rythme est éteint. */
+  rythme?: { niveau: DosageMotion; densite: DensitePlans | null; unSeulPlan: boolean };
 }
-export type LigneCompteRendu = (x: EntreeCompteRendu) => Partial<Pick<CompteRendu, "ajoute" | "pasPuFaire" | "inconnu">>;
+export type LigneCompteRendu = (x: EntreeCompteRendu) => Partial<Pick<CompteRendu, "ajoute" | "pasPuFaire" | "inconnu" | "aSurveiller">>;
 
 const NOMS: Record<SorteElement, { un: string; plusieurs: string; seul: string; rate: string }> = {
   carte: { un: "carte", plusieurs: "cartes", seul: "Une carte", rate: "Une animation n'a pas pu être rendue : la vidéo est livrée sans elle." },
@@ -42,6 +49,7 @@ const NOMS: Record<SorteElement, { un: string; plusieurs: string; seul: string; 
   "sous-titres": { un: "jeu de sous-titres", plusieurs: "jeux de sous-titres", seul: "Les sous-titres", rate: "Les sous-titres n'ont pas été posés." },
   logo: { un: "logo", plusieurs: "logos", seul: "Un logo", rate: "Ce logo n'a pas été posé." },
 };
+const arrondi = (s: number) => Math.round(s * 10) / 10;
 const SANS_PHRASE = "Cet élément n'a pas pu être fabriqué.";
 
 const objet = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -112,6 +120,28 @@ const ligneEffetsRealistes: LigneCompteRendu = (x) => {
   };
 };
 
+const RYTHME_INCONNU = "Rythme : non mesuré pour cette version.";
+
+const ligneRythme: LigneCompteRendu = (x) => {
+  if (!x.rythme) return {};
+  const elements = elementsDe(x);
+  const ecarts = ecartsDeRythme({
+    plans: x.projet?.plans as Parameters<typeof ecartsDeRythme>[0]["plans"],
+    gardes: (objet(x.projet?.coupes)?.gardes ?? []) as { debutSec: number; finSec: number }[],
+    elements: elements ?? [],
+    ...x.rythme,
+  });
+  if (!ecarts) return { inconnu: [RYTHME_INCONNU] };
+  return {
+    aSurveiller: ecarts.map((e) => {
+      const sorte = elements!.find((y) => y.id === e.id)?.sorte ?? "carte";
+      const secondes = String(arrondi(e.finSec - e.debutSec)).replace(".", ",");
+      const quoi = e.sorte === "trop-court" ? `${NOMS[sorte].seul} ne reste que ${secondes} s : difficile à lire.` : `Rien ne change à l'image de ${horloge(e.debutSec)} à ${horloge(e.finSec)}.`;
+      return { quoi, instantSec: e.debutSec };
+    }),
+  };
+};
+
 /** Une fonction par ligne : les fiches suivantes en ajoutent une chacune. */
 export const LIGNES_COMPTE_RENDU: readonly LigneCompteRendu[] = [
   ligneAjoutes,
@@ -119,9 +149,8 @@ export const LIGNES_COMPTE_RENDU: readonly LigneCompteRendu[] = [
   ligneEffetsRealistes,
   ligneRates,
   ligneSauts,
+  ligneRythme,
 ];
-
-const arrondi = (s: number) => Math.round(s * 10) / 10;
 
 function coupeDe(x: EntreeCompteRendu): CompteRendu["coupe"] {
   const entrees = entreesDe(x);
@@ -158,6 +187,7 @@ export function compteRenduMontage(x: EntreeCompteRendu): CompteRendu {
   const ajoute: CompteRendu["ajoute"] = [];
   const pasPuFaire: CompteRendu["pasPuFaire"] = [];
   const inconnu: string[] = [];
+  const aSurveiller: CompteRendu["aSurveiller"] = [];
   const panne = (e: unknown) => {
     console.warn("[studio] compte rendu : ligne en panne :", e instanceof Error ? e.message : e);
     inconnu.push("Une partie du compte rendu n'a pas pu être lue.");
@@ -168,6 +198,7 @@ export function compteRenduMontage(x: EntreeCompteRendu): CompteRendu {
       ajoute.push(...(r.ajoute ?? []));
       pasPuFaire.push(...(r.pasPuFaire ?? []));
       inconnu.push(...(r.inconnu ?? []));
+      aSurveiller.push(...(r.aSurveiller ?? []));
     } catch (e) {
       panne(e);
     }
@@ -179,6 +210,7 @@ export function compteRenduMontage(x: EntreeCompteRendu): CompteRendu {
     panne(e);
   }
   const uniques = <T,>(l: T[]) => [...new Map(l.map((v) => [JSON.stringify(v), v])).values()];
-  const cr = { coupe, ajoute, pasPuFaire: uniques(pasPuFaire), inconnu: uniques(inconnu), cout: x.phraseCout };
-  return { ...cr, phrase: phraseDe(cr) };
+  const cr = { coupe, ajoute, pasPuFaire: uniques(pasPuFaire), inconnu: uniques(inconnu), cout: x.phraseCout, aSurveiller };
+  // Le rythme non mesuré ne change pas le résumé.
+  return { ...cr, phrase: phraseDe({ ...cr, inconnu: cr.inconnu.filter((i) => i !== RYTHME_INCONNU) }) };
 }

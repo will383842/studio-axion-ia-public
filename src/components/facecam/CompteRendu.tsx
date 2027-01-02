@@ -24,7 +24,7 @@ function instant(sec: number) {
 
 /** `surEcouter` : ouvre la liste des passages à écouter, quand elle est à l'écran. */
 export function CompteRendu({ compte, reessayer, surEcouter }: { compte: Donnees; reessayer: (passageId: string) => void; surEcouter?: () => void }) {
-  const { coupe, ajoute, pasPuFaire, inconnu, cout, phrase } = compte;
+  const { coupe, ajoute, pasPuFaire, inconnu, aSurveiller, cout, phrase } = compte;
   const aEcouter = coupe?.aVerifier ? `${coupe.aVerifier} ${coupe.aVerifier > 1 ? "passages à écouter" : "passage à écouter"}` : null;
 
   return (
@@ -86,6 +86,23 @@ export function CompteRendu({ compte, reessayer, surEcouter }: { compte: Donnees
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {aSurveiller.length > 0 && (
+        <>
+          <details>
+            <summary className={cn("flex min-h-11 cursor-pointer items-center text-sm font-semibold", FOCUS)}>À surveiller</summary>
+            <ul>
+              {aSurveiller.map((a) => (
+                <li key={`${a.instantSec} ${a.quoi}`} className="flex items-center gap-2 py-1">
+                  <Icone nom="info" size={18} className="shrink-0" />
+                  <span className="min-w-0 flex-1 text-sm break-words">{a.quoi}</span>
+                  {instant(a.instantSec)}
+                </li>
+              ))}
+            </ul>
+          </details>
+          <p className="text-sm">La vidéo est bonne à sortir quand même.</p>
         </>
       )}
       {cout && <p className="mt-2 text-sm">{cout}</p>}
