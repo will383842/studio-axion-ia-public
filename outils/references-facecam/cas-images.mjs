@@ -146,3 +146,46 @@ export const DEFAUTS_SEMES = [
   seme("sain-carte", "Une carte lisible, loin du visage.", "personne", { elements: [carteSemee(["Exemple"])] }),
   seme("sain-titre", "Un titre de dix mots montré quatre secondes.", "personne", { elements: [carteSemee(["un deux trois quatre cinq six sept huit neuf dix"])] }),
 ];
+
+/**
+ * D-15, étape 6 : l'image de chaque défaut semé, en SVG de 1 080 × 1 920. La personne est un dessin, aucun fichier n'est
+ * lu. Les défauts « à l'œil » restent à montrer à Claude (appel payant, jamais fait ici). PUR.
+ */
+const L = 1080;
+const H = 1920;
+const texteSvg = (t, x, y, corps, couleur, ancre = "middle") => `<text x="${x}" y="${y}" font-family="sans-serif" font-size="${corps}" font-weight="700" text-anchor="${ancre}" fill="${couleur}">${t}</text>`;
+
+export function dessinDeDefaut(d) {
+  const ouvre = `<svg xmlns="http://www.w3.org/2000/svg" width="${L}" height="${H}" viewBox="0 0 ${L} ${H}">`;
+  if (d.id === "image-noire") return `${ouvre}<rect width="${L}" height="${H}" fill="#000000"/></svg>`;
+  const morceaux = [`<rect width="${L}" height="${H}" fill="#8a8f96"/>`];
+  const [x, y, l, h] = PLAN_SAIN.visage;
+  const cx = (x + l / 2) * L;
+  const cy = (y + h / 2) * H;
+  morceaux.push(
+    `<rect x="${cx - 330}" y="${(y + h) * H - 20}" width="660" height="${H}" rx="200" fill="#2f4858"/>`,
+    `<ellipse cx="${cx}" cy="${cy}" rx="${(l * L) / 2}" ry="${(h * H) / 2}" fill="#d9a67e"/>`,
+    `<circle cx="${cx - 75}" cy="${cy - 45}" r="18" fill="#222222"/><circle cx="${cx + 75}" cy="${cy - 45}" r="18" fill="#222222"/>`,
+    `<path d="M ${cx - 80} ${cy + 110} Q ${cx} ${cy + 170} ${cx + 80} ${cy + 110}" stroke="#7a3b2e" stroke-width="16" fill="none"/>`,
+  );
+  if (d.id === "page-vide") morceaux.push(`<rect data-objet="page" x="0" y="0" width="${L}" height="${H}" fill="#f5efe2"/>`);
+  else if (d.elements.length) {
+    const place = {
+      "carte-sur-visage": { x: 140, y: cy - 190 },
+      "texte-coupe": { x: 560, y: 1500 },
+      "plaquette-a-demi-sortie": { x: -400, y: 1500 },
+    }[d.id] ?? { x: 140, y: 1500 };
+    const textes = d.id === "texte-coupe" ? ["Exemple de texte coupé"] : d.elements[0].textes;
+    // Deux mots par ligne : un titre long reste lisible dans sa carte.
+    const mots = textes.join(" ").split(" ").filter(Boolean);
+    const lignes = d.id === "texte-coupe" ? [textes[0]] : Array.from({ length: Math.ceil(mots.length / 4) }, (_, i) => mots.slice(i * 4, i * 4 + 4).join(" "));
+    morceaux.push(`<rect data-objet="carte" x="${place.x}" y="${place.y}" width="800" height="340" rx="36" fill="#f5efe2"/>`, ...lignes.map((t, i) => texteSvg(t, place.x + 400, place.y + 190 + (i - (lignes.length - 1) / 2) * 80, 64, "#1b1b1b")));
+  }
+  const sousTitre = d.id === "sous-titre-en-retard" ? "il y a trois secondes" : "voici un exemple";
+  const ligne = Math.round((d.format.sousTitres.centrePct / 100) * H);
+  // La page vide n'a rien d'écrit : ni carte ni sous-titre.
+  if (d.id !== "page-vide") morceaux.push(`<g data-objet="sous-titre" y="${ligne}" stroke="#000000" stroke-width="3">${texteSvg(sousTitre, L / 2, ligne + 24, 72, "#ffffff")}</g>`);
+  // Le son n'est pas dans l'image : le retard se voit au repère des mots dits à cet instant.
+  if (d.id === "sous-titre-en-retard") morceaux.push(texteSvg("[on entend : la suite de la phrase]", L / 2, H - 120, 44, "#ffffff"));
+  return `${ouvre}${morceaux.join("")}</svg>`;
+}
