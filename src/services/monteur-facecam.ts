@@ -23,7 +23,7 @@ import { ajustementsAuMontage, carteAvecTextes, cartesAutoDeLaVideo, garderMarqu
 export { lireInstant } from "@/moteurs/montage-facecam/cartes-video";
 import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import { lireReprise } from "@/moteurs/montage-facecam/retouche";
-import { lireLook, lookAGarder, lookAValider, lookMesure, type LookWill, type MesuresLook } from "@/moteurs/montage-facecam/look";
+import { cibleDuMontage, lireLook, lookAGarder, lookAValider, lookMesure, type LookWill, type MesuresLook } from "@/moteurs/montage-facecam/look";
 import { EtatFacecam, lireEntreesFacecam, type CranImage, type ImageFacecam } from "@/domaine/facecam";
 import type { Id, Montant, MotHorodate, StatutVersion, CommandeFabrication, Video } from "@/domaine/types";
 import { phraseCout } from "@/domaine/phrase-cout";
@@ -31,8 +31,8 @@ import { entreesAvecFormats, formatsDemandes, lireFormatsFacecam, type RatioFace
 import { styleDeLaCommande } from "@/domaine/facecam-style";
 import { niveauDeLaCommande } from "@/domaine/facecam-style/niveau-animation";
 import { ambianceConseillee, ambianceDeLut, lutPourAmbiance, type Ambiance } from "@/domaine/ambiance-image";
-import { appliquerReglages, CHAMPS, lireReglages, phraseReglages, type CleReglage, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
-import { ouvertureDesReglages } from "./style-facecam";
+import { appliquerReglages, CHAMPS, CLES_GESTE, CRANS_VOLUME, lireGesteStyle, lireReglages, phraseReglages, seulement, type CleReglage, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
+import { garderDansLeStyle, ouvertureDesReglages, peutGarderLeTeint } from "./style-facecam";
 import { usdVersEur } from "@/lib/montants";
 import { nouvelId } from "@/lib/ids";
 import {
@@ -361,7 +361,13 @@ function valeursDe(video: Video, commande: CommandeFabrication): ReglagesEcran {
   const style = styleDeLaCommande(commande);
   // La couleur vue à l'image, pas seulement celle du style ; étalonnage coupé : aucune.
   const ambiance = commande.styles?.lut === null ? null : ambianceDeLut(commande.styles?.lut?.id ?? style.couleurs.lutId);
+  const volume = CRANS_VOLUME.find((c) => c === style.bruitages.volume);
   return {
+    lumiereStable: style.visage.stabiliserLumiere,
+    // Sans leur interrupteur, les dents de la vidéo ne sont pas celles du style : aucune valeur à dire.
+    ...(style.visage.dentsActives === true ? { dents: style.visage.dents } : {}),
+    montrerVisage: style.visage.demanderValidation,
+    ...(volume !== undefined ? { volumeBruitages: volume } : {}),
     rythmePlans: style.plans.plusieurs ? style.plans.densite : "un-seul",
     ...(ambiance && ambiance !== "avancee" ? { look: ambiance } : {}),
     ...(style.sortie.cadence !== undefined ? { cadence: style.sortie.cadence } : {}),
@@ -386,14 +392,22 @@ async function derniersChoix(videoId: Id): Promise<ReglagesEcran> {
   return Object.fromEntries(CHAMPS.flatMap((c) => (origine[c.chemin] === "video" && c.cle in valeurs ? [[c.cle, valeurs[c.cle as keyof ReglagesEcran]]] : [])));
 }
 
-export async function vueReglagesVideo(videoId: Id): Promise<{ valeurs: ReglagesEcran; ouverts: CleReglage[]; derniers: ReglagesEcran; possible: boolean; conseilAmbiance?: Ambiance }> {
+export async function vueReglagesVideo(videoId: Id): Promise<{ valeurs: ReglagesEcran; ouverts: CleReglage[]; derniers: ReglagesEcran; possible: boolean; conseilAmbiance?: Ambiance; teintDisponible?: true }> {
   await exigerSession();
-  const { video, courante } = await etatReglages(videoId);
-  const { ouverts } = await ouvertureDesReglages();
+  const { video, courante, choisie } = await etatReglages(videoId);
+  const { courant, ouverts } = await ouvertureDesReglages();
+  const teint = teintMesure(choisie) && (await peutGarderLeTeint());
   // D-20c : le conseil vient du mur déjà mesuré avec la version ; c'est une pastille, jamais un choix.
   const murLab = (courante.projetMontage as { lookMesure?: MesuresLook } | undefined)?.lookMesure?.murLab;
   const conseil = ambianceConseillee({ murLab });
-  return { valeurs: valeursDe(video, courante.commande), ouverts, derniers: await derniersChoix(videoId), possible: courante.statut === "prete" || courante.statut === "en_fabrication", ...(conseil ? { conseilAmbiance: conseil } : {}) };
+  // « Me montrer le visage » est une préférence : elle se lit dans le style d'aujourd'hui, pas dans la vidéo.
+  const valeurs = { ...valeursDe(video, courante.commande), montrerVisage: courant.visage.demanderValidation };
+  return { valeurs, ouverts, derniers: await derniersChoix(videoId), possible: courante.statut === "prete" || courante.statut === "en_fabrication", ...(conseil ? { conseilAmbiance: conseil } : {}), ...(teint ? { teintDisponible: true as const } : {}) };
+}
+
+/** D-20d : la cible de teint lue sur la vidéo montée (`null` sans mesure : jamais de valeur par défaut). */
+function teintMesure(version: { projetMontage?: unknown }) {
+  return cibleDuMontage((lireReprise(version.projetMontage as never)?.travaux.cadrage?.resultat as { controles?: Parameters<typeof cibleDuMontage>[0] } | undefined)?.controles);
 }
 
 /* Un appel à la fois par vidéo : deux appels ensemble lisent sinon la même version, et le second efface le premier.
@@ -409,25 +423,36 @@ function unReglageALaFois<T>(videoId: Id, f: () => Promise<T>): Promise<T> {
   return suite;
 }
 
-/** « Appliquer » : les seuls champs changés, en UNE nouvelle version au plus. Un champ faux : rien n'est appliqué. */
-export async function reglerVideoFacecam(videoId: Id, changements: unknown): Promise<{ rien: true } | { travailId?: Id; versionId?: Id; pretVers?: string; phrase: string }> {
+type StyleGarde = { numero: number; phrase: string };
+type Reglee = { rien: true } | { travailId?: Id; versionId?: Id; pretVers?: string; phrase: string; style?: StyleGarde };
+
+/**
+ * « Appliquer » : les seuls champs changés, en UNE nouvelle version au plus. Un champ faux : rien n'est appliqué.
+ * D-20d : un geste sur « mon style » passe AVANT la version ; seul, il n'en fait aucune.
+ */
+export async function reglerVideoFacecam(videoId: Id, changements: unknown): Promise<Reglee> {
   await exigerSession();
   return unReglageALaFois(videoId, () => regler(videoId, changements));
 }
 
-async function regler(videoId: Id, changements: unknown): ReturnType<typeof reglerVideoFacecam> {
+async function regler(videoId: Id, changements: unknown): Promise<Reglee> {
   const { video, courante, choisie } = await etatReglages(videoId);
   const { valeurs, erreurs } = lireReglages(changements);
-  const { courant, ouverts } = await ouvertureDesReglages();
+  const ouverture = await ouvertureDesReglages();
+  const { ouverts } = ouverture;
+  let { courant } = ouverture;
+  const { geste, erreur: erreurGeste } = lireGesteStyle(changements);
   for (const cle of Object.keys(valeurs) as CleReglage[]) if (!ouverts.includes(cle)) erreurs[cle] = "Pas encore possible.";
-  const inconnus = changements && typeof changements === "object" ? Object.keys(changements).filter((k) => !CHAMPS.some((c) => c.cle === k)) : [];
-  const refus = [...CHAMPS.flatMap((c) => (erreurs[c.cle] ? [`${c.libelle} : ${erreurs[c.cle]}`] : [])), ...(inconnus.length ? ["Réglage inconnu."] : [])];
+  const inconnus = changements && typeof changements === "object" ? Object.keys(changements).filter((k) => !CHAMPS.some((c) => c.cle === k) && !(CLES_GESTE as readonly string[]).includes(k)) : [];
+  const refus = [...CHAMPS.flatMap((c) => (erreurs[c.cle] ? [`${c.libelle} : ${erreurs[c.cle]}`] : [])), ...(inconnus.length ? ["Réglage inconnu."] : []), ...(erreurGeste ? [erreurGeste] : [])];
   if (refus.length) throw new ErreurStudio("REGLAGES_INVALIDES", refus.join(" "));
 
-  const actuelles = valeursDe(video, courante.commande);
+  const actuelles = { ...valeursDe(video, courante.commande), montrerVisage: courant.visage.demanderValidation };
   const changes = Object.fromEntries(Object.entries(valeurs).filter(([cle, v]) => JSON.stringify(v) !== JSON.stringify(actuelles[cle as keyof ReglagesEcran]))) as ReglagesEcran;
-  const cles = Object.keys(changes);
-  if (!cles.length) return { rien: true };
+  // « Me montrer le visage » ne change pas l'image : il ne compte pas pour une version.
+  const cles = Object.keys(changes).filter((k) => k !== "montrerVisage");
+  const montrer = changes.montrerVisage;
+  if (!cles.length && !geste && montrer === undefined) return { rien: true };
   const { niveauAnimation, formats, look, cadence } = changes;
 
   // D-20c : la couleur est vérifiée avant tout ; archivée, supprimée ou étalonnage coupé : rien n'est appliqué.
@@ -435,7 +460,7 @@ async function regler(videoId: Id, changements: unknown): ReturnType<typeof regl
   if (look && courante.commande.styles.lut === null) throw new ErreurStudio("REGLAGES_INVALIDES", "Couleurs : Pas encore possible.");
   if (look && look !== "aucune" && (!couleur || couleur.type !== "lut" || couleur.archiveLe)) throw new ErreurStudio("REGLAGES_INVALIDES", "Couleurs : Cette couleur n'est plus disponible.");
   // Ce que le choix coûte en temps est dit avec lui, hors de la consigne (qui ne dit que les valeurs).
-  const valeursDites = phraseReglages(changes);
+  const valeursDites = phraseReglages(seulement(changes, cles as CleReglage[]));
   const nominale = (lireReprise(courante.projetMontage)?.travaux.visages?.resultat as { cadenceNominale?: number } | undefined)?.cadenceNominale;
   const phrase = [
     valeursDites,
@@ -443,11 +468,33 @@ async function regler(videoId: Id, changements: unknown): ReturnType<typeof regl
     ...(cadence === 30 && nominale === 25 ? ["Votre film est à 25 : 30 ne le rendra pas plus fluide."] : []),
   ].join(" ");
 
+  let style: StyleGarde | undefined;
+  const garder = geste?.garderPourMesVideos === true;
+  if (geste) {
+    if (geste.garderCeTeint && !(await peutGarderLeTeint())) throw new ErreurStudio("REGLAGES_INVALIDES", "Ce teint ne peut pas encore être gardé.");
+    const origine = courante.commande.styles.styleOrigine ?? {};
+    // Gardés : les choix de CETTE vidéo, ceux d'avant et ceux qui partent avec le geste.
+    const apres = appliquerReglages({ styles: courante.commande.styles, valeurs: changes, courant });
+    const deLaVideo = structuredClone(styleDeLaCommande({ ...courante.commande, styles: apres }));
+    if (montrer !== undefined) deLaVideo.visage.demanderValidation = montrer;
+    const champs = !garder ? [] : CHAMPS.filter((c) => (c.cle === "montrerVisage" ? montrer !== undefined : ouverts.includes(c.cle) && (c.cle in changes || origine[c.chemin] === "video"))).map((c) => c.cle);
+    style = await garderDansLeStyle({ geste, deLaVideo, champs, teint: geste.garderCeTeint ? teintMesure(choisie) : null });
+    ({ courant } = await ouvertureDesReglages());
+  }
+  if (montrer !== undefined && !garder) {
+    const deLaVideo = structuredClone(courant);
+    deLaVideo.visage.demanderValidation = montrer;
+    const ecrit = await garderDansLeStyle({ geste: { garderPourMesVideos: true, numeroLu: courant.numero }, deLaVideo, champs: ["montrerVisage"], teint: null });
+    style ??= ecrit;
+    ({ courant } = await ouvertureDesReglages());
+  }
+  if (!cles.length) return { phrase: style?.phrase ?? phrase, ...(style ? { style } : {}) };
+
   // Seuls les formats : le chemin existant, qui ne fabrique que ce qui manque.
   if (cles.length === 1 && formats) {
     const { travaux } = await changerFormatsFacecam(videoId, formats);
     const travailId = travaux[0] ?? (courante.statut === "en_fabrication" ? courante.travailId : undefined);
-    return { ...(travailId ? { travailId } : {}), phrase };
+    return { ...(travailId ? { travailId } : {}), phrase, ...(style ? { style } : {}) };
   }
 
   const styles = appliquerReglages({ styles: courante.commande.styles, valeurs: changes, courant });
@@ -462,7 +509,7 @@ async function regler(videoId: Id, changements: unknown): ReturnType<typeof regl
   if (niveauAnimation || formats) {
     await depots().videos.modifier(videoId, { ...(niveauAnimation ? { styles: { ...video.styles, dosageMotion: niveauAnimation } } : {}), ...(formats ? { ratios: formats } : {}) });
   }
-  return { travailId: r.travailId, versionId: r.versionId, ...(r.pretVers ? { pretVers: r.pretVers } : {}), phrase };
+  return { travailId: r.travailId, versionId: r.versionId, ...(r.pretVers ? { pretVers: r.pretVers } : {}), phrase, ...(style ? { style } : {}) };
 }
 
 /* ------------------------------------------------------------------ */
