@@ -791,7 +791,7 @@ export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<E
       (d.rates ??= []).push({ ratio: r, message: "L'habillage de ce format n'a pas abouti : il est livré sans sous-titres ni cartes." });
       continue;
     }
-    const { entree: e, couverts } = poserAnimation(anime, h.entree, r);
+    const { entree: e } = poserAnimation(anime, h.entree, r);
     d.habillages[r] = {
       cartes: h.cartes.map((x) => x.cle),
       base: {

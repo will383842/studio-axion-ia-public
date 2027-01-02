@@ -289,11 +289,15 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
 
   const montes = motsAvecPrise(mots, etat.coupes.gardes);
   a = await recalerSurLeMontage(x, a, montes);
-  const retouches = [{ type: "niveau" as const, niveau: niveauDemande }, ...lireRetouches(commande.entrees)];
+  // Un niveau demandé par une retouche l'emporte sur celui de la commande.
+  const demandees = lireRetouches(commande.entrees);
+  const retouches = demandees.some((r) => r.type === "niveau") ? demandees : [{ type: "niveau" as const, niveau: niveauDemande }, ...demandees];
   const retouche = appliquerRetouches({ bloc: a.bloc!, reserve: a.reserve ?? [], retouches, mots: montes });
   if (retouche.ignorees.length) console.warn(`[facecam] animation ${commande.videoId} : retouches ignorées ${retouche.ignorees.map((i) => `${i.type}:${i.raison}`).join(", ")}`);
   a = { ...a, bloc: retouche.bloc, reserve: retouche.reserve, ...(retouche.phrase ? { phrase: retouche.phrase } : {}) };
-  if (nombrePermis(niveau, dureeSec).max === 0 || !a.bloc!.plaquettes.length) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
+  // « Aucune » : sans animation, bloc et réserve gardés pour pouvoir revenir.
+  if (a.bloc!.niveau === "aucun") return finir(clore(a, undefined, undefined));
+  if (nombrePermis(niveauAnime(a.bloc!.niveau), dureeSec).max === 0 || !a.bloc!.plaquettes.length) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
 
   const style = commande.styles?.styleVerrouille ?? STYLE_NEUTRE;
   const demande = demandeAnimation({ allume: true, bloc: a.bloc!, mots: montes, pisteCle, dureeSec, cadence: 30, ratio: "9:16", bruitages: style.bruitages.niveau !== "aucun" });
