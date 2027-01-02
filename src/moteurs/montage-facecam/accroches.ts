@@ -22,6 +22,7 @@ import { preparerRecalcul } from "./recalcul-coupes";
 import { bilanDeLaChaine } from "./controle-fin";
 import { arreterSiDisquePlein } from "./place-disque";
 import { texteMonteDesGardes } from "./retouche";
+import { noterExportSoigne } from "./qualite-image";
 
 export type NomAccroche = "apresMiseEnTexte" | "apresCoupes" | "apresSon" | "apresImage" | "apresCadrage" | "apresHabillage" | "avantControle";
 
@@ -186,6 +187,7 @@ async function controleDeFin({ etat, commande, deps }: ContexteAccroche): Promis
   // Un bilan d'un passage précédent ne fixe jamais les coches : réglage coupé ou illisible, il n'y en a plus.
   delete etat.controleFin;
   try {
+    noterExportSoigne(etat, commande);
     if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false });
   } catch (e) {
     console.warn("[facecam] contrôle de fin impossible :", e instanceof Error ? e.message : e);
