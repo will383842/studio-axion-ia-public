@@ -11,6 +11,11 @@ import { preparerMotDePasse } from "../helpers/g1a";
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
 const claude = vi.hoisted(() => ({ appels: 0 }));
+const conteneur = vi.hoisted(() => ({ cartes: false }));
+vi.mock("@/services/capacites-conteneurs", async (original) => {
+  const reel = await original<typeof import("@/services/capacites-conteneurs")>();
+  return { ...reel, capacitesDisponibles: (async (noms, c) => (conteneur.cartes ? noms.map(() => ({ etat: "disponible" as const })) : reel.capacitesDisponibles(noms, c))) as typeof reel.capacitesDisponibles };
+});
 vi.mock("@/services/depense-claude-video", async (original) => {
   const reel = await original<typeof import("@/services/depense-claude-video")>();
   return { ...reel, executerRolePourVideo: ((...a: Parameters<typeof reel.executerRolePourVideo>) => (claude.appels++, reel.executerRolePourVideo(...a))) as typeof reel.executerRolePourVideo };
@@ -53,6 +58,7 @@ beforeEach(async () => {
   reinitialiserDepots();
   reinitialiserRequete();
   claude.appels = 0;
+  conteneur.cartes = false;
   await auth.seConnecter(MDP, false);
   await depots().videos.modifier(VIDEO, { formatId: "facecam", styles: {}, entrees: {}, ratios: ["9:16"], estDemo: true } as Partial<Video>);
 });
@@ -297,6 +303,21 @@ describe("X-23 · expliquer en montrant", () => {
   });
 });
 
+describe("X-23 · conteneur à jour", () => {
+  it("la jauge d'un chiffre dit est posée, en UNE version, sans Claude", async () => {
+    await preparerMontage();
+    await service.deposerJsonGz("essai/mots.json.gz", MOTS.map((m, i) => (i === 3 ? { ...m, mot: "40 %" } : m)));
+    await ecrireParametre("facecam.expliquer.jaugeChiffre", true);
+    conteneur.cartes = true;
+    const r = await dire("affiche 40 % en jauge, source : mon enquête");
+    expect(claude.appels).toBe(0);
+    const [v, ...reste] = await nouvelles();
+    expect(reste).toEqual([]);
+    expect(JSON.stringify(v!.commande.entrees)).toContain("jauge-chiffre");
+    expect(r.travailId).toBeTruthy();
+  });
+});
+
 describe("D-25 · proposer, puis lancer", () => {
   const ALLUME_CONFIRMATION = "facecam.chat.confirmation";
   const proposer = async (texte: string) => (await dire(texte)).proposition!;
@@ -368,6 +389,23 @@ describe("D-25 · proposer, puis lancer", () => {
       expect((await dire("annule")).texte).toBe("C'est oublié : rien n'est changé.");
       await expect(service.lancerProposition(VIDEO, p.id)).rejects.toThrow();
       expect(claude.appels).toBe(0);
+    });
+
+    it("« annule » pendant une fabrication l'arrête : la vidéo reste prête, la version choisie inchangée", async () => {
+      await preparerMontage();
+      const p = await proposer("laisse respirer à 0:05");
+      const lancee = (await service.lancerProposition(VIDEO, p.id)) as { travailId: string };
+      expect((await dire("annule")).texte).toBe("J'arrête. Votre vidéo reste comme elle est.");
+      expect((await depots().travaux.obtenir(lancee.travailId))!.statut).toBe("annule");
+      const video = (await depots().videos.obtenir(VIDEO))!;
+      expect([video.statut, video.versionChoisieId]).toEqual(["prete", "ver-chat"]);
+      expect(claude.appels).toBe(0);
+    });
+
+    it("« reviens à avant » sur la première version : la raison, rien d'autre", async () => {
+      await preparerMontage();
+      expect((await dire("reviens à avant")).texte).toContain("première version");
+      expect(await nouvelles()).toEqual([]);
     });
 
     it("1 001 signes : refus clair", async () => {
