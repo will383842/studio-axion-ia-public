@@ -133,3 +133,12 @@ describe("D-16b · le dessin", () => {
     expect(await html(30, scene, [0, 10], 120)).toBe("");
   });
 });
+
+describe("RELECTURE-93 · une donnée non validée", () => {
+  it("« depuis » hérité d'un objet (toString) : rien n'est dessiné, aucune erreur", async () => {
+    const { SceneInventee } = await import("../../studio-rendu/compositions/interface-claire/motion-v4/lot7/SceneInventee");
+    const scene = { version: 1, pieces: [{ id: "a", sorte: "texte", texte: "Essai", case: { x: 0, y: 0, l: 2, h: 1 }, quand: 0, depuis: "toString" }], gestes: [] };
+    expect(() => SceneInventee({ scene, instants: [0], duree: 60 })).not.toThrow();
+    expect(SceneInventee({ scene, instants: [0], duree: 60 })).toBeNull();
+  });
+});

@@ -200,7 +200,11 @@ function juger(s: SceneBrute, x: ContexteScene): Verdict {
   else if (touchees.length > 1) faute("S6", "ce passage touche deux animations");
 
   const montre = [...textes, s.raison].map((t) => ` ${t.split(/\s+/).map(normaliser).join(" ")} `);
-  const noms7 = x.nomsInterdits.flatMap((n) => n.split(/\s+/).map(normaliser)).filter((n) => n.length > 2);
+  // Chaque mot de plus de deux lettres, et le nom entier quand il n'en a que deux (« Li »).
+  const noms7 = x.nomsInterdits.flatMap((n) => {
+    const mots = n.trim().split(/\s+/).map(normaliser);
+    return mots.filter((m) => m.length > 2 || (mots.length === 1 && m.length === 2));
+  });
   if (noms7.some((n) => montre.some((t) => t.includes(` ${n} `)))) faute("S7", "un nom de personne ne s'affiche pas");
   // Les textes sont aussi lus à la suite : une expression interdite peut être coupée en deux pièces.
   const interdits = motsInterditsDans([textes.filter(Boolean).join(" "), s.raison].join(" "));

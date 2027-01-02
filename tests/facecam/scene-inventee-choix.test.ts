@@ -160,3 +160,13 @@ describe("D-16 · la consigne, le message, le rôle", () => {
     expect(schemaReponseScene.parse(r.simuler({} as never))).toEqual({ scene: null });
   });
 });
+
+describe("RELECTURE-93 · un nom de deux lettres", () => {
+  it("un nom entier de deux lettres ne s'affiche pas ; le morceau de deux lettres d'un nom plus long ne compte pas", () => {
+    const c = bonne(1);
+    const affiche = JSON.parse(JSON.stringify(c.reponse)) as { scene: { raison: string } };
+    affiche.scene.raison = `${affiche.scene.raison} Li`;
+    expect(codes(juger({ ...c, reponse: affiche as never }, { nomsInterdits: ["Li"] }))).toEqual(["S7"]);
+    expect(codes(juger({ ...c, reponse: affiche as never }, { nomsInterdits: ["Li Zzzzz"] }))).toEqual([]);
+  });
+});

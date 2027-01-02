@@ -163,6 +163,18 @@ async function rendreTexte(
 }
 
 /** X-22c : échelle du rendu des calques texte (demi-taille en aperçu). PUR. */
+/** Les dépôts d'une composition complète. En aperçu, le master 1080 (sans mention) ne quitte pas le serveur de rendu. */
+export async function deposerComposition(
+  d: { sortie: string; master: { urlDepot: string }; vignette: { urlDepot: string }; apercu: boolean },
+  f: { video: string; master: string; vignette: string },
+  envoyer: (url: string, fichier: string, mime: string, signal?: AbortSignal) => Promise<unknown>,
+  signal?: AbortSignal,
+): Promise<void> {
+  await envoyer(d.sortie, f.video, "video/mp4", signal);
+  if (!d.apercu) await envoyer(d.master.urlDepot, f.master, "video/quicktime", signal);
+  await envoyer(d.vignette.urlDepot, f.vignette, "image/jpeg", signal);
+}
+
 export const echelleTexte = (e: ParametresDemandeComposition["export"] | undefined): number => (e?.apercu ? 0.5 : 1);
 
 /** Nom de l'entrée désignée par une référence `entree:<nom>` (sinon null). */
@@ -587,9 +599,7 @@ export const composition: Operation = async (demande, contexte) => {
       contexte.progression(95);
       const premierDouble = params.image.plans.find((x) => x.type === "double");
       const vign = await vignette(video, dossier, Math.min(params.dureeSec - 0.1, Math.max(0.5, (premierDouble?.debutSec ?? 0) + 0.5)), contexte.signal);
-      await deposer(demande.sortie.urlDepot, video, "video/mp4", contexte.signal);
-      await deposer(params.depots.master.urlDepot, master, "video/quicktime", contexte.signal);
-      await deposer(params.depots.vignette.urlDepot, vign, "image/jpeg", contexte.signal);
+      await deposerComposition({ sortie: demande.sortie.urlDepot, ...params.depots, apercu: !!params.export.apercu }, { video, master, vignette: vign }, deposer, contexte.signal);
       temps.tempsTotalSec = +((Date.now() - debut) / 1000).toFixed(1);
       return { mesures: { ...mesures, ...mesuresSon, ...temps, images: params.image.images } };
     }

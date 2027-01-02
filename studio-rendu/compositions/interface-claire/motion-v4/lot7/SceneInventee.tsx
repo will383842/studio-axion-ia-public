@@ -49,7 +49,7 @@ function lisible(s: unknown): s is Scene {
     x?.version === 1 &&
     Array.isArray(x.pieces) &&
     Array.isArray(x.gestes) &&
-    x.pieces.every((p) => !!p?.case && [p.case.x, p.case.y, p.case.l, p.case.h, p.quand].every(Number.isFinite) && p.depuis in VERS && (p.sorte === "icone" ? !!p.icone : typeof p.texte === "string")) &&
+    x.pieces.every((p) => !!p?.case && [p.case.x, p.case.y, p.case.l, p.case.h, p.quand].every(Number.isFinite) && Object.hasOwn(VERS, p.depuis) && (p.sorte === "icone" ? !!p.icone : typeof p.texte === "string")) &&
     x.gestes.every((g) => !!g && Number.isFinite(g.quand))
   );
 }
