@@ -1113,7 +1113,7 @@ const RECALAGE_DEMANDE_SEC = 0.4;
  * du blanc le plus proche entre deux mots (à 0,4 s au plus) ; sans blanc assez près, elle est laissée. Une coupe qui
  * deviendrait vide est laissée telle quelle. Fonction pure, qui ne modifie pas ses entrées.
  */
-export function recalerCoupesDemandees<T extends { debutSec: number; finSec: number }>(coupes: T[], motsPrise: MotHorodate[]): T[] {
+export function recalerCoupesDemandees<T extends { debutSec: number; finSec: number; exacte?: boolean }>(coupes: T[], motsPrise: MotHorodate[]): T[] {
   const mots = [...motsPrise].sort((a, b) => a.debutSec - b.debutSec);
   const milieux: number[] = [];
   for (let i = 0; i + 1 < mots.length; i++) {
@@ -1132,6 +1132,8 @@ export function recalerCoupesDemandees<T extends { debutSec: number; finSec: num
     return arrondi(meilleur);
   };
   return coupes.map((c) => {
+    // B-11b : des bornes choisies à la main (`exacte`) sortent telles quelles.
+    if (c.exacte) return c;
     const debutSec = recaler(c.debutSec);
     const finSec = recaler(c.finSec);
     return finSec > debutSec ? { ...c, debutSec, finSec } : c;

@@ -173,16 +173,21 @@ brancherServicesFacecam({
   // `luminanceVisage` : le conteneur de l'application n'embarque pas FFmpeg aujourd'hui).
   lireImageRvb: async (cle) => imageRvb(cle),
   // Lot G : relecture CIBLÉE (images extraites de la vidéo finie), UN appel, 1 correction convertie en entrées.
-  relecture: (c, travailId) => async ({ images, entrees }) => {
-    if (c.plafondClaudeAtteint || (await aucuneImagePourClaude())) return null;
+  relecture: (c, travailId) => async ({ images, entrees, deuxPasses }) => {
+    // D-15 : en deux passes, « aucune image » est dit (les mesures se font quand même).
+    if (c.plafondClaudeAtteint || (await aucuneImagePourClaude())) return deuxPasses ? { defauts: [], sansImage: true } : null;
     const lues = (await Promise.all(images.map(async (i) => {
       const image = await imageBase64(i.cle);
       // La marque de masquage suit l'image quand elle est là ; elle n'est jamais posée ici.
-      return image ? { elementId: i.elementId, legende: i.legende, ...image, ...("masquee" in i && i.masquee === true ? { masquee: true } : {}) } : null;
+      return image ? { elementId: i.elementId, legende: i.legende, nom: i.nom ?? "", ...image, ...("masquee" in i && i.masquee === true ? { masquee: true } : {}) } : null;
     }))).filter((x): x is NonNullable<typeof x> => !!x);
     if (!lues.length) return null;
-    const { relireImagesControle, motsDeLaPrise } = await import("./monteur-facecam");
+    const { relireImagesControle, relireImagesDeuxPasses, motsDeLaPrise } = await import("./monteur-facecam");
     const { lireEntreesFacecam } = await import("@/domaine/facecam");
+    if (deuxPasses) {
+      const recu = await relireImagesDeuxPasses(c.videoId, lireEntreesFacecam(entrees).passages, lues, { passe: deuxPasses.passe, depuis: await debutDuTravail(travailId), ...(c.origine ? { origine: c.origine } : {}) });
+      return recu ? { defauts: [], ...recu } : null;
+    }
     const { lireReglagesMonteur } = await import("@/moteurs/montage-facecam/monteur");
     const { appliquerRelecture } = await import("@/moteurs/montage-facecam/relecture");
     const { nouvelId } = await import("@/lib/ids");

@@ -17,6 +17,7 @@ import type { DefinitionRole, EntreeRole } from "@/generateur/roles/types";
 import { catalogueTexte } from "./catalogue";
 import { estEffetSpecial, operationEffetParRegles, resumeEffetSpecial } from "./effets";
 import { INTERDITS_FACECAM } from "./interdits";
+import { CONSIGNE_REGARD, schemaLectureRegard } from "@/briques/regardeur/role";
 import { operationEffetRealisteParRegles } from "./effet-realiste";
 import { CONSIGNE_ENVELOPPE } from "@/briques/monteur/enveloppe";
 import {
@@ -184,6 +185,32 @@ ${SIGNATURES_OPERATIONS_FACECAM}`,
   maxTokens: 4000,
   simuler: () => ({ ok: true, defauts: [], corrections: [] }),
   envoi: { schema: schemaRelectureEnvoyee, lire: lireEnvoiRelecture },
+};
+
+/* ------------------------------------------------------------------ */
+/* D-15 : relecture en deux passes (Claude recopie, le code juge)      */
+/* ------------------------------------------------------------------ */
+
+const schemaRelectureDeuxPasses = z.object({ images: schemaLectureRegard.shape.images, corrections: z.array(schemaOperationFacecam) });
+
+export const roleRelectureDeuxPasses: DefinitionRole<typeof schemaRelectureDeuxPasses> = {
+  id: "relecture-deux-passes-facecam",
+  version: 1,
+  consigne: `${CONSIGNE_REGARD}
+À part de cette recopie, tu proposes dans « corrections » au plus UNE correction par élément qui semble en défaut : « retirer » l'élément, ou « modifierCarte » pour un modèle plus simple. Le nom entre crochets dans la liste des éléments est son identifiant. Le studio ne suit une correction que s'il mesure lui-même un défaut.
+
+Vocabulaire des corrections :
+${catalogueTexte()}
+
+${CONSIGNE_ENVELOPPE}
+Signatures :
+${SIGNATURES_OPERATIONS_FACECAM}`,
+  schema: schemaRelectureDeuxPasses,
+  modele: MODELE_JUGE,
+  effort: "medium",
+  maxTokens: 8000,
+  simuler: () => ({ images: [], corrections: [] }),
+  envoi: { schema: schemaRelectureDeuxPasses.extend({ corrections: z.array(schemaOperationEnvoyee) }), lire: lireEnvoiRelecture },
 };
 
 /* ------------------------------------------------------------------ */

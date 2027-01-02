@@ -25,8 +25,13 @@ import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import { lireReprise } from "@/moteurs/montage-facecam/retouche";
 import { lireLook, lookAGarder, lookAValider, lookMesure, type LookWill, type MesuresLook } from "@/moteurs/montage-facecam/look";
 import { EtatFacecam, lireEntreesFacecam, type CranImage, type ImageFacecam } from "@/domaine/facecam";
-import type { Id, Montant, MotHorodate, StatutVersion } from "@/domaine/types";
+import type { Id, Montant, MotHorodate, StatutVersion, CommandeFabrication, Video } from "@/domaine/types";
 import { phraseCout } from "@/domaine/phrase-cout";
+import { entreesAvecFormats, formatsDemandes, lireFormatsFacecam, type RatioFacecam } from "@/briques/formats-facecam/ratios";
+import { styleDeLaCommande } from "@/domaine/facecam-style";
+import { niveauDeLaCommande } from "@/domaine/facecam-style/niveau-animation";
+import { appliquerReglages, CHAMPS, lireReglages, phraseReglages, type CleReglage, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
+import { ouvertureDesReglages } from "./style-facecam";
 import { usdVersEur } from "@/lib/montants";
 import { nouvelId } from "@/lib/ids";
 import {
@@ -48,6 +53,7 @@ import {
   recalerPassages,
   reessayerEffet,
   roleMonteurFacecam,
+  roleRelectureDeuxPasses,
   roleRelectureFacecam,
   resumerCoupes,
   type CodeCarte,
@@ -66,6 +72,7 @@ import { exigerSession } from "./auth";
 import { coutReelVideo, seuilAlerteCentimes } from "./cout-reel-video";
 import { executerRolePourVideo } from "./depense-claude-video";
 import { imagesPermises, modeImagesClaude } from "@/briques/regardeur/porte-visage";
+import type { LectureRegard } from "@/briques/regardeur/types";
 import { lancerRetouche } from "./fabrication";
 import { engageClaudeDuMoisCentimes, PARAM_PLAFOND_MENSUEL, plafondMensuelClaudeUsd, taux } from "./generation-claude";
 import { roleRegle, surveillerCout } from "./modele-facecam";
@@ -73,11 +80,11 @@ import { lireReglageFacecam } from "./reglages-facecam";
 import { origineDuBudget } from "./mode-budget";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 import { choisirMiniature, choisirVersion, renommerVideo } from "./videos";
-import { appliquerDemandeFormats, arreterFormatsRepris, comprendreDemandeFormats, reprendreFormatsEnCours, vueFormatsFacecam, type VueFormatsFacecam } from "./formats-facecam";
+import { appliquerDemandeFormats, arreterFormatsRepris, changerFormatsFacecam, comprendreDemandeFormats, reprendreFormatsEnCours, vueFormatsFacecam, type VueFormatsFacecam } from "./formats-facecam";
 import { decouperDemande, morceauxEt } from "@/moteurs/montage-facecam/monteur/regles-simples";
 import { corrigerMots } from "@/moteurs/montage-facecam/habillage";
 import { appliquerOperations } from "@/moteurs/montage-facecam/monteur/appliquer";
-import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
+import type { ModeleCarte, OperationFacecam } from "@/moteurs/montage-facecam/monteur/operations";
 
 /* ------------------------------------------------------------------ */
 /* Fil de discussion                                                   */
@@ -308,11 +315,16 @@ function entreesAvec(entrees: Record<string, unknown>, etat: EtatMonteur): Recor
 }
 
 /** Nouvelle version avec ces entrées (une retouche, sans confirmation : format sans prix). */
-async function nouvelleVersion(videoId: Id, entrees: Record<string, unknown>, consigne: string): Promise<{ travailId: Id; versionId?: Id; pretVers?: string; formatsRepris?: string[] }> {
+async function nouvelleVersion(videoId: Id, entrees: Record<string, unknown>, consigne: string, change: { styles?: CommandeFabrication["styles"]; dosageMotion?: CommandeFabrication["dosageMotion"]; formats?: RatioFacecam[] } = {}): Promise<{ travailId: Id; versionId?: Id; pretVers?: string; formatsRepris?: string[] }> {
   // Un format ajouté en cours de fabrication est refait par la nouvelle version (constat prod 10/10).
   const repris = await reprendreFormatsEnCours(videoId, entrees);
   // Format sans prix : l'accord est donné d'office côté serveur (lot A), aucune confirmation n'est demandée.
-  const r = await lancerRetouche(videoId, [], consigne, { entrees: repris.entrees });
+  const { formats, ...choix } = change;
+  // Style et animations : ceux de la version sur laquelle on travaille (même encore en fabrication), sauf choix explicite.
+  const { styles, dosageMotion } = (await versionCourante(videoId)).courante.commande;
+  const commande = { ...choix, styles: choix.styles ?? styles, dosageMotion: choix.dosageMotion ?? dosageMotion };
+  // Formats choisis (D-20a) : ils remplacent ceux repris, y compris un format retiré pendant qu'il se fabriquait.
+  const r = await lancerRetouche(videoId, [], consigne, { ...commande, entrees: formats ? entreesAvecFormats(repris.entrees, formats) : repris.entrees });
   await arreterFormatsRepris(repris.travaux);
   const travail = await depots().travaux.obtenir(r.travailId);
   // Lot G : temps estimé en clair (seules les étapes touchées sont refaites) : « Prête vers 14 h 35 ».
@@ -331,6 +343,103 @@ async function nouvelleVersionOuRefus(videoId: Id, entrees: Record<string, unkno
     if (!(e instanceof ErreurStudio)) throw e;
     return { refus: `Je n'ai pas pu lancer la nouvelle version : ${e.message} Votre demande est gardée ici ; renvoyez-la quand c'est réglé.` };
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Réglages simples (D-20a)                                            */
+/* ------------------------------------------------------------------ */
+
+async function etatReglages(videoId: Id) {
+  const video = await depots().videos.obtenir(videoId);
+  if (!video || video.corbeilleLe || video.statut === "archivee") throw new ErreurStudio("INTROUVABLE", "Cette vidéo n'existe plus.");
+  return versionCourante(videoId);
+}
+
+function valeursDe(video: Video, commande: CommandeFabrication): Required<ReglagesEcran> {
+  const style = styleDeLaCommande(commande);
+  return {
+    niveauAnimation: niveauDeLaCommande(commande),
+    retouche: style.visage.retouche,
+    placeSousTitres: style.sousTitres.position,
+    formats: formatsDemandes(lireFormatsFacecam(commande.entrees).ratios, video.ratios),
+    rythmeCoupes: style.coupes.rythmeCoupes,
+    profilSon: style.son.profilSon,
+  };
+}
+
+/** Les choix faits pour la dernière autre vidéo face caméra (champs d'origine « video »). */
+async function derniersChoix(videoId: Id): Promise<ReglagesEcran> {
+  const d = depots();
+  const autres = await d.videos.lister((v) => v.id !== videoId && v.formatId === ID_FORMAT_FACECAM && !v.corbeilleLe && !!v.versionChoisieId);
+  const derniere = autres.sort((a, b) => b.creeLe.localeCompare(a.creeLe))[0];
+  const version = derniere ? await d.versions.obtenir(derniere.versionChoisieId!) : null;
+  if (!derniere || !version) return {};
+  const valeurs = valeursDe(derniere, version.commande);
+  const origine = version.commande.styles?.styleOrigine ?? {};
+  return Object.fromEntries(CHAMPS.flatMap((c) => (origine[c.chemin] === "video" && c.cle in valeurs ? [[c.cle, valeurs[c.cle as keyof ReglagesEcran]]] : [])));
+}
+
+export async function vueReglagesVideo(videoId: Id): Promise<{ valeurs: ReglagesEcran; ouverts: CleReglage[]; derniers: ReglagesEcran; possible: boolean }> {
+  await exigerSession();
+  const { video, courante } = await etatReglages(videoId);
+  const { ouverts } = await ouvertureDesReglages();
+  return { valeurs: valeursDe(video, courante.commande), ouverts, derniers: await derniersChoix(videoId), possible: courante.statut === "prete" || courante.statut === "en_fabrication" };
+}
+
+/* Un appel à la fois par vidéo : deux appels ensemble lisent sinon la même version, et le second efface le premier.
+   (Pas `sousVerrouVideo` : `lancerRetouche` le prend déjà.) */
+const reglagesEnCours = new Map<Id, Promise<unknown>>();
+function unReglageALaFois<T>(videoId: Id, f: () => Promise<T>): Promise<T> {
+  const suite = (reglagesEnCours.get(videoId) ?? Promise.resolve()).catch(() => undefined).then(f);
+  reglagesEnCours.set(videoId, suite);
+  const fin = () => {
+    if (reglagesEnCours.get(videoId) === suite) reglagesEnCours.delete(videoId);
+  };
+  void suite.then(fin, fin);
+  return suite;
+}
+
+/** « Appliquer » : les seuls champs changés, en UNE nouvelle version au plus. Un champ faux : rien n'est appliqué. */
+export async function reglerVideoFacecam(videoId: Id, changements: unknown): Promise<{ rien: true } | { travailId?: Id; versionId?: Id; pretVers?: string; phrase: string }> {
+  await exigerSession();
+  return unReglageALaFois(videoId, () => regler(videoId, changements));
+}
+
+async function regler(videoId: Id, changements: unknown): ReturnType<typeof reglerVideoFacecam> {
+  const { video, courante, choisie } = await etatReglages(videoId);
+  const { valeurs, erreurs } = lireReglages(changements);
+  const { courant, ouverts } = await ouvertureDesReglages();
+  for (const cle of Object.keys(valeurs) as CleReglage[]) if (!ouverts.includes(cle)) erreurs[cle] = "Pas encore possible.";
+  const inconnus = changements && typeof changements === "object" ? Object.keys(changements).filter((k) => !CHAMPS.some((c) => c.cle === k)) : [];
+  const refus = [...CHAMPS.flatMap((c) => (erreurs[c.cle] ? [`${c.libelle} : ${erreurs[c.cle]}`] : [])), ...(inconnus.length ? ["Réglage inconnu."] : [])];
+  if (refus.length) throw new ErreurStudio("REGLAGES_INVALIDES", refus.join(" "));
+
+  const actuelles = valeursDe(video, courante.commande);
+  const changes = Object.fromEntries(Object.entries(valeurs).filter(([cle, v]) => JSON.stringify(v) !== JSON.stringify(actuelles[cle as keyof ReglagesEcran]))) as ReglagesEcran;
+  const cles = Object.keys(changes);
+  if (!cles.length) return { rien: true };
+  const phrase = phraseReglages(changes);
+  const { niveauAnimation, formats } = changes;
+
+  // Seuls les formats : le chemin existant, qui ne fabrique que ce qui manque.
+  if (cles.length === 1 && formats) {
+    const { travaux } = await changerFormatsFacecam(videoId, formats);
+    const travailId = travaux[0] ?? (courante.statut === "en_fabrication" ? courante.travailId : undefined);
+    return { ...(travailId ? { travailId } : {}), phrase };
+  }
+
+  const styles = appliquerReglages({ styles: courante.commande.styles, valeurs: changes, courant });
+  // Pendant une fabrication, la consigne dit aussi d'où l'on part : revenir à un choix d'avant n'est pas un double clic.
+  const consigne = courante.id === choisie.id ? phrase : `${phrase} (après la version ${courante.numero})`;
+  const r = await nouvelleVersion(videoId, courante.commande.entrees ?? {}, consigne, {
+    styles,
+    ...(niveauAnimation ? { dosageMotion: { cran: niveauAnimation, choisiPar: "video" as const } } : {}),
+    ...(formats ? { formats } : {}),
+  });
+  if (niveauAnimation || formats) {
+    await depots().videos.modifier(videoId, { ...(niveauAnimation ? { styles: { ...video.styles, dosageMotion: niveauAnimation } } : {}), ...(formats ? { ratios: formats } : {}) });
+  }
+  return { travailId: r.travailId, versionId: r.versionId, ...(r.pretVers ? { pretVers: r.pretVers } : {}), phrase };
 }
 
 /* ------------------------------------------------------------------ */
@@ -658,7 +767,7 @@ export async function basculerCoupe(videoId: Id, coupeId: string, retablir: bool
 /** Feuille « Retoucher l'image » : 3 crans, « Garder pour les prochaines vidéos » en option. */
 export async function retoucherImage(videoId: Id, image: Partial<ImageFacecam>, options: { garder?: boolean } = {}): Promise<{ travailId: Id }> {
   await exigerSession();
-  const { courante } = await versionCourante(videoId);
+  const { courante, choisie } = await versionCourante(videoId);
   const entrees = courante.commande.entrees ?? {};
   const etat = etatDe(entrees);
   const crans: CranImage[] = ["moins", "juste", "plus"];
@@ -669,7 +778,10 @@ export async function retoucherImage(videoId: Id, image: Partial<ImageFacecam>, 
     if (!crans.includes(cran)) throw new ErreurStudio("VALEUR_INCONNUE", "Ce réglage d'image n'existe pas.");
     nouvelle[k] = cran;
   }
-  const v = await nouvelleVersion(videoId, entreesAvec(entrees, { ...etat, facecam: { ...etat.facecam, image: nouvelle } }), "Image retouchée");
+  // Crans déjà ceux de la version en fabrication : son travail est rendu. Sinon la consigne les dit tous, et d'où l'on part.
+  const enCours = courante.id !== choisie.id && JSON.stringify(nouvelle) === JSON.stringify(etat.facecam.image) ? courante.travailId : undefined;
+  const consigne = `Image retouchée : lumière ${nouvelle.lumiere}, couleurs ${nouvelle.couleurs}, mine ${nouvelle.mine}, dents ${nouvelle.dents} (après la version ${courante.numero})`;
+  const v = enCours ? { travailId: enCours, versionId: courante.id } : await nouvelleVersion(videoId, entreesAvec(entrees, { ...etat, facecam: { ...etat.facecam, image: nouvelle } }), consigne);
   // V6 : crans ET teinte gardés ; la version qui part sera mesurée (référence de la peau et du mur, `facecamLookWill`).
   if (options.garder) await ecrireParametre(CLE_LOOK, lookAGarder(await lookGarde(), nouvelle, etat.reglages.teinte, { videoId, versionId: v.versionId }, maintenant()));
   return { travailId: v.travailId };
@@ -1088,6 +1200,41 @@ export async function relireImagesControle(videoId: Id, etat: EtatMonteur, image
     // Panne du 10/10 : les corrections illisibles sont écartées (motif exact au journal du serveur), le reste sert.
     if (r.ok && (r.ecartees?.length || r.invalide)) console.warn(`[studio] relecture des images : ${[...(r.ecartees ?? []), r.invalide].filter(Boolean).join(" | ").slice(0, 500)}`);
     return r.ok && r.donnees ? r.donnees : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * D-15 : une passe de la relecture en deux passes, par la MÊME porte `imagesPermises`. `sansImage` : rien ne pouvait
+ * partir ; null : Claude n'a pas répondu. Journal : vidéo, passe, images parties et refusées, durée ; jamais un texte lu.
+ */
+export async function relireImagesDeuxPasses(
+  videoId: Id,
+  passages: EtatMonteur["facecam"]["passages"],
+  images: (ImageControle & { nom: string })[],
+  options: { passe: 1 | 2; depuis?: string; origine?: "studio" | "usine" },
+): Promise<{ lecture?: LectureRegard; corrections?: OperationFacecam[]; sansImage?: boolean } | null> {
+  const debut = Date.now();
+  try {
+    const mode = modeImagesClaude(await lireReglageFacecam("facecam.imagesClaude").catch(() => undefined));
+    const { images: permises, refusees } = imagesPermises(images, mode);
+    const journal = (suite: string) => console.warn(`[studio] relecture ${options.passe}/2 de ${videoId} : ${permises.length} image(s) parties, ${refusees.length} refusée(s)${refusees.length ? ` (${[...new Set(refusees.map((r) => r.raison))].join(", ")})` : ""}, ${Date.now() - debut} ms${suite}`);
+    if (!permises.length) {
+      journal("");
+      return { sansImage: true };
+    }
+    const variable = [
+      `<elements>\n${passages.map((p) => `${p.id} · ${p.type} · ${p.texte ?? ""}`).join("\n")}\n</elements>`,
+      "Les images suivent, chacune précédée de son nom puis, entre crochets, de l'élément qu'elle montre.",
+    ].join("\n");
+    const r = await surveillerCout(
+      "monteur",
+      videoId,
+      await executerRolePourVideo(videoId, roleRelectureDeuxPasses, { contexte: {}, variable, images: permises.map((i) => ({ type: i.type, base64: i.base64, legende: `${i.nom}${i.elementId ? ` [${i.elementId}]` : ""}` })) }, { etape: "Monteur · relecture en deux passes", facecam: { depuis: options.depuis ?? maintenant() }, ...(options.origine ? { origine: options.origine } : {}) }),
+    );
+    journal(r.ok && r.donnees ? "" : ", sans réponse lisible");
+    return r.ok && r.donnees ? { lecture: { images: r.donnees.images }, corrections: r.donnees.corrections } : null;
   } catch {
     return null;
   }
