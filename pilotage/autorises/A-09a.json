@@ -23,7 +23,8 @@
     "src/domaine/facecam-allumage.ts",
     "src/domaine/facecam-reglages.ts",
     "tests/facecam-reglages.test.ts",
-    "deploiement/env.exemple"
+    "deploiement/env.exemple",
+    "tests/usine/inventaire/divers.test.ts"
   ],
   "accords": []
 }
