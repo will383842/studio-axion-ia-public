@@ -334,6 +334,8 @@ export async function contenuDuTour(options: OptionsTour = {}): Promise<void> {
   void lancerAnnexe("corbeille", async () => (await import("./corbeille")).purgerCorbeille(), 0);
   // X-18b : SIMULATION. Dit les prises qui seraient retirées (durée non réglée : retour immédiat). N'efface rien.
   void lancerAnnexe("garde des prises", async () => (await import("./suppression-video")).direRetraitPrises(), 0);
+  // X-18b : avis et question sur les prises (durée non réglée : rien). Aucun effacement par cette boucle.
+  void lancerAnnexe("questions sur les prises", async () => (await import("./garde-prise-facecam")).proposerGardePrises(), 0);
   // X-25a : les images d'internet sans « oui » depuis 24 h sont effacées (au plus une fois par heure, même réglage éteint).
   void lancerAnnexe("images d'internet non retenues", async () => (await import("./images-internet")).effacerImagesNonRetenues(), 0);
   void lancerAnnexe("rendus de carrousels", async () => (await import("@/visuels/services/boucle-rendu")).reprendreRendusDeLaBoucle(), 0);

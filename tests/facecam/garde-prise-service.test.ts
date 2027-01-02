@@ -886,3 +886,57 @@ describe("le retrait branché : SIMULATION seulement", () => {
     expect(deletes()).toEqual([]);
   });
 });
+
+describe("la boucle branchée, effacement réel impossible (lot Q1)", () => {
+  const vraieGarde = async () => (await vi.importActual<typeof import("@/services/garde-prise-boucle")>("@/services/garde-prise-boucle")).boucleGardeBranchee();
+
+  async function tourDeFond() {
+    const b = await import("@/services/boucle");
+    await b.contenuDuTour();
+    await Promise.all(b.annexesEnVol().values());
+  }
+
+  it("un tour de la boucle de fond pose l'avis, puis la question", async () => {
+    await poser("v-a");
+    avancer(23);
+    await tourDeFond();
+    expect(await notifications("v-a")).toEqual([expect.stringContaining("Dans 7 jours")]);
+    avancer(7);
+    await tourDeFond();
+    expect((await etat("v-a"))?.statut).toBe("demandee");
+    expect(deletes()).toEqual([]);
+  });
+
+  it("en production, ni le mode par défaut ni « reel » n'efface quoi que ce soit", async () => {
+    // La vraie réponse de `garde-prise-boucle`, pas celle que les autres essais supposent.
+    boucle.branchee = await vraieGarde();
+    expect(boucle.branchee).toBe(false);
+    enProduction();
+    await poser("v-a");
+    await jusquAlaQuestion("v-a");
+    const avant = contenu();
+    // Mode absent : essai à blanc.
+    await service.repondreEffacementPrise("v-a", "oui");
+    // Mode « reel » : le oui est refusé.
+    await modeReelAllume();
+    await expect(service.repondreEffacementPrise("v-a", "oui")).rejects.toThrow("pas encore disponible");
+    for (let i = 0; i < 5; i++) {
+      avancer(2);
+      await tourDeFond();
+    }
+    expect((await etat("v-a"))?.statut).toBe("demandee");
+    expect(deletes()).toEqual([]);
+    expect(contenu()).toEqual(avant);
+    boucle.branchee = true;
+  });
+
+  it("durée non réglée : la boucle n'écrit rien et n'appelle pas le stockage", async () => {
+    await ecrireParametre("facecam.gardeJours.prises", null);
+    await poser("v-a");
+    avancer(400);
+    const avant = JSON.stringify([await depots().parametres.lister(), await depots().notifications.lister()]);
+    await service.proposerGardePrises();
+    expect(JSON.stringify([await depots().parametres.lister(), await depots().notifications.lister()])).toBe(avant);
+    expect(appels).toEqual([]);
+  });
+});
