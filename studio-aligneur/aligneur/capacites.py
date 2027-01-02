@@ -13,7 +13,7 @@ VERSION = "3"
 TEXTE_MAX = 40
 EXCLUS = ("source", "idTravail")
 # Réglages de la route `image` que ce conteneur applique.
-REGLAGES_IMAGE = {"image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible", "image.retouche"}
+REGLAGES_IMAGE = {"image.bilan", "image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible", "image.retouche"}
 
 
 def capacites_aligneur(routes_branchees: Iterable[str]) -> list[str]:

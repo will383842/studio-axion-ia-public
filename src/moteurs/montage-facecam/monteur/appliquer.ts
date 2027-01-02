@@ -107,6 +107,12 @@ export interface TraceConsigne {
   cartesAutoRetirees?: string[];
   /** Cartes automatiques remises par cette consigne (« remets la carte … ») : Annuler les retire de nouveau. */
   cartesAutoRemises?: string[];
+  /** Passages enlevés par cette consigne (« enlève la carte ») : Annuler les rend. */
+  passagesRetires?: PassageMonteur[];
+  /** Modèle d'avant des cartes dont cette consigne a changé le modèle, par identifiant de passage. */
+  modelesAvant?: Record<string, string>;
+  /** Réglages de cartes automatiques d'avant un « remets la carte ». */
+  ajustementsAvant?: AjustementCarteAuto[];
 }
 
 export interface EtatMonteur {
@@ -359,6 +365,8 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
       case "retirer": {
         const avant = facecam.passages.length;
         const passageId = op.passageId;
+        const enleves = (facecam.passages as PassageMonteur[]).filter((p) => p.id === passageId);
+        if (trace && enleves.length) trace.passagesRetires = [...(trace.passagesRetires ?? []), ...enleves];
         facecam.passages = facecam.passages.filter((p) => p.id !== passageId);
         // Vérif V1 : une carte automatique (posée par l'habillage d'après le texte) se retire aussi, par son id.
         if (facecam.passages.length === avant && estCarteAutoActive(facecam, reglages, passageId)) {
@@ -390,6 +398,7 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
         if (!carteDepuisTextesTous(modele as IdModeleMotionTous, p.operation.textes)) return refuser(`Ces textes ne tiennent pas dans ce modèle. Il attend : ${CONVENTION_TEXTES_TOUS[modele as IdModeleMotionTous]}.`);
         const nouvelle: PassageMonteur = { ...p, modele, operation: { ...p.operation, modele } };
         facecam.passages[i] = nouvelle;
+        if (trace && p.modele) trace.modelesAvant = { ...(trace.modelesAvant ?? {}), [p.id]: trace.modelesAvant?.[p.id] ?? p.modele };
         appliquees.push(op);
         return;
       }
@@ -418,6 +427,8 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
           if (trace) trace.cartesAutoRemises = [...(trace.cartesAutoRemises ?? []), id];
         }
         if (connue?.cle) {
+          const touches = reglages.cartesAuto.filter((a) => a.cle === connue.cle && a.retiree);
+          if (trace && touches.length) trace.ajustementsAvant = [...(trace.ajustementsAvant ?? []), ...touches];
           reglages.cartesAuto = reglages.cartesAuto.flatMap((a) => {
             if (a.cle !== connue.cle || !a.retiree) return [a];
             const { retiree: _r, ...reste } = a;
@@ -519,7 +530,7 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
     appliquees.push(op);
   });
 
-  if (trace && (trace.imageAvant || trace.teinteAvant || trace.sonAvant || trace.retablies || trace.cartesAutoRetirees || trace.cartesAutoRemises)) reglages.traces.push(trace);
+  if (trace && (trace.imageAvant || trace.teinteAvant || trace.sonAvant || trace.retablies || trace.cartesAutoRetirees || trace.cartesAutoRemises || trace.passagesRetires || trace.modelesAvant || trace.ajustementsAvant)) reglages.traces.push(trace);
   return { etat: { facecam, reglages }, appliquees, alertes, aDeposer, refusees, aConfirmer, indisponibles };
 }
 
@@ -571,9 +582,39 @@ export function recalerPassages(etat: EtatMonteur): EtatMonteur {
   };
 }
 
+/** La carte avec un autre modèle (le même passage : id, ancre et textes ne bougent pas). */
+function avecModele(p: PassageMonteur, modele: string): PassageMonteur {
+  return { ...p, modele, operation: { ...p.operation, modele } as OperationFacecam };
+}
+
 /**
- * « Annuler » une consigne comprise : retire ses passages, ses coupes et ses bruitages, et remet l'image, la teinte, le
- * son et les coupes rétablies comme avant elle (sauf ce qu'une consigne plus récente a changé depuis). La consigne
+ * Passages et traces une fois la consigne annulée : ses passages partent, ceux qu'elle avait enlevés reviennent, ses
+ * modèles changés reprennent celui d'avant. Un changement plus récent du même passage est gardé, et hérite de l'« avant »
+ * pour qu'une annulation suivante remonte jusqu'au bout.
+ */
+function annulerSurPassages(etat: EtatMonteur, consigneId: string): { passages: EntreesFacecam["passages"]; traces: TraceConsigne[] } {
+  const rang = etat.reglages.traces.findIndex((t) => t.consigneId === consigneId);
+  const trace = etat.reglages.traces[rang];
+  let passages = (etat.facecam.passages as PassageMonteur[]).filter((p) => p.consigneId !== consigneId);
+  // Les autres traces ne doivent pas faire revenir un passage posé par la consigne annulée.
+  const traces = etat.reglages.traces.map((t) => (t.passagesRetires ? { ...t, passagesRetires: t.passagesRetires.filter((p) => p.consigneId !== consigneId) } : t));
+
+  for (const [id, modele] of Object.entries(trace?.modelesAvant ?? {})) {
+    const suivante = traces.findIndex((t, i) => i > rang && (t.modelesAvant?.[id] !== undefined || t.passagesRetires?.some((p) => p.id === id)));
+    const t = traces[suivante];
+    if (!t) passages = passages.map((p) => (p.id === id ? avecModele(p, modele) : p));
+    else if (t.modelesAvant?.[id] !== undefined) traces[suivante] = { ...t, modelesAvant: { ...t.modelesAvant, [id]: modele } };
+    else traces[suivante] = { ...t, passagesRetires: t.passagesRetires!.map((p) => (p.id === id ? avecModele(p, modele) : p)) };
+  }
+  for (const p of trace?.passagesRetires ?? []) {
+    if (p.consigneId !== consigneId && !passages.some((x) => x.id === p.id)) passages.push(p);
+  }
+  return { passages, traces: traces.filter((t) => t.consigneId !== consigneId) };
+}
+
+/**
+ * « Annuler » une consigne comprise : retire ses passages, ses coupes et ses bruitages, rend les cartes qu'elle avait
+ * enlevées ou changées, et remet l'image, la teinte, le son et les coupes rétablies comme avant elle (sauf ce qu'une consigne plus récente a changé depuis). La consigne
  * reste visible, marquée « annulée ».
  */
 export function annulerConsigne(etat: EtatMonteur, consigneId: string): EtatMonteur {
@@ -589,13 +630,16 @@ export function annulerConsigne(etat: EtatMonteur, consigneId: string): EtatMont
   if (trace?.sonAvant && !plusRecentes.some((t) => t.sonAvant)) son = { ...son, ...trace.sonAvant };
   son.bruitages = son.bruitages.filter((b) => b.consigneId !== consigneId);
   const retablies = etat.facecam.coupes.retablies.filter((id) => !trace?.retablies?.includes(id));
+  const { passages, traces } = annulerSurPassages(etat, consigneId);
+  const avant = trace?.ajustementsAvant ?? [];
+  const cartesAuto = avant.length ? [...etat.reglages.cartesAuto.filter((a) => !avant.some((x) => x.cle === a.cle)), ...avant] : etat.reglages.cartesAuto;
   const consignes: ConsigneFacecam[] = etat.facecam.consignes.map((c) => (c.id === consigneId ? { ...c, etat: "annulee" } : c));
   return recalerPassages({
     facecam: {
       ...etat.facecam,
       image,
       coupes: { ...etat.facecam.coupes, retablies },
-      passages: etat.facecam.passages.filter((p) => (p as PassageMonteur).consigneId !== consigneId),
+      passages,
       consignes,
     },
     reglages: {
@@ -604,7 +648,8 @@ export function annulerConsigne(etat: EtatMonteur, consigneId: string): EtatMont
       son,
       coupesDemandees: etat.reglages.coupesDemandees.filter((c) => c.consigneId !== consigneId),
       cartesAutoRetirees: [...(etat.reglages.cartesAutoRetirees ?? []).filter((id) => !trace?.cartesAutoRetirees?.includes(id)), ...(trace?.cartesAutoRemises ?? [])],
-      traces: etat.reglages.traces.filter((t) => t.consigneId !== consigneId),
+      cartesAuto,
+      traces,
     },
   });
 }

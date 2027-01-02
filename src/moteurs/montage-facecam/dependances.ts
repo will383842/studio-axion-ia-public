@@ -17,6 +17,7 @@ import { obtenirServiceRendu, renduSimule } from "@/fournisseurs/rendu/client";
 import type { OutilsMontage } from "@/briques/composition/montage";
 import type { MemoireCartesAuto } from "@/briques/habillage-facecam";
 import { alignementFacecam, type ServicesCalage } from "./alignement-modele";
+import { facecamAvecBilanImage } from "./bilan-image";
 import type { DependancesChaine } from "./chaine";
 import { GLOSSAIRE_FACECAM } from "./glossaire";
 import { recetteFacecam, RECETTE_COMPOSITION_FACECAM } from "./habillage";
@@ -157,7 +158,13 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   const urlLecture = async (cle: string) => (stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_LECTURE_SEC) : stockage.urlLecture(cle));
   const captures = services.captures ? () => services.captures!(commande) : undefined;
   return {
-    facecam: services.vosMots ? facecamAvecVosMots(facecam, services.vosMots) : facecam,
+    // C-17 : mesures de l'image demandées au cadrage (`facecam.bilanImage`, éteint). Tout doute : demandes inchangées.
+    facecam: facecamAvecBilanImage(
+      services.vosMots ? facecamAvecVosMots(facecam, services.vosMots) : facecam,
+      async () => (await import("@/services/reglages-facecam")).lireReglageFacecam<boolean>("facecam.bilanImage"),
+      async () => (await (await import("@/services/capacites-conteneurs")).capaciteDisponible("image.bilan")).etat === "disponible",
+      commande.styles?.styleVerrouille?.visage.peauCible ?? null,
+    ),
     ...(captures ? { captures } : {}),
     ...(services.poidsVariable ? { poidsVariable: services.poidsVariable } : {}),
     ...(services.recalculCoupes ? { recalculCoupes: services.recalculCoupes } : {}),
