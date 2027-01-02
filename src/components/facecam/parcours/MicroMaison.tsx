@@ -99,7 +99,18 @@ export function controleurDictee(p: PortsMicro) {
       // Annulé (ou page quittée) pendant la demande d'accès : le micro est relâché aussitôt.
       if (mien !== tour) return void obtenu.getTracks().forEach((piste) => piste.stop());
       flux = obtenu;
-      const e = p.enregistreur(obtenu, { audioBitsPerSecond: DEBIT });
+      let e: MediaRecorder;
+      // Format refusé ou micro perdu : on relâche le micro et on le dit.
+      const abandonner = () => {
+        enregistreur = null;
+        relacher();
+        dire("repos", PHRASES_DICTEE.panne);
+      };
+      try {
+        e = p.enregistreur(obtenu, { audioBitsPerSecond: DEBIT });
+      } catch {
+        return abandonner();
+      }
       enregistreur = e;
       e.ondataavailable = (ev) => {
         if (mien === tour && ev.data.size) morceaux.push(ev.data);
@@ -112,7 +123,11 @@ export function controleurDictee(p: PortsMicro) {
         if (!voulu) return dire("interrompu", PHRASES_DICTEE.interrompu);
         void envoyer();
       };
-      e.start();
+      try {
+        e.start();
+      } catch {
+        return abandonner();
+      }
       debut = p.horloge();
       dire("ecoute", PHRASES_DICTEE.ecoute);
       arreterTic = p.chaqueSeconde(() => {
