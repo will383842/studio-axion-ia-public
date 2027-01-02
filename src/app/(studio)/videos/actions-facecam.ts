@@ -8,9 +8,10 @@
 import { revalidatePath } from "next/cache";
 import { rafraichirFaceCamera } from "@/app/(studio)/face-camera/rafraichir";
 import type { ImageFacecam } from "@/domaine/facecam";
-import { livrerSansMontage, reessayerMiseEnTexte, relancerHabillage } from "@/services/arret-clair-facecam";
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
+import { repondreAvisPrise } from "@/services/envoi-facecam";
+import { livrerSansMontage, reessayerMiseEnTexte, relancerHabillage } from "@/services/arret-clair-facecam";
 import { reglerSeuilAlerte } from "@/services/cout-reel-video";
 import { transcrireRemarque, type ResultatDictee } from "@/services/dictee-facecam";
 import { deciderLogo, type VueLogo } from "@/services/logos-outils";
@@ -180,6 +181,14 @@ export async function reessayerEffetAction(videoId: string, passageId: string): 
 /** B-06 : les trois gestes de l'arrêt clair. */
 async function geste(videoId: string, f: (id: string) => Promise<{ travailId: string }>): Promise<Resultat<{ travailId: string }>> {
   const r = await essayer(() => f(videoId));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+/** B-14 : « Monter quand même » ou « Je refilme ». */
+export async function repondreAvisPriseAction(videoId: string, reponse: "monter" | "refilmer"): Promise<Resultat<{ etat: "rien" | "continue" | "annulee" }>> {
+  const r = await essayer(() => repondreAvisPrise(videoId, reponse));
   rafraichir(videoId);
   if (r.ok) rafraichirFaceCamera(videoId);
   return r;
