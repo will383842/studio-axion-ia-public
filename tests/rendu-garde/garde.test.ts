@@ -130,8 +130,22 @@ describe("tableau animé sous délai de garde", { timeout: 120_000 }, () => {
     expect(essai).toBe(`${premiere}-e1`);
   });
 
-  it("composition figée : UNE nouvelle demande (autre identifiant), puis échec définitif ; relance sans repayer", async () => {
+  it("composition du second vertical figée : le premier, déjà prêt, est livré et le manque est dit (blocage réel du 14/10)", async () => {
     const b = bancDeuxVerticaux((d, compositions) => (estComplet(d) && compositions >= 2 ? { statut: "en_cours", progression: 61 } : null), avecGarde);
+    const { travail, resultat } = await tourner(b.moteur, b.commande, await b.moteur.lancer(b.commande, ctx("t-compo-2")), 200, 5 * MIN);
+    expect(travail.statut).toBe("termine");
+    const [premiere, essai] = b.compositionsSoumises().slice(-2);
+    expect(essai).toBe(`${premiere}-e1`);
+    expect(b.compositionsSoumises()).toHaveLength(3);
+    expect(resultat?.sorties).toHaveLength(1);
+    const alerte = resultat?.noteQualite?.alertes.find((a) => a.message.startsWith("Il manque"));
+    expect(alerte?.gravite).toBe("attention");
+    expect(alerte?.message).toMatch(/Rendu sans nouvelle depuis 15 min/);
+    expect(alerte?.message).toMatch(/ne le publiez ni sur TikTok ni sur YouTube Shorts/);
+  });
+
+  it("composition figée : UNE nouvelle demande (autre identifiant), puis échec définitif ; relance sans repayer", async () => {
+    const b = bancDeuxVerticaux((d, compositions) => (estComplet(d) && compositions >= 1 ? { statut: "en_cours", progression: 61 } : null), avecGarde);
     const { travail } = await tourner(b.moteur, b.commande, await b.moteur.lancer(b.commande, ctx("t-compo")), 200, 5 * MIN);
     expect(travail.statut).toBe("echec");
     expect(travail.etapes.find((e) => e.cle === "montage")?.statut).toBe("echec");

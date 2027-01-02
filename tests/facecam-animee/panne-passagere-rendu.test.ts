@@ -33,6 +33,16 @@ const travailEnRendu = async (moteur: ReturnType<typeof creerMoteurMontageFaceca
   return { ...t, parametres: { ...t.parametres, facecamAnimeeV4: etatRendu() } };
 };
 const etatDe = (t: Travail) => t.parametres?.facecamAnimeeV4 as EtatChaineV4;
+/**
+ * Vrais outils du service : le plan de scènes (allumé par défaut) se compose dans un pas à lui seul, AVANT le rendu. On le joue ici :
+ * le tour suivant interroge le service de montage.
+ */
+const travailPretAInterroger = async (moteur: ReturnType<typeof creerMoteurMontageFacecamAnimee>): Promise<Travail> => {
+  const t = (await moteur.avancer(await travailEnRendu(moteur), COMMANDE)).travail;
+  expect(etatDe(t).etape).toBe("rendu");
+  expect(etatDe(t).planScenes).toBeDefined();
+  return t;
+};
 
 describe("GV2-04 · service de montage muet : attente bornée", () => {
   const signer = { lecture: async (c: string) => `https://l.invalid/${c}`, depot: async (c: string) => `https://d.invalid/${c}` };
@@ -43,7 +53,7 @@ describe("GV2-04 · service de montage muet : attente bornée", () => {
     const etat = vi.fn().mockRejectedValueOnce(silence()).mockResolvedValueOnce(termine);
     const outils = await outilsFacecamAnimee({ videoId: "v-1", travailId: "t-1", production: false, signer, rendu: { soumettre: vi.fn(), etat } });
     const moteur = creerMoteurMontageFacecamAnimee({ outils: async () => outils, statutFormat: "masque" });
-    let t = await travailEnRendu(moteur);
+    let t = await travailPretAInterroger(moteur);
     const r1 = await moteur.avancer(t, COMMANDE);
     expect(r1.travail.statut).toBe("en_cours");
     expect(etatDe(r1.travail).muets?.rendu).toBe(1);
@@ -57,7 +67,7 @@ describe("GV2-04 · service de montage muet : attente bornée", () => {
     const etat = vi.fn().mockRejectedValueOnce(silence()).mockResolvedValueOnce({ statut: "en_cours", progression: 10 }).mockRejectedValueOnce(silence());
     const outils = await outilsFacecamAnimee({ videoId: "v-1", travailId: "t-1", production: false, signer, rendu: { soumettre: vi.fn(), etat } });
     const moteur = creerMoteurMontageFacecamAnimee({ outils: async () => outils, statutFormat: "masque" });
-    let t = await travailEnRendu(moteur);
+    let t = await travailPretAInterroger(moteur);
     for (const attendu of [1, 0, 1]) {
       t = (await moteur.avancer(t, COMMANDE)).travail;
       expect(t.statut).toBe("en_cours");
@@ -71,7 +81,7 @@ describe("GV2-04 · service de montage muet : attente bornée", () => {
     });
     const outils = await outilsFacecamAnimee({ videoId: "v-1", travailId: "t-1", production: false, signer, rendu: { soumettre: vi.fn(), etat } });
     const moteur = creerMoteurMontageFacecamAnimee({ outils: async () => outils, statutFormat: "masque" });
-    let t = await travailEnRendu(moteur);
+    let t = await travailPretAInterroger(moteur);
     for (let k = 1; k <= 60; k++) {
       t = (await moteur.avancer(t, COMMANDE)).travail;
       expect(t.statut).toBe("en_cours");
@@ -85,7 +95,7 @@ describe("GV2-04 · service de montage muet : attente bornée", () => {
     const etat = vi.fn(async () => ({ statut: "echec" as const, erreur: { code: "x", message: "m", reessayable: true } }) as never);
     const outils = await outilsFacecamAnimee({ videoId: "v-1", travailId: "t-1", production: false, signer, rendu: { soumettre: vi.fn(), etat } });
     const moteur = creerMoteurMontageFacecamAnimee({ outils: async () => outils, statutFormat: "masque" });
-    const r = await moteur.avancer(await travailEnRendu(moteur), COMMANDE);
+    const r = await moteur.avancer(await travailPretAInterroger(moteur), COMMANDE);
     expect(r.travail.statut).toBe("echec");
     expect(r.travail.erreur?.messagePourWill).toMatch(/Le montage de la vidéo n'a pas abouti/);
   });

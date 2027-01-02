@@ -281,7 +281,7 @@ describe("lot J · rien d'autre n'affiche de prix", () => {
 
   it("écrans face caméra et Décor IA : aucun montant ni formatage de prix ; seule la carte en montre un", () => {
     // MonMonteur.tsx = Réglages › Mon monteur : total du mois et plafond, les seuls montants permis hors de la carte.
-    const fichiers = [...readdirSync(join(racine, "components/facecam")).filter((f) => f !== "MonMonteur.tsx").map((f) => `components/facecam/${f}`), "components/reglages/DecorIa.tsx"];
+    const fichiers = [...(readdirSync(join(racine, "components/facecam"), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && f !== "MonMonteur.tsx").map((f) => `components/facecam/${f}`), "components/reglages/DecorIa.tsx"];
     for (const f of fichiers) {
       const t = lire(f);
       expect(t, f).not.toMatch(/formaterMontant|€|montantCentimes|phraseCarte/);

@@ -4,7 +4,8 @@
  * l'impact ; raté : l'objet 3D (repli gratuit) sort, « Effet non réussi — Réessayer » ; sans la passe : repli, rien
  * n'est dit. Doubles du studio-aligneur et du rendu, aucun réseau, aucune dépense.
  */
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { etapesOptionnellesPermises } from "@/moteurs/montage-facecam/accroches";
 import { MESSAGE_EFFET_RATE, REGLES_PRESERVATION, type EffetRealistePrepare, type ResultatEffetRealiste } from "@/briques/effet-realiste";
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import type { CommandeFabrication } from "@/domaine/types";
@@ -75,7 +76,25 @@ function cadrage(f: ReturnType<typeof creerFacecamSimule>) {
   return f.soumises.find((s) => (s.demande.parametres as { etape?: string }).etape === "cadrage")!.demande.parametres as { decor?: { effets?: boolean; fenetre: { x: number; largeur: number }; morceaux: { source: string; debutSec: number; finSec: number; fichierCle?: string }[] }; plans: { priseDebutSec: number; priseFinSec: number; cadre: { x: number; largeur: number; hauteur: number } }[] };
 }
 
+vi.mock("@/moteurs/montage-facecam/accroches", async (importOriginal) => {
+  const vrai = await importOriginal<typeof import("@/moteurs/montage-facecam/accroches")>();
+  return { ...vrai, etapesOptionnellesPermises: vi.fn(vrai.etapesOptionnellesPermises) };
+});
+
 describe("lot K · effet réaliste dans la chaîne face caméra", () => {
+  // X-16 verrouille les effets réalistes en face caméra : on lève le verrou ici pour continuer à prouver la chaîne.
+  beforeEach(() => void vi.mocked(etapesOptionnellesPermises).mockReturnValue({ decor: false, effetsRealistes: true, logoRecolore: false }));
+
+  it("verrou X-16 : la passe n'est jamais lancée, le repli gratuit sort", async () => {
+    vi.mocked(etapesOptionnellesPermises).mockReset();
+    const effetsRealistes = vi.fn(async () => []);
+    const etat = await jusquAuBout({ facecam: creerFacecamSimule(), monteur, effetsRealistes });
+    expect(etat.fini).toBe(true);
+    expect(effetsRealistes).not.toHaveBeenCalled();
+    expect(etat.effetsRealistes?.resultats[0].statut).toBe("non-lance");
+    expect(etat.monteur?.effets?.map((x) => x.id)).toEqual(["objet"]);
+  });
+
   it("réussi : morceau dans le plan du cadrage (fenêtre d'extraction), vitre brisée gardée, objet 3D écarté", async () => {
     const facecam = creerFacecamSimule();
     const appels: { effets: number; priseCle: string; decorApplique: boolean }[] = [];

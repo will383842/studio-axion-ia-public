@@ -100,8 +100,16 @@ describe("2. l'origine « usine » est écrite en dur à un seul endroit", () =>
   const credits_ts = join(SRC, "services/credits.ts");
   const autres = sources(SRC).filter((f) => f !== credits_ts);
 
-  it("aucun fichier hors credits.ts ne fixe `origine: \"usine\"`", () => {
-    expect(autres.filter((f) => /origine\s*:\s*["']usine["']/.test(lire(f)))).toEqual([]);
+  // Hors dépense, liste FERMÉE avec le compte exact : origine d'une PROGRAMMATION de publication (porte de l'Usine) et contrôle
+  // de conformité des moteurs (commande fictive). Aucune de ces trois lignes ne réserve un montant.
+  const HORS_DEPENSE = ["app/api/usine/commandes/route.ts × 1", "moteurs/conformite.ts × 1", "services/porte-programmations.ts × 1"];
+  it("aucun fichier hors credits.ts ne fixe `origine: \"usine\"` (hors liste sans dépense)", () => {
+    const fixent = autres.flatMap((f) => {
+      const n = lire(f).match(/origine\s*:\s*["']usine["']/g)?.length ?? 0;
+      return n ? [`${f.slice(SRC.length + 1)} × ${n}`] : [];
+    });
+    expect(fixent.sort()).toEqual(HORS_DEPENSE);
+    for (const ligne of HORS_DEPENSE) expect(lire(join(SRC, ligne.split(" × ")[0]!)), ligne).not.toMatch(/verifierEtReserver|executerRolePourVideo/);
   });
 
   it("dans credits.ts, `reserverPourUsine` fixe « usine » et l'aiguillage n'y mène que par elle", () => {
@@ -316,7 +324,13 @@ describe("5. L3-01 : options payantes hors porte (clic de Will uniquement)", () 
  * src/services/cas-concret-socle.ts (aucun n'appelle `executerRolePourVideo` sans origine au 18/10 hors facecam-animee.ts).
  * Liste FERMÉE : un appel nouveau sans origine, ou un appel branché, la fait rougir (la mettre à jour, avec le lot 4).
  */
+// Les quatre appels du monteur face caméra ci-dessous n'ont pas l'origine en main : `executerRolePourVideo` la relit alors sur la
+// dernière version de la vidéo (`origineDeLaVideo`, illisible = Usine) : une vidéo de l'Usine reste bloquante.
 const SANS_ORIGINE_LOT_4 = [
+  "src/services/animation-facecam.ts × 1",
+  "src/services/extraits-facecam.ts × 1",
+  "src/services/ouverture-facecam.ts × 1",
+  "src/services/scene-inventee-facecam.ts × 1",
   "src/services/monteur-facecam.ts × 1",
   "src/services/publications.ts × 1",
   "src/services/site-videos.ts × 1",

@@ -43,6 +43,10 @@ import { roleMonteurFacecam, roleRelectureFacecam } from "@/moteurs/montage-face
 import { PHRASE_VERSION_SIMPLE_PANNE, piloterMonteur, type ReponseAppel } from "@/moteurs/montage-facecam/monteur/agent";
 import { reglagesMonteurVides, type EtatMonteur, type PassageMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
 import type { ReponseMonteur } from "@/moteurs/montage-facecam/monteur/operations";
+import { roleExtraits } from "@/moteurs/montage-facecam/extraits";
+import { roleOuverture } from "@/moteurs/montage-facecam/ouverture";
+import { roleMonteurHabillage, roleRelectureDeuxPasses } from "@/moteurs/montage-facecam/monteur/role";
+import { roleReprises } from "@/moteurs/montage-facecam/reprises-claude";
 import { CLE_ESSAI_CLAUDE, fauxFetch, fluxReussi, reponseFlux } from "./helpers/g0";
 
 /** Tous les rôles qui partent à Claude, par le nom de leur export. */
@@ -63,6 +67,12 @@ const ROLES: Record<string, DefinitionRole> = {
   rolePasseportWeb,
   roleMonteurFacecam,
   roleRelectureFacecam,
+  // Monteur face caméra : extraits, ouverture, habillage, relecture en deux passes, reprises.
+  roleExtraits: roleExtraits as DefinitionRole,
+  roleOuverture: roleOuverture as DefinitionRole,
+  roleMonteurHabillage: roleMonteurHabillage as DefinitionRole,
+  roleRelectureDeuxPasses: roleRelectureDeuxPasses as DefinitionRole,
+  roleReprises: roleReprises as DefinitionRole,
   // Comité éditorial des idées (lot groupé, éteint par défaut).
   roleComite: roleComite as DefinitionRole,
   // Premier commentaire et visuel d'une publication.

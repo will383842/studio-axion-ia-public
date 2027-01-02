@@ -87,7 +87,8 @@ describe("éteint = identique", () => {
     const importeurs = sources
       .map((f) => relative(RACINE, f).split(sep).join("/"))
       .filter((f) => !f.endsWith("camera-couverture/courbes-camera.ts"))
-      .filter((f) => readFileSync(join(RACINE, f), "utf8").includes("courbes-camera"));
+      // Un champ `source: "…"` (fiche d'un effet « à venir » au catalogue) cite le chemin sans rien importer.
+      .filter((f) => readFileSync(join(RACINE, f), "utf8").replace(/^\s*source: "[^"\n]*",?$/gm, "").includes("courbes-camera"));
     // Décision du pilote (T-EXT-44) : `motion-film.ts` est le seul importateur permis ; tout autre reste refusé.
     expect(importeurs.filter((f) => f !== "src/briques/plan-scenes/tutoriel/motion-film.ts")).toEqual([]);
     expect(importeurs).toEqual(["src/briques/plan-scenes/tutoriel/motion-film.ts"]);
