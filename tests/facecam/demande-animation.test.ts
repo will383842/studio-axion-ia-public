@@ -45,10 +45,35 @@ describe("A-09a · demande d'animation", () => {
     expect(demandeAnimation({ ...ENTREE, mots: [] })).toEqual({ rien: "sans-animation" });
   });
 
-  it("A-09b : les bruitages sont recopiés tels quels ; absents, la demande ne change pas", () => {
-    const parametres = (bruitages?: boolean) => (demandeAnimation({ ...ENTREE, ...(bruitages === undefined ? {} : { bruitages }) }) as { demande: { parametres: Record<string, unknown> } }).demande.parametres;
-    expect(parametres(true).bruitages).toBe(true);
-    expect(parametres(false).bruitages).toBe(false);
-    expect(parametres()).not.toHaveProperty("bruitages");
+  it("D-11 : les animations de la face caméra sont toujours demandées muettes", () => {
+    const parametres = (demandeAnimation({ ...ENTREE, bruitages: true } as EntreeDemandeAnimation) as { demande: { parametres: Record<string, unknown> } }).demande.parametres;
+    expect(parametres).not.toHaveProperty("bruitages");
+  });
+
+  const CAPTURES = [{ id: "cap_1", cle: "studio/essai/c.png", largeur: 800, hauteur: 600, zone: { x: 0, y: 0, l: 0.5, h: 0.5 } }];
+  const AVEC = animation.depuisElements(
+    [{ id: "Chrono", debut: 1, fin: 2.4 }, { id: "capture-inclinee", debut: 2.5, fin: 4.5, medias: ["capture/cap_1"] }],
+    MOTS,
+    { moteur: "plaquettes-v4", niveau: "equilibre", numeroStyle: 1 },
+  );
+  const lue = (e: Partial<EntreeDemandeAnimation>) => demandeAnimation({ ...ENTREE, bloc: AVEC, ...e }) as unknown as { demande: { lectures: Record<string, string>; parametres: { plan: { elementsV4: Record<string, unknown>[] } } } };
+
+  it("D-10 : une lecture par capture, nommée d'après l'identifiant, avec sa taille et sa zone", () => {
+    const { demande } = lue({ captures: CAPTURES });
+    expect(demande.lectures).toEqual({ piste: ENTREE.pisteCle, "capture:cap_1.png": "studio/essai/c.png" });
+    expect(demande.parametres.plan.elementsV4[1]).toMatchObject({ medias: ["capture-cap_1.png"], capture: { largeur: 800, hauteur: 600, zone: { x: 0, y: 0, l: 0.5, h: 0.5 } } });
+  });
+
+  it("D-10 : capture retirée, type inconnu ou capacité absente : la plaquette ne part pas, le reste reste", () => {
+    for (const captures of [undefined, [], [{ ...CAPTURES[0]!, cle: "studio/essai/c.gif" }], [{ ...CAPTURES[0]!, id: "../x" }]]) {
+      const { demande } = lue({ captures });
+      expect(demande.lectures).toEqual({ piste: ENTREE.pisteCle });
+      expect(demande.parametres.plan.elementsV4.map((e) => e.id)).toEqual(["Chrono"]);
+    }
+  });
+
+  it("D-10 : il ne reste rien à poser : aucune demande", () => {
+    const seule = { ...AVEC, plaquettes: [AVEC.plaquettes[1]!] };
+    expect(demandeAnimation({ ...ENTREE, bloc: seule })).toEqual({ rien: "sans-animation" });
   });
 });

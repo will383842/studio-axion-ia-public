@@ -206,3 +206,16 @@ describe("A-09b · une seule compression", () => {
     expect(panne.f.deposes).toHaveLength(1);
   });
 });
+
+describe("D-10 · les captures dans le rendu des animations", () => {
+  const capture = (nom: string) => ({ id: "capture-inclinee", debut: 5, fin: 8, medias: [`capture-${nom}`], capture: { largeur: 800, hauteur: 600 } });
+
+  it("l'image reçue est gardée ; celle qui n'est pas une image fait retirer sa plaquette, comptée, sans arrêter le rendu", async () => {
+    const f = faux({ telecharger: async (url, fichier) => void writeFileSync(fichier, url === "png" ? Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) : "piste") });
+    const d = demande({ ...PARAMETRES, plan: { elementsV4: [...PARAMETRES.plan.elementsV4, capture("a.png"), capture("b.png")] } });
+    const r = await executerAnimation({ ...d, entrees: { ...d.entrees, "capture:a.png": "png", "capture:b.png": "autre" } }, contexte(), "directe", f.outils);
+    const rendus = (f.rendus[0]!.inputProps as { elementsV4: { medias?: string[] }[] }).elementsV4;
+    expect(rendus).toEqual([...PARAMETRES.plan.elementsV4, capture("a.png")]);
+    expect(r.mesures).toMatchObject({ "captures-retirees": 1, plaquettes: rendus.length });
+  });
+});

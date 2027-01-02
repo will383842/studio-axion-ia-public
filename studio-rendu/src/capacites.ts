@@ -12,6 +12,7 @@ export const CARTES = ["carte.ecran-en-grand", "carte.capture-telephone", "carte
 /** Liste triée, sans doublon. PUR. */
 export function capacitesRendu(operations: readonly string[]): string[] {
   // A-13 : la composition sait baisser le son du fichier livré.
-  // A-10b : les animations se rendent aussi en 4:5, en carré et en 16:9.
-  return [...new Set([...operations, ...(operations.includes("composition") ? [...CARTES, "composition.son-livre"] : []), ...(operations.includes("facecam-animation") ? ["facecam-animation.formats"] : [])])].sort();
+  // A-10b : les animations se rendent aussi en 4:5, en carré et en 16:9. D-10 : elles savent recevoir les captures de la personne.
+  const animation = operations.includes("facecam-animation") ? ["facecam-animation.captures", "facecam-animation.formats"] : [];
+  return [...new Set([...operations, ...animation, ...(operations.includes("composition") ? [...CARTES, "composition.son-livre"] : [])])].sort();
 }

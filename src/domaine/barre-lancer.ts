@@ -9,8 +9,10 @@ export interface EtatBarre {
   apercu: null | { possible: true } | { possible: false; raison: string };
   enApercu: "aucun" | "en-file" | "en-cours" | "pret" | "echec";
   perime: boolean;
+  /** X-37 : l'animation témoin. Absent ou `null` (un des deux réglages éteint, ou aucune animation) : rien n'est proposé. */
+  temoin?: null | "aucun" | "en-file" | "en-cours" | "pret" | "echec";
 }
-export type GesteBarre = "apercu" | "video" | "annuler-apercu" | "reessayer-apercu";
+export type GesteBarre = "apercu" | "video" | "annuler-apercu" | "reessayer-apercu" | "temoin" | "autre-style" | "annuler-temoin" | "reessayer-temoin";
 export interface BoutonBarre {
   geste: GesteBarre;
   libelle: string;
@@ -20,6 +22,18 @@ export interface BoutonBarre {
 }
 
 export function gestesDeLaBarre(e: EtatBarre): BoutonBarre[] {
+  const sans = gestesDAvant(e);
+  if (!e.temoin || e.premiereVideo) return sans;
+  const pret = !e.enFabrication;
+  const video = (libelle: string): BoutonBarre => ({ geste: "video", libelle, principal: true, actif: pret && e.changements > 0 });
+  const autre = (geste: GesteBarre, libelle: string): BoutonBarre => ({ geste, libelle, principal: false, actif: pret });
+  if (e.temoin === "en-file" || e.temoin === "en-cours") return [video("Faire la vidéo maintenant"), autre("annuler-temoin", "Annuler l'animation témoin")];
+  if (e.temoin === "pret") return [video("C'est bon, faire la vidéo"), autre("autre-style", "Autre style")];
+  if (e.temoin === "echec") return [video("Faire la vidéo"), autre("reessayer-temoin", "Réessayer")];
+  return e.changements > 0 ? [...sans, autre("temoin", "Voir une animation d'abord")] : sans;
+}
+
+function gestesDAvant(e: EtatBarre): BoutonBarre[] {
   const pret = !e.enFabrication;
   const aFaire = e.changements > 0;
   const video = (libelle = "Faire la vidéo"): BoutonBarre => ({ geste: "video", libelle, principal: true, actif: pret && aFaire });
