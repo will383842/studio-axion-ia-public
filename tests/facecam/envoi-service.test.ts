@@ -12,7 +12,14 @@ vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: (
 const rattacher = vi.fn();
 const avisDeLaPrise = vi.fn();
 const annulerTravail = vi.fn();
+const monterJeLis = vi.fn();
 vi.mock("@/services/captures-facecam", () => ({ rattacherCaptures: rattacher }));
+// Sans valeur préparée, le vrai montage « je lis » : serveur non relié dans cet essai.
+vi.mock("@/services/fabrication-reseaux", async (o) => {
+  const vrai = await o<typeof import("@/services/fabrication-reseaux")>();
+  monterJeLis.mockImplementation(vrai.monterJeLis);
+  return { ...vrai, monterJeLis };
+});
 vi.mock("@/services/etiquettes-prise", () => ({ avisDeLaPrise }));
 vi.mock("@/services/travaux", async (o) => ({ ...(await o<typeof import("@/services/travaux")>()), annulerTravail }));
 vi.setConfig({ testTimeout: 60_000 });
@@ -74,6 +81,23 @@ describe("réception", () => {
     expect(await r.envoi.vueEnvoiFacecam(r.varianteId)).toMatchObject({ avisLog: true, avisPrise: true });
     const recu = await r.envoi.recevoirVideoFacecam(r.varianteId, "f-1", 31);
     expect(recu.avis).toContain("Apple Log");
+  });
+
+  it("l'avis est aussi porté à l'encart « Votre prise » ; éteint, le travail n'a rien de neuf", async () => {
+    const { constatsDeLaPrise } = await import("@/domaine/facecam-constats");
+    async function recevoirAvecMontage(allume: boolean) {
+      const r = await preparer();
+      if (allume) await r.ecrireParametre("facecam.avisLog", true);
+      const t = "2027-01-01T00:00:00Z";
+      await r.depots().travaux.enregistrer({ id: "t-parti", type: "fabrication", cibleId: "v", titre: "Montage", etapes: [], statut: "en_file", progression: 0, tentatives: 0, cleIdempotence: "t-parti", fournisseurUtilise: "simulation", parametres: { version: 1 }, creeLe: t, modifieLe: t } as never);
+      monterJeLis.mockResolvedValueOnce({ videoId: "v", travailId: "t-parti" });
+      const recu = await r.envoi.recevoirVideoFacecam(r.varianteId, "f-1", 31);
+      return { recu, parametres: (await r.depots().travaux.obtenir("t-parti"))!.parametres };
+    }
+    expect((await recevoirAvecMontage(false)).parametres).toEqual({ version: 1 });
+    const { recu, parametres } = await recevoirAvecMontage(true);
+    expect(parametres).toEqual({ version: 1, avisEnvoi: recu.avis });
+    expect(constatsDeLaPrise(parametres)).toEqual([{ id: "avis-prise-envoi", source: "couleurs", message: recu.avis, gestes: [] }]);
   });
 
   it("refaite après une coupure : la demande n'est notée qu'une fois", async () => {

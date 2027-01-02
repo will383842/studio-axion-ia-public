@@ -215,7 +215,7 @@ export const LIBELLES_ETAT_FACECAM: Record<EtatFacecam, LibelleEtatFacecam> = {
   [EtatFacecam.EnvoiEnCours]: { libelle: "Envoi en cours. Gardez l'écran allumé.", ton: "attente" },
   [EtatFacecam.EnvoiCoupe]: { libelle: "Envoi en pause.", geste: "Reprendre", ton: "orange" },
   [EtatFacecam.FichierReduitIos]: { libelle: "Votre iPhone a réduit la vidéo : renvoyez-la depuis l'app Fichiers.", geste: "Renvoyer", ton: "orange" },
-  [EtatFacecam.HdrOuLog]: { libelle: "Vidéo filmée en HDR ou en Log : le studio la convertit, l'image peut changer un peu.", ton: "attente" },
+  [EtatFacecam.HdrOuLog]: { libelle: "Vidéo filmée en HDR : le studio la convertit, l'image peut changer un peu.", ton: "attente" },
   [EtatFacecam.Montage]: { libelle: "Montage en cours. Vous pouvez fermer.", ton: "attente" },
   [EtatFacecam.TexteNonRetrouve]: { libelle: "Le texte n'a pas été retrouvé dans la vidéo : elle est montée comme une vidéo libre.", ton: "orange" },
   [EtatFacecam.VisageIntrouvable]: { libelle: "Visage introuvable ou image trop sombre.", geste: "Renvoyer une autre prise", ton: "orange" },

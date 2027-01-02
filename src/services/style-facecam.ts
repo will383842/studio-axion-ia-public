@@ -20,17 +20,19 @@ const HISTORIQUE_MAX = 50;
  * Réglage absent : le neutre. Style courant illisible : le neutre aussi, mais la valeur brute et l'historique sont
  * gardés pour la prochaine écriture.
  */
-async function lireEnregistre(): Promise<{ courant: StyleVerrouille; historique: unknown[]; aGarder: unknown[] }> {
+async function lireEnregistre(): Promise<{ courant: StyleVerrouille; historique: unknown[]; aGarder: unknown[]; dates?: Record<string, string> }> {
   const brut = await lireReglageFacecam<unknown>(CLE);
   const objet = brut && typeof brut === "object" ? (brut as { courant?: unknown; historique?: unknown }) : {};
   const historique = Array.isArray(objet.historique) ? (objet.historique as unknown[]) : [];
   const courant = schemaStyleVerrouille.safeParse(objet.courant);
-  if (courant.success) return { courant: courant.data, historique, aGarder: [courant.data] };
+  const lues = (objet as { dates?: unknown }).dates;
+  const dates = lues && typeof lues === "object" ? { dates: lues as Record<string, string> } : {};
+  if (courant.success) return { courant: courant.data, historique, aGarder: [courant.data], ...dates };
   const neutre = structuredClone(STYLE_NEUTRE);
   if (brut === null || brut === undefined) return { courant: neutre, historique, aGarder: [neutre] };
   // Un historique qui n'est pas une liste ne se recopie pas champ à champ : la valeur entière est gardée.
   const entier = objet.historique !== undefined && !Array.isArray(objet.historique);
-  return { courant: neutre, historique, aGarder: [entier ? brut : (objet.courant ?? brut)] };
+  return { courant: neutre, historique, aGarder: [entier ? brut : (objet.courant ?? brut)], ...dates };
 }
 
 /** Plus grand numéro lisible parmi des valeurs enregistrées, même illisibles comme styles (0 si aucun). */
@@ -48,7 +50,7 @@ export async function lireStyleCourant(): Promise<StyleVerrouille> {
 /** Écrit la version suivante, si personne n'a écrit depuis que `numeroLu` a été lu. */
 export async function ecrireStyle(nouveau: StyleVerrouille, numeroLu: number): Promise<StyleVerrouille> {
   return sousVerrou(async () => {
-    const { courant, historique, aGarder } = await lireEnregistre();
+    const { courant, historique, aGarder, dates } = await lireEnregistre();
     if (courant.numero !== numeroLu) throw new ErreurStudio("STYLE_CHANGE", "Le style a changé, rechargez");
     const numero = plusGrandNumero([...aGarder, ...historique]) + 1;
     const lu = schemaStyleVerrouille.safeParse({ ...nouveau, numero });
@@ -56,7 +58,9 @@ export async function ecrireStyle(nouveau: StyleVerrouille, numeroLu: number): P
       const champs = lu.error.issues.map((i) => i.path.join(".") || "style").join(", ");
       throw new ErreurStudio("STYLE_INVALIDE", `Style refusé, valeur non permise : ${champs}.`);
     }
-    await ecrireParametre(CLE, { courant: lu.data, historique: [...aGarder, ...historique].slice(0, HISTORIQUE_MAX) });
+    // La date n'est gardée que pour l'écran unique : éteint, la valeur enregistrée est celle d'avant.
+    const datees = (await lireReglageFacecam("facecam.ecranUnique")) === true ? { ...dates, [numero]: new Date().toISOString() } : dates;
+    await ecrireParametre(CLE, { courant: lu.data, historique: [...aGarder, ...historique].slice(0, HISTORIQUE_MAX), ...(datees ? { dates: datees } : {}) });
     return lu.data;
   });
 }
@@ -109,15 +113,15 @@ function choixEnPhrase(s: StyleVerrouille): string {
 }
 
 /** Dix au plus, les plus récents d'abord ; les illisibles sont sautés. */
-export async function stylesPrecedents(): Promise<{ courant: StyleVerrouille; phrase: string; precedents: { numero: number; phrase: string }[] }> {
-  const { courant, historique } = await lireEnregistre();
+export async function stylesPrecedents(): Promise<{ courant: StyleVerrouille; phrase: string; precedents: { numero: number; phrase: string; le?: string }[] }> {
+  const { courant, historique, dates } = await lireEnregistre();
   const lisibles = historique.flatMap((v) => {
     const lu = schemaStyleVerrouille.safeParse(v);
     return lu.success ? [lu.data] : [];
   });
   // Le n° 0 n'a rien choisi : il est décrit avec les défauts du studio, ceux que « revenir » applique.
   const precedents = await Promise.all(
-    lisibles.slice(0, 10).map(async (s) => ({ numero: s.numero, phrase: choixEnPhrase(s.numero === STYLE_NEUTRE.numero ? await avecDefautsDuStudio(s) : s) })),
+    lisibles.slice(0, 10).map(async (s) => ({ numero: s.numero, phrase: choixEnPhrase(s.numero === STYLE_NEUTRE.numero ? await avecDefautsDuStudio(s) : s), ...(dates?.[s.numero] ? { le: dates[s.numero] } : {}) })),
   );
   return { courant, phrase: choixEnPhrase(courant.numero === STYLE_NEUTRE.numero ? await avecDefautsDuStudio(structuredClone(courant)) : courant), precedents };
 }

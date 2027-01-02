@@ -69,6 +69,13 @@ export function EcranMonStyle({ vue, teint = vue.teintPossible === true, claude 
         ) : (
           <p className="break-words text-sm">{vue.phrase}</p>
         )}
+        {!!vue.charte?.length && (
+          <ul className="text-sm">
+            {vue.charte.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        )}
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={occupe} className={BOUTON} onClick={onGarder}>
             Garder les choix de cette vidéo
@@ -91,7 +98,7 @@ export function EcranMonStyle({ vue, teint = vue.teintPossible === true, claude 
               {vue.precedents.map((s) => (
                 <li key={s.numero} className="flex flex-wrap items-center gap-2 py-1">
                   <span className="min-w-0 flex-1 break-words text-sm">
-                    n° {s.numero} : {s.phrase}
+                    {`n° ${s.numero}${s.date ? `, du ${s.date}` : ""} : ${s.phrase}`}
                   </span>
                   <button type="button" disabled={occupe} aria-label={`Reprendre le style n° ${s.numero}`} className={BOUTON} onClick={() => onDemanderRetour(s.numero)}>
                     Reprendre
