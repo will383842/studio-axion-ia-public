@@ -29,6 +29,7 @@ import { avancerCompositions, type BaseComposition, type EtatMontage, type Outil
 import { ErreurRendu, suivreRendu } from "@/fournisseurs/rendu/client";
 import { dispositionQuiTient, type MemoireCartesAuto, SOUS_TITRES_FACECAM, textesAffichesDesCartes } from "@/briques/habillage-facecam";
 import { calerCarteTous, miseEnPage, preparerCarteTous } from "@/briques/motion";
+import { preparerExpliquer } from "@/briques/motion/expliquer";
 import { grouperSousTitresFacecam } from "@/briques/habillage-facecam/sous-titres";
 import { recalerSurCoupes } from "@/briques/sous-titres/groupement";
 import type { PisteVisage, PlanCamera } from "@/briques/realisation";
@@ -652,7 +653,7 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     // Même style de carte que le 9:16 (lot C2 : Sobre ou Spectaculaire).
     const mp = { ...miseEnPage(rendu.ratioMotion, rendu.dispositionMotion, c.finSec - c.debutSec), ...(c.style ? { style: c.style } : {}) };
     const carte = c.carte ? calerCarteTous(c.carte, e.mots, c.debutSec, mp.images / mp.fps) : undefined;
-    const r = preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
+    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: position }) : preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
     if (!r.parametres) continue;
     // Clé d'après le rendu : une carte identique (4:5 plein écran en 4:5 et en 16:9) n'est rendue qu'une fois.
     const suffixe = `${nomRatio(rendu.ratioMotion)}${rendu.dispositionMotion === "moitie-haute" ? "-haut" : ""}`;

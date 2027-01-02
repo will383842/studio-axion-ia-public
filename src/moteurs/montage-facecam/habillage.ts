@@ -22,6 +22,7 @@ import { TAILLE_SOUS_TITRES_REFERENCE_PX } from "@/briques/composition";
 import { dispositionQuiTient, type MemoireCartesAuto, ligneSousTitresEcranPartage, positionSousTitresFacecam, SOUS_TITRES_FACECAM, sourceYMoitieBasse, textesAffichesDesCartes, type PhraseHorodatee } from "@/briques/habillage-facecam";
 import { calerCarteTous, miseEnPage, preparerCarteTous, type CarteMotionTous, type CodeSurMesure, type ParametresRenduCarte, type StyleMotion } from "@/briques/motion";
 import { grouperSousTitresFacecam, marqueDansLeTexte, type SousTitresMaison } from "@/briques/habillage-facecam/sous-titres";
+import { preparerExpliquer, type CarteExpliquer } from "@/briques/motion/expliquer";
 import { reseauxDeCommande } from "@/briques/declinaison";
 import { MODELE_FACE_CAMERA_2027 } from "@/briques/sous-titres/face-camera-2027";
 import { recalerSurCoupes } from "@/briques/sous-titres/groupement";
@@ -113,6 +114,8 @@ export interface CartePosee {
   style?: StyleMotion;
   /** Lot G : Will sur un côté (la carte de l'autre) ou en vignette (la carte plein écran derrière). */
   miseEnPage?: { mode: ModeMiseEnPage; cote: CoteWill };
+  /** X-23 : carte « expliquer » ; elle remplace `carte` et `code`. */
+  expliquer?: CarteExpliquer;
 }
 
 export interface EntreeHabillageFacecam {
@@ -311,7 +314,7 @@ export function habillageFacecam(e: EntreeHabillageFacecam): HabillageFacecam {
     const base = miseEnPage(ratio, c.miseEnPage ? "plein-ecran" : c.disposition, duree);
     const mp = { ...base, ...(cote ? { largeur: cote.largeurCarte } : {}), ...(c.style ? { style: c.style } : {}) };
     const carte = c.carte ? calerCarteTous(c.carte, e.mots, c.debutSec, mp.images / mp.fps) : undefined;
-    const r = preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
+    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: positionSousTitresFacecam(e.visage?.bouchePct) }) : preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
     if (!r.parametres) continue;
     const cle = `${e.prefixeCartes}/${c.id}.mp4`;
     const fin = +(c.debutSec + mp.images / mp.fps).toFixed(3);

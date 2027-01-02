@@ -76,6 +76,11 @@ brancherServicesFacecam({
   recalculCoupes: () => lireReglageFacecam<boolean>("facecam.recalculCoupes"),
 });
 
+// X-23 : les captures validées de la vidéo (rien sans `facecam.captures`), lues au montage et à chaque envoi au rendu.
+brancherServicesFacecam({
+  captures: async (c) => (await import("./captures-facecam")).capturesPourVideo(c.videoId),
+});
+
 // A-13 : un seul contrôle de fin (`facecam.controleCommun`, ÉTEINT par défaut).
 brancherServicesFacecam({
   controleCommun: () => lireReglageFacecam<boolean>("facecam.controleCommun"),
