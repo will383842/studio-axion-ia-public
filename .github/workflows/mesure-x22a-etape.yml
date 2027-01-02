@@ -8,8 +8,10 @@ on:
       outil: { type: string, required: true }
       taille: { type: string, required: true }
       essai: { type: string, required: true }
+      reprise: { type: string, required: false, default: "" }
 permissions:
   contents: read
+  actions: read
 jobs:
   etape:
     name: ${{ inputs.prise }} ${{ inputs.etape }} ${{ inputs.taille }} ${{ inputs.essai }}
@@ -35,11 +37,28 @@ jobs:
         with:
           pattern: ma-${{ inputs.prise }}-sortie-*
           path: /tmp/entrees
+      - if: inputs.reprise != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ma-${{ inputs.prise }}-sortie-*
+          path: /tmp/reprises
+          run-id: ${{ inputs.reprise }}
+          github-token: ${{ github.token }}
       - name: Reprendre les sorties des étapes précédentes
         run: |
           mkdir -p /tmp/ma
-          for f in /tmp/entrees/*/sortie.tar; do [ -f "$f" ] && tar -xf "$f" -C /tmp/ma && rm "$f"; done
+          for f in /tmp/reprises/*/sortie.tar /tmp/entrees/*/sortie.tar; do [ -f "$f" ] && tar -xf "$f" -C /tmp/ma && rm "$f"; done
           mkdir -p /tmp/ma/$PRISE/normale /tmp/ma/$PRISE/reduite
+          sudo chmod -R a+rwX /tmp/ma
+          # La passe image en taille normale dépasse la limite : son entrée du cadrage est remplacée par la passe
+          # réduite agrandie (même taille, même codage que l'aligneur). Seul le temps du cadrage en dépend peu.
+          n=/tmp/ma/$PRISE/normale; r=/tmp/ma/$PRISE/reduite
+          if [ "$ETAPE" = cadrage ] && [ "$TAILLE" = normale ] && [ ! -f $n/passe.json ]; then
+            docker run --rm --network none --user 0 -v /tmp/ma:/travail --entrypoint ffmpeg aligneur:essai -v error -y -i /travail/$PRISE/reduite/image-10bits.mp4 \
+              -vf scale=iw*2:ih*2:flags=lanczos -c:v libx264 -preset fast -crf 8 -profile:v high10 -g 25 -pix_fmt yuv420p10le /travail/$PRISE/normale/image-10bits.mp4
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["bande"]={k:v*2 for k,v in d["bande"].items()}; json.dump(d,open(sys.argv[2],"w"))' $r/passe.json /tmp/passe.json
+            sudo cp /tmp/passe.json $n/passe.json
+          fi
           sudo chmod -R a+rwX /tmp/ma
           touch /tmp/marque
       - name: Mesure

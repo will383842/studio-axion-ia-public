@@ -1,0 +1,36 @@
+# TEMPORAIRE : la fin de la taille normale, avec les sorties d'une exécution précédente.
+name: mesure-x22a-suite
+on:
+  workflow_call:
+    inputs:
+      prise: { type: string, required: true }
+      reprise: { type: string, required: true }
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cadrage-n:
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", reprise: "${{ inputs.reprise }}", etape: cadrage, outil: aligneur, taille: normale, essai: "${{ matrix.essai }}" }
+  composition-n:
+    needs: [cadrage-n]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", reprise: "${{ inputs.reprise }}", etape: composition, outil: rendu, taille: normale, essai: "${{ matrix.essai }}" }
+  controle-n:
+    needs: [composition-n]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
+    uses: ./.github/workflows/mesure-x22a-etape.yml
+    with: { prise: "${{ inputs.prise }}", reprise: "${{ inputs.reprise }}", etape: controle, outil: rendu, taille: normale, essai: "${{ matrix.essai }}" }
