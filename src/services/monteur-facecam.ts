@@ -409,7 +409,7 @@ async function nouvelleVersion(videoId: Id, entrees: Record<string, unknown>, co
   const { styles, dosageMotion } = (await versionCourante(videoId)).courante.commande;
   const commande = { ...choix, styles: choix.styles ?? styles, dosageMotion: choix.dosageMotion ?? dosageMotion };
   // Formats choisis (D-20a) : ils remplacent ceux repris, y compris un format retiré pendant qu'il se fabriquait.
-  const r = await lancerRetouche(videoId, [], consigne, { ...commande, entrees: formats ? entreesAvecFormats(repris.entrees, formats) : repris.entrees });
+  const r = await lancerRetouche(videoId, [], consigne, { ...commande, ...(relire ? { relecture: true as const } : {}), entrees: formats ? entreesAvecFormats(repris.entrees, formats) : repris.entrees });
   await arreterFormatsRepris(repris.travaux);
   const travail = await depots().travaux.obtenir(r.travailId);
   // Lot G : temps estimé en clair (seules les étapes touchées sont refaites) : « Prête vers 14 h 35 ».

@@ -5,6 +5,7 @@
  * Le moteur est FIGÉ au lancement (`commande.moteurId`) : tout travail lancé lit `moteurDeCommande`.
  */
 import "server-only";
+import { sansRelectureDemandee } from "@/moteurs/montage-facecam/relecture-deux-passes";
 import { estVideoImportee, IMPORTEE_PAS_REFABRICABLE } from "@/domaine/import-video-externe";
 import type {
   CommandeFabrication,
@@ -1181,7 +1182,7 @@ export const RETOUCHE_PAS_DISPONIBLE = "Refaire une seule phrase n'est pas possi
  */
 /** Ce qu'une retouche peut changer dans la commande recopiée. */
 type CommandeChangee = { entrees?: Record<string, unknown>; styles?: CommandeFabrication["styles"]; dosageMotion?: CommandeFabrication["dosageMotion"] };
-type OptionsRetouche = { confirme?: AccordPrix; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"] } & CommandeChangee;
+type OptionsRetouche = { confirme?: AccordPrix; operations?: OperationMontage[]; styleVerrouille?: CommandeFabrication["styles"]["styleVerrouille"]; styleOrigine?: CommandeFabrication["styles"]["styleOrigine"]; /** D-24c : la personne filmée vient de demander cette relecture. */ relecture?: true } & CommandeChangee;
 
 export async function lancerRetouche(videoId: Id, planIds: Id[], consigne: string, options: OptionsRetouche = {}): Promise<{ retoucheId: Id; travailId: Id }> {
   await exigerSession();
@@ -1207,7 +1208,8 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   if (courante.commande.formatId === "facecam") {
     const figes = courante.commande.entrees?.facecamLogos;
     const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...(options.entrees ?? courante.commande.entrees ?? {}) };
-    const suivantes = await avecLogosFacecam(entrees);
+    // D-24c : la marque de relecture ne vaut que pour la version demandée ; recopiée, elle repaierait sans oui.
+    const suivantes = await avecLogosFacecam(options.relecture ? entrees : sansRelectureDemandee(entrees));
     if (suivantes !== entrees) options = { ...options, entrees: suivantes };
   }
   const moteur = moteurDeCommande(courante.commande);

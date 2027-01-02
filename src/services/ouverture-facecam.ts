@@ -22,6 +22,8 @@ export interface VueOuvertures {
   versionId?: Id;
   propositions: Ouverture[];
   choisie: string | "origine" | null;
+  /** Ce que le choix n'a pas pu faire (titre non posé). */
+  phrase?: string;
 }
 /** `avantVersionId` : la version d'où le choix a été fait, tant que la nouvelle se fabrique. */
 type Rangement = { versionId: Id; avantVersionId?: Id; propositions: Ouverture[]; choisie: string | null };
@@ -107,7 +109,10 @@ export async function choisirOuverture(videoId: Id, ouvertureId: string | "origi
   if (ouvertureId !== "origine" && (!proposee || (connu!.versionId !== versionId && connu!.avantVersionId !== versionId)))
     throw new ErreurStudio("INTROUVABLE", "Cette proposition n'est plus là. Cherchez à nouveau.");
   // X-33b : le choix refait la vidéo, HORS du verrou (le lancement le prend lui-même). Refusé : rien n'est rangé.
-  const { versionId: neuve } = await (await import("./monteur-facecam")).appliquerOuverture(videoId, proposee ?? "origine");
+  const { versionId: neuve, propose, phrase } = await (await import("./monteur-facecam")).appliquerOuverture(videoId, proposee ?? "origine");
+  const dite = phrase ? { phrase } : {};
+  // Seulement proposé (« Lancer » attendu) : rien n'est encore choisi.
+  if (propose) return { ...vueDe(connu, versionId), ...dite };
   // Lu et écrit dans le même verrou : une recherche finie entre-temps n'est pas écrasée.
   return sousVerrouVideo(videoId, async () => {
     const video = await depots().videos.obtenir(videoId);
@@ -120,6 +125,6 @@ export async function choisirOuverture(videoId: Id, ouvertureId: string | "origi
       choisie: ouvertureId,
     };
     await depots().videos.enregistrer({ ...video, entrees: { ...video.entrees, [CHAMP]: suivant }, modifieLe: maintenant() });
-    return vueDe(suivant, versionId);
+    return { ...vueDe(suivant, versionId), ...dite };
   });
 }
