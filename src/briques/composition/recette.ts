@@ -60,6 +60,8 @@ export interface RecetteComposition {
   exportBordsSurs?: boolean;
   /** FIX-RENDU-IMAGE-FIGEE (ajout pur) : mesurer les images figées du fichier exporté, passages d'au moins `seuilSec`. Absent : non mesuré. */
   exportFiges?: { seuilSec: number };
+  /** D-15b (ajout pur) : en 9:16 et pour une vidéo marquée à relire, demander la mesure de la vidéo finie. */
+  exportFinie?: true;
   /** A-13 (ajout pur) : niveau et crête du son LIVRÉ, baissé une fois au besoin (`ParametresExport.sonLivre`). */
   exportSonLivre?: { lufs: number; toleranceLufs: number; creteMaxDbtp: number };
   /**

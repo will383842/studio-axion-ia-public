@@ -247,15 +247,16 @@ export function conclurePasse(x: {
   const passe = avant.passe ?? 1;
   const reponse = avant.reponse;
   const { elements, autos, demandes } = elementsDeLaChaine(x.etat, x.entrees);
-  const mesures = mesurer({ elements, visageCache: x.etat.visageCache ?? [], format: x.format });
+  const mesures = mesurer({ elements, visageCache: x.etat.visageCache ?? [], format: x.format, finie: x.etat.habillage?.sortie?.mesures });
   const j = juger({ instants: avant.regard ?? [], lecture: reponse?.lecture ?? null, mesures, textesPermis: textesPermis(x.etat, x.entrees, elements), elements, ...(avant.decor ? { decor: avant.decor } : {}) });
   const retirables = new Set(elements.map((e) => e.id));
-  const visageCouvert = new Set(mesures.filter((m) => m.defaut === "visage-couvert").map((m) => m.elementId));
+  // Visage couvert, clignotement, image noire (D-15b) : retrait direct.
+  const retraitDirect = new Set(mesures.filter((m) => m.defaut === "visage-couvert" || m.defaut === "clignote" || m.defaut === "noir").map((m) => m.elementId));
   const suite = suiteDeLaPasse({
     passe,
     fautifs: j.fautifs.filter((id) => retirables.has(id)),
-    // Visage couvert : retrait direct, aucune correction n'est suivie.
-    corrections: (reponse?.corrections ?? []).filter((op) => !("passageId" in op && visageCouvert.has(op.passageId))),
+    // Aucune correction n'est suivie pour ces éléments.
+    corrections: (reponse?.corrections ?? []).filter((op) => !("passageId" in op && retraitDirect.has(op.passageId))),
   });
   const operations = suite.type === "corriger" ? suite.operations : suite.type === "retirer" ? suite.ids.map((id): OperationFacecam => ({ type: "retirer", passageId: id })) : [];
   const r = operations.length ? appliquerCorrections(x.entrees, operations, { autos, dureePriseSec: x.dureePriseSec, nouvelId: x.nouvelId }) : null;
