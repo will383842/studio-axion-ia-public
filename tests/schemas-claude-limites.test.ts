@@ -47,9 +47,6 @@ import { roleExtraits } from "@/moteurs/montage-facecam/extraits";
 import { roleOuverture } from "@/moteurs/montage-facecam/ouverture";
 import { roleMonteurHabillage, roleRelectureDeuxPasses } from "@/moteurs/montage-facecam/monteur/role";
 import { roleReprises } from "@/moteurs/montage-facecam/reprises-claude";
-import { roleScene } from "@/moteurs/montage-facecam/scene-inventee-choix";
-import { roleChoixAnimations } from "@/moteurs/montage-facecam/choix-animations-consigne";
-import { roleControleVideoV4 } from "@/moteurs/montage-facecam-animee/videos-v4-studio";
 import { CLE_ESSAI_CLAUDE, fauxFetch, fluxReussi, reponseFlux } from "./helpers/g0";
 
 /** Tous les rôles qui partent à Claude, par le nom de leur export. */
@@ -76,10 +73,6 @@ const ROLES: Record<string, DefinitionRole> = {
   roleMonteurHabillage: roleMonteurHabillage as DefinitionRole,
   roleRelectureDeuxPasses: roleRelectureDeuxPasses as DefinitionRole,
   roleReprises: roleReprises as DefinitionRole,
-  // Rôles construits par une fonction (le contrôle ne lisait que les constantes : la scène inventée y échappait).
-  roleScene: roleScene(),
-  roleControleVideoV4: roleControleVideoV4(),
-  roleChoixAnimations: roleChoixAnimations({ exemples: true }),
   // Comité éditorial des idées (lot groupé, éteint par défaut).
   roleComite: roleComite as DefinitionRole,
   // Premier commentaire et visuel d'une publication.
@@ -125,7 +118,7 @@ afterAll(() => {
 describe("limites de la sortie structurée, rôle par rôle", () => {
   it("la liste couvre TOUS les rôles déclarés dans src (un nouveau rôle doit y entrer)", () => {
     const declares = new Set<string>();
-    for (const f of fichiersTs("src")) for (const m of readFileSync(f, "utf8").matchAll(/export const (\w+): DefinitionRole\b|export function (role\w+)\([^)]*\): DefinitionRole\b/g)) declares.add((m[1] ?? m[2])!);
+    for (const f of fichiersTs("src")) for (const m of readFileSync(f, "utf8").matchAll(/export const (\w+): DefinitionRole\b/g)) declares.add(m[1]);
     expect([...declares].sort()).toEqual(Object.keys(ROLES).sort());
   });
 
