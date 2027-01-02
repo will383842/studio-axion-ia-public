@@ -120,8 +120,25 @@ def mesures_peau(zone) -> tuple[float, float]:
     return brulee, round(float(laplacien.var()), 2)
 
 
-def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut: float, duree: float, detecteurs, index_global: int) -> dict:
-    """Une tranche de 30 s : points du visage une image sur 2, mains une image sur 6."""
+def _lire_visage(lm, image, largeur: int, hauteur: int) -> tuple:
+    """(points, luminance, part brûlée, netteté) d'un visage ; les trois mesures à None si sa zone est vide."""
+    import numpy as np
+
+    pts = np.array([[lm[i].x, lm[i].y] for i in INDICES_POINTS], dtype=np.float32)
+    xs = [lm[i].x for i in OVALE]
+    ys = [lm[i].y for i in OVALE]
+    x0, x1 = max(0, int(min(xs) * largeur)), min(largeur, int(max(xs) * largeur))
+    y0, y1 = max(0, int(min(ys) * hauteur)), min(hauteur, int(max(ys) * hauteur))
+    if not (x1 > x0 and y1 > y0):
+        return pts, None, None, None
+    zone = image[y0:y1, x0:x1].astype(np.float32)
+    luminance = float((zone[..., 0] * 0.299 + zone[..., 1] * 0.587 + zone[..., 2] * 0.114).mean())
+    return (pts, luminance, *mesures_peau(image[y0:y1, x0:x1]))
+
+
+def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut: float, duree: float, detecteurs, index_global: int, deux_visages: bool = False) -> dict:
+    """Une tranche de 30 s : points du visage une image sur 2, mains une image sur 6. `deux_visages` : la tranche porte
+    TOUS les visages vus (`visages`), sans choisir : elle ne connaît pas le reste de la vidéo (`choisir_personne`)."""
     import mediapipe as mp
     import numpy as np
 
@@ -129,6 +146,7 @@ def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut
     t_list, pts_list, trouve, lum = [], [], [], []
     brulees, nettetes = [], []  # alignées sur `t_list` ; None : pas de visage à cet instant
     mains_sortie = []
+    visages_vus = []  # `deux_visages` seulement : la liste des visages de chaque image
     for n, brut in enumerate(lire_images(source, filtre, largeur, hauteur, debut, duree)):
         if n % PAS_VISAGE:
             continue
@@ -139,19 +157,15 @@ def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut
         r = visage.detect_for_video(mp_image, ms)
         t_list.append(round(t, 3))
         brulee = nettete = None
-        if r.face_landmarks:
-            lm = r.face_landmarks[0]
-            pts = np.array([[lm[i].x, lm[i].y] for i in INDICES_POINTS], dtype=np.float32)
+        if deux_visages:
+            lus = [_lire_visage(lm, image, largeur, hauteur) for lm in r.face_landmarks]
+            visages_vus.append([{"points": p.round(4).tolist(), "luminance": lu, "brulee": br, "nettete": ne} for p, lu, br, ne in lus])
+        elif r.face_landmarks:
+            pts, luminance, brulee, nettete = _lire_visage(r.face_landmarks[0], image, largeur, hauteur)
             pts_list.append(pts)
             trouve.append(True)
-            xs = [lm[i].x for i in OVALE]
-            ys = [lm[i].y for i in OVALE]
-            x0, x1 = max(0, int(min(xs) * largeur)), min(largeur, int(max(xs) * largeur))
-            y0, y1 = max(0, int(min(ys) * hauteur)), min(hauteur, int(max(ys) * hauteur))
-            if x1 > x0 and y1 > y0:
-                zone = image[y0:y1, x0:x1].astype(np.float32)
-                lum.append(float((zone[..., 0] * 0.299 + zone[..., 1] * 0.587 + zone[..., 2] * 0.114).mean()))
-                brulee, nettete = mesures_peau(image[y0:y1, x0:x1])
+            if luminance is not None:
+                lum.append(luminance)
         else:
             pts_list.append(np.zeros((len(INDICES_POINTS), 2), np.float32))
             trouve.append(False)
@@ -168,6 +182,8 @@ def analyser_tranche(source: str, filtre: str, largeur: int, hauteur: int, debut
                 ouverte = sum(((main[k].x - main[0].x) ** 2 + (main[k].y - main[0].y) ** 2) ** 0.5 for k in (8, 12, 16, 20)) / 4 > 1.6 * (((main[9].x - main[0].x) ** 2 + (main[9].y - main[0].y) ** 2) ** 0.5)
                 cote = cotes[i_main][0].category_name if i_main < len(cotes) and cotes[i_main] else None
                 mains_sortie.append({"t": round(t, 3), "x": round(x, 4), "y": round(y, 4), "ouverte": bool(ouverte), **details_main(main, cote)})
+    if deux_visages:
+        return {"index": index_global, "t": t_list, "visages": visages_vus, "mains": mains_sortie}
     return {
         "index": index_global,
         "t": t_list,
@@ -314,7 +330,7 @@ def choisir_personne(tranches_lues: list[dict]) -> tuple[list[dict], float]:
     autres = sum(1 for k, vus in enumerate(images) if any(v is not personne.get(k) for v in vus))
     sortie, k = [], 0
     for tr in tranches_lues:
-        points, trouve, lum = [], [], []
+        points, trouve, lum, brulees, nettetes = [], [], [], [], []
         for _ in tr["visages"]:
             v = personne.get(k)
             k += 1
@@ -322,7 +338,9 @@ def choisir_personne(tranches_lues: list[dict]) -> tuple[list[dict], float]:
             points.append(v["source"]["points"] if v else [[0.0, 0.0]] * len(INDICES_POINTS))
             if v and v["source"].get("luminance") is not None:
                 lum.append(v["source"]["luminance"])
-        sortie.append({**{c: x for c, x in tr.items() if c != "visages"}, "points": points, "trouve": trouve, "luminances": lum})
+            brulees.append(v["source"].get("brulee") if v else None)
+            nettetes.append(v["source"].get("nettete") if v else None)
+        sortie.append({**{c: x for c, x in tr.items() if c != "visages"}, "points": points, "trouve": trouve, "luminances": lum, "brulees": brulees, "nettetes": nettetes})
     return sortie, round(100.0 * autres / len(images), 1) if images else 0.0
 
 
@@ -339,16 +357,17 @@ def bande_analyse(sonde: dict, demandee: dict | None) -> dict:
     return {"x": x - x % 2, "largeur": largeur}
 
 
-def reperer_visage(source: str, sonde: dict, vision, mpt) -> float | None:
-    """Centre horizontal (0-1) du visage sur l'image entière, médiane de 5 images réparties ; `None` si introuvable."""
+def reperer_visage(source: str, sonde: dict, vision, mpt, deux_visages: bool = False) -> tuple[float | None, float]:
+    """Centre horizontal (0-1) du visage sur l'image entière, médiane de 5 images réparties (`None` si introuvable), et
+    part (%) de ces images où un second visage est vu. `deux_visages` : le plus grand des deux l'emporte."""
     import mediapipe as mp
     import numpy as np
 
     largeur = min(1920, sonde["largeur"])
     hauteur = int(round(sonde["hauteur"] * largeur / max(sonde["largeur"], 1) / 2)) * 2
     filtre = filtre_preparation(sonde, largeur)
-    detecteur = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(base_options=mpt.BaseOptions(model_asset_path=chemin_modele(MODELE_VISAGE)), num_faces=1))
-    centres = []
+    detecteur = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(base_options=mpt.BaseOptions(model_asset_path=chemin_modele(MODELE_VISAGE)), num_faces=2 if deux_visages else 1))
+    centres, lues, a_deux = [], 0, 0
     try:
         for k in range(5):
             t = sonde["duree"] * (k + 0.5) / 5
@@ -357,11 +376,14 @@ def reperer_visage(source: str, sonde: dict, vision, mpt) -> float | None:
                 continue
             image = np.frombuffer(brut, np.uint8).reshape(hauteur, largeur, 3)
             r = detecteur.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(image)))
+            lues += 1
+            a_deux += len(r.face_landmarks) > 1
             if r.face_landmarks:
-                centres.append(float(np.mean([p.x for p in r.face_landmarks[0]])))
+                grand = max(r.face_landmarks, key=lambda lm: (max(p.x for p in lm) - min(p.x for p in lm)) * (max(p.y for p in lm) - min(p.y for p in lm)))
+                centres.append(float(np.mean([p.x for p in grand])))
     finally:
         detecteur.close()
-    return float(np.median(centres)) if centres else None
+    return float(np.median(centres)) if centres else None, round(100.0 * a_deux / lues, 1) if lues else 0.0
 
 
 def construire_piste(tranches_lues: list[dict], largeur_source: int, hauteur_source: int, bande: dict | None = None) -> tuple[dict, dict]:
@@ -424,13 +446,16 @@ def executer_visages(demande: dict, dossier: str, progression: Callable[[int], N
     from mediapipe.tasks import python as mpt
     from mediapipe.tasks.python import vision
 
+    # X-27 : seul `true` exact fait lire deux visages ; absent, la route est celle d'avant.
+    deux = parametre(demande, "deuxVisages") is True
+    part_reperee = 0.0
     sonde = sonder(demande["source"])
     # On analyse la BANDE utile (colonne 9:16 avec la marge des zooms) : sur l'image 16:9 entière, le visage est trop
     # petit pour le détecteur de MediaPipe (portée courte). Les positions sont ensuite ramenées à la source entière.
     bande = bande_analyse(sonde, parametre(demande, "bande"))
     if not isinstance(parametre(demande, "bande"), dict):
         # Sujet décentré : repérage sur l'image ENTIÈRE (5 images, 1920 px) puis bande centrée sur le visage.
-        centre = reperer_visage(demande["source"], sonde, vision, mpt)
+        centre, part_reperee = reperer_visage(demande["source"], sonde, vision, mpt, deux)
         if centre is not None:
             x = int(round(centre * sonde["largeur"] - bande["largeur"] / 2))
             x = max(0, min(sonde["largeur"] - bande["largeur"], x))
@@ -439,7 +464,7 @@ def executer_visages(demande: dict, dossier: str, progression: Callable[[int], N
     hauteur = int(round(sonde["hauteur"] * largeur / max(bande["largeur"], 1) / 2)) * 2
     filtre = f"{filtre_preparation(sonde)},crop={bande['largeur']}:{sonde['hauteur'] - sonde['hauteur'] % 2}:{bande['x']}:0,scale={largeur}:{hauteur}:flags=area"
     visage = vision.FaceLandmarker.create_from_options(
-        vision.FaceLandmarkerOptions(base_options=mpt.BaseOptions(model_asset_path=chemin_modele(MODELE_VISAGE)), running_mode=vision.RunningMode.VIDEO, num_faces=1)
+        vision.FaceLandmarkerOptions(base_options=mpt.BaseOptions(model_asset_path=chemin_modele(MODELE_VISAGE)), running_mode=vision.RunningMode.VIDEO, num_faces=2 if deux else 1)
     )
     mains = None
     if os.path.exists(chemin_modele(MODELE_MAINS)):
@@ -453,10 +478,13 @@ def executer_visages(demande: dict, dossier: str, progression: Callable[[int], N
             chemin = os.path.join(dossier, f"tranche-{i:03d}.json")
             if os.path.exists(chemin):
                 with open(chemin, encoding="utf-8") as f:
-                    lues.append(json.load(f))
-                continue
+                    faite = json.load(f)
+                # Une tranche écrite dans l'autre mode ne se mélange pas : elle est relue.
+                if ("visages" in faite) == deux:
+                    lues.append(faite)
+                    continue
             # MediaPipe exige des instants croissants : les tranches sont lues dans l'ordre, les tranches déjà faites sautées.
-            tranche = analyser_tranche(demande["source"], filtre, largeur, hauteur, debut, duree, (visage, mains), i)
+            tranche = analyser_tranche(demande["source"], filtre, largeur, hauteur, debut, duree, (visage, mains), i, deux)
             with open(chemin + ".tmp", "w", encoding="utf-8") as f:
                 json.dump(tranche, f)
             os.replace(chemin + ".tmp", chemin)
@@ -466,6 +494,11 @@ def executer_visages(demande: dict, dossier: str, progression: Callable[[int], N
         visage.close()
         if mains is not None:
             mains.close()
+    autre = None
+    if deux:
+        lues, part_vue = choisir_personne(lues)
+        # Une seconde personne hors de la bande analysée n'est vue que par le repérage sur 5 images.
+        autre = max(part_vue, part_reperee)
     piste, points = construire_piste(lues, sonde["largeur"], sonde["hauteur"], bande)
     deposer_json_gz(depot(demande, "piste"), piste, dossier, "piste")
     deposer_json_gz(depot(demande, "points"), points, dossier, "points")
@@ -474,6 +507,7 @@ def executer_visages(demande: dict, dossier: str, progression: Callable[[int], N
         "pisteVisageCle": cle(demande, "piste"),
         "pointsCle": cle(demande, "points"),
         "visageTrouvePct": piste["visageTrouvePct"],
+        **({"autrePersonnePct": autre} if autre is not None else {}),
         **({"luminanceMoyenne": piste["luminanceVisage"]} if "luminanceVisage" in piste else {}),
         "largeurSource": sonde["largeur"],
         "hauteurSource": sonde["hauteur"],
