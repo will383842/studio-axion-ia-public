@@ -1,0 +1,197 @@
+/**
+ * A-10a · les animations dans la chaîne : tout est simulé. Sans la marque, rien ne change ; avec elle, un seul appel à
+ * Claude, un rendu sur la piste montée, et une vidéo livrée même quand l'animation rate.
+ */
+import { describe, expect, it, vi } from "vitest";
+import { mockHeaders, mockNavigation } from "../helpers/next-mocks";
+import { creerServiceRenduSimule } from "@/fournisseurs/simulation/rendu";
+import { STYLE_NEUTRE } from "@/domaine/facecam-style";
+import type { DemandeRendu } from "@/fournisseurs/types";
+import { ErreurRendu } from "@/fournisseurs/rendu/client";
+import type { OutilsMontage } from "@/briques/composition/montage";
+import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { bilanDeLaChaine } from "@/moteurs/montage-facecam/controle-fin";
+import { RECETTE_COMPOSITION_FACECAM } from "@/moteurs/montage-facecam/habillage";
+import { etatPourRetouche, repriseDeLaChaine, signatureMontage } from "@/moteurs/montage-facecam/retouche";
+import { scenarioNu, TOURS_MAX } from "./aide-chaine";
+
+vi.mock("next/headers", () => mockHeaders);
+vi.mock("next/navigation", () => mockNavigation);
+
+export type Options = { marque?: boolean; niveau?: "aucun" | "sobre" | "equilibre" | "dynamique"; cadence?: 25 | 30; panne?: boolean; plafond?: boolean; entrees?: Record<string, unknown>; formats?: string[] };
+
+export function scenarioAnime(o: Options = {}) {
+  const m = scenarioNu();
+  const rendus: DemandeRendu[] = [];
+  const compteur = { claude: 0 };
+  const horloge = { ms: 0 };
+  let tic = 0;
+  const service = creerServiceRenduSimule(() => (tic += 60_000));
+  const habillage: OutilsMontage = {
+    rendu: () => ({
+      soumettre: async (d: DemandeRendu) => {
+        if (o.panne && d.operation === "facecam-animation") throw new ErreurRendu({ code: "indisponible", reessayable: true, message: "muet" });
+        rendus.push(d);
+        return service.soumettre(d);
+      },
+      etat: (id) => service.etat(id),
+    }),
+    recette: RECETTE_COMPOSITION_FACECAM,
+    signer: async (lectures, depots) => ({ lectures: Object.fromEntries(Object.entries(lectures).map(([n, c]) => [n, `https://r2.exemple/lire/${c}`])), depots: Object.fromEntries(depots.map((d) => [d.cle, `https://r2.exemple/deposer/${d.cle}`])) }),
+    cle: (c, nom) => `facecam/${c.videoId}/${nom}`,
+  };
+  const style = structuredClone(STYLE_NEUTRE);
+  style.numero = 1;
+  style.sortie.cadence = o.cadence ?? 30;
+  style.animation.niveauParDefaut = o.niveau ?? "dynamique";
+  m.commande = {
+    ...m.commande,
+    ...(o.plafond ? { plafondClaudeAtteint: true } : {}),
+    styles: { ...m.commande.styles, styleVerrouille: style },
+    entrees: { ...(o.marque === false ? {} : { facecamAnimation: { etape: 1 } }), ...(o.formats ? { facecamFormats: { version: 1, ratios: o.formats } } : {}), ...o.entrees },
+  };
+  const deps: DependancesChaine = {
+    ...m.deps,
+    habillage,
+    maintenant: () => horloge.ms,
+    animation: { appeler: async () => (compteur.claude++, { ok: false as const, message: "indisponible" }) },
+  };
+  return { ...m, deps, rendus, compteur, horloge };
+}
+
+export async function jusquAuBout(s: ReturnType<typeof scenarioAnime>, depart: EtatChaine = etatChaineInitial()) {
+  let etat = depart;
+  for (let i = 0; i < TOURS_MAX * 2 && !etat.fini && !etat.echec; i++) {
+    etat = JSON.parse(JSON.stringify(await avancerChaine(etat, s.commande, s.ctx, s.deps))) as EtatChaine;
+    s.horloge.ms += 120_000;
+  }
+  return etat;
+}
+
+const animations = (rendus: DemandeRendu[]) => rendus.filter((r) => r.operation === "facecam-animation");
+const composition = (rendus: DemandeRendu[]) => rendus.filter((r) => r.operation === "composition" && JSON.stringify(r).includes("sousTitres")).at(-1)!;
+
+describe("A-10a · la marque", () => {
+  it("absente : aucune animation, aucune demande, aucun champ d'état", async () => {
+    const s = scenarioAnime({ marque: false });
+    const etat = await jusquAuBout(s);
+    expect(etat.fini).toBe(true);
+    expect(etat.animation).toBeUndefined();
+    expect(animations(s.rendus)).toHaveLength(0);
+    expect(s.compteur.claude).toBe(0);
+  });
+});
+
+describe("A-10a · allumé", () => {
+  it("un bloc, un seul appel à Claude, un rendu sur la piste montée, la composition prend le fichier animé", async () => {
+    const s = scenarioAnime();
+    const etat = await jusquAuBout(s);
+    expect(etat.fini).toBe(true);
+    expect(etat.animation?.statut).toBe("fait");
+    expect(etat.animation!.bloc!.plaquettes.length).toBeGreaterThan(0);
+    const appels = s.compteur.claude;
+    expect(appels).toBeGreaterThan(0);
+    const [rendu] = animations(s.rendus);
+    expect(animations(s.rendus)).toHaveLength(1);
+    const piste = (etat.travaux.cadrage!.resultat as { fichierCle: string }).fichierCle;
+    expect(rendu.entrees.piste).toContain(piste);
+    expect(rendu.parametres).toMatchObject({ largeur: 1080, hauteur: 1920, cadence: 30 });
+    const texte = JSON.stringify(composition(s.rendus));
+    expect(texte).toContain("animation.mp4");
+    // Le son reste celui de la piste montée.
+    expect(texte).toContain(piste);
+    expect(bilanDeLaChaine(etat, { sousTitresDemandes: true }).lignes.find((l) => l.cle === "animation")?.message).toMatch(/animations? posées?\./);
+  });
+
+  it("le plan est écrit dans l'état avant le rendu : un redémarrage ne repaie pas", async () => {
+    const s = scenarioAnime();
+    let etat = etatChaineInitial();
+    for (let i = 0; i < TOURS_MAX && !etat.animation?.bloc; i++) etat = await avancerChaine(etat, s.commande, s.ctx, s.deps);
+    expect(animations(s.rendus)).toHaveLength(0);
+    const appels = s.compteur.claude;
+    await jusquAuBout(s, JSON.parse(JSON.stringify(etat)) as EtatChaine);
+    expect(s.compteur.claude).toBe(appels);
+  });
+
+  it("crédit épuisé : aucun appel, vidéo animée par les règles, phrase du crédit", async () => {
+    const s = scenarioAnime({ plafond: true });
+    const etat = await jusquAuBout(s);
+    expect(s.compteur.claude).toBe(0);
+    expect(etat.animation?.statut).toBe("fait");
+    expect(etat.animation?.cause).toBe("credit-epuise");
+  });
+
+  it("service muet : trois attentes, puis la vidéo sort sans animation, avec la phrase", async () => {
+    const s = scenarioAnime({ panne: true });
+    const etat = await jusquAuBout(s);
+    expect(etat.fini).toBe(true);
+    expect(etat.animation?.statut).toBe("sans");
+    expect(etat.animation?.essais["service-en-panne"]).toBe(4);
+    expect(etat.sauts.find((x) => x.brique === "Les animations")?.message).toContain("sans animation");
+    expect(JSON.stringify(composition(s.rendus))).not.toContain("animation.mp4");
+  });
+
+  it.each([
+    ["25 images par seconde", { cadence: 25 as const }, "cadence"],
+    ["niveau « Aucune »", { niveau: "aucun" as const }, undefined],
+  ])("%s : aucun appel, aucun rendu d'animation", async (_n, o, cause) => {
+    const s = scenarioAnime(o);
+    const etat = await jusquAuBout(s);
+    expect(etat.fini).toBe(true);
+    expect(etat.animation?.statut).toBe("sans");
+    expect(etat.animation?.cause).toBe(cause);
+    expect(s.compteur.claude).toBe(0);
+    expect(animations(s.rendus)).toHaveLength(0);
+  });
+
+  it("carte du monteur à 12 s : aucune plaquette à moins de 1 s", async () => {
+    const s = scenarioAnime();
+    s.deps.monteur = async () => ({ cartes: [{ id: "c", debutSec: 12, finSec: 14, disposition: "plein-ecran", modele: "chiffre", textes: ["30 %"], description: "un chiffre" }] });
+    const etat = await jusquAuBout(s);
+    for (const p of etat.animation?.posees ?? []) expect(p.fin <= 11 || p.debut >= 15).toBe(true);
+  });
+
+  it("retouche : le bloc et le rendu sont repris, zéro appel", async () => {
+    const s = scenarioAnime();
+    const etat = await jusquAuBout(s);
+    const reprise = repriseDeLaChaine(etat, signatureMontage(s.commande.entrees), 20);
+    const appels = s.compteur.claude;
+    const rendus = animations(s.rendus).length;
+    const depart = etatPourRetouche(reprise, s.commande, new Set(["habillage"]), []);
+    // En simulation la transcription n'est pas relue sur le stockage : ses mots sont rendus à la retouche.
+    depart.travaux.transcrire = etat.travaux.transcrire;
+    const retouche = await jusquAuBout(s, depart);
+    expect(retouche.animation?.cause).toBeUndefined();
+    expect(retouche.animation?.statut).toBe("fait");
+    expect(s.compteur.claude).toBe(appels);
+    expect(animations(s.rendus)).toHaveLength(rendus);
+  });
+
+  it("commande sans marque : l'état d'une retouche n'a aucune animation", async () => {
+    const s = scenarioAnime();
+    const etat = await jusquAuBout(s);
+    const reprise = repriseDeLaChaine(etat, signatureMontage({}), 20);
+    expect(etatPourRetouche(reprise, { entrees: {} }, new Set(["habillage"]), []).animation).toBeUndefined();
+  });
+});
+
+describe("A-10a · la marque figée au lancement", () => {
+  it("seulement si les DEUX réglages sont allumés", async () => {
+    const { depots } = await import("@/donnees/memoire");
+    const { construireCommande } = await import("@/services/fabrication");
+    const { ecrireParametre } = await import("@/services/_commun");
+    const v = { ...(await depots().videos.obtenir("v-04"))!, id: "v-a10a", formatId: "facecam" as const };
+    await depots().videos.enregistrer(v);
+    const entrees = async () => (await construireCommande(v.id)).entrees;
+    expect(await entrees()).not.toHaveProperty("facecamAnimation");
+    for (const [etape, piste] of [[true, false], [false, true]]) {
+      await ecrireParametre("facecam.animation.etape", etape);
+      await ecrireParametre("facecam.renduSurPiste", piste);
+      expect(await entrees()).not.toHaveProperty("facecamAnimation");
+    }
+    await ecrireParametre("facecam.animation.etape", true);
+    expect(await entrees()).toMatchObject({ facecamAnimation: { etape: 1 } });
+    await ecrireParametre("facecam.animation.etape", false);
+    await ecrireParametre("facecam.renduSurPiste", false);
+  });
+});

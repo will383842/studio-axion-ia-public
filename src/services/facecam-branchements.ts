@@ -9,6 +9,7 @@
  *     X-01a : en mode « aucune » (défaut de `facecam.imagesClaude`), aucune image n'est même lue.
  * Aucun de ces raccords ne bloque la livraison (règle de panne, v4 n° 24).
  */
+import { servicesAnimationFacecam } from "./animation-facecam";
 import "server-only";
 // X-07b : porte du jeton de calcul (`rendu.jetonCommun`, ÉTEINT par défaut). Chargé pour son effet.
 import "./jeton-calcul";
@@ -307,3 +308,6 @@ async function reseauDeLaVideo(videoId: string): Promise<string[]> {
 }
 // Ordre : la mémoire propre D'ABORD ; si elle lève, l'erreur remonte telle quelle (GV-FIN-01).
 brancherServicesFacecam({ memoireCartes: async (c) => memoireCartesCommune({ memoire: await memoireCartesFacecam(c.videoId), reseaux: await reseauDeLaVideo(c.videoId), videoIdEnCours: c.videoId, lire: lireVarieteCommune }) });
+
+// A-10a : Claude et l'historique des animations ; ne servent que si la commande porte la marque.
+brancherServicesFacecam({ animation: (c, travailId) => (c.entrees as { facecamAnimation?: unknown } | undefined)?.facecamAnimation ? servicesAnimationFacecam(c, travailId) : undefined });

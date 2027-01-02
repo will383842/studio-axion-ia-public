@@ -1,6 +1,6 @@
 /**
  * LES ANIMATIONS DANS LA VIDÉO VERTICALE, partie pure (fiche A-10a). PUR : aucun réseau, aucune date, aucun hasard.
- * Rien ne l'appelle encore : le branchement est noté dans `pilotage/journal/A-10a.md`.
+ * Appelée par `animation.ts`.
  */
 import { choisirDansBudget } from "@/briques/dosage-motion/budgets";
 import type { DosageMotion } from "@/briques/dosage-motion/types";
@@ -13,6 +13,7 @@ import {
 } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4";
 import { idsPlaquettesAVideoOuvertes } from "@/moteurs/montage-facecam-animee/repli-telephone-video";
 import { zoneTexte } from "@/reseaux/zone-texte";
+import { adapterPlaquette } from "./plaquettes-face-camera";
 
 /** Air gardé de part et d'autre d'un passage occupé (s). */
 const ECART_OCCUPE_SEC = 1;
@@ -22,16 +23,28 @@ const ficheActive = (id: string): Readonly<FicheCatalogueV4> | undefined => {
   return f && "gabarit" in f ? f : undefined;
 };
 
+type Reglage = { elements: readonly ElementV4Plan[]; occupes: readonly Intervalle[]; niveau: DosageMotion; dureeSec: number; mouvementUni?: boolean };
+
 /**
- * Les plaquettes à poser : sans vidéo (elles lancent une recherche en ligne), à 1 s au moins de tout passage occupé
- * (cartes du monteur, effets, plan de scènes), dans le budget du niveau. Les éléments rendus sont ceux reçus.
+ * Les plaquettes qui peuvent se poser, avant budget : sans vidéo (elles lancent une recherche en ligne), à 1 s au moins
+ * de tout passage occupé (cartes du monteur, effets). `mouvementUni` (marque) : chacune passe d'abord par
+ * `adapterPlaquette` (D-07) ; absent, les éléments rendus sont ceux reçus.
  */
-export function plaquettesPermises(e: { elements: readonly ElementV4Plan[]; occupes: readonly Intervalle[]; niveau: DosageMotion; dureeSec: number }): ElementV4Plan[] {
+export function plaquettesCandidates(e: Omit<Reglage, "niveau">): ElementV4Plan[] {
   const aVideo = idsPlaquettesAVideoOuvertes({ telephoneVideo: true });
-  const candidats = e.elements
+  return e.elements
     .filter((el) => !aVideo.includes(el.id))
-    .filter((el) => e.occupes.every((o) => el.fin <= o.debutSec - ECART_OCCUPE_SEC || el.debut >= o.finSec + ECART_OCCUPE_SEC))
-    .map((el) => ({ id: el.id, debutSec: el.debut, finSec: el.fin, pleinEcran: ficheActive(el.id)?.couvreVisage === true, element: el }));
+    .flatMap((el) => {
+      if (!e.mouvementUni) return [el];
+      const adaptee = adapterPlaquette(el, e.dureeSec, true);
+      return "element" in adaptee ? [adaptee.element] : [];
+    })
+    .filter((el) => e.occupes.every((o) => el.fin <= o.debutSec - ECART_OCCUPE_SEC || el.debut >= o.finSec + ECART_OCCUPE_SEC));
+}
+
+/** Les candidates dans le budget du niveau. */
+export function plaquettesPermises(e: Reglage): ElementV4Plan[] {
+  const candidats = plaquettesCandidates(e).map((el) => ({ id: el.id, debutSec: el.debut, finSec: el.fin, pleinEcran: ficheActive(el.id)?.couvreVisage === true, element: el }));
   return choisirDansBudget(candidats, e.niveau, e.dureeSec).gardes.map((c) => c.element);
 }
 

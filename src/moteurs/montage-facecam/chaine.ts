@@ -86,6 +86,7 @@ import { couleursBloquent, MESSAGE_COULEURS, pairesCouleurs } from "./garde-coul
 import { arretClairAllume, etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
 import { BRIQUE_SANS_SOUS_TITRES, PHRASE_SOUS_TITRES_MANQUANTS, type MotifArret } from "./arret-clair";
 import type { BilanFin } from "./controle-fin";
+import { animationFaite, avancerAnimation, marqueAnimation, poserAnimation, type ServicesAnimation } from "./animation";
 
 export const VERSION_CHAINE_FACECAM = "chaine-facecam-1";
 /** Format du plan de scènes de la vidéo maître (9:16, 25 i/s). */
@@ -380,6 +381,8 @@ export interface DependancesChaine {
    * Lot G : relecture Claude des images de contrôle (UN appel) et sa correction (1 au plus) convertie en entrées. Ne
    * lève pas ; `null` : rien relu. Absente : pas de relecture.
    */
+  /** A-10a : Claude et l'historique des animations. Absente : étape sautée (si la commande porte la marque). */
+  animation?: ServicesAnimation;
   /** C-08a : réglage `facecam.hauteurUtile`, éteint par défaut. Absent, faux ou en échec : demandes d'avant. */
   hauteurUtile?: () => Promise<boolean>;
   /** Horloge (ms) : attente bornée d'un studio-aligneur injoignable (vérif V5). Absente : `Date.now`. */
@@ -952,6 +955,12 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     etat.echec = { brique: "cadrage", message: etat.travaux.cadrage?.erreur?.message ?? "Le montage n'a pas abouti.", reessayable: true };
     return etat;
   }
+  // A-10a : les animations, sur la piste montée, avant les autres formats (commande sans marque : rien).
+  if (marqueAnimation(c.entrees) && termine("cadrage") && etat.mots?.statut === "fait" && (!deps.monteur || etat.monteur)) {
+    const motsCorriges = async () => corrigerMots(await motsMontesActuels(), lireReglagesMonteur(c.entrees).correctionsSousTitres).mots;
+    if ((await avancerAnimation({ etat, commande: c, ctx, deps, cle, mots: motsCorriges, motsAvant })) === "attendre") return etat;
+    if (etat.animation?.statut === "sans" && etat.animation.phrase && !etat.sauts.some((s) => s.brique === "Les animations")) sauter("Les animations", etat.animation.phrase);
+  }
   // Lot F1 : pistes pré-cadrées des autres formats (aucun demandé : rien n'est soumis).
   await avancerDeclinaisons(etat, c, ctx, deps);
   if (termine("cadrage") && etat.mots?.statut === "fait" && declinaisonsFinies(etat)) {
@@ -1175,6 +1184,13 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     return texteMonte && montes.length ? horodaterMotsPrononces(texteMonte.split(/\s+/).filter(Boolean), montes) : montes;
   }
 
+  /** Mots du montage d'avant une retouche des coupes : ceux déposés alors, sinon ceux de la transcription. */
+  async function motsAvant(motsCle: string | undefined, gardes: Intervalle[]): Promise<MotHorodate[]> {
+    const depose = motsCle && deps.lireJsonGz && !simule ? ((await deps.lireJsonGz(motsCle).catch(() => null)) as { mots?: MotHorodate[] } | null) : null;
+    if (Array.isArray(depose?.mots)) return depose.mots;
+    return motsDuMontage(termine("transcrire") ? await motsDeLaTranscription() : [], gardes);
+  }
+
   async function habiller(outils: OutilsMontage): Promise<void> {
     const montage = etat.travaux.cadrage?.resultat as { fichierCle?: string; dureeSec?: number; vignetteCle?: string } | undefined;
     if (!etat.habillage) {
@@ -1223,6 +1239,9 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // X3-05 : retraits du cran de dosage, ajoutés à ceux de Williams (sans cran : la même liste, rien de calculé).
       const retireesTotal = retireesAvecDosage(c.dosageMotion?.cran, retirees, { mots, dureeSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}) }, budgetDuStyle(c));
       const cartesAutoRetirees = retireesTotal.length ? { cartesAutoRetirees: retireesTotal } : {};
+      // A-10a : animation faite : les cartes automatiques du 9:16 diraient deux fois la même chose.
+      const anime = animationFaite(etat);
+      const sans916 = anime ? retireesAvecDosage("aucun", retireesTotal, { mots, dureeSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}) }) : retireesTotal;
       const placement = await placementDeLaCommande(c, etat, simule ? undefined : deps.lireJsonGz);
       const h: HabillageFacecam = habillageFacecam({
         ...placement,
@@ -1232,7 +1251,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         coupesSec,
         ...(memoire ? { memoireCartes: memoire } : {}),
         ...(cartes ? { cartes } : {}),
-        ...cartesAutoRetirees,
+        ...(sans916.length ? { cartesAutoRetirees: sans916 } : {}),
         ...(cartesAuto.length ? { cartesAuto } : {}),
         ...(occupes.length ? { occupes } : {}),
         ...(emphase.length ? { emphase } : {}),
@@ -1242,10 +1261,10 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         prefixeCartes: cle("cartes"),
       });
       const demandes: EtatHabillage["cartes"] = [];
-      const e = h.entree;
+      const { entree: e, couverts: sousAnimation } = poserAnimation(anime, h.entree);
       // Lot R2 : plan de scènes (option éteinte par défaut : sans `deps.planScenes`, rien n'est composé ni ajouté) ; 9:16 seulement.
       // X3-05 : cran `aucun` : pas de plan de scènes pour cette vidéo.
-      const optionPlan = deps.planScenes && c.dosageMotion?.cran !== "aucun" ? await deps.planScenes().catch(() => undefined) : undefined;
+      const optionPlan = deps.planScenes && !anime && c.dosageMotion?.cran !== "aucun" ? await deps.planScenes().catch(() => undefined) : undefined;
       if (optionPlan) {
         // C9-37-b (20/11) : pièces d'objets permises par le profil figé ; aucune = rien ajouté (requête et plan identiques).
         etat.planScenes = await planPourVideo({ generateur: "facecam", mots: mots.map((m) => ({ texte: m.mot, debutSec: m.debutSec, finSec: m.finSec })), dureeSec, facecam: true, format: FORMAT_PLAN_FACECAM, appeler: optionPlan.appeler, memo: etat.planScenes, ...((p) => (p.length ? { objetsPermis: p } : {}))(piecesPermisesDesEntrees(c.entrees)) });
@@ -1298,7 +1317,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
           audioCle: e.audioCle,
           pistesDouble: e.pistesDouble,
           pistesDepuisLook: true,
-          supplements: { ...(e.lignesSousTitres ? { lignesSousTitres: e.lignesSousTitres } : {}), ...((dessine?.plan ?? etat.planScenes?.plan) ? { planScenes: (dessine?.plan ?? etat.planScenes?.plan)! } : {}), ...(dessine ? { planScenesSousTexte: true as const } : {}), sourcePreCadree: e.sourcePreCadree, source10bits: e.source10bits, positionSousTitresPct: e.positionSousTitresPct, ecransPartages: e.ecransPartages, cartesPleinEcran: fx?.cartesPleinEcran.length ? [...(e.cartesPleinEcran ?? []), ...fx.cartesPleinEcran] : e.cartesPleinEcran, lookBroll: e.lookBroll, ...(e.textesAffiches?.length ? { textesAffiches: e.textesAffiches } : {}), ...controleCouleurs([...(e.cartesPleinEcran ?? []), ...(fx?.cartesPleinEcran ?? []), ...(e.ecransPartages ?? []), ...(e.misesEnPage ?? []), ...occupes], dureeSec, !!multicamera) },
+          supplements: { ...(e.lignesSousTitres ? { lignesSousTitres: e.lignesSousTitres } : {}), ...((dessine?.plan ?? etat.planScenes?.plan) ? { planScenes: (dessine?.plan ?? etat.planScenes?.plan)! } : {}), ...(dessine ? { planScenesSousTexte: true as const } : {}), sourcePreCadree: e.sourcePreCadree, source10bits: e.source10bits, positionSousTitresPct: e.positionSousTitresPct, ecransPartages: e.ecransPartages, cartesPleinEcran: fx?.cartesPleinEcran.length ? [...(e.cartesPleinEcran ?? []), ...fx.cartesPleinEcran] : e.cartesPleinEcran, lookBroll: e.lookBroll, ...(e.textesAffiches?.length ? { textesAffiches: e.textesAffiches } : {}), ...controleCouleurs([...(e.cartesPleinEcran ?? []), ...(fx?.cartesPleinEcran ?? []), ...(e.ecransPartages ?? []), ...(e.misesEnPage ?? []), ...occupes, ...sousAnimation], dureeSec, !!multicamera) },
           // Lot G : mises en page (côté, vignette).
           ...(e.misesEnPage?.length ? { supplementsMiseEnPage: { misesEnPage: e.misesEnPage } } : {}),
           ...(multicamera ? { multicamera } : {}),

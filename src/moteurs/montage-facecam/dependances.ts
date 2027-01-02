@@ -75,6 +75,8 @@ export interface ServicesFacecam {
   effetsRealistes?: (c: CommandeFabrication, travailId: string) => DependancesChaine["effetsRealistes"];
   /** GV-MD-05b : historique des cartes des 5 dernières vidéos (lecture de la base seulement), lu une fois au premier habillage. */
   memoireCartes?: (c: CommandeFabrication) => Promise<MemoireCartesAuto>;
+  /** A-10a : Claude (rôle réalisateur) et l'historique des animations. */
+  animation?: (c: CommandeFabrication, travailId?: string) => DependancesChaine["animation"];
   /** X-23 : captures de la vidéo (D-13 ; réglage éteint : aucune). */
   captures?: (c: CommandeFabrication) => NonNullable<ReturnType<NonNullable<DependancesChaine["captures"]>>>;
 }
@@ -197,7 +199,9 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
     return stockage.urlDepotDuree(cle, DUREE_DEPOT_SEC, mime);
   };
   const captures = services.captures ? () => services.captures!(commande) : undefined;
+  const animation = habillage ? services.animation?.(commande, travailId) : undefined;
   return {
+    ...(animation ? { animation } : {}),
     // C-17 : mesures de l'image demandées au cadrage (`facecam.bilanImage`, éteint). Tout doute : demandes inchangées.
     facecam: facecamAvecBilanImage(
       fournisseurEnveloppe(facecam, commande, services, urlDepot),

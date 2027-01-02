@@ -15,6 +15,7 @@
  * Ce que la chaîne a fait est rangé dans `projetMontage.reprise` de la version (clés, petits résultats, empreinte des
  * entrées) : la version suivante repart de là.
  */
+import { marqueAnimation, type EtatAnimation } from "./animation";
 import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
 import type { StyleVerrouille } from "@/domaine/facecam-style";
 import { empreinte as empreinteAnimation } from "@/domaine/facecam-style/animation";
@@ -77,6 +78,8 @@ export interface RepriseChaine {
   multicamera?: EtatChaine["multicamera"];
   /** GV-N2 : mots colorés validés à l'origine ; une retouche les garde au lieu de les recalculer depuis le script. */
   motsImportants?: { source: SourceMotsImportants; emphase: string[] };
+  /** A-10a : le plan des animations et son rendu : une retouche ne repaie jamais. */
+  animation?: Pick<EtatAnimation, "bloc" | "reserve" | "pisteCle" | "sortie" | "posees" | "gardes" | "motsCle" | "demandees">;
   /** Cartes déjà rendues (empreinte des paramètres → clé R2 du MP4). */
   cartes: { empreinte: string; cle: string }[];
   /** B-16 : réécoute faite, sans la première vidéo ; gardée tant que ni le son ni les passages ne changent. */
@@ -244,6 +247,7 @@ export function repriseDeLaChaine(etat: EtatChaine, signature: SignatureMontage,
     ...(etat.decor ? { decor: etat.decor } : {}),
     ...(etat.declinaisons ? { declinaisons: declinaisonsSansHabillage(etat.declinaisons) } : {}),
     ...(etat.multicamera ? { multicamera: etat.multicamera } : {}),
+    ...(etat.animation?.bloc ? { animation: animationGardee(etat.animation) } : {}),
     ...(etat.reecoute && etat.reecoute.statut !== "en-cours" ? { reecoute: sansPremiere(etat.reecoute) } : {}),
     ...(etat.controleRaccords ? { controleRaccords: true as const } : {}),
     ...(etat.habillage && !etat.habillage.abandonne && etat.habillage.motsImportants ? { motsImportants: { source: etat.habillage.motsImportants.source, emphase: etat.habillage.motsImportants.emphase ?? [] } } : {}),
@@ -288,6 +292,8 @@ export function etatPourRetouche(reprise: RepriseChaine, commande: Pick<Commande
     ...(reprise.reecoute && !parties.has("son") && !parties.has("assemblage") ? { reecoute: structuredClone(reprise.reecoute) } : {}),
   };
   const entrees = (commande.entrees ?? {}) as Record<string, unknown>;
+  // A-10a : le bloc gardé repart, sans jamais rappeler Claude. Commande sans marque : rien.
+  if (marqueAnimation(entrees)) etat.animation = { ...structuredClone(reprise.animation ?? {}), statut: "a-rendre", essais: {}, sansAppel: true };
   const controles = (travaux.cadrage?.resultat as { controles?: { version?: number } } | undefined)?.controles;
   if (travaux.cadrage && (controles?.version ?? 1) < VERSION_CONTROLES) delete travaux.cadrage;
   if (parties.has("assemblage")) {
@@ -369,6 +375,12 @@ export function etapesRetouche(parties: Set<PartieRefaite>, dureeSec: number, ca
   e.push({ cle: "export", nom: "La vidéo finale", icone: "telecharger", dependDe: ["sous-titres"], dureeEstimeeSec: Math.round(1.5 * d + 60) });
   if (reecoute && (parties.has("assemblage") || parties.has("son"))) e.push({ cle: "reecoute", nom: "La réécoute", icone: "oeil", dependDe: ["export"], dureeEstimeeSec: Math.round(0.5 * d + 20) });
   return e;
+}
+
+/** Ce qu'une version garde de son animation. */
+function animationGardee(a: EtatAnimation): NonNullable<RepriseChaine["animation"]> {
+  const { bloc, reserve, pisteCle, sortie, posees, gardes, motsCle, demandees } = a;
+  return { bloc, ...(reserve ? { reserve } : {}), ...(pisteCle ? { pisteCle } : {}), ...(sortie ? { sortie } : {}), ...(posees ? { posees } : {}), ...(gardes ? { gardes } : {}), ...(motsCle ? { motsCle } : {}), ...(demandees !== undefined ? { demandees } : {}) };
 }
 
 function sansPremiere(r: NonNullable<EtatChaine["reecoute"]>): NonNullable<EtatChaine["reecoute"]> {

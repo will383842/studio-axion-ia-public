@@ -87,6 +87,7 @@ const LIBELLES: Record<string, string> = {
   "animations-hors-cadre": "Animations dans le cadre",
   synchronisation: "Synchronisation",
   "couleurs-prise": "Couleurs de la prise",
+  animation: "Animations",
 };
 
 type Verdict = { etat: EtatControle; mesure?: number | string; attendu?: number | string; detail?: string };
@@ -196,6 +197,18 @@ function lignesCouleursPrise(etat: EtatChaine, ratios: readonly RatioFacecam[]):
   return [inconnues ? { ...l, message: COULEURS_INCONNUES } : l];
 }
 controlesSupplementaires.push(lignesCouleursPrise);
+
+/** A-10a : une ligne pour l'animation du 9:16 ; commande sans marque : aucune. Jamais « en défaut ». */
+function lignesAnimation(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  const a = etat.animation;
+  if (!a || !ratios.includes("9:16") || (a.statut !== "fait" && a.statut !== "sans") || (a.statut === "sans" && !a.phrase)) return [];
+  const n = a.posees?.length ?? 0;
+  const simple = a.statut !== "fait" || a.cause === "credit-epuise";
+  const l = ligne("animation", "9:16", { etat: simple ? "averti" : "reussi" }, "piste-montee");
+  const posees = n === 1 ? "1 animation posée." : `${n} animations posées.`;
+  return [{ ...l, message: a.statut === "sans" ? a.phrase! : a.cause === "credit-epuise" ? `${posees} ${a.phrase}` : posees }];
+}
+controlesSupplementaires.push(lignesAnimation);
 
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
