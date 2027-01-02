@@ -344,8 +344,9 @@ def reperer_visage(source: str, sonde: dict, vision, mpt) -> float | None:
     return float(np.median(centres)) if centres else None
 
 
-def construire_piste(tranches_lues: list[dict], largeur_source: int, hauteur_source: int, bande: dict | None = None) -> tuple[dict, dict]:
-    """Assemble les tranches, comble, lisse ; rend (piste légère, points des masques), positions sur la source entière."""
+def construire_piste(tranches_lues: list[dict], largeur_source: int, hauteur_source: int, bande: dict | None = None, suivie: bool = False) -> tuple[dict, dict]:
+    """Assemble les tranches, comble, lisse ; rend (piste légère, points des masques), positions sur la source entière.
+    `suivie` (X-46) : la personne a été choisie parmi plusieurs visages ; la passe image ne retouchera rien sans elle."""
     import numpy as np
 
     t = np.array([x for tr in tranches_lues for x in tr["t"]], dtype=np.float64)
@@ -391,6 +392,8 @@ def construire_piste(tranches_lues: list[dict], largeur_source: int, hauteur_sou
         **({"luminanceVisage": round(float(np.median(luminances)), 1)} if luminances else {}),
     }
     points = {"version": 1, "indices": INDICES_POINTS, "t": [round(float(x), 3) for x in t], "points": pts.round(4).reshape(n, p * 2).tolist(), "confiance": [1 if x else 0 for x in trouve]}
+    if suivie:
+        points["personneSuivie"] = True
     return piste, points
 
 

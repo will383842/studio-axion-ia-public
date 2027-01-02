@@ -106,6 +106,31 @@ from .teint import (  # noqa: E402
 # Points du visage interpolés à chaque image
 # --------------------------------------------------------------------------------------------------------------------
 
+# X-46 : un trou de détection plus court est un clignement du détecteur, la personne est là.
+TROU_MIN_SEC = 0.4
+FONDU_PRESENCE_SEC = 0.2
+
+
+def _absences(t, ok) -> list[tuple[float, float]]:
+    """Intervalles (dernier instant vu avant, premier instant revu) des trous de plus de `TROU_MIN_SEC` ; sans fin connue
+    du côté d'un bord de la prise."""
+    pas = float(t[1] - t[0]) if len(t) > 1 else 0.0
+    trous, k, n = [], 0, len(t)
+    while k < n:
+        if ok[k]:
+            k += 1
+            continue
+        fin = k
+        while fin < n and not ok[fin]:
+            fin += 1
+        duree = (float(t[fin]) if fin < n else float(t[-1]) + pas) - float(t[k])
+        # Toute la prise sans la personne : absente, quelle que soit sa durée.
+        if duree > TROU_MIN_SEC + 1e-6 or (k == 0 and fin == n):
+            trous.append((float(t[k - 1]) if k else float("-inf"), float(t[fin]) if fin < n else float("inf")))
+        k = fin
+    return trous
+
+
 class Points:
     """Points du visage (json.gz de `/visages`), interpolés à l'instant demandé, en pixels de la bande."""
 
@@ -119,6 +144,18 @@ class Points:
         self.ok = np.asarray(donnees.get("confiance", [1] * n), dtype=bool)
         self.echelle = np.array([largeur_source, hauteur_source], dtype=np.float32)
         self.decalage = np.array([bande_x, 0], dtype=np.float32)
+        # Sans la marque (personne non suivie), un trou reste retouché : c'est la personne, de profil.
+        self.absences = _absences(self.t, self.ok) if donnees.get("personneSuivie") is True else []
+
+    def presence(self, t: float) -> float:
+        """1 : retoucher ; 0 : ne rien faire ; entre les deux : fondu, posé pendant que la personne est là."""
+        p = 1.0
+        for depart, retour in self.absences:
+            if depart <= t <= retour:
+                return 0.0
+            ecart = depart - t if t < depart else t - retour
+            p = min(p, ecart / FONDU_PRESENCE_SEC)
+        return p if p < 1.0 - 1e-6 else 1.0
 
     def a(self, t: float):
         import numpy as np
@@ -188,13 +225,16 @@ class Passe:
 
     # 2. Lumière virtuelle sur le visage et le cou (carte au 1/8, à bord doux, agrandie). Le gain est
     # appliqué en valeurs codées (gamma) ; la balance des blancs, calculée en lumière linéaire, y est ramenée (^1/2,2).
-    def lumiere(self, f, pts):
+    def lumiere(self, f, pts, presence: float = 1.0):
         import cv2
         import numpy as np
 
         h, w = f.shape[:2]
         ovale = self.P.liste(pts, OVALE) if pts is not None and self.P is not None else None
         cran = self.c.get("lumiere", 1.0) if self.retouche is None else self.retouche["lumiere"]
+        # X-46 : en fondu, seule la part locale (le visage) s'éteint ; la lumière générale ne bouge pas.
+        if presence < 1.0:
+            cran = cran * presence
         gain = carte_gain(h, w, self.r["gain"], ovale if cran else None, cran)
         gain = cv2.resize(gain.astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
         b = np.array([float(x) ** (1 / 2.2) for x in self.r["balance"]], np.float32)
@@ -208,7 +248,7 @@ class Passe:
         return sortie
 
     # 3-4-5. Bonne mine, dents, teinte de la peau, netteté des yeux : dans la zone du visage seulement.
-    def visage(self, f, pts, bouche: float):
+    def visage(self, f, pts, bouche: float, presence: float = 1.0):
         import cv2
         import numpy as np
 
@@ -256,18 +296,23 @@ class Passe:
         if dents:
             retoucher_dents(zone, m, self.poids_dents, dents, u)
         # Écrit en place : `f` est déjà une image neuve (sortie de la lumière), aucune copie de l'image entière.
+        if presence < 1.0:
+            zone = f[y0:y1, x0:x1] * (1 - presence) + zone * presence
         f[y0:y1, x0:x1] = np.clip(zone, 0, 1)
         return f
 
     def traiter(self, f, t: float, bouche: float):
-        pts = self.P.a(t) if self.P is not None else None
+        presence = self.P.presence(t) if self.P is not None else 1.0
+        pts = self.P.a(t) if self.P is not None and presence > 0 else None
+        if presence == 0:
+            self.poids_dents = 0.0
         zone = zone_visage(pts, self.P, f.shape, 0.2) if pts is not None and self.P is not None else None
         if not self.sans_retouche:
             f = self.anti_grain(f, zone)
         if self.hors_budget:
             return self.lumiere(f, None)
-        f = self.lumiere(f, pts)
-        return self.visage(f, pts, bouche)
+        f = self.lumiere(f, pts, presence)
+        return self.visage(f, pts, bouche, presence)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -489,7 +534,8 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
             avant.append(None)
             continue
         img = np.frombuffer(brut, np.uint16).reshape(h, w, 3).astype(np.float32) / 65535.0
-        avant.append(mesurer_image(img, P, P.a(t)) if P is not None else None)
+        # X-46 : une mesure prise sur l'autre visage fausserait les gains de toute la vidéo.
+        avant.append(mesurer_image(img, P, P.a(t)) if P is not None and P.presence(t) >= 1 else None)
     teinte = parametre(demande, "teinte")
     reglages = reglages_video([m for m in avant if m], crans, reference, teinte if isinstance(teinte, str) else None)
     temps["mesure"] = time.perf_counter() - depart_mesure
@@ -551,7 +597,7 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
                 sortie = passe.traiter(img, t, bouche)
                 ici["retouche"] += time.perf_counter() - depart
                 del img
-                if n in a_mesurer and P is not None:
+                if n in a_mesurer and P is not None and P.presence(t) >= 1:
                     m = mesurer_image(sortie, P, P.a(t))
                     if m:
                         apres.append(m)
