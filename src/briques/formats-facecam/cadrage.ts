@@ -146,7 +146,12 @@ function visageDansImage(v: VisageSource, cadre: CadreSource, source: { largeur:
  */
 export function plansDuFormat(ratio: RatioFacecam, plans916: PlanCamera[], source: { largeur: number; hauteur: number }, piste?: PisteVisage | null): PlanFormat[] {
   const derniers = new Map<number, VisageSource>();
-  return plans916.map((p) => {
+  let precedente = 0;
+  return plans916.map((plan) => {
+    // C-14 : en 16:9, jamais au-delà de 115 ; après un 115, le plan redescend à 100 (une coupe garde son saut de taille).
+    const taille = ratio === "16:9" && plan.taille > 115 ? (precedente === 115 ? 100 : 115) : plan.taille;
+    precedente = taille;
+    const p = { ...plan, taille } as PlanCamera;
     let v = visageDuPlan(p, source, piste);
     const dernier = derniers.get(p.taille);
     if (dernier && Math.abs(dernier.yeuxX - v.yeuxX) < CADRAGE_FORMATS.zoneMorte && Math.abs(dernier.yeuxY - v.yeuxY) < CADRAGE_FORMATS.zoneMorte) v = dernier;
