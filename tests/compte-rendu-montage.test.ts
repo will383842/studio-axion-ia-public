@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { compteRenduMontage, LIGNES_COMPTE_RENDU, type ElementLivre, type EntreeCompteRendu, type LigneCompteRendu } from "@/domaine/compte-rendu-montage";
 import { vueBilan } from "@/domaine/bilan-facecam";
+import { fenetresFacecam } from "@/briques/archive-extraits/fenetres";
 import { resultatChaine } from "@/moteurs/montage-facecam/etapes-chaine";
 import type { EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import { commandeEssai, passerCommande, scenarioComplet, scenarioNu } from "./facecam/aide-chaine";
@@ -76,6 +77,21 @@ describe("ce que la version livrée retient", () => {
     expect(projet.elements.filter((e) => e.sorte === "bruitage").map((e) => [e.id, e.etat])).toEqual([["br-1", "pose"], ["br-2", "rate"]]);
     expect(projet.elements.filter((e) => e.sorte === "effet").map((e) => [e.id, e.etat])).toEqual([["fx-ok", "pose"], ["fx-rate", "rate"]]);
     expect(projet.elements).toContainEqual({ sorte: "animation", id: "s1", debutSec: 3, finSec: 5, etat: "rate" });
+  });
+
+  it("X-42 : les scènes posées du plan de scènes sont retenues, et interdites aux extraits", () => {
+    const etat = etatEssai({ planScenesRetirees: [{ id: "s2", raison: "visage" }] });
+    const scene = (id: string, debutMs: number) => ({ id, debutMs, finMs: debutMs + 2000 });
+    etat.habillage!.base.supplements = { planScenes: { scenes: [scene("s1", 25000)] } } as never;
+    etat.planScenes = { entree: "x", remarques: [], plan: { scenes: [scene("s1", 25000), scene("s2", 30000)] } } as never;
+    const projet = projetDe(etat);
+    expect(projet.elements.filter((e) => e.sorte === "animation")).toEqual([
+      { sorte: "animation", id: "s1", debutSec: 25, finSec: 27, etat: "pose" },
+      { sorte: "animation", id: "s2", debutSec: 30, finSec: 32, etat: "rate" },
+    ]);
+    expect(fenetresFacecam(projet).interdits).toContainEqual({ debutSec: 24.7, finSec: 27.3, raison: "animation" });
+    etat.habillage!.abandonne = true;
+    expect(projetDe(etat).elements).toContainEqual({ sorte: "animation", id: "s1", debutSec: 25, finSec: 27, etat: "rate" });
   });
 
   it("un effet réaliste non confirmé n'est ni ajouté ni dit raté", () => {
