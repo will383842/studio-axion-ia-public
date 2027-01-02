@@ -26,6 +26,7 @@ import { planPourVideo, type MemoPlanVideo } from "@/briques/plan-scenes-generat
 import { intervallesV4, retirerPiecesSousV4 } from "@/briques/plan-scenes-generateurs/filtre-v4";
 import { MENTION_PLAFOND_FACECAM_ANIMEE } from "./index";
 import { PHRASE_REALISATEUR_PANNE, realiser, type DependancesRealisateur, type EntreeRealisateur, type HistoriqueVideo, type MotTranscrit } from "./realisateur";
+import { MARQUE_ECRITE } from "./realisateur/entree-depuis";
 import { controlerDiversiteV4, estRendableV4 } from "./realisateur/regles-v4";
 import { indicesMotsInterditsEcran } from "./realisateur/mots";
 import { joindrePlansScenes, rythmeFacecamAnimee } from "./rythme";
@@ -526,7 +527,7 @@ export function entreeRealisateurV4(etat: Pick<EtatChaineV4, "demande" | "coupes
       // Prise recadrée sur le visage : sa position dans la colonne gardée (une prise verticale garde les valeurs par défaut, comme avant).
       ...(etat.cadrage?.visage ? { centreX: etat.cadrage.centreX, ...(etat.cadrage.yeux !== undefined ? { yeux: etat.cadrage.yeux } : {}), ...(etat.cadrage.largeurVisage !== undefined ? { largeurVisage: etat.cadrage.largeurVisage } : {}) } : {}),
     },
-    fin: { debut: c.dureeSec, marque: "Axion-IA", adresse: "axion-ia.com", motCle: "DIAGNOSTIC", tuiles: [] },
+    fin: { debut: c.dureeSec, marque: MARQUE_ECRITE, adresse: "axion-ia.com", motCle: "DIAGNOSTIC", tuiles: [] },
   };
 }
 
