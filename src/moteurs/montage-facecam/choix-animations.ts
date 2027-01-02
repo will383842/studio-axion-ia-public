@@ -15,6 +15,7 @@ import { realiser, type EntreeRealisateur, type ReponseRealisateur, type Requete
 import { catalogueV4Ouvert, ficheV4Ouverte, ID_TITRE_FIXE } from "../montage-facecam-animee/realisateur/catalogue-v4-extensions";
 import { controlerSuiteV4, resoudreElementsV4 } from "../montage-facecam-animee/realisateur/regles-v4";
 import { plaquettesPermises } from "./animation-pure";
+import { placeDe } from "./disposition-carte";
 import { choisirRepli, type CauseRepli } from "./animation-replis";
 import { consigneChoix, messageChoix } from "./choix-animations-consigne";
 import { adapterPlaquette, HORS_FACE_CAMERA } from "./plaquettes-face-camera";
@@ -261,7 +262,7 @@ export async function choisirAnimations(x: EntreeChoix): Promise<ResultatChoix> 
     id: tous[k].id,
     debutSec: elements[k].debut,
     finSec: elements[k].fin,
-    pleinEcran: ficheV4Ouverte(bons[k].modele, OPTIONS)?.couvreVisage === true,
+    pleinEcran: placeDe(bons[k].modele) === "plein-ecran",
     titre: bons[k].modele === ID_TITRE_FIXE,
   });
   const posees: number[] = [];
