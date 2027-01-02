@@ -9,16 +9,55 @@ import { useSyncExternalStore } from "react";
 
 let temps = 0;
 let aller: ((t: number) => void) | null = null;
+let pause: (() => void) | null = null;
+let duree = 0;
 const ecouteurs = new Set<() => void>();
 
 export function publierTemps(t: number): void {
   if (Math.abs(t - temps) < 0.02) return;
   temps = t;
+  prevenir();
+}
+
+function prevenir() {
   for (const e of ecouteurs) e();
 }
 
 export function enregistrerAller(f: (t: number) => void): void {
   aller = f;
+}
+
+/** X-19c : un lecteur neuf (autre vidéo, autre format) commence à zéro, durée encore inconnue. */
+export function enregistrerLecteur(f: (t: number) => void, p?: () => void): void {
+  aller = f;
+  pause = p ?? null;
+  temps = 0;
+  duree = 0;
+  prevenir();
+}
+
+export function mettreEnPause(): void {
+  pause?.();
+}
+
+/** L'instant en cours, sans réveiller le composant à chaque image. */
+export function lireTemps(): number {
+  return temps;
+}
+
+export function publierDuree(sec: number): void {
+  if (!Number.isFinite(sec) || sec <= 0 || sec === duree) return;
+  duree = sec;
+  prevenir();
+}
+
+/** 0 : inconnue. */
+export function useDureeLecture(): number {
+  return useSyncExternalStore(
+    abonner,
+    () => duree,
+    () => duree,
+  );
 }
 
 /** Déplace la lecture (sans effet si aucun lecteur n'est affiché). */

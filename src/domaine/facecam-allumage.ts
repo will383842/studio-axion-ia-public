@@ -135,6 +135,7 @@ const PALIER_2 = suite("2", [
   ["facecam.expliquer.captureTelephone", "la capture de téléphone est lisible et bien placée"],
   ["facecam.expliquer.jaugeChiffre", "la jauge montre le chiffre dit, pas un autre"],
   ["facecam.rythmeControle", "un passage trop lent ou trop haché est signalé"],
+  ["facecam.cartesIvoire", "les cartes sont ivoire et lisibles ; à n'allumer qu'une fois tous les modèles couverts"],
 ]);
 
 const PALIER_3 = suite("3", [

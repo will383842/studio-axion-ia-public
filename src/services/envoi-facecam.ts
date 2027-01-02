@@ -191,6 +191,17 @@ async function avisDeLaReception(fichierId: Id): Promise<{ avis?: string }> {
   return lu === "log" ? { avis: AVIS_LOG } : lu === "dolby-5" ? { avis: AVIS_DOLBY_5 } : lu === "image-plate" ? { avis: AVIS_IMAGE_PLATE } : {};
 }
 
+/** C-10 : le même avis dans l'encart « Votre prise » du montage qui vient de partir. Ne fait jamais échouer la réception. */
+async function porterALEncart(travailId: Id | undefined, avis: string | undefined): Promise<void> {
+  if (!travailId || !avis) return;
+  try {
+    const t = await depots().travaux.obtenir(travailId);
+    if (t) await depots().travaux.modifier(travailId, { parametres: { ...t.parametres, avisEnvoi: avis } });
+  } catch {
+    console.warn("Face caméra : avis de réception non porté à l'encart.");
+  }
+}
+
 /**
  * B-14 : la réponse aux avis « prévenir tôt ». Rien tant que le montage en cours n'en porte aucun. La prise n'est jamais
  * effacée et la vidéo jamais mise à la corbeille.
@@ -279,6 +290,7 @@ export async function recevoirVideoFacecam(varianteId: Id, fichierId: Id, dureeS
     const { monterJeLis } = await import("./fabrication-reseaux");
     // Format sans prix : l'accord est donné d'office côté serveur (`accordDuFormat`), aucun accord écrit en dur ici.
     const r = await monterJeLis(varianteId, { confirme: false });
+    await porterALEncart(r.travailId, avis.avis);
     return { videoId: r.videoId, travailId: r.travailId, ...avis };
   } catch (e) {
     if (e instanceof ErreurStudio) {

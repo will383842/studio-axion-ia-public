@@ -73,7 +73,7 @@ import { alertesControles, bandeDesPlans, cleResultat, dimensionsSource, ESSAIS_
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
 import type { AjustementCarteAutoMonte } from "./cartes-video";
-import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, lignesDuFormat, outilsAvecSonLivre, tailleDemandee, planUnique, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
+import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, lignesDuFormat, outilsAvecSonLivre, tailleDemandee, planUnique, peindreCarte, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
 import { placementDeLaCommande } from "./placement-sous-titres";
 import { lumiereStableDeLaCommande } from "@/domaine/lumiere-stable";
 
@@ -711,7 +711,8 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     // Même style de carte que le 9:16 (lot C2 : Sobre ou Spectaculaire).
     const mp = { ...miseEnPage(rendu.ratioMotion, rendu.dispositionMotion, c.finSec - c.debutSec), ...(c.style ? { style: c.style } : {}) };
     const carte = c.carte ? calerCarteTous(c.carte, e.mots, c.debutSec, mp.images / mp.fps) : undefined;
-    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: position }) : preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
+    const code = e.versionSimple ? undefined : c.code;
+    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: position }) : preparerCarteTous({ carte, code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, peindreCarte(mp, code ? undefined : carte?.modele, e.cartesIvoire));
     if (!r.parametres) continue;
     // Clé d'après le rendu : une carte identique (4:5 plein écran en 4:5 et en 16:9) n'est rendue qu'une fois.
     const suffixe = `${nomRatio(rendu.ratioMotion)}${rendu.dispositionMotion === "moitie-haute" ? "-haut" : ""}`;

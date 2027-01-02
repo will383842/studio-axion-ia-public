@@ -54,7 +54,7 @@ const LONGS: Record<string, ElementV4Plan> = Object.fromEntries(
 const DITES: ElementV4Plan = { ...NEUF.GraphiqueBarres, valeurs: [{ valeur: 40 }, { valeur: 20 }] };
 const empreinte = (e: ElementV4Plan) => createHash("sha256").update(IMAGES.map((i) => dessin(e, i)).join("\n")).digest("hex").slice(0, 16);
 
-/** Relevées AVANT de coder la fiche. */
+/** Relevées AVANT de coder la fiche. Les trois `GraphiqueBarres` : relevées après X-47 (plus de barres inventées ni d'« AVANT »). */
 const AVANT: Record<string, string> = {
   "EtiquetteTete": "7de50477a41bc00c",
   "MotSaute": "83df8f23bb646485",
@@ -62,7 +62,7 @@ const AVANT: Record<string, string> = {
   "CarteChecklist": "d4f62aca0667f029",
   "CarteComparaison": "78a97670920876ee",
   "CarteStatuts": "15766834508ff00c",
-  "GraphiqueBarres": "ecb17258608888e1",
+  "GraphiqueBarres": "11ce7a668d20b570",
   "Chrono": "e76723752b8d299f",
   "JaugePourcentage": "891b7cc74d181d76",
   "EtiquetteTete long": "ef798a479d7961b6",
@@ -71,10 +71,10 @@ const AVANT: Record<string, string> = {
   "CarteChecklist long": "0e7fe7fc78444c88",
   "CarteComparaison long": "2bdcb17d1733a6ae",
   "CarteStatuts long": "60fe9ff9d01ba2ed",
-  "GraphiqueBarres long": "848b3a707cf3fea0",
+  "GraphiqueBarres long": "5e5aa8cb5eaa8c09",
   "Chrono long": "0f4a6d13e4df2380",
   "JaugePourcentage long": "22e921b33aa17983",
-  "GraphiqueBarres dites": "7d72fdb2582333c2",
+  "GraphiqueBarres dites": "c85aaf750bb41e3a",
 };
 
 const CAS: [string, ElementV4Plan][] = [...Object.entries(NEUF), ...Object.entries(LONGS).map(([id, e]): [string, ElementV4Plan] => [`${id} long`, e]), ["GraphiqueBarres dites", DITES]];

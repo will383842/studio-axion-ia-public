@@ -90,11 +90,17 @@ export function trierConstats(constats: readonly ConstatPrise[]): ConstatPrise[]
   return [...constats].sort((a, b) => ORDRE_SOURCES.indexOf(a.source) - ORDRE_SOURCES.indexOf(b.source));
 }
 
-/** Lit `chaine.echec.motif` et `chaine.constatsPrise`. */
+/** C-10 : l'avis écrit à la réception, à côté de l'état de la chaîne (réglage éteint : jamais écrit). */
+function constatDEnvoi(parametres: unknown): ConstatPrise | null {
+  const message = objet(parametres).avisEnvoi;
+  return texte(message) ? { id: "avis-prise-envoi", source: "couleurs", message, gestes: [] } : null;
+}
+
+/** Lit `chaine.echec.motif`, `chaine.constatsPrise` et l'avis de réception. */
 export function constatsDeLaPrise(parametres: unknown): ConstatPrise[] {
   const ecrits = chaineDe(parametres).constatsPrise;
   const lus = (Array.isArray(ecrits) ? ecrits : []).map(lireConstat);
-  return trierConstats([constatDArret(parametres), ...lus].filter((c): c is ConstatPrise => c !== null));
+  return trierConstats([constatDArret(parametres), constatDEnvoi(parametres), ...lus].filter((c): c is ConstatPrise => c !== null));
 }
 
 /** Pourquoi on attend ; `null` : rien n'attend. L'heure de fin est ajoutée par l'écran quand elle est connue. */

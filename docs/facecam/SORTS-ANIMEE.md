@@ -16,11 +16,12 @@ Une demande qui ajoute un fichier citant l'ancien format ajoute sa ligne.
 ## Ce qui marche pour la face caméra
 - Le texte du post sans script relié s'écrit d'après les sous-titres de la version choisie (20 mots au moins).
 - L'archive des extraits connaît l'accroche et les éléments posés de la version. Sans `elements` ni cartes : « à vérifier ».
+- La mémoire des animations lit le bloc d'animation d'une version, pour ne pas montrer deux fois la même ; sans effet tant que rien n'écrit ce bloc.
 - Refaire la voix, la page du site, les réglages, les plafonds, les profils : les fichiers classés `liste` le sont d'après les lignes qui citent l'ancien format ; la présence du nouveau n'y est pas vérifiée table par table.
 - Les calculs des animations (A-10a, A-10b, A-10c, A-11b, D-06) réemploient le catalogue et les règles de l'ancien moteur : écrits et essayés, la chaîne ne les appelle pas encore (voir leurs journaux).
 
 ## Ce qui reste à brancher
-- La mémoire des animations, pour ne pas montrer deux fois la même (X-42b) ; ses plaquettes dans l'archive.
+- Les plaquettes de la face caméra dans l'archive des extraits et le compte rendu (A-10a).
 - Le chat des générateurs, à réunir avec celui de la face caméra (X-43).
 - Les sons réservés à l'ancien moteur, et le type que la démo lui emprunte (avant A-15b).
 

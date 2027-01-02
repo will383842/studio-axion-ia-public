@@ -236,6 +236,54 @@ describe("la réponse", () => {
   });
 });
 
+describe("X-25b · la porte du « oui » et l'écran", () => {
+  it("seule une image acceptée sort d'imagesAcceptees, sous « internet- »", async () => {
+    await chercher();
+    expect(await service.imagesAcceptees(VIDEO)).toEqual([]);
+    await service.repondreImage(VIDEO, "pexels-1", "oui");
+    await service.repondreImage(VIDEO, "pexels-2", "non");
+    expect(await service.imagesAcceptees(VIDEO)).toEqual([{ id: "internet-pexels-1", cle: "facecam/v-04/internet/pexels-1.jpg", largeur: 1880, hauteur: 1253 }]);
+    expect(await service.imagesAcceptees("v-inconnue")).toEqual([]);
+  });
+
+  it("acceptée sans preuve complète ou sans empreinte : absente", async () => {
+    await chercher();
+    await service.repondreImage(VIDEO, "pexels-1", "oui");
+    const video = await depots().videos.obtenir(VIDEO);
+    const liste = (video!.entrees as { facecamImagesInternet: { preuve: { empreinte: string } }[] }).facecamImagesInternet;
+    liste[0].preuve.empreinte = "";
+    await depots().videos.modifier(VIDEO, { entrees: { facecamImagesInternet: liste } });
+    expect(await service.imagesAcceptees(VIDEO)).toEqual([]);
+  });
+
+  it("éteint : rien", async () => {
+    await chercher();
+    await service.repondreImage(VIDEO, "pexels-1", "oui");
+    await ecrireParametre("facecam.imagesInternet", false);
+    expect(await service.imagesAcceptees(VIDEO)).toEqual([]);
+    await expect(service.vueImages(VIDEO)).rejects.toThrow();
+  });
+
+  it("vueImages : ni clé, ni empreinte ; aperçu seulement pour une image contrôlée", async () => {
+    await chercher();
+    await service.repondreImage(VIDEO, "pexels-2", "non");
+    const vues = await service.vueImages(VIDEO);
+    expect(vues[0]).toEqual({
+      id: "pexels-1",
+      etat: "en-attente",
+      apercu: "https://stockage.invalid/facecam/v-04/internet/pexels-1.jpg",
+      source: "pexels",
+      page: "https://www.pexels.com/photo/1/",
+      auteur: "inventé",
+      licence: "libre",
+      adresseLicence: "https://www.pexels.com/license/",
+    });
+    expect(vues[1]).toMatchObject({ etat: "refusee" });
+    expect(vues[1].apercu).toBeUndefined();
+    expect(JSON.stringify(vues)).not.toMatch(/"cle"|empreinte/);
+  });
+});
+
 describe("effacement des images non retenues", () => {
   const T0 = new Date("2027-01-01T00:00:00.000Z").getTime();
   const plusTard = (ms: number) => vi.setSystemTime(T0 + ms);

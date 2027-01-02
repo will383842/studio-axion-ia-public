@@ -42,4 +42,11 @@ describe("A-09a · demande d'animation", () => {
     expect(demandeAnimation({ ...ENTREE, bloc: { ...BLOC, plaquettes: [] } })).toEqual({ rien: "sans-animation" });
     expect(demandeAnimation({ ...ENTREE, mots: [] })).toEqual({ rien: "sans-animation" });
   });
+
+  it("A-09b : les bruitages sont recopiés tels quels ; absents, la demande ne change pas", () => {
+    const parametres = (bruitages?: boolean) => (demandeAnimation({ ...ENTREE, ...(bruitages === undefined ? {} : { bruitages }) }) as { demande: { parametres: Record<string, unknown> } }).demande.parametres;
+    expect(parametres(true).bruitages).toBe(true);
+    expect(parametres(false).bruitages).toBe(false);
+    expect(parametres()).not.toHaveProperty("bruitages");
+  });
 });

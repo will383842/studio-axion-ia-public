@@ -41,8 +41,8 @@ const DEBUT_SEC = 3;
 const PROPOSITIONS_MAX = 5;
 const TITRE_MOTS_MAX = 6;
 /** Sorties de leur place, ces phrases ne se comprennent plus. */
-const SUITE = /^(?:(?:donc|et|mais|alors|ça|ca|celui-ci|comme je disais)(?!\p{L})|parce qu(?:e(?!\p{L})|['’]))/iu;
-const TUTOIEMENT = /(?:^|[^\p{L}])(?:(?:tu|te|toi|ton|ta|tes)(?!\p{L})|t['’])/iu;
+export const SUITE = /^(?:(?:donc|et|mais|alors|ça|ca|celui-ci|comme je disais)(?!\p{L})|parce qu(?:e(?!\p{L})|['’]))/iu;
+export const TUTOIEMENT = /(?:^|[^\p{L}])(?:(?:tu|te|toi|ton|ta|tes)(?!\p{L})|t['’])/iu;
 
 const texteDe = (x: Phrases, b: Bornes) => x.mots.slice(b.premier, b.dernier + 1).map((m) => m.mot.trim()).join(" ");
 
@@ -63,7 +63,7 @@ export function phrasesPossibles(x: Phrases): { premier: number; dernier: number
   return x.phrases.filter((b) => refusPhrase(x, b) === null).map(({ premier, dernier }) => ({ premier, dernier, texte: texteDe(x, { premier, dernier }) }));
 }
 
-const nombres = (texte: string) => (texte.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(",", "."));
+export const nombres = (texte: string) => (texte.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(",", "."));
 
 function refusTitre(titre: string, x: ContexteOuverture, ditsEnChiffres: ReadonlySet<string>, valeursDites: readonly number[]): RefusOuverture | null {
   if (controlerTitre(titre, x.nomsInterdits) !== null || titre.split(/\s+/).filter((m) => /[\p{L}\p{N}]/u.test(m)).length > TITRE_MOTS_MAX) return "titre";

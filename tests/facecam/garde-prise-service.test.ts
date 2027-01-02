@@ -11,6 +11,10 @@ vi.mock("next/navigation", () => mockNavigation);
 // Le premier chargement des services de fabrication dépasse le délai par défaut.
 vi.setConfig({ testTimeout: 30_000 });
 
+// La boucle d'effacement n'est pas encore branchée : les essais du mode réel la supposent branchée.
+const boucle = vi.hoisted(() => ({ branchee: true }));
+vi.mock("@/services/garde-prise-boucle", () => ({ boucleGardeBranchee: () => boucle.branchee }));
+
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const { ecrireParametre, lireParametre } = await import("@/services/_commun");
@@ -494,6 +498,19 @@ describe("mode réel : après un oui seulement", () => {
     const r = await service.repondreEffacementPrise(video, "oui");
     return { cles, r };
   }
+
+  describe("tant que la boucle n'est pas branchée", () => {
+    beforeEach(() => void (boucle.branchee = false));
+    afterEach(() => void (boucle.branchee = true));
+
+    it("le oui réel est refusé clairement : rien n'est mis en attente, rien ne bloque", async () => {
+      await expect(direOui()).rejects.toMatchObject({ code: "EFFACEMENT_INDISPONIBLE" });
+      expect(await etat("v-a")).toMatchObject({ statut: "demandee" });
+      expect(deletes()).toEqual([]);
+      await expect(service.exigerPrise("v-a")).resolves.toBeUndefined();
+      expect(await service.repondreEffacementPrise("v-a", "non")).toMatchObject({ statut: "gardee" });
+    });
+  });
 
   it("rien dans la requête de l'écran ; la boucle efface le principal PUIS le secours, et rien d'autre", async () => {
     await poser("v-b12");

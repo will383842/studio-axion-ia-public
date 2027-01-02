@@ -17,7 +17,7 @@ import type { ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
 import type { CarteExpliquer } from "@/briques/motion/expliquer";
 import type { ConsigneFacecam, CranImage, EntreesFacecam, ImageFacecam, PassageFacecam } from "@/domaine/facecam";
 import type { CodeCarte, OperationFacecam } from "./operations";
-import { coupesActives, priseVersMontee, type CoupeDemandee, type Intervalle, type MotMonteur } from "./temps";
+import { coupesActives, finVersMontee, priseVersMontee, type CoupeDemandee, type Intervalle, type MotMonteur } from "./temps";
 import { appliquerEffetSpecial, estEffetSpecial } from "./effets";
 import { preparerEffetRealiste, type EffetAConfirmer } from "./effet-realiste";
 import type { AjustementCarteAuto } from "../cartes-video";
@@ -519,7 +519,7 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
 
     const id = ctx.nouvelId("pas");
     const debutSec = priseVersMontee(debutPrise, coupesVues);
-    let finSec = Math.max(debutSec, priseVersMontee(finPrise, coupesVues));
+    let finSec = finVersMontee(debutPrise, finPrise, coupesVues);
     if (op.type === "generique" || op.type === "arretImage") finSec = debutSec + op.dureeSec;
     const parametres: Record<string, unknown> = {};
     if (op.type === "zoom" && op.style === "lent") parametres.vitesseMaxParSec = GRAMMAIRE_MONTAGE.zoomLentMaxParSec;
@@ -597,7 +597,7 @@ export function recalerPassages(etat: EtatMonteur): EtatMonteur {
         if (!a) return p;
         const op = (p as PassageMonteur).operation as { type?: string; dureeSec?: number } | undefined;
         const debutSec = priseVersMontee(a.debutPriseSec, coupes);
-        const finSec = op?.type === "generique" || op?.type === "arretImage" ? debutSec + (op.dureeSec ?? 0) : Math.max(debutSec, priseVersMontee(a.finPriseSec, coupes));
+        const finSec = op?.type === "generique" || op?.type === "arretImage" ? debutSec + (op.dureeSec ?? 0) : finVersMontee(a.debutPriseSec, a.finPriseSec, coupes);
         return { ...p, debutSec, finSec };
       }),
     },

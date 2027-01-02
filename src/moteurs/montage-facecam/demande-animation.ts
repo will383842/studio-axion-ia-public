@@ -14,6 +14,8 @@ export interface EntreeDemandeAnimation {
   dureeSec: number;
   cadence: 25 | 30;
   ratio: RatioFacecam;
+  /** Les plaquettes jouent leurs bruitages ; absent : le champ n'est pas envoyé. */
+  bruitages?: boolean;
 }
 export type DemandeAnimation = { operation: "facecam-animation"; file: "longue"; lectures: { piste: string }; parametres: Record<string, unknown> };
 
@@ -29,7 +31,7 @@ export function demandeAnimation(e: EntreeDemandeAnimation): { demande: DemandeA
       operation: "facecam-animation",
       file: "longue",
       lectures: { piste: e.pisteCle },
-      parametres: { dureeSec: e.dureeSec, cadence: 30, largeur: 1080, hauteur: 1920, plan: { elementsV4 } },
+      parametres: { dureeSec: e.dureeSec, cadence: 30, largeur: 1080, hauteur: 1920, plan: { elementsV4 }, ...(e.bruitages === undefined ? {} : { bruitages: e.bruitages }) },
     },
   };
 }

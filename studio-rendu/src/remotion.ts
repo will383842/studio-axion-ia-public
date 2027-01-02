@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { construirePaquetSepare, paquetPartage, paquetSepareActif } from "./paquet-separe.js";
 
 /** Racine du paquet (depuis `src/` avec tsx, ou depuis `dist/src/` une fois construit). */
 export function racinePaquet(): string {
@@ -17,10 +18,17 @@ export function racinePaquet(): string {
 
 let paquet: Promise<string> | null = null;
 
-/** Adresse du paquet des compositions (construit à la première demande). */
-export function paquetCompositions(): Promise<string> {
+const entreeCompositions = () => resolve(racinePaquet(), "compositions", "index.ts");
+const paquetSepare = paquetPartage((signal) => construirePaquetSepare(entreeCompositions(), signal));
+
+/**
+ * Adresse du paquet des compositions (construit à la première demande). Réglage `STUDIO_RENDU_PAQUET_SEPARE` allumé :
+ * construit par un processus à part, et `signal` arrête l'attente ; éteint : dans ce processus, `signal` ignoré.
+ */
+export function paquetCompositions(signal?: AbortSignal): Promise<string> {
+  if (paquetSepareActif()) return paquetSepare(signal);
   if (!paquet) {
-    paquet = import("@remotion/bundler").then(({ bundle }) => bundle({ entryPoint: resolve(racinePaquet(), "compositions", "index.ts") }));
+    paquet = import("@remotion/bundler").then(({ bundle }) => bundle({ entryPoint: entreeCompositions() }));
     // Un échec de construction ne reste pas en cache : la demande suivante réessaie.
     paquet.catch(() => {
       paquet = null;

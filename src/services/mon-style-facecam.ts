@@ -1,5 +1,7 @@
 /** D-20d, étape 6 : ce que « Mon style » montre. Lecture seule ; les gestes passent par les actions existantes. */
 import "server-only";
+import { POLICE } from "@/briques/charte/axion-2026";
+import type { CouleurCharte2027 } from "@/briques/charte/charte-2027";
 import { modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { ambianceDeLut } from "@/domaine/ambiance-image";
 import type { StyleVerrouille } from "@/domaine/facecam-style";
@@ -15,7 +17,9 @@ export interface VueMonStyle {
   numero: number;
   /** Une ligne par choix, dans les mots de l'écran. */
   lignes: string[];
-  precedents: { numero: number; phrase: string }[];
+  precedents: { numero: number; phrase: string; date?: string }[];
+  /** Police et couleurs de la charte, par leurs noms, en lecture. */
+  charte: string[];
   teintPossible: boolean;
   /** X-34 : vides tant que `facecam.styleApprend` est éteint. */
   retenu: { id: Id; texte: string }[];
@@ -44,6 +48,16 @@ function choixDuStyle(s: StyleVerrouille): string[] {
   return phraseReglages(v).replace(/\.$/, "").split(" ; ");
 }
 
+const NOMS_COULEURS: Record<CouleurCharte2027, string> = { encre: "encre", ivoire: "ivoire", texteClair: "texte clair", contour: "contour", orangeBrique: "orange brique", corail: "corail" };
+
+/** Sans `texte` dans le style : la police et les couleurs d'aujourd'hui. */
+function charteDuStyle({ texte }: StyleVerrouille): string[] {
+  const couleurs = texte ? [texte.couleurs.accent, texte.couleurs.clair, texte.couleurs.sombre].map((c) => NOMS_COULEURS[c]) : ["ivoire", "noir", "orange", "terracotta"];
+  return [`Police : ${texte?.police ?? POLICE}`, `Couleurs : ${couleurs.join(", ")}`];
+}
+
+const jour = (iso: string) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" }).format(new Date(iso));
+
 /** Une règle refusée est gardée sous son identifiant (`reglage:champ:valeur`, `habitude:texte`) : redite en clair. */
 function refusEnClair(regleId: string): string {
   const [sorte, ...reste] = regleId.split(":");
@@ -70,7 +84,8 @@ export async function vueMonStyle(videoId: Id): Promise<VueMonStyle | null> {
   return {
     numero: courant.numero,
     lignes: choixDuStyle(courant),
-    precedents,
+    precedents: precedents.map(({ le, ...p }) => (le ? { ...p, date: jour(le) } : p)),
+    charte: charteDuStyle(courant),
     teintPossible: reglages.teintDisponible === true,
     retenu: appris.filter((h) => !h.refusee).map(({ id, texte }) => ({ id, texte })),
     refuses: appris.filter((h) => h.refusee).map((h) => ({ id: h.id, texte: refusEnClair(h.texte) })),

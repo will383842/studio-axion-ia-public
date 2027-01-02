@@ -1,10 +1,11 @@
-/** Fiche A-09a : l'opération « facecam-animation » est connue du rendu, lit ses paramètres et refuse tant que la voie n'est pas mesurée. */
-import { readFileSync } from "node:fs";
+/** Fiche A-09a : l'opération « facecam-animation » est connue du rendu, lit ses paramètres et refuse sans le paquet construit à part. */
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { dureeDemandeeSec } from "../../studio-rendu/src/files";
 import { OPERATIONS, ErreurRendu, verifierDemande, type DemandeRendu } from "../../studio-rendu/src/contrat";
-import { facecamAnimation, lireParametresAnimation, PISTE_MONTEE, VOIE_RETENUE } from "../../studio-rendu/src/operations/facecam-animation";
+import { executerAnimation, facecamAnimation, lireParametresAnimation, optionsRenduAnimation, PISTE_MONTEE, VOIE_RETENUE, type OutilsAnimation, type VoiePiste } from "../../studio-rendu/src/operations/facecam-animation";
 
 const lire = (chemin: string) => readFileSync(join(__dirname, "../..", chemin), "utf8");
 const NOM = "facecam-animation";
@@ -79,10 +80,142 @@ describe("A-09a · lecture des paramètres", () => {
     for (const c of cas) expect(refus({ ...PARAMETRES, ...c }), JSON.stringify(c)).toBeTruthy();
   });
 
-  it("tant que la voie n'est pas mesurée, l'opération refuse sans rien télécharger", async () => {
-    expect(VOIE_RETENUE).toBeNull();
+  it("voie « directe » ; sans le paquet construit à part, refus clair avant tout téléchargement", async () => {
+    expect(VOIE_RETENUE).toBe("directe");
+    vi.stubEnv("STUDIO_RENDU_PAQUET_SEPARE", "");
     const contexte = { progression: () => {}, dossier: "/inexistant", signal: new AbortController().signal };
-    await expect(facecamAnimation(demande(PARAMETRES), contexte)).rejects.toMatchObject({ erreur: { code: "indisponible", reessayable: false } });
+    await expect(facecamAnimation(demande(PARAMETRES), contexte)).rejects.toMatchObject({ erreur: { code: "indisponible", reessayable: false, message: expect.stringContaining("processus à part") } });
     await expect(facecamAnimation(demande({ ...PARAMETRES, cadence: 25 }), contexte)).rejects.toMatchObject({ erreur: { code: "refuse" } });
+    vi.unstubAllEnvs();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Étapes 4 et 5 (A-09a) et encodage unique (A-09b)                     */
+/* ------------------------------------------------------------------ */
+
+const PLAN = PARAMETRES.plan;
+
+function faux(surcharge: Partial<OutilsAnimation> = {}) {
+  const ffmpeg: string[][] = [];
+  const rendus: Parameters<OutilsAnimation["rendre"]>[0][] = [];
+  const deposes: string[] = [];
+  let ferme = 0;
+  const outils: OutilsAnimation = {
+    paquetSepare: true,
+    telecharger: async (_url, fichier) => void writeFileSync(fichier, "piste"),
+    executer: async (_c, args) => {
+      ffmpeg.push(args);
+      return "";
+    },
+    preparerMedias: async () => 0,
+    paquet: async () => "/paquet",
+    servir: async () => ({ base: "http://127.0.0.1:1", fermer: async () => void ferme++ }),
+    rendre: async (o) => void rendus.push(o),
+    mesurer: async () => ({ dureeSec: 12 }),
+    deposer: async (_url, fichier) => void deposes.push(fichier),
+    placeLibre: async () => Number.MAX_SAFE_INTEGER,
+    lire: async () => "",
+    ...surcharge,
+  };
+  return { outils, ffmpeg, rendus, deposes, fermetures: () => ferme };
+}
+
+const contexte = (signal = new AbortController().signal) => ({ progression: () => {}, dossier: mkdtempSync(join(tmpdir(), "anim-")), signal });
+const lance = (voie: VoiePiste, parametres: Record<string, unknown> = {}, surcharge: Partial<OutilsAnimation> = {}) => {
+  const f = faux(surcharge);
+  return { f, resultat: executerAnimation(demande({ ...PARAMETRES, ...parametres }), contexte(), voie, f.outils) };
+};
+const avecPerte = (commandes: string[][]) => commandes.filter((a) => a.includes("-crf") || a[a.indexOf("-c:v") + 1] === "h264");
+
+describe("A-09a · exécution", () => {
+  it("sert la piste telle quelle (voie directe), sans barre ni sous-titres, en BT.709, caches bornés", async () => {
+    const { f, resultat } = lance("directe");
+    const { mesures } = await resultat;
+    const [r] = f.rendus;
+    expect(r.inputProps).toMatchObject({ fps: 30, duree: 12, largeur: 1080, hauteur: 1920, groupes: [], sansBarre: true, prise: { src: "piste-montee.mov", finSec: 12 }, mediasBase: "http://127.0.0.1:1" });
+    expect(r.options).toMatchObject({ codec: "h264", crf: 14, pixelFormat: "yuv420p", colorSpace: "bt709", jpegQuality: 95, offthreadVideoCacheSizeInBytes: 400 * 1024 * 1024, mediaCacheSizeInBytes: 400 * 1024 * 1024 });
+    expect(mesures).toMatchObject({ dureeSec: 12, encodages: 1, encodagesImage: 1, encodagesSon: 1, sonDeLaPiste: 1, plaquettes: 1 });
+    expect(f.deposes).toHaveLength(1);
+    expect(f.fermetures()).toBe(1);
+  });
+
+  it("refuse sans le paquet construit à part : rien n'est téléchargé", async () => {
+    const telecharger = vi.fn();
+    const { resultat } = lance("directe", {}, { paquetSepare: false, telecharger });
+    await expect(resultat).rejects.toMatchObject({ erreur: { code: "indisponible", reessayable: false } });
+    expect(telecharger).not.toHaveBeenCalled();
+  });
+
+  it("sans entrée « piste » : refus", async () => {
+    const d = { ...demande(PARAMETRES), entrees: {} };
+    await expect(executerAnimation(d, contexte(), "directe", faux().outils)).rejects.toMatchObject({ erreur: { code: "refuse" } });
+  });
+
+  it("le serveur local est fermé même si le rendu tombe", async () => {
+    const { f, resultat } = lance("directe", {}, { rendre: async () => Promise.reject(new Error("navigateur tombé")) });
+    await expect(resultat).rejects.toThrow("navigateur tombé");
+    expect(f.fermetures()).toBe(1);
+    expect(f.deposes).toHaveLength(0);
+  });
+
+  it("la barre de progression n'est retirée que sur demande", () => {
+    expect(lire("studio-rendu/compositions/interface-claire/VideoAnimeeV4.tsx")).toContain("{plan.sansBarre ? null : <BarreProgression");
+  });
+});
+
+describe("A-09b · une seule compression", () => {
+  it.each(["directe", "copie-h264"] as const)("voie %s : aucune commande ffmpeg avec perte sur l'image", async (voie) => {
+    const { f, resultat } = lance(voie);
+    const { mesures } = await resultat;
+    expect(avecPerte(f.ffmpeg)).toEqual([]);
+    expect(mesures.encodagesImage).toBe(1);
+    expect(f.ffmpeg.filter((a) => a.includes("aac"))).toHaveLength(1);
+    expect(f.rendus[0].options).toMatchObject({ muted: true });
+    expect(f.rendus[0].options).not.toHaveProperty("audioCodec");
+    expect(f.ffmpeg.some((a) => a.includes("-qp"))).toBe(voie === "copie-h264");
+  });
+
+  it("des bruitages : le mélange de Remotion est gardé, le son n'est pas reposé", async () => {
+    const { f, resultat } = lance("directe", { bruitages: true });
+    const { mesures } = await resultat;
+    expect(f.rendus[0].options).toMatchObject({ audioCodec: "aac", audioBitrate: "320k" });
+    expect(f.rendus[0].options).not.toHaveProperty("muted");
+    expect(f.ffmpeg).toEqual([]);
+    expect(mesures).toMatchObject({ encodagesSon: 1, sonDeLaPiste: 0 });
+  });
+
+  it("place trop petite : copie CRF 12, comptée, et le rendu finit", async () => {
+    const { f, resultat } = lance("copie-h264", {}, { placeLibre: async () => 1 });
+    const { mesures } = await resultat;
+    expect(f.ffmpeg[0][f.ffmpeg[0].indexOf("-crf") + 1]).toBe("12");
+    expect(mesures).toMatchObject({ copieAvecPerte: 1, encodagesImage: 2, encodages: 2 });
+    expect(f.deposes).toHaveLength(1);
+  });
+
+  it("note VMAF seulement sur demande ; une panne de la mesure est avalée", async () => {
+    const note = JSON.stringify({ frames: [{ metrics: { vmaf: 96 } }] });
+    const long = { dureeSec: 60, plan: PLAN };
+    const sans = lance("directe", long);
+    expect((await sans.resultat).mesures.vmaf).toBeUndefined();
+    const avec = lance("directe", { ...long, mesurerQualite: true }, { lire: async () => note });
+    expect((await avec.resultat).mesures).toMatchObject({ vmaf: 96, vmafMin: 96 });
+    const panne = lance("directe", { ...long, mesurerQualite: true }, { lire: async () => "illisible" });
+    expect((await panne.resultat).mesures.vmaf).toBeUndefined();
+    expect(panne.f.deposes).toHaveLength(1);
+  });
+});
+
+describe("avant allumage : une seule page et le réglage du paquet séparé transmis (vide)", () => {
+  it("les animations se rendent sur une seule page, quel que soit le réglage général", () => {
+    expect(optionsRenduAnimation(18, false).concurrency).toBe(1);
+    expect(optionsRenduAnimation(18, true).concurrency).toBe(1);
+  });
+
+  it("le conteneur de rendu reçoit STUDIO_RENDU_PAQUET_SEPARE, vide par défaut", () => {
+    const compose = readFileSync("deploiement/docker-compose.yml", "utf8");
+    const rendu = compose.slice(compose.indexOf("\n  studio-rendu:"), compose.indexOf("\n  studio-aligneur:") > compose.indexOf("\n  studio-rendu:") ? compose.indexOf("\n  studio-aligneur:") : undefined);
+    expect(rendu).toContain("STUDIO_RENDU_PAQUET_SEPARE: ${STUDIO_RENDU_PAQUET_SEPARE:-}");
+    expect(readFileSync("deploiement/env.exemple", "utf8")).toMatch(/^STUDIO_RENDU_PAQUET_SEPARE=$/m);
   });
 });

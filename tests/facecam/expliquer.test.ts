@@ -138,3 +138,15 @@ describe("X-23a · la place", () => {
     }
   });
 });
+
+describe("X-23d · le cadre dessiné à l'ajout", () => {
+  const zone = { x: 0.1, y: 0.2, l: 0.4, h: 0.3 };
+  const dessinee = () => [capture("a", { zone })];
+  it("« montre ma capture en grand » l'emploie", () => {
+    expect(ordres("montre ma capture en grand", { captures: dessinee() })).toMatchObject({ ordre: { carte: { zone, cote: "droite" } } });
+    expect(ordres("montre ma capture en grand, à gauche", { captures: dessinee() })).toMatchObject({ ordre: { carte: { zone, cote: "gauche" } } });
+  });
+  it("la zone DITE gagne", () => {
+    expect(ordres("montre ma capture en grand, en haut à droite", { captures: dessinee() })).toMatchObject({ ordre: { carte: { zone: zoneDite("en haut a droite") } } });
+  });
+});

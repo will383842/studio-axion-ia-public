@@ -34,7 +34,8 @@ import type { CleTravailChaine, EtatChaine, SuiviTravail } from "./chaine";
 import { versionCompleteDemandee } from "./cas-limites";
 import type { SourceMotsImportants } from "@/briques/sous-titres/mots-importants";
 import { lireReglagesMonteur, type ReglagesMonteur } from "./monteur/appliquer";
-import { coupesActives, resumerCoupes, type Intervalle } from "./monteur/temps";
+import { reordonner } from "./monteur/deplacement";
+import { coupesActives, resumerCoupes, type CoupesMontage, type Intervalle } from "./monteur/temps";
 import { passageEffetSpecial } from "./monteur/effets";
 import { effetDuPassage } from "./monteur/effet-realiste";
 
@@ -45,6 +46,8 @@ export const VERSION_REPRISE = 1;
 export interface SignatureMontage {
   /** Coupes en vigueur dans la prise (studio − rétablies + demandées). */
   coupes: Intervalle[];
+  /** Ouverture forte : la phrase déplacée au début (temps de la prise) ; absente : ordre de la prise. */
+  ouverture?: Intervalle;
   image: ImageFacecam;
   teinte: ReglagesMonteur["teinte"];
   son: Omit<ReglagesMonteur["son"], "bruitages">;
@@ -155,11 +158,13 @@ export function signatureMontage(entrees: Record<string, unknown> | undefined, s
   // V6 : un zoom change les plans (ancre dans la prise : les temps montés suivent les coupes).
   const plansChoisis = lireReglagesMonteur(entrees).plansChoisis ?? [];
   const zooms = facecam.passages.filter((p) => (p as { operation?: { type?: string } }).operation?.type === "zoom").map((p) => [(p as { ancre?: unknown }).ancre ?? [p.debutSec, p.finSec]]);
+  const actives = coupesActives(facecam, reglages.coupesDemandees);
   return {
+    ...(actives.ouverture ? { ouverture: { debutSec: arrondi(actives.ouverture.debutSec), finSec: arrondi(actives.ouverture.finSec) } } : {}),
     ...(effets.length ? { effetsRealistes: empreinte(JSON.stringify(effets)) } : {}),
     // D-24b : un plan demandé à la main refait les plans ; sans choix, même empreinte qu'avant.
     ...(zooms.length || plansChoisis.length ? { zooms: empreinte(JSON.stringify(plansChoisis.length ? [zooms, plansChoisis] : zooms)) } : {}),
-    coupes: coupesActives(facecam, reglages.coupesDemandees).map((c) => ({ debutSec: arrondi(c.debutSec), finSec: arrondi(c.finSec) })),
+    coupes: actives.map((c) => ({ debutSec: arrondi(c.debutSec), finSec: arrondi(c.finSec) })),
     image: { ...facecam.image },
     teinte: reglages.teinte,
     ...(versionCompleteDemandee({ entrees: entrees ?? {} }) ? { complete: true as const } : {}),
@@ -180,7 +185,7 @@ const memes = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
 export function partiesARefaire(avant: SignatureMontage | undefined, apres: SignatureMontage, options?: { recalculCoupes?: boolean }): Set<PartieRefaite> {
   const r = new Set<PartieRefaite>(["habillage"]);
   if (!avant) return new Set<PartieRefaite>(["assemblage", "image", "son", "habillage"]);
-  if (!memes(avant.coupes, apres.coupes)) r.add("assemblage");
+  if (!memes(avant.coupes, apres.coupes) || !memes(avant.ouverture, apres.ouverture)) r.add("assemblage");
   // X-27 : l'image est refaite quand la version complète APPARAÎT, jamais quand elle disparaît.
   if (!memes(avant.image, apres.image) || avant.teinte !== apres.teinte || (apres.complete && !avant.complete)) r.add("image");
   if (!memes(avant.son, apres.son)) r.add("son");
@@ -195,8 +200,8 @@ export function partiesARefaire(avant: SignatureMontage | undefined, apres: Sign
   return r;
 }
 
-/** Passages gardés de la prise, d'après les coupes en vigueur. */
-export function gardesDepuisCoupes(coupes: Intervalle[], dureeSec: number): Intervalle[] {
+/** Passages gardés de la prise, d'après les coupes en vigueur ; la phrase d'ouverture, si la liste en porte une, devant. */
+export function gardesDepuisCoupes(coupes: CoupesMontage, dureeSec: number): Intervalle[] {
   const gardes: Intervalle[] = [];
   let t = 0;
   for (const c of [...coupes].sort((a, b) => a.debutSec - b.debutSec)) {
@@ -204,7 +209,7 @@ export function gardesDepuisCoupes(coupes: Intervalle[], dureeSec: number): Inte
     t = Math.max(t, c.finSec);
   }
   if (dureeSec > t + 1e-6) gardes.push({ debutSec: t, finSec: dureeSec });
-  return gardes.filter((g) => g.finSec > g.debutSec + 1e-6);
+  return reordonner(gardes.filter((g) => g.finSec > g.debutSec + 1e-6), coupes.ouverture);
 }
 
 /** Lit la reprise rangée dans un projet de montage (absente, d'un autre moteur ou d'un autre format : null). */

@@ -19,6 +19,7 @@ import { discuterAvecMonteurAction, garderAnimationAction, revenirVersionAvantAc
 import { lancerPropositionAction, oublierPropositionAction, retirerLigneAction } from "@/app/(studio)/videos/actions-proposition";
 import { CarteProposition } from "@/components/facecam/CarteProposition";
 import { ajouterTexte, DicteeMaison, useEtatChat } from "@/components/facecam/dictee-maison";
+import { ajouterPhrase, avecInstant, JoindreImage, phraseImage } from "@/components/facecam/JoindreImage";
 import { CarteConfirmation } from "@/components/options-payantes/CarteOptionPayante";
 import { Bouton } from "@/components/ui/Bouton";
 import { CaseACocher } from "@/components/ui/CaseACocher";
@@ -26,6 +27,7 @@ import { Icone } from "@/components/ui/Icone";
 import { Pastille } from "@/components/ui/Pastille";
 import { notifier } from "@/components/ui/Toast";
 import { ZoneTexte } from "@/components/ui/ZoneTexte";
+import { lireTemps } from "@/components/videos/tempsLecture";
 import { EtatFacecam, LIBELLES_ETAT_FACECAM } from "@/domaine/facecam";
 import { cleSaisie, useSaisieGardee } from "@/hooks/useSaisieGardee";
 import { cn } from "@/lib/cn";
@@ -55,7 +57,10 @@ export function FilMonteur({
   const [envoi, demarrer] = useTransition();
   const champ = useRef<HTMLTextAreaElement>(null);
   const bas = useRef<HTMLDivElement>(null);
-  const { dictee, confirmation } = useEtatChat();
+  const { dictee, confirmation, joindre, attente } = useEtatChat(videoId);
+  // D-25b : l'heure annoncée au lancement compte plus que la durée habituelle.
+  const [pretVers, setPretVers] = useState<string>();
+  const [seule, setSeule] = useState(false);
   const [dicte, setDicte] = useState(false);
   const [sansDemander, setSansDemander] = useState(false);
   const [oubliees, setOubliees] = useState<Set<string>>(new Set());
@@ -83,6 +88,8 @@ export function FilMonteur({
     setTexte("");
     setIdees(false);
     setDicte(false);
+    setSeule(false);
+    setPretVers(undefined);
     demarrer(async () => {
       // Page ouverte avant une mise en ligne : si le studio ne connaît plus l'action, le message (déjà retiré du champ)
       // est gardé puis renvoyé une fois après le rechargement (src/lib/mise-a-jour-studio.ts).
@@ -113,6 +120,7 @@ export function FilMonteur({
   async function lancer(propositionId: string) {
     const r = await lancerPropositionAction(videoId, propositionId).catch(() => null);
     setEchecs((e) => ({ ...e, [propositionId]: !r ? "La connexion a coupé." : r.ok ? "" : r.message }));
+    if (r?.ok && "pretVers" in r.donnees) setPretVers(r.donnees.pretVers);
   }
 
   async function retirer(propositionId: string, ligneId: string) {
@@ -138,9 +146,16 @@ export function FilMonteur({
   }
 
   function joindreInstant() {
-    const sec = Math.floor(document.querySelector("video")?.currentTime ?? 0);
-    const instant = `à ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-    setTexte((t) => `${instant}, ${t}`);
+    const sec = lireTemps();
+    setTexte((t) => avecInstant(t, sec));
+    champ.current?.focus();
+  }
+
+  /** D-25b : l'image choisie devient une phrase visible, que la personne relit et envoie. */
+  function joindreImage(nom: string) {
+    const r = ajouterPhrase(texte, phraseImage(nom, lireTemps()));
+    setTexte(r.texte);
+    setSeule(r.seule);
     champ.current?.focus();
   }
 
@@ -296,6 +311,17 @@ export function FilMonteur({
         </ol>
       )}
 
+      {possible && confirmation && joindre && (
+        <div className="mb-3 space-y-2">
+          <JoindreImage varianteId={joindre.varianteId} captures={joindre.captures} onChoisie={joindreImage} />
+          {seule && (
+            <p role="status" className="text-sm font-semibold text-texte">
+              Envoyez cette demande seule.
+            </p>
+          )}
+        </div>
+      )}
+
       {possible ? (
         <form
           onSubmit={(e) => {
@@ -358,6 +384,7 @@ export function FilMonteur({
           </div>
           {confirmation && <CaseACocher coche={sansDemander} onChange={setSansDemander} libelle="Lancer sans me demander" />}
           <CaseACocher coche={garder} onChange={setGarder} libelle="Appliquer aux prochaines vidéos" />
+          {(pretVers || attente) && <p className="text-sm text-texte-doux">{pretVers ? `Prête vers ${pretVers}.` : attente}</p>}
           <Bouton type="submit" icone="envoyer" pleineLargeur chargement={envoi} disabled={!texte.trim()}>
             Envoyer au monteur
           </Bouton>

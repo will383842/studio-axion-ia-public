@@ -11,7 +11,7 @@ import type { MessageFil } from "./role";
 import { captureCoupee, ECRAN_EN_GRAND, JAUGE_CHIFFRE, TELEPHONE, type CarteExpliquer } from "@/briques/motion/expliquer";
 import { REGLES_ECRAN_PARTAGE } from "@/briques/habillage-facecam/ecran-partage";
 import type { EtatMonteur, PassageMonteur } from "./appliquer";
-import { coupesActives, horloge, monteeVersPrise, priseVersMontee, type MotMonteur } from "./temps";
+import { coupesActives, finPriseDepuisMontee, finVersMontee, horloge, priseVersMontee, type MotMonteur } from "./temps";
 
 export type OrdreExpliquer =
   | { type: "poser"; carte: CarteExpliquer; debutMot: number; finMot: number; nom?: string; remplace?: string; proposerTelephone?: true }
@@ -150,7 +150,8 @@ export function ordresExpliquer(
     if (!mot) return { dire: `Je n'entends pas « ${phrase} » dans la vidéo.` };
   } else if (instant) {
     const sec = Number(instant[1]) * 60 + Number(instant[2]);
-    mot = x.mots.find((m) => m.monteeSec !== null && m.monteeSec >= sec);
+    // Au plus tôt dans la VIDÉO : une phrase déplacée casse l'ordre de la prise.
+    mot = x.mots.filter((m) => m.monteeSec !== null && m.monteeSec >= sec).sort((a, b) => a.monteeSec! - b.monteeSec!)[0];
   } else {
     const montes = x.mots.filter((m) => m.monteeSec !== null).map((m) => ({ mot: m.mot, debutSec: m.monteeSec!, finSec: m.monteeSec! + (m.finPriseSec - m.debutPriseSec), m }));
     const placee = placerCaptures([capture], montes).placees[0];
@@ -160,8 +161,10 @@ export function ordresExpliquer(
   const finMot = x.mots.filter((m) => m.monteeSec !== null && m.monteeSec >= mot.monteeSec! && m.monteeSec < mot.monteeSec! + (telephone ? TELEPHONE.dureeSec : DUREE_SEC)).at(-1) ?? mot;
 
   const moment = s.replace(/\bquand je dis .*$/, "");
-  const zone = zoneDite(moment);
-  const cote = !zone && /\ba gauche\b/.test(moment) ? "gauche" : "droite";
+  const dite = zoneDite(moment);
+  const cote = !dite && /\ba gauche\b/.test(moment) ? "gauche" : "droite";
+  // X-23d : sans zone dite, celle dessinée à l'ajout.
+  const zone = dite ?? capture.zone;
   const legende = cites.find((q) => q !== dit && q.texte && !x.captures.some((c) => plat(c.nom) === plat(q.texte)))?.texte.split(/\s+/).slice(0, LEGENDE_MOTS).join(" ");
   const commun = { captureId: capture.id, largeur: capture.largeur, hauteur: capture.hauteur, ...(legende ? { legende } : {}) };
   const carte: CarteExpliquer = telephone ? { sorte: "capture-telephone", ...commun } : { sorte: "ecran-en-grand", ...commun, cote, ...(zone ? { zone } : {}) };
@@ -192,8 +195,8 @@ export function appliquerExpliquer(
     const debutSec = priseVersMontee(mot.debutPriseSec, coupes);
     const telephone = o.carte.sorte === "capture-telephone";
     const jauge = o.carte.sorte === "jauge-chiffre";
-    const finPriseSec = monteeVersPrise(debutSec + (telephone ? TELEPHONE.dureeSec : jauge ? JAUGE_CHIFFRE.dureeSec : DUREE_SEC), coupes);
-    const finSec = priseVersMontee(finPriseSec, coupes);
+    const finPriseSec = finPriseDepuisMontee(debutSec, debutSec + (telephone ? TELEPHONE.dureeSec : jauge ? JAUGE_CHIFFRE.dureeSec : DUREE_SEC), coupes);
+    const finSec = finVersMontee(mot.debutPriseSec, finPriseSec, coupes);
     const dejaLa = pris(debutSec, finSec, o.remplace);
     if (dejaLa) return refusPris(dejaLa);
     const texte = description(o.carte, o.nom);
@@ -230,8 +233,8 @@ export function appliquerExpliquer(
   let { finSec, ancre } = p;
   if (o.dureeSec) {
     const duree = Math.min(DUREE_MAX, Math.max(DUREE_MIN, Math.round((p.finSec - p.debutSec) * 1000) / 1000 + o.dureeSec));
-    ancre = { ...p.ancre, finPriseSec: monteeVersPrise(p.debutSec + duree, coupes) };
-    finSec = priseVersMontee(ancre.finPriseSec, coupes);
+    ancre = { ...p.ancre, finPriseSec: finPriseDepuisMontee(p.debutSec, p.debutSec + duree, coupes) };
+    finSec = finVersMontee(ancre.debutPriseSec, ancre.finPriseSec, coupes);
     const dejaLa = pris(p.debutSec, finSec, p.id);
     if (dejaLa) return refusPris(dejaLa);
   }

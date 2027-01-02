@@ -5,7 +5,7 @@
  */
 import { AvantApresSpectaculaire } from "./spectaculaire/AvantApresSpectaculaire";
 import type { DonneesAvantApres, MiseEnPageCarte } from "../../../../src/briques/motion/types";
-import { avecOpacite, CarteMotion, COULEURS, deplacementObturateur, DUREES, echelleRessort, FlouMouvement, formaterNombre, IconeTracee, mixer, progres, ressort, TexteCinetique, useMotion, valeurCompteur } from "./noyau";
+import { avecOpacite, CarteMotion, deplacementObturateur, DUREES, echelleRessort, FlouMouvement, formaterNombre, IconeTracee, mixer, progres, ressort, TexteCinetique, useMotion, valeurCompteur } from "./noyau";
 
 /** Écart affiché : « −75 % » (baisse) ou « ×3 » (hausse d'au moins 2 fois), sinon « +40 % ». */
 export function ecartAvantApres(avant: number, apres: number): string {
@@ -16,7 +16,7 @@ export function ecartAvantApres(avant: number, apres: number): string {
 }
 
 function Contenu({ d }: { d: DonneesAvantApres }) {
-  const { t, u, zoneCentree: z, taille, chute, largeur, hauteur, mesurer } = useMotion();
+  const { t, u, zoneCentree: z, taille, chute, largeur, hauteur, mesurer, couleurs, claire, surAccent, ombre } = useMotion();
   const tAvant = 0.3;
   const tApres = d.aSecApres ?? 1.7;
   const max = Math.max(d.avant.valeur, d.apres.valeur, 1e-6);
@@ -56,9 +56,9 @@ function Contenu({ d }: { d: DonneesAvantApres }) {
     return (
       <div key={cote} style={{ position: "absolute", left: x, width: lb, top: 0, height: base, opacity: visible }}>
         {/* Valeur au-dessus de la barre. */}
-        <div style={{ position: "absolute", left: -lb * 0.25, width: lb * 1.5, top: base - h - hValeur, textAlign: "center", fontWeight: 800, fontSize: taille("titre") * 1.32, letterSpacing: "-0.03em", lineHeight: 1, color: orange ? COULEURS.orangeVif : COULEURS.creme, fontVariantNumeric: "tabular-nums" }}>
+        <div style={{ position: "absolute", left: -lb * 0.25, width: lb * 1.5, top: base - h - hValeur, textAlign: "center", fontWeight: 800, fontSize: taille("titre") * 1.32, letterSpacing: "-0.03em", lineHeight: 1, color: orange ? couleurs.orangeVif : couleurs.creme, fontVariantNumeric: "tabular-nums" }}>
           {formaterNombre(valeur, Number.isInteger(val.valeur) ? 0 : 1)}
-          <span style={{ fontSize: "0.55em", fontWeight: 800, marginLeft: "0.12em", color: orange ? COULEURS.orangeVif : COULEURS.cremeAttenuee }}>{val.unite}</span>
+          <span style={{ fontSize: "0.55em", fontWeight: 800, marginLeft: "0.12em", color: orange ? couleurs.orangeVif : couleurs.cremeAttenuee }}>{val.unite}</span>
         </div>
         {/* Barre (flou de mouvement vertical). */}
         <FlouMouvement dy={dh} style={{ position: "absolute", left: 0, width: lb, top: base - h, height: h }}>
@@ -68,17 +68,17 @@ function Contenu({ d }: { d: DonneesAvantApres }) {
               height: "100%",
               borderRadius: `${rayon}px ${rayon}px ${rayon * 0.4}px ${rayon * 0.4}px`,
               background: orange
-                ? `linear-gradient(180deg, ${COULEURS.orangeVif}, ${COULEURS.orange} 45%, ${COULEURS.orangeProfond})`
-                : `repeating-linear-gradient(135deg, ${avecOpacite(COULEURS.creme, 0.07)} 0 ${10 * u}px, transparent ${10 * u}px ${22 * u}px), linear-gradient(180deg, ${COULEURS.surfaceHaute}, ${COULEURS.surface})`,
+                ? `linear-gradient(180deg, ${couleurs.orangeVif}, ${couleurs.orange} 45%, ${couleurs.orangeProfond})`
+                : `repeating-linear-gradient(135deg, ${avecOpacite(couleurs.creme, 0.07)} 0 ${10 * u}px, transparent ${10 * u}px ${22 * u}px), linear-gradient(180deg, ${couleurs.surfaceHaute}, ${couleurs.surface})`,
               boxShadow: orange
-                ? `0 0 ${60 * u}px ${avecOpacite(COULEURS.orangeVif, 0.45)}, inset 0 ${2 * u}px 0 ${avecOpacite(COULEURS.creme, 0.35)}`
-                : `inset 0 0 0 ${2 * u}px ${COULEURS.filet}, inset 0 ${2 * u}px 0 ${avecOpacite(COULEURS.creme, 0.12)}`,
+                ? claire ? undefined : `0 0 ${60 * u}px ${avecOpacite(couleurs.orangeVif, 0.45)}, inset 0 ${2 * u}px 0 ${avecOpacite(couleurs.creme, 0.35)}`
+                : `inset 0 0 0 ${2 * u}px ${couleurs.filet}, inset 0 ${2 * u}px 0 ${avecOpacite(couleurs.creme, 0.12)}`,
             }}
           />
         </FlouMouvement>
         {/* Étiquette sous la ligne de base. */}
         <div style={{ position: "absolute", left: -lb * 0.3, width: lb * 1.6, top: base + 22 * u, textAlign: "center" }}>
-          <TexteCinetique texte={(cote === "avant" ? (d.etiquetteAvant ?? "Avant") : (d.etiquetteApres ?? "Après")).toUpperCase()} niveau="legende" debut={debut + 0.05} graisse={700} couleur={orange ? COULEURS.orangeVif : COULEURS.cremeAttenuee} alignement="center" style={{ letterSpacing: "0.12em" }} />
+          <TexteCinetique texte={(cote === "avant" ? (d.etiquetteAvant ?? "Avant") : (d.etiquetteApres ?? "Après")).toUpperCase()} niveau="legende" debut={debut + 0.05} graisse={700} couleur={orange ? couleurs.orangeVif : couleurs.cremeAttenuee} alignement="center" style={{ letterSpacing: "0.12em" }} />
           {val.libelle && <TexteCinetique texte={val.libelle} niveau="legende" debut={debut + 0.15} graisse={500} alignement="center" opacite={0.9} />}
         </div>
       </div>
@@ -103,21 +103,21 @@ function Contenu({ d }: { d: DonneesAvantApres }) {
         </div>
       )}
       {/* Ligne de base. */}
-      <div style={{ position: "absolute", left: largeur / 2 - (lb + ecartCols / 2) * 1.25 * progres(t, 0.15, 0.6, "glisse"), width: (lb + ecartCols / 2) * 2.5 * progres(t, 0.15, 0.6, "glisse"), top: base, height: Math.max(2, 3 * u), background: COULEURS.filet, opacity: 1 - s }} />
+      <div style={{ position: "absolute", left: largeur / 2 - (lb + ecartCols / 2) * 1.25 * progres(t, 0.15, 0.6, "glisse"), width: (lb + ecartCols / 2) * 2.5 * progres(t, 0.15, 0.6, "glisse"), top: base, height: Math.max(2, 3 * u), background: couleurs.filet, opacity: 1 - s }} />
       {colonne("avant", xAvant, ha, deplacementObturateur(hAvant, t), vAvant, tAvant)}
       {colonne("apres", xApres, hp, deplacementObturateur(hApres, t), vApres, tApres)}
       <svg width={largeur} height={hauteur} style={{ position: "absolute", left: 0, top: 0, overflow: "visible", opacity: 1 - s }}>
         <defs>
           <marker id="pointe-avant-apres" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-            <path d="M 1 1 L 7 5 L 1 9" fill="none" stroke={COULEURS.cremeAttenuee} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M 1 1 L 7 5 L 1 9" fill="none" stroke={couleurs.cremeAttenuee} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
           </marker>
         </defs>
-        <path d={`M ${x1 + 30 * u} ${y1} Q ${(x1 + x2) / 2} ${yc} ${x2 - 30 * u} ${y2 - 6 * u}`} fill="none" stroke={COULEURS.cremeAttenuee} strokeWidth={Math.max(3, 4 * u)} strokeLinecap="round" strokeDasharray={`${(kFleche * 1).toFixed(4)} 1`} pathLength={1} markerEnd={kFleche > 0.97 ? "url(#pointe-avant-apres)" : undefined} />
+        <path d={`M ${x1 + 30 * u} ${y1} Q ${(x1 + x2) / 2} ${yc} ${x2 - 30 * u} ${y2 - 6 * u}`} fill="none" stroke={couleurs.cremeAttenuee} strokeWidth={Math.max(3, 4 * u)} strokeLinecap="round" strokeDasharray={`${(kFleche * 1).toFixed(4)} 1`} pathLength={1} markerEnd={kFleche > 0.97 ? "url(#pointe-avant-apres)" : undefined} />
       </svg>
       {ecart && (
-        <div style={{ position: "absolute", left: largeur / 2, top: yPastille, transform: `translate(-50%, -50%) scale(${pastille.toFixed(4)}) rotate(${((1 - Math.min(1, pastille)) * -8).toFixed(2)}deg)`, display: "flex", alignItems: "center", gap: 10 * u, padding: `${14 * u}px ${28 * u}px`, borderRadius: 999, background: `linear-gradient(180deg, ${COULEURS.orangeVif}, ${COULEURS.orange})`, boxShadow: `0 ${14 * u}px ${40 * u}px ${avecOpacite(COULEURS.fondProfond, 0.6)}, 0 0 ${50 * u}px ${avecOpacite(COULEURS.orangeVif, 0.5)}` }}>
-          <IconeTracee nom={baisse ? "baisse" : "hausse"} taille={taille("corps") * 0.95} debut={tEcart + 0.1} couleur={COULEURS.creme} epaisseur={2.6} />
-          <span style={{ fontSize: taille("corps") * 1.05, fontWeight: 800, color: COULEURS.creme, letterSpacing: "-0.01em" }}>{ecart}</span>
+        <div style={{ position: "absolute", left: largeur / 2, top: yPastille, transform: `translate(-50%, -50%) scale(${pastille.toFixed(4)}) rotate(${((1 - Math.min(1, pastille)) * -8).toFixed(2)}deg)`, display: "flex", alignItems: "center", gap: 10 * u, padding: `${14 * u}px ${28 * u}px`, borderRadius: 999, background: `linear-gradient(180deg, ${couleurs.orangeVif}, ${couleurs.orange})`, boxShadow: `0 ${14 * u}px ${40 * u}px ${ombre(0.6)}${claire ? "" : `, 0 0 ${50 * u}px ${avecOpacite(couleurs.orangeVif, 0.5)}`}` }}>
+          <IconeTracee nom={baisse ? "baisse" : "hausse"} taille={taille("corps") * 0.95} debut={tEcart + 0.1} couleur={surAccent} epaisseur={2.6} />
+          <span style={{ fontSize: taille("corps") * 1.05, fontWeight: 800, color: surAccent, letterSpacing: "-0.01em" }}>{ecart}</span>
         </div>
       )}
     </>
@@ -125,7 +125,7 @@ function Contenu({ d }: { d: DonneesAvantApres }) {
 }
 
 export function MotionAvantApres(p: MiseEnPageCarte & { donnees: DonneesAvantApres }) {
-  if (p.style === "spectaculaire") return <AvantApresSpectaculaire {...p} />;
+  if (p.style === "spectaculaire" && !p.palette) return <AvantApresSpectaculaire {...p} />;
   return (
     <CarteMotion mp={p}>
       <Contenu d={p.donnees} />

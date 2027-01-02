@@ -34,6 +34,14 @@ describe("D-25 · la carte dans le fil", () => {
     expect(actions.retirerLigneAction).toHaveBeenCalledWith("v", "p1", "l1");
   });
 
+  it("l'heure connue s'affiche même sans durée habituelle (moins de trois retouches)", async () => {
+    actions.lancerPropositionAction.mockResolvedValueOnce({ ok: true, donnees: { pretVers: "14 h 05" } });
+    const m = monte();
+    carte(m)!.props.onLancer();
+    await attendre();
+    expect(trouver(m.rendre(), (e) => (e.props as { children?: unknown }).children === "Prête vers 14 h 05.")).toHaveLength(1);
+  });
+
   it("« Oublier » appelle le service, sans retirer les lignes une à une, et la carte s'en va", async () => {
     actions.retirerLigneAction.mockClear();
     const m = monte();

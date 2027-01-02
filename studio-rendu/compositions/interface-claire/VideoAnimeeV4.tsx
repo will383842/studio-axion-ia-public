@@ -21,7 +21,10 @@ import { bandeSousTitresV4, clesDescenteV4, descenteReelleV4, groupeDoubleV4, po
  *  - les sous-titres sont `SousTitresV4` des briques communes : 1 à 2 mots, calés sur les instants des mots de la vraie voix, position
  *    recalculée à CHAQUE image depuis la descente réelle de la prise (jamais sur les yeux).
  */
-export function VideoAnimeeV4(plan: PlanFacecamAnimee) {
+export function VideoAnimeeV4(plan: PlanFacecamAnimee & {
+  /** Fiche A-09a : pas de barre de progression sur une vidéo déjà montée. Absent : dessin inchangé. */
+  sansBarre?: boolean;
+}) {
   chargerPolicesV4();
   chargerMontserratBlack();
   chargerPolice();
@@ -44,7 +47,7 @@ export function VideoAnimeeV4(plan: PlanFacecamAnimee) {
         {elements.map((e, k) => rendreElementV4(e, { rang: k }))}
         {plan.planScenes ? <CalquePlanScenes plan={plan.planScenes as PlanValide} /> : null}
         <SousTitresV4 frame={frame} groupes={groupes} palette={PALETTE_V4} position={(f) => positionSousTitresV4(elements, cles, f)} masquer={(g) => groupeDoubleV4(elements, frame, g.mots.map((m) => m.mot))} bande={(f) => bandeSousTitresV4(elements, f)} />
-        <BarreProgression frame={frame} duree={Math.round(plan.duree * fps)} palette={PALETTE_V4} />
+        {plan.sansBarre ? null : <BarreProgression frame={frame} duree={Math.round(plan.duree * fps)} palette={PALETTE_V4} />}
       </AbsoluteFill>
     </Polices>
   );

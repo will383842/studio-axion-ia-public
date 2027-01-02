@@ -11,6 +11,7 @@
  */
 export * from "./jetons";
 export * from "./types";
+export { couleursDe, paletteDe, MODELES_CLAIRS, type CouleursCarte, type PaletteCarte } from "./palette";
 // Mission H : API unique pour tous les formats (avocat, face caméra, formats futurs). Le rendu des cartes
 // (`rendu-cartes.ts`, service de rendu injecté) s'importe par son chemin : il n'est pas lu par Remotion.
 export { cartesPourFormat, ratiosMotion, CATALOGUE_ACTIF, CATALOGUE_ACTIF_BASE, RATIOS_MOTION, type CarteFormat, type CatalogueMotionActif, type DemandeCartesFormat, type PhraseMotion } from "./pourFormat";

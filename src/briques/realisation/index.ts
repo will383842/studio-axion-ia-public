@@ -247,11 +247,14 @@ export function realiser(e: EntreeRealisation): PlanRealisation {
     const s = segments.find((x) => t <= x.montage.finSec + 1e-9) ?? segments[segments.length - 1];
     return s.prise.debutSec + Math.min(t, s.montage.finSec) - s.montage.debutSec;
   };
+  // Ouverture forte : les passages ne suivent plus l'ordre de la prise.
+  const reordonne = gardes.some((g, i) => i > 0 && g.debutSec < gardes[i - 1].debutSec);
   const motsMontes: MotHorodate[] = [];
   for (const m of e.mots) {
     const s = segments.find((x) => m.debutSec >= x.prise.debutSec - 1e-6 && m.debutSec < x.prise.finSec);
     if (s) motsMontes.push({ ...m, debutSec: s.montage.debutSec + m.debutSec - s.prise.debutSec, finSec: s.montage.debutSec + Math.min(m.finSec, s.prise.finSec) - s.prise.debutSec });
   }
+  if (reordonne) motsMontes.sort((a, b) => a.debutSec - b.debutSec);
   const coupes = segments.slice(1).map((s) => s.montage.debutSec);
   const changements = regles ? poserChangementsAuBonMoment(coupes, motsMontes, duree, regles) : poserChangements(coupes, motsMontes, duree, rythme);
 
@@ -311,7 +314,9 @@ export function realiser(e: EntreeRealisation): PlanRealisation {
           : tailleSuivante(precedent.taille, ch, maxi);
       // Même cadre toléré une fois sur 4 pour une coupe, si le plan précédent est très court et la tête quasi immobile.
       const fusionMax = densite ? Math.min(densite.max, densite.haut + 1) : Math.min(RYTHMES[rythme].max, FENETRE_HAUTE[rythme] + 1);
-      if (ch.type === "coupe" && memeCadreDepuis >= GRAMMAIRE_MONTAGE.memeCadreUneFoisSur && precedent.finSec - precedent.debutSec < 1.2 && fin - precedent.debutSec <= fusionMax && e.piste && (precedent.taille !== 130 || serreSur(precedent.cadre, priseDebut, priseFin))) {
+      // Jamais de fusion à un saut : la prise recule, ou enjambe la phrase déplacée.
+      const saute = reordonne && (priseDebut < precedent.priseFinSec - 0.01 || segments.some((s) => s.prise.debutSec > precedent.priseFinSec - 1e-3 && s.prise.debutSec < priseDebut - 0.01));
+      if (!saute && ch.type === "coupe" && memeCadreDepuis >= GRAMMAIRE_MONTAGE.memeCadreUneFoisSur && precedent.finSec - precedent.debutSec < 1.2 && fin - precedent.debutSec <= fusionMax && e.piste && (precedent.taille !== 130 || serreSur(precedent.cadre, priseDebut, priseFin))) {
         const avant = visageA(e.piste, precedent.priseFinSec);
         const apres = visageA(e.piste, priseDebut);
         if (avant && apres && Math.hypot(apres.yeuxX - avant.yeuxX, apres.yeuxY - avant.yeuxY) * 100 < GRAMMAIRE_MONTAGE.memeCadreMouvementTetePctMax) {
