@@ -4,7 +4,7 @@ import type { CommandeFabrication } from "./types";
 
 /** À étaler dans les `parametres` de la passe. Éteint : `{}`, la demande reste celle d'aujourd'hui. */
 export function lumiereStableDeLaCommande(c: Pick<CommandeFabrication, "styles">): { stabiliserLumiere?: true } {
-  return styleDeLaCommande(c).visage.stabiliserLumiere === true ? { stabiliserLumiere: true } : {};
+  return styleDeLaCommande(c).visage?.stabiliserLumiere === true ? { stabiliserLumiere: true } : {};
 }
 
 export interface ConstatLumiere {
