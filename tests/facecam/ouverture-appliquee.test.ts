@@ -93,7 +93,7 @@ describe("X-33b · le choix refait la vidéo", () => {
 
   it("une opération du monteur garde la phrase au début", () => {
     const facecam = { ...entreesFacecamVides(), coupes: { auto: [], retablies: [], ouverture: { debutSec: 10, finSec: 13.8, titre: "t" } } };
-    const r = appliquerOperations({ facecam, reglages: { son: { bruitages: [] }, coupesDemandees: [], traces: [], cartesAuto: [] } as never }, [], { mots: [], dureePriseSec: 30, origine: "ecrite", nouvelId: (p) => p });
+    const r = appliquerOperations({ facecam, reglages: { son: { bruitages: [] }, coupesDemandees: [], traces: [], cartesAuto: [] } as never }, [], { mots: [], dureePriseSec: 30, origine: "demande", nouvelId: (p) => p });
     expect(r.etat.facecam.coupes.ouverture).toEqual(facecam.coupes.ouverture);
   });
 

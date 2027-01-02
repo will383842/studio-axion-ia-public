@@ -29,7 +29,6 @@ import { ordreImage, carteDeLImage, type OrdreImage } from "@/moteurs/montage-fa
 import { animationsVues, lireOrdreAnimation } from "@/moteurs/montage-facecam/monteur/ordres-animation";
 import { appliquerRetouches, lireRetouches, type RetoucheAnimation } from "@/moteurs/montage-facecam/animation-retouches";
 import { lireBlocAnimation, type PlaquetteAncree } from "@/domaine/facecam-animation";
-import { phrasesDe } from "@/briques/effet-realiste/moment";
 import type { Ouverture } from "@/moteurs/montage-facecam/ouverture";
 import { lireReprise } from "@/moteurs/montage-facecam/retouche";
 import { cibleDuMontage, lireLook, lookAGarder, lookAValider, lookMesure, type LookWill, type MesuresLook } from "@/moteurs/montage-facecam/look";
@@ -1446,8 +1445,6 @@ async function versionDepuisLeFil(courante: { commande: CommandeFabrication; pro
 }
 
 /* X-25b : le chat cherche ; la réponse « oui » ou « non » se donne sur la carte, jamais par message. */
-const DEMANDE_IMAGE = /^une image de quoi/i;
-
 async function imageDepuisLeFil(videoId: Id, o: OrdreImage, fil: EchangeMonteur[]): Promise<IssueLocale> {
   if (o.type === "dire") return { texte: o.phrase };
   // « Une autre » : les derniers mots cherchés, relus dans le fil de cette vidéo. Jamais les mots de la vidéo.
@@ -1541,7 +1538,7 @@ const TITRE_OUVERTURE = "ouverture-";
 const TITRE_SEC = 3;
 
 /** Les entrées avec (ou sans) la phrase devant, son titre posé (ou retiré), et les passages recalés. */
-function avecOuverture(entrees: Record<string, unknown>, ouverture: OuvertureFacecam | "origine", x: { mots?: MotHorodate[]; titrer?: boolean; refus?: string[] } = {}): Record<string, unknown> {
+function avecOuverture(entrees: Record<string, unknown>, ouverture: OuvertureFacecam | "origine"): Record<string, unknown> {
   const etat = etatDe(entrees);
   const { ouverture: _avant, ...coupes } = etat.facecam.coupes;
   void _avant;
@@ -1562,7 +1559,7 @@ function titrer(entrees: Record<string, unknown>, ouverture: OuvertureFacecam, d
   if (!premier) return null;
   const dernier = montes.findLast((m) => m.monteeSec! <= premier.monteeSec! + TITRE_SEC) ?? premier;
   const op: OperationFacecam = { type: "ajouterCarte", debutMot: vus.indexOf(premier), finMot: vus.indexOf(dernier), modele: "titre" as ModeleCarte, textes: [ouverture.titre], html: null, disposition: "plein-ecran", description: `Titre du début : ${ouverture.titre}`, animationGardeeId: null };
-  const a = appliquerOperations(etat, [op], { mots: vus, dureePriseSec: dits.at(-1)!.finSec, origine: "ecrite", nouvelId: (p) => `${TITRE_OUVERTURE}${nouvelId(p)}`, cleCarte: () => "" });
+  const a = appliquerOperations(etat, [op], { mots: vus, dureePriseSec: dits.at(-1)!.finSec, origine: "demande", nouvelId: (p) => `${TITRE_OUVERTURE}${nouvelId(p)}`, cleCarte: () => "" });
   return a.etat.facecam.passages.length > etat.facecam.passages.length ? entreesAvec(entrees, a.etat) : null;
 }
 
