@@ -89,6 +89,11 @@ export async function lancerApercu(videoId: Id, changement: { entrees?: Record<s
       throw new ErreurStudio("APERCU_INDISPONIBLE", "Cette retouche se voit seulement sur la vidéo finale.");
 
     const commande: CommandeFabrication = { ...avant, styles, entrees: { ...entrees, facecamQualite: "apercu", facecamApercu: { reglages: reglagesDe(video) } } };
+    // Le même aperçu déjà en route (double envoi, deux onglets) n'est ni relancé ni arrêté.
+    for (const t of (await sesApercus(videoId)).filter(enRoute)) {
+      const v = t.versionId ? await d.versions.obtenir(t.versionId) : null;
+      if (v?.parentVersionId === choisie.id && JSON.stringify([v.commande.entrees, v.commande.styles]) === JSON.stringify([commande.entrees, commande.styles])) return { travailId: t.id, versionId: v.id };
+    }
     await preparerReglagesMoteur(commande);
     const moteur = moteurDeCommande(commande);
     if (moteur.refusRetouche?.(commande)) throw new ErreurStudio("APERCU_INDISPONIBLE", PAS_POSSIBLE);

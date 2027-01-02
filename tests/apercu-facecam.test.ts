@@ -236,6 +236,12 @@ describe("lancerApercu", () => {
     expect(await prochainNumero(VIDEO)).toBe(91);
   });
 
+  it("double envoi de la même retouche : un seul travail, rendu aux deux", async () => {
+    const [a, b] = await Promise.all([apercu.lancerApercu(VIDEO, { entrees: HABILLAGE() }), apercu.lancerApercu(VIDEO, { entrees: HABILLAGE() })]);
+    expect(b.travailId).toBe(a.travailId);
+    expect(await versionsMaquette()).toHaveLength(1);
+  });
+
   it("le second arrête le premier", async () => {
     const a = await apercu.lancerApercu(VIDEO, { entrees: HABILLAGE() });
     const b = await apercu.lancerApercu(VIDEO, { entrees: HABILLAGE("c2") });
