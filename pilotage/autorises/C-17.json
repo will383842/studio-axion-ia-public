@@ -8,7 +8,13 @@
     "src/domaine/bilan-facecam.ts",
     "src/components/facecam/BilanFin.tsx",
     "tests/facecam/bilan-fin.test.ts",
-    "tests/facecam/bilan-fin-ecran.test.tsx"
+    "tests/facecam/bilan-fin-ecran.test.tsx",
+    "studio-aligneur/aligneur/controle_image.py",
+    "studio-aligneur/tests/test_controle_image.py",
+    "src/domaine/controle-image.ts",
+    "src/moteurs/montage-facecam/bilan-image.ts",
+    "tests/facecam/controle-image.test.ts",
+    "tests/facecam/bilan-image.test.ts"
   ],
   "accords": []
 }

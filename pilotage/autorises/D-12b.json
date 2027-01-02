@@ -1,0 +1,11 @@
+{
+  "fichiers": [
+    "src/components/facecam/parcours/ValidationLogos.tsx",
+    "tests/facecam/validation-logos.test.tsx",
+    "tests/facecam/decider-logo.test.ts",
+    "src/services/logos-outils.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "tests/face-camera-parcours.test.tsx"
+  ],
+  "accords": []
+}

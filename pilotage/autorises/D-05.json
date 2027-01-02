@@ -7,7 +7,9 @@
     "src/domaine/facecam-style.ts",
     "src/domaine/facecam-style/animation.ts",
     "tests/facecam/style-verrouille.test.ts",
-    "tests/facecam-empreinte-style.test.ts"
+    "tests/facecam-empreinte-style.test.ts",
+    "src/domaine/facecam-allumage.ts",
+    "docs/facecam/allumage.md"
   ],
   "accords": []
 }
