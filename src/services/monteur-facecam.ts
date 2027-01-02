@@ -92,7 +92,7 @@ import { appliquerExpliquer, ordresExpliquer } from "@/moteurs/montage-facecam/m
 import { ordreMot } from "@/moteurs/montage-facecam/monteur/ordres-mots";
 import type { OperationMontage } from "@/moteurs/montage-facecam/monteur/operations";
 import type { CarteExpliquer } from "@/briques/motion/expliquer";
-import { aLancer, lignesDe, retirerLigne, type LigneProposition, type Proposition, type SuiteProposition } from "@/domaine/proposition-monteur";
+import { aLancer, lignesDe, retirerLigne, type Proposition, type SuiteProposition } from "@/domaine/proposition-monteur";
 import { reponseSansEquivalent } from "@/domaine/un-seul-chat-facecam";
 import { constatsDeLaPrise } from "@/domaine/facecam-constats";
 import { raisonDeRefus } from "@/domaine/version-choisissable";
@@ -828,7 +828,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     const sansConsigne = !corrections && !resumes.some((x) => x.comprise);
     const proposition: Proposition = { id: nouvelId("prop"), versionDepart: courante.id, message: demande, lignes: lignesDe({ dits, resumes, refus: [], demandes: [], sousTitres: phraseSousTitres, ...(sansConsigne ? { montage: [r.reponse] } : {}) }), etat: "prete" };
     const propose: EchangeMonteur = { id: monteur.id, le: monteur.le, de: "monteur", texte: [COMPRIS, effet?.texte].filter(Boolean).join(" "), ...(monteur.confirmation ? { confirmation: monteur.confirmation } : {}), proposition };
-    const suite: SuiteProposition = { etatApres: r.comprises && changementLibre ? r.etat : etat, aDeposer: r.aDeposer, garderPourLesProchaines: !!options.garderPourLesProchaines && r.comprises, correctionsAvant };
+    const suite: SuiteProposition = { etatApres: r.comprises && changementLibre ? r.etat : etat, aDeposer: r.aDeposer, garderPourLesProchaines: !!(options.garderPourLesProchaines && r.comprises), correctionsAvant };
     await ajouterAuFil(videoId, will, { ...propose, suite });
     return { will, monteur: propose };
   }
