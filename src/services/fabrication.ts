@@ -1213,7 +1213,13 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
     const captures = marqueAnimation(recopiees)?.captures ? video.entrees?.facecamCaptures : undefined;
     const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...recopiees, ...(captures ? { facecamCaptures: captures } : {}) };
     // D-24c : la marque de relecture ne vaut que pour la version demandée ; recopiée, elle repaierait sans oui.
-    const suivantes = await avecLogosFacecam(options.relecture ? entrees : sansRelectureDemandee(entrees));
+    // X-37 : le style refusé et le choix montré par le dernier témoin suivent la vraie vidéo (réglage éteint : rien).
+    const { facecamChoixTemoin: _ancienChoix, ...sansChoix } = entrees as Record<string, unknown>;
+    void _ancienChoix;
+    const pourTemoin: CommandeFabrication = { ...courante.commande, entrees: sansChoix, ...(options.styles ? { styles: options.styles } : {}), ...(options.dosageMotion ? { dosageMotion: options.dosageMotion } : {}) };
+    const montre = await (await import("./apercu-facecam")).repriseDuTemoin(videoId, courante.id, pourTemoin).catch(() => ({}));
+    const avecTemoin = Object.keys(montre).length ? { ...sansChoix, ...montre } : entrees;
+    const suivantes = await avecLogosFacecam(options.relecture ? avecTemoin : sansRelectureDemandee(avecTemoin));
     if (suivantes !== entrees || captures) options = { ...options, entrees: suivantes };
   }
   const moteur = moteurDeCommande(courante.commande);
