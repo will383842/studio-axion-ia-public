@@ -15,6 +15,7 @@ export const ECRANS_SUIVIS: readonly string[] = [
   "src/components/facecam/ListeVersions.tsx",
   // D-18 : nommé aussi, bien que son dossier soit déjà suivi (son essai l'exige).
   "src/components/facecam/parcours/AvantDeFilmer.tsx",
+  "src/components/facecam/PassagesAVerifier.tsx",
 ];
 
 export const COULEURS_ECRAN = { ivoire: "#FAF8F3", encre: "#14100E", mocha: "#2A2520", orange: "#B23F16" } as const;
