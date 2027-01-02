@@ -1,0 +1,17 @@
+{
+  "fichiers": [
+    "src/briques/archive-extraits/fenetres.ts",
+    "src/services/archive-extraits.ts",
+    "src/services/source-texte-post.ts",
+    "src/services/publications.ts",
+    "tests/archive-extraits/fenetres.test.ts",
+    "tests/facecam/variete-animations.test.ts",
+    "src/services/variete-commune/empreintes-b.ts",
+    "src/services/variete-commune/voisines.ts",
+    "docs/facecam/SORTS-ANIMEE.json",
+    "docs/facecam/SORTS-ANIMEE.md",
+    "tests/facecam/sorts-animee.test.ts",
+    "tests/source-texte-facecam.test.ts"
+  ],
+  "accords": []
+}

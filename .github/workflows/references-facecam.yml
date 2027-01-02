@@ -1,0 +1,95 @@
+# references-facecam : une vidéo face caméra abîmée par un changement (coupes, son, image, sous-titres) se voit avant
+# la fusion, en chiffres. Banc d'essai fabriqué (9 prises synthétiques), fournisseurs simulés : aucun appel payant.
+# AUCUN filtre de chemins : un contrôle exigé qui ne se lance pas bloquerait la demande pour toujours. Hors de la zone,
+# la tâche finit verte en le disant. Un écart voulu s'écrit dans `acceptes` de outils/references-facecam/releve.json.
+name: references-facecam
+
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: references-facecam-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  references-facecam:
+    name: references-facecam
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Zone touchée ?
+        id: zone
+        env:
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git merge-base HEAD "${BASE_PR:-origin/master}")
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          MOTIF='^(src/moteurs/montage-facecam/|src/briques/(coupes|calage|sous-titres|composition|habillage-facecam|formats-facecam)/|src/domaine/facecam-|src/fournisseurs/facecam/|studio-aligneur/aligneur/|outils/(banc-facecam|references-facecam)/|tests/(banc-facecam|references-facecam)/|\.github/workflows/references-facecam\.yml$)'
+          git diff --name-only "$BASE" HEAD > "$RUNNER_TEMP/modifies.txt"
+          if [ -z "$BASE_PR" ] || grep -Eq "$MOTIF" "$RUNNER_TEMP/modifies.txt"; then
+            echo "dedans=oui" >> "$GITHUB_OUTPUT"
+          else
+            echo "dedans=non" >> "$GITHUB_OUTPUT"
+            echo "Zone non touchée : rien à mesurer." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: pnpm/action-setup@v4
+        if: steps.zone.outputs.dedans == 'oui'
+      - uses: actions/setup-node@v4
+        if: steps.zone.outputs.dedans == 'oui'
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        if: steps.zone.outputs.dedans == 'oui'
+        with:
+          python-version: "3.11"
+      - name: Dépendances
+        if: steps.zone.outputs.dedans == 'oui'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install numpy==2.1.3
+          pnpm install --frozen-lockfile --ignore-scripts
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+      - name: Banc, positions des sous-titres, décalage
+        if: steps.zone.outputs.dedans == 'oui'
+        env:
+          BANC_SORTIE: ${{ runner.temp }}/banc
+          REFERENCES_SORTIE: ${{ runner.temp }}/banc
+        run: |
+          pnpm exec vitest run tests/banc-facecam/chaine.test.ts
+          # Une partie réelle sautée est rouge : les mesures des neuf prises doivent exister.
+          node -e 'const n = require(process.env.BANC_SORTIE + "/mesures.json").length; if (n !== 9) { console.error("prises mesurées : " + n + " au lieu de 9"); process.exit(1); }'
+          pnpm exec vitest run tests/references-facecam/positions.test.ts
+          pnpm exec vitest run tests/references-facecam/decalage.test.ts
+      - name: Relevé et comparaison
+        if: steps.zone.outputs.dedans == 'oui'
+        env:
+          BASE: ${{ steps.zone.outputs.base }}
+        run: |
+          set -o pipefail
+          ancien=()
+          if git show "$BASE:outils/references-facecam/releve.json" > "$RUNNER_TEMP/ancien.json" 2>/dev/null; then
+            ancien=(--ancien "$RUNNER_TEMP/ancien.json")
+          else
+            echo "La base n'a pas encore de relevé : les valeurs de la demande sont acceptées." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          pnpm exec tsx outils/references-facecam/relever.mjs --dossier "$RUNNER_TEMP/banc" --positions "$RUNNER_TEMP/banc/positions.json" \
+            "${ancien[@]}" --ecrire "$RUNNER_TEMP/releve-mesure/releve.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Dépôt du relevé mesuré (aucune vidéo)
+        if: always() && steps.zone.outputs.dedans == 'oui'
+        uses: actions/upload-artifact@v4
+        with:
+          name: releve-mesure
+          path: ${{ runner.temp }}/releve-mesure/releve.json
+          if-no-files-found: ignore
+          retention-days: 14
