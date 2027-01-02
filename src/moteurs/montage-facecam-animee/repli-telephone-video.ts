@@ -2,17 +2,13 @@
  * C4-U4.9b-b : repli du téléphone qui joue un extrait quand aucun extrait n'est trouvé. Pur, importé par chaine-v4.ts (BR-TELEPHONE-c).
  * Éteint : sans l'option, la liste est exactement `IDS_PLAQUETTES_A_VIDEO_V4`.
  */
-import { IDS_PLAQUETTES_A_VIDEO_V4, erreursRepliV4 } from "./repli-sans-video-v4";
+import { ID_PLAQUETTE_TELEPHONE_VIDEO, idsPlaquettesAVideoOuvertes } from "./plaquettes-video-ouvertes";
+import { erreursRepliV4 } from "./repli-sans-video-v4";
 import { raisonSansVideoV4, retirerPlaquettesSansVideo, type PlanAvecElementsV4, type PlaquetteRetireeV4 } from "./videos-v4";
 
-/** Égal à `ID_TELEPHONE_VIDEO` de `rendus-lot6.tsx` (vérifié par le test) ; on n'importe pas C4-U4.9a-a, qui peut ne pas être fusionnée. */
-const ID = "telephone-video";
+const ID = ID_PLAQUETTE_TELEPHONE_VIDEO;
 
-/** Liste des plaquettes à vidéo : seul `telephoneVideo === true` y ajoute le téléphone. PUR. */
-export function idsPlaquettesAVideoOuvertes(options?: { telephoneVideo?: unknown }): readonly string[] {
-  if (options?.telephoneVideo !== true) return IDS_PLAQUETTES_A_VIDEO_V4;
-  return Object.freeze([...IDS_PLAQUETTES_A_VIDEO_V4, ID]);
-}
+export { idsPlaquettesAVideoOuvertes };
 
 const secondes = (x: number) => `${x.toFixed(1).replace(".", ",")} s`;
 

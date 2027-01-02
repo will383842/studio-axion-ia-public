@@ -14,7 +14,8 @@
     "src/components/facecam/FilMonteur.tsx",
     "src/components/facecam/EnvoiIphone.tsx",
     "tests/facecam-sans-micro.test.tsx",
-    "studio-aligneur/tests/test_niveaux_retouche.py"
+    "studio-aligneur/tests/test_niveaux_retouche.py",
+    "tests/facecam/envoi-service.test.ts"
   ],
   "accords": []
 }

@@ -21,7 +21,9 @@
     "src/components/facecam/CarteProposition.tsx",
     "tests/facecam/proposition-monteur.test.ts",
     "tests/facecam/carte-proposition.test.tsx",
-    "src/moteurs/montage-facecam/monteur/appliquer.ts"
+    "src/moteurs/montage-facecam/monteur/appliquer.ts",
+    "src/app/(studio)/videos/actions-proposition.ts",
+    "tests/facecam/fil-proposition.test.tsx"
   ],
   "accords": []
 }
