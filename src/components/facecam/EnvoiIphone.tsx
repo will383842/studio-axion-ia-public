@@ -12,6 +12,8 @@
  * - lot E2 (raccord du lot E) : « Depuis mon Google Drive », même chemin de dépôt (copie par morceaux vers R2), puis
  *   la même réception que l'iPhone.
  * Puis le montage part tout seul et l'écran mène à l'attente.
+ * Reprise après l'envoi (D-18) : le fichier arrivé est noté sur l'appareil ; une réception coupée ne le renvoie jamais.
+ * Refus du serveur (X-10) : ni « pause » ni renvoi. Avis avant l'envoi (C-10, C-13) : réglages éteints par défaut.
  */
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,6 +24,8 @@ import { Bouton } from "@/components/ui/Bouton";
 import { Icone } from "@/components/ui/Icone";
 import { notifier } from "@/components/ui/Toast";
 import { ZoneTexte } from "@/components/ui/ZoneTexte";
+import { AVIS_DOLBY_5, AVIS_IMAGE_PLATE, AVIS_LOG } from "@/domaine/avant-de-filmer";
+import { avisDesEtiquettes, lireEtiquettes, type AvisPriseImage } from "@/domaine/etiquettes-video";
 import { EtatFacecam, LIBELLES_ETAT_FACECAM } from "@/domaine/facecam";
 import { analyserDebut, controlerFichier, type ControleFichier, type MetaVideo } from "@/domaine/facecam-parcours";
 import { envoyerFichier } from "@/lib/envoi-multipart";
@@ -52,7 +56,79 @@ function noterPause(p: EnvoiEnPause | null) {
   }
 }
 
-type Etape = { nom: "choix" } | { nom: "refus"; controle: ControleFichier } | { nom: "envoi" } | { nom: "pause"; message: string } | { nom: "montage" };
+/** D-18 : fichier arrivé dont la réception n'a pas abouti. « Reprendre » refait la réception seule. */
+const cleRecue = (varianteId: string) => `studio.facecam.recue:${varianteId}`;
+const VIE_TRACE_MS = 7 * 86_400_000;
+interface Recue {
+  fichierId: string;
+  dureeSec: number;
+  demande: string;
+  le: string;
+}
+
+function lireTrace(varianteId: string): Recue | null {
+  try {
+    const t = JSON.parse(localStorage.getItem(cleRecue(varianteId)) ?? "null") as Recue | null;
+    if (!t || typeof t.fichierId !== "string") return null;
+    if (Date.now() - Date.parse(t.le) <= VIE_TRACE_MS) return t;
+    localStorage.removeItem(cleRecue(varianteId));
+  } catch {
+    // Stockage fermé ou illisible : pas de trace gardée d'une visite à l'autre.
+  }
+  return null;
+}
+
+function noterTrace(varianteId: string, t: Recue | null) {
+  try {
+    if (t) localStorage.setItem(cleRecue(varianteId), JSON.stringify(t));
+    else localStorage.removeItem(cleRecue(varianteId));
+  } catch {
+    // Navigation privée : la trace reste en mémoire le temps de la page.
+  }
+}
+
+type Etape =
+  | { nom: "choix" }
+  | { nom: "refus"; controle: ControleFichier }
+  | { nom: "avis"; avis: string }
+  | { nom: "envoi" }
+  | { nom: "pause"; message: string; arrivee?: true }
+  | { nom: "refuse"; message: string; fichierId: string; dureeSec: number }
+  | { nom: "montage" };
+
+/** C-10 : le temps accordé à la lecture des étiquettes dans le navigateur ; au-delà, pas d'avis. */
+const DELAI_ETIQUETTES_MS = 3000;
+
+async function avisDuFichier(f: File, image: Image | undefined): Promise<AvisPriseImage> {
+  const lecture = lireEtiquettes(async (debut, longueur) => new Uint8Array(await f.slice(debut, debut + longueur).arrayBuffer()), f.size);
+  let minuterie: ReturnType<typeof setTimeout> | undefined;
+  const delai = new Promise<null>((ok) => (minuterie = setTimeout(() => ok(null), DELAI_ETIQUETTES_MS)));
+  try {
+    return avisDesEtiquettes(await Promise.race([lecture, delai]), image);
+  } finally {
+    clearTimeout(minuterie);
+  }
+}
+
+/** Écart type de la luminance et saturation moyenne (0 à 1) d'une image RGBA. */
+interface Image {
+  contraste: number;
+  saturation: number;
+}
+function mesurerImage(px: Uint8ClampedArray): Image {
+  const n = px.length / 4;
+  let somme = 0;
+  let carres = 0;
+  let saturation = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const y = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+    somme += y;
+    carres += y * y;
+    const max = Math.max(px[i], px[i + 1], px[i + 2]);
+    saturation += max ? (max - Math.min(px[i], px[i + 1], px[i + 2])) / max : 0;
+  }
+  return { contraste: Math.sqrt(Math.max(0, carres / n - (somme / n) ** 2)), saturation: saturation / n };
+}
 
 /** Écran maintenu allumé tant que `actif` (repris au retour sur l'onglet : iOS le relâche en arrière-plan). */
 function useEcranAllume(actif: boolean) {
@@ -78,7 +154,7 @@ function useEcranAllume(actif: boolean) {
 }
 
 /** Dimensions, durée et luminance des premières secondes, lues dans le navigateur (rien n'est envoyé pour cela). */
-async function lireVideo(fichier: File): Promise<{ meta: MetaVideo; luminanceDebut?: number }> {
+async function lireVideo(fichier: File): Promise<{ meta: MetaVideo; luminanceDebut?: number; image?: Image }> {
   const url = URL.createObjectURL(fichier);
   try {
     const video = document.createElement("video");
@@ -93,6 +169,7 @@ async function lireVideo(fichier: File): Promise<{ meta: MetaVideo; luminanceDeb
     });
     const meta: MetaVideo = { largeur: video.videoWidth, hauteur: video.videoHeight, dureeSec: Number.isFinite(video.duration) ? video.duration : 0, taille: fichier.size, mime: fichier.type };
     let luminanceDebut: number | undefined;
+    let image: Image | undefined;
     try {
       video.currentTime = Math.min(2, meta.dureeSec / 2);
       await new Promise<void>((ok, ko) => {
@@ -109,17 +186,19 @@ async function lireVideo(fichier: File): Promise<{ meta: MetaVideo; luminanceDeb
         let somme = 0;
         for (let i = 0; i < px.length; i += 4) somme += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
         luminanceDebut = somme / (px.length / 4);
+        image = mesurerImage(px);
       }
     } catch {
       // Image du début illisible ici (codec) : le studio l'analysera à la réception.
     }
-    return { meta, luminanceDebut };
+    return { meta, luminanceDebut, image };
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi; prefixeVideo?: string }) {
+/** `reglages` (D-20a) : les choix faits avant l'envoi, lus au moment de la réception ; `undefined` : aucun. */
+export function EnvoiIphone({ vue, prefixeVideo = "/videos/", reglages }: { vue: VueEnvoi; prefixeVideo?: string; reglages?: () => unknown }) {
   const router = useRouter();
   const [etape, setEtape] = useState<Etape>({ nom: "choix" });
   const [pourcentage, setPourcentage] = useState(0);
@@ -131,6 +210,7 @@ export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi;
   const entree = useRef<HTMLInputElement>(null);
   const champ = useRef<HTMLTextAreaElement>(null);
   const demandeCourante = useRef("");
+  const avisEnAttente = useRef<string | null>(null);
   const pourcentageCourant = useRef(0);
   useEffect(() => {
     demandeCourante.current = demande;
@@ -139,43 +219,87 @@ export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi;
   const { ecoute, basculer } = useDictee((m) => setDemande((t) => ajouterDicte(t, m)), champ);
   useEcranAllume(etape.nom === "envoi");
 
-  const envoyer = useCallback(async () => {
-    const f = fichier.current;
-    if (!f) return;
-    setEtape({ nom: "envoi" });
-    try {
-      const { fichierId } = await envoyerFichier(f, { typeEntite: "rush", entiteId: vue.varianteId }, { onProgression: setPourcentage });
-      noterPause(null);
-      setEtape({ nom: "montage" });
-      const r = await recevoirVideoFacecamAction(vue.varianteId, fichierId, duree.current, demandeCourante.current);
-      if (!r.ok) {
-        setEtape({ nom: "pause", message: r.message });
-        return;
-      }
-      if (r.donnees.enAttente) notifier.info("Vidéo bien reçue", r.donnees.enAttente);
-      router.push(prefixeVideo + r.donnees.videoId);
-    } catch (e) {
+  /** La trace en mémoire double celle de l'appareil (navigation privée). */
+  const recue = useRef<Recue | null>(null);
+  const noterRecue = useCallback(
+    (t: Recue | null) => {
+      recue.current = t;
+      noterTrace(vue.varianteId, t);
+    },
+    [vue.varianteId],
+  );
+
+  const enPause = useCallback(
+    (e: unknown) => {
       const message = e instanceof Error && e.name !== "AbortError" ? e.message : "La connexion a coupé.";
       noterPause({ varianteId: vue.varianteId, titre: vue.titre, pourcentage: pourcentageCourant.current, le: new Date().toISOString() });
       setEtape({ nom: "pause", message });
+    },
+    [vue.titre, vue.varianteId],
+  );
+
+  /** Le fichier est sur le serveur : seule la réception reste à faire. La trace est écrite AVANT (l'action peut lever). */
+  const recevoir = useCallback(
+    async (fichierId: string, dureeSec: number, texte: string) => {
+      noterRecue({ fichierId, dureeSec, demande: texte, le: new Date().toISOString() });
+      noterPause(null);
+      setEtape({ nom: "montage" });
+      const choisis = reglages?.();
+      const r = await recevoirVideoFacecamAction(vue.varianteId, fichierId, dureeSec, texte, ...(choisis === undefined ? [] : [choisis]));
+      if (!r.ok) {
+        setEtape({ nom: "refuse", message: r.message, fichierId, dureeSec });
+        return;
+      }
+      noterRecue(null);
+      if (r.donnees.avis) notifier.info("Avis sur votre prise", r.donnees.avis);
+      if (r.donnees.enAttente) notifier.info("Vidéo bien reçue", r.donnees.enAttente);
+      router.push(prefixeVideo + r.donnees.videoId);
+    },
+    [router, prefixeVideo, vue.varianteId, noterRecue, reglages],
+  );
+
+  const envoyer = useCallback(async () => {
+    const trace = recue.current ?? lireTrace(vue.varianteId);
+    const f = fichier.current;
+    if (!trace && !f) return;
+    try {
+      if (trace) {
+        await recevoir(trace.fichierId, trace.dureeSec, demandeCourante.current);
+        return;
+      }
+      setEtape({ nom: "envoi" });
+      const { fichierId } = await envoyerFichier(f!, { typeEntite: "rush", entiteId: vue.varianteId }, { onProgression: setPourcentage });
+      await recevoir(fichierId, duree.current, demandeCourante.current);
+    } catch (e) {
+      enPause(e);
     }
-  }, [router, prefixeVideo, vue.titre, vue.varianteId]);
+  }, [recevoir, enPause, vue.varianteId]);
 
   /** Copie depuis le Drive terminée (fichier déjà sur R2) : même réception que l'envoi depuis l'iPhone. */
   const depuisDrive = useCallback(
     async ({ fichierId, dureeSec }: { fichierId: string; dureeSec: number }) => {
       setPourcentage(100);
-      setEtape({ nom: "montage" });
-      const r = await recevoirVideoFacecamAction(vue.varianteId, fichierId, dureeSec, demandeCourante.current);
-      if (!r.ok) {
-        setEtape({ nom: "pause", message: r.message });
-        return;
+      try {
+        await recevoir(fichierId, dureeSec, demandeCourante.current);
+      } catch (e) {
+        enPause(e);
       }
-      if (r.donnees.enAttente) notifier.info("Vidéo bien reçue", r.donnees.enAttente);
-      router.push(prefixeVideo + r.donnees.videoId);
     },
-    [router, prefixeVideo, vue.varianteId],
+    [recevoir, enPause],
   );
+
+  // Page rechargée après un envoi dont la réception n'a pas abouti : on le dit, sans rien renvoyer.
+  useEffect(() => {
+    const t = lireTrace(vue.varianteId);
+    if (!t) return;
+    recue.current = t;
+    demandeCourante.current = t.demande;
+    /* eslint-disable react-hooks/set-state-in-effect -- lu sur l'appareil, connu seulement après le premier rendu */
+    setDemande(t.demande);
+    setPourcentage(100);
+    setEtape({ nom: "pause", message: "Votre vidéo est déjà arrivée. Touchez Reprendre pour lancer le montage.", arrivee: true });
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [vue.varianteId]);
 
   // La connexion revient pendant une pause : l'envoi repart seul (le fichier est encore en mémoire).
   useEffect(() => {
@@ -187,11 +311,17 @@ export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi;
 
   async function choisi(f: File | undefined) {
     if (!f) return;
+    // Un autre fichier choisi : l'ancien, déjà arrivé, ne partira pas à sa place.
+    noterRecue(null);
+    setPourcentage(0);
     fichier.current = f;
     let controle: ControleFichier = { ok: true, bloquant: false, conseils: [] };
     let notes: string[] = [];
+    let image: Image | undefined;
     try {
-      const { meta, luminanceDebut } = await lireVideo(f);
+      const lu = await lireVideo(f);
+      const { meta, luminanceDebut } = lu;
+      image = lu.image;
       duree.current = meta.dureeSec;
       controle = controlerFichier(meta);
       notes = [...controle.conseils, ...(luminanceDebut !== undefined ? analyserDebut({ visageTrouvePct: 100, luminanceVisage: luminanceDebut }).map((a) => a.message) : [])];
@@ -199,14 +329,25 @@ export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi;
       // Métadonnées illisibles dans le navigateur (rare) : le studio contrôlera le fichier à la réception.
       duree.current = 0;
     }
+    // C-10 : réglage éteint = aucune lecture de plus.
+    const avis = vue.avisLog ? await avisDuFichier(f, image) : null;
+    if (avis === "image-plate") notes.push(AVIS_IMAGE_PLATE);
+    avisEnAttente.current = avis === "log" ? AVIS_LOG : avis === "dolby-5" ? AVIS_DOLBY_5 : null;
     const place = conseilPlace(f.size, vue.placeMontageOctets);
     setConseils(place ? [...notes, place] : notes);
     if (controle.bloquant) {
-      fichier.current = null;
+      // C-13 : réglage allumé, le fichier est gardé pour « Continuer quand même ».
+      if (!vue.avisPrise) fichier.current = null;
       setEtape({ nom: "refus", controle });
       return;
     }
-    void envoyer();
+    lancer();
+  }
+
+  /** Un avis C-10 se montre avant l'envoi ; sinon l'envoi part tout seul. */
+  function lancer() {
+    if (avisEnAttente.current) setEtape({ nom: "avis", avis: avisEnAttente.current });
+    else void envoyer();
   }
 
   return (
@@ -270,6 +411,50 @@ export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi;
           <Bouton taille="xl" pleineLargeur icone="video" onClick={() => entree.current?.click()}>
             {etape.controle.etat === EtatFacecam.FichierReduitIos ? LIBELLES_ETAT_FACECAM[EtatFacecam.FichierReduitIos].geste : "Choisir une autre vidéo"}
           </Bouton>
+          {vue.avisPrise && (
+            <Bouton taille="lg" variante="secondaire" pleineLargeur onClick={lancer}>
+              Continuer quand même
+            </Bouton>
+          )}
+        </div>
+      )}
+
+      {etape.nom === "avis" && (
+        <div className="flex flex-1 flex-col justify-center gap-4">
+          <p className="flex items-start gap-2 rounded-carte border border-ambre/40 bg-ambre-doux p-4 text-[17px] font-semibold text-texte" role="status">
+            <Icone nom="attention" size={20} className="mt-0.5 shrink-0 text-ambre" />
+            {etape.avis}
+          </p>
+          <Bouton taille="xl" pleineLargeur icone="video" onClick={() => entree.current?.click()}>
+            Choisir une autre vidéo
+          </Bouton>
+          <Bouton taille="lg" variante="secondaire" pleineLargeur onClick={() => void envoyer()}>
+            Envoyer quand même
+          </Bouton>
+        </div>
+      )}
+
+      {etape.nom === "refuse" && (
+        <div className="flex flex-1 flex-col justify-center gap-4">
+          <div className="rounded-carte border border-ambre/40 bg-ambre-doux p-4" role="alert">
+            <p className="text-[17px] font-semibold text-texte">Votre vidéo n&apos;a pas été acceptée</p>
+            <p className="mt-2 text-[15px] text-texte-doux">{etape.message}</p>
+          </div>
+          <Bouton taille="xl" pleineLargeur icone="reessayer" onClick={() => void recevoir(etape.fichierId, etape.dureeSec, demandeCourante.current).catch(enPause)}>
+            Réessayer
+          </Bouton>
+          <Bouton
+            taille="lg"
+            variante="secondaire"
+            pleineLargeur
+            icone="video"
+            onClick={() => {
+              noterRecue(null);
+              entree.current?.click();
+            }}
+          >
+            Choisir une autre vidéo
+          </Bouton>
         </div>
       )}
 
@@ -287,11 +472,17 @@ export function EnvoiIphone({ vue, prefixeVideo = "/videos/" }: { vue: VueEnvoi;
             </div>
             <p className="mt-3 text-[15px] text-texte-doux">
               {etape.nom === "envoi" && LIBELLES_ETAT_FACECAM[EtatFacecam.EnvoiEnCours].libelle}
-              {etape.nom === "pause" && `${etape.message} L'envoi reprendra où il s'est arrêté.`}
+              {etape.nom === "pause" && (etape.arrivee ? etape.message : `${etape.message} L'envoi reprendra où il s'est arrêté.`)}
               {etape.nom === "montage" && "Le montage démarre…"}
             </p>
+            {etape.nom === "pause" && /session/i.test(etape.message) && typeof location !== "undefined" && (
+              // Nouvel onglet : le fichier choisi reste en mémoire dans celui-ci.
+              <a className="mt-3 inline-flex min-h-11 items-center font-semibold text-orange-vif underline" href={`/connexion?suite=${encodeURIComponent(location.pathname + location.search)}`} target="_blank" rel="noopener">
+                Me reconnecter
+              </a>
+            )}
             {etape.nom === "pause" && (
-              <Bouton taille="lg" pleineLargeur icone="reessayer" className="mt-4" onClick={() => (fichier.current ? void envoyer() : entree.current?.click())}>
+              <Bouton taille="lg" pleineLargeur icone="reessayer" className="mt-4" onClick={() => (fichier.current || recue.current ? void envoyer() : entree.current?.click())}>
                 Reprendre
               </Bouton>
             )}
