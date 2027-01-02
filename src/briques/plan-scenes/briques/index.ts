@@ -17,6 +17,7 @@ import { ListeCrm } from "./ListeCrm";
 import { AvantApres, Barres, Citation, Compteur, Etapes, Jauge, ListeAuMot, Repere } from "./PiecesDonnees";
 import { TableauDeBord } from "./TableauDeBord";
 import { RENDUS_OBJETS } from "./objets-inscrits";
+import { RENDUS_ETAPE_MONTANTE } from "./etape-montante-inscrite";
 import { CadreCapture, FluxRamifie, IntercalaireChapitre } from "./PiecesLongues";
 import { ZoomCamera, transformZoom } from "./ZoomCamera";
 
@@ -42,6 +43,8 @@ export const RENDUS_BRIQUES: Record<IdPiece, RenduBrique> = {
   citation: Citation as RenduBrique,
   repere: Repere as RenduBrique,
   ...RENDUS_OBJETS,
+  // C11-C2-b : « Étape N qui monte » (porte fermée : famille « objet »)
+  ...RENDUS_ETAPE_MONTANTE,
   // VL-10 : pièces 16:9 de la vidéo longue (porte fermée : PIECES_GARDEES)
   "intercalaire-chapitre": IntercalaireChapitre as RenduBrique,
   "flux-ramifie": FluxRamifie as RenduBrique,
