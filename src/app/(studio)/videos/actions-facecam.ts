@@ -10,6 +10,7 @@ import { rafraichirFaceCamera } from "@/app/(studio)/face-camera/rafraichir";
 import type { ImageFacecam } from "@/domaine/facecam";
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
+import { deciderLogo, type VueLogo } from "@/services/logos-outils";
 import {
   ajouterHabitude,
   annulerConsigneMonteur,
@@ -177,5 +178,12 @@ export async function releverPlafondAction(nouveauUsd: number): Promise<Resultat
   const r = await essayer(() => releverPlafond(nouveauUsd));
   revalidatePath("/reglages");
   if (r.ok) rafraichirFaceCamera();
+  return r;
+}
+
+/** D-12b : le Oui ou le Non d'un logo. */
+export async function validerLogoOutilAction(outil: string, empreinte: string, decision: "oui" | "non", videoId?: string): Promise<Resultat<VueLogo[]>> {
+  const r = await essayer(() => deciderLogo(outil, empreinte, decision));
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }

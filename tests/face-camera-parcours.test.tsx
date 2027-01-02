@@ -199,6 +199,7 @@ describe("les actions face caméra", () => {
     changerTexteCarteAction: { toujours: VIDEO, nouveau: NOUVEAU },
     changerAnimationCarteAction: { toujours: VIDEO, nouveau: NOUVEAU },
     reessayerEffetAction: { toujours: VIDEO, nouveau: NOUVEAU },
+    validerLogoOutilAction: { toujours: [], nouveau: SANS_VIDEO },
     releverPlafondAction: { toujours: ["/reglages"], nouveau: SANS_VIDEO },
     changerFormatsFacecamAction: { toujours: VIDEO, nouveau: NOUVEAU },
     recevoirVideoFacecamAction: { toujours: ["/videos", "/"], nouveau: NOUVEAU },
