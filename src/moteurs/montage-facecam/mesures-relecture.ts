@@ -33,7 +33,7 @@ export function mesurer(x: { elements: readonly ElementRelu[]; visageCache: read
   for (const d of x.format?.defauts ?? []) {
     const regle = DU_FORMAT[d.type];
     if (!regle) continue;
-    const e = regle.carte ? x.elements.find((y) => Math.min(y.finSec, d.finSec) - Math.max(y.debutSec, d.debutSec) > 1e-3) : undefined;
+    const e = regle.carte ? x.elements.find((y) => y.sorte !== "animation" && Math.min(y.finSec, d.finSec) - Math.max(y.debutSec, d.debutSec) > 1e-3) : undefined;
     r.push({ elementId: e?.id ?? null, defaut: regle.defaut, instantSec: milieu(d) });
   }
   for (const e of x.elements) {
