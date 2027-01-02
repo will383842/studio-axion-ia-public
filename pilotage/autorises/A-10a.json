@@ -13,7 +13,9 @@
     "src/moteurs/montage-facecam/controle-fin.ts",
     "src/services/facecam-branchements.ts",
     "src/services/fabrication.ts",
-    "tests/facecam/accroches-chaine.test.ts"
+    "tests/facecam/accroches-chaine.test.ts",
+    "tests/facecam-animee/repli-telephone-video.test.ts",
+    "tests/facecam/sorts-animee.test.ts"
   ],
   "accords": []
 }

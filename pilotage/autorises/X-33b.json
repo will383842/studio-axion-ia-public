@@ -4,7 +4,10 @@
     "src/moteurs/montage-facecam/cartes-video.ts",
     "src/moteurs/montage-facecam/monteur/deplacement.ts",
     "tests/facecam/deplacement-partout.test.ts",
-    "tests/facecam/deplacement.test.ts"
+    "tests/facecam/deplacement.test.ts",
+    "src/briques/coupes/index.ts",
+    "src/briques/realisation/index.ts",
+    "src/moteurs/montage-facecam/monteur/temps.ts"
   ],
   "accords": []
 }

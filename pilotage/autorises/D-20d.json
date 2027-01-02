@@ -16,7 +16,8 @@
     "src/services/capacites-conteneurs.ts",
     "src/components/facecam/parcours/MonStyleDetaille.tsx",
     "tests/facecam/ecrans-lot-t10b.test.tsx",
-    "tests/facecam/ma-video-lot-m.test.tsx"
+    "tests/facecam/ma-video-lot-m.test.tsx",
+    "src/app/(studio)/face-camera/page.tsx"
   ],
   "accords": []
 }
