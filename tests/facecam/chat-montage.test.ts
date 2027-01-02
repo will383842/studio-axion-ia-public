@@ -809,3 +809,15 @@ describe("D-24 · cadence au chat comme à l'écran", () => {
     expect(claude.appels).toBe(0);
   });
 });
+
+describe("X-20, étape 6 · un élément non fait n'est dit qu'une fois", () => {
+  const projetMontage = { moteur: "montage-facecam", controleFin: { lignes: [{ cle: "effets", etat: "a-verifier", ratio: "9:16", message: "1 élément non fait : le titre." }] } };
+  const dits = async () => JSON.stringify((await service.vueVotreVideo(VIDEO))!.bilan);
+
+  it("compte rendu allumé : le bilan ne le redit pas ; éteint : comme avant", async () => {
+    await preparer({ projetMontage });
+    expect(await dits()).toContain("1 élément non fait");
+    await ecrireParametre("facecam.compteRendu", true);
+    expect(await dits()).not.toContain("1 élément non fait");
+  });
+});

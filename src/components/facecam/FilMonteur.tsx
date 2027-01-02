@@ -54,7 +54,7 @@ export function FilMonteur({
   possible: boolean;
 }) {
   // D-24c : bloc absent de la page, pas de bouton.
-  const avantApresLa = useSyncExternalStore(sansAbonnement, () => typeof document !== "undefined" && !!blocAvantApres(), () => false);
+  const avantApresLa = useSyncExternalStore(sansAbonnement, () => typeof document !== "undefined" && typeof document.querySelector === "function" && !!blocAvantApres(), () => false);
   const router = useRouter();
   const [fil, setFil] = useState(initial);
   const [texte, setTexte] = useState("");

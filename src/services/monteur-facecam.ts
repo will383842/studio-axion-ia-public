@@ -2071,7 +2071,8 @@ export async function vueVotreVideo(videoId: Id): Promise<VueVotreVideo | null> 
   const dureePrise = mots.length ? mots[mots.length - 1].finSec : Math.max(video.dureeCibleSec, ...etat.facecam.coupes.auto.map((c) => c.finSec));
   const cout: { phraseCout?: string } = await phraseDuCout(videoId, courante.statut).catch(() => ({}));
   const compteRendu = await compteRenduDeLaVersion(courante.id, cout.phraseCout ?? null).catch(() => null);
-  const bilan = vueBilan(courante.projetMontage, video.noteQualite?.alertes);
+  // X-20 : le compte rendu dit déjà les éléments non faits, le bilan ne les redit pas.
+  const bilan = vueBilan(courante.projetMontage, video.noteQualite?.alertes, { sansManques: !!compteRendu });
   return {
     resumeCoupes: resumerCoupes(etat.facecam, dureePrise, etat.reglages.coupesDemandees),
     coupes: etat.facecam.coupes.auto.map((c) => ({ id: c.id, type: c.type, libelle: c.libelle ?? LIBELLES_COUPE[c.type] ?? "Passage", debutSec: c.debutSec, finSec: c.finSec, retablie: retablies.has(c.id) })),
