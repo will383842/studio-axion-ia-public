@@ -94,11 +94,7 @@ describe("D-16b · la porte du rendu : aucune scène sans son « oui »", () => 
   const pose = (debut: number, extra: object) => ({ id: "scene-inventee", debut, fin: debut + 1.5, instants: [debut, debut + 0.5], ...extra });
   const rendus = (...elements: object[]) => {
     const bloc = animation.depuisElements([{ id: "Chrono", debut: 0, fin: 0.9 }, ...(elements as ElementV4Plan[])], MOTS, { moteur: "plaquettes-v4", niveau: "dynamique", numeroStyle: 1 });
-<<<<<<< HEAD
     const r = demandeAnimation({ ...ENTREE, bloc }) as unknown as { demande: { parametres: { plan: { elementsV4: Record<string, unknown>[] } } } };
-=======
-    const r = demandeAnimation({ ...ENTREE, bloc }) as { demande: { parametres: { plan: { elementsV4: Record<string, unknown>[] } } } };
->>>>>>> origin/master
     return r.demande.parametres.plan.elementsV4;
   };
 
