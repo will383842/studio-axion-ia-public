@@ -16,7 +16,7 @@ const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const { construireCommande, lancerRetouche } = await import("@/services/fabrication");
 const { ecrireStyle, figerStylePourVideo, lireStyleCourant } = await import("@/services/style-facecam");
-const { reglerVideoFacecam, retoucherImage, vueReglagesVideo } = await import("@/services/monteur-facecam");
+const { preparerReglages, reglerVideoFacecam, retoucherImage, vueReglagesVideo } = await import("@/services/monteur-facecam");
 const { ecrireParametre } = await import("@/services/_commun");
 const { creerVersionFacecamDepuisTexte, recevoirVideoFacecam } = await import("@/services/envoi-facecam");
 
@@ -211,6 +211,36 @@ describe("D-20a · reglerVideoFacecam", () => {
     await preparerVersion();
     const v = await vueReglagesVideo(VIDEO);
     expect(v).toMatchObject({ valeurs: { niveauAnimation: "equilibre", retouche: "naturel", placeSousTitres: "bas", formats: ["9:16"], rythmeCoupes: "actuel", profilSon: "actuel" }, ouverts: ["niveauAnimation", "retouche", "placeSousTitres", "formats"], possible: true });
+  });
+});
+
+describe("X-22d · preparerReglages, le chemin commun avec l'aperçu", () => {
+  it("rend les changements, les styles et les entrées sans rien écrire", async () => {
+    await ouvrirTout();
+    await preparerVersion();
+    const avant = [(await versions()).length, (await travaux()).length, (await lireStyleCourant()).numero];
+    const r = await preparerReglages(VIDEO, { retouche: "soigne" });
+    expect(r).toMatchObject({ changes: { retouche: "soigne" }, phrase: "Visage : soigné." });
+    expect("styles" in r && r.styles.styleVerrouille?.visage.retouche).toBe("soigne");
+    expect("entrees" in r && typeof r.entrees).toBe("object");
+    expect([(await versions()).length, (await travaux()).length, (await lireStyleCourant()).numero]).toEqual(avant);
+  });
+  it("mêmes valeurs, ou un geste sur « mon style » seul : rien", async () => {
+    await ouvrirTout();
+    await preparerVersion();
+    expect(await preparerReglages(VIDEO, {})).toEqual({ rien: true });
+    expect(await preparerReglages(VIDEO, { garderPourMesVideos: true, numeroLu: (await lireStyleCourant()).numero })).toEqual({ rien: true });
+  });
+  it("mêmes erreurs par champ que « Faire la vidéo »", async () => {
+    await preparerVersion();
+    const faux = { retouche: "faux", inconnu: 1 };
+    const attendu = await reglerVideoFacecam(VIDEO, faux).catch((e: Error) => e.message);
+    await expect(preparerReglages(VIDEO, faux)).rejects.toMatchObject({ message: attendu });
+  });
+  it("sans session : refus", async () => {
+    await preparerVersion();
+    reinitialiserRequete();
+    await expect(preparerReglages(VIDEO, { retouche: "soigne" })).rejects.toThrow();
   });
 });
 
