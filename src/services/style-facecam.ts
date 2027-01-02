@@ -9,7 +9,7 @@ import { schemaStyleVerrouille, STYLE_NEUTRE, type OrigineStyle, type StyleVerro
 import { appliquerReglages, champsOuverts, CRANS_VOLUME, lireReglages, phraseReglages, seulement, type CleReglage, type GesteStyle, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
 import type { Video } from "@/domaine/types";
 import { capaciteDisponible, capacitesDisponibles } from "./capacites-conteneurs";
-import { ecrireParametre, ErreurStudio, journaliser, lireParametre, sousVerrou } from "./_commun";
+import { ecrireParametre, ErreurStudio, journaliser, sousVerrou } from "./_commun";
 import { lireDefautsDosage } from "./dosage-motion-defauts";
 import { lireReglageFacecam } from "./reglages-facecam";
 
