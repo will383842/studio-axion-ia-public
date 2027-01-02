@@ -10,6 +10,7 @@ import { REPLIS_V4 } from "../registre-v4";
 import { TitreFixe } from "./TitreFixe";
 import { BarreRecherche } from "./BarreRecherche";
 import { CaptureInclinee, type Cadre } from "./CaptureInclinee";
+import { EtapesCochees } from "./EtapesCochees";
 
 const FPS_LOT7 = 30;
 type Rendu = (e: ElementV4Plan, duree: number) => React.ReactNode;
@@ -23,6 +24,9 @@ export const RENDUS_LOT7: Readonly<Record<string, Rendu>> = Object.freeze({
   ),
   "capture-inclinee": (e: AvecCapture, D: number) => (
     <CaptureInclinee src={e.medias?.[0] ? mediaV4(e.medias[0]) : undefined} largeur={e.capture?.largeur ?? 1} hauteur={e.capture?.hauteur ?? 1} zone={e.capture?.zone} duree={D} />
+  ),
+  "etapes-cochees": (e: ElementV4Plan, D: number) => (
+    <EtapesCochees titre={e.mots?.[0]} lignes={(e.lignes ?? []).map((l) => ({ texte: l.texte, a: Math.max(0, Math.round((l.a - e.debut) * FPS_LOT7)) }))} duree={D} />
   ),
 });
 
