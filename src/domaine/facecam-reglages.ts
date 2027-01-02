@@ -91,6 +91,7 @@ export const REGLAGES_FACECAM: readonly ReglageFacecam[] = [
   neuf("facecam.animation.temoin", "X-37", "Montrer une animation témoin."),
   neuf("facecam.extraitsCourts", "X-38", "Proposer des extraits courts."),
   neuf("facecam.animation.etape", "A-10a", "Faire des animations une étape à part."),
+  neuf("facecam.cartesIvoire", "D-08b", "Mettre les cartes au-dessus de la personne en ivoire."),
   neuf("rendu.jetonCommun", "X-07b", "Partager un jeton de rendu commun."),
   neuf("logosOutils.actif", "D-12", "Montrer les logos des outils cités."),
   neuf("habillage.finDeMarque", "X-17", "Terminer par la fin de marque."),

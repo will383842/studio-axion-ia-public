@@ -32,7 +32,7 @@ const NEUFS = liste(`
   bruitages:D-11 captures:D-13 animation.exemples:D-14 relectureDeuxPasses:D-15 animation.sceneOriginale:D-16
   expliquer.ecranEnGrand:X-23a expliquer.captureTelephone:X-23b expliquer.jaugeChiffre:X-23c ecranUnique:D-17
   chat.ordresHabillage:D-23 chat.ordresMontage:D-24 retours:X-19a compteRendu:X-20 listeVersions:X-21 apercuRapide:X-22c
-  ouvertureForte:X-33 styleApprend:X-34 rythmeControle:X-35 vosMots:X-36 animation.temoin:X-37 extraitsCourts:X-38 animation.etape:A-10a
+  ouvertureForte:X-33 styleApprend:X-34 rythmeControle:X-35 vosMots:X-36 animation.temoin:X-37 extraitsCourts:X-38 animation.etape:A-10a cartesIvoire:D-08b
 `).map(([cle, fiche]) => [`facecam.${cle}`, fiche] as const);
 const NEUFS_SANS_PREFIXE = liste(`rendu.jetonCommun:X-07b logosOutils.actif:D-12 habillage.finDeMarque:X-17`);
 const INTERRUPTEURS = [...NEUFS, ...NEUFS_SANS_PREFIXE];

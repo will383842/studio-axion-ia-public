@@ -6,10 +6,10 @@
 import { LigneDeTempsSpectaculaire } from "./spectaculaire/LigneDeTempsSpectaculaire";
 import { horairesParDefaut } from "../../../../src/briques/motion/calage";
 import type { DonneesLigneDeTemps, MiseEnPageCarte } from "../../../../src/briques/motion/types";
-import { avecOpacite, CarteMotion, COULEURS, deplacementObturateur, DUREES, echelleRessort, FlouMouvement, IconeTracee, mixer, progres, stylePanneau, TexteCinetique, Trait, useMotion } from "./noyau";
+import { avecOpacite, CarteMotion, deplacementObturateur, DUREES, echelleRessort, FlouMouvement, IconeTracee, mixer, progres, stylePanneau, TexteCinetique, Trait, useMotion } from "./noyau";
 
 function Contenu({ d }: { d: DonneesLigneDeTemps }) {
-  const { t, u, zone, taille, chute, duree, mesurer } = useMotion();
+  const { t, u, zone, taille, chute, duree, mesurer, couleurs, claire, surAccent } = useMotion();
   const n = d.etapes.length;
   const defaut = horairesParDefaut(n, duree, !!d.titre);
   const heures = d.etapes.map((e, i) => e.aSec ?? defaut[i]);
@@ -48,12 +48,12 @@ function Contenu({ d }: { d: DonneesLigneDeTemps }) {
         </div>
       )}
       {/* Rail de fond (pointillé) puis partie parcourue (orange, flou de mouvement à la glisse). */}
-      <div style={{ position: "absolute", left: xRail - epaisseur / 2, top: yEtape(0), width: epaisseur, height: (yEtape(n - 1) - yEtape(0)) * rail, backgroundImage: `linear-gradient(${COULEURS.filet} 55%, transparent 55%)`, backgroundSize: `${epaisseur}px ${18 * u}px`, opacity: 1 - s }} />
+      <div style={{ position: "absolute", left: xRail - epaisseur / 2, top: yEtape(0), width: epaisseur, height: (yEtape(n - 1) - yEtape(0)) * rail, backgroundImage: `linear-gradient(${couleurs.filet} 55%, transparent 55%)`, backgroundSize: `${epaisseur}px ${18 * u}px`, opacity: 1 - s }} />
       <FlouMouvement dy={dyBout} style={{ position: "absolute", left: xRail - epaisseur / 2, top: yEtape(0) - pas * 0.3, width: epaisseur, height: Math.max(0, yBout - (yEtape(0) - pas * 0.3)), opacity: (1 - s) * progres(t, heures[0] - 0.15, 0.2) }}>
-        <div style={{ width: "100%", height: "100%", borderRadius: epaisseur, background: `linear-gradient(180deg, ${avecOpacite(COULEURS.orange, 0)}, ${COULEURS.orange} 30%, ${COULEURS.orangeVif})`, boxShadow: `0 0 ${18 * u}px ${avecOpacite(COULEURS.orangeVif, 0.6)}` }} />
+        <div style={{ width: "100%", height: "100%", borderRadius: epaisseur, background: `linear-gradient(180deg, ${avecOpacite(couleurs.orange, 0)}, ${couleurs.orange} 30%, ${couleurs.orangeVif})`, boxShadow: claire ? undefined : `0 0 ${18 * u}px ${avecOpacite(couleurs.orangeVif, 0.6)}` }} />
       </FlouMouvement>
       {/* Lueur au bout du rail (respire). */}
-      <div style={{ position: "absolute", left: xRail - 40 * u, top: yBout - 40 * u, width: 80 * u, height: 80 * u, borderRadius: "50%", background: `radial-gradient(circle, ${avecOpacite(COULEURS.creme, 0.9)}, ${avecOpacite(COULEURS.orangeVif, 0.5)} 30%, ${avecOpacite(COULEURS.orange, 0)} 70%)`, opacity: (1 - s) * progres(t, heures[0] - 0.15, 0.2) * (0.8 + 0.2 * Math.sin(t * 5)) }} />
+      {!claire && <div style={{ position: "absolute", left: xRail - 40 * u, top: yBout - 40 * u, width: 80 * u, height: 80 * u, borderRadius: "50%", background: `radial-gradient(circle, ${avecOpacite(couleurs.creme, 0.9)}, ${avecOpacite(couleurs.orangeVif, 0.5)} 30%, ${avecOpacite(couleurs.orange, 0)} 70%)`, opacity: (1 - s) * progres(t, heures[0] - 0.15, 0.2) * (0.8 + 0.2 * Math.sin(t * 5)) }} />}
       {d.etapes.map((e, i) => {
         const h = heures[i];
         const y = yEtape(i);
@@ -64,6 +64,8 @@ function Contenu({ d }: { d: DonneesLigneDeTemps }) {
         const apparitionNoeud = echelleRessort(t, 0.25 + i * DUREES.decalage, chute + (n - i) * 0.03);
         const allume = progres(t, h + 0.1, 0.25);
         const chuteEtape = chute + (n - 1 - i) * 0.04;
+        // Ivoire sur la pastille orange, encre tant qu'elle n'est pas allumée à moitié.
+        const surNoeud = allume >= 0.5 ? surAccent : couleurs.creme;
         return (
           <div key={i}>
             <div
@@ -78,19 +80,19 @@ function Contenu({ d }: { d: DonneesLigneDeTemps }) {
                 alignItems: "center",
                 justifyContent: "center",
                 transform: `scale(${(apparitionNoeud * (1 + 0.12 * kActif)).toFixed(4)})`,
-                background: allume > 0 ? `radial-gradient(circle at 35% 30%, ${avecOpacite(COULEURS.orangeVif, allume)}, ${avecOpacite(COULEURS.orange, allume)} 60%, ${avecOpacite(COULEURS.orangeProfond, allume)})` : COULEURS.fond,
-                boxShadow: `0 0 0 ${Math.max(2, 3 * u)}px ${dite ? COULEURS.orange : COULEURS.filet}, 0 0 ${50 * u * kActif}px ${avecOpacite(COULEURS.orangeVif, 0.6 * kActif)}`,
+                background: allume > 0 ? (claire ? avecOpacite(couleurs.orange, allume) : `radial-gradient(circle at 35% 30%, ${avecOpacite(couleurs.orangeVif, allume)}, ${avecOpacite(couleurs.orange, allume)} 60%, ${avecOpacite(couleurs.orangeProfond, allume)})`) : couleurs.fond,
+                boxShadow: `0 0 0 ${Math.max(2, 3 * u)}px ${dite ? couleurs.orange : couleurs.filet}${claire ? "" : `, 0 0 ${50 * u * kActif}px ${avecOpacite(couleurs.orangeVif, 0.6 * kActif)}`}`,
               }}
             >
-              {!dite && <span style={{ fontSize: noeud * 0.42, fontWeight: 800, color: COULEURS.cremeAttenuee, opacity: 0.7 }}>{i + 1}</span>}
-              {dite && (passe ? <IconeTracee nom="coche" taille={noeud * 0.5} debut={heures[i + 1]} epaisseur={3} /> : e.icone ? <IconeTracee nom={e.icone} taille={noeud * 0.5} debut={h + 0.12} epaisseur={2.4} /> : <span style={{ fontSize: noeud * 0.42, fontWeight: 800 }}>{i + 1}</span>)}
+              {!dite && <span style={{ fontSize: noeud * 0.42, fontWeight: 800, color: couleurs.cremeAttenuee, opacity: 0.7 }}>{i + 1}</span>}
+              {dite && (passe ? <IconeTracee nom="coche" taille={noeud * 0.5} debut={heures[i + 1]} couleur={surNoeud} epaisseur={3} /> : e.icone ? <IconeTracee nom={e.icone} taille={noeud * 0.5} debut={h + 0.12} couleur={surNoeud} epaisseur={2.4} /> : <span style={{ fontSize: noeud * 0.42, fontWeight: 800, color: claire ? surNoeud : undefined }}>{i + 1}</span>)}
             </div>
             {dite && (
               <div style={{ position: "absolute", left: xRail + noeud / 2 + 34 * u, top: y - pas * 0.42, width: zone.x + zone.largeur - (xRail + noeud / 2 + 34 * u), height: pas * 0.84, display: "flex", flexDirection: "column", justifyContent: "center" }}>
-                <div style={{ ...stylePanneau(u, kActif), padding: `${16 * u}px ${26 * u}px`, opacity: passe ? 0.72 + 0.28 * kActif : 1, transform: `translateX(${((1 - progres(t, h, DUREES.entree)) * 50 * u).toFixed(2)}px)`, background: kActif > 0.01 ? stylePanneau(u, kActif).background : "transparent", boxShadow: kActif > 0.01 ? stylePanneau(u, kActif).boxShadow : "none" }}>
-                  {feuille && e.detail && <TexteCinetique texte={e.detail.toUpperCase()} niveau="legende" debut={h + 0.02} couleur={COULEURS.orangeVif} graisse={700} chute={chuteEtape} style={{ letterSpacing: "0.12em", fontSize: taille("legende") * 0.98 }} />}
+                <div style={{ ...stylePanneau(u, kActif, couleurs), padding: `${16 * u}px ${26 * u}px`, opacity: passe ? 0.72 + 0.28 * kActif : 1, transform: `translateX(${((1 - progres(t, h, DUREES.entree)) * 50 * u).toFixed(2)}px)`, background: kActif > 0.01 ? stylePanneau(u, kActif, couleurs).background : "transparent", boxShadow: kActif > 0.01 ? stylePanneau(u, kActif, couleurs).boxShadow : "none" }}>
+                  {feuille && e.detail && <TexteCinetique texte={e.detail.toUpperCase()} niveau="legende" debut={h + 0.02} couleur={couleurs.orangeVif} graisse={700} chute={chuteEtape} style={{ letterSpacing: "0.12em", fontSize: taille("legende") * 0.98 }} />}
                   <TexteCinetique texte={e.titre} niveau="corps" debut={h + 0.06} chute={chuteEtape} graisse={700} />
-                  {!feuille && e.detail && <TexteCinetique texte={e.detail} niveau="legende" debut={h + 0.2} couleur={COULEURS.cremeAttenuee} chute={chuteEtape} />}
+                  {!feuille && e.detail && <TexteCinetique texte={e.detail} niveau="legende" debut={h + 0.2} couleur={couleurs.cremeAttenuee} chute={chuteEtape} />}
                 </div>
               </div>
             )}
@@ -102,7 +104,7 @@ function Contenu({ d }: { d: DonneesLigneDeTemps }) {
 }
 
 export function MotionLigneDeTemps(p: MiseEnPageCarte & { donnees: DonneesLigneDeTemps }) {
-  if (p.style === "spectaculaire") return <LigneDeTempsSpectaculaire {...p} />;
+  if (p.style === "spectaculaire" && !p.palette) return <LigneDeTempsSpectaculaire {...p} />;
   return (
     <CarteMotion mp={p}>
       <Contenu d={p.donnees} />

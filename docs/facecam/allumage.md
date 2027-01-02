@@ -71,6 +71,7 @@ cette page et la liste. **Rien n'appelle encore `raisonRefusAllumage` : la consu
 | 20 | `facecam.expliquer.captureTelephone` | Expliquer avec une capture de téléphone. | — | la capture de téléphone est lisible et bien placée | éteindre le réglage |
 | 21 | `facecam.expliquer.jaugeChiffre` | Expliquer un chiffre avec une jauge. | — | la jauge montre le chiffre dit, pas un autre | éteindre le réglage |
 | 22 | `facecam.rythmeControle` | Contrôler le rythme du montage. | — | un passage trop lent ou trop haché est signalé | éteindre le réglage |
+| 23 | `facecam.cartesIvoire` | Mettre les cartes au-dessus de la personne en ivoire. | — | les cartes sont ivoire et lisibles ; à n'allumer qu'une fois tous les modèles couverts | éteindre le réglage |
 
 ## Palier 3
 

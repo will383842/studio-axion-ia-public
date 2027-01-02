@@ -353,7 +353,9 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   const deuxPasses = (await lireReglageFacecam<boolean>("facecam.relectureDeuxPasses")) === true;
   // C-14 : zone du texte unique, éteinte par défaut ; figée ici, une retouche recopie les entrées.
   const zoneTexte = (await lireReglageFacecam<boolean>("facecam.zoneSureUnique")) === true;
-  return { ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
+  // D-08b : cartes ivoire, éteintes par défaut ; figées ici, une vidéo déjà faite garde ses cartes noires.
+  const cartesIvoire = (await lireReglageFacecam<boolean>("facecam.cartesIvoire")) === true;
+  return { ...(cartesIvoire ? { facecamCartesIvoire: 1 } : {}), ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
 }
 
 /** D-20c : étalonnage coupé, la couleur choisie avant l'envoi n'entre pas dans le style (l'image ne la porterait pas). */
