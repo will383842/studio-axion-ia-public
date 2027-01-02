@@ -15,6 +15,18 @@ describe("D-13 · lire les captures", () => {
   });
 });
 
+describe("D-10 · la zone à regarder", () => {
+  it("facultative ; illisible : absente, la capture reste", () => {
+    const zone = { x: 0.1, y: 0.2, l: 0.5, h: 0.3 };
+    expect(lireCaptures([capture("a", { zone })])[0].zone).toEqual(zone);
+    for (const mauvaise of [null, "x", { x: 0, y: 0, l: 0, h: 1 }, { x: 0.8, y: 0, l: 0.5, h: 1 }, { x: -0.1, y: 0, l: 0.5, h: 1 }, { x: 0, y: 0, l: 0.5 }]) {
+      const lues = lireCaptures([{ ...capture("a"), zone: mauvaise }]);
+      expect(lues).toHaveLength(1);
+      expect(lues[0].zone).toBeUndefined();
+    }
+  });
+});
+
 describe("D-13 · placer les captures sur les mots dits", () => {
   const dits = mots("Voici mon tableau de bord, et voici le tableau de bord du soir.");
 
