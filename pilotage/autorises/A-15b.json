@@ -4,7 +4,10 @@
     "src/services/facecam-branchements.ts",
     "docs/facecam/SORTS-ANIMEE.json",
     "docs/facecam/SORTS-ANIMEE.md",
-    "tests/facecam/sorts-animee.test.ts"
+    "tests/facecam/sorts-animee.test.ts",
+    "docs/facecam/allumage.md",
+    "src/domaine/facecam-allumage.ts",
+    "tests/facecam/allumage.test.ts"
   ],
   "accords": []
 }
