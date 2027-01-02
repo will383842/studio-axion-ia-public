@@ -7,20 +7,15 @@
  */
 import type { CoupeFacecam } from "@/domaine/facecam";
 import type { MotHorodate } from "@/domaine/types";
+import type { MesureSon } from "./au-creux";
 import { estHesitation, memeMot, tokens } from "./texte";
+
+export type { MesureSon };
 
 export type NiveauCoupe = NonNullable<CoupeFacecam["niveau"]>;
 
 /** Un mot tel que l'aligneur l'écrit dans le fichier complet : sa probabilité et son origine, quand elles existent. */
 export type MotNote = MotHorodate & { proba?: number; source?: string };
-
-// ponytail: même forme que `MesureSon` d'`au-creux.ts` (B-07, pas sur cette branche) ; à importer de là au branchement.
-export interface MesureSon {
-  pasSec: number;
-  energieDb: number[];
-  silences: { debutSec: number; finSec: number }[];
-  parole: { pasSec: number; probabilite: number[] } | null;
-}
 
 export const PROBA_BASSE = 0.4;
 export const BLANC_SUSPECT_SEC = 0.6;
