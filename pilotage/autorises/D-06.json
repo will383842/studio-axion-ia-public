@@ -10,7 +10,9 @@
     "src/moteurs/montage-facecam/animation-pure.ts",
     "src/services/animation-facecam.ts",
     "tests/facecam/contrat-animation.test.ts",
-    "tests/facecam/animation-chaine.test.ts"
+    "tests/facecam/animation-chaine.test.ts",
+    "src/moteurs/montage-facecam/arret-clair.ts",
+    "src/moteurs/montage-facecam/arret-clair-pur.ts"
   ],
   "accords": []
 }
