@@ -11,6 +11,7 @@
  *    sur 4, si le plan précédent est très court et que la tête bouge de moins de 3 % ;
  *  - rythme (Équilibré par défaut) : un changement toutes les 2 à 3 s, jamais plus de 6 s sans changement ; entre deux
  *    coupes trop éloignées, un PUNCH-IN instantané, posé au début d'un mot important ;
+ *  - avec `regles` (C-12, style `plans.auBonMoment`) : la densité du style et ses mots forts (`mots-forts.ts`) ;
  *  - grammaire de montage (`grammaire.ts`) : coupes franches et punch-ins instantanés uniquement.
  * Temps : tout est rendu dans le temps du MONTAGE (après coupes), avec les bornes correspondantes dans la prise.
  */
@@ -18,10 +19,12 @@ import type { MotHorodate } from "@/domaine/types";
 import { estMotOutil, estNombre } from "@/briques/sous-titres/typographie";
 import { choisirTaille, serrePossible, tailleMaxPermise } from "./choix-taille";
 import { ecartTaillePct, GRAMMAIRE_MONTAGE, verifierGrammaire, type EcartGrammaire, type Raccord } from "./grammaire";
+import { DENSITES_PLANS, PLAN_AJOUTE_MIN_SEC, type DensitePlans, type RaisonMoment } from "./mots-forts";
 import { echantillonsEntre, mediane, visageA, type PisteVisage } from "./piste";
 
 export * from "./choix-taille";
 export * from "./grammaire";
+export * from "./mots-forts";
 export * from "./piste";
 export * from "./zooms";
 
@@ -47,6 +50,17 @@ export interface Intervalle {
   finSec: number;
 }
 
+/** Plans voulus par le style (C-12). */
+export interface ReglesPlans {
+  /** `false` : un seul plan (100 %), aucun changement ajouté. */
+  plusieurs: boolean;
+  densite: DensitePlans;
+  /** Mots forts, temps du MONTAGE. */
+  forts: readonly { debutSec: number; raison: RaisonMoment }[];
+  /** Débuts d'idée, temps du MONTAGE : un mot fort pour une autre raison (chiffre, emphase) peut aussi en ouvrir une. */
+  idees: readonly number[];
+}
+
 export interface EntreeRealisation {
   /** Passages gardés de la prise, dans l'ordre (sortie de la brique coupes). */
   gardes: Intervalle[];
@@ -63,6 +77,8 @@ export interface EntreeRealisation {
   grainFort?: boolean;
   /** Style `plans.agrandissementMaxPct`. Absent, 100 ou 115 : plans alternés 100 / 115 %. */
   agrandissementMaxPct?: TaillePlan;
+  /** Absent : plans d'aujourd'hui. Présent : `rythme` n'est pas lu, la densité le donne. */
+  regles?: ReglesPlans;
 }
 
 export interface CadreSource {
@@ -134,6 +150,42 @@ interface Changement {
   important?: boolean;
 }
 
+/** Blanc qui fait d'un début de mot un bon endroit, faute de mot fort (C-12). */
+const BLANC_PLAN_SEC = 0.12;
+
+/** Le mot fort qui commence là (les temps du montage sont recalculés de deux côtés : 10 ms de jeu). */
+const fortA = (regles: ReglesPlans, t: number) => regles.forts.find((f) => Math.abs(f.debutSec - t) < 0.01);
+
+/**
+ * C-12 · même boucle que ci-dessous, avec les bornes de la densité, le choix « mot fort, puis mot après un blanc, puis
+ * début de mot », et jamais d'instant fixe : un changement tombe toujours au début d'un mot.
+ */
+function poserChangementsAuBonMoment(coupes: number[], motsMontes: MotHorodate[], duree: number, regles: ReglesPlans): Changement[] {
+  const changements: Changement[] = coupes.map((t) => ({ t, type: "coupe", important: !!fortA(regles, t) }));
+  if (!regles.plusieurs) return changements;
+  const r = DENSITES_PLANS[regles.densite];
+  const bornes = [0, ...coupes, duree];
+  for (let k = 0; k + 1 < bornes.length; k++) {
+    let dernier = bornes[k];
+    const suivant = bornes[k + 1];
+    while (suivant - dernier > r.haut + 1e-6) {
+      const permis = motsMontes.filter((m) => m.debutSec >= dernier + r.min - 1e-6 && m.debutSec <= suivant - PLAN_AJOUTE_MIN_SEC + 1e-6);
+      const fenetre = permis.filter((m) => m.debutSec <= dernier + r.haut + 1e-6);
+      const proche = (liste: MotHorodate[]) => [...liste].sort((a, b) => Math.abs(a.debutSec - (dernier + r.vise)) - Math.abs(b.debutSec - (dernier + r.vise)))[0];
+      const apresBlanc = (m: MotHorodate) => {
+        const i = motsMontes.indexOf(m);
+        return i > 0 && m.debutSec - motsMontes[i - 1].finSec >= BLANC_PLAN_SEC - 1e-6;
+      };
+      // Rien dans la fenêtre : le premier début de mot permis (avant `max` s'il y en a un, sinon après : mot tenu).
+      const choisi = proche(fenetre.filter((m) => fortA(regles, m.debutSec))) ?? fenetre.find(apresBlanc) ?? proche(fenetre) ?? permis[0];
+      if (!choisi) break;
+      changements.push({ t: choisi.debutSec, type: "punch-in", motCle: choisi.mot, important: !!fortA(regles, choisi.debutSec) });
+      dernier = choisi.debutSec;
+    }
+  }
+  return changements.sort((a, b) => a.t - b.t);
+}
+
 /**
  * Pose les changements de plan : chaque coupe de nettoyage, puis des punch-ins là où l'intervalle dépasse la fenêtre
  * du rythme, au début d'un mot (important de préférence), jamais plus de `max` secondes sans changement.
@@ -174,7 +226,9 @@ function tailleSuivante(precedente: TaillePlan, ch: Changement, maxi: TaillePlan
 }
 
 export function realiser(e: EntreeRealisation): PlanRealisation {
-  const rythme = e.rythme ?? "equilibre";
+  const regles = e.regles;
+  const densite = regles ? DENSITES_PLANS[regles.densite] : undefined;
+  const rythme = densite?.rythme ?? e.rythme ?? "equilibre";
   const ratio = e.ratioSortie ?? 9 / 16;
   // ZOOM-PLAFOND-115-v21u : 115 au plus, sauf demande du style ET prise assez grande (C-11).
   const sortie = { largeur: 1080, hauteur: Math.round(1080 / ratio) };
@@ -199,7 +253,7 @@ export function realiser(e: EntreeRealisation): PlanRealisation {
     if (s) motsMontes.push({ ...m, debutSec: s.montage.debutSec + m.debutSec - s.prise.debutSec, finSec: s.montage.debutSec + Math.min(m.finSec, s.prise.finSec) - s.prise.debutSec });
   }
   const coupes = segments.slice(1).map((s) => s.montage.debutSec);
-  const changements = poserChangements(coupes, motsMontes, duree, rythme);
+  const changements = regles ? poserChangementsAuBonMoment(coupes, motsMontes, duree, regles) : poserChangements(coupes, motsMontes, duree, rythme);
 
   // Position du visage sur un plan (médiane des échantillons : cadre fixe).
   const visageSur = (priseDebut: number, priseFin: number) => {
@@ -217,6 +271,11 @@ export function realiser(e: EntreeRealisation): PlanRealisation {
   const ouvrePhrase = (t: number) => {
     const i = motsMontes.findIndex((m) => m.debutSec >= t - 1e-3);
     return i === 0 || (i > 0 && /[.!?…]["»”]?$/.test(motsMontes[i - 1].mot));
+  };
+  // C-12 : le premier mot du plan ouvre une idée (`regles`), sinon une phrase (aujourd'hui).
+  const ouvreIdee = (t: number) => {
+    const premier = motsMontes.find((m) => m.debutSec >= t - 1e-3);
+    return !!premier && !!regles?.idees.some((d) => Math.abs(d - premier.debutSec) < 0.01);
   };
   const derniersCentres = new Map<TaillePlan, { yeuxX: number; yeuxY: number }>();
   const bornesPlans = [0, ...changements.map((c) => c.t), duree];
@@ -238,20 +297,20 @@ export function realiser(e: EntreeRealisation): PlanRealisation {
       return dernier && Math.abs(dernier.yeuxX - visage.yeuxX) < ZONE_MORTE && Math.abs(dernier.yeuxY - visage.yeuxY) < ZONE_MORTE ? dernier : visage;
     };
     let taille: TaillePlan = 100;
-    if (precedent && ch) {
+    if (precedent && ch && regles?.plusieurs !== false) {
       taille =
         maxi === 130
           ? choisirTaille({
               passees: plans.map((p) => p.taille),
               type: ch.type,
               important: !!ch.important,
-              debutPhrase: ouvrePhrase(debut),
+              debutPhrase: regles ? ouvreIdee(debut) : ouvrePhrase(debut),
               maxi,
               serreOk: serreSur(cadrePour(130, centrePour(130), e.source, ratio).cadre, priseDebut, priseFin),
             })
           : tailleSuivante(precedent.taille, ch, maxi);
       // Même cadre toléré une fois sur 4 pour une coupe, si le plan précédent est très court et la tête quasi immobile.
-      const fusionMax = Math.min(RYTHMES[rythme].max, FENETRE_HAUTE[rythme] + 1);
+      const fusionMax = densite ? Math.min(densite.max, densite.haut + 1) : Math.min(RYTHMES[rythme].max, FENETRE_HAUTE[rythme] + 1);
       if (ch.type === "coupe" && memeCadreDepuis >= GRAMMAIRE_MONTAGE.memeCadreUneFoisSur && precedent.finSec - precedent.debutSec < 1.2 && fin - precedent.debutSec <= fusionMax && e.piste && (precedent.taille !== 130 || serreSur(precedent.cadre, priseDebut, priseFin))) {
         const avant = visageA(e.piste, precedent.priseFinSec);
         const apres = visageA(e.piste, priseDebut);
