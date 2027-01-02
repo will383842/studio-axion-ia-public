@@ -43,6 +43,21 @@ describe("X-34 · les règles proposées", () => {
     "change le décor",
     "agrandis le texte ici",
     "retiens ça pour la suite",
+    "enlève le zoom du début",
+    "coupe le silence du milieu",
+    "raccourcis la fin",
+    "supprime l'intro",
+    "soigne la conclusion",
+    "enlève mon hésitation",
+    "remets mon début",
+    "change le titre du début",
+    "avant",
+    "recommence",
+    "encore",
+    "refais",
+    "oui",
+    "non",
+    "ok",
   ])("« %s » ne devient jamais une règle", (demande) => {
     const videos = [1, 2, 3, 4, 5].map((i) => video(i, { demandes: [demande] }));
     expect(proposer(videos)).toEqual([]);

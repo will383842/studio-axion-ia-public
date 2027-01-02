@@ -23,6 +23,8 @@ export const APPRENTISSAGE = Object.freeze({ videosLues: 8, fois: 2, reglesMax: 
 const normaliser = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
 /** Ce qui ne vaut que pour la vidéo regardée (un moment, un élément posé), ou un ordre au studio lui-même. */
 const PROPRE_A_LA_VIDEO = /\b(?:cette|ces|ce|cet|la|les) (?:cartes?|passages?|phrases?|plans?|moments?)\b|\b(?:cartes?|passages?|moments?|ici|la ou|quand je|au debut|a la fin|version|annule|retiens|oublie)\b/;
+/** Un endroit de la vidéo regardée, ou une réponse qui ne veut rien dire hors de son échange. */
+const PASSAGE_OU_REPONSE = /\b(?:debut|milieu|intro|conclusion|hesitations?)\b|\bla fin\b|\bavant$|^(?:oui|non|ok|encore|refais|recommence)\b/;
 
 /** Une demande ne devient générale que si rien en elle n'appartient à une seule vidéo. */
 function generale(demande: string): boolean {
@@ -32,7 +34,8 @@ function generale(demande: string): boolean {
   // Une majuscule après le premier mot : un nom propre à cette vidéo.
   if (demande.trim().split(/\s+/).slice(1).some((m) => /^[«"(]?\p{Lu}/u.test(m))) return false;
   if (optionsPayantesDemandees(demande).length) return false;
-  return !PROPRE_A_LA_VIDEO.test(normaliser(demande));
+  const texte = normaliser(demande);
+  return !PROPRE_A_LA_VIDEO.test(texte) && !PASSAGE_OU_REPONSE.test(texte);
 }
 
 const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
