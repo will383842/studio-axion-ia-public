@@ -4,7 +4,9 @@
  * `facecamQualite` : le réglage et le travail « aperçu » viendront après.
  */
 import type { ParametresExport } from "@/briques/composition/scene";
+import type { PlanCamera } from "@/briques/realisation";
 import type { CommandeFabrication } from "@/domaine/types";
+import { plansDuTemoin } from "./animation-temoin";
 import type { RepriseChaine } from "./retouche";
 
 export type QualiteRendu = "finale" | "apercu";
@@ -43,4 +45,17 @@ export function controleApercu(m: Partial<Record<"largeur" | "hauteur" | "dureeS
   if (m.dureeSec !== undefined && Math.abs(m.dureeSec - dureeAttendueSec) > 0.5) return "L'aperçu n'a pas la durée attendue.";
   if (m.audioCanaux === 0) return "L'aperçu n'a pas de son.";
   return null;
+}
+
+/** X-37 : l'aperçu ne montre qu'UNE animation. Personne n'écrit encore `facecamTemoin`. */
+export function temoinDe(c: Pick<CommandeFabrication, "entrees">): { modelesEcartes: string[] } | null {
+  const m = (c.entrees as { facecamTemoin?: unknown } | undefined)?.facecamTemoin;
+  if (!m || typeof m !== "object") return null;
+  const ecartes = (m as { modelesEcartes?: unknown }).modelesEcartes;
+  return { modelesEcartes: Array.isArray(ecartes) ? ecartes.filter((x): x is string => typeof x === "string") : [] };
+}
+
+/** Les plans à cadrer : tous, ou en témoin ceux autour de l'animation. La chaîne ne l'appelle pas encore. */
+export function plansAuRendu(c: Pick<CommandeFabrication, "entrees">, plans: readonly PlanCamera[], animation: { debutSec: number; finSec: number }): { plans: readonly PlanCamera[]; decalageSec: number } {
+  return temoinDe(c) ? plansDuTemoin(plans, animation) : { plans, decalageSec: 0 };
 }
