@@ -16,6 +16,7 @@ import { brancherServicesFacecam } from "@/moteurs/montage-facecam/dependances";
 import { modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import type { PassageMonteur } from "@/moteurs/montage-facecam/monteur";
+import { entreeReprises, roleReprises } from "@/moteurs/montage-facecam/reprises-claude";
 import type { ImageRvb } from "@/moteurs/montage-facecam/effets-chaine";
 import { depots, fournisseur, lireParametre, maintenant } from "./_commun";
 import { capaciteDisponible } from "./capacites-conteneurs";
@@ -78,6 +79,14 @@ brancherServicesFacecam({
   poidsVariable: () => lirePoidsVariable("facecam", lireParametre),
 });
 
+// C-05, C-03, B-13 : gardes du visage (`facecam.gardesVisage`, ÉTEINT par défaut) ; peau visée et profil de son (champs
+// du style, vides par défaut). Rien n'est envoyé à un conteneur qui n'annonce pas la capacité.
+const capable = async (nom: string) => (await capaciteDisponible(nom)).etat === "disponible";
+brancherServicesFacecam({
+  gardesVisage: async () => (await lireReglageFacecam("facecam.gardesVisage")) === true && (await capable("image.gardes-visage")),
+  capacite: capable,
+});
+
 // B-04 : modèle de calage. `facecam.unifie` éteint et style `actuel` : la demande d'aujourd'hui, à l'identique.
 brancherServicesFacecam({
   calage: {
@@ -91,9 +100,37 @@ brancherServicesFacecam({
   recalculCoupes: () => lireReglageFacecam<boolean>("facecam.recalculCoupes"),
 });
 
+// X-23 : les captures validées de la vidéo (rien sans `facecam.captures`), lues au montage et à chaque envoi au rendu.
+brancherServicesFacecam({
+  captures: async (c) => (await import("./captures-facecam")).capturesPourVideo(c.videoId),
+});
+
 // A-13 : un seul contrôle de fin (`facecam.controleCommun`, ÉTEINT par défaut).
 brancherServicesFacecam({
   controleCommun: () => lireReglageFacecam<boolean>("facecam.controleCommun"),
+});
+
+// B-12 : relecture des reprises ; l'accroche ne l'appelle que si le style de la commande l'allume.
+brancherServicesFacecam({
+  relireReprises: (c, travailId) => async (e) => {
+    const [{ executerRolePourVideo }, { roleRegle, surveillerCout }] = await Promise.all([import("./depense-claude-video"), import("./modele-facecam")]);
+    const r = await surveillerCout(
+      "monteur",
+      c.videoId,
+      await executerRolePourVideo(c.videoId, await roleRegle("monteur", roleReprises), entreeReprises(e.phrases, e.texteValide), { etape: "Monteur · relecture des reprises", facecam: { depuis: await debutDuTravail(travailId) }, ...(c.origine ? { origine: c.origine } : {}) }),
+    );
+    return r.ok ? { propositions: r.donnees } : null;
+  },
+});
+
+// C-13 : avis sur la prise (`facecam.avisPrise`, ÉTEINT par défaut) ; la taille du fichier, quand il est en base.
+brancherServicesFacecam({
+  avisPrise: (c) => async () => {
+    if (!(await lireReglageFacecam<boolean>("facecam.avisPrise"))) return null;
+    const prise = c.prises?.find((p) => p.partie === "version") ?? c.prises?.[0];
+    const [fichier] = prise ? await depots().fichiers.lister((f) => f.cleStockage === prise.cle) : [];
+    return fichier?.taille ? { tailleOctets: fichier.taille } : {};
+  },
 });
 
 // B-06 : une mise en texte ratée ne livre plus la prise brute (`facecam.arretClair`, ÉTEINT par défaut).

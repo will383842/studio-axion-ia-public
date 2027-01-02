@@ -265,5 +265,124 @@ class ChoisirPersonne(unittest.TestCase):
         self.assertEqual((choisies[0]["trouve"], autre), ([False, False], 0.0))
 
 
+class _Detecteur:
+    """Faux FaceLandmarker : `images[k]` dit les visages (cx, cy, largeur) de la k-ième image demandée."""
+
+    def __init__(self, images, num_faces):
+        self.images, self.num_faces, self.n = images, num_faces, 0
+
+    def _rendre(self):
+        from types import SimpleNamespace
+
+        vus = self.images(self.n)[: self.num_faces]
+        self.n += 1
+        faces = []
+        for cx, cy, largeur in vus:
+            pts = visage(cx, cy, largeur)["points"]
+            faces.append([SimpleNamespace(x=pts[RANG[i]][0] if i in RANG else cx, y=pts[RANG[i]][1] if i in RANG else cy) for i in range(478)])
+        return SimpleNamespace(face_landmarks=faces)
+
+    def detect(self, _image):
+        return self._rendre()
+
+    def detect_for_video(self, _image, _ms):
+        return self._rendre()
+
+    def close(self):
+        pass
+
+
+@unittest.skipUnless(np is not None, "numpy absent")
+class Route(unittest.TestCase):
+    """`executer_visages` de bout en bout, sans modèle ni vidéo."""
+
+    def lancer(self, parametres, images, tranche_sur_disque=None, reperage=None):
+        import os
+        import shutil
+        import sys
+        import tempfile
+        from types import ModuleType, SimpleNamespace
+        from unittest import mock
+
+        crees = []
+        nommer = lambda **k: SimpleNamespace(**k)  # noqa: E731
+
+        def creer(options):
+            d = _Detecteur(images if getattr(options, "running_mode", None) else (reperage or images), options.num_faces)
+            crees.append(options)
+            return d
+
+        vision = ModuleType("vision")
+        vision.FaceLandmarker = SimpleNamespace(create_from_options=creer)
+        vision.FaceLandmarkerOptions = nommer
+        vision.RunningMode = SimpleNamespace(VIDEO="video")
+        mpt = ModuleType("python")
+        mpt.BaseOptions, mpt.vision = nommer, vision
+        mp = ModuleType("mediapipe")
+        mp.Image, mp.ImageFormat = nommer, SimpleNamespace(SRGB=1)
+        tasks = ModuleType("tasks")
+        tasks.python = mpt
+        modules = {"mediapipe": mp, "mediapipe.tasks": tasks, "mediapipe.tasks.python": mpt, "mediapipe.tasks.python.vision": vision}
+
+        def lire(source, filtre, largeur, hauteur, debut=0.0, duree=None, **_):
+            for _n in range(max(1, int(round((duree or 0) * 25)))):
+                yield bytes(largeur * hauteur * 3)
+
+        deposes = {}
+        dossier = tempfile.mkdtemp(prefix="deux-visages-")
+        self.addCleanup(shutil.rmtree, dossier, ignore_errors=True)
+        if tranche_sur_disque is not None:
+            with open(os.path.join(dossier, "tranche-000.json"), "w", encoding="utf-8") as f:
+                json.dump(tranche_sur_disque, f)
+        sonde = {"largeur": 1920, "hauteur": 1080, "duree": 2.0, "hdr": False, "cadenceMoyenne": 25, "cadenceNominale": 25, "cadenceVariable": False}
+        with mock.patch.dict(sys.modules, modules), mock.patch.object(visages, "sonder", lambda s: sonde), \
+                mock.patch.object(visages, "lire_images", lire), mock.patch.object(visages, "filtre_preparation", lambda *a: "null"), \
+                mock.patch.object(visages, "deposer_json_gz", lambda adresse, x, d, nom: deposes.update({nom: x})):
+            demande = {"source": "s", "depots": {"piste": "a", "points": "b"}, "parametres": parametres}
+            r = visages.executer_visages(demande, dossier, lambda _p: None)
+        return r, deposes, crees
+
+    @staticmethod
+    def alterne(k):
+        """Deux personnes dont l'ordre rendu s'inverse une image sur deux."""
+        return [GRAND, PETIT] if k % 2 else [PETIT, GRAND]
+
+    def test_sans_le_parametre_un_seul_visage_demande_et_resultat_inchange(self):
+        r, depose, crees = self.lancer({}, self.alterne)
+        self.assertEqual({o.num_faces for o in crees}, {1})
+        self.assertNotIn("autrePersonnePct", r)
+        xs = [e["yeuxX"] for e in depose["piste"]["echantillons"]]
+        self.assertGreater(max(xs) - min(xs), 0.02)  # aujourd'hui le détecteur choisit : la piste va de l'un à l'autre
+
+    def test_avec_le_parametre_une_seule_personne_suivie(self):
+        r, depose, crees = self.lancer({"deuxVisages": True, "bande": {"x": 0, "largeur": 1920}}, self.alterne)
+        self.assertEqual({o.num_faces for o in crees}, {2})
+        self.assertEqual(r["autrePersonnePct"], 100.0)
+        for e in depose["piste"]["echantillons"]:
+            self.assertAlmostEqual(e["yeuxX"], GRAND[0], delta=0.01)
+        self.assertIn("nettete", depose["piste"]["echantillons"][0])
+
+    def test_la_bande_se_centre_sur_le_plus_grand_visage(self):
+        petit, grand = (0.15, 0.4, 0.05), (0.80, 0.4, 0.12)
+        _r, depose, _ = self.lancer({"deuxVisages": True}, lambda k: [(0.5, 0.4, 0.3)], reperage=lambda k: [petit, grand])
+        # Bande de 820 px centrée sur le grand visage : le visage suivi (au milieu de la bande) tombe à droite.
+        self.assertGreater(depose["piste"]["echantillons"][0]["yeuxX"], 0.6)
+
+    def test_seconde_personne_vue_au_seul_reperage_comptee(self):
+        r, _depose, _ = self.lancer({"deuxVisages": True}, lambda k: [GRAND], reperage=lambda k: [GRAND, PETIT] if k < 2 else [GRAND])
+        self.assertEqual(r["autrePersonnePct"], 40.0)
+
+    def test_une_tranche_d_avant_sur_disque_n_est_pas_melangee(self):
+        ancienne = {"index": 0, "t": [0.0], "points": [visage(0.9, 0.4, 0.2)["points"]], "trouve": [True], "luminances": [], "mains": []}
+        _r, depose, _ = self.lancer({"deuxVisages": True, "bande": {"x": 0, "largeur": 1920}}, lambda k: [GRAND], tranche_sur_disque=ancienne)
+        self.assertEqual(len(depose["piste"]["echantillons"]), 25)
+        self.assertAlmostEqual(depose["piste"]["echantillons"][0]["yeuxX"], GRAND[0], delta=0.01)
+
+    def test_une_tranche_a_deux_visages_n_est_pas_reprise_sans_le_parametre(self):
+        nouvelle = tranche([[visage(0.9, 0.4, 0.2)]])
+        _r, depose, _ = self.lancer({"bande": {"x": 0, "largeur": 1920}}, lambda k: [GRAND], tranche_sur_disque=nouvelle)
+        self.assertAlmostEqual(depose["piste"]["echantillons"][0]["yeuxX"], GRAND[0], delta=0.01)
+
+
 if __name__ == "__main__":
     unittest.main()

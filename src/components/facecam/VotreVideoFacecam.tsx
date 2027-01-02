@@ -8,6 +8,8 @@
  *   les prochaines vidéos »), Cartes (toutes, automatiques comprises : retirer, déplacer, changer le texte),
  *   Sous-titres, Revenir à la version d'avant.
  * - Le fil « Discuter avec mon monteur ».
+ * Bilan (X-11) puis compte rendu (X-20) quand le serveur les donne : le second remplace le résumé des coupes, les effets
+ * ratés et la ligne de coût, pour ne rien dire deux fois.
  * Aucun prix. Chaque geste crée une nouvelle version ; l'ancienne reste visible pendant le recalcul.
  */
 import { useRouter } from "next/navigation";
@@ -25,7 +27,9 @@ import { phraseConsignes } from "@/domaine/facecam-parcours";
 import { cn } from "@/lib/cn";
 import { horloge } from "@/moteurs/montage-facecam/monteur/temps";
 import type { VueVotreVideo } from "@/services/monteur-facecam";
+import { BilanFin } from "./BilanFin";
 import { CartesVideoFacecam } from "./CartesVideoFacecam";
+import { CompteRendu } from "./CompteRendu";
 import { FilMonteur } from "./FilMonteur";
 import { FormatsFacecam } from "./FormatsFacecam";
 
@@ -108,8 +112,17 @@ export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres
         </section>
       )}
 
+      {vue.bilan && <BilanFin bilan={vue.bilan} videoId={videoId} enCours={!possible} />}
+      {vue.compteRendu && (
+        <CompteRendu
+          compte={vue.compteRendu}
+          reessayer={(id) => possible && geste(() => reessayerEffetAction(videoId, id), "Effet relancé")}
+          surEcouter={() => setFeuille("coupes")}
+        />
+      )}
+
       {/* Résumé des coupes */}
-      <button
+      {!vue.compteRendu && <button
         type="button"
         onClick={() => setFeuille("coupes")}
         className="flex min-h-14 w-full items-center gap-3 rounded-carte border border-trait bg-surface-1 px-4 py-3 text-left transition-colors hover:bg-surface-2"
@@ -122,7 +135,7 @@ export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres
           {vue.resumeCoupes.details.length > 0 && <span className="block truncate text-sm text-texte-faible">{vue.resumeCoupes.details.join(" · ")}</span>}
         </span>
         <Icone nom="chevron-droite" size={18} className="shrink-0 text-texte-faible" />
-      </button>
+      </button>}
 
       {/* Consignes comprises */}
       {(phrase || nonComprises.length > 0) && (
@@ -162,7 +175,7 @@ export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres
       )}
 
       {/* Effets ratés */}
-      {effetsRates.map((p) => (
+      {!vue.compteRendu && effetsRates.map((p) => (
         <div key={p.id} className="flex items-center gap-3 rounded-carte border border-ambre/40 bg-ambre-doux px-4 py-3">
           <Icone nom="attention" size={18} className="shrink-0 text-ambre" />
           <p className="min-w-0 flex-1 text-[15px] text-texte">{p.effetRealiste ? "Effet non réussi : la version gratuite est livrée." : "Effet non réussi : la vidéo est livrée sans lui."}</p>
@@ -209,7 +222,7 @@ export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres
       <FilMonteur videoId={videoId} fil={vue.fil} exemples={vue.exemples} exemplesEffets={vue.exemplesEffets} possible={possible} />
 
       {/* X-03 : le coût réel, dit par le serveur sous une vidéo finie seulement (réglage allumé). */}
-      {vue.phraseCout && (
+      {!vue.compteRendu && vue.phraseCout && (
         <section aria-label="Compte rendu" className="rounded-carte border border-trait bg-surface-1 p-4">
           <h3 className="mb-1 font-semibold text-texte">Compte rendu</h3>
           <p className="text-[15px] text-texte-doux">{vue.phraseCout}</p>

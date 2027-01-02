@@ -13,6 +13,13 @@ const normaliser = (t: string) =>
 
 const SUJET = "(?:(?:mets |je veux )?(?:les |des )?sous titres )?";
 const dit = (motif: string) => new RegExp(`^${SUJET}(?:${motif})$`);
+const REFUS_COULEUR = "Les sous-titres peuvent garder le corail sur le mot dit, ou rester sans couleur.";
+export const PHRASE_COUT = "Le coût est dans le compte rendu de la vidéo.";
+/** La question de coût, sur TOUT le message : une demande qui parle d'un prix reste une demande. */
+const VIDEO = "(?:ca|cette video|la video)";
+const QUESTION_COUT = new RegExp(
+  `^(?:combien (?:${VIDEO} )?(?:m )?(?:a )?(?:coute|cout)(?: ${VIDEO})?|combien (?:est ce que )?j ai (?:paye|depense)(?: pour ${VIDEO})?|${VIDEO} (?:m )?(?:a )?coute combien|(?:(?:quel est|c est quoi) )?(?:le )?(?:cout|prix) de ${VIDEO})$`,
+);
 const FINIT_LA_PHRASE = /[.!?…]["»”)]*$/;
 
 /** La phrase dite à cet instant de la vidéo montée (indices des mots) ; aucune : null. */
@@ -57,6 +64,14 @@ export function ordresSimples(demande: string, x: { mots?: readonly MotMonteur[]
   return ops.every((o): o is OperationHabillage => o !== null) ? ops : null;
 }
 
+/** Une couleur ou une police qui n'existent pas, ou une question de coût : la réponse toute faite ; sinon `null`. */
+export function reponseDirecte(demande: string): string | null {
+  const t = normaliser(demande).replace(/ \?$/, "");
+  if (QUESTION_COUT.test(t)) return PHRASE_COUT;
+  if (new RegExp(`^${SUJET}(?:en (?:vert|rouge|bleu|jaune|rose|violet|noir|orange|arial|helvetica|times)|(?:avec )?(?:la |une )?(?:police|couleur) [a-z]+)$`).test(t) && /\bsous titres\b/.test(t)) return REFUS_COULEUR;
+  return null;
+}
+
 export interface ContexteHabillage {
   /** Mots de la prise, avec leur instant monté. */
   mots: readonly MotMonteur[];
@@ -65,8 +80,6 @@ export interface ContexteHabillage {
 }
 
 type Issue = { etat: EtatMonteur; phrase: string } | { refus: string };
-
-const REFUS_COULEUR = "Les sous-titres peuvent garder le corail sur le mot dit, ou rester sans couleur.";
 
 function avec(etat: EtatMonteur, sousTitres: OrdresSousTitres, phrase: string): Issue {
   const { sousTitres: _avant, ...reglages } = etat.reglages;

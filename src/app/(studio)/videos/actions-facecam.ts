@@ -10,9 +10,11 @@ import { rafraichirFaceCamera } from "@/app/(studio)/face-camera/rafraichir";
 import type { ImageFacecam } from "@/domaine/facecam";
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
+import { repondreAvisPrise } from "@/services/envoi-facecam";
 import { livrerSansMontage, reessayerMiseEnTexte, relancerHabillage } from "@/services/arret-clair-facecam";
 import { reglerSeuilAlerte } from "@/services/cout-reel-video";
 import { transcrireRemarque, type ResultatDictee } from "@/services/dictee-facecam";
+import { deciderLogo, type VueLogo } from "@/services/logos-outils";
 import {
   ajouterHabitude,
   annulerConsigneMonteur,
@@ -25,7 +27,6 @@ import {
   renommerAnimation,
   retirerAnimation,
   lireInstant,
-  releverPlafond,
   remettreCarteAuto,
   retirerCarteAuto,
   retirerHabitude,
@@ -185,6 +186,14 @@ async function geste(videoId: string, f: (id: string) => Promise<{ travailId: st
   return r;
 }
 
+/** B-14 : « Monter quand même » ou « Je refilme ». */
+export async function repondreAvisPriseAction(videoId: string, reponse: "monter" | "refilmer"): Promise<Resultat<{ etat: "rien" | "continue" | "annulee" }>> {
+  const r = await essayer(() => repondreAvisPrise(videoId, reponse));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
 export async function reessayerMiseEnTexteAction(videoId: string): Promise<Resultat<{ travailId: string }>> {
   return geste(videoId, reessayerMiseEnTexte);
 }
@@ -195,13 +204,6 @@ export async function livrerSansMontageAction(videoId: string): Promise<Resultat
 
 export async function relancerHabillageAction(videoId: string): Promise<Resultat<{ travailId: string }>> {
   return geste(videoId, relancerHabillage);
-}
-
-export async function releverPlafondAction(nouveauUsd: number): Promise<Resultat<void>> {
-  const r = await essayer(() => releverPlafond(nouveauUsd));
-  revalidatePath("/reglages");
-  if (r.ok) rafraichirFaceCamera();
-  return r;
 }
 
 /** X-21 : la liste des versions (`toutes` : les changements de chaque ligne, pas seulement des dix premières). */
@@ -224,6 +226,13 @@ export async function revenirAVersionAction(videoId: string, versionId: string):
 export async function reglerSeuilAlerteAction(centimes: number | null, videoId?: string): Promise<Resultat<number>> {
   const r = await essayer(() => reglerSeuilAlerte(centimes));
   revalidatePath("/reglages");
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+/** D-12b : le Oui ou le Non d'un logo. */
+export async function validerLogoOutilAction(outil: string, empreinte: string, decision: "oui" | "non", videoId?: string): Promise<Resultat<VueLogo[]>> {
+  const r = await essayer(() => deciderLogo(outil, empreinte, decision));
   if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }

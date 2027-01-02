@@ -6,8 +6,8 @@ import { rafraichirFaceCamera } from "@/app/(studio)/face-camera/rafraichir";
 import { essayer, type Resultat } from "@/services/_commun";
 import { creerVersionFacecamDepuisTexte, recevoirVideoFacecam, type ResultatReception } from "@/services/envoi-facecam";
 
-export async function recevoirVideoFacecamAction(varianteId: string, fichierId: string, dureeSec: number, demande?: string): Promise<Resultat<ResultatReception>> {
-  const r = await essayer(() => recevoirVideoFacecam(varianteId, fichierId, dureeSec, demande));
+export async function recevoirVideoFacecamAction(varianteId: string, fichierId: string, dureeSec: number, demande?: string, reglages?: unknown): Promise<Resultat<ResultatReception>> {
+  const r = await essayer(() => recevoirVideoFacecam(varianteId, fichierId, dureeSec, demande, reglages));
   revalidatePath("/videos");
   revalidatePath("/");
   if (r.ok) rafraichirFaceCamera(r.donnees.videoId);

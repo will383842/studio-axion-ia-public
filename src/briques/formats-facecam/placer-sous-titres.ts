@@ -2,7 +2,7 @@
  * HAUTEUR DES SOUS-TITRES D'APRÈS LE VISAGE (fiche D-04). PUR. La ligne passe sous le menton quand la zone du texte le
  * permet, ne couvre pas la bouche, et ne descend jamais sous les boutons des réseaux. Toutes les hauteurs sont en
  * pourcentages de l'image finale. Les positions d'aujourd'hui (`positionSousTitresFormat`) restent le point de départ.
- * Rien ne l'appelle encore : le branchement est noté dans `pilotage/journal/D-04.md`.
+ * Branché par l'habillage (`montage-facecam`) ; la chaîne reste à brancher (`pilotage/journal/D-04.md`).
  */
 import { zoneTexte } from "@/reseaux/zone-texte";
 import { CADRAGE_FORMATS, type PlanFormat } from "./cadrage";
@@ -16,6 +16,8 @@ export const MARGE_MENTON_PCT = 3;
 const AIR_BOUCHE_PCT = 1;
 /** Lettre réduite, pour toute la vidéo ou pour rien. */
 const LETTRE_REDUITE = 0.85;
+/** Plus petite lettre admise, en px sur 1 080 de large. */
+const LETTRE_MIN_PX = 48;
 
 export interface VisageImage {
   bouchePct: number;
@@ -46,8 +48,8 @@ const enDessous = (x: number): number => Math.floor(x * 10 + 1e-6) / 10;
 const auDessus = (x: number): number => Math.ceil(x * 10 - 1e-6) / 10;
 
 /** Placement à une taille de lettre donnée. */
-function placer(ratio: RatioFacecam, visage: VisageImage, position: Position, echelle: 1 | 0.85): Placement {
-  const demi = (demiLignePx(ratio, echelle) * 100) / DIMENSIONS_FACECAM[ratio].hauteur;
+function placer(ratio: RatioFacecam, visage: VisageImage, position: Position, echelle: 1 | 0.85, taille = 1): Placement {
+  const demi = (demiLignePx(ratio, echelle * taille) * 100) / DIMENSIONS_FACECAM[ratio].hauteur;
   const zone = zoneTexte(ratio);
   const limite = enDessous(100 - zone.bas - demi);
   const habituel = positionSousTitresFormat(ratio, position === "bas" ? visage.bouchePct : undefined);
@@ -81,9 +83,10 @@ const visageDe = (p: PlanFormat): VisageImage => ({
 
 /**
  * Une hauteur par groupe de mots, d'après le plan qui le recouvre le plus ; les groupes voisins à la même hauteur ne
- * font qu'un passage. La ligne ne bouge donc jamais au milieu d'un groupe.
+ * font qu'un passage. La ligne ne bouge donc jamais au milieu d'un groupe. `taille` : multiplicateur de lettre demandé
+ * (D-23) ; la réduction n'est pas prise si elle ferait passer la lettre sous 48 px sur 1 080 de large.
  */
-export function lignesParPlan(ratio: RatioFacecam, plans: readonly PlanFormat[], groupes: readonly { debutSec: number; finSec: number }[], position: Position): LigneSousTitres[] {
+export function lignesParPlan(ratio: RatioFacecam, plans: readonly PlanFormat[], groupes: readonly { debutSec: number; finSec: number }[], position: Position, taille = 1): LigneSousTitres[] {
   const places = groupes.flatMap((g) => {
     let choisi: PlanFormat | undefined;
     let plus = 0;
@@ -93,9 +96,10 @@ export function lignesParPlan(ratio: RatioFacecam, plans: readonly PlanFormat[],
     }
     return choisi ? [{ g, visage: visageDe(choisi) }] : [];
   });
-  const pleins = places.map((x) => placer(ratio, x.visage, position, 1));
-  const reduits = places.map((x) => placer(ratio, x.visage, position, LETTRE_REDUITE));
-  const reduire = pleins.some((p) => !p.tient) && reduits.every((r) => r.tient);
+  const pleins = places.map((x) => placer(ratio, x.visage, position, 1, taille));
+  const reduits = places.map((x) => placer(ratio, x.visage, position, LETTRE_REDUITE, taille));
+  const lisible = hauteurLettrePx(ratio) * taille * LETTRE_REDUITE >= (LETTRE_MIN_PX * DIMENSIONS_FACECAM[ratio].largeur) / 1080;
+  const reduire = lisible && pleins.some((p) => !p.tient) && reduits.every((r) => r.tient);
   const retenus = reduire ? reduits : pleins;
   const lignes: LigneSousTitres[] = [];
   places.forEach(({ g }, i) => {

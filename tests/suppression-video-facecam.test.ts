@@ -18,7 +18,7 @@ const auth = await import("@/services/auth");
 const videos = await import("@/services/videos");
 const corbeille = await import("@/services/corbeille");
 const suppression = await import("@/services/suppression-video");
-const { ecrireParametre } = await import("@/services/_commun");
+const { ecrireParametre, lireParametre } = await import("@/services/_commun");
 const { deposerObjetSimule, objetsSimulesRestants, viderObjetsSimules, stockageSimulation } = await import("@/fournisseurs/simulation/autres");
 const { outilsHabillage } = await import("@/moteurs/montage-facecam/dependances");
 
@@ -233,5 +233,16 @@ describe("relevé des anciens restes (lecture seule)", () => {
     const cles = ["facecam/v-01/a", "facecam/v-09/a", "facecam/v-09/x/b", "facecam/cartes/p.json", "studio/dev/videos/v-09/a", "facecam/v-09", ""];
     expect(restesFacecam(cles, ["v-01"])).toEqual({ "v-09": 2 });
     expect(restesFacecam(cles, ["v-01", "v-09"])).toEqual({});
+  });
+});
+
+describe("X-19b · les réglages propres à la vidéo partent avec elle", () => {
+  it("les remarques et le fil de cette vidéo sont effacés, ceux d'une autre restent", async () => {
+    const autre = `${ID}2`;
+    for (const cle of [`facecam.remarques.${ID}`, `facecam.fil.${ID}`, `facecam.remarques.${autre}`]) await ecrireParametre(cle, [{ texte: "essai" }]);
+    await videos.supprimerVideoDefinitivement(ID);
+    expect(await lireParametre(`facecam.remarques.${ID}`, null)).toBeNull();
+    expect(await lireParametre(`facecam.fil.${ID}`, null)).toBeNull();
+    expect(await lireParametre(`facecam.remarques.${autre}`, null)).not.toBeNull();
   });
 });

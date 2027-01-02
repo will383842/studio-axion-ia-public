@@ -455,6 +455,12 @@ class TravauxFacecam:
                 rappel = threading.Timer(DUREE_GARDE_EPHEMERE_SEC + 1, self.purger_anciens)
                 rappel.daemon = True
                 rappel.start()
+            # Vérif V5 : un travail ROUTÉ en échec ne sert plus (le studio resoumet sous un autre identifiant). Ses
+            # fichiers lourds (tranches, vidéos) sont effacés AVANT que l'échec soit lisible ; seul l'état reste (24 h).
+            # X-07b : sauf `adresse_perimee`, que le studio resoumet sous le MÊME identifiant : les tranches finies resservent.
+            dossier = self._chemin(*cle)
+            if etat.get("statut") == "echec" and (etat.get("erreur") or {}).get("code") != "adresse_perimee" and os.path.isdir(dossier):
+                nettoyer_dossier(dossier)
             self._ecrire_final(travail, etat)
             if self._travaux.get(cle) is travail:
                 del self._travaux[cle]
@@ -463,15 +469,6 @@ class TravauxFacecam:
         with self._verrou:
             if not travail.annule.is_set():
                 self._ecrire(travail.route, travail.ident, {"statut": "en_cours", "progression": max(0, min(99, int(p))), "demande": travail.demande})
-
-    def _effacer_si_echec(self, travail: _Travail) -> None:
-        # Vérif V5 : un travail ROUTÉ en échec ne sert plus (le studio resoumet sous un autre identifiant) : ses
-        # fichiers lourds (tranches, vidéos) sont effacés tout de suite ; seul l'état reste (24 h).
-        # X-07b : sauf `adresse_perimee`, que le studio resoumet sous le MÊME identifiant : les tranches finies resservent.
-        dossier = self._chemin(travail.route, travail.ident)
-        etat = self._lire(travail.route, travail.ident) or {}
-        if etat.get("statut") == "echec" and (etat.get("erreur") or {}).get("code") != "adresse_perimee" and os.path.isdir(dossier):
-            nettoyer_dossier(dossier)
 
     def _boucle(self) -> None:
         while True:
@@ -485,7 +482,6 @@ class TravauxFacecam:
             # X-27b : avant le verrou lourd et avant le départ du calcul ; `reprises` n'est pas touché.
             if self._coefficient and self._manque_de_place(travail):
                 self._conclure(travail, _echec_disque_plein())
-                self._effacer_si_echec(travail)
                 continue
             try:
                 self._progresser(travail, 1)
@@ -493,7 +489,6 @@ class TravauxFacecam:
                 if not (self._coefficient and _plus_de_place(e)):
                     raise
                 self._conclure(travail, _echec_disque_plein())
-                self._effacer_si_echec(travail)
                 continue
             self._lourd.acquire()
             # X-19a : une dictée arrivée pendant l'attente du verrou passe devant ; rien de ce qui tourne n'est coupé.
@@ -544,7 +539,8 @@ class TravauxFacecam:
         fil = threading.Thread(target=calculer, daemon=True, name=f"travail-{route}-{ident[:40]}")
         with self._verrou:
             self._fils[fil] = abandonne
-        fil.start()
+            # Démarré sous le verrou : `calculs()` retirerait sinon ce fil, pas encore vivant, du compte.
+            fil.start()
         fil.join(self._delai_travail)
         try:
             if fil.is_alive():
@@ -564,7 +560,6 @@ class TravauxFacecam:
         except Exception as e:  # noqa: BLE001 — toute panne devient un échec typé, jamais un plantage
             traceback.print_exc()
             self._conclure(travail, self._echec_de(_plus_de_place(e), _echec("inconnu", f"Travail impossible ({type(e).__name__}).")))
-        self._effacer_si_echec(travail)
 
     def _executer_a_part(self, travail: _Travail) -> None:
         remettre = False
@@ -588,7 +583,6 @@ class TravauxFacecam:
             except Exception as e:  # noqa: BLE001 — la boucle ne s'arrête jamais
                 traceback.print_exc()
                 self._conclure(travail, self._echec_de(_plus_de_place(e), _echec("inconnu", f"Travail impossible ({type(e).__name__}).")))
-            self._effacer_si_echec(travail)
         finally:
             self._lourd.release()
             if not remettre:

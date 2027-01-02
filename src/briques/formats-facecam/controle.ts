@@ -51,6 +51,8 @@ export interface EntreeControleFormat {
   cartesPleinEcran?: { debutSec: number; finSec: number }[];
   /** Zone où le texte et le visage doivent tenir (fractions) ; absente : la zone sûre du format. */
   zone?: ZoneSure;
+  /** D-04 : la ligne est placée d'après le visage. En 9:16 elle se compare au menton ; au-dessus des cheveux, elle est admise. */
+  placement?: boolean;
 }
 
 export interface ControleFormat {
@@ -80,6 +82,7 @@ export function controlerFormat(e: EntreeControleFormat): ControleFormat {
   const partage = (b: { debutSec: number; finSec: number }) => e.ecransPartages?.find((p) => chevauche(p, b));
   const pleinEcran = (b: { debutSec: number; finSec: number }) => e.cartesPleinEcran?.some((c) => c.debutSec <= b.debutSec + 1e-3 && c.finSec >= b.finSec - 1e-3);
   const demiLigne = 0.6 * hauteurLettrePx(e.ratio);
+  let surLeMenton = 0;
   const rects = rectanglesEcranPartage(e.ratio);
   const d = dispositionEcranPartage(e.ratio);
 
@@ -112,7 +115,10 @@ export function controlerFormat(e: EntreeControleFormat): ControleFormat {
 
     // Sous-titres.
     if (!e.sousTitres) continue;
-    const jonction = e.sousTitres.jonctions?.find((j) => chevauche(j, p));
+    const surLePlan = e.sousTitres.jonctions?.filter((j) => chevauche(j, p)) ?? [];
+    // D-04 : la ligne placée d'après le visage peut changer pendant un plan : chaque hauteur est jugée.
+    let touche = false;
+    for (const jonction of e.placement && surLePlan.length ? surLePlan : [surLePlan[0]]) {
     const centre = ((jonction?.centrePct ?? e.sousTitres.centrePct) / 100) * H;
     const ligne: RectanglePx = jonction?.colonne
       ? { x: jonction.colonne.gauchePx, y: centre - demiLigne, largeur: jonction.colonne.largeurPx, hauteur: 2 * demiLigne }
@@ -128,8 +134,17 @@ export function controlerFormat(e: EntreeControleFormat): ControleFormat {
       const bouche = v.yeuxY + CADRAGE_FORMATS.boucheSousYeux * v.hauteur;
       // En 9:16, l'écran partagé pose la ligne sous la bouche, pas à la jonction : bouche comparée une fois posée.
       const boucheFinale = ep && e.ratio === "9:16" ? versImageFinale(e.ratio, ep.placement, { x: v.yeuxX, y: bouche }).y : bouche;
+      // D-04 : placée d'après le visage, la ligne peut passer entière au-dessus des cheveux.
+      const hautTete = ep && e.ratio === "9:16" ? versImageFinale(e.ratio, ep.placement, { x: t.x, y: t.y }).y : t.y;
+      if (e.placement && ligne.y + ligne.hauteur <= hautTete + 1) continue;
       if (ligne.y < boucheFinale) noter("sous-titres-sur-visage", p, "La ligne des sous-titres couvre la bouche.");
+      else if (e.placement && e.ratio === "9:16") {
+        const menton = v.yeuxY + CADRAGE_FORMATS.mentonSousYeux * v.hauteur;
+        if (ligne.y < (ep ? versImageFinale(e.ratio, ep.placement, { x: v.yeuxX, y: menton }).y : menton) - 1) touche = true;
+      }
     }
+    }
+    if (touche) surLeMenton += 1;
   }
 
   // Cartes des écrans partagés : entières dans l'image.
@@ -141,6 +156,8 @@ export function controlerFormat(e: EntreeControleFormat): ControleFormat {
     gravite: x.type === "visage-coupe" || x.type === "carte-sur-visage" || x.type === "sous-titres-sur-visage" || x.type === "visage-hors-partie" ? "attention" : "info",
     message: `${e.ratio} : ${x.message}${x.nombre > 1 ? ` (${x.nombre} plans)` : ""}`,
   }));
+  // D-04 : une seule alerte pour tous les plans où la ligne, faute de place, touche le menton.
+  if (surLeMenton) alertes.push({ code: "debordement-sous-titres", gravite: "info", message: `Sur ${surLeMenton} plan${surLeMenton > 1 ? "s" : ""}, le visage est trop près : les sous-titres touchent le menton.` });
   return { ratio: e.ratio, ok: defauts.length === 0, defauts, alertes };
 }
 

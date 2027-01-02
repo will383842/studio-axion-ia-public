@@ -99,6 +99,15 @@ describe("B-06 · réessayer et livrer sans montage", () => {
     await depots().travaux.enregistrer({ ...(await travailDe("trav-b06")), parametres: {} });
     await expect(livrerSansMontage(VIDEO)).rejects.toMatchObject({ code: "PAS_EN_ECHEC" });
   });
+
+  it("les actions rendent un résultat sérialisable", async () => {
+    const id = await poserArret();
+    expect(await actions.livrerSansMontageAction(VIDEO)).toEqual({ ok: true, donnees: { travailId: id } });
+    await poserArret("illisible");
+    expect((await actions.livrerSansMontageAction(VIDEO)).ok).toBe(false);
+    expect((await actions.reessayerMiseEnTexteAction(VIDEO)).ok).toBe(true);
+    expect((await actions.relancerHabillageAction(VIDEO)).ok).toBe(false);
+  });
 });
 
 describe("B-06 · les actions d'écran", () => {

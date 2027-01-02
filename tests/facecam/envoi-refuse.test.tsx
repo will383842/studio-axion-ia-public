@@ -108,7 +108,7 @@ describe("envoi refusé par le serveur", () => {
     expect(recevoir).toHaveBeenCalledTimes(1);
   });
 
-  it.fails("ne s'appelle pas « en pause » et propose deux sorties", async () => {
+  it("ne s'appelle pas « en pause » et propose deux sorties", async () => {
     const m = monter();
     const arbre = await m.choisir();
     expect(texte(arbre)).not.toContain("pause");
@@ -117,7 +117,7 @@ describe("envoi refusé par le serveur", () => {
     expect(m.bouton(arbre, "Choisir une autre vidéo")).toBeDefined();
   });
 
-  it.fails("« Réessayer » rappelle la réception avec le même fichier, sans rien renvoyer", async () => {
+  it("« Réessayer » rappelle la réception avec le même fichier, sans rien renvoyer", async () => {
     const m = monter();
     m.bouton(await m.choisir(), "Réessayer")!.props.onClick!();
     await m.apres();
@@ -126,7 +126,7 @@ describe("envoi refusé par le serveur", () => {
     expect(envoyerFichier).toHaveBeenCalledTimes(1);
   });
 
-  it.fails("le retour du réseau ne renvoie pas un fichier refusé", async () => {
+  it("le retour du réseau ne renvoie pas un fichier refusé", async () => {
     const m = monter();
     await m.choisir();
     window.dispatchEvent(new Event("online"));
@@ -134,7 +134,7 @@ describe("envoi refusé par le serveur", () => {
     expect(envoyerFichier).toHaveBeenCalledTimes(1);
   });
 
-  it.fails("depuis le Drive : le même écran", async () => {
+  it("depuis le Drive : le même écran", async () => {
     const m = monter();
     const arbre = await m.depuisDrive();
     expect(texte(arbre)).toContain("Votre vidéo n'a pas été acceptée");

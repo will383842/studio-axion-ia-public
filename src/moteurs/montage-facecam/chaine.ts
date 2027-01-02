@@ -22,13 +22,16 @@
  * visages ratés : cadre centré ; passe image ratée : la prise est recadrée telle quelle (préparée). Seuls le son et
  * le montage final sont indispensables (une vidéo sans son n'est pas livrable) : leur échec est réessayable.
  */
+import type { CaptureFacecam } from "@/domaine/captures-facecam";
+import { expliquerEncorePermis } from "./monteur/expliquer";
 import type { AlerteQualite, CommandeFabrication, MotHorodate, SegmentSousTitres } from "@/domaine/types";
 import { lireEntreesFacecam, type CoupeFacecam, type EntreesFacecam } from "@/domaine/facecam";
-import { CADENCE_CHAINE_FACECAM, parametresCadence } from "@/domaine/facecam-style/sortie";
+import { parametresCadence } from "@/domaine/facecam-style/sortie";
+import { lumiereStableDeLaCommande } from "@/domaine/lumiere-stable";
 import { demandeRetouche } from "@/domaine/retouche-visage";
 import type { DemandeFacecam, EtatTravailFacecam, FournisseurFacecam, RouteFacecam } from "@/fournisseurs/facecam/client";
 import { appliquerRecalages, calculerCoupes, controlerCoupes, motsDuMontage, recalerCoupesDemandees, resumeCoupes, versConsignesFacecam, type ConsigneReperee, type Intervalle, type PhraseRetrouvee, type RecalageMot } from "@/briques/coupes";
-import { appliquerZooms, controlerRealisation, realiser, type PisteVisage, type PlanCamera } from "@/briques/realisation";
+import { appliquerZooms, controlerRealisation, realiser, tailleMaxPermise, type PisteVisage, type PlanCamera } from "@/briques/realisation";
 import type { FournisseurAlignement } from "@/fournisseurs/types";
 import { appliquerAlignement, demandeAlignement, ESSAIS_ALIGNEMENT } from "@/briques/calage/alignement";
 import { horodaterMotsPrononces } from "@/briques/calage/report";
@@ -43,6 +46,7 @@ import { multicameraPourComposition, type PisteMulticamera } from "@/briques/mul
 import { corrigerMots, intensiteLutCommande, emphaseDuScript, habillageFacecam, marquerRetires, sousTitresMaisonDe, type CartePosee, type HabillageFacecam } from "./habillage";
 import { ajustementsAuMontage, priseVersMonteeGardes, type AjustementCarteAutoMonte, type CarteAutoVue } from "./cartes-video";
 import { budgetDuStyle, retireesAvecDosage } from "./dosage";
+import { cadenceEffective, commandeALaCadence } from "./cadence";
 import { rythmeFacecam } from "./rythme";
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
@@ -111,6 +115,10 @@ export interface EtatChaine {
   /** GV-N2 : mots colorés validés à l'origine, posés par une retouche ; présents (même vides), ils remplacent le calcul depuis le script. */
   emphaseValidee?: string[];
   travaux: Partial<Record<CleTravailChaine, SuiviTravail>>;
+  /** C-15b : cadence de CETTE vidéo, décidée une fois, avec les coupes ; écrite seulement à 30 (absente = 25). */
+  cadence?: 30;
+  /** C-15b : retouche qui refait l'image : la cadence est décidée de nouveau, les coupes restant celles d'avant. */
+  cadenceARevoir?: true;
   coupes?: {
     mode: "texte" | "libre";
     texteNonRetrouve: boolean;
@@ -293,6 +301,8 @@ export interface ResultatDecorChaine {
 }
 
 export interface DependancesChaine {
+  /** X-23 : les captures validées et non retirées de cette vidéo (D-13). Absente : aucune. */
+  captures?: () => Promise<(CaptureFacecam & { cle: string })[]>;
   facecam: FournisseurFacecam;
   /**
    * X1-01 : mot qui grossit (`sousTitres.poidsVariable.facecam`, ÉTEINT par défaut). Absent, faux ou en échec : la
@@ -617,7 +627,15 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   /** Mots de la prise, recalés sur la prise complète d'une reprise absorbée une fois les coupes posées. */
   const motsDeLaTranscription = async (): Promise<MotHorodate[]> => appliquerRecalages(await motsBruts(), etat.coupes?.recalages);
   if ((termine("transcrire") || rate("transcrire")) && (await attendre("apresMiseEnTexte"))) return etat;
-  if (!etat.coupes && (termine("transcrire") || rate("transcrire"))) {
+  // C-15b : décidée avant les coupes (elles se posent sur la grille des images) ; `null` = « comme le film », prise pas
+  // encore analysée. Des coupes déjà posées sans cadence gardée restent à 25.
+  const aDecider = etat.cadenceARevoir || !etat.coupes;
+  const voulue = aDecider ? cadenceEffective(c, etat) : (etat.cadence ?? 25);
+  if (aDecider && voulue !== null) {
+    if (voulue === 30) etat.cadence = 30;
+    delete etat.cadenceARevoir;
+  }
+  if (!etat.coupes && voulue !== null && (termine("transcrire") || rate("transcrire"))) {
     const m = termine("transcrire") ? await motsBruts() : [];
     const resultat = etat.travaux.transcrire?.resultat as { dureeSec?: number; motsLibres?: unknown } | undefined;
     const duree = Number(resultat?.dureeSec) || prise.dureeSec;
@@ -641,7 +659,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       ...(texte ? { texteValide: texte } : {}),
       ...(motsLibres?.length ? { motsLibres } : {}),
       ...(mesureSon ? { mesureSon } : {}),
-      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true, ...(style.niveauxDeConfiance ? { niveauxDeConfiance: true } : {}), ...(mesureSon ? { coupeAuCreux: true } : {}), ...(style.rythmeCoupes !== "actuel" ? { rythmeCoupes: style.rythmeCoupes } : {}), ...(style.fauxPositifs ? { fauxPositifs: true } : {}), ...(style.reprisesAvecTexte ? { reprisesAvecTexte: true } : {}) },
+      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true, ...(style.niveauxDeConfiance ? { niveauxDeConfiance: true } : {}), ...(mesureSon ? { coupeAuCreux: true } : {}), ...(style.rythmeCoupes !== "actuel" ? { rythmeCoupes: style.rythmeCoupes } : {}), ...(style.fauxPositifs ? { fauxPositifs: true } : {}), ...(style.reprisesAvecTexte ? { reprisesAvecTexte: true } : {}), ...(etat.cadence ? { imagesParSec: etat.cadence } : {}) },
     });
     // Les coupes déjà rétablies par Will (retouche) restent rétablies ; celles qu'il a demandées (« coupe ce passage »)
     // s'ajoutent (lot G : avant, elles étaient ignorées par la chaîne).
@@ -753,12 +771,19 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     const m = termine("transcrire") ? await motsDeLaTranscription() : [];
     // EFFETS-V4 fiche 29 : rythme, zooms d'impact et poses lus sur `rythmeVideo.facecam` (éteint : rien ne change).
     const rythme = await rythmeFacecam(c, motsDuMontage(m, etat.coupes.gardes), etat.coupes.dureeSortieSec, "9:16");
-    const r = realiser({ gardes: etat.coupes.gardes, mots: m, piste, source: sourceDim, rythme: rythme.rythmeRealisation });
+    // C-11, C-12 : le style ne passe que s'il demande autre chose que les plans d'aujourd'hui.
+    const agrandissement = c.styles?.styleVerrouille?.plans?.agrandissementMaxPct;
+    const choisi = agrandissement && agrandissement !== 115 ? agrandissement : undefined;
+    const r = realiser({ gardes: etat.coupes.gardes, mots: m, piste, source: sourceDim, rythme: rythme.rythmeRealisation, ...(choisi ? { agrandissementMaxPct: choisi } : {}), ...(rythme.plans ? { regles: rythme.plans } : {}) });
     const zoomsMonteur = zoomsDesPassages(entrees.passages);
     // EFFETS-V4 fiche 29 : les zooms d'impact viennent APRÈS ceux du monteur, qui gagne en cas de chevauchement.
     const zoomsImpacts = rythme.zoomsImpact.filter((z) => !zoomsMonteur.some((x) => z.debutSec < x.finSec && x.debutSec < z.finSec));
     // V6 « interdit de mentir » : les zooms demandés au monteur deviennent des plans serrés (rendus au cadrage).
-    etat.plans = appliquerZooms(r.plans, [...zoomsMonteur, ...zoomsImpacts], sourceDim);
+    // C-11 : à 130 demandé, la taille permise par la prise ; la piste contrôle le visage et les mains sur tout le zoom.
+    etat.plans =
+      choisi === 130
+        ? appliquerZooms(r.plans, [...zoomsMonteur, ...zoomsImpacts], sourceDim, 9 / 16, tailleMaxPermise(choisi, sourceDim, { largeur: 1080, hauteur: 1920 }), piste)
+        : appliquerZooms(r.plans, [...zoomsMonteur, ...zoomsImpacts], sourceDim);
     // Lot F1 : plans des autres formats demandés (aucun : rien n'est écrit).
     preparerDeclinaisons(etat, c, { piste, source: sourceDim });
   }
@@ -778,7 +803,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
 
   // 5. Passe image (Look Will) sur la bande utile ; ratée : la prise est recadrée telle quelle.
   const avecPasse = c.briques.etalonnage !== false;
-  if (etat.plans && avecPasse && aRelancer("passe")) {
+  if (etat.plans && voulue !== null && avecPasse && aRelancer("passe")) {
     const sourceDim = dimensionsSource(etat);
     const lut = c.styles.lut && c.styles.lut.id !== "aucune" ? c.medias?.[c.styles.lut.id] : undefined;
     const look = (c.entrees as { facecamLookWill?: { peauLab?: number[]; murLab?: number[] } }).facecamLookWill;
@@ -787,7 +812,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       depots: { image: await deposer(cle("image-10bits.mp4"), "video/mp4") },
       parametres: {
         etape: "passe",
-        ...parametresCadence(CADENCE_CHAINE_FACECAM),
+        ...parametresCadence(etat.cadence ?? 25),
+        ...lumiereStableDeLaCommande(c),
         bande: bandeAvecDeclinaisons(etat, sourceDim) ?? bandeDesPlans(etat.plans, sourceDim),
         image: entrees.image,
         ...demandeRetouche(c),
@@ -855,7 +881,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       depots: { montage: await deposer(cle("montage.mov"), "video/quicktime"), vignette: await deposer(cle("vignette.jpg"), "image/jpeg") },
       parametres: {
         etape: "cadrage",
-        ...parametresCadence(CADENCE_CHAINE_FACECAM),
+        ...parametresCadence(etat.cadence ?? 25),
         ...(avecImage ? { bande: passe!.bande ?? { x: 0 } } : { preparer: true, bande: { x: 0 } }),
         plans: etat.plans.map((p) => ({ debutSec: p.debutSec, finSec: p.finSec, priseDebutSec: p.priseDebutSec, priseFinSec: p.priseFinSec, cadre: p.cadre })),
         son: await lire(sonCle),
@@ -1116,6 +1142,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
           if (posee) cartes.push(posee);
         }
       }
+      // X-23 : une capture retirée depuis ne sort plus, même reprise d'une version d'avant ; lecture en panne : retirée.
+      if (cartes?.some((x) => x.expliquer)) cartes = expliquerEncorePermis(cartes, { captures: await deps.captures?.().catch(() => undefined), mots });
       const lut = c.styles.lut && c.styles.lut.id !== "aucune" ? c.medias?.[c.styles.lut.id] : undefined;
       // Vérif V1 : les cartes automatiques retirées depuis le chat ne reviennent pas.
       const retirees = lireReglagesMonteur(c.entrees).cartesAutoRetirees;
@@ -1239,7 +1267,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     if (hab.effets?.length && (await avancerEffetsChaine(hab, outils, sauter))) return;
     if (hab.cartes.some((x) => x.statut === "soumise")) return;
     // Composition finale (une seule, 9:16) : mêmes reprises que l'avocat (séries d'essais, échec définitif).
-    hab.composition = await avancerCompositions(hab.composition ?? {}, commandeAvecVerre(c, hab.base), ["9:16"], hab.base, "complet", `${ctx.travailId}-facecam${hab.remesureCouleurs ? "-remesure" : ""}${etat.relanceHabillage ? "-relance" : ""}`, outils);
+    hab.composition = await avancerCompositions(hab.composition ?? {}, commandeALaCadence(commandeAvecVerre(c, hab.base), etat.cadence ?? 25), ["9:16"], hab.base, "complet", `${ctx.travailId}-facecam${hab.remesureCouleurs ? "-remesure" : ""}${etat.relanceHabillage ? "-relance" : ""}`, outils);
     const faite = hab.composition["9:16"];
     if (faite?.phase === "faite") hab.sortie = { fichierCle: faite.sortieCle, ...(faite.masterCle ? { masterCle: faite.masterCle } : {}), vignetteCle: faite.vignetteCle, alertes: faite.alertes, ...(faite.mesures ? { mesures: faite.mesures } : {}) };
   }
@@ -1269,6 +1297,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         prefixe: cle("effets"),
         vignette,
         dureeSec,
+        ...(etat.cadence ? { imagesParSec: etat.cadence } : {}),
       },
       outils,
     );

@@ -29,6 +29,7 @@ import { avancerCompositions, type BaseComposition, type EtatMontage, type Outil
 import { ErreurRendu, suivreRendu } from "@/fournisseurs/rendu/client";
 import { dispositionQuiTient, type MemoireCartesAuto, SOUS_TITRES_FACECAM, textesAffichesDesCartes } from "@/briques/habillage-facecam";
 import { calerCarteTous, miseEnPage, preparerCarteTous } from "@/briques/motion";
+import { preparerExpliquer } from "@/briques/motion/expliquer";
 import { grouperSousTitresFacecam } from "@/briques/habillage-facecam/sous-titres";
 import { recalerSurCoupes } from "@/briques/sous-titres/groupement";
 import type { PisteVisage, PlanCamera } from "@/briques/realisation";
@@ -62,6 +63,7 @@ import {
 import type { DemandeFacecam } from "@/fournisseurs/facecam/client";
 import { ZERO } from "@/lib/montants";
 import type { ResultatFabrication, SortieProduite } from "../types";
+import { expliquerEncorePermis } from "./monteur/expliquer";
 import { cadenceDeLaReprise, commandeALaCadence, type EtatCadence } from "./cadence";
 import { alertesAvecBilan, bilanDeLaChaine, cochesDuBilan, niveauDuBilan, type BilanFin } from "./controle-fin";
 import { noterExportSoigne } from "./qualite-image";
@@ -70,7 +72,9 @@ import { alertesControles, bandeDesPlans, cleResultat, dimensionsSource, ESSAIS_
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
 import type { AjustementCarteAutoMonte } from "./cartes-video";
-import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, tailleDemandee, planUnique, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
+import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, lignesDuFormat, outilsAvecSonLivre, tailleDemandee, planUnique, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
+import { placementDeLaCommande } from "./placement-sous-titres";
+import { lumiereStableDeLaCommande } from "@/domaine/lumiere-stable";
 
 
 /** Ce que la chaîne garde pour les déclinaisons (petit : clés, plans, identifiants ; jamais d'image). */
@@ -245,6 +249,7 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
         bande,
         image: entrees.image,
         ...demandeRetouche(c),
+        ...lumiereStableDeLaCommande(c),
         ...(fini(t.visages) && visages?.pointsCle ? { points: await lire(visages.pointsCle), ...(visages.pisteVisageCle ? { piste: await lire(visages.pisteVisageCle) } : {}) } : {}),
         ...(lut ? { lut: { adresse: await lire(lut.cle), intensite: intensiteLutCommande(c.styles.lut) } } : {}),
         ...(look?.peauLab ? { lookWill: look } : {}),
@@ -527,6 +532,8 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
   await avancerDeclinaisons(etat, commande, ctx, deps);
   // Puis l'habillage du format (mêmes sous-titres, mêmes cartes, composition finale), comme à la fabrication.
   if (declinaisonsFinies(etat) && deps.habillage && d.repriseHabillage) {
+    // A-13 : le format ajouté livre le son visé quand le contrôle de fin est allumé (lu à chaque tour, en panne : non).
+    const outils = outilsAvecSonLivre(deps.habillage, (await deps.controleCommun?.().catch(() => false)) === true);
     if (!d.habillages) {
       const h = d.repriseHabillage;
       const simule = deps.facecam.mode === "simulation";
@@ -536,14 +543,18 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
         const posee = cartePosee(m, code, commande.intensite?.niveau);
         if (posee) cartes.push(posee);
       }
+      // X-23 : mêmes règles qu'au montage (chiffre encore dit, capture toujours là).
+      const permises = cartes.some((c) => c.expliquer) ? expliquerEncorePermis(cartes, { captures: await deps.captures?.().catch(() => undefined), mots: h.mots })! : cartes;
       const lut = commande.styles.lut && commande.styles.lut.id !== "aucune" ? commande.medias?.[commande.styles.lut.id] : undefined;
+      // D-04 : allumée, la hauteur suit le visage dans le format ajouté aussi.
+      const placement = await placementDeLaCommande(commande, etat, simule ? undefined : deps.lireJsonGz);
       await preparerHabillagesFormats(
         etat,
-        { dureeSec: h.dureeSec, mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
-        deps.habillage,
+        { ...placement, dureeSec: h.dureeSec, mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes: permises } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
+        outils,
       );
     }
-    await avancerHabillagesFormats(etat, commande, ctx, deps.habillage);
+    await avancerHabillagesFormats(etat, commande, ctx, outils);
   }
   const fini = declinaisonsFinies(etat) && (!deps.habillage || !d.repriseHabillage || habillagesFormatsRegles(etat));
   const faits = d.ratios.filter((r) => d.cadrages[r]?.statut === "termine");
@@ -654,7 +665,7 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     // Même style de carte que le 9:16 (lot C2 : Sobre ou Spectaculaire).
     const mp = { ...miseEnPage(rendu.ratioMotion, rendu.dispositionMotion, c.finSec - c.debutSec), ...(c.style ? { style: c.style } : {}) };
     const carte = c.carte ? calerCarteTous(c.carte, e.mots, c.debutSec, mp.images / mp.fps) : undefined;
-    const r = preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
+    const r = c.expliquer ? preparerExpliquer(c.expliquer, mp, { ligneSousTitresPct: position }) : preparerCarteTous({ carte, code: e.versionSimple ? undefined : c.code, repli: c.repli ? calerCarteTous(c.repli, e.mots, c.debutSec, mp.images / mp.fps) : undefined }, mp);
     if (!r.parametres) continue;
     // Clé d'après le rendu : une carte identique (4:5 plein écran en 4:5 et en 16:9) n'est rendue qu'une fois.
     const suffixe = `${nomRatio(rendu.ratioMotion)}${rendu.dispositionMotion === "moitie-haute" ? "-haut" : ""}`;
@@ -674,11 +685,14 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
   }
   // D-23 : la même taille demandée pour chaque format, par-dessus la lettre du format.
   const taille = tailleDemandee(e);
-  const echelle = taille ? (echelleTexteFormat(ratio) ?? W / 1080) * taille : echelleTexteFormat(ratio);
-  const groupes = grouperSousTitresFacecam(e.mots, ratio, e.sousTitresMaison && { ...e.sousTitresMaison, echelle });
+  const demandee = taille ? (echelleTexteFormat(ratio) ?? W / 1080) * taille : echelleTexteFormat(ratio);
+  const groupes = grouperSousTitresFacecam(e.mots, ratio, e.sousTitresMaison && { ...e.sousTitresMaison, echelle: demandee });
   // Mots importants : une règle unique avec repli (emphase du script, sinon mots forts de la transcription), dans le style choisi.
   const { segments: marques, source: sourceMotsImportants } = marquerMotsDuScript(e.coupesSec?.length ? recalerSurCoupes(groupes, e.coupesSec, { fenetreSec: SOUS_TITRES_FACECAM.fenetreCoupeSec }) : groupes, emphaseAffichee(e));
   const segments = marquerRetires(marques, e.sousTitresOrdres?.retires);
+  // D-04 : la hauteur suit le visage, plan par plan. L'écran partagé des autres formats ne change pas.
+  const pose = e.placement && plans.length ? lignesDuFormat(ratio, plans, segments, ecransPartages, e.placement.position, taille ?? 1) : undefined;
+  const echelle = pose && pose.echelle !== 1 ? (demandee ?? W / 1080) * pose.echelle : demandee;
   // Finitions du 10/10 : un titre affiché n'est pas répété en sous-titre (comme en 9:16).
   const textesAffiches = textesAffichesDesCartes(posees.map((c) => ({ ...c, disposition: renduCarteFormat(ratio, c.disposition).posee === "plein-ecran" ? ("plein-ecran" as const) : ("moitie-haute" as const) })));
   const entree: EntreeComposition = {
@@ -693,6 +707,7 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     sourcePreCadree: true,
     source10bits: true,
     positionSousTitresPct: position,
+    ...(pose?.lignes.length ? { lignesSousTitres: pose.lignes } : {}),
     ...(ecransPartages.length ? { ecransPartages } : {}),
     ...(cartesPleinEcran.length ? { cartesPleinEcran } : {}),
     ...(e.lookLutCle ? { lookBroll: { lutCle: e.lookLutCle, ...(e.lookLutIntensite !== undefined ? { intensite: e.lookLutIntensite } : {}) } } : {}),
@@ -704,7 +719,8 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     ? controlerFormat({
         ratio,
         plans,
-        sousTitres: { centrePct: position, jonctions: ecransPartages.map((x) => ({ debutSec: x.debutSec, finSec: x.finSec, centrePct: x.ligne!.centrePct, ...(x.ligne?.colonne ? { colonne: x.ligne.colonne } : {}) })) },
+        sousTitres: { centrePct: position, jonctions: [...ecransPartages.map((x) => ({ debutSec: x.debutSec, finSec: x.finSec, centrePct: x.ligne!.centrePct, ...(x.ligne?.colonne ? { colonne: x.ligne.colonne } : {}) })), ...(pose?.lignes ?? [])] },
+        ...(pose ? { placement: true } : {}),
         ecransPartages: passagesControle,
         cartesPleinEcran,
       })
@@ -770,7 +786,7 @@ export async function preparerHabillagesFormats(etat: EtatChaine, entree: Omit<E
         audioCle: e.audioCle,
         pistesDouble: e.pistesDouble,
         pistesDepuisLook: true,
-        supplements: { sourcePreCadree: e.sourcePreCadree, source10bits: e.source10bits, positionSousTitresPct: e.positionSousTitresPct, ecransPartages: e.ecransPartages, cartesPleinEcran: e.cartesPleinEcran, lookBroll: e.lookBroll, ...(e.echelleSousTitres !== undefined ? { echelleSousTitres: e.echelleSousTitres } : {}), ...(e.textesAffiches?.length ? { textesAffiches: e.textesAffiches } : {}) },
+        supplements: { sourcePreCadree: e.sourcePreCadree, source10bits: e.source10bits, positionSousTitresPct: e.positionSousTitresPct, ...(e.lignesSousTitres ? { lignesSousTitres: e.lignesSousTitres } : {}), ecransPartages: e.ecransPartages, cartesPleinEcran: e.cartesPleinEcran, lookBroll: e.lookBroll, ...(e.echelleSousTitres !== undefined ? { echelleSousTitres: e.echelleSousTitres } : {}), ...(e.textesAffiches?.length ? { textesAffiches: e.textesAffiches } : {}) },
       },
       alertesControle: h.controle?.alertes ?? [],
     };

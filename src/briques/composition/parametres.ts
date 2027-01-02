@@ -146,6 +146,8 @@ export interface EntreeComposition {
   multicamera?: MulticameraComposition;
   /** Facecam lot F1 (ajout pur) : échelle de la lettre des sous-titres (16:9 : 0,9). Absente : largeur / 1 080. */
   echelleSousTitres?: number;
+  /** D-04 : hauteur de la ligne par passage (d'après le visage). Passe APRÈS les écrans partagés et les colonnes. */
+  lignesSousTitres?: { debutSec: number; finSec: number; centrePct: number }[];
   /** D-23 : le mot dit sans couleur (« aucun »). Sous-titres maison seulement ; absent : le corail. */
   accentSousTitres?: "corail" | "aucun";
   /**
@@ -393,7 +395,8 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   // Facecam lot G : pendant un passage « côté », la ligne se tient dans la colonne de Will (même hauteur).
   const colonnesCote = (e.misesEnPage ?? []).filter((mp) => mp.mode === "cote" && mp.geometrie.cote).map((mp) => ({ debutSec: mp.debutSec, finSec: mp.finSec, centrePct: e.positionSousTitresPct ?? recette.centreSousTitres[ratio] ?? 60, colonne: { gauchePx: mp.geometrie.cote!.xPersonne, largeurPx: mp.geometrie.cote!.largeurPersonne } }));
   const jonctionsEcrans = e.ecransPartages?.length ? e.ecransPartages.map((ep) => ({ debutSec: ep.debutSec, finSec: ep.finSec, ...(ep.ligne ? { centrePct: ep.ligne.centrePct, ...(ep.ligne.colonne ? { colonne: ep.ligne.colonne } : {}) } : { centrePct: centreJonctionPct(hauteurHaut, hauteur) }) })) : undefined;
-  const jonctions = jonctionsEcrans || colonnesCote.length ? [...(jonctionsEcrans ?? []), ...colonnesCote] : undefined;
+  const lignes = e.lignesSousTitres ?? [];
+  const jonctions = jonctionsEcrans || colonnesCote.length || lignes.length ? [...(jonctionsEcrans ?? []), ...colonnesCote, ...lignes] : undefined;
   // C2-U11 : bandeau « nom et fonction » (entrée figée au lancement, absente = rien ; sans sous-titres, pas de bandeau).
   const entreeBandeau = lireEntreeBandeau(c.entrees);
   const bandeauNom = entreeBandeau && avecSousTitres ? poserBandeauNom({ ...entreeBandeau, dureeVideoSec: e.dureeSec, encadreFinSec: instantsEncadre?.a, largeur, hauteur, zone: zoneDe(ratio, reseaux), basPct: positionsVerticales(ratio, reseaux).basPct }) ?? undefined : undefined;
@@ -547,6 +550,7 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   if (e.source10bits) exportP.source10bits = true;
   if (recette.finPropre) exportP.finPropre = { ...recette.finPropre, dureeSec: e.dureeSec };
   if (recette.exportFiges) exportP.mesurerFiges = { seuilSec: recette.exportFiges.seuilSec, finSec: recette.finPropre ? recette.finPropre.tenueSec + recette.finPropre.fonduSec : 0 };
+  if (recette.exportSonLivre) exportP.sonLivre = { ...recette.exportSonLivre };
   if (recette.exportBordsSurs) Object.assign(exportP, { conversionRvbSure: true, mesurerBords: true, ...(e.instantsBords?.length ? { instantsBords: [...e.instantsBords] } : {}) });
 
   // 10/10 : garde-fou des couleurs — la prise étalonnée est une entrée de plus (lue à distance par studio-rendu).

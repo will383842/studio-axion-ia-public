@@ -449,6 +449,8 @@ export interface ParametresSon {
 }
 
 export interface ParametresExport {
+  /** A-13 : son du fichier livré, baissé une seule fois s'il dépasse (image recopiée). Absent : rien. */
+  sonLivre?: { lufs: number; toleranceLufs: number; creteMaxDbtp: number };
   fps: number;
   /** Débit moyen visé (VBR 2 passes) et plafond, kb/s. */
   debitKbps: number;
@@ -483,6 +485,11 @@ export interface ParametresExport {
   mesurerBords?: boolean;
   /** FIX-RENDU-IMAGE-FIGEE (ajout pur) : mesure `imagesFigeesHorsFin` du fichier exporté (`freezedetect`, passages d'au moins `seuilSec` ; `finSec` = fin propre, non comptée). Absent : non mesuré. */
   mesurerFiges?: { seuilSec: number; finSec: number };
+  /**
+   * D-15b (ajout pur) : relit le fichier exporté (noir, clignotements) et la clarté du master sous chaque zone de texte
+   * (parts de l'image, 24 au plus). Absent : non mesuré. Personne ne l'envoie encore.
+   */
+  mesurerFinie?: { zonesTexte: { t: number; x: number; y: number; largeur: number; hauteur: number }[] };
   /**
    * 12/10, tableau animé style « blocs/2 » (ajout pur) : instants (s) des images où les bords sont mesurés. Un fond
    * encre est plus sombre que le noir de la vidéo : la mesure se fait sur des écrans clairs. Absent : 10, 50 et 90 %.
