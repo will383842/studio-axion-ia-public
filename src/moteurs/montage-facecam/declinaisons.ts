@@ -63,6 +63,7 @@ import {
 import type { DemandeFacecam } from "@/fournisseurs/facecam/client";
 import { ZERO } from "@/lib/montants";
 import type { ResultatFabrication, SortieProduite } from "../types";
+import { expliquerEncorePermis } from "./monteur/expliquer";
 import { cadenceDeLaReprise, commandeALaCadence, type EtatCadence } from "./cadence";
 import { alertesAvecBilan, bilanDeLaChaine, cochesDuBilan, niveauDuBilan, type BilanFin } from "./controle-fin";
 import { aSoumettre, apresSoumission, delaiSansProgresMs, lireCarteGardee, prochaineSoumission, sansReprise, sansVeille, suiviFige, suiviSansEssai, veilleProgres } from "./reprise";
@@ -536,10 +537,12 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
         const posee = cartePosee(m, code, commande.intensite?.niveau);
         if (posee) cartes.push(posee);
       }
+      // X-23 : mêmes règles qu'au montage (chiffre encore dit, capture toujours là).
+      const permises = cartes.some((c) => c.expliquer) ? expliquerEncorePermis(cartes, { captures: await deps.captures?.().catch(() => undefined), mots: h.mots })! : cartes;
       const lut = commande.styles.lut && commande.styles.lut.id !== "aucune" ? commande.medias?.[commande.styles.lut.id] : undefined;
       await preparerHabillagesFormats(
         etat,
-        { dureeSec: h.dureeSec, mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
+        { dureeSec: h.dureeSec, mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes: permises } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
         deps.habillage,
       );
     }
