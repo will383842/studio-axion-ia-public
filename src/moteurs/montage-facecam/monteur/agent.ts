@@ -14,6 +14,7 @@
 import { EtatFacecam, MENTION_PLAFOND_FACECAM, type ConsigneFacecam } from "@/domaine/facecam";
 import { comprendreDemandeFormats } from "@/briques/formats-facecam/demande";
 import type { EntreeRole } from "@/generateur/roles/types";
+import type { PaletteCarte } from "@/briques/motion/palette";
 import { verifierSurMesure } from "@/briques/motion/sur-mesure";
 import { codeSurMesure } from "../raccords";
 import { appliquerOperations, cartesAutoActives, recalerPassages, type EtatMonteur, type PassageMonteur } from "./appliquer";
@@ -54,21 +55,21 @@ export function variableAvecErreurs(variable: string, erreurs: string[], cartes:
  * Cartes sur mesure d'une réponse dont le code est refusé (Poppins comprise : la carte vient d'être écrite). La durée
  * est fixée à 5 s : la vraie est bornée plus tard, elle ne peut pas être la faute.
  */
-function cartesRefusees(r: ReponseMonteur): { operation: OperationFacecam; erreur: string }[] {
+function cartesRefusees(r: ReponseMonteur, palette?: PaletteCarte): { operation: OperationFacecam; erreur: string }[] {
   let rang = 0;
   return r.operations.flatMap((operation) => {
     if (operation.type !== "ajouterCarte") return [];
     rang++;
     const code = operation.modele === null ? codeSurMesure(operation.html) : undefined;
     if (!code) return [];
-    const v = verifierSurMesure(code, 5, 1920, { policeStricte: true });
+    const v = verifierSurMesure(code, 5, 1920, { policeStricte: true, palette });
     return v.ok ? [] : [{ operation, erreur: `carte ${rang} : ${v.erreurs.join(" ; ")}`.slice(0, 200) }];
   });
 }
 
 /** Les raisons à renvoyer à Claude : cinq au plus, jamais le code de la carte. */
-export function erreursDesCartes(r: ReponseMonteur): string[] {
-  return cartesRefusees(r)
+export function erreursDesCartes(r: ReponseMonteur, palette?: PaletteCarte): string[] {
+  return cartesRefusees(r, palette)
     .slice(0, 5)
     .map((c) => c.erreur);
 }
@@ -101,6 +102,8 @@ export interface DependancesMonteur {
 export const PREFIXE_ANIMATION = "anim:";
 
 export interface EntreeMonteur {
+  /** Cartes ivoire figées sur la vidéo : consigne et contrôle des cartes sur mesure suivent. Absent : rien. */
+  cartesIvoire?: boolean;
   /** D-24b : les plans de la version, pour <plans>. */
   plans?: DonneesMonteur["plans"];
   /** D-23b : les animations à l'écran, temps du montage. */
@@ -184,6 +187,7 @@ function donnees(entree: EntreeMonteur, mots: MotMonteur[], consignes: ConsigneA
   return {
     titre: entree.titre,
     mots,
+    ...(entree.cartesIvoire ? { cartesIvoire: true } : {}),
     ...(entree.plans ? { plans: entree.plans } : {}),
     coupes: entree.etat.facecam.coupes.auto.map((c) => ({ id: c.id, type: c.type, debutSec: c.debutSec, finSec: c.finSec, libelle: c.libelle, retablie: retablies.has(c.id) })),
     passages: [
@@ -245,11 +249,12 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     const erreurs = r.ok && !r.simule ? [...(r.ecartees ?? []), ...(r.invalide ? [r.invalide] : [])] : [];
     // Les cartes sur mesure sont jugées ici, tant que Claude peut encore les réécrire : même second essai.
     const juger = !!deps.renvoyerCartes && r.ok && !r.simule;
-    const cartes = juger && lu ? erreursDesCartes(lu) : [];
+    const palette = entree.cartesIvoire ? "claire" : undefined;
+    const cartes = juger && lu ? erreursDesCartes(lu, palette) : [];
     if (erreurs.length || cartes.length) {
       const r2 = await appeler(variableAvecErreurs(variable, erreurs, cartes));
       const lu2 = lire(r2);
-      const fautes = (x: ReponseAppel, l: NonNullable<typeof lu2>) => nbEcartees(x) + l.ecartees.length + (deps.renvoyerCartes ? cartesRefusees(l).length : 0);
+      const fautes = (x: ReponseAppel, l: NonNullable<typeof lu2>) => nbEcartees(x) + l.ecartees.length + (deps.renvoyerCartes ? cartesRefusees(l, palette).length : 0);
       // Moins de fautes en rendant moins de cartes n'est pas mieux : une carte demandée serait perdue.
       if (lu2 && (!lu || (fautes(r2, lu2) < fautes(r, lu) && (!deps.renvoyerCartes || nbCartes(lu2) >= nbCartes(lu))))) {
         r = r2;
@@ -258,7 +263,7 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     }
     if (lu) {
       // Carte encore refusée : son code est retiré, la carte simple de repli la remplace.
-      const refusees = deps.renvoyerCartes && r.ok && !r.simule ? new Set(cartesRefusees(lu).map((c) => c.operation)) : new Set<OperationFacecam>();
+      const refusees = deps.renvoyerCartes && r.ok && !r.simule ? new Set(cartesRefusees(lu, entree.cartesIvoire ? "claire" : undefined).map((c) => c.operation)) : new Set<OperationFacecam>();
       const operations = lu.operations.map((op) => {
         if (!refusees.has(op) || op.type !== "ajouterCarte") return op;
         const simple = { ...op, html: null };

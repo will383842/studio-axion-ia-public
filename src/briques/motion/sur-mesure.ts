@@ -8,11 +8,12 @@
  *
  * Garde-fous (refus → repli sur le modèle fixe) : 3 à 8 s ; aucune adresse ni API réseau ; rien qui dépende de
  * l'horloge (CSS animé, minuteries, `Math.random`, `Date`) : chaque image doit se recalculer depuis `t` seul ;
- * couleurs de la charte seulement ; Manrope seulement ; texte d'au moins 3 % de la hauteur ; zones sûres (contrôlées
+ * couleurs de la charte seulement (celles de la palette de la carte) ; Manrope seulement ; texte d'au moins 3 % de la hauteur ; zones sûres (contrôlées
  * à l'image par le mode `controle`, relue par Claude).
  */
 import { DUREE_CARTE_SEC } from "./catalogue";
-import { COULEURS_PERMISES, FPS_MOTION, TAILLE_TEXTE_MIN, variablesCss, ZONES_SURES, type RatioMotion } from "./jetons";
+import { avecOpacite, COULEURS_PERMISES, FPS_MOTION, TAILLE_TEXTE_MIN, variablesCss, ZONES_SURES, type RatioMotion } from "./jetons";
+import { couleursDe, type PaletteCarte } from "./palette";
 
 export interface CodeSurMesure {
   html: string;
@@ -65,15 +66,16 @@ export function couleursDuCode(code: string): string[] {
 }
 
 /** Couleurs du code hors charte (le noir et le blanc purs compris). Les variables `var(--axion-…)` sont la voie normale. */
-export function couleursHorsCharte(code: string): string[] {
-  return couleursDuCode(code).filter((c) => !COULEURS_PERMISES.includes(c));
+export function couleursHorsCharte(code: string, palette?: PaletteCarte): string[] {
+  const permises = palette ? Object.values(couleursDe(palette)).map((c) => c.toLowerCase()) : COULEURS_PERMISES;
+  return couleursDuCode(code).filter((c) => !permises.includes(c));
 }
 
 /**
  * Contrôle statique d'une carte sur mesure. `hauteurVideo` sert au plancher des tailles de texte écrites en px
  * (3 % de la hauteur) ; les tailles calculées sont contrôlées à l'image (mode `controle`).
  */
-export function verifierSurMesure(code: CodeSurMesure, dureeSec: number, hauteurVideo = 1920, options: { policeStricte?: boolean } = {}): VerdictSurMesure {
+export function verifierSurMesure(code: CodeSurMesure, dureeSec: number, hauteurVideo = 1920, options: { policeStricte?: boolean; palette?: PaletteCarte } = {}): VerdictSurMesure {
   const erreurs: string[] = [];
   const avertissements: string[] = [];
   const tout = `${code.html}\n${code.css}\n${code.js}`;
@@ -85,7 +87,7 @@ export function verifierSurMesure(code: CodeSurMesure, dureeSec: number, hauteur
   for (const { motif, raison } of INTERDITS_CSS) if (motif.test(code.css) && !erreurs.includes(raison)) erreurs.push(raison);
   if (/<\s*style\b/i.test(code.html) || /\bstyle\s*=\s*["'][^"']*(?:animation|transition)\s*:/i.test(code.html)) erreurs.push("pas de style animé dans le HTML : le CSS va dans le champ CSS");
   if (/\bon[a-z]+\s*=/i.test(code.html)) erreurs.push("pas de gestionnaire d'événement dans le HTML");
-  const hors = couleursHorsCharte(tout);
+  const hors = couleursHorsCharte(tout, options.palette);
   if (hors.length) erreurs.push(`couleurs hors charte : ${hors.slice(0, 6).join(", ")} (utiliser var(--axion-orange), var(--axion-creme)…)`);
   for (const m of tout.matchAll(/font-family\s*:\s*([^;"}]+)/gi)) {
     const f = m[1].toLowerCase();
@@ -137,6 +139,8 @@ export interface ParametresDocument extends CodeSurMesure {
   dureeSec: number;
   /** Mode contrôle : zones sûres dessinées, texte trop petit ou hors zone encadré en rouge (image relue par Claude). */
   controle?: boolean;
+  /** Carte ivoire (`palette.ts`) ; absente : les couleurs de `jetons.ts`. */
+  palette?: PaletteCarte;
 }
 
 /**
@@ -146,7 +150,11 @@ export interface ParametresDocument extends CodeSurMesure {
  * Le code de Claude reçoit `gsap`, `racine` (#carte), `AXION` et `THREE` (si demandé) ; il n'a accès à rien d'autre.
  */
 export function documentSurMesure(p: ParametresDocument, b: BibliothequesIframe): string {
-  const vars = Object.entries(variablesCss(p.largeur, p.hauteurVideo))
+  const couleurs = couleursDe(p.palette);
+  const variables = variablesCss(p.largeur, p.hauteurVideo);
+  for (const [nom, valeur] of Object.entries(couleurs)) variables[`--axion-${nom.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`] = valeur;
+  const cadre = p.palette ? avecOpacite(couleurs.creme, 0.55) : "rgba(250,249,245,.55)";
+  const vars = Object.entries(variables)
     .map(([k, v]) => `${k}:${v}`)
     .join(";");
   const z = ZONES_SURES[p.ratio];
@@ -199,7 +207,7 @@ var tl=A._tl;
 if(!tl){tl=gsap.exportRoot();tl.pause(0)}
 gsap.globalTimeline.pause();
 function controle(){var c=document.getElementById("controle");if(!c)return;c.innerHTML="";
-var z=A.zone;var cadre=document.createElement("div");cadre.style.cssText="position:absolute;left:"+z.x+"px;top:"+z.y+"px;width:"+z.largeur+"px;height:"+z.hauteur+"px;outline:3px dashed rgba(250,249,245,.55)";c.appendChild(cadre);
+var z=A.zone;var cadre=document.createElement("div");cadre.style.cssText="position:absolute;left:"+z.x+"px;top:"+z.y+"px;width:"+z.largeur+"px;height:"+z.hauteur+"px;outline:3px dashed ${cadre}";c.appendChild(cadre);
 var marche=document.createTreeWalker(document.getElementById("carte"),NodeFilter.SHOW_TEXT);var n;
 while((n=marche.nextNode())){if(!n.textContent.trim())continue;var el=n.parentElement;var st=getComputedStyle(el);if(st.visibility==="hidden"||st.display==="none")continue;
 var o=1,e=el;while(e&&e!==document.body){o*=parseFloat(getComputedStyle(e).opacity||"1");e=e.parentElement}if(o<0.05)continue;

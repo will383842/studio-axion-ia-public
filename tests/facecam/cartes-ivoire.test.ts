@@ -42,13 +42,14 @@ describe("D-08b · la marque jusqu'à la mise en page", () => {
     }
   });
 
-  it("D-08c : un graphique suit la palette ; la carte sur mesure, non", () => {
+  it("D-08c : un graphique suit la palette ; une carte sur mesure écrite pour le noir cède la place à son repli", () => {
     expect(proprietes(entree([posee(carteExempleEtendue("graphique"))], { cartesIvoire: true }))[0]).toHaveProperty("palette", "claire");
     const code = { html: "<div id=\"t\">Bonjour</div>", css: "#t{color:#FAF9F5;font-size:80px}", js: "const tl = gsap.timeline({paused:true}); tl.from(racine, {opacity:0, duration:0.5}); AXION.enregistrer(tl);" };
     const e = entree([posee(undefined, { code, repli: carteExemple("liste") })], { cartesIvoire: true });
     const rendues = habillageFacecam(e).cartes;
     expect(rendues).toHaveLength(1);
-    expect(rendues[0].parametres.proprietes).not.toHaveProperty("palette");
+    expect(rendues[0].repli).toBe(true);
+    expect(rendues[0].parametres.proprietes).toHaveProperty("palette", "claire");
   });
 
   it("version simple : la carte du catalogue remplace le code, elle suit la palette", () => {

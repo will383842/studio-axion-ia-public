@@ -81,7 +81,13 @@ class Table(unittest.TestCase):
         self.assertEqual(media.point_sdr(0, 0, 0, "bt2020", 1.0), (0.0, 0.0, 0.0))
 
     def test_fichier_cube_et_filtre(self):
-        with tempfile.TemporaryDirectory() as d:
+        self._cube_et_filtre()
+
+    def test_filtre_dans_un_dossier_nomme_t5(self):
+        self._cube_et_filtre(prefixe="essai-t5-")
+
+    def _cube_et_filtre(self, prefixe=None):
+        with tempfile.TemporaryDirectory(prefix=prefixe) as d:
             chemin = media.table_conversion("hlg", self.PIC, taille=5, dossier=d)
             with open(chemin, encoding="ascii") as f:
                 lignes = f.read().splitlines()
@@ -91,7 +97,7 @@ class Table(unittest.TestCase):
             with mock.patch.object(media, "DOSSIER_LUTS", d), mock.patch.object(media, "TAILLE_LUT", 5):
                 f = media.filtre_preparation({"hdr": True, "transfert": "arib-std-b67", "conversion": "hlg"}, 960)
             self.assertIn("scale=in_color_matrix=bt2020:in_range=tv", f)
-            self.assertIn(f"lut3d=file={os.path.join(d, 'hlg-pic4.926-t65-v1.cube')}:interp=tetrahedral", f.replace("t5", "t65"))
+            self.assertIn(f"lut3d=file={os.path.join(d, 'hlg-pic4.926-t65-v1.cube')}:interp=tetrahedral", f.replace("-t5-v1.cube", "-t65-v1.cube"))
             self.assertTrue(f.endswith(f"{media.ETIQUETTES_BT709},fps=25:start_time=0,scale=960:-2:flags=area"))
 
 

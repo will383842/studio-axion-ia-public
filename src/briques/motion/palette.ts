@@ -9,7 +9,7 @@ import type { IdModeleMotionTous } from "./types-etendus";
 export type PaletteCarte = "claire";
 export type CouleursCarte = Readonly<Record<NomCouleur, string>>;
 
-/** Les modèles dont le dessin suit la palette claire ; la carte sur mesure reste noire. */
+/** Les modèles dont le dessin suit la palette claire (la carte sur mesure, sans modèle, la suit aussi). */
 export const MODELES_CLAIRS: readonly IdModeleMotionTous[] = ["liste", "chiffre", "avant-apres", "ligne-de-temps", "deux-colonnes", "titre", "icone-mot", "probleme-solution", "graphique", "check-list", "capture-annotee", "titre-plein-ecran", "documentaire"];
 
 const { encre, ivoire, texteClair, contour, orangeBrique } = CHARTE_2027.couleurs;
