@@ -47,6 +47,13 @@ export interface AttenduLivraison {
 export type ControleSupplementaire = (etat: EtatChaine, ratios: readonly RatioFacecam[]) => LigneControle[];
 export const controlesSupplementaires: ControleSupplementaire[] = [];
 
+/** B-10 : « réussi », pas « averti » : la prudence est voulue, la note ne baisse pas. Aucun doute : aucune ligne. */
+controlesSupplementaires.push((etat) => {
+  const n = etat.coupes?.doutes?.length ?? 0;
+  const message = n === 1 ? "1 passage non coupé par prudence." : `${n} passages non coupés par prudence.`;
+  return n ? [{ cle: "coupes-prudence", ratio: "9:16", etat: "reussi", fichierLu: "piste-montee", mesure: n, message }] : [];
+});
+
 const DUREE_ECART_SEC = { reussi: 0.1, averti: 0.5 } as const;
 const NIVEAU = { lufs: -14, tolerance: 0.5, creteMaxDbtp: -1 } as const;
 /** FFmpeg rend environ −70 LUFS pour un silence. */
