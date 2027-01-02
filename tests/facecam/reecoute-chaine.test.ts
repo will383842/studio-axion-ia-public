@@ -29,10 +29,10 @@ interface Passage {
 }
 
 /** `entendre` : ce que rend la n-ième réécoute (mots montés). */
-async function passer(c: CommandeFabrication, entendre: (montes: MotHorodate[], n: number) => MotHorodate[] | null, plus: Partial<DependancesChaine> = {}): Promise<Passage> {
+async function passer(c: CommandeFabrication, entendre: (montes: MotHorodate[], n: number) => MotHorodate[] | null, plus: Partial<DependancesChaine> = {}, depart: Partial<EtatChaine> = {}): Promise<Passage> {
   const simule = creerFacecamSimule();
   const ecoutes: Passage["ecoutes"] = [];
-  let etat = etatChaineInitial();
+  let etat: EtatChaine = { ...etatChaineInitial(), ...depart };
   const montes = () => {
     let t = 0;
     return (etat.coupes?.gardes ?? []).flatMap((g) => {
@@ -92,6 +92,13 @@ describe("B-16 · réécoute dans la chaîne", () => {
     expect(etat.tour).toBe(1);
     const retablies = (etat.monteur?.entrees?.facecam as { coupes: { retablies: string[] } }).coupes.retablies;
     expect(retablies).toHaveLength(1);
+  });
+
+  it("second montage : la ligne des reprises relues par Claude reste au bilan", async () => {
+    const avisReprises = { statut: "fait" as const, ajoutes: 2, confirmes: 1 };
+    const { etat } = await passer(commande(true), mange, {}, { avisReprises });
+    expect(etat.tour).toBe(1);
+    expect(etat.avisReprises).toEqual(avisReprises);
   });
 
   it("réécoute en panne : vidéo livrée, « non faite »", async () => {

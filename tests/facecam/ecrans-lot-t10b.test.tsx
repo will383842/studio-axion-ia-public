@@ -6,13 +6,14 @@ import { describe, expect, it, vi } from "vitest";
 import { MesMots, MotsAVerifier } from "@/components/facecam/parcours/MesMots";
 import { MonStyle } from "@/components/facecam/parcours/MonStyle";
 import { ReglagesSimples } from "@/components/facecam/parcours/ReglagesSimples";
-import { monter, texteDe, trouver } from "../aides/crochets-factices";
+import { attendre, monter, texteDe, trouver } from "../aides/crochets-factices";
 
 vi.mock("react", async (o) => ({ ...(await o<typeof import("react")>()), ...(await import("../aides/crochets-factices")).crochets }));
 const regler = vi.hoisted(() => vi.fn());
+const discuter = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(studio)/face-camera/actions-reglages", () => ({ reglerVideoAction: regler }));
 vi.mock("@/app/(studio)/face-camera/actions-mots", () => ({ ajouterMotAction: vi.fn(), retirerMotAction: vi.fn() }));
-vi.mock("@/app/(studio)/videos/actions-facecam", () => ({ discuterAvecMonteurAction: vi.fn(), validerLogoOutilAction: vi.fn() }));
+vi.mock("@/app/(studio)/videos/actions-facecam", () => ({ discuterAvecMonteurAction: discuter, validerLogoOutilAction: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 
 const rendu = (n: ReactNode) => renderToStaticMarkup(n as never);
@@ -89,6 +90,29 @@ describe("« Mes mots » (X-36)", () => {
     expect(monter(MotsAVerifier, { videoId: "v", douteux: [] }).rendre()).toBeNull();
     const h = rendu(monter(MotsAVerifier, { videoId: "v", douteux: [{ lu: "Zorblecs", propose: "Zorblex", debutSec: 12 }] }).rendre());
     for (const t of ["Zorblecs", "0:12", "Zorblex", "Oui, corriger", "Non"]) expect(h).toContain(t);
+  });
+});
+
+describe("« Oui, corriger » lit la réponse du monteur", () => {
+  const douteux = [{ lu: "Zorblecs", propose: "Zorblex", debutSec: 12 }];
+  const corriger = async (monteur: Record<string, unknown>) => {
+    discuter.mockResolvedValueOnce({ ok: true, donnees: { monteur } });
+    const m = monter(MotsAVerifier, { videoId: "v", douteux });
+    clic(m.rendre(), "Oui, corriger");
+    await attendre();
+    return rendu(m.rendre());
+  };
+
+  it("une version en route : la ligne part, la réponse est dite", async () => {
+    const h = await corriger({ texte: "Seuls les sous-titres sont refaits.", versionId: "v2" });
+    expect(h).toContain("Seuls les sous-titres sont refaits.");
+    expect(h).not.toContain("Oui, corriger");
+  });
+
+  it("seulement proposé ou pas compris : la ligne reste, la réponse est dite", async () => {
+    const h = await corriger({ texte: "Voici ce que j’ai compris." });
+    expect(h).toContain("Voici ce que j’ai compris.");
+    expect(h).toContain("Oui, corriger");
   });
 });
 

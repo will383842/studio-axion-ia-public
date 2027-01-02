@@ -788,7 +788,6 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   // D-23 : réglage allumé, Claude a aussi l'habillage dans son vocabulaire (phrases mêlées).
   const contexte = ordresAllumes ? await contexteHabillages(courante.commande, motsVus) : null;
   const cumul: ReglagesEcran = {};
-  const roleDuTour = contexte ? roleMonteurHabillage : roleMonteurFacecam;
   const r = await piloterMonteur(
     {
       titre: video.titre,
@@ -804,7 +803,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     },
     {
       // Lot G : plafond propre au monteur pour cette version (le tour commence avec ce message).
-      appeler: async (entree) => surveillerCout("monteur", videoId, await executerRolePourVideo(videoId, await roleRegle("monteur", roleDuTour), entree, { etape: "Monteur · discussion", facecam: { depuis: will.le }, parWill: true })),
+      appeler: async (entree) => surveillerCout("monteur", videoId, await executerRolePourVideo(videoId, contexte ? await roleRegle("monteur", roleMonteurHabillage) : await roleRegle("monteur", roleMonteurFacecam), entree, { etape: "Monteur · discussion", facecam: { depuis: will.le }, parWill: true })),
       nouvelId,
       cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,
       imageReference: await effets.resolveurImagesReference(),

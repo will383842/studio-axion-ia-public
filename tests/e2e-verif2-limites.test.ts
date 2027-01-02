@@ -280,6 +280,7 @@ describe("2 · Crédits HeyGen à 0", () => {
     const apres = (await depots().travaux.obtenir(t.id))!;
     expect(apres.statut).toBe("en_cours");
     expect(apres.reprise).toMatchObject({ motif: "credit", fournisseurCredit: "heygen", echecs: 1 });
+    expect(apres.reprisApresPanne).toBe(true);
     expect(Date.parse(apres.reprise!.prochainEssai) - instant).toBe(credits.RELANCE_ATTENTE_CREDIT_MS);
     const notifs = async () => (await depots().notifications.lister()).filter((n) => /Crédit HeyGen épuisé/.test(n.titre)).length;
     expect(await notifs()).toBe(1);
@@ -470,6 +471,12 @@ describe("4 · Réseau coupé", () => {
     const apres = (await depots().travaux.obtenir(t.id))!;
     expect(apres.statut).toBe("en_cours");
     expect(apres.reprise).toMatchObject({ echecs: 1 });
+    // La marque reste une fois la panne finie : `reprise` s'efface quand le travail avance, pas elle.
+    expect(apres.reprisApresPanne).toBe(true);
+    await travaux.ecrireAvancement({ travail: apres, commande: {} as never, moteur: { lignesPayees: async () => [] } as never }, { travail: { ...apres, reprisApresPanne: undefined, progression: 20 } });
+    const ensuite = (await depots().travaux.obtenir(t.id))!;
+    expect(ensuite.reprise).toBeUndefined();
+    expect(ensuite.reprisApresPanne).toBe(true);
     expect(apres.reprise?.motif).not.toBe("credit");
     expect(Date.parse(apres.reprise!.prochainEssai)).toBeGreaterThan(Date.now() - 1000);
   });

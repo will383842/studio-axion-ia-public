@@ -31,7 +31,7 @@ describe("D-24c · la phrase entière", () => {
 
   it.each([
     "relis la vidéo ?", "aucun logo ?", "tu peux relire la vidéo", "relis la vidéo et mets les sous-titres plus gros",
-    "aucun logo sauf Notion", "enlève le logo", "enlève le logo de la fin", "ajoute le logo de Notion en grand à droite",
+    "aucun logo sauf Notion", "enlève le logo de gauche", "enlève le logo de droite", "enlève le logo d'en bas", "retire le logo d’en haut", "enlève le logo de côté", "enlève le logo du haut", "enlève le logo de haut", "enlève le logo", "enlève le logo de la fin", "ajoute le logo de Notion en grand à droite",
     "alerte-moi à 20", "alerte-moi", "montre-moi un aperçu", "relis le texte", "",
   ])("laissé à Claude : « %s »", (phrase) => expect(ordreVersion(phrase)).toBeNull());
 });

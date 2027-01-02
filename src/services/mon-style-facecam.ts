@@ -64,6 +64,7 @@ export async function vueMonStyle(videoId: Id): Promise<VueMonStyle | null> {
   if ((await lireReglageFacecam("facecam.ecranUnique")) !== true) return null;
   const { vueReglagesVideo } = await import("./monteur-facecam");
   const reglages = await vueReglagesVideo(videoId);
+  if (!reglages.possible) return null;
   const { courant, precedents } = await stylesPrecedents();
   const appris = (await lireReglageFacecam("facecam.styleApprend")) === true ? await lireParametre<HabitudeMonteur[]>("facecam.habitudes", []) : [];
   return {

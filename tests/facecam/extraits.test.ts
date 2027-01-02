@@ -89,3 +89,25 @@ describe("X-38 · les coupes d'un extrait", () => {
     expect(dureeMontee(300, coupesActives(facecam, rendues))).toBeCloseTo(27.9);
   });
 });
+
+describe("X-38 avec X-33b · une phrase déplacée", () => {
+  /** La phrase `n` (10 mots) est montée à la place de la phrase `vers` : le reste se resserre ou s'écarte. */
+  const deplacer = (x: ContexteExtraits, n: number, vers: number): ContexteExtraits => {
+    const ordre = [0, 1, 2, 3, 4, 5].filter((i) => i !== n);
+    ordre.splice(vers, 0, n);
+    return { ...x, mots: x.mots.map((m, i) => ({ ...m, monteeSec: ordre.indexOf(Math.floor(i / 10)) * 10 + (i % 10) })) };
+  };
+
+  it.each([
+    ["sortie du passage vers la fin", 2, 5],
+    ["sortie du passage vers le début", 3, 0],
+    ["entrée dans le passage", 5, 2],
+    ["la dernière du passage partie au début", 3, 0],
+    ["la première du passage partie à la fin", 1, 5],
+  ])("%s : la durée reste celle des mots du passage", (_, n, vers) => {
+    const { bons } = juger([p(10, 39)], deplacer(contexte({}, [], 60), n, vers));
+    // 30 mots d'une seconde (le dernier dure 0,9 s) ; à un raccord le silence de 0,1 s ne compte pas.
+    expect(bons[0]?.dureeMonteeSec).toBeGreaterThan(29.5);
+    expect(bons[0]?.dureeMonteeSec).toBeLessThanOrEqual(29.9 + 1e-6);
+  });
+});

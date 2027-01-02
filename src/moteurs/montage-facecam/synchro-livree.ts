@@ -88,7 +88,7 @@ export const mesurerSynchro: Accroche = async ({ etat, commande, deps, ctx }) =>
   // Import à l'appel : `chaine.ts` importe les accroches, un import statique ferait une boucle.
   const { ESSAIS_MAX, identifiant, priseDe } = await import("./chaine");
   const suivi = etat.travaux["synchro-livree"];
-  const attendu = suivi?.statut === "soumis" || aSoumettre(suivi, ESSAIS_MAX);
+  const attendu = suivi?.statut === "soumis" || aSoumettre(suivi, ESSAIS_MAX - 1);
   const prise = priseDe(commande);
   if (!attendu || !prise || maintenant - Date.parse(etat.synchroLivree.debut) > ATTENTE_SYNCHRO_MS) return "continuer";
   if (suivi?.statut === "soumis") return "attendre";

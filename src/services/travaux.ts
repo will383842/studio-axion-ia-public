@@ -571,7 +571,7 @@ function inchange(actuel: Travail | null, lu: Travail): actuel is Travail {
 function seulementReprogramme(actuel: Travail | null, lu: Travail): actuel is Travail {
   if (!actuel || actuel.statut !== lu.statut || actuel.tentatives !== lu.tentatives) return false;
   if (actuel.statut !== "en_cours" && actuel.statut !== "en_file") return false;
-  const sans = (t: Travail) => JSON.stringify({ ...t, modifieLe: undefined, reprise: undefined, urgent: undefined });
+  const sans = (t: Travail) => JSON.stringify({ ...t, modifieLe: undefined, reprise: undefined, reprisApresPanne: undefined, urgent: undefined });
   return sans(actuel) === sans(lu);
 }
 
@@ -620,7 +620,7 @@ export async function ecrireAvancement(lu: InstantaneTravail, sortie: { travail:
   // Mise en ligne (Will, 18/10) : un travail sorti de la file ne redevient jamais `en_file` (certains moteurs le
   // renvoient tant qu'aucune étape n'a commencé, alors que l'appel payant est déjà parti).
   const statut = sortie.travail.statut === "en_file" && actuel.statut === "en_cours" ? "en_cours" : sortie.travail.statut;
-  let travail: Travail = { ...sortie.travail, statut, reprise: undefined, estDemo: t.estDemo, urgent: actuel.urgent };
+  let travail: Travail = { ...sortie.travail, statut, reprise: undefined, estDemo: t.estDemo, urgent: actuel.urgent, ...(actuel.reprisApresPanne ? { reprisApresPanne: true as const } : {}) };
   // Relecture finale : les suites d'une fabrication terminée sont notées DANS cette écriture (jamais perdues par un arrêt).
   if (sortie.resultat && travail.statut === "termine" && travail.versionId) {
     const video = await d.videos.obtenir(travail.cibleId);
@@ -784,6 +784,7 @@ export async function ecrirePanne(lu: InstantaneTravail, erreur: unknown, instan
     const entre = t.reprise?.motif !== "credit";
     await d.travaux.enregistrer({
       ...actuel,
+      reprisApresPanne: true,
       reprise: {
         echecs: (t.reprise?.echecs ?? 0) + 1,
         premiereLe: t.reprise?.premiereLe ?? iso,
@@ -812,6 +813,7 @@ export async function ecrirePanne(lu: InstantaneTravail, erreur: unknown, instan
       statut: "echec",
       erreur: erreurTravail,
       reprise: undefined,
+      reprisApresPanne: true,
       etapes: t.etapes.map((e) => (e.cle === enCours?.cle ? { ...e, statut: "echec" as const, erreur: erreurTravail } : e)),
       modifieLe: iso,
     };
@@ -831,7 +833,7 @@ export async function ecrirePanne(lu: InstantaneTravail, erreur: unknown, instan
     return { ecrit: true };
   }
   const entreEnAttente = !!suite.reprise?.attenteDepuis && !t.reprise?.attenteDepuis;
-  await d.travaux.enregistrer({ ...actuel, reprise: suite.reprise, modifieLe: iso });
+  await d.travaux.enregistrer({ ...actuel, reprise: suite.reprise, reprisApresPanne: true, modifieLe: iso });
   if (entreEnAttente) {
     await journaliser("fabrication", "Fabrication ralentie chez un outil : reprise automatique", { type: "video", id: t.cibleId });
     // GV2-22 : le fondateur est prévenu dès l'entrée en attente (une seule fois par entrée), pas 24 h plus tard.

@@ -11,7 +11,7 @@ import type { MotHorodate } from "@/domaine/types";
 import {
   DEMI_HAUTEUR_SOUS_TITRES_V4, ficheV4, sousTitresSurLesYeuxV4, ySousTitresV4, type FicheCatalogueV4,
 } from "@/moteurs/montage-facecam-animee/realisateur/catalogue-v4";
-import { idsPlaquettesAVideoOuvertes } from "@/moteurs/montage-facecam-animee/repli-telephone-video";
+import { idsPlaquettesAVideoOuvertes } from "@/moteurs/montage-facecam-animee/plaquettes-video-ouvertes";
 import { zoneTexte } from "@/reseaux/zone-texte";
 
 /** Air gardé de part et d'autre d'un passage occupé (s). */

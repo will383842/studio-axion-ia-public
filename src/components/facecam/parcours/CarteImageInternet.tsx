@@ -34,6 +34,14 @@ export function CarteImageInternet({ images, enRecherche, resultat, erreur, onRe
     if (i.etat === "controle") return <p className={TEXTE}>Nous vérifions l’image.</p>;
     if (i.etat === "refusee") return <p className={TEXTE}>{dans?.includes(i.id) ? "Refusée. Elle sort de la prochaine version ; les versions déjà faites la montrent encore." : "Refusée."}</p>;
     const echec = erreur?.imageId === i.id ? erreur : undefined;
+    const relance = echec && (
+      <>
+        <p className={TEXTE}>{echec.message}</p>
+        <button type="button" className={BOUTON} onClick={() => onRepondre(i.id, echec.reponse)}>
+          Réessayer
+        </button>
+      </>
+    );
     return (
       <>
         {/* eslint-disable-next-line @next/next/no-img-element -- adresse signée, courte */}
@@ -54,30 +62,20 @@ export function CarteImageInternet({ images, enRecherche, resultat, erreur, onRe
         {i.etat === "acceptee" ? (
           <>
             <p className={TEXTE}>{dans?.includes(i.id) ? "Elle est dans la vidéo." : "Notée. Elle n’est pas encore dans la vidéo."}</p>
-            {onPoser && (
-              <>
-                {!dans?.includes(i.id) && (
-                  <button type="button" className={BOUTON} onClick={() => onPoser(i.id)}>
-                    La mettre à l’instant du lecteur
-                  </button>
-                )}
-                <button type="button" className={BOUTON} onClick={() => onRepondre(i.id, "non")}>
-                  Finalement non
-                </button>
-              </>
+            {relance}
+            {onPoser && !dans?.includes(i.id) && (
+              <button type="button" className={BOUTON} onClick={() => onPoser(i.id)}>
+                La mettre à l’instant du lecteur
+              </button>
             )}
+            <button type="button" className={BOUTON} onClick={() => onRepondre(i.id, "non")}>
+              Non
+            </button>
           </>
         ) : (
           <>
             <p className={TEXTE}>Sans réponse demain, elle est effacée.</p>
-            {echec && (
-              <>
-                <p className={TEXTE}>{echec.message}</p>
-                <button type="button" className={BOUTON} onClick={() => onRepondre(i.id, echec.reponse)}>
-                  Réessayer
-                </button>
-              </>
-            )}
+            {relance}
             <button type="button" className={BOUTON} onClick={() => onRepondre(i.id, "oui")}>
               Oui, je suis d’accord
             </button>

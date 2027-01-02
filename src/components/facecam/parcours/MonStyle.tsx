@@ -116,7 +116,7 @@ export function EcranMonStyle({ vue, teint = vue.teintPossible === true, claude 
         )}
         {habitudes("Ce que j’ai retenu", vue.retenu, "Retirer")}
         {habitudes("Ce que vous avez refusé", vue.refuses, "Me le reproposer")}
-        <p className="text-sm">{claude ? "12 images au plus partent, visage masqué." : "Aucune image de vous ne part chez Claude."}</p>
+        <p className="text-sm">{claude ? "12 images au plus partent chez Claude, visage masqué." : "Aucune image de vous ne part chez Claude."}</p>
         {children}
       </div>
     </details>

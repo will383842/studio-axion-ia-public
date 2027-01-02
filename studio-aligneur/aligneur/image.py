@@ -566,12 +566,19 @@ def bande_utile(sonde: dict, demandee: dict | None) -> dict:
     return {"x": x, "largeur": largeur, "hauteur": h - h % 2}
 
 
-def telecharger(adresse: str, chemin: str) -> str:
+def telecharger(adresse: str, chemin: str, maximum: int | None = None) -> str:
     if not adresse.startswith(("http://", "https://")):
         return adresse
     try:
         with urllib.request.urlopen(adresse, timeout=600) as r, open(chemin, "wb") as f:
-            shutil.copyfileobj(r, f, 1024 * 1024)
+            if maximum is None:
+                shutil.copyfileobj(r, f, 1024 * 1024)
+            else:
+                # Un octet de plus que le plafond : de quoi dire « trop gros » sans écrire le reste.
+                reste = maximum + 1
+                while reste and (bloc := r.read(min(reste, 1024 * 1024))):
+                    f.write(bloc)
+                    reste -= len(bloc)
     except OSError as e:
         raise ErreurTravail("fichier-inaccessible", f"Lecture impossible ({os.path.basename(chemin)}).") from e
     return chemin

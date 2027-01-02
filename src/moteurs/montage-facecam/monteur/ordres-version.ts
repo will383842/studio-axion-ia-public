@@ -28,7 +28,7 @@ const REGLES: readonly [RegExp, (m: RegExpExecArray) => OrdreVersion][] = [
 /** Le nom se lit sur la phrase telle qu'écrite : ses majuscules et ses accents sont gardés. */
 const UN_LOGO = /^(enl[eè]ve|retire|supprime|ajoute|mets) le logo (?:de |d['’])(.+?)\s*[.!]*$/iu;
 /** « le logo de la fin » ne nomme aucune marque ; un nom de plus de trois mots est une autre phrase. */
-const PAS_UNE_MARQUE = /^(?:la|le|les|l['’]|mon|ma|mes|notre|votre|ce|cette|fin|debut|début)(?:\s|$)/iu;
+const PAS_UNE_MARQUE = /^(?:la|le|les|l['’]|mon|ma|mes|notre|votre|ce|cette|fin|debut|début|gauche|droite|haut|bas|en|côté|cote)(?:\s|$)/iu;
 
 export function ordreVersion(demande: string): OrdreVersion | null {
   const brut = demande.replace(/\s+/g, " ").trim();
