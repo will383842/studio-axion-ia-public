@@ -20,7 +20,8 @@
     "src/app/(studio)/reglages/page.tsx",
     "deploiement/docker-compose.yml",
     "src/services/garde-prise-boucle.ts",
-    "tests/e2e-verif2-limites.test.ts"
+    "tests/e2e-verif2-limites.test.ts",
+    "tests/retouche-chat/plaquettes-fa-s15b2.test.ts"
   ],
   "accords": []
 }
