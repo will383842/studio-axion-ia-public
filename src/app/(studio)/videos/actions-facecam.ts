@@ -29,6 +29,7 @@ import {
   renommerAnimation,
   retirerAnimation,
   lireInstant,
+  preparerReglages,
   remettreCarteAuto,
   retirerCarteAuto,
   retirerHabitude,
@@ -41,6 +42,7 @@ import {
   type HabitudeMonteur,
   type ReponseFil,
 } from "@/services/monteur-facecam";
+import { annulerApercu, lancerApercu } from "@/services/apercu-facecam";
 import { lectureDeLaVersion, revenirAVersion, versionsDeLaVideo, type VueVersions } from "@/services/versions-facecam";
 
 function rafraichir(videoId?: string) {
@@ -261,5 +263,23 @@ export async function lancerVersionCompleteAction(videoId: string): Promise<Resu
 export async function repondreEffacementPriseAction(videoId: string, reponse: "oui" | "non"): Promise<Resultat<{ statut: string }>> {
   const r = await essayer(async () => ({ statut: (await repondreEffacementPrise(videoId, reponse)).statut }));
   rafraichir(videoId);
+  return r;
+}
+
+/** X-22d : voir une petite version avant de lancer la vraie. Les choix de l'écran ne sont pas appliqués. */
+export async function lancerApercuAction(videoId: string, changements: unknown): Promise<Resultat<{ travailId: string; pretVers?: string }>> {
+  const r = await essayer(async () => {
+    const p = await preparerReglages(videoId, changements);
+    if ("rien" in p) throw new ErreurStudio("APERCU_INUTILE", "Il n'y a rien à voir : rien n'a changé.");
+    const { travailId, pretVers } = await lancerApercu(videoId, { styles: p.styles, entrees: p.entrees });
+    return { travailId, ...(pretVers ? { pretVers } : {}) };
+  });
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+export async function annulerApercuAction(videoId: string): Promise<Resultat<{ annule: boolean }>> {
+  const r = await essayer(() => annulerApercu(videoId));
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }

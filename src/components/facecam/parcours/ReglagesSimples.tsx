@@ -3,10 +3,16 @@
 /**
  * RÉGLAGES SIMPLES (D-20a, D-20b) : trois lignes, puis « Plus de choix ». Un champ fermé n'est pas affiché.
  * Sans `videoId` (avant l'envoi) : les choix remontent par `onChange`, rien n'attend. Avec : « Appliquer » les envoie.
+ * X-22d : avec `apercu` (réglage `facecam.apercuRapide`), la barre propose aussi un aperçu, montré dans un cadre à part
+ * qui ne se télécharge, ne se partage et ne se publie pas. Les choix de l'écran ne sont pas appliqués par un aperçu.
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { reglerVideoAction } from "@/app/(studio)/face-camera/actions-reglages";
+import { annulerApercuAction, lancerApercuAction } from "@/app/(studio)/videos/actions-facecam";
+import { useTravaux } from "@/hooks/useTravaux";
+import type { VueTravail } from "@/services/vues";
+import type { GesteBarre } from "@/domaine/barre-lancer";
 import { BarreLancer } from "./BarreLancer";
 import { NOMS_AMBIANCE, type Ambiance } from "@/domaine/ambiance-image";
 import { RATIOS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam/ratios";
@@ -40,16 +46,52 @@ export function changements(valeurs: ReglagesEcran, choix: ReglagesEcran): Regla
   return Object.fromEntries(Object.entries(choix).filter(([cle, v]) => JSON.stringify(v) !== JSON.stringify(valeurs[cle as keyof ReglagesEcran]))) as ReglagesEcran;
 }
 
-export function ReglagesSimples({ videoId, ouverts, valeurs, onChange, barre, conseilAmbiance }: { videoId?: string; ouverts: readonly CleReglage[]; valeurs: ReglagesEcran; onChange?: (choix: ReglagesEcran) => void; barre?: boolean; conseilAmbiance?: Ambiance }) {
+/** Ce que la page lit du serveur (X-22e) quand le réglage de l'aperçu est allumé. */
+export interface ApercuEcran {
+  possible: boolean;
+  raison?: string;
+  etat: "aucun" | "en-file" | "en-cours" | "pret" | "echec";
+  adresse?: string;
+  perime: boolean;
+  /** Le travail en route : la page se rafraîchit quand il finit. */
+  travail?: VueTravail;
+}
+
+/** Les choix qui changent la piste montée : leur aperçu sort sans les animations (X-22c). */
+const CHANGE_LA_PISTE: readonly string[] = ["rythmeCoupes", "rythmePlans"];
+
+/** Suit le travail de l'aperçu, comme les autres travaux : aucune boucle de plus. */
+function SuiviApercu({ travail }: { travail: VueTravail }) {
+  const router = useRouter();
+  useTravaux({ travailId: travail.id, initial: [travail], onTermine: () => router.refresh() });
+  return null;
+}
+
+function CadreApercu({ adresse, sansAnimation }: { adresse: string; sansAnimation: boolean }) {
+  return (
+    <section aria-label="Aperçu" className="space-y-2 rounded-carte border-2 border-dashed border-(--ambre) bg-(--ambre-doux) p-3 text-charte-noir">
+      <h3 className="text-sm font-semibold">Aperçu : image réduite</h3>
+      {sansAnimation && <p className="text-sm">Les animations ne sont pas dans cet aperçu.</p>}
+      <video src={adresse} controls controlsList="nodownload" disablePictureInPicture disableRemotePlayback playsInline preload="metadata" onContextMenu={(e) => e.preventDefault()} className="mx-auto max-h-[60vh] w-full max-w-xs" />
+    </section>
+  );
+}
+
+export function ReglagesSimples({ videoId, ouverts, valeurs, onChange, barre, conseilAmbiance, apercu }: { videoId?: string; ouverts: readonly CleReglage[]; valeurs: ReglagesEcran; onChange?: (choix: ReglagesEcran) => void; barre?: boolean; conseilAmbiance?: Ambiance; apercu?: ApercuEcran | null }) {
   const router = useRouter();
   const [choix, setChoix] = useState<ReglagesEcran>({});
   const [issue, setIssue] = useState<{ echec: boolean; message: string } | null>(null);
   const [envoi, demarrer] = useTransition();
+  // Les choix que le dernier aperçu montre (perdus au rechargement), ceux que le serveur a refusés, le cadre fermé.
+  const [vus, setVus] = useState<string | null>(null);
+  const [refus, setRefus] = useState<{ choix: string; raison: string } | null>(null);
+  const [ferme, setFerme] = useState(false);
   if (!ouverts.length) return null;
 
   const montres = { ...valeurs, ...choix };
   const aAppliquer = changements(valeurs, choix);
   const nombre = Object.keys(aAppliquer).length;
+  const signes = JSON.stringify(aAppliquer);
 
   function choisir(suite: ReglagesEcran) {
     setChoix(suite);
@@ -72,6 +114,58 @@ export function ReglagesSimples({ videoId, ouverts, valeurs, onChange, barre, co
       }
     });
   }
+
+  function voirApercu() {
+    demarrer(async () => {
+      setIssue(null);
+      try {
+        const r = await lancerApercuAction(videoId!, aAppliquer);
+        if (!r.ok) {
+          setRefus({ choix: signes, raison: r.message });
+          return;
+        }
+        setVus(signes);
+        setRefus(null);
+        setFerme(false);
+        router.refresh();
+      } catch {
+        setIssue({ echec: true, message: "La connexion a coupé." });
+      }
+    });
+  }
+
+  /** « Annuler l'aperçu » et « Changer autre chose » : arrête s'il tourne, ferme le cadre. */
+  function annulerLApercu() {
+    demarrer(async () => {
+      setIssue(null);
+      try {
+        const r = await annulerApercuAction(videoId!);
+        if (!r.ok) return setIssue({ echec: true, message: r.message });
+        setFerme(true);
+        router.refresh();
+      } catch {
+        setIssue({ echec: true, message: "La connexion a coupé." });
+      }
+    });
+  }
+
+  function surGeste(g: GesteBarre) {
+    if (g === "apercu" || g === "reessayer-apercu") return voirApercu();
+    if (g === "annuler-apercu") return annulerLApercu();
+    if (g !== "video") return;
+    if (!apercu) return appliquer();
+    // La vraie passe devant : l'aperçu est arrêté d'abord ; un arrêt raté ne la retient pas.
+    demarrer(async () => {
+      await annulerApercuAction(videoId!).catch(() => undefined);
+      setFerme(true);
+      appliquer();
+    });
+  }
+
+  const enApercu = !apercu || ferme ? "aucun" : apercu.etat;
+  const raison = refus?.choix === signes ? refus.raison : apercu && !apercu.possible ? apercu.raison : undefined;
+  const etatApercu = !apercu ? null : raison === undefined ? ({ possible: true } as const) : ({ possible: false, raison } as const);
+  const sansAnimation = vus !== null && Object.keys(JSON.parse(vus) as object).some((c) => CHANGE_LA_PISTE.includes(c));
 
   const ligne = (l: (typeof LIGNES)[number]) => (
     <fieldset key={l.cle} className="space-y-1">
@@ -127,9 +221,11 @@ export function ReglagesSimples({ videoId, ouverts, valeurs, onChange, barre, co
       )}
 
       {videoId && barre && (
-        // X-22d, étape 4 : la barre, tant que l'aperçu n'a pas d'action : « Faire la vidéo » applique.
-        <BarreLancer changements={nombre} etat={{ apercu: null, enFabrication: envoi, premiereVideo: false, enApercu: "aucun", perime: false }} onGeste={(g) => g === "video" && appliquer()} />
+        // X-22d : sans `apercu`, « Faire la vidéo » seul.
+        <BarreLancer changements={nombre} etat={{ apercu: etatApercu, enFabrication: envoi, premiereVideo: false, enApercu, perime: !!apercu && (apercu.perime || (nombre > 0 && signes !== vus)) }} onGeste={surGeste} />
       )}
+      {videoId && barre && apercu?.travail && <SuiviApercu travail={apercu.travail} />}
+      {videoId && barre && enApercu === "pret" && apercu?.adresse && <CadreApercu adresse={apercu.adresse} sansAnimation={sansAnimation} />}
       {videoId && !barre && (
         <div className="space-y-2">
           {nombre > 0 && (

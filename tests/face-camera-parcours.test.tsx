@@ -242,6 +242,9 @@ describe("les actions face caméra", () => {
     versionsDeLaVideoAction: { toujours: [], nouveau: [] },
     lectureDeLaVersionAction: { toujours: [], nouveau: [] },
     revenirAVersionAction: { toujours: VIDEO, nouveau: NOUVEAU },
+    // X-22d : l'aperçu ne change pas la fiche de la vidéo ; seul l'écran face caméra est rafraîchi.
+    lancerApercuAction: { toujours: [], nouveau: NOUVEAU },
+    annulerApercuAction: { toujours: [], nouveau: NOUVEAU },
     // Le second argument est la vidéo.
     reglerSeuilAlerteAction: { toujours: ["/reglages"], nouveau: ["/videos", "/videos/x", "/face-camera", "/face-camera/x"] },
     changerFormatsFacecamAction: { toujours: VIDEO, nouveau: NOUVEAU },

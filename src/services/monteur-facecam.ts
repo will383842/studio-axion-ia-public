@@ -523,12 +523,13 @@ export async function reglerVideoFacecam(videoId: Id, changements: unknown): Pro
   return unReglageALaFois(videoId, () => regler(videoId, changements));
 }
 
-async function regler(videoId: Id, changements: unknown): Promise<Reglee> {
+/** Le début d'un réglage : lecture, champs ouverts, ce qui change. N'écrit rien. `courante` : la version de départ. */
+async function lireChangements(videoId: Id, changements: unknown) {
   const { video, courante, choisie } = await etatReglages(videoId);
   const { valeurs, erreurs } = lireReglages(changements);
   const ouverture = await ouvertureDesReglages();
   const { ouverts } = ouverture;
-  let { courant } = ouverture;
+  const { courant } = ouverture;
   const { geste, erreur: erreurGeste } = lireGesteStyle(changements);
   for (const cle of Object.keys(valeurs) as CleReglage[]) if (!ouverts.includes(cle)) erreurs[cle] = "Pas encore possible.";
   const inconnus = changements && typeof changements === "object" ? Object.keys(changements).filter((k) => !CHAMPS.some((c) => c.cle === k) && !(CLES_GESTE as readonly string[]).includes(k)) : [];
@@ -540,8 +541,8 @@ async function regler(videoId: Id, changements: unknown): Promise<Reglee> {
   // « Me montrer le visage » ne change pas l'image : il ne compte pas pour une version.
   const cles = Object.keys(changes).filter((k) => k !== "montrerVisage");
   const montrer = changes.montrerVisage;
-  if (!cles.length && !geste && montrer === undefined) return { rien: true };
-  const { niveauAnimation, formats, look, cadence } = changes;
+  const { look, cadence } = changes;
+  if (!cles.length && !geste && montrer === undefined) return { rien: true as const };
 
   // D-20c : la couleur est vérifiée avant tout ; archivée, supprimée ou étalonnage coupé : rien n'est appliqué.
   const couleur = look && look !== "aucune" ? await depots().elements.obtenir(lutPourAmbiance(look)) : undefined;
@@ -555,6 +556,35 @@ async function regler(videoId: Id, changements: unknown): Promise<Reglee> {
     ...(look || cadence ? ["L'image entière est refaite, comptez plusieurs minutes."] : []),
     ...(cadence === 30 && nominale === 25 ? ["Votre film est à 25 : 30 ne le rendra pas plus fluide."] : []),
   ].join(" ");
+  return { video, courante, choisie, ouverts, courant, geste, changes, cles, montrer, couleur, valeursDites, phrase };
+}
+
+/** Les styles de la nouvelle version : les changements posés, avec le fichier de la couleur choisie. */
+function stylesChanges(l: Pick<Exclude<Awaited<ReturnType<typeof lireChangements>>, { rien: true }>, "courante" | "changes" | "couleur">, courant: Parameters<typeof appliquerReglages>[0]["courant"]): CommandeFabrication["styles"] {
+  const styles = appliquerReglages({ styles: l.courante.commande.styles, valeurs: l.changes, courant });
+  const { couleur } = l;
+  if (couleur?.type === "lut" && styles.lut) styles.lut = { ...styles.lut, nom: couleur.nom, valeur: couleur.valeur as NonNullable<typeof styles.lut>["valeur"], fichierId: couleur.fichierId };
+  return styles;
+}
+
+/**
+ * X-22d : ce que l'aperçu doit fabriquer pour ces changements, par le même chemin que « Faire la vidéo ». N'écrit rien :
+ * un geste sur « mon style » ou « me montrer le visage » seul ne change pas l'image, c'est « rien ».
+ */
+export async function preparerReglages(videoId: Id, changements: unknown): Promise<{ rien: true } | { changes: ReglagesEcran; styles: CommandeFabrication["styles"]; entrees: Record<string, unknown>; phrase: string }> {
+  await exigerSession();
+  const l = await lireChangements(videoId, changements);
+  if ("rien" in l || !l.cles.length) return { rien: true };
+  const entrees = l.courante.commande.entrees ?? {};
+  return { changes: l.changes, styles: stylesChanges(l, l.courant), entrees: l.changes.formats ? entreesAvecFormats(entrees, l.changes.formats) : entrees, phrase: l.phrase };
+}
+
+async function regler(videoId: Id, changements: unknown): Promise<Reglee> {
+  const l = await lireChangements(videoId, changements);
+  if ("rien" in l) return { rien: true };
+  const { video, courante, choisie, ouverts, geste, changes, cles, montrer, valeursDites, phrase } = l;
+  const { niveauAnimation, formats } = changes;
+  let { courant } = l;
 
   let style: StyleGarde | undefined;
   const garder = geste?.garderPourMesVideos === true;
@@ -585,8 +615,7 @@ async function regler(videoId: Id, changements: unknown): Promise<Reglee> {
     return { ...(travailId ? { travailId } : {}), phrase, ...(style ? { style } : {}) };
   }
 
-  const styles = appliquerReglages({ styles: courante.commande.styles, valeurs: changes, courant });
-  if (couleur?.type === "lut" && styles.lut) styles.lut = { ...styles.lut, nom: couleur.nom, valeur: couleur.valeur as NonNullable<typeof styles.lut>["valeur"], fichierId: couleur.fichierId };
+  const styles = stylesChanges(l, courant);
   // Pendant une fabrication, la consigne dit aussi d'où l'on part : revenir à un choix d'avant n'est pas un double clic.
   const consigne = courante.id === choisie.id ? valeursDites : `${valeursDites} (après la version ${courante.numero})`;
   const r = await nouvelleVersion(videoId, courante.commande.entrees ?? {}, consigne, {
