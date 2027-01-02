@@ -4,13 +4,16 @@
  */
 import type { RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { phraseReglages, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
+import type { RemarqueFacecam } from "@/domaine/remarques-facecam";
 import type { Id } from "@/domaine/types";
 import type { OuvertureFacecam } from "@/domaine/facecam";
 import type { RetoucheAnimation } from "@/moteurs/montage-facecam/animation-retouches";
 import { annulerConsigne, type EtatMonteur, type ReglagesMonteur } from "@/moteurs/montage-facecam/monteur/appliquer";
 
 /** Ce qui change les entrées de la version sans passer par l'état du montage (D-24c, D-23b, X-33b). */
-export type ChangementEntrees = { entrees: "sans-logos" | "avec-logos" | "relire" } | { animations: RetoucheAnimation[] } | { ouverture: OuvertureFacecam | "origine" };
+export type ChangementEntrees = { entrees: "sans-logos" | "avec-logos" | "relire" } | { animations: RetoucheAnimation[] } | { ouverture: OuvertureFacecam | "origine" }
+  | { bruitages: "couper"; niveauAvant: string }
+  | { bruitages: "remettre" };
 
 export interface LigneProposition {
   id: string;
@@ -38,6 +41,8 @@ export interface SuiteProposition {
   correctionsAvant?: ReglagesMonteur["correctionsSousTitres"];
   /** Titre de couverture demandé : changé au lancement seulement. */
   titreCouverture?: string;
+  /** X-19b : les remarques de cette proposition, relues telles quelles si la vidéo a changé. */
+  remarques?: RemarqueFacecam[];
 }
 
 export function lignesDe(x: {
@@ -99,7 +104,7 @@ export function aLancer(p: Proposition, s: SuiteProposition): { etat?: EtatMonte
   }
   const reglages: ReglagesEcran = Object.assign({}, ...gardees.map((l) => (l.source && "reglages" in l.source ? l.source.reglages : {})));
   const formats = gardees.flatMap((l) => (l.source && "formats" in l.source ? l.source.formats : []));
-  const changements = gardees.flatMap((l) => (l.source && ("entrees" in l.source || "animations" in l.source || "ouverture" in l.source) ? [l.source] : []));
+  const changements = gardees.flatMap((l) => (l.source && ("entrees" in l.source || "animations" in l.source || "ouverture" in l.source || "bruitages" in l.source) ? [l.source] : []));
   return {
     ...(changements.length ? { changements } : {}),
     ...(etat ? { etat } : {}),
