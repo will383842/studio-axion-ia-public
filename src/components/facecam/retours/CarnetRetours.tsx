@@ -27,7 +27,7 @@ export interface ProprietesCarnetRetours {
   ajouter: (x: { versionId: Id; dansMontageSec: number; texte: string }) => Promise<Resultat<VueRemarque[]>>;
   modifier: (id: Id, texte: string) => Promise<Resultat<VueRemarque[]>>;
   retirer: (id: Id) => Promise<Resultat<VueRemarque[]>>;
-  envoyer: (ids: Id[]) => Promise<Resultat<{ remarques: VueRemarque[] }>>;
+  envoyerRemarques: (ids: Id[]) => Promise<Resultat<{ remarques: VueRemarque[] }>>;
   possible: boolean;
   /** La dictée est permise par le serveur. */
   dictee?: boolean;
@@ -174,7 +174,7 @@ export function CarnetRetours(p: ProprietesCarnetRetours) {
           disabled={occupe}
           onClick={() =>
             void faire(
-              () => p.envoyer(aEnvoyer.map((r) => r.id)),
+              () => p.envoyerRemarques(aEnvoyer.map((r) => r.id)),
               (d) => {
                 setListe(d.remarques);
                 if (!parti.current) p.onEnvoyee?.();

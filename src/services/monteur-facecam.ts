@@ -1031,7 +1031,7 @@ async function preparerTour(x: {
   const cumul: ReglagesEcran = {};
   const retouches: RetoucheAnimation[] = [];
   const phrasesAnimation: string[] = [];
-  const role = contexte ? (x.montage ? roleMonteurHabillageMontage : roleMonteurHabillage) : x.montage ? roleMonteurMontage : roleMonteurFacecam;
+  const etendu = contexte ? (x.montage ? roleMonteurHabillageMontage : roleMonteurHabillage) : x.montage ? roleMonteurMontage : null;
   const effets = await import("./effet-realiste-ia");
   const entree = {
     titre: video.titre,
@@ -1047,7 +1047,7 @@ async function preparerTour(x: {
   };
   const deps: DependancesMonteur = {
     // Lot G : plafond propre au monteur pour cette version (le tour commence avec ce message).
-    appeler: async (e) => surveillerCout("monteur", videoId, await executerRolePourVideo(videoId, await roleRegle("monteur", role), e, { etape: "Monteur · discussion", facecam: { depuis: x.depuis }, parWill: true })),
+    appeler: async (e) => surveillerCout("monteur", videoId, await executerRolePourVideo(videoId, etendu ? await roleRegle("monteur", etendu) : await roleRegle("monteur", roleMonteurFacecam), e, { etape: "Monteur · discussion", facecam: { depuis: x.depuis }, parWill: true })),
     nouvelId,
     cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,
     imageReference: await effets.resolveurImagesReference(),

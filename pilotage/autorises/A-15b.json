@@ -7,7 +7,8 @@
     "tests/facecam/sorts-animee.test.ts",
     "docs/facecam/allumage.md",
     "src/domaine/facecam-allumage.ts",
-    "tests/facecam/allumage.test.ts"
+    "tests/facecam/allumage.test.ts",
+    "tests/facecam/generateur-unique.test.ts"
   ],
   "accords": []
 }

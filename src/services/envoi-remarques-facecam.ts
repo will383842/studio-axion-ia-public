@@ -5,7 +5,7 @@
 import "server-only";
 import type { RemarqueFacecam } from "@/domaine/remarques-facecam";
 import type { Id } from "@/domaine/types";
-import { ecrireParametre, ErreurStudio, journaliser, maintenant } from "./_commun";
+import { ecrireParametre, journaliser, maintenant } from "./_commun";
 import { sousVerrouVideo } from "./fabrication";
 import type { ReponseFil } from "./monteur-facecam";
 import { listerRemarques, type VueRemarque } from "./remarques-facecam";

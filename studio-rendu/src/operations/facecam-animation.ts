@@ -26,7 +26,7 @@ export const PISTE_MONTEE = "piste-montee";
 export type VoiePiste = "directe" | "copie-h264";
 /**
  * Voie retenue d'après la mesure du 02/01/2027 : la voie directe tient la mémoire avec le paquet construit à part, 5
- * passages sur 5 à 10 s puis à 60 s (séries de 60 s sans l'option `colorSpace`).
+ * passages sur 5 à 10 s, puis à 60 s avec et sans l'option `colorSpace`.
  */
 export const VOIE_RETENUE: VoiePiste = "directe";
 
@@ -224,7 +224,7 @@ export async function executerAnimation(demande: DemandeRendu, contexte: Context
     }
     contexte.progression(94);
     const mesures = await outils.mesurer(video, signal);
-    const qualite = p.mesurerQualite ? await noterQualite(p, video, piste, dossier, signal, outils) : {};
+    const qualite: Record<string, number> = p.mesurerQualite ? await noterQualite(p, video, piste, dossier, signal, outils) : {};
     await outils.deposer(demande.sortie.urlDepot, video, "video/mp4", signal);
     const encodagesImage = 1 + copieAvecPerte;
     const releve: Record<string, number> = { ...mesures, ...qualite, encodages: encodagesImage, encodagesImage, encodagesSon: 1, sonDeLaPiste: bruitages ? 0 : 1, ...(copieAvecPerte ? { copieAvecPerte } : {}), tempsPreparationSec, tempsRenduSec, plaquettes: elementsV4.length };

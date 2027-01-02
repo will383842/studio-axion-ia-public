@@ -13,7 +13,9 @@
     "studio-rendu/src/capacites.ts",
     "studio-rendu/compositions/commune/TexteCompose.tsx",
     "tests/capacites-conteneurs.test.ts",
-    "tests/segments-rendu/version-compositions.json"
+    "tests/segments-rendu/version-compositions.json",
+    "tests/facecam/lot-s-master-apercu.test.ts",
+    "tests/facecam/niveau-livre.test.ts"
   ],
   "accords": []
 }

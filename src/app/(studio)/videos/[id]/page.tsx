@@ -406,7 +406,11 @@ export default async function PageVideo({ params, searchParams }: { params: Prom
               {d.noteQualite && !facecam?.bilan && <CarteQualite note={d.noteQualite} />}
               {ajoutees && <AlerteAjouteesDepuis videoId={v.id} ajoutees={prononciationsAjoutees} plans={plansPhrases} />}
               {etatVide && <EtatVide compact icone={STATUTS_VIDEO[v.statut].icone} titre={STATUTS_VIDEO[v.statut].libelle} phrase="Le kit de publication arrive avec la vidéo." action={statutAnnulable(v.statut) && !v.versionChoisieId ? <BoutonAnnuler videoId={v.id} apres="/videos" /> : undefined} />}
-              {facecam && prete && !ecranUnique && <VotreVideoFacecam videoId={v.id} vue={facecam} possible={prete && !enFabrication} avecOngletSousTitres={aOnglet(onglets, "sous-titres")} />}
+              {!ecranUnique && (
+                <>
+                  {facecam && prete && <VotreVideoFacecam videoId={v.id} vue={facecam} possible={prete && !enFabrication} avecOngletSousTitres={aOnglet(onglets, "sous-titres")} />}
+                </>
+              )}
               {facecam && prete && ecranUnique && (
                 <Bouton asChild taille="lg" pleineLargeur>
                   <Link href={`/face-camera/${encodeURIComponent(v.id)}`}>Corriger ma vidéo</Link>

@@ -1,0 +1,23 @@
+{
+  "fichiers": [
+    "src/app/(studio)/face-camera/actions-scene.ts",
+    "src/components/facecam/parcours/CarteScene.tsx",
+    "src/components/facecam/parcours/CarteSceneLiee.tsx",
+    "src/domaine/scene-inventee.ts",
+    "src/moteurs/montage-facecam/monteur/ordres-scene.ts",
+    "src/moteurs/montage-facecam/scene-inventee-choix.ts",
+    "src/services/scene-inventee-facecam.ts",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot7/SceneInventee.tsx",
+    "studio-rendu/compositions/interface-claire/motion-v4/lot7/SceneSeule.tsx",
+    "tests/facecam-animee/lot7-scene.test.ts",
+    "tests/facecam/aide-scene.ts",
+    "tests/facecam/carte-scene.test.tsx",
+    "tests/facecam/ordres-scene.test.ts",
+    "tests/facecam/scene-inventee-choix.test.ts",
+    "tests/facecam/scene-inventee-pose.test.ts",
+    "tests/facecam/scene-inventee-service.test.ts",
+    "tests/facecam/scene-inventee.test.ts",
+    "tests/fixtures/scene-inventee/scenes.json",
+    "pilotage/journal/D-16.md"
+  ]
+}

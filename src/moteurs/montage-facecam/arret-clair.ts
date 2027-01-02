@@ -5,6 +5,7 @@
 import { estHesitation } from "@/briques/coupes/texte";
 import type { MotHorodate } from "@/domaine/types";
 import type { EtatChaine, SuiviTravail } from "./chaine";
+import { BRIQUE_SANS_SOUS_TITRES } from "./arret-clair-noms";
 import { gardesDepuisCoupes } from "./retouche";
 
 export type MotifArret = "mise-en-texte" | "aucune-voix" | "illisible";
@@ -16,7 +17,7 @@ export const PHRASES_ARRET: Record<MotifArret, string> = {
 };
 
 /** Le nom que la chaîne écrit dans `sauts` quand l'habillage manque : « Relancer les sous-titres » le cherche. */
-export const BRIQUE_SANS_SOUS_TITRES = "Les sous-titres et cartes";
+export { BRIQUE_SANS_SOUS_TITRES };
 export const PHRASE_SOUS_TITRES_MANQUANTS = "Sous-titres manquants : vous pouvez les relancer.";
 
 /** Message écrit par `studio-aligneur` (`transcrire.py`) pour une prise sans piste son. */
