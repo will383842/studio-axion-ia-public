@@ -142,6 +142,8 @@ describe("(d) gardes de la pièce éteinte", () => {
   it("(d) aucun fichier de src n'importe plans-sans-visage", () => {
     for (const f of fichiers("src")) {
       if (f.endsWith("plans-sans-visage.ts")) continue;
+      // seul appelant prévu, derrière la porte texte.mode-carte (C11-C1 pièce B)
+      if (f.replace(/\\/g, "/").endsWith("briques/composition/parametres.ts")) continue;
       expect(readFileSync(f, "utf8"), f).not.toMatch(/(?:from|import)\s*\(?\s*["'][^"']*plans-sans-visage["']/);
     }
   });
