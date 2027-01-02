@@ -16,6 +16,7 @@ import { etatRepriseFormats } from "@/moteurs/montage-facecam/declinaisons";
 import { preparerEffetsChaine } from "@/moteurs/montage-facecam/effets-chaine";
 import { RECETTE_COMPOSITION_FACECAM } from "@/moteurs/montage-facecam/habillage";
 import { creerMoteurMontageFacecam } from "@/moteurs/montage-facecam";
+import { etatPourRetouche, repriseDeLaChaine, signatureMontage } from "@/moteurs/montage-facecam/retouche";
 
 type Cadence = 25 | 30 | "comme-le-film";
 
@@ -143,13 +144,26 @@ function outilsRendu(): OutilsMontage & { soumises: DemandeRendu[] } {
   };
 }
 
+/** L'état laissé par l'ancienne chaîne : coupes posées à 25, ni plans ni image. */
+async function coupesDejaPosees(): Promise<EtatChaine> {
+  const facecam = creerFacecamSimule();
+  let etat = etatChaineInitial();
+  for (let i = 0; i < 40 && !etat.coupes; i++) etat = await avancerChaine(etat, commande(), { travailId: "t", versionId: "ver" }, { facecam });
+  delete etat.travaux.passe;
+  delete etat.travaux.cadrage;
+  delete etat.plans;
+  delete etat.declinaisons;
+  return etat;
+}
+
 /** Les autres formats seuls, avec la cadence que `chaine.ts` gardera dans l'état. */
 async function autresFormats(cadence?: 30, style?: Cadence) {
   const facecam = creerFacecamSimule();
   const outils = outilsRendu();
   const c = commande({ ratios: ["9:16", "4:5", "1:1", "16:9"], cadence: style });
   const deps: DependancesChaine = { facecam, habillage: outils };
-  let etat: EtatChaine = { ...etatChaineInitial(), ...(cadence ? { cadence } : {}) };
+  // Style à 30 sans cadence gardée : un état EN COURS, dont les coupes ont été posées avant (un état neuf la déciderait).
+  let etat: EtatChaine = style ? await coupesDejaPosees() : { ...etatChaineInitial(), ...(cadence ? { cadence } : {}) };
   // L'état est relu depuis son texte à chaque tour, comme après un arrêt.
   for (let i = 0; i < 80 && !etat.fini && !etat.echec; i++) etat = JSON.parse(JSON.stringify(await avancerChaine(etat, c, { travailId: "t", versionId: "ver" }, deps))) as EtatChaine;
   expect(etat.fini).toBe(true);
@@ -245,3 +259,80 @@ describe("effets posés par le rythme", () => {
 
 // `chaine.ts` attend A-11c et C-11 : à écrire avec ses lignes.
 it.todo("chaîne à 30 : la passe ET le cadrage du 9:16 portent `imagesParSec: 30` (deux demandes), coupes sur la grille à 30");
+
+describe("la chaîne à la cadence de la vidéo (C-15b, lignes de `chaine.ts`)", () => {
+  async function chaine(c: CommandeFabrication, o: { cadenceNominale?: number; depart?: EtatChaine; tours?: number } = {}) {
+    const facecam = creerFacecamSimule();
+    const ordre: { visagesFinis: boolean; coupes: boolean }[] = [];
+    const deps: DependancesChaine = {
+      maintenant: () => 0,
+      facecam: {
+        ...facecam,
+        suivre: (async (route: Parameters<typeof facecam.suivre>[0], id: string) => {
+          const r = await facecam.suivre(route, id);
+          return route === "visages" && r.statut === "termine" && o.cadenceNominale ? { ...r, resultat: { ...(r.resultat as object), cadenceNominale: o.cadenceNominale } } : r;
+        }) as typeof facecam.suivre,
+      },
+    };
+    let etat = o.depart ?? etatChaineInitial();
+    for (let i = 0; i < (o.tours ?? 40) && !etat.fini && !etat.echec; i++) {
+      etat = JSON.parse(JSON.stringify(await avancerChaine(etat, c, { travailId: "t-1", versionId: "ver-1" }, deps))) as EtatChaine;
+      ordre.push({ visagesFinis: etat.travaux.visages?.statut === "termine", coupes: !!etat.coupes });
+    }
+    const images = facecam.soumises.filter((s) => s.route === "image" && s.demande.parametres?.etape !== "images").map((s) => s.demande.parametres!);
+    return { etat, images, ordre };
+  }
+
+  it("style à 30 : passe, cadrage et coupes à 30, cadence gardée dans l'état", async () => {
+    const r = await chaine(commande({ cadence: 30 }));
+    expect(r.images.map((p) => [p.etape, p.imagesParSec])).toEqual([["passe", 30], ["cadrage", 30]]);
+    expect(r.etat.cadence).toBe(30);
+    for (const g of r.etat.coupes!.gardes) for (const t of [g.debutSec, g.finSec]) expect(Math.abs(t * 30 - Math.round(t * 30))).toBeLessThan(0.05);
+  });
+
+  it("à 25, absent : rien n'est écrit ni demandé", async () => {
+    const sans = await chaine(commande());
+    const a25 = await chaine(commande({ cadence: 25 }));
+    expect(a25.etat).toStrictEqual(sans.etat);
+    expect(a25.images).toStrictEqual(sans.images);
+    expect(JSON.stringify(sans.etat)).not.toContain('"cadence"');
+    expect(JSON.stringify(sans.images)).not.toContain("imagesParSec");
+  });
+
+  it("comme le film : les coupes attendent l'analyse du visage, puis 30", async () => {
+    const r = await chaine(commande({ cadence: "comme-le-film" }), { cadenceNominale: 30 });
+    expect(r.ordre.filter((o) => o.coupes && !o.visagesFinis)).toEqual([]);
+    expect(r.etat.cadence).toBe(30);
+    expect(r.images.map((p) => p.imagesParSec)).toEqual([30, 30]);
+  });
+
+  it("un état en cours créé sans cadence, relu avec un style à 30, reste à 25", async () => {
+    // L'ancienne chaîne : coupes posées à 25, image pas encore demandée.
+    let tours = 1;
+    const depart = (await chaine(commande(), { tours })).etat;
+    while (!depart.coupes) Object.assign(depart, (await chaine(commande(), { tours: ++tours })).etat);
+    delete depart.travaux.passe;
+    delete depart.travaux.cadrage;
+    delete depart.plans;
+    const r = await chaine(commande({ cadence: 30 }), { depart });
+    expect(r.etat).not.toHaveProperty("cadence");
+    expect(JSON.stringify(r.images)).not.toContain("imagesParSec");
+  });
+
+  it("retouche : la cadence suit la reprise ; « image » refaite, elle est décidée de nouveau", async () => {
+    const fait = (await chaine(commande({ cadence: 30 }))).etat;
+    const reprise = repriseDeLaChaine(fait, signatureMontage({}, undefined), 30);
+    expect(reprise.cadence).toBe(30);
+    expect(etatPourRetouche(reprise, { entrees: {} }, new Set(["assemblage"]), []).cadence).toBe(30);
+    const refait = etatPourRetouche(reprise, { entrees: {} }, new Set(["image", "plans"]), []);
+    expect(refait).not.toHaveProperty("cadence");
+    const r = await chaine(commande({ cadence: 25 }), { depart: refait });
+    expect(r.etat).not.toHaveProperty("cadence");
+    expect(r.etat).not.toHaveProperty("cadenceARevoir");
+    expect(JSON.stringify(r.images)).not.toContain("imagesParSec");
+    const vers30 = etatPourRetouche(repriseDeLaChaine((await chaine(commande())).etat, signatureMontage({}, undefined), 30), { entrees: {} }, new Set(["image", "plans"]), []);
+    const s = await chaine(commande({ cadence: 30 }), { depart: vers30 });
+    expect(s.etat.cadence).toBe(30);
+    expect(s.images.map((p) => p.imagesParSec)).toEqual([30, 30]);
+  });
+});

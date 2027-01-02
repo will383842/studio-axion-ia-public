@@ -20,7 +20,7 @@ const refusInterdit = (id: IdInterdit) => reponseInterdit(INTERDITS_FACECAM.find
 
 export const DISPONIBILITE_OPERATIONS: Record<TypeOperationFacecam, Disponibilite> = {
   ajouterCarte: { rendu: true, par: "habillage : carte rendue (Remotion) puis posée par la composition" },
-  zoom: { rendu: true, par: "réalisation : plan serré (115 %) sur le passage, rendu au cadrage" },
+  zoom: { rendu: true, par: "réalisation : plan serré (115 %, ou 130 % si le style le demande et que la prise le permet) sur le passage, rendu au cadrage" },
   ecranPartage: { rendu: true, par: "habillage : écran partagé (carte en haut, Will en bas)" },
   miseEnPage: { rendu: true, par: "habillage : Will sur un côté ou en vignette" },
   couleurs: { rendu: true, par: "passe image : crans et teinte" },
