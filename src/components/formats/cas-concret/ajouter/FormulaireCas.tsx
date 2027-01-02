@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { ajouterCasAction, controlerCasAjouteAction } from "@/app/(studio)/cas-concret/actions";
 import { ChoixCible } from "@/components/ciblage/ChoixCible";
+import { taillesProposees } from "@/domaine/ciblage/types";
 import { Bouton } from "@/components/ui/Bouton";
 import { notifier } from "@/components/ui/Toast";
 import { LIBELLES_SECTEURS } from "../stock/filtres-stock";
@@ -160,7 +161,7 @@ export function FormulaireCas() {
           {(p) => (
             <select {...p} value={s.taille} onChange={(e) => maj("taille", e.target.value)} className={CLASSE_CHAMP}>
               <option value="">Non précisée</option>
-              {["TPE", "PME", "ETI"].map((t) => (
+              {taillesProposees(s.taille).map(({ id: t }) => (
                 <option key={t} value={t}>
                   {t}
                 </option>

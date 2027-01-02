@@ -12,7 +12,7 @@ import { cadrer, heureObjet, type ContexteObjet } from "./Objet";
 import { animDe, arrivee, cocheTracee } from "./anim-objets";
 
 /** Expéditeur écrit sur chaque notification. */
-export const EXPEDITEUR = "Axion-IA";
+export const EXPEDITEUR = "Axion-IA.com";
 /** Lettre de l'icône. */
 export const LETTRE_ICONE = "A";
 /** Cartes de la référence : 900 × 190 px, 40 px d'écart. */
