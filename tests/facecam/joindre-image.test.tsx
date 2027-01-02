@@ -18,7 +18,7 @@ vi.mock("@/app/(studio)/face-camera/actions-captures", () => ({ ajouterCaptureAc
 vi.mock("@/lib/envoi-multipart", () => ({ envoyerFichier: vi.fn(async () => ({ fichierId: "f-1" })), MESSAGE_ENVOI_RATE: "raté" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 vi.mock("@/hooks/useSaisieGardee", () => ({ useSaisieGardee: () => undefined, cleSaisie: (c: string) => c }));
-vi.mock("@/app/(studio)/face-camera/actions-chat", () => ({ lancerPropositionAction: vi.fn(async () => ({ ok: true, donnees: { pretVers: "14 h 05" } })), retirerLigneAction: vi.fn() }));
+vi.mock("@/app/(studio)/videos/actions-proposition", () => ({ lancerPropositionAction: vi.fn(async () => ({ ok: true, donnees: { pretVers: "14 h 05" } })), retirerLigneAction: vi.fn(), oublierPropositionAction: vi.fn() }));
 const etat = vi.hoisted(() => ({ valeur: {} as object }));
 vi.mock("@/components/facecam/dictee-maison", () => ({ useEtatChat: () => etat.valeur, DicteeMaison: () => null, ajouterTexte: (a: string) => a }));
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { entreesPourLogos, ordreVersion, type OrdreVersion } from "@/moteurs/montage-facecam/monteur/ordres-version";
 
 const table = { notion: { nom: "Notion" } };
-vi.mock("@/services/logos-outils", () => ({ tableLogosPermis: async () => table }));
+vi.mock("@/services/logos-outils", () => ({ tableLogosPermis: async () => table, logosAValider: async () => [] }));
 const { avecLogosFacecam } = await import("@/services/fabrication");
 
 describe("D-24c · la phrase entière", () => {
