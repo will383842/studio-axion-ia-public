@@ -29,7 +29,7 @@ import { unSeulChatFacecam } from "@/services/retouche-chat/pont-monteur";
 import { listerVosMots, motsAVerifierDeLaVideo } from "@/services/vos-mots";
 import { FriseParcours } from "@/components/facecam/parcours/FriseParcours";
 import { ReglagesSimples, type ApercuEcran } from "@/components/facecam/parcours/ReglagesSimples";
-import { apercuDeLaVideo, apercuPossible } from "@/services/apercu-facecam";
+import { apercuDeLaVideo, apercuPossible, temoinPossible } from "@/services/apercu-facecam";
 import { CarnetRetoursLie } from "@/components/facecam/retours/CarnetRetoursLie";
 import { VotrePrise } from "@/components/facecam/parcours/VotrePrise";
 import { VotreVideoFacecam } from "@/components/facecam/VotreVideoFacecam";
@@ -124,17 +124,23 @@ export default async function PageVideoFaceCamera({ params }: { params: Promise<
 }
 
 /** X-22d : réglage allumé seulement, vidéo prête. Une panne de lecture ne propose aucun aperçu. */
-async function apercuPourLEcran(videoId: string, travail: Detail["travail"]): Promise<ApercuEcran | null> {
+async function apercuPourLEcran(videoId: string, enRoute: Detail["travailApercu"]): Promise<ApercuEcran | null> {
   const [possible, etat] = await Promise.all([apercuPossible(videoId).catch(() => null), apercuDeLaVideo(videoId).catch(() => null)]);
   if (!possible || !etat) return null;
-  const enRoute = travail?.type === "apercu" && (travail.statut === "en_file" || travail.statut === "en_cours") ? travail : undefined;
-  return { ...possible, ...etat, ...(enRoute ? { travail: enRoute } : {}) };
+  const suivi = enRoute ? { travail: enRoute } : {};
+  // X-37 : le témoin a sa place dans la barre ; un réglage éteint ou sans animation : rien de plus.
+  const propose = (await temoinPossible(videoId).catch(() => null))?.possible === true;
+  const { temoin, ...lu } = etat;
+  if (temoin) {
+    const vu = { etat: lu.perime ? ("aucun" as const) : lu.etat, ...(lu.adresse ? { adresse: lu.adresse } : {}) };
+    return { ...possible, etat: "aucun", perime: false, temoin: vu, ...suivi };
+  }
+  return { ...possible, ...lu, ...(propose ? { temoin: { etat: "aucun" as const } } : {}), ...suivi };
 }
 
 async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   const v = d.video;
-  // X-22d : un aperçu ne met pas la vidéo « en fabrication » : le reste de la page l'ignore.
-  const travail = d.travail?.type === "apercu" ? null : d.travail;
+  const travail = d.travail;
   const prete = v.statut === "prete";
   const vue = await vueVotreVideo(v.id);
   // Un « Nouveau format » qui se fabrique ne bloque pas la vidéo prête (comme sur sa fiche).
@@ -155,7 +161,7 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   // La phrase suit le réglage : ne jamais dire « aucune image » quand le studio en envoie.
   const claude = modeImagesClaude(await lireReglageFacecam("facecam.imagesClaude").catch(() => undefined)) !== "aucune";
   const barre = (await lireReglageFacecam<boolean>("facecam.apercuRapide")) === true;
-  const apercu = barre && reglages?.possible && prete ? await apercuPourLEcran(v.id, d.travail) : null;
+  const apercu = barre && reglages?.possible && prete ? await apercuPourLEcran(v.id, d.travailApercu) : null;
   // Vue détaillée de « Mon style » ; en panne, la phrase du style courant.
   const monStyle = style ? await vueMonStyle(v.id).catch(() => null) : null;
   // Réglages éteints : ces deux lectures sont refusées, rien n'est rendu.

@@ -170,4 +170,17 @@ describe("X-22d · la barre et le cadre de l'aperçu", () => {
     expect(cadre().sansAnimation).toBe(true);
     expect(html(m.rendre() as ReactNode)).toContain("Les animations ne sont pas dans cet aperçu.");
   });
+
+  it("X-37 : le témoin n'est proposé que s'il est donné, et montré sous son titre", async () => {
+    reinitialiser();
+    const sans = monter(ReglagesSimples, { ...base, apercu: apercu() });
+    choisir(sans);
+    expect(trouver(sans.rendre() as ReactNode, (e) => e.type === BarreLancer)[0].props.etat).not.toHaveProperty("temoin");
+    const avec = monter(ReglagesSimples, { ...base, apercu: apercu({ temoin: { etat: "pret", adresse: "https://exemple.invalid/t.mp4" } }) });
+    choisir(avec);
+    const rendu = html(avec.rendre() as ReactNode);
+    expect(trouver(avec.rendre() as ReactNode, (e) => e.type === BarreLancer)[0].props.etat).toMatchObject({ temoin: "pret" });
+    expect(rendu).toContain("Autre style");
+    expect(html(avec.rendre() as ReactNode)).not.toContain("Les animations ne sont pas");
+  });
 });

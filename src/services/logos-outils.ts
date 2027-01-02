@@ -6,9 +6,9 @@ import { type DecisionLogo, formeEmpreinte, lireDecisions, logoPermis } from "@/
 import type { DessinLogo } from "@/briques/motion/logos-outils/types";
 import { dessinLogoOutil, LOGO_DES_OUTILS } from "@/briques/sous-titres/logos-des-outils";
 import { NOMS_OUTILS } from "@/briques/sous-titres/noms-outils";
-import { ecrireParametre, ErreurStudio, journaliser, maintenant, sousVerrou } from "./_commun";
+import { ErreurStudio, journaliser, maintenant, sousVerrou } from "./_commun";
 import { exigerSession } from "./auth";
-import { lireReglageFacecam } from "./reglages-facecam";
+import { lireReglageFacecam, ecrireReglageFacecam } from "./reglages-facecam";
 
 export type EtatLogo = "deja-accepte" | "accepte" | "refuse" | "a-valider" | "conditions-inconnues" | "interdit" | "dessin-change";
 export interface VueLogo {
@@ -141,7 +141,7 @@ export async function deciderLogo(outil: string, empreinte: string, decision: "o
   return sousVerrou(async () => {
     // On AJOUTE : l'historique est la preuve.
     const liste = [...(await listeOuRefus()), { outil, empreinte, decision, le: maintenant(), auteur: "proprietaire" }];
-    await ecrireParametre(CLE, liste);
+    await ecrireReglageFacecam(CLE, liste);
     await journaliser("logo", `Logo ${nom} : ${decision}`);
     return vues(lireDecisions(liste));
   });

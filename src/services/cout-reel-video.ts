@@ -5,11 +5,11 @@
 import "server-only";
 import type { Id } from "@/domaine/types";
 import { centimesAuSuperieur } from "@/lib/montants";
-import { depots, ecrireParametre, ErreurStudio } from "./_commun";
+import { depots, ErreurStudio } from "./_commun";
 import { exigerSession } from "./auth";
 import { signalerDepassementIndicatif } from "./budget-mensuel";
 import { depenseComptee, ligneSimulee } from "./couts";
-import { lireReglageFacecam } from "./reglages-facecam";
+import { lireReglageFacecam, ecrireReglageFacecam } from "./reglages-facecam";
 
 const CLE_SEUIL = "facecam.seuilAlerteCentimes";
 const SEUIL_CENTIMES = 10;
@@ -62,7 +62,7 @@ export async function reglerSeuilAlerte(centimes: number | null): Promise<number
   await exigerSession();
   const seuil = centimes === null ? SEUIL_CENTIMES : centimes;
   if (!seuilPermis(seuil)) throw new ErreurStudio("SEUIL_INVALIDE", "Choisissez un nombre entier entre 1 et 10 000.");
-  await ecrireParametre(CLE_SEUIL, seuil);
+  await ecrireReglageFacecam(CLE_SEUIL, seuil);
   return seuil;
 }
 

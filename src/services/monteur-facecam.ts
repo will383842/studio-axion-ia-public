@@ -16,6 +16,7 @@ import "server-only";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { optionsPayantesDemandees } from "@/briques/options-payantes/monteur";
 import type { VueCarteConfirmation } from "@/briques/options-payantes/carte";
+import { MODELE_SCENE } from "@/domaine/scene-inventee";
 import { heurePrete } from "@/domaine/facecam-parcours";
 import { dimensionsSource, priseDe } from "@/moteurs/montage-facecam/chaine";
 import { tailleMaxPermise, type PisteVisage } from "@/briques/realisation";
@@ -88,7 +89,7 @@ import { imagesPermises, modeImagesClaude } from "@/briques/regardeur/porte-visa
 import type { LectureRegard } from "@/briques/regardeur/types";
 import { lancerRetouche } from "./fabrication";
 import { roleRegle, surveillerCout } from "./modele-facecam";
-import { lireReglageFacecam } from "./reglages-facecam";
+import { lireReglageFacecam, ecrireReglageFacecam } from "./reglages-facecam";
 import { AVIS_IMAGE_PLATE, AVIS_LOG } from "@/domaine/avant-de-filmer";
 import { origineDuBudget } from "./mode-budget";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
@@ -102,7 +103,7 @@ import { roleMonteurHabillage, roleMonteurHabillageMontage, roleMonteurMontage }
 import { lireJoursGarde } from "@/domaine/garde-prise";
 import { demandeDePriseAuChat } from "./garde-prise-facecam";
 import { choisirOuverture, proposerOuvertures } from "./ouverture-facecam";
-import { ordresMontage, type OrdreMontage } from "@/moteurs/montage-facecam/monteur/ordres-montage";
+import { ordresMontage, ordreTemoin, type OrdreMontage } from "@/moteurs/montage-facecam/monteur/ordres-montage";
 import { separerQuestion, repondre, type DonneesReponse } from "@/moteurs/montage-facecam/monteur/questions-montage";
 import { appliquerMontage } from "@/moteurs/montage-facecam/monteur/coupes-et-plans";
 import { DISPONIBILITE_MONTAGE } from "@/moteurs/montage-facecam/monteur/disponibilite";
@@ -275,7 +276,7 @@ export async function listerHabitudes(): Promise<HabitudeMonteur[]> {
 /** 50 acceptées et 50 refusées, comptées à part : des refus n'effacent jamais une habitude. */
 async function ecrireHabitudes(liste: HabitudeMonteur[]): Promise<void> {
   const garder = new Set([...liste.filter((h) => !h.refusee).slice(-HABITUDES_MAX), ...liste.filter((h) => h.refusee).slice(-HABITUDES_MAX)]);
-  await ecrireParametre(CLE_HABITUDES, liste.filter((h) => garder.has(h)));
+  await ecrireReglageFacecam(CLE_HABITUDES, liste.filter((h) => garder.has(h)));
 }
 
 export async function listerRefus(): Promise<string[]> {
@@ -301,7 +302,7 @@ export async function ajouterHabitude(texte: string): Promise<HabitudeMonteur> {
 
 export async function retirerHabitude(id: Id): Promise<void> {
   await exigerSession();
-  await ecrireParametre(CLE_HABITUDES, (await toutesLesHabitudes()).filter((h) => h.id !== id));
+  await ecrireReglageFacecam(CLE_HABITUDES, (await toutesLesHabitudes()).filter((h) => h.id !== id));
 }
 
 /**
@@ -322,7 +323,7 @@ export async function lookGarde(): Promise<LookGarde | null> {
 export async function memoriserMesureLook(versionId: Id, projetMontage: Record<string, unknown> | undefined): Promise<boolean> {
   const suivant = lookMesure(await lookGarde(), versionId, (projetMontage as { lookMesure?: MesuresLook } | undefined)?.lookMesure, maintenant());
   if (!suivant) return false;
-  await ecrireParametre(CLE_LOOK, suivant);
+  await ecrireReglageFacecam(CLE_LOOK, suivant);
   return true;
 }
 
@@ -708,6 +709,12 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   if (confirmation) {
     const o = ordresMontage(demandePermise, { mots: [] });
     if (o?.[0].sorte === "annuler" || o?.[0].sorte === "avant") return finir({ texte: await annulerDepuisLeFil(videoId, o[0].sorte) });
+  }
+  // X-37 : l'animation témoin. Réglages du chat éteints : la phrase suit son chemin habituel.
+  const surTemoin = ordreTemoin(demandePermise);
+  if (surTemoin) {
+    const texte = await temoinDepuisLeFil(videoId, surTemoin);
+    if (texte) return finir({ texte });
   }
   // X-36 : « ajoute le mot … à ma liste ».
   if (await allume("facecam.vosMots")) {
@@ -1217,6 +1224,30 @@ async function regleARetenir(videoId: Id, courante: { id: Id; creeLe: string; pa
   return { texte: `Je peux retenir pour vos prochaines vidéos : « ${demande.texte} ». Répondez « oui, retiens » pour la garder.`, aGarder: { sorte: "habitude", question: "retiens", texte: demande.texte } };
 }
 
+/** X-37. `null` : la phrase suit son chemin (chat des ordres éteint, ou « autre style » sans témoin). */
+async function temoinDepuisLeFil(videoId: Id, geste: "voir" | "annuler" | "autre-style"): Promise<string | null> {
+  if ((await lireReglageFacecam("facecam.chat.ordresMontage").catch(() => false)) !== true) return null;
+  const apercus = await import("./apercu-facecam");
+  const vu = await apercus.apercuDeLaVideo(videoId);
+  // « Autre style » et « annule » ne parlent du témoin que s'il y en a un.
+  if (geste === "autre-style" && !vu.temoin) return null;
+  const allumes = (await lireReglageFacecam("facecam.apercuRapide").catch(() => false)) === true && (await lireReglageFacecam("facecam.animation.temoin").catch(() => false)) === true;
+  if (!allumes) return "Pas encore possible.";
+  try {
+    if (geste === "annuler") {
+      if (!vu.temoin || (vu.etat !== "en-file" && vu.etat !== "en-cours")) return "Aucune animation témoin en préparation.";
+      await apercus.annulerApercu(videoId);
+      return "J'ai arrêté l'animation témoin.";
+    }
+    if (geste === "voir") await apercus.lancerApercu(videoId, {}, { temoin: true });
+    else await apercus.autreStyle(videoId);
+    return "Je prépare une animation, pour voir. Votre vidéo n'est pas touchée.";
+  } catch (e) {
+    if (!(e instanceof ErreurStudio)) throw e;
+    return e.message;
+  }
+}
+
 async function oublierRegle(videoId: Id): Promise<string> {
   if ((await filEntier(videoId)).findLast((m) => m.retenu)?.retenu === "style") return "Revenez au style d'avant dans Mon style.";
   const derniere = (await listerHabitudes()).at(-1);
@@ -1553,6 +1584,18 @@ export async function lancerProposition(videoId: Id, propositionId: Id): Promise
     await changerEchange(videoId, e.id, (x) => sansLaSuite({ ...x, ...ids, ...(couverture ? { texte: `${x.texte} ${couverture}` } : {}), proposition: { ...p, etat: "lancee", ...(v.versionId ? { versionId: v.versionId } : {}) } }));
     if (e.suite.garderPourLesProchaines) await ajouterHabitude(p.message);
     return { ...ids, ...(v.pretVers ? { pretVers: v.pretVers } : {}), ...(couverture ? { couverture } : {}) };
+  });
+}
+
+/** D-16c : « non » à la scène. Toute proposition qui attendait « Lancer » pour la poser est périmée. */
+export async function perimerPropositionsDeScene(videoId: Id): Promise<void> {
+  await exigerSession();
+  await unePropositionALaFois(videoId, async () => {
+    for (const e of await filEntier(videoId)) {
+      const pose = e.proposition?.etat === "prete" && e.proposition.lignes.some((l) => l.source && "animations" in l.source && l.source.animations.some((r) => r.type === "ajouter" && r.plaquette.modele === MODELE_SCENE));
+      if (!pose) continue;
+      await changerEchange(videoId, e.id, (x) => sansLaSuite({ ...x, proposition: { ...x.proposition!, etat: "perimee" } }));
+    }
   });
 }
 
@@ -2041,7 +2084,7 @@ export async function retoucherImage(videoId: Id, image: Partial<ImageFacecam>, 
   const consigne = `Image retouchée : lumière ${nouvelle.lumiere}, couleurs ${nouvelle.couleurs}, mine ${nouvelle.mine}, dents ${nouvelle.dents} (après la version ${courante.numero})`;
   const v = enCours ? { travailId: enCours, versionId: courante.id } : await nouvelleVersion(videoId, entreesAvec(entrees, { ...etat, facecam: { ...etat.facecam, image: nouvelle } }), consigne);
   // V6 : crans ET teinte gardés ; la version qui part sera mesurée (référence de la peau et du mur, `facecamLookWill`).
-  if (options.garder) await ecrireParametre(CLE_LOOK, lookAGarder(await lookGarde(), nouvelle, etat.reglages.teinte, { videoId, versionId: v.versionId }, maintenant()));
+  if (options.garder) await ecrireReglageFacecam(CLE_LOOK, lookAGarder(await lookGarde(), nouvelle, etat.reglages.teinte, { videoId, versionId: v.versionId }, maintenant()));
   return { travailId: v.travailId };
 }
 
@@ -2054,7 +2097,7 @@ export async function validerMonLook(videoId: Id): Promise<{ reference: boolean 
   await exigerSession();
   const { courante } = await versionCourante(videoId);
   const etat = etatDe(courante.commande.entrees ?? {});
-  await ecrireParametre(CLE_LOOK, lookAGarder(await lookGarde(), etat.facecam.image, etat.reglages.teinte, { videoId, versionId: courante.id }, maintenant()));
+  await ecrireReglageFacecam(CLE_LOOK, lookAGarder(await lookGarde(), etat.facecam.image, etat.reglages.teinte, { videoId, versionId: courante.id }, maintenant()));
   const reference = await memoriserMesureLook(courante.id, courante.projetMontage as Record<string, unknown> | undefined);
   await journaliser("facecam", reference ? "Look validé : référence de la peau et du mur posée" : "Look validé : référence mesurée à la prochaine fabrication", { type: "video", id: videoId }).catch(() => undefined);
   return { reference };

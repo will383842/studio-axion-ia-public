@@ -171,6 +171,19 @@ function lirePartie(partie: string, x: ContexteOrdres): OrdreMontage | null {
 const ANNULER = /^(?:annule(?: ca)?|arrete)$/;
 const AVANT = /^(?:reviens a (?:avant|la version d avant)|remets comme avant)$/;
 
+/* X-37 : les trois ordres de l'animation témoin, la phrase ENTIÈRE seulement, sans Claude. */
+const TEMOIN: readonly [RegExp, "voir" | "annuler" | "autre-style"][] = [
+  [/^montre moi une animation d abord$/, "voir"],
+  [/^annule l animation temoin$/, "annuler"],
+  [/^essaie un autre style$/, "autre-style"],
+];
+
+export function ordreTemoin(demande: string): "voir" | "annuler" | "autre-style" | null {
+  if (/\?[\s!.]*$/.test(demande)) return null;
+  const entiere = normaliser(demande);
+  return TEMOIN.find(([motif]) => motif.test(entiere))?.[1] ?? null;
+}
+
 /** `null` : Claude décide. Une seule partie non comprise suffit. */
 export function ordresMontage(demande: string, x: ContexteOrdres): OrdreMontage[] | null {
   // Une question n'est jamais un ordre : elle referait la vidéo.

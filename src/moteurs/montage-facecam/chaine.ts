@@ -54,7 +54,7 @@ import type { EtatReecoute } from "./reecoute";
 import { appliquerRecalcul, type Recalcul } from "./recalcul-coupes";
 import { plansAvecChoix } from "./monteur/coupes-et-plans";
 import { cadenceEffective, commandeALaCadence } from "./cadence";
-import { controleApercu, estCleApercu, PREFIXE_APERCU, qualiteDe, sortieCadrage } from "./qualite-rendu";
+import { controleApercu, estCleApercu, gardesDesPlans, plansAuRendu, PREFIXE_APERCU, qualiteDe, sortieCadrage, temoinDe } from "./qualite-rendu";
 import { rythmeFacecam } from "./rythme";
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
@@ -91,7 +91,7 @@ import { BRIQUE_SANS_SOUS_TITRES, PHRASE_SOUS_TITRES_MANQUANTS, type MotifArret 
 import type { BilanFin } from "./controle-fin";
 import type { BlocAnimation } from "@/domaine/facecam-animation";
 import { STYLE_NEUTRE } from "@/domaine/facecam-style";
-import { animationFaite, avancerAnimation, avancerAnimationsFormats, blocDuFormat, marqueAnimation, poserAnimation, type ServicesAnimation } from "./animation";
+import { animationFaite, avancerAnimation, avancerAnimationsFormats, blocDuFormat, marqueAnimation, poserAnimation, preparerTemoin, type ServicesAnimation } from "./animation";
 
 export const VERSION_CHAINE_FACECAM = "chaine-facecam-1";
 /** Format du plan de scènes de la vidéo maître (9:16, 25 i/s). */
@@ -125,7 +125,16 @@ export interface SuiviTravail {
   progresDepuis?: string;
 }
 
+/** X-37 : la fenêtre du témoin, en temps de la vidéo montée ; ses plans commencent à zéro. */
+export interface FenetreTemoin {
+  decalageSec: number;
+  plans: PlanCamera[];
+}
+
+export const PHRASE_TEMOIN_RATE = "L'animation témoin n'a pas pu se faire.";
+
 export interface EtatChaine {
+  temoin?: FenetreTemoin;
   /** X-22c : cette chaîne rend un aperçu ; absent : la vraie vidéo. */
   apercu?: true;
   version: string;
@@ -593,6 +602,11 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   const qualite = qualiteDe(c);
   const apercu = qualite === "apercu";
   if (apercu) etat.apercu = true;
+  const temoin = apercu && temoinDe(c) !== null;
+  const temoinRate = () => {
+    etat.echec = { brique: "export", message: PHRASE_TEMOIN_RATE, reessayable: true };
+    return etat;
+  };
   const cle = (nom: string) => cleResultat(c, ctx.versionId, apercu ? `${PREFIXE_APERCU}${nom}` : nom);
   let entrees = lireEntreesFacecam(c.entrees);
 
@@ -794,7 +808,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     const controleRaccords = lireReglagesCoupesSon(c.styles?.styleVerrouille).coupes.controleRaccords;
     if (controleRaccords) etat.controleRaccords = true;
     else delete etat.controleRaccords;
-    const gardes = etat.coupes.gardes;
+    const gardes = etat.temoin ? gardesDesPlans(etat.temoin.plans) : etat.coupes.gardes;
     await soumettre("son", async (fichier) => ({
       source,
       depots: { son: await deposer(fichier("son.flac"), "audio/flac") },
@@ -943,12 +957,12 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   // 6. Piste montée pré-cadrée et contrôles machine.
   const imagePrete = passeFaite && (apercu || ((!deps.decor || !!etat.decor) && !!etat.effetsRealistes));
   if (imagePrete && etat.plans && (await attendre("apresImage"))) return etat;
-  if (etat.plans && termine("son") && imagePrete && aRelancer("cadrage")) {
+  if (etat.plans && termine("son") && imagePrete && (!temoin || etat.temoin) && aRelancer("cadrage")) {
     const passe = etat.travaux.passe?.resultat as { fichierCle?: string; bande?: { x: number } } | undefined;
     const sonCle = (etat.travaux.son?.resultat as { fichierCle?: string } | undefined)?.fichierCle ?? cle("son.flac");
     const avecImage = termine("passe") && !!passe?.fichierCle;
     const echelle = echelleDeLaPasse(etat.travaux.passe);
-    const plans = etat.plans;
+    const plans = etat.temoin?.plans ?? etat.plans;
     await soumettre("cadrage", async (fichier) => ({
       source: avecImage ? await lire(passe!.fichierCle!) : source,
       depots: { montage: await deposer(fichier("montage.mov"), "video/quicktime"), vignette: await deposer(fichier("vignette.jpg"), "image/jpeg") },
@@ -973,16 +987,32 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   // 6 bis. Mots de la vidéo montée (sous-titres, agent monteur) : texte validé calé sur le son monté.
   if (etat.coupes && termine("son") && etat.mots?.statut !== "fait") await calerMots();
 
+  // X-37 : l'animation est choisie sur la vidéo entière, puis le son et l'image ne sont refaits qu'autour d'elle.
+  if (temoin && !etat.temoin) {
+    if (!etat.plans || !termine("son") || etat.mots?.statut !== "fait") return etat;
+    const x = { etat, commande: c, ctx, deps, cle, mots: async () => corrigerMots(await motsMontesActuels(), lireReglagesMonteur(c.entrees).correctionsSousTitres).mots, motsAvant };
+    const passage = await preparerTemoin(x);
+    if (passage === "attendre") return etat;
+    if (!passage) return temoinRate();
+    const r = plansAuRendu(c, etat.plans, passage);
+    etat.temoin = { decalageSec: r.decalageSec, plans: [...r.plans] };
+    delete etat.travaux.son;
+    delete etat.travaux.cadrage;
+    return etat;
+  }
+
   if (rate("cadrage")) {
     etat.echec = { brique: "cadrage", message: etat.travaux.cadrage?.erreur?.message ?? "Le montage n'a pas abouti.", reessayable: true };
     return etat;
   }
   // A-10a : les animations, sur la piste montée, avant les autres formats (commande sans marque : rien).
   // X-22c : un aperçu n'attend pas une animation : celle d'avant sert si la piste n'a pas changé, sinon il sort sans.
-  if (apercu && marqueAnimation(c.entrees) && etat.animation?.statut !== "fait") sauter("Les animations", "L'aperçu est montré sans les animations.");
-  if (!apercu && marqueAnimation(c.entrees) && termine("cadrage") && etat.mots?.statut === "fait" && (!deps.monteur || etat.monteur)) {
+  if (apercu && !temoin && marqueAnimation(c.entrees) && etat.animation?.statut !== "fait") sauter("Les animations", "L'aperçu est montré sans les animations.");
+  if ((!apercu || temoin) && marqueAnimation(c.entrees) && termine("cadrage") && etat.mots?.statut === "fait" && (!deps.monteur || etat.monteur)) {
     const motsCorriges = async () => corrigerMots(await motsMontesActuels(), lireReglagesMonteur(c.entrees).correctionsSousTitres).mots;
     if ((await avancerAnimation({ etat, commande: c, ctx, deps, cle, mots: motsCorriges, motsAvant })) === "attendre") return etat;
+    // X-37 : un témoin sans son animation n'aurait rien à montrer.
+    if (temoin && etat.animation?.statut !== "fait") return temoinRate();
     if (etat.animation?.statut === "sans" && etat.animation.phrase && !etat.sauts.some((s) => s.brique === "Les animations")) sauter("Les animations", etat.animation.phrase);
   }
   // Lot F1 : pistes pré-cadrées des autres formats (aucun demandé : rien n'est soumis).
@@ -1242,8 +1272,11 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         return;
       }
       // Vérif V1 : mots corrigés dans les sous-titres depuis le fil, réappliqués à chaque habillage.
-      const mots = corrigerMots(await motsMontesActuels(), lireReglagesMonteur(c.entrees).correctionsSousTitres).mots;
-      const dureeSec = Number(montage?.dureeSec) || etat.coupes!.dureeSortieSec;
+      const corriges = corrigerMots(await motsMontesActuels(), lireReglagesMonteur(c.entrees).correctionsSousTitres).mots;
+      // X-37 : les mots de la fenêtre, recalés à zéro ; ni cartes, ni effets, ni bruitages du monteur.
+      const fenetre = etat.temoin;
+      const dureeSec = fenetre?.plans.at(-1)?.finSec ?? (Number(montage?.dureeSec) || etat.coupes!.dureeSortieSec);
+      const mots = fenetre ? motsDeLaFenetre(corriges, fenetre.decalageSec, dureeSec) : corriges;
       // Mission H : multicaméra (une fois ; panne ou option coupée : une seule caméra).
       if (deps.multicamera && !etat.multicamera && !apercu) {
         const piste = await deps.multicamera({ pisteCle: montage?.fichierCle ?? cle("montage.mov"), dureeSec, mots, coupesPrefereesSec: [], consignes: etat.coupes!.consignes.map((x) => x.texte) }).catch(() => null);
@@ -1253,9 +1286,9 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // Raccords du montage (temps monté) : les groupes de sous-titres s'y calent.
       const coupesSec: number[] = [];
       let t = 0;
-      for (const g of etat.coupes!.gardes.slice(0, -1)) coupesSec.push(+(t += g.finSec - g.debutSec).toFixed(3));
+      for (const g of (fenetre ? gardesDesPlans(fenetre.plans) : etat.coupes!.gardes).slice(0, -1)) coupesSec.push(+(t += g.finSec - g.debutSec).toFixed(3));
       let cartes: CartePosee[] | undefined;
-      if (etat.monteur?.cartes.length) {
+      if (etat.monteur?.cartes.length && !fenetre) {
         cartes = [];
         for (const m of etat.monteur.cartes.map((x) => carteDansLaVideo(x, dureeSec)).filter((x): x is CarteMonteur => !!x)) {
           const code = m.codeCle && deps.lireJsonGz && !simule ? ((await deps.lireJsonGz(m.codeCle).catch(() => null)) as CodeCarte | null) : null;
@@ -1272,7 +1305,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       const gardes = etat.coupes!.gardes;
       const cartesAuto = ajustementsAuMontage(lireReglagesMonteur(c.entrees).cartesAuto, (s) => priseVersMonteeGardes(s, gardes));
       // V6 P0 n° 9 : les effets spéciaux occupent leur passage (aucune carte automatique dessus).
-      const occupes = (etat.monteur?.effets ?? []).filter((p) => p.finSec > p.debutSec).map((p) => ({ debutSec: p.debutSec, finSec: p.finSec }));
+      const occupes = (fenetre ? [] : (etat.monteur?.effets ?? [])).filter((p) => p.finSec > p.debutSec).map((p) => ({ debutSec: p.debutSec, finSec: p.finSec }));
       // GV-MD-05b : historique des cartes lu UNE fois, figé dans l'état ; une lecture en panne ou une mémoire vide ne fige rien.
       const memoire = entrees.memoireCartes ?? etat.memoireCartes ?? (deps.memoireCartes ? await deps.memoireCartes().catch(() => undefined) : undefined);
       if (memoire && !entrees.memoireCartes && !etat.memoireCartes) etat.memoireCartes = memoire;
@@ -1283,7 +1316,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // A-10a : animation faite : les cartes automatiques du 9:16 diraient deux fois la même chose.
       const anime = animationFaite(etat);
       const sans916 = anime ? retireesAvecDosage("aucun", retireesTotal, { mots, dureeSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}) }) : retireesTotal;
-      const placement = await placementDeLaCommande(c, etat, simule ? undefined : deps.lireJsonGz);
+      const placement = await placementDeLaCommande(c, fenetre ? { ...etat, plans: fenetre.plans } : etat, simule ? undefined : deps.lireJsonGz);
       const h: HabillageFacecam = habillageFacecam({
         ...placement,
         pisteMonteeCle: montage?.fichierCle ?? cle("montage.mov"),
@@ -1331,13 +1364,14 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         demandes.push({ id: carte.id, demande, statut: "soumise", essais: 0 });
       }
       // Lot I : effets spéciaux (après les cartes) ; leur carte révélée part avec les autres cartes.
-      const fx = etat.monteur?.effets?.length ? await effetsDeLaChaine(montage, coupesSec, dureeSec, outils, pisteEffets) : null;
+      const fx = etat.monteur?.effets?.length && !fenetre ? await effetsDeLaChaine(montage, coupesSec, dureeSec, outils, pisteEffets) : null;
       // V6 : bruitages demandés au monteur (banque du studio), posés au mixage avec ceux des effets.
-      const dejaPoses = [...(fx?.bruitages ?? []), ...bruitagesDemandes(lireReglagesMonteur(c.entrees).son.bruitages, dureeSec)];
+      const dejaPoses = [...(fx?.bruitages ?? []), ...(fenetre ? [] : bruitagesDemandes(lireReglagesMonteur(c.entrees).son.bruitages, dureeSec))];
       // D-11 : les sons des animations passent après ceux du monteur et des effets ; commande sans marque : aucun.
       const sonsDesPlaquettes = (bloc: BlocAnimation | null | undefined) =>
         bruitagesDesAnimations({ entrees: c.entrees, style: (c.styles?.styleVerrouille ?? STYLE_NEUTRE).bruitages, bloc: bloc ?? null, mots, dureeSec, mouvementUni: marqueAnimation(c.entrees)?.mouvementUni === 1, dejaPoses });
-      const sons916 = sonsDesPlaquettes(anime?.bloc);
+      // X-37 : le témoin n'a pas ces sons (le bloc compte les mots de la vidéo entière, pas ceux de sa fenêtre).
+      const sons916 = sonsDesPlaquettes(fenetre ? undefined : anime?.bloc);
       if (etat.animation && (sons916.places.length || sons916.retires)) etat.animation.bruitages = sons916;
       const bruitages = [...dejaPoses, ...sons916.places];
       for (const carte of fx?.cartes ?? []) {
@@ -1527,6 +1561,14 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     }
     etat.mots = { statut: "fait", essais, source, nombre: mots.length, ...(calageEchoue ? { calageEchoue: true } : {}), ...(depose ? { cle: cleMots } : {}) };
   }
+}
+
+/** X-37 : les mots dits dans la fenêtre du témoin, sur son temps à elle. */
+function motsDeLaFenetre(mots: MotHorodate[], decalageSec: number, dureeSec: number): MotHorodate[] {
+  return mots
+    .map((m) => ({ ...m, debutSec: +(m.debutSec - decalageSec).toFixed(3), finSec: +(m.finSec - decalageSec).toFixed(3) }))
+    .filter((m) => m.finSec > 0 && m.debutSec < dureeSec)
+    .map((m) => ({ ...m, debutSec: Math.max(0, m.debutSec), finSec: Math.min(dureeSec, m.finSec) }));
 }
 
 function gardesSans(coupes: CoupeFacecam[], retablies: Set<string>, duree: number): Intervalle[] {

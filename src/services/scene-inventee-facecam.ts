@@ -177,8 +177,16 @@ async function chercher(videoId: Id): Promise<VueScene> {
   const ici = avant?.versionId === courante.id ? avant : undefined;
 
   const finir = async (sceneId: string, plaquette: PlaquetteAncree, remplaceId: string | undefined): Promise<VueScene> => {
+    // Rangée AVANT les images : après un redémarrage, « Réessayer » ne refait qu'elles.
+    await ecrire(videoId, { versionId: courante.id, etat: "echec", sceneId, plaquette, ...(remplaceId ? { remplaceId } : {}) });
     const images = await rendreImages(videoId, sceneId, plaquette, bloc, mots);
     const scene = plaquette.contenu.scene!;
+    // Un « non » donné au chat pendant le rendu tient : rien n'est écrit par-dessus.
+    const depuis = rangementDe((await depots().videos.obtenir(videoId))?.entrees);
+    if (depuis?.sceneId === sceneId && depuis.etat === "refusee") {
+      await effacerImages(images ?? undefined);
+      return vue(videoId);
+    }
     await ecrire(videoId, { versionId: courante.id, etat: images ? "en-attente" : "echec", sceneId, plaquette, ...(remplaceId ? { remplaceId } : {}), ...(images ? { images, empreinte: empreinteScene(scene) } : {}) });
     return vue(videoId);
   };
@@ -264,6 +272,8 @@ async function repondre(videoId: Id, sceneId: string, reponse: "oui" | "non"): P
     const { images: _images, ...reste } = range;
     void _images;
     await ecrire(videoId, { ...reste, etat: "refusee" });
+    // Un « oui » resté en attente de « Lancer » ne doit plus pouvoir poser la scène.
+    await (await import("./monteur-facecam")).perimerPropositionsDeScene(videoId);
     return rendre("Notée : votre vidéo ne change pas.");
   }
   if (enCours) return rendre("Une version se fabrique : répondez quand elle sera prête.");

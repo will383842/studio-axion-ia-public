@@ -9,6 +9,7 @@
  * il est fait avec elle.
  */
 import "server-only";
+import { travailAnnexe } from "@/domaine/travail-annexe";
 import type { Id, Ratio } from "@/domaine/types";
 import { comprendreDemandeFormats, declinaisonsDemandees, entreesAvecFormats, formatsDemandes, lireFormatsFacecam, PASTILLES_FORMATS, type DemandeFormats, type RatioDeclinaison, type RatioFacecam } from "@/briques/formats-facecam";
 import { depots, ErreurStudio, journaliser } from "./_commun";
@@ -46,7 +47,7 @@ async function etatVideo(videoId: Id) {
   if (!video || !courante) throw new ErreurStudio("INTROUVABLE", "Aucune version de cette vidéo.");
   if (courante.commande.formatId !== ID_FORMAT_FACECAM) throw new ErreurStudio("FORMAT", "Les formats se choisissent ici pour les vidéos face caméra.");
   const travaux = await d.travaux.lister((t) => t.cibleId === videoId);
-  const fabrication = travaux.find((t) => t.type !== "reexport" && actif(t.statut));
+  const fabrication = travaux.find((t) => !travailAnnexe(t.type) && actif(t.statut));
   const sorties = await d.sorties.lister((s) => s.versionId === courante.id);
   return { video, courante, travaux, fabrication, sorties };
 }

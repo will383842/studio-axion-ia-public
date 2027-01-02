@@ -1,5 +1,6 @@
 /** Fabrique des vues sérialisables à partir des entités (interne aux services). */
 import "server-only";
+import { travailAnnexe } from "@/domaine/travail-annexe";
 import type { ElementBibliotheque, Modele, Video } from "@/domaine/types";
 import { etatLicence } from "@/domaine/derivations";
 import { miniatureAAfficher } from "@/domaine/couverture-vignette";
@@ -32,7 +33,7 @@ export async function versCarte(v: Video): Promise<VueVideoCarte> {
   const miniature = v.miniatureChoisieId ? ((await d.miniatures.obtenir(v.miniatureChoisieId)) ?? null) : null;
   const choisie = miniature ?? miniatureAAfficher({}, await d.miniatures.lister((m) => m.videoId === v.id));
   // Un format ajouté en cours ne fait pas passer la carte « En fabrication » : la vidéo reste prête.
-  const travail = await d.travaux.trouver((t) => t.cibleId === v.id && t.type !== "reexport" && (t.statut === "en_cours" || t.statut === "en_file" || t.statut === "echec"));
+  const travail = await d.travaux.trouver((t) => t.cibleId === v.id && !travailAnnexe(t.type) && (t.statut === "en_cours" || t.statut === "en_file" || t.statut === "echec"));
   const vignette = (await urlFichier(choisie?.fichierId)) ?? (await urlFichier(principale?.vignetteFichierId));
   const duree = dureeDeLaVideo(v.dureeCibleSec, principale);
   // Lot M : réseau(x) de la vidéo ; la livraison image → vidéo de la version choisie est lue avec prudence.

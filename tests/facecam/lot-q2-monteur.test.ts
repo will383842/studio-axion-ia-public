@@ -281,4 +281,11 @@ describe("RELECTURE-92 · « coupe les bruitages pour toutes mes vidéos »", ()
     expect(texte).toContain("Je coupe les bruitages de cette vidéo");
     expect(texte).toContain("pas encore pour toutes vos vidéos");
   });
+
+  it("« remets les bruitages pour toutes mes vidéos » le dit aussi ; sans « pour toutes », rien de plus", async () => {
+    for (const c of ["facecam.chat.ordresHabillage", "facecam.bruitages", "facecam.ecranUnique"]) await ecrireParametre(c, true);
+    await preparer({ bruitages: "discrets" });
+    expect((await dire("coupe les bruitages")).texte).not.toContain("pour toutes vos vidéos");
+    expect((await dire("remets les bruitages pour toutes mes vidéos")).texte).toContain("pas encore pour toutes vos vidéos");
+  });
 });

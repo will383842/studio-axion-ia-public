@@ -899,7 +899,7 @@ async function lancerSousVerrou(videoId: Id, options: OptionsLancement): Promise
   const video = await d.videos.obtenir(videoId);
   if (!video) throw new ErreurStudio("INTROUVABLE", "Cette vidéo n'existe plus.");
   if (estVideoImportee(video)) throw new ErreurStudio("FABRICATION_INDISPONIBLE", IMPORTEE_PAS_REFABRICABLE);
-  const deja = await d.travaux.trouver((t) => t.cibleId === videoId && (t.statut === "en_cours" || t.statut === "en_file"));
+  const deja = await d.travaux.trouver((t) => t.cibleId === videoId && t.type !== "apercu" && (t.statut === "en_cours" || t.statut === "en_file"));
   if (deja) return { travailId: deja.id, versionId: deja.versionId ?? "" };
   // Brique 6 : le texte fabriqué est celui que Will a relu (une lettre changée depuis : refus, avant toute dépense).
   if (options.exigerScriptRelu) {
@@ -1045,7 +1045,7 @@ export async function maquetteRapide(videoId: Id, options: { confirme?: AccordPr
 async function maquetteSousVerrou(videoId: Id, confirme: AccordPrix, origine?: OrigineLancement): Promise<{ url: string; vignette: string; dureeSec: number; ratio: Ratio; versionId: Id; audioUrl: string }> {
   const d = depots();
   // Une fabrication déjà lancée lira (et paiera) la voix elle-même : une maquette maintenant la paierait deux fois.
-  const fabrique = await d.travaux.trouver((t) => t.cibleId === videoId && (t.statut === "en_cours" || t.statut === "en_file"));
+  const fabrique = await d.travaux.trouver((t) => t.cibleId === videoId && t.type !== "apercu" && (t.statut === "en_cours" || t.statut === "en_file"));
   if (fabrique) throw new ErreurStudio("EN_FABRICATION", "Cette vidéo est déjà en fabrication : l'aperçu rapide n'est plus utile, la vidéo arrive.");
   const commande = await construireCommande(videoId, origine ? { origine } : {});
   if (origine) commande.origine = origine;
@@ -1213,7 +1213,13 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
     const captures = marqueAnimation(recopiees)?.captures ? video.entrees?.facecamCaptures : undefined;
     const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...recopiees, ...(captures ? { facecamCaptures: captures } : {}) };
     // D-24c : la marque de relecture ne vaut que pour la version demandée ; recopiée, elle repaierait sans oui.
-    const suivantes = await avecLogosFacecam(options.relecture ? entrees : sansRelectureDemandee(entrees));
+    // X-37 : le style refusé et le choix montré par le dernier témoin suivent la vraie vidéo (réglage éteint : rien).
+    const { facecamChoixTemoin: _ancienChoix, ...sansChoix } = entrees as Record<string, unknown>;
+    void _ancienChoix;
+    const pourTemoin: CommandeFabrication = { ...courante.commande, entrees: sansChoix, ...(options.styles ? { styles: options.styles } : {}), ...(options.dosageMotion ? { dosageMotion: options.dosageMotion } : {}) };
+    const montre = await (await import("./apercu-facecam")).repriseDuTemoin(videoId, courante.id, pourTemoin).catch(() => ({}));
+    const avecTemoin = Object.keys(montre).length ? { ...sansChoix, ...montre } : entrees;
+    const suivantes = await avecLogosFacecam(options.relecture ? avecTemoin : sansRelectureDemandee(avecTemoin));
     if (suivantes !== entrees || captures) options = { ...options, entrees: suivantes };
   }
   const moteur = moteurDeCommande(courante.commande);
