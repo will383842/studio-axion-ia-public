@@ -36,10 +36,29 @@ export function retoucheDeLaCommande(c: Pick<CommandeFabrication, "styles">): Pa
   return visage?.retoucheActive === true ? parametresRetouche(visage.retouche) : undefined;
 }
 
-/** Ce qui s'ajoute aux paramètres d'une passe image : rien quand c'est éteint. */
-export function demandeRetouche(c: Pick<CommandeFabrication, "styles">): { retouche?: ParametresRetouche } {
+/** Envoyés tels quels à l'aligneur (`parametres.dents`) : part du jaune retirée, points de clarté ajoutés au plus. */
+export interface ParametresDents {
+  jaune: number;
+  clarte: number;
+}
+
+const DENTS: Record<StyleVerrouille["visage"]["dents"], ParametresDents> = {
+  aucune: { jaune: 0, clarte: 0 },
+  naturelle: { jaune: 0.35, clarte: 4 },
+  claire: { jaune: 0.4, clarte: 7 },
+};
+
+/** `undefined` = calcul doux des dents éteint. Indépendant de la retouche par niveaux. */
+export function dentsDeLaCommande(c: Pick<CommandeFabrication, "styles">): ParametresDents | undefined {
+  const visage = c.styles?.styleVerrouille?.visage;
+  return visage?.dentsActives === true ? { ...DENTS[visage.dents] } : undefined;
+}
+
+/** Ce qui s'ajoute aux paramètres d'une passe image : rien quand tout est éteint. */
+export function demandeRetouche(c: Pick<CommandeFabrication, "styles">): { retouche?: ParametresRetouche; dents?: ParametresDents } {
   const retouche = retoucheDeLaCommande(c);
-  return retouche ? { retouche } : {};
+  const dents = dentsDeLaCommande(c);
+  return { ...(retouche ? { retouche } : {}), ...(dents ? { dents } : {}) };
 }
 
 export const CORRESPONDANCE_RETOUCHE: Record<CranImage, NiveauRetouche> = { moins: "aucun", juste: "naturel", plus: "soigne" };

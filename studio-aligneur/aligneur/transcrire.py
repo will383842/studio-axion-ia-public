@@ -14,22 +14,26 @@ brique `coupes` ne voyait ni les « euh » ni les mots redits. Deux remèdes :
 le « réciterait » et masquerait les reprises. Les horodatages fins viennent ensuite de l'aligneur existant, sur le son
 monté (texte validé) : `/alignements`.
 
-Demande : { idTravail, source, depots: { transcription }, parametres: { glossaire?: [str], cles? } }
+Demande : { idTravail, source, depots: { transcription, sonLeger? }, parametres: { glossaire?: [str], cles? } }
+`depots.sonLeger` (B-11a, facultatif) : un petit fichier son est déposé en plus ; `sonLegerCle` n'est rendu que s'il l'a été.
 Résultat : { transcriptionCle, dureeSec, largeurSource, hauteurSource, mots: [{ mot, debutSec, finSec, proba }] } (mots
 inline : quelques dizaines de Ko pour une vidéo de 2 min ; le json.gz complet, segments compris, part sur R2). Les
 dimensions de la prise après rotation servent au cadrage quand `/visages` échoue (Vérif V2, 10/10).
 """
 from __future__ import annotations
 
+import logging
 import os
 from typing import Callable
 
 from .hesitations import avec_pauses_remplies
-from .media import ErreurTravail, cle, depot, deposer_json_gz, extraire_son, nettoyer_dossier, parametre, sonder
+from .media import ErreurTravail, cle, depot, deposer_fichier, deposer_json_gz, executer, extraire_son, nettoyer_dossier, parametre, sonder
+from .profil_son import mesurer
 
 MODELE_WHISPER = os.environ.get("STUDIO_WHISPER_MODELE", "small")
 DOSSIER_MODELES = os.environ.get("STUDIO_WHISPER_DOSSIER", "/app/modeles/whisper")
 MOTS_INLINE_MAX = 6000
+JOURNAL = logging.getLogger("aligneur.transcrire")
 
 _modele = None
 
@@ -102,6 +106,28 @@ def invite_glossaire(glossaire: list[str]) -> tuple[str | None, str | None]:
     return "Vidéo d'Axion-IA. Mots utilisés : " + ", ".join(termes) + ".", " ".join(termes)
 
 
+def probabilites_parole(son):
+    """Probabilité de parole par pas de 512 échantillons (16 kHz), par le détecteur de voix livré avec faster-whisper
+    (celui de `vad_filter=True`) ; None s'il est indisponible : la transcription n'échoue jamais pour lui."""
+    try:
+        import numpy as np
+        from faster_whisper.vad import get_vad_model
+
+        # Le modèle attend un multiple de 512 échantillons, en tableau à deux dimensions.
+        complet = np.pad(son, (0, -len(son) % 512))
+        return get_vad_model()(complet.reshape(1, -1)).reshape(-1)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def mesure_son(son):
+    """B-07 : la mesure du son pour les coupes au creux ; None si elle échoue (jamais bloquante)."""
+    try:
+        return mesurer(son, 16000, probabilites_parole(son))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def transcrire_fichier(chemin_son: str, glossaire: list[str], progression: Callable[[int], None] | None = None, duree: float = 0.0) -> dict:
     modele = charger_whisper()
     invite, mots_cles = invite_whisper(glossaire)
@@ -139,9 +165,32 @@ def transcrire_fichier(chemin_son: str, glossaire: list[str], progression: Calla
     # V6 : pauses remplies retrouvées dans le son (Whisper les efface), ajoutées comme mots « euh ».
     son = lire_son_16k(chemin_son)
     ajoutees = 0
+    mesure = None
     if son is not None:
         mots, ajoutees = avec_pauses_remplies(son, 16000, mots)
-    return {"mots": mots, "segments": sortie_segments, "dureeSec": round(total, 3), "langue": getattr(info, "language", "fr"), "hesitationsAcoustiques": ajoutees}
+        mesure = mesure_son(son)
+    resultat = {"mots": mots, "segments": sortie_segments, "dureeSec": round(total, 3), "langue": getattr(info, "language", "fr"), "hesitationsAcoustiques": ajoutees}
+    # Elle ne part que dans le fichier compressé de la transcription, jamais dans la réponse de la route.
+    if mesure:
+        resultat["mesureSon"] = mesure
+    return resultat
+
+
+def deposer_son_leger(demande: dict, chemin_son: str, dossier: str) -> str | None:
+    """B-11a : si la demande porte `depots.sonLeger`, le WAV déjà calé sur le début de la vidéo (ses secondes sont celles
+    des mots) part en AAC mono 64 kb/s, 16 kHz. Rend la clé, ou None : la transcription ne rate jamais pour lui."""
+    adresse = (demande.get("depots") or {}).get("sonLeger")
+    if not adresse:
+        return None
+    try:
+        leger = os.path.join(dossier, "son-leger.m4a")
+        executer(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", chemin_son, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", leger])
+        deposer_fichier(adresse, leger, "audio/mp4")
+        return cle(demande, "sonLeger")
+    except Exception as e:  # noqa: BLE001
+        # Le TYPE seulement : ni adresse signée, ni chemin.
+        JOURNAL.warning("son léger non déposé : %s", type(e).__name__)
+        return None
 
 
 def executer_transcription(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
@@ -151,12 +200,25 @@ def executer_transcription(demande: dict, dossier: str, progression: Callable[[i
         raise ErreurTravail("refuse", "La prise n'a pas de son.", False)
     progression(3)
     chemin = extraire_son(demande["source"], os.path.join(dossier, "son-16k.wav"))
+    ephemere = parametre(demande, "ephemere") is True
+    maximum = parametre(demande, "dureeMaxSec")
+    if ephemere and isinstance(maximum, (int, float)):
+        # Un enregistrement de navigateur n'annonce pas toujours sa durée : elle se mesure sur le son extrait
+        # (mono 16 kHz, 4 octets par point). 2 s de marge.
+        duree = max(float(sonde["duree"] or 0), os.path.getsize(chemin) / 64000)
+        if duree > maximum + 2:
+            raise ErreurTravail("refuse", "La dictée dépasse une minute.", False)
     progression(10)
     glossaire = [g for g in (parametre(demande, "glossaire") or []) if isinstance(g, str)][:80]
     resultat = transcrire_fichier(chemin, glossaire, progression, sonde["duree"])
-    deposer_json_gz(depot(demande, "transcription"), {"version": 1, "modele": f"faster-whisper:{MODELE_WHISPER}:int8", **resultat}, dossier, "transcription")
+    # X-19a : éphémère, aucun fichier n'est déposé (ni transcription ni son léger) ; les mots ne sont que dans l'état, lu une fois.
+    if not ephemere:
+        deposer_json_gz(depot(demande, "transcription"), {"version": 1, "modele": f"faster-whisper:{MODELE_WHISPER}:int8", **resultat}, dossier, "transcription")
+    son_leger = None if ephemere else deposer_son_leger(demande, chemin, dossier)
     nettoyer_dossier(dossier)
-    sortie = {"transcriptionCle": cle(demande, "transcription"), "dureeSec": resultat["dureeSec"] or round(sonde["duree"], 3), "largeurSource": sonde["largeur"], "hauteurSource": sonde["hauteur"], "hesitationsAcoustiques": resultat["hesitationsAcoustiques"]}
+    sortie = {**({} if ephemere else {"transcriptionCle": cle(demande, "transcription")}), "dureeSec": resultat["dureeSec"] or round(sonde["duree"], 3), "largeurSource": sonde["largeur"], "hauteurSource": sonde["hauteur"], "hesitationsAcoustiques": resultat["hesitationsAcoustiques"]}
+    if son_leger:
+        sortie["sonLegerCle"] = son_leger
     if len(resultat["mots"]) <= MOTS_INLINE_MAX:
         sortie["mots"] = [{k: m[k] for k in ("mot", "debutSec", "finSec")} for m in resultat["mots"]]
     return sortie

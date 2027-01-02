@@ -138,7 +138,7 @@ const dessinPartage = (icone: string | undefined, cote: "gauche" | "droite", ran
   icone && (DESSINS_PARTAGE as readonly string[]).includes(icone) ? (icone as DessinPartage) : DESSINS_DEFAUT[cote][Math.min(rang, 1)];
 
 /** Libellé d'en-tête du téléphone selon l'application (nom d'écran, pas un texte prononcé). */
-const TITRES_APPLI: Record<ContenuMotion<"telephone">["appli"], string> = { mail: "Mail", message: "Messages", agenda: "Agenda", visio: "Visio", notification: "Axion-IA", lien: "Lien" };
+const TITRES_APPLI: Record<ContenuMotion<"telephone">["appli"], string> = { mail: "Mail", message: "Messages", agenda: "Agenda", visio: "Visio", notification: "Axion-IA.com", lien: "Lien" };
 
 /** Les sous-titres sont masqués pendant ces familles : leurs objets portent déjà les mots (fiches des designers). */
 const MASQUENT_SOUS_TITRES: ReadonlySet<FamilleMotion> = new Set(["pile-notifications", "chiffre-eclate", "mot-geant", "volet"]);

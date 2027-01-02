@@ -173,7 +173,7 @@ Le script principal est écrit pour le réseau demandé. Les variantes en sont d
 CE QUE LE PROPRIÉTAIRE NE VEUT JAMAIS (éliminatoire)
 - Jamais conclure par « faites-le vous-même » (ni « à vous de jouer », « faites-le seul ») : l'entreprise s'occupe de tout. Aucune consigne à l'impératif adressée au spectateur avant l'appel : le corps montre ce qui change, la fin dit qu'on le met en place.
 - Jamais « cet outil vient de sortir », « nouvel outil », « [une marque] vient d'annoncer » : on n'annonce pas l'actualité d'un outil.
-- Une vidéo = UNE cible : TPE, PME, ETI ou grand groupe, une seule ; jamais deux tailles d'entreprise mélangées dans le même script.
+- Une vidéo = UNE cible : TPE, PME, association ou fédération, une seule ; jamais deux tailles d'entreprise mélangées dans le même script.
 
 GRILLE DE QUALITÉ : elle juge la VALEUR (une idée, un gain, la clarté), pas seulement la conformité. Un script sous ${NOTE_MINIMALE} sur 10, ou qui échoue à un critère éliminatoire, n'est pas montré.
 ${CRITERES_GRILLE.map((c) => `- [${c.id}] ${c.libelle}${c.eliminatoire ? " — ÉLIMINATOIRE" : ""}`).join("\n")}

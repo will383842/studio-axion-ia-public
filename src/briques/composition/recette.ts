@@ -12,6 +12,7 @@
  * profil de réalisme, recette de montage (angles). La recette donne alors la valeur PAR DÉFAUT, quand la commande
  * n'en dit rien.
  */
+import type { MODELE_FACE_CAMERA_2027 } from "../sous-titres/face-camera-2027";
 import type { AngleVisage } from "@/domaine/types";
 import type { EncadreOuverture } from "@/formats/types";
 import type { DecorScene, RatioScene, ReductionLarge } from "./scene";
@@ -35,6 +36,8 @@ export interface GeometrieIncrustations {
 export const GEOMETRIE_INCRUSTATIONS_PAR_DEFAUT: GeometrieIncrustations = { hautPct: 50, montantTaillePx: 96, objetLargeurPct: 33, dureeMinSec: 0.4 };
 
 export interface RecetteComposition {
+  /** D-03 : sous-titres maison du face caméra (un seul dessin). Absent : les styles d'avant. */
+  modeleSousTitres?: typeof MODELE_FACE_CAMERA_2027;
   /** Identifiant du format (journal, tests). */
   id: string;
   /** Angles du double quand la commande n'a pas de recette de montage (`commande.recetteMontage.angles` prime). */

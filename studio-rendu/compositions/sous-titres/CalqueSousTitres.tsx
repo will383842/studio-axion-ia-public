@@ -7,13 +7,14 @@ import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import { APPARITION_ACTIVE, etatMotApparition } from "../../../src/briques/sous-titres/apparition";
 import { bandeauAuTemps, cssBandeauNom } from "../../../src/briques/sous-titres/bandeau-nom";
 import { pastilleEnManrope } from "../../../src/briques/sous-titres/pastille";
-import { cssBandeFond, cssElement, cssEtiquetteOutil, escalierAuTemps, etiquetteAuTemps, opaciteBandeFond, boiteAuTemps, paveAuTemps, sceneAuTemps, type DonneesCalque } from "../../../src/briques/sous-titres/scene";
+import { cssBandeFond, cssElement, cssEtiquetteOutil, escalierAuTemps, etiquetteAuTemps, logoDiscretAuTemps, opaciteBandeFond, boiteAuTemps, paveAuTemps, sceneAuTemps, type DonneesCalque } from "../../../src/briques/sous-titres/scene";
 import { geometrieEscalier } from "../../../src/briques/sous-titres/escalier";
 import { geometrieMarque } from "../../../src/briques/sous-titres/marques-mot";
 import { geometriePave } from "../../../src/briques/sous-titres/pave";
 import { cheminBoiteArrondie } from "../../../src/briques/sous-titres/boite-arrondie";
 import { chargerPoliceTitre, FAMILLE_TITRE } from "../commune/polices";
 import { LigneEscalier } from "./LigneEscalier";
+import { PastilleLogo } from "./PastilleLogo";
 import { chargerPolices, chargerPoliceVariable, FAMILLE_VARIABLE, FAMILLES } from "./polices";
 
 export type ProprietesCalque = {
@@ -60,11 +61,14 @@ export function CalqueSousTitres({ donnees, decalageSec = 0, instantSec }: Propr
       <div style={cssEtiquette.texte}>{etiquette?.texte}</div>
     </div>
   ) : null;
-  if (!el) return <AbsoluteFill>{bande}{bandeauNom}{etiquetteOutil}</AbsoluteFill>;
+  // D-12 : logo discret sous la ligne (champ `logosDiscrets` seulement) ; absent : rien de plus.
+  const logo = donnees.logosDiscrets ? logoDiscretAuTemps(donnees, t) : null;
+  const logoDiscret = logo ? <PastilleLogo geometrie={logo.geometrie} debutSec={logo.debutSec} finSec={logo.finSec} instantSec={t} /> : null;
+  if (!el) return <AbsoluteFill>{bande}{bandeauNom}{etiquetteOutil}{logoDiscret}</AbsoluteFill>;
   // BR-ESCALIER : champ présent, lignes et place suffisantes : l'escalier remplace le bloc ci-dessous ; sinon rendu d'avant.
   const esc = donnees.escalier ? escalierAuTemps(donnees, t) : null;
   const geo = donnees.escalier && esc ? geometrieEscalier(esc.lignes, donnees.largeur, donnees.hauteur, donnees.escalier.zone, donnees.escalier.taillePx) : null;
-  if (geo && esc) return <AbsoluteFill>{bande}{bandeauNom}{etiquetteOutil}<LigneEscalier geometrie={geo} couleur={donnees.couleurs.texte} fond={donnees.couleurs.contour} ligneActive={esc.ligneActive} /></AbsoluteFill>;
+  if (geo && esc) return <AbsoluteFill>{bande}{bandeauNom}{etiquetteOutil}{logoDiscret}<LigneEscalier geometrie={geo} couleur={donnees.couleurs.texte} fond={donnees.couleurs.contour} ligneActive={esc.ligneActive} /></AbsoluteFill>;
   // BR-PAVE-MARQUES : `paveAnime` exact : la plaque du mot fort est dessinée ici, animée sur l'INSTANT reçu (jamais l'image : ce calque est rendu par instants), et sa marque ; la plaque fixe n'est plus dessinée pour ce mot.
   const pave = donnees.paveAnime === true ? paveAuTemps(donnees, t) : null;
   const gp = pave ? geometriePave(pave.boite, pave.taillePx, t - pave.debutS) : null;
@@ -82,6 +86,7 @@ export function CalqueSousTitres({ donnees, decalageSec = 0, instantSec }: Propr
       {bande}
       {bandeauNom}
       {etiquetteOutil}
+      {logoDiscret}
       {gp && pave && (
         <div style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: pave.opaciteGroupe, transform: `translateY(${pave.decalageYPx}px)` }}>
           {gm?.chemin ? (

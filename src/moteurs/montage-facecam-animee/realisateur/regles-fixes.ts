@@ -795,7 +795,7 @@ export function realiserParRegles(e: EntreeReglesFixes): MiseEnScene {
 
 /** Le plan tel qu'il sera assemblé (sous-titres, bruitages, écran de fin), pour le contrôle complet. */
 function planProvisoire(e: EntreeReglesFixes, scene: MiseEnScene, horizon: number, groupes?: PlanFacecamAnimee["groupes"]): PlanFacecamAnimee {
-  const fin = { debut: horizon, marque: "Axion-IA", adresse: "axion-ia.com", motCle: e.motCle ?? "DIAGNOSTIC", tuiles: ["loupe", "eclair", "former", "boussole"] };
+  const fin = { debut: horizon, marque: "Axion-IA.com", adresse: "axion-ia.com", motCle: e.motCle ?? "DIAGNOSTIC", tuiles: ["loupe", "eclair", "former", "boussole"] };
   const base = { cartes: scene.cartes, fenetres: scene.fenetres, calques: scene.calques, zooms: [] as [number, number, number][], ...(scene.motions.length ? { motions: scene.motions } : {}), fin };
   return {
     version: VERSION_PLAN_FACECAM_ANIMEE,

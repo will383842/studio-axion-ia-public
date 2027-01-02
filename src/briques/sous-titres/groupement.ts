@@ -19,6 +19,10 @@ export interface OptionsGroupement {
   fusionSec: number;
   /** Au-delà de ce blanc entre deux mots, rien n'est affiché. */
   blancSec: number;
+  /** Au moins trois mots : affichés au moins ce temps, sinon des groupes plus courts. Absent : aucune règle. */
+  dureeMinTroisMotsSec?: number;
+  /** Durée sous laquelle une ligne est fusionnée ou allongée. Absent : 0,2 s. */
+  visibleMinSec?: number;
   /** Largeur libre et mesure réelle d'une ligne (px) ; absentes : pas de contrôle de largeur. */
   largeurMaxPx?: number;
   mesurer?: (mots: string[]) => number;
@@ -90,7 +94,7 @@ function tient(g: Unite[], o: OptionsGroupement): boolean {
  * large est admis, il sera rendu plus petit). Le reste est pondéré : mot outil en fin de ligne, mot ordinaire seul,
  * fin de phrase au milieu d'une ligne, écart à la durée cible, virgule au milieu.
  */
-function cout(g: Unite[], dernierDuMorceau: boolean, o: OptionsGroupement): number {
+function cout(g: Unite[], dernierDuMorceau: boolean, o: OptionsGroupement, suivantSec?: number): number {
   const p = poids(g);
   if (p > o.motsMax && g.length > 1) return Infinity;
   if (g.length > 1 && !tient(g, o)) return Infinity;
@@ -110,6 +114,12 @@ function cout(g: Unite[], dernierDuMorceau: boolean, o: OptionsGroupement): numb
   if (duree > o.dureeMaxSec) c += 30 * (duree - o.dureeMaxSec);
   if (duree < o.fusionSec) c += 40;
   else if (duree < o.dureeMinSec) c += 10 * (o.dureeMinSec - duree) * 10;
+  // D-03 (options neuves seulement) : temps réellement À L'ÉCRAN, jusqu'au groupe suivant quand la parole continue.
+  if (o.visibleMinSec !== undefined || o.dureeMinTroisMotsSec !== undefined) {
+    const affiche = (suivantSec ?? Math.max(fin(g), debut(g) + o.dureeMinSec)) - debut(g);
+    if (affiche < (o.visibleMinSec ?? 0) - 1e-9) c += 150;
+    if (p >= 3 && affiche < (o.dureeMinTroisMotsSec ?? 0) - 1e-9) c += 30;
+  }
   return c + 1;
 }
 
@@ -122,7 +132,7 @@ function decouperMorceau(unites: Unite[], o: OptionsGroupement): Unite[][] {
   for (let i = 1; i <= n; i++) {
     for (let j = Math.max(0, i - (o.motsMax + 1)); j < i; j++) {
       if (meilleur[j] === Infinity) continue;
-      const c = meilleur[j] + cout(unites.slice(j, i), i === n, o);
+      const c = meilleur[j] + cout(unites.slice(j, i), i === n, o, unites[i]?.debutSec);
       if (c < meilleur[i]) {
         meilleur[i] = c;
         precedent[i] = j;
@@ -176,7 +186,8 @@ const VISIBLE_MIN_SEC = 0.2;
  */
 function garderVisibilite(segments: SegmentSousTitres[], o: OptionsGroupement): SegmentSousTitres[] {
   const s = segments.map((x) => ({ ...x }));
-  const court = (x: SegmentSousTitres) => x.finSec - x.debutSec < VISIBLE_MIN_SEC - 1e-9;
+  const visibleMin = o.visibleMinSec ?? VISIBLE_MIN_SEC;
+  const court = (x: SegmentSousTitres) => x.finSec - x.debutSec < visibleMin - 1e-9;
   const contigus = (a: SegmentSousTitres, b: SegmentSousTitres) => b.debutSec - a.finSec <= o.blancSec + 1e-9;
   const tient = (mots: MotHorodate[]) => mots.length <= o.motsMax && (!o.largeurMaxPx || !o.mesurer || o.mesurer(mots.map((m) => m.mot)) <= o.largeurMaxPx);
   // Une ligne qui ne peut être ni fusionnée ni allongée est laissée telle quelle : on passe aux suivantes.
@@ -192,7 +203,7 @@ function garderVisibilite(segments: SegmentSousTitres[], o: OptionsGroupement): 
       laissees.add(cur);
       continue;
     }
-    const besoin = VISIBLE_MIN_SEC - (cur.finSec - cur.debutSec);
+    const besoin = visibleMin - (cur.finSec - cur.debutSec);
     if (tient(prec ? [...prec.mots, ...cur.mots] : [...cur.mots, ...suiv!.mots])) {
       if (prec) {
         prec.mots = [...prec.mots, ...cur.mots];
@@ -204,10 +215,10 @@ function garderVisibilite(segments: SegmentSousTitres[], o: OptionsGroupement): 
         suiv!.debutSec = Math.min(cur.debutSec, suiv!.debutSec);
         s.splice(i, 1);
       }
-    } else if (prec && prec.finSec - prec.debutSec - besoin >= VISIBLE_MIN_SEC - 1e-9) {
+    } else if (prec && prec.finSec - prec.debutSec - besoin >= visibleMin - 1e-9) {
       prec.finSec = arrondi(prec.finSec - besoin);
       cur.debutSec = arrondi(prec.finSec);
-    } else if (suiv && suiv.finSec - suiv.debutSec - besoin >= VISIBLE_MIN_SEC - 1e-9) {
+    } else if (suiv && suiv.finSec - suiv.debutSec - besoin >= visibleMin - 1e-9) {
       suiv.debutSec = arrondi(suiv.debutSec + besoin);
       cur.finSec = arrondi(suiv.debutSec);
     } else laissees.add(cur);

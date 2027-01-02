@@ -70,12 +70,14 @@ describe("garde : pur et non branché", () => {
     // MAJ 17/11 (C4-U4.9a-b, voulue, à relire) : `regles-v4.ts` importe `ficheV4Ouverte` pour le paramètre facultatif
     // `telephoneVideo` de `resoudreElementsV4`. Garde intacte : tout AUTRE fichier de src/ qui l'importe reste refusé.
     const IMPORTEUR_PERMIS = join(RACINE, "src", "moteurs", "montage-facecam-animee", "realisateur", "regles-v4.ts");
+    // D-09 : les deux fichiers de choix des animations (fiche D-06) ouvrent le catalogue face caméra.
+    const IMPORTEURS_D06 = ["choix-animations.ts", "choix-animations-consigne.ts"].map((n) => join(RACINE, "src", "moteurs", "montage-facecam", n));
     const vus: string[] = [];
     const parcourir = (d: string) => {
       for (const n of readdirSync(d)) {
         const p = join(d, n);
         if (statSync(p).isDirectory()) parcourir(p);
-        else if (/\.(ts|tsx)$/.test(n) && p !== NEUF && p !== IMPORTEUR_PERMIS && readFileSync(p, "utf8").includes("catalogue-v4-extensions")) vus.push(p);
+        else if (/\.(ts|tsx)$/.test(n) && p !== NEUF && p !== IMPORTEUR_PERMIS && !IMPORTEURS_D06.includes(p) && readFileSync(p, "utf8").includes("catalogue-v4-extensions")) vus.push(p);
       }
     };
     parcourir(join(RACINE, "src"));

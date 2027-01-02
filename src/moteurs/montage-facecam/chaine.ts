@@ -40,9 +40,9 @@ import { ErreurRendu } from "@/fournisseurs/rendu/client";
 import type { VeilleRendu } from "@/fournisseurs/rendu/garde";
 import type { DemandeRendu } from "@/fournisseurs/types";
 import { multicameraPourComposition, type PisteMulticamera } from "@/briques/multicamera";
-import { corrigerMots, intensiteLutCommande, emphaseDuScript, habillageFacecam, type CartePosee, type HabillageFacecam } from "./habillage";
+import { corrigerMots, intensiteLutCommande, emphaseDuScript, habillageFacecam, marquerRetires, sousTitresMaisonDe, type CartePosee, type HabillageFacecam } from "./habillage";
 import { ajustementsAuMontage, priseVersMonteeGardes, type AjustementCarteAutoMonte, type CarteAutoVue } from "./cartes-video";
-import { retireesAvecDosage } from "./dosage";
+import { budgetDuStyle, retireesAvecDosage } from "./dosage";
 import { rythmeFacecam } from "./rythme";
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
@@ -54,6 +54,10 @@ import { coupesActives } from "./monteur/temps";
 import { aSoumettre, apresSoumission, delaiSansProgresMs, lireCarteGardee, prochaineSoumission, sansReprise, sansVeille, suiviFige, suiviSansEssai, veilleProgres } from "./reprise";
 import { empreinte, etatPourRetouche, gardesDepuisCoupes, partiesARefaire, repriseDeLaChaine, signatureMontage, texteMonteDesGardes, VERSION_CONTROLES } from "./retouche";
 import { instantsDeControle, type InstantControle } from "./relecture";
+import { conclurePasse, deuxPassesDemandees, preparerPasse, type BilanRelecture, type DefautRelu } from "./relecture-deux-passes";
+import { controleVertical } from "./mesures-relecture";
+import type { InstantRegard, LectureRegard } from "@/briques/regardeur";
+import type { OperationFacecam } from "./monteur/operations";
 import { cartesDesPassages as cartesDe } from "./raccords";
 import type { PassageMonteur } from "./monteur/appliquer";
 import { MESSAGE_EFFET_RATE, planAvecEffets, plansLargesPendant, selonEffetsRealistes, type EffetRealistePrepare, type ResultatEffetRealiste } from "@/briques/effet-realiste";
@@ -65,8 +69,11 @@ import { planPourVideo, type MemoPlanVideo } from "@/briques/plan-scenes-generat
 import { piecesPermisesDesEntrees } from "@/briques/plan-scenes-objets/pieces-permises";
 import { dessinFacecamPermis, planFacecamPourSupplements } from "@/briques/plan-scenes-generateurs/dessin-facecam-porte";
 import { bandeSousTitres } from "@/briques/plan-scenes-generateurs/dessin-facecam";
+import { lireMesureSon } from "@/briques/coupes/au-creux";
+import { lireReglagesCoupesSon } from "./reglages-coupes-son";
 import { couleursBloquent, MESSAGE_COULEURS, pairesCouleurs } from "./garde-couleurs";
-import { etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
+import { arretClairAllume, etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
+import { BRIQUE_SANS_SOUS_TITRES, PHRASE_SOUS_TITRES_MANQUANTS, type MotifArret } from "./arret-clair";
 import type { BilanFin } from "./controle-fin";
 
 export const VERSION_CHAINE_FACECAM = "chaine-facecam-1";
@@ -136,6 +143,10 @@ export interface EtatChaine {
     recalages?: RecalageMot[];
     /** Vérif V2 : transcription RECALÉE déposée sur R2 (reprise absorbée), livrée à la vidéo à la place de l'originale. */
     transcriptionCle?: string;
+    /** B-10 : passages signalés, jamais retirés. Écrit seulement s'il y en a. */
+    doutes?: CoupeFacecam[];
+    /** B-10 : coupes tombant dans un mot gardé. Écrit seulement s'il y en a. */
+    coupesDansUnMot?: string[];
   };
   plans?: PlanCamera[];
   /**
@@ -170,7 +181,7 @@ export interface EtatChaine {
   controleFin?: BilanFin;
   /** Échec bloquant (son ou montage final), réessayable. */
   /** 10/10 : `export` = composition finale refusée par le garde-fou des couleurs (jamais livrée). */
-  echec?: { brique: CleTravailChaine | "export"; message: string; reessayable: boolean };
+  echec?: { brique: CleTravailChaine | "export"; message: string; reessayable: boolean; /** B-06 : arrêt clair de la mise en texte. */ motif?: MotifArret };
   /** Lot G (retouche) : vérifier, une fois les plans refaits, que la passe image reprise couvre encore les cadres. */
   verifierBande?: boolean;
   /** Lot G (retouche) : cartes déjà rendues par une version d'avant (empreinte des paramètres → clé R2), reprises. */
@@ -179,7 +190,21 @@ export interface EtatChaine {
    * Lot G : relecture Claude ciblée de la vidéo finie (B.24) — images extraites, UN appel, 1 correction au plus
    * appliquée par la retouche (`entrees` corrigées), jamais de seconde relecture.
    */
-  relecture?: { statut: "images" | "faite" | "ignoree"; instants?: InstantControle[]; defauts?: { elementId: string | null; defaut: string; detail: string }[]; correction?: string | null; entrees?: Record<string, unknown> };
+  relecture?: {
+    statut: "images" | "faite" | "ignoree";
+    instants?: InstantControle[];
+    defauts?: DefautRelu[];
+    correction?: string | null;
+    entrees?: Record<string, unknown>;
+    /** D-15 (deux passes, marque figée seulement). */
+    passe?: 1 | 2;
+    regard?: InstantRegard[];
+    reponse?: { lecture?: LectureRegard; corrections?: OperationFacecam[]; sansImage?: boolean };
+    aRevoir?: string[];
+    bilan?: BilanRelecture;
+    /** D-15 : textes lus hors de l'élément (décor) ; jamais journalisés. */
+    decor?: string[];
+  };
   /** Lot G : tour de la chaîne (une correction de la relecture refait des étapes : nouveaux identifiants de travail). */
   tour?: number;
   /** Lot G : sous-titres corrigés par Will (onglet Sous-titres, « Appliquer à la vidéo ») : posés tels quels. */
@@ -188,8 +213,12 @@ export interface EtatChaine {
   declinaisons?: EtatDeclinaisons;
   /** Vérif V2 : tours de suite où `studio-rendu` n'a pas répondu (redémarrage) ; absent dès qu'il répond. */
   renduInjoignable?: number;
-  /** GV2-33 : tours d'attente (6 au plus) quand le travail « visages » a réussi mais que la piste du visage n'a pas pu être lue. */
-  attentePiste?: { plans?: number; effets?: number };
+  /** GV2-33 : tours d'attente (6 au plus) quand le travail « visages » a réussi mais que la piste du visage n'a pas pu être lue. `texte` (B-06) : de même pour les mots de la mise en texte. */
+  attentePiste?: { plans?: number; effets?: number; texte?: number };
+  /** B-06 : la personne filmée a choisi de livrer sans montage. */
+  sansMontage?: true;
+  /** B-06 : l'habillage en panne a déjà été retenté une fois. */
+  relanceHabillage?: true;
   /** X-01b : éléments qui cachent le visage ; remplacé à chaque passage avant la relecture. */
   visageCache?: { elementId: string }[];
 }
@@ -272,6 +301,8 @@ export interface DependancesChaine {
   poidsVariable?: () => Promise<boolean>;
   /** A-13 : réglage `facecam.controleCommun`, éteint par défaut. Absent, faux ou en échec : anciennes coches. */
   controleCommun?: () => Promise<boolean>;
+  /** B-06 : réglage `facecam.arretClair`, éteint par défaut. Absent, faux ou en échec : comportement d'avant. */
+  arretClair?: () => Promise<boolean>;
   /** GV-MD-05b : historique des cartes des dernières vidéos, lu une fois au premier habillage puis figé dans l'état ; absent : choix d'avant. */
   memoireCartes?: () => Promise<MemoireCartesAuto>;
   /** Adresse signée de lecture d'une clé R2 (réel) ; ignorée en simulation. */
@@ -320,7 +351,7 @@ export interface DependancesChaine {
    */
   /** Horloge (ms) : attente bornée d'un studio-aligneur injoignable (vérif V5). Absente : `Date.now`. */
   maintenant?: () => number;
-  relire?: (e: { images: { cle: string; legende: string; elementId: string | null; masquee?: boolean }[]; entrees: Record<string, unknown> }) => Promise<{ defauts: { elementId: string | null; defaut: string; detail: string }[]; entrees?: Record<string, unknown>; correction?: string } | null>;
+  relire?: (e: { images: { cle: string; legende: string; elementId: string | null; masquee?: boolean; nom?: string }[]; entrees: Record<string, unknown>; deuxPasses?: { passe: 1 | 2 } }) => Promise<{ defauts: DefautRelu[]; entrees?: Record<string, unknown>; correction?: string; lecture?: LectureRegard; corrections?: OperationFacecam[]; sansImage?: boolean } | null>;
 }
 
 /** Essais d'un travail de la chaîne (aussi ceux des déclinaisons, lot F1 : règle écrite une seule fois). */
@@ -463,7 +494,13 @@ export function alertesControles(ctrl: ControlesMontage | undefined, mesures: Me
   if (coupes?.phrasesManquantes.length) a.push({ code: "export", gravite: "bloquant", message: `${coupes.phrasesManquantes.length} phrase(s) du texte absente(s) du montage.` });
   // 10/10 : une phrase dite autrement n'est pas perdue ; simple information (sous-titres d'après la parole).
   if (coupes?.phrasesDitesAutrement?.length) a.push({ code: "export", gravite: "info", message: `${coupes.phrasesDitesAutrement.length} phrase(s) dite(s) autrement : sous-titres d'après la parole.` });
-  if (coupes?.phrasesEnDouble?.length) a.push({ code: "export", gravite: "bloquant", message: `${coupes.phrasesEnDouble.length} passage(s) entendu(s) deux fois : « ${coupes.phrasesEnDouble[0].texte.slice(0, 60)} ».` });
+  // B-10 : un passage entendu deux fois PARCE QU'il a été laissé par prudence n'est pas bloquant.
+  const laisse = (d: { debutSec: number }) => !!coupes?.doutes?.some((c) => c.type === "reprise" && c.debutSec <= d.debutSec + 0.05 && c.finSec > d.debutSec);
+  for (const [gravite, doubles] of [["bloquant", coupes?.phrasesEnDouble?.filter((d) => !laisse(d))], ["attention", coupes?.phrasesEnDouble?.filter(laisse)]] as const) {
+    if (doubles?.length) a.push({ code: "export", gravite, message: `${doubles.length} passage(s) entendu(s) deux fois : « ${doubles[0].texte.slice(0, 60)} ».` });
+  }
+  const dansUnMot = coupes?.coupesDansUnMot?.length ?? 0;
+  if (dansUnMot) a.push({ code: "export", gravite: "attention", message: dansUnMot === 1 ? "Un mot a peut-être été coupé." : `${dansUnMot} mots ont peut-être été coupés.` });
   // GV2-14 : `texteNonRetrouve` n'existe que si un texte a été fourni ; la vidéo libre voulue ne déclenche rien.
   if (coupes?.texteNonRetrouve) a.push({ code: "synchronisation", gravite: "attention", message: "Votre texte n'a pas été retrouvé dans la vidéo : les sous-titres suivent la parole." });
   // GV2-33 : un mot dit juste après la fin gardée a peut-être été coupé.
@@ -591,12 +628,20 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     const lignes = (c.script.blocs ?? []).flatMap((b) => b.segments.map((x) => x.texte.trim())).filter(Boolean);
     const texte = lignes.length ? lignes.join("\n") : c.script.texteComplet?.trim();
     // GV2-33 : fin posée (marge 0,45 s, face caméra seulement : la face caméra animée garde 0,28 s) et options de coupes allumées.
+    // B-07, B-10 : réglage allumé seulement, le fichier de la transcription est relu (une fois) pour la mesure du son et
+    // les mots complets (probabilité, origine) ; illisible : ni mesure, ni probabilité.
+    const style = lireReglagesCoupesSon(c.styles?.styleVerrouille).coupes;
+    const cleFichier = style.niveauxDeConfiance || style.coupeAuCreux ? (etat.travaux.transcrire?.resultat as { transcriptionCle?: string } | undefined)?.transcriptionCle : undefined;
+    const fichier = cleFichier && deps.lireJsonGz ? ((await deps.lireJsonGz(cleFichier).catch(() => null)) as { mots?: MotHorodate[]; mesureSon?: unknown } | null) : null;
+    const motsComplets = style.niveauxDeConfiance && Array.isArray(fichier?.mots) && fichier.mots.length ? fichier.mots : m;
+    const mesureSon = style.coupeAuCreux ? lireMesureSon(fichier?.mesureSon) : undefined;
     const plan = calculerCoupes({
-      mots: m,
+      mots: motsComplets,
       dureeSec: duree,
       ...(texte ? { texteValide: texte } : {}),
       ...(motsLibres?.length ? { motsLibres } : {}),
-      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true },
+      ...(mesureSon ? { mesureSon } : {}),
+      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true, ...(style.niveauxDeConfiance ? { niveauxDeConfiance: true } : {}), ...(mesureSon ? { coupeAuCreux: true } : {}), ...(style.rythmeCoupes !== "actuel" ? { rythmeCoupes: style.rythmeCoupes } : {}), ...(style.fauxPositifs ? { fauxPositifs: true } : {}), ...(style.reprisesAvecTexte ? { reprisesAvecTexte: true } : {}) },
     });
     // Les coupes déjà rétablies par Will (retouche) restent rétablies ; celles qu'il a demandées (« coupe ce passage »)
     // s'ajoutent (lot G : avant, elles étaient ignorées par la chaîne).
@@ -616,13 +661,14 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       resume: resumeCoupes(plan, [...retablies]),
       ...(() => {
         const ctrl = controlerCoupes(plan, m, [...retablies]);
-        return { phrasesManquantes: ctrl.phrasesManquantes, motsApresLaFin: ctrl.motsApresLaFin, phrasesEnDouble: ctrl.phrasesEnDouble, ...(ctrl.phrasesDitesAutrement.length ? { phrasesDitesAutrement: ctrl.phrasesDitesAutrement } : {}) };
+        return { ...(ctrl.coupesDansUnMot.length ? { coupesDansUnMot: ctrl.coupesDansUnMot } : {}), phrasesManquantes: ctrl.phrasesManquantes, motsApresLaFin: ctrl.motsApresLaFin, phrasesEnDouble: ctrl.phrasesEnDouble, ...(ctrl.phrasesDitesAutrement.length ? { phrasesDitesAutrement: ctrl.phrasesDitesAutrement } : {}) };
       })(),
       ...(plan.recalages.length ? { recalages: plan.recalages } : {}),
+      ...(plan.doutes?.length ? { doutes: plan.doutes } : {}),
     };
     if (plan.mode === "texte") {
       etat.coupes.phrases = plan.phrases.map((p) => ({ index: p.index, texte: p.texte, ...(p.debutSec !== undefined ? { debutSec: p.debutSec, finSec: p.finSec } : {}), ...(p.diteAutrement ? { diteAutrement: p.diteAutrement } : {}) }));
-      etat.coupes.motsPrise = m;
+      etat.coupes.motsPrise = style.niveauxDeConfiance ? m.map(({ mot, debutSec, finSec }) => ({ mot, debutSec, finSec })) : m;
       etat.coupes.texteMonte = texteMonteDesGardes(etat.coupes, gardes);
     }
     // Vérif V2 (10/10) : la vidéo garde la transcription RECALÉE (le monteur, aux demandes de Will après coup, relit la
@@ -843,8 +889,16 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         if (!(e instanceof ErreurRendu)) throw e;
         // Panne passagère (studio-rendu qui redémarre) : on reprend au tour suivant ; définitive : livrée sans habillage.
         if (!renduPassager(etat, e)) {
+          // B-06 : un second essai, sous un identifiant neuf (`-relance`), avant de livrer sans sous-titres.
+          if (!etat.relanceHabillage && (await arretClairAllume(deps))) {
+            etat.relanceHabillage = true;
+            delete etat.renduInjoignable;
+            delete etat.habillage?.composition;
+            delete etat.habillage?.sortie;
+            return etat;
+          }
           etat.habillage = { ...(etat.habillage ?? { cartes: [], base: baseVide() }), abandonne: true };
-          sauter("Les sous-titres et cartes", "L'habillage n'a pas abouti : la vidéo est livrée sans sous-titres ni cartes.");
+          sauter(BRIQUE_SANS_SOUS_TITRES, etat.relanceHabillage ? PHRASE_SOUS_TITRES_MANQUANTS : "L'habillage n'a pas abouti : la vidéo est livrée sans sous-titres ni cartes.");
         }
       }
     }
@@ -876,14 +930,17 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
    * correction remet la chaîne en route sur les seules étapes qu'elle touche (comme une retouche).
    */
   async function relectureReglee(): Promise<boolean> {
-    if (!ctx.relecture || !deps.relire || c.plafondClaudeAtteint || etat.relecture?.statut === "faite" || etat.relecture?.statut === "ignoree") return true;
+    // D-15 : en deux passes, les mesures se font aussi sans Claude, et « faite » n'arrête plus tant qu'il reste à revoir.
+    const deux = deuxPassesDemandees(c.entrees);
+    const appelPermis = !!deps.relire && !c.plafondClaudeAtteint;
+    if (!ctx.relecture || (!deux && !appelPermis) || (etat.relecture?.statut === "faite" && !etat.relecture.aRevoir?.length) || etat.relecture?.statut === "ignoree") return true;
     const montage = etat.travaux.cadrage?.resultat as { fichierCle?: string; dureeSec?: number } | undefined;
     const finale = etat.habillage?.sortie?.fichierCle ?? montage?.fichierCle;
     if (!finale) {
       etat.relecture = { statut: "ignoree" };
       return true;
     }
-    if (!etat.relecture) {
+    if (!etat.relecture || etat.relecture.statut === "faite") {
       const dureeSec = Number(montage?.dureeSec) || etat.coupes?.dureeSortieSec || 0;
       const raccords: number[] = [];
       let t = 0;
@@ -896,8 +953,14 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         ...(sup?.cartesPleinEcran ?? []).map((x) => ({ id: parCle.get(x.carteCle) ?? x.carteCle, debutSec: x.debutSec, finSec: x.finSec, ecranPartage: false })),
         ...(etat.habillage?.base.supplementsMiseEnPage?.misesEnPage ?? []).map((x) => ({ id: parCle.get(x.carteCle) ?? x.carteCle, debutSec: x.debutSec, finSec: x.finSec, ecranPartage: true })),
       ];
+      const prete = deux ? preparerPasse(etat, c.entrees ?? {}, raccords, dureeSec) : undefined;
+      // Rien à montrer à Claude : les mesures seules, tout de suite.
+      if (prete && (!appelPermis || !prete.regard?.length)) {
+        etat.relecture = prete;
+        return await passeConclue(dureeSec);
+      }
       const idsEffets = new Set((etat.habillage?.effets ?? []).map((x) => x.id));
-      const instants = instantsDeControle({ dureeSec, raccordsSec: raccords, cartes }).map((i) => (i.elementId && idsEffets.has(i.elementId) ? { ...i, legende: `${i.legende.replace(/^Carte/, "Effet spécial")} — le visage doit rester visible` } : i));
+      const instants = prete ? prete.regard!.map((i) => ({ nom: `p${prete.passe}-${i.nom}`, instantSec: i.instantSec, legende: i.nom, elementId: i.partieId })) : instantsDeControle({ dureeSec, raccordsSec: raccords, cartes }).map((i) => (i.elementId && idsEffets.has(i.elementId) ? { ...i, legende: `${i.legende.replace(/^Carte/, "Effet spécial")} — le visage doit rester visible` } : i));
       const depots: Record<string, string> = {};
       const cles: Record<string, string> = {};
       for (const i of instants) {
@@ -905,11 +968,12 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         depots[i.nom] = await deposer(cles[i.nom], "image/jpeg");
       }
       await soumettre("controle", { source: await lire(finale), depots, parametres: { etape: "images", masquerVisages: true, instants: instants.map((i) => ({ nom: i.nom, instantSec: i.instantSec })), largeur: 540, cles } });
-      etat.relecture = { statut: "images", instants };
+      etat.relecture = { ...prete, statut: "images", instants };
       return false;
     }
     // La relecture est facultative : une extraction ratée (même réessayable) n'est pas refaite, la vidéo est livrée.
     if (etat.travaux.controle?.statut === "echec") {
+      if (deux) return await passeConclue(Number(montage?.dureeSec) || 0);
       etat.relecture = { statut: "ignoree" };
       sauter("La relecture", "Les images de contrôle n'ont pas pu être extraites : la vidéo est livrée sans relecture.");
       return true;
@@ -921,25 +985,63 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // X-01b : la marque vient de l'aligneur ; absente (ancien aligneur), la porte refuse l'image.
       return r ? [{ cle: r.cle, legende: i.legende, elementId: i.elementId, ...(r.masquee === true ? { masquee: true } : {}) }] : [];
     });
-    const r = images.length ? await deps.relire({ images, entrees: c.entrees ?? {} }).catch(() => null) : null;
+    if (deux) {
+      // La réponse est gardée avant d'être suivie : une reprise ne repaie pas l'appel.
+      if (!etat.relecture.reponse && images.length && appelPermis) {
+        // La légende d'une image est son nom seul : c'est lui que Claude rend.
+        const lues = images.map((i) => ({ ...i, nom: i.legende }));
+        const recu = await deps.relire!({ images: lues, entrees: c.entrees ?? {}, deuxPasses: { passe: etat.relecture.passe ?? 1 } }).catch(() => null);
+        etat.relecture.reponse = recu ? { ...(recu.lecture ? { lecture: recu.lecture } : {}), ...(recu.corrections ? { corrections: recu.corrections } : {}), ...(recu.sansImage ? { sansImage: true } : {}) } : {};
+        return false;
+      }
+      return await passeConclue(Number(montage?.dureeSec) || 0);
+    }
+    const r = images.length ? await deps.relire!({ images, entrees: c.entrees ?? {} }).catch(() => null) : null;
     if (!r?.entrees) {
       etat.relecture = { statut: "faite", defauts: r?.defauts ?? [], correction: null };
       return true;
     }
-    // Correction : appliquée par la retouche (seules les étapes touchées sont refaites), dans ce même travail.
+    return refaireAvec(r.entrees, { statut: "faite", defauts: r.defauts, correction: r.correction ?? null, entrees: r.entrees });
+  }
+
+  /** D-15 : juge la passe ; rend vrai quand plus rien n'est à refaire. */
+  async function passeConclue(dureeSec: number): Promise<boolean> {
+    let n = 0;
+    // Le 9:16 est mesuré comme les autres formats ; piste absente ou illisible : aucune mesure de format.
+    const clePiste = (etat.travaux.visages?.resultat as { pisteVisageCle?: string } | undefined)?.pisteVisageCle;
+    const piste = clePiste ? ((await deps.lireJsonGz?.(clePiste).catch(() => null)) as PisteVisage | null | undefined) : null;
+    const format = controleVertical(etat, piste, { sousTitres: c.briques["sous-titres"] !== false });
+    const suite = conclurePasse({ etat, entrees: c.entrees ?? {}, format, dureePriseSec: etat.coupes?.dureeSourceSec ?? dureeSec, nouvelId: (p) => `${p}-relu-${etat.tour ?? 0}-${n++}` });
+    // Journal : les codes seulement, jamais un texte lu à l'image.
+    const codes = [...new Set((suite.relecture.defauts ?? []).map((d) => d.defaut))];
+    if (codes.length) console.warn(`[facecam] relecture ${suite.relecture.passe}/2 de ${c.videoId} : ${codes.join(", ")}`);
+    if (suite.entrees) return refaireAvec(suite.entrees, suite.relecture);
+    etat.relecture = suite.relecture;
+    return true;
+  }
+
+  /** Correction : appliquée par la retouche (seules les étapes touchées sont refaites), dans ce même travail. */
+  function refaireAvec(entrees: Record<string, unknown>, relecture: NonNullable<EtatChaine["relecture"]>): false {
+    const montage = etat.travaux.cadrage?.resultat as { dureeSec?: number } | undefined;
     const avant = signatureMontage(c.entrees, c.styles?.styleVerrouille);
-    const parties = partiesARefaire(avant, signatureMontage(r.entrees, c.styles?.styleVerrouille));
+    const parties = partiesARefaire(avant, signatureMontage(entrees, c.styles?.styleVerrouille));
     const reprise = repriseDeLaChaine(etat, avant, Number(montage?.dureeSec) || 0);
-    const cartesCorrigees = cartesDe(lireEntreesFacecam(r.entrees).passages as PassageMonteur[]);
-    const suite = etatPourRetouche(reprise, { entrees: r.entrees }, parties, cartesCorrigees);
+    const cartesCorrigees = cartesDe(lireEntreesFacecam(entrees).passages as PassageMonteur[]);
+    const suite = etatPourRetouche(reprise, { entrees }, parties, cartesCorrigees);
     const sauts = etat.sauts;
     const monteurEntrees = etat.monteur?.entrees;
+    // A-11c : un recalcul non abouti doit survivre à la correction, sinon la version rangerait l'empreinte neuve sur les anciennes coupes.
+    const recalcul = etat.recalcul;
+    // D-15 : le choix des cartes automatiques reste le même au second habillage.
+    const memoireCartes = relecture.passe && etat.memoireCartes ? { memoireCartes: etat.memoireCartes } : {};
     for (const k of Object.keys(etat) as (keyof EtatChaine)[]) delete etat[k];
     Object.assign(etat, suite, {
       sauts,
+      ...(recalcul ? { recalcul } : {}),
       tour: (etatPrecedent.tour ?? 0) + 1,
       monteur: { ...suite.monteur!, ...(monteurEntrees ? { entrees: monteurEntrees } : {}) },
-      relecture: { statut: "faite", defauts: r.defauts, correction: r.correction ?? null, entrees: r.entrees },
+      relecture,
+      ...memoireCartes,
     } satisfies Partial<EtatChaine>);
     return false;
   }
@@ -1027,7 +1129,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       if (memoire && !entrees.memoireCartes && !etat.memoireCartes) etat.memoireCartes = memoire;
       const emphase = etat.emphaseValidee ?? emphaseDuScript(c);
       // X3-05 : retraits du cran de dosage, ajoutés à ceux de Williams (sans cran : la même liste, rien de calculé).
-      const retireesTotal = retireesAvecDosage(c.dosageMotion?.cran, retirees, { mots, dureeSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}) });
+      const retireesTotal = retireesAvecDosage(c.dosageMotion?.cran, retirees, { mots, dureeSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}) }, budgetDuStyle(c));
       const cartesAutoRetirees = retireesTotal.length ? { cartesAutoRetirees: retireesTotal } : {};
       const h: HabillageFacecam = habillageFacecam({
         pisteMonteeCle: montage?.fichierCle ?? cle("montage.mov"),
@@ -1041,6 +1143,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         ...(occupes.length ? { occupes } : {}),
         ...(emphase.length ? { emphase } : {}),
         versionSimple: !!c.plafondClaudeAtteint,
+        ...sousTitresMaisonDe(c),
         ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(c.styles.lut) / 100 } : {}),
         prefixeCartes: cle("cartes"),
       });
@@ -1054,7 +1157,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         etat.planScenes = await planPourVideo({ generateur: "facecam", mots: mots.map((m) => ({ texte: m.mot, debutSec: m.debutSec, finSec: m.finSec })), dureeSec, facecam: true, format: FORMAT_PLAN_FACECAM, appeler: optionPlan.appeler, memo: etat.planScenes, ...((p) => (p.length ? { objetsPermis: p } : {}))(piecesPermisesDesEntrees(c.entrees)) });
       }
       // Lot G : sous-titres corrigés par Will (recalque) : ses groupes et ses mots, tels quels.
-      if (etat.sousTitres?.length) e.segments = etat.sousTitres;
+      // D-23 : les passages retirés sont marqués à nouveau sur ces groupes ; une ancienne marque est ôtée.
+      if (etat.sousTitres?.length) e.segments = marquerRetires(etat.sousTitres.map((s) => ({ ...s, masque: undefined })), sousTitresMaisonDe(c).sousTitresOrdres?.retires);
       for (const carte of h.cartes) {
         // Lot G : une carte identique déjà rendue par une version d'avant est reprise telle quelle (rien n'est rendu).
         const deja = etat.cartesReprises?.find((x) => x.empreinte === empreinte(JSON.stringify(carte.parametres)));
@@ -1084,7 +1188,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // BR-DESSIN-FACECAM-a : éteint (option sans `dessin`, ou entrée bibliothèque qui ne permet pas `plan-scenes.facecam`) = plan tel quel (même objet).
       const dessine = dessinFacecamPermis({ planScenesFacecam: true, dessin: optionPlan?.dessin, entrees: c.entrees }) ? planFacecamPourSupplements(etat.planScenes?.plan ?? undefined, { permis: true, bande: bandeSousTitres("9:16", FORMAT_PLAN_FACECAM, e.positionSousTitresPct), occupes: [...(e.cartesPleinEcran ?? []), ...(fx?.cartesPleinEcran ?? []), ...(e.ecransPartages ?? [])] }) : undefined;
       if (dessine?.retirees.length) etat.planScenesRetirees = dessine.retirees;
-      if (etat.declinaisons) await preparerHabillagesFormats(etat, { dureeSec, mots, coupesSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...cartesAutoRetirees, ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}), ...(emphase.length ? { emphase } : {}), versionSimple: !!c.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(c.styles.lut) / 100 } : {}), prefixeCartes: cle("cartes") }, outils);
+      if (etat.declinaisons) await preparerHabillagesFormats(etat, { dureeSec, mots, coupesSec, ...(memoire ? { memoireCartes: memoire } : {}), ...(cartes ? { cartes } : {}), ...cartesAutoRetirees, ...(cartesAuto.length ? { cartesAuto } : {}), ...(occupes.length ? { occupes } : {}), ...(emphase.length ? { emphase } : {}), versionSimple: !!c.plafondClaudeAtteint, ...sousTitresMaisonDe(c), ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(c.styles.lut) / 100 } : {}), prefixeCartes: cle("cartes") }, outils);
       etat.habillage = {
         ...(fx?.effets.length ? { effets: fx.effets } : {}),
         ...(h.cartesAuto.length ? { cartesAuto: h.cartesAuto } : {}),
@@ -1135,7 +1239,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     if (hab.effets?.length && (await avancerEffetsChaine(hab, outils, sauter))) return;
     if (hab.cartes.some((x) => x.statut === "soumise")) return;
     // Composition finale (une seule, 9:16) : mêmes reprises que l'avocat (séries d'essais, échec définitif).
-    hab.composition = await avancerCompositions(hab.composition ?? {}, commandeAvecVerre(c, hab.base), ["9:16"], hab.base, "complet", `${ctx.travailId}-facecam${hab.remesureCouleurs ? "-remesure" : ""}`, outils);
+    hab.composition = await avancerCompositions(hab.composition ?? {}, commandeAvecVerre(c, hab.base), ["9:16"], hab.base, "complet", `${ctx.travailId}-facecam${hab.remesureCouleurs ? "-remesure" : ""}${etat.relanceHabillage ? "-relance" : ""}`, outils);
     const faite = hab.composition["9:16"];
     if (faite?.phase === "faite") hab.sortie = { fichierCle: faite.sortieCle, ...(faite.masterCle ? { masterCle: faite.masterCle } : {}), vignetteCle: faite.vignetteCle, alertes: faite.alertes, ...(faite.mesures ? { mesures: faite.mesures } : {}) };
   }
@@ -1297,7 +1401,7 @@ export function livraisonChaine(etat: EtatChaine): {
       ...(visages?.pisteVisageCle ? { pisteVisageCle: visages.pisteVisageCle } : {}),
       ...(visages?.pointsCle ? { masquesCle: visages.pointsCle } : {}),
       ...(coupes?.transcriptionCle || transcription?.transcriptionCle ? { transcriptionCle: coupes?.transcriptionCle ?? transcription?.transcriptionCle } : {}),
-      coupes: { auto: coupes?.liste ?? [], retablies: [] },
+      coupes: { auto: coupes?.liste ?? [], retablies: [], ...(coupes?.doutes?.length ? { doutes: coupes.doutes } : {}) },
       consignes: versConsignesFacecam(coupes?.consignes ?? []),
       // Lot I : passages d'effets à jour (drapeaux « Effet non réussi — Réessayer »), recopiés par identifiant.
       ...(etat.monteur?.effets?.length ? { passages: etat.monteur.effets } : {}),

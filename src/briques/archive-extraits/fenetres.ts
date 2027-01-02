@@ -50,6 +50,11 @@ export function fenetresV4(plan: PlanFacecamAnimee | null): Fenetres {
   }
   if (plan.fin && Number.isFinite(plan.fin.debut)) brut.push({ debutSec: Math.max(0, plan.fin.debut), finSec: duree, raison: "carte-fin" });
   const interdits = fusionner(brut);
+  return { interdits, avecVisage: complement(interdits, duree), inconnues: false };
+}
+
+/** Ce qui reste de la vidéo hors des intervalles interdits (déjà triés et fusionnés). */
+function complement(interdits: Intervalle[], duree: number): Intervalle[] {
   const avecVisage: Intervalle[] = [];
   let curseur = 0;
   for (const i of interdits) {
@@ -57,7 +62,37 @@ export function fenetresV4(plan: PlanFacecamAnimee | null): Fenetres {
     curseur = Math.max(curseur, i.finSec);
   }
   if (duree > curseur + EPS) avecVisage.push({ debutSec: curseur, finSec: duree, raison: "visage" });
-  return { interdits, avecVisage, inconnues: false };
+  return avecVisage;
+}
+
+const objet = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Face caméra : lit le `projetMontage` de la version. Interdits : l'accroche, puis chaque élément posé (`elements`),
+ * ou à défaut les cartes automatiques posées d'une version d'avant. Ni l'un ni l'autre : fenêtres inconnues.
+ */
+export function fenetresFacecam(projet: unknown): Fenetres {
+  const p = objet(projet);
+  const liste = (v: unknown) => (Array.isArray(v) ? v.map(objet).filter((x): x is Record<string, unknown> => !!x) : []);
+  const elements = Array.isArray(p?.elements) ? liste(p.elements).filter((e) => e.etat === "pose") : null;
+  const cartes = liste(p?.cartesAuto).filter((c) => c.etat === "posee");
+  if (!elements && !cartes.length) return fenetresInconnues();
+  const duree = objet(p?.reprise)?.dureeSec;
+  const brut: Intervalle[] = [{ debutSec: 0, finSec: fini(duree) ? Math.min(ACCROCHE_FIN_SEC, duree) : ACCROCHE_FIN_SEC, raison: "accroche" }];
+  for (const e of elements ?? cartes) {
+    if (!fini(e.debutSec)) continue;
+    const fin = fini(e.finSec) ? e.finSec : e.debutSec;
+    brut.push({
+      debutSec: arrondi(Math.max(0, e.debutSec - MARGE_FENETRE_SEC)),
+      finSec: arrondi(fin + MARGE_FENETRE_SEC),
+      raison: typeof e.sorte === "string" ? e.sorte : "carte",
+    });
+  }
+  const interdits = fusionner(brut);
+  // Sans durée connue, rien ne dit où la vidéo finit : on n'affirme rien sur le visage.
+  if (!fini(duree)) return { interdits, avecVisage: [], inconnues: true };
+  return { interdits, avecVisage: complement(interdits, duree), inconnues: false };
 }
 
 export function fenetresParPlans(plans: PlanFenetre[]): Fenetres {
@@ -74,7 +109,7 @@ export function fenetresParPlans(plans: PlanFenetre[]): Fenetres {
 export const LECTEUR_FENETRES: Readonly<Record<string, (donnees: unknown) => Fenetres>> = Object.freeze({
   "facecam-animee": (d: unknown) => fenetresV4((d ?? null) as PlanFacecamAnimee | null),
   avocat: (d: unknown) => (Array.isArray(d) ? fenetresParPlans(d as PlanFenetre[]) : fenetresInconnues()),
-  facecam: (d: unknown) => (Array.isArray(d) ? fenetresParPlans(d as PlanFenetre[]) : fenetresInconnues()),
+  facecam: fenetresFacecam,
 });
 
 /** Ne lève jamais : format inconnu, données absentes ou mal formées → fenêtres inconnues. */

@@ -64,3 +64,33 @@ describe("X-40 · relevé par vidéo", () => {
     expect(spawnSync(process.execPath, [OUTIL, "--travaux", "absent.json", "--versions", "absent.json"], { encoding: "utf8" }).status).toBe(1);
   });
 });
+
+describe("X-09 · durée par étape et mémoire", () => {
+  const avecCalcul = [
+    {
+      ...travaux[0],
+      parametres: {
+        chaine: {
+          travaux: {
+            son: { essais: 1, resultat: { calcul: { dureeSec: 120, attenteSec: 600, picMo: 900 } } },
+            cadrage: { essais: 1, resultat: { calcul: { dureeSec: 30, picMo: 1500 } } },
+            mots: { essais: 0, resultat: { calcul: { dureeSec: "ADRESSE SECRET", picMo: null } } },
+          },
+        },
+      },
+    },
+  ];
+
+  it("lus dans `resultat.calcul` de chaque étape : calcul et attente à part, mémoire la plus haute", () => {
+    const r = lancer(avecCalcul, versions);
+    const l = lignes(r.stdout)[0];
+    expect(l.dureeParEtape).toEqual({ son: { calculSec: 120, attenteSec: 600 }, cadrage: { calculSec: 30, attenteSec: "non mesuré" } });
+    expect(l.picMemoire).toBe(1500);
+    expect(r.stdout).not.toMatch(/SECRET/);
+  });
+
+  it("ancienne vidéo sans `calcul` : « non mesuré », jamais 0", () => {
+    const l = lignes(lancer(travaux, versions).stdout)[0];
+    expect([l.dureeParEtape, l.picMemoire]).toEqual(["non mesuré", "non mesuré"]);
+  });
+});

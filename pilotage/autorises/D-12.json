@@ -21,7 +21,8 @@
     "tests/briques/logos-outils/permis.test.ts",
     "tests/briques/sous-titres/logos-des-outils.test.ts",
     "tests/briques/sous-titres/logos-discrets.test.ts",
-    "tests/facecam/logos-facecam.test.ts"
+    "tests/facecam/logos-facecam.test.ts",
+    "tests/briques/habillage-commun/planches.test.ts"
   ],
   "accords": []
 }

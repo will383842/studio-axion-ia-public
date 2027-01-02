@@ -143,10 +143,19 @@ const PALIER_3 = suite("3", [
   ["facecam.vosMots", "les mots de votre liste sont bien écrits"],
   ["facecam.vosMots.liste", "la liste reste privée", { retour: "vider la liste" }],
   ["facecam.animation.temoin", "l'animation témoin est conforme avant la fabrication entière"],
-  ["facecam.chat.confirmation", "le chat demande confirmation avant d'agir", { reservee: true }],
+  ["facecam.chat.confirmation", "le chat demande confirmation avant d'agir", {
+    // Sans écran unique, la carte n'a pas de place ; sans ordres de montage, rien à montrer.
+    apres: ["facecam.ecranUnique", "facecam.chat.ordresMontage"],
+    reservee: true,
+  }],
   ["facecam.ouvertureForte", "les premières secondes restent fidèles à ce qui est dit"],
   ["facecam.styleApprend", "le style ne retient que les choix faits par vous"],
-  ["facecam.unifie", "les anciennes et les nouvelles vidéos s'ouvrent dans le parcours unique", { reservee: true }],
+  ["facecam.unifie", "les anciennes et les nouvelles vidéos s'ouvrent dans le parcours unique", {
+    apres: ["facecam.controleCommun", "facecam.styleVerrouille", "facecam.renduSurPiste", "facecam.animation.etape", "facecam.chat.confirmation"],
+    // Allumé, ce réglage change aussi le calage des mots : « actuel » devient « sans ».
+    capacites: [{ nom: "aligner.modele", conteneur: "aligneur" }],
+    reservee: true,
+  }],
 ]);
 
 const PALIER_4 = suite("4", [
@@ -179,6 +188,7 @@ export const ALLUMAGE: readonly LigneAllumage[] = [...ESSAIS, ...PUBLIABLE, ...P
  * `raisonRefusAllumage` ne le juge pas. La capacité est à vérifier à la main.
  */
 export const HORS_REGISTRE: readonly { nom: string; avant: string; capacites?: LigneAllumage["capacites"] }[] = [
+  { nom: "animation.parMinute", avant: "rien" },
   { nom: "coupes.coupeAuCreux", avant: "rien" },
   { nom: "coupes.rythmeCoupes", avant: "coupes.coupeAuCreux" },
   { nom: "coupes.fauxPositifs", avant: "coupes.rythmeCoupes" },
@@ -232,10 +242,19 @@ export function estReservee(cle: string): boolean {
 }
 
 const COUT = "facecam.coutNonBloquant";
+const MASQUES = "formats.masques";
+/** L'ancien format animé : le masquer n'a de sens qu'une fois le générateur unique allumé. */
+const ANCIEN_FORMAT = "facecam-animee";
+
+const liste = (valeur: unknown): unknown[] => (Array.isArray(valeur) ? valeur : []);
+
+/** Une liste de formats masqués qui ne fait que rétrécir est un retour en arrière : jamais refusé. */
+const retireSeulement = (cle: string, valeur: unknown, etat: EtatAllumage) =>
+  cle === MASQUES && Array.isArray(valeur) && valeur.every((f) => liste(etat.valeurs[MASQUES]).includes(f));
 
 /** `null` = allumage permis ; sinon la première raison du refus. Éteindre n'est jamais refusé. */
 export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unknown }[], etat: EtatAllumage): string | null {
-  const allumage = demande.find((d) => estAllume(d.cle, d.valeur));
+  const allumage = demande.find((d) => estAllume(d.cle, d.valeur) && !retireSeulement(d.cle, d.valeur, etat));
   if (!allumage) return null;
 
   const inconnue = demande.find((d) => !ligneDe(d.cle));
@@ -247,6 +266,9 @@ export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unk
   const eteinte = (autre: string) => !estAllume(autre, etat.valeurs[autre]);
 
   if (cle !== COUT && eteinte(COUT)) return "Allumez d'abord “ne jamais bloquer une vidéo pour son coût”.";
+  // Règle sur la VALEUR : les autres formats se masquent comme avant.
+  const ajouteAncien = cle === MASQUES && liste(allumage.valeur).includes(ANCIEN_FORMAT) && !liste(etat.valeurs[MASQUES]).includes(ANCIEN_FORMAT);
+  if (ajouteAncien && eteinte("facecam.unifie")) return "Il faut d'abord allumer : facecam.unifie";
   const manquantes = cible.apres.filter(eteinte);
   if (manquantes.length) return `Il faut d'abord allumer : ${manquantes.join(", ")}`;
 

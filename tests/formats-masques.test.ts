@@ -235,6 +235,7 @@ describe("A-14a · les appelants", () => {
         "app/(studio)/videos/page.tsx",
         "app/(studio)/formats/[id]/page.tsx",
         "app/(studio)/ecrire/page.tsx",
+        "app/(studio)/face-camera-animee/page.tsx",
       ].sort(),
     );
   });

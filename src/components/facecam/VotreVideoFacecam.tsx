@@ -208,6 +208,14 @@ export function VotreVideoFacecam({ videoId, vue, possible, avecOngletSousTitres
 
       <FilMonteur videoId={videoId} fil={vue.fil} exemples={vue.exemples} exemplesEffets={vue.exemplesEffets} possible={possible} />
 
+      {/* X-03 : le coût réel, dit par le serveur sous une vidéo finie seulement (réglage allumé). */}
+      {vue.phraseCout && (
+        <section aria-label="Compte rendu" className="rounded-carte border border-trait bg-surface-1 p-4">
+          <h3 className="mb-1 font-semibold text-texte">Compte rendu</h3>
+          <p className="text-[15px] text-texte-doux">{vue.phraseCout}</p>
+        </section>
+      )}
+
       {/* Coupes */}
       <FeuilleBas ouverte={feuille === "coupes"} onOuverteChange={(v) => setFeuille(v ? "coupes" : null)} titre="Coupes" description="Rien n'est effacé : touchez « Rétablir » pour remettre un passage.">
         {vue.coupes.length === 0 ? (

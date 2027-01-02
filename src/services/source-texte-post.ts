@@ -1,8 +1,8 @@
 /**
  * TXT-SOURCE · d'où vient le texte que l'on demande au rédacteur du post.
  * Ordre : le script relié à la vidéo ; puis le script gardé par le générateur (brouillon du tableau, script validé de la
- * face caméra animée, écrans du cas concret, fiche de l'image → vidéo) ; le titre seulement en dernier recours, et l'écran
- * le dit. Un script vide, blanc ou illisible compte comme absent (le script provisoire d'un brouillon est vide).
+ * face caméra animée, écrans du cas concret, fiche de l'image → vidéo, mots des sous-titres de la face caméra) ; le titre
+ * seulement en dernier recours, et l'écran le dit. Un script vide, blanc ou illisible compte comme absent (le script provisoire d'un brouillon est vide).
  * PUR : aucune lecture de dépôt, aucun appel ; les moteurs ne sont pas touchés.
  */
 
@@ -36,4 +36,21 @@ export function scriptGardeFacecam(entreesDeCommande: unknown): string | null {
 export function scriptGardeEcrans(ecrans: unknown): string | null {
   if (!Array.isArray(ecrans)) return null;
   return plein(ecrans.map((e) => plein(objet(e)?.texteDit)).filter((t): t is string => !!t).join(" "));
+}
+
+/** En dessous, les sous-titres ne disent pas assez : le titre reste. */
+export const MOTS_MIN_SOUS_TITRES = 20;
+
+/** Face caméra : les mots des sous-titres d'une version, dans l'ordre du temps. */
+export function scriptGardeSousTitres(segments: unknown): string | null {
+  if (!Array.isArray(segments)) return null;
+  const mots = segments
+    .flatMap((s) => {
+      const liste = objet(s)?.mots;
+      return Array.isArray(liste) ? liste : [];
+    })
+    .map((m) => ({ mot: plein(objet(m)?.mot), debutSec: Number(objet(m)?.debutSec) || 0 }))
+    .filter((m): m is { mot: string; debutSec: number } => !!m.mot)
+    .sort((a, b) => a.debutSec - b.debutSec);
+  return mots.length >= MOTS_MIN_SOUS_TITRES ? mots.map((m) => m.mot).join(" ") : null;
 }

@@ -88,3 +88,10 @@ export function choisirDansBudget<T extends CandidatAnimation>(candidats: readon
 
   return { gardes: ordre.filter((c) => gardes.has(c)), retires: ordre.filter((c) => !gardes.has(c)) };
 }
+
+/* X-35 : le rythme se dit après coup, à la lecture. Chiffres PROVISOIRES, à régler sur de vraies prises. */
+
+/** Au-delà, « rien ne change à l'image » est dit. */
+export const SANS_CHANGEMENT_MAX_SEC: Record<DosageMotion, number> = { aucun: 10, sobre: 9, equilibre: 8, dynamique: 7 };
+/** Un élément posé moins longtemps est difficile à lire. */
+export const ELEMENT_MIN_SEC = 1.5;

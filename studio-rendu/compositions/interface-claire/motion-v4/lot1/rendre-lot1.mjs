@@ -13,7 +13,8 @@ import { renderMedia, renderStill, selectComposition } from "@remotion/renderer"
 
 const racine = resolve(import.meta.dirname, "../../../..");            // studio-rendu/
 const ic = resolve(import.meta.dirname, "../..");                      // compositions/interface-claire/
-const [sortie, tmp, ...taches] = process.argv.slice(2);
+const uni = process.argv.includes("--uni"); // D-07 : planche du mode « un seul mouvement »
+const [sortie, tmp, ...taches] = process.argv.slice(2).filter((a) => a !== "--uni");
 const IDS = ["EtiquetteTete", "Interjection", "BadgeCompteur", "BadgeProfil", "LogoOutil", "RangeePastilles", "Equation", "MotSaute"];
 
 const publicDir = resolve(tmp, "public");
@@ -37,7 +38,7 @@ for (const tache of liste) {
   const debut = Date.now();
   const id = genre === "ench" ? "Enchainement" : `Extrait-${a}`;
   const fondTest = genre === "fond" ? (b === "broll" ? "fond-broll.mp4" : b) : "prise";
-  const props = { palette: "B", fondTest };
+  const props = { palette: "B", fondTest, ...(uni ? { mouvementUni: true } : {}) };
   const composition = await selectComposition({ serveUrl, id, inputProps: props, ...opts, chromiumOptions: commun.chromiumOptions });
   if (genre === "fond") {
     await renderStill({ composition, serveUrl, ...opts, chromiumOptions: commun.chromiumOptions, inputProps: props, frame: Number(c), scale: 0.5, imageFormat: "png", output: resolve(sortie, `${a}-${b}-${c}.png`) });

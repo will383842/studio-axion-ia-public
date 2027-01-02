@@ -5,6 +5,7 @@
  * que traduire cette scène en éléments : un style ne peut donc jamais différer entre l'aperçu et la vidéo.
  */
 import { progres } from "../motion/courbes";
+import { GABARIT_FACE_CAMERA_2027, MODELE_FACE_CAMERA_2027 } from "./face-camera-2027";
 import { largeurLigne, largeurMot, tailleQuiTient, type NomPolice } from "./mesure";
 import { graisseAuTemps, largeurReservee } from "./poids-variable";
 import { cssLigne, facteurTaille, GABARITS, rgba, type CouleursSousTitres, type DefinitionGabarit } from "./style";
@@ -14,7 +15,8 @@ import type { LigneBoite } from "./boite-arrondie";
 import type { ZoneSureEscalier } from "./escalier";
 import { bandeauActif, type BandeauNomRendu } from "./bandeau-nom";
 import { ETIQUETTE, ETIQUETTE_AUTONOME, type EtiquetteOutilPosee } from "./noms-outils";
-import { etatPastilleLogo, geometriePastilleLogo, type EtatPastilleLogo, type GeometriePastilleLogo } from "./pastille-logo";
+import { etatPastilleLogo, geometriePastilleLogo, PASTILLE_LOGO, type EtatPastilleLogo, type GeometriePastilleLogo } from "./pastille-logo";
+import type { PoseLogoDiscret } from "./logos-discrets";
 import type { DessinLogo } from "../motion/logos-outils/types";
 import { estNombre, MOTS_FORTS, normaliser } from "./typographie";
 import { pastilleEnManrope, type StylePastille } from "./pastille";
@@ -34,6 +36,8 @@ export interface DonneesCalque {
   positions: { milieuPct: number; hautPct: number; basPct: number; poitrinePct?: number };
   /** Plans poitrine : la ligne « auto » descend à `poitrinePct` pour ne pas couvrir la bouche (B.5). */
   plansPoitrine?: { debutSec: number; finSec: number }[];
+  /** D-03 : sous-titres maison du face caméra. Absent : les styles d'avant, rien ne change. */
+  modele?: typeof MODELE_FACE_CAMERA_2027;
   /** Taille relative du style de la Bibliothèque (1 = gabarit). */
   tailleRelative?: number;
   /**
@@ -99,6 +103,10 @@ export interface DonneesCalque {
   etiquettesOutils?: EtiquetteOutilPosee[];
   /** C8-L12 pièce B : dessin du logo validé de chaque outil étiqueté (id d'outil → dessin). Absent : étiquette en texte seul, comme avant. */
   logosOutils?: Record<string, DessinLogo>;
+  /** C11-C1 (K2-T7-b) : groupes dessinés en carte plein cadre (id du segment → fond). Absent : aucun changement. */
+  cartes?: Record<string, "ivoire" | "noir" | "terracotta">;
+  /** D-12 : logo discret sous la ligne (dessins permis, instants, bas à ne pas dépasser en px). Absent : rien ne change. */
+  logosDiscrets?: { table: Record<string, DessinLogo>; poses: PoseLogoDiscret[]; basMaxPx: number };
   /** C2-U19 (AM-08) : sortie animée des groupes (fondu 0,2 s, glissement court), seulement si `SORTIE_ACTIVE`. Absent : le groupe disparaît net, comme avant. */
   sortie?: SortieGroupe;
   /** BR-ESCALIER : absent = rien ne change. */
@@ -408,9 +416,12 @@ function avecGraisse(d: DonneesCalque, s: SegmentSousTitres, t: number, mots: Mo
 }
 
 /** Dessin d'un groupe donné à l'instant t (aperçu d'un groupe touché, captures). */
-export function elementDe(d: DonneesCalque, s: SegmentSousTitres, t: number): ElementDessine {
-  if (d.pastille) return elementPastille(d, d.pastille, s, t);
-  const g = GABARITS[s.style === "impact" ? "impact" : s.style === "bandeau" ? "bandeau" : d.base];
+export function elementDe(d: DonneesCalque, groupe: SegmentSousTitres, t: number): ElementDessine {
+  const maison = d.modele === MODELE_FACE_CAMERA_2027;
+  // D-03 : un seul dessin ; l'accent, l'importance, l'inclinaison et le trait du groupe sont ignorés.
+  const s: SegmentSousTitres = maison ? { ...groupe, style: "base", importance: 0, inclinaison: 0, souligne: null } : groupe;
+  if (d.pastille && !maison) return elementPastille(d, d.pastille, s, t);
+  const g = maison ? GABARIT_FACE_CAMERA_2027 : GABARITS[s.style === "impact" ? "impact" : s.style === "bandeau" ? "bandeau" : d.base];
   const echelleImage = echelleDe(d);
   const relative = s.style === "base" || !s.style ? (d.tailleRelative ?? 1) : 1;
   const voulue = g.taillePx * facteurTaille(s) * relative * echelleImage;
@@ -771,6 +782,28 @@ export function pastilleLogoAuTemps(d: DonneesCalque, t: number): { geometrie: G
   const etat = etatPastilleLogo(t, pose.debutSec, pose.finSec);
   if (!etat.visible) return null;
   return { geometrie, etat };
+}
+
+/**
+ * D-12 : le logo discret à l'instant t, ou null. Sous la ligne (jamais au-dessus : c'est le menton), à une demi-hauteur
+ * de ligne, sur fond ivoire ; sa place est celle de la ligne à son entrée. Pas la place, ou logo trop petit : rien (le
+ * nom est déjà écrit). Pure, ne lève jamais.
+ */
+export function logoDiscretAuTemps(d: DonneesCalque, t: number): { geometrie: GeometriePastilleLogo; etat: EtatPastilleLogo; debutSec: number; finSec: number } | null {
+  const pose = d.logosDiscrets?.poses.find((p) => t >= p.debutSec && t < p.finSec + PASTILLE_LOGO.sortieMs / 1000);
+  if (!d.logosDiscrets || !pose) return null;
+  const ligne = sceneAuTemps(d, pose.debutSec);
+  if (!ligne) return null;
+  // Logo d'au moins 28 px à 1 080 : il tient aux deux tiers du texte de la pastille.
+  const taille = Math.min(ligne.taillePx, Math.max(0.7 * ligne.taillePx, (1.5 * PASTILLE_LOGO.tailleMinLogoPx * d.largeur) / 1080));
+  const demiLigne = 0.6 * ligne.taillePx;
+  const haut = ligne.yPx + 2 * demiLigne;
+  if (haut + taille > d.logosDiscrets.basMaxPx) return null;
+  const xCentre = ligne.colonne ? ligne.colonne.gauchePx + ligne.colonne.largeurPx / 2 : d.largeur / 2;
+  const geometrie = geometriePastilleLogo({ variante: "ligne", outilId: pose.outil, logoId: pose.outil, largeurImage: d.largeur, hauteurImage: d.hauteur, tailleTextePx: taille, xCentre, yCentre: haut + taille / 2 }, d.logosDiscrets.table);
+  if (!geometrie?.avecLogo) return null;
+  const etat = etatPastilleLogo(t, pose.debutSec, pose.finSec);
+  return etat.visible ? { geometrie, etat, debutSec: pose.debutSec, finSec: pose.finSec } : null;
 }
 
 /** Styles CSS de l'étiquette autonome (les mêmes pour Remotion et le navigateur) : plaque noire, lettres ivoire, filet gris. */

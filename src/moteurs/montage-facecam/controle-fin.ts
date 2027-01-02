@@ -9,6 +9,8 @@ import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
 import type { AlerteQualite, CodeAlerteQualite } from "@/domaine/types";
 import type { ControlesMontage, EtatChaine, EtatHabillage } from "./chaine";
+import { pisteAnimable, sourceDeLaPasse } from "./piste-animable";
+import { lignesQualiteImage, NOTE_MIN } from "./qualite-image";
 
 /** Numéro propre au contrôle de fin, sans lien avec `VERSION_CONTROLES` (contrôles du studio-aligneur). */
 export const VERSION_CONTROLE_FIN = 1;
@@ -43,8 +45,15 @@ export interface AttenduLivraison {
 }
 
 /** Contrôle ajouté par une autre partie du studio : ses lignes rejoignent le bilan. */
-export type ControleSupplementaire = (etat: EtatChaine) => LigneControle[];
-export const controlesSupplementaires: ControleSupplementaire[] = [];
+export type ControleSupplementaire = (etat: EtatChaine, ratios: readonly RatioFacecam[]) => LigneControle[];
+export const controlesSupplementaires: ControleSupplementaire[] = [lignesQualiteImage];
+
+/** B-10 : « réussi », pas « averti » : la prudence est voulue, la note ne baisse pas. Aucun doute : aucune ligne. */
+controlesSupplementaires.push((etat) => {
+  const n = etat.coupes?.doutes?.length ?? 0;
+  const message = n === 1 ? "1 passage non coupé par prudence." : `${n} passages non coupés par prudence.`;
+  return n ? [{ cle: "coupes-prudence", ratio: "9:16", etat: "reussi", fichierLu: "piste-montee", mesure: n, message }] : [];
+});
 
 const DUREE_ECART_SEC = { reussi: 0.1, averti: 0.5 } as const;
 const NIVEAU = { lufs: -14, tolerance: 0.5, creteMaxDbtp: -1 } as const;
@@ -70,6 +79,7 @@ const LIBELLES: Record<string, string> = {
   "debit-son": "Débit du son",
   "animations-hors-cadre": "Animations dans le cadre",
   synchronisation: "Synchronisation",
+  "couleurs-prise": "Couleurs de la prise",
 };
 
 type Verdict = { etat: EtatControle; mesure?: number | string; attendu?: number | string; detail?: string };
@@ -168,6 +178,18 @@ function animations(base: EtatHabillage["base"] | undefined, dureeSec: number): 
   return verdict.relues > 0 && verdict.nonRelues === 0 ? { etat: "reussi" } : NON_FAIT;
 }
 
+const COULEURS_INCONNUES = "Les couleurs de cette prise ne sont pas reconnues : l'image peut sortir verte ou violette. Filmez en HDR normal ou en SDR.";
+
+/** A-12 : sur le 9:16 seul ; aucune ligne quand l'aligneur n'a rien dit de la prise. */
+function lignesCouleursPrise(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  const source = ratios.includes("9:16") ? sourceDeLaPasse(etat.travaux.passe?.resultat) : null;
+  if (!source) return [];
+  const inconnues = !pisteAnimable({ source, piste: {}, ratio: "9:16" }).ok;
+  const l = ligne("couleurs-prise", "9:16", { etat: inconnues ? "averti" : "reussi" }, "piste-montee");
+  return [inconnues ? { ...l, message: COULEURS_INCONNUES } : l];
+}
+controlesSupplementaires.push(lignesCouleursPrise);
+
 /** Bilan des fichiers livrés par la chaîne. `ratios` absent : le 9:16 et les formats de la vidéo. */
 export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes: boolean; ratios?: readonly RatioFacecam[] }): BilanFin {
   const ratios = options.ratios ?? (["9:16", ...(etat.declinaisons?.ratios ?? [])] as const);
@@ -202,7 +224,8 @@ export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes:
     );
     sousTitres[ratio] = !!sortie && !!habillage.base.segments.length && options.sousTitresDemandes;
   }
-  for (const controle of controlesSupplementaires) lignes.push(...controle(etat));
+  // Un contrôle ajouté ne parle que des formats jugés ici (un format ajouté seul ne redit rien du 9:16).
+  for (const controle of controlesSupplementaires) lignes.push(...controle(etat, ratios).filter((l) => ratios.includes(l.ratio)));
   return { version: VERSION_CONTROLE_FIN, lignes, sousTitres };
 }
 
@@ -227,6 +250,8 @@ const CODES: Record<string, CodeAlerteQualite> = {
   "image-noire": "image-noire",
   "son-coupe": "niveau-sonore",
   "niveau-sonore": "niveau-sonore",
+  // Même code que la note VMAF de l'export : une note basse ne donne qu'une alerte.
+  nettete: "export",
 };
 
 /**
@@ -237,7 +262,8 @@ export function alertesAvecBilan(bilan: BilanFin, ratio: RatioFacecam, alertes: 
   const presents = new Set(alertes.filter((a) => a.gravite !== "info").map((a) => a.code));
   const ajouts = bilan.lignes
     .filter((l) => l.ratio === ratio && (l.etat === "averti" || l.etat === "rate"))
-    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel"))
+    // La netteté n'est doublée par l'alerte de l'export que sous sa note moyenne : un passage flou seul reste dit.
+    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel") || (l.cle === "nettete" && !(typeof l.mesure === "number" && l.mesure < NOTE_MIN)))
     .map((l): AlerteQualite => ({ code: CODES[l.cle] ?? "defaut-visuel", gravite: "attention", message: l.message }));
   return [...alertes, ...ajouts];
 }

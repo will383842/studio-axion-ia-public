@@ -79,7 +79,7 @@ export interface RepriseChaine {
 }
 
 /** Étape refaite par une retouche. Lot K : `effets` = effets réalistes changés → seule la piste montée est refaite. */
-export type PartieRefaite = "assemblage" | "image" | "son" | "habillage" | "effets" | "plans";
+export type PartieRefaite = "assemblage" | "image" | "son" | "habillage" | "effets" | "plans" | "coupes";
 
 const arrondi = (x: number) => Math.round(x * 1000) / 1000;
 
@@ -154,7 +154,7 @@ export function signatureMontage(entrees: Record<string, unknown> | undefined, s
     son: { nettoyer: reglages.son.nettoyer, musique: reglages.son.musique, volume: reglages.son.volume },
     // Vérif V1 (retraits et corrections du chat) et 10/10 (gestes sur les cartes automatiques depuis la fiche) : absents,
     // empreinte inchangée pour les versions d'avant.
-    habillage: empreinte(JSON.stringify({ passages, bruitages: reglages.son.bruitages, ...(reglages.cartesAutoRetirees.length ? { cartesAutoRetirees: reglages.cartesAutoRetirees } : {}), ...(reglages.correctionsSousTitres.length ? { correctionsSousTitres: reglages.correctionsSousTitres } : {}), ...(reglages.cartesAuto.length ? { cartesAuto: reglages.cartesAuto } : {}) })),
+    habillage: empreinte(JSON.stringify({ passages, bruitages: reglages.son.bruitages, ...(reglages.cartesAutoRetirees.length ? { cartesAutoRetirees: reglages.cartesAutoRetirees } : {}), ...(reglages.correctionsSousTitres.length ? { correctionsSousTitres: reglages.correctionsSousTitres } : {}), ...(reglages.cartesAuto.length ? { cartesAuto: reglages.cartesAuto } : {}), ...(reglages.sousTitres ? { sousTitres: reglages.sousTitres } : {}) })),
     ...(style ? { style: signatureStyle(style) } : {}),
   };
 }
@@ -165,7 +165,7 @@ const memes = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
  * Ce qu'il faut refaire entre deux versions. L'habillage est toujours refait (c'est lui qui donne la nouvelle vidéo) ;
  * le reste seulement si ce qui le décide a changé. Sans signature d'avant : tout.
  */
-export function partiesARefaire(avant: SignatureMontage | undefined, apres: SignatureMontage): Set<PartieRefaite> {
+export function partiesARefaire(avant: SignatureMontage | undefined, apres: SignatureMontage, options?: { recalculCoupes?: boolean }): Set<PartieRefaite> {
   const r = new Set<PartieRefaite>(["habillage"]);
   if (!avant) return new Set<PartieRefaite>(["assemblage", "image", "son", "habillage"]);
   if (!memes(avant.coupes, apres.coupes)) r.add("assemblage");
@@ -177,6 +177,8 @@ export function partiesARefaire(avant: SignatureMontage | undefined, apres: Sign
   for (const [partie, refaites] of Object.entries(REFAIT_PAR_PARTIE)) {
     if (avant.style?.[partie] !== apres.style?.[partie]) refaites.forEach((p) => r.add(p));
   }
+  // A-11c : réglage allumé seulement, la liste des coupes est recalculée (en plus de l'assemblage).
+  if (options?.recalculCoupes && avant.style?.coupes !== apres.style?.coupes) r.add("coupes");
   return r;
 }
 
@@ -294,6 +296,11 @@ export function etatPourRetouche(reprise: RepriseChaine, commande: Pick<Commande
     etat.verifierBande = true;
     // Formats (lot F1) : refaits depuis les nouveaux plans du 9:16.
     delete etat.declinaisons;
+  }
+  // A-11c : les anciennes coupes restent jusqu'au résultat (repli gratuit si le recalcul n'aboutit pas).
+  if (parties.has("coupes")) {
+    const empreinteAvant = reprise.signature.style?.coupes;
+    etat.recalcul = { statut: "a-faire", ...(empreinteAvant ? { empreinteAvant } : {}) };
   }
   if (parties.has("image")) {
     delete travaux.passe;

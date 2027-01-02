@@ -8,7 +8,8 @@
     "src/components/facecam/EnvoiIphone.tsx",
     "src/app/(studio)/face-camera/page.tsx",
     "tests/facecam/garde-contrat-ecran.ts",
-    "face-camera/page.tsx"
+    "face-camera/page.tsx",
+    "tests/usine/inventaire/formats.test.ts"
   ],
   "accords": []
 }

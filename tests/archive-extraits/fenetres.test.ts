@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   LECTEUR_FENETRES,
+  fenetresFacecam,
   MARGE_FENETRE_SEC,
   fenetresDuFormat,
   fenetresInconnues,
@@ -81,5 +82,44 @@ describe("fenetresDuFormat", () => {
   });
   it("déterministe", () => {
     expect(fenetresDuFormat("facecam-animee", planV4())).toEqual(fenetresDuFormat("facecam-animee", planV4()));
+  });
+});
+
+describe("fenetresFacecam (X-42)", () => {
+  const projet = {
+    elements: [
+      { sorte: "carte", id: "c1", debutSec: 10, finSec: 14, etat: "pose" },
+      { sorte: "effet", id: "e1", debutSec: 20, finSec: 22, etat: "pose" },
+      { sorte: "carte", id: "c2", debutSec: 40, finSec: 44, etat: "rate" },
+    ],
+    reprise: { dureeSec: 60 },
+  };
+  const bornes = (l: { debutSec: number; finSec: number }[]) => l.map((i) => [i.debutSec, i.finSec]);
+
+  it("accroche et éléments posés interdits, avec la marge ; le reste est avec visage", () => {
+    const f = fenetresFacecam(projet);
+    expect(f.inconnues).toBe(false);
+    expect(bornes(f.interdits)).toEqual([[0, 5], [9.7, 14.3], [19.7, 22.3]]);
+    expect(bornes(f.avecVisage)).toEqual([[5, 9.7], [14.3, 19.7], [22.3, 60]]);
+  });
+  it("sans elements : les cartes automatiques posées", () => {
+    const f = fenetresFacecam({ cartesAuto: [{ id: "a", etat: "posee", debutSec: 10, finSec: 14 }, { id: "b", etat: "ecartee", debutSec: 30, finSec: 34 }], reprise: { dureeSec: 60 } });
+    expect(f.inconnues).toBe(false);
+    expect(bornes(f.interdits)).toEqual([[0, 5], [9.7, 14.3]]);
+  });
+  it("ni elements ni cartes, ou projet illisible : fenêtres inconnues", () => {
+    for (const p of [undefined, null, {}, { reprise: { dureeSec: 60 } }, { cartesAuto: [] }, "x"]) expect(fenetresFacecam(p)).toEqual(fenetresInconnues());
+  });
+  it("une version sans éléments posés ne garde que l'accroche", () => {
+    expect(bornes(fenetresFacecam({ elements: [], reprise: { dureeSec: 30 } }).interdits)).toEqual([[0, 5]]);
+  });
+  it("durée absente : les interdits restent, rien n'est affirmé sur le visage", () => {
+    const f = fenetresFacecam({ elements: projet.elements });
+    expect(f.inconnues).toBe(true);
+    expect(f.avecVisage).toEqual([]);
+    expect(f.interdits.length).toBe(3);
+  });
+  it("le format face caméra passe par ce lecteur", () => {
+    expect(fenetresDuFormat("facecam", projet)).toEqual(fenetresFacecam(projet));
   });
 });

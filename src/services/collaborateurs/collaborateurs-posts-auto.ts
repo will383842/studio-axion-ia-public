@@ -18,6 +18,7 @@ import { canauxZernioEnregistres } from "../comptes-envoi-zernio";
 import { creneauxOccupes } from "../cadence";
 import { changerStatut, creerCreneau, type CreneauPlan } from "../plan-editorial";
 import { clesConnues, depsRetraitReelles, PARAM_RETIREES, retirerPagesRetirees, type DepsRetrait } from "./retrait-collaborateurs";
+import { RESEAUX_VISUEL_CLASSIQUES } from "@/domaine/reseaux-visuel-envoi";
 import { ecrireTexteCollaborateur } from "./texte-collaborateur";
 import { depsVisuelCollaborateurReelles, fabriquerVisuelCollaborateur } from "./visuel-collaborateur";
 import { envoyerEtatsPosts, lireCollaborateursDuSite, type CollaborateurDuSite, type EtatPostSite, type PostEtat, type ResultatLectureCollaborateurs } from "./collaborateurs-du-site";
@@ -38,7 +39,7 @@ export const COLLABORATEURS_PAR_TOUR = 3;
 export const FAITS_MAX = 2000;
 /** Au-delà de ce nombre de semaines d'attente, une alerte est posée. */
 export const SEMAINES_FILE_MAX = 4;
-export const RESEAUX_COLLAB: readonly ReseauCollaborateur[] = ["linkedin", "instagram", "facebook"];
+export const RESEAUX_COLLAB: readonly ReseauCollaborateur[] = RESEAUX_VISUEL_CLASSIQUES;
 /** Nom de la page Facebook de la marque (choix explicite : jamais une page au hasard). */
 const NOM_PAGE_FACEBOOK = /axion-ia\.com/i;
 

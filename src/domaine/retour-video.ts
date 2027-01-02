@@ -4,12 +4,13 @@
  * « Nouvelle vidéo » › « Une idée » › « Écrire le texte » et l'icône « En faire une vidéo » des Idées ouvrent l'écran
  * Sujet (`/ecrire/atelier`) avec l'idée déjà remplie et l'adresse de RETOUR à la vidéo. Le sujet écrit, chaque version
  * propose « Utiliser dans ma vidéo », qui revient à l'assistant avec `variante=<id>` : son texte devient celui de la
- * vidéo, mot pour mot. Le retour n'accepte qu'une adresse de l'assistant (jamais une adresse extérieure).
+ * vidéo, mot pour mot. Le retour n'accepte qu'une adresse de l'assistant ou de l'écran face caméra (jamais une adresse extérieure).
  */
 
-const RETOUR_PERMIS = /^\/nouvelle\/[a-z0-9-]+(?:\?brouillon=[A-Za-z0-9_-]+)?$/;
+/** L'assistant, ou l'écran unique de la face caméra (X-14) : rien d'autre. */
+const RETOUR_PERMIS = /^(?:\/nouvelle\/[a-z0-9-]+(?:\?brouillon=[A-Za-z0-9_-]+)?|\/face-camera(?:\?variante=[A-Za-z0-9_-]+)?)$/;
 
-/** L'adresse de retour, si c'est bien une adresse de l'assistant ; sinon rien. */
+/** L'adresse de retour, si elle est permise ; sinon rien. */
 export function retourValide(retour: string | null | undefined): string | undefined {
   return retour && RETOUR_PERMIS.test(retour) ? retour : undefined;
 }
@@ -38,6 +39,7 @@ export function lienSujet(sujetId: string, retour?: string): string {
 
 /** Retour à la vidéo avec le texte d'une version du générateur. */
 export function lienRetourAvecVersion(retour: string, varianteId: string): string | undefined {
-  const r = retourValide(retour);
+  // Une version déjà choisie est remplacée : un paramètre répété serait ignoré.
+  const r = retourValide(retour)?.replace(/\?variante=.*$/, "");
   return r ? `${r}${r.includes("?") ? "&" : "?"}variante=${encodeURIComponent(varianteId)}` : undefined;
 }
