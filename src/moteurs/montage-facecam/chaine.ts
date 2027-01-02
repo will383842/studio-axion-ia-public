@@ -54,6 +54,10 @@ import { coupesActives } from "./monteur/temps";
 import { aSoumettre, apresSoumission, delaiSansProgresMs, lireCarteGardee, prochaineSoumission, sansReprise, sansVeille, suiviFige, suiviSansEssai, veilleProgres } from "./reprise";
 import { empreinte, etatPourRetouche, gardesDepuisCoupes, partiesARefaire, repriseDeLaChaine, signatureMontage, texteMonteDesGardes, VERSION_CONTROLES } from "./retouche";
 import { instantsDeControle, type InstantControle } from "./relecture";
+import { conclurePasse, deuxPassesDemandees, preparerPasse, type BilanRelecture, type DefautRelu } from "./relecture-deux-passes";
+import { controleVertical } from "./mesures-relecture";
+import type { InstantRegard, LectureRegard } from "@/briques/regardeur";
+import type { OperationFacecam } from "./monteur/operations";
 import { cartesDesPassages as cartesDe } from "./raccords";
 import type { PassageMonteur } from "./monteur/appliquer";
 import { MESSAGE_EFFET_RATE, planAvecEffets, plansLargesPendant, selonEffetsRealistes, type EffetRealistePrepare, type ResultatEffetRealiste } from "@/briques/effet-realiste";
@@ -186,7 +190,21 @@ export interface EtatChaine {
    * Lot G : relecture Claude ciblée de la vidéo finie (B.24) — images extraites, UN appel, 1 correction au plus
    * appliquée par la retouche (`entrees` corrigées), jamais de seconde relecture.
    */
-  relecture?: { statut: "images" | "faite" | "ignoree"; instants?: InstantControle[]; defauts?: { elementId: string | null; defaut: string; detail: string }[]; correction?: string | null; entrees?: Record<string, unknown> };
+  relecture?: {
+    statut: "images" | "faite" | "ignoree";
+    instants?: InstantControle[];
+    defauts?: DefautRelu[];
+    correction?: string | null;
+    entrees?: Record<string, unknown>;
+    /** D-15 (deux passes, marque figée seulement). */
+    passe?: 1 | 2;
+    regard?: InstantRegard[];
+    reponse?: { lecture?: LectureRegard; corrections?: OperationFacecam[]; sansImage?: boolean };
+    aRevoir?: string[];
+    bilan?: BilanRelecture;
+    /** D-15 : textes lus hors de l'élément (décor) ; jamais journalisés. */
+    decor?: string[];
+  };
   /** Lot G : tour de la chaîne (une correction de la relecture refait des étapes : nouveaux identifiants de travail). */
   tour?: number;
   /** Lot G : sous-titres corrigés par Will (onglet Sous-titres, « Appliquer à la vidéo ») : posés tels quels. */
@@ -333,7 +351,7 @@ export interface DependancesChaine {
    */
   /** Horloge (ms) : attente bornée d'un studio-aligneur injoignable (vérif V5). Absente : `Date.now`. */
   maintenant?: () => number;
-  relire?: (e: { images: { cle: string; legende: string; elementId: string | null; masquee?: boolean }[]; entrees: Record<string, unknown> }) => Promise<{ defauts: { elementId: string | null; defaut: string; detail: string }[]; entrees?: Record<string, unknown>; correction?: string } | null>;
+  relire?: (e: { images: { cle: string; legende: string; elementId: string | null; masquee?: boolean; nom?: string }[]; entrees: Record<string, unknown>; deuxPasses?: { passe: 1 | 2 } }) => Promise<{ defauts: DefautRelu[]; entrees?: Record<string, unknown>; correction?: string; lecture?: LectureRegard; corrections?: OperationFacecam[]; sansImage?: boolean } | null>;
 }
 
 /** Essais d'un travail de la chaîne (aussi ceux des déclinaisons, lot F1 : règle écrite une seule fois). */
@@ -912,14 +930,17 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
    * correction remet la chaîne en route sur les seules étapes qu'elle touche (comme une retouche).
    */
   async function relectureReglee(): Promise<boolean> {
-    if (!ctx.relecture || !deps.relire || c.plafondClaudeAtteint || etat.relecture?.statut === "faite" || etat.relecture?.statut === "ignoree") return true;
+    // D-15 : en deux passes, les mesures se font aussi sans Claude, et « faite » n'arrête plus tant qu'il reste à revoir.
+    const deux = deuxPassesDemandees(c.entrees);
+    const appelPermis = !!deps.relire && !c.plafondClaudeAtteint;
+    if (!ctx.relecture || (!deux && !appelPermis) || (etat.relecture?.statut === "faite" && !etat.relecture.aRevoir?.length) || etat.relecture?.statut === "ignoree") return true;
     const montage = etat.travaux.cadrage?.resultat as { fichierCle?: string; dureeSec?: number } | undefined;
     const finale = etat.habillage?.sortie?.fichierCle ?? montage?.fichierCle;
     if (!finale) {
       etat.relecture = { statut: "ignoree" };
       return true;
     }
-    if (!etat.relecture) {
+    if (!etat.relecture || etat.relecture.statut === "faite") {
       const dureeSec = Number(montage?.dureeSec) || etat.coupes?.dureeSortieSec || 0;
       const raccords: number[] = [];
       let t = 0;
@@ -932,8 +953,14 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         ...(sup?.cartesPleinEcran ?? []).map((x) => ({ id: parCle.get(x.carteCle) ?? x.carteCle, debutSec: x.debutSec, finSec: x.finSec, ecranPartage: false })),
         ...(etat.habillage?.base.supplementsMiseEnPage?.misesEnPage ?? []).map((x) => ({ id: parCle.get(x.carteCle) ?? x.carteCle, debutSec: x.debutSec, finSec: x.finSec, ecranPartage: true })),
       ];
+      const prete = deux ? preparerPasse(etat, c.entrees ?? {}, raccords, dureeSec) : undefined;
+      // Rien à montrer à Claude : les mesures seules, tout de suite.
+      if (prete && (!appelPermis || !prete.regard?.length)) {
+        etat.relecture = prete;
+        return await passeConclue(dureeSec);
+      }
       const idsEffets = new Set((etat.habillage?.effets ?? []).map((x) => x.id));
-      const instants = instantsDeControle({ dureeSec, raccordsSec: raccords, cartes }).map((i) => (i.elementId && idsEffets.has(i.elementId) ? { ...i, legende: `${i.legende.replace(/^Carte/, "Effet spécial")} — le visage doit rester visible` } : i));
+      const instants = prete ? prete.regard!.map((i) => ({ nom: `p${prete.passe}-${i.nom}`, instantSec: i.instantSec, legende: i.nom, elementId: i.partieId })) : instantsDeControle({ dureeSec, raccordsSec: raccords, cartes }).map((i) => (i.elementId && idsEffets.has(i.elementId) ? { ...i, legende: `${i.legende.replace(/^Carte/, "Effet spécial")} — le visage doit rester visible` } : i));
       const depots: Record<string, string> = {};
       const cles: Record<string, string> = {};
       for (const i of instants) {
@@ -941,11 +968,12 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         depots[i.nom] = await deposer(cles[i.nom], "image/jpeg");
       }
       await soumettre("controle", { source: await lire(finale), depots, parametres: { etape: "images", masquerVisages: true, instants: instants.map((i) => ({ nom: i.nom, instantSec: i.instantSec })), largeur: 540, cles } });
-      etat.relecture = { statut: "images", instants };
+      etat.relecture = { ...prete, statut: "images", instants };
       return false;
     }
     // La relecture est facultative : une extraction ratée (même réessayable) n'est pas refaite, la vidéo est livrée.
     if (etat.travaux.controle?.statut === "echec") {
+      if (deux) return await passeConclue(Number(montage?.dureeSec) || 0);
       etat.relecture = { statut: "ignoree" };
       sauter("La relecture", "Les images de contrôle n'ont pas pu être extraites : la vidéo est livrée sans relecture.");
       return true;
@@ -957,28 +985,63 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // X-01b : la marque vient de l'aligneur ; absente (ancien aligneur), la porte refuse l'image.
       return r ? [{ cle: r.cle, legende: i.legende, elementId: i.elementId, ...(r.masquee === true ? { masquee: true } : {}) }] : [];
     });
-    const r = images.length ? await deps.relire({ images, entrees: c.entrees ?? {} }).catch(() => null) : null;
+    if (deux) {
+      // La réponse est gardée avant d'être suivie : une reprise ne repaie pas l'appel.
+      if (!etat.relecture.reponse && images.length && appelPermis) {
+        // La légende d'une image est son nom seul : c'est lui que Claude rend.
+        const lues = images.map((i) => ({ ...i, nom: i.legende }));
+        const recu = await deps.relire!({ images: lues, entrees: c.entrees ?? {}, deuxPasses: { passe: etat.relecture.passe ?? 1 } }).catch(() => null);
+        etat.relecture.reponse = recu ? { ...(recu.lecture ? { lecture: recu.lecture } : {}), ...(recu.corrections ? { corrections: recu.corrections } : {}), ...(recu.sansImage ? { sansImage: true } : {}) } : {};
+        return false;
+      }
+      return await passeConclue(Number(montage?.dureeSec) || 0);
+    }
+    const r = images.length ? await deps.relire!({ images, entrees: c.entrees ?? {} }).catch(() => null) : null;
     if (!r?.entrees) {
       etat.relecture = { statut: "faite", defauts: r?.defauts ?? [], correction: null };
       return true;
     }
-    // Correction : appliquée par la retouche (seules les étapes touchées sont refaites), dans ce même travail.
+    return refaireAvec(r.entrees, { statut: "faite", defauts: r.defauts, correction: r.correction ?? null, entrees: r.entrees });
+  }
+
+  /** D-15 : juge la passe ; rend vrai quand plus rien n'est à refaire. */
+  async function passeConclue(dureeSec: number): Promise<boolean> {
+    let n = 0;
+    // Le 9:16 est mesuré comme les autres formats ; piste absente ou illisible : aucune mesure de format.
+    const clePiste = (etat.travaux.visages?.resultat as { pisteVisageCle?: string } | undefined)?.pisteVisageCle;
+    const piste = clePiste ? ((await deps.lireJsonGz?.(clePiste).catch(() => null)) as PisteVisage | null | undefined) : null;
+    const format = controleVertical(etat, piste, { sousTitres: c.briques["sous-titres"] !== false });
+    const suite = conclurePasse({ etat, entrees: c.entrees ?? {}, format, dureePriseSec: etat.coupes?.dureeSourceSec ?? dureeSec, nouvelId: (p) => `${p}-relu-${etat.tour ?? 0}-${n++}` });
+    // Journal : les codes seulement, jamais un texte lu à l'image.
+    const codes = [...new Set((suite.relecture.defauts ?? []).map((d) => d.defaut))];
+    if (codes.length) console.warn(`[facecam] relecture ${suite.relecture.passe}/2 de ${c.videoId} : ${codes.join(", ")}`);
+    if (suite.entrees) return refaireAvec(suite.entrees, suite.relecture);
+    etat.relecture = suite.relecture;
+    return true;
+  }
+
+  /** Correction : appliquée par la retouche (seules les étapes touchées sont refaites), dans ce même travail. */
+  function refaireAvec(entrees: Record<string, unknown>, relecture: NonNullable<EtatChaine["relecture"]>): false {
+    const montage = etat.travaux.cadrage?.resultat as { dureeSec?: number } | undefined;
     const avant = signatureMontage(c.entrees, c.styles?.styleVerrouille);
-    const parties = partiesARefaire(avant, signatureMontage(r.entrees, c.styles?.styleVerrouille));
+    const parties = partiesARefaire(avant, signatureMontage(entrees, c.styles?.styleVerrouille));
     const reprise = repriseDeLaChaine(etat, avant, Number(montage?.dureeSec) || 0);
-    const cartesCorrigees = cartesDe(lireEntreesFacecam(r.entrees).passages as PassageMonteur[]);
-    const suite = etatPourRetouche(reprise, { entrees: r.entrees }, parties, cartesCorrigees);
+    const cartesCorrigees = cartesDe(lireEntreesFacecam(entrees).passages as PassageMonteur[]);
+    const suite = etatPourRetouche(reprise, { entrees }, parties, cartesCorrigees);
     const sauts = etat.sauts;
     const monteurEntrees = etat.monteur?.entrees;
     // A-11c : un recalcul non abouti doit survivre à la correction, sinon la version rangerait l'empreinte neuve sur les anciennes coupes.
     const recalcul = etat.recalcul;
+    // D-15 : le choix des cartes automatiques reste le même au second habillage.
+    const memoireCartes = relecture.passe && etat.memoireCartes ? { memoireCartes: etat.memoireCartes } : {};
     for (const k of Object.keys(etat) as (keyof EtatChaine)[]) delete etat[k];
     Object.assign(etat, suite, {
       sauts,
       ...(recalcul ? { recalcul } : {}),
       tour: (etatPrecedent.tour ?? 0) + 1,
       monteur: { ...suite.monteur!, ...(monteurEntrees ? { entrees: monteurEntrees } : {}) },
-      relecture: { statut: "faite", defauts: r.defauts, correction: r.correction ?? null, entrees: r.entrees },
+      relecture,
+      ...memoireCartes,
     } satisfies Partial<EtatChaine>);
     return false;
   }
