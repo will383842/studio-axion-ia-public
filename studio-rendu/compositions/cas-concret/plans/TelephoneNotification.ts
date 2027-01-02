@@ -14,7 +14,7 @@ import { cadreTelephone } from "./TelephoneCapture";
 import { animDe, arrivee } from "./anim-objets";
 
 /** En-tête de la notification quand l'objet n'en fournit pas. */
-export const EN_TETE_NOTIFICATION = "Axion-IA · maintenant";
+export const EN_TETE_NOTIFICATION = "Axion-IA.com · maintenant";
 /** Heure affichée sur l'écran verrouillé. */
 export const HEURE_TELEPHONE = "09:41";
 /** Lignes du sujet au plus (il rétrécit avant de dépasser). */

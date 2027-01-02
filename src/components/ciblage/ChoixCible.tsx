@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { appliquerChoix, type EtatChoixCible } from "@/domaine/ciblage/controles";
-import { TAILLES, type NiveauCible } from "@/domaine/ciblage/types";
+import { taillesProposees, type NiveauCible } from "@/domaine/ciblage/types";
 
 const NIVEAUX: { id: NiveauCible; libelle: string }[] = [
   { id: "metier", libelle: "Un métier" },
@@ -12,7 +12,7 @@ const NIVEAUX: { id: NiveauCible; libelle: string }[] = [
 
 export interface ChoixCibleProps {
   niveau?: NiveauCible;
-  /** Valeur saisie ou taille choisie (TPE, PME, ETI). */
+  /** Valeur saisie ou taille choisie (TPE, PME ; une ancienne « ETI » reste montrée). */
   valeur?: string;
   suggestions?: string[];
   chargement?: boolean;
@@ -66,7 +66,7 @@ export function ChoixCible({ niveau: niveauInitial, valeur: valeurInitiale = "",
       {niveau === "taille" ? (
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm text-texte-doux">Quelle taille ?</legend>
-          {TAILLES.map((t) => (
+          {taillesProposees(valeur).map((t) => (
             <label key={t.id} className="flex items-center gap-2 rounded-lg border border-trait bg-surface-2 px-3 py-2">
               <input type="radio" name={`${nom}-taille`} value={t.id} checked={valeur === t.id} onChange={() => changer({ type: "valeur", valeur: t.id })} />
               <span>{t.libelle}</span>
