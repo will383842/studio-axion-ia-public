@@ -52,6 +52,10 @@ export interface EtatAnimation {
   sortie?: { fichierCle: string; sonDeLaPiste: boolean; mesures?: Record<string, number>; empreinte?: string };
   /** Instants des plaquettes demandées au rendu (temps du montage) : ligne des sous-titres et contrôle des couleurs. */
   posees?: Pick<ElementV4Plan, "id" | "debut" | "fin">[];
+  /** Nombre de retouches de la commande déjà jouées sur le bloc : jamais rejouées (leurs numéros de mots vieillissent). */
+  rejouees?: number;
+  /** Les plaquettes retirées par la personne : « remets-la » les retrouve. */
+  retirees?: PlaquetteAncree[];
   /** Passages gardés et mots du montage pour lequel le bloc est accroché : s'ils changent, le bloc est recalé. */
   gardes?: Intervalle[];
   motsCle?: string;
@@ -196,6 +200,7 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
   const reserve = tout.plaquettes.filter((_, i) => !permises.has(candidates[i])).slice(0, RESERVE_MAX);
   return {
     ...a,
+    rejouees: 0,
     bloc: { ...tout, plaquettes },
     reserve,
     demandees: elements.length,
@@ -203,6 +208,27 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
     ...(etat.mots?.cle ? { motsCle: etat.mots.cle } : {}),
     ...(credit ? { cause: "credit-epuise" as const, phrase: PHRASES_REPLI.creditEpuise } : resultat.phrase ? { phrase: resultat.phrase } : {}),
   };
+}
+
+/** Les mots sur lesquels le bloc est accroché : ceux d'avant si les coupes ont changé depuis, sinon ceux du montage. */
+async function motsDuBloc(x: AppelAnimation, a: EtatAnimation, montes: MotMonte[]): Promise<MotMonte[]> {
+  if (!a.gardes || JSON.stringify(a.gardes) === JSON.stringify(x.etat.coupes!.gardes)) return montes;
+  const avant = (await x.motsAvant?.(a.motsCle, a.gardes).catch(() => [])) ?? [];
+  return avant.length ? motsAvecPrise(avant, a.gardes) : montes;
+}
+
+/**
+ * Les retouches neuves de la commande, jouées AVANT le recalage : elles ont été dites sur la version d'avant.
+ * Un niveau demandé par une retouche l'emporte sur celui de la commande.
+ */
+function rejouer(a: EtatAnimation, mots: MotMonte[], commande: CommandeFabrication, niveauDemande: DosageMotion): EtatAnimation {
+  const toutes = lireRetouches(commande.entrees);
+  const neuves = toutes.slice(a.rejouees ?? 0);
+  const retouches = toutes.some((r) => r.type === "niveau") ? neuves : [{ type: "niveau" as const, niveau: niveauDemande }, ...neuves];
+  const r = appliquerRetouches({ bloc: a.bloc!, reserve: a.reserve ?? [], retouches, mots });
+  if (r.ignorees.length) console.warn(`[facecam] animation ${commande.videoId} : retouches ignorées ${r.ignorees.map((i) => `${i.type}:${i.raison}`).join(", ")}`);
+  const retirees = [...(a.retirees ?? []), ...a.bloc!.plaquettes.filter((p) => neuves.some((n) => n.type === "retirer" && n.id === p.id))];
+  return { ...a, bloc: r.bloc, reserve: r.reserve, rejouees: toutes.length, ...(retirees.length ? { retirees: retirees.slice(-RESERVE_MAX) } : {}), ...(r.phrase ? { phrase: r.phrase } : {}) };
 }
 
 /** Coupes changées depuis le plan : chaque plaquette suit son mot, celles dont le mot n'existe plus partent. */
@@ -288,13 +314,8 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   }
 
   const montes = motsAvecPrise(mots, etat.coupes.gardes);
+  a = rejouer(a, await motsDuBloc(x, a, montes), commande, niveauDemande);
   a = await recalerSurLeMontage(x, a, montes);
-  // Un niveau demandé par une retouche l'emporte sur celui de la commande.
-  const demandees = lireRetouches(commande.entrees);
-  const retouches = demandees.some((r) => r.type === "niveau") ? demandees : [{ type: "niveau" as const, niveau: niveauDemande }, ...demandees];
-  const retouche = appliquerRetouches({ bloc: a.bloc!, reserve: a.reserve ?? [], retouches, mots: montes });
-  if (retouche.ignorees.length) console.warn(`[facecam] animation ${commande.videoId} : retouches ignorées ${retouche.ignorees.map((i) => `${i.type}:${i.raison}`).join(", ")}`);
-  a = { ...a, bloc: retouche.bloc, reserve: retouche.reserve, ...(retouche.phrase ? { phrase: retouche.phrase } : {}) };
   // « Aucune » : sans animation, bloc et réserve gardés pour pouvoir revenir.
   if (a.bloc!.niveau === "aucun") return finir(clore(a, undefined, undefined));
   if (nombrePermis(niveauAnime(a.bloc!.niveau), dureeSec).max === 0 || !a.bloc!.plaquettes.length) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));

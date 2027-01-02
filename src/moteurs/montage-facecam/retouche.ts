@@ -86,7 +86,7 @@ export interface RepriseChaine {
   /** GV-N2 : mots colorés validés à l'origine ; une retouche les garde au lieu de les recalculer depuis le script. */
   motsImportants?: { source: SourceMotsImportants; emphase: string[] };
   /** A-10a : le plan des animations et son rendu : une retouche ne repaie jamais. */
-  animation?: Pick<EtatAnimation, "bloc" | "reserve" | "pisteCle" | "sortie" | "posees" | "gardes" | "motsCle" | "demandees" | "formats">;
+  animation?: Pick<EtatAnimation, "bloc" | "reserve" | "pisteCle" | "sortie" | "posees" | "gardes" | "motsCle" | "demandees" | "formats" | "rejouees" | "retirees">;
   /** Cartes déjà rendues (empreinte des paramètres → clé R2 du MP4). */
   cartes: { empreinte: string; cle: string }[];
   /** B-16 : réécoute faite, sans la première vidéo ; gardée tant que ni le son ni les passages ne changent. */
@@ -410,8 +410,8 @@ export function etapesRetouche(parties: Set<PartieRefaite>, dureeSec: number, ca
 
 /** Ce qu'une version garde de son animation. */
 function animationGardee(a: EtatAnimation): NonNullable<RepriseChaine["animation"]> {
-  const { bloc, reserve, pisteCle, sortie, posees, gardes, motsCle, demandees, formats } = a;
-  return { bloc, ...(reserve ? { reserve } : {}), ...(pisteCle ? { pisteCle } : {}), ...(sortie ? { sortie } : {}), ...(posees ? { posees } : {}), ...(gardes ? { gardes } : {}), ...(motsCle ? { motsCle } : {}), ...(demandees !== undefined ? { demandees } : {}), ...(formats ? { formats } : {}) };
+  const { bloc, reserve, pisteCle, sortie, posees, gardes, motsCle, demandees, formats, rejouees, retirees } = a;
+  return { bloc, ...(reserve ? { reserve } : {}), ...(pisteCle ? { pisteCle } : {}), ...(sortie ? { sortie } : {}), ...(posees ? { posees } : {}), ...(gardes ? { gardes } : {}), ...(motsCle ? { motsCle } : {}), ...(demandees !== undefined ? { demandees } : {}), ...(formats ? { formats } : {}), ...(rejouees ? { rejouees } : {}), ...(retirees ? { retirees } : {}) };
 }
 
 function sansPremiere(r: NonNullable<EtatChaine["reecoute"]>): NonNullable<EtatChaine["reecoute"]> {

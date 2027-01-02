@@ -80,3 +80,24 @@ describe("A-11b · la retouche", () => {
     expect(etapesRetouche(new Set(["habillage"]), 20, 0).map((e) => e.cle)).not.toContain("animations");
   });
 });
+
+describe("LOT-O · les retouches du chat ne sont rejouées qu'une fois", () => {
+  it("déplacée, puis les coupes changent : l'ancien numéro de mot n'est pas rejoué sur les nouveaux mots", async () => {
+    const s = scenarioAnime();
+    const { etat, reprise } = await fabriquer(s);
+    const p = etat.animation!.bloc!.plaquettes[0];
+    s.commande.entrees = { ...s.commande.entrees, facecamAnimationRetouches: [{ type: "retirer", id: p.id }] };
+    const une = await retoucher(s, etat, reprise);
+    expect(une.etat.animation?.rejouees).toBe(1);
+    expect(une.etat.animation?.retirees?.map((x) => x.id)).toEqual([p.id]);
+
+    // Le même ordre reste dans les entrées : une version de plus ne retire pas la plaquette qui aurait repris cet identifiant.
+    const reprise2 = repriseDeLaChaine(une.etat, signature(s), 20);
+    expect(reprise2.animation).toMatchObject({ rejouees: 1, retirees: [{ id: p.id }] });
+    const depart = etatPourRetouche(reprise2, s.commande, new Set(["animation", "habillage"]), []);
+    depart.travaux.transcrire = etat.travaux.transcrire;
+    depart.animation!.bloc!.plaquettes.unshift({ ...p });
+    const deux = await jusquAuBout(s, depart);
+    expect(deux.animation?.bloc?.plaquettes.map((x) => x.id)).toContain(p.id);
+  });
+});

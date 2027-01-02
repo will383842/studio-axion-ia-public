@@ -2,7 +2,7 @@ import "server-only";
 /**
  * X-25b : le « oui » pose l'image. Une image acceptée se montre comme une capture, en grand, au moment demandé : une
  * nouvelle version part, l'ancienne reste. Jamais avant la première version, et la vidéo n'attend jamais une réponse.
- * Confirmation du chat allumée : rien n'est fabriqué ici (la proposition à « Lancer » appartient au fil du monteur).
+ * Confirmation du chat allumée : rien n'est fabriqué ; le monteur écrit la proposition à « Lancer » (`poserImageAcceptee`).
  */
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import type { Id } from "@/domaine/types";
@@ -38,7 +38,8 @@ export async function poserImage(videoId: Id, imageId: string, instantSec?: numb
   if (enCours.length) return "Notée. Une version se fabrique : mettez-la quand elle sera prête.";
   if (instantSec === undefined || !Number.isFinite(instantSec) || instantSec < 0) return "Notée. Où ? Placez le lecteur au bon moment.";
   if ((await capacitesDisponibles(["carte.ecran-en-grand"], "rendu"))[0]?.etat !== "disponible") return "Notée. Elle n'est pas encore dans la vidéo : le rendu ne sait pas encore la montrer.";
-  if (await allume("facecam.chat.confirmation")) return "Notée. Elle n'est pas encore dans la vidéo : avec le bouton « Lancer », la pose depuis cette carte n'est pas encore possible.";
+  // Avec « Lancer », une seule pose : celle du chat, qui écrit la proposition dans le fil.
+  if (await allume("facecam.chat.confirmation")) return (await (await import("./monteur-facecam")).poserImageAcceptee(videoId, imageId, instantSec)).phrase;
 
   const entrees = courante.commande.entrees ?? {};
   const etat = { facecam: lireEntreesFacecam(entrees), reglages: lireReglagesMonteur(entrees) };

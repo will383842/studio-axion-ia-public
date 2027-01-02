@@ -1515,14 +1515,19 @@ async function extraitsDepuisLeFil(videoId: Id, geste: "proposer" | "modifier"):
 async function animationDepuisLeFil(video: Video, commande: CommandeFabrication, demande: string, vus: ReturnType<typeof motsPourMonteur>, confirmation: boolean): Promise<IssueLocale | null> {
   if ((await lireReglageFacecam("facecam.animation.etape").catch(() => false)) !== true) return null;
   const { courante } = await versionCourante(video.id);
-  const bloc = lireBlocAnimation((lireReprise(courante.projetMontage as never) as { animation?: { bloc?: unknown } } | undefined)?.animation?.bloc);
+  const gardee = (lireReprise(courante.projetMontage as never) as { animation?: { bloc?: unknown; rejouees?: number; retirees?: PlaquetteAncree[] } } | undefined)?.animation;
+  const bloc = lireBlocAnimation(gardee?.bloc);
   if (!bloc) return null;
   const mots = vus.filter((m) => m.monteeSec !== null).sort((a, b) => a.monteeSec! - b.monteeSec!).map((m) => ({ mot: m.mot, debutSec: m.monteeSec!, finSec: m.monteeSec! + (m.finPriseSec - m.debutPriseSec), priseSec: m.debutPriseSec }));
   const entrees = commande.entrees ?? {};
   const faites = lireRetouches(entrees);
-  const actuel = appliquerRetouches({ bloc, reserve: [], retouches: faites, mots }).bloc;
-  const connues = new Map<string, PlaquetteAncree>([...bloc.plaquettes, ...faites.flatMap((r) => (r.type === "ajouter" ? [r.plaquette] : []))].map((p) => [p.id, p]));
-  const retirees = faites.flatMap((r: RetoucheAnimation) => (r.type === "retirer" && connues.has(r.id) && !actuel.plaquettes.some((p) => p.id === r.id) ? [connues.get(r.id)!] : []));
+  // Les retouches que le bloc gardé a déjà reçues ne sont pas rejouées.
+  const actuel = appliquerRetouches({ bloc, reserve: [], retouches: faites.slice(gardee?.rejouees ?? 0), mots }).bloc;
+  // Retirées par les versions d'avant (gardées dans l'état), puis par les ordres pas encore joués.
+  const neuves = faites.slice(gardee?.rejouees ?? 0);
+  const retirees = [...(gardee?.retirees ?? []), ...bloc.plaquettes.filter((p) => neuves.some((r: RetoucheAnimation) => r.type === "retirer" && r.id === p.id))].filter(
+    (p) => !actuel.plaquettes.some((q) => q.modele === p.modele && q.motDebut === p.motDebut),
+  );
   const etat = etatDe(entrees);
   const occupes = etat.facecam.passages.map((p) => ({ debutSec: p.debutSec, finSec: p.finSec }));
   const lu = lireOrdreAnimation(demande, { vues: animationsVues(actuel, mots), mots, niveau: niveauDeLaCommande(commande), dureeSec: mots.at(-1)?.finSec ?? 0, occupes, retirees, mouvementUni: marqueAnimation(entrees)?.mouvementUni === 1 });

@@ -4,6 +4,7 @@ import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/ne
 import { exemplesCommeVraies } from "../helpers/videos-reelles";
 import { preparerMotDePasse } from "../helpers/g1a";
 
+const proposer = vi.fn();
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
 
@@ -12,6 +13,7 @@ const panne = { captures: false };
 vi.mock("@/services/fabrication", async (original) => ({ ...(await original<object>()), lancerRetouche: (...a: unknown[]) => retoucher(...a) }));
 vi.mock("@/services/monteur-facecam", async (original) => ({
   ...(await original<object>()),
+  poserImageAcceptee: async (...a: unknown[]) => { proposer(...a); return { phrase: "Image acceptée : il reste à appuyer sur « Lancer »." }; },
   motsDeLaPrise: async () => ({ mots: "un deux trois quatre cinq six sept huit neuf dix onze douze".split(" ").map((mot, i) => ({ mot, debutSec: i, finSec: i + 0.9 })), dureePriseSec: 12 }),
 }));
 vi.mock("@/services/captures-facecam", async (original) => ({
@@ -96,7 +98,9 @@ describe("X-25b · le oui pose l'image", () => {
 
   it("confirmation allumée : rien n'est fabriqué sans « Lancer », et c'est dit", async () => {
     await ecrireParametre("facecam.chat.confirmation", true);
-    expect(await poserImage("v-img", "oui", 3)).toContain("pas encore dans la vidéo");
+    // Une seule pose : la carte écrit la même proposition que le chat ; rien ne part avant « Lancer ».
+    expect(await poserImage("v-img", "oui", 3)).toBe("Image acceptée : il reste à appuyer sur « Lancer ».");
+    expect(proposer).toHaveBeenCalledWith("v-img", "oui", 3);
     expect(retoucher).not.toHaveBeenCalled();
   });
 
