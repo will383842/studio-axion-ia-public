@@ -17,6 +17,8 @@ export type OrdreMontage =
   | { sorte: "format"; retirer: RatioFacecam[] }
   // D-24b : `remarque` n'est à dire que si l'opération est faite.
   | { sorte: "montage"; operations: OperationMontage[]; remarque?: string }
+  | { sorte: "annuler" } // D-25 : la phrase ENTIÈRE seulement
+  | { sorte: "avant" }
   | { sorte: "demander"; phrase: string } // ambigu : on demande, on ne fait rien
   | { sorte: "renvoi"; phrase: string }; // réglable à l'écran seulement, ou pas encore
 
@@ -147,11 +149,18 @@ function lirePartie(partie: string, x: ContexteOrdres): OrdreMontage | null {
   return null;
 }
 
+/* D-25 : ces phrases ne partent plus chez Claude. Lues sur le message ENTIER : « annule le zoom à 0:20 » n'en est pas une. */
+const ANNULER = /^(?:annule(?: ca)?|arrete)$/;
+const AVANT = /^(?:reviens a (?:avant|la version d avant)|remets comme avant)$/;
+
 /** `null` : Claude décide. Une seule partie non comprise suffit. */
 export function ordresMontage(demande: string, x: ContexteOrdres): OrdreMontage[] | null {
   // Une question n'est jamais un ordre : elle referait la vidéo.
   if (/\?[\s!.]*$/.test(demande)) return null;
-  const ordres = normaliser(demande)
+  const entiere = normaliser(demande);
+  if (ANNULER.test(entiere)) return [{ sorte: "annuler" }];
+  if (AVANT.test(entiere)) return [{ sorte: "avant" }];
+  const ordres = entiere
     .split(" et ")
     .map((partie) => lirePartie(partie, x));
   return ordres.every((o): o is OrdreMontage => o !== null) ? ordres : null;
