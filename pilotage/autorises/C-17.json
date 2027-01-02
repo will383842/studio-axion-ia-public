@@ -15,7 +15,8 @@
     "src/moteurs/montage-facecam/bilan-image.ts",
     "tests/facecam/controle-image.test.ts",
     "tests/facecam/bilan-image.test.ts",
-    "tests/facecam/bilan-voir.test.tsx"
+    "tests/facecam/bilan-voir.test.tsx",
+    "src/moteurs/montage-facecam/chaine.ts"
   ],
   "accords": []
 }
