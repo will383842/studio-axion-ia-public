@@ -40,6 +40,7 @@ class TestCapacites(unittest.TestCase):
             self.assertIn(nom, capacites_aligneur(["son", "image"]))
         # Sans la route `son`, ses réglages ne sont pas annoncés.
         self.assertNotIn("son.profil", capacites_aligneur(["image"]))
+        self.assertIn("transcrire.son-leger", capacites_aligneur(["transcrire"]))
 
     def test_liste_triee_sans_doublon(self):
         self.assertEqual(capacites_aligneur(["son", "image", "son"]), ["aligner", "aligner.modele", "image", "image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible", "image.planche", "image.retouche", "son", "son.profil", "son.profils"])
