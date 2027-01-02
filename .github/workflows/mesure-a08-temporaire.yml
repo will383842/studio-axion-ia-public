@@ -1,0 +1,44 @@
+# TEMPORAIRE : mesure hors production. Cette branche n'est jamais réunie.
+name: mesure-a08-temporaire
+on:
+  push:
+    branches: ["usine/A-08-mesure"]
+permissions:
+  contents: read
+concurrency:
+  group: mesure-a08
+jobs:
+  mesure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        variante: [master, demande-1746]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Réunir localement la demande 1746 (sans rien pousser)
+        if: matrix.variante == 'demande-1746'
+        run: git -c user.name=mesure -c user.email=mesure@localhost merge --no-edit a57c033cab38bf8c9fbb2de6275be1259d40522c
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: docker build -f deploiement/studio-rendu/Dockerfile -t studio-rendu:essai .
+      - name: Mesure (2 cœurs, 3 Go par conteneur)
+        run: |
+          set -o pipefail
+          nproc; free -g; git log -1 --format='code mesuré : %H'
+          node outils/banc-facecam/essai-piste.mjs --image studio-rendu:essai | tee resultat.md
+      - name: Résultat au journal
+        if: always()
+        env:
+          VARIANTE: ${{ matrix.variante }}
+        run: |
+          [ -s resultat.md ] || exit 0
+          cat resultat.md >> "$GITHUB_STEP_SUMMARY"
+          texte=$(sed -e 's/%/%25/g' resultat.md | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=mesure ${VARIANTE}::${texte}"
