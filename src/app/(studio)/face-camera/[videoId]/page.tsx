@@ -127,7 +127,15 @@ export default async function PageVideoFaceCamera({ params }: { params: Promise<
 async function apercuPourLEcran(videoId: string, enRoute: Detail["travailApercu"]): Promise<ApercuEcran | null> {
   const [possible, etat] = await Promise.all([apercuPossible(videoId).catch(() => null), apercuDeLaVideo(videoId).catch(() => null)]);
   if (!possible || !etat) return null;
-  return { ...possible, ...etat, ...(enRoute ? { travail: enRoute } : {}) };
+  const suivi = enRoute ? { travail: enRoute } : {};
+  // X-37 : le témoin a sa place dans la barre ; un réglage éteint ou sans animation : rien de plus.
+  const propose = (await temoinPossible(videoId).catch(() => null))?.possible === true;
+  const { temoin, ...lu } = etat;
+  if (temoin) {
+    const vu = { etat: lu.perime ? ("aucun" as const) : lu.etat, ...(lu.adresse ? { adresse: lu.adresse } : {}) };
+    return { ...possible, etat: "aucun", perime: false, temoin: vu, ...suivi };
+  }
+  return { ...possible, ...lu, ...(propose ? { temoin: { etat: "aucun" as const } } : {}), ...suivi };
 }
 
 async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
