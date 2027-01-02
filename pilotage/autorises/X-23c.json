@@ -11,7 +11,8 @@
     "tests/facecam/expliquer.test.ts",
     "tests/facecam/expliquer-chaine.test.ts",
     "tests/capacites-conteneurs.test.ts",
-    "tests/segments-rendu/version-compositions.json"
+    "tests/segments-rendu/version-compositions.json",
+    "src/moteurs/montage-facecam/declinaisons.ts"
   ],
   "accords": []
 }
