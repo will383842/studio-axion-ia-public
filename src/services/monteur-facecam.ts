@@ -84,6 +84,23 @@ import { appliquerDemandeFormats, arreterFormatsRepris, changerFormatsFacecam, c
 import { decouperDemande, morceauxEt } from "@/moteurs/montage-facecam/monteur/regles-simples";
 import { corrigerMots, sousTitresMaisonDe } from "@/moteurs/montage-facecam/habillage";
 import { appliquerHabillage, ordresSimples, reponseDirecte } from "@/moteurs/montage-facecam/monteur/ordres-habillage";
+import { ordresMontage, type OrdreMontage } from "@/moteurs/montage-facecam/monteur/ordres-montage";
+import { separerQuestion, repondre, type DonneesReponse } from "@/moteurs/montage-facecam/monteur/questions-montage";
+import { appliquerMontage } from "@/moteurs/montage-facecam/monteur/coupes-et-plans";
+import { DISPONIBILITE_MONTAGE } from "@/moteurs/montage-facecam/monteur/disponibilite";
+import { appliquerExpliquer, ordresExpliquer } from "@/moteurs/montage-facecam/monteur/expliquer";
+import { ordreMot } from "@/moteurs/montage-facecam/monteur/ordres-mots";
+import type { OperationMontage } from "@/moteurs/montage-facecam/monteur/operations";
+import type { CarteExpliquer } from "@/briques/motion/expliquer";
+import { aLancer, lignesDe, retirerLigne, type Proposition, type SuiteProposition } from "@/domaine/proposition-monteur";
+import { reponseSansEquivalent } from "@/domaine/un-seul-chat-facecam";
+import { constatsDeLaPrise } from "@/domaine/facecam-constats";
+import { raisonDeRefus } from "@/domaine/version-choisissable";
+import { capacitesDisponibles } from "./capacites-conteneurs";
+import { annulerTravail } from "./travaux";
+import { sousVerrouVideo } from "./fabrication";
+import { ajouterMot, retirerMot } from "./vos-mots";
+import { unSeulChatFacecam } from "@/services/retouche-chat/pont-monteur";
 import { DOSAGES, type DosageMotion } from "@/briques/dosage-motion/types";
 import { vueBilan, type VueBilan } from "@/domaine/bilan-facecam";
 import type { CompteRendu } from "@/domaine/compte-rendu-montage";
@@ -112,20 +129,30 @@ export interface EchangeMonteur {
   cartes?: { passageId: string; contenuCle: string; description: string }[];
   /** Lot J : option payante demandée, à confirmer (la carte « Option payante — environ X € … »). */
   confirmation?: VueCarteConfirmation;
+  /** D-25 : « voici ce que j'ai compris », en attente de « Lancer ». */
+  proposition?: Proposition;
+  /** Ce qu'il faut pour lancer : rangé sous la proposition en attente, jamais envoyé à l'écran. */
+  suite?: SuiteProposition;
 }
 
 export const ID_FORMAT_FACECAM = "facecam";
 
 const CLE_FIL = (videoId: Id) => `facecam.fil.${videoId}`;
+const filEntier = (videoId: Id) => lireParametre<EchangeMonteur[]>(CLE_FIL(videoId), []);
+const sansSuite = ({ suite, ...e }: EchangeMonteur): EchangeMonteur => (suite ? e : { ...e });
+
 /** Le fil reste petit dans la table chargée en mémoire : 120 messages au plus (les plus récents). */
 export const FIL_MAX = 120;
 
 export async function filMonteur(videoId: Id): Promise<EchangeMonteur[]> {
-  return lireParametre<EchangeMonteur[]>(CLE_FIL(videoId), []);
+  return (await filEntier(videoId)).map(sansSuite);
 }
 
 async function ajouterAuFil(videoId: Id, ...echanges: EchangeMonteur[]): Promise<void> {
-  await ecrireParametre(CLE_FIL(videoId), [...(await filMonteur(videoId)), ...echanges].slice(-FIL_MAX));
+  // D-25 : une nouvelle proposition remplace celle qui attendait (une seule `suite` gardée, le fil reste petit).
+  const nouvelle = echanges.some((e) => e.proposition);
+  const avant = (await filEntier(videoId)).map((e) => (nouvelle && e.proposition?.etat === "prete" ? sansSuite({ ...e, proposition: { ...e.proposition, etat: "remplacee" as const } }) : e));
+  await ecrireParametre(CLE_FIL(videoId), [...avant, ...echanges].slice(-FIL_MAX));
 }
 
 /* ------------------------------------------------------------------ */
@@ -566,6 +593,11 @@ export interface ReponseFil {
  */
 export async function discuterAvecMonteur(videoId: Id, texte: string, options: { dicte?: boolean; garderPourLesProchaines?: boolean } = {}): Promise<ReponseFil> {
   await exigerSession();
+  const allume = async (cle: string) => (await lireReglageFacecam(cle).catch(() => false)) === true;
+  // D-25 : réglage allumé, un message trop long est refusé au lieu d'être coupé en silence.
+  const confirmation = await allume("facecam.chat.confirmation");
+  const signes = texte.trim().length;
+  if (confirmation && signes > 1000) throw new ErreurStudio("DEMANDE_TROP_LONGUE", `Votre message fait ${signes.toLocaleString("fr-FR")} signes : 1 000 au plus.`);
   const demande = texte.trim().slice(0, 1000);
   if (!demande) throw new ErreurStudio("DEMANDE_VIDE", "Écrivez ou dictez ce que vous voulez changer.");
   const { video, courante } = await versionCourante(videoId);
@@ -583,19 +615,57 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     await ajouterAuFil(videoId, will, monteur);
     return { will, monteur };
   }
-  const demandePermise = tri.permis;
-  // D-23 : réglage allumé, les demandes simples d'habillage sont faites ici, sans appel Claude (éteint : rien ne change).
-  const ordresAllumes = (await lireReglageFacecam("facecam.chat.ordresHabillage").catch(() => false)) === true;
-  if (ordresAllumes) {
-    const h = await habillageDepuisLeFil(video, courante.commande, etat, demandePermise, mots);
-    if (h) {
-      const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", ...h, texte: [...dits, h.texte].join(" ") };
-      await ajouterAuFil(videoId, will, monteur);
-      return { will, monteur };
+  let demandePermise = tri.permis;
+  /** Une réponse faite sans Claude : écrite au fil, après les points interdits. */
+  const finir = async (x: IssueLocale): Promise<ReponseFil> => {
+    const { proposer, texte: dit, ...reste } = x;
+    const proposition: Proposition | undefined = proposer ? { id: nouvelId("prop"), versionDepart: courante.id, message: demande, lignes: lignesDe({ dits, resumes: [], refus: proposer.refus ?? [], demandes: [], ...proposer.lignes }), etat: "prete" } : undefined;
+    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", ...reste, texte: proposition ? COMPRIS : [...dits, dit].filter(Boolean).join(" ") };
+    const suite: SuiteProposition | undefined = proposer ? { aDeposer: [], garderPourLesProchaines: false, ...(proposer.etat ? { etatApres: proposer.etat } : {}) } : undefined;
+    await ajouterAuFil(videoId, will, { ...monteur, ...(proposition ? { proposition, suite } : {}) });
+    return { will, monteur: { ...monteur, ...(proposition ? { proposition } : {}) } };
+  };
+  // D-25 : « annule » et « reviens à avant » ne partent plus chez Claude.
+  if (confirmation) {
+    const o = ordresMontage(demandePermise, { mots: [] });
+    if (o?.[0].sorte === "annuler" || o?.[0].sorte === "avant") return finir({ texte: await annulerDepuisLeFil(videoId, o[0].sorte) });
+  }
+  // X-36 : « ajoute le mot … à ma liste ».
+  if (await allume("facecam.vosMots")) {
+    const m = ordreMot(demandePermise);
+    if (m) return finir({ texte: await motDepuisLeFil(m) });
+  }
+  // D-24 : les questions sont répondues AVANT tout appel ; elles ne changent jamais la vidéo.
+  const montageAllume = await allume("facecam.chat.ordresMontage");
+  if (montageAllume) {
+    const q = separerQuestion(demandePermise);
+    if (q.questions.length) {
+      const donnees = await donneesReponse(courante, (await versionCourante(videoId)).choisie);
+      dits.push(...q.questions.map((x) => repondre(x, donnees)));
+      demandePermise = q.reste;
+      if (!demandePermise) return finir({ texte: "" });
     }
+  }
+  // D-23 : réglage allumé, les demandes simples d'habillage sont faites ici, sans appel Claude (éteint : rien ne change).
+  const ordresAllumes = await allume("facecam.chat.ordresHabillage");
+  if (ordresAllumes) {
+    const h = await habillageDepuisLeFil(video, courante.commande, etat, demandePermise, mots, confirmation);
+    if (h) return finir(h);
+  }
+  // D-24 : réglages, versions et coupes dits au chat.
+  if (montageAllume) {
+    const m = await montageDepuisLeFil(video, courante, etat, demandePermise, mots, confirmation);
+    if (m) return finir(m);
   }
   // Lot F1 : « fais-moi aussi une version carrée » : le format part tout de suite, sans appel Claude.
   const formats = comprendreDemandeFormats(demandePermise);
+  if (formats && confirmation) {
+    const voulus = new Set(valeursDe(video, courante.commande).formats);
+    formats.ajouter.forEach((r) => voulus.add(r));
+    formats.retirer.forEach((r) => voulus.delete(r));
+    const reglages: ReglagesEcran = { formats: [...voulus] };
+    return finir({ texte: "", proposer: { lignes: { reglages } } });
+  }
   if (formats) {
     const f = await appliquerDemandeFormats(videoId, formats);
     const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: [...dits, f.reponse].join(" "), ...(f.travailId ? { travailId: f.travailId } : {}) };
@@ -613,6 +683,15 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     return { will, monteur };
   }
 
+  // X-23 : « montre ma capture en grand », le téléphone, la jauge.
+  const explication = await expliquerDepuisLeFil(videoId, courante.commande, etat, demandePermise, mots, fil, confirmation);
+  if (explication) return finir(explication);
+  // X-43 : ce que l'ancien chat savait faire et pas le monteur.
+  if (await unSeulChatFacecam(lireParametre)) {
+    const phrase = reponseSansEquivalent(demandePermise);
+    if (phrase) return finir({ texte: phrase });
+  }
+
   // Lot J : une option payante (décor IA, 3 caméras, ultra réaliste) n'est jamais exécutée sans « Confirmer » : le
   // monteur répond avec la carte de confirmation ; sans réponse, rien n'est fait et la version gratuite reste.
   // Lot K : « plutôt à 0:42 » pendant qu'un effet réaliste attend sa confirmation → la carte est refaite à ce moment.
@@ -624,11 +703,14 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   avant.push(...dits.map((texte) => ({ texte })));
   const coupesVues = coupesActives(etat.facecam, etat.reglages.coupesDemandees);
   let corrections: ReglagesMonteur["correctionsSousTitres"] | undefined;
+  let phraseSousTitres: string | undefined;
+  const correctionsAvant = etat.reglages.correctionsSousTitres;
   if (separe.sousTitres.length) {
     const montes = mots.filter((m) => !coupesVues.some((c) => (m.debutSec + m.finSec) / 2 >= c.debutSec && (m.debutSec + m.finSec) / 2 < c.finSec));
     const st = sousTitresDepuisLeFil(separe.sousTitres, montes, etat.reglages);
     avant.push({ texte: st.texte });
     corrections = st.corrections;
+    phraseSousTitres = st.texte;
   }
   if (corrections) etat = { ...etat, reglages: { ...etat.reglages, correctionsSousTitres: corrections } };
   const motsVus = motsPourMonteur(mots, coupesVues);
@@ -656,10 +738,17 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     }
   }
   if (!message) {
-    const confirmation = avant.find((x) => x.confirmation)?.confirmation;
+    const confirmationPayante = avant.find((x) => x.confirmation)?.confirmation;
+    // D-25 : les sous-titres seuls sont proposés comme le reste.
+    if (confirmation && corrections) {
+      const proposition: Proposition = { id: nouvelId("prop"), versionDepart: courante.id, message: demande, lignes: lignesDe({ dits, resumes: [], refus: [], demandes: [], sousTitres: phraseSousTitres }), etat: "prete" };
+      const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: COMPRIS, ...(confirmationPayante ? { confirmation: confirmationPayante } : {}), proposition };
+      await ajouterAuFil(videoId, will, { ...monteur, suite: { etatApres: etat, aDeposer: [], garderPourLesProchaines: false, correctionsAvant } });
+      return { will, monteur };
+    }
     const v = corrections ? await nouvelleVersionOuRefus(videoId, entreesAvec(entrees, etat), `Sous-titres corrigés : ${demande}`) : null;
     const texteMonteur = [...avant.map((x) => x.texte), v?.refus, v?.pretVers ? `Seuls les sous-titres sont refaits ; nouvelle version ${v.pretVers.charAt(0).toLowerCase()}${v.pretVers.slice(1)}.` : undefined, v?.formatsRepris ? `Le format ${v.formatsRepris.join(", ")} en cours sera refait avec elle.` : undefined].filter(Boolean).join(" ");
-    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: texteMonteur || "Rien à changer.", ...(confirmation ? { confirmation } : {}), ...(v?.versionId ? { versionId: v.versionId } : {}), ...(v?.travailId ? { travailId: v.travailId } : {}) };
+    const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", texte: texteMonteur || "Rien à changer.", ...(confirmationPayante ? { confirmation: confirmationPayante } : {}), ...(v?.versionId ? { versionId: v.versionId } : {}), ...(v?.travailId ? { travailId: v.travailId } : {}) };
     await ajouterAuFil(videoId, will, monteur);
     return { will, monteur };
   }
@@ -688,8 +777,13 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   );
   // Vidéo supprimée définitivement pendant l'appel : rien n'est déposé ni écrit (fil, journal, cartes).
   if (!(await depots().videos.obtenir(videoId))) throw new ErreurStudio("INTROUVABLE", "Cette vidéo n'existe plus.");
-  for (const { cle, contenu } of r.aDeposer) await deposerJsonGz(cle, contenu satisfies CodeCarte);
-  if (options.garderPourLesProchaines && r.comprises) await ajouterHabitude(message);
+  const changementLibre = changementDeMontage(etat, r.etat);
+  // D-25 : ce qui fabriquerait une version est seulement proposé : rien n'est déposé ni retenu avant « Lancer ».
+  const aProposer = confirmation && ((r.comprises && changementLibre) || !!corrections);
+  if (!aProposer) {
+    for (const { cle, contenu } of r.aDeposer) await deposerJsonGz(cle, contenu satisfies CodeCarte);
+    if (options.garderPourLesProchaines && r.comprises) await ajouterHabitude(message);
+  }
 
   const cartes = r.etat.facecam.passages
     .filter((p): p is PassageMonteur => !!(p as PassageMonteur).contenuCle && !etat.facecam.passages.some((x) => x.id === p.id))
@@ -700,9 +794,8 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   let formatsRepris: string[] | undefined;
   // Lot K : un effet réaliste préparé seul ne change rien tant que Will n'a pas confirmé : pas de nouvelle version.
   // Test réel du 11/10 : une carte pas posée (elle effacerait la carte de fin) non plus : rien n'a changé.
-  const changementLibre = changementDeMontage(etat, r.etat);
   let refus: string | undefined;
-  if ((r.comprises && changementLibre) || corrections) {
+  if (!aProposer && ((r.comprises && changementLibre) || corrections)) {
     const v = await nouvelleVersionOuRefus(videoId, entreesAvec(entrees, r.etat), `Monteur : ${demande}`);
     versionId = v.versionId;
     travailId = v.travailId;
@@ -716,12 +809,12 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   const reponseMonteur = texteCouverture && !changementLibre ? texteCouverture : [r.reponse, texteCouverture].filter(Boolean).join(" ");
   // Lot K : la carte « Effet réaliste par IA — option payante… » (aperçu du moment), sur la version la plus récente.
   const effet = r.aConfirmer[0] ? await effets.carteEffet({ videoId, versionId: versionId ?? courante.id, aConfirmer: r.aConfirmer[0], message, ...(priseCle ? { priseCle } : {}) }) : null;
-  const confirmation = effet?.confirmation ?? avant.find((x) => x.confirmation)?.confirmation;
+  const confirmationPayante = effet?.confirmation ?? avant.find((x) => x.confirmation)?.confirmation;
   const monteur: EchangeMonteur = {
     id: nouvelId("fil"),
     le: maintenant(),
     de: "monteur",
-    ...(confirmation ? { confirmation } : {}),
+    ...(confirmationPayante ? { confirmation: confirmationPayante } : {}),
     texte: [...avant.map((x) => x.texte), refus ?? reponseMonteur, effet?.texte, r.mention, pretVers ? `Nouvelle version ${pretVers.charAt(0).toLowerCase()}${pretVers.slice(1)} ; l'actuelle reste visible d'ici là.` : undefined, formatsRepris ? `Le format ${formatsRepris.join(", ")} en cours sera refait avec elle.` : undefined].filter(Boolean).join(" "),
     resumes: r.resumes,
     ...(versionId ? { versionId } : {}),
@@ -730,6 +823,15 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     ...(r.version === "simple" ? { versionSimple: true } : {}),
     ...(cartes.length ? { cartes } : {}),
   };
+  if (aProposer) {
+    const resumes = r.resumes ?? [];
+    const sansConsigne = !corrections && !resumes.some((x) => x.comprise);
+    const proposition: Proposition = { id: nouvelId("prop"), versionDepart: courante.id, message: demande, lignes: lignesDe({ dits, resumes, refus: [], demandes: [], sousTitres: phraseSousTitres, ...(sansConsigne ? { montage: [r.reponse] } : {}) }), etat: "prete" };
+    const propose: EchangeMonteur = { id: monteur.id, le: monteur.le, de: "monteur", texte: [COMPRIS, effet?.texte].filter(Boolean).join(" "), ...(monteur.confirmation ? { confirmation: monteur.confirmation } : {}), proposition };
+    const suite: SuiteProposition = { etatApres: r.comprises && changementLibre ? r.etat : etat, aDeposer: r.aDeposer, garderPourLesProchaines: !!(options.garderPourLesProchaines && r.comprises), correctionsAvant };
+    await ajouterAuFil(videoId, will, { ...propose, suite });
+    return { will, monteur: propose };
+  }
   await ajouterAuFil(videoId, will, monteur);
   await journaliser("retouche", `Monteur : « ${demande.slice(0, 80)} »${r.comprises ? "" : " (non comprise)"}`, { type: "video", id: videoId });
   return { will, monteur };
@@ -745,7 +847,7 @@ const NIVEAU_AU_BOUT = { plus: "C'est déjà le niveau d'animations le plus haut
  * Une demande comprise en entier sans Claude : les sous-titres et le niveau d'animations, en UNE version au plus.
  * `null` : le message suit le chemin habituel.
  */
-async function habillageDepuisLeFil(video: Video, commande: CommandeFabrication, depart: EtatMonteur, demande: string, mots: MotHorodate[]): Promise<{ texte: string; versionId?: Id; travailId?: Id } | null> {
+async function habillageDepuisLeFil(video: Video, commande: CommandeFabrication, depart: EtatMonteur, demande: string, mots: MotHorodate[], confirmation: boolean): Promise<IssueLocale | null> {
   const direct = reponseDirecte(demande);
   if (direct) return { texte: direct };
   const vus = motsPourMonteur(mots, coupesActives(depart.facecam, depart.reglages.coupesDemandees));
@@ -756,12 +858,17 @@ async function habillageDepuisLeFil(video: Video, commande: CommandeFabrication,
   let change = false;
   let cran: DosageMotion | undefined;
   const phrases: string[] = [];
+  const faits: string[] = [];
+  const refus: string[] = [];
   const maison = !!sousTitresMaisonDe(commande).sousTitresMaison;
   for (const op of ops) {
     if (op.type === "niveauAnimation") {
       const avant = cran ?? niveauDeLaCommande(commande);
       const voulu = op.niveau ?? DOSAGES[DOSAGES.indexOf(avant) + (op.sens === "plus" ? 1 : -1)];
-      if (!voulu || voulu === avant) phrases.push(NIVEAU_AU_BOUT[op.sens ?? "moins"]);
+      if (!voulu || voulu === avant) {
+        phrases.push(NIVEAU_AU_BOUT[op.sens ?? "moins"]);
+        refus.push(NIVEAU_AU_BOUT[op.sens ?? "moins"]);
+      }
       else {
         cran = voulu;
         phrases.push(phraseReglages({ niveauAnimation: voulu }));
@@ -769,15 +876,19 @@ async function habillageDepuisLeFil(video: Video, commande: CommandeFabrication,
       continue;
     }
     const issue = appliquerHabillage(etat, op, { mots: vus, maison });
-    if ("refus" in issue) phrases.push(issue.refus);
-    else {
+    if ("refus" in issue) {
+      phrases.push(issue.refus);
+      refus.push(issue.refus);
+    } else {
       etat = issue.etat;
       change = true;
       phrases.push(issue.phrase);
+      faits.push(issue.phrase);
     }
   }
   const texte = phrases.join(" ");
   if (!change && !cran) return { texte };
+  if (confirmation) return { texte, proposer: { ...(change ? { etat } : {}), refus, lignes: { ...(cran ? { reglages: { niveauAnimation: cran } } : {}), ...(faits.length ? { montage: faits } : {}) } } };
 
   const styles = cran ? appliquerReglages({ styles: commande.styles, valeurs: { niveauAnimation: cran }, courant: (await ouvertureDesReglages()).courant }) : undefined;
   const v = await nouvelleVersionOuRefus(video.id, entreesAvec(commande.entrees ?? {}, etat), `Monteur : ${demande}`, cran ? { styles, dosageMotion: { cran, choisiPar: "video" } } : {});
@@ -785,6 +896,268 @@ async function habillageDepuisLeFil(video: Video, commande: CommandeFabrication,
   if (cran) await depots().videos.modifier(video.id, { styles: { ...video.styles, dosageMotion: cran } });
   const quand = v.pretVers ? `Nouvelle version ${v.pretVers.charAt(0).toLowerCase()}${v.pretVers.slice(1)} ; l'actuelle reste visible d'ici là.` : "";
   return { texte: [texte, quand].filter(Boolean).join(" "), ...(v.versionId ? { versionId: v.versionId } : {}), ...(v.travailId ? { travailId: v.travailId } : {}) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Montage dit au fil (D-24, X-23, X-36) et « Lancer » (D-25)          */
+/* ------------------------------------------------------------------ */
+
+const COMPRIS = "Voici ce que j'ai compris.";
+
+/** Réponse faite sans Claude ; `proposer` : réglage de confirmation allumé, rien n'est encore fabriqué. */
+interface IssueLocale {
+  texte: string;
+  versionId?: Id;
+  travailId?: Id;
+  proposer?: { etat?: EtatMonteur; refus?: string[]; lignes: { reglages?: ReglagesEcran; montage?: string[] } };
+}
+
+type Action = { etat?: EtatMonteur; reglages?: ReglagesEcran; formats?: RatioFacecam[] };
+type Lancee = { travailId?: Id; versionId?: Id; pretVers?: string };
+
+const quandPrete = (pretVers?: string) => (pretVers ? `Nouvelle version ${pretVers.charAt(0).toLowerCase()}${pretVers.slice(1)} ; l'actuelle reste visible d'ici là.` : "");
+
+/** UNE version au plus : réglages seuls par l'écran (D-20a), formats seuls par leur chemin, le reste d'un bloc. */
+async function lancerAction(videoId: Id, { etat, reglages, formats }: Action, consigne: string): Promise<Lancee> {
+  if (!etat && reglages && !formats) {
+    const r = await reglerVideoFacecam(videoId, reglages);
+    return "rien" in r ? {} : { travailId: r.travailId, versionId: r.versionId, pretVers: r.pretVers };
+  }
+  if (!etat && !reglages && formats) return { travailId: (await changerFormatsFacecam(videoId, formats)).travaux[0] };
+  const { video, courante } = await versionCourante(videoId);
+  const entrees = courante.commande.entrees ?? {};
+  const styles = reglages ? appliquerReglages({ styles: courante.commande.styles, valeurs: reglages, courant: (await ouvertureDesReglages()).courant }) : undefined;
+  const cran = reglages?.niveauAnimation;
+  const voulus = formats ?? reglages?.formats;
+  const v = await nouvelleVersion(videoId, etat ? entreesAvec(entrees, etat) : entrees, consigne, { ...(styles ? { styles } : {}), ...(cran ? { dosageMotion: { cran, choisiPar: "video" as const } } : {}), ...(voulus ? { formats: voulus } : {}) });
+  if (cran || voulus) await depots().videos.modifier(videoId, { ...(cran ? { styles: { ...video.styles, dosageMotion: cran } } : {}), ...(voulus ? { ratios: voulus } : {}) });
+  return v;
+}
+
+/* D-24 : les crans voisins, du plus bas au plus haut. */
+const CRANS = {
+  retouche: ["aucun", "naturel", "soigne"],
+  rythmePlans: ["un-seul", "calme", "normal", "vif"],
+  rythmeCoupes: ["pose", "naturel", "actuel", "serre"],
+} as const;
+
+async function revenirAVersion(videoId: Id, numero: number): Promise<IssueLocale> {
+  const versions = await depots().versions.lister((v) => v.videoId === videoId && v.commande.formatId === ID_FORMAT_FACECAM);
+  const version = versions.find((v) => v.numero === numero);
+  if (!version) return { texte: `Je ne trouve pas la version ${numero}.` };
+  const refus = raisonDeRefus(version);
+  if (refus) return { texte: refus };
+  try {
+    await choisirVersion(videoId, version.id);
+  } catch (e) {
+    if (!(e instanceof ErreurStudio)) throw e;
+    return { texte: e.message };
+  }
+  const enFabrication = versions.some((v) => v.statut === "en_fabrication");
+  return { texte: [`La version ${numero} redevient la vidéo choisie.`, enFabrication ? "Une nouvelle version est en fabrication : elle prendra la place à la fin." : ""].filter(Boolean).join(" ") };
+}
+
+/** D-24 : `null` : le message suit le chemin habituel. */
+async function montageDepuisLeFil(video: Video, courante: { commande: CommandeFabrication }, etat: EtatMonteur, demande: string, mots: MotHorodate[], confirmation: boolean): Promise<IssueLocale | null> {
+  const vus = motsPourMonteur(mots, coupesActives(etat.facecam, etat.reglages.coupesDemandees));
+  const ordres = ordresMontage(demande, { mots: vus, etat });
+  // Les ordres des autres fiches (début de vidéo, règles retenues, « annule ») ne sont pas traités ici.
+  const ici = (o: OrdreMontage) => ["regler", "voisin", "version", "format", "montage", "demander", "renvoi"].includes(o.sorte);
+  if (!ordres || !ordres.every(ici)) return null;
+  const questions = ordres.flatMap((o) => (o.sorte === "demander" ? [o.phrase] : []));
+  if (questions.length) return { texte: questions.join(" ") };
+  const premier = ordres[0];
+  if (ordres.some((o) => o.sorte === "version")) {
+    return premier.sorte === "version" && ordres.length === 1 ? revenirAVersion(video.id, premier.numero) : { texte: "Demandez le retour à une version dans un message à part." };
+  }
+
+  const actuelles = valeursDe(video, courante.commande);
+  const voulues: Record<string, unknown> = {};
+  const operations: OperationMontage[] = [];
+  const remarques: string[] = [];
+  const refus: string[] = [];
+  for (const o of ordres) {
+    if (o.sorte === "renvoi") refus.push(o.phrase);
+    else if (o.sorte === "regler") Object.assign(voulues, o.valeurs);
+    else if (o.sorte === "format") voulues.formats = ((voulues.formats ?? actuelles.formats) as RatioFacecam[]).filter((r) => !o.retirer.includes(r));
+    else if (o.sorte === "voisin") {
+      const crans: readonly string[] = CRANS[o.champ];
+      const actuel = (voulues[o.champ] ?? actuelles[o.champ]) as string;
+      const suivant = crans[crans.indexOf(actuel) + (o.sens === "plus" ? 1 : -1)];
+      if (suivant) voulues[o.champ] = suivant;
+      else refus.push(o.champ === "retouche" && actuel === "aucun" ? "C'est déjà « Aucun » sur le visage." : "C'est déjà le cran le plus loin dans ce sens.");
+    } else if (o.sorte === "montage") {
+      for (const op of o.operations) {
+        const d = DISPONIBILITE_MONTAGE[op.type];
+        if (d.rendu) operations.push(op);
+        else refus.push(d.phrase);
+      }
+      if (o.remarque) remarques.push(o.remarque);
+    }
+  }
+
+  // Un champ fermé à l'écran est refusé ici avec la même phrase ; une valeur déjà là n'est pas un changement.
+  const { ouverts } = await ouvertureDesReglages();
+  for (const cle of Object.keys(voulues) as CleReglage[]) {
+    if (!ouverts.includes(cle)) refus.push(`${CHAMPS.find((c) => c.cle === cle)!.libelle} : Pas encore possible.`);
+    else if (JSON.stringify(voulues[cle]) !== JSON.stringify(actuelles[cle])) continue;
+    else refus.push("C'est déjà le cas.");
+    delete voulues[cle];
+  }
+  const reglages = Object.keys(voulues).length ? (voulues as ReglagesEcran) : undefined;
+
+  const r = appliquerMontage(etat, operations, { motsPrise: mots, dureePriseSec: mots.length ? mots[mots.length - 1].finSec : video.dureeCibleSec, plans: null });
+  refus.push(...r.refus);
+  const faits = r.faits.length ? [...r.faits, ...remarques] : [];
+  const change = r.faits.length ? recalerPassages(r.etat) : undefined;
+  const texte = [...faits, reglages ? phraseReglages(reglages) : "", ...refus].filter(Boolean).join(" ");
+  if (!change && !reglages) return { texte };
+  if (confirmation) return { texte, proposer: { ...(change ? { etat: change } : {}), refus, lignes: { ...(reglages ? { reglages } : {}), ...(faits.length ? { montage: faits } : {}) } } };
+  try {
+    const v = await lancerAction(video.id, { etat: change, reglages }, `Monteur : ${demande}`);
+    return { texte: [texte, quandPrete(v.pretVers)].filter(Boolean).join(" "), ...(v.versionId ? { versionId: v.versionId } : {}), ...(v.travailId ? { travailId: v.travailId } : {}) };
+  } catch (e) {
+    if (!(e instanceof ErreurStudio)) throw e;
+    return { texte: `Je n'ai pas pu lancer la nouvelle version : ${e.message}` };
+  }
+}
+
+/** Les seules données que les six questions lisent ; une donnée absente reste absente. */
+async function donneesReponse(courante: { statut: StatutVersion; travailId?: Id }, choisie: { commande: CommandeFabrication; projetMontage?: unknown; travailId?: Id }): Promise<DonneesReponse> {
+  const d = depots();
+  const enCours = courante.statut === "en_fabrication" && courante.travailId ? await d.travaux.obtenir(courante.travailId) : null;
+  const fait = choisie.travailId ? await d.travaux.obtenir(choisie.travailId) : null;
+  const verifiee = Array.isArray((fait?.parametres as { chaine?: { constatsPrise?: unknown } } | undefined)?.chaine?.constatsPrise);
+  const constats = fait ? constatsDeLaPrise(fait.parametres).map((c) => c.message) : [];
+  const projet = choisie.projetMontage as (Record<string, unknown> & { controleFin?: { lignes?: DonneesReponse["lignes"] } }) | undefined;
+  const heure = heurePrete(enCours?.finEstimee);
+  return {
+    enCours: enCours ? { etape: enCours.etapes.find((e) => e.statut === "en_cours")?.nom ?? "préparation", ...(heure ? { heure: heure.replace(/^Prête vers /, "") } : {}) } : null,
+    constatsPrise: verifiee || constats.length ? constats : null,
+    lignes: projet?.controleFin?.lignes ?? null,
+    compteRendu: projet?.moteur === "montage-facecam" ? ({ entrees: choisie.commande.entrees ?? {}, projet, effetsRates: [], phraseCout: null } as NonNullable<DonneesReponse["compteRendu"]>) : null,
+  };
+}
+
+const SORTES_EXPLIQUER = [["facecam.expliquer.ecranEnGrand", "ecran-en-grand"], ["facecam.expliquer.captureTelephone", "capture-telephone"], ["facecam.expliquer.jaugeChiffre", "jauge-chiffre"]] as const;
+
+/** X-23 : tout éteint, rien n'est lu et la demande part chez Claude. */
+async function expliquerDepuisLeFil(videoId: Id, commande: CommandeFabrication, etat: EtatMonteur, demande: string, mots: MotHorodate[], fil: EchangeMonteur[], confirmation: boolean): Promise<IssueLocale | null> {
+  const allumees: CarteExpliquer["sorte"][] = [];
+  for (const [cle, sorte] of SORTES_EXPLIQUER) if ((await lireReglageFacecam(cle).catch(() => false)) === true) allumees.push(sorte);
+  if (!allumees.length) return null;
+  const capacites = await capacitesDisponibles(allumees.map((s) => `carte.${s}`), "rendu");
+  const possibles = new Set(allumees.filter((_, i) => capacites[i].etat === "disponible"));
+  const captures = await (await import("./captures-facecam")).capturesPourVideo(videoId);
+  const vus = motsPourMonteur(mots, coupesActives(etat.facecam, etat.reglages.coupesDemandees));
+  const lu = ordresExpliquer(demande, { mots: vus, captures, passages: etat.facecam.passages as PassageMonteur[], possibles, fil: fil.slice(-12).map((m) => ({ de: m.de, texte: m.texte, le: m.le })) });
+  if (!lu) return null;
+  if ("dire" in lu) return { texte: lu.dire };
+  const a = appliquerExpliquer(etat, lu.ordre, { mots: vus, nouvelId });
+  if ("refus" in a) return { texte: a.refus };
+  if (confirmation) return { texte: a.phrase, proposer: { etat: a.etat, lignes: { montage: [a.phrase] } } };
+  const v = await nouvelleVersionOuRefus(videoId, entreesAvec(commande.entrees ?? {}, a.etat), `Monteur : ${demande}`);
+  if (v.refus) return { texte: v.refus };
+  return { texte: [a.phrase, quandPrete(v.pretVers)].filter(Boolean).join(" "), ...(v.versionId ? { versionId: v.versionId } : {}), ...(v.travailId ? { travailId: v.travailId } : {}) };
+}
+
+async function motDepuisLeFil({ geste, mot }: { geste: "ajouter" | "retirer"; mot: string }): Promise<string> {
+  try {
+    if (geste === "ajouter") {
+      await ajouterMot(mot);
+      return `${mot} est dans votre liste. Il servira à partir de la prochaine vidéo.`;
+    }
+    await retirerMot(mot);
+    return `${mot} n'est plus dans votre liste.`;
+  } catch (e) {
+    if (!(e instanceof ErreurStudio)) throw e;
+    return e.message;
+  }
+}
+
+/* D-25 : un geste à la fois par vidéo sur ses propositions (double clic, deux onglets). */
+const propositionsEnCours = new Map<Id, Promise<unknown>>();
+function unePropositionALaFois<T>(videoId: Id, f: () => Promise<T>): Promise<T> {
+  const suite = (propositionsEnCours.get(videoId) ?? Promise.resolve()).catch(() => undefined).then(f);
+  propositionsEnCours.set(videoId, suite);
+  const fin = () => {
+    if (propositionsEnCours.get(videoId) === suite) propositionsEnCours.delete(videoId);
+  };
+  void suite.then(fin, fin);
+  return suite;
+}
+
+async function changerEchange(videoId: Id, echangeId: Id, change: (e: EchangeMonteur) => EchangeMonteur): Promise<void> {
+  await ecrireParametre(CLE_FIL(videoId), (await filEntier(videoId)).map((e) => (e.id === echangeId ? change(e) : e)));
+}
+
+/** La proposition appartient au fil de CETTE vidéo. */
+async function propositionDuFil(videoId: Id, propositionId: Id): Promise<EchangeMonteur & { proposition: Proposition }> {
+  const e = (await filEntier(videoId)).find((x) => x.proposition?.id === propositionId);
+  if (!e?.proposition) throw new ErreurStudio("INTROUVABLE", "Cette proposition n'existe plus.");
+  return e as EchangeMonteur & { proposition: Proposition };
+}
+
+export async function retirerLigneProposition(videoId: Id, propositionId: Id, ligneId: string): Promise<Proposition> {
+  await exigerSession();
+  return unePropositionALaFois(videoId, async () => {
+    const e = await propositionDuFil(videoId, propositionId);
+    if (e.proposition.etat !== "prete") throw new ErreurStudio("DEJA_TRAITEE", "Cette proposition n'attend plus.");
+    const proposition = retirerLigne(e.proposition, ligneId);
+    await changerEchange(videoId, e.id, (x) => ({ ...x, proposition }));
+    return proposition;
+  });
+}
+
+/** « Lancer » : UNE version, sans nouvel appel à Claude ; la vidéo a changé entre-temps : le message est relu. */
+export async function lancerProposition(videoId: Id, propositionId: Id): Promise<Lancee | { relue: Proposition }> {
+  await exigerSession();
+  if ((await lireReglageFacecam("facecam.chat.confirmation").catch(() => false)) !== true) throw new ErreurStudio("INDISPONIBLE", "La confirmation n'est plus active : redites votre demande.");
+  return unePropositionALaFois(videoId, async () => {
+    const e = await propositionDuFil(videoId, propositionId);
+    const p = e.proposition;
+    if (p.etat === "lancee") return { ...(e.travailId ? { travailId: e.travailId } : {}), ...(e.versionId ? { versionId: e.versionId } : {}) };
+    if (p.etat !== "prete" || !e.suite) throw new ErreurStudio("PERIMEE", "Cette proposition n'attend plus.");
+    const { courante } = await versionCourante(videoId);
+    if (courante.id !== p.versionDepart) {
+      await changerEchange(videoId, e.id, (x) => sansSuite({ ...x, proposition: { ...p, etat: "perimee" } }));
+      const relue = (await discuterAvecMonteur(videoId, p.message)).monteur.proposition;
+      if (!relue) throw new ErreurStudio("PERIMEE", "La vidéo a changé : redites votre demande.");
+      return { relue };
+    }
+    const action = aLancer(p, e.suite);
+    if (!action) throw new ErreurStudio("RIEN_A_LANCER", "Plus rien à lancer.");
+    // Un échec du lancement (crédit, place) laisse la proposition prête, avec sa raison.
+    for (const { cle, contenu } of e.suite.aDeposer) await deposerJsonGz(cle, contenu);
+    const v = await lancerAction(videoId, action, `Monteur : ${p.message}`);
+    const ids = { ...(v.travailId ? { travailId: v.travailId } : {}), ...(v.versionId ? { versionId: v.versionId } : {}) };
+    await changerEchange(videoId, e.id, (x) => sansSuite({ ...x, ...ids, proposition: { ...p, etat: "lancee", ...(v.versionId ? { versionId: v.versionId } : {}) } }));
+    if (e.suite.garderPourLesProchaines) await ajouterHabitude(p.message);
+    return { ...ids, ...(v.pretVers ? { pretVers: v.pretVers } : {}) };
+  });
+}
+
+/** « annule » : la proposition en attente, sinon la fabrication en cours, sinon la version d'avant. */
+async function annulerDepuisLeFil(videoId: Id, sorte: "annuler" | "avant"): Promise<string> {
+  const attente = (await filEntier(videoId)).findLast((e) => e.proposition?.etat === "prete");
+  if (attente && sorte === "annuler") {
+    await changerEchange(videoId, attente.id, (x) => sansSuite({ ...x, proposition: { ...x.proposition!, etat: "remplacee" } }));
+    return "C'est oublié : rien n'est changé.";
+  }
+  try {
+    const { courante, choisie } = await versionCourante(videoId);
+    if (courante.statut === "en_fabrication" && courante.travailId) {
+      await annulerTravail(courante.travailId);
+      // L'arrêt marque la VIDÉO « annulée », même pour une retouche d'une vidéo prête : elle redevient prête.
+      if (choisie.statut === "prete") await sousVerrouVideo(videoId, async () => void (await depots().videos.modifier(videoId, { statut: "prete" })));
+      return "J'arrête. Votre vidéo reste comme elle est.";
+    }
+    await revenirVersionAvant(videoId);
+    return "Je reviens à la version d'avant.";
+  } catch (e) {
+    if (!(e instanceof ErreurStudio)) throw e;
+    return e.message;
+  }
 }
 
 /* ------------------------------------------------------------------ */

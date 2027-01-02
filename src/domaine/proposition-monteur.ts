@@ -12,7 +12,7 @@ export interface LigneProposition {
   sorte: "fait" | "impossible" | "preciser";
   texte: string;
   retiree?: true;
-  source: { consigneId: string } | { reglages: ReglagesEcran } | { formats: RatioFacecam[] } | { sousTitres: true } | null;
+  source: { consigneId: string } | { reglages: ReglagesEcran } | { formats: RatioFacecam[] } | { sousTitres: true } | { montage: true } | null;
 }
 
 export interface Proposition {
@@ -42,6 +42,8 @@ export function lignesDe(x: {
   formats?: RatioFacecam[];
   /** La phrase des corrections de sous-titres faites sans Claude. */
   sousTitres?: string;
+  /** Ce qui change l'état sans consigne (coupes, habillage, carte expliquée) : une ligne chacun. */
+  montage?: readonly string[];
 }): LigneProposition[] {
   const fait = (texte: string, source: LigneProposition["source"]) => ({ sorte: "fait" as const, texte, source });
   const autre = (sorte: "impossible" | "preciser") => (texte: string) => ({ sorte, texte, source: null });
@@ -54,6 +56,7 @@ export function lignesDe(x: {
     ...reglages,
     ...(x.formats ?? []).map((f) => fait(`Ajouter le format ${f}.`, { formats: [f] })),
     ...(x.sousTitres ? [fait(x.sousTitres, { sousTitres: true })] : []),
+    ...(x.montage ?? []).map((texte) => fait(texte, { montage: true })),
     ...[...x.dits, ...x.refus].map(autre("impossible")),
     ...[...x.resumes.filter((r) => !r.comprise).map((r) => r.resume), ...x.demandes].map(autre("preciser")),
   ].map((l, i) => ({ id: `l${i + 1}`, ...l }));
@@ -74,7 +77,7 @@ export function aLancer(p: Proposition, s: SuiteProposition): { etat?: EtatMonte
   const retirees = p.lignes.filter((l) => l.retiree).reverse();
 
   let etat: EtatMonteur | undefined;
-  if (s.etatApres && gardees.some((l) => l.source && ("consigneId" in l.source || "sousTitres" in l.source))) {
+  if (s.etatApres && gardees.some((l) => l.source && ("consigneId" in l.source || "sousTitres" in l.source || "montage" in l.source))) {
     etat = s.etatApres;
     for (const { source } of retirees) {
       if (source && "consigneId" in source) etat = annulerConsigne(etat, source.consigneId);

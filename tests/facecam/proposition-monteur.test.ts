@@ -119,6 +119,12 @@ describe("D-25 · « Retirer » rend la carte enlevée et le modèle d'avant", (
     // c1 annulée d'abord, c2 ensuite : la carte revient avec le modèle d'origine.
     expect(modeles(annulerConsigne(annulerConsigne(apres, "c1"), "c2"))).toEqual([["liste", "liste"]]);
   });
+  it("la MÊME consigne change le modèle puis enlève la carte : « Annuler » la rend avec le modèle d'avant", () => {
+    const e = pose();
+    const id = idDe(e);
+    const apres = appliquerOperations(e, [{ type: "modifierCarte", passageId: id, modele: "check-list" }, { type: "retirer", passageId: id }], { mots: [], dureePriseSec: 60, origine: "demande", consigneId: "c1", nouvelId: (p) => `${p}-${++n}` }).etat;
+    expect(modeles(annulerConsigne(apres, "c1"))).toEqual([["liste", "liste"]]);
+  });
   it("annuler la consigne qui l'avait posée, puis celle qui l'avait enlevée : elle ne revient pas", () => {
     const e = pose();
     const apres = enlever(e, "c1", idDe(e));

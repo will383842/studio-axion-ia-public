@@ -44,7 +44,8 @@ export function separerQuestion(demande: string): { questions: QuestionMontage[]
     if (question === null) reste += (reste ? morceaux[i - 1] : "") + morceaux[i];
     else if (!questions.includes(question)) questions.push(question);
   }
-  return { questions, reste: questions.length ? reste.trim() : demande };
+  // « … ? et … » : le « et » resté en tête ne fait pas partie de l'ordre.
+  return { questions, reste: questions.length ? reste.trim().replace(/^et\s+/i, "") : demande };
 }
 
 export function questionPosee(demande: string): QuestionMontage | null {
