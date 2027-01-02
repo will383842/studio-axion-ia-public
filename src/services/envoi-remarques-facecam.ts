@@ -18,7 +18,7 @@ const pasBranche: DiscuterRemarques = async () => {
   throw new ErreurStudio("INDISPONIBLE", "L'envoi au monteur n'est pas encore possible : vos remarques sont gardées.");
 };
 
-const sansPlace = (liste: VueRemarque[]): RemarqueFacecam[] => liste.map(({ place: _place, ...r }) => r);
+const sansPlace = (liste: VueRemarque[]): RemarqueFacecam[] => liste.map(({ place, ...r }) => (void place, r));
 
 /** Un envoi à la fois par vidéo : le second attend, puis ne trouve plus rien à envoyer. */
 const files = new Map<Id, Promise<unknown>>();
