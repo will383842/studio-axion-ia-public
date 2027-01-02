@@ -10,7 +10,9 @@
     "src/moteurs/montage-facecam/mesures-relecture.ts",
     "src/moteurs/montage-facecam/relecture-deux-passes.ts",
     "tests/facecam/mesures-relecture.test.ts",
-    "tests/facecam/relecture-deux-passes-chaine.test.ts"
+    "tests/facecam/relecture-deux-passes-chaine.test.ts",
+    "studio-rendu/src/composition/mesure-finie.ts",
+    "tests/mesure-video-finie.test.ts"
   ],
   "accords": []
 }
