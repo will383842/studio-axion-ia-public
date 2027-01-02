@@ -12,7 +12,8 @@
     "tests/facecam-fondations.test.ts",
     "tests/facecam/garde-contrat-ecran.ts",
     "src/components/facecam/parcours/EtatMontage.tsx",
-    "tests/face-camera-parcours.test.tsx"
+    "tests/face-camera-parcours.test.tsx",
+    "tests/retouche-chat/porte-unique-v20l.test.tsx"
   ],
   "accords": []
 }

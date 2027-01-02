@@ -8,7 +8,8 @@
     "src/moteurs/montage-facecam/effets-chaine.ts",
     "src/moteurs/montage-facecam/controle-fin.ts",
     "tests/facecam-cadence.test.ts",
-    "tests/banc-facecam/chaine.test.ts"
+    "tests/banc-facecam/chaine.test.ts",
+    "studio-aligneur/tests/test_p03a_options.py"
   ],
   "accords": []
 }
