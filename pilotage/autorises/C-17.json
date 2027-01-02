@@ -1,0 +1,14 @@
+{
+  "fichiers": [
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/moteurs/montage-facecam/controle-fin.ts",
+    "src/domaine/bilan-facecam.ts",
+    "src/components/facecam/BilanFin.tsx",
+    "tests/facecam/bilan-fin.test.ts",
+    "tests/facecam/bilan-fin-ecran.test.tsx"
+  ],
+  "accords": []
+}

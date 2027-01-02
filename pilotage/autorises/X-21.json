@@ -1,0 +1,15 @@
+{
+  "fichiers": [
+    "src/domaine/differences-versions.ts",
+    "src/services/versions-facecam.ts",
+    "src/components/facecam/ListeVersions.tsx",
+    "tests/differences-versions.test.ts",
+    "tests/facecam/versions-service.test.ts",
+    "tests/facecam/liste-versions.test.tsx",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "tests/facecam/garde-contrat-ecran.ts",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/face-camera-parcours.test.tsx"
+  ],
+  "accords": []
+}

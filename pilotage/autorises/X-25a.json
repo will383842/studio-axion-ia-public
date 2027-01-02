@@ -1,0 +1,19 @@
+{
+  "fichiers": [
+    "src/fournisseurs/telechargement-sur.ts",
+    "src/fournisseurs/illustration/images-libres.ts",
+    "src/domaine/images-internet.ts",
+    "src/services/images-internet.ts",
+    "tests/facecam/images-internet.test.ts",
+    "tests/facecam/images-internet-service.test.ts",
+    "tests/telechargement-sur.test.ts",
+    "src/fournisseurs/heygen/telechargement.ts",
+    "src/services/boucle.ts",
+    "studio-aligneur/aligneur/image_libre.py",
+    "studio-aligneur/tests/test_image_libre.py",
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/aligneur/capacites.py",
+    "studio-aligneur/tests/test_capacites.py"
+  ],
+  "accords": []
+}

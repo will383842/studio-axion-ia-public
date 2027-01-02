@@ -1,0 +1,21 @@
+{
+  "fichiers": [
+    "src/domaine/vos-mots.ts",
+    "src/services/vos-mots.ts",
+    "src/moteurs/montage-facecam/vos-mots-fournisseur.ts",
+    "tests/facecam/vos-mots.test.ts",
+    "tests/facecam/vos-mots-service.test.ts",
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/facecam-branchements.ts",
+    "src/moteurs/montage-facecam/monteur/ordres-mots.ts",
+    "tests/facecam/ordres-mots.test.ts",
+    "src/services/monteur-facecam.ts",
+    "src/app/(studio)/face-camera/actions-mots.ts",
+    "src/components/facecam/parcours/MesMots.tsx",
+    "tests/facecam/mes-mots.test.tsx",
+    "src/components/facecam/parcours/MonStyle.tsx",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/facecam/garde-contrat-ecran.ts"
+  ],
+  "accords": []
+}

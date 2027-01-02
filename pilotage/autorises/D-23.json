@@ -14,7 +14,8 @@
     "src/briques/composition/parametres.ts",
     "src/services/monteur-facecam.ts",
     "tests/facecam-monteur-honnete.test.ts",
-    "tests/facecam-empreinte-style.test.ts"
+    "tests/facecam-empreinte-style.test.ts",
+    "src/moteurs/montage-facecam/chaine.ts"
   ],
   "accords": []
 }
