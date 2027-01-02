@@ -5,8 +5,8 @@
  * La piste est téléchargée, servie en local, puis Remotion rend les plaquettes par-dessus : un seul encodage de l'image.
  * Sans bruitage, le rendu est muet et le son de la piste est posé ensuite (un seul passage AAC).
  *
- * Tant que `VOIE_RETENUE` vaut `null`, l'opération refuse sans rien lire. Elle exigera aussi le paquet des compositions
- * construit par un processus à part (`STUDIO_RENDU_PAQUET_SEPARE=1`, voir `paquet-separe.ts`).
+ * L'opération exige le paquet des compositions construit par un processus à part (`STUDIO_RENDU_PAQUET_SEPARE=1`, éteint
+ * par défaut, voir `paquet-separe.ts`) : sans lui, elle refuse avant tout téléchargement.
  */
 import { mkdir, readdir, readFile, stat, statfs } from "node:fs/promises";
 import { join } from "node:path";
@@ -25,10 +25,10 @@ import { controlerMediasPlaquettesV4, telechargerVideosIllustrationV4 } from "./
 export const PISTE_MONTEE = "piste-montee";
 export type VoiePiste = "directe" | "copie-h264";
 /**
- * Voie retenue d'après la mesure, à écrire avec sa date. Mesure du 02/01/2027 : la voie directe tient la mémoire à 10 s
- * avec le paquet construit à part ; les séries de 60 s n'avaient pas conclu : aucune voie n'est retenue.
+ * Voie retenue d'après la mesure du 02/01/2027 : la voie directe tient la mémoire avec le paquet construit à part, 5
+ * passages sur 5 à 10 s puis à 60 s (séries de 60 s sans l'option `colorSpace`).
  */
-export const VOIE_RETENUE: VoiePiste | null = null;
+export const VOIE_RETENUE: VoiePiste = "directe";
 
 export interface ParametresFacecamAnimation {
   /** Lue aussi par le délai du rendu (`files.ts`) : obligatoire. */
@@ -227,8 +227,4 @@ export async function executerAnimation(demande: DemandeRendu, contexte: Context
   }
 }
 
-export const facecamAnimation: Operation = async (demande, contexte) => {
-  if (VOIE_RETENUE) return executerAnimation(demande, contexte, VOIE_RETENUE);
-  lireParametresAnimation(demande.parametres);
-  throw new ErreurRendu({ code: "indisponible", reessayable: false, message: "Le rendu des animations sur la vidéo montée n'est pas encore disponible : rien n'a été monté." });
-};
+export const facecamAnimation: Operation = (demande, contexte) => executerAnimation(demande, contexte, VOIE_RETENUE);

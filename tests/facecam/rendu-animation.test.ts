@@ -1,4 +1,4 @@
-/** Fiche A-09a : l'opération « facecam-animation » est connue du rendu, lit ses paramètres et refuse tant que la voie n'est pas mesurée. */
+/** Fiche A-09a : l'opération « facecam-animation » est connue du rendu, lit ses paramètres et refuse sans le paquet construit à part. */
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -80,11 +80,13 @@ describe("A-09a · lecture des paramètres", () => {
     for (const c of cas) expect(refus({ ...PARAMETRES, ...c }), JSON.stringify(c)).toBeTruthy();
   });
 
-  it("tant que la voie n'est pas mesurée, l'opération refuse sans rien télécharger", async () => {
-    expect(VOIE_RETENUE).toBeNull();
+  it("voie « directe » ; sans le paquet construit à part, refus clair avant tout téléchargement", async () => {
+    expect(VOIE_RETENUE).toBe("directe");
+    vi.stubEnv("STUDIO_RENDU_PAQUET_SEPARE", "");
     const contexte = { progression: () => {}, dossier: "/inexistant", signal: new AbortController().signal };
-    await expect(facecamAnimation(demande(PARAMETRES), contexte)).rejects.toMatchObject({ erreur: { code: "indisponible", reessayable: false } });
+    await expect(facecamAnimation(demande(PARAMETRES), contexte)).rejects.toMatchObject({ erreur: { code: "indisponible", reessayable: false, message: expect.stringContaining("processus à part") } });
     await expect(facecamAnimation(demande({ ...PARAMETRES, cadence: 25 }), contexte)).rejects.toMatchObject({ erreur: { code: "refuse" } });
+    vi.unstubAllEnvs();
   });
 });
 
