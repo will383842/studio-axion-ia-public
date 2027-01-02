@@ -145,3 +145,12 @@ describe("X-33 · l'ouverture, dite au chat", () => {
     expect(ordresMontage(demande, { mots: [] } as unknown as Parameters<typeof ordresMontage>[1])).toEqual([{ sorte: "ouverture", geste }]);
   });
 });
+
+describe("X-34 · les règles, dites au chat", () => {
+  const lire = (demande: string) => ordresMontage(demande, { mots: [] } as unknown as Parameters<typeof ordresMontage>[1]);
+  it("retenir, oublier, et la règle qui ne se change pas par message", () => {
+    expect(lire("Retiens ça pour la suite")).toEqual([{ sorte: "retenir" }]);
+    expect(lire("oublie cette règle")).toEqual([{ sorte: "oublier" }]);
+    expect(lire("change la règle des sous-titres")).toEqual([{ sorte: "renvoi", phrase: "Pas encore possible par message : changez-la dans Mon style." }]);
+  });
+});
