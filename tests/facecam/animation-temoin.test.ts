@@ -34,3 +34,13 @@ describe("X-37 · le témoin", () => {
     expect(remplacerModele(double, { ecartes: [], reserve: R })).toEqual(double);
   });
 });
+
+describe("RELECTURE-87 · la remplaçante ne croise pas une voisine", () => {
+  it("A écartée, C de la réserve chevauche B : C refusée, A retirée", () => {
+    const base = bloc([["Chrono", 0], ["Interjection", 2]]);
+    const [a, b] = base.plaquettes;
+    const deux = { ...base, plaquettes: [{ ...a, motDebut: 0, motFin: 3 }, { ...b, motDebut: 4, motFin: 6 }] };
+    const c = { ...R[0], motDebut: 3, motFin: 5 };
+    expect(remplacerModele(deux, { ecartes: ["Chrono"], reserve: [c] }).plaquettes.map((p) => p.modele)).toEqual(["Interjection"]);
+  });
+});

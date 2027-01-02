@@ -1,6 +1,6 @@
 /** D-23b, étapes 1 à 3 : la phrase dite, l'animation visée, les retouches préparées. PUR : aucun appel. */
 import { describe, expect, it } from "vitest";
-import { depuisElements, type MotMonte } from "@/domaine/facecam-animation";
+import { depuisElements, versTemps, type MotMonte } from "@/domaine/facecam-animation";
 import { appliquerRetouches } from "@/moteurs/montage-facecam/animation-retouches";
 import { animationsVues, lireOrdreAnimation, type LectureAnimation } from "@/moteurs/montage-facecam/monteur/ordres-animation";
 
@@ -106,5 +106,23 @@ describe("D-23b · pourquoi, niveau coupé, le reste à Claude", () => {
 
   it("la phrase entière ou rien", () => {
     for (const d of ["pourquoi le son est faible ?", "enlève la liste et fais une intro", "moins d'animations", "ajoute une liste à 0:30", "bruitages moins forts", "enlève les sous-titres", "coupe le début"]) expect([lire(d), lire(d, { niveau: "aucun" })], d).toEqual([null, null]);
+  });
+});
+
+describe("RELECTURE-87 · ordres d'animation", () => {
+  it("rien ne correspond et la phrase ne dit pas « animation » : Claude décide", () => {
+    for (const d of ["enlève le titre", "retire la liste", "pourquoi la liste"]) expect(lire(d, { vues: [] }), d).toBeNull();
+    expect(dire(lire("enlève l'animation", { vues: [] }))).toBe("Il n'y a aucune animation dans cette vidéo.");
+  });
+
+  it("un chiffre ajouté passe par la durée face caméra avant d'être posé", () => {
+    // Débit rapide : « 45 » au mot 40 (8 s) ; sans adaptation la plaquette ne tenait qu'une fraction de seconde.
+    const dits = Array.from({ length: 100 }, (_, i) => ({ mot: i === 40 ? "45" : i === 41 ? "%." : "boîte", debutSec: i * 0.2, finSec: i * 0.2 + 0.18 }));
+    const lu = lire("Ajoute 45 %", { vues: [], mouvementUni: true, mots: dits, dureeSec: 20 });
+    expect(dire(lu)).toBeUndefined();
+    const [r] = retouches(lu);
+    const p = r?.type === "ajouter" ? r.plaquette : undefined;
+    const [e] = versTemps({ version: 1, moteur: "plaquettes-v4", niveau: "equilibre", numeroStyle: 0, plaquettes: [p!] }, dits);
+    expect(e.fin - e.debut).toBeGreaterThanOrEqual(2.2 - 1e-6);
   });
 });

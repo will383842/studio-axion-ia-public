@@ -223,3 +223,13 @@ describe("le dernier palier, dans l'ordre (A-15b)", () => {
     expect(doc).toContain("## Le dernier palier, pas à pas");
   });
 });
+
+describe("RELECTURE-87 · estReservee est appelée à l'allumage", () => {
+  const tout: EtatAllumage = { valeurs: { "facecam.coutNonBloquant": true }, capacites: [], preuves: [], valides: [] };
+  it("l'écran et le chat n'allument jamais une clé réservée ; la session déployeuse garde la règle d'avant", () => {
+    const demande = [{ cle: "facecam.coutNonBloquant", valeur: true }];
+    for (const par of ["ecran", "chat"] as const) expect(raisonRefusAllumage(demande, tout, par)).toBe("Ce réglage ne se change ni à l'écran ni au chat : facecam.coutNonBloquant");
+    expect(raisonRefusAllumage(demande, { ...tout, valeurs: {} })).toBeNull();
+    expect(raisonRefusAllumage([{ cle: "facecam.coutNonBloquant", valeur: false }], tout, "chat")).toBeNull();
+  });
+});

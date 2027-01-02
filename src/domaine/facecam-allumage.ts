@@ -254,7 +254,7 @@ const retireSeulement = (cle: string, valeur: unknown, etat: EtatAllumage) =>
   cle === MASQUES && Array.isArray(valeur) && valeur.every((f) => liste(etat.valeurs[MASQUES]).includes(f));
 
 /** `null` = allumage permis ; sinon la première raison du refus. Éteindre n'est jamais refusé. */
-export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unknown }[], etat: EtatAllumage): string | null {
+export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unknown }[], etat: EtatAllumage, par?: "ecran" | "chat"): string | null {
   const allumage = demande.find((d) => estAllume(d.cle, d.valeur) && !retireSeulement(d.cle, d.valeur, etat));
   if (!allumage) return null;
 
@@ -263,6 +263,8 @@ export function raisonRefusAllumage(demande: readonly { cle: string; valeur: unk
   if (new Set(demande.map((d) => d.cle)).size > 1) return "Un seul réglage à la fois.";
 
   const { cle } = allumage;
+  // Toute porte de l'écran ou du chat dit d'où elle vient ; absent : la session déployeuse.
+  if (par && estReservee(cle)) return `Ce réglage ne se change ni à l'écran ni au chat : ${cle}`;
   const cible = ligneDe(cle)!;
   const eteinte = (autre: string) => !estAllume(autre, etat.valeurs[autre]);
 

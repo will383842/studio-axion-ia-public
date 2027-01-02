@@ -35,10 +35,15 @@ export function plansDuTemoin(plans: readonly PlanCamera[], p: { debutSec: numbe
  */
 export function remplacerModele(bloc: BlocAnimation, x: { ecartes: readonly string[]; reserve: readonly PlaquetteAncree[] }): BlocAnimation {
   const libres = x.reserve.filter((r) => !x.ecartes.includes(r.modele));
-  const plaquettes = bloc.plaquettes.flatMap((p): PlaquetteAncree[] => {
-    if (!x.ecartes.includes(p.modele)) return [p];
-    const k = libres.findIndex((r) => r.motDebut <= p.motFin && r.motFin >= p.motDebut);
-    return k < 0 ? [] : [{ ...libres.splice(k, 1)[0]!, id: p.id }];
-  });
+  const croise = (a: PlaquetteAncree, b: PlaquetteAncree) => a.motDebut <= b.motFin && a.motFin >= b.motDebut;
+  const plaquettes = [...bloc.plaquettes];
+  for (const p of bloc.plaquettes) {
+    if (!x.ecartes.includes(p.modele)) continue;
+    const i = plaquettes.indexOf(p);
+    // Sur les mots de l'écartée, et sans croiser une voisine (gardée ou déjà remplacée).
+    const k = libres.findIndex((r) => croise(r, p) && !plaquettes.some((q, j) => j !== i && croise(r, q)));
+    if (k < 0) plaquettes.splice(i, 1);
+    else plaquettes[i] = { ...libres.splice(k, 1)[0]!, id: p.id };
+  }
   return { ...bloc, plaquettes };
 }

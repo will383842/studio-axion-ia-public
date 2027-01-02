@@ -26,6 +26,7 @@ import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import { avecRelectureDemandee, sansRelectureDemandee } from "@/moteurs/montage-facecam/relecture-deux-passes";
 import { entreesPourLogos, ordreVersion, type OrdreVersion } from "@/moteurs/montage-facecam/monteur/ordres-version";
 import { ordreImage, carteDeLImage, type OrdreImage } from "@/moteurs/montage-facecam/monteur/image-internet";
+import { marqueAnimation } from "@/moteurs/montage-facecam/animation";
 import { animationsVues, lireOrdreAnimation } from "@/moteurs/montage-facecam/monteur/ordres-animation";
 import { appliquerRetouches, lireRetouches, type RetoucheAnimation } from "@/moteurs/montage-facecam/animation-retouches";
 import { lireBlocAnimation, type PlaquetteAncree } from "@/domaine/facecam-animation";
@@ -1524,7 +1525,7 @@ async function animationDepuisLeFil(video: Video, commande: CommandeFabrication,
   const retirees = faites.flatMap((r: RetoucheAnimation) => (r.type === "retirer" && connues.has(r.id) && !actuel.plaquettes.some((p) => p.id === r.id) ? [connues.get(r.id)!] : []));
   const etat = etatDe(entrees);
   const occupes = etat.facecam.passages.map((p) => ({ debutSec: p.debutSec, finSec: p.finSec }));
-  const lu = lireOrdreAnimation(demande, { vues: animationsVues(actuel, mots), mots, niveau: niveauDeLaCommande(commande), dureeSec: mots.at(-1)?.finSec ?? 0, occupes, retirees });
+  const lu = lireOrdreAnimation(demande, { vues: animationsVues(actuel, mots), mots, niveau: niveauDeLaCommande(commande), dureeSec: mots.at(-1)?.finSec ?? 0, occupes, retirees, mouvementUni: marqueAnimation(entrees)?.mouvementUni === 1 });
   if (!lu) return null;
   if ("dire" in lu) return { texte: lu.dire };
   return changerEntrees(video.id, entrees, { animations: lu.retouches }, { texte: lu.phrase, ligne: lu.phrase, consigne: demande, confirmation });

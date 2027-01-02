@@ -9,6 +9,7 @@ import { depuisElements, versTemps, type BlocAnimation, type MotMonte, type Plaq
 import { CATALOGUE_V4 } from "../../montage-facecam-animee/realisateur/catalogue-v4";
 import type { RetoucheAnimation } from "../animation-retouches";
 import { elementDuChoix, verifierChoix, type ChoixAnimation } from "../choix-animations";
+import { adapterPlaquette } from "../plaquettes-face-camera";
 import { horloge } from "./temps";
 
 /** Ce qui est à l'écran, temps du montage. */
@@ -34,6 +35,8 @@ export interface ContexteOrdreAnimation {
   niveau: DosageMotion;
   dureeSec: number;
   occupes: readonly { debutSec: number; finSec: number }[];
+  /** La marque de la commande : la durée d'une plaquette ajoutée suit le mouvement rendu. */
+  mouvementUni?: boolean;
   /** Les plaquettes retirées par le chat, la dernière à la fin : « remets-la ». */
   retirees?: readonly PlaquetteAncree[];
 }
@@ -88,6 +91,8 @@ function viser(cible: string, x: ContexteOrdreAnimation): { vue: AnimationVue } 
   const generique = nom === "animation" || nom === "la" || nom === "le";
   let candidates = generique ? [...x.vues] : parNom(nom, x.vues);
   if (!candidates) return null;
+  // Rien ne correspond et la phrase ne parle pas d'animation (« enlève le titre ») : Claude décide.
+  if (!candidates.length && !/\banimation\b/.test(cible)) return null;
   if (!x.vues.length) return { dire: "Il n'y a aucune animation dans cette vidéo." };
   if (!candidates.length) return { dire: `Je ne vois pas « ${nom} » dans les animations de cette vidéo.` };
   const a = (t: number) => candidates!.filter((v) => t >= Math.floor(v.debutSec) && t <= v.finSec);
@@ -140,14 +145,18 @@ function ajouterChiffre(texte: string, pourcent: boolean, t: number | undefined,
   const choix: ChoixAnimation = {
     modele: enPourcent ? "JaugePourcentage" : "BadgeCompteur",
     mot: ou.mot,
-    motFin: Math.min(x.mots.length - 1, ou.mot + 2),
+    // La jauge monte par quatre paliers : quatre mots ; le badge en prend trois.
+    motFin: Math.min(x.mots.length - 1, ou.mot + (enPourcent ? 3 : 2)),
     mots: [enPourcent ? "%" : suivant || texte],
     nombre,
     idee: "chiffre",
     raison: "Demandée au chat.",
   };
   const instant = horloge(x.mots[ou.mot].debutSec);
-  const element = elementDuChoix(choix, x.mots);
+  const brut = elementDuChoix(choix, x.mots);
+  // La durée face caméra (D-07) AVANT de chercher un passage pris et de poser.
+  const adaptee = brut && adapterPlaquette(brut, x.dureeSec, x.mouvementUni === true);
+  const element = adaptee && "element" in adaptee ? adaptee.element : null;
   const refus = element && passagePris(element.debut, element.fin, x);
   if (refus) return { dire: `${refus.slice(0, -1)} : je n'ajoute rien à ${instant}.` };
   const juge = verifierChoix({ choix: [choix], mots: x.mots, niveau: x.niveau, dureeSec: x.dureeSec, occupes: x.occupes });
