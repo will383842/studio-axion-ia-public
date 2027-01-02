@@ -16,7 +16,7 @@ jobs:
     with: { prise: "${{ inputs.prise }}", etape: preparer, outil: preparer, taille: normale, essai: "${{ matrix.essai }}" }
   texte:
     needs: [preparer]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.preparer.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -25,7 +25,7 @@ jobs:
     with: { prise: "${{ inputs.prise }}", etape: texte, outil: aligneur, taille: normale, essai: "${{ matrix.essai }}" }
   visages:
     needs: [preparer]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.preparer.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -34,7 +34,7 @@ jobs:
     with: { prise: "${{ inputs.prise }}", etape: visages, outil: aligneur, taille: normale, essai: "${{ matrix.essai }}" }
   son:
     needs: [preparer]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.preparer.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -43,7 +43,7 @@ jobs:
     with: { prise: "${{ inputs.prise }}", etape: son, outil: aligneur, taille: normale, essai: "${{ matrix.essai }}" }
   reduction:
     needs: [preparer]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.preparer.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,7 +97,7 @@ jobs:
     with: { prise: "${{ inputs.prise }}", etape: cadrage, outil: aligneur, taille: reduite, essai: "${{ matrix.essai }}" }
   cartes-n:
     needs: [preparer]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.preparer.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -106,7 +106,7 @@ jobs:
     with: { prise: "${{ inputs.prise }}", etape: cartes, outil: rendu, taille: normale, essai: "${{ matrix.essai }}" }
   cartes-r:
     needs: [preparer]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.preparer.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:

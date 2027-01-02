@@ -28,7 +28,8 @@ jobs:
       - if: inputs.outil != 'aligneur'
         run: docker build -q -f deploiement/studio-rendu/Dockerfile -t rendu:essai .
       - if: inputs.outil != 'rendu'
-        run: docker build -q -f deploiement/studio-aligneur/Dockerfile -t aligneur:essai .
+        run: |
+          docker build --progress=plain -f deploiement/studio-aligneur/Dockerfile -t aligneur:essai . > /tmp/construction.log 2>&1 || { grep -E 'ERROR|FAIL|Error|Ran [0-9]+' /tmp/construction.log | head -60; tail -n 80 /tmp/construction.log; exit 1; }
       - if: inputs.outil != 'preparer'
         uses: actions/download-artifact@v4
         with:
