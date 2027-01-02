@@ -23,7 +23,7 @@ import { realiser, type DependancesRealisateur } from "../montage-facecam-animee
 import { entreeRealisateurDepuis } from "../montage-facecam-animee/realisateur/entree-depuis";
 import type { HistoriqueVideo } from "../montage-facecam-animee/realisateur/regles";
 import { lignesSousPlaquettes, motsAvecPrise, plaquettesCandidates, plaquettesPermises } from "./animation-pure";
-import { positionSousTitresFormat } from "@/briques/formats-facecam/controle";
+import { positionSousTitresFormat } from "@/briques/formats-facecam/sous-titres";
 import { appliquerRetouches, lireRetouches, RESERVE_MAX } from "./animation-retouches";
 import { choisirRepli, PHRASES_REPLI, type CauseRepli, type NiveauAnime } from "./animation-replis";
 import { demandeAnimation } from "./demande-animation";
@@ -487,7 +487,7 @@ export async function avancerAnimationsFormats(x: AppelAnimation): Promise<void>
       const slots = geometrieAnimation(ratio).slots;
       const plaquettes = a.bloc.plaquettes.filter((p) => {
         const fiche = ficheV4(p.modele);
-        return !!fiche && slots.includes(fiche.slot);
+        return !!fiche && "slot" in fiche && slots.includes(fiche.slot);
       });
       const bloc = { ...a.bloc, plaquettes };
       const posees = versTemps(bloc, montes).map((e) => ({ id: e.id, debut: arrondi(e.debut), fin: arrondi(e.fin) }));

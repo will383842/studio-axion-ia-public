@@ -196,11 +196,11 @@ describe("A-09b · une seule compression", () => {
     const note = JSON.stringify({ frames: [{ metrics: { vmaf: 96 } }] });
     const long = { dureeSec: 60, plan: PLAN };
     const sans = lance("directe", long);
-    expect((await sans.resultat).mesures.vmaf).toBeUndefined();
+    expect(((await sans.resultat).mesures as Record<string, number>).vmaf).toBeUndefined();
     const avec = lance("directe", { ...long, mesurerQualite: true }, { lire: async () => note });
     expect((await avec.resultat).mesures).toMatchObject({ vmaf: 96, vmafMin: 96 });
     const panne = lance("directe", { ...long, mesurerQualite: true }, { lire: async () => "illisible" });
-    expect((await panne.resultat).mesures.vmaf).toBeUndefined();
+    expect(((await panne.resultat).mesures as Record<string, number>).vmaf).toBeUndefined();
     expect(panne.f.deposes).toHaveLength(1);
   });
 });

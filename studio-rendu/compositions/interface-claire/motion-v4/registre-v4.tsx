@@ -5,7 +5,6 @@ import { mouvementUni } from "./communs/mouvement"; // D-02-suite
 import { descenteA, DESCENTE } from "./communs/briques-v4";
 import { placerDansZoneSure, X_ST_MIN, Y_ST_MAX, Y_ST_MIN } from "./communs/zone-sure-v4";
 import type { ChangementD } from "./communs/briques-v4";
-import type { GeometrieFormat } from "./communs/geometrie-formats";
 import { Vie, gestesVie } from "./lot1/commun-lot1";
 import { EtiquetteTete, evenements as evEtiquette } from "./lot1/EtiquetteTete";
 import { Interjection, evenements as evInterjection } from "./lot1/Interjection";
@@ -295,17 +294,16 @@ const geometrie = (e: ElementV4Plan) => GEOMETRIE_V4[e.id] ?? GEOMETRIE_LOT7[e.i
  * visage changent D sous elles, dans la même image que leur entrée ; la prise remonte 1 image après la sortie de la dernière plaquette
  * si plus rien ne la tient. Jamais d'échelle : seulement `translateY`.
  */
-export function clesDescenteV4(elements: readonly ElementV4Plan[], format?: GeometrieFormat | null): ChangementD[] {
+export function clesDescenteV4(elements: readonly ElementV4Plan[]): ChangementD[] {
   const tries = [...elements].filter((e) => geometrie(e)).sort((a, b) => a.debut - b.debut);
   const cles: ChangementD[] = [];
   let courant = 0;
   for (const e of tries) {
     const g = geometrie(e);
-    const descente = format ? format.descente(g.descente) : g.descente;
     const i0 = Math.round(e.debut * FPS_V4); // la prise bouge EN MÊME TEMPS que la plaquette entre (17/10 : mesuré sur le rendu, jamais plus de 2 images de visage à moitié couvert)
-    if (Math.abs(descente - courant) > 1e-9) {
-      cles.push({ i: i0, D: descente });
-      courant = descente;
+    if (Math.abs(g.descente - courant) > 1e-9) {
+      cles.push({ i: i0, D: g.descente });
+      courant = g.descente;
     }
   }
   const dernier = tries[tries.length - 1];
@@ -327,14 +325,12 @@ export function elementEnCoursV4(elements: readonly ElementV4Plan[], f: number):
  * de la prise D(f) — 0,66 + D(f) hors carte, 0,375 + (D − 0,26) sous une carte haute (une fois D ≥ 0,2), position fixe sous une
  * fenêtre ou sur le plein cadre, le tout BORNÉ dans la zone sûre 9:16 (bas de la boîte ≤ 0,70 H, haut ≥ 0,14 H). Jamais sur la bande des yeux [0,27 + D ; 0,36 + D].
  */
-export function positionSousTitresV4(elements: readonly ElementV4Plan[], cles: ChangementD[], f: number, format?: GeometrieFormat | null): number | null {
+export function positionSousTitresV4(elements: readonly ElementV4Plan[], cles: ChangementD[], f: number): number | null {
   const d = descenteA(f, cles);
   const actif = elementEnCoursV4(elements, f);
   const g = actif ? geometrie(actif) : undefined;
   const s: SousTitresV4 = g ? g.sousTitres : "base"; // `null` : masqués (plein cadre qui porte déjà le mot)
   if (s === null) return null;
-  // A-10b : sous une carte haute, la ligne du format.
-  if (format && s === "carte" && d >= 0.2) return format.ligneCarte;
   // Même calcul que `ySousTitresV4` du studio : borné dans la zone sûre TikTok / Reels / Shorts, jamais sur les yeux (`communs/zone-sure-v4.ts`).
   const voulu = s === "base" ? 0.66 + d : s === "carte" ? (d >= 0.2 ? 0.375 + (d - DESCENTE.D2) : 0.66 + d) : s;
   return placerDansZoneSure(voulu, d);

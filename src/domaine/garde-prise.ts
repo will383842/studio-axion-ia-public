@@ -32,7 +32,7 @@ export const INVENTAIRE_PRISE: readonly { motif: RegExp; sort: "efface" | "garde
   { motif: CLE_PRISE, sort: "efface", quoi: "prise brute (seau principal et seau de secours)" },
   garde(
     "vidéo finie, vignette, autres formats, vidéo sans texte",
-    `${VIDEO}(?:montage(?:-[A-Za-z0-9]+)?\\.mov|vignette(?:-[A-Za-z0-9]+)?\\.jpg|\\d+x\\d+(?:-master-sans-texte)?\\.(?:mov|mp4|jpg)|video-longue-${ID}-16x9\\.mp4|video-longue-plages/${ID}\\.mp4|${ID}-(?:plage\\d+|recolle)\\.mp4)$`,
+    `${VIDEO}(?:montage(?:-[A-Za-z0-9]+)?\\.mov|vignette(?:-[A-Za-z0-9]+)?\\.jpg|animation(?:-[A-Za-z0-9]+)*\\.mp4|\\d+x\\d+(?:-master-sans-texte)?\\.(?:mov|mp4|jpg)|video-longue-${ID}-16x9\\.mp4|video-longue-plages/${ID}\\.mp4|${ID}-(?:plage\\d+|recolle)\\.mp4)$`,
   ),
   garde("image retouchée, piste montée, son monté (le visage et la voix y restent)", `${VIDEO}(?:image-10bits(?:-formats)?\\.mp4|son\\.(?:flac|wav)|effets/[^/]+\\.mp4|decor/[^.]+(?:\\.[a-z0-9]+)?)$`),
   garde("son léger", `${VIDEO}son-leger[^/]*\\.m4a$`),
