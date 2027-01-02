@@ -237,10 +237,23 @@ describe("D-24 · réglage allumé", () => {
     expect(claude.appels).toBe(0);
   });
 
-  it("un plan choisi n'est pas dit fait tant que la chaîne ne le lit pas", async () => {
+  it("version sans plans connus : refus clair, aucune version", async () => {
     await preparerMontage();
-    expect((await dire("plan large à 0:02")).texte).toContain("Pas encore possible");
+    expect((await dire("plan large à 0:02")).texte).toContain("Je ne connais pas les plans de cette version.");
     expect(await nouvelles()).toEqual([]);
+  });
+
+  it("« plan large à 0:02 » : une version, le choix rangé, sans Claude", async () => {
+    await preparerMontage();
+    const v = (await depots().versions.obtenir("ver-chat"))!;
+    const plan = { debutSec: 0, finSec: 4.8, priseDebutSec: 0, priseFinSec: 4.8, taille: 115, ouverture: "debut", cadre: { x: 100, y: 100, largeur: 1000, hauteur: 1778 } };
+    const coupes = { mode: "libre", texteNonRetrouve: false, liste: [], gardes: [{ debutSec: 0, finSec: 11 }], consignes: [], dureeSourceSec: 11, dureeSortieSec: 11, resume: "", phrasesManquantes: [] };
+    await depots().versions.enregistrer({ ...v, projetMontage: { moteur: "montage-facecam", reprise: { version: 1, signature: {}, travaux: {}, coupes, plans: [plan], cartes: [], dureeSec: 11 } } } as never);
+    expect((await dire("plan large à 0:02")).texte).toContain("Plan large à cet endroit.");
+    const [nouvelle, ...reste] = await nouvelles();
+    expect(reste).toEqual([]);
+    expect(lireReglagesMonteur(nouvelle!.commande.entrees).plansChoisis).toMatchObject([{ plan: "large" }]);
+    expect(claude.appels).toBe(0);
   });
 
   it("la réponse, puis l'ordre", async () => {

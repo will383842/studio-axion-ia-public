@@ -357,9 +357,8 @@ describe("V6 P0 n° 6 · retouche « zoome ici »", () => {
 });
 
 describe("D-24b : les cinq opérations de coupes et de plans", () => {
-  it("les plans ne sont pas dits faits tant que la chaîne ne les lit pas", () => {
-    expect(Object.entries(DISPONIBILITE_MONTAGE).filter(([, d]) => d.rendu).map(([t]) => t)).toEqual(["decalerCoupe", "autrePrise", "laisserRespirer"]);
-    // Le jour où la chaîne rejoue les choix, cet essai rougit : rendre les plans disponibles alors, pas avant.
-    expect(readFileSync("src/moteurs/montage-facecam/chaine.ts", "utf8")).not.toContain("plansAvecChoix");
+  it("les plans sont disponibles, et la chaîne les lit", () => {
+    expect(Object.entries(DISPONIBILITE_MONTAGE).filter(([, d]) => d.rendu).map(([t]) => t)).toEqual(["decalerCoupe", "autrePrise", "laisserRespirer", "imposerPlan", "retirerChangement"]);
+    expect(readFileSync("src/moteurs/montage-facecam/chaine.ts", "utf8")).toContain("plansAvecChoix(etat.plans");
   });
 });

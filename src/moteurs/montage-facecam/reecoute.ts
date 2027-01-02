@@ -1,5 +1,6 @@
 /**
- * RÉÉCOUTE de la vidéo finie (B-16) : comparaison à la prise, et décision. PUR. Pas encore branché à la chaîne.
+ * RÉÉCOUTE de la vidéo finie (B-16, `coupes.reecoute`, éteint) : comparaison à la prise et décision (pures), puis le
+ * travail de la chaîne (`reecouter`) et le repli sur la première vidéo (`repliReecoute`).
  *
  * On compare deux mises en texte de la même machine : les mots attendus sont ceux de la PRISE, recalés et remis au temps
  * du montage ; jamais le texte écrit. Dans le doute, aucune faute, et rien n'est refait.
@@ -7,6 +8,17 @@
 import { estHesitation, memeMot, normaliser, tokens } from "@/briques/coupes/texte";
 import type { CoupeFacecam } from "@/domaine/facecam";
 import type { MotHorodate } from "@/domaine/types";
+import { appliquerRecalages, motsDuMontage } from "@/briques/coupes";
+import { lireEntreesFacecam } from "@/domaine/facecam";
+import type { Accroche, ContexteAccroche } from "./accroches";
+import type { EtatChaine } from "./chaine";
+import type { PassageMonteur } from "./monteur/appliquer";
+import { cartesDesPassages } from "./raccords";
+import { entreesRejouees } from "./recalcul-coupes";
+import { lireReglagesCoupesSon } from "./reglages-coupes-son";
+import { apresSoumission, aSoumettre, prochaineSoumission } from "./reprise";
+import { etatPourRetouche, partiesARefaire, repriseDeLaChaine, signatureMontage } from "./retouche";
+import { tempsParEtape } from "./temps-calcul";
 
 /** Les temps sont ceux de la vidéo montée. */
 export interface FauteReecoute {
@@ -142,4 +154,141 @@ export function decider(o: { fautes: readonly FauteReecoute[]; liste: readonly C
     if (coupe && (coupe.type === "silence" || coupe.type === "hesitation")) retablir.add(coupe.id);
   }
   return { retablir: [...retablir] };
+}
+
+/* ------------------------------------------------------------------ */
+/* Dans la chaîne                                                      */
+/* ------------------------------------------------------------------ */
+
+export interface EtatReecoute {
+  statut: "en-cours" | "faite" | "non-faite";
+  /** 1 : le second montage est lancé. Écrit avant de relancer quoi que ce soit : il n'y en a jamais un troisième. */
+  tour: 0 | 1;
+  /** Clé de la vidéo finie réécoutée. */
+  fichierLu?: string;
+  fautes: FauteReecoute[];
+  /** L'état de la première vidéo finie, gardé le temps du second tour. */
+  premiere?: EtatChaine;
+  debutTour1?: string;
+  /** Tours passés à attendre un fichier de mots illisible. */
+  attente?: number;
+}
+
+const LECTURE_TOURS_MAX = 6;
+const SECOND_TOUR_MAX_MS = 60 * 60_000;
+/** Calcul par seconde de prise au-delà duquel on ne refait pas la vidéo (20 min par minute de prise). */
+const CALCUL_PAR_SEC_MAX = 20;
+
+/** Les mots d'un résultat de transcription : en ligne (sans `proba`), sinon ceux du fichier complet. `null` : illisible. */
+async function motsDe(resultat: Record<string, unknown> | undefined, deps: ContexteAccroche["deps"]): Promise<MotHorodate[] | null> {
+  const r = resultat as { mots?: MotHorodate[]; transcriptionCle?: string; fichierCle?: string } | undefined;
+  const cle = r?.transcriptionCle ?? r?.fichierCle;
+  const lu = cle && deps.lireJsonGz ? ((await deps.lireJsonGz(cle).catch(() => null)) as { mots?: MotHorodate[] } | null) : null;
+  if (Array.isArray(lu?.mots)) return lu.mots;
+  return Array.isArray(r?.mots) ? r.mots : null;
+}
+
+/** Instants du montage où deux passages gardés se touchent, début et fin compris. */
+const raccordsDuMontage = (gardes: readonly { debutSec: number; finSec: number }[]) => raccords(gardes).map((r) => +r.monteSec.toFixed(3));
+
+/**
+ * Accroche `avantControle`, avant le contrôle de fin : la vidéo finie est relue par la machine. Éteint : rien. Jamais un
+ * échec : sans réponse exploitable, la vidéo sort et la réécoute est « non faite ».
+ */
+export const reecouter: Accroche = async (x) => {
+  const { etat, commande, deps, ctx } = x;
+  if (!lireReglagesCoupesSon(commande.styles?.styleVerrouille).coupes.reecoute) return "continuer";
+  const r = etat.reecoute;
+  if (r && r.statut !== "en-cours") return "continuer";
+  const coupes = etat.coupes;
+  const montage = etat.travaux.cadrage?.resultat as { fichierCle?: string } | undefined;
+  const fichier = etat.habillage?.sortie?.fichierCle ?? montage?.fichierCle;
+  if (!coupes || !fichier) return "continuer";
+  // La seconde vidéo est là (habillage non abandonné) : la première n'est plus gardée.
+  if (r?.premiere && !etat.habillage?.abandonne) delete r.premiere;
+  const suivi = etat.travaux.reecoute;
+  // Import à l'appel : `chaine.ts` importe les accroches, un import statique ferait une boucle.
+  const { cleResultat, ESSAIS_MAX, identifiant, priseDe } = await import("./chaine");
+  const fini = (statut: "faite" | "non-faite", fautes: FauteReecoute[] = []) => {
+    etat.reecoute = { ...etat.reecoute, statut, tour: r?.tour ?? 0, fichierLu: fichier, fautes };
+    return "continuer" as const;
+  };
+
+  if (aSoumettre(suivi, ESSAIS_MAX)) {
+    const simule = deps.facecam.mode === "simulation";
+    const cleMots = cleResultat(commande, ctx.versionId, `reecoute${etat.tour ? `-t${etat.tour}` : ""}.json.gz`);
+    const source = simule || !deps.urlLecture ? `https://simulation.invalid/${fichier}` : await deps.urlLecture(fichier);
+    const depot = simule || !deps.urlDepot ? `https://simulation.invalid/${cleMots}` : await deps.urlDepot(cleMots, "application/gzip");
+    const s = prochaineSoumission(suivi, (essais) => identifiant(ctx.travailId, "reecoute", essais, etat.tour ?? 0));
+    const rendu = await deps.facecam.soumettre("transcrire", {
+      idTravail: s.id,
+      source,
+      depots: { transcription: depot },
+      parametres: { glossaire: deps.glossaire ?? [], cles: { transcription: cleMots }, reecoute: true, ...(simule ? { texte: commande.script.texteComplet } : {}) },
+    });
+    etat.travaux.reecoute = apresSoumission(s, suivi, rendu, deps.maintenant?.() ?? Date.now());
+    etat.reecoute = { ...r, statut: "en-cours", tour: r?.tour ?? 0, fichierLu: fichier, fautes: r?.fautes ?? [] };
+    return "attendre";
+  }
+  if (suivi?.statut === "echec") return fini("non-faite");
+  if (suivi?.statut !== "termine") return "attendre";
+
+  const prise = etat.travaux.transcrire?.resultat;
+  const entendus = await motsDe(suivi.resultat, deps);
+  const dits = await motsDe(prise, deps);
+  if (!entendus || !dits) {
+    const attente = (r?.attente ?? 0) + 1;
+    if (attente > LECTURE_TOURS_MAX || !priseDe(commande)) return fini("non-faite");
+    etat.reecoute = { ...r, statut: "en-cours", tour: r?.tour ?? 0, fichierLu: fichier, fautes: r?.fautes ?? [], attente };
+    return "attendre";
+  }
+  const attendus = motsDuMontage(appliquerRecalages(dits, coupes.recalages), coupes.gardes);
+  const fautes = comparerReecoute({ attendus, entendus, raccordsSec: raccordsDuMontage(coupes.gardes) });
+  const dureeSec = coupes.dureeSourceSec;
+  const calcul = tempsParEtape(etat.travaux, dureeSec).reduce((s, t) => s + t.calculSec, 0);
+  const avant = lireEntreesFacecam(commande.entrees).coupes.retablies;
+  const { retablir } = decider({ fautes, liste: coupes.liste, retablies: avant, gardes: coupes.gardes, tour: r?.tour ?? 0, tempsTropLong: calcul > CALCUL_PAR_SEC_MAX * dureeSec });
+  if (!retablir.length) return fini("faite", fautes);
+  secondTour(x, [...new Set([...avant, ...retablir])], fautes, fichier);
+  return "attendre";
+};
+
+/** Le même chemin que la correction de la relecture : seuls le son, le cadrage et l'habillage sont refaits. */
+function secondTour({ etat, commande, deps }: ContexteAccroche, retablies: string[], fautes: FauteReecoute[], fichierLu: string): void {
+  const premiere = structuredClone(etat);
+  delete premiere.reecoute;
+  const style = commande.styles?.styleVerrouille;
+  const rejouees = entreesRejouees(commande.entrees ?? {}, etat.coupes!.liste, retablies);
+  const entrees = { ...commande.entrees, ...rejouees };
+  const avant = signatureMontage(commande.entrees, style);
+  const duree = Number(etat.travaux.cadrage?.resultat?.dureeSec) || etat.coupes!.dureeSortieSec;
+  const cartes = cartesDesPassages(lireEntreesFacecam(entrees).passages as PassageMonteur[]);
+  const suite = etatPourRetouche(repriseDeLaChaine(etat, avant, duree), { entrees }, partiesARefaire(avant, signatureMontage(entrees, style)), cartes);
+  const { sauts, recalcul, memoireCartes, relecture } = etat;
+  const monteurEntrees = { ...etat.monteur?.entrees, ...rejouees };
+  const tour = (etat.tour ?? 0) + 1;
+  for (const k of Object.keys(etat) as (keyof EtatChaine)[]) delete etat[k];
+  Object.assign(etat, suite, {
+    sauts,
+    tour,
+    monteur: { ...suite.monteur!, entrees: monteurEntrees },
+    ...(recalcul ? { recalcul } : {}),
+    ...(memoireCartes ? { memoireCartes } : {}),
+    // La correction d'une relecture passe après les entrées du monteur : les coupes rétablies doivent y être aussi.
+    ...(relecture ? { relecture: relecture.entrees ? { ...relecture, entrees: { ...relecture.entrees, ...rejouees } } : relecture } : {}),
+    reecoute: { statut: "en-cours", tour: 1, fichierLu, fautes, premiere, debutTour1: new Date(deps.maintenant?.() ?? Date.now()).toISOString() },
+  } satisfies Partial<EtatChaine>);
+}
+
+/**
+ * Second tour en échec, habillage abandonné ou plus de 60 min : on rend la première vidéo. Rend le MÊME objet quand il
+ * n'y a rien à faire. Le numéro de tour reste celui du second : ses identifiants de travail ne resservent pas.
+ */
+export function repliReecoute(etat: EtatChaine, maintenantMs: number): EtatChaine {
+  const r = etat.reecoute;
+  if (!r?.premiere) return etat;
+  const tropLong = !!r.debutTour1 && maintenantMs - Date.parse(r.debutTour1) > SECOND_TOUR_MAX_MS;
+  const perdu = !!etat.echec || (!!etat.habillage?.abandonne && !r.premiere.habillage?.abandonne);
+  if (!tropLong && !perdu) return etat;
+  return { ...r.premiere, ...(etat.tour ? { tour: etat.tour } : {}), reecoute: { statut: "faite", tour: 1, fautes: r.fautes, ...(r.fichierLu ? { fichierLu: r.fichierLu } : {}) } };
 }
