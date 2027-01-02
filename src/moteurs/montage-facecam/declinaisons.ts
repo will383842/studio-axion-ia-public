@@ -27,10 +27,10 @@ import { demandeRetouche } from "@/domaine/retouche-visage";
 import type { EntreeComposition } from "@/briques/composition";
 import { avancerCompositions, type BaseComposition, type EtatMontage, type OutilsMontage } from "@/briques/composition/montage";
 import { ErreurRendu, suivreRendu } from "@/fournisseurs/rendu/client";
-import { dispositionQuiTient, GROUPEMENT_FACECAM, type MemoireCartesAuto, SOUS_TITRES_FACECAM, textesAffichesDesCartes } from "@/briques/habillage-facecam";
+import { dispositionQuiTient, type MemoireCartesAuto, SOUS_TITRES_FACECAM, textesAffichesDesCartes } from "@/briques/habillage-facecam";
 import { calerCarteTous, miseEnPage, preparerCarteTous } from "@/briques/motion";
-import { grouperMots, recalerSurCoupes } from "@/briques/sous-titres/groupement";
-import { recollerElisionsHorodatees } from "@/briques/sous-titres/recollage";
+import { grouperSousTitresFacecam } from "@/briques/habillage-facecam/sous-titres";
+import { recalerSurCoupes } from "@/briques/sous-titres/groupement";
 import type { PisteVisage, PlanCamera } from "@/briques/realisation";
 import {
   bandeCouvre,
@@ -69,7 +69,7 @@ import { alertesControles, bandeDesPlans, cleResultat, dimensionsSource, ESSAIS_
 import { cartePosee, demandeRenduCarte, type CarteMonteur } from "./raccords";
 import type { CodeCarte } from "./monteur/operations";
 import type { AjustementCarteAutoMonte } from "./cartes-video";
-import { cartesPosees, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, planUnique, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
+import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, planUnique, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
 
 
 /** Ce que la chaîne garde pour les déclinaisons (petit : clés, plans, identifiants ; jamais d'image). */
@@ -670,9 +670,9 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
     if (disposition.type === "gauche" && "sourceX" in placement) ecransPartages.push({ debutSec: c.debutSec, finSec: fin, carteCle: cle, sourceY: 0, cote: "gauche", largeurCarte: disposition.largeurCarte, sourceX: placement.sourceX, ligne });
     else if ("sourceY" in placement) ecransPartages.push({ debutSec: c.debutSec, finSec: fin, carteCle: cle, sourceY: placement.sourceY, ligne });
   }
-  const groupes = grouperMots(recollerElisionsHorodatees(e.mots), GROUPEMENT_FACECAM);
+  const groupes = grouperSousTitresFacecam(e.mots, ratio, e.sousTitresMaison && { ...e.sousTitresMaison, echelle: echelleTexteFormat(ratio) });
   // Mots importants : une règle unique avec repli (emphase du script, sinon mots forts de la transcription), dans le style choisi.
-  const { segments, source: sourceMotsImportants } = marquerMotsDuScript(e.coupesSec?.length ? recalerSurCoupes(groupes, e.coupesSec, { fenetreSec: SOUS_TITRES_FACECAM.fenetreCoupeSec }) : groupes, e.emphase);
+  const { segments, source: sourceMotsImportants } = marquerMotsDuScript(e.coupesSec?.length ? recalerSurCoupes(groupes, e.coupesSec, { fenetreSec: SOUS_TITRES_FACECAM.fenetreCoupeSec }) : groupes, emphaseAffichee(e));
   const echelle = echelleTexteFormat(ratio);
   // Finitions du 10/10 : un titre affiché n'est pas répété en sous-titre (comme en 9:16).
   const textesAffiches = textesAffichesDesCartes(posees.map((c) => ({ ...c, disposition: renduCarteFormat(ratio, c.disposition).posee === "plein-ecran" ? ("plein-ecran" as const) : ("moitie-haute" as const) })));

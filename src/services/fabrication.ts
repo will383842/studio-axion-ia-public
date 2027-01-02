@@ -75,6 +75,8 @@ import { accordCouvre, accordPropre, type AccordPrix } from "@/domaine/accord";
 import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 // Facecam lot E : raccords de la chaîne vidéo (agent monteur, Décor IA, relecture), posés au chargement.
 import "./facecam-branchements";
+import { figerSousTitres } from "@/domaine/facecam-style/sous-titres";
+import { lireReglageFacecam } from "./reglages-facecam";
 // Mission H : raccords facultatifs de l'avocat (motion commune, monteur, multicaméra), coupés par défaut.
 import { entreesAvocatDuLancement } from "./avocat-branchements";
 import { entreeBibliothequeDuLancement } from "./bibliotheque-video";
@@ -383,6 +385,8 @@ async function commandeDeLaVideo(video: Video, options: { simulerEchecEtape?: st
   if (!briques.son) styles.musique = null;
   // Face caméra : le style verrouillé est copié dans la commande (avant le dosage de l'animation, posé ensuite).
   if (format.id === "facecam") Object.assign(styles, await (await import("./style-facecam")).figerStylePourVideo(video));
+  // D-03 : le réglage des sous-titres maison n'est lu qu'ici ; ensuite seule la valeur figée compte.
+  if (format.id === "facecam" && styles.styleVerrouille) styles.styleVerrouille = figerSousTitres(styles.styleVerrouille, await lireReglageFacecam<boolean>("facecam.sousTitresMaison"));
   const budget = await lireParametre<Montant>("budget.mensuel", centimes(15000));
   // Lot R6 : calage choisi dans Réglages > Connexions, et calage de la voix de synthèse (coupé par défaut).
   const fournisseurAlignement = await lireParametre<string | null>("fournisseur.alignement", null);
