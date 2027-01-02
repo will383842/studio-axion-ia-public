@@ -21,7 +21,8 @@
     "tests/cas-concret/compositions/lot3.test.ts",
     "tests/ciblage/ecran-sujet.test.tsx",
     "tests/ciblage/cas-concret-formulaire.test.ts",
-    "tests/facecam-animee/catalogue-v3.test.ts"
+    "tests/facecam-animee/catalogue-v3.test.ts",
+    "tests/cas-concret/variete/objets-v4.json"
   ],
   "accords": []
 }
