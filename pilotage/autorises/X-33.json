@@ -1,0 +1,18 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/ouverture.ts",
+    "src/services/ouverture-facecam.ts",
+    "src/components/facecam/parcours/CarteOuverture.tsx",
+    "tests/facecam/ouverture.test.ts",
+    "tests/facecam/ouverture-service.test.ts",
+    "tests/facecam/carte-ouverture.test.tsx",
+    "src/moteurs/montage-facecam/monteur/ordres-montage.ts",
+    "tests/facecam/ordres-montage.test.ts",
+    "src/services/monteur-facecam.ts",
+    "src/app/(studio)/videos/actions-facecam.ts",
+    "src/app/(studio)/face-camera/[videoId]/page.tsx",
+    "tests/face-camera-parcours.test.tsx",
+    "tests/facecam/chat-montage.test.ts"
+  ],
+  "accords": []
+}

@@ -1,0 +1,9 @@
+{
+  "fichiers": [
+    "studio-aligneur/tests/test_presence_visage.py",
+    "tests/facecam/presence-visage.test.ts",
+    "studio-aligneur/aligneur/image.py",
+    "studio-aligneur/aligneur/visages.py"
+  ],
+  "accords": []
+}
