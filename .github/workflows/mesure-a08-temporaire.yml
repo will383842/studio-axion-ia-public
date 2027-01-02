@@ -17,11 +17,8 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - { serie: ref-400, options: "--cache 400" }
-          - { serie: cache-200, options: "--cache 200" }
-          - { serie: cache-100, options: "--cache 100" }
-          - { serie: paquet-separe-400, options: "--cache 400 --paquet separe" }
-          - { serie: bt709-400, options: "--cache 400 --couleur bt709" }
+          - { serie: 60s-paquet-separe-400, options: "--cache 400 --paquet separe --duree 60" }
+          - { serie: 60s-paquet-separe-bt709, options: "--cache 400 --paquet separe --couleur bt709 --duree 60" }
     steps:
       - uses: actions/checkout@v4
         with:
