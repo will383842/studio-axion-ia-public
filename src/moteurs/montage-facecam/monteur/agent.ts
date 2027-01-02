@@ -18,7 +18,7 @@ import { verifierSurMesure } from "@/briques/motion/sur-mesure";
 import { codeSurMesure } from "../raccords";
 import { appliquerOperations, cartesAutoActives, recalerPassages, type EtatMonteur, type PassageMonteur } from "./appliquer";
 import type { EffetAConfirmer } from "./effet-realiste";
-import { lireReponseMonteur, type OperationFacecam, type ReponseMonteur } from "./operations";
+import { estHabillage, lireReponseHabillee, lireReponseMonteur, type OperationFacecam, type OperationHabillageDite, type OperationHabillee, type ReponseMonteur } from "./operations";
 import { ancreConsigne, instantDans, PHRASE_NON_COMPRIS, reglesFixes, resumeOperation, variableMonteur, type ConsigneATraiter, type DonneesMonteur, type MessageFil, type SortieRelecture } from "./role";
 import { menagerCartesAuto, nommeCarte, planCartesAuto, recalerReponse, sansMarqueurs } from "./cartes-chat";
 import { texteCarteMotion, type CarteAutoVue } from "../cartes-video";
@@ -83,6 +83,8 @@ export interface DependancesMonteur {
   largeurPlan?: (priseSec: number) => number;
   /** Carte sur mesure refusée : la raison revient à Claude dans le second essai. Absent ou faux : rien de tout cela. */
   renvoyerCartes?: boolean;
+  /** D-23 : réglage allumé, les opérations d'habillage sont lues et appliquées par celui-ci. Absent : rien de tout cela. */
+  habillage?: (etat: EtatMonteur, ops: OperationHabillageDite[], consigneId: string) => { etat: EtatMonteur; faits: string[]; refus: string[] };
 }
 
 export interface EntreeMonteur {
@@ -212,7 +214,7 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     };
     const lire = (x: ReponseAppel) => {
       if (!x.ok || x.donnees === undefined) return null;
-      const l = lireReponseMonteur(x.donnees);
+      const l = deps.habillage ? (lireReponseHabillee(x.donnees) as ReturnType<typeof lireReponseMonteur>) : lireReponseMonteur(x.donnees);
       return l && (l.operations.length || l.consignes.length) ? l : null;
     };
     let r = await appeler(variable);
@@ -296,24 +298,34 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     const ops = index.map((i) => reponse!.operations[i]);
     let comprise = !!lue?.comprise && ops.length > 0;
     let honnete: string | undefined;
+    // D-23 : l'habillage s'applique à part, après les opérations de montage de la même consigne.
+    const habillees = deps.habillage ? (ops as unknown as OperationHabillee[]).filter(estHabillage) : [];
+    const montage = habillees.length ? ops.filter((op) => !estHabillage(op)) : ops;
+    const faitsHabillage: string[] = [];
     if (comprise) {
-      const res = appliquerOperations(etat, ops, { mots, dureePriseSec: entree.dureePriseSec, origine: "demande", consigneId: c.id, nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, cartesSimplifiees, ...extras });
+      const res = appliquerOperations(etat, montage, { mots, dureePriseSec: entree.dureePriseSec, origine: "demande", consigneId: c.id, nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, cartesSimplifiees, ...extras });
       etat = res.etat;
       noterRemises(res.appliquees);
       aDeposer.push(...res.aDeposer);
       aConfirmer.push(...res.aConfirmer);
       alertes = alertes.concat(res.alertes);
-      if (res.appliquees.length === 0) comprise = false;
+      const h = habillees.length ? deps.habillage!(etat, habillees, c.id) : null;
+      if (h) {
+        etat = h.etat;
+        faitsHabillage.push(...h.faits);
+      }
+      if (res.appliquees.length === 0 && !faitsHabillage.length) comprise = false;
       // V6 « interdit de mentir » : ce qui n'est pas rendu est dit tel quel, le résumé de Claude n'est pas repris.
-      if (res.indisponibles.length) {
-        const phrases = [...new Set(res.indisponibles.map((x) => x.phrase))];
+      const phrases = [...new Set([...res.indisponibles.map((x) => x.phrase), ...(h?.refus ?? [])])];
+      if (phrases.length) {
         pasEncore.push(...phrases);
-        const faits = res.appliquees.map(resumeOperation);
+        const faits = [...res.appliquees.map(resumeOperation), ...faitsHabillage];
         faitsReels.push(...faits);
-        honnete = [faits.length ? `${faits.join(", ")}.` : null, ...phrases].filter(Boolean).join(" ");
-      } else if (comprise) faitsReels.push(lue?.resume?.trim() || resumeOperation(ops[0]));
+        honnete = [faits.length ? `${faits.join(", ").replace(/\.$/, "")}.` : null, ...phrases].filter(Boolean).join(" ");
+      } else if (comprise) faitsReels.push(lue?.resume?.trim() || (montage[0] ? resumeOperation(montage[0]) : faitsHabillage.join(" ")));
     }
-    const resume = honnete ?? (comprise ? (lue?.resume?.trim() || resumeOperation(ops[0])) : (lue?.resume?.trim() || "Je n'ai pas compris cette consigne : pouvez-vous la reformuler ?"));
+    const parDefaut = () => (montage[0] ? resumeOperation(montage[0]) : faitsHabillage.join(" "));
+    const resume = honnete ?? (comprise ? (lue?.resume?.trim() || parDefaut()) : (lue?.resume?.trim() || "Je n'ai pas compris cette consigne : pouvez-vous la reformuler ?"));
     resumes.push({ consigneId: c.id, resume, comprise });
     const consigne: ConsigneFacecam = { id: c.id, origine: c.origine === "fil" ? "ecrite" : c.origine, texte: c.texte, etat: comprise ? "appliquee" : "non-comprise", le: maintenant };
     const existante = entree.consignes?.find((x) => x.id === c.id);
@@ -321,7 +333,7 @@ export async function piloterMonteur(entree: EntreeMonteur, deps: DependancesMon
     nouvellesConsignes.push(consigne);
   }
   // Opérations décidées seules par Claude (sans consigne : « auto ») : garde-fous plus stricts (pas de détourage).
-  const libres = reponse.operations.filter((_, i) => !dejaAppliquees.has(i));
+  const libres = reponse.operations.filter((op, i) => !dejaAppliquees.has(i) && !(deps.habillage && estHabillage(op)));
   if (libres.length && version === "complete") {
     const res = appliquerOperations(etat, libres, { mots, dureePriseSec: entree.dureePriseSec, origine: "auto", nouvelId: deps.nouvelId, cleCarte: deps.cleCarte, cartesAutoConnues, cartesSimplifiees });
     etat = res.etat;

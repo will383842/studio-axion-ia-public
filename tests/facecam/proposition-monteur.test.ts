@@ -28,6 +28,16 @@ describe("D-25 · les trois listes", () => {
     expect(lignes[0]).toMatchObject({ texte: "Images plus chaudes", source: { consigneId: "c1" } });
     expect(lignes.filter((l) => l.sorte !== "fait").every((l) => l.source === null)).toBe(true);
   });
+  it("tout le montage tient en UNE ligne : la retirer ne laisse rien à lancer", () => {
+    const p = proposition(lignesDe({ dits: [], resumes: [], refus: [], demandes: [], montage: ["Coupe A.", "Coupe B."] }));
+    expect(p.lignes.map((l) => l.texte)).toEqual(["Coupe A. Coupe B."]);
+    expect(aLancer(retirerLigne(p, p.lignes[0].id), { ...vide, etatApres: depart() })).toBeNull();
+  });
+  it("le titre de couverture a sa ligne, et elle se retire", () => {
+    const p = proposition(lignesDe({ dits: [], resumes: [resume("c1", "a")], refus: [], demandes: [], couverture: "Nouveau titre" }));
+    expect(aLancer(p, { ...vide, etatApres: depart() })?.couverture).toBe(true);
+    expect(aLancer(retirerLigne(p, p.lignes[1].id), { ...vide, etatApres: depart() })?.couverture).toBeUndefined();
+  });
   it("une ligne par réglage et par format, les sous-titres à part", () => {
     const lignes = lignesDe({ dits: [], resumes: [], refus: [], demandes: [], reglages: { retouche: "naturel", profilSon: "clair" }, formats: ["1:1", "4:5"], sousTitres: "Sous-titres corrigés." });
     expect(lignes.map((l) => l.texte)).toEqual(["Visage : naturel.", "Son : clair.", "Ajouter le format 1:1.", "Ajouter le format 4:5.", "Sous-titres corrigés."]);

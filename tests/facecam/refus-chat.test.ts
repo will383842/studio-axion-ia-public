@@ -75,10 +75,13 @@ describe("X-05 : le chat refuse, même mal écrit", () => {
     }
   });
 
-  // Défaut connu : la règle `bandeau-nom` d'interdits.ts exige « bandeau », « étiquette » ou un verbe. La phrase part
-  // donc à Claude (appel payé, refus non garanti). Cet essai rougira de lui-même le jour où la règle sera corrigée.
-  it.fails("« mon nom en bas », sans verbe, est refusé avant Claude", () => {
-    expect(trierDemande("mon nom en bas").permis).toBeNull();
+  it("« mon nom en bas », sans verbe, est refusé avant Claude", () => {
+    for (const phrase of ["mon nom en bas", "Mon prénom en bas de l'écran", "et mon nom et ma fonction en bas stp"]) {
+      const tri = trierDemande(phrase);
+      expect(tri.permis, phrase).toBeNull();
+      expect(tri.refus.map((i) => i.id), phrase).toEqual(["bandeau-nom"]);
+    }
+    for (const phrase of ["enlève mon nom en bas", "coupe quand je dis mon nom", "rends mon nom plus lisible en bas"]) expect(interditDemande(phrase), phrase).toBeNull();
   });
 });
 
