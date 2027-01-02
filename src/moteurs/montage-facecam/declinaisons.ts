@@ -78,6 +78,7 @@ import { bruitagesDemandes, bruitagesDesAnimations, commandeAvecVerre } from "./
 import { lireReglagesMonteur } from "./monteur/appliquer";
 import { animationDuFormat, avancerAnimationsFormats, blocDuFormat, marqueAnimation, pisteAHabiller, poserAnimation } from "./animation";
 import { retireesAvecDosage } from "./dosage";
+import { aLaFin, avecFin, estCarteDeFin, sansFin } from "./fin-de-marque";
 import { cartesPosees, emphaseAffichee, intensiteLutCommande, habillageFacecam, marquerMotsDuScript, marquerRetires, lignesDuFormat, outilsAvecSonLivre, tailleDemandee, planUnique, peindreCarte, type CartePosee, type EntreeHabillageFacecam, type HabillageFacecam, type RenduCarte } from "./habillage";
 import { placementDeLaCommande } from "./placement-sous-titres";
 import { lumiereStableDeLaCommande } from "@/domaine/lumiere-stable";
@@ -377,6 +378,8 @@ export interface RepriseHabillage {
   memoireCartes?: MemoireCartesAuto;
   /** GV-ST-10 : mots désignés dans le script : mêmes mots colorés dans le format ajouté. */
   emphase?: string[];
+  /** X-17 : la vidéo finit par la marque, un format ajouté aussi. */
+  fin?: true;
 }
 
 /** Contrôle machine d'un format sur ses plans seuls (visage et ligne des sous-titres par défaut). */
@@ -412,7 +415,7 @@ function sortieDuFormat(r: RatioDeclinaison, d: EtatDeclinaisons, simple: boolea
     fichierCle: hab?.sortie?.fichierCle ?? res.fichierCle,
     vignetteCle: hab?.sortie?.vignetteCle ?? res.vignetteCle ?? "",
     resolution: `${largeur}x${hauteur}`,
-    dureeSec: Number(res.dureeSec) || 0,
+    dureeSec: hab?.sortie && aLaFin(hab.base) ? hab.base.dureeSec : Number(res.dureeSec) || 0,
     taille: 0,
     rapportQualite: {
       note,
@@ -439,7 +442,7 @@ export function completerAvecDeclinaisons(resultat: ResultatFabrication, etat: E
     ...(d?.passeLarge?.statut === "termine" ? { passeLarge: d.passeLarge } : {}),
     ...(etat.animation?.bloc ? { animation: { bloc: etat.animation.bloc } } : {}),
     ...(etat.habillage && !etat.habillage.abandonne && etat.habillage.base.mots
-      ? { habillage: { dureeSec: etat.habillage.base.dureeSec, mots: etat.habillage.base.mots, coupesSec: raccordsDesGardes(etat.coupes?.gardes ?? []), ...(etat.monteur?.cartes.length ? { cartesMonteur: etat.monteur.cartes } : {}), ...(etat.habillage.cartesAutoFiche?.ajustements.length ? { cartesAuto: etat.habillage.cartesAutoFiche.ajustements } : {}), ...(etat.habillage.cartesAutoFiche?.retirees?.length ? { cartesAutoRetirees: etat.habillage.cartesAutoFiche.retirees } : {}), ...(etat.memoireCartes ? { memoireCartes: etat.memoireCartes } : {}), ...(etat.habillage.motsImportants?.emphase?.length ? { emphase: etat.habillage.motsImportants.emphase } : {}) } }
+      ? { habillage: { dureeSec: sansFin(etat.habillage.base).dureeSec, ...(aLaFin(etat.habillage.base) ? { fin: true as const } : {}), mots: etat.habillage.base.mots, coupesSec: raccordsDesGardes(etat.coupes?.gardes ?? []), ...(etat.monteur?.cartes.length ? { cartesMonteur: etat.monteur.cartes } : {}), ...(etat.habillage.cartesAutoFiche?.ajustements.length ? { cartesAuto: etat.habillage.cartesAutoFiche.ajustements } : {}), ...(etat.habillage.cartesAutoFiche?.retirees?.length ? { cartesAutoRetirees: etat.habillage.cartesAutoFiche.retirees } : {}), ...(etat.memoireCartes ? { memoireCartes: etat.memoireCartes } : {}), ...(etat.habillage.motsImportants?.emphase?.length ? { emphase: etat.habillage.motsImportants.emphase } : {}) } }
       : {}),
   };
   const projetMontage = { ...resultat.projetMontage, repriseFormats: reprise };
@@ -616,7 +619,7 @@ export async function avancerReexportFacecam(travail: Travail, commande: Command
       if (demandes.length) d.sonsCommuns ??= demandes;
       await preparerHabillagesFormats(
         etat,
-        { ...placement, dureeSec: h.dureeSec, mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes: permises } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
+        { ...placement, dureeSec: h.dureeSec, ...(h.fin ? { fin: true } : {}), mots: h.mots, coupesSec: h.coupesSec, ...(h.cartesMonteur?.length ? { cartes: permises } : {}), ...(h.cartesAuto?.length ? { cartesAuto: h.cartesAuto } : {}), ...(h.cartesAutoRetirees?.length ? { cartesAutoRetirees: h.cartesAutoRetirees } : {}), ...(h.memoireCartes ? { memoireCartes: h.memoireCartes } : {}), ...(h.emphase?.length ? { emphase: h.emphase } : {}), versionSimple: !!commande.plafondClaudeAtteint, ...(lut ? { lookLutCle: lut.cle, lookLutIntensite: intensiteLutCommande(commande.styles.lut) / 100 } : {}), prefixeCartes: cleResultat(commande, ctx.versionId, "cartes") },
         outils,
         sonsDesFormats(etat, commande, h.mots, h.dureeSec),
       );
@@ -703,7 +706,8 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
   if (ratio === "9:16") {
     const { plansFormat: _p, ...entree } = e;
     void _p;
-    return { ...habillageFacecam(entree), ratio };
+    const h = habillageFacecam(entree);
+    return { ...(entree.fin ? avecFin(h, { ratio, prefixe: entree.prefixeCartes }) : h), ratio };
   }
   const { largeur: W, hauteur: H } = DIMENSIONS_FACECAM[ratio];
   const disposition = dispositionEcranPartage(ratio);
@@ -793,7 +797,9 @@ export function habillageFacecamRatio(e: EntreeHabillageFacecam & { plansFormat?
         cartesPleinEcran,
       })
     : undefined;
-  return { cartes, entree, segments, cartesAuto, cartesAutoVues, sourceMotsImportants, ratio, ...(controle ? { controle } : {}) };
+  // La fin de marque en DERNIER : le contrôle du format juge la vidéo sans elle.
+  const h = { cartes, entree, segments, cartesAuto, cartesAutoVues, sourceMotsImportants };
+  return { ...(e.fin ? avecFin(h, { ratio, prefixe: e.prefixeCartes }) : h), ratio, ...(controle ? { controle } : {}) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -911,6 +917,7 @@ export async function avancerHabillagesFormats(etat: EtatChaine, c: CommandeFabr
         carte.statut = "echec";
         const cle = carte.demande.sortie.cle;
         for (const h of Object.values(d.habillages)) {
+          if (estCarteDeFin(cle) && h!.cartes.includes(cle)) h!.base = sansFin(h!.base);
           const sup = h!.base.supplements ?? {};
           h!.base.supplements = { ...sup, ecransPartages: sup.ecransPartages?.filter((x) => x.carteCle !== cle), cartesPleinEcran: sup.cartesPleinEcran?.filter((x) => x.carteCle !== cle) };
         }

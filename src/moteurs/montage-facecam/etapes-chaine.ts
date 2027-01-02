@@ -9,6 +9,7 @@ import type { ElementLivre } from "@/domaine/compte-rendu-montage";
 import { effetDuPassage, lireReglagesMonteur } from "./monteur";
 import { lireEntreesFacecam } from "@/domaine/facecam";
 import type { ResultatFabrication } from "../types";
+import { aLaFin } from "./fin-de-marque";
 import { alertesAvecBilan, cochesDuBilan, niveauDuBilan } from "./controle-fin";
 import { priseVersMonteeGardes } from "./cartes-video";
 import { livraisonChaine, VERSION_CHAINE_FACECAM, type CleTravailChaine, type EtatChaine } from "./chaine";
@@ -179,7 +180,8 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
         fichierCle: habille?.fichierCle ?? montageCle,
         vignetteCle: habille?.vignetteCle ?? (etat.travaux.cadrage?.resultat as { vignetteCle?: string } | undefined)?.vignetteCle ?? "",
         resolution: "1080x1920",
-        dureeSec: l.dureeSec,
+        // X-17 : avec la fin de marque, la vidéo livrée est plus longue que la piste montée.
+        dureeSec: habille && aLaFin(etat.habillage!.base) ? etat.habillage!.base.dureeSec : l.dureeSec,
         taille: 0,
         rapportQualite: {
           note,

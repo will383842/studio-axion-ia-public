@@ -367,7 +367,18 @@ async function entreesFacecamDuLancement(): Promise<Record<string, unknown>> {
   const captures = animation && (await lireReglageFacecam<boolean>("facecam.captures")) === true;
   const bruitages = animation && (await lireReglageFacecam<boolean>("facecam.bruitages")) === true;
   const marqueDAnimation = { etape: 1, ...(mouvementUni ? { mouvementUni: 1 } : {}), ...(incrustation ? { incrustation: 1 } : {}), ...(captures ? { captures: 1 } : {}) };
-  return { ...(animation ? { facecamAnimation: marqueDAnimation } : {}), ...(bruitages ? { facecamBruitages: 1 } : {}), ...(cartesIvoire ? { facecamCartesIvoire: 1 } : {}), ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
+  return { ...(animation ? { facecamAnimation: marqueDAnimation } : {}), ...(bruitages ? { facecamBruitages: 1 } : {}), ...(cartesIvoire ? { facecamCartesIvoire: 1 } : {}), ...(zoneTexte ? { facecamZoneTexte: 1 } : {}), ...(reel ? { facecamAligneurReel: true } : {}), ...(decor ? { facecamDecorIa: true } : {}), ...(multicamera ? { facecamMulticamera: true } : {}), ...(await finDeMarqueDuLancement()), ...(deuxPasses ? { facecamRelecture: { passes: 2 } } : {}) };
+}
+
+/**
+ * X-17 : la fin de marque (réglage `habillage.finDeMarque`, éteint), figée au lancement. Marque 1 : le rendu sait la
+ * dessiner ; 0 : voulue mais impossible (la chaîne le dit et livre la vidéo sans elle).
+ */
+async function finDeMarqueDuLancement(): Promise<{ facecamFin?: { marque: 0 | 1 } }> {
+  const { lireReglageFacecam } = await import("./reglages-facecam");
+  if ((await lireReglageFacecam<boolean>("habillage.finDeMarque")) !== true) return {};
+  const { capaciteDisponible } = await import("./capacites-conteneurs");
+  return { facecamFin: { marque: (await capaciteDisponible("composition.fin-facecam", "rendu")).etat === "disponible" ? 1 : 0 } };
 }
 
 /** D-20c : étalonnage coupé, la couleur choisie avant l'envoi n'entre pas dans le style (l'image ne la porterait pas). */

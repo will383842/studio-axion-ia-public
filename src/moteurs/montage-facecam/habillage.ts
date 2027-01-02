@@ -215,6 +215,8 @@ export interface EntreeHabillageFacecam {
   lookLutCle?: string;
   /** Intensité (0 à 1) de la LUT du Look sur les plans d'illustration : celle de la commande, comme sur la prise. */
   lookLutIntensite?: number;
+  /** X-17 : la fin de marque suit la vidéo (posée APRÈS cet habillage, formats compris). */
+  fin?: boolean;
   /** Préfixe des clés R2 des cartes rendues (ex. `studio/prod/videos/<id>/<version>/cartes`). */
   prefixeCartes: string;
   /** D-08b : cartes ivoire figées sur la vidéo (absent : les cartes noires). */
