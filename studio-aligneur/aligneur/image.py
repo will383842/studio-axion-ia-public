@@ -991,8 +991,9 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
             continue
         img = np.frombuffer(brut, np.uint16).reshape(h, w, 3).astype(np.float32) / 65535.0
         # Un instant où la personne suivie n'est pas (toute) là est sauté : un autre visage ne règle pas les gains.
-        avant.append(mesurer_image(img, P, P.a(t)) if P is not None and P.presence(t) >= 1 else None)
-        if P is not None and P.presence(t) >= 1 and (cible is not None or dents_voulues is not None):
+        presente = P is not None and P.presence(t) >= 1
+        avant.append(mesurer_image(img, P, P.a(t)) if presente else None)
+        if presente and (cible is not None or dents_voulues is not None):
             zones.append(garder_zone(img, t, P))
             zones[-1]["bouche"] = float(np.interp(t, bouche_t, bouche_v)) if bouche_t else 0.0
     teinte = parametre(demande, "teinte")
