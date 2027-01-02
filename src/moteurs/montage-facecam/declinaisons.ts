@@ -22,6 +22,7 @@
  */
 import type { AlerteQualite, CommandeFabrication, Travail } from "@/domaine/types";
 import { lireEntreesFacecam } from "@/domaine/facecam";
+import type { AttenteJeton } from "@/fournisseurs/jeton";
 import { parametresCadence } from "@/domaine/facecam-style/sortie";
 import { demandeRetouche } from "@/domaine/retouche-visage";
 import type { EntreeComposition } from "@/briques/composition";
@@ -60,12 +61,13 @@ import {
   type RatioDeclinaison,
   type RatioFacecam,
 } from "@/briques/formats-facecam";
-import type { DemandeFacecam } from "@/fournisseurs/facecam/client";
+import type { DemandeFacecam, EtatTravailFacecam } from "@/fournisseurs/facecam/client";
 import { ZERO } from "@/lib/montants";
 import type { ResultatFabrication, SortieProduite } from "../types";
 import { expliquerEncorePermis } from "./monteur/expliquer";
 import { cadenceDeLaReprise, commandeALaCadence, type EtatCadence } from "./cadence";
 import { alertesAvecBilan, bilanDeLaChaine, cochesDuBilan, niveauDuBilan, type BilanFin } from "./controle-fin";
+import { echelleDeLaPasse, echelleInterdite, echelleSuffit, echelleUtile } from "./hauteur-utile";
 import { noterExportSoigne } from "./qualite-image";
 import { aSoumettre, apresSoumission, delaiSansProgresMs, lireCarteGardee, prochaineSoumission, sansReprise, sansVeille, suiviFige, suiviSansEssai, veilleProgres } from "./reprise";
 import { alertesControles, bandeDesPlans, cleResultat, dimensionsSource, ESSAIS_MAX, renduPassager, priseDe, type ContexteChaine, type ControlesMontage, type DependancesChaine, type EtatChaine, type EtatHabillage, type SuiviTravail } from "./chaine";
@@ -156,6 +158,43 @@ export function declinaisonsFinies(etat: Pick<EtatChaine, "declinaisons">): bool
 /* Pistes pré-cadrées par format                                       */
 /* ------------------------------------------------------------------ */
 
+/** X-07b : un fichier par essai. Le premier essai du tour 0 garde le nom d'aujourd'hui, les autres portent son suffixe. */
+export function nomParEssai(nom: string, essai: number, tour = 0): string {
+  const suffixe = `${tour > 0 ? `-t${tour}` : ""}${essai ? `-e${essai}` : ""}`;
+  return nom.replace(/\.[^.]+$/, (extension) => `${suffixe}${extension}`);
+}
+
+/** X-07b : attente du jeton de calcul, gardée sur le travail tant qu'il n'est pas parti. */
+type SuiviAttente = SuiviTravail & { attente?: AttenteJeton };
+
+function sansAttente(s: SuiviAttente): SuiviTravail {
+  const copie = { ...s };
+  delete copie.attente;
+  return copie;
+}
+
+const avecAttente = (s: SuiviTravail, r: EtatTravailFacecam): SuiviAttente => (r.statut === "en_file" && r.attente ? { ...s, attente: r.attente } : s);
+
+type PlansParFormat = Partial<Record<RatioDeclinaison, PlanFormat[]>>;
+
+/** Chaque cadre des formats demandés avec la taille de sortie de son format. */
+const cadresEtSorties = (ratios: readonly RatioDeclinaison[], plans: PlansParFormat) => ratios.flatMap((r) => (plans[r] ?? []).map((p) => ({ cadre: p.cadre, sortie: DIMENSIONS_FACECAM[r] })));
+
+/** C-08a : échelle demandée à une passe élargie ; `undefined` : pleine taille (éteint, interdit, illisible ou inutile). */
+async function echelleDeLaPasseElargie(c: CommandeFabrication, source: { largeur: number; hauteur: number }, cadresFormats: ReturnType<typeof cadresEtSorties>, deps: DependancesChaine): Promise<number | undefined> {
+  const { hauteurUtile } = deps as DependancesChaine & { hauteurUtile?: () => Promise<boolean> };
+  if (!hauteurUtile || echelleInterdite(c) || (await hauteurUtile().catch(() => false)) !== true) return undefined;
+  // Taille maximale : la plus serrée permise, faute de la connaître ici (C-11).
+  const s = echelleUtile({ source, tailleMaxPct: 130, cadresFormats });
+  return s < 1 ? s : undefined;
+}
+
+/** C-08a : l'image gardée est assez grande pour les formats demandés (aucun n'y serait agrandi). */
+function echelleCouvre(passe: SuiviTravail | undefined, cadresFormats: ReturnType<typeof cadresEtSorties>): boolean {
+  const besoin = Math.min(1, Math.max(0, ...cadresFormats.map((f) => f.sortie.largeur / f.cadre.largeur)));
+  return echelleSuffit(echelleDeLaPasse(passe), besoin);
+}
+
 const identifiant = (base: string, nom: string, essai: number, tour = 0) => `${base}-${nom}${tour > 0 ? `-t${tour}` : ""}${essai ? `-e${essai}` : ""}`.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 200);
 
 /**
@@ -190,9 +229,10 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
   const rate = (s?: SuiviTravail) => s?.statut === "echec" && !aRelancer(s);
   const maintenant = () => deps.maintenant?.() ?? Date.now();
 
-  async function suivre(s: SuiviTravail | undefined, route: "image"): Promise<SuiviTravail | undefined> {
-    if (!s || s.statut !== "soumis") return s;
-    const r = await deps.facecam.suivre(route, s.id);
+  async function suivre(suivi: SuiviTravail | undefined, route: "image"): Promise<SuiviTravail | undefined> {
+    if (!suivi || suivi.statut !== "soumis") return suivi;
+    const r = await deps.facecam.suivre(route, suivi.id);
+    const s = sansAttente(suivi);
     // Vérif V5 : conteneur qui redémarre ou recréé pendant la passe « formats » → aucun essai consommé.
     const repris = suiviSansEssai(s, r, maintenant());
     if (repris) return repris;
@@ -203,12 +243,14 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
       return v.fige ? suiviFige(s, v.depuisMin, ESSAIS_MAX) : v.suivi;
     }
     if (r.statut === "echec") return { ...sansReprise(s), statut: "echec", erreur: { code: r.erreur.code, message: r.erreur.message, reessayable: r.erreur.reessayable && s.essais < ESSAIS_MAX } };
-    return sansVeille(s);
+    return avecAttente(sansVeille(s), r);
   }
-  async function soumettre(precedent: SuiviTravail | undefined, id: (essai: number) => string, demande: Omit<DemandeFacecam, "idTravail">): Promise<SuiviTravail> {
+  /** `demande` reçoit le fabricant de clés de CET essai. */
+  async function soumettre(precedent: SuiviTravail | undefined, id: (essai: number) => string, demande: (fichier: (nom: string) => string) => Promise<Omit<DemandeFacecam, "idTravail">>): Promise<SuiviTravail> {
     const s = prochaineSoumission(precedent, id);
-    const r = await deps.facecam.soumettre("image", { ...demande, idTravail: s.id });
-    return apresSoumission(s, precedent, r, maintenant());
+    const corps = await demande((nom) => cle(nomParEssai(nom, s.essais, etat.tour ?? 0)));
+    const r = await deps.facecam.soumettre("image", { ...corps, idTravail: s.id });
+    return avecAttente(apresSoumission(s, precedent && sansAttente(precedent), r, maintenant()), r);
   }
 
   // La cadence de la vidéo, gardée dans l'état : les autres formats la suivent, sinon ils sortiraient décalés.
@@ -228,9 +270,12 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
   const bandeFaite = passe?.bande ?? d.bande ?? bandeDesPlans(etat.plans, d.source);
   const cadres = (r: RatioDeclinaison) => (d.plans[r] ?? []).map((p) => p.cadre);
   const avecImage = fini(t.passe) && !!passe?.fichierCle;
-  const aElargir = avecImage && d.ratios.some((r) => !bandeCouvre(bandeFaite, cadres(r)));
+  const aElargir = avecImage && (d.ratios.some((r) => !bandeCouvre(bandeFaite, cadres(r))) || !echelleCouvre(t.passe, cadresEtSorties(d.ratios, d.plans)));
   if (aElargir && aRelancer(d.passeLarge)) {
-    const tous = RATIOS_DECLINAISON.flatMap((r) => (d.plans[r] ?? plansDuFormat(r, etat.plans!, d.source)).map((p) => p.cadre));
+    const plansTous: PlansParFormat = Object.fromEntries(RATIOS_DECLINAISON.map((r) => [r, d.plans[r] ?? plansDuFormat(r, etat.plans!, d.source)]));
+    const formats = cadresEtSorties(RATIOS_DECLINAISON, plansTous);
+    const tous = formats.map((f) => f.cadre);
+    const echelle = await echelleDeLaPasseElargie(c, d.source, formats, deps);
     const b916 = bandeDesPlans(etat.plans, d.source);
     const bf = bandeDesFenetres(tous, d.source)!;
     const x = Math.min(b916.x, bf.x);
@@ -240,22 +285,23 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
     const lut = c.styles.lut && c.styles.lut.id !== "aucune" ? c.medias?.[c.styles.lut.id] : undefined;
     const look = (c.entrees as { facecamLookWill?: { peauLab?: number[]; murLab?: number[] } } | undefined)?.facecamLookWill;
     // Mêmes réglages que la passe du 9:16 (chaîne, étape 5), seule la bande change.
-    d.passeLarge = await soumettre(d.passeLarge, (e) => identifiant(ctx.versionId, "passe-formats", e, etat.tour ?? 0), {
+    d.passeLarge = await soumettre(d.passeLarge, (e) => identifiant(ctx.versionId, "passe-formats", e, etat.tour ?? 0), async (fichier) => ({
       source: await lire(prise.cle),
-      depots: { image: await deposer(cle("image-10bits-formats.mp4"), "video/mp4") },
+      depots: { image: await deposer(fichier("image-10bits-formats.mp4"), "video/mp4") },
       parametres: {
         etape: "passe",
         ...parametresCadence(cadence),
         bande,
+        ...(echelle !== undefined ? { echelle } : {}),
         image: entrees.image,
         ...demandeRetouche(c),
         ...lumiereStableDeLaCommande(c),
         ...(fini(t.visages) && visages?.pointsCle ? { points: await lire(visages.pointsCle), ...(visages.pisteVisageCle ? { piste: await lire(visages.pisteVisageCle) } : {}) } : {}),
         ...(lut ? { lut: { adresse: await lire(lut.cle), intensite: intensiteLutCommande(c.styles.lut) } } : {}),
         ...(look?.peauLab ? { lookWill: look } : {}),
-        cles: { image: cle("image-10bits-formats.mp4") },
+        cles: { image: fichier("image-10bits-formats.mp4") },
       },
-    });
+    }));
   }
   const large = d.passeLarge?.resultat as { fichierCle?: string; bande?: { x: number; largeur: number } } | undefined;
   if (aElargir && !fini(d.passeLarge) && !rate(d.passeLarge)) return;
@@ -273,21 +319,24 @@ export async function avancerDeclinaisons(etat: EtatChaine, c: CommandeFabricati
     // Passe élargie ratée : la prise est recadrée telle quelle (préparée), comme la piste 9:16 quand la passe rate.
     const imageSource = depuisLarge ? large!.fichierCle! : avecImage && !aElargir ? passe!.fichierCle! : null;
     const { largeur, hauteur } = DIMENSIONS_FACECAM[r];
-    d.cadrages[r] = await soumettre(d.cadrages[r], (e) => identifiant(ctx.travailId, `cadrage-${nom}`, e, etat.tour ?? 0), {
+    // C-08a : le cadrage reçoit l'échelle que la passe lue a RENDUE.
+    const echelle = imageSource ? echelleDeLaPasse(depuisLarge ? d.passeLarge : t.passe) : 1;
+    d.cadrages[r] = await soumettre(d.cadrages[r], (e) => identifiant(ctx.travailId, `cadrage-${nom}`, e, etat.tour ?? 0), async (fichier) => ({
       source: imageSource ? await lire(imageSource) : await lire(prise.cle),
-      depots: { montage: await deposer(cle(`montage-${nom}.mov`), "video/quicktime"), vignette: await deposer(cle(`vignette-${nom}.jpg`), "image/jpeg") },
+      depots: { montage: await deposer(fichier(`montage-${nom}.mov`), "video/quicktime"), vignette: await deposer(fichier(`vignette-${nom}.jpg`), "image/jpeg") },
       parametres: {
         etape: "cadrage",
         ...parametresCadence(cadence),
         ...(imageSource ? { bande: (depuisLarge ? (large!.bande ?? d.bandeLarge) : (passe!.bande ?? bandeFaite)) ?? { x: 0 } } : { preparer: true, bande: { x: 0 } }),
+        ...(echelle < 1 ? { echelle } : {}),
         plans: plans.map((p) => ({ debutSec: p.debutSec, finSec: p.finSec, priseDebutSec: p.priseDebutSec, priseFinSec: p.priseFinSec, cadre: p.cadre })),
         son: await lire(sonCle),
         prise: await lire(prise.cle),
         ...(fini(t.visages) && visages?.pisteVisageCle ? { piste: await lire(visages.pisteVisageCle) } : {}),
         sortie: { largeur, hauteur },
-        cles: { montage: cle(`montage-${nom}.mov`), vignette: cle(`vignette-${nom}.jpg`) },
+        cles: { montage: fichier(`montage-${nom}.mov`), vignette: fichier(`vignette-${nom}.jpg`) },
       },
-    });
+    }));
   }
 }
 
@@ -474,7 +523,7 @@ export function estimationNouveauFormat(etat: EtatChaine): EstimationNouveauForm
   const resultat = passe?.resultat as { fichierCle?: string; bande?: { x: number; largeur: number } } | undefined;
   const avecImage = passe?.statut === "termine" && !!resultat?.fichierCle;
   const bande = resultat?.bande ?? d?.bande ?? (d && plans.length ? bandeDesPlans(plans, d.source) : undefined);
-  const passeElargie = !!d && avecImage && d.passeLarge?.statut !== "termine" && d.ratios.some((r) => !bandeCouvre(bande, (d.plans[r] ?? []).map((p) => p.cadre)));
+  const passeElargie = !!d && avecImage && d.passeLarge?.statut !== "termine" && (d.ratios.some((r) => !bandeCouvre(bande, (d.plans[r] ?? []).map((p) => p.cadre))) || !echelleCouvre(passe, cadresEtSorties(d.ratios, d.plans)));
   const n = Math.max(1, d?.ratios.length ?? 1);
   const D = DUREES_NOUVEAU_FORMAT;
   const passeSec = passeElargie ? Math.round(D.passeParSecPrise * dureePrise) : 0;
