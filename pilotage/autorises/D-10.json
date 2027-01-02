@@ -24,7 +24,10 @@
     "studio-rendu/compositions/interface-claire/motion-v4/lot7/CaptureInclinee.tsx",
     "tests/facecam-animee/lot7-capture.test.ts",
     "tests/facecam-animee/registre-v4-repli-lot6.test.ts",
-    "tests/facecam/captures-animation.test.ts"
+    "tests/facecam/captures-animation.test.ts",
+    "tests/facecam/captures-rendu.test.ts",
+    "tests/facecam/lot-s-captures-retouche.test.ts",
+    "tests/facecam/lot-s-captures.test.ts"
   ],
   "accords": []
 }

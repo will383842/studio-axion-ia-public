@@ -7,7 +7,8 @@
     "src/components/videos/tempsLecture.ts",
     "src/domaine/marques-remarques.ts",
     "src/components/videos/LecteurVersions.tsx",
-    "tests/facecam/envoi-service.test.ts"
+    "tests/facecam/envoi-service.test.ts",
+    "src/components/facecam/retours/CarnetRetoursLie.tsx"
   ],
   "accords": []
 }

@@ -8,7 +8,10 @@
     "src/moteurs/montage-facecam/reecoute.ts",
     "src/moteurs/montage-facecam/relecture-deux-passes.ts",
     "tests/facecam/expliquer.test.ts",
-    "tests/facecam/fil-proposition.test.tsx"
+    "tests/facecam/fil-proposition.test.tsx",
+    "tests/facecam/lot-q2-monteur.test.ts",
+    "tests/facecam/lot-q2-relecture-ouverture.test.ts",
+    "tests/facecam/ouverture-appliquee.test.ts"
   ],
   "accords": []
 }
