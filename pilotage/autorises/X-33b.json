@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "src/briques/effets-speciaux/demande.ts",
+    "src/moteurs/montage-facecam/cartes-video.ts",
+    "src/moteurs/montage-facecam/monteur/deplacement.ts",
+    "tests/facecam/deplacement-partout.test.ts",
+    "tests/facecam/deplacement.test.ts"
+  ],
+  "accords": []
+}

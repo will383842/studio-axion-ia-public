@@ -1,0 +1,19 @@
+{
+  "fichiers": [
+    "src/briques/motion/index.ts",
+    "src/briques/motion/palette.ts",
+    "src/briques/motion/types.ts",
+    "studio-rendu/compositions/commune/motion/MotionAvantApres.tsx",
+    "studio-rendu/compositions/commune/motion/MotionChiffre.tsx",
+    "studio-rendu/compositions/commune/motion/MotionDeuxColonnes.tsx",
+    "studio-rendu/compositions/commune/motion/MotionIconeMot.tsx",
+    "studio-rendu/compositions/commune/motion/MotionLigneDeTemps.tsx",
+    "studio-rendu/compositions/commune/motion/MotionListe.tsx",
+    "studio-rendu/compositions/commune/motion/MotionProblemeSolution.tsx",
+    "studio-rendu/compositions/commune/motion/MotionTitre.tsx",
+    "studio-rendu/compositions/commune/motion/noyau.tsx",
+    "tests/facecam/cartes-ivoire-dessin.test.tsx",
+    "tests/facecam/cartes-ivoire.test.ts"
+  ],
+  "accords": []
+}

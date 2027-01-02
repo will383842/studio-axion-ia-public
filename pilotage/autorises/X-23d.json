@@ -1,0 +1,7 @@
+{
+  "fichiers": [
+    "src/components/facecam/parcours/ZoneCapture.tsx",
+    "tests/facecam/zone-capture.test.tsx"
+  ],
+  "accords": []
+}

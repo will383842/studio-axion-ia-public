@@ -13,7 +13,10 @@
     "src/app/(studio)/face-camera/[videoId]/page.tsx",
     "tests/facecam/reglages-simples.test.tsx",
     "tests/facecam/garde-contrat-ecran.ts",
-    "src/services/capacites-conteneurs.ts"
+    "src/services/capacites-conteneurs.ts",
+    "src/components/facecam/parcours/MonStyleDetaille.tsx",
+    "tests/facecam/ecrans-lot-t10b.test.tsx",
+    "tests/facecam/ma-video-lot-m.test.tsx"
   ],
   "accords": []
 }
