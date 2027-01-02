@@ -796,3 +796,16 @@ describe("X-33b · « mets cette phrase au début »", () => {
     expect((await dire("mets cette phrase au début")).texte).toContain(attendu);
   });
 });
+
+describe("D-24 · cadence au chat comme à l'écran", () => {
+  beforeEach(async () => {
+    await ecrireParametre("facecam.chat.ordresMontage", true);
+  });
+
+  it("champ fermé : la phrase de l'écran, aucune version, aucun appel", async () => {
+    await preparerMontage();
+    expect((await dire("lumière stable")).texte).toContain("Lumière stable : Pas encore possible.");
+    expect(await nouvelles()).toEqual([]);
+    expect(claude.appels).toBe(0);
+  });
+});

@@ -41,8 +41,20 @@ describe("D-24 · ordres de montage", () => {
     expect(dire("garde ce teint")).toEqual([{ sorte: "renvoi", phrase: expect.stringContaining("Mon style") }]);
   });
 
-  it("un réglage pas encore ouvert est dit tel, jamais « fait »", () => {
-    for (const d of ["30 images par seconde", "lumière stable"]) expect(dire(d)).toEqual([{ sorte: "renvoi", phrase: expect.stringMatching(/^Pas encore possible/) }]);
+  // D-24, étape 2 : l'écran règle la cadence, la lumière et les dents ; l'appelant refuse le champ fermé.
+  it.each([
+    ["30 images par seconde", { cadence: 30 }],
+    ["en 25 images à la seconde", { cadence: 25 }],
+    ["images par seconde comme le film", { cadence: "comme-le-film" }],
+    ["lumière stable", { lumiereStable: true }],
+    ["enlève la lumière stable", { lumiereStable: false }],
+    ["dents claires", { dents: "claire" }],
+    ["mets les dents naturelles", { dents: "naturelle" }],
+    ["dents sans retouche", { dents: "aucune" }],
+  ])("« %s » : un réglage", (d, valeurs) => expect(dire(d)).toEqual([{ sorte: "regler", valeurs }]));
+
+  it("une cadence que le studio ne fait pas : les choix sont dits", () => {
+    expect(dire("60 images par seconde")).toEqual([{ sorte: "renvoi", phrase: expect.stringContaining("25 ou 30") }]);
   });
 
   it.each(["teinte plus forte", "plus chaud", "plus naturel", "fais la version carrée", "zoom lent et visage moins bronzé", "visage moins bronzé et ajoute une carte", "parle plus lentement", "qu'as-tu coupé ?", ""])(
