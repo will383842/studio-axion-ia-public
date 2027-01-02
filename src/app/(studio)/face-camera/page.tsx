@@ -2,18 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { DejaFilme } from "@/components/facecam/DejaFilme";
-import { DepartIpad } from "@/components/facecam/DepartIpad";
-import { EnvoiIphone } from "@/components/facecam/EnvoiIphone";
+import { AvantDeFilmer } from "@/components/facecam/parcours/AvantDeFilmer";
+import { EtapeEnvoi } from "@/components/facecam/parcours/EtapeEnvoi";
+import { EtapeJeLis } from "@/components/facecam/parcours/EtapeJeLis";
 import { FriseParcours } from "@/components/facecam/parcours/FriseParcours";
-import { LecturePrompteur } from "@/components/tournage/LecturePrompteur";
 import { Bouton } from "@/components/ui/Bouton";
 import { etapeCourante, type EtapeParcours } from "@/domaine/facecam-parcours";
 import { texteDepuisPrompteur } from "@/domaine/teleprompteur";
 import { depots } from "@/services/_commun";
 import { exigerSession } from "@/services/auth";
 import { versionsFacecamAEnvoyer, vueEnvoiFacecam, type VueEnvoi } from "@/services/envoi-facecam";
+import { listerCaptures } from "@/services/captures-facecam";
+import { monMateriel } from "@/services/mon-materiel";
 import { lireReglageFacecam } from "@/services/reglages-facecam";
-import { lireStyleCourant } from "@/services/style-facecam";
+import { lireStyleCourant, ouvertureDesReglages } from "@/services/style-facecam";
 
 export const metadata: Metadata = { title: "Face caméra" };
 export const dynamic = "force-dynamic";
@@ -24,8 +26,7 @@ const CADRE = "rounded-carte border border-[#2A2520]/20 bg-[#FAF8F3] p-4 text-[#
 type Recherche = { variante?: string | string[]; etape?: string | string[] };
 
 /**
- * PARCOURS FACE CAMÉRA (D-17), tant que la vidéo n'existe pas : Texte, Avant de filmer, Je lis, J'envoie. Les écrans
- * existants sont posés tels quels. Réglage `facecam.ecranUnique` éteint (défaut) : la page n'existe pas.
+ * PARCOURS FACE CAMÉRA (D-17), tant que la vidéo n'existe pas : Texte, Avant de filmer, Je lis, J'envoie. Réglage `facecam.ecranUnique` éteint (défaut) : la page n'existe pas.
  */
 export default async function PageFaceCamera({ searchParams }: { searchParams: Promise<Recherche> }) {
   await exigerSession();
@@ -46,18 +47,26 @@ export default async function PageFaceCamera({ searchParams }: { searchParams: P
   return (
     <>
       <FriseParcours nom={nom} courante={etape} liens={liens} />
-      {etape === "envoi" ? <EnvoiIphone vue={vue} prefixeVideo="/face-camera/" /> : <Lecture vue={vue} envoi={liens.envoi} avecConseils={etape === "avant-de-filmer"} />}
+      {etape === "envoi" ? (
+        <Envoi vue={vue} />
+      ) : etape === "je-lis" ? (
+        <JeLis vue={vue} envoi={liens.envoi} />
+      ) : (
+        <AvantDeFilmer varianteId={vue.varianteId} materiel={await monMateriel()} suite={{ lire: liens["je-lis"], envoyer: liens.envoi }} />
+      )}
     </>
   );
 }
 
-/** « Avant de filmer » (les 4 points, puis le prompteur) ou « Je lis » (le prompteur tout de suite). */
-async function Lecture({ vue, envoi, avecConseils }: { vue: VueEnvoi; envoi: string; avecConseils: boolean }) {
+/** « Je lis » : le prompteur, ici ou sur la tablette (adresse courte, jamais le texte). */
+async function JeLis({ vue, envoi }: { vue: VueEnvoi; envoi: string }) {
   const variante = await depots().variantes.obtenir(vue.varianteId);
   const texte = texteDepuisPrompteur(variante?.prompteur ?? "");
-  const prompteur = texte ? (
-    <LecturePrompteur texte={texte} titre={vue.titre} retour={envoi} />
-  ) : (
+  if (texte) {
+    const tablette = `/ecrire/sujets/${variante?.scriptMaitreId}/lire/${vue.varianteId}`;
+    return <EtapeJeLis texte={texte} titre={vue.titre} envoi={envoi} adresseTablette={tablette} />;
+  }
+  return (
     <div className="mx-auto max-w-3xl space-y-3 text-center">
       <p className={`${CADRE} text-lg`}>Pas de texte à lire pour cette vidéo.</p>
       <Bouton asChild taille="xl" pleineLargeur>
@@ -65,7 +74,16 @@ async function Lecture({ vue, envoi, avecConseils }: { vue: VueEnvoi; envoi: str
       </Bouton>
     </div>
   );
-  return avecConseils ? <DepartIpad varianteId={vue.varianteId}>{prompteur}</DepartIpad> : prompteur;
+}
+
+/** « J'envoie » : réglages et captures facultatifs ; leur panne n'empêche jamais l'envoi. */
+async function Envoi({ vue }: { vue: VueEnvoi }) {
+  const ouverts = await ouvertureDesReglages().then(
+    (r) => r.ouverts,
+    () => [],
+  );
+  const captures = (await lireReglageFacecam<boolean>("facecam.captures")) === true ? await listerCaptures(vue.varianteId).catch(() => null) : null;
+  return <EtapeEnvoi vue={vue} ouverts={ouverts} captures={captures} />;
 }
 
 /** Étape « Texte » : commencer, reprendre une version à filmer, ou « J'ai déjà filmé » (droit à l'envoi). */

@@ -68,9 +68,9 @@ vi.mock("@/components/google-drive/SelecteurDrive", () => ({
 }));
 vi.mock("@/services/auth", async (original) => ({ ...(await original<object>()), exigerSession: async () => ({}) }));
 vi.mock("@/services/reglages-facecam", () => ({ lireReglageFacecam: async () => monde.allume }));
-vi.mock("@/services/style-facecam", () => ({ lireStyleCourant: async () => ({ nomAffiche: monde.nom }) }));
+vi.mock("@/services/style-facecam", () => ({ lireStyleCourant: async () => ({ nomAffiche: monde.nom }), ouvertureDesReglages: async () => ({ ouverts: ["formats"] }) }));
 vi.mock("@/services/videos", async (original) => ({ ...(await original<object>()), obtenirVideo: async () => monde.video }));
-vi.mock("@/services/monteur-facecam", async (original) => ({ ...(await original<object>()), vueVotreVideo: async () => ({}) }));
+vi.mock("@/services/monteur-facecam", async (original) => ({ ...(await original<object>()), vueVotreVideo: async () => ({}), vueReglagesVideo: async () => ({ ouverts: ["formats"], valeurs: {}, derniers: {}, possible: true }) }));
 vi.mock("@/services/envoi-facecam", async (original) => ({
   ...(await original<object>()),
   vueEnvoiFacecam: async () => monde.vue,
@@ -87,6 +87,13 @@ vi.mock("@/components/facecam/DepartIpad", () => ({ DepartIpad: pose("DepartIpad
 vi.mock("@/components/tournage/LecturePrompteur", () => ({ LecturePrompteur: pose("LecturePrompteur") }));
 vi.mock("@/components/facecam/AttenteFacecam", () => ({ AttenteFacecam: pose("AttenteFacecam") }));
 vi.mock("@/components/facecam/VotreVideoFacecam", () => ({ VotreVideoFacecam: pose("VotreVideoFacecam") }));
+vi.mock("@/components/facecam/parcours/AvantDeFilmer", () => ({ AvantDeFilmer: pose("AvantDeFilmer") }));
+vi.mock("@/components/facecam/parcours/EtapeJeLis", () => ({ EtapeJeLis: pose("EtapeJeLis") }));
+vi.mock("@/components/facecam/ListeVersions", () => ({ ListeVersions: pose("ListeVersions") }));
+vi.mock("@/components/facecam/parcours/ReglagesSimples", () => ({ ReglagesSimples: pose("ReglagesSimples") }));
+vi.mock("@/services/mon-materiel", () => ({ monMateriel: async () => [] }));
+vi.mock("@/services/versions-facecam", () => ({ versionsDeLaVideo: async () => ({}) }));
+vi.mock("@/services/relance-facecam", () => ({ attenteDeLaVideo: async () => null }));
 vi.mock("@/components/videos/LecteurVersions", () => ({ LecteurVersions: pose("LecteurVersions") }));
 
 import * as envoi from "@/app/(studio)/envoyer/actions";
@@ -307,21 +314,24 @@ describe("les écrans", () => {
     for (const { varianteId } of monde.aFilmer) expect(html).toContain(`href="/face-camera?variante=${varianteId}"`);
   });
 
-  it("avec une version : « Avant de filmer » pose le départ et le prompteur", async () => {
+  it("avec une version : « Avant de filmer » pose le contrôle et ses deux suites", async () => {
     for (const recherche of [{ variante: "var1" }, { variante: "var1", etape: "n'importe" }] as Record<string, string>[]) {
-      const html = await pageListeAvecPrompteur(recherche);
+      const html = await pageListe(recherche);
       expect(etapeMarquee(html)).toBe("Avant de filmer");
-      expect(poses(html)).toEqual(["DepartIpad", "LecturePrompteur"]);
+      expect(poses(html)).toEqual(["AvantDeFilmer"]);
+      expect(html).toContain("/face-camera?variante=var1&amp;etape=je-lis");
+      expect(html).toContain("/face-camera?variante=var1&amp;etape=envoi");
     }
   });
 
-  it("« Je lis » ouvre le prompteur, « J'envoie » l'envoi qui reste dans le parcours", async () => {
+  it("« Je lis » pose son écran, « J'envoie » l'envoi qui reste dans le parcours", async () => {
     const lecture = await pageListeAvecPrompteur({ variante: "var1", etape: "je-lis" });
     expect(etapeMarquee(lecture)).toBe("Je lis");
-    expect(poses(lecture)).toEqual(["LecturePrompteur"]);
+    expect(poses(lecture)).toEqual(["EtapeJeLis"]);
     const envoi = await pageListe({ variante: "var1", etape: "envoi" });
     expect(etapeMarquee(envoi)).toBe("J&#x27;envoie");
     expect(envoi).toContain("Choisir ma vidéo");
+    expect(envoi).toContain("Avant d&#x27;envoyer, si vous voulez");
   });
 
   it("variante introuvable : introuvable", async () => {
@@ -383,8 +393,9 @@ describe("les écrans", () => {
   it("prête : « Ma vidéo » pose le lecteur et les retouches, avec le téléchargement", async () => {
     const html = await pageVideo();
     expect(etapeMarquee(html)).toBe("Ma vidéo");
-    expect(poses(html)).toEqual(["LecteurVersions", "VotreVideoFacecam"]);
+    expect(poses(html)).toEqual(["LecteurVersions", "ReglagesSimples", "ListeVersions", "VotreVideoFacecam"]);
     expect(html).toMatch(/href="\/f\/s1.mp4" download/);
+    expect(html.indexOf(">Télécharger<")).toBeGreaterThan(-1);
   });
 
   it("le nom du réglage s'affiche en texte, jamais en HTML ; vide, le défaut", async () => {

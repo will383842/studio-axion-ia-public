@@ -49,7 +49,7 @@ export function CartePrise({ etat, octets, secoursAbsent, confirmationOuverte, r
     });
 
   if (etat.statut === "gardee") return null;
-  const cadre = "space-y-3 rounded-2xl border border-trait bg-surface-1 p-4 text-[15px] text-texte";
+  const cadre = "space-y-3 rounded-2xl border border-charte-noir/15 bg-charte-ivoire p-4 text-[15px] text-charte-noir";
   if (etat.statut === "a-effacer") return <p className={cadre}>Effacement en cours…</p>;
   if (etat.statut === "effacee") return <p className={cadre}>Prise effacée le {formateurDate("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" }).format(new Date(etat.le))}.</p>;
   if (etat.statut === "echec")
@@ -65,11 +65,11 @@ export function CartePrise({ etat, octets, secoursAbsent, confirmationOuverte, r
   return (
     <section className={cadre}>
       <h2 className="font-semibold">Effacer la prise ?</h2>
-      {octets > 0 && <p className="text-texte-doux">{go(octets)}</p>}
+      {octets > 0 && <p className="text-charte-noir">{go(octets)}</p>}
       <p>La vidéo finie reste. Vous ne pourrez plus changer les coupes, le son, l&apos;image ni les formats sans renvoyer la prise. C&apos;est définitif, copie de secours comprise.</p>
-      <p className="text-texte-doux">Le montage garde votre image.</p>
+      <p className="text-charte-noir">Le montage garde votre image.</p>
       {secoursAbsent && <p className="text-brique">La copie de secours n&apos;est pas configurée : rien ne peut être effacé.</p>}
-      {etat.aBlanc && <p className="text-texte-doux">{phraseEssai(etat.aBlanc)}</p>}
+      {etat.aBlanc && <p className="text-charte-noir">{phraseEssai(etat.aBlanc)}</p>}
       {erreur && <p className="text-brique">{erreur}</p>}
       <div className="flex flex-wrap gap-2">
         {confirmer ? (
