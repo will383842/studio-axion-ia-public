@@ -31,6 +31,10 @@ describe("D-25b · la durée habituelle", () => {
     expect(attenteHabituelle(r)).toBe("D'habitude : environ 6 minutes.");
   });
 
+  it("une retouche repartie après une panne ne compte pas, même une fois terminée", () => {
+    expect(attenteHabituelle([duree(2, 0), duree(2, 1), duree(2, 2), duree(90, 3, { reprisApresPanne: true }), duree(90, 4, { reprisApresPanne: true }), duree(90, 5, { reprisApresPanne: true })])).toBe("D'habitude : environ 2 minutes.");
+  });
+
   it("moins d'une minute, et une minute au singulier", () => {
     expect(attenteHabituelle([duree(0.5, 0), duree(0.5, 1), duree(0.5, 2)])).toBe("D'habitude : moins d'une minute.");
     expect(attenteHabituelle([duree(1, 0), duree(1, 1), duree(1, 2)])).toBe("D'habitude : environ 1 minute.");

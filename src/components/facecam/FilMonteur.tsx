@@ -384,7 +384,7 @@ export function FilMonteur({
           </div>
           {confirmation && <CaseACocher coche={sansDemander} onChange={setSansDemander} libelle="Lancer sans me demander" />}
           <CaseACocher coche={garder} onChange={setGarder} libelle="Appliquer aux prochaines vidéos" />
-          {attente && <p className="text-sm text-texte-doux">{pretVers ? `Prête vers ${pretVers}.` : attente}</p>}
+          {(pretVers || attente) && <p className="text-sm text-texte-doux">{pretVers ? `Prête vers ${pretVers}.` : attente}</p>}
           <Bouton type="submit" icone="envoyer" pleineLargeur chargement={envoi} disabled={!texte.trim()}>
             Envoyer au monteur
           </Bouton>
