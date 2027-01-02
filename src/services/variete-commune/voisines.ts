@@ -22,7 +22,7 @@ import { lireHistoriqueStyles } from "@/moteurs/montage-tableau/tirage-style";
 import type { EtatFabricationIV } from "@/moteurs/montage-image-video/fabrication";
 import { depots, lireParametre } from "./../_commun";
 import { empreinteCasConcret, empreinteImageVideo, empreinteTableau } from "./empreintes-a";
-import { axesDesChoix, empreinteCartes, empreinteV4 } from "./empreintes-b";
+import { axesDesChoix, empreinteAnimation, empreinteCartes, empreinteV4 } from "./empreintes-b";
 
 export interface DemandeVoisines {
   reseau: string;
@@ -148,6 +148,9 @@ function empreinteDe(videoId: string, le: string, version: VersionVideo | undefi
   // Avocat et face caméra : cartes de la brique `motion` (premier ratio, hors échecs, comme `cartesAvocat`).
   const brutes = objet(projet?.motionCommune)?.cartes;
   const cartes = (Array.isArray(brutes) ? brutes : []).filter((c): c is { modele: string; debutSec: number } => objet(c)?.statut !== "echec" && typeof objet(c)?.modele === "string" && typeof objet(c)?.debutSec === "number");
+  // X-42b : face caméra avec un bloc d'animation, ses plaquettes et ses cartes ; sans bloc lisible, le chemin des cartes.
+  const animee = moteur.includes("facecam") ? empreinteAnimation(videoId, le, formatId, objet(objet(projet?.reprise)?.animation)?.bloc, cartes) : null;
+  if (animee) return animee;
   if (cartes.length) return empreinteCartes(videoId, le, formatId, cartes);
   // Autres générateurs : choix figés de la bibliothèque, s'il y en a.
   const axes = axesDesChoix(choixFiges(version));

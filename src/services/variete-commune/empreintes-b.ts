@@ -67,6 +67,32 @@ export function empreinteCartes(videoId: string, le: string, formatId: string, c
   }, dosage);
 }
 
+/** Identifiants des plaquettes d'un bloc d'animation (A-07), dans l'ordre des mots ; lecture tolérante, jamais d'exception. */
+function modelesDuBloc(bloc: unknown): string[] {
+  const liste = (bloc as { plaquettes?: unknown } | null | undefined)?.plaquettes;
+  if (!Array.isArray(liste)) return [];
+  return (liste as ({ modele?: unknown; motDebut?: unknown } | null)[])
+    .filter((p): p is { modele: string; motDebut: number } => typeof p?.modele === "string" && p.modele !== "" && typeof p.motDebut === "number")
+    .sort((a, b) => a.motDebut - b.motDebut)
+    .map((p) => p.modele);
+}
+
+/**
+ * X-42b : vidéo portant un bloc d'animation. Ouverture = famille de la 1re plaquette, sous le code de l'ancien format animé
+ * (les deux se voient) ; objets = familles des plaquettes ET modèles des cartes ; aucune typo (un axe faux est pire
+ * qu'un axe absent). Bloc absent, vide ou illisible : `null`. Le bloc compte en mots, les cartes en secondes : on ne les
+ * compare pas, la plaquette ouvre.
+ */
+export function empreinteAnimation(videoId: string, le: string, formatId: string, bloc: unknown, cartes: readonly { modele: string; debutSec: number }[]): EmpreinteVideo | null {
+  const ids = modelesDuBloc(bloc);
+  if (!ids.length) return null;
+  const { ouverture, objets, palette } = empreinteV4(videoId, le, { familles: [], plaquettesV4: ids, ouvertureV4: ids[0] }).axes;
+  return {
+    version: VERSION_EMPREINTE, videoId, formatId, le,
+    axes: fusionnerAxes({ ouverture, objets, palette }, { objets: empreinteCartes(videoId, le, formatId, cartes).axes.objets }),
+  };
+}
+
 /**
  * Choix figés de la bibliothèque → axes communs. `texte.style-varie` → sousTitres (la signature) ; `son.*` → sons ;
  * `etalonnage.*` → palette ; `transition.*` → transitions ; tout autre choix est ignoré sans exception.
