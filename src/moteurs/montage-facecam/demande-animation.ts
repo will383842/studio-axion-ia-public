@@ -1,7 +1,7 @@
 /**
  * La demande de rendu des animations sur la vidéo déjà montée (fiche A-09a). PUR : le réglage `facecam.renduSurPiste`
- * arrive en argument ; aucune clé ni adresse signée n'est fabriquée ici, l'appelant signe. Personne ne l'appelle encore.
- * Toujours muette (D-11) : les bruitages sont posés au mixage, sous la voix mesurée.
+ * arrive en argument ; aucune clé ni adresse signée n'est fabriquée ici, l'appelant signe. Appelée par `animation.ts`.
+ * D-11 : les bruitages ne partent que si `bruitages` est donné ; ils sont mixés sous la voix mesurée.
  */
 import { DIMENSIONS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam/ratios";
 import type { Cadre01 } from "@/domaine/captures-facecam";
@@ -16,6 +16,8 @@ export interface EntreeDemandeAnimation {
   dureeSec: number;
   cadence: 25 | 30;
   ratio: RatioFacecam;
+  /** Les plaquettes jouent leurs bruitages ; absent : le champ n'est pas envoyé. */
+  bruitages?: boolean;
   /** D-10 : les captures validées, si le rendu les sait ; absent : aucune plaquette de capture ne part. */
   captures?: readonly { id: string; cle: string; largeur: number; hauteur: number; zone?: Cadre01 }[];
 }
