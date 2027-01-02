@@ -21,6 +21,12 @@ describe("attente du montage", () => {
     expect(h).toContain("Livrer sans montage");
     expect(h).not.toContain("Reprendre");
   });
+  it("arrêt sur l'écran détaillé : la phrase une seule fois, et rien ne propose de « reprendre »", () => {
+    const h = html(arret, true);
+    expect(h.split("Aucune voix entendue")).toHaveLength(2);
+    expect(h).not.toContain("Vous pouvez reprendre");
+    expect(h).toContain("Choisissez comment continuer avec les boutons ci-dessus.");
+  });
   it("panne ordinaire : l'écran d'aujourd'hui", () => {
     const h = html(travail({}));
     expect(h).toContain("Reprendre");
