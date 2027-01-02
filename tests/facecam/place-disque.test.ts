@@ -40,7 +40,7 @@ describe("X-27b · accroche", () => {
   const passer = async (etat: EtatChaine) => arreterSiDisquePlein({ etat } as unknown as ContexteAccroche);
 
   it("est branchée après la mise en texte", () => {
-    expect(ACCROCHES.apresMiseEnTexte).toEqual([arreterSiDisquePlein, preparerRecalcul]);
+    expect(ACCROCHES.apresMiseEnTexte).toEqual([arreterSiDisquePlein, preparerRecalcul, expect.any(Function)]);
   });
 
   for (const nom of ["transcrire", "visages", "son", "passe", "cadrage"] as const) {
