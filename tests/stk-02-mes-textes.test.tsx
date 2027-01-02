@@ -17,7 +17,7 @@ vi.mock("@/services/contexte-axion", () => ({ lireContexte: async () => ({}), li
 vi.mock("@/services/matieres", () => ({ lireJauge: async () => ({}), lireRappelHebdo: async () => ({ actif: false }), listerMatieres: async () => [] }));
 vi.mock("@/services/preuves", () => ({ listerPreuves: async () => [] }));
 vi.mock("@/services/voix", () => ({ fileAValider: async () => [], lireFicheStyle: async () => ({}), listerReglesDatees: async () => [], listerTextesWill: async () => [], listerTournures: async () => [] }));
-vi.mock("@/services/generateur", () => ({ listerSujets: async () => [], valeursFiltresGenerateur: async () => ({ piliers: [], series: [] }) }));
+vi.mock("@/services/generateur", () => ({ listerSujets: async () => [], valeursFiltresGenerateur: async () => ({ piliers: [], series: [] }), NUMERO_DEMO_MIN: 9000 }));
 vi.mock("@/services/idees", () => ({ listerIdees: async () => [{ id: "i1", texte: "Idée du jour", etat: "nouvelle", creeLe: "2026-11-10T08:00:00Z" }] }));
 vi.mock("@/services/scripts", () => ({ listerScripts: async () => [] }));
 vi.mock("@/services/usine-porte", () => ({ usineActive: () => false }));
