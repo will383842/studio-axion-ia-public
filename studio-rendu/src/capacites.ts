@@ -4,10 +4,10 @@
  */
 
 /** À augmenter quand la liste des capacités change. */
-export const VERSION = "2";
+export const VERSION = "3";
 
 /** Cartes que porte l'opération `composition` de cette image. */
-export const CARTES = ["carte.ecran-en-grand"] as const;
+export const CARTES = ["carte.ecran-en-grand", "carte.capture-telephone"] as const;
 
 /** Liste triée, sans doublon. PUR. */
 export function capacitesRendu(operations: readonly string[]): string[] {
