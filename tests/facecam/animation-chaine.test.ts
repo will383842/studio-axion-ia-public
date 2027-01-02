@@ -195,3 +195,42 @@ describe("A-10a · la marque figée au lancement", () => {
     await ecrireParametre("facecam.renduSurPiste", false);
   });
 });
+
+/** A-12 · neuf prises (ce que la passe et le cadrage disent d'elles), aux quatre niveaux : 36 vidéos livrées. */
+const PRISES: [nom: string, source: Record<string, unknown> | undefined, piste: { largeur: number; hauteur: number } | undefined, refus: string | undefined][] = [
+  ["sdr", { conversion: "", dolbyVision: 0, rotation: 0 }, undefined, undefined],
+  ["hlg", { conversion: "hlg", dolbyVision: 0, rotation: 0 }, undefined, undefined],
+  ["pq", { conversion: "pq", dolbyVision: 0, rotation: 0 }, undefined, undefined],
+  ["bt2020", { conversion: "bt2020", dolbyVision: 0, rotation: 0 }, undefined, undefined],
+  ["dolby-vision-8", { conversion: "hlg", dolbyVision: 8, rotation: 0 }, undefined, undefined],
+  ["dolby-vision-5", { conversion: "", dolbyVision: 5, rotation: 0 }, undefined, "couleurs-inconnues"],
+  ["tournee", { conversion: "hlg", dolbyVision: 0, rotation: 90 }, { largeur: 1080, hauteur: 1920 }, undefined],
+  ["ancien-aligneur", undefined, undefined, undefined],
+  ["couchee", { conversion: "", dolbyVision: 0, rotation: 0 }, { largeur: 1920, hauteur: 1080 }, "sens"],
+];
+
+describe("A-12 · la garde de la piste", () => {
+  const cas = PRISES.flatMap((p) => (["aucun", "sobre", "equilibre", "dynamique"] as const).map((niveau) => [p[0], niveau, p] as const));
+  it.each(cas)("%s, niveau %s : livrée ; non animable = aucun appel, aucun rendu", async (_n, niveau, [, source, piste, refus]) => {
+    const s = scenarioAnime({ niveau });
+    const facecam = s.deps.facecam;
+    s.deps.facecam = {
+      ...facecam,
+      suivre: (async (route, id) => {
+        const r = await facecam.suivre(route, id);
+        if (r.statut !== "termine") return r;
+        const ajout = id.includes("-passe") ? (source ? { source } : {}) : id.includes("-cadrage") ? (piste ?? {}) : {};
+        return { ...r, resultat: { ...r.resultat, ...ajout } };
+      }) as typeof facecam.suivre,
+    };
+    const etat = await jusquAuBout(s);
+    expect(etat.echec).toBeUndefined();
+    expect(etat.fini).toBe(true);
+    if (niveau === "aucun") return expect(animations(s.rendus)).toHaveLength(0);
+    if (refus) {
+      expect(etat.animation?.cause).toBe(refus);
+      expect(s.compteur.claude).toBe(0);
+      expect(animations(s.rendus)).toHaveLength(0);
+    } else expect(etat.animation?.statut).toBe("fait");
+  });
+});
