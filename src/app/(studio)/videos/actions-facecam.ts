@@ -196,13 +196,6 @@ export async function relancerHabillageAction(videoId: string): Promise<Resultat
   return geste(videoId, relancerHabillage);
 }
 
-export async function releverPlafondAction(nouveauUsd: number): Promise<Resultat<void>> {
-  const r = await essayer(() => releverPlafond(nouveauUsd));
-  revalidatePath("/reglages");
-  if (r.ok) rafraichirFaceCamera();
-  return r;
-}
-
 /** X-21 : la liste des versions (`toutes` : les changements de chaque ligne, pas seulement des dix premières). */
 export async function versionsDeLaVideoAction(videoId: string, toutes?: boolean): Promise<Resultat<VueVersions>> {
   return essayer(() => versionsDeLaVideo(videoId, { toutes }));
