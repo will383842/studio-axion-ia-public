@@ -154,3 +154,13 @@ describe("X-34 · les règles, dites au chat", () => {
     expect(lire("change la règle des sous-titres")).toEqual([{ sorte: "renvoi", phrase: "Pas encore possible par message : changez-la dans Mon style." }]);
   });
 });
+
+describe("X-38 · les extraits dits au chat", () => {
+  it.each([
+    ["propose-moi des extraits", "proposer"],
+    ["enlève cet extrait", "modifier"],
+    ["commence l'extrait plus tôt", "modifier"],
+  ])("%s", (demande, geste) => {
+    expect(dire(demande)).toEqual([{ sorte: "extraits", geste }]);
+  });
+});

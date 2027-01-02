@@ -34,6 +34,12 @@ import { cn } from "@/lib/cn";
 import { marquerEnvoi } from "@/lib/mise-a-jour-studio";
 import type { EchangeMonteur } from "@/services/monteur-facecam";
 
+/** D-24c : le bloc « avant / après » de la page, fermé (son bouton) ou déjà ouvert. */
+function descendreAvantApres() {
+  const bloc = document.querySelector('[aria-label="Moment de la prise"]') ?? [...document.querySelectorAll("button")].find((b) => b.textContent === "Voir avant / après");
+  bloc?.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
 export function FilMonteur({
   videoId,
   fil: initial,
@@ -235,6 +241,11 @@ export function FilMonteur({
                     </button>
                   )}
                 </div>
+                {e.voir === "avant-apres" && (
+                  <button type="button" onClick={descendreAvantApres} className="min-h-11 text-sm font-semibold text-orange-vif hover:underline">
+                    Voir l&apos;avant / après
+                  </button>
+                )}
                 {e.proposition && !oubliees.has(e.proposition.id) && (
                   <div className="mt-2">
                     <CarteProposition

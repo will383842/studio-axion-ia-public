@@ -20,6 +20,7 @@ export type OrdreMontage =
   | { sorte: "annuler" } // D-25 : la phrase ENTIÈRE seulement
   | { sorte: "avant" }
   | { sorte: "ouverture"; geste: "proposer" | "origine" | "titre" } // X-33
+  | { sorte: "extraits"; geste: "proposer" | "modifier" } // X-38
   | { sorte: "retenir" } // X-34
   | { sorte: "oublier" }
   | { sorte: "demander"; phrase: string } // ambigu : on demande, on ne fait rien
@@ -63,6 +64,9 @@ const REGLES: readonly [RegExp, (m: RegExpExecArray) => OrdreMontage | null][] =
   [/^commence par une phrase (?:plus )?forte$/, () => ({ sorte: "ouverture", geste: "proposer" })],
   [/^(?:remets|reprends|garde) mon debut$/, () => ({ sorte: "ouverture", geste: "origine" })],
   [/^change le titre du debut$/, () => ({ sorte: "ouverture", geste: "titre" })],
+  [/^(?:propose(?: moi)?|fais(?: moi)?|tire(?: moi)?) (?:des|trois) (?:extraits|videos courtes)(?: de (?:la|ma|cette) video)?$/, () => ({ sorte: "extraits", geste: "proposer" })],
+  [/^(?:enleve|retire|supprime) cet extrait$/, () => ({ sorte: "extraits", geste: "modifier" })],
+  [/^(?:commence|finis|termine) l extrait (?:un peu )?plus (?:tot|tard)$/, () => ({ sorte: "extraits", geste: "modifier" })],
   [/^retiens (?:ca|cela) pour la suite$/, () => ({ sorte: "retenir" })],
   [/^oublie cette regle$/, () => ({ sorte: "oublier" })],
   [/^change la regle des sous titres$/, () => ({ sorte: "renvoi", phrase: "Pas encore possible par message : changez-la dans Mon style." })],

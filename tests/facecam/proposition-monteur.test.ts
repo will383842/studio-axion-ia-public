@@ -149,3 +149,12 @@ describe("D-25 · « Retirer » rend la carte enlevée et le modèle d'avant", (
     expect(annulerConsigne(apres, "c1").reglages.cartesAuto).toEqual([{ cle: "k1", retiree: true }]);
   });
 });
+
+describe("D-24c et X-33b · ce qui change les entrées sans passer par l'état", () => {
+  it("retirer la ligne « logos » : plus rien à changer ; les autres lignes restent", () => {
+    const lignes = lignesDe({ dits: [], resumes: [], refus: [], demandes: [], formats: ["1:1"], changement: { texte: "Enlever les logos.", source: { entrees: "sans-logos" } } });
+    const p = proposition(lignes);
+    expect(aLancer(p, vide)?.changements).toEqual([{ entrees: "sans-logos" }]);
+    expect(aLancer(retirerLigne(p, lignes.at(-1)!.id), vide)).toEqual({ formats: ["1:1"] });
+  });
+});

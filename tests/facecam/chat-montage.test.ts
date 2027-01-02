@@ -20,6 +20,10 @@ vi.mock("@/services/ouverture-facecam", () => ({
   choisirOuverture: async (_v: string, id: string) => void ouverture.choisies.push(id),
 }));
 const conteneur = vi.hoisted(() => ({ cartes: false }));
+const extraits = vi.hoisted(() => ({ cherches: 0 }));
+vi.mock("@/services/extraits-facecam", () => ({ proposerExtraits: async () => (extraits.cherches++, { etat: "prets", propositions: [{ id: "e1", debut: "Une phrase essai.", raison: "claire" }] }) }));
+const images = vi.hoisted(() => ({ cherches: [] as string[], acceptees: [] as { id: string; cle: string; largeur: number; hauteur: number }[] }));
+vi.mock("@/services/images-internet", () => ({ PREFIXE_IMAGE: "internet-", imagesAcceptees: async () => images.acceptees, chercherImages: async (_v: string, mots: string) => (images.cherches.push(mots), { etat: "controle", images: [] }) }));
 vi.mock("@/services/capacites-conteneurs", async (original) => {
   const reel = await original<typeof import("@/services/capacites-conteneurs")>();
   return { ...reel, capacitesDisponibles: (async (noms, c) => (conteneur.cartes ? noms.map(() => ({ etat: "disponible" as const })) : reel.capacitesDisponibles(noms, c))) as typeof reel.capacitesDisponibles };
@@ -83,6 +87,9 @@ beforeEach(async () => {
   ouverture.proposees = 0;
   ouverture.choisies = [];
   conteneur.cartes = false;
+  extraits.cherches = 0;
+  images.cherches = [];
+  images.acceptees = [];
   await auth.seConnecter(MDP, false);
   await depots().videos.modifier(VIDEO, { formatId: "facecam", styles: {}, entrees: {}, ratios: ["9:16"], estDemo: true } as Partial<Video>);
 });
@@ -674,5 +681,118 @@ describe("D-24 · couleurs et avant / après", () => {
     await preparerMontage();
     conteneur.cartes = false;
     expect((await dire("couleurs d'extérieur")).texte).not.toContain("avant / après");
+  });
+});
+
+/* ---------------------------------------------------------------- D-24c, X-38, X-25b, X-33b : au chat */
+const versionDe = async () => (await nouvelles())[0]!;
+
+describe("secondes parties · réglages éteints : chaque demande part comme avant", () => {
+  it.each(["relis la vidéo", "aucun logo", "alerte-moi à 20 centimes", "propose-moi des extraits", "propose-moi une image de bureau"])("« %s » : Claude, comme avant", async (texte) => {
+    await preparerMontage();
+    await dire(texte);
+    expect(claude.appels).toBeGreaterThan(0);
+    expect(extraits.cherches).toBe(0);
+    expect(images.cherches).toEqual([]);
+  });
+});
+
+describe("D-24c · « relis », logos, seuil, avant / après", () => {
+  beforeEach(async () => {
+    await ecrireParametre("facecam.chat.ordresMontage", true);
+    for (const cle of ["facecam.relectureDeuxPasses", "logosOutils.actif", "facecam.coutNonBloquant"]) await ecrireParametre(cle, true);
+  });
+
+  it("« relis la vidéo » : UNE version marquée ; la demande suivante n'est plus marquée", async () => {
+    await preparerMontage();
+    expect((await dire("relis la vidéo")).texte).toContain("aucune image ne part");
+    const v = await versionDe();
+    expect(v.commande.entrees?.facecamRelecture).toMatchObject({ demandee: true });
+    await ecrireParametre(ALLUME, true);
+    await dire("moins d'animations");
+    const apres = (await nouvelles()).filter((x) => x.id !== v.id);
+    expect(apres).toHaveLength(1);
+    expect((apres[0]!.commande.entrees?.facecamRelecture as { demandee?: boolean } | undefined)?.demandee).toBeUndefined();
+    expect(claude.appels).toBe(0);
+  });
+
+  it("version déjà relue : aucune version", async () => {
+    await preparerMontage();
+    const v = (await depots().versions.obtenir("ver-chat"))!;
+    await depots().versions.enregistrer({ ...v, projetMontage: { relecture: { passes: 2, corriges: 2 } } } as never);
+    expect((await dire("relis la vidéo")).texte).toBe("Cette version est déjà relue : 2 défauts corrigés.");
+    expect(await nouvelles()).toEqual([]);
+  });
+
+  it("« aucun logo », confirmation allumée : proposé, puis « Lancer »", async () => {
+    await ecrireParametre("facecam.chat.confirmation", true);
+    await preparerMontage();
+    const r = await dire("aucun logo");
+    expect(await nouvelles()).toEqual([]);
+    await service.lancerProposition(VIDEO, r.proposition!.id);
+    expect((await versionDe()).commande.entrees?.facecamLogos).toMatchObject({ choix: "aucun" });
+    expect(claude.appels).toBe(0);
+  });
+
+  it("le seuil est noté sans montant, sans version", async () => {
+    await preparerMontage();
+    const r = await dire("alerte-moi à 20 centimes");
+    expect(r.texte).not.toMatch(MONTANT);
+    expect(await lireParametre("facecam.seuilAlerteCentimes", 0)).toBe(20);
+    expect(await nouvelles()).toEqual([]);
+  });
+
+  it("« enlève le logo de Notion » : rien n'est fait, les deux choix sont dits", async () => {
+    await preparerMontage();
+    expect((await dire("enlève le logo de Notion")).texte).toContain("aucun logo");
+    expect(await nouvelles()).toEqual([]);
+  });
+});
+
+describe("X-38 et X-25b au chat", () => {
+  it("les extraits sont cherchés, aucune vidéo n'est créée", async () => {
+    await ecrireParametre("facecam.extraitsCourts", true);
+    await preparerMontage();
+    const avant = (await depots().videos.lister()).length;
+    expect((await dire("propose-moi des extraits")).texte).toContain("Rien n'est créé");
+    expect((await dire("enlève cet extrait")).texte).toContain("Pas encore possible par message");
+    expect(extraits.cherches).toBe(1);
+    expect((await depots().videos.lister()).length).toBe(avant);
+    expect(claude.appels).toBe(0);
+  });
+
+  it("une image n'est cherchée qu'avec les mots dits ; « une autre » les reprend", async () => {
+    await ecrireParametre("facecam.imagesInternet", true);
+    await preparerMontage();
+    expect((await dire("propose-moi une image ici")).texte).toContain("Une image de quoi");
+    expect(images.cherches).toEqual([]);
+    expect((await dire("propose-moi une image de bureau")).texte).toContain("sans votre oui");
+    await dire("une autre");
+    expect(images.cherches).toEqual(["bureau", "bureau"]);
+    expect(await nouvelles()).toEqual([]);
+  });
+
+  it("l'image acceptée entre à l'instant dit, jamais sans son oui", async () => {
+    conteneur.cartes = true;
+    await ecrireParametre("facecam.imagesInternet", true);
+    await preparerMontage();
+    expect((await service.poserImageAcceptee(VIDEO, "x", 2)).phrase).toBe("Pas encore possible.");
+    images.acceptees = [{ id: "internet-x", cle: "essai/x.jpg", largeur: 1200, hauteur: 800 }];
+    expect((await service.poserImageAcceptee(VIDEO, "x")).phrase).toContain("Où la mettre");
+    expect(await nouvelles()).toEqual([]);
+    await service.poserImageAcceptee(VIDEO, "x", 2);
+    expect(JSON.stringify((await versionDe()).commande.entrees?.facecam)).toContain('"captureId":"internet-x"');
+  });
+});
+
+describe("X-33b · « mets cette phrase au début »", () => {
+  it.each([
+    [false, "je garde l'ordre de votre prise"],
+    [true, "Commencer plus fort"],
+  ])("ouverture forte %s", async (allumee, attendu) => {
+    await ecrireParametre("retoucheChat.facecamMonteur", true);
+    await ecrireParametre("facecam.ouvertureForte", allumee);
+    await preparerMontage();
+    expect((await dire("mets cette phrase au début")).texte).toContain(attendu);
   });
 });
