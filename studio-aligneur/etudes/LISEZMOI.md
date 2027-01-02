@@ -43,3 +43,8 @@ Les deux rendus (`rendu-25.mp4`, `rendu-30.mp4`) sont en H.264 10 bits, comme l'
 
 Depuis `studio-aligneur/` : `python etudes/banc_texte.py --sortie /tmp/banc` (`--sortie` hors du dépôt ; `--aide` ne télécharge rien).
 Compare quatre outils de transcription au témoin Whisper `small`. Commande complète, prises privées et lecture : `docs/facecam/BANC-TEXTE-CALAGE.md`, « Mise en texte (B-03b) ».
+
+# Banc d'écoute des nettoyeurs de voix (B-15)
+
+Depuis `studio-aligneur/` : `python etudes/banc_nettoyage.py --sortie /tmp/banc` (`--sortie` hors du dépôt ; second outil à installer à part).
+Compare DeepFilterNet (en service) et DPDFNet à l'aveugle, puis l'ordre des filtres. Commandes, écoute et règle : `docs/facecam/BANC-NETTOYAGE.md`.
