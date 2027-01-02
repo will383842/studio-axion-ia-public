@@ -817,7 +817,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   }
 
   // D-23 : réglage allumé, Claude a aussi l'habillage dans son vocabulaire (phrases mêlées).
-  const tour = await preparerTour({ videoId, video, courante, etat, mots, motsVus, habillage: ordresAllumes, montage: montageAllume, plafondAtteint, habitudes, animations, couverture });
+  const tour = await preparerTour({ videoId, video, courante, etat, mots, motsVus, habillage: ordresAllumes, montage: montageAllume, plafondAtteint, habitudes, animations, couverture, depuis: will.le });
   const { cumul, retouches, phrasesAnimation } = tour;
   const r = await piloterMonteur({ ...tour.entree, message, fil: fil.slice(-12).map((m): MessageFil => ({ de: m.de, texte: m.texte, le: m.le })) }, tour.deps);
   // Vidéo supprimée définitivement pendant l'appel : rien n'est déposé ni écrit (fil, journal, cartes).
@@ -925,7 +925,7 @@ async function remarquesAuMonteur(videoId: Id, remarques: readonly RemarqueFacec
     else aEnvoyer.push({ ...r, texte: tri.permis });
   }
 
-  const tour = await preparerTour({ videoId, video, courante, etat, mots, motsVus, habillage: await allume("facecam.chat.ordresHabillage"), montage: await allume("facecam.chat.ordresMontage"), plafondAtteint, habitudes, animations, couverture });
+  const tour = await preparerTour({ videoId, video, courante, etat, mots, motsVus, habillage: await allume("facecam.chat.ordresHabillage"), montage: await allume("facecam.chat.ordresMontage"), plafondAtteint, habitudes, animations, couverture, depuis: maintenant() });
   const consignes = consignesDesRemarques(aEnvoyer);
   const r = consignes.length ? await piloterMonteur({ ...tour.entree, consignes }, tour.deps) : null;
   if (!(await depots().videos.obtenir(videoId))) throw new ErreurStudio("INTROUVABLE", "Cette vidéo n'existe plus.");
@@ -984,6 +984,8 @@ async function preparerTour(x: {
   habitudes: HabitudeMonteur[];
   animations: AnimationGardee[];
   couverture: CouvertureMonteur | null;
+  /** Le tour commence là : la dépense du monteur est comparée à son plafond depuis cet instant. */
+  depuis: string;
 }) {
   const { videoId, video, courante, mots, motsVus } = x;
   const dureePriseSec = mots.length ? mots[mots.length - 1].finSec : video.dureeCibleSec;
@@ -1010,7 +1012,7 @@ async function preparerTour(x: {
   };
   const deps: DependancesMonteur = {
     // Lot G : plafond propre au monteur pour cette version (le tour commence avec ce message).
-    appeler: async (e) => surveillerCout("monteur", videoId, await executerRolePourVideo(videoId, await roleRegle("monteur", role), e, { etape: "Monteur · discussion" })),
+    appeler: async (e) => surveillerCout("monteur", videoId, await executerRolePourVideo(videoId, await roleRegle("monteur", role), e, { etape: "Monteur · discussion", facecam: { depuis: x.depuis }, parWill: true })),
     nouvelId,
     cleCarte: (passageId) => `facecam/${videoId}/cartes/${passageId}.json.gz`,
     imageReference: await effets.resolveurImagesReference(),
@@ -1086,6 +1088,7 @@ async function contexteHabillages(commande: CommandeFabrication, mots: ContexteH
   };
 }
 
+const BRUITAGES_PAS_POUR_TOUTES = "Les bruitages ne se coupent et ne se remettent pas encore pour toutes vos vidéos.";
 const GARDABLES = ["niveauAnimation", "placeSousTitres", "volumeBruitages"] as const;
 const PAS_POUR_TOUTES = "La taille, la couleur et les passages retirés ne se gardent pas encore pour toutes vos vidéos.";
 
@@ -1105,7 +1108,7 @@ async function habillageDepuisLeFil(video: Video, commande: CommandeFabrication,
   const ops = ordresSimples(sansPortee, { mots: vus });
   if (!ops) return null;
   const bruit = await bruitagesDepuisLeFil(video, commande, ops, demande, confirmation);
-  if (bruit) return bruit;
+  if (bruit) return pourToutes ? { ...bruit, texte: `${bruit.texte} ${BRUITAGES_PAS_POUR_TOUTES}` } : bruit;
 
   const consigneId = nouvelId("cons");
   const issue = appliquerHabillages(depart, ops, await contexteHabillages(commande, vus), consigneId);
@@ -2528,7 +2531,8 @@ export async function trierPassages(videoId: Id, choix: readonly ChoixPassage[],
   const decale = choix.some((c) => c.choix === "decaler");
   const prise = decale ? await motsDeLaPrise(entrees) : { mots: [], dureePriseSec: 0 };
   // Sans les mots, la durée n'est pas sûre : le refus dit « je ne peux pas vérifier », pas « hors de la prise ».
-  const duree = prise.mots.length ? prise.dureePriseSec : Number.POSITIVE_INFINITY;
+  // La coupe « fin » va jusqu'au bout de la prise, après le dernier mot : la durée ne s'arrête pas à lui.
+  const duree = prise.mots.length ? Math.max(prise.dureePriseSec, ...etatDe(entrees).facecam.coupes.auto.map((c) => c.finSec)) : Number.POSITIVE_INFINITY;
   const appliquer = (e: Record<string, unknown>) => appliquerChoix(etatDe(e), choix, prise.mots, duree);
   const r = appliquer(entrees);
   const refuses = new Set(r.refus.map((x) => x.id));

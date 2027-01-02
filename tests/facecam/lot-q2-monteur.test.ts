@@ -7,13 +7,14 @@ import { preparerMotDePasse } from "../helpers/g1a";
 vi.mock("next/headers", () => mockHeaders);
 vi.mock("next/navigation", () => mockNavigation);
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
-const claude = vi.hoisted(() => ({ appels: 0, consigne: "", variable: "", reponse: null as null | ((variable: string) => unknown) }));
+const claude = vi.hoisted(() => ({ appels: 0, consigne: "", variable: "", options: [] as unknown[], reponse: null as null | ((variable: string) => unknown) }));
 vi.mock("@/services/depense-claude-video", async (original) => {
   const reel = await original<typeof import("@/services/depense-claude-video")>();
   return {
     ...reel,
     executerRolePourVideo: (async (...a: Parameters<typeof reel.executerRolePourVideo>) => {
       claude.appels++;
+      claude.options.push(a[3]);
       claude.consigne = (a[1] as { consigne: string }).consigne;
       claude.variable = (a[2] as { variable: string }).variable;
       const r = await reel.executerRolePourVideo(...a);
@@ -247,5 +248,37 @@ describe("X-19b, étape 5 · l'envoi des remarques au monteur", () => {
     const r = await envoyerRemarques(VIDEO, ids);
     expect(r.reponse!.monteur.proposition!.lignes.filter((l) => l.sorte === "preciser")).toHaveLength(2);
     expect((await listerRemarques(VIDEO)).map((x) => x.etat)).toEqual(["envoyee", "envoyee"]);
+  });
+});
+
+describe("RELECTURE-92 · le plafond du monteur par version", () => {
+  const attendues = { etape: "Monteur · discussion", facecam: { depuis: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) }, parWill: true };
+
+  it("un message du chat : depuis l'heure du message, au nom de la personne", async () => {
+    await preparer();
+    claude.options = [];
+    repond({ type: "retablir", coupeId: "s1" });
+    await dire("remets le silence du début, il comptait pour moi");
+    expect(claude.options[0]).toEqual(attendues);
+  });
+
+  it("l'envoi des remarques : les mêmes options", async () => {
+    for (const c of ["facecam.retours", "facecam.ecranUnique", "facecam.chat.confirmation"]) await ecrireParametre(c, true);
+    await preparer();
+    claude.options = [];
+    repond({ type: "retablir", coupeId: "s1" });
+    const r = await ajouterRemarque(VIDEO, { versionId: "ver-q2", dansMontageSec: 3, texte: "remets ce silence" });
+    await envoyerRemarques(VIDEO, [r.at(-1)!.id]);
+    expect(claude.options[0]).toEqual(attendues);
+  });
+});
+
+describe("RELECTURE-92 · « coupe les bruitages pour toutes mes vidéos »", () => {
+  it("dit que seule cette vidéo change", async () => {
+    for (const c of ["facecam.chat.ordresHabillage", "facecam.bruitages", "facecam.ecranUnique"]) await ecrireParametre(c, true);
+    await preparer({ bruitages: "discrets" });
+    const texte = (await dire("coupe les bruitages pour toutes mes vidéos")).texte;
+    expect(texte).toContain("Je coupe les bruitages de cette vidéo");
+    expect(texte).toContain("pas encore pour toutes vos vidéos");
   });
 });

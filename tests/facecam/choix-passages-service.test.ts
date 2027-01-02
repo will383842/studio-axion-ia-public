@@ -160,3 +160,14 @@ describe("B-11b · remettre un passage décalé", () => {
     expect(v.passages.map((p) => p.id)).toContain("d1");
   });
 });
+
+describe("RELECTURE-92 · la durée de la prise", () => {
+  it("la coupe « fin » qui dépasse le dernier mot se décale : la prise va jusqu'au bout des coupes", async () => {
+    await preparer();
+    const v = await version("ver-b11b");
+    const e = etatDe(v.commande.entrees ?? {}).facecam;
+    await depots().versions.modifier(v.id, { commande: { ...v.commande, entrees: { ...v.commande.entrees, facecam: { ...e, coupes: { ...e.coupes, auto: [...AUTO, { id: "fin", type: "silence", debutSec: 19.8, finSec: 25 }] } } } } });
+    const r = await trierPassages(VIDEO, [{ id: "fin", choix: "decaler", debutSec: 20, finSec: 25 }]);
+    expect(r.refus).toEqual([]);
+  });
+});
