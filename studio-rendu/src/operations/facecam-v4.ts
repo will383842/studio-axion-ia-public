@@ -41,6 +41,14 @@ export const ID_COMPOSITION_FACECAM_V4 = "InterfaceClaireFaceCameraV4";
 /** Nom de la prise montée dans le dossier servi (le studio met `plan.prise.src` à cette valeur). */
 export const PRISE_MONTEE_V4 = "prise-montee.mp4";
 
+/**
+ * Couleur du rendu v4 : `STUDIO_RENDU_V4_BT709=1` demande à Remotion des images BT.709 en plage limitée. Éteint (défaut) :
+ * rien n'est ajouté à la commande. PUR.
+ */
+export function couleurRenduV4(env: Record<string, string | undefined> = process.env): { colorSpace?: "bt709" } {
+  return env.STUDIO_RENDU_V4_BT709 === "1" ? { colorSpace: "bt709" } : {};
+}
+
 export interface GardeV4 {
   debutSec: number;
   finSec: number;
@@ -262,7 +270,7 @@ export async function compositionFacecamV4(demande: DemandeRendu, contexte: Cont
     t = Date.now();
     const inputProps = { ...p.plan, mediasBase: serveur.base };
     const { makeCancelSignal, renderMedia, selectComposition } = await import("@remotion/renderer");
-    const serveUrl = await paquetCompositions();
+    const serveUrl = await paquetCompositions(contexte.signal);
     const choisie = await selectComposition({ ...REGLAGES_RENDU, serveUrl, id: ID_COMPOSITION_FACECAM_V4, inputProps }).catch((e: Error) => {
       throw new ErreurRendu({ code: "refuse", reessayable: false, message: `Composition « ${ID_COMPOSITION_FACECAM_V4} » introuvable : ${e.message}` });
     });
@@ -272,6 +280,7 @@ export async function compositionFacecamV4(demande: DemandeRendu, contexte: Cont
     await renderMedia({
       ...REGLAGES_RENDU, composition: choisie, serveUrl, codec: "h264", crf: Math.max(0, Math.min(51, Math.round(p.crf ?? 18))), pixelFormat: "yuv420p", audioCodec: "aac", audioBitrate: "160k",
       outputLocation: rendu, inputProps, cancelSignal, timeoutInMilliseconds: 300_000, offthreadVideoCacheSizeInBytes: CACHE_VIDEO_RENDU_OCTETS, mediaCacheSizeInBytes: CACHE_VIDEO_RENDU_OCTETS, onProgress: ({ progress }) => contexte.progression(8 + progress * 82),
+      ...couleurRenduV4(),
     });
     chrono("tempsRenduSec", t);
 
