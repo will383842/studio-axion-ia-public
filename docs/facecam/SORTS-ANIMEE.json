@@ -31,6 +31,7 @@
   "src/components/dosage-motion/DefautsDosage.tsx": {"sort": "liste", "pourquoi": "réglage par défaut de chaque générateur"},
   "src/components/formats/facecam-animee/**": {"sort": "ancien", "pourquoi": "écran de dépôt et de coût de l'ancien format"},
   "src/components/videos/ActionsArret.tsx": {"sort": "ancien", "pourquoi": "renvoie le seul ancien format vers son écran de dépôt"},
+  "src/domaine/facecam-animation.ts": {"sort": "unique", "fiche": "A-07", "pourquoi": "contrat pur du générateur unique, qui reprend le schéma d'élément rangé avec l’ancien format ; pas encore branché"},
   "src/domaine/dossiers-video.ts": {"sort": "liste", "pourquoi": "dossiers d'une vidéo ; la face caméra a sa propre garde dans le même fichier"},
   "src/domaine/ecriture-commune/contrat-format.ts": {"sort": "liste", "pourquoi": "contrat de chaque format"},
   "src/domaine/facecam-animee/plan.ts": {"sort": "ancien", "pourquoi": "contrat du plan de l'ancien format, lu par son rendu et ses retouches"},
