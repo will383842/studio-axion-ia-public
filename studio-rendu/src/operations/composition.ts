@@ -624,7 +624,7 @@ export const composition: Operation = async (demande, contexte) => {
     t = Date.now();
     const exporte = await exporter(master, dossierTexte, params.export, dossier, contexte.signal);
     chrono("tempsExportSec", t);
-    const notee = await noterEtRelancer(exporte, master, dossierTexte, params.export, dossier, pauses, await mesurerExport(exporte, pauses, contexte.signal, { bords: !!params.export.mesurerBords, instantsBords: params.export.instantsBords, figes: params.export.mesurerFiges }), contexte.signal);
+    const notee = await noterEtRelancer(exporte, master, dossierTexte, params.export, dossier, pauses, await mesurerExport(exporte, pauses, contexte.signal, { bords: !!params.export.mesurerBords, instantsBords: params.export.instantsBords, figes: params.export.mesurerFiges, finie: demandeFinie(params.export, master) }), contexte.signal);
     const { video, mesures } = await corrigerSonLivre(notee.video, notee.mesures, params.export, dossier, pauses, contexte.signal);
     const vign = await vignette(video, dossier, Math.min(params.dureeSec - 0.1, 1), contexte.signal);
     await deposer(demande.sortie.urlDepot, video, "video/mp4", contexte.signal);
