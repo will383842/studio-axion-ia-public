@@ -1368,7 +1368,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // D-11 : les sons des animations passent après ceux du monteur et des effets ; commande sans marque : aucun.
       const sonsDesPlaquettes = (bloc: BlocAnimation | null | undefined) =>
         bruitagesDesAnimations({ entrees: c.entrees, style: (c.styles?.styleVerrouille ?? STYLE_NEUTRE).bruitages, bloc: bloc ?? null, mots, dureeSec, mouvementUni: marqueAnimation(c.entrees)?.mouvementUni === 1, dejaPoses });
-      const sons916 = sonsDesPlaquettes(anime?.bloc);
+      // X-37 : le témoin n'a pas ces sons (le bloc compte les mots de la vidéo entière, pas ceux de sa fenêtre).
+      const sons916 = sonsDesPlaquettes(fenetre ? undefined : anime?.bloc);
       if (etat.animation && (sons916.places.length || sons916.retires)) etat.animation.bruitages = sons916;
       const bruitages = [...dejaPoses, ...sons916.places];
       for (const carte of fx?.cartes ?? []) {
