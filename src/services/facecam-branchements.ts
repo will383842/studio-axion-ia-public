@@ -21,6 +21,7 @@ import { depots, fournisseur, lireParametre, maintenant } from "./_commun";
 import { capaciteDisponible } from "./capacites-conteneurs";
 import { lirePoidsVariable } from "./poids-variable-reglage";
 import { lireReglageFacecam } from "./reglages-facecam";
+import { vosMotsPourTranscription } from "./vos-mots";
 import { lireVarieteCommune } from "./variete-commune/lire-reglage";
 import { memoireCartesCommune } from "./variete-commune/memoire-cartes-commune";
 
@@ -66,6 +67,9 @@ async function imageRvb(cle: string): Promise<ImageRvb | null> {
     return null;
   }
 }
+
+// X-36 : vos mots dans la transcription (`facecam.vosMots`, ÉTEINT par défaut).
+brancherServicesFacecam({ vosMots: vosMotsPourTranscription });
 
 // Lot R2 : plan de scènes du face caméra (réglage `planScenes.facecam`, ÉTEINT par défaut ; allumé : pièces du stock, le
 // fournisseur du niveau 2 se branche par `executerRole`, comme le lot C).

@@ -19,6 +19,7 @@ import { alignementFacecam, type ServicesCalage } from "./alignement-modele";
 import type { DependancesChaine } from "./chaine";
 import { GLOSSAIRE_FACECAM } from "./glossaire";
 import { recetteFacecam, RECETTE_COMPOSITION_FACECAM } from "./habillage";
+import { facecamAvecVosMots } from "./vos-mots-fournisseur";
 
 const DUREE_LECTURE_SEC = 24 * 3600;
 const DUREE_DEPOT_SEC = 6 * 3600;
@@ -38,6 +39,8 @@ export interface ServicesFacecam {
   controleCommun?: () => Promise<boolean>;
   /** B-06 : une mise en texte ratée arrête le montage (`facecam.arretClair`, éteint par défaut). Absent : comme avant. */
   arretClair?: () => Promise<boolean>;
+  /** X-36 : vos mots pour la transcription, le plus récent d'abord (`facecam.vosMots`, éteint par défaut : aucun). */
+  vosMots?: () => Promise<string[]>;
   /** Agent monteur (lot D, `monteurPourFabrication`). `travailId` (lot G) : le plafond du monteur court depuis son début. */
   monteur?: (c: CommandeFabrication, travailId?: string) => DependancesChaine["monteur"];
   /** Décor IA (lot E1, `passeDecorFacecam`) ; appelé seulement si la commande l'a demandé. */
@@ -123,7 +126,7 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   const stockage = resoudreFournisseur("stockage");
   const urlLecture = async (cle: string) => (stockage.urlLectureDuree ? stockage.urlLectureDuree(cle, DUREE_LECTURE_SEC) : stockage.urlLecture(cle));
   return {
-    facecam,
+    facecam: services.vosMots ? facecamAvecVosMots(facecam, services.vosMots) : facecam,
     ...(services.poidsVariable ? { poidsVariable: services.poidsVariable } : {}),
     ...(services.recalculCoupes ? { recalculCoupes: services.recalculCoupes } : {}),
     ...(services.controleCommun ? { controleCommun: services.controleCommun } : {}),
