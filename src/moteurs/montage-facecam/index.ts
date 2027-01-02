@@ -345,7 +345,7 @@ export function creerMoteurMontageFacecam(dependances: DependancesMoteurFacecam 
         // Chaîne : seule l'étape en échec repart (essais remis à zéro, identifiant neuf grâce à `tour`) ; tout ce qui est
         // fait reste fait, et une brique sautée pour de bon (visages, passe image…) n'est pas resoumise.
         const brique = etatChaine.echec?.brique;
-        const travaux = Object.fromEntries(Object.entries(etatChaine.travaux).filter(([cle, t]) => t && cle !== brique && !(t.statut === "echec" && t.erreur?.reessayable !== false)));
+        const travaux = Object.fromEntries(Object.entries(etatChaine.travaux).filter(([cle, t]) => t && ((etatChaine.sansMontage && cle === "transcrire") || (cle !== brique && !(t.statut === "echec" && t.erreur?.reessayable !== false)))));
         // Format ajouté après coup : le format en échec repart de zéro (le tour neuf donne des identifiants neufs).
         const d = etatChaine.declinaisons;
         const declinaisons = travail.type === "reexport" && d ? { ...d, rates: undefined, cadrages: Object.fromEntries(Object.entries(d.cadrages).filter(([r, t]) => t && !(t.statut === "echec" && (d.rates?.some((x) => x.ratio === r) ?? true)))) as typeof d.cadrages } : d;
