@@ -26,11 +26,13 @@ contrôles machine (n° 24) : noirs, images figées, image isolée à une coupe,
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
 import shutil
 import subprocess
+import time
 import urllib.request
 from typing import Callable
 
@@ -44,6 +46,7 @@ from .media import (
     entree,
     executer,
     filtre_preparation,
+    filtre_conversion_sdr,
     fils_ffmpeg,
     lire_images,
     lire_json_gz,
@@ -64,13 +67,26 @@ CRF_INTERMEDIAIRE = 8
 # Gardes du visage : un masque (peau, cernes, yeux, bouche, teinte du cou) au-delà de ce seuil fait partie du support.
 SEUIL_SUPPORT = 1 / 1024
 ECHANTILLONS_MESURE = 12
+# Hauteur utile : plus petite échelle acceptée ; budget : images chronométrées et marge de l'estimation.
+ECHELLE_MIN = 0.3
+IMAGES_CHRONO = 10
+MARGE_BUDGET = 1.1
 # Indices MediaPipe (mêmes listes que visages.py).
 from .visages import BOUCHE, IRIS, LEVRES_INT, OEIL_D, OEIL_G, OVALE, SOURCIL_D, SOURCIL_G  # noqa: E402
 
 # Découpe en petits modules : tout ce qui est parti reste accessible par `aligneur.image`.
 from .apercu import boite_visage_a  # noqa: E402
 from .couleurs import LUMA, bruit, delta_e00, lab, luminance  # noqa: E402
-from .dents import fondu_dents, retoucher_dents  # noqa: E402
+from .dents import (  # noqa: E402
+    CLARTE_MAX,
+    JAUNE_MAX,
+    fondu_dents,
+    plafond_dents,
+    poids_bouche,
+    retoucher_dents,
+    retoucher_dents_douces,
+)
+from .lumiere_stable import courbe_exposition, gain_a, mesures_sures  # noqa: E402
 from .gardes_visage import (  # noqa: E402
     FONDU_IMAGES,
     HORS_PEAU_MAX,
@@ -109,8 +125,11 @@ from .teint import (  # noqa: E402
     TEINTE_PEAU_DEG,
     TEINTES,
     carte_gain,
+    cible_deplacee,
     mesurer_image,
+    part_brulee,
     reglages_video,
+    regler_vers_cible,
 )
 
 
@@ -204,7 +223,8 @@ class Passe:
     """État de la passe (image précédente pour l'anti-grain, poids des dents pour le fondu sur 3 images)."""
 
     def __init__(self, P: Points | None, reglages: dict, crans: dict, forme, lissage_peau: float | None = None,
-                 retouche: dict | None = None, gardes: Gardes | None = None):
+                 retouche: dict | None = None, gardes: Gardes | None = None, courbe: dict | None = None,
+                 dents: dict | None = None, sans_retouche: bool = False):
         self.P = P
         self.r = reglages
         self.c = crans
@@ -217,6 +237,12 @@ class Passe:
         # `parametres.retouche` (cinq facteurs) ; None = absent : les crans, comme avant. Tout à 0 = niveau « Aucun ».
         self.retouche = retouche
         self.sans_retouche = retouche is not None and not any(retouche.values())
+        # Budget dépassé (C-08a) : ni lumière locale ni retouche du visage ; anti-grain, gain global et balance restent.
+        self.budget_depasse = sans_retouche
+        # Courbe de lumière stable (C-04) ; None = réglage absent.
+        self.courbe = courbe
+        # Dents douces (C-06) : {jaune, clarte, instants, poids, peauL, plafond} ; None = calcul d'origine.
+        self.dents = dents
         # Gardes du visage ; None = réglage absent, aucune ne joue.
         self.gardes = gardes
         self.t = 0.0
@@ -259,7 +285,8 @@ class Passe:
         ovale = self.P.liste(pts, OVALE) if pts is not None and self.P is not None else None
         cran = self.c.get("lumiere", 1.0) if self.retouche is None else self.retouche["lumiere"]
         cran *= self.confiance
-        gain = carte_gain(h, w, self.r["gain"], ovale if cran else None, cran)
+        # La courbe corrige l'image entière, comme le réglage d'un appareil : la confiance du visage n'y touche pas.
+        gain = carte_gain(h, w, self.r["gain"] * gain_a(self.courbe, self.t), ovale if cran else None, cran)
         gain = cv2.resize(gain.astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
         b = np.array([float(x) ** (1 / 2.2) for x in self.r["balance"]], np.float32)
         sortie = np.multiply(f, gain[..., None])
@@ -279,7 +306,12 @@ class Passe:
         if pts is None or self.P is None:
             return f
         t = self.retouche
-        if t is not None and not (t["lissage"] or t["mine"] or t["cernesYeux"] or t["dents"]):
+        douces = self.dents
+        if douces is not None and not (douces["jaune"] or douces["clarte"]):
+            douces = None
+        # `parametres.dents` remplace le facteur des dents du niveau et celui des crans.
+        peau_retouchee = t is None or bool(t["lissage"] or t["mine"] or t["cernesYeux"])
+        if not peau_retouchee and (douces is None if self.dents is not None else not t["dents"]):
             return f
         g = self.gardes
         if g is not None and self.confiance <= 0:
@@ -322,7 +354,7 @@ class Passe:
                 geometrie = cv2.resize(forme_cou(demi["peau"].shape, ovale * 0.5, sous * 0.5), (zw, zh), interpolation=cv2.INTER_LINEAR)
                 cou = geometrie * tons_de_peau(zone, g.peau_lab)
                 teinte = np.maximum(peau, cou)
-        if lissage == 0:
+        if not peau_retouchee or lissage == 0:
             cote = cote_eclaire(zone, peau)
         else:
             douce, cote = adoucir_peau(zone, peau, u, garde=lissage_garde)
@@ -332,7 +364,8 @@ class Passe:
             else:
                 k = poids_lissage_peau(peau, 1.0, lissage)[..., None]
             zone = zone * (1 - k) + douce * k
-        zone = teinter_peau(zone, m, cote, mine, self.r["decalagePeau"], cernes, teinte=teinte)
+        if peau_retouchee:
+            zone = teinter_peau(zone, m, cote, mine, self.r["decalagePeau"], cernes, teinte=teinte)
         # Yeux : à peine plus clairs, seule netteté de l'image.
         if nettete or clarte:
             ye = m["yeux"][..., None]
@@ -340,8 +373,13 @@ class Passe:
             zone = (zone * (1 - ye) + net * ye) * (1 + 0.04 * clarte * ye)
         # Dents : bouche ouverte seulement, fondu sur 3 images ; jamais plus claires que le blanc des yeux.
         self.poids_dents = fondu_dents(self.poids_dents, bouche)
-        if dents:
-            retoucher_dents(zone, m, self.poids_dents, dents, u)
+        if self.dents is None:
+            if dents:
+                retoucher_dents(zone, m, self.poids_dents, dents, u)
+        elif douces is not None:
+            m["largeur_image"] = f.shape[1]
+            poids = float(np.interp(self.t, douces["instants"], douces["poids"])) if len(douces["instants"]) else 0.0
+            retoucher_dents_douces(zone, m, poids, douces, douces["peauL"], douces["plafond"], u)
         # Écrit en place : `f` est déjà une image neuve (sortie de la lumière), aucune copie de l'image entière.
         if g is None:
             f[y0:y1, x0:x1] = np.clip(zone, 0, 1)
@@ -400,11 +438,13 @@ class Passe:
         import numpy as np
 
         pts = self.P.a(t) if self.P is not None else None
+        self.t = t
         if self.gardes is not None:
-            self.t = t
             self.confiance = float(np.interp(t, *self.gardes.courbe))
             self.masque_refuse = False
         zone = zone_visage(pts, self.P, f.shape, 0.2) if pts is not None and self.P is not None else None
+        if self.budget_depasse:
+            return self.lumiere(self.anti_grain(f, zone), None)
         if not self.sans_retouche:
             f = self.anti_grain(f, zone)
         f = self.lumiere(f, pts)
@@ -572,15 +612,292 @@ def retouche_demandee(demande: dict) -> dict | None:
     return {nom: float(bloc[nom]) for nom in CLES_RETOUCHE}
 
 
+def _nombre_borne(valeur, mini: float, maxi: float) -> bool:
+    return not isinstance(valeur, bool) and isinstance(valeur, (int, float)) and math.isfinite(valeur) and mini <= valeur <= maxi
+
+
+def peau_cible_demandee(demande: dict) -> dict | None:
+    """`parametres.peauCible` : {L, a, b} (C-03). ABSENT → None."""
+    bloc = parametre(demande, "peauCible")
+    if bloc is None:
+        return None
+    if not isinstance(bloc, dict):
+        raise ErreurTravail("refuse", "peauCible invalide : L, a et b sont attendus.", False)
+    for nom, mini, maxi in (("L", 20, 90), ("a", -10, 40), ("b", -10, 40)):
+        if not _nombre_borne(bloc.get(nom), mini, maxi):
+            raise ErreurTravail("refuse", f"peauCible invalide : {nom}, nombre de {mini} à {maxi} attendu.", False)
+    return {nom: float(bloc[nom]) for nom in ("L", "a", "b")}
+
+
+def dents_demandees(demande: dict) -> dict | None:
+    """`parametres.dents` : {jaune, clarte}, ni plus ni moins (C-06). ABSENT → None."""
+    bloc = parametre(demande, "dents")
+    if bloc is None:
+        return None
+    if not isinstance(bloc, dict) or set(bloc) != {"jaune", "clarte"}:
+        raise ErreurTravail("refuse", "dents invalide : jaune et clarte sont attendus.", False)
+    for nom, maxi in (("jaune", JAUNE_MAX), ("clarte", CLARTE_MAX)):
+        if not _nombre_borne(bloc[nom], 0, maxi):
+            raise ErreurTravail("refuse", f"dents invalide : {nom}, nombre de 0 à {maxi} attendu.", False)
+    return {"jaune": float(bloc["jaune"]), "clarte": float(bloc["clarte"])}
+
+
+def courbe_lumiere(source: str, sonde: dict, bande: dict, P: Points | None, piste: dict | None, taille: tuple[int, int]) -> dict:
+    """Courbe de lumière de toute la prise (C-04) : une image par seconde, UNE à la fois, avant toute correction."""
+    import numpy as np
+
+    rien = {"t": [], "gain": [], "appliquee": False, "variationAvant": None, "variationApres": None, "sauts": []}
+    if P is None:
+        return {**rien, "raison": "trop-peu"}
+    w, h = taille
+    # `fps` en tête : on ne convertit pas des images qui seraient ensuite jetées.
+    filtre = ",".join(["fps=1:start_time=0", *filtre_conversion_sdr(sonde), f"crop={bande['largeur']}:{bande['hauteur']}:{bande['x']}:0"])
+    if (w, h) != (bande["largeur"], bande["hauteur"]):
+        filtre += f",scale={w}:{h}:flags=area"
+    instants, clartes = [], []
+    try:
+        for k, brut in enumerate(lire_images(source, filtre, w, h, 0.0, sonde["duree"], profondeur16=True)):
+            img = np.frombuffer(brut, np.uint16).reshape(h, w, 3).astype(np.float32) / 65535.0
+            mesure = mesurer_image(img, P, P.a(float(k)))
+            if mesure:
+                instants.append(float(k))
+                clartes.append(mesure["peauY"])
+    except Exception:  # noqa: BLE001 - la lumière stable n'empêche jamais la vidéo de sortir
+        return {**rien, "raison": "mesure-impossible"}
+    piste = piste or {}
+    boites = [boite_visage_a(piste, float(t)) or [0.0, 0.0, 0.0, 0.0] for t in P.t]
+    mains = [m for m in piste.get("mains") or [] if "x" in m and "y" in m]
+    return courbe_exposition(*mesures_sures(instants, clartes, P.t, P.ok, mains, boites))
+
+
+class _PointsZone:
+    """`Points` vus depuis un morceau d'image dont le coin est en (x0, y0)."""
+
+    def __init__(self, P: Points, x0: int, y0: int):
+        self.P, self.coin = P, (x0, y0)
+        self.echelle, self.indices = P.echelle, P.indices
+
+    def a(self, t: float):
+        import numpy as np
+
+        return self.P.a(t) - np.array(self.coin, np.float32)
+
+    def liste(self, pts, indices):
+        return self.P.liste(pts, indices)
+
+
+def garder_zone(img, t: float, P: Points) -> dict:
+    """La seule zone du visage (et du cou) d'une image de mesure : l'image entière n'est pas gardée."""
+    y0, y1, x0, x1 = zone_visage(P.a(t), P, img.shape, 0.5)
+    return {"t": t, "x0": x0, "y0": y0, "image": img[y0:y1, x0:x1].copy()}
+
+
+def _boite_ovale(P, pts) -> tuple:
+    ovale = P.liste(pts, OVALE)
+    x0, y0 = ovale.min(0)
+    x1, y1 = ovale.max(0)
+    return float(x0), float(y0), float(x1 - x0), float(y1 - y0)
+
+
+def zones_utiles(zones: list[dict], P: Points, mains: list, cadence: int, origine_x: int) -> list[dict]:
+    """Les zones où le visage est sûr et où aucune main n'est devant : les seules qui disent le teint."""
+    import numpy as np
+
+    courbe = confiance_retouche(P.t, P.ok, cadence) if len(P.t) else ([0.0], [1.0])
+    utiles = []
+    for z in zones:
+        if z["image"].size == 0 or float(np.interp(z["t"], *courbe)) <= 0:
+            continue
+        local = _PointsZone(P, z["x0"], z["y0"])
+        bx, by, bw, bh = _boite_ovale(local, local.a(z["t"]))
+        masque = masque_mains(mains, z["t"], z["image"].shape[:2], (z["y0"], z["x0"] + origine_x), P.echelle, bw)
+        if masque is not None:
+            devant = masque[max(0, int(by)) : max(0, int(by + bh)), max(0, int(bx)) : max(0, int(bx + bw))]
+            if devant.size and float(devant.max()) > 0.5:
+                continue
+        utiles.append(z)
+    return utiles
+
+
+def _comme_a_l_export(images: list, filtre: str) -> list:
+    """Les zones d'essai à travers UN FFmpeg : la LUT et le passage en 10 bits de l'encodeur, relus comme un lecteur."""
+    import numpy as np
+
+    h = max(x.shape[0] for x in images) + 1 & ~1
+    w = max(x.shape[1] for x in images) + 1 & ~1
+    entree_brute = b"".join(
+        (np.clip(np.pad(x, ((0, h - x.shape[0]), (0, w - x.shape[1]), (0, 0)), mode="edge"), 0, 1) * 65535.0 + 0.5).astype(np.uint16).tobytes()
+        for x in images
+    )
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", *options_fils(), "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{w}x{h}", "-i", "pipe:0",
+           "-vf", f"{filtre},{DECODAGE_BT709},format=rgb48le", "-f", "rawvideo", "-pix_fmt", "rgb48le", "pipe:1"]
+    r = subprocess.run(cmd, input=entree_brute, capture_output=True, check=False)
+    sortie = np.frombuffer(r.stdout, np.uint16)
+    if r.returncode != 0 or sortie.size != len(images) * h * w * 3:
+        raise ErreurTravail("inconnu", "Rendu d'essai du teint impossible.")
+    sortie = sortie.reshape(len(images), h, w, 3)
+    return [sortie[i, : x.shape[0], : x.shape[1]].astype(np.float32) / 65535.0 for i, x in enumerate(images)]
+
+
+def passe_d_essai(P: Points, z: dict, reglages: dict, options: dict, peau_lab):
+    """(image de la zone après lumière et retouche, points vus de la zone) : une `Passe` neuve, sans anti-grain."""
+    import copy
+
+    import numpy as np
+
+    local = _PointsZone(P, z["x0"], z["y0"])
+    gardes = options.get("gardes")
+    if gardes is not None:
+        gardes = copy.copy(gardes)
+        gardes.mains = []  # les zones à main sont déjà écartées, et le repère n'est plus celui de la bande
+        gardes.peau_lab = peau_apres_technique(peau_lab, reglages) if peau_lab is not None else None
+        options = {**options, "gardes": gardes}
+    passe = Passe(local, reglages, options["crans"], z["image"].shape[:2], options["lissage"],
+                  **{k: v for k, v in options.items() if k not in ("crans", "lissage")})
+    passe.t = z["t"]
+    if gardes is not None:
+        passe.confiance = float(np.interp(z["t"], *gardes.courbe))
+    pts = local.a(z["t"])
+    if passe.budget_depasse:
+        return passe.lumiere(z["image"].copy(), None), local
+    img = passe.lumiere(z["image"].copy(), pts)
+    return passe.visage(img, pts, z.get("bouche", 0.0)), local
+
+
+def teint_vise(cible: dict, teinte, P: Points | None, zones: list[dict], depart: dict, options: dict, peau_lab, filtre: str,
+               mains: list, cadence: int, origine_x: int) -> tuple[dict, dict]:
+    """(réglages, compte rendu) qui amènent la peau sur la cible (C-03), mesurée après la LUT."""
+    import numpy as np
+
+    utiles = zones_utiles(zones, P, mains, cadence, origine_x) if P is not None else []
+
+    def mesurer(reglages):
+        if len(utiles) < 3:
+            return None
+        rendues = [passe_d_essai(P, z, reglages, options, peau_lab) for z in utiles]
+        finies = _comme_a_l_export([img for img, _ in rendues], filtre)
+        labs = [mesurer_zones_peau(img, _boite_ovale(local, local.a(z["t"]))) for img, (_, local), z in zip(finies, rendues, utiles)]
+        labs = [x for x in labs if x is not None]
+        return [float(v) for v in np.median(np.array(labs), axis=0)] if len(labs) >= 3 else None
+
+    peaux = []
+    for z in utiles:
+        local = _PointsZone(P, z["x0"], z["y0"])
+        pixels = _pixels_zones_peau(z["image"], _boite_ovale(local, local.a(z["t"])))
+        if pixels is not None:
+            peaux.append(pixels)
+    gardes = options.get("gardes")
+    retouche = options.get("retouche")
+    depart = {**depart, "partBrulee": part_brulee(np.concatenate(peaux)) if peaux else 0.0,
+              "retoucheCoupee": bool(options.get("sans_retouche")) or bool(gardes is not None and gardes.coupee) or (retouche is not None and not any(retouche.values()))}
+    if gardes is not None and gardes.coupee and len(utiles) < 3:
+        return depart, {"cible": "approchee", "raison": "retouche-coupee", "deltaE00": None, "tours": 0}
+    return regler_vers_cible(mesurer, depart, cible_deplacee(cible, teinte))
+
+
+def dents_de_la_video(bloc: dict, zones: list[dict], P: Points, reglages: dict, options: dict, peau_lab,
+                      bouche_t: list, bouche_v: list, cadence: int) -> dict:
+    """Ce que les dents douces lisent, calculé UNE fois : courbe de la bouche, clarté de la peau, plafond."""
+    import numpy as np
+
+    instants, poids = poids_bouche(bouche_t, bouche_v, cadence)
+    clartes, mesures = [], []
+    for z in zones:
+        if z["image"].size == 0:
+            continue
+        local = _PointsZone(P, z["x0"], z["y0"])
+        pts = local.a(z["t"])
+        passe = Passe(local, reglages, options["crans"], z["image"].shape[:2], options["lissage"],
+                      **({"retouche": options["retouche"]} if "retouche" in options else {}))
+        passe.t = z["t"]
+        eclairee = passe.lumiere(z["image"].copy(), pts)
+        m = masques_visage(eclairee.shape[:2], local, pts, (0, 0))
+        peau = m["peau"] > 0.6
+        if int(peau.sum()) > 10:
+            clartes.append(float(np.median(lab(np.clip(eclairee[peau][None], 0, 1))[0, :, 0])))
+            mesures.append((eclairee, m))
+    return {**bloc, "instants": instants, "poids": poids, "peauL": float(np.median(clartes)) if clartes else 0.0,
+            "plafond": plafond_dents(mesures)}
+
+
+def lire_reglages_figes(chemin: str) -> tuple[dict, dict] | None:
+    """Réglages et compte rendu déjà trouvés par un calcul interrompu ; None : à recalculer."""
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            figes = json.load(f)
+        reglages, teint = figes["reglages"], figes["teint"]
+        float(reglages["gain"]), reglages["balance"], reglages["decalagePeau"], teint["cible"]
+        return reglages, teint
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _nombre(valeur) -> bool:
+    return isinstance(valeur, (int, float)) and not isinstance(valeur, bool) and math.isfinite(valeur)
+
+
+def echelle_demandee(demande: dict) -> float:
+    """`parametres.echelle` (0,3 à 1). Absente ou hors bornes : 1, jamais d'agrandissement."""
+    valeur = parametre(demande, "echelle")
+    return float(valeur) if _nombre(valeur) and ECHELLE_MIN <= valeur <= 1 else 1.0
+
+
+def _pair(valeur: float) -> int:
+    return 2 * round(valeur / 2)
+
+
+def _chronometrer(suite, temps: dict, cle_: str):
+    """Rend les éléments de `suite` en ajoutant à `temps[cle_]` le temps passé à les obtenir."""
+    iterateur = iter(suite)
+    while True:
+        depart = time.perf_counter()
+        element = next(iterateur, None)
+        temps[cle_] += time.perf_counter() - depart
+        if element is None:
+            return
+        yield element
+
+
+def _ecrire_json(chemin: str, valeur) -> None:
+    with open(chemin + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(valeur, f)
+    os.replace(chemin + ".tmp", chemin)
+
+
+def decider_budget(dossier: str, budget: float, chronometrer: Callable[[], float | None], images: int) -> dict | None:
+    """`retoucheSautee` quand la retouche estimée dépasse `budget` secondes, sinon None. La décision est écrite dans le
+    dossier du travail : une passe reprise après un redémarrage la garde (jamais deux tranches différentes)."""
+    chemin = os.path.join(dossier, "decision.json")
+    if os.path.exists(chemin):
+        with open(chemin, encoding="utf-8") as f:
+            return json.load(f)["retoucheSautee"]
+    par_image = chronometrer()
+    saute = None
+    if par_image is not None:
+        estime = par_image * images * MARGE_BUDGET
+        if estime > budget:
+            saute = {"raison": "trop-long", "estimeSec": round(estime, 3), "budgetSec": budget}
+    _ecrire_json(chemin, {"retoucheSautee": saute})
+    return saute
+
+
 def executer_passe(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
     import numpy as np
 
     cadence = images_par_sec(demande)
     lissage = lissage_peau(demande)
     retouche = retouche_demandee(demande)
+    cible = peau_cible_demandee(demande)
+    dents_voulues = dents_demandees(demande)
     source = demande["source"]
     sonde = sonder(source)
     bande = bande_utile(sonde, parametre(demande, "bande"))
+    # Taille de travail : la bande (pixels de la prise), réduite à l'échelle demandée.
+    echelle = echelle_demandee(demande)
+    w, h = bande["largeur"], bande["hauteur"]
+    w2, h2 = (_pair(w * echelle), _pair(h * echelle)) if echelle < 1 else (w, h)
+    sx, sy = w2 / w, h2 / h
+    temps = {"lecture": 0.0, "retouche": 0.0, "encodage": 0.0, "mesure": 0.0}
     crans = {k: CRANS.get(str(v), 1.0) for k, v in (parametre(demande, "image") or {}).items() if k in ("lumiere", "couleurs", "mine", "dents")}
     if retouche is not None:
         # Même exposition aux trois niveaux ; mine, dents et `lissagePeau` sont remplacés par les facteurs du niveau.
@@ -591,7 +908,7 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
     P = None
     adresse_points = parametre(demande, "points")
     if isinstance(adresse_points, str) and adresse_points:
-        P = Points(lire_json_gz(adresse_points, dossier, "points"), sonde["largeur"], sonde["hauteur"], bande["x"])
+        P = Points(lire_json_gz(adresse_points, dossier, "points"), sonde["largeur"] * sx, sonde["hauteur"] * sy, bande["x"] * sx)
     bouche_t, bouche_v = [], []
     adresse_piste = parametre(demande, "piste")
     piste = None
@@ -605,13 +922,17 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
     if isinstance(lut, dict) and isinstance(lut.get("adresse"), str):
         chemin_lut = telecharger(lut["adresse"], os.path.join(dossier, "look.cube"))
         intensite_lut = float(lut.get("intensite", 60)) / 100.0
-    w, h = bande["largeur"], bande["hauteur"]
     prep = f"{filtre_preparation(sonde, images_par_sec=cadence)},crop={w}:{h}:{bande['x']}:0"
+    if (w2, h2) != (w, h):
+        prep += f",scale={w2}:{h2}:flags=area"
+        w, h = w2, h2
     duree = sonde["duree"]
 
     # Mesures une fois par vidéo (12 images réparties) : gains FIXES, couleurs sur la peau et le mur.
     instants = [duree * (k + 0.5) / ECHANTILLONS_MESURE for k in range(ECHANTILLONS_MESURE)]
     avant: list[dict | None] = []
+    zones: list[dict] = []  # la zone du visage de chaque image de mesure, pour le teint visé et les dents
+    depart_mesure = time.perf_counter()
     for t in instants:
         brut = next(lire_images(source, prep, w, h, t, 1.0 / cadence, profondeur16=True), None)
         if brut is None:
@@ -619,18 +940,83 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
             continue
         img = np.frombuffer(brut, np.uint16).reshape(h, w, 3).astype(np.float32) / 65535.0
         avant.append(mesurer_image(img, P, P.a(t)) if P is not None else None)
+        if P is not None and (cible is not None or dents_voulues is not None):
+            zones.append(garder_zone(img, t, P))
+            zones[-1]["bouche"] = float(np.interp(t, bouche_t, bouche_v)) if bouche_t else 0.0
     teinte = parametre(demande, "teinte")
     reglages = reglages_video([m for m in avant if m], crans, reference, teinte if isinstance(teinte, str) else None)
     # Gardes du visage : décidées AVANT la première tranche (deux tranches voisines lisent la même courbe). Seul `true`
     # exact les allume ; absentes, la passe est celle d'avant, à l'octet.
     gardes = None
+    peaux = [m["peauLab"] for m in avant if m]
+    peau_lab = [float(x) for x in np.median(np.array(peaux), axis=0)] if peaux else None
     if parametre(demande, "gardesVisage") is True:
-        peaux = [m["peauLab"] for m in avant if m]
-        peau_lab = [float(x) for x in np.median(np.array(peaux), axis=0)] if peaux else None
-        gardes = Gardes(P, piste, reglages, peau_lab, duree, cadence, bande["x"])
+        gardes = Gardes(P, piste, reglages, peau_lab, duree, cadence, bande["x"] * sx)
         # Vidéo trop incertaine, avec un niveau de retouche : toute la passe se fait comme au niveau « Aucun ».
         if gardes.coupee and retouche is not None:
             retouche = {nom: 0.0 for nom in CLES_RETOUCHE}
+    # Lumière stable (C-04) : la courbe vient de la prise entière, avant la première tranche.
+    courbe = courbe_lumiere(source, sonde, bande, P, piste, (w, h)) if parametre(demande, "stabiliserLumiere") is True else None
+    # Arguments de `Passe` présents seulement quand leur réglage est là.
+    options = {k: v for k, v in (("retouche", retouche), ("gardes", gardes), ("courbe", courbe)) if v is not None}
+    # Budget de la retouche : quelques images réelles du milieu de la prise, chronométrées avant la première tranche.
+    saute = None
+    budget = parametre(demande, "budgetRetoucheSec")
+    if P is not None and _nombre(budget) and budget > 0:
+        def chronometrer() -> float | None:
+            chrono = Passe(P, reglages, crans, (h, w), lissage, **options)
+            milieu = max(0.0, duree / 2 - IMAGES_CHRONO / 2 / cadence)
+            total_sec, n_ = 0.0, 0
+            for brut in lire_images(source, prep, w, h, milieu, IMAGES_CHRONO / cadence, profondeur16=True):
+                img = np.frombuffer(brut, np.uint16).reshape(h, w, 3).astype(np.float32) * (1.0 / 65535.0)
+                t = milieu + n_ / cadence
+                depart = time.perf_counter()
+                chrono.traiter(img, t, float(np.interp(t, bouche_t, bouche_v)) if bouche_t else 0.0)
+                total_sec += time.perf_counter() - depart
+                n_ += 1
+                if n_ == IMAGES_CHRONO:
+                    break
+            return total_sec / n_ if n_ else None
+
+        saute = decider_budget(dossier, float(budget), chronometrer, max(1, int(round(duree * cadence))))
+
+    if saute is not None:
+        options["sans_retouche"] = True
+    essai = {**options, "crans": crans, "lissage": lissage}
+
+    # Teint visé (C-03) : réglages figés avant la première tranche, gardés pour une reprise.
+    teint = None
+    if cible is not None:
+        chemin_reglages = os.path.join(dossier, "reglages.json")
+        figes = lire_reglages_figes(chemin_reglages)
+        if figes is None:
+            # La cible seule fait foi : ni la peau du Look Will, ni la balance de « plus chaud » / « plus froid ».
+            mur = {k: v for k, v in reference.items() if k != "peauLab"} if reference else None
+            essai_dents = {}
+            if dents_voulues is not None and P is not None:
+                essai_dents = {"dents": dents_de_la_video(dents_voulues, zones, P, reglages, essai, peau_lab, bouche_t, bouche_v, cadence)}
+            trouves, teint = teint_vise(cible, teinte if isinstance(teinte, str) else None, P, zones,
+                                        reglages_video([m for m in avant if m], crans, mur), {**essai, **essai_dents}, peau_lab,
+                                        filtre_lut(chemin_lut, intensite_lut), (piste or {}).get("mains") or [], cadence, bande["x"] * sx)
+            # Peau illisible : le calcul d'aujourd'hui, inchangé.
+            figes = (reglages if teint["raison"] == "peau-illisible" else
+                     {k: v for k, v in trouves.items() if k not in ("partBrulee", "retoucheCoupee")}, teint)
+            os.makedirs(dossier, exist_ok=True)
+            with open(chemin_reglages + ".tmp", "w", encoding="utf-8") as f:
+                json.dump({"reglages": figes[0], "teint": figes[1]}, f)
+            os.replace(chemin_reglages + ".tmp", chemin_reglages)
+        reglages, teint = figes
+        if teint["raison"] != "peau-illisible":
+            reference = {k: v for k, v in reference.items() if k != "peauLab"} if reference else None
+        if gardes is not None and peau_lab is not None:
+            gardes.peau_lab = peau_apres_technique(peau_lab, reglages)
+    if dents_voulues is not None and P is not None:
+        options["dents"] = dents_de_la_video(dents_voulues, zones, P, reglages, essai, peau_lab, bouche_t, bouche_v, cadence)
+    elif dents_voulues is not None:
+        options["dents"] = {**dents_voulues, "instants": [], "poids": [], "peauL": 0.0, "plafond": None}
+    zones.clear()
+    temps["mesure"] = time.perf_counter() - depart_mesure
+
     masques_refuses = 0
     mesures_gardes: list[dict] = []
     progression(8)
@@ -642,17 +1028,23 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
     for i, (debut, longueur) in enumerate(liste):
         chemin = os.path.join(dossier, f"tranche-{i:03d}.mp4")
         fichiers.append(chemin)
+        chemin_temps = os.path.join(dossier, f"temps-{i:03d}.json")
         if os.path.exists(chemin):
+            # Reprise : les temps de la tranche déjà faite sont relus.
+            if os.path.exists(chemin_temps):
+                with open(chemin_temps, encoding="utf-8") as f:
+                    for k, v in json.load(f).items():
+                        temps[k] += v
             continue
         preroll = min(debut, PREROLL_IMAGES / cadence)
-        passe = Passe(P, reglages, crans, (h, w), lissage, **({"retouche": retouche} if retouche is not None else {}),
-                      **({"gardes": gardes} if gardes is not None else {}))
+        passe = Passe(P, reglages, crans, (h, w), lissage, **options)
+        ici = {"lecture": 0.0, "retouche": 0.0, "encodage": 0.0}
         enc = encodeur(chemin + ".tmp.mp4", w, h, filtre_lut(chemin_lut, intensite_lut), cadence)
         n = 0
         a_mesurer = {int(round((t - (debut - preroll)) * cadence)): t for t in instants if debut <= t < debut + longueur}
         total = max(1, int(round((longueur + preroll) * cadence)))
         try:
-            for brut in lire_images(source, prep, w, h, debut - preroll, longueur + preroll, profondeur16=True):
+            for brut in _chronometrer(lire_images(source, prep, w, h, debut - preroll, longueur + preroll, profondeur16=True), ici, "lecture"):
                 t = debut - preroll + n / cadence
                 # 10/10 : conversions EN PLACE (une seule image flottante de plus, pas trois) ; tampon brut lâché tout de suite.
                 img = np.frombuffer(brut, np.uint16).reshape(h, w, 3).astype(np.float32)
@@ -661,7 +1053,9 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
                 bouche = float(np.interp(t, bouche_t, bouche_v)) if bouche_t else 0.0
                 if gardes is not None:
                     passe.mesurer_gardes = n in a_mesurer
+                depart = time.perf_counter()
                 sortie = passe.traiter(img, t, bouche)
+                ici["retouche"] += time.perf_counter() - depart
                 del img
                 if gardes is not None and t >= debut - 1e-6 and passe.masque_refuse:
                     masques_refuses += 1
@@ -671,7 +1065,9 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
                         apres.append(m)
                 if t >= debut - 1e-6:
                     assert enc.stdin is not None
+                    depart = time.perf_counter()
                     enc.stdin.write(vers_16bits(sortie, passe))
+                    ici["encodage"] += time.perf_counter() - depart
                 n += 1
                 # Progression honnête PENDANT la tranche (avant : seulement à sa fin, 8 % → 92 % d'un coup sur 30 s).
                 if n % cadence == 0:
@@ -682,6 +1078,10 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
             enc.wait()
         if enc.returncode != 0:
             raise ErreurTravail("inconnu", "Encodage de l'image impossible.")
+        for k, v in ici.items():
+            temps[k] += v
+        if parametre(demande, "mesurerCalcul"):
+            _ecrire_json(chemin_temps, ici)
         os.replace(chemin + ".tmp.mp4", chemin)
         if gardes is not None:
             mesures_gardes += passe.mesures_gardes
@@ -707,10 +1107,11 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
     resultat["parametresAppliques"] = {
         "imagesParSec": cadence,
         "bandeX": bande["x"],
-        "bandeLargeur": w,
+        "bandeLargeur": bande["largeur"],
         "lut": chemin_lut is not None,
         **({"intensiteLut": round(intensite_lut, 3)} if chemin_lut is not None else {}),
         **({"lissagePeau": lissage} if lissage is not None else {}),
+        **({"echelle": round(sy, 4)} if sy < 1 else {}),
         **({"teinte": teinte} if isinstance(teinte, str) and teinte in TEINTES else {}),
         **crans,
         **({f"retouche{k[0].upper()}{k[1:]}": v for k, v in retouche.items()} if retouche is not None else {}),
@@ -720,6 +1121,17 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
         resultat["lissagePeau"] = lissage
     if gardes is not None:
         resultat["gardes"] = resultat_gardes(gardes, masques_refuses, mesures_gardes)
+    if teint is not None:
+        resultat["teint"] = teint
+    if courbe is not None:
+        resultat["lumiereStable"] = {k: courbe[k] for k in ("appliquee", "raison", "variationAvant", "variationApres", "sauts")}
+    # Échelle réellement employée (hauteur) : le cadrage la reçoit ; absente = 1.
+    if sy < 1:
+        resultat["echelle"] = round(sy, 4)
+    if saute is not None:
+        resultat["retoucheSautee"] = saute
+    if parametre(demande, "mesurerCalcul"):
+        resultat["tempsSec"] = {k: round(v, 3) for k, v in temps.items()}
     return resultat
 
 
@@ -782,6 +1194,8 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
         prep = ""
     # Image réellement lue (prise préparée, ou bande de la passe) : un cadre qui la déborde est ramené dedans.
     image_lue = (sonde["largeur"], sonde["hauteur"])
+    # Échelle de l'image de la passe : le cadre du plan (pixels de la prise) la suit. Jamais pour la prise lue telle quelle.
+    echelle = 1.0 if preparer else echelle_demandee(demande)
     progression(5)
     # Lot G : Décor IA (lot E1) appliqué — sur ses intervalles (temps de la prise), le plan lit le passage retouché (à la
     # taille de la fenêtre du décor, 10 bits) au lieu de la passe image ; le son reste celui de la prise (son monté).
@@ -802,7 +1216,10 @@ def executer_cadrage(demande: dict, dossier: str, progression: Callable[[int], N
                 continue
             if m is None:
                 src, depart = source, f0 / cadence
-                largeur, hauteur, x, y = cadre_dans_image(int(c["x"]) - int(bande.get("x", 0)), int(c["y"]), int(c["largeur"]), int(c["hauteur"]), *image_lue)
+                cadre = (int(c["x"]) - int(bande.get("x", 0)), int(c["y"]), int(c["largeur"]), int(c["hauteur"]))
+                if echelle < 1:
+                    cadre = (round(cadre[0] * echelle), round(cadre[1] * echelle), _pair(cadre[2] * echelle), _pair(cadre[3] * echelle))
+                largeur, hauteur, x, y = cadre_dans_image(*cadre, *image_lue)
                 filtre_prep = prep
             else:
                 f = decor[1]
