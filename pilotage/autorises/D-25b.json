@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "src/app/(studio)/face-camera/actions-chat.ts",
+    "src/components/facecam/dictee-maison.tsx",
+    "src/services/attente-retouche.ts",
+    "tests/facecam/carnet-retours.test.tsx",
+    "tests/facecam/marques-remarques.test.ts"
+  ],
+  "accords": []
+}
