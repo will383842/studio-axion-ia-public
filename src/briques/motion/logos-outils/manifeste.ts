@@ -2,6 +2,7 @@
  * MANIFESTE DES LOGOS D'OUTILS (C8-L01) — côté Studio seulement. Vide : rien n'est allumé.
  * Logos CLIENTS : hors chantier (nature « outil » seule acceptée).
  */
+import { MARQUE } from "../../charte/slogan";
 import type { StatutLogo } from "./types";
 
 export interface EntreeLogoOutil {
@@ -28,7 +29,7 @@ export interface EntreeLogoOutil {
 export const MANIFESTE_LOGOS: readonly EntreeLogoOutil[] = [];
 
 export const MENTION_MARQUES =
-  "Les marques citées appartiennent à leurs propriétaires. Axion IA n'est ni affiliée ni soutenue par elles.";
+  `Les marques citées appartiennent à leurs propriétaires. ${MARQUE} n'est ni affiliée ni soutenue par elles.`;
 
 const STATUTS: readonly string[] = ["a-valider", "valide", "texte-seul", "interdit"];
 const vide = (v: unknown) => typeof v !== "string" || v.trim() === "";

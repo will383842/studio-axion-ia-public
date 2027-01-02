@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
 import { preparerMotDePasse } from "../helpers/g1a";
-import { planifierCarteFin, RAPPORT_LOGO } from "@/briques/charte/carte-fin";
+import { LOGO_DESSIN, planifierCarteFin, RAPPORT_LOGO } from "@/briques/charte/carte-fin";
 import { MARQUE, SLOGAN } from "@/briques/charte/slogan";
+import { rectangleSur } from "@/briques/formats-facecam/zones";
 import { effetsPermis, NIVEAUX_EFFECTIFS } from "@/briques/rythme-video/effets/par-generateur";
 import type { CommandeFabrication } from "@/domaine/types";
 import { creerFacecamSimule } from "@/fournisseurs/facecam";
@@ -151,13 +152,46 @@ describe("fin de marque", () => {
       expect(p.logo.largeur / p.logo.hauteur).toBeCloseTo(RAPPORT_LOGO, 6);
       expect(p.texte.taillePx).toBeGreaterThanOrEqual(44);
       expect(p.logo.y).toBeGreaterThanOrEqual(p.carte.y);
-      expect(p.texte.y).toBeGreaterThanOrEqual(p.logo.y + p.logo.hauteur);
+      // Le texte passe sous le DESSIN du logo (le fichier a du vide transparent en dessous).
+      expect(p.texte.y).toBeGreaterThanOrEqual(p.logo.y + p.logo.hauteur * LOGO_DESSIN.bas);
       expect(p.texte.y + 2 * p.texte.taillePx * 1.3).toBeLessThanOrEqual(p.carte.y + p.carte.hauteur);
       expect(p.tenueImages / p.fps).toBeGreaterThanOrEqual(2);
     }
     expect(planifierCarteFin(1080, 1920, 3, {})).toEqual(planifierCarteFin(1080, 1920));
     const composant = readFileSync("studio-rendu/compositions/commune/fin/CarteFinAxion.tsx", "utf8");
     expect(composant).not.toMatch(/filter|tint|mixBlendMode/);
+  });
+
+  it("en largeur : phrase nettement plus grande, juste sous le logo, dans la zone sûre (CODE-173)", () => {
+    const p = planifierCarteFin(1920, 1080, 3, { slogan: true });
+    const sur = rectangleSur("16:9");
+    const hautDessin = p.logo.y + p.logo.hauteur * LOGO_DESSIN.haut;
+    const basDessin = p.logo.y + p.logo.hauteur * LOGO_DESSIN.bas;
+    const basTexte = p.texte.y + 2 * p.texte.taillePx * 1.3;
+    expect(p.texte.taillePx).toBeGreaterThanOrEqual(72);
+    expect(p.texte.y - basDessin).toBeGreaterThanOrEqual(16);
+    expect(p.texte.y - basDessin).toBeLessThanOrEqual(48);
+    expect(hautDessin).toBeGreaterThanOrEqual(sur.y);
+    expect(basTexte).toBeLessThanOrEqual(sur.y + sur.hauteur);
+    // L'ensemble (dessin du logo et phrase) est centré en hauteur, et le logo ne rapetisse pas.
+    expect((hautDessin + basTexte) / 2).toBeCloseTo(540, 0);
+    expect(p.logo.largeur).toBeGreaterThanOrEqual(1000);
+    expect(p.logo.x + p.logo.largeur / 2).toBeCloseTo(960, 6);
+  });
+
+  it("en hauteur et en carré : plan inchangé, au pixel (images approuvées)", () => {
+    const attendu = [
+      { hauteur: 1920, carte: [56, 427.6, 968, 1064.8], logoY: 624.49, texteY: 1181.11 },
+      { hauteur: 1350, carte: [56, 142.6, 968, 1064.8], logoY: 339.49, texteY: 896.11 },
+      { hauteur: 1080, carte: [56, 56, 968, 968], logoY: 204.49, texteY: 761.11 },
+    ];
+    for (const a of attendu) {
+      const p = planifierCarteFin(1080, a.hauteur, 3, { slogan: true });
+      const proche = (v: number[]) => v.map((x) => +x.toFixed(2));
+      expect(proche([p.carte.x, p.carte.y, p.carte.largeur, p.carte.hauteur]), String(a.hauteur)).toEqual(a.carte);
+      expect(proche([p.logo.x, p.logo.y, p.logo.largeur, p.logo.hauteur])).toEqual([162.48, a.logoY, 755.04, 524.62]);
+      expect(proche([p.texte.y, p.texte.taillePx, p.carte.rayon])).toEqual([a.texteY, 44, 48]);
+    }
   });
 });
 

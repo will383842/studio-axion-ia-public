@@ -54,6 +54,9 @@ describe("manifeste des logos d'outils", () => {
   });
   it("la mention ne contient ni partenaire ni officiel", () => {
     expect(MENTION_MARQUES).not.toMatch(/partenaire|officiel/i);
+    // CODE-173 : la marque s'écrit comme son adresse.
+    expect(MENTION_MARQUES).toContain("Axion-IA.com n'est ni affiliée ni soutenue");
+    expect(MENTION_MARQUES).not.toMatch(/Axion IA\b/);
   });
 });
 
