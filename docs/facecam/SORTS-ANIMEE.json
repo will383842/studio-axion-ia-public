@@ -34,6 +34,7 @@
   "src/domaine/dossiers-video.ts": {"sort": "liste", "pourquoi": "dossiers d'une vidéo ; la face caméra a sa propre garde dans le même fichier"},
   "src/domaine/ecriture-commune/contrat-format.ts": {"sort": "liste", "pourquoi": "contrat de chaque format"},
   "src/domaine/facecam-animee/plan.ts": {"sort": "ancien", "pourquoi": "contrat du plan de l'ancien format, lu par son rendu et ses retouches"},
+  "src/domaine/facecam-animation.ts": {"sort": "liste", "pourquoi": "contrat commun d'animation, qui reprend la forme des éléments de l'ancien plan"},
   "src/domaine/facecam-reglages.ts": {"sort": "liste", "pourquoi": "registre des réglages face caméra, anciens et nouveaux"},
   "src/domaine/facecam-script.ts": {"sort": "liste", "pourquoi": "script facultatif pour les deux face caméra"},
   "src/domaine/pannes-rendues.ts": {"sort": "ancien", "pourquoi": "les anciens codes de panne restent lisibles"},
