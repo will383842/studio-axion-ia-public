@@ -28,6 +28,10 @@ import {
   schemaReponseMonteur,
   schemaReponseMonteurEnvoyee,
   SIGNATURES_OPERATIONS_FACECAM,
+  lireEnvoiHabille,
+  schemaReponseHabillee,
+  schemaReponseHabilleeEnvoyee,
+  SIGNATURES_HABILLAGE,
   type ModeleCarte,
   type OperationFacecam,
   type ReponseMonteur,
@@ -140,6 +144,18 @@ export const roleMonteurFacecam: DefinitionRole<typeof schemaReponseMonteur> = {
   simuler: (entree: EntreeRole) => reglesFixesDepuisVariable(entree.variable),
   // Panne du 10/10 : l'enveloppe part à l'API (grammaire fixe), le vocabulaire complet juge à la réception.
   envoi: { schema: schemaReponseMonteurEnvoyee, lire: lireEnvoiMonteur },
+};
+
+/* D-23 : réglage `facecam.chat.ordresHabillage` allumé, le même rôle avec l'habillage en plus. Éteint : jamais lu. */
+const SANS_SOUS_TITRES = "- Sous-titres : ils ne sont pas dans ton vocabulaire (le studio corrige les mots lui-même) ; ne pose JAMAIS une carte pour eux.";
+const BLOC_HABILLAGE = `- Habillage : « styleSousTitres » règle la taille, la hauteur, la couleur (corail ou sans, aucune autre) ou retire les sous-titres d'un passage ; « niveauAnimation » change la quantité d'animations ; « volumeBruitages » le volume des bruitages (plus ou moins). Ne pose JAMAIS une carte pour les sous-titres ; les mots se corrigent ailleurs. Les champs inutiles sont absents.`;
+
+export const roleMonteurHabillage: DefinitionRole<typeof schemaReponseMonteur> = {
+  ...roleMonteurFacecam,
+  consigne: `${CONSIGNE.replace(SANS_SOUS_TITRES, BLOC_HABILLAGE)}
+${SIGNATURES_HABILLAGE}`,
+  schema: schemaReponseHabillee as unknown as typeof schemaReponseMonteur,
+  envoi: { schema: schemaReponseHabilleeEnvoyee, lire: lireEnvoiHabille },
 };
 
 /* ------------------------------------------------------------------ */

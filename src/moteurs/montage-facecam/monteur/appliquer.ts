@@ -13,6 +13,7 @@
  * Toute opération corrigée ou refusée laisse une alerte lisible (rien n'est perdu en silence).
  */
 import type { ChoixPlan } from "@/briques/realisation/plans-imposes";
+import type { ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
 import type { CarteExpliquer } from "@/briques/motion/expliquer";
 import type { ConsigneFacecam, CranImage, EntreesFacecam, ImageFacecam, PassageFacecam } from "@/domaine/facecam";
 import type { CodeCarte, OperationFacecam } from "./operations";
@@ -116,6 +117,22 @@ export interface TraceConsigne {
   modelesAvant?: Record<string, string>;
   /** Réglages de cartes automatiques d'avant un « remets la carte ». */
   ajustementsAvant?: AjustementCarteAuto[];
+  /** D-23 : ordres de sous-titres d'avant cette consigne ; `null` : aucun. */
+  sousTitresAvant?: OrdresSousTitres | null;
+  /** D-23 : niveau, place, bruitages d'avant (portés par les styles de la version, rendus par le service). */
+  reglagesAvant?: ReglagesEcran;
+}
+
+/** Complète la trace d'une consigne (créée au besoin) : ce qui était là AVANT elle reste. */
+export function tracer(etat: EtatMonteur, consigneId: string, avant: Pick<TraceConsigne, "sousTitresAvant" | "reglagesAvant">): EtatMonteur {
+  const traces = [...etat.reglages.traces];
+  const i = traces.findIndex((t) => t.consigneId === consigneId);
+  const t: TraceConsigne = i < 0 ? { consigneId } : { ...traces[i] };
+  if (avant.sousTitresAvant !== undefined && t.sousTitresAvant === undefined) t.sousTitresAvant = avant.sousTitresAvant;
+  if (avant.reglagesAvant) t.reglagesAvant = { ...avant.reglagesAvant, ...t.reglagesAvant };
+  if (i < 0) traces.push(t);
+  else traces[i] = t;
+  return { ...etat, reglages: { ...etat.reglages, traces } };
 }
 
 export interface EtatMonteur {
@@ -640,6 +657,10 @@ export function annulerConsigne(etat: EtatMonteur, consigneId: string): EtatMont
   const avant = trace?.ajustementsAvant ?? [];
   const cartesAuto = avant.length ? [...etat.reglages.cartesAuto.filter((a) => !avant.some((x) => x.cle === a.cle)), ...avant] : etat.reglages.cartesAuto;
   const consignes: ConsigneFacecam[] = etat.facecam.consignes.map((c) => (c.id === consigneId ? { ...c, etat: "annulee" } : c));
+  let sousTitres = etat.reglages.sousTitres;
+  if (trace?.sousTitresAvant !== undefined && !plusRecentes.some((t) => t.sousTitresAvant !== undefined)) sousTitres = trace.sousTitresAvant ?? undefined;
+  const { sousTitres: _remplaces, ...reste } = etat.reglages;
+  void _remplaces;
   return recalerPassages({
     facecam: {
       ...etat.facecam,
@@ -649,7 +670,8 @@ export function annulerConsigne(etat: EtatMonteur, consigneId: string): EtatMont
       consignes,
     },
     reglages: {
-      ...etat.reglages,
+      ...reste,
+      ...(sousTitres ? { sousTitres } : {}),
       teinte,
       son,
       coupesDemandees: etat.reglages.coupesDemandees.filter((c) => c.consigneId !== consigneId),

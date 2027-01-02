@@ -27,7 +27,7 @@ const PROPRE_A_LA_VIDEO = /\b(?:cette|ces|ce|cet|la|les) (?:cartes?|passages?|ph
 const PASSAGE_OU_REPONSE = /\b(?:debut|milieu|intro|conclusion|hesitations?)\b|\bla fin\b|\bavant$|^(?:oui|non|ok|encore|refais|recommence)\b/;
 
 /** Une demande ne devient générale que si rien en elle n'appartient à une seule vidéo. */
-function generale(demande: string): boolean {
+export function demandeGenerale(demande: string): boolean {
   const tri = trierDemande(demande);
   if (tri.refus.length || tri.ajustes.length) return false;
   if (instantDans(demande) !== null || motCite(demande) !== null || /\d/.test(demande)) return false;
@@ -53,7 +53,7 @@ export function reglesProposees(x: { videos: readonly VideoCorrigee[]; courant: 
       reglages.set(id, { champ, valeur: { [champ]: choisi }, vues: (reglages.get(id)?.vues ?? 0) + 1 });
     }
     // Une demande répétée dans la même vidéo ne compte qu'une fois.
-    for (const [cle, texte] of new Map(v.demandes.filter(generale).map((d) => [normaliser(d), d.trim()]))) {
+    for (const [cle, texte] of new Map(v.demandes.filter(demandeGenerale).map((d) => [normaliser(d), d.trim()]))) {
       const deja = demandes.get(cle);
       demandes.set(cle, { texte: deja?.texte ?? texte, vues: (deja?.vues ?? 0) + 1 });
     }
