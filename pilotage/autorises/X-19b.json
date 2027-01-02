@@ -9,7 +9,8 @@
     "src/services/monteur-facecam.ts",
     "src/app/(studio)/videos/actions-facecam.ts",
     "tests/face-camera-parcours.test.tsx",
-    "tests/facecam/chat-montage.test.ts"
+    "tests/facecam/chat-montage.test.ts",
+    "docs/facecam/SORTS-ANIMEE.json"
   ],
   "accords": []
 }

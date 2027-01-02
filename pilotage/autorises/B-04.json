@@ -13,7 +13,8 @@
     "src/fournisseurs/types.ts",
     "src/moteurs/montage-facecam/dependances.ts",
     "src/services/facecam-branchements.ts",
-    "NOTICE.md"
+    "NOTICE.md",
+    "studio-aligneur/aligneur/facecam.py"
   ],
   "accords": []
 }
