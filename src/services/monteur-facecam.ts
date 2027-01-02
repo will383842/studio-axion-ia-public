@@ -25,14 +25,13 @@ import { cartesDesPassages } from "@/moteurs/montage-facecam/raccords";
 import { lireReprise } from "@/moteurs/montage-facecam/retouche";
 import { lireLook, lookAGarder, lookAValider, lookMesure, type LookWill, type MesuresLook } from "@/moteurs/montage-facecam/look";
 import { EtatFacecam, lireEntreesFacecam, type CranImage, type ImageFacecam } from "@/domaine/facecam";
-import type { Id, Montant, MotHorodate, StatutVersion, CommandeFabrication, Video } from "@/domaine/types";
+import type { Id, MotHorodate, StatutVersion, CommandeFabrication, Video } from "@/domaine/types";
 import { phraseCout } from "@/domaine/phrase-cout";
 import { entreesAvecFormats, formatsDemandes, lireFormatsFacecam, type RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { styleDeLaCommande } from "@/domaine/facecam-style";
 import { niveauDeLaCommande } from "@/domaine/facecam-style/niveau-animation";
 import { appliquerReglages, CHAMPS, lireReglages, phraseReglages, type CleReglage, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
 import { ouvertureDesReglages } from "./style-facecam";
-import { usdVersEur } from "@/lib/montants";
 import { nouvelId } from "@/lib/ids";
 import {
   annulerConsigne,
@@ -74,7 +73,6 @@ import { executerRolePourVideo } from "./depense-claude-video";
 import { imagesPermises, modeImagesClaude } from "@/briques/regardeur/porte-visage";
 import type { LectureRegard } from "@/briques/regardeur/types";
 import { lancerRetouche } from "./fabrication";
-import { engageClaudeDuMoisCentimes, PARAM_PLAFOND_MENSUEL, plafondMensuelClaudeUsd, taux } from "./generation-claude";
 import { roleRegle, surveillerCout } from "./modele-facecam";
 import { lireReglageFacecam } from "./reglages-facecam";
 import { origineDuBudget } from "./mode-budget";
@@ -82,7 +80,12 @@ import { plafondClaudeDuMoisAtteint } from "./plafond-claude";
 import { choisirMiniature, choisirVersion, renommerVideo } from "./videos";
 import { appliquerDemandeFormats, arreterFormatsRepris, changerFormatsFacecam, comprendreDemandeFormats, reprendreFormatsEnCours, vueFormatsFacecam, type VueFormatsFacecam } from "./formats-facecam";
 import { decouperDemande, morceauxEt } from "@/moteurs/montage-facecam/monteur/regles-simples";
-import { corrigerMots } from "@/moteurs/montage-facecam/habillage";
+import { corrigerMots, sousTitresMaisonDe } from "@/moteurs/montage-facecam/habillage";
+import { appliquerHabillage, ordresSimples, reponseDirecte } from "@/moteurs/montage-facecam/monteur/ordres-habillage";
+import { DOSAGES, type DosageMotion } from "@/briques/dosage-motion/types";
+import { vueBilan, type VueBilan } from "@/domaine/bilan-facecam";
+import type { CompteRendu } from "@/domaine/compte-rendu-montage";
+import { compteRenduDeLaVersion } from "./compte-rendu-montage";
 import { appliquerOperations } from "@/moteurs/montage-facecam/monteur/appliquer";
 import type { ModeleCarte, OperationFacecam } from "@/moteurs/montage-facecam/monteur/operations";
 
@@ -336,9 +339,9 @@ async function nouvelleVersion(videoId: Id, entrees: Record<string, unknown>, co
  * Vérif V1 : la nouvelle version, ou la raison pour laquelle elle n'a pas pu partir (crédit, retouche indisponible…) :
  * le message et la raison restent dans le fil, rien n'est perdu ; Will peut renvoyer sa demande.
  */
-async function nouvelleVersionOuRefus(videoId: Id, entrees: Record<string, unknown>, consigne: string): Promise<{ travailId?: Id; versionId?: Id; pretVers?: string; formatsRepris?: string[]; refus?: string }> {
+async function nouvelleVersionOuRefus(videoId: Id, entrees: Record<string, unknown>, consigne: string, change: Parameters<typeof nouvelleVersion>[3] = {}): Promise<{ travailId?: Id; versionId?: Id; pretVers?: string; formatsRepris?: string[]; refus?: string }> {
   try {
-    return await nouvelleVersion(videoId, entrees, consigne);
+    return await nouvelleVersion(videoId, entrees, consigne, change);
   } catch (e) {
     if (!(e instanceof ErreurStudio)) throw e;
     return { refus: `Je n'ai pas pu lancer la nouvelle version : ${e.message} Votre demande est gardée ici ; renvoyez-la quand c'est réglé.` };
@@ -484,6 +487,16 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
     return { will, monteur };
   }
   const demandePermise = tri.permis;
+  // D-23 : réglage allumé, les demandes simples d'habillage sont faites ici, sans appel Claude (éteint : rien ne change).
+  const ordresAllumes = (await lireReglageFacecam("facecam.chat.ordresHabillage").catch(() => false)) === true;
+  if (ordresAllumes) {
+    const h = await habillageDepuisLeFil(video, courante.commande, etat, demandePermise, mots);
+    if (h) {
+      const monteur: EchangeMonteur = { id: nouvelId("fil"), le: maintenant(), de: "monteur", ...h, texte: [...dits, h.texte].join(" ") };
+      await ajouterAuFil(videoId, will, monteur);
+      return { will, monteur };
+    }
+  }
   // Lot F1 : « fais-moi aussi une version carrée » : le format part tout de suite, sans appel Claude.
   const formats = comprendreDemandeFormats(demandePermise);
   if (formats) {
@@ -508,7 +521,7 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
   // Lot K : « plutôt à 0:42 » pendant qu'un effet réaliste attend sa confirmation → la carte est refaite à ce moment.
   // Vérif V1 : une demande à plusieurs points garde ses points gratuits (la carte payante part, le reste est fait), et
   // les sous-titres se corrigent ici, sans Claude (recalque gratuit).
-  const separe = separerDemande(demandePermise);
+  const separe = separerDemande(demandePermise, ordresAllumes);
   let message = separe.reste;
   const avant: { texte: string; confirmation?: VueCarteConfirmation }[] = [];
   avant.push(...dits.map((texte) => ({ texte })));
@@ -626,6 +639,58 @@ export async function discuterAvecMonteur(videoId: Id, texte: string, options: {
 }
 
 /* ------------------------------------------------------------------ */
+/* Habillage demandé au fil (D-23)                                     */
+/* ------------------------------------------------------------------ */
+
+const NIVEAU_AU_BOUT = { plus: "C'est déjà le niveau d'animations le plus haut.", moins: "Il n'y a déjà aucune animation." };
+
+/**
+ * Une demande comprise en entier sans Claude : les sous-titres et le niveau d'animations, en UNE version au plus.
+ * `null` : le message suit le chemin habituel.
+ */
+async function habillageDepuisLeFil(video: Video, commande: CommandeFabrication, depart: EtatMonteur, demande: string, mots: MotHorodate[]): Promise<{ texte: string; versionId?: Id; travailId?: Id } | null> {
+  const direct = reponseDirecte(demande);
+  if (direct) return { texte: direct };
+  const vus = motsPourMonteur(mots, coupesActives(depart.facecam, depart.reglages.coupesDemandees));
+  const ops = ordresSimples(demande, { mots: vus });
+  if (!ops) return null;
+
+  let etat = depart;
+  let change = false;
+  let cran: DosageMotion | undefined;
+  const phrases: string[] = [];
+  const maison = !!sousTitresMaisonDe(commande).sousTitresMaison;
+  for (const op of ops) {
+    if (op.type === "niveauAnimation") {
+      const avant = cran ?? niveauDeLaCommande(commande);
+      const voulu = op.niveau ?? DOSAGES[DOSAGES.indexOf(avant) + (op.sens === "plus" ? 1 : -1)];
+      if (!voulu || voulu === avant) phrases.push(NIVEAU_AU_BOUT[op.sens ?? "moins"]);
+      else {
+        cran = voulu;
+        phrases.push(phraseReglages({ niveauAnimation: voulu }));
+      }
+      continue;
+    }
+    const issue = appliquerHabillage(etat, op, { mots: vus, maison });
+    if ("refus" in issue) phrases.push(issue.refus);
+    else {
+      etat = issue.etat;
+      change = true;
+      phrases.push(issue.phrase);
+    }
+  }
+  const texte = phrases.join(" ");
+  if (!change && !cran) return { texte };
+
+  const styles = cran ? appliquerReglages({ styles: commande.styles, valeurs: { niveauAnimation: cran }, courant: (await ouvertureDesReglages()).courant }) : undefined;
+  const v = await nouvelleVersionOuRefus(video.id, entreesAvec(commande.entrees ?? {}, etat), `Monteur : ${demande}`, cran ? { styles, dosageMotion: { cran, choisiPar: "video" } } : {});
+  if (v.refus) return { texte: v.refus };
+  if (cran) await depots().videos.modifier(video.id, { styles: { ...video.styles, dosageMotion: cran } });
+  const quand = v.pretVers ? `Nouvelle version ${v.pretVers.charAt(0).toLowerCase()}${v.pretVers.slice(1)} ; l'actuelle reste visible d'ici là.` : "";
+  return { texte: [texte, quand].filter(Boolean).join(" "), ...(v.versionId ? { versionId: v.versionId } : {}), ...(v.travailId ? { travailId: v.travailId } : {}) };
+}
+
+/* ------------------------------------------------------------------ */
 /* Couverture et nom de la vidéo (test en prod du 11/10)               */
 /* ------------------------------------------------------------------ */
 
@@ -684,10 +749,11 @@ async function demandeHorsMontage(videoId: Id, demande: string, ctx: { couvertur
  * et sous-titres (correction directe) — et le reste du message. Une demande d'un seul point payant garde son ancien
  * chemin (`payantes` vide, tout le message est lu comme avant).
  */
-export function separerDemande(message: string): { reste: string; payantes: string[]; sousTitres: string[] } {
+export function separerDemande(message: string, ordresAllumes = false): { reste: string; payantes: string[]; sousTitres: string[] } {
   const points = decouperDemande(message).flatMap((p) => (morceauxEt(p).length > 1 && morceauxEt(p).some((m) => optionsPayantesDemandees(m).some((x) => x !== "effet-realiste-ia")) ? morceauxEt(p) : [p]));
-  const sousTitres = points.filter(estDemandeSousTitres);
-  const payantes = points.filter((p) => !estDemandeSousTitres(p) && optionsPayantesDemandees(p).some((x) => x !== "effet-realiste-ia"));
+  // D-23 : réglage allumé, seul le remplacement d'un mot garde la voie directe ; le reste va au monteur.
+  const sousTitres = points.filter((p) => estDemandeSousTitres(p) && (!ordresAllumes || !!remplacementSousTitres(p)));
+  const payantes = points.filter((p) => !sousTitres.includes(p) && optionsPayantesDemandees(p).some((x) => x !== "effet-realiste-ia"));
   const autres = points.filter((p) => !sousTitres.includes(p) && !payantes.includes(p));
   if (!sousTitres.length && (!payantes.length || !autres.length)) return { reste: message, payantes: [], sousTitres: [] };
   // Sans autre point, les points payants restent le message (lus comme avant : carte de confirmation).
@@ -1063,6 +1129,10 @@ export interface VueVotreVideo {
   formats?: VueFormatsFacecam;
   /** Le coût réel, en mots, à afficher tel quel ; absent : rien à dire ou réglage éteint. */
   phraseCout?: string;
+  /** X-11 : le bilan de contrôle de la version choisie ; absent : rien n'a été contrôlé. */
+  bilan?: VueBilan;
+  /** X-20 : le compte rendu de la version choisie ; absent : réglage `facecam.compteRendu` éteint. */
+  compteRendu?: CompteRendu;
 }
 
 const LIBELLES_COUPE: Record<string, string> = { debut: "Début à jeter", fin: "Fin à jeter", reprise: "Phrase reprise", silence: "Silence", hesitation: "Hésitation", consigne: "Consigne au monteur" };
@@ -1080,6 +1150,9 @@ export async function vueVotreVideo(videoId: Id): Promise<VueVotreVideo | null> 
   const mots = await transcription(etat.facecam.transcriptionCle);
   const effetsRates = await (await import("./effet-realiste-ia")).effetsRealistesRates(videoId).catch(() => new Set<string>());
   const dureePrise = mots.length ? mots[mots.length - 1].finSec : Math.max(video.dureeCibleSec, ...etat.facecam.coupes.auto.map((c) => c.finSec));
+  const cout: { phraseCout?: string } = await phraseDuCout(videoId, courante.statut).catch(() => ({}));
+  const compteRendu = await compteRenduDeLaVersion(courante.id, cout.phraseCout ?? null).catch(() => null);
+  const bilan = vueBilan(courante.projetMontage, video.noteQualite?.alertes);
   return {
     resumeCoupes: resumerCoupes(etat.facecam, dureePrise, etat.reglages.coupesDemandees),
     coupes: etat.facecam.coupes.auto.map((c) => ({ id: c.id, type: c.type, libelle: c.libelle ?? LIBELLES_COUPE[c.type] ?? "Passage", debutSec: c.debutSec, finSec: c.finSec, retablie: retablies.has(c.id) })),
@@ -1110,7 +1183,9 @@ export async function vueVotreVideo(videoId: Id): Promise<VueVotreVideo | null> 
       return { look, lookAValider: lookAValider(look) };
     })()),
     formats: await vueFormatsFacecam(videoId).catch(() => undefined),
-    ...(await phraseDuCout(videoId, courante.statut).catch(() => ({}))),
+    ...cout,
+    ...(bilan ? { bilan } : {}),
+    ...(compteRendu ? { compteRendu } : {}),
   };
 }
 
@@ -1124,16 +1199,10 @@ async function phraseDuCout(videoId: Id, statutChoisie: StatutVersion): Promise<
 }
 
 /* ------------------------------------------------------------------ */
-/* Réglages › Mon monteur : total du mois et plafond (seuls montants)  */
+/* Réglages › Mon monteur                                              */
 /* ------------------------------------------------------------------ */
 
 export interface VueReglagesMonteur {
-  /** Dépensé chez Claude ce mois-ci (tout le studio), en euros. */
-  totalMois: Montant;
-  /** Plafond de sécurité du mois, en euros. */
-  plafond: Montant;
-  plafondUsd: number;
-  atteint: boolean;
   habitudes: HabitudeMonteur[];
   look: LookGarde | null;
   /** Seuil d'alerte en centimes ; absent : réglage `facecam.coutNonBloquant` éteint, le bloc n'est pas montré. */
@@ -1142,25 +1211,12 @@ export interface VueReglagesMonteur {
 
 export async function vueReglagesMonteur(): Promise<VueReglagesMonteur> {
   await exigerSession();
-  const [plafondUsd, engage, t, habitudes, look] = await Promise.all([plafondMensuelClaudeUsd(), engageClaudeDuMoisCentimes(), taux(), listerHabitudes(), lookGarde()]);
-  const engageCentimes = engage.depense + engage.reserve;
+  const [habitudes, look] = await Promise.all([listerHabitudes(), lookGarde()]);
   return {
-    totalMois: usdVersEur(engage.depense, t),
-    plafond: usdVersEur(Math.round(plafondUsd * 100), t),
-    plafondUsd,
-    atteint: engageCentimes >= Math.round(plafondUsd * 100),
     habitudes,
     look,
     ...((await lireReglageFacecam<boolean>("facecam.coutNonBloquant")) ? { alerteDepense: { centimes: await seuilAlerteCentimes() } } : {}),
   };
-}
-
-/** « Relever le plafond » : nouveau plafond du mois (dollars, comme le réglage Claude existant), jamais sous 1 $. */
-export async function releverPlafond(nouveauUsd: number): Promise<void> {
-  await exigerSession();
-  if (!Number.isFinite(nouveauUsd) || nouveauUsd < 1 || nouveauUsd > 10_000) throw new ErreurStudio("PLAFOND_INVALIDE", "Choisissez un plafond entre 1 et 10 000.");
-  await ecrireParametre(PARAM_PLAFOND_MENSUEL, Math.round(nouveauUsd));
-  await journaliser("budget", `Plafond Claude du mois porté à ${Math.round(nouveauUsd)} $`);
 }
 
 /* ------------------------------------------------------------------ */

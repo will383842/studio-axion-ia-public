@@ -63,6 +63,8 @@ export interface RepriseChaine {
   signature: SignatureMontage;
   travaux: Partial<Record<CleTravailChaine, SuiviTravail>>;
   coupes?: EtatChaine["coupes"];
+  /** C-15b : absente = 25. */
+  cadence?: 30;
   plans?: EtatChaine["plans"];
   mots?: EtatChaine["mots"];
   decor?: EtatChaine["decor"];
@@ -224,6 +226,7 @@ export function repriseDeLaChaine(etat: EtatChaine, signature: SignatureMontage,
     signature,
     travaux,
     ...(etat.coupes ? { coupes: etat.coupes } : {}),
+    ...(etat.cadence ? { cadence: etat.cadence } : {}),
     ...(etat.plans ? { plans: etat.plans } : {}),
     ...(etat.mots?.statut === "fait" ? { mots: etat.mots } : {}),
     ...(etat.decor ? { decor: etat.decor } : {}),
@@ -255,6 +258,8 @@ export function etatPourRetouche(reprise: RepriseChaine, commande: Pick<Commande
     version: "chaine-facecam-1",
     travaux,
     ...(reprise.coupes ? { coupes: structuredClone(reprise.coupes) } : {}),
+    // C-15b : « image » refaite (le choix de cadence a pu changer) : décidée de nouveau ; sinon, celle de la version.
+    ...(parties.has("image") ? { cadenceARevoir: true as const } : reprise.cadence ? { cadence: reprise.cadence } : {}),
     ...(reprise.plans ? { plans: structuredClone(reprise.plans) } : {}),
     ...(reprise.mots ? { mots: { ...reprise.mots } } : {}),
     ...(reprise.decor ? { decor: structuredClone(reprise.decor) } : {}),

@@ -25,7 +25,6 @@ import {
   renommerAnimation,
   retirerAnimation,
   lireInstant,
-  releverPlafond,
   remettreCarteAuto,
   retirerCarteAuto,
   retirerHabitude,
