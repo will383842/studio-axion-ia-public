@@ -811,3 +811,61 @@ describe("la ligne des réglages", () => {
     expect(await service.reglagesGardePrises()).toEqual({ jours: 30, reel: true });
   });
 });
+
+describe("le retrait branché : SIMULATION seulement", () => {
+  const dire = async () => (await import("@/services/suppression-video")).direRetraitPrises();
+  const dits = () => vi.mocked(console.info).mock.calls.map((c) => String(c[0])).filter((m) => m.includes("serait retirée"));
+
+  it("sans durée réglée : aucun appel au stockage, aucune écriture", async () => {
+    await ecrireParametre("facecam.gardeJours.prises", null);
+    await poser("v-a");
+    avancer(400);
+    const avant = JSON.stringify(await depots().parametres.lister());
+    expect(await dire()).toEqual([]);
+    expect(appels).toEqual([]);
+    expect(JSON.stringify(await depots().parametres.lister())).toBe(avant);
+  });
+
+  it("au terme, dit ce qu'il retirerait ; avant le terme ou prise gardée, rien", async () => {
+    await poser("v-a");
+    avancer(29);
+    expect(await dire()).toEqual([]);
+    avancer(2);
+    expect(await dire()).toEqual([expect.stringContaining("v-a : 1 fichier(s), 4,2 Go")]);
+    await ecrireParametre("gardePriseFacecam.v-a", { statut: "gardee", jusquAu: new Date(Date.now() + 10 * JOUR).toISOString() });
+    avancer(1);
+    expect(await dire()).toEqual([]);
+  });
+
+  it("vidéo finie manquante : rien n'est annoncé", async () => {
+    await poser("v-a", { sansFini: true });
+    avancer(31);
+    expect(await dire()).toEqual([]);
+  });
+
+  it("tout allumé, oui en attente compris : la boucle le dit et n'appelle JAMAIS l'effacement", async () => {
+    enProduction();
+    await modeReelAllume();
+    const [k] = await poser("v-a");
+    await ecrireParametre("gardePriseFacecam.v-a", { statut: "a-effacer", ouiLe: new Date(Date.now() + 31 * JOUR).toISOString(), cles: [k], essais: 0 });
+    avancer(31);
+    const avant = contenu();
+    const { contenuDuTour } = await import("@/services/boucle");
+    await contenuDuTour();
+    await vi.waitFor(() => expect(dits().length).toBe(1));
+    expect(deletes()).toEqual([]);
+    expect(contenu()).toEqual(avant);
+    expect(dits()[0]).not.toContain(k);
+  });
+
+  it("l'état de la garde part avec la vidéo supprimée", async () => {
+    await poser("v-a");
+    await ecrireParametre("gardePriseFacecam.v-a", { statut: "demandee", le: new Date().toISOString() });
+    await ecrireParametre("gardePriseFacecam.avis.v-a", { pour: "x", le: "x" });
+    const { appliquerSuppression } = await import("@/services/suppression-video");
+    await appliquerSuppression((await depots().videos.obtenir("v-a"))!);
+    expect(await etat("v-a")).toBeNull();
+    expect(await lireParametre("gardePriseFacecam.avis.v-a", null)).toBeNull();
+    expect(deletes()).toEqual([]);
+  });
+});
