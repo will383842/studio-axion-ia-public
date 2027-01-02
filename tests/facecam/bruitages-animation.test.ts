@@ -1,5 +1,5 @@
 /** D-11, étapes 5 à 8 : les sons des animations, posés au mixage, sous la voix. Sons fabriqués et sons de la banque. */
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PALETTE } from "@/briques/bruitages/palette";
@@ -57,7 +57,7 @@ describe("D-11 · les bruitages des animations", () => {
 
   it("les médias de la palette sont joints à la commande ; sans son de la palette, la commande est la même", () => {
     const { places } = bruitagesDesAnimations({ ...base, bloc: bloc([5]) });
-    const c = commandeAvecVerre({ medias: {} }, { bruitages: places } as never);
+    const c = commandeAvecVerre({ medias: {} as Record<string, never> }, { bruitages: places } as never);
     const s = PALETTE.find((p) => p.id === places[0]!.elementId)!;
     expect(c.medias![s.id]).toEqual({ cle: s.cle, mime: "audio/wav", dureeSec: s.dureeSec });
     const intacte = { medias: {} };

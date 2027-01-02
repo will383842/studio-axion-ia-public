@@ -54,7 +54,7 @@ describe("A-09a · demande d'animation", () => {
     MOTS,
     { moteur: "plaquettes-v4", niveau: "equilibre", numeroStyle: 1 },
   );
-  const lue = (e: Partial<EntreeDemandeAnimation>) => demandeAnimation({ ...ENTREE, bloc: AVEC, ...e }) as { demande: { lectures: Record<string, string>; parametres: { plan: { elementsV4: Record<string, unknown>[] } } } };
+  const lue = (e: Partial<EntreeDemandeAnimation>) => demandeAnimation({ ...ENTREE, bloc: AVEC, ...e }) as unknown as { demande: { lectures: Record<string, string>; parametres: { plan: { elementsV4: Record<string, unknown>[] } } } };
 
   it("D-10 : une lecture par capture, nommée d'après l'identifiant, avec sa taille et sa zone", () => {
     const { demande } = lue({ captures: CAPTURES });

@@ -223,7 +223,8 @@ export async function executerAnimation(demande: DemandeRendu, contexte: Context
     const qualite = p.mesurerQualite ? await noterQualite(p, video, piste, dossier, signal, outils) : {};
     await outils.deposer(demande.sortie.urlDepot, video, "video/mp4", signal);
     const encodagesImage = 1 + copieAvecPerte;
-    return { mesures: { ...mesures, ...qualite, encodages: encodagesImage, encodagesImage, encodagesSon: 1, sonDeLaPiste: bruitages ? 0 : 1, ...(copieAvecPerte ? { copieAvecPerte } : {}), tempsPreparationSec, tempsRenduSec, plaquettes: elementsV4.length, ...(capturesRetirees ? { "captures-retirees": capturesRetirees } : {}) } };
+    const releve: Record<string, number> = { ...mesures, ...qualite, encodages: encodagesImage, encodagesImage, encodagesSon: 1, sonDeLaPiste: bruitages ? 0 : 1, ...(copieAvecPerte ? { copieAvecPerte } : {}), tempsPreparationSec, tempsRenduSec, plaquettes: elementsV4.length };
+    return { mesures: capturesRetirees ? { ...releve, "captures-retirees": capturesRetirees } : releve };
   } finally {
     await serveur.fermer();
   }
