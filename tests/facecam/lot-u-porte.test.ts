@@ -64,3 +64,14 @@ describe("les écritures du studio passent par la porte", () => {
     expect(directes).toEqual([]);
   });
 });
+
+describe("« Mon style », seule donnée réservée que le produit écrit", () => {
+  it("le style s'enregistre, tous réglages éteints", async () => {
+    const { ecrireStyle, lireStyleCourant } = await import("@/services/style-facecam");
+    expect(estReservee("facecam.styleVerrouille")).toBe(true);
+    const avant = await lireStyleCourant();
+    const apres = await ecrireStyle({ ...avant, nomAffiche: "Essai" }, avant.numero);
+    expect((await lireStyleCourant()).nomAffiche).toBe("Essai");
+    expect(apres.numero).toBe(avant.numero + 1);
+  });
+});

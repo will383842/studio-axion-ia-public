@@ -144,6 +144,21 @@ describe("D-16c · la recherche", () => {
     expect(faux.appels).toBe(1);
   });
 
+  it("un « non » donné pendant le rendu des images n'est pas écrasé", async () => {
+    await allumer();
+    await preparer();
+    faux.reponses = [REPONSE];
+    const rangee = async () => (await depots().videos.obtenir(VIDEO))!.entrees as { facecamScene?: { etat: string; sceneId: string } };
+    let dit = false;
+    faux.auRendu = async () => {
+      if (dit) return;
+      dit = true;
+      await service.repondreScene(VIDEO, (await rangee()).facecamScene!.sceneId, "non");
+    };
+    expect((await service.proposerScene(VIDEO)).etat).toBe("refusee");
+    expect((await rangee()).facecamScene!.etat).toBe("refusee");
+  });
+
   it("deux clics ensemble : une recherche", async () => {
     faux.reponses = [REPONSE, REPONSE];
     await Promise.all([service.proposerScene(VIDEO), service.proposerScene(VIDEO)]);

@@ -181,6 +181,12 @@ async function chercher(videoId: Id): Promise<VueScene> {
     await ecrire(videoId, { versionId: courante.id, etat: "echec", sceneId, plaquette, ...(remplaceId ? { remplaceId } : {}) });
     const images = await rendreImages(videoId, sceneId, plaquette, bloc, mots);
     const scene = plaquette.contenu.scene!;
+    // Un « non » donné au chat pendant le rendu tient : rien n'est écrit par-dessus.
+    const depuis = rangementDe((await depots().videos.obtenir(videoId))?.entrees);
+    if (depuis?.sceneId === sceneId && depuis.etat === "refusee") {
+      await effacerImages(images ?? undefined);
+      return vue(videoId);
+    }
     await ecrire(videoId, { versionId: courante.id, etat: images ? "en-attente" : "echec", sceneId, plaquette, ...(remplaceId ? { remplaceId } : {}), ...(images ? { images, empreinte: empreinteScene(scene) } : {}) });
     return vue(videoId);
   };

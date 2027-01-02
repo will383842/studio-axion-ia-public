@@ -129,3 +129,24 @@ describe("l'historique du chat", () => {
     expect(historiqueVersions([v("APERCU", 0, "maquette"), v("V1", 1, "prete")], "A").map((x) => x.id)).toEqual(["V1"]);
   });
 });
+
+const { travailDejaParti } = await import("@/services/scripts");
+const { listerTravaux, travauxDeLaCible } = await import("@/services/travaux");
+
+describe("le second « oui » voyant et l'accueil", () => {
+  it.each(["en_cours", "en_file"] as const)("aperçu « %s » : aucun travail n'est « déjà parti »", async (statut) => {
+    await travail("trav-ap", "apercu", statut);
+    expect(await travailDejaParti(VIDEO)).toBe(false);
+    await travail("trav-fab", "fabrication", statut);
+    expect(await travailDejaParti(VIDEO)).toBe(true);
+  });
+
+  it.each(["en_cours", "en_file", "echec"] as const)("aperçu « %s » : absent de la liste « en cours » de l'accueil, gardé pour la vidéo", async (statut) => {
+    await travail("trav-ap", "apercu", statut);
+    await travail("trav-fab", "fabrication", "en_cours");
+    const accueil = (await listerTravaux()).map((t) => t.id);
+    expect(accueil).toContain("trav-fab");
+    expect(accueil).not.toContain("trav-ap");
+    expect((await travauxDeLaCible(VIDEO)).map((t) => t.id)).toContain("trav-ap");
+  });
+});

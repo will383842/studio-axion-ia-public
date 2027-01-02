@@ -939,7 +939,8 @@ async function lireTravauxAffiches(options: { inclureTermines?: boolean }, cible
   const exemples = await filtreExemples<Travail>();
   const travaux = await depots().travaux.lister(
     (t) =>
-      (cibleId === undefined || t.cibleId === cibleId) &&
+      // Accueil : un aperçu n'est pas une fabrication ; la vidéo le suit (`cibleId`, ou le travail par son identifiant).
+      (cibleId === undefined ? t.type !== "apercu" : t.cibleId === cibleId) &&
       exemples(t) &&
       (t.statut === "en_cours" ||
         t.statut === "en_file" ||
