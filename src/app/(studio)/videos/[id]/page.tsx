@@ -48,6 +48,10 @@ import { dureeDeLaVideo, libelleDureeVideo } from "@/domaine/duree-video";
 import { titreAffiche } from "@/domaine/titres";
 import { raisonDeRefus } from "@/domaine/version-choisissable";
 import { exigerSession } from "@/services/auth";
+import Link from "next/link";
+import { Bouton } from "@/components/ui/Bouton";
+import { destinationVideo } from "@/domaine/adresses-facecam";
+import { lireReglageFacecam } from "@/services/reglages-facecam";
 import { listerPartages } from "@/services/partages";
 import { obtenirKit, resultatsVideo, telechargementsVideo } from "@/services/publications";
 import { listerConnexions, lireReglages } from "@/services/reglages";
@@ -107,13 +111,19 @@ const compact = new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFra
  * seules Durée et Vues en chiffres, sujet replié, 6 onglets : Publier · Retouches · Sous-titres · Texte · Résultats · Détails.
  * Actions collées en bas : Télécharger · Lien privé · Publier (en Essai).
  */
-export default async function PageVideo({ params }: { params: Promise<{ id: string }> }) {
+export default async function PageVideo({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ fiche?: string }> }) {
   // Session vérifiée ICI, avant toute lecture : le layout est rendu en parallèle (cookie révoqué → aucune donnée).
   await exigerSession();
   const { id } = await params;
   const d = await obtenirVideo(id);
   if (!d) notFound();
   const v = d.video;
+  // X-14 : écran unique allumé, une face caméra pas finie s'y suit (`?fiche=1` : la fiche est demandée, on reste).
+  const ecranUnique = v.formatId === "facecam" && (await lireReglageFacecam<boolean>("facecam.ecranUnique")) === true;
+  if (ecranUnique && !(await searchParams)?.fiche) {
+    const destination = destinationVideo(v);
+    if (destination) redirect(destination);
+  }
   // Image → vidéo : sa page à elle (carte, script, fabrication, vos vidéos) est la seule fiche.
   if (v.formatId === ID_FORMAT_IMAGE_VIDEO) redirect(`/image-video/${encodeURIComponent(v.id)}`);
   // Un brouillon se reprend dans l'assistant.
@@ -388,7 +398,12 @@ export default async function PageVideo({ params }: { params: Promise<{ id: stri
               {d.noteQualite && !facecam?.bilan && <CarteQualite note={d.noteQualite} />}
               {ajoutees && <AlerteAjouteesDepuis videoId={v.id} ajoutees={prononciationsAjoutees} plans={plansPhrases} />}
               {etatVide && <EtatVide compact icone={STATUTS_VIDEO[v.statut].icone} titre={STATUTS_VIDEO[v.statut].libelle} phrase="Le kit de publication arrive avec la vidéo." action={statutAnnulable(v.statut) && !v.versionChoisieId ? <BoutonAnnuler videoId={v.id} apres="/videos" /> : undefined} />}
-              {facecam && prete && <VotreVideoFacecam videoId={v.id} vue={facecam} possible={prete && !enFabrication} avecOngletSousTitres={aOnglet(onglets, "sous-titres")} />}
+              {facecam && prete && !ecranUnique && <VotreVideoFacecam videoId={v.id} vue={facecam} possible={prete && !enFabrication} avecOngletSousTitres={aOnglet(onglets, "sous-titres")} />}
+              {facecam && prete && ecranUnique && (
+                <Bouton asChild taille="lg" pleineLargeur>
+                  <Link href={`/face-camera/${encodeURIComponent(v.id)}`}>Corriger ma vidéo</Link>
+                </Bouton>
+              )}
               {tableau && vueTab && <VotreFicheTableau videoId={v.id} vue={vueTab} possible={prete && !enFabrication} />}
               {tableau && histoTab && <HistoriqueTableau videoId={v.id} vue={histoTab} />}
               {vueCas && prete && <VosFichiers vue={vueCas} lienPrive={{ videoId: v.id, titre: v.titre, partages }} />}
