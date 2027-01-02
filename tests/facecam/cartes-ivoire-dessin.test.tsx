@@ -1,12 +1,21 @@
 /** D-08b · le dessin des huit modèles, noir et ivoire. Textes d'exemple du catalogue, `remotion` simulé. */
 import { createHash } from "node:crypto";
-import { createElement, type ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { carteExemple, carteExempleEtendue, couleursDe, miseEnPage, MODELES_CLAIRS, paletteDe } from "@/briques/motion";
 import { contrasteWcag, PALETTE } from "@/briques/charte/axion-2026";
 import { CHARTE_2027 } from "@/briques/charte/charte-2027";
 import { COULEURS } from "@/briques/motion/jetons";
+
+// Une seule copie de React : celle du moteur de rendu quand il est installé (ses compositions la chargent), sinon celle
+// du studio.
+const MOTEUR = join(__dirname, "../../studio-rendu/package.json");
+const requis = createRequire(existsSync(join(__dirname, "../../studio-rendu/node_modules/react")) ? MOTEUR : __filename);
+const { createElement } = requis("react") as typeof import("react");
+const { renderToStaticMarkup } = requis("react-dom/server") as typeof import("react-dom/server");
 
 const etat = vi.hoisted(() => ({ image: 0 }));
 const faux = vi.hoisted(() => () => ({
