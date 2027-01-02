@@ -203,6 +203,83 @@ class TestAdaptateurs(unittest.TestCase):
                                ("dossier-du-modele", [])])
         self.assertEqual(run.call_args.args[0][:1], ["ffmpeg"])
 
+    def _cohere_sous_faux(self, calage):
+        """`transcrire` de Cohere avec de fausses bibliothèques : rien n'est téléchargé. Rend (résultat, appels)."""
+        vus = []
+
+        class Entrees(dict):
+            def to(self, appareil, dtype=None):
+                return self
+
+        class Processeur:
+            @classmethod
+            def from_pretrained(cls, chemin):
+                vus.append(("processeur", chemin))
+                return cls()
+
+            def apply_transcription_request(self, son, **options):
+                vus.append(("demande", son, options))
+                return Entrees(attention_mask="masque", audio_chunk_index=[(0, None)])
+
+            def decode(self, sequences, **options):
+                return ["bonjour à tous"]
+
+            def align_word_timestamps(self, textes, logits, masque, **options):
+                vus.append(("calage", textes, logits, masque, options))
+                return [calage]
+
+        class Modele:
+            device, dtype = "cpu", "float32"
+
+            @classmethod
+            def from_pretrained(cls, chemin):
+                vus.append(("modele", chemin))
+                return cls()
+
+            def generate(self, **options):
+                vus.append(("generation", options.get("return_alignment_logits")))
+                return types.SimpleNamespace(sequences="sequences", alignment_logits="logits")
+
+        def snapshot_download(depot, revision):
+            vus.append(("telecharge", depot, revision))
+            return "dossier-cohere"
+
+        euh = {"mot": "euh", "debutSec": 0.5, "finSec": 0.7, "source": "acoustique"}
+        route = types.ModuleType("aligneur.transcrire")
+        route.lire_son_16k = lambda wav: "son"
+        hesitations = types.ModuleType("aligneur.hesitations")
+        hesitations.avec_pauses_remplies = lambda son, sr, mots: ([*mots, euh], 1)
+        import aligneur
+
+        faux = {"huggingface_hub": types.SimpleNamespace(snapshot_download=snapshot_download),
+                "transformers": types.SimpleNamespace(CohereAsrV2ForConditionalGeneration=Modele,
+                                                      CohereAsrV2Processor=Processeur),
+                "aligneur.transcrire": route, "aligneur.hesitations": hesitations}
+        outil = self.banc._cohere("c" * 40)
+        with mock.patch.dict(sys.modules, faux), mock.patch.object(aligneur, "transcrire", route, create=True), \
+                mock.patch.object(aligneur, "hesitations", hesitations, create=True), \
+                mock.patch.object(self.banc.subprocess, "run"):
+            r = outil["transcrire"]("son.flac")
+            outil["transcrire"]("son.flac")
+        return r, vus
+
+    def test_cohere_garde_les_euh_et_passe_par_les_memes_pauses(self):
+        r, vus = self._cohere_sous_faux({"chunks": [{"text": "bonjour", "timestamp": (0.1, 0.4)}],
+                                         "unaligned_words": [], "alignment_error": None})
+        self.assertEqual([(m["mot"], m["debutSec"], m["finSec"]) for m in r["mots"]],
+                         [("bonjour", 0.1, 0.4), ("euh", 0.5, 0.7)])
+        self.assertEqual(vus[0], ("telecharge", "CohereLabs/cohere-transcribe-2.0-nano", "c" * 40))
+        self.assertIn(("demande", "son", {"language": "fr", "transcript_mode": "verbatim"}), vus)
+        self.assertIn(("generation", True), vus)
+        self.assertIn(("calage", ["bonjour à tous"], "logits", "masque",
+                       {"language": "fr", "audio_chunk_index": [(0, None)]}), vus)
+        self.assertEqual([v[0] for v in vus].count("modele"), 1)  # chargé une seule fois
+
+    def test_cohere_un_mot_sans_heure_arrete_la_mesure(self):
+        with self.assertRaisesRegex(RuntimeError, "sans heure"):
+            self._cohere_sous_faux({"chunks": [], "unaligned_words": [{"text": "bonjour", "index": 0}],
+                                    "alignment_error": "x"})
+
 
 @unittest.skipUnless(BANC_PRESENT, SANS_BANC)
 class TestBanc(unittest.TestCase):

@@ -112,8 +112,10 @@ Banc : `studio-aligneur/etudes/banc_texte.py` (hors production). Témoin et seco
 - **Choix : `whisper-small` reste** tant que les mesures manquent.
 - **À fixer avant de mesurer** : l'empreinte entière (40 caractères) de `whisper-medium`, de `whisper-large-v3-turbo`
   et de `cohere-transcribe-nano`. Sans elle, l'outil refuse de charger (« révision à fixer »).
-- **Cohere** : son mode d'emploi n'a pas été lu à la source. L'appel n'est pas écrit (ni la version de sa bibliothèque,
-  ni la façon dont il rend l'heure des mots, ni la recherche des « euh » à ajouter après lui) : il reste à faire.
+- **Cohere** (au 02/01/2027) : l'appel est écrit d'après le code de `transformers` 5.27.1 (`models/cohere_asr_v2`,
+  paquet PyPI), en mode « verbatim », avec les heures de mots du modèle puis la recherche des « euh » de la route.
+  **Jamais essayé sur le modèle** (essais avec de fausses bibliothèques seulement). La fiche du modèle n'a pas été lue :
+  que ce code vaille pour la version `nano` et tienne avec `torch` 2.8 reste à vérifier à la première mesure.
 
 ### Résultats
 
@@ -157,7 +159,7 @@ ses fichiers. **Jamais sur le conteneur de production.**
     docker run --rm --cpus 2 --memory 6g --user "$(id -u)" \
       -e HOME=/tmp -e PYTHONUSERBASE=/tmp/u -e HF_HOME=/tmp/hf \
       -v "$PWD":/depot:ro -v /tmp/banc:/sortie -w /depot/studio-aligneur aligneur-banc \
-      python etudes/banc_texte.py --sortie /sortie
+      sh -c "pip install --user transformers==5.27.1 && python etudes/banc_texte.py --sortie /sortie"
 
 Sur une vraie voix, ajouter `-v /chemin/des/prises:/prises:ro` et `--prises-privees /prises` (dossier hors du dépôt,
 mêmes `*.verite.json` et `*.flac` que les prises de synthèse). Les fichiers écrits ne portent alors ni mot ni nom de

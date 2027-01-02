@@ -158,6 +158,16 @@ def _adaptateur(nom, depot_modele, revision, commercial, licence, transcrire, fi
             "temoin": nom == TEMOIN, "transcrire": garde, "fichiers": lambda: fichiers}
 
 
+@contextlib.contextmanager
+def _wav_16k(chemin_son):
+    """Le son en WAV 16 kHz mono, effacé après : la recherche des « euh » de la route ne lit que du WAV."""
+    with tempfile.TemporaryDirectory() as d:
+        wav = os.path.join(d, "son-16k.wav")
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", chemin_son, "-ac", "1", "-ar", "16000", wav],
+                       check=True)
+        yield wav
+
+
 def _whisper(nom, depot_modele, revision):
     """La transcription de la route telle qu'elle est (même invite, mêmes options, même recherche des « euh »)."""
     fichiers = []
@@ -170,24 +180,55 @@ def _whisper(nom, depot_modele, revision):
         os.environ["STUDIO_WHISPER_MODELE"] = fichiers[0]  # AVANT d'importer la route, qui le lit au chargement
         from aligneur import transcrire as route
 
-        with tempfile.TemporaryDirectory() as d:
-            wav = os.path.join(d, "son-16k.wav")  # la recherche des « euh » de la route ne lit que du WAV
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", chemin_son, "-ac", "1", "-ar", "16000", wav],
-                           check=True)
+        with _wav_16k(chemin_son) as wav:
             with contextlib.redirect_stdout(sys.stderr):
                 return {"mots": route.transcrire_fichier(wav, [])["mots"]}
 
     return _adaptateur(nom, depot_modele, revision, True, "MIT (relevé du 01/01/2027)", transcrire, fichiers)
 
 
-def _cohere():
-    """Ni la révision ni le mode d'emploi n'ont été lus à la source : refuse de charger, rien n'est deviné."""
-    def transcrire(chemin_son):
-        raise RuntimeError("cohere-transcribe-nano : mode d'emploi à lire à la source avant d'écrire cet appel")
+def _cohere(revision=None):
+    """Appel écrit d'après le code de `transformers` 5.27.1 (`models/cohere_asr_v2`, paquet PyPI), jamais essayé sur le
+    modèle : sa fiche et sa révision restent à lire. Sans révision, l'outil refuse de charger."""
+    depot_modele = "CohereLabs/cohere-transcribe-2.0-nano"
+    fichiers, charge = [], []
 
-    return _adaptateur("cohere-transcribe-nano", "CohereLabs/cohere-transcribe-2.0-nano", None, None,
+    def transcrire(chemin_son):
+        from transformers import CohereAsrV2ForConditionalGeneration, CohereAsrV2Processor
+
+        from aligneur import hesitations
+        from aligneur import transcrire as route
+
+        if not charge:
+            from huggingface_hub import snapshot_download
+
+            fichiers.append(snapshot_download(depot_modele, revision=revision))
+            charge.extend((CohereAsrV2Processor.from_pretrained(fichiers[0]),
+                           CohereAsrV2ForConditionalGeneration.from_pretrained(fichiers[0])))
+        processeur, modele = charge
+        with _wav_16k(chemin_son) as wav, contextlib.redirect_stdout(sys.stderr):
+            son = route.lire_son_16k(wav)
+            if son is None:
+                raise RuntimeError("son illisible")
+            # « verbatim » garde les « euh » et les répétitions ; « clean » les enlèverait.
+            entrees = processeur.apply_transcription_request(son, language="fr", transcript_mode="verbatim")
+            entrees = entrees.to(modele.device, dtype=modele.dtype)
+            sorties = modele.generate(**entrees, return_alignment_logits=True, max_new_tokens=1024)
+            textes = processeur.decode(sorties.sequences, skip_special_tokens=True)
+            cale = processeur.align_word_timestamps(
+                textes, sorties.alignment_logits, entrees["attention_mask"], language="fr",
+                audio_chunk_index=entrees.get("audio_chunk_index"))[0]
+            if cale["unaligned_words"]:
+                raise RuntimeError(f"{len(cale['unaligned_words'])} mot(s) sans heure : mesure arrêtée")
+            mots = [{"mot": c["text"], "debutSec": float(c["timestamp"][0]), "finSec": float(c["timestamp"][1])}
+                    for c in cale["chunks"]]
+            # Même recherche des « euh » dans le son que la route, pour comparer à armes égales.
+            mots, _ = hesitations.avec_pauses_remplies(son, 16000, mots)
+        return {"mots": mots}
+
+    return _adaptateur("cohere-transcribe-nano", depot_modele, revision, None,
                        "code et poids dits libres, données d'apprentissage non lues à la source (01/01/2027)",
-                       transcrire, [])
+                       transcrire, fichiers)
 
 
 def adaptateurs():
