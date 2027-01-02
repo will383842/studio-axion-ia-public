@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+from tests import test_deux_visages
+
 AVEC_CV2 = all(importlib.util.find_spec(m) is not None for m in ("numpy", "cv2"))
 FFMPEG = shutil.which("ffmpeg") is not None
 LARGEUR, HAUTEUR, PAS = 180, 320, 0.1
@@ -167,6 +169,24 @@ class TestMarque(unittest.TestCase):
         self.assertIs(points_suivis["personneSuivie"], True)
         self.assertEqual(piste_suivie, piste)
         self.assertEqual({k: v for k, v in points_suivis.items() if k != "personneSuivie"}, points)
+
+
+@unittest.skipUnless(AVEC_CV2, "numpy ou OpenCV absent")
+class TestMarqueParLaRoute(unittest.TestCase):
+    """La route `/visages` : la marque suit la demande de deux visages."""
+
+    def _points(self, parametres):
+        route = test_deux_visages.Route("lancer")
+        self.addCleanup(route.doCleanups)
+        _r, deposes, _ = route.lancer(parametres, lambda k: [test_deux_visages.GRAND])
+        return deposes["points"]
+
+    def test_deux_visages_demandes_la_marque_est_posee(self):
+        self.assertIs(self._points({"deuxVisages": True}).get("personneSuivie"), True)
+
+    def test_sans_la_demande_aucune_marque(self):
+        for parametres in ({}, {"deuxVisages": False}, {"deuxVisages": "oui"}):
+            self.assertNotIn("personneSuivie", self._points(parametres), parametres)
 
 
 if __name__ == "__main__":

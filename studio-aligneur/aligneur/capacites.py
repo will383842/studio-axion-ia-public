@@ -7,8 +7,10 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
+from .media import apple_log_allume
+
 # À augmenter quand la liste des capacités change.
-VERSION = "5"
+VERSION = "6"
 
 TEXTE_MAX = 40
 EXCLUS = ("source", "idTravail")
@@ -25,6 +27,9 @@ def capacites_aligneur(routes_branchees: Iterable[str]) -> list[str]:
     reglages |= {("aligner", "aligner.modele"), ("son", "son.profil"), ("son", "son.profils")}
     # B-17 (raccords), B-14 (mesures), X-27 (deux visages).
     reglages |= {("son", "son.raccords"), ("son", "son.mesurer"), ("visages", "visages.deux-visages")}
+    # C-10 : la conversion Apple Log n'est annoncée que variable posée (`STUDIO_ALIGNEUR_APPLE_LOG=1`).
+    if apple_log_allume():
+        reglages.add(("image", "image.apple-log"))
     return sorted(routes | {capacite for route, capacite in reglages if route in routes})
 
 

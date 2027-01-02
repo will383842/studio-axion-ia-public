@@ -502,7 +502,7 @@ def executer_visages(demande: dict, dossier: str, progression: Callable[[int], N
         lues, part_vue = choisir_personne(lues)
         # Une seconde personne hors de la bande analysée n'est vue que par le repérage sur 5 images.
         autre = max(part_vue, part_reperee)
-    piste, points = construire_piste(lues, sonde["largeur"], sonde["hauteur"], bande)
+    piste, points = construire_piste(lues, sonde["largeur"], sonde["hauteur"], bande, suivie=deux)
     deposer_json_gz(depot(demande, "piste"), piste, dossier, "piste")
     deposer_json_gz(depot(demande, "points"), points, dossier, "points")
     nettoyer_dossier(dossier)

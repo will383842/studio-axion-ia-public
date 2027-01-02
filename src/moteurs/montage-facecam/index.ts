@@ -24,6 +24,7 @@ import { dependancesChaineParDefaut, servicesFacecam, type ContexteRelecture } f
 import { imagesControleEffets } from "./effets-chaine"; // Lot I
 import { etapesSelonChaine, resultatChaine } from "./etapes-chaine";
 import { cartesDesPassages } from "./raccords";
+import { mesurerAuDepart } from "./alertes-prise";
 import { signatureComparable } from "./recalcul-coupes";
 import { effetsDesEntrees, etapesRetouche, etatPourRetouche, lireReprise, partiesARefaire, signatureMontage } from "./retouche";
 import { lireEntreesFacecam } from "@/domaine/facecam";
@@ -60,6 +61,8 @@ async function arreterLesCalculs(travail: Travail, injecte?: FournisseurFacecam)
     ...(Object.keys(chaine?.travaux ?? {}) as CleTravailChaine[]).map((cle) => ({ route: ROUTE_ANNULATION[cle], suivi: chaine!.travaux[cle] })),
     // Les autres formats (passe élargie et cadrages) sont aussi des travaux d'image.
     ...[d?.passeLarge, ...Object.values(d?.cadrages ?? {})].map((suivi) => ({ route: "image" as const, suivi })),
+    // B-14 : la mesure du son n'est pas dans `travaux`.
+    { route: "son" as const, suivi: chaine?.alertesSon },
   ].flatMap(({ route, suivi }) => (suivi?.statut === "soumis" ? [{ route, id: suivi.id }] : []));
   if (!enCours.length) return;
   const facecam = injecte ?? fournisseurFacecam({ reel: true });
@@ -208,7 +211,10 @@ async function avancerAvecChaine(travail: Travail, commande: CommandeFabrication
   // 10 min, échec avec notification à 24 h). La chaîne travaille sur une copie : l'état du dernier tour réussi est gardé.
   // Lot G : la vidéo finie est relue (images ciblées, 1 correction) à la fabrication en version complète seulement.
   const relecture = (travail.type ?? "fabrication") === "fabrication" && versionSelonPlafond(commande) === "complete";
-  const etat: EtatChaine = await avancerChaine(precedent, commande, { travailId: travail.id, versionId: travail.versionId ?? commande.videoId, relecture }, deps);
+  const ctx = { travailId: travail.id, versionId: travail.versionId ?? commande.videoId, relecture };
+  // B-14 : avant la chaîne, pour que la mesure passe en premier au serveur. Éteint : `precedent` tel quel.
+  const mesure = await mesurerAuDepart({ etat: precedent, commande, ctx, deps });
+  const etat: EtatChaine = await avancerChaine(mesure, commande, ctx, deps);
   let etapes = etapesSelonChaine(travail.etapes, etat);
   const simple = versionSelonPlafond(commande) === "simple";
   if (etat.fini) {
