@@ -4,6 +4,8 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
 import { exemplesCommeVraies } from "../helpers/videos-reelles";
@@ -13,7 +15,8 @@ import type { LigneCout, Video } from "@/domaine/types";
 import type { ResultatFabrication } from "@/moteurs/types";
 
 vi.mock("next/headers", () => mockHeaders);
-vi.mock("next/navigation", () => mockNavigation);
+vi.mock("next/navigation", () => ({ ...mockNavigation, usePathname: () => "/videos/v-cout", useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
 
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
@@ -30,6 +33,9 @@ const monteur = await import("@/services/monteur-facecam");
 const fabrication = await import("@/services/fabrication");
 const travaux = await import("@/services/travaux");
 const { moteurDeCommande } = await import("@/moteurs");
+const actions = await import("@/app/(studio)/videos/actions-facecam");
+const { VotreVideoFacecam } = await import("@/components/facecam/VotreVideoFacecam");
+const { MonMonteur } = await import("@/components/facecam/MonMonteur");
 
 const MDP = "essai-cout-reel";
 const ALLUME = "facecam.coutNonBloquant";
@@ -416,5 +422,47 @@ describe("la phrase dans la vue « Votre vidéo »", () => {
     const appelants = fichiers("src").filter((f) => !f.endsWith("phrase-cout.ts") && readFileSync(f, "utf8").includes("phraseCout("));
     expect(appelants).toEqual([join("src", "services", "monteur-facecam.ts")]);
     expect(readFileSync(appelants[0], "utf8").match(/phraseCout\(/g)).toHaveLength(1);
+  });
+});
+
+describe("les deux écrans et le réglage du seuil", () => {
+  async function finie() {
+    await video();
+    await depense("v-cout", [ligne(8)]);
+    await version("v-cout", "prete", 1, true);
+  }
+  const ecranVideo = async () => renderToStaticMarkup(createElement(VotreVideoFacecam, { videoId: "v-cout", vue: (await monteur.vueVotreVideo("v-cout"))!, possible: true }));
+  const ecranReglages = async () => renderToStaticMarkup(createElement(MonMonteur, { vue: await monteur.vueReglagesMonteur() }));
+
+  it("« Compte rendu » : la phrase telle quelle sous une vidéo finie ; rien si éteint ou en fabrication", async () => {
+    await finie();
+    expect(await ecranVideo()).not.toContain("Compte rendu");
+    await ecrireParametre(ALLUME, true);
+    const allume = await ecranVideo();
+    expect(allume).toContain("Compte rendu");
+    expect(allume).toContain("Cette vidéo a coûté environ 8 centimes.");
+    await version("v-cout", "en_fabrication", 2);
+    expect(await ecranVideo()).not.toContain("Compte rendu");
+  }, 30_000);
+
+  it("« Alerte de dépense » : absente si éteint ; allumée, la case porte le seuil", async () => {
+    expect("alerteDepense" in (await monteur.vueReglagesMonteur())).toBe(false);
+    expect(await ecranReglages()).not.toContain("Alerte de dépense");
+    await ecrireParametre(ALLUME, true);
+    await ecrireParametre(SEUIL, 25);
+    const html = await ecranReglages();
+    expect(html).toContain("Alerte de dépense");
+    expect(html).toContain("Me prévenir au-delà de (centimes)");
+    expect(html).toContain('value="25"');
+  });
+
+  it("l'action règle le seuil, refuse l'absurde sans rien écrire, et exige une session", async () => {
+    expect(await actions.reglerSeuilAlerteAction(40, "v-cout")).toEqual({ ok: true, donnees: 40 });
+    expect(await actions.reglerSeuilAlerteAction(0.5)).toMatchObject({ ok: false });
+    expect(await cout.seuilAlerteCentimes()).toBe(40);
+    expect(await actions.reglerSeuilAlerteAction(null)).toEqual({ ok: true, donnees: 10 });
+    reinitialiserRequete();
+    await expect(actions.reglerSeuilAlerteAction(12).then((r) => (r.ok ? r : Promise.reject(new Error(r.message))))).rejects.toThrow();
+    expect(await cout.seuilAlerteCentimes()).toBe(10);
   });
 });
