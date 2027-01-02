@@ -33,13 +33,18 @@ def resultat_de(demande, resultat=None):
 class TestCapacites(unittest.TestCase):
     def test_les_reglages_de_l_image_sont_annonces_et_la_version_augmentee(self):
         noms = capacites_aligneur(["image"])
-        for nom in ("image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible"):
+        for nom in ("image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible", "image.planche"):
             self.assertIn(nom, noms)
-        self.assertEqual(VERSION, "3")
+        self.assertEqual(VERSION, "4")
+        for nom in ("aligner.modele", "son.profil", "son.profils"):
+            self.assertIn(nom, capacites_aligneur(["son", "image"]))
+        # Sans la route `son`, ses réglages ne sont pas annoncés.
+        self.assertNotIn("son.profil", capacites_aligneur(["image"]))
+        self.assertIn("transcrire.son-leger", capacites_aligneur(["transcrire"]))
 
     def test_liste_triee_sans_doublon(self):
-        self.assertEqual(capacites_aligneur(["son", "image", "image.bilan", "son"]), ["aligner", "image", "image.bilan", "image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible", "image.retouche", "son"])
-        self.assertEqual(capacites_aligneur([]), ["aligner"])
+        self.assertEqual(capacites_aligneur(["son", "image", "image.bilan", "son"]), ["aligner", "aligner.modele", "image", "image.bilan", "image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible", "image.planche", "image.retouche", "son", "son.profil", "son.profils"])
+        self.assertEqual(capacites_aligneur([]), ["aligner", "aligner.modele"])
 
     def _sante(self, facecam):
         serveur = creer_serveur(FileAlignement(lambda *a: {}), ("127.0.0.1", 0), cle="secrete", modele="essai", facecam=facecam)
@@ -56,10 +61,10 @@ class TestCapacites(unittest.TestCase):
         self.assertEqual(statut, 200)
         self.assertEqual((corps["ok"], corps["modele"], corps["version"]), (True, "essai", VERSION))
         self.assertIn("file", corps)
-        self.assertEqual(corps["capacites"], ["aligner", "image", "image.bilan", "image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible", "image.retouche", "son"])
+        self.assertEqual(corps["capacites"], ["aligner", "aligner.modele", "image", "image.bilan", "image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible", "image.planche", "image.retouche", "son", "son.profil", "son.profils"])
 
     def test_sante_sans_travaux_face_camera(self):
-        self.assertEqual(self._sante(None)[1]["capacites"], ["aligner"])
+        self.assertEqual(self._sante(None)[1]["capacites"], ["aligner", "aligner.modele"])
 
 
 class TestParametresRecus(unittest.TestCase):

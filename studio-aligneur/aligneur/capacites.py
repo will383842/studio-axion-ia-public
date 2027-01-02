@@ -8,19 +8,21 @@ from __future__ import annotations
 from typing import Any, Iterable
 
 # À augmenter quand la liste des capacités change.
-VERSION = "3"
+VERSION = "4"
 
 TEXTE_MAX = 40
 EXCLUS = ("source", "idTravail")
 # Réglages de la route `image` que ce conteneur applique.
-REGLAGES_IMAGE = {"image.bilan", "image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible", "image.retouche"}
+REGLAGES_IMAGE = {"image.bilan", "image.dents", "image.gardes-visage", "image.lumiere-stable", "image.peau-cible", "image.planche", "image.retouche"}
 
 
 def capacites_aligneur(routes_branchees: Iterable[str]) -> list[str]:
     """Le calage (`aligner`, toujours là), les routes face caméra qui ont un exécutant et leurs réglages. Triée, sans
     doublon."""
     routes = {"aligner", *routes_branchees}
-    reglages = {("image", r) for r in REGLAGES_IMAGE} | {("transcrire", "transcrire.dictee")}
+    reglages = {("image", r) for r in REGLAGES_IMAGE} | {("transcrire", "transcrire.dictee"), ("transcrire", "transcrire.son-leger")}
+    # B-04 (choix du modèle de calage) ; B-13a et B-13b (profils de son) ; B-11a (son léger, ligne du dessus).
+    reglages |= {("aligner", "aligner.modele"), ("son", "son.profil"), ("son", "son.profils")}
     return sorted(routes | {capacite for route, capacite in reglages if route in routes})
 
 
