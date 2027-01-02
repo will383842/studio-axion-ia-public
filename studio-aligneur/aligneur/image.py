@@ -119,6 +119,31 @@ from .teint import (  # noqa: E402
 # Points du visage interpolés à chaque image
 # --------------------------------------------------------------------------------------------------------------------
 
+# Personne suivie (marque `personneSuivie` des points) : un trou de détection plus court est un clignement du détecteur.
+TROU_MIN_SEC = 0.4
+FONDU_PRESENCE_SEC = 0.2
+
+
+def _absences(t, ok) -> list[tuple[float, float]]:
+    """Intervalles (dernier instant vu avant, premier instant revu) des trous de plus de `TROU_MIN_SEC` ; sans fin connue
+    du côté d'un bord de la prise."""
+    pas = float(t[1] - t[0]) if len(t) > 1 else 0.0
+    trous, k, n = [], 0, len(t)
+    while k < n:
+        if ok[k]:
+            k += 1
+            continue
+        fin = k
+        while fin < n and not ok[fin]:
+            fin += 1
+        duree = (float(t[fin]) if fin < n else float(t[-1]) + pas) - float(t[k])
+        # Toute la prise sans la personne : absente, quelle que soit sa durée.
+        if duree > TROU_MIN_SEC + 1e-6 or (k == 0 and fin == n):
+            trous.append((float(t[k - 1]) if k else float("-inf"), float(t[fin]) if fin < n else float("inf")))
+        k = fin
+    return trous
+
+
 class Points:
     """Points du visage (json.gz de `/visages`), interpolés à l'instant demandé, en pixels de la bande."""
 
@@ -132,6 +157,17 @@ class Points:
         self.ok = np.asarray(donnees.get("confiance", [1] * n), dtype=bool)
         self.echelle = np.array([largeur_source, hauteur_source], dtype=np.float32)
         self.decalage = np.array([bande_x, 0], dtype=np.float32)
+        self.absences = _absences(self.t, self.ok) if donnees.get("personneSuivie") is True else []
+
+    def presence(self, t: float) -> float:
+        """1 : retoucher ; 0 : ne rien faire ; entre les deux : fondu, posé pendant que la personne est là."""
+        p = 1.0
+        for depart, retour in self.absences:
+            if depart <= t <= retour:
+                return 0.0
+            ecart = depart - t if t < depart else t - retour
+            p = min(p, ecart / FONDU_PRESENCE_SEC)
+        return p if p < 1.0 - 1e-6 else 1.0
 
     def a(self, t: float):
         import numpy as np
@@ -222,6 +258,7 @@ class Passe:
         self.gardes = gardes
         self.t = 0.0
         self.confiance = 1.0
+        self.presence = 1.0
         self.garde_masque: float | None = None
         self.masque_refuse = False
         self.mesurer_gardes = False
@@ -260,6 +297,8 @@ class Passe:
         ovale = self.P.liste(pts, OVALE) if pts is not None and self.P is not None else None
         cran = self.c.get("lumiere", 1.0) if self.retouche is None else self.retouche["lumiere"]
         cran *= self.confiance
+        if self.presence < 1:
+            cran *= self.presence
         gain = carte_gain(h, w, self.r["gain"], ovale if cran else None, cran)
         gain = cv2.resize(gain.astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
         b = np.array([float(x) ** (1 / 2.2) for x in self.r["balance"]], np.float32)
@@ -278,6 +317,11 @@ class Passe:
         import numpy as np
 
         if pts is None or self.P is None:
+            return f
+        if self.presence <= 0:
+            # La personne suivie est partie : un autre visage n'est pas retouché ; les fondus repartiront de son retour.
+            self.poids_dents = 0.0
+            self.garde_masque = None
             return f
         t = self.retouche
         if t is not None and not (t["lissage"] or t["mine"] or t["cernesYeux"] or t["dents"]):
@@ -344,10 +388,13 @@ class Passe:
         if dents:
             retoucher_dents(zone, m, self.poids_dents, dents, u)
         # Écrit en place : `f` est déjà une image neuve (sortie de la lumière), aucune copie de l'image entière.
+        avant = f[y0:y1, x0:x1].copy() if self.presence < 1 else None
         if g is None:
             f[y0:y1, x0:x1] = np.clip(zone, 0, 1)
         else:
             self.poser(f[y0:y1, x0:x1], zone, m, teinte, (y0, x0), pts)
+        if avant is not None:
+            f[y0:y1, x0:x1] = avant + (f[y0:y1, x0:x1] - avant) * self.presence
         return f
 
     def suivre_masque(self, zone, peau_demi, ovale, lissage_garde) -> bool:
@@ -401,11 +448,14 @@ class Passe:
         import numpy as np
 
         pts = self.P.a(t) if self.P is not None else None
+        self.presence = self.P.presence(t) if self.P is not None else 1.0
+        if self.presence <= 0:
+            self.poids_dents = 0.0
         if self.gardes is not None:
             self.t = t
             self.confiance = float(np.interp(t, *self.gardes.courbe))
             self.masque_refuse = False
-        zone = zone_visage(pts, self.P, f.shape, 0.2) if pts is not None and self.P is not None else None
+        zone = zone_visage(pts, self.P, f.shape, 0.2) if pts is not None and self.P is not None and self.presence > 0 else None
         if not self.sans_retouche:
             f = self.anti_grain(f, zone)
         f = self.lumiere(f, pts)
@@ -619,7 +669,8 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
             avant.append(None)
             continue
         img = np.frombuffer(brut, np.uint16).reshape(h, w, 3).astype(np.float32) / 65535.0
-        avant.append(mesurer_image(img, P, P.a(t)) if P is not None else None)
+        # Un instant où la personne suivie n'est pas (toute) là est sauté : un autre visage ne règle pas les gains.
+        avant.append(mesurer_image(img, P, P.a(t)) if P is not None and P.presence(t) >= 1 else None)
     teinte = parametre(demande, "teinte")
     reglages = reglages_video([m for m in avant if m], crans, reference, teinte if isinstance(teinte, str) else None)
     # Gardes du visage : décidées AVANT la première tranche (deux tranches voisines lisent la même courbe). Seul `true`
@@ -661,12 +712,12 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
                 img *= 1.0 / 65535.0
                 bouche = float(np.interp(t, bouche_t, bouche_v)) if bouche_t else 0.0
                 if gardes is not None:
-                    passe.mesurer_gardes = n in a_mesurer
+                    passe.mesurer_gardes = n in a_mesurer and (P is None or P.presence(a_mesurer[n]) >= 1)
                 sortie = passe.traiter(img, t, bouche)
                 del img
                 if gardes is not None and t >= debut - 1e-6 and passe.masque_refuse:
                     masques_refuses += 1
-                if n in a_mesurer and P is not None:
+                if n in a_mesurer and P is not None and P.presence(t) >= 1:
                     m = mesurer_image(sortie, P, P.a(t))
                     if m:
                         apres.append(m)
