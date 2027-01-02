@@ -14,7 +14,9 @@
     "tests/facecam/chat-montage.test.ts",
     "src/moteurs/montage-facecam/monteur/ordres-montage.ts",
     "src/domaine/compte-rendu-montage.ts",
-    "tests/facecam/ordres-montage.test.ts"
+    "tests/facecam/ordres-montage.test.ts",
+    "src/moteurs/montage-facecam/monteur/questions-montage.ts",
+    "tests/facecam/questions-montage.test.ts"
   ],
   "accords": []
 }

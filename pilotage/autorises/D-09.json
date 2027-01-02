@@ -13,7 +13,8 @@
     "studio-rendu/compositions/interface-claire/motion-v4/registre-v4.tsx",
     "studio-rendu/compositions/interface-claire/Compositions.tsx",
     "tests/facecam-animee/catalogue-v4-extensions.test.ts",
-    "tests/segments-rendu/version-compositions.json"
+    "tests/segments-rendu/version-compositions.json",
+    "tests/facecam-animee/registre-v4-repli-lot6.test.ts"
   ],
   "accords": []
 }

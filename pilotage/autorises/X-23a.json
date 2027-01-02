@@ -21,7 +21,8 @@
     "tests/capacites-conteneurs.test.ts",
     "tests/segments-rendu/version-compositions.json",
     "src/services/monteur-facecam.ts",
-    "tests/facecam/chat-montage.test.ts"
+    "tests/facecam/chat-montage.test.ts",
+    "src/briques/motion/expliquer-rendu.ts"
   ],
   "accords": []
 }

@@ -1,0 +1,10 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/dependances.ts",
+    "src/services/facecam-branchements.ts",
+    "docs/facecam/SORTS-ANIMEE.json",
+    "docs/facecam/SORTS-ANIMEE.md",
+    "tests/facecam/sorts-animee.test.ts"
+  ],
+  "accords": []
+}

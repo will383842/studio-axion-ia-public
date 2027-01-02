@@ -16,7 +16,11 @@
     "tests/facecam/attente-retouche.test.ts",
     "src/app/(studio)/face-camera/[videoId]/page.tsx",
     "src/services/captures-facecam.ts",
-    "tests/facecam/captures-service.test.ts"
+    "tests/facecam/captures-service.test.ts",
+    "src/domaine/proposition-monteur.ts",
+    "src/components/facecam/CarteProposition.tsx",
+    "tests/facecam/proposition-monteur.test.ts",
+    "tests/facecam/carte-proposition.test.tsx"
   ],
   "accords": []
 }
