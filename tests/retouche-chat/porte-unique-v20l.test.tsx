@@ -141,7 +141,7 @@ describe("S-14-b · inventaire et gardes", () => {
   it("(f) l'inventaire des interrupteurs porte la clé neuve, éteinte, avec son lecteur (R-9)", () => {
     const inv = readFileSync(INVENTAIRE, "utf8");
     expect(inv).toMatch(/\{ cle: "retoucheChat\.porteUnique", etat: "eteint", appel: "src\/components\/retouche-chat\/PorteUniqueChat\.tsx", declare: "src\/services\/retouche-chat\/routeur\.ts"/);
-    expect(inv).toMatch(/nombre: \{ litterales: 1, constantes: 7, gabarits: 0, planScenes: 0, retouche: 6, exclusCles: 0, parExpression: 3, env: 0 \}/);
+    expect(inv).toMatch(/nombre: \{ litterales: 1, constantes: 8, gabarits: 0, planScenes: 0, retouche: 6, exclusCles: 0, parExpression: 3, env: 0 \}/);
     expect(inv).not.toMatch(/retoucheChat\.porteUnique", etat: "allume"/);
   });
 
