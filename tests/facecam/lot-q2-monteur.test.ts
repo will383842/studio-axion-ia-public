@@ -288,6 +288,7 @@ describe("RELECTURE-92 · « coupe les bruitages pour toutes mes vidéos »", ()
     expect((await dire("coupe les bruitages")).texte).not.toContain("pour toutes vos vidéos");
     expect((await dire("remets les bruitages pour toutes mes vidéos")).texte).toContain("pas encore pour toutes vos vidéos");
   });
+<<<<<<< HEAD
 });
 
 describe("le rôle avec l'habillage garde ses signatures", () => {
@@ -298,4 +299,6 @@ describe("le rôle avec l'habillage garde ses signatures", () => {
       expect(r.consigne).toContain("volumeBruitages : {");
     }
   });
+=======
+>>>>>>> origin/master
 });

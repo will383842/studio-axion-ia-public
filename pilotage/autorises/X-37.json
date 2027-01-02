@@ -25,7 +25,8 @@
     "src/moteurs/montage-facecam/retouche.ts",
     "src/services/vues.ts",
     "tests/facecam/reglages-simples.test.tsx",
-    "tests/facecam/avis-envoi-simultane.test.ts"
+    "tests/facecam/avis-envoi-simultane.test.ts",
+    "tests/face-camera-parcours.test.tsx"
   ],
   "accords": []
 }
