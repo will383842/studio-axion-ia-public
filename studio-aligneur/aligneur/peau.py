@@ -73,8 +73,9 @@ def cote_eclaire(zone, peau):
     return np.clip(1 - (y - moy) / 0.25, 0.5, 1.0)
 
 
-def adoucir_peau(zone, peau, u: int):
-    """Version lissée de la zone (grain en partie gardé) et poids `cote`, réduit du côté déjà éclairé."""
+def adoucir_peau(zone, peau, u: int, garde=None):
+    """Version lissée de la zone (grain en partie gardé) et poids `cote`, réduit du côté déjà éclairé.
+    `garde` (gardes du visage) : poids 0 à 1 du lissage, calculé sur le détail fin."""
     import cv2
     import numpy as np
 
@@ -86,15 +87,57 @@ def adoucir_peau(zone, peau, u: int):
     # Le grain est à l'échelle de 1 à 2 pixels : séparation des fréquences à σ = 2.
     detail = zone - cv2.GaussianBlur(zone, (0, 0), 2.0)
     douce = cv2.resize(cv2.GaussianBlur(lisse, (0, 0), 0.75 * u), (zw, zh), interpolation=cv2.INTER_LINEAR) + detail * 0.75
+    if garde is not None:
+        douce = zone + (douce - zone) * garde(detail)[..., None]
     return douce, cote
 
 
-def teinter_peau(zone, m: dict, cote, mine: float, decalage, cernes: float | None = None):
-    """Teint, cernes et décalage Lab de la peau, sur la zone déjà lissée."""
+def garde_barbe(peau, ovale):
+    """Garde du lissage : la barbe (texture forte) reste intacte, dans le bas du visage seulement. `ovale` : en pixels
+    de la zone."""
+    import numpy as np
+
+    from .gardes_visage import poids_barbe
+
+    haut, bas = float(ovale[:, 1].min()), float(ovale[:, 1].max())
+    milieu, fondu = (haut + bas) / 2, max((bas - haut) * 0.1, 1.0)
+    rampe = np.clip((np.arange(peau.shape[0], dtype=np.float32) - milieu) / fondu, 0, 1)[:, None]
+
+    def garde(detail):
+        return 1 - rampe * (1 - poids_barbe(detail, peau))
+
+    return garde
+
+
+def forme_cou(forme, ovale, sous: float):
+    """Forme visage et cou (celle de la lumière) sous la ligne `sous`, le bas de la bouche : son bord doux fait descendre
+    le poids à 0 vers le bas du cou. `ovale` : en pixels de la zone."""
+    import numpy as np
+
+    from .teint import masque_visage_cou
+
+    hauteur = float(ovale[:, 1].max() - ovale[:, 1].min())
+    depart = np.clip((np.arange(forme[0], dtype=np.float32) - sous) / max(0.05 * hauteur, 1.0), 0, 1)
+    return masque_visage_cou(forme, ovale) * depart[:, None].astype(np.float32)
+
+
+def tons_de_peau(zone, peau_lab):
+    """1 sur la peau de la vidéo, 0 hors de ses tons (un col de chemise n'est jamais teinté)."""
+    import numpy as np
+
+    from .gardes_visage import ECART_PEAU, ecart_peau
+
+    d = ecart_peau(lab(np.clip(zone, 0, 1)), peau_lab)
+    return np.clip((ECART_PEAU - d) / (ECART_PEAU / 2), 0, 1).astype(np.float32)
+
+
+def teinter_peau(zone, m: dict, cote, mine: float, decalage, cernes: float | None = None, teinte=None):
+    """Teint, cernes et décalage Lab de la peau, sur la zone déjà lissée. `teinte` : masque de la teinte quand elle se
+    prolonge au cou (gardes du visage) ; absent : le masque de la peau."""
     import cv2
     import numpy as np
 
-    peau = m["peau"]
+    peau = m["peau"] if teinte is None else teinte
     cernes = mine if cernes is None else cernes
     # Teint : plus lumineux, plus chaud, un peu plus coloré (dans le seul masque de la peau).
     if mine:
