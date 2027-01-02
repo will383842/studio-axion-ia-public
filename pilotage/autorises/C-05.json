@@ -9,7 +9,8 @@
     "studio-aligneur/aligneur/capacites.py",
     "src/moteurs/montage-facecam/dependances.ts",
     "src/services/facecam-branchements.ts",
-    "studio-aligneur/tests/test_capacites.py"
+    "studio-aligneur/tests/test_capacites.py",
+    "studio-aligneur/tests/test_niveaux_retouche.py"
   ],
   "accords": []
 }
