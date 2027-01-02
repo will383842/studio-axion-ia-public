@@ -6,11 +6,11 @@ import "server-only";
 import { declinaisonsDemandees, formatsDemandes, lireFormatsFacecam } from "@/briques/formats-facecam/ratios";
 import { ambianceDeLut } from "@/domaine/ambiance-image";
 import { schemaStyleVerrouille, STYLE_NEUTRE, type OrigineStyle, type StyleVerrouille } from "@/domaine/facecam-style";
-import { defautsLus } from "@/briques/dosage-motion/reglage";
 import { appliquerReglages, champsOuverts, CRANS_VOLUME, lireReglages, phraseReglages, seulement, type CleReglage, type GesteStyle, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
 import type { Video } from "@/domaine/types";
 import { capaciteDisponible, capacitesDisponibles } from "./capacites-conteneurs";
 import { ecrireParametre, ErreurStudio, journaliser, lireParametre, sousVerrou } from "./_commun";
+import { lireDefautsDosage } from "./dosage-motion-defauts";
 import { lireReglageFacecam } from "./reglages-facecam";
 
 const CLE = "facecam.styleVerrouille";
@@ -165,7 +165,7 @@ const COPIES: Record<CleReglage, (vers: StyleVerrouille, de: StyleVerrouille) =>
  * sont recopiés dans le style, pour que les vidéos suivantes ne changent pas sans qu'on l'ait demandé.
  */
 async function avecDefautsDuStudio(s: StyleVerrouille): Promise<StyleVerrouille> {
-  const defauts = await defautsLus((id, defaut) => lireParametre<unknown>(id, defaut));
+  const defauts = await lireDefautsDosage();
   const volume = await lireReglageFacecam<unknown>("facecam.bruitagesVolume");
   s.animation.niveauParDefaut = defauts.facecam;
   if (typeof volume === "number" && volume >= -6 && volume <= 6) s.bruitages.volume = volume;
