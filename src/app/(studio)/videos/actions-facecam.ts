@@ -6,8 +6,10 @@
  * sérialisable ; la session est vérifiée par chaque service.
  */
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { rafraichirFaceCamera } from "@/app/(studio)/face-camera/rafraichir";
 import type { ImageFacecam } from "@/domaine/facecam";
+import type { ChoixPassage } from "@/moteurs/montage-facecam/monteur/choix-passages";
 import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
 import { repondreAvisPrise } from "@/services/envoi-facecam";
@@ -20,7 +22,7 @@ import { deciderLogo, type VueLogo } from "@/services/logos-outils";
 import {
   ajouterHabitude,
   annulerConsigneMonteur,
-  basculerCoupe,
+  basculerPassage,
   changerAnimationCarte,
   changerTexteCarte,
   deplacerCarte,
@@ -35,10 +37,12 @@ import {
   retirerPassage,
   reessayerEffetPassage,
   retoucherImage,
+  trierPassages,
   validerMonLook,
   revenirVersionAvant,
   type AnimationGardee,
   type HabitudeMonteur,
+  type PassagesTries,
   type ReponseFil,
 } from "@/services/monteur-facecam";
 import { lectureDeLaVersion, revenirAVersion, versionsDeLaVideo, type VueVersions } from "@/services/versions-facecam";
@@ -63,7 +67,28 @@ export async function annulerConsigneAction(videoId: string, consigneId: string)
 }
 
 export async function basculerCoupeAction(videoId: string, coupeId: string, retablir: boolean): Promise<Resultat<{ travailId: string }>> {
-  const r = await essayer(() => basculerCoupe(videoId, coupeId, retablir));
+  const r = await essayer(() => basculerPassage(videoId, coupeId, retablir));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
+  return r;
+}
+
+const idPassage = z.string().min(1).max(200);
+const schemaChoix = z.array(
+  z.discriminatedUnion("choix", [
+    z.strictObject({ id: idPassage, choix: z.literal("couper") }),
+    z.strictObject({ id: idPassage, choix: z.literal("garder") }),
+    z.strictObject({ id: idPassage, choix: z.literal("decaler"), debutSec: z.number(), finSec: z.number() }),
+  ]),
+);
+
+/** B-11b : plusieurs passages réglés d'un coup, un seul montage. */
+export async function trierPassagesAction(videoId: string, choix: ChoixPassage[], versionId?: string): Promise<Resultat<PassagesTries>> {
+  const r = await essayer(async () => {
+    const lus = schemaChoix.safeParse(choix);
+    if (!lus.success || (versionId !== undefined && typeof versionId !== "string")) throw new ErreurStudio("CHOIX_INVALIDES", "Choix illisibles : rouvrez la liste.");
+    return trierPassages(videoId, lus.data, { versionId });
+  });
   rafraichir(videoId);
   if (r.ok) rafraichirFaceCamera(videoId);
   return r;
