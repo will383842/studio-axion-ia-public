@@ -8,14 +8,20 @@ permissions:
 concurrency:
   group: mesure-a08
 jobs:
-  apercu:
+  serie:
+    name: ${{ matrix.serie }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        prise: [60s, 180s]
+        include:
+          - { serie: ref-400, options: "--cache 400" }
+          - { serie: cache-200, options: "--cache 200" }
+          - { serie: cache-100, options: "--cache 100" }
+          - { serie: paquet-separe-400, options: "--cache 400 --paquet separe" }
+          - { serie: bt709-400, options: "--cache 400 --couleur bt709" }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,30 +30,15 @@ jobs:
         with:
           node-version: 22
       - run: docker build -f deploiement/studio-rendu/Dockerfile -t rendu:essai .
-      - run: docker build -f "$(ls studio-aligneur/Dockerfile deploiement/studio-aligneur/Dockerfile 2>/dev/null | head -1)" -t aligneur:essai .
-      - name: Mesure X-22a
-        timeout-minutes: 28
+      - name: Cinq passages
         env:
-          PRISE: ${{ matrix.prise }}
-        run: |
-          mkdir -p /tmp/ma && chmod 777 /tmp/ma
-          docker run --rm --network none -v "$PWD/outils:/app/outils:ro" -v /tmp/ma:/travail rendu:essai node_modules/.bin/tsx /app/outils/mesure-apercu/composer.mts sons --dossier /travail
-          sudo chmod -R a+rwX /tmp/ma
-          for essai in 3; do
-            docker run --rm --network none --cpus 2 --memory 6000m -v "$PWD/outils:/app/outils:ro" -v "$PWD/studio-aligneur/tests:/app/tests:ro" -v /tmp/ma:/travail aligneur:essai \
-              python /app/outils/mesure-apercu/mesurer.py --dossier /travail --prise $PRISE --son /travail/son-$PRISE.mp4 --essais $essai
-            sudo chmod -R a+rwX /tmp/ma
-            docker run --rm --network none --cpus 4 --memory 3g --shm-size 1g -v "$PWD/outils:/app/outils:ro" -v /tmp/ma:/travail rendu:essai \
-              node_modules/.bin/tsx /app/outils/mesure-apercu/composer.mts rendre --dossier /travail --prise $PRISE --essais $essai
-          done
-      - name: Résultat au journal
+          OPTIONS: ${{ matrix.options }}
+        run: node outils/banc-facecam/mesure-memoire.mjs --image rendu:essai --passages 5 --sortie /tmp/mesures.jsonl $OPTIONS
+      - name: Résultat
         if: always()
         env:
-          PRISE: ${{ matrix.prise }}
+          SERIE: ${{ matrix.serie }}
         run: |
-          lscpu | grep 'Model name'; nproc
-          [ -s /tmp/ma/mesures.jsonl ] || exit 0
-          cat /tmp/ma/mesures.jsonl
-          node outils/mesure-apercu/decider.mjs /tmp/ma/mesures.jsonl | tee -a "$GITHUB_STEP_SUMMARY" || true
-          texte=$(sed -e 's/%/%25/g' /tmp/ma/mesures.jsonl | awk '{printf "%s%%0A", $0}')
-          echo "::notice title=apercu ${PRISE}::$(lscpu | grep 'Model name' | tr -s ' ')%0A${texte}"
+          [ -s /tmp/mesures.jsonl ] || exit 0
+          texte=$(sed -e 's/%/%25/g' /tmp/mesures.jsonl | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=serie ${SERIE}::$(lscpu | grep 'Model name' | tr -s ' ')%0A${texte}"
