@@ -161,8 +161,10 @@ export function ordresExpliquer(
   const finMot = x.mots.filter((m) => m.monteeSec !== null && m.monteeSec >= mot.monteeSec! && m.monteeSec < mot.monteeSec! + (telephone ? TELEPHONE.dureeSec : DUREE_SEC)).at(-1) ?? mot;
 
   const moment = s.replace(/\bquand je dis .*$/, "");
-  const zone = zoneDite(moment);
-  const cote = !zone && /\ba gauche\b/.test(moment) ? "gauche" : "droite";
+  const dite = zoneDite(moment);
+  const cote = !dite && /\ba gauche\b/.test(moment) ? "gauche" : "droite";
+  // X-23d : sans zone dite, celle dessinée à l'ajout.
+  const zone = dite ?? capture.zone;
   const legende = cites.find((q) => q !== dit && q.texte && !x.captures.some((c) => plat(c.nom) === plat(q.texte)))?.texte.split(/\s+/).slice(0, LEGENDE_MOTS).join(" ");
   const commun = { captureId: capture.id, largeur: capture.largeur, hauteur: capture.hauteur, ...(legende ? { legende } : {}) };
   const carte: CarteExpliquer = telephone ? { sorte: "capture-telephone", ...commun } : { sorte: "ecran-en-grand", ...commun, cote, ...(zone ? { zone } : {}) };

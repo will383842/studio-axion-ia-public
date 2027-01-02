@@ -1,7 +1,7 @@
 /** D-13 : la règle pure des captures (lecture, validation, placement sur les mots) et les zones cachées. */
 import { describe, expect, it } from "vitest";
 import { zoneEnPixels } from "@/components/facecam/parcours/masquer-capture";
-import { CAPTURES_MAX, lireCaptures, placerCaptures, type CaptureFacecam } from "@/domaine/captures-facecam";
+import { CAPTURES_MAX, lireCaptures, lireZone, placerCaptures, type CaptureFacecam } from "@/domaine/captures-facecam";
 
 const capture = (id: string, x: Partial<CaptureFacecam> = {}): CaptureFacecam => ({ id, fichierId: `f-${id}`, nom: "Capture 1", phrase: "", largeur: 100, hauteur: 200, rienACacher: false, zonesCachees: 1, valideLe: "2026-01-01T00:00:00.000Z", ...x });
 const mots = (texte: string) => texte.split(" ").map((mot, k) => ({ mot, debutSec: k, finSec: k + 0.5 }));
@@ -54,5 +54,12 @@ describe("D-13 · zones cachées", () => {
   it("agrandies de 4 px de chaque côté, sans sortir de l'image", () => {
     expect(zoneEnPixels({ x: 0.1, y: 0.2, l: 0.5, h: 0.1 }, 1000, 1000)).toEqual({ x: 96, y: 196, l: 508, h: 108 });
     expect(zoneEnPixels({ x: 0, y: 0, l: 1, h: 1 }, 300, 200)).toEqual({ x: 0, y: 0, l: 300, h: 200 });
+  });
+});
+
+describe("X-23d · lire une zone", () => {
+  it("juste : rendue ; hors de l'image, vide ou illisible : rien", () => {
+    expect(lireZone({ x: 0, y: 0, l: 1, h: 1 })).toEqual({ x: 0, y: 0, l: 1, h: 1 });
+    for (const z of [null, "a", { x: -0.1, y: 0, l: 0.5, h: 0.5 }, { x: 0, y: 0, l: 0, h: 0.5 }]) expect(lireZone(z)).toBeUndefined();
   });
 });

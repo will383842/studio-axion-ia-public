@@ -224,3 +224,15 @@ describe("D-13 · une retouche enregistrée en même temps n'est pas perdue", ()
     else expect(liste.map((c) => c.fichierId)).toEqual(["f1"]);
   });
 });
+
+describe("X-23d · la zone à regarder", () => {
+  it("rangée avec la capture quand elle est juste", async () => {
+    const zone = { x: 0.1, y: 0.2, l: 0.4, h: 0.3 };
+    expect((await ajouter("f1", { zone }))[0].zone).toEqual(zone);
+  });
+  it("fausse, envoyée à la main : oubliée, la capture est gardée", async () => {
+    const liste = await ajouter("f1", { zone: { x: 0.9, y: 0, l: 0.5, h: 0.1 } });
+    expect(liste).toHaveLength(1);
+    expect(liste[0]).not.toHaveProperty("zone");
+  });
+});

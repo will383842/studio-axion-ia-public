@@ -1,13 +1,13 @@
 "use server";
 
 /** Actions serveur des captures d'écran face caméra (D-13). Chaque service exige la session et le réglage allumé. */
-import type { CaptureFacecam } from "@/domaine/captures-facecam";
+import type { Cadre01, CaptureFacecam } from "@/domaine/captures-facecam";
 import { essayer, type Resultat } from "@/services/_commun";
 import { ajouterCapture, listerCaptures, retirerCapture } from "@/services/captures-facecam";
 
 export async function ajouterCaptureAction(
   varianteId: string,
-  x: { fichierId: string; nom: string; phrase: string; rienACacher: boolean; zonesCachees: number; largeur?: number; hauteur?: number },
+  x: { fichierId: string; nom: string; phrase: string; rienACacher: boolean; zonesCachees: number; largeur?: number; hauteur?: number; zone?: Cadre01 },
 ): Promise<Resultat<CaptureFacecam[]>> {
   return essayer(() => ajouterCapture(varianteId, x));
 }
