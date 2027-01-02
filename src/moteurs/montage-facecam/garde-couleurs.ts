@@ -24,12 +24,13 @@ export const MESSAGE_COULEURS =
 
 /**
  * Paires (instant de l'export, instant et cadre dans la prise étalonnée) réparties sur la vidéo. `bandeX` : colonne de
- * la source où commence la passe image (son cadre est la bande utile). Aucun instant possible : liste vide.
+ * la source où commence la passe image (son cadre est la bande utile) ; `echelle` : celle de la passe (C-08a). Aucun instant possible : liste vide.
  */
-export function pairesCouleurs(plans: Pick<PlanCamera, "debutSec" | "finSec" | "priseDebutSec" | "cadre">[], bandeX: number, couverts: { debutSec: number; finSec: number }[], dureeSec: number, max = PAIRES_COULEURS_MAX): ControleCouleurs["paires"] {
+export function pairesCouleurs(plans: Pick<PlanCamera, "debutSec" | "finSec" | "priseDebutSec" | "cadre">[], bandeX: number, couverts: { debutSec: number; finSec: number }[], dureeSec: number, max = PAIRES_COULEURS_MAX, echelle = 1): ControleCouleurs["paires"] {
   const libre = (t: number) => !couverts.some((c) => t > c.debutSec - MARGE_RACCORD_SEC && t < c.finSec + MARGE_RACCORD_SEC);
   const paires: ControleCouleurs["paires"] = [];
   const candidats = 4 * max;
+  const a = (v: number) => (echelle === 1 ? v : Math.round(v * echelle));
   for (let i = 0; i < candidats && paires.length < max; i++) {
     // Instants répartis (milieux de tranches), essayés dans un ordre qui couvre toute la vidéo dès les premiers.
     const k = (i * 7) % candidats;
@@ -37,7 +38,7 @@ export function pairesCouleurs(plans: Pick<PlanCamera, "debutSec" | "finSec" | "
     const p = plans.find((x) => t >= x.debutSec + MARGE_RACCORD_SEC && t < x.finSec - MARGE_RACCORD_SEC);
     if (!p || !libre(t)) continue;
     const c = p.cadre;
-    paires.push({ exportSec: t, referenceSec: +(p.priseDebutSec + t - p.debutSec).toFixed(3), cadre: { x: Math.max(0, c.x - bandeX), y: c.y, largeur: c.largeur, hauteur: c.hauteur } });
+    paires.push({ exportSec: t, referenceSec: +(p.priseDebutSec + t - p.debutSec).toFixed(3), cadre: { x: a(Math.max(0, c.x - bandeX)), y: a(c.y), largeur: a(c.largeur), hauteur: a(c.hauteur) } });
   }
   return paires.sort((a, b) => a.exportSec - b.exportSec);
 }

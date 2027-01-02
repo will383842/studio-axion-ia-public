@@ -171,13 +171,22 @@ async function fabriquer(c: CommandeFabrication) {
 }
 
 describe("rien ne change dans la vidéo", () => {
-  it("sans style, au style neutre ou tout allumé : mêmes demandes à l'aligneur et mêmes coupes", async () => {
+  it("sans style ou au style neutre : mêmes demandes ; tout allumé : mêmes coupes, seuls les réglages branchés s'ajoutent", async () => {
     const reference = await fabriquer(commande(undefined));
     expect(reference.demandes.length).toBeGreaterThan(0);
     // Sans coupe trouvée, la comparaison des coupes porterait sur des listes vides.
     expect(reference.coupes.auto.map((c) => c.type)).toEqual(expect.arrayContaining(["silence", "reprise"]));
     expect(reference.coupes.auto.length).toBeGreaterThan(0);
     const allume = avec({ aligneur: "libre", fauxPositifs: true, coupeAuCreux: true, rythmeCoupes: "serre", reprisesAvecTexte: true, niveauxDeConfiance: true, reprisesClaude: true, reecoute: true, controleRaccords: true }, { profilSon: "clair", alertesSon: true });
-    for (const style of [STYLE_NEUTRE, allume]) expect(await fabriquer(commande(style))).toStrictEqual(reference);
+    expect(await fabriquer(commande(STYLE_NEUTRE))).toStrictEqual(reference);
+    // B-17 est branché : tout allumé, la demande de son porte en plus `controleRaccords`, et rien d'autre ne change.
+    const tout = await fabriquer(commande(allume));
+    expect(tout.demandes.filter((d) => d.route === "son").map((d) => d.parametres?.controleRaccords)).toEqual([true]);
+    const sansAjout = tout.demandes.map((d) => {
+      const { controleRaccords: _ajout, ...parametres } = d.parametres ?? {};
+      void _ajout;
+      return { ...d, parametres };
+    });
+    expect({ ...tout, demandes: sansAjout }).toStrictEqual(reference);
   });
 });

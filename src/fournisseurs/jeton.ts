@@ -165,6 +165,8 @@ const nouvelle = (id: string, rang: RangJeton) => ({ id, rang, depuis: 0, vuLe: 
 
 function rangFacecam(route: RouteFacecam, demande: DemandeFacecam): RangJeton | null {
   if (route === "son") return 0;
+  // B-16 : la réécoute d'une vidéo presque finie ne passe pas derrière les nouvelles.
+  if (route === "transcrire" && demande.parametres?.reecoute === true) return 0;
   if (route !== "image") return 2;
   const etape = demande.parametres?.etape ?? "passe";
   return etape === "cadrage" ? 0 : etape === "passe" ? 1 : null;

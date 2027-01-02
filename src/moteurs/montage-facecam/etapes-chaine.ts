@@ -68,6 +68,8 @@ export function etapesSelonChaine(etapes: EtapeTravail[], etat: EtatChaine): Eta
     // 10/10 : export refusé par le garde-fou des couleurs (jamais livré).
     export: etat.echec?.brique === "export" ? { statut: "echec", progression: 99 } : etat.fini ? fait : hab?.composition ? enCours(Math.max(1, Math.min(99, progressionCompo))) : { statut: "en_attente", progression: 0 },
     controle: etat.fini ? fait : { statut: "en_attente", progression: 0 },
+    // B-16 : non faite ou faite, l'étape est close ; jamais en échec.
+    reecoute: etat.fini || (etat.reecoute && etat.reecoute.statut !== "en-cours") ? fait : etat.reecoute ? enCours(statutTravail(etat, "reecoute").progression || 1) : { statut: "en_attente", progression: 0 },
   };
   return etapes.map((e) => {
     if (e.statut === "ignoree") return e;
