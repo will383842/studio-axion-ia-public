@@ -8,6 +8,7 @@ import { EncartFormatFacecam } from "@/components/facecam/EncartFormatFacecam";
 import { ListeVersions } from "@/components/facecam/ListeVersions";
 import { AvantApresLie } from "@/components/facecam/parcours/AvantApresLie";
 import { BoutonMontageComplet } from "@/components/facecam/parcours/BoutonMontageComplet";
+import { CarteExtraitsLie } from "@/components/facecam/parcours/CarteExtraitsLie";
 import { CarteOuvertureLiee } from "@/components/facecam/parcours/CarteOuvertureLiee";
 import { CarteReglesLiee } from "@/components/facecam/parcours/CarteReglesLiee";
 import { MesMots, MotsAVerifier } from "@/components/facecam/parcours/MesMots";
@@ -38,6 +39,7 @@ import { phraseRelance } from "@/domaine/relance-facecam";
 import { raisonDeRefus } from "@/domaine/version-choisissable";
 import { exigerSession } from "@/services/auth";
 import { dicteePossible } from "@/services/dictee-facecam";
+import { extraitsDeLaVideo } from "@/services/extraits-facecam";
 import { listerRemarques } from "@/services/remarques-facecam";
 import { vueReglagesVideo, vueVotreVideo } from "@/services/monteur-facecam";
 import { lireReglageFacecam } from "@/services/reglages-facecam";
@@ -139,6 +141,7 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   const monStyle = style ? await vueMonStyle(v.id).catch(() => null) : null;
   // Réglages éteints : ces deux lectures sont refusées, rien n'est rendu.
   const ouvertures = prete ? await ouverturesDeLaVideo(v.id).catch(() => null) : null;
+  const extraits = prete ? await extraitsDeLaVideo(v.id).catch(() => null) : null;
   const regles = prete ? await proposerRegles(v.id).catch(() => null) : null;
   // La chaîne note le saut même réglages éteints : le bouton suit `facecam.arretClair`.
   const montageComplet = (await lireReglageFacecam<boolean>("facecam.arretClair")) === true;
@@ -148,6 +151,7 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
       <LecteurEtTelechargements d={d} />
       {carnet && <CarnetRetoursLie videoId={v.id} {...carnet} possible={!enFabrication} />}
       {ouvertures && <CarteOuvertureLiee videoId={v.id} initiale={ouvertures} />}
+      {extraits && <CarteExtraitsLie videoId={v.id} initiale={extraits} />}
       {constats.length > 0 && <VotrePrise constats={constats} />}
       {montageComplet && <BoutonMontageComplet videoId={v.id} sauts={(d.versionCourante?.projetMontage as { sauts?: { brique: string }[] } | undefined)?.sauts} />}
       <MotsAVerifier videoId={v.id} douteux={douteux} />
