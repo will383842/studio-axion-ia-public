@@ -1052,6 +1052,37 @@ def decalage_synchro(chemin: str, plans: list[dict], prise: str, images_par_sec:
     return {"images": int(round(total * images_par_sec)), "ms": round(total * 1000), "sonMs": round(son_sec * 1000), "fluxMs": round(flux_sec * 1000), "correlation": round(scores[max(scores, key=scores.get)], 3)}
 
 
+def _pixels_zones_peau(image, boite):
+    """Pixels des trois `ZONES_PEAU` de la boîte de l'ovale `boite` (x, y, largeur, hauteur en pixels) ; None sous 50."""
+    import numpy as np
+
+    H, W = image.shape[:2]
+    bx, by, bw, bh = boite
+    pixels = []
+    for (x0, y0, x1, y1) in ZONES_PEAU:
+        xa, xb = int(max(0, bx + x0 * bw)), int(min(W, bx + x1 * bw))
+        ya, yb = int(max(0, by + y0 * bh)), int(min(H, by + y1 * bh))
+        if xb - xa >= 2 and yb - ya >= 2:
+            pixels.append(image[ya:yb, xa:xb].reshape(-1, 3))
+    if not pixels:
+        return None
+    zone = np.concatenate(pixels)
+    return zone if len(zone) >= 50 else None
+
+
+def _mediane_lab(zone) -> list[float]:
+    import numpy as np
+
+    lab_z = lab(zone.reshape(-1, 1, 3)).reshape(-1, 3)
+    return [float(np.median(lab_z[:, k])) for k in range(3)]
+
+
+def mesurer_zones_peau(image_rgb01, boite) -> list[float] | None:
+    """Médiane Lab des deux joues et du front d'une image R'G'B' [0, 1] ; None quand les zones sont illisibles."""
+    zone = _pixels_zones_peau(image_rgb01, boite)
+    return None if zone is None else _mediane_lab(zone)
+
+
 def mesurer_visage_montage(chemin: str, plans: list[dict], piste: dict, sortie_px: tuple[int, int], images_par_sec: int = IMAGES_PAR_SEC) -> dict | None:
     """Luminance et teinte de la peau mesurées sur la PISTE MONTÉE (après la passe, la LUT et l'encodage 10 bits),
     décodée comme un lecteur : YUV BT.709 plage tv → R'G'B' (matrice EXPLICITE, jamais la BT.601 par défaut).
@@ -1084,22 +1115,15 @@ def mesurer_visage_montage(chemin: str, plans: list[dict], piste: dict, sortie_p
         if brut is None:
             continue
         img = np.frombuffer(brut, np.uint16).reshape(H, W, 3)
-        pixels = []
-        for (x0, y0, x1, y1) in ZONES_PEAU:
-            xa, xb = int(max(0, bx + x0 * bw)), int(min(W, bx + x1 * bw))
-            ya, yb = int(max(0, by + y0 * bh)), int(min(H, by + y1 * bh))
-            if xb - xa >= 2 and yb - ya >= 2:
-                pixels.append(img[ya:yb, xa:xb].reshape(-1, 3))
-        if not pixels:
+        pixels = _pixels_zones_peau(img, (bx, by, bw, bh))
+        if pixels is None:
             continue
-        zone = np.concatenate(pixels).astype(np.float32) / 65535.0
-        if len(zone) < 50:
-            continue
+        zone = pixels.astype(np.float32) / 65535.0
         lumas.append(float(np.median(zone @ np.array(LUMA, np.float32))) * 255.0)
-        lab_z = lab(zone.reshape(-1, 1, 3)).reshape(-1, 3)
-        l_s.append(float(np.median(lab_z[:, 0])))
-        a_s.append(float(np.median(lab_z[:, 1])))
-        b_s.append(float(np.median(lab_z[:, 2])))
+        clarte, vert_rouge, bleu_jaune = _mediane_lab(zone)
+        l_s.append(clarte)
+        a_s.append(vert_rouge)
+        b_s.append(bleu_jaune)
     if len(lumas) < 3:
         return None
     a, b = float(np.median(a_s)), float(np.median(b_s))
