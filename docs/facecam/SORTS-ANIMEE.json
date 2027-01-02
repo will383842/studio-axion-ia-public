@@ -45,6 +45,7 @@
   "src/moteurs/montage-facecam/monteur/expliquer.ts": {"sort": "unique", "pourquoi": "lit les nombres dits avec la fonction de l'ancien format", "fiche": "X-23c"},
   "src/moteurs/montage-facecam/monteur/jauge-chiffre.ts": {"sort": "unique", "pourquoi": "lit les nombres dits avec la fonction de l'ancien format", "fiche": "X-23c"},
   "src/moteurs/montage-facecam/plaquettes-face-camera.ts": {"sort": "liste", "pourquoi": "reprend le catalogue et la forme des éléments de l'ancien plan pour la face caméra"},
+  "src/services/attente-retouche.ts": {"sort": "liste", "pourquoi": "attente habituelle d’une retouche : les travaux des deux formats face caméra sont comptés"},
   "studio-rendu/compositions/interface-claire/motion-v4/lot7/rendus-lot7.tsx": {"sort": "liste", "pourquoi": "dessine des éléments de la forme de l'ancien plan"},
   "src/domaine/facecam-allumage.ts": {"sort": "liste", "pourquoi": "registre d'allumage face caméra, qui nomme aussi l'ancien format"},
   "src/domaine/formats-masques.ts": {"sort": "liste", "pourquoi": "renvoie l'ancien format vers son remplaçant"},
