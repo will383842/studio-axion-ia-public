@@ -2,7 +2,7 @@
 
 /**
  * Actions serveur de « Votre vidéo » face caméra (plan facecam v4, lot D) : fil « Discuter avec mon monteur »,
- * consignes, coupes, image, version d'avant, habitudes et animations gardées. Chaque action renvoie un Resultat
+ * consignes, coupes, image, version d'avant, liste des versions, habitudes et animations gardées. Chaque action renvoie un Resultat
  * sérialisable ; la session est vérifiée par chaque service.
  */
 import { revalidatePath } from "next/cache";
@@ -36,6 +36,7 @@ import {
   type HabitudeMonteur,
   type ReponseFil,
 } from "@/services/monteur-facecam";
+import { lectureDeLaVersion, revenirAVersion, versionsDeLaVideo, type VueVersions } from "@/services/versions-facecam";
 
 function rafraichir(videoId?: string) {
   revalidatePath("/videos");
@@ -198,5 +199,21 @@ export async function releverPlafondAction(nouveauUsd: number): Promise<Resultat
   const r = await essayer(() => releverPlafond(nouveauUsd));
   revalidatePath("/reglages");
   if (r.ok) rafraichirFaceCamera();
+  return r;
+}
+
+/** X-21 : la liste des versions (`toutes` : les changements de chaque ligne, pas seulement des dix premières). */
+export async function versionsDeLaVideoAction(videoId: string, toutes?: boolean): Promise<Resultat<VueVersions>> {
+  return essayer(() => versionsDeLaVideo(videoId, { toutes }));
+}
+
+export async function lectureDeLaVersionAction(videoId: string, versionId: string): Promise<Resultat<{ adresse: string; numero: number }>> {
+  return essayer(() => lectureDeLaVersion(videoId, versionId));
+}
+
+export async function revenirAVersionAction(videoId: string, versionId: string): Promise<Resultat<{ numero: number; phrase: string }>> {
+  const r = await essayer(() => revenirAVersion(videoId, versionId));
+  rafraichir(videoId);
+  if (r.ok) rafraichirFaceCamera(videoId);
   return r;
 }
