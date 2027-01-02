@@ -43,6 +43,10 @@ export interface ServicesFacecam {
   arretClair?: () => Promise<boolean>;
   /** X-36 : vos mots pour la transcription, le plus récent d'abord (`facecam.vosMots`, éteint par défaut : aucun). */
   vosMots?: () => Promise<string[]>;
+  /** B-12 : relecture des reprises (un appel Claude) ; ne sert que si le style de la commande l'allume. */
+  relireReprises?: (c: CommandeFabrication, travailId?: string) => DependancesChaine["relireReprises"];
+  /** C-13 : avis sur la prise (`facecam.avisPrise`, éteint par défaut). */
+  avisPrise?: (c: CommandeFabrication) => DependancesChaine["avisPrise"];
   /** Agent monteur (lot D, `monteurPourFabrication`). `travailId` (lot G) : le plafond du monteur court depuis son début. */
   monteur?: (c: CommandeFabrication, travailId?: string) => DependancesChaine["monteur"];
   /** Décor IA (lot E1, `passeDecorFacecam`) ; appelé seulement si la commande l'a demandé. */
@@ -149,6 +153,8 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
   const habillage = outilsHabillage(env, recetteFacecam(commande));
   const monteur = services.monteur?.(commande, travailId);
   const relire = services.relecture?.(commande, travailId);
+  const relireReprises = services.relireReprises?.(commande, travailId);
+  const avisPrise = services.avisPrise?.(commande);
   const decor = (c.entrees as { facecamDecorIa?: unknown } | undefined)?.facecamDecorIa === true ? services.decor?.(commande, travailId) : undefined;
   const effetsRealistes = services.effetsRealistes?.(commande, travailId); // Lot K
   // Mission H : multicaméra, seulement si l'habillage est réel (la passe rend `null` quand l'option est coupée).
@@ -194,6 +200,8 @@ export function dependancesChaineParDefaut(c: Pick<CommandeFabrication, "entrees
     // Raccords du lot E (facultatifs) : agent monteur, Décor IA, habillage dans studio-rendu.
     ...(monteur ? { monteur } : {}),
     ...(relire ? { relire } : {}),
+    ...(relireReprises ? { relireReprises } : {}),
+    ...(avisPrise ? { avisPrise } : {}),
     ...(decor ? { decor } : {}),
     ...(effetsRealistes ? { effetsRealistes } : {}),
     ...(habillage ? { habillage: captures ? avecCaptures(habillage, captures, urlLecture) : habillage } : {}),

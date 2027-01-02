@@ -3,6 +3,7 @@
  * Aucun constat n'arrête la vidéo. Les temps sont ceux de la PRISE. Les phrases ne montrent ni seuil ni chiffre brut.
  */
 import type { Intervalle } from "@/briques/coupes";
+import type { Accroche } from "./accroches";
 import { mediane, type EchantillonVisage, type PisteVisage } from "@/briques/realisation/piste";
 import { GESTES_ARRET, type ConstatPrise } from "@/domaine/facecam-constats";
 import { COTE_LONG_MIN, DEBIT_MIN_BITS, SEUILS_AVIS } from "@/domaine/facecam-parcours";
@@ -93,3 +94,56 @@ export function constatsImage(m: MesuresPrise): ConstatPrise[] {
   if (!gardes.length) dire("image-non-verifiee");
   return constats.map((c, i) => ({ ...c, source: "image", gestes: i === 0 ? [GESTES_ARRET.autreVideo] : [] }));
 }
+
+/* ------------------------------------------------------------------ */
+/* Dans la chaîne : accroche                                           */
+/* ------------------------------------------------------------------ */
+
+declare module "./chaine" {
+  interface EtatChaine {
+    constatsPrise?: ConstatPrise[];
+    avisPrise?: { fait?: true; attentes?: number };
+  }
+  interface DependancesChaine {
+    /** `null` : réglage `facecam.avisPrise` éteint. */
+    avisPrise?: () => Promise<{ tailleOctets?: number } | null>;
+  }
+}
+
+/** Tours d'essai (au plus) quand la piste du visage ne se lit pas. */
+const ATTENTE_PISTE_TOURS = 6;
+
+/** `apresCoupes` : agit une fois, quand l'analyse du visage est réglée ; ne fait jamais attendre la vidéo. */
+export const avisPrise: Accroche = async ({ etat, commande, deps }) => {
+  const visages = etat.travaux.visages;
+  if (!deps.avisPrise || etat.avisPrise?.fait || !etat.coupes || (visages?.statut !== "termine" && visages?.statut !== "echec")) return "continuer";
+  try {
+    const prise = commande.prises?.find((p) => p.partie === "version") ?? commande.prises?.[0];
+    const reglage = await deps.avisPrise();
+    if (!reglage) return "continuer";
+    const r = visages.resultat as { pisteVisageCle?: string; largeurSource?: number; hauteurSource?: number } | undefined;
+    let piste: PisteVisage | null = null;
+    if (visages.statut === "termine" && r?.pisteVisageCle) {
+      piste = ((await deps.lireJsonGz?.(r.pisteVisageCle).catch(() => null)) as PisteVisage | null | undefined) ?? null;
+      const attentes = (etat.avisPrise?.attentes ?? 0) + 1;
+      if (!piste && attentes <= ATTENTE_PISTE_TOURS) {
+        etat.avisPrise = { attentes };
+        return "continuer";
+      }
+    }
+    const constats = constatsImage({
+      piste,
+      panne: !piste,
+      gardes: etat.coupes.gardes,
+      dureeSec: prise?.dureeSec ?? etat.coupes.dureeSourceSec,
+      ...(r?.largeurSource && r.hauteurSource ? { source: { largeur: r.largeurSource, hauteur: r.hauteurSource } } : {}),
+      ...(reglage.tailleOctets ? { tailleOctets: reglage.tailleOctets } : {}),
+    });
+    // Les constats des autres mesures (couleurs, son) restent.
+    etat.constatsPrise = [...(etat.constatsPrise ?? []).filter((c) => !c.id.startsWith("image-")), ...constats];
+    etat.avisPrise = { fait: true };
+  } catch (e) {
+    console.warn("[facecam] avis sur la prise impossible :", e instanceof Error ? e.message : e);
+  }
+  return "continuer";
+};

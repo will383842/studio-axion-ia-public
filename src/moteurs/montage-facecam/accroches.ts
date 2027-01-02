@@ -9,6 +9,7 @@
  * ajouté à `EtatChaine` reste facultatif. Une erreur levée remonte telle quelle, comme celle d'une étape de la chaîne.
  */
 import { VERROUS_FACECAM } from "@/domaine/facecam-verrous";
+import { lumiereStableDeLaCommande } from "@/domaine/lumiere-stable";
 import { resumeCoupes } from "@/briques/coupes";
 import type { CommandeFabrication, MotHorodate } from "@/domaine/types";
 import { visageDuPlan } from "@/briques/formats-facecam/cadrage";
@@ -16,9 +17,11 @@ import type { RectanglePx } from "@/briques/formats-facecam/zones";
 import { ZONES } from "@/briques/plan-scenes/zones";
 import { echantillonsEntre, type PisteVisage } from "@/briques/realisation";
 import { visageCache } from "@/briques/regardeur/porte-visage";
+import { avisPrise } from "./avis-prise";
 import { gardesSiTropCourt, motifArret, PHRASES_ARRET, priseEntiere } from "./arret-clair";
 import type { ContexteChaine, DependancesChaine, EtatChaine } from "./chaine";
 import { preparerRecalcul } from "./recalcul-coupes";
+import { relireReprises } from "./reprises-claude";
 import { bilanDeLaChaine } from "./controle-fin";
 import { arreterSiDisquePlein } from "./place-disque";
 import { texteMonteDesGardes } from "./retouche";
@@ -42,7 +45,7 @@ export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
   /** La transcription est terminée ou ratée ; avant les coupes. */
   apresMiseEnTexte: [arreterSiDisquePlein, preparerRecalcul, arretSiRienDit],
   /** Les coupes sont posées ; avant le monteur. */
-  apresCoupes: [resteAssez],
+  apresCoupes: [resteAssez, relireReprises, avisPrise],
   /** Le son est terminé. */
   apresSon: [],
   /** L'image est prête et les plans posés ; avant le cadrage. */
@@ -189,7 +192,7 @@ async function controleDeFin({ etat, commande, deps }: ContexteAccroche): Promis
   delete etat.controleFin;
   try {
     noterExportSoigne(etat, commande);
-    if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false });
+    if ((await deps.controleCommun?.()) === true) etat.controleFin = bilanDeLaChaine(etat, { sousTitresDemandes: commande.briques["sous-titres"] !== false, ...(lumiereStableDeLaCommande(commande).stabiliserLumiere ? { lumiereStable: true } : {}) });
   } catch (e) {
     console.warn("[facecam] contrôle de fin impossible :", e instanceof Error ? e.message : e);
   }

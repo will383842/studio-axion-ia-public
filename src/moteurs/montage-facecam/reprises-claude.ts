@@ -6,7 +6,9 @@
  * coupe. Le branchement dans la chaîne n'est pas ici : rien n'appelle encore ce fichier.
  */
 import { z } from "zod";
-import type { Intervalle } from "@/briques/coupes";
+import { appliquerRecalages, type Intervalle } from "@/briques/coupes";
+import { lireReglagesCoupesSon } from "./reglages-coupes-son";
+import type { Accroche } from "./accroches";
 import { finitPhrase, memeMot, phrasesDuTexte, tokens } from "@/briques/coupes/texte";
 import type { CoupeFacecam } from "@/domaine/facecam";
 import type { MotHorodate } from "@/domaine/types";
@@ -282,4 +284,70 @@ export function doutesAvecAvis(doutes: readonly CoupeFacecam[], avis: Pick<Resul
     ...doutes.filter((d) => !avis.remplaces.includes(d.id)).map((d) => (avis.confirmes.includes(d.id) ? { ...d, niveau: "probable" as const, raisons: [...new Set([...(d.raisons ?? []), RAISON])] } : d)),
     ...avis.ajoutes,
   ].sort((a, b) => a.debutSec - b.debutSec);
+}
+
+/* ------------------------------------------------------------------ */
+/* Dans la chaîne : accroche et ligne du bilan                         */
+/* ------------------------------------------------------------------ */
+
+export interface AvisReprises {
+  statut: "fait" | "indisponible";
+  ajoutes: number;
+  confirmes: number;
+}
+
+declare module "./chaine" {
+  interface EtatChaine {
+    avisReprises?: AvisReprises;
+  }
+  interface DependancesChaine {
+    /** Un appel Claude ; `null` : pas de réponse. Absent : éteint. */
+    relireReprises?: (e: { phrases: readonly PhraseNumerotee[]; texteValide?: string }) => Promise<{ propositions: unknown } | null>;
+  }
+}
+
+/**
+ * `apresCoupes` : une seule fois, jamais sur une retouche (monteur ou son déjà là). Les passages acceptés deviennent des
+ * doutes : la vidéo est montée pareil. Panne : `indisponible`, jamais d'attente ni de second essai.
+ */
+export const relireReprises: Accroche = async ({ etat, commande, deps }) => {
+  const coupes = etat.coupes;
+  if (!coupes || etat.avisReprises || etat.monteur || etat.travaux.son || !deps.relireReprises) return "continuer";
+  const reglages = lireReglagesCoupesSon(commande.styles?.styleVerrouille).coupes;
+  if (!reglages.reprisesClaude || !reglages.niveauxDeConfiance) return "continuer";
+  const doutes = coupes.doutes ?? [];
+  if (!doutes.length && coupes.mode !== "libre") return "continuer";
+  const indisponible = () => {
+    etat.avisReprises = { statut: "indisponible", ajoutes: 0, confirmes: 0 };
+  };
+  try {
+    const resultat = etat.travaux.transcrire?.resultat as { mots?: MotHorodate[]; transcriptionCle?: string } | undefined;
+    const lu = Array.isArray(resultat?.mots) ? resultat : resultat?.transcriptionCle ? ((await deps.lireJsonGz?.(resultat.transcriptionCle)) as { mots?: MotHorodate[] } | null | undefined) : null;
+    const phrases = lu?.mots?.length ? phrasesDeLaPrise(appliquerRecalages(lu.mots, coupes.recalages), coupes.gardes, doutes) : null;
+    const lignes = (commande.script?.blocs ?? []).flatMap((b) => b.segments.map((x) => x.texte.trim())).filter(Boolean);
+    const texteValide = (lignes.length ? lignes.join("\n") : commande.script?.texteComplet?.trim()) || undefined;
+    const reponse = phrases ? await deps.relireReprises({ phrases, ...(texteValide ? { texteValide } : {}) }) : null;
+    const lue = schemaReprises.safeParse(reponse?.propositions);
+    if (!phrases || !lue.success) indisponible();
+    else {
+      const avis = appliquerReprises({ phrases, propositions: lue.data.reprises, ...(texteValide ? { texteValide } : {}), dureeSec: coupes.dureeSortieSec, doutes });
+      const neufs = doutesAvecAvis(doutes, avis);
+      if (neufs.length) coupes.doutes = neufs;
+      etat.avisReprises = { statut: "fait", ajoutes: avis.ajoutes.length, confirmes: avis.confirmes.length };
+      console.info(`[facecam] reprises : ${phrases.length} phrases, ${lue.data.reprises.length} propositions, refus ${avis.refus.map((x) => x.motif).join(",") || "aucun"}`);
+    }
+  } catch (e) {
+    console.warn("[facecam] relecture des reprises impossible :", e instanceof Error ? e.message : e);
+    indisponible();
+  }
+  return "continuer";
+};
+
+/** Ligne du bilan ; rien à dire : `null`. */
+export function ligneReprises(avis: AvisReprises | undefined): { etat: "reussi" | "non-fait"; message: string; mesure?: number } | null {
+  if (!avis) return null;
+  if (avis.statut === "indisponible") return { etat: "non-fait", message: "La relecture du texte n'a pas pu être faite." };
+  const n = avis.ajoutes + avis.confirmes;
+  if (!n) return null;
+  return { etat: "reussi", mesure: n, message: `${n} phrase${n > 1 ? "s" : ""} peut-être recommencée${n > 1 ? "s" : ""} : voyez « À vérifier ».` };
 }
