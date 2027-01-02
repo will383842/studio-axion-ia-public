@@ -91,7 +91,7 @@ Le catalogue compte 126 capacités. L'état dit où elle en est : prod (déjà u
 | `ecran.carte-video-arrondie` | prevu | 11 |  | inscrite, non branchée |
 | `ecran.grilles-archive` | prevu | 11 |  | inscrite, non branchée |
 | `ecran.ecrans-composes` | prevu | 11 |  | inscrite, non branchée |
-| `motion.titre-etape-montante` | prevu | 11 |  | inscrite, non branchée |
+| `motion.titre-etape-montante` | prevu | 11 |  | inscrite au plan de scènes (pièce objet-etape-qui-monte), porte éteinte |
 | `rythme.pastille-montante` | prevu | EFFETS-V4 | Allumage Williams |  |
 | `rythme.pile-pastilles` | prevu | EFFETS-V4 | Allumage Williams |  |
 | `rythme.mot-emphase` | prevu | EFFETS-V4 | Allumage Williams |  |

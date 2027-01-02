@@ -36,6 +36,7 @@ import { OBJET_AGENTS_GLOBE, OBJET_ICONES_RELIEES, OBJET_SCHEMA_ETOILE } from ".
 import { OBJET_SOULIGNEMENT_DOUBLE, OBJET_SOULIGNEMENT_DROIT, OBJET_SOULIGNEMENT_VAGUE, OBJET_SURLIGNEUR } from "../motion/petits-objets/soulignements";
 import { OBJET_TERMINAL_COMMANDE } from "../motion/petits-objets/terminal-commande";
 import { OBJET_VOLET_AVANT_APRES } from "../motion/petits-objets/volet-avant-apres";
+import { OBJET_ETAPE_QUI_MONTE } from "../motion/titres-couverture/etape-qui-monte";
 
 const LISTE: readonly DefinitionObjet<unknown>[] = [
   OBJET_ANNEAU_DONNEES as DefinitionObjet<unknown>, // chiffre · objet-anneau-donnees
@@ -61,6 +62,7 @@ const LISTE: readonly DefinitionObjet<unknown>[] = [
   OBJET_CARTES_COCHE as DefinitionObjet<unknown>, // etiquette · objet-cartes-coche
   OBJET_CARTON_DEFINITION as DefinitionObjet<unknown>, // etiquette · objet-carton-definition
   OBJET_CARTON_MAGAZINE as DefinitionObjet<unknown>, // etiquette · objet-carton-magazine
+  OBJET_ETAPE_QUI_MONTE as DefinitionObjet<unknown>, // etiquette · objet-etape-qui-monte (C11-C2-b)
   DEF_ETIQUETTE_ICONE as DefinitionObjet<unknown>, // etiquette · objet-etiquette-icone
   DEF_PASTILLE_ICONE as DefinitionObjet<unknown>, // etiquette · objet-pastille-icone
   DEF_POST_IT as DefinitionObjet<unknown>, // etiquette · objet-post-it
