@@ -1,6 +1,12 @@
 /** D-05 : un niveau d'animation veut dire un nombre. Champ `animation.parMinute` absent = comme avant. */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { creerFacecamSimule } from "@/fournisseurs/facecam";
+import { creerServiceRenduSimule } from "@/fournisseurs/simulation/rendu";
+import { avancerChaine, etatChaineInitial, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { RECETTE_COMPOSITION_FACECAM } from "@/moteurs/montage-facecam/habillage";
+import { HORS_REGISTRE } from "@/domaine/facecam-allumage";
+import { commandeEssai } from "../facecam/aide-chaine";
 import { BUDGETS_ANIMATION, choisirDansBudget, ELEMENT_MIN_SEC, nombrePermis, SANS_ANIMATION_AVANT_SEC, SANS_CHANGEMENT_MAX_SEC, type CandidatAnimation } from "@/briques/dosage-motion/budgets";
 import { CRANS_PERMIS, DOSAGE_DEFAUT_CODE } from "@/briques/dosage-motion/crans";
 import { LIBELLES_CRANS } from "@/components/dosage-motion/BoutonDosage";
@@ -12,6 +18,8 @@ import { budgetDuStyle, retireesAvecDosage } from "@/moteurs/montage-facecam/dos
 import { cartesPosees, habillageFacecam } from "@/moteurs/montage-facecam/habillage";
 import { cartePosee } from "@/moteurs/montage-facecam/raccords";
 import { signatureMontage, partiesARefaire } from "@/moteurs/montage-facecam/retouche";
+
+vi.mock("server-only", () => ({}));
 
 const NIVEAUX: DosageMotion[] = ["aucun", "sobre", "equilibre", "dynamique"];
 const animation = (id: string, debutSec: number, autres: Partial<CandidatAnimation> = {}): CandidatAnimation => ({ id, debutSec, finSec: debutSec + 2, ...autres });
@@ -214,4 +222,45 @@ describe("les autres générateurs ne bougent pas", () => {
 it("X-35 : les seuils du rythme, provisoires", () => {
   expect(SANS_CHANGEMENT_MAX_SEC).toStrictEqual({ aucun: 10, sobre: 9, equilibre: 8, dynamique: 7 });
   expect(ELEMENT_MIN_SEC).toBe(1.5);
+});
+
+async function monter(animationDuStyle?: Record<string, unknown>): Promise<EtatChaine> {
+  const c = commandeEssai();
+  c.script.texteComplet = "Bonjour. En France, 72 % des dirigeants hésitent. Trois raisons reviennent. Premièrement, le coût : 5000 euros. Ensuite le temps : 40 heures par an. Enfin la peur. En 2027, 8 entreprises sur 10 seront concernées.";
+  if (animationDuStyle) c.styles = { lut: null, styleVerrouille: { ...structuredClone(STYLE_NEUTRE), numero: 1, animation: animationDuStyle } } as never;
+  let t = 0;
+  const rendu = creerServiceRenduSimule(() => (t += 6_000));
+  const facecam = creerFacecamSimule();
+  const habillage = {
+    rendu: () => ({ soumettre: async (d: never) => rendu.soumettre(d), etat: (id: string) => rendu.etat(id) }),
+    recette: RECETTE_COMPOSITION_FACECAM,
+    signer: async (lectures: Record<string, string>, depots: { cle: string }[]) => ({
+      lectures: Object.fromEntries(Object.entries(lectures).map(([k, x]) => [k, `https://r2.exemple/lire/${x}`])),
+      depots: Object.fromEntries(depots.map((d) => [d.cle, `https://r2.exemple/deposer/${d.cle}`])),
+    }),
+    cle: (x: CommandeFabrication, n: string) => `facecam/${x.videoId}/${n}`,
+  };
+  let etat = etatChaineInitial();
+  for (let i = 0; i < 80 && !etat.fini && !etat.echec; i++) etat = await avancerChaine(etat, c, { travailId: "t-5", versionId: "ver-5" }, { facecam, habillage } as never);
+  expect(etat.fini).toBe(true);
+  return etat;
+}
+
+describe("la chaîne applique le budget du style", () => {
+  it("« Aucune » avec `parMinute` : aucune carte automatique", async () => {
+    expect((await monter({ niveauParDefaut: "equilibre" })).habillage!.cartesAuto!.length).toBeGreaterThan(0);
+    expect((await monter({ niveauParDefaut: "aucun", parMinute: true })).habillage!.cartesAuto ?? []).toHaveLength(0);
+  });
+
+  it("éteint (absent ou false) : même habillage, quel que soit le niveau écrit", async () => {
+    const avant = (await monter({ niveauParDefaut: "equilibre" })).habillage;
+    for (const a of [{ niveauParDefaut: "aucun" }, { niveauParDefaut: "aucun", parMinute: false }]) expect((await monter(a)).habillage).toEqual(avant);
+  });
+});
+
+describe("le registre d'allumage", () => {
+  it("`animation.parMinute` est connu, hors registre, et décrit dans la page d'allumage", () => {
+    expect(HORS_REGISTRE.map((l) => l.nom)).toContain("animation.parMinute");
+    expect(readFileSync("docs/facecam/allumage.md", "utf-8")).toContain("| `animation.parMinute` |");
+  });
 });

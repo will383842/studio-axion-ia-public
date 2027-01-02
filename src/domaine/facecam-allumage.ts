@@ -179,6 +179,7 @@ export const ALLUMAGE: readonly LigneAllumage[] = [...ESSAIS, ...PUBLIABLE, ...P
  * `raisonRefusAllumage` ne le juge pas. La capacité est à vérifier à la main.
  */
 export const HORS_REGISTRE: readonly { nom: string; avant: string; capacites?: LigneAllumage["capacites"] }[] = [
+  { nom: "animation.parMinute", avant: "rien" },
   { nom: "coupes.coupeAuCreux", avant: "rien" },
   { nom: "coupes.rythmeCoupes", avant: "coupes.coupeAuCreux" },
   { nom: "coupes.fauxPositifs", avant: "coupes.rythmeCoupes" },
