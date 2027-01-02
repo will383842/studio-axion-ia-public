@@ -1,6 +1,7 @@
 /**
- * Portage phase 2 · P11 : essais d'interface, les six réglages ÉTEINTS (défaut du studio) : l'écran du « Cas concret MD » est
- * celui de master, les routes de la phase 2 répondent 404, rien de la phase 2 n'est visible. Simulation : base en mémoire,
+ * Portage phase 2 · P11 : essais d'interface ; les six réglages de la phase 2 restent ÉTEINTS (défaut du studio), la porte B
+ * est ALLUMÉE sans rien en base depuis ALLUMER-PORTE-B-v1 (son bouton apparaît donc ici) : l'écran du « Cas concret MD »
+ * garde le reste de master, les routes de la phase 2 répondent 404, rien d'autre de la phase 2 n'est visible. Simulation : base en mémoire,
  * fournisseurs simulés, aucun appel réel, téléphone (390 px) puis ordinateur (1440 px).
  *
  * SERVEUR (développement, simulation), lancé avant :
@@ -9,9 +10,9 @@
  * Non couvert ici : « Fournir cet écran » dans la feuille d'un cas (le seul cas à étape derrière une connexion, `cycle-de-formation`, fait partie des
  * cas ajoutés, cachés tant que `casConcret.catalogueEtendu` est éteint : le lien ne peut pas être rendu sur ce serveur), la fiche d'une vidéo du format (la base de démonstration n'a aucune vidéo `cas-concret`, et en fabriquer une prend plus de
  * deux minutes et demie par taille d'écran) et la route du document promis (elle répond 404 aussi pour une vidéo inconnue : elle ne prouverait pas
- * le réglage). Les parcours « allumés » (porte B, retouche, document, relevés, écran fourni) ne peuvent pas tourner sur ce serveur : aucun
- * réglage n'y est allumable sans toucher à la base ; ils sont couverts par `tests/cas-concret/portage/recette-phase-2.test.ts`
- * et les tests de chaque lot (réglages allumés dans le double seulement).
+ * le réglage). Les parcours « allumés » (retouche, document, relevés, écran fourni) ne peuvent pas tourner sur ce serveur : aucun
+ * réglage n'y est allumable sans toucher à la base ; la porte B, elle, y est allumée par le code (P11-01). Ils sont couverts par
+ * `tests/cas-concret/portage/recette-phase-2.test.ts` et les tests de chaque lot (réglages allumés dans le double seulement).
  * Captures : `tests/cas-concret/interface/captures/portage-eteint-*`.
  */
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
@@ -41,17 +42,17 @@ async function capture(page: Page, info: TestInfo, nom: string) {
   await page.screenshot({ path: `tests/cas-concret/interface/captures/portage-eteint-${nom}-${taille}.jpg`, type: "jpeg", quality: 70, fullPage: false });
 }
 
-test("P11-01 · La case du cas : même avec une vraie phrase, pas de « Faire la vidéo de ce cas » (porte B éteinte)", async ({ page }, info) => {
+test("P11-01 · La case du cas : avec une vraie phrase, « Faire la vidéo de ce cas » est proposé (porte B allumée sans rien en base)", async ({ page }, info) => {
   await seConnecter(page);
   const erreurs = surveiller(page);
   await page.goto("/cas-concret");
   await expect(page.getByRole("heading", { name: "Cas concret" })).toBeVisible();
-  // Le bouton exige le réglage ET au moins deux mots utiles dans la case : la phrase est donc écrite avant de constater son absence
-  // (avec `casConcret.porteB` allumé, il apparaîtrait ici).
+  // ALLUMER-PORTE-B-v1 : `casConcret.porteB` est allumé sans rien en base. Le bouton exige aussi deux mots utiles : la phrase
+  // est donc écrite avant de constater sa présence (un `false` écrit en base le ferait disparaître).
   const laCase = page.getByRole("textbox", { name: "Quel cas voulez-vous montrer ?" });
   await laCase.fill("Un cabinet comptable qui saisit ses factures à la main chaque semaine");
   await expect(laCase).toHaveValue(/cabinet comptable/);
-  await expect(page.getByRole("button", { name: "Faire la vidéo de ce cas" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Faire la vidéo de ce cas" })).toBeVisible();
   await capture(page, info, "page-des-cas");
   expect(erreurs).toEqual([]);
 });

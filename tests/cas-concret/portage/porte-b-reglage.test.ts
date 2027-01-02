@@ -1,6 +1,7 @@
 /**
- * Portage phase 2 · P4 : la porte B est derrière `casConcret.porteB`, ÉTEINT par défaut. Éteint : aucun appel Claude,
- * aucun brouillon créé, aucun lancement. Allumé (dans la base de test seulement) : le chemin normal. Base en mémoire.
+ * Portage phase 2 · P4 : la porte B est derrière `casConcret.porteB`, ALLUMÉE sans rien en base depuis ALLUMER-PORTE-B-v1
+ * (décision du propriétaire) ; un `false` écrit en base l'éteint. Éteinte : aucun appel Claude, aucun brouillon créé,
+ * aucun lancement. Allumée (défaut du code, ou `true` écrit) : le chemin normal. Base en mémoire.
  */
 import { hash } from "@node-rs/argon2";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ const { ecrireParametre } = await import("@/services/_commun");
 const auth = await import("@/services/auth");
 const service = await import("@/services/cas-concret");
 const porteB = await import("@/services/cas-concret-porte-b");
+const { REGLAGES_CAS_CONCRET, reglageAllume } = await import("@/services/cas-concret-reglages");
 
 import type { DefinitionRole, EntreeRole } from "@/generateur/roles/types";
 
@@ -41,8 +43,10 @@ const executer = vi.fn(async (_videoId: string, role: DefinitionRole, entree: En
 const dep = () => ({ executer, claudeActif: async () => true, verifierBudget: vi.fn(async () => undefined) });
 const videosCas = () => depots().videos.lister((v) => v.formatId === "cas-concret");
 
-describe("P4 · porte B éteinte (défaut)", () => {
-  beforeEach(() => {
+describe("P4 · porte B éteinte (`false` écrit en base)", () => {
+  beforeEach(async () => {
+    // Allumée sans rien en base depuis ALLUMER-PORTE-B-v1 : pour éprouver l'état éteint, on écrit `false`.
+    await ecrireParametre("casConcret.porteB", false);
     executer.mockClear();
   });
 
@@ -82,6 +86,32 @@ describe("P4 · porte B éteinte (défaut)", () => {
   });
 });
 
+describe("P4 · porte B allumée sans rien en base (ALLUMER-PORTE-B-v1)", () => {
+  it("rien en base : le réglage est allumé, demarrerPorteB accepte un texte valable et crée son brouillon", async () => {
+    expect(await reglageAllume(REGLAGES_CAS_CONCRET.porteB)).toBe(true);
+    executer.mockClear();
+    const etat = await porteB.demarrerPorteB(CABINET, { ...dep(), appels: { lancer: () => undefined, lire: async () => null } });
+    expect(etat.statut).toBe("en-cours");
+    expect(await videosCas()).toHaveLength(1);
+  });
+
+  it("`false` en base : l'écran ne propose plus la case, et le service refuse comme avant", async () => {
+    await ecrireParametre("casConcret.porteB", false);
+    expect(await reglageAllume(REGLAGES_CAS_CONCRET.porteB)).toBe(false);
+    const { boutonPorteBVisible } = await import("@/components/formats/cas-concret/entree/vue");
+    expect(boutonPorteBVisible(false, CABINET)).toBe(false);
+    expect((await porteB.demarrerPorteB(CABINET, dep())).statut).toBe("refusee");
+  });
+
+  it("le défaut est écrit dans le code, une seule fois, pour la porte B : les six autres réglages restent éteints sans rien en base", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/services/cas-concret-reglages.ts", "utf8");
+    expect(src).toMatch(/if \(id === REGLAGES_CAS_CONCRET\.porteB\) return \(await lireParametre<unknown>\(id, true\)\) === true;/);
+    expect(src).toMatch(/return \(await lireParametre<unknown>\(id, false\)\) === true;/);
+    for (const id of Object.values(REGLAGES_CAS_CONCRET).filter((i) => i !== REGLAGES_CAS_CONCRET.porteB)) expect(await reglageAllume(id), id).toBe(false);
+  });
+});
+
 describe("P4 · porte B allumée dans la base de test", () => {
   it("demarrerPorteB accepte un texte valable (l'appel part détaché, pas attendu)", async () => {
     await ecrireParametre("casConcret.porteB", true);
@@ -102,7 +132,7 @@ describe("P4 · la case de texte libre suit le réglage", () => {
     expect(boutonPorteBVisible(true, "devis")).toBe(false);
   });
 
-  it("la page lit le réglage et le passe à l'écran (éteint par défaut)", async () => {
+  it("la page lit le réglage et le passe à l'écran (allumé sans rien en base)", async () => {
     const { readFileSync } = await import("node:fs");
     const page = readFileSync("src/app/(studio)/cas-concret/page.tsx", "utf8");
     expect(page).toMatch(/reglageAllume\(REGLAGES_CAS_CONCRET\.porteB\)/);

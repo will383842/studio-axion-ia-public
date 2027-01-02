@@ -4,6 +4,10 @@
  * Will écrit librement dans la case de `/cas-concret` ; le studio en tire un cas, puis ouvre la même feuille « Votre
  * vidéo » qu'un cas du catalogue.
  *
+ * - RÉGLAGE `casConcret.porteB` : ALLUMÉ sans rien en base (ALLUMER-PORTE-B-v1, décision du propriétaire : le travail est
+ *   fini et vérifié) ; un `false` écrit en base l'éteint, et l'écran reprend celui de master. Coût par vidéo que le code
+ *   permet : au plus 2 appels Claude (`APPELS_DESCRIPTION_MAX`), chacun sur le plafond propre du format — 1 $ par vidéo
+ *   (`casConcret.plafondEcritureUsd`, défaut 1, inchangé).
  * - AUCUN appel payant pour une description trop courte ou hors sujet : `verifierDescription` refuse avant tout, avec une
  *   phrase d'aide, et rien n'est créé.
  * - Sinon un BROUILLON de vidéo du format porte la demande (`entrees.casConcret` : `porte: "porte-b"`, la description,
@@ -88,7 +92,7 @@ const verrou = creerVerrou();
  */
 export async function demarrerPorteB(texte: string, dep: DependancesPorteB = {}): Promise<EtatPorteB> {
   await exigerSession();
-  // Réglage `casConcret.porteB` éteint : aucun appel, aucun brouillon.
+  // Réglage `casConcret.porteB` éteint (`false` écrit en base ; allumé sans rien en base) : aucun appel, aucun brouillon.
   if (!(await reglageAllume(REGLAGES_CAS_CONCRET.porteB))) return { statut: "refusee", phrase: PHRASE_PORTE_B_ETEINTE };
   const description = texte.trim();
   const refus = verifierDescription(description);

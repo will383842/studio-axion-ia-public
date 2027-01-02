@@ -97,9 +97,9 @@ function doubles() {
 
 const compteurs = async () => ({ publications: (await depots().publications.lister()).length, notifications: (await depots().notifications.lister()).length });
 
-describe("recette · les six réglages éteints (défaut) : master, inchangé", () => {
-  it("les six réglages sont éteints ; routes en 404, blocs vides, aucune lecture du site", async () => {
-    for (const id of Object.values(REGLAGES_CAS_CONCRET)) expect(await reglageAllume(id), id).toBe(false);
+describe("recette · les six réglages éteints (défaut), la porte B allumée : master, inchangé", () => {
+  it("seule la porte B est allumée sans rien en base ; les six autres sont éteints ; routes en 404, blocs vides, aucune lecture du site", async () => {
+    for (const id of Object.values(REGLAGES_CAS_CONCRET)) expect(await reglageAllume(id), id).toBe(id === REGLAGES_CAS_CONCRET.porteB);
     await expect(pageDocument({ params: Promise.resolve({ videoId: VIDEO }) })).rejects.toThrow("NOT_FOUND");
     await expect(pageEcranFourni({ params: Promise.resolve({ casId: "recrutement-apporteurs" }) })).rejects.toThrow("NOT_FOUND");
     expect(await BlocDocument({ videoId: VIDEO })).toBeNull();
@@ -109,7 +109,9 @@ describe("recette · les six réglages éteints (défaut) : master, inchangé", 
     expect(lire).not.toHaveBeenCalled();
   });
 
-  it("« Demander une modification » garde la réponse commune ; la porte B refuse sans appel", async () => {
+  it("« Demander une modification » garde la réponse commune ; la porte B éteinte refuse sans appel", async () => {
+    // La porte B est allumée sans rien en base depuis ALLUMER-PORTE-B-v1 : ce récit éprouve l'état éteint, on écrit `false`.
+    await ecrireParametre(REGLAGES_CAS_CONCRET.porteB, false);
     const x = doubles();
     const p = await modifications.proposerModification(VIDEO, "Faites-la sans le mot.", x.dep);
     expect(p.statut).toBe("hors-capacite");

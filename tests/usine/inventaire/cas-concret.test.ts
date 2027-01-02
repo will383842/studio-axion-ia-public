@@ -9,7 +9,9 @@ export const DOMAINE: Domaine = {
     "casConcret.stockMetiers": "eteint",
   },
   constantes: [
-    { cle: "casConcret.porteB", etat: "eteint", appel: "src/services/cas-concret-reglages.ts", motif: /lireParametre<unknown>\(id, false\)\) === true/ },
+    // ALLUMER-PORTE-B-v1 : la SEULE clé allumée sans rien en base (reglageAllume, commun aux sept) ; un `false` écrit l'éteint.
+    // Aucune clé ni aucun gabarit ajouté : les compteurs du domaine ne changent pas (2 littérales, 5 constantes, 3 parExpression).
+    { cle: "casConcret.porteB", etat: "allume", appel: "src/services/cas-concret-reglages.ts", motif: /id === REGLAGES_CAS_CONCRET\.porteB\) return \(await lireParametre<unknown>\(id, true\)\) === true/ },
     { cle: "casConcret.retouches", etat: "eteint", appel: "src/services/cas-concret-reglages.ts", motif: /lireParametre<unknown>\(id, false\)\) === true/ },
     { cle: "casConcret.documentPromis", etat: "eteint", appel: "src/services/cas-concret-reglages.ts", motif: /lireParametre<unknown>\(id, false\)\) === true/ },
     { cle: "casConcret.ecranFourni", etat: "eteint", appel: "src/services/cas-concret-reglages.ts", motif: /lireParametre<unknown>\(id, false\)\) === true/ },
