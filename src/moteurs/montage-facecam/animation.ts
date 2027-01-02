@@ -263,6 +263,13 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
 const capturesJointes = async (x: AppelAnimation) =>
   marqueAnimation(x.commande.entrees)!.captures ? { captures: (await x.deps.animation?.captures?.().catch(() => [])) ?? [] } : {};
 
+/** D-10 : au niveau « Aucune », les captures de la personne ne sont pas montrées, et le bilan le dit. Sans marque ou sans capture : rien. */
+async function phraseCapturesTues(x: AppelAnimation): Promise<string | undefined> {
+  if (!marqueAnimation(x.commande.entrees)!.captures) return undefined;
+  const n = (await x.deps.animation?.captures?.().catch(() => []))?.length ?? 0;
+  return n ? `${n} capture${n > 1 ? "s non montrées" : " non montrée"} : les animations sont réglées sur « Aucune ».` : undefined;
+}
+
 /** A-10b : les plaquettes que ce format sait montrer. */
 export function blocDuFormat(bloc: BlocAnimation, ratio: RatioDeclinaison, pleinEcran = false): BlocAnimation {
   const slots = geometrieAnimation(ratio, pleinEcran).slots;
@@ -359,7 +366,7 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   }
 
   // Quand ne rien faire : décidé une fois, une seule phrase, aucun appel.
-  if (niveauDemande === "aucun") return finir(clore(a, undefined, undefined));
+  if (niveauDemande === "aucun") return finir(clore(a, undefined, await phraseCapturesTues(x)));
   if (etat.cadence !== 30) return finir(clore(a, "cadence", PHRASES_REPLI.cadence));
   const refus = refusDeLaPiste(etat);
   if (refus) return finir(clore(a, refus, choisirRepli(refus, niveau, 0).phrase));
@@ -383,7 +390,7 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   a = rejouer(a, await motsDuBloc(x, a, montes), commande, niveauDemande);
   a = await recalerSurLeMontage(x, a, montes);
   // « Aucune » : sans animation, bloc et réserve gardés pour pouvoir revenir.
-  if (a.bloc!.niveau === "aucun") return finir(clore(a, undefined, undefined));
+  if (a.bloc!.niveau === "aucun") return finir(clore(a, undefined, await phraseCapturesTues(x)));
   if (nombrePermis(niveauAnime(a.bloc!.niveau), dureeSec).max === 0 || !a.bloc!.plaquettes.length) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
 
   const demande = demandeAnimation({ allume: true, bloc: a.bloc!, mots: montes, pisteCle, dureeSec, cadence: 30, ratio: "9:16", ...(await capturesJointes(x)) });

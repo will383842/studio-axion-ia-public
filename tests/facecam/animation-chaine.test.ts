@@ -269,3 +269,25 @@ describe("D-06 · la première réponse est rangée avant le second appel", () =
     expect(ligne).not.toMatch(/formation|retient/);
   });
 });
+
+describe("D-10 · au niveau « Aucune », le bilan dit que les captures ne sont pas montrées", () => {
+  const capture = (id: string) => ({ id, fichierId: "f", nom: "Tableau", phrase: "grands groupes", largeur: 800, hauteur: 600, rienACacher: true, zonesCachees: 0, valideLe: "2027-01-01", cle: "facecam/essai/c.png" });
+  const ligneDe = async (marque: Record<string, unknown>, captures: ReturnType<typeof capture>[]) => {
+    const s = scenarioAnime({ niveau: "aucun", entrees: { facecamAnimation: { etape: 1, ...marque } } });
+    s.deps.animation = { ...s.deps.animation!, captures: async () => captures };
+    const etat = await jusquAuBout(s);
+    expect(s.compteur.claude).toBe(0);
+    expect(animations(s.rendus)).toHaveLength(0);
+    return bilanDeLaChaine(etat, { sousTitresDemandes: true }).lignes.find((l) => l.cle === "animation")?.message;
+  };
+
+  it("une ligne, au singulier et au pluriel", async () => {
+    expect(await ligneDe({ captures: 1 }, [capture("c1")])).toBe("1 capture non montrée : les animations sont réglées sur « Aucune ».");
+    expect(await ligneDe({ captures: 1 }, [capture("c1"), capture("c2")])).toBe("2 captures non montrées : les animations sont réglées sur « Aucune ».");
+  });
+
+  it("sans la marque des captures, ou sans capture : aucune ligne, comme avant", async () => {
+    expect(await ligneDe({}, [capture("c1")])).toBeUndefined();
+    expect(await ligneDe({ captures: 1 }, [])).toBeUndefined();
+  });
+});
