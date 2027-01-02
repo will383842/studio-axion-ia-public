@@ -68,6 +68,7 @@
   "src/moteurs/montage-demo-facecam/chaine.ts": {"sort": "a-brancher", "fiche": "A-15b", "pourquoi": "la démo emprunte un type à l'ancien moteur : à déplacer avant son retrait"},
   "src/moteurs/montage-demo-facecam/dependances.ts": {"sort": "a-brancher", "fiche": "A-15b", "pourquoi": "la démo emprunte un type à l'ancien moteur : à déplacer avant son retrait"},
   "src/moteurs/montage-facecam-animee/**": {"sort": "ancien", "pourquoi": "moteur de l'ancien format : ses travaux et ses vidéos doivent encore finir et se retoucher"},
+  "src/services/attente-retouche.ts": {"sort": "liste", "pourquoi": "durée habituelle des retouches des deux face caméra"},
   "src/services/bibliotheque-video-memoires.ts": {"sort": "ancien", "pourquoi": "lit les mémoires des travaux de l'ancien moteur"},
   "src/services/boucle.ts": {"sort": "ancien", "pourquoi": "les travaux de l'ancien format doivent encore finir"},
   "src/services/cas-concret-reglages.ts": {"sort": "ancien", "pourquoi": "arme au passage la retouche gratuite de l'ancien moteur"},
