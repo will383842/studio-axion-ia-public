@@ -85,6 +85,7 @@ export const GEOMETRIE_LOT7: typeof GEOMETRIE_V4 = Object.freeze({ // D-09
   "titre-fixe": { slot: "tete", descente: DESCENTE.D1, sousTitres: "base", couvre: false }, // D-09
   "barre-recherche": { slot: "tete", descente: DESCENTE.D1, sousTitres: "base", couvre: false }, // D-09
   "capture-inclinee": { slot: "carte", descente: DESCENTE.D2, sousTitres: "carte", couvre: false }, // D-10
+  "scene-inventee": { slot: "carte", descente: DESCENTE.D2, sousTitres: "carte", couvre: false }, // D-16
 }); // D-09
 export interface ContexteV4 {
   /** Rang de la plaquette dans le plan (alternance des fonds des étiquettes). */

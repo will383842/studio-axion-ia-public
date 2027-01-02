@@ -48,6 +48,8 @@ export const ID_TITRE_FIXE = "titre-fixe";
 export const ID_BARRE_RECHERCHE = "barre-recherche";
 /** D-10 : égal au nom du rendu dans `lot7/rendus-lot7`. */
 export const ID_CAPTURE = "capture-inclinee";
+/** D-16 : égal à `MODELE_SCENE` (`domaine/scene-inventee`) et au nom du rendu. */
+export const ID_SCENE = "scene-inventee";
 export interface FicheLot7 extends Omit<FicheCatalogueV4, "lot" | "actif"> { lot: 7; actif: boolean }
 
 const LOT7 = "studio-rendu/compositions/interface-claire/motion-v4/lot7";
@@ -116,6 +118,25 @@ export const FICHES_FACE_CAMERA: readonly Readonly<FicheLot7>[] = Object.freeze(
     instants: [0, 0] as const,
     contenu: "une capture d'écran masquée par la personne, posée sur la phrase qu'elle a choisie",
     quand: "jamais choisie par le réalisateur : placée par le code sur la phrase enregistrée avec la capture",
+    actif: false,
+  }),
+  Object.freeze({
+    ...COMMUN_LOT7,
+    id: ID_SCENE,
+    composant: "SceneInventee",
+    fichier: `${LOT7}/SceneInventee.tsx`,
+    nom: "Scène inventée",
+    famille: "carte" as const,
+    slot: "carte" as const,
+    gabarit: "M2" as const,
+    descente: DESCENTE_V4.D2,
+    sousTitres: "carte" as const,
+    textes: [0, 0] as const,
+    dureeSec: [3, 7] as const,
+    evts: [0, 11, -6],
+    instants: [2, 6] as const,
+    contenu: "des mots dits, des icônes et des gestes sur une grille, décrits pour une seule vidéo",
+    quand: "jamais choisie par le réalisateur : posée seulement avec le « oui » de la personne filmée",
     actif: false,
   }),
 ]);

@@ -4,7 +4,7 @@
  */
 
 /** À augmenter quand la liste des capacités change. */
-export const VERSION = "7";
+export const VERSION = "8";
 
 /** Cartes que porte l'opération `composition` de cette image. */
 export const CARTES = ["carte.ecran-en-grand", "carte.capture-telephone", "carte.jauge-chiffre"] as const;
@@ -12,7 +12,7 @@ export const CARTES = ["carte.ecran-en-grand", "carte.capture-telephone", "carte
 /** Liste triée, sans doublon. PUR. */
 export function capacitesRendu(operations: readonly string[]): string[] {
   // A-13 : la composition sait baisser le son du fichier livré.
-  // A-10b : les animations se rendent aussi en 4:5, en carré et en 16:9. D-10 : elles savent recevoir les captures de la personne.
-  const animation = operations.includes("facecam-animation") ? ["facecam-animation.captures", "facecam-animation.formats"] : [];
+  // A-10b : les animations se rendent aussi en 4:5, en carré et en 16:9. D-10 : elles savent recevoir les captures de la personne. D-16 : dessiner une scène inventée.
+  const animation = operations.includes("facecam-animation") ? ["facecam-animation.captures", "facecam-animation.formats", "facecam-animation.scene"] : [];
   return [...new Set([...operations, ...animation, ...(operations.includes("composition") ? [...CARTES, "composition.son-livre"] : [])])].sort();
 }
