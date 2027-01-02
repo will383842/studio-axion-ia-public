@@ -35,7 +35,7 @@ const voisine = async (p: Ligne) => {
 describe("X-42b · empreinte des animations", () => {
   it("le bloc d'une vidéo est lu par la suivante : ouverture = 1re plaquette par mot, objets = plaquettes et cartes", async () => {
     const e = await voisine(projet(bloc(plaquette("GraphiqueBarres", 30), plaquette("BadgeCompteur", 5))));
-    const ancien = empreinteV4("a", "2026-11-05", { familles: [], plaquettesV4: ["BadgeCompteur", "GraphiqueBarres"], ouvertureV4: "BadgeCompteur" });
+    const ancien = empreinteV4("a", "2026-11-05", { types: [], entrees: [], plaquettesV4: ["BadgeCompteur", "GraphiqueBarres"], ouvertureV4: "BadgeCompteur" });
     const cartes = empreinteCartes("a", "2026-11-05", "facecam", CARTES);
     expect(e.formatId).toBe("facecam");
     expect(e.axes.ouverture).toEqual(ancien.axes.ouverture);
@@ -46,7 +46,7 @@ describe("X-42b · empreinte des animations", () => {
 
   it("une plaquette au nom inconnu est gardée telle quelle, comme l'ancien format", () => {
     const e = empreinteAnimation("a", "l", "facecam", bloc(plaquette("PlaquetteNeuve", 1)), [])!;
-    expect(e.axes.ouverture).toEqual(empreinteV4("a", "l", { familles: [], plaquettesV4: ["PlaquetteNeuve"], ouvertureV4: "PlaquetteNeuve" }).axes.ouverture);
+    expect(e.axes.ouverture).toEqual(empreinteV4("a", "l", { types: [], entrees: [], plaquettesV4: ["PlaquetteNeuve"], ouvertureV4: "PlaquetteNeuve" }).axes.ouverture);
   });
 
   it.each([["absent", undefined], ["vide", bloc()], ["texte", "abîmé"], ["nombre", 12], ["liste vide", []], ["plaquettes illisibles", bloc(null, "x", { modele: "BadgeCompteur" }, { motDebut: 2 })]])(

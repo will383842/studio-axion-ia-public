@@ -86,7 +86,7 @@ function modelesDuBloc(bloc: unknown): string[] {
 export function empreinteAnimation(videoId: string, le: string, formatId: string, bloc: unknown, cartes: readonly { modele: string; debutSec: number }[]): EmpreinteVideo | null {
   const ids = modelesDuBloc(bloc);
   if (!ids.length) return null;
-  const { ouverture, objets, palette } = empreinteV4(videoId, le, { familles: [], plaquettesV4: ids, ouvertureV4: ids[0] }).axes;
+  const { ouverture, objets, palette } = empreinteV4(videoId, le, { types: [], entrees: [], plaquettesV4: ids, ouvertureV4: ids[0] }).axes;
   return {
     version: VERSION_EMPREINTE, videoId, formatId, le,
     axes: fusionnerAxes({ ouverture, objets, palette }, { objets: empreinteCartes(videoId, le, formatId, cartes).axes.objets }),
