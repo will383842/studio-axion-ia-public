@@ -14,13 +14,14 @@ import type { DepotsPlan } from "../plan-editorial";
 import { changerStatut, identifiantsProgrammation, type CreneauPlan } from "../plan-editorial";
 import { depots, ecrireParametre, lireParametre } from "../_commun";
 import { PREFIXE_CRENEAU_COLLAB } from "@/domaine/cadence/place-collaborateur";
+import { RESEAUX_VISUEL_CLASSIQUES } from "@/domaine/reseaux-visuel-envoi";
 import type { CollaborateurDuSite } from "./collaborateurs-du-site";
 
 /** Clés des pages dont le retrait est terminé (lues pour dire « retire_studio » au site et ne pas recommencer). */
 export const PARAM_RETIREES = "collaborateurs.postsAuto.retirees";
 /** Au-delà, la liste du site est jugée tronquée : aucun retrait ce tour-ci. */
 export const MAX_RETRAITS_PAR_TOUR = 5;
-const RESEAUX = ["linkedin", "instagram", "facebook"] as const;
+const RESEAUX = RESEAUX_VISUEL_CLASSIQUES;
 
 export interface DepsRetrait {
   /** Les publications (Studio → diffuseur) d'un créneau programmé. */
