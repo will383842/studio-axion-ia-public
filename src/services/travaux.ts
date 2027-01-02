@@ -1046,11 +1046,27 @@ export async function reessayerTravail(id: string, options: { confirme?: AccordP
   return reessayerTravailSansSession(id, options);
 }
 
+async function exigerPrisePourReprise(t: Travail): Promise<void> {
+  const commande = t.versionId ? (await depots().versions.obtenir(t.versionId))?.commande : undefined;
+  if (commande?.formatId !== "facecam") return;
+  const { exigerPrise, entreesSansRelecture } = await import("./garde-prise-facecam");
+  // La correction de sous-titres ne refait que l'habillage. La retouche se compare à la version choisie, comme à son lancement.
+  let entrees = t.type === "recalque-sous-titres" ? commande.entrees : undefined;
+  if (t.type === "retouche") {
+    const id = (await depots().videos.obtenir(t.cibleId))?.versionChoisieId;
+    const choisie = id ? await depots().versions.obtenir(id) : null;
+    if (choisie) entrees = await entreesSansRelecture(choisie, commande);
+  }
+  await exigerPrise(t.cibleId, entrees, commande.styles?.styleVerrouille);
+}
+
 /** X-06 : le même geste pour la boucle de fond, qui n'a pas de session. Jamais importé par `src/app/` (essai). */
 export async function reessayerTravailSansSession(id: string, options: { confirme?: AccordPrix } = {}): Promise<VueTravail> {
   const avant = await depots().travaux.obtenir(id);
   if (!avant) throw new ErreurStudio("INTROUVABLE", "Ce travail n'existe plus.");
   if (avant.statut !== "echec") throw new ErreurStudio("PAS_EN_ECHEC", "Ce travail n'est pas en échec.");
+  // X-18b étape 9 : la reprise refait le travail, donc relit la prise (sauf retouche d'habillage et correction de sous-titres). Avant toute réservation.
+  await exigerPrisePourReprise(avant);
   // Coût restant et origine lus hors verrous ; contrôlés plus bas, sous le verrou des crédits.
   const restant = await estimationRestante(avant);
   const versionAvant = avant.versionId ? await depots().versions.obtenir(avant.versionId) : null;

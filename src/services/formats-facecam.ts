@@ -83,6 +83,8 @@ export async function changerFormatsFacecam(videoId: Id, ratios: Ratio[]): Promi
   const d = depots();
   const { video, courante, fabrication, sorties } = await etatVideo(videoId);
   const voulus = declinaisonsDemandees(ratios);
+  // X-18b étape 9 : un format qui reste à fabriquer relit la prise. Refus avant toute écriture.
+  if (voulus.some((r) => !sorties.some((s) => s.ratio === r))) await (await import("./garde-prise-facecam")).exigerPrise(videoId);
   // Gardés pour toutes les versions à venir : la version choisie et celle en train de se fabriquer.
   await d.versions.modifier(courante.id, { commande: { ...courante.commande, entrees: entreesAvecFormats(courante.commande.entrees, voulus) } });
   if (fabrication?.versionId && fabrication.versionId !== courante.id) {

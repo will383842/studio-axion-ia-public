@@ -1238,6 +1238,7 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   if (medias) commandeRetouche.medias = medias;
   const refusRetouche = video.estDemo ? null : moteur.refusRetouche?.(commandeRetouche);
   if (refusRetouche) throw new ErreurStudio("RETOUCHE_INDISPONIBLE", RETOUCHE_PAS_DISPONIBLE);
+  if (courante.commande.formatId === "facecam") await exigerPrisePourRetouche(videoId, courante, commandeRetouche);
   const idsCommande = await plansDeLaCommande(courante.id, courante.commande, planIds);
   const versionId = nouvelId("ver");
   const travailId = nouvelId("trav");
@@ -1254,6 +1255,12 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
     await libererReservation(travailId, "liberee");
     throw e;
   }
+}
+
+/** X-18b étape 9 : prise effacée, seule passe une retouche qui ne la relit pas. */
+async function exigerPrisePourRetouche(videoId: Id, courante: VersionVideo, suivante: CommandeFabrication): Promise<void> {
+  const { exigerPrise, entreesSansRelecture } = await import("./garde-prise-facecam");
+  await exigerPrise(videoId, await entreesSansRelecture(courante, suivante), suivante.styles?.styleVerrouille);
 }
 
 async function creerRetouche(video: Video, courante: VersionVideo, moteur: MoteurVideo, idsCommande: Id[], planIds: Id[], consigne: string, versionId: Id, travailId: Id, operations?: OperationMontage[]): Promise<{ retoucheId: Id; travailId: Id }> {
@@ -1300,6 +1307,8 @@ async function reexportSousVerrou(videoId: Id, ratio: Ratio, options: { confirme
   if (estVideoImportee(video)) throw new ErreurStudio("REEXPORT_INDISPONIBLE", IMPORTEE_PAS_REFABRICABLE);
   const deja = await d.travaux.trouver((t) => t.cibleId === videoId && t.type === "reexport" && t.parametres?.ratio === ratio && (t.statut === "en_cours" || t.statut === "en_file"));
   if (deja) return { travailId: deja.id };
+  // X-18b étape 9 : un format de plus relit la prise.
+  if (courante.commande.formatId === "facecam") await (await import("./garde-prise-facecam")).exigerPrise(videoId);
   const moteur = moteurDeCommande(courante.commande);
   const travailId = nouvelId("trav");
   // E2E-1 n° 6 : un format ajouté RÉSERVE son crédit comme un lancement (contrôle et réservation d'un seul tenant).

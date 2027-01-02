@@ -196,6 +196,12 @@ describe("C-17 : les sous-titres sur le visage comptent aussi", () => {
     expect((await bilan(38)).ligne).toMatchObject({ etat: "rate", message: "Les sous-titres passent sur votre visage.", instantSec: 10 });
   });
 
+  it("élément ET sous-titres sur le visage : le moment montré est celui de l'élément", () => {
+    const habillage = { cartes: [{ id: "c1", demande: { sortie: { cle: "k1" } } }], base: { plans: [], segments: [], dureeSec: 20, supplements: { cartesPleinEcran: [], ecransPartages: [{ carteCle: "k1", debutSec: 10, finSec: 14 }] } } };
+    const e = { ...etat({ nettete: nettete(0.4) }, { habillage }), visageCache: [{ elementId: "c1" }], sousTitresSurVisage: [3] } as EtatChaine;
+    expect(de(e, "texte-visage")).toMatchObject({ message: "Un élément cache votre visage.", instantSec: 12 });
+  });
+
   it("sous le visage, ou sous-titres non demandés : aucune ligne", async () => {
     expect((await bilan(75)).ligne).toBeUndefined();
     expect((await bilan(38, { sousTitres: false })).ligne).toBeUndefined();
