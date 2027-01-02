@@ -7,7 +7,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 type Ligne = { sort?: string; pourquoi?: string; fiche?: string };
-const SORTS = ["ancien", "liste", "unique", "a-brancher"];
+// A-15b : « a-brancher » n'est plus un sort : il est interdit depuis que le générateur unique est allumable.
+const SORTS = ["ancien", "liste", "unique"];
 const MOTIFS_PERMIS = ["src/moteurs/montage-facecam-animee/**", "src/components/formats/facecam-animee/**"];
 const CITE = /facecam-animee|facecamAnimee|FACECAM_ANIMEE/;
 
@@ -23,7 +24,7 @@ function verifierSorts(citent: string[], tableau: Record<string, Ligne>): string
     } else if (!citent.includes(chemin)) defauts.push(`ligne périmée : ${chemin}`);
     if (!SORTS.includes(l.sort ?? "")) defauts.push(`sort inconnu : ${chemin}`);
     if (!l.pourquoi?.trim()) defauts.push(`sans raison : ${chemin}`);
-    if ((l.sort === "a-brancher" || l.sort === "unique") && !/^[A-D]-\d{2}[a-z]?$|^X-\d{2}[a-z]?$/.test(l.fiche ?? "")) defauts.push(`sans fiche : ${chemin}`);
+    if (l.sort === "unique" && !/^[A-D]-\d{2}[a-z]?$|^X-\d{2}[a-z]?$/.test(l.fiche ?? "")) defauts.push(`sans fiche : ${chemin}`);
   }
   return defauts;
 }
@@ -49,9 +50,10 @@ describe("sorts de l'ancienne face caméra animée", () => {
     expect(verifierSorts([], { "src/parti.ts": bonne })).toEqual(["ligne périmée : src/parti.ts"]);
     expect(verifierSorts([], { [MOTIFS_PERMIS[0]]: bonne })).toEqual([`ligne périmée : ${MOTIFS_PERMIS[0]}`]);
   });
-  it("« à brancher » sans fiche : rouge", () => {
-    expect(verifierSorts(["src/a.ts"], { "src/a.ts": { sort: "a-brancher", pourquoi: "plus tard" } })).toEqual(["sans fiche : src/a.ts"]);
-    expect(verifierSorts(["src/a.ts"], { "src/a.ts": { sort: "a-brancher", pourquoi: "plus tard", fiche: "X-43" } })).toEqual([]);
+  it("« unique » sans fiche : rouge ; « à brancher » : refusé même avec une fiche", () => {
+    expect(verifierSorts(["src/a.ts"], { "src/a.ts": { sort: "unique", pourquoi: "fait" } })).toEqual(["sans fiche : src/a.ts"]);
+    expect(verifierSorts(["src/a.ts"], { "src/a.ts": { sort: "unique", pourquoi: "fait", fiche: "X-43" } })).toEqual([]);
+    expect(verifierSorts(["src/a.ts"], { "src/a.ts": { sort: "a-brancher", pourquoi: "plus tard", fiche: "X-43" } })).toEqual(["sort inconnu : src/a.ts"]);
   });
   it("un motif de dossier n'est permis que pour les deux dossiers de l'ancien format", () => {
     expect(verifierSorts(["src/x/a.ts"], { "src/x/**": bonne })).toContain("motif non permis : src/x/**");
