@@ -14,7 +14,9 @@
     "tests/facecam/garde-contrat-ecran.ts",
     "src/domaine/facecam-allumage.ts",
     "docs/facecam/allumage.md",
-    "tests/facecam-reglages.test.ts"
+    "tests/facecam-reglages.test.ts",
+    "studio-aligneur/aligneur/facecam.py",
+    "studio-aligneur/tests/test_v5_serveur.py"
   ],
   "accords": []
 }
