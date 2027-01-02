@@ -24,8 +24,8 @@ const px = (v: number) => Math.max(1, Math.floor(v + 1e-6));
  * Taille affichée et partie de l'image montrée (fractions). `texteLisible` : `null` quand les dimensions sont inconnues
  * (la réception les note alors à 1).
  */
-export function cadreCapture(c: Pick<CaptureFacecam, "largeur" | "hauteur" | "zone">): { largeur: number; hauteur: number; fenetre: Cadre01; texteLisible: boolean | null } {
-  const { largeurMax, hauteurMax } = CAPTURE;
+export function cadreCapture(c: Pick<CaptureFacecam, "largeur" | "hauteur" | "zone">, limites: { largeurMax: number; hauteurMax: number } = CAPTURE): { largeur: number; hauteur: number; fenetre: Cadre01; texteLisible: boolean | null } {
+  const { largeurMax, hauteurMax } = limites;
   const { largeur, hauteur, zone } = c;
   if (!(largeur > 1 && hauteur > 1)) return { largeur: largeurMax, hauteur: hauteurMax, fenetre: ENTIERE, texteLisible: null };
   const debout = hauteur > largeur;
@@ -34,7 +34,7 @@ export function cadreCapture(c: Pick<CaptureFacecam, "largeur" | "hauteur" | "zo
     return { largeur: px(zone.l * largeur * s), hauteur: px(zone.h * hauteur * s), fenetre: zone, texteLisible: s >= (debout ? 0.5 : 1.5) };
   }
   if (debout) {
-    const s = Math.min(LARGEUR_DEBOUT / largeur, AGRANDI_MAX);
+    const s = Math.min(Math.min(LARGEUR_DEBOUT, largeurMax) / largeur, AGRANDI_MAX);
     const h = Math.min(hauteurMax, px(hauteur * s));
     return { largeur: px(largeur * s), hauteur: h, fenetre: { x: 0, y: 0, l: 1, h: Math.min(1, h / (hauteur * s)) }, texteLisible: s >= 0.5 };
   }

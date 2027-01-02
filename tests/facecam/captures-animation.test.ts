@@ -102,3 +102,12 @@ describe("D-10 · plaquettesCaptures : sur la phrase", () => {
     expect(loin.plaquettes.map((p) => [p.id, p.contenu.medias])).toEqual([["c1", ["capture/a"]], ["c2", ["capture/b"]]]);
   });
 });
+
+describe("X-23a · cadreCapture avec limites", () => {
+  it("la capture tient dans la boîte donnée ; sans limites, comme avant", () => {
+    const boite = { largeurMax: 1000, hauteurMax: 630 };
+    expect(cadreCapture({ largeur: 1920, hauteur: 1080 }, boite)).toMatchObject({ largeur: 1000, hauteur: 562, texteLisible: false });
+    expect(cadreCapture({ largeur: 1180, hauteur: 2556 }, { largeurMax: 400, hauteurMax: 630 }).largeur).toBe(400);
+    expect(cadreCapture({ largeur: 1920, hauteur: 1080 })).toMatchObject({ largeur: 929, hauteur: 522 });
+  });
+});
