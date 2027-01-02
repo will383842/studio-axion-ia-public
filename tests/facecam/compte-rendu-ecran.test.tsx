@@ -16,6 +16,7 @@ const donnees = (plus: Partial<Donnees> = {}): Donnees => ({
   ajoute: [{ sorte: "carte", libelle: "2 cartes", instantsSec: [5, 72] }],
   pasPuFaire: [{ quoi: "Un effet", pourquoi: "L'essai n'a pas abouti.", instantSec: 12, reessayer: "pas-fx" }],
   inconnu: [],
+  aSurveiller: [],
   cout: "Cette vidéo a coûté environ 8 centimes.",
   phrase: "3 passages coupés (37 s gagnées), 2 éléments ajoutés, 1 non fait.",
   ...plus,
@@ -59,6 +60,19 @@ describe("CompteRendu", () => {
     const texte = h.replace(/<[^>]*>/g, " ");
     expect(texte).toContain("non mesuré pour cette version");
     expect(texte).not.toMatch(/\b0\b/);
+  });
+
+  it("« À surveiller » : replié, après « Pas pu faire » ; un instant y mène ; rien sans écart", () => {
+    const d = donnees({ aSurveiller: [{ quoi: "Rien ne change à l'image de 0:20 à 0:32.", instantSec: 20 }] });
+    const h = html(d);
+    expect(h.indexOf("À surveiller")).toBeGreaterThan(h.indexOf("Pas pu faire"));
+    expect(h).toMatch(/<details[^>]*><summary[^>]*>À surveiller/);
+    expect(h).toContain("La vidéo est bonne à sortir quand même.");
+    expect(h.slice(h.indexOf("À surveiller"))).not.toMatch(/rouge|ambre/);
+    const bouton = boutons(CompteRendu({ compte: d, reessayer: () => {} })).find((b) => b.props["aria-label"] === "Aller à 0:20")!;
+    (bouton.props.onClick as () => void)();
+    expect(aller).toHaveBeenCalledWith(20);
+    expect(html(donnees())).not.toMatch(/À surveiller|sortir quand même/);
   });
 
   it("tient le contrat d'écran et ne calcule aucun montant", () => {

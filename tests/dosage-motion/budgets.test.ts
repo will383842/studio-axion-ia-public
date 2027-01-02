@@ -1,7 +1,7 @@
 /** D-05 : un niveau d'animation veut dire un nombre. Champ `animation.parMinute` absent = comme avant. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BUDGETS_ANIMATION, choisirDansBudget, nombrePermis, SANS_ANIMATION_AVANT_SEC, type CandidatAnimation } from "@/briques/dosage-motion/budgets";
+import { BUDGETS_ANIMATION, choisirDansBudget, ELEMENT_MIN_SEC, nombrePermis, SANS_ANIMATION_AVANT_SEC, SANS_CHANGEMENT_MAX_SEC, type CandidatAnimation } from "@/briques/dosage-motion/budgets";
 import { CRANS_PERMIS, DOSAGE_DEFAUT_CODE } from "@/briques/dosage-motion/crans";
 import { LIBELLES_CRANS } from "@/components/dosage-motion/BoutonDosage";
 import type { DosageMotion } from "@/briques/dosage-motion/types";
@@ -209,4 +209,9 @@ describe("les autres générateurs ne bougent pas", () => {
     expect(CRANS_PERMIS).toStrictEqual({ avocat: tous, facecam: tous, "demo-facecam": tous, "tutoriel-outil": tous, "cas-concret": sansAucun, tableau: sansAucun, "image-video": sansAucun, "facecam-animee": ["dynamique"] });
     expect(DOSAGE_DEFAUT_CODE).toStrictEqual({ avocat: "equilibre", facecam: "equilibre", "demo-facecam": "equilibre", "tutoriel-outil": "equilibre", "cas-concret": "equilibre", tableau: "equilibre", "image-video": "equilibre", "facecam-animee": "dynamique" });
   });
+});
+
+it("X-35 : les seuils du rythme, provisoires", () => {
+  expect(SANS_CHANGEMENT_MAX_SEC).toStrictEqual({ aucun: 10, sobre: 9, equilibre: 8, dynamique: 7 });
+  expect(ELEMENT_MIN_SEC).toBe(1.5);
 });

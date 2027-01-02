@@ -247,3 +247,38 @@ describe("montages simulés par la chaîne", () => {
     console.log(`MONTAGE ${_nom} : coupés ${cr.coupe?.nombre} ; ${cr.ajoute.map((a) => a.libelle).join(", ") || "rien d'ajouté"} ; non fait ${cr.pasPuFaire.length}`);
   });
 });
+
+describe("X-35 · à surveiller", () => {
+  const plans = [{ debutSec: 0, finSec: 32, cadre: { x: 0 } }];
+  const projet = {
+    plans,
+    coupes: { gardes: [{ debutSec: 0, finSec: 20 }, { debutSec: 25, finSec: 37 }] },
+    elements: [{ sorte: "carte", id: "a", debutSec: 12, finSec: 20, etat: "pose" }, { sorte: "carte", id: "b", debutSec: 32 - 0.8, finSec: 32, etat: "pose" }],
+  };
+  const rythme = { niveau: "equilibre" as const, densite: null, unSeulPlan: false };
+
+  it("les phrases et leurs instants", () => {
+    const cr = compteRenduMontage(entree(projet, { rythme }));
+    expect(cr.aSurveiller).toEqual([
+      { quoi: "Rien ne change à l'image de 0:00 à 0:12.", instantSec: 0 },
+      { quoi: "Rien ne change à l'image de 0:20 à 0:31.", instantSec: 20 },
+      { quoi: "Une carte ne reste que 0,8 s : difficile à lire.", instantSec: 31.2 },
+    ]);
+  });
+
+  it("version d'avant : « non mesuré », aucune autre phrase, le résumé ne bouge pas", () => {
+    const vieux = { elements: [] };
+    const avec = compteRenduMontage(entree(vieux, { rythme }));
+    const sans = compteRenduMontage(entree(vieux));
+    expect(avec.inconnu).toEqual([...sans.inconnu, "Rythme : non mesuré pour cette version."]);
+    expect([avec.aSurveiller, avec.phrase]).toEqual([[], sans.phrase]);
+  });
+
+  it("un écart ne bloque rien : le reste du compte rendu est identique ; éteint : rien de plus", () => {
+    const { aSurveiller: a, ...avec } = compteRenduMontage(entree(projet, { rythme }));
+    const { aSurveiller: b, ...sans } = compteRenduMontage(entree(projet));
+    expect(a.length).toBeGreaterThan(0);
+    expect(b).toEqual([]);
+    expect(avec).toEqual(sans);
+  });
+});

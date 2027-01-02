@@ -11,6 +11,8 @@ const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");
 const { ecrireParametre } = await import("@/services/_commun");
 const { compteRenduDeLaVersion } = await import("@/services/compte-rendu-montage");
+const { ecrireStyle } = await import("@/services/style-facecam");
+const { STYLE_NEUTRE } = await import("@/domaine/facecam-style");
 
 const MDP = "essai-compte-rendu";
 const REGLAGE = "facecam.compteRendu";
@@ -73,5 +75,27 @@ describe("service du compte rendu", () => {
   it("le coût est celui qu'on lui donne, sans calcul ; sans lui, rien", async () => {
     expect((await compteRenduDeLaVersion("ver-1", "Coût non connu."))?.cout).toBe("Coût non connu.");
     expect((await compteRenduDeLaVersion("ver-1"))?.cout).toBeNull();
+  });
+});
+
+describe("X-35 · le rythme, au service", () => {
+  const long = { moteur: "montage-facecam", plans: [{ debutSec: 0, finSec: 12, cadre: {} }], elements: [{ sorte: "sous-titres", id: "st", debutSec: 0, etat: "pose" }] };
+  const commande = (plans: Record<string, unknown>) => ({ formatId: "facecam", entrees: {}, styles: { styleVerrouille: { ...STYLE_NEUTRE, plans: { ...STYLE_NEUTRE.plans, ...plans } } } });
+
+  beforeEach(video);
+
+  it("éteint : rien à surveiller ; allumé : l'écart est dit", async () => {
+    await version("ver-1", { projetMontage: long, commande: commande({}) });
+    expect((await compteRenduDeLaVersion("ver-1"))?.aSurveiller).toEqual([]);
+    await ecrireParametre("facecam.rythmeControle", true);
+    expect((await compteRenduDeLaVersion("ver-1"))?.aSurveiller).toHaveLength(1);
+  });
+
+  it("le style figé de la version juge, jamais le style d'aujourd'hui", async () => {
+    await ecrireParametre("facecam.rythmeControle", true);
+    await version("ver-1", { projetMontage: long, commande: commande({ auBonMoment: true, plusieurs: false }) });
+    const avant = (await compteRenduDeLaVersion("ver-1"))?.aSurveiller;
+    await ecrireStyle(structuredClone(STYLE_NEUTRE), 0);
+    expect([avant, (await compteRenduDeLaVersion("ver-1"))?.aSurveiller]).toEqual([[], []]);
   });
 });
