@@ -4,7 +4,7 @@
  */
 
 /** À augmenter quand la liste des capacités change. */
-export const VERSION = "4";
+export const VERSION = "5";
 
 /** Cartes que porte l'opération `composition` de cette image. */
 export const CARTES = ["carte.ecran-en-grand", "carte.capture-telephone", "carte.jauge-chiffre"] as const;
