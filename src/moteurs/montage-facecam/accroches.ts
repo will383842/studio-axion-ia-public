@@ -20,6 +20,7 @@ import { preparerRecalcul } from "./recalcul-coupes";
 import { bilanDeLaChaine } from "./controle-fin";
 import { arreterSiDisquePlein } from "./place-disque";
 import { noterExportSoigne } from "./qualite-image";
+import { controlerVertical } from "./controle-zone";
 
 export type NomAccroche = "apresMiseEnTexte" | "apresCoupes" | "apresSon" | "apresImage" | "apresCadrage" | "apresHabillage" | "avantControle";
 
@@ -46,7 +47,7 @@ export const ACCROCHES: Record<NomAccroche, readonly Accroche[]> = {
   /** Le cadrage est terminé ; avant le calage des mots. */
   apresCadrage: [],
   /** L'habillage est réglé (fait, abandonné, ou non branché) ; avant les autres formats. */
-  apresHabillage: [],
+  apresHabillage: [controlerVertical],
   /** L'habillage et les autres formats sont réglés ; juste avant la relecture. */
   avantControle: [controlerVisageCache, controleDeFin],
 };
