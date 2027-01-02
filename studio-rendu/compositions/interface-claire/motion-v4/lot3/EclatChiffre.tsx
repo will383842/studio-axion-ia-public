@@ -7,7 +7,8 @@ import React from "react";
  * i20 unité POP ; sortie : l'aplat part en balayage vers le haut-droit en 3 i, le chiffre part avec lui.
  * Gabarit M5 : plein cadre (à n'employer qu'à partir de 8 s dans une vraie vidéo).
  */
-import { Easing, useCurrentFrame } from "remotion";
+import { useCurrentFrame } from "remotion";
+import { aspire, entrer, freinCubique, mouvementUni } from "../communs/mouvement";
 import { accents, Anim, onde, COULEURS, contourTexte, courbe, H, lerp, MONTSERRAT, Plaque, ressort, Son, TRAIT, W } from "./commun-lot3";
 import type { ClePrise, Palette } from "./commun-lot3";
 
@@ -43,8 +44,10 @@ export function EclatChiffre(props: PropsEclatChiffre) {
   const iu = props.mots?.[1] ?? 20, ip = props.mots?.[2] ?? iu + 6;
   const iS = dureeEclatChiffre(props) - 3;
   // balayage d'entrée (3 i) et de sortie (3 i) : polygone diagonal, aucun flou
-  const e = courbe(i, 0, 3, Easing.out(Easing.cubic));
-  const s = courbe(i, iS, 3, Easing.in(Easing.cubic));
+  // D-08, mode uni : une entrée, une pose immobile, une sortie ; ni claque, ni onde, ni éclats.
+  const uni = mouvementUni();
+  const e = uni ? entrer(i, 6) : courbe(i, 0, 3, freinCubique);
+  const s = courbe(i, iS, 3, aspire);
   if (i >= iS + 3) return null;
   const d = 0.6 * H; // inclinaison du front de balayage
   const frontE = lerp(-d, W + d, e), frontS = lerp(-d, W + d, s);
@@ -52,19 +55,20 @@ export function EclatChiffre(props: PropsEclatChiffre) {
   const clip = i < iS
     ? `polygon(0px 0px, ${frontE}px 0px, ${frontE - d}px ${H}px, 0px ${H}px)`
     : `polygon(${frontS}px 0px, ${W + d}px 0px, ${W + d}px ${H}px, ${frontS - d}px ${H}px)`;
-  const cpt = courbe(i, 1, 12, Easing.out(Easing.cubic));
-  const val = Math.round(valeur * cpt);
+  const cpt = uni ? entrer(i - 1, 12) : courbe(i, 1, 12, freinCubique);
+  // Mode uni : le nombre posé est exactement celui qui est dit, décimales comprises.
+  const val = uni && cpt >= 1 ? valeur : Math.round(valeur * cpt);
   const iC = 13;
-  const claque = (i >= iC ? 1 + 0.3 * (1 - ressort("CLAQUE", i - iC)) : 1) * (1 + 0.05 * onde(i - (iC + 8), 12));
+  const claque = uni ? 1 : (i >= iC ? 1 + 0.3 * (1 - ressort("CLAQUE", i - iC)) : 1) * (1 + 0.05 * onde(i - (iC + 8), 12));
   const taille = Math.min(420, Math.floor(880 / (String(valeur).length * 0.78)));
-  const anneau = courbe(i, iC, 8, Easing.out(Easing.cubic));
+  const anneau = uni ? entrer(i - iC) : courbe(i, iC, 8, freinCubique);
   const longueur = 2 * Math.PI * RAYON_ANNEAU;
   const eclats = Array.from({ length: 8 }, (_, k) => {
     const a = (22.5 + k * 45) * (Math.PI / 180);
-    const q = courbe(i, iC, 6, Easing.out(Easing.cubic));
+    const q = courbe(i, iC, 6, freinCubique);
     const r0 = lerp(0.82, 1.12, q);
     const x = CX + Math.cos(a) * 500 * r0, y = CY + Math.sin(a) * 640 * r0;
-    const vis = i >= iC && i < iC + 7;
+    const vis = !uni && i >= iC && i < iC + 7;
     return vis ? <div key={k} style={{ position: "absolute", left: x - 7, top: y - 35, width: 14, height: 70 * (1 - 0.5 * q), background: E, borderRadius: 3, transform: `rotate(${(a * 180) / Math.PI + 90}deg)` }} /> : null;
   });
   const sons: React.ReactNode[] = [];
@@ -73,7 +77,11 @@ export function EclatChiffre(props: PropsEclatChiffre) {
   const chiffreStyle = {
     fontFamily: MONTSERRAT, fontWeight: 900, fontSize: taille, lineHeight: 1, color: COULEURS.BLANC, fontVariantNumeric: "tabular-nums" as const, whiteSpace: "nowrap" as const,
     ...contourTexte(taille, E, 0.05), filter: `drop-shadow(11px 12px 0 ${E})`,
+    // Mode uni : largeur calculée sur la valeur FINALE, le compteur ne fait rien bouger.
+    ...(uni ? { width: Math.round(String(valeur).length * 0.78 * taille), textAlign: "center" as const } : {}),
   };
+  // Mode uni : une unité longue rétrécit au lieu de déborder de sa plaque.
+  const corpsUnite = uni ? Math.min(96, Math.floor((0.88 * W) / (unite.length * 0.78 + 0.6))) : 96;
   return (
     <>
       {sons}
@@ -86,8 +94,8 @@ export function EclatChiffre(props: PropsEclatChiffre) {
         <div style={{ position: "absolute", left: 0, width: W, top: CY - taille * 0.5, display: "flex", justifyContent: "center", transform: `scale(${claque.toFixed(3)})`, transformOrigin: `${W / 2}px ${taille * 0.5}px` }}>
           <div data-objet="chiffre" style={chiffreStyle}>{val}</div>
         </div>
-        <Anim i={i} i0={iu} incl={-3} x={(W - largeur(unite, 96)) / 2} y={CY + taille * 0.5 + 30} w={largeur(unite, 96)} z={4} sortie="aucune" vie={{ debut: iu + 8 }} id="unite">
-          <Plaque fond={E} texte={COULEURS.BLANC} corps={96} ombreT="L" style={{ width: largeur(unite, 96), textAlign: "center" }}>{unite}</Plaque>
+        <Anim i={i} i0={iu} incl={-3} x={(W - largeur(unite, corpsUnite)) / 2} y={CY + taille * 0.5 + 30} w={largeur(unite, corpsUnite)} z={4} sortie="aucune" vie={{ debut: iu + 8 }} id="unite">
+          <Plaque fond={E} texte={COULEURS.BLANC} corps={corpsUnite} ombreT="L" style={{ width: largeur(unite, corpsUnite), textAlign: "center" }}>{unite}</Plaque>
         </Anim>
         {precision ? (
           <Anim i={i} i0={ip} incl={2} x={(W - largeur(precision, 64)) / 2} y={CY + taille * 0.5 + 190} w={largeur(precision, 64)} z={4} sortie="aucune" vie={{ debut: ip + 8 }} id="precision">

@@ -6,7 +6,8 @@ import React from "react";
  * Les pages sont des mises en page FACTICES sans texte inventé (grand chiffre de page + blocs de lignes + pictogramme).
  * E-COTE droite ; sortie S-COTE gauche 4 i. Palette : pages ACCENT_1 / IVOIRE / ENCRE / BLANC en alternance.
  */
-import { Easing, useCurrentFrame } from "remotion";
+import { useCurrentFrame } from "remotion";
+import { freinCubique, mouvementUni } from "../communs/mouvement";
 import { accents, Anim, COULEURS, courbe, DESCENTE, INTER, MONTSERRAT, melange, ombre, Plaque, RAYON, Son, TRAIT } from "./commun-lot3";
 import type { ClePrise, Palette } from "./commun-lot3";
 
@@ -44,9 +45,11 @@ export function CarrouselFeuillete(props: PropsCarrouselFeuillete) {
   const iS = duree - 4;
   // position de défilement en nombre de pages
   let n = 0;
-  for (let k = 0; k < pages - 1; k++) n += courbe(i, I_FEUILLE + PAS * k, GLISSE, Easing.out(Easing.cubic));
+  // D-08, mode uni : la publication posée ne se feuillette plus (ni ses pages, ni leur bruit).
+  const feuillets = mouvementUni() ? 0 : pages - 1;
+  for (let k = 0; k < feuillets; k++) n += courbe(i, I_FEUILLE + PAS * k, GLISSE, freinCubique);
   const sons: React.ReactNode[] = [<Son key="w" i0={0} fichier="whoosh-in" volume={0.45} />];
-  for (let k = 0; k < pages - 1; k += 2) sons.push(<Son key={`p${k}`} i0={I_FEUILLE + PAS * k} fichier="select_002" volume={0.22} />);
+  for (let k = 0; k < feuillets; k += 2) sons.push(<Son key={`p${k}`} i0={I_FEUILLE + PAS * k} fichier="select_002" volume={0.22} />);
   const fonds = [ACCENT_1, COULEURS.IVOIRE, E, COULEURS.BLANC, ACCENT_2, ACCENT_1];
   const textes = [E, E, COULEURS.BLANC, E, E, E];
   const page = (k: number) => (
