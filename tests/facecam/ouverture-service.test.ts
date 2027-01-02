@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => mockNavigation);
 const appel = vi.fn();
 const mots = vi.fn();
 vi.mock("@/services/depense-claude-video", async (original) => ({ ...(await original<object>()), executerRolePourVideo: (...a: unknown[]) => appel(...a) }));
-vi.mock("@/services/monteur-facecam", () => ({ motsDeLaPrise: () => mots() }));
+vi.mock("@/services/monteur-facecam", () => ({ motsDeLaPrise: () => mots(), appliquerOuverture: async () => ({}) }));
 
 const { reinitialiserDepots, depots } = await import("@/donnees/memoire");
 const auth = await import("@/services/auth");

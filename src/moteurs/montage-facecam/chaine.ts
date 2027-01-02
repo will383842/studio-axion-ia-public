@@ -62,6 +62,8 @@ import { avancerEffetsChaine, bruitagesDemandes, commandeAvecVerre, effetsDesPas
 import type { CarteAutoFacecam, PassageFacecam } from "@/domaine/facecam";
 import { lireReglagesMonteur } from "./monteur/appliquer";
 import { coupesActives } from "./monteur/temps";
+import { reordonner } from "./monteur/deplacement";
+import { ouvertureGardee } from "./recalcul-coupes";
 import { aSoumettre, apresSoumission, delaiSansProgresMs, lireCarteGardee, prochaineSoumission, sansReprise, sansVeille, suiviFige, suiviSansEssai, veilleProgres } from "./reprise";
 import { empreinte, etatPourRetouche, gardesDepuisCoupes, partiesARefaire, repriseDeLaChaine, signatureMontage, texteMonteDesGardes, VERSION_CONTROLES } from "./retouche";
 import { instantsDeControle, type InstantControle } from "./relecture";
@@ -706,7 +708,9 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     // GV2-33 : une coupe demandée en secondes libres est recalée sur un blanc avant de calculer les gardes.
     const demandees = recalerCoupesDemandees(lireReglagesMonteur(c.entrees).coupesDemandees, m);
     const liste = plan.coupes;
-    const gardes = demandees.length ? gardesDepuisCoupes(coupesActives({ coupes: { auto: liste, retablies: [...retablies] } }, demandees), plan.dureeSourceSec) : retablies.size ? gardesSans(liste, retablies, plan.dureeSourceSec) : plan.gardes;
+    const ordrePrise = demandees.length ? gardesDepuisCoupes(coupesActives({ coupes: { auto: liste, retablies: [...retablies] } }, demandees), plan.dureeSourceSec) : retablies.size ? gardesSans(liste, retablies, plan.dureeSourceSec) : plan.gardes;
+    // X-33b : la phrase choisie passe devant ; lue dans les entrées (les coupes refaites ne la portent pas).
+    const gardes = reordonner(ordrePrise, ouvertureGardee(etat, entrees, liste, retablies, demandees));
     etat.coupes = {
       mode: plan.mode,
       texteNonRetrouve: plan.texteNonRetrouve,
@@ -743,7 +747,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
   if (etat.coupes && deps.monteur && !etat.monteur) {
     const coupes = etat.coupes;
     const facecamBrut = ((c.entrees ?? {}) as { facecam?: Record<string, unknown> }).facecam ?? {};
-    const avecCoupes = { ...c.entrees, facecam: { ...facecamBrut, coupes: { auto: coupes.liste, retablies: entrees.coupes.retablies } } };
+    const avecCoupes = { ...c.entrees, facecam: { ...facecamBrut, coupes: { auto: coupes.liste, retablies: entrees.coupes.retablies, ...(entrees.coupes.ouverture ? { ouverture: entrees.coupes.ouverture } : {}) } } };
     try {
       const r = await deps.monteur({ entrees: avecCoupes, mots: termine("transcrire") ? await motsDeLaTranscription() : [], dureePriseSec: coupes.dureeSourceSec });
       const effets = effetsDesPassages(r.passages ?? []); // Lot I
@@ -754,7 +758,7 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       // V6 : « coupe ce passage » dit pendant la prise vaut dès la première fabrication (avant : seulement en retouche).
       const demandees = recalerCoupesDemandees(lireReglagesMonteur(c.entrees).coupesDemandees, termine("transcrire") ? await motsDeLaTranscription() : []);
       if (demandees.length && !etat.travaux.son) {
-        const gardes = gardesDepuisCoupes(coupesActives({ coupes: { auto: coupes.liste, retablies: entrees.coupes.retablies } }, demandees), coupes.dureeSourceSec);
+        const gardes = reordonner(gardesDepuisCoupes(coupesActives({ coupes: { auto: coupes.liste, retablies: entrees.coupes.retablies } }, demandees), coupes.dureeSourceSec), ouvertureGardee(etat, entrees, coupes.liste, new Set(entrees.coupes.retablies), demandees));
         etat.coupes = { ...coupes, gardes, dureeSortieSec: +gardes.reduce((s, g) => s + g.finSec - g.debutSec, 0).toFixed(3) };
         // GV2-14 : les sous-titres suivent les coupes demandées.
         if (etat.coupes.mode === "texte") etat.coupes.texteMonte = texteMonteDesGardes(etat.coupes, gardes);

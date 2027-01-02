@@ -260,7 +260,8 @@ function typePassage(op: OperationFacecam): PassageFacecam["type"] | null {
 export function appliquerOperations(depart: EtatMonteur, operations: OperationFacecam[], ctx: ContexteApplication): ResultatApplication {
   const facecam: EntreesFacecam = {
     ...depart.facecam,
-    coupes: { auto: [...depart.facecam.coupes.auto], retablies: [...depart.facecam.coupes.retablies] },
+    // X-33b : le reste des coupes (doutes, phrase passée au début) suit la vidéo.
+    coupes: { ...depart.facecam.coupes, auto: [...depart.facecam.coupes.auto], retablies: [...depart.facecam.coupes.retablies] },
     image: { ...depart.facecam.image },
     passages: [...depart.facecam.passages],
     consignes: [...depart.facecam.consignes],
