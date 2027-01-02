@@ -15,6 +15,7 @@ import type { ControlesMontage, EtatChaine, EtatHabillage } from "./chaine";
 import { pisteAnimable, sourceDeLaPasse } from "./piste-animable";
 import { lignesQualiteImage, NOTE_MIN } from "./qualite-image";
 import { ligneReprises } from "./reprises-claude";
+import { jugerRaccords, jugerSynchro } from "./synchro-livree";
 
 /** Numéro propre au contrôle de fin, sans lien avec `VERSION_CONTROLES` (contrôles du studio-aligneur). */
 export const VERSION_CONTROLE_FIN = 1;
@@ -217,6 +218,37 @@ controlesSupplementaires.push((etat) => {
   const message = `Votre prise a ${n} défaut${n > 1 ? "s" : ""} : voyez « Votre prise ».`;
   return n ? [{ cle: "prise", ratio: "9:16", etat: "averti", fichierLu: "piste-montee", mesure: n, message }] : [];
 });
+
+const ligneVideo = (cle: string, e: EtatControle, message: string, instantSec?: number): LigneControle => ({ cle, ratio: "9:16", etat: e, message, fichierLu: "video-livree", ...(instantSec !== undefined ? { instantSec } : {}) });
+const instantDit = (s: number) => `${Math.floor(s / 60)} min ${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** B-16 : jamais le mot dit, seulement où réécouter (trois instants au plus). Réglage éteint : aucune ligne. */
+controlesSupplementaires.push((etat) => {
+  const r = etat.reecoute;
+  if (!r || r.statut === "en-cours") return [];
+  if (r.statut === "non-faite") return [ligneVideo("reecoute", "non-fait", "Contrôle non fait : la vidéo n'a pas pu être réécoutée.")];
+  if (!r.fautes.length) return [ligneVideo("reecoute", "reussi", "Vidéo réécoutée : aucun mot mangé.")];
+  const n = r.fautes.length;
+  const dits = r.fautes.slice(0, 3).map((f) => instantDit(f.instantSec)).join(", ");
+  return [ligneVideo("reecoute", "averti", `${n} passage${n > 1 ? "s" : ""} à réécouter : vers ${dits}.`, r.fautes[0].instantSec)];
+});
+
+/** B-17 : raccords restants et synchro du fichier livré. Réglage éteint : aucune ligne. */
+controlesSupplementaires.push((etat) => {
+  if (!etat.controleRaccords) return [];
+  const restants = etat.travaux.son?.resultat?.raccords;
+  const raccords = jugerRaccords(restants);
+  const lignes = raccords ? [ligneVideo("raccords", raccords.etat, raccords.message, (restants as { instantSec?: number }[])[0]?.instantSec)] : [];
+  // Sans habillage, la piste montée est le fichier livré : elle est déjà mesurée par le cadrage.
+  if (etat.habillage?.sortie) {
+    const synchro = jugerSynchro((etat.travaux["synchro-livree"]?.resultat as { synchro?: { ms?: number } | null } | undefined)?.synchro);
+    lignes.push(ligneVideo("synchro-livree", synchro.etat, synchro.message));
+  }
+  return lignes;
+});
+
+/** X-27 : la retouche du visage a été sautée (budget de temps). La phrase ne donne aucune durée. */
+controlesSupplementaires.push((etat) => (etat.travaux.passe?.resultat?.retoucheSautee ? [ligneVideo("retouche-sautee", "averti", "Visage non retouché : la prise est longue.")] : []));
 
 /** Bilan des fichiers livrés par la chaîne. `ratios` absent : le 9:16 et les formats de la vidéo. */
 export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes: boolean; ratios?: readonly RatioFacecam[]; lumiereStable?: boolean }): BilanFin {
