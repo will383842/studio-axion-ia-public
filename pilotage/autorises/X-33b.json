@@ -7,7 +7,8 @@
     "tests/facecam/deplacement.test.ts",
     "src/briques/coupes/index.ts",
     "src/briques/realisation/index.ts",
-    "src/moteurs/montage-facecam/monteur/temps.ts"
+    "src/moteurs/montage-facecam/monteur/temps.ts",
+    "src/domaine/types.ts"
   ],
   "accords": []
 }

@@ -18,7 +18,9 @@
     "src/app/(studio)/videos/actions-facecam.ts",
     "src/app/(studio)/videos/[id]/page.tsx",
     "src/app/(studio)/reglages/page.tsx",
-    "deploiement/docker-compose.yml"
+    "deploiement/docker-compose.yml",
+    "src/services/garde-prise-boucle.ts",
+    "tests/e2e-verif2-limites.test.ts"
   ],
   "accords": []
 }
