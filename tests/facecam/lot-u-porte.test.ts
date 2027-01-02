@@ -32,7 +32,7 @@ describe("ecrireReglageFacecam", () => {
   });
 
   it("clé non réservée : écrite telle quelle, comme avant, tous réglages éteints", async () => {
-    for (const [cle, valeur] of [["facecam.vosMots.liste", ["Essai"]], ["facecam.decorIa", { actif: true }], ["facecam.remarques.v-1", []]] as const) {
+    for (const [cle, valeur] of [["facecam.vosMots.liste", ["Essai"]], ["facecam.decorIa", { actif: true }], ["facecam.remarques.v-1", []], ["facecam.seuilAlerteCentimes", 100], ["facecamAnimee.accordEssaiReel", true], ["logosOutils.decisions", []], ["facecamAnimee.ameliorerPrise", true], ["facecam.habitudes", []], ["facecam.look", { a: 1 }]] as const) {
       expect(estReservee(cle), cle).toBe(false);
       await ecrireReglageFacecam(cle, valeur);
       expect(await lu(cle)).toEqual(valeur);
@@ -41,8 +41,11 @@ describe("ecrireReglageFacecam", () => {
 });
 
 describe("les écritures du studio passent par la porte", () => {
-  /** Mémoires tenues par le studio lui-même : ni l'écran ni le chat ne les règlent. */
-  const INTERNES = ["facecam.attentesMontage", "facecam.fil."];
+  /**
+   * Mémoires tenues par le studio, et « Mon style » : `facecam.styleVerrouille` est réservée au registre, mais sa valeur
+   * est le style que la personne enregistre à l'écran. La faire passer par la porte refuserait cet enregistrement.
+   */
+  const INTERNES = ["facecam.attentesMontage", "facecam.fil.", "facecam.styleVerrouille"];
   it("aucune écriture directe d'une clé du registre ailleurs", () => {
     const cles = REGLAGES_FACECAM.map((r) => (r.motif ? r.cle.slice(0, -1) : r.cle));
     const deRegistre = (v: string) => REGLAGES_FACECAM.some((r, i) => (r.motif ? v.startsWith(cles[i]!) : v === r.cle)) && !INTERNES.some((x) => v.startsWith(x));

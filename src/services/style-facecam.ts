@@ -9,9 +9,9 @@ import { schemaStyleVerrouille, STYLE_NEUTRE, type OrigineStyle, type StyleVerro
 import { appliquerReglages, champsOuverts, CRANS_VOLUME, lireReglages, phraseReglages, seulement, type CleReglage, type GesteStyle, type ReglagesEcran } from "@/domaine/reglages-facecam-ecran";
 import type { Video } from "@/domaine/types";
 import { capaciteDisponible, capacitesDisponibles } from "./capacites-conteneurs";
-import { ErreurStudio, journaliser, sousVerrou } from "./_commun";
+import { ecrireParametre, ErreurStudio, journaliser, sousVerrou } from "./_commun";
 import { lireDefautsDosage } from "./dosage-motion-defauts";
-import { lireReglageFacecam, ecrireReglageFacecam } from "./reglages-facecam";
+import { lireReglageFacecam } from "./reglages-facecam";
 
 const CLE = "facecam.styleVerrouille";
 const HISTORIQUE_MAX = 50;
@@ -60,7 +60,7 @@ export async function ecrireStyle(nouveau: StyleVerrouille, numeroLu: number): P
     }
     // La date n'est gardée que pour l'écran unique : éteint, la valeur enregistrée est celle d'avant.
     const datees = (await lireReglageFacecam("facecam.ecranUnique")) === true ? { ...dates, [numero]: new Date().toISOString() } : dates;
-    await ecrireReglageFacecam(CLE, { courant: lu.data, historique: [...aGarder, ...historique].slice(0, HISTORIQUE_MAX), ...(datees ? { dates: datees } : {}) });
+    await ecrireParametre(CLE, { courant: lu.data, historique: [...aGarder, ...historique].slice(0, HISTORIQUE_MAX), ...(datees ? { dates: datees } : {}) });
     return lu.data;
   });
 }
