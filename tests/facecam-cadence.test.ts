@@ -77,12 +77,12 @@ describe("envoi au conteneur", () => {
     return envois.filter((e) => e.route === "image" && e.demande.parametres?.etape !== "images").map((e) => e.demande);
   }
 
-  it("un style à 30 : la passe et le cadrage envoyés restent ceux d'aujourd'hui tant que la chaîne est à 25", async () => {
+  it("un style à 30 : la passe et le cadrage envoyés sont à 30, sans lui ceux d'aujourd'hui", async () => {
     expect(CADENCE_CHAINE_FACECAM).toBe(25);
     const sans = await demandesImage();
     expect(sans.map((d) => d.parametres?.etape)).toEqual(["passe", "cadrage"]);
     expect(JSON.stringify(sans)).not.toContain("imagesParSec");
-    expect(JSON.stringify(await demandesImage(30))).toBe(JSON.stringify(sans));
+    expect((await demandesImage(30)).map((d) => d.parametres?.imagesParSec)).toEqual([30, 30]);
   });
 });
 
