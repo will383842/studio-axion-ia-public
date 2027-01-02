@@ -9,7 +9,11 @@
     "src/components/facecam/JoindreImage.tsx",
     "src/services/images-internet.ts",
     "tests/facecam/images-internet-service.test.ts",
-    "tests/facecam/joindre-image.test.tsx"
+    "tests/facecam/joindre-image.test.tsx",
+    "src/components/facecam/parcours/CarteImageInternetLie.tsx",
+    "src/services/pose-image-facecam.ts",
+    "tests/facecam/carte-image-internet-lie.test.tsx",
+    "tests/facecam/image-internet-montage.test.ts"
   ],
   "accords": []
 }

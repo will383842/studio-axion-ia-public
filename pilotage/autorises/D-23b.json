@@ -1,0 +1,12 @@
+{
+  "fichiers": [
+    "src/moteurs/montage-facecam/monteur/cartes-chat.ts",
+    "src/moteurs/montage-facecam/monteur/ordres-animation.ts",
+    "tests/aides/crochets-factices.ts",
+    "tests/facecam/chat-animation.test.ts",
+    "tests/facecam/lot-o-branchements.test.ts",
+    "tests/facecam/lot-o-service.test.ts",
+    "tests/facecam/ordres-animation.test.ts",
+    "pilotage/journal/D-23b.md"
+  ]
+}
