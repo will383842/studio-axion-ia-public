@@ -10,6 +10,9 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { reessayerTravailAction } from "@/app/(studio)/actions";
+import { livrerSansMontageAction, reessayerMiseEnTexteAction, repondreAvisPriseAction } from "@/app/(studio)/videos/actions-facecam";
+import { EtatMontage } from "./parcours/EtatMontage";
+import { VotrePrise, type GestePrise, type IssueGeste } from "./parcours/VotrePrise";
 import { ActionsSuivi } from "@/components/fabrication/ActionsSuivi";
 import { EnTeteSuivi } from "@/components/fabrication/EnTeteSuivi";
 import { PrevenirTelephone } from "@/components/fabrication/PrevenirTelephone";
@@ -20,6 +23,7 @@ import { notifier } from "@/components/ui/Toast";
 import { BoutonAnnuler } from "@/components/videos/BoutonAnnuler";
 import { BoutonArreter } from "@/components/videos/BoutonArreter";
 import { ACTIONS_FABRICATION } from "@/domaine/libelles";
+import { constatsDeLaPrise, GESTES_ARRET } from "@/domaine/facecam-constats";
 import { heurePrete } from "@/domaine/facecam-parcours";
 import { useTravaux } from "@/hooks/useTravaux";
 import type { VueTravail } from "@/services/vues";
@@ -33,8 +37,11 @@ export function PhraseRelance({ phrase }: { phrase: string }) {
   );
 }
 
-/** `relance` (X-06) : le studio relancera ; la phrase remplace le message d'échec, les boutons restent. */
-export function AttenteFacecam({ initial, relance }: { initial: VueTravail; relance?: string }) {
+/**
+ * `relance` (X-06) : le studio relancera ; la phrase remplace le message d'échec, les boutons restent.
+ * `detaille` (X-10, page unique) : l'état du montage et « Votre prise ». Un arrêt montre ses boutons partout.
+ */
+export function AttenteFacecam({ initial, relance, detaille = false }: { initial: VueTravail; relance?: string; detaille?: boolean }) {
   const router = useRouter();
   const { travail } = useTravaux({
     travailId: initial.id,
@@ -47,9 +54,33 @@ export function AttenteFacecam({ initial, relance }: { initial: VueTravail; rela
   const t = travail ?? initial;
   const vue = versSuiviParlant(t.etapes, t.statut);
   const actif = vue.etat === "en-cours";
+  const constats = constatsDeLaPrise(t.parametres);
+  const arret = t.statut === "echec" && constats.some((c) => c.source === "arret");
+
+  async function geste(g: GestePrise): Promise<IssueGeste> {
+    if (g.id === GESTES_ARRET.autreVideo.id) {
+      router.push(`/videos/${t.cibleId}`);
+      return { ok: true };
+    }
+    const r =
+      g.id === GESTES_ARRET.reessayer.id
+        ? await reessayerMiseEnTexteAction(t.cibleId)
+        : g.id === GESTES_ARRET.sansMontage.id
+          ? await livrerSansMontageAction(t.cibleId)
+          : await repondreAvisPriseAction(t.cibleId, g.id === "prise-refilmer" ? "refilmer" : "monter");
+    if (r.ok) router.refresh();
+    return r.ok ? { ok: true } : { ok: false, message: r.message };
+  }
 
   return (
     <section aria-label="Montage en cours" className="space-y-4">
+      {(detaille || arret) && (
+        <div aria-live="polite" className="space-y-2">
+          {detaille && <EtatMontage travail={t} />}
+          <VotrePrise constats={detaille ? constats : constats.filter((c) => c.source === "arret")} onGeste={geste} />
+        </div>
+      )}
+
       <EnTeteSuivi etat={vue.etat} pret={heurePrete(t.finEstimee)} message={relance ?? t.erreur?.messagePourWill} />
 
       <SuiviFabrication vue={vue} compacte />
@@ -66,7 +97,7 @@ export function AttenteFacecam({ initial, relance }: { initial: VueTravail; rela
             description="Votre vidéo d'origine est gardée : vous pourrez reprendre le montage."
           />
         }
-        reprendre={vue.etat === "coincee" ? <Reessayer travailId={t.id} /> : undefined}
+        reprendre={vue.etat === "coincee" && !arret ? <Reessayer travailId={t.id} /> : undefined}
         annuler={t.type === "fabrication" ? <BoutonAnnuler videoId={t.cibleId} travailId={vue.etat === "en-cours" ? t.id : undefined} compact apres="/videos" /> : undefined}
       />
     </section>
