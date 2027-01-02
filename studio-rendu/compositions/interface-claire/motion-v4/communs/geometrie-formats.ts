@@ -31,3 +31,9 @@ export function geometrieDeTaille(largeur: number, hauteur: number): GeometrieFo
     ligneCarte: 0.375 + (grossi - 1) * BAS_M2,
   };
 }
+
+/** D-08 étape 6 : l'aplat posé derrière une plaquette qui cache la personne, pour qu'aucun bord ne reste vide ; `null` : aucun. */
+export function aplatDuModele(modele: string): "ivoire" | "accent" | null {
+  if (["FenetreTelephone", "FenetreDouble", "AvantApres", "CarrouselFeuillete"].includes(modele)) return "ivoire";
+  return modele === "EclatChiffre" || modele === "dalle-claquee" ? "accent" : null;
+}

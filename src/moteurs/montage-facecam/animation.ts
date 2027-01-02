@@ -10,7 +10,7 @@ import type { Intervalle } from "@/briques/coupes";
 import { nombrePermis } from "@/briques/dosage-motion/budgets";
 import type { RatioDeclinaison, RatioFacecam } from "@/briques/formats-facecam/ratios";
 import { ficheV4 } from "../montage-facecam-animee/realisateur/catalogue-v4";
-import { geometrieAnimation } from "./geometrie-animation";
+import { aAplat, geometrieAnimation } from "./geometrie-animation";
 import type { OutilsMontage } from "@/briques/composition/montage";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
 import { STYLE_NEUTRE } from "@/domaine/facecam-style";
@@ -90,6 +90,8 @@ export interface AnimationDuFormat {
   essais: Partial<Record<CauseRepli, number>>;
   demande?: DemandeRendu;
   veille?: VeilleRendu;
+  /** D-08 : les fenêtres et pleins cadres y sont admis. */
+  pleinEcran?: 1;
   /** Plaquettes posées dans ce format, et celles retirées parce qu'il ne les montre pas. */
   gardees?: number;
   retirees?: number;
@@ -115,6 +117,8 @@ export interface ServicesAnimation {
   captures?: () => Promise<(CaptureFacecam & { cle: string })[]>;
   /** A-10b : le conteneur de rendu sait-il les autres formats ? Absent : oui. */
   formats?: () => Promise<boolean>;
+  /** D-08 : sait-il poser les plaquettes qui cachent la personne hors 9:16 ? Absent : non. */
+  pleinEcran?: () => Promise<boolean>;
 }
 
 export function marqueAnimation(entrees: Record<string, unknown> | undefined): MarqueAnimation | null {
@@ -260,13 +264,13 @@ const capturesJointes = async (x: AppelAnimation) =>
   marqueAnimation(x.commande.entrees)!.captures ? { captures: (await x.deps.animation?.captures?.().catch(() => [])) ?? [] } : {};
 
 /** A-10b : les plaquettes que ce format sait montrer. */
-export function blocDuFormat(bloc: BlocAnimation, ratio: RatioDeclinaison): BlocAnimation {
-  const slots = geometrieAnimation(ratio).slots;
+export function blocDuFormat(bloc: BlocAnimation, ratio: RatioDeclinaison, pleinEcran = false): BlocAnimation {
+  const slots = geometrieAnimation(ratio, pleinEcran).slots;
   return {
     ...bloc,
     plaquettes: bloc.plaquettes.filter((p) => {
       const fiche = ficheV4(p.modele);
-      return !!fiche && "slot" in fiche && slots.includes(fiche.slot);
+      return !!fiche && "slot" in fiche && slots.includes(fiche.slot) && ((fiche.slot !== "fenetre" && fiche.slot !== "plein-cadre") || aAplat(p.modele));
     }),
   };
 }
@@ -566,10 +570,11 @@ export async function avancerAnimationsFormats(x: AppelAnimation): Promise<void>
         continue;
       }
       const montes = await x.mots();
-      const bloc = blocDuFormat(a.bloc, ratio);
+      const pleinEcran = marqueAnimation(commande.entrees)!.incrustation === 1 && (await deps.animation?.pleinEcran?.().catch(() => false)) === true;
+      const bloc = blocDuFormat(a.bloc, ratio, pleinEcran);
       const plaquettes = bloc.plaquettes;
       const posees = versTemps(bloc, montes).map((e) => ({ id: e.id, debut: arrondi(e.debut), fin: arrondi(e.fin) }));
-      f = { ...f, gardees: posees.length, retirees: a.bloc.plaquettes.length - plaquettes.length };
+      f = { ...f, ...(pleinEcran ? { pleinEcran: 1 as const } : {}), gardees: posees.length, retirees: a.bloc.plaquettes.length - plaquettes.length };
       const dureeSec = Number((etat.travaux.cadrage?.resultat as { dureeSec?: number } | undefined)?.dureeSec) || etat.coupes?.dureeSortieSec || 0;
       const demande = demandeAnimation({ allume: true, bloc, mots: montes, pisteCle: piste.fichierCle, dureeSec, cadence: 30, ratio, ...(await capturesJointes(x)) });
       if (!("demande" in demande) || !posees.length) {

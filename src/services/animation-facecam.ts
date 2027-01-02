@@ -58,6 +58,10 @@ export function servicesAnimationFacecam(c: CommandeFabrication, travailId?: str
       const { capaciteDisponible } = await import("./capacites-conteneurs");
       return (await capaciteDisponible("facecam-animation.formats", "rendu")).etat === "disponible";
     },
+    async pleinEcran() {
+      const { capaciteDisponible } = await import("./capacites-conteneurs");
+      return (await capaciteDisponible("facecam-animation.plein-ecran", "rendu")).etat === "disponible";
+    },
     async historique() {
       try {
         return historiqueDesTravaux((await depots().travaux.lister((t) => t.fournisseurUtilise === "montage-facecam")) as Travail[], c.videoId);

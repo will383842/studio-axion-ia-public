@@ -9,12 +9,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ElementV4Plan } from "@/domaine/facecam-animee/plan";
 
 const AVEC_RENDU = existsSync("studio-rendu/node_modules/remotion/dist/esm/index.mjs");
-const etat = vi.hoisted(() => ({ image: 0, uni: false }));
+const etat = vi.hoisted(() => ({ image: 0, uni: false, largeur: 1080, hauteur: 1920 }));
 vi.mock("../../studio-rendu/node_modules/remotion/dist/esm/index.mjs", async (origine) => {
   const vrai = await origine<Record<string, unknown>>();
   // @ts-expect-error le react de studio-rendu n'a pas de types ici
   const { createElement: element, Fragment } = (await import("../../studio-rendu/node_modules/react/index.js")) as typeof import("react");
-  return { ...vrai, Sequence: (p: { children?: React.ReactNode }) => element(Fragment, null, p.children), Audio: () => null, getInputProps: () => (etat.uni ? { mouvementUni: true } : {}), useCurrentFrame: () => etat.image, useVideoConfig: () => ({ fps: 30, width: 1080, height: 1920, durationInFrames: 90 }) };
+  return { ...vrai, Sequence: (p: { children?: React.ReactNode }) => element(Fragment, null, p.children), Audio: () => null, OffthreadVideo: () => null, getInputProps: () => (etat.uni ? { mouvementUni: true } : {}), useCurrentFrame: () => etat.image, useVideoConfig: () => ({ fps: 30, width: etat.largeur, height: etat.hauteur, durationInFrames: 90 }) };
 });
 
 // @ts-expect-error le react de studio-rendu n'a pas de types ici
@@ -22,6 +22,8 @@ const { createElement } = AVEC_RENDU ? ((await import("../../studio-rendu/node_m
 // @ts-expect-error le react de studio-rendu n'a pas de types ici
 const { renderToStaticMarkup } = AVEC_RENDU ? ((await import("../../studio-rendu/node_modules/react-dom/server.js")) as typeof import("react-dom/server")) : ({} as typeof import("react-dom/server"));
 const { RENDUS_V4 } = AVEC_RENDU ? await import("../../studio-rendu/compositions/interface-claire/motion-v4/registre-v4") : { RENDUS_V4: {} as Record<string, never> };
+
+const { VideoAnimeeV4 } = AVEC_RENDU ? await import("../../studio-rendu/compositions/interface-claire/VideoAnimeeV4") : ({} as { VideoAnimeeV4: never });
 
 const DUREE = 90;
 const dessin = (e: ElementV4Plan, image: number, duree = DUREE): string => {
@@ -97,5 +99,33 @@ describe.skipIf(!AVEC_RENDU)("D-08 · mode uni", () => {
 
   it("la sortie finit à la fin de la plaquette, sans reste", () => {
     for (const id of IDS.filter((x) => x !== "PileNotifications")) expect(dessin(CINQ[id], DUREE).replace(/<\/?div>/g, ""), id).toBe("");
+  });
+});
+
+describe.skipIf(!AVEC_RENDU)("D-08 · étape 6 : un aplat derrière, aucun bord vide hors 9:16", () => {
+  const video = (e: ElementV4Plan, image: number, largeur: number, hauteur: number): string => {
+    Object.assign(etat, { image, largeur, hauteur });
+    const plan = { elementsV4: [e], groupes: [], duree: 3, fps: 30, largeur, hauteur, prise: { src: "prise.mp4", finSec: 3 } };
+    const html = renderToStaticMarkup(createElement(VideoAnimeeV4 as never, plan as never));
+    Object.assign(etat, { largeur: 1080, hauteur: 1920 });
+    return html;
+  };
+  const APLAT = /<div data-aplat="(\w+)" style="position:absolute;inset:0;background:[^"]+"/g;
+  const aplats = (html: string) => [...html.matchAll(APLAT)].map((m) => m[1]);
+  const FORMATS = [[1080, 1350], [1080, 1080], [1920, 1080]] as const;
+
+  it.each([["FenetreTelephone", "ivoire"], ["FenetreDouble", "ivoire"], ["EclatChiffre", "accent"]])("%s : aplat plein cadre dans les trois formats, le temps de la plaquette", (id, couleur) => {
+    const e = { ...CINQ[id], debut: 0.5, fin: 2 };
+    for (const [l, h] of FORMATS) {
+      expect(aplats(video(e, 14, l, h))).toEqual([]);
+      expect(aplats(video(e, 15, l, h))).toEqual([couleur]);
+      expect(aplats(video(e, 59, l, h))).toEqual([couleur]);
+      expect(aplats(video(e, 60, l, h))).toEqual([]);
+    }
+  });
+
+  it("en 9:16 et pour une plaquette sans aplat : rien de plus", () => {
+    expect(aplats(video(CINQ.FenetreTelephone, 20, 1080, 1920))).toEqual([]);
+    expect(aplats(video(CINQ.PileNotifications, 20, 1080, 1080))).toEqual([]);
   });
 });

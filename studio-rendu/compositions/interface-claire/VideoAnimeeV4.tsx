@@ -2,10 +2,10 @@ import React, { useMemo } from "react";
 import { AbsoluteFill, OffthreadVideo, useCurrentFrame, useVideoConfig } from "remotion";
 import { CalquePlanScenes } from "../plan-scenes/CalquePlanScenes";
 import type { PlanValide } from "../../../src/briques/plan-scenes/schema";
-import { geometrieDeTaille } from "./motion-v4/communs/geometrie-formats";
+import { aplatDuModele, geometrieDeTaille } from "./motion-v4/communs/geometrie-formats";
 import { mediaV4 } from "./motion-v4/communs/medias-v4";
 import type { PlanFacecamAnimee } from "../../../src/domaine/facecam-animee/plan";
-import { BarreProgression, chargerPolice, COULEURS, grouperMots, SousTitresV4 } from "./motion-v4/communs/briques-v4";
+import { accents, BarreProgression, chargerPolice, COULEURS, grouperMots, SousTitresV4 } from "./motion-v4/communs/briques-v4";
 import type { GroupeST, MotDemo } from "./motion-v4/communs/briques-v4";
 import { Polices } from "./motion-v4/lot1/commun-lot1";
 import { chargerPolicesV4 } from "./motion-v4/lot2/commun-lot2";
@@ -51,6 +51,7 @@ export function VideoAnimeeV4(plan: PlanFacecamAnimee & {
             <OffthreadVideo src={mediaV4(plan.prise.src)} style={{ position: "absolute", left: 0, top: 0, width: W, height: H, objectFit: "cover" }} pauseWhenBuffering={false} />
           </div>
         </AbsoluteFill>
+        {format ? elements.map((e, k) => <Aplat key={`aplat-${k}`} couleur={aplatDuModele(e.id)} de={Math.round(e.debut * fps)} images={Math.max(1, Math.round((e.fin - e.debut) * fps))} />) : null}
         {format ? (
           <div style={{ position: "absolute", left: (W - 1080 * format.echelle) / 2, top: 0, width: 1080, height: 1920, transform: `scale(${format.echelle})`, transformOrigin: "top left" }}>
             {elements.map((e, k) => rendreElementV4(e, { rang: k }))}
@@ -64,6 +65,13 @@ export function VideoAnimeeV4(plan: PlanFacecamAnimee & {
       </AbsoluteFill>
     </Polices>
   );
+}
+
+/** D-08 étape 6 : il entre et sort avec sa plaquette, et ne touche pas à la prise hors de ce temps. */
+function Aplat({ couleur, de, images }: { couleur: "ivoire" | "accent" | null; de: number; images: number }) {
+  const i = useCurrentFrame();
+  if (!couleur || i < de || i >= de + images) return null;
+  return <div data-aplat={couleur} style={{ position: "absolute", inset: 0, background: couleur === "ivoire" ? COULEURS.IVOIRE : accents(PALETTE_V4).ACCENT_1 }} />;
 }
 
 /** Liste des mots interdits à l'écran (copie de `realisateur/mots.ts`, le conteneur de rendu n'importe rien de `src/` à l'exécution ; test d'égalité : `tests/facecam-animee/mots-interdits-ecran.test.ts`). */
