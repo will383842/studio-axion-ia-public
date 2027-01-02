@@ -50,6 +50,12 @@ describe("D-20d · Mon style", () => {
     expect(await vueMonStyle(VIDEO)).toBeNull();
   });
 
+  it("vidéo non réglable : pas de vue", async () => {
+    const v = (await depots().versions.obtenir("ver-s"))!;
+    await depots().versions.enregistrer({ ...v, statut: "echec" });
+    expect(await vueMonStyle(VIDEO)).toBeNull();
+  });
+
   it("le numéro, une ligne par choix, les styles d'avant, replié", async () => {
     await ecrireStyle({ ...STYLE_NEUTRE }, STYLE_NEUTRE.numero);
     const vue = (await vueMonStyle(VIDEO))!;
@@ -66,7 +72,7 @@ describe("D-20d · Mon style", () => {
   it("images chez Claude : la phrase suit le réglage", async () => {
     expect(rendre((await vueMonStyle(VIDEO))!)).toContain("Aucune image de vous ne part chez Claude.");
     await ecrireParametre("facecam.imagesClaude", "masquees");
-    expect(rendre((await vueMonStyle(VIDEO))!)).toContain("12 images au plus partent, visage masqué.");
+    expect(rendre((await vueMonStyle(VIDEO))!)).toContain("12 images au plus partent chez Claude, visage masqué.");
   });
 
   it("revenir demande une confirmation", async () => {
