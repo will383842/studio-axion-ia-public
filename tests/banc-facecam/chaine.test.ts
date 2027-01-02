@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CommandeFabrication } from "@/domaine/types";
+import { DIMENSIONS_FACECAM, RATIOS_DECLINAISON } from "@/briques/formats-facecam/ratios";
 import { creerFacecamSimule } from "@/fournisseurs/facecam";
 import { avancerChaine, etatChaineInitial, type DependancesChaine, type EtatChaine } from "@/moteurs/montage-facecam/chaine";
 import { fabriquer } from "../../outils/banc-facecam/fabriquer.mjs";
@@ -101,7 +102,9 @@ function surLaGrille(gardes: Garde[], dureeSec: number): Garde[] {
   return sortie;
 }
 
-function monter(prise: string, gardes: Garde[], travail: string, luts: string, sortie: string) {
+/** `taille` : le format de sortie ; le recadrage y suit l'ovale, posé à 30 % de la hauteur des prises. */
+function monter(prise: string, gardes: Garde[], travail: string, luts: string, sortie: string, taille = DIMENSIONS_FACECAM["9:16"]) {
+  const { largeur: l, hauteur: h } = taille;
   const filtre = python("import sys; from aligneur import media; print(media.filtre_preparation(media.sonder(sys.argv[1])))", [prise], luts);
   const voix = join(travail, "voix.wav");
   const n = gardes.length;
@@ -112,14 +115,14 @@ function monter(prise: string, gardes: Garde[], travail: string, luts: string, s
   const choisies = gardes.map((g) => `between(t,${g.debutSec - 0.001},${g.finSec - 0.001})`).join("+");
   ffmpeg([
     "-i", prise, "-i", son,
-    "-vf", `${filtre},select='${choisies}',setpts=N/FRAME_RATE/TB,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,format=yuv420p`,
+    "-vf", `${filtre},select='${choisies}',setpts=N/FRAME_RATE/TB,scale=${l}:${h}:force_original_aspect_ratio=increase,crop=${l}:${h}:(iw-ow)/2:'clip(ih*0.3-oh/2,0,ih-oh)',setsar=1,format=yuv420p`,
     "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-c:a", "aac", "-b:a", "128k", sortie,
   ]);
 }
 
 /** Boîte des points couleur peau d'une image de la sortie, en parts de l'image (0 à 1). */
-function boitePeau(video: string) {
-  const [l, h] = [108, 192];
+function boitePeau(video: string, taille = DIMENSIONS_FACECAM["9:16"]) {
+  const [l, h] = [taille.largeur / 10, taille.hauteur / 10];
   const brut = execFileSync("ffmpeg", ["-v", "error", "-nostdin", "-ss", "2", "-i", video, "-frames:v", "1", "-vf", `scale=${l}:${h},format=rgb24`, "-f", "rawvideo", "-"]);
   const xs: number[] = [];
   const ys: number[] = [];
@@ -135,6 +138,9 @@ function boitePeau(video: string) {
   const [y0, y1] = etendue(ys);
   return { points: xs.length, largeur: (x1 - x0) / l, hauteur: (y1 - y0) / h, centreY: (y0 + y1) / 2 / h };
 }
+
+const tailleDe = (f: string) =>
+  JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", f]).toString()).streams[0] as { width: number; height: number };
 
 const couleursDe = (f: string) =>
   JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer,pix_fmt", "-of", "json", f]).toString()).streams[0] as { color_transfer?: string; pix_fmt: string };
@@ -218,6 +224,26 @@ describe.skipIf(MANQUANTS.length > 0)(`banc face caméra : montage réel mesuré
       expect(b.centreY, id).toBeLessThan(0.45);
     }
   });
+
+  it("prises HLG et tournées, trois autres formats : taille juste, ovale debout, BT.709", async () => {
+    for (const id of ["tournee-90", "hlg", "hdr-vertical-tourne"]) {
+      const p = PRISES.find((x) => x.id === id)!;
+      const gardes = surLaGrille((await chaine(p)).etat.coupes!.gardes, p.dureeSec);
+      for (const ratio of RATIOS_DECLINAISON) {
+        const nom = `${id} ${ratio}`;
+        const taille = DIMENSIONS_FACECAM[ratio];
+        const travail = join(dossier, "travail", `${id}-${ratio.replace(":", "x")}`);
+        mkdirSync(travail, { recursive: true });
+        const sortie = join(travail, "montee.mp4");
+        monter(resultat(id).prise, gardes, travail, join(dossier, "tables"), sortie, taille);
+        expect(tailleDe(sortie), nom).toEqual({ width: taille.largeur, height: taille.hauteur });
+        const b = boitePeau(sortie, taille);
+        expect(b.points, nom).toBeGreaterThan(500);
+        expect(b.hauteur * taille.hauteur, nom).toBeGreaterThan(b.largeur * taille.largeur);
+        expect(couleursDe(sortie), nom).toMatchObject({ color_transfer: "bt709", pix_fmt: "yuv420p" });
+      }
+    }
+  }, 5 * 60_000);
 
   it("HLG et PQ sortent en SDR BT.709 8 bits", () => {
     for (const [id, transfert] of [["hlg", "arib-std-b67"], ["hdr-vertical-tourne", "smpte2084"]]) {
