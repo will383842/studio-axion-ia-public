@@ -21,8 +21,8 @@ export const DOMAINE: Domaine = {
   retouche: {},
   exclusCles: {
     "gardePriseFacecam.passage": "dedoublonnage", // X-18b : marque « dernier passage fait »
-    "gardePriseFacecam.passageSimulation": "dedoublonnage", // X-18b : dernier passage à blanc fait
-    "gardePriseFacecam.*": "memoire", // X-18b : état de la garde d'une vidéo, relu à blanc (donnée)
+    "gardePriseFacecam.passageSimulation": "dedoublonnage", // X-18b : marque « dernière simulation de retrait dite »
+    "gardePriseFacecam.*": "memoire", // X-18b : état de la garde d'une vidéo, relu par la simulation (donnée, pas un interrupteur)
     "epingles.articlesAuto.derniere": "memoire", // date du dernier tour (donnée, pas un interrupteur)
     "epingles.articlesAuto.faits": "memoire", // slugs déjà traités (donnée, pas un interrupteur)
     "epingles.articlesAuto.compteur": "valeur", // nombre entier d'épingles préparées (valeur, pas un interrupteur)
