@@ -5,7 +5,6 @@
  * Le moteur est FIGÉ au lancement (`commande.moteurId`) : tout travail lancé lit `moteurDeCommande`.
  */
 import "server-only";
-import { lireFormatsFacecam } from "@/briques/formats-facecam";
 import { sansRelectureDemandee } from "@/moteurs/montage-facecam/relecture-deux-passes";
 import { estVideoImportee, IMPORTEE_PAS_REFABRICABLE } from "@/domaine/import-video-externe";
 import { marqueAnimation } from "@/moteurs/montage-facecam/animation";
@@ -1258,15 +1257,10 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   }
 }
 
-/**
- * X-18b étape 9 : prise effacée, seule passe une retouche qui ne la relit pas. Un format de plus ou une autre table de
- * couleurs la relisent, sans rien changer à la signature du montage : aucune entrée n'est alors donnée à la garde.
- */
+/** X-18b étape 9 : prise effacée, seule passe une retouche qui ne la relit pas. */
 async function exigerPrisePourRetouche(videoId: Id, courante: VersionVideo, suivante: CommandeFabrication): Promise<void> {
-  const deja = new Set<string>([...lireFormatsFacecam(courante.commande.entrees).ratios, ...(await depots().sorties.lister((s) => s.versionId === courante.id)).map((s) => s.ratio)]);
-  const relit = lireFormatsFacecam(suivante.entrees).ratios.some((r) => !deja.has(r)) || suivante.styles?.lut?.id !== courante.commande.styles?.lut?.id;
-  const { exigerPrise } = await import("./garde-prise-facecam");
-  await exigerPrise(videoId, relit ? undefined : suivante.entrees, suivante.styles?.styleVerrouille);
+  const { exigerPrise, entreesSansRelecture } = await import("./garde-prise-facecam");
+  await exigerPrise(videoId, await entreesSansRelecture(courante, suivante), suivante.styles?.styleVerrouille);
 }
 
 async function creerRetouche(video: Video, courante: VersionVideo, moteur: MoteurVideo, idsCommande: Id[], planIds: Id[], consigne: string, versionId: Id, travailId: Id, operations?: OperationMontage[]): Promise<{ retoucheId: Id; travailId: Id }> {

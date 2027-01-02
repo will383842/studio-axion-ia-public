@@ -968,7 +968,7 @@ describe("étape 9 : la retouche, les formats et la reprise refusent avant toute
   /** Code d'erreur rendu, ou « autre » : seul le refus de la garde nous intéresse. */
   const codeDe = (p: Promise<unknown>) => p.then(() => "aucun", (e: { code?: string }) => e.code ?? "autre");
 
-  const echec = (type: "retouche" | "reexport", versionId = "ver-v-a") =>
+  const echec = (type: "retouche" | "reexport" | "recalque-sous-titres", versionId = "ver-v-a") =>
     depots().travaux.enregistrer({ id: "trav-echec", type, cibleId: "v-a", versionId, titre: "x", etapes: [], statut: "echec", progression: 0, tentatives: 0, cleIdempotence: "trav-echec", fournisseurUtilise: "simulation", parametres: {}, ...h() } as never);
 
   it("retouche des coupes : refusée, rien n'est créé ni réservé", async () => {
@@ -1014,6 +1014,50 @@ describe("étape 9 : la retouche, les formats et la reprise refusent avant toute
     await expect(reessayerTravail("trav-echec")).rejects.toMatchObject(CODE);
     expect((await depots().travaux.obtenir("trav-echec"))!.statut).toBe("echec");
     expect(await compte()).toEqual(avant);
+  });
+
+  /** Version de la reprise en échec : la commande de « ver-v-a », changée comme demandé. */
+  async function echecAvec(type: "retouche" | "recalque-sous-titres", changee: object) {
+    const ver = (await depots().versions.obtenir("ver-v-a"))!;
+    await depots().versions.enregistrer({ ...ver, id: "ver-2", numero: 2, choisie: false, commande: { ...ver.commande, ...changee } });
+    await echec(type, "ver-2");
+  }
+
+  it("reprise d'une correction de sous-titres : pas refusée par la garde", async () => {
+    await prete();
+    await echecAvec("recalque-sous-titres", {});
+    const { reessayerTravail } = await import("@/services/travaux");
+    expect(await codeDe(reessayerTravail("trav-echec"))).not.toBe("PRISE_EFFACEE");
+  });
+
+  it("reprise d'une correction de sous-titres sans reprise d'avant : refusée", async () => {
+    await prete();
+    const ver = (await depots().versions.obtenir("ver-v-a"))!;
+    await depots().versions.enregistrer({ ...ver, projetMontage: undefined });
+    await echecAvec("recalque-sous-titres", {});
+    const { reessayerTravail } = await import("@/services/travaux");
+    await expect(reessayerTravail("trav-echec")).rejects.toMatchObject(CODE);
+  });
+
+  it.each([
+    ["ajoute un format", async () => ({ entrees: (await import("@/briques/formats-facecam")).entreesAvecFormats({}, ["1:1"]) })],
+    ["change la table de couleurs", async () => ({ styles: { lut: { id: "lut-essai" } } })],
+  ])("reprise d'une retouche qui %s : refusée avant toute réservation", async (_n, changee) => {
+    await prete();
+    await echecAvec("retouche", await changee());
+    const { reessayerTravail } = await import("@/services/travaux");
+    const avant = await compte();
+    await expect(reessayerTravail("trav-echec")).rejects.toMatchObject(CODE);
+    expect((await depots().travaux.obtenir("trav-echec"))!.statut).toBe("echec");
+    expect(await compte()).toEqual(avant);
+  });
+
+  it.each(["retouche", "recalque-sous-titres"] as const)("réglages éteints : la reprise (%s) qui relirait la prise n'est pas refusée", async (type) => {
+    await prete(false);
+    await echecAvec(type, { styles: { lut: { id: "lut-essai" } } });
+    const { reessayerTravail } = await import("@/services/travaux");
+    expect(await codeDe(reessayerTravail("trav-echec"))).not.toBe("PRISE_EFFACEE");
+    expect(appels).toEqual([]);
   });
 
   it("aucune question posée (réglages éteints) : la garde ne refuse rien", async () => {
