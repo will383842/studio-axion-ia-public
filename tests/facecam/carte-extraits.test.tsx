@@ -38,6 +38,7 @@ describe("X-38 · la carte", () => {
     [{ enRecherche: true }, "Recherche en cours"],
     [{ vue: { etat: "rien-de-clair", propositions: [] } }, "Aucun passage ne se comprend assez bien tout seul."],
     [{ vue: { etat: "perimes", propositions: [e] } }, "Chercher à nouveau"],
+    [{ vue: { etat: "rien-de-clair", propositions: [] } }, "Chercher à nouveau"],
     [{ erreur: "Je n'ai pas pu chercher." }, "Réessayer"],
   ] as const)("état %#", (plus, texte) => {
     expect(rendre(plus as unknown as Partial<ProprietesCarteExtraits>)).toContain(texte);

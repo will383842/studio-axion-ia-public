@@ -130,9 +130,9 @@ export function FilMonteur({
   }
 
   async function retirer(propositionId: string, ligneId: string) {
-    const r = await retirerLigneAction(videoId, propositionId, ligneId);
-    if (!r.ok) {
-      notifier.erreur(r.message);
+    const r = await retirerLigneAction(videoId, propositionId, ligneId).catch(() => null);
+    if (!r?.ok) {
+      notifier.erreur(r?.message ?? "La connexion a coupé.");
       return;
     }
     router.refresh();
@@ -141,9 +141,9 @@ export function FilMonteur({
   /** « Oublier » : la proposition ne peut plus être lancée, la carte s'en va. */
   function oublier(propositionId: string) {
     demarrer(async () => {
-      const r = await oublierPropositionAction(videoId, propositionId);
-      if (!r.ok) {
-        notifier.erreur(r.message);
+      const r = await oublierPropositionAction(videoId, propositionId).catch(() => null);
+      if (!r?.ok) {
+        notifier.erreur(r?.message ?? "La connexion a coupé.");
         return;
       }
       setOubliees((s) => new Set(s).add(propositionId));
@@ -395,7 +395,7 @@ export function FilMonteur({
           </div>
           {confirmation && <CaseACocher coche={sansDemander} onChange={setSansDemander} libelle="Lancer sans me demander" />}
           <CaseACocher coche={garder} onChange={setGarder} libelle="Appliquer aux prochaines vidéos" />
-          {attente && <p className="text-sm text-texte-doux">{pretVers ? `Prête vers ${pretVers}.` : attente}</p>}
+          {(pretVers || attente) && <p className="text-sm text-texte-doux">{pretVers ? `Prête vers ${pretVers}.` : attente}</p>}
           <Bouton type="submit" icone="envoyer" pleineLargeur chargement={envoi} disabled={!texte.trim()}>
             Envoyer au monteur
           </Bouton>

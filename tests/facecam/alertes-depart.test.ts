@@ -109,7 +109,10 @@ describe("B-14 : mesure au départ", () => {
 
   it("plus de 15 min sans résultat : non faite", async () => {
     const etat = { ...etatChaineInitial(), alertesSon: { statut: "soumis", id: "t-son-alertes", depuis: new Date(Date.now() - 16 * 60_000).toISOString() } } as EtatChaine;
-    const suite = await mesurerAuDepart({ etat, commande: commande(true), ctx: CTX, deps: double("sans-fin").deps });
+    const d = double("sans-fin");
+    const suite = await mesurerAuDepart({ etat, commande: commande(true), ctx: CTX, deps: d.deps });
+    // Le calcul abandonné est arrêté au serveur.
+    expect(d.annules).toEqual(["son:t-son-alertes"]);
     expect(suite.alertesSon?.statut).toBe("non-fait");
   });
 

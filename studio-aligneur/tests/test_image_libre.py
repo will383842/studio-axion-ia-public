@@ -4,6 +4,7 @@ ici et détecteur de visages FACTICE : le vrai modèle n'est pas lancé. Sans Op
 """
 import hashlib
 import importlib.util
+import io
 import os
 import shutil
 import struct
@@ -13,7 +14,7 @@ import zlib
 from unittest import mock
 
 from aligneur import image_libre
-from aligneur.image import executer_image
+from aligneur.image import executer_image, telecharger
 from aligneur.media import ErreurTravail
 
 AVEC_CV2 = importlib.util.find_spec("cv2") is not None and importlib.util.find_spec("numpy") is not None
@@ -34,6 +35,19 @@ def _jpeg(largeur=1600, hauteur=900) -> bytes:
 
     img = np.random.default_rng(1).integers(0, 255, (hauteur, largeur, 3), dtype=np.uint8)
     return cv2.imencode(".jpg", img)[1].tobytes()
+
+
+class Plafond(unittest.TestCase):
+    def test_la_lecture_s_arrete_un_octet_apres_le_plafond(self):
+        with tempfile.TemporaryDirectory() as dossier, mock.patch("urllib.request.urlopen", return_value=io.BytesIO(b"x" * 5_000_000)):
+            chemin = telecharger("https://exemple.invalid/i", os.path.join(dossier, "brut"), maximum=1000)
+            self.assertEqual(os.path.getsize(chemin), 1001)
+
+    def test_le_controle_d_image_borne_son_telechargement(self):
+        with tempfile.TemporaryDirectory() as dossier, mock.patch("urllib.request.urlopen", return_value=io.BytesIO(b"x" * (image_libre.OCTETS_MAX + 5000))):
+            r = image_libre._controler({"source": "https://exemple.invalid/i"}, dossier, lambda p: None)
+            self.assertEqual(r["raison"], "pas-une-image")
+            self.assertEqual(os.path.getsize(os.path.join(dossier, "brut")), image_libre.OCTETS_MAX + 1)
 
 
 class Dimensions(unittest.TestCase):

@@ -3,12 +3,12 @@ const GARDEES = 5;
 const MINIMUM = 3;
 
 /** Médiane des cinq dernières retouches sans reprise après panne ; moins de trois : on ne dit rien. */
-export function attenteHabituelle(retouches: readonly { debuteLe?: string; termineLe?: string; reprise?: unknown }[]): string | null {
+export function attenteHabituelle(retouches: readonly { debuteLe?: string; termineLe?: string; reprise?: unknown; reprisApresPanne?: boolean }[]): string | null {
   const secondes = retouches
     .flatMap((r) => {
       const fin = Date.parse(r.termineLe ?? "");
       const sec = (fin - Date.parse(r.debuteLe ?? "")) / 1000;
-      return !r.reprise && sec >= 0 ? [{ fin, sec }] : [];
+      return !r.reprise && !r.reprisApresPanne && sec >= 0 ? [{ fin, sec }] : [];
     })
     .sort((a, b) => b.fin - a.fin)
     .slice(0, GARDEES)

@@ -69,7 +69,13 @@ export function CarteExtraits({ vue, enRecherche, enCreation, erreur, onChercher
         </>
       );
     if (vue.etat === "aucun") return bouton("En tirer des extraits");
-    if (vue.etat === "rien-de-clair") return <p className={TEXTE}>Aucun passage ne se comprend assez bien tout seul.</p>;
+    if (vue.etat === "rien-de-clair")
+      return (
+        <>
+          <p className={TEXTE}>Aucun passage ne se comprend assez bien tout seul.</p>
+          {bouton("Chercher à nouveau")}
+        </>
+      );
     if (vue.etat === "perimes")
       return (
         <>

@@ -268,7 +268,7 @@ function secondTour({ etat, commande, deps }: ContexteAccroche, retablies: strin
   const duree = Number(etat.travaux.cadrage?.resultat?.dureeSec) || etat.coupes!.dureeSortieSec;
   const cartes = cartesDesPassages(lireEntreesFacecam(entrees).passages as PassageMonteur[]);
   const suite = etatPourRetouche(repriseDeLaChaine(etat, avant, duree), { entrees }, partiesARefaire(avant, signatureMontage(entrees, style)), cartes);
-  const { sauts, recalcul, memoireCartes, relecture } = etat;
+  const { sauts, recalcul, memoireCartes, relecture, avisReprises } = etat;
   const monteurEntrees = { ...etat.monteur?.entrees, ...rejouees };
   const tour = (etat.tour ?? 0) + 1;
   for (const k of Object.keys(etat) as (keyof EtatChaine)[]) delete etat[k];
@@ -277,6 +277,8 @@ function secondTour({ etat, commande, deps }: ContexteAccroche, retablies: strin
     tour,
     monteur: { ...suite.monteur!, entrees: monteurEntrees },
     ...(recalcul ? { recalcul } : {}),
+    // Les reprises ne sont pas relues au second montage : leur ligne (payée à Claude) reste au bilan.
+    ...(avisReprises ? { avisReprises } : {}),
     ...(memoireCartes ? { memoireCartes } : {}),
     // La correction d'une relecture passe après les entrées du monteur : les coupes rétablies doivent y être aussi.
     ...(relecture ? { relecture: relecture.entrees ? { ...relecture, entrees: { ...relecture.entrees, ...rejouees } } : relecture } : {}),

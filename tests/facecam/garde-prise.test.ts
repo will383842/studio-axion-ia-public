@@ -98,6 +98,21 @@ describe("la table de ce qui est effacé", () => {
     expect(absentes).toEqual([]);
   });
 
+  it("les noms d'un nouvel essai ou d'un second tour sont reconnus aussi", () => {
+    for (const nom of [
+      "montage-t1.mov",
+      "montage-1x1-t1-e1.mov",
+      "vignette-1x1-e1.jpg",
+      "image-10bits-e1.mp4",
+      "image-10bits-formats-t2.mp4",
+      "son-t1-e2.flac",
+      "transcription-e1.json.gz",
+      "piste-t1.json.gz",
+      "points-t1.json.gz",
+    ])
+      expect(sortDe(cleResultat({ videoId: "v-01" }, "ver-1", nom)), nom).toEqual(["garde"]);
+  });
+
   it("les noms composés ailleurs sont inscrits aussi", () => {
     for (const nom of [
       "image-10bits.mp4",

@@ -13,11 +13,15 @@ const ECART = 0.5;
 const JEU = 1e-6;
 const HAUTEUR_IMAGE = 1920;
 
-/** Le plus long passage permis à partir du mot, dans UN plan (jamais à cheval sur un raccord). `null` : aucun. */
-export function passageDuMot(x: { plans: readonly PlanCamera[]; motSec: number; occupes: readonly Intervalle[] }): { debutSec: number; finSec: number } | null {
+/**
+ * Le plus long passage permis à partir du mot, dans UN plan. `null` : aucun. `raccords` : les coupes du montage, à donner
+ * au branchement (un plan fusionné peut en enjamber une).
+ */
+export function passageDuMot(x: { plans: readonly PlanCamera[]; motSec: number; occupes: readonly Intervalle[]; raccords?: readonly number[] }): { debutSec: number; finSec: number } | null {
   const plan = x.plans.find((p) => x.motSec >= p.debutSec && x.motSec < p.finSec);
   if (!plan) return null;
   let fin = Math.min(x.motSec + DUREE_MAX, plan.finSec);
+  for (const r of x.raccords ?? []) if (r > x.motSec + JEU) fin = Math.min(fin, r);
   for (const o of x.occupes) {
     if (o.finSec + ECART <= x.motSec + JEU) continue; // fini assez tôt avant le mot
     fin = Math.min(fin, o.debutSec - ECART);

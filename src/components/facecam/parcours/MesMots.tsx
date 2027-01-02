@@ -73,18 +73,23 @@ export function MotsAVerifier({ videoId, douteux }: { videoId: string; douteux: 
   const router = useRouter();
   const [ecartes, setEcartes] = useState<string[]>([]);
   const [echec, setEchec] = useState("");
+  const [annonce, setAnnonce] = useState("");
   const [envoi, demarrer] = useTransition();
   const cle = (m: { lu: string; debutSec: number }) => `${m.lu} ${m.debutSec}`;
   const restants = douteux.filter((m) => !ecartes.includes(cle(m)));
-  if (!restants.length) return null;
+  if (!restants.length && !annonce) return null;
 
   function corriger(m: (typeof restants)[number]) {
     demarrer(async () => {
       setEchec("");
+      setAnnonce("");
       try {
         const r = await discuterAvecMonteurAction(videoId, `écris « ${m.propose} » et pas « ${m.lu} »`);
         if (!r.ok) return setEchec(r.message);
-        setEcartes((e) => [...e, cle(m)]);
+        const { texte, versionId, proposition } = r.donnees.monteur;
+        setAnnonce(proposition ? `${texte} Touchez « Lancer » dans la discussion.` : texte);
+        // Sans version en route, rien n'est corrigé : la question reste.
+        if (versionId) setEcartes((e) => [...e, cle(m)]);
         router.refresh();
       } catch {
         setEchec("La connexion a coupé.");
@@ -112,6 +117,11 @@ export function MotsAVerifier({ videoId, douteux }: { videoId: string; douteux: 
           </li>
         ))}
       </ul>
+      {annonce && (
+        <p role="status" className="text-sm font-semibold">
+          {annonce}
+        </p>
+      )}
       {echec && (
         <p role="alert" className="text-sm font-semibold">
           {echec}

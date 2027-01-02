@@ -17,6 +17,7 @@ import { creerVerrou, depots, ecrireParametre, ErreurStudio, journaliser, lirePa
 import { exigerSession } from "./auth";
 import { creerNotification } from "./notifications";
 import { lireReglageFacecam } from "./reglages-facecam";
+import { boucleGardeBranchee } from "./garde-prise-boucle";
 
 const JOUR_MS = 86_400_000;
 const REVUE_MS = 36 * 3_600_000;
@@ -174,6 +175,11 @@ async function sousVerrouDeLaVideo<T>(videoId: Id, f: () => Promise<T>): Promise
   return sousVerrouVideo(videoId, f);
 }
 
+/** Un « oui » réel sans boucle pour l'exécuter resterait « en cours » sans fin : il est refusé, la prise est gardée. */
+function exigerBoucle(): void {
+  if (!boucleGardeBranchee()) throw new ErreurStudio("EFFACEMENT_INDISPONIBLE", "L'effacement n'est pas encore disponible : la prise est gardée.");
+}
+
 /** « Oui, effacer » (ou « Réessayer ») et « Non, garder ». Aucun effacement ici : la boucle s'en charge. */
 export async function repondreEffacementPrise(videoId: Id, reponse: "oui" | "non"): Promise<EtatGardePrise> {
   await exigerSession();
@@ -190,7 +196,9 @@ export async function repondreEffacementPrise(videoId: Id, reponse: "oui" | "non
     // Un second oui (double toucher, deux onglets) rend l'état déjà écrit.
     if (etat.statut === "a-effacer" || etat.statut === "effacee") return etat;
     if (etat.statut === "echec") {
-      return (await permisDEffacer()) ? ecrireEtat(videoId, { statut: "a-effacer", ouiLe: maintenant(), cles: etat.cles, restes: etat.restes, entamees: etat.entamees, essais: 0 }) : etat;
+      if (!(await permisDEffacer())) return etat;
+      exigerBoucle();
+      return ecrireEtat(videoId, { statut: "a-effacer", ouiLe: maintenant(), cles: etat.cles, restes: etat.restes, entamees: etat.entamees, essais: 0 });
     }
     if (etat.statut !== "demandee") throw new ErreurStudio("PAS_DE_QUESTION", "Aucune question n'est posée pour cette prise.");
     if ((await finieLe(video)) === null || !(await videoFinieLa(video))) throw new ErreurStudio("VIDEO_PAS_PRETE", "La vidéo finie n'est pas disponible : la prise est gardée.");
@@ -201,6 +209,7 @@ export async function repondreEffacementPrise(videoId: Id, reponse: "oui" | "non
       await noter(videoId, cles.length, cles.reduce((n, x) => n + x.octets, 0), "les deux seaux", "essai à blanc, rien n'a été effacé");
       return ecrireEtat(videoId, { statut: "demandee", le: etat.le, aBlanc: inventaire });
     }
+    exigerBoucle();
     return ecrireEtat(videoId, { statut: "a-effacer", ouiLe: maintenant(), cles: cles.map((x) => x.cle), essais: 0 });
   });
 }
