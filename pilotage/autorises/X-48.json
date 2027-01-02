@@ -22,7 +22,9 @@
     "tests/ciblage/ecran-sujet.test.tsx",
     "tests/ciblage/cas-concret-formulaire.test.ts",
     "tests/facecam-animee/catalogue-v3.test.ts",
-    "tests/cas-concret/variete/objets-v4.json"
+    "tests/cas-concret/variete/objets-v4.json",
+    "src/services/collaborateurs/collaborateurs-posts-auto.ts",
+    "src/services/collaborateurs/retrait-collaborateurs.ts"
   ],
   "accords": []
 }
