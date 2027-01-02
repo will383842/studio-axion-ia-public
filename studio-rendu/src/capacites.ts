@@ -4,7 +4,7 @@
  */
 
 /** À augmenter quand la liste des capacités change. */
-export const VERSION = "1";
+export const VERSION = "2";
 
 /** Liste triée, sans doublon. PUR. */
 export function capacitesRendu(operations: readonly string[]): string[] {

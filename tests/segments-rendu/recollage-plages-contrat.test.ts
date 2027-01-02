@@ -9,6 +9,7 @@ const AVANT = [
 ];
 const NOUVELLE = "recollage-plages";
 const COLLAGE = "collage-chapitres"; // déclarée ensuite (lot UI-5)
+const ANIMATION = "facecam-animation"; // déclarée ensuite (fiche A-09a)
 
 /** Noms de l'union `OperationRendu`, dans l'ordre (lecture de texte). */
 function union(texte: string): string[] {
@@ -25,7 +26,7 @@ describe("déclaration de recollage-plages au contrat (T-EXT-52c-b)", () => {
     expect(contrat).toEqual(types);
   });
   it("chaque liste = les 16 noms d'avant + recollage-plages + collage-chapitres", () => {
-    const attendu = [...AVANT.slice(0, -1), NOUVELLE, COLLAGE, AVANT[AVANT.length - 1]];
+    const attendu = [...AVANT.slice(0, -1), NOUVELLE, COLLAGE, AVANT[AVANT.length - 1], ANIMATION];
     expect(contrat).toEqual(attendu);
     expect(types).toEqual(attendu);
     expect(AVANT).toHaveLength(16);
@@ -41,7 +42,7 @@ describe("déclaration de recollage-plages au contrat (T-EXT-52c-b)", () => {
     const debut = texte.indexOf("export const OPERATIONS");
     const bloc = texte.slice(debut, texte.indexOf("];", debut));
     const noms = [...bloc.matchAll(/"([a-z-]+)"/g)].map((m) => m[1]);
-    expect(noms).toEqual([...AVANT.slice(0, -1), NOUVELLE, COLLAGE, AVANT[AVANT.length - 1]]);
+    expect(noms).toEqual([...AVANT.slice(0, -1), NOUVELLE, COLLAGE, AVANT[AVANT.length - 1], ANIMATION]);
     expect(noms).toEqual(contrat);
   });
   it("verifierDemande ne refuse plus recollage-plages comme « opération inconnue »", async () => {
