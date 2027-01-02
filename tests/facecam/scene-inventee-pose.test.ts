@@ -1,4 +1,5 @@
 /** D-16c, étapes 5 et 6 : le « oui », le retrait, et le chat. */
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Video } from "@/domaine/types";
 import { mockHeaders, mockNavigation, reinitialiserRequete } from "../helpers/next-mocks";
@@ -200,5 +201,12 @@ describe("D-16c · au chat", () => {
     expect((await dire("enlève la scène")).texte).toContain("Il n'y a pas de scène inventée");
     await ecrireParametre("facecam.animation.sceneOriginale", false);
     expect((await dire("invente-moi une scène")).texte).not.toContain("« Inventer une scène »");
+  });
+});
+
+describe("D-16c · la fabrication ne cherche jamais", () => {
+  it("ni la chaîne, ni les animations, ni la fabrication ne connaissent la recherche", () => {
+    for (const f of ["src/moteurs/montage-facecam/chaine.ts", "src/moteurs/montage-facecam/animation.ts", "src/services/fabrication.ts", "src/services/animation-facecam.ts"])
+      expect(readFileSync(f, "utf8"), f).not.toMatch(/scene-inventee-facecam|scene-inventee-choix|proposerScene|roleScene/);
   });
 });
