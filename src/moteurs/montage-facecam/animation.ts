@@ -4,7 +4,7 @@
  * d'ici ne s'exécute. Une animation ratée n'arrête jamais la vidéo.
  */
 import type { BlocAnimation, MotMonte, PlaquetteAncree } from "@/domaine/facecam-animation";
-import { depuisElements, recaler, versTemps } from "@/domaine/facecam-animation";
+import { recaler, versTemps } from "@/domaine/facecam-animation";
 import type { DosageMotion } from "@/briques/dosage-motion/types";
 import type { Intervalle } from "@/briques/coupes";
 import { nombrePermis } from "@/briques/dosage-motion/budgets";

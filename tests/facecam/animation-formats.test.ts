@@ -77,7 +77,7 @@ describe("A-10b · quatre formats", () => {
 });
 
 describe("D-08 étape 6 · la chaîne", () => {
-  const plaquette = (modele: string) => ({ id: modele, modele, motDebut: 25, motFin: 28, dureeSec: 2, ancres: [], contenu: {} });
+  const plaquette = (modele: string) => ({ id: modele, modele, motDebut: 25, motFin: 28, dureeSec: 2, decalageDebutSec: 0, decalageFinSec: 0, ancres: [], contenu: {} });
   const bloc = { version: 1 as const, moteur: "plaquettes-v4" as const, niveau: "dynamique" as const, numeroStyle: 1, plaquettes: [plaquette("EtiquetteTete"), plaquette("FenetreTelephone"), plaquette("EclatChiffre"), plaquette("MosaiqueVideos")] };
   const modeles = (b: { plaquettes: { modele: string }[] }) => b.plaquettes.map((p) => p.modele);
 
