@@ -92,7 +92,8 @@ function fautesDUnChoix(c: ChoixAnimation, mots: readonly MotMonte[], dureeSec: 
   const element = elementDuChoix(c, mots);
   if (!element) return [...fautes, { code: "D0", message: `modèle « ${c.modele} » inconnu` }];
   const adapte = adapterPlaquette(element, dureeSec, mouvementUni);
-  if (HORS_FACE_CAMERA.includes(c.modele) || ficheV4Ouverte(c.modele, OPTIONS)!.videos[0] > 0) fautes.push({ code: "C4", message: `le modèle « ${c.modele} » n'est pas permis ici` });
+  const fiche = ficheV4Ouverte(c.modele, OPTIONS)!;
+  if (HORS_FACE_CAMERA.includes(c.modele) || (fiche.actif && fiche.videos[0] > 0)) fautes.push({ code: "C4", message: `le modèle « ${c.modele} » n'est pas permis ici` });
   else if ("ecartee" in adapte) fautes.push({ code: "C4", message: `le modèle « ${c.modele} » est écarté : ${adapte.ecartee}` });
   const e = "element" in adapte ? adapte.element : element;
   if (occupes.some((o) => e.debut < o.finSec && e.fin > o.debutSec)) fautes.push({ code: "C5", message: "ce passage est déjà pris" });
