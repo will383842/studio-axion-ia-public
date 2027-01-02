@@ -589,6 +589,9 @@ def profil_demande(demande: dict) -> str | None:
 
 
 def executer_son(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:
+    if parametre(demande, "etape") == "mesurer":  # B-14 : des mesures seulement, aucun son produit
+        from .alertes_son import executer_mesure
+        return executer_mesure(demande, dossier, progression)
     normaliser = faut_normaliser(demande)
     profil = profil_demande(demande)
     sonde = sonder(demande["source"])
