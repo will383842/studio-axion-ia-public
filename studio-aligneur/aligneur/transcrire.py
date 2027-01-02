@@ -151,12 +151,22 @@ def executer_transcription(demande: dict, dossier: str, progression: Callable[[i
         raise ErreurTravail("refuse", "La prise n'a pas de son.", False)
     progression(3)
     chemin = extraire_son(demande["source"], os.path.join(dossier, "son-16k.wav"))
+    ephemere = parametre(demande, "ephemere") is True
+    maximum = parametre(demande, "dureeMaxSec")
+    if ephemere and isinstance(maximum, (int, float)):
+        # Un enregistrement de navigateur n'annonce pas toujours sa durée : elle se mesure sur le son extrait
+        # (mono 16 kHz, 4 octets par point). 2 s de marge.
+        duree = max(float(sonde["duree"] or 0), os.path.getsize(chemin) / 64000)
+        if duree > maximum + 2:
+            raise ErreurTravail("refuse", "La dictée dépasse une minute.", False)
     progression(10)
     glossaire = [g for g in (parametre(demande, "glossaire") or []) if isinstance(g, str)][:80]
     resultat = transcrire_fichier(chemin, glossaire, progression, sonde["duree"])
-    deposer_json_gz(depot(demande, "transcription"), {"version": 1, "modele": f"faster-whisper:{MODELE_WHISPER}:int8", **resultat}, dossier, "transcription")
+    # X-19a : éphémère, aucun fichier de transcription n'est déposé ; les mots ne sont que dans l'état, lu une fois.
+    if not ephemere:
+        deposer_json_gz(depot(demande, "transcription"), {"version": 1, "modele": f"faster-whisper:{MODELE_WHISPER}:int8", **resultat}, dossier, "transcription")
     nettoyer_dossier(dossier)
-    sortie = {"transcriptionCle": cle(demande, "transcription"), "dureeSec": resultat["dureeSec"] or round(sonde["duree"], 3), "largeurSource": sonde["largeur"], "hauteurSource": sonde["hauteur"], "hesitationsAcoustiques": resultat["hesitationsAcoustiques"]}
+    sortie = {**({} if ephemere else {"transcriptionCle": cle(demande, "transcription")}), "dureeSec": resultat["dureeSec"] or round(sonde["duree"], 3), "largeurSource": sonde["largeur"], "hauteurSource": sonde["hauteur"], "hesitationsAcoustiques": resultat["hesitationsAcoustiques"]}
     if len(resultat["mots"]) <= MOTS_INLINE_MAX:
         sortie["mots"] = [{k: m[k] for k in ("mot", "debutSec", "finSec")} for m in resultat["mots"]]
     return sortie
