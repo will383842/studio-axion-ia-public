@@ -8,6 +8,7 @@ import { DIMENSIONS_FACECAM, type RatioFacecam } from "@/briques/formats-facecam
 import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
 import type { AlerteQualite, CodeAlerteQualite } from "@/domaine/types";
+import { lignesBilanImage } from "./bilan-image";
 import type { ControlesMontage, EtatChaine, EtatHabillage } from "./chaine";
 import { lignesQualiteImage, NOTE_MIN } from "./qualite-image";
 
@@ -27,6 +28,8 @@ export interface LigneControle {
   fichierLu: "video-livree" | "piste-montee";
   mesure?: number | string;
   attendu?: number | string;
+  /** C-17 : le moment du défaut, au temps du montage. */
+  instantSec?: number;
 }
 
 export interface BilanFin {
@@ -45,7 +48,7 @@ export interface AttenduLivraison {
 
 /** Contrôle ajouté par une autre partie du studio : ses lignes rejoignent le bilan. */
 export type ControleSupplementaire = (etat: EtatChaine) => LigneControle[];
-export const controlesSupplementaires: ControleSupplementaire[] = [lignesQualiteImage];
+export const controlesSupplementaires: ControleSupplementaire[] = [lignesQualiteImage, lignesBilanImage];
 
 /** B-10 : « réussi », pas « averti » : la prudence est voulue, la note ne baisse pas. Aucun doute : aucune ligne. */
 controlesSupplementaires.push((etat) => {
@@ -240,6 +243,9 @@ const CODES: Record<string, CodeAlerteQualite> = {
   nettete: "export",
 };
 
+/** C-17 : lignes de l'image, toujours dites (une autre alerte d'image ne les remplace pas). */
+const LIGNES_IMAGE: ReadonlySet<string> = new Set(["peau", "nettete-visage", "visage-present", "retouche-visage"]);
+
 /**
  * Alertes d'une sortie complétées par le bilan (jamais bloquantes). Un « raté » est toujours dit ; un « à surveiller »
  * ne double pas une alerte déjà présente du même code, sauf simple information.
@@ -249,7 +255,7 @@ export function alertesAvecBilan(bilan: BilanFin, ratio: RatioFacecam, alertes: 
   const ajouts = bilan.lignes
     .filter((l) => l.ratio === ratio && (l.etat === "averti" || l.etat === "rate"))
     // La netteté n'est doublée par l'alerte de l'export que sous sa note moyenne : un passage flou seul reste dit.
-    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel") || (l.cle === "nettete" && !(typeof l.mesure === "number" && l.mesure < NOTE_MIN)))
+    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel") || (l.cle === "nettete" && !(typeof l.mesure === "number" && l.mesure < NOTE_MIN)) || LIGNES_IMAGE.has(l.cle))
     .map((l): AlerteQualite => ({ code: CODES[l.cle] ?? "defaut-visuel", gravite: "attention", message: l.message }));
   return [...alertes, ...ajouts];
 }
