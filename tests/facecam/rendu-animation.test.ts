@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { dureeDemandeeSec } from "../../studio-rendu/src/files";
 import { OPERATIONS, ErreurRendu, verifierDemande, type DemandeRendu } from "../../studio-rendu/src/contrat";
-import { executerAnimation, facecamAnimation, lireParametresAnimation, PISTE_MONTEE, VOIE_RETENUE, type OutilsAnimation, type VoiePiste } from "../../studio-rendu/src/operations/facecam-animation";
+import { executerAnimation, facecamAnimation, lireParametresAnimation, optionsRenduAnimation, PISTE_MONTEE, VOIE_RETENUE, type OutilsAnimation, type VoiePiste } from "../../studio-rendu/src/operations/facecam-animation";
 
 const lire = (chemin: string) => readFileSync(join(__dirname, "../..", chemin), "utf8");
 const NOM = "facecam-animation";
@@ -203,5 +203,19 @@ describe("A-09b · une seule compression", () => {
     const panne = lance("directe", { ...long, mesurerQualite: true }, { lire: async () => "illisible" });
     expect((await panne.resultat).mesures.vmaf).toBeUndefined();
     expect(panne.f.deposes).toHaveLength(1);
+  });
+});
+
+describe("avant allumage : une seule page et le réglage du paquet séparé transmis (vide)", () => {
+  it("les animations se rendent sur une seule page, quel que soit le réglage général", () => {
+    expect(optionsRenduAnimation(18, false).concurrency).toBe(1);
+    expect(optionsRenduAnimation(18, true).concurrency).toBe(1);
+  });
+
+  it("le conteneur de rendu reçoit STUDIO_RENDU_PAQUET_SEPARE, vide par défaut", () => {
+    const compose = readFileSync("deploiement/docker-compose.yml", "utf8");
+    const rendu = compose.slice(compose.indexOf("\n  studio-rendu:"), compose.indexOf("\n  studio-aligneur:") > compose.indexOf("\n  studio-rendu:") ? compose.indexOf("\n  studio-aligneur:") : undefined);
+    expect(rendu).toContain("STUDIO_RENDU_PAQUET_SEPARE: ${STUDIO_RENDU_PAQUET_SEPARE:-}");
+    expect(readFileSync("deploiement/env.exemple", "utf8")).toMatch(/^STUDIO_RENDU_PAQUET_SEPARE=$/m);
   });
 });
