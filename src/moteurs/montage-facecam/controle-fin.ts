@@ -9,6 +9,7 @@ import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
 import type { AlerteQualite, CodeAlerteQualite } from "@/domaine/types";
 import type { ControlesMontage, EtatChaine, EtatHabillage } from "./chaine";
+import { lignesQualiteImage, NOTE_MIN } from "./qualite-image";
 
 /** Numéro propre au contrôle de fin, sans lien avec `VERSION_CONTROLES` (contrôles du studio-aligneur). */
 export const VERSION_CONTROLE_FIN = 1;
@@ -44,7 +45,7 @@ export interface AttenduLivraison {
 
 /** Contrôle ajouté par une autre partie du studio : ses lignes rejoignent le bilan. */
 export type ControleSupplementaire = (etat: EtatChaine) => LigneControle[];
-export const controlesSupplementaires: ControleSupplementaire[] = [];
+export const controlesSupplementaires: ControleSupplementaire[] = [lignesQualiteImage];
 
 /** B-10 : « réussi », pas « averti » : la prudence est voulue, la note ne baisse pas. Aucun doute : aucune ligne. */
 controlesSupplementaires.push((etat) => {
@@ -209,7 +210,8 @@ export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes:
     );
     sousTitres[ratio] = !!sortie && !!habillage.base.segments.length && options.sousTitresDemandes;
   }
-  for (const controle of controlesSupplementaires) lignes.push(...controle(etat));
+  // Un contrôle ajouté ne parle que des formats jugés ici (un format ajouté seul ne redit rien du 9:16).
+  for (const controle of controlesSupplementaires) lignes.push(...controle(etat).filter((l) => ratios.includes(l.ratio)));
   return { version: VERSION_CONTROLE_FIN, lignes, sousTitres };
 }
 
@@ -234,6 +236,8 @@ const CODES: Record<string, CodeAlerteQualite> = {
   "image-noire": "image-noire",
   "son-coupe": "niveau-sonore",
   "niveau-sonore": "niveau-sonore",
+  // Même code que la note VMAF de l'export : une note basse ne donne qu'une alerte.
+  nettete: "export",
 };
 
 /**
@@ -244,7 +248,8 @@ export function alertesAvecBilan(bilan: BilanFin, ratio: RatioFacecam, alertes: 
   const presents = new Set(alertes.filter((a) => a.gravite !== "info").map((a) => a.code));
   const ajouts = bilan.lignes
     .filter((l) => l.ratio === ratio && (l.etat === "averti" || l.etat === "rate"))
-    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel"))
+    // La netteté n'est doublée par l'alerte de l'export que sous sa note moyenne : un passage flou seul reste dit.
+    .filter((l) => l.etat === "rate" || !presents.has(CODES[l.cle] ?? "defaut-visuel") || (l.cle === "nettete" && !(typeof l.mesure === "number" && l.mesure < NOTE_MIN)))
     .map((l): AlerteQualite => ({ code: CODES[l.cle] ?? "defaut-visuel", gravite: "attention", message: l.message }));
   return [...alertes, ...ajouts];
 }
