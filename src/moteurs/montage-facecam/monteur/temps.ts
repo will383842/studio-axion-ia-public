@@ -21,6 +21,10 @@ export interface Intervalle {
 export interface CoupeDemandee extends Intervalle {
   id: string;
   consigneId?: string;
+  /** B-11b : coupe du studio ou doute que cette demande remplace. */
+  coupeId?: string;
+  /** B-11b : bornes choisies à la main, jamais recalées. */
+  exacte?: true;
 }
 
 /** Coupes en vigueur (studio, moins les rétablies, plus les demandées), fusionnées et triées, dans la prise. */

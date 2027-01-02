@@ -107,6 +107,8 @@ export interface TraceConsigne {
   teinteAvant?: ReglagesMonteur["teinte"];
   sonAvant?: Omit<ReglagesMonteur["son"], "bruitages">;
   retablies?: string[];
+  /** B-11b : demandes liées à un passage, retirées en le rétablissant : Annuler les rend. */
+  demandesRetirees?: CoupeDemandee[];
   /** Vérif V1 : cartes automatiques retirées par cette consigne. */
   cartesAutoRetirees?: string[];
   /** Cartes automatiques remises par cette consigne (« remets la carte … ») : Annuler les retire de nouveau. */
@@ -373,12 +375,19 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
       }
       case "retablir": {
         const coupeId = op.coupeId;
-        if (!facecam.coupes.auto.some((c) => c.id === coupeId)) {
+        // B-11b : un passage décalé ou un doute coupé tient à une demande liée, qui s'en va avec lui.
+        const liees = reglages.coupesDemandees.filter((d) => d.coupeId === coupeId);
+        const deLaListe = facecam.coupes.auto.some((c) => c.id === coupeId);
+        if (!deLaListe && !liees.length) {
           refusees.push(index);
           alertes.push("Passage à rétablir introuvable.");
           return;
         }
-        if (!facecam.coupes.retablies.includes(op.coupeId)) {
+        if (liees.length) {
+          reglages.coupesDemandees = reglages.coupesDemandees.filter((d) => d.coupeId !== coupeId);
+          if (trace) trace.demandesRetirees = [...(trace.demandesRetirees ?? []), ...liees];
+        }
+        if (deLaListe && !facecam.coupes.retablies.includes(op.coupeId)) {
           facecam.coupes.retablies.push(op.coupeId);
           if (trace) trace.retablies = [...(trace.retablies ?? []), op.coupeId];
         }
@@ -553,7 +562,7 @@ export function appliquerOperations(depart: EtatMonteur, operations: OperationFa
     appliquees.push(op);
   });
 
-  if (trace && (trace.imageAvant || trace.teinteAvant || trace.sonAvant || trace.retablies || trace.cartesAutoRetirees || trace.cartesAutoRemises || trace.passagesRetires || trace.modelesAvant || trace.ajustementsAvant)) reglages.traces.push(trace);
+  if (trace && (trace.imageAvant || trace.teinteAvant || trace.sonAvant || trace.retablies || trace.demandesRetirees || trace.cartesAutoRetirees || trace.cartesAutoRemises || trace.passagesRetires || trace.modelesAvant || trace.ajustementsAvant)) reglages.traces.push(trace);
   return { etat: { facecam, reglages }, appliquees, alertes, aDeposer, refusees, aConfirmer, indisponibles };
 }
 
@@ -675,7 +684,7 @@ export function annulerConsigne(etat: EtatMonteur, consigneId: string): EtatMont
       ...(sousTitres ? { sousTitres } : {}),
       teinte,
       son,
-      coupesDemandees: etat.reglages.coupesDemandees.filter((c) => c.consigneId !== consigneId),
+      coupesDemandees: [...etat.reglages.coupesDemandees, ...(trace?.demandesRetirees ?? [])].filter((c) => c.consigneId !== consigneId),
       cartesAutoRetirees: [...(etat.reglages.cartesAutoRetirees ?? []).filter((id) => !trace?.cartesAutoRetirees?.includes(id)), ...(trace?.cartesAutoRemises ?? [])],
       cartesAuto,
       traces,

@@ -56,6 +56,8 @@ export const RECETTE_COMPOSITION_FACECAM: RecetteComposition = {
   // Le Look est déjà dans la piste (passe image du lot B) : grain très léger (tramage), aucune vignette ajoutée.
   realisme: { grainPct: 2, grainTaillePx: 1.5, vignettePct: 0 },
   lutIntensiteParDefaut: 100, // jamais lu pour la face caméra : la commande donne toujours l'intensité
+  // D-15b : sans effet tant que la vidéo n'est pas marquée à relire.
+  exportFinie: true,
 };
 
 /** A-13 : son du fichier livré visé quand le contrôle de fin est allumé. */

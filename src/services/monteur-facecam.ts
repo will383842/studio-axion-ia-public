@@ -2267,3 +2267,80 @@ export async function monteurPourFabrication(
   if (resultat.aConfirmer.length) await proposerEffetsDansLeFil(videoId, resultat.aConfirmer).catch(() => undefined);
   return { entrees: entreesAvec(commande.entrees ?? {}, resultat.etat), resultat };
 }
+
+/* ------------------------------------------------------------------ */
+/* B-11b : plusieurs passages réglés, un seul montage                  */
+/* ------------------------------------------------------------------ */
+
+import { empreinte } from "@/moteurs/montage-facecam/retouche";
+import { appliquerChoix, CHOIX_MAX, passagesAVerifier, type ChoixPassage, type PassageAVerifier, type RefusPassage } from "@/moteurs/montage-facecam/monteur/choix-passages";
+
+const compte = (n: number, mot: string) => (n ? [`${n} ${mot}${n > 1 ? "s" : ""}`] : []);
+
+/** La consigne dit le compte, et une empreinte des choix : `lancerRetouche` reconnaît un double envoi à la consigne. */
+function consigneDesChoix(choix: ChoixPassage[]): string {
+  const de = (c: ChoixPassage["choix"]) => choix.filter((x) => x.choix === c).length;
+  const details = [...compte(de("couper"), "coupé"), ...compte(de("garder"), "gardé"), ...compte(de("decaler"), "décalé")].join(", ");
+  const tries = [...choix].sort((a, b) => a.id.localeCompare(b.id));
+  return `${choix.length} passage${choix.length > 1 ? "s réglés" : " réglé"} : ${details} (${empreinte(JSON.stringify(tries)).slice(0, 6)})`;
+}
+
+export interface PassagesTries {
+  travailId: Id | null;
+  versionId?: Id;
+  passages: PassageAVerifier[];
+  refus: RefusPassage[];
+}
+
+export async function trierPassages(videoId: Id, choix: readonly ChoixPassage[], options: { versionId?: Id } = {}): Promise<PassagesTries> {
+  await exigerSession();
+  const { courante, choisie } = await versionCourante(videoId);
+  if (options.versionId && options.versionId !== courante.id && options.versionId !== choisie.id) throw new ErreurStudio("INTROUVABLE", "La vidéo a changé : rouvrez la liste.");
+  if (!choix.length || choix.length > CHOIX_MAX) throw new ErreurStudio("CHOIX_INVALIDES", `Choisissez de 1 à ${CHOIX_MAX} passages à la fois.`);
+  const entrees = courante.commande.entrees ?? {};
+  const decale = choix.some((c) => c.choix === "decaler");
+  const prise = decale ? await motsDeLaPrise(entrees) : { mots: [], dureePriseSec: 0 };
+  // Sans les mots, la durée n'est pas sûre : le refus dit « je ne peux pas vérifier », pas « hors de la prise ».
+  const duree = prise.mots.length ? prise.dureePriseSec : Number.POSITIVE_INFINITY;
+  const appliquer = (e: Record<string, unknown>) => appliquerChoix(etatDe(e), choix, prise.mots, duree);
+  const r = appliquer(entrees);
+  const refuses = new Set(r.refus.map((x) => x.id));
+  const acceptes = [...new Map(choix.map((c) => [c.id, c])).values()].filter((c) => !refuses.has(c.id));
+  const rendre = { passages: passagesAVerifier(r.etat), refus: r.refus };
+  if (!acceptes.length) return { travailId: null, ...rendre };
+  if (!r.change) {
+    // Rien à refaire (des doutes gardés) : le choix est écrit dans la version choisie, et dans celle qui se fabrique.
+    for (const v of new Map([choisie, courante].map((x) => [x.id, x])).values()) {
+      const avant = v.commande.entrees ?? {};
+      await depots().versions.modifier(v.id, { commande: { ...v.commande, entrees: entreesAvec(avant, appliquer(avant).etat) } });
+    }
+    return { travailId: null, ...rendre };
+  }
+  const v = await nouvelleVersion(videoId, entreesAvec(entrees, r.etat), consigneDesChoix(acceptes));
+  return { travailId: v.travailId, versionId: v.versionId, ...rendre };
+}
+
+/** Feuille « Coupes » : un passage décalé ou coupé à la main (demande liée) la perd ; les autres passent comme avant. */
+export async function basculerPassage(videoId: Id, coupeId: string, retablir: boolean): Promise<{ travailId: Id }> {
+  await exigerSession();
+  const { courante } = await versionCourante(videoId);
+  const entrees = courante.commande.entrees ?? {};
+  const etat = etatDe(entrees);
+  const coupe = etat.facecam.coupes.auto.find((c) => c.id === coupeId);
+  if (!coupe || !etat.reglages.coupesDemandees.some((d) => d.coupeId === coupeId)) return basculerCoupe(videoId, coupeId, retablir);
+  const { etat: suivant } = appliquerChoix(etat, [{ id: coupeId, choix: retablir ? "garder" : "couper" }], [], 0);
+  const v = await nouvelleVersion(videoId, entreesAvec(entrees, suivant), `${retablir ? "Passage rétabli" : "Passage retiré"} : ${coupe.libelle ?? coupe.type}`);
+  return { travailId: v.travailId };
+}
+
+/** La liste « À vérifier » de la version CHOISIE (celle qui est montrée). `null` : aucun doute, rien à montrer. */
+export async function vuePassagesAVerifier(videoId: Id): Promise<{ versionId: Id; passages: PassageAVerifier[]; decalees: string[] } | null> {
+  await exigerSession();
+  const video = await depots().videos.obtenir(videoId);
+  const choisie = video?.versionChoisieId ? await depots().versions.obtenir(video.versionChoisieId) : null;
+  if (!choisie || choisie.commande.formatId !== ID_FORMAT_FACECAM) return null;
+  const etat = etatDe(choisie.commande.entrees ?? {});
+  const passages = passagesAVerifier(etat);
+  if (!passages.length) return null;
+  return { versionId: choisie.id, passages, decalees: etat.reglages.coupesDemandees.flatMap((d) => (d.coupeId && d.exacte ? [d.coupeId] : [])) };
+}

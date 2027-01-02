@@ -414,31 +414,47 @@ async function revoirVideo(videoId: Id): Promise<boolean> {
 
 const unSeulPassage = creerVerrou();
 
-/** Appelée par la boucle de fond : propose, puis efface UNE vidéo à la fois (après un oui, en mode réel seulement). */
+const sansArret = async (videoId: Id, f: () => Promise<unknown>) => {
+  try {
+    return await f();
+  } catch (e) {
+    console.error(`[garde des prises] vidéo ${videoId}`, e instanceof Error ? e.message : "échec");
+    return false;
+  }
+};
+
+/** Avis et questions, au plus une fois par heure. Sans durée réglée : rien. */
+async function passerLesQuestions(videos: Video[]): Promise<boolean> {
+  const jours = await joursRegles();
+  if (jours === null) return false;
+  const dernier = await lireParametre<string | null>(CLE_PASSAGE, null);
+  if (!dernier || Date.parse(maintenant()) - Date.parse(dernier) >= PASSAGE_MIN_MS) {
+    await ecrireParametre(CLE_PASSAGE, maintenant());
+    for (const v of videos) await sansArret(v.id, () => proposer(v, jours));
+  }
+  return true;
+}
+
+const videosFacecam = () => depots().videos.lister((v) => v.formatId === "facecam");
+
+/** Ce que la boucle de fond appelle aujourd'hui : avis et question SEULEMENT, aucun chemin vers un effacement. */
+export async function proposerGardePrises(): Promise<void> {
+  await unSeulPassage(async () => {
+    await passerLesQuestions(await videosFacecam());
+  });
+}
+
+/** La boucle complète : propose, puis efface UNE vidéo à la fois (après un oui, en mode réel seulement). PAS branchée. */
 export async function avancerGardePrises(): Promise<void> {
   await unSeulPassage(async () => {
-    const videos = await depots().videos.lister((v) => v.formatId === "facecam");
-    const sansArret = async (videoId: Id, f: () => Promise<unknown>) => {
-      try {
-        return await f();
-      } catch (e) {
-        console.error(`[garde des prises] vidéo ${videoId}`, e instanceof Error ? e.message : "échec");
-        return false;
-      }
-    };
+    const videos = await videosFacecam();
     // Avant tout le reste, durée vidée comprise : un oui qu'on ne peut plus exécuter ne reste pas en attente.
     const permis = !!(await permisDEffacer());
     for (const v of videos) {
       const etat = await lireEtat(v.id);
       if (etat?.statut === "a-effacer" && (!permis || ouiPerime(etat.ouiLe))) await sansArret(v.id, () => reposerLaQuestion(v.id));
     }
-    const jours = await joursRegles();
-    if (jours === null) return;
-    const dernier = await lireParametre<string | null>(CLE_PASSAGE, null);
-    if (!dernier || Date.parse(maintenant()) - Date.parse(dernier) >= PASSAGE_MIN_MS) {
-      await ecrireParametre(CLE_PASSAGE, maintenant());
-      for (const v of videos) await sansArret(v.id, () => proposer(v, jours));
-    }
+    if (!(await passerLesQuestions(videos))) return;
     if (!(await permisDEffacer())) return;
     const etats = await Promise.all(videos.map(async (v) => ({ id: v.id, etat: await lireEtat(v.id) })));
     const ouis = etats.flatMap(({ id, etat }) => (etat?.statut === "a-effacer" ? [{ id, le: etat.ouiLe }] : [])).sort((a, b) => a.le.localeCompare(b.le));

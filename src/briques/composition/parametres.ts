@@ -233,6 +233,16 @@ function ordreDeSousTitres(entrees: Record<string, unknown> | undefined): { tail
 }
 
 /** Paramètres complets de la composition d'UN format d'image, selon la recette du format. */
+/** D-15b : 24 zones au plus, prises au milieu de groupes répartis sur toute la durée (parts de l'image). */
+function zonesDuTexte(segments: readonly { debutSec: number; finSec: number }[], centrePct: (t: number) => number) {
+  const n = Math.min(24, segments.length);
+  return Array.from({ length: n }, (_, i) => {
+    const s = segments[Math.floor(((i + 0.5) * segments.length) / n)]!;
+    const t = +((s.debutSec + s.finSec) / 2).toFixed(3);
+    return { t, x: 0.1, y: +Math.min(0.9, Math.max(0, centrePct(t) / 100 - 0.05)).toFixed(4), largeur: 0.8, hauteur: 0.1 };
+  });
+}
+
 export function parametresComposition(c: CommandeFabrication, e: EntreeComposition, recette: RecetteComposition): ParametresComposition {
   const ratio = e.ratio;
   const { largeur, hauteur } = DIMENSIONS_SCENE[ratio];
@@ -551,6 +561,12 @@ export function parametresComposition(c: CommandeFabrication, e: EntreeCompositi
   if (recette.finPropre) exportP.finPropre = { ...recette.finPropre, dureeSec: e.dureeSec };
   if (recette.exportFiges) exportP.mesurerFiges = { seuilSec: recette.exportFiges.seuilSec, finSec: recette.finPropre ? recette.finPropre.tenueSec + recette.finPropre.fonduSec : 0 };
   if (recette.exportSonLivre) exportP.sonLivre = { ...recette.exportSonLivre };
+  // D-15b : seulement avec la marque figée au lancement (`entrees.facecamRelecture`), et en 9:16.
+  const aRelire = (c.entrees as { facecamRelecture?: { passes?: unknown } } | undefined)?.facecamRelecture?.passes === 2;
+  if (recette.exportFinie && ratio === "9:16" && aRelire) {
+    const centre = (t: number) => e.lignesSousTitres?.find((l) => t >= l.debutSec && t < l.finSec)?.centrePct ?? styleRatio?.positionPct ?? recette.centreSousTitres[ratio] ?? 60;
+    exportP.mesurerFinie = { zonesTexte: zonesDuTexte(avecSousTitres ? segmentsImage : [], centre) };
+  }
   if (recette.exportBordsSurs) Object.assign(exportP, { conversionRvbSure: true, mesurerBords: true, ...(e.instantsBords?.length ? { instantsBords: [...e.instantsBords] } : {}) });
 
   // 10/10 : garde-fou des couleurs — la prise étalonnée est une entrée de plus (lue à distance par studio-rendu).
