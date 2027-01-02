@@ -46,6 +46,17 @@ describe("X-25b · la carte", () => {
     expect(rendre(plus as unknown as Partial<ProprietesCarteImageInternet>)).toContain(texte);
   });
 
+  it("image acceptée : « Non » reste là pour revenir dessus", () => {
+    const html = rendre({ images: [{ ...image, etat: "acceptee" }] });
+    expect(html).toContain(">Non<");
+    expect(html).not.toContain("Oui, je suis d’accord");
+  });
+
+  it("image acceptée, « Non » parti en échec : le message et « Réessayer »", () => {
+    const html = rendre({ images: [{ ...image, etat: "acceptee" }], erreur: { imageId: "pexels-1", message: "Un souci est survenu.", reponse: "non" } });
+    for (const t of ["Un souci est survenu.", "Réessayer"]) expect(html).toContain(t);
+  });
+
   it("une réponse en échec : la carte reste en attente, avec « Réessayer »", () => {
     const html = rendre({ erreur: { imageId: "pexels-1", message: "Un souci est survenu.", reponse: "oui" } });
     for (const t of ["Un souci est survenu.", "Réessayer", "Oui, je suis d’accord"]) expect(html).toContain(t);

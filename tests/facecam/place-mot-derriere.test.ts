@@ -55,3 +55,18 @@ describe("X-24b · hauteursPossibles", () => {
     expect(hauteursPossibles({ ...visage, y: Number.NaN })).toEqual([]);
   });
 });
+
+describe("X-24b · les raccords donnés (des plans fusionnés peuvent enjamber une coupe)", () => {
+  const plan = [{ debutSec: 0, finSec: 10 }] as unknown as Parameters<typeof passageDuMot>[0]["plans"];
+  const avec = (raccords: number[]) => passageDuMot({ plans: plan, motSec: 2, occupes: [], raccords });
+
+  it("le passage s'arrête au premier raccord qui suit le mot", () => {
+    expect(avec([7, 3.6])).toEqual({ debutSec: 2, finSec: 3.6 });
+  });
+  it("un raccord trop près : aucun passage", () => {
+    expect(avec([3])).toBeNull();
+  });
+  it("un raccord avant le mot, ou sur le mot, ne compte pas", () => {
+    expect(avec([1, 2])).toEqual({ debutSec: 2, finSec: 4.2 });
+  });
+});

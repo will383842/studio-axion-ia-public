@@ -30,6 +30,14 @@ export function CarteImageInternet({ images, enRecherche, resultat, erreur, onRe
     if (i.etat === "controle") return <p className={TEXTE}>Nous vérifions l’image.</p>;
     if (i.etat === "refusee") return <p className={TEXTE}>Refusée.</p>;
     const echec = erreur?.imageId === i.id ? erreur : undefined;
+    const relance = echec && (
+      <>
+        <p className={TEXTE}>{echec.message}</p>
+        <button type="button" className={BOUTON} onClick={() => onRepondre(i.id, echec.reponse)}>
+          Réessayer
+        </button>
+      </>
+    );
     return (
       <>
         {/* eslint-disable-next-line @next/next/no-img-element -- adresse signée, courte */}
@@ -48,18 +56,17 @@ export function CarteImageInternet({ images, enRecherche, resultat, erreur, onRe
         </p>
         <p className={TEXTE}>Regardez s’il y a un logo ou une marque : nous ne savons pas le détecter. Les personnes et les marques restent sous votre responsabilité.</p>
         {i.etat === "acceptee" ? (
-          <p className={TEXTE}>Notée. Elle n’est pas encore dans la vidéo.</p>
+          <>
+            <p className={TEXTE}>Notée. Elle n’est pas encore dans la vidéo.</p>
+            {relance}
+            <button type="button" className={BOUTON} onClick={() => onRepondre(i.id, "non")}>
+              Non
+            </button>
+          </>
         ) : (
           <>
             <p className={TEXTE}>Sans réponse demain, elle est effacée.</p>
-            {echec && (
-              <>
-                <p className={TEXTE}>{echec.message}</p>
-                <button type="button" className={BOUTON} onClick={() => onRepondre(i.id, echec.reponse)}>
-                  Réessayer
-                </button>
-              </>
-            )}
+            {relance}
             <button type="button" className={BOUTON} onClick={() => onRepondre(i.id, "oui")}>
               Oui, je suis d’accord
             </button>

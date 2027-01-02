@@ -48,6 +48,19 @@ function refusRaison(raison: string, x: ContexteExtraits, dits: ReadonlySet<stri
   return x.nomsInterdits.some((n) => basse.includes(n.toLocaleLowerCase("fr"))) || tri.refus.length || tri.ajustes.length ? "interdit" : null;
 }
 
+/**
+ * Durée montée des mots d'un passage (ordre de la prise). D'un mot au suivant, l'écart monté compte ; s'il recule ou
+ * dépasse celui de la prise, une phrase a été déplacée (X-33b) : seul le mot compte alors.
+ */
+function dureeDuPassage(mots: ContexteExtraits["mots"]): number {
+  const gardes = mots.filter((m) => m.monteeSec !== null);
+  return gardes.reduce((total, m, i) => {
+    const suivant = gardes[i + 1];
+    const ecart = suivant ? suivant.monteeSec! - m.monteeSec! : -1;
+    return total + (suivant && ecart >= 0 && ecart <= suivant.debutPriseSec - m.debutPriseSec + 0.05 ? ecart : m.finPriseSec - m.debutPriseSec);
+  }, 0);
+}
+
 export function controlerExtraits(brut: unknown, x: ContexteExtraits): { bons: Extrait[]; refus: RefusExtrait[] } {
   const lu = schemaExtraits.safeParse(brut);
   const bons: Extrait[] = [];
@@ -69,7 +82,7 @@ export function controlerExtraits(brut: unknown, x: ContexteExtraits): { bons: E
       const dernier = x.mots[p.dernier];
       const bords = [premier.debutPriseSec, dernier.finPriseSec];
       if (x.doutes?.some((d) => bords.some((b) => d.debutSec < b + MARGE_DOUTE_SEC && d.finSec > b - MARGE_DOUTE_SEC))) return "phrase-coupee";
-      const dureeMonteeSec = dernier.monteeSec! + (dernier.finPriseSec - dernier.debutPriseSec) - premier.monteeSec!;
+      const dureeMonteeSec = dureeDuPassage(x.mots.slice(p.premier, p.dernier + 1));
       if (dureeMonteeSec < EXTRAITS.dureeSec[0]) return "trop-court";
       if (dureeMonteeSec > EXTRAITS.dureeSec[1]) return "trop-long";
       if (SUITE.test(texteDe(x, debut))) return "suite-d-une-autre";
