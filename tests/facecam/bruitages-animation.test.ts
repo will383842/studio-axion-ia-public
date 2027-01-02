@@ -1,12 +1,21 @@
 /** D-11, étapes 5 à 8 : les sons des animations, posés au mixage, sous la voix. Sons fabriqués et sons de la banque. */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { mockHeaders, mockNavigation } from "../helpers/next-mocks";
 import { PALETTE } from "@/briques/bruitages/palette";
 import * as dosage from "@/briques/dosage-motion/budgets";
 import { depuisElements, type MotMonte } from "@/domaine/facecam-animation";
 import { bruitagesDemandes, bruitagesDesAnimations, commandeAvecVerre, phraseBruitages } from "@/moteurs/montage-facecam/effets-chaine";
 import { mesurerEcarts, poserBruitages } from "../../studio-rendu/src/son/bruitages";
+import { jusquAuBout, scenarioAnime } from "./animation-chaine.test";
+import type { OutilsMontage } from "@/briques/composition/montage";
+import type { CommandeFabrication } from "@/domaine/types";
+import type { EtatChaine } from "@/moteurs/montage-facecam/chaine";
+import { avancerHabillagesFormats } from "@/moteurs/montage-facecam/declinaisons";
+
+vi.mock("next/headers", () => mockHeaders);
+vi.mock("next/navigation", () => mockNavigation);
 
 const mots: MotMonte[] = Array.from({ length: 120 }, (_, i) => ({ mot: "alors", debutSec: i * 0.5, finSec: i * 0.5 + 0.4 }));
 const motsAvec = (rang: number, mot: string) => mots.map((m, i) => (i === rang ? { ...m, mot } : m));
@@ -84,5 +93,47 @@ describe("D-11 · les bruitages des animations", () => {
       const { piste } = poserBruitages(mix, voix, [{ pcm, debutSec: 0.5, gainDb, passeHautHz: 120 }]);
       expect(mesurerEcarts(voix, piste, [0.5]).ecartsDb[0]).toBeCloseTo(ecart, 0);
     }
+  });
+});
+
+describe("D-11 · les sons du monteur et des effets dans les autres formats", () => {
+  const joue = async (entrees: Record<string, unknown>) => {
+    const monteur = { son: { bruitages: [{ id: "bru1", nom: "impact", monteeSec: 2, famille: "impact" }] } };
+    const s = scenarioAnime({ formats: ["1:1"], entrees: { facecamMonteur: monteur, ...entrees } });
+    s.commande.styles.styleVerrouille!.bruitages = { niveau: "discrets", volume: 0 };
+    const etat = await jusquAuBout(s);
+    const noms = (b: { elementId: string }[] | undefined) => (b ?? []).map((x) => x.elementId);
+    const carre = s.rendus.filter((r) => r.operation === "composition" && r.idRendu.includes("1-1") );
+    return { etat, vertical: noms(etat.habillage!.base.bruitages), carre: noms(etat.declinaisons!.habillages!["1:1"]!.base.bruitages), demandes: JSON.stringify(carre) };
+  };
+
+  it("avec la marque : le son demandé au monteur est aussi au format carré, une seule fois", async () => {
+    const r = await joue({ facecamBruitages: 1 });
+    expect(r.vertical).toContain("bruit-impact-1");
+    expect(r.carre.filter((n) => n === "bruit-impact-1")).toHaveLength(1);
+    expect(r.etat.declinaisons!.sonsCommuns?.map((b) => b.elementId)).toEqual(["bruit-impact-1"]);
+  });
+
+  it("sans la marque : le carré reste muet comme avant, et l'état ne gagne aucun champ", async () => {
+    const r = await joue({});
+    expect(r.vertical).toContain("bruit-impact-1");
+    expect(r.carre).toEqual([]);
+    expect(r.etat.declinaisons).not.toHaveProperty("sonsCommuns");
+  });
+
+  it("un effet raté n'y laisse pas son son ; tant qu'il se rend, la composition du format attend", async () => {
+    const son = (planId: string) => ({ elementId: "bruit-impact-1", declencheur: "impact", debutSec: 2, dureeSec: 0.16, gainDb: -12, planId });
+    const base = { plans: [], segments: [], dureeSec: 10, bruitages: [son("fx-rate"), son("bru1")] };
+    const etatDe = (statut: string) =>
+      ({ habillage: { cartes: [], base: {}, effets: [{ id: "fx-rate", statut }] }, declinaisons: { version: 1, ratios: ["1:1"], source: { largeur: 1080, hauteur: 1920 }, plans: {}, cadrages: {}, cartes: {}, habillages: { "1:1": { cartes: [], base: structuredClone(base), alertesControle: [] } } } }) as unknown as EtatChaine;
+    const c = { entrees: { facecamBruitages: 1 } } as unknown as CommandeFabrication;
+    const outils = {} as OutilsMontage;
+    const enCours = etatDe("soumise");
+    await avancerHabillagesFormats(enCours, c, { travailId: "t", versionId: "v" }, outils);
+    expect(enCours.declinaisons!.habillages!["1:1"]!.composition).toBeUndefined();
+    const rate = etatDe("echec");
+    // La composition elle-même n'est pas l'objet : les outils vides la font échouer après le tri des sons.
+    await avancerHabillagesFormats(rate, c, { travailId: "t", versionId: "v" }, outils).catch(() => {});
+    expect(rate.declinaisons!.habillages!["1:1"]!.base.bruitages!.map((b) => b.planId)).toEqual(["bru1"]);
   });
 });
