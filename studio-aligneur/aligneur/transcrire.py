@@ -26,6 +26,7 @@ from typing import Callable
 
 from .hesitations import avec_pauses_remplies
 from .media import ErreurTravail, cle, depot, deposer_json_gz, extraire_son, nettoyer_dossier, parametre, sonder
+from .profil_son import mesurer
 
 MODELE_WHISPER = os.environ.get("STUDIO_WHISPER_MODELE", "small")
 DOSSIER_MODELES = os.environ.get("STUDIO_WHISPER_DOSSIER", "/app/modeles/whisper")
@@ -102,6 +103,28 @@ def invite_glossaire(glossaire: list[str]) -> tuple[str | None, str | None]:
     return "Vidéo d'Axion-IA. Mots utilisés : " + ", ".join(termes) + ".", " ".join(termes)
 
 
+def probabilites_parole(son):
+    """Probabilité de parole par pas de 512 échantillons (16 kHz), par le détecteur de voix livré avec faster-whisper
+    (celui de `vad_filter=True`) ; None s'il est indisponible : la transcription n'échoue jamais pour lui."""
+    try:
+        import numpy as np
+        from faster_whisper.vad import get_vad_model
+
+        # Le modèle attend un multiple de 512 échantillons, en tableau à deux dimensions.
+        complet = np.pad(son, (0, -len(son) % 512))
+        return get_vad_model()(complet.reshape(1, -1)).reshape(-1)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def mesure_son(son):
+    """B-07 : la mesure du son pour les coupes au creux ; None si elle échoue (jamais bloquante)."""
+    try:
+        return mesurer(son, 16000, probabilites_parole(son))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def transcrire_fichier(chemin_son: str, glossaire: list[str], progression: Callable[[int], None] | None = None, duree: float = 0.0) -> dict:
     modele = charger_whisper()
     invite, mots_cles = invite_whisper(glossaire)
@@ -139,9 +162,15 @@ def transcrire_fichier(chemin_son: str, glossaire: list[str], progression: Calla
     # V6 : pauses remplies retrouvées dans le son (Whisper les efface), ajoutées comme mots « euh ».
     son = lire_son_16k(chemin_son)
     ajoutees = 0
+    mesure = None
     if son is not None:
         mots, ajoutees = avec_pauses_remplies(son, 16000, mots)
-    return {"mots": mots, "segments": sortie_segments, "dureeSec": round(total, 3), "langue": getattr(info, "language", "fr"), "hesitationsAcoustiques": ajoutees}
+        mesure = mesure_son(son)
+    resultat = {"mots": mots, "segments": sortie_segments, "dureeSec": round(total, 3), "langue": getattr(info, "language", "fr"), "hesitationsAcoustiques": ajoutees}
+    # Elle ne part que dans le fichier compressé de la transcription, jamais dans la réponse de la route.
+    if mesure:
+        resultat["mesureSon"] = mesure
+    return resultat
 
 
 def executer_transcription(demande: dict, dossier: str, progression: Callable[[int], None]) -> dict:

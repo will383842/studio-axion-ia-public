@@ -65,6 +65,8 @@ import { planPourVideo, type MemoPlanVideo } from "@/briques/plan-scenes-generat
 import { piecesPermisesDesEntrees } from "@/briques/plan-scenes-objets/pieces-permises";
 import { dessinFacecamPermis, planFacecamPourSupplements } from "@/briques/plan-scenes-generateurs/dessin-facecam-porte";
 import { bandeSousTitres } from "@/briques/plan-scenes-generateurs/dessin-facecam";
+import { lireMesureSon } from "@/briques/coupes/au-creux";
+import { lireReglagesCoupesSon } from "./reglages-coupes-son";
 import { couleursBloquent, MESSAGE_COULEURS, pairesCouleurs } from "./garde-couleurs";
 import { etapesOptionnellesPermises, passerAccroches, type NomAccroche } from "./accroches";
 import type { BilanFin } from "./controle-fin";
@@ -136,6 +138,10 @@ export interface EtatChaine {
     recalages?: RecalageMot[];
     /** Vérif V2 : transcription RECALÉE déposée sur R2 (reprise absorbée), livrée à la vidéo à la place de l'originale. */
     transcriptionCle?: string;
+    /** B-10 : passages signalés, jamais retirés. Écrit seulement s'il y en a. */
+    doutes?: CoupeFacecam[];
+    /** B-10 : coupes tombant dans un mot gardé. Écrit seulement s'il y en a. */
+    coupesDansUnMot?: string[];
   };
   plans?: PlanCamera[];
   /**
@@ -463,7 +469,13 @@ export function alertesControles(ctrl: ControlesMontage | undefined, mesures: Me
   if (coupes?.phrasesManquantes.length) a.push({ code: "export", gravite: "bloquant", message: `${coupes.phrasesManquantes.length} phrase(s) du texte absente(s) du montage.` });
   // 10/10 : une phrase dite autrement n'est pas perdue ; simple information (sous-titres d'après la parole).
   if (coupes?.phrasesDitesAutrement?.length) a.push({ code: "export", gravite: "info", message: `${coupes.phrasesDitesAutrement.length} phrase(s) dite(s) autrement : sous-titres d'après la parole.` });
-  if (coupes?.phrasesEnDouble?.length) a.push({ code: "export", gravite: "bloquant", message: `${coupes.phrasesEnDouble.length} passage(s) entendu(s) deux fois : « ${coupes.phrasesEnDouble[0].texte.slice(0, 60)} ».` });
+  // B-10 : un passage entendu deux fois PARCE QU'il a été laissé par prudence n'est pas bloquant.
+  const laisse = (d: { debutSec: number }) => !!coupes?.doutes?.some((c) => c.type === "reprise" && c.debutSec <= d.debutSec + 0.05 && c.finSec > d.debutSec);
+  for (const [gravite, doubles] of [["bloquant", coupes?.phrasesEnDouble?.filter((d) => !laisse(d))], ["attention", coupes?.phrasesEnDouble?.filter(laisse)]] as const) {
+    if (doubles?.length) a.push({ code: "export", gravite, message: `${doubles.length} passage(s) entendu(s) deux fois : « ${doubles[0].texte.slice(0, 60)} ».` });
+  }
+  const dansUnMot = coupes?.coupesDansUnMot?.length ?? 0;
+  if (dansUnMot) a.push({ code: "export", gravite: "attention", message: dansUnMot === 1 ? "Un mot a peut-être été coupé." : `${dansUnMot} mots ont peut-être été coupés.` });
   // GV2-14 : `texteNonRetrouve` n'existe que si un texte a été fourni ; la vidéo libre voulue ne déclenche rien.
   if (coupes?.texteNonRetrouve) a.push({ code: "synchronisation", gravite: "attention", message: "Votre texte n'a pas été retrouvé dans la vidéo : les sous-titres suivent la parole." });
   // GV2-33 : un mot dit juste après la fin gardée a peut-être été coupé.
@@ -591,12 +603,20 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
     const lignes = (c.script.blocs ?? []).flatMap((b) => b.segments.map((x) => x.texte.trim())).filter(Boolean);
     const texte = lignes.length ? lignes.join("\n") : c.script.texteComplet?.trim();
     // GV2-33 : fin posée (marge 0,45 s, face caméra seulement : la face caméra animée garde 0,28 s) et options de coupes allumées.
+    // B-07, B-10 : réglage allumé seulement, le fichier de la transcription est relu (une fois) pour la mesure du son et
+    // les mots complets (probabilité, origine) ; illisible : ni mesure, ni probabilité.
+    const style = lireReglagesCoupesSon(c.styles?.styleVerrouille).coupes;
+    const cleFichier = style.niveauxDeConfiance || style.coupeAuCreux ? (etat.travaux.transcrire?.resultat as { transcriptionCle?: string } | undefined)?.transcriptionCle : undefined;
+    const fichier = cleFichier && deps.lireJsonGz ? ((await deps.lireJsonGz(cleFichier).catch(() => null)) as { mots?: MotHorodate[]; mesureSon?: unknown } | null) : null;
+    const motsComplets = style.niveauxDeConfiance && Array.isArray(fichier?.mots) && fichier.mots.length ? fichier.mots : m;
+    const mesureSon = style.coupeAuCreux ? lireMesureSon(fichier?.mesureSon) : undefined;
     const plan = calculerCoupes({
-      mots: m,
+      mots: motsComplets,
       dureeSec: duree,
       ...(texte ? { texteValide: texte } : {}),
       ...(motsLibres?.length ? { motsLibres } : {}),
-      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true },
+      ...(mesureSon ? { mesureSon } : {}),
+      regles: { margeFinSec: 0.45, garderBordsMalEntendus: true, phrasesParLigne: true, diteAutrementAuxBords: true, bavardageStrict: true, ...(style.niveauxDeConfiance ? { niveauxDeConfiance: true } : {}), ...(mesureSon ? { coupeAuCreux: true } : {}), ...(style.rythmeCoupes !== "actuel" ? { rythmeCoupes: style.rythmeCoupes } : {}), ...(style.fauxPositifs ? { fauxPositifs: true } : {}), ...(style.reprisesAvecTexte ? { reprisesAvecTexte: true } : {}) },
     });
     // Les coupes déjà rétablies par Will (retouche) restent rétablies ; celles qu'il a demandées (« coupe ce passage »)
     // s'ajoutent (lot G : avant, elles étaient ignorées par la chaîne).
@@ -616,13 +636,14 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
       resume: resumeCoupes(plan, [...retablies]),
       ...(() => {
         const ctrl = controlerCoupes(plan, m, [...retablies]);
-        return { phrasesManquantes: ctrl.phrasesManquantes, motsApresLaFin: ctrl.motsApresLaFin, phrasesEnDouble: ctrl.phrasesEnDouble, ...(ctrl.phrasesDitesAutrement.length ? { phrasesDitesAutrement: ctrl.phrasesDitesAutrement } : {}) };
+        return { ...(ctrl.coupesDansUnMot.length ? { coupesDansUnMot: ctrl.coupesDansUnMot } : {}), phrasesManquantes: ctrl.phrasesManquantes, motsApresLaFin: ctrl.motsApresLaFin, phrasesEnDouble: ctrl.phrasesEnDouble, ...(ctrl.phrasesDitesAutrement.length ? { phrasesDitesAutrement: ctrl.phrasesDitesAutrement } : {}) };
       })(),
       ...(plan.recalages.length ? { recalages: plan.recalages } : {}),
+      ...(plan.doutes?.length ? { doutes: plan.doutes } : {}),
     };
     if (plan.mode === "texte") {
       etat.coupes.phrases = plan.phrases.map((p) => ({ index: p.index, texte: p.texte, ...(p.debutSec !== undefined ? { debutSec: p.debutSec, finSec: p.finSec } : {}), ...(p.diteAutrement ? { diteAutrement: p.diteAutrement } : {}) }));
-      etat.coupes.motsPrise = m;
+      etat.coupes.motsPrise = style.niveauxDeConfiance ? m.map(({ mot, debutSec, finSec }) => ({ mot, debutSec, finSec })) : m;
       etat.coupes.texteMonte = texteMonteDesGardes(etat.coupes, gardes);
     }
     // Vérif V2 (10/10) : la vidéo garde la transcription RECALÉE (le monteur, aux demandes de Will après coup, relit la
@@ -1300,7 +1321,7 @@ export function livraisonChaine(etat: EtatChaine): {
       ...(visages?.pisteVisageCle ? { pisteVisageCle: visages.pisteVisageCle } : {}),
       ...(visages?.pointsCle ? { masquesCle: visages.pointsCle } : {}),
       ...(coupes?.transcriptionCle || transcription?.transcriptionCle ? { transcriptionCle: coupes?.transcriptionCle ?? transcription?.transcriptionCle } : {}),
-      coupes: { auto: coupes?.liste ?? [], retablies: [] },
+      coupes: { auto: coupes?.liste ?? [], retablies: [], ...(coupes?.doutes?.length ? { doutes: coupes.doutes } : {}) },
       consignes: versConsignesFacecam(coupes?.consignes ?? []),
       // Lot I : passages d'effets à jour (drapeaux « Effet non réussi — Réessayer »), recopiés par identifiant.
       ...(etat.monteur?.effets?.length ? { passages: etat.monteur.effets } : {}),
