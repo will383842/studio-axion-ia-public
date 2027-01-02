@@ -483,7 +483,9 @@ def executer_passe(demande: dict, dossier: str, progression: Callable[[int], Non
     nettoyer_dossier(dossier)
     # La cadence RÉELLEMENT employée est rendue avec le résultat : l'étape « cadrage » lit l'intermédiaire à cette cadence
     # (sans cette clé, elle reste à 25 i/s, le comportement d'origine).
-    resultat = {"fichierCle": cle(demande, "image"), "hdr": sonde["hdr"], "bande": bande, "imagesParSec": cadence, "reglages": reglages, "mesures": mesures}
+    # `source` : ce que la sonde a lu de la PRISE (`hdr` ne dit rien de la piste rendue).
+    source_dite = {"conversion": sonde["conversion"], "dolbyVision": sonde.get("dolbyVision", 0), "rotation": sonde["rotation"]}
+    resultat = {"fichierCle": cle(demande, "image"), "hdr": sonde["hdr"], "source": source_dite, "bande": bande, "imagesParSec": cadence, "reglages": reglages, "mesures": mesures}
     # Ce que la passe a réellement employé : valeurs simples seulement, jamais une adresse ni un texte reçu.
     resultat["parametresAppliques"] = {
         "imagesParSec": cadence,

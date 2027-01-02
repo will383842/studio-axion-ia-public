@@ -271,3 +271,32 @@ describe("A-13 · format ajouté après coup", () => {
     expect(resultat.sorties[0].rapportQualite.verifie.son).toBe(cochesDuBilan(etat.controleFin!, "4:5").son);
   });
 });
+
+describe("A-12 · couleurs de la prise", () => {
+  const PHRASE = "Les couleurs de cette prise ne sont pas reconnues : l'image peut sortir verte ou violette. Filmez en HDR normal ou en SDR.";
+  const avecSource = (source?: unknown, ratios?: readonly ("9:16" | "4:5")[]) => {
+    const etat = etatLivre(BONNES);
+    etat.travaux.passe = { id: "p", statut: "termine", essais: 0, resultat: { hdr: true, ...(source !== undefined ? { source } : {}) } };
+    return bilanDeLaChaine(etat, { sousTitresDemandes: true, ...(ratios ? { ratios } : {}) }).lignes.filter((l) => l.cle === "couleurs-prise");
+  };
+
+  it("Dolby Vision sans conversion : averti, avec la phrase", () => {
+    expect(avecSource({ conversion: "", dolbyVision: 5, rotation: 0 })).toMatchObject([{ ratio: "9:16", etat: "averti", message: PHRASE }]);
+  });
+
+  it("couleurs reconnues, Dolby Vision 8.4 compris : réussi", () => {
+    for (const [conversion, dolbyVision] of [["", 0], ["hlg", 8], ["pq", 0]] as const) {
+      expect(avecSource({ conversion, dolbyVision, rotation: 0 })).toMatchObject([{ ratio: "9:16", etat: "reussi" }]);
+    }
+  });
+
+  it("champ absent ou mal formé : pas de ligne", () => {
+    for (const source of [undefined, null, "hlg", 5]) expect(avecSource(source)).toEqual([]);
+  });
+
+  it("sur le 9:16 seul : jamais quand le bilan ne juge qu'un autre format", () => {
+    const source = { conversion: "", dolbyVision: 5, rotation: 0 };
+    expect(avecSource(source, ["4:5"])).toEqual([]);
+    expect(avecSource(source, ["9:16", "4:5"])).toHaveLength(1);
+  });
+});

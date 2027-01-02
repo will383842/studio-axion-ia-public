@@ -9,6 +9,7 @@ import { choisirInstants, jugerRegard } from "@/briques/regardeur";
 import { CADENCE_CHAINE_FACECAM } from "@/domaine/facecam-style/sortie";
 import type { AlerteQualite, CodeAlerteQualite } from "@/domaine/types";
 import type { ControlesMontage, EtatChaine, EtatHabillage } from "./chaine";
+import { pisteAnimable, sourceDeLaPasse } from "./piste-animable";
 
 /** Numéro propre au contrôle de fin, sans lien avec `VERSION_CONTROLES` (contrôles du studio-aligneur). */
 export const VERSION_CONTROLE_FIN = 1;
@@ -43,7 +44,7 @@ export interface AttenduLivraison {
 }
 
 /** Contrôle ajouté par une autre partie du studio : ses lignes rejoignent le bilan. */
-export type ControleSupplementaire = (etat: EtatChaine) => LigneControle[];
+export type ControleSupplementaire = (etat: EtatChaine, ratios: readonly RatioFacecam[]) => LigneControle[];
 export const controlesSupplementaires: ControleSupplementaire[] = [];
 
 const DUREE_ECART_SEC = { reussi: 0.1, averti: 0.5 } as const;
@@ -70,6 +71,7 @@ const LIBELLES: Record<string, string> = {
   "debit-son": "Débit du son",
   "animations-hors-cadre": "Animations dans le cadre",
   synchronisation: "Synchronisation",
+  "couleurs-prise": "Couleurs de la prise",
 };
 
 type Verdict = { etat: EtatControle; mesure?: number | string; attendu?: number | string; detail?: string };
@@ -168,6 +170,18 @@ function animations(base: EtatHabillage["base"] | undefined, dureeSec: number): 
   return verdict.relues > 0 && verdict.nonRelues === 0 ? { etat: "reussi" } : NON_FAIT;
 }
 
+const COULEURS_INCONNUES = "Les couleurs de cette prise ne sont pas reconnues : l'image peut sortir verte ou violette. Filmez en HDR normal ou en SDR.";
+
+/** A-12 : sur le 9:16 seul ; aucune ligne quand l'aligneur n'a rien dit de la prise. */
+function lignesCouleursPrise(etat: EtatChaine, ratios: readonly RatioFacecam[]): LigneControle[] {
+  const source = ratios.includes("9:16") ? sourceDeLaPasse(etat.travaux.passe?.resultat) : null;
+  if (!source) return [];
+  const inconnues = !pisteAnimable({ source, piste: {}, ratio: "9:16" }).ok;
+  const l = ligne("couleurs-prise", "9:16", { etat: inconnues ? "averti" : "reussi" }, "piste-montee");
+  return [inconnues ? { ...l, message: COULEURS_INCONNUES } : l];
+}
+controlesSupplementaires.push(lignesCouleursPrise);
+
 /** Bilan des fichiers livrés par la chaîne. `ratios` absent : le 9:16 et les formats de la vidéo. */
 export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes: boolean; ratios?: readonly RatioFacecam[] }): BilanFin {
   const ratios = options.ratios ?? (["9:16", ...(etat.declinaisons?.ratios ?? [])] as const);
@@ -202,7 +216,7 @@ export function bilanDeLaChaine(etat: EtatChaine, options: { sousTitresDemandes:
     );
     sousTitres[ratio] = !!sortie && !!habillage.base.segments.length && options.sousTitresDemandes;
   }
-  for (const controle of controlesSupplementaires) lignes.push(...controle(etat));
+  for (const controle of controlesSupplementaires) lignes.push(...controle(etat, ratios));
   return { version: VERSION_CONTROLE_FIN, lignes, sousTitres };
 }
 
