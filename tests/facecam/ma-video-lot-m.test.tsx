@@ -39,6 +39,8 @@ vi.mock("@/services/apprentissage-facecam", () => ({ proposerRegles: refusSi("fa
 vi.mock("@/services/relance-facecam", () => ({ attenteDeLaVideo: async () => null }));
 vi.mock("@/services/vos-mots", async (o) => ({ ...(await o<object>()), listerVosMots: async () => [], motsAVerifierDeLaVideo: async () => [] }));
 
+vi.mock("@/services/logos-outils", () => ({ listerLogos: async () => [{ outil: "outil-invente" }] }));
+
 const POSES = ["CarteOuvertureLiee", "BoutonMontageComplet", "ReglagesSimples", "AvantApresLie", "MonStyle", "VotreVideoFacecam", "CarteReglesLiee"];
 
 async function maVideo() {
@@ -77,6 +79,14 @@ describe("Ma vidéo · les écrans du lot T12a", { timeout: 60_000 }, () => {
     expect(page.de("AvantApresLie")).toMatchObject({ videoId: "v1", numeroStyle: 3, montrer: true });
     expect(page.de("BoutonMontageComplet")).toMatchObject({ videoId: "v1", sauts: [{ brique: "x" }] });
     expect(page.de("CarteReglesLiee")).toMatchObject({ initiale: { numeroDuStyle: 3 } });
+  });
+
+  it("D-12b : le « oui ou non » par logo est dans « Mon style », et seulement `logosOutils.actif` allumé", async () => {
+    const enfants = async () => [(await maVideo()).de("MonStyle")!.children].flat().filter(isValidElement) as ReactElement<{ logos?: unknown }>[];
+    const logos = async () => (await enfants()).filter((e) => (e.type as { name?: string }).name === "ValidationLogos");
+    expect(await logos()).toEqual([]);
+    monde.reglages["logosOutils.actif"] = true;
+    expect((await logos()).map((e) => e.props.logos)).toEqual([[{ outil: "outil-invente" }]]);
   });
 
   it("« Mon style » reçoit la vue du service ; en panne, la phrase seule", async () => {

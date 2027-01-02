@@ -238,3 +238,21 @@ describe("lot I · utilitaires", () => {
     expect(verre.creteDb).toBeLessThanOrEqual(-3 + 1e-6);
   });
 });
+
+describe("D-08b · la carte révélée par un effet en ivoire", () => {
+  const carteRevelee = async (entrees: Record<string, unknown>) => {
+    const outils = outilsRendu();
+    const etat = await jusquAuBout({ facecam: creerFacecamSimule(), monteur: async () => ({ cartes: [], passages: [VITRE] }), habillage: outils }, { ...commande(), entrees } as CommandeFabrication);
+    expect(etat.fini).toBe(true);
+    const d = outils.soumises.find((x) => x.sortie.cle.endsWith("pas-vitre-carte.mp4"))!;
+    return d.parametres as { proprietes: { palette?: string } };
+  };
+
+  it("sans la marque : la carte d'avant, sans clé « palette » ; avec la marque : la même carte, en ivoire", async () => {
+    const sombre = await carteRevelee({});
+    const claire = await carteRevelee({ facecamCartesIvoire: 1 });
+    expect(sombre.proprietes).not.toHaveProperty("palette");
+    expect(claire.proprietes.palette).toBe("claire");
+    expect({ ...claire, proprietes: { ...claire.proprietes, palette: undefined } }).toEqual({ ...sombre, proprietes: { ...sombre.proprietes, palette: undefined } });
+  });
+});

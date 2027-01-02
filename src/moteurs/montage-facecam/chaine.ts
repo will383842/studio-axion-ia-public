@@ -1493,6 +1493,8 @@ export async function avancerChaine(etatPrecedent: EtatChaine, commande: Command
         vignette,
         dureeSec,
         ...(etat.cadence ? { imagesParSec: etat.cadence } : {}),
+        // D-08b : la carte révélée par un effet suit la palette des autres cartes.
+        ...(sousTitresMaisonDe(c).cartesIvoire ? { cartesIvoire: true as const } : {}),
       },
       outils,
     );

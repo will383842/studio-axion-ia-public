@@ -31,6 +31,7 @@ import { suivreRendu } from "@/fournisseurs/rendu/client";
 import type { DemandeRendu } from "@/fournisseurs/types";
 import { preparerEffetsFacecam, type RenduEffetFacecam } from "./effets-speciaux";
 import { effetEnveloppeChaine, effetFeutreChaine, enveloppesRythme, feutresRythme } from "./enveloppes-rythme";
+import { peindreCarte } from "./habillage";
 import { passageEffetSpecial } from "./monteur/effets";
 import { monteeVersPrise } from "./monteur/temps";
 import { demandeRenduCarte } from "./raccords";
@@ -216,6 +217,8 @@ export interface EntreeEffetsChaine {
   /** Image de contrôle du début (vignette décodée), pour la lumière de l'objet 3D. */
   vignette?: ImageRvb | null;
   dureeSec: number;
+  /** D-08b : cartes ivoire figées sur la vidéo (absent : les cartes noires). */
+  cartesIvoire?: true;
 }
 
 export interface EffetsPrepares {
@@ -261,7 +264,7 @@ export async function preparerEffetsChaine(e: EntreeEffetsChaine, outils: Pick<O
     let attendCarte: string | undefined;
     if (rendu.carteARendre) {
       const cr = rendu.carteARendre;
-      const p = preparerCarte({ carte: cr.carte }, miseEnPage("9:16", "plein-ecran", cr.dureeSec));
+      const p = preparerCarte({ carte: cr.carte }, peindreCarte(miseEnPage("9:16", "plein-ecran", cr.dureeSec), cr.carte.modele, e.cartesIvoire));
       if (p.parametres) {
         attendCarte = `${rendu.passageId}-carte`;
         cartes.push({ id: attendCarte, demande: demandeRenduCarte({ id: attendCarte, cle: cr.cle, parametres: p.parametres, repli: false, erreurs: [] }, signe.depots[cr.cle] ?? "") });
