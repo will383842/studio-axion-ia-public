@@ -8,7 +8,9 @@
     "tests/facecam/extraits.test.ts",
     "src/app/(studio)/face-camera/actions-extraits.ts",
     "src/components/facecam/parcours/CarteExtraitsLie.tsx",
-    "tests/facecam/extraits-creation.test.ts"
+    "tests/facecam/extraits-creation.test.ts",
+    "src/briques/archive-extraits/fenetres.ts",
+    "tests/archive-extraits/fenetres.test.ts"
   ],
   "accords": []
 }
