@@ -183,7 +183,7 @@ describe("facecam · entrees.facecam (clés R2 seulement) et EtatFacecam", () =>
 
   it("chaque état a un libellé français ; le montage parle en 4 étapes", () => {
     const etats = Object.values(facecam.EtatFacecam);
-    expect(etats).toHaveLength(12);
+    expect(etats).toHaveLength(27);
     for (const e of etats) expect(facecam.LIBELLES_ETAT_FACECAM[e].libelle.length).toBeGreaterThan(3);
     expect(facecam.LIBELLES_ETAT_FACECAM[facecam.EtatFacecam.FichierReduitIos].libelle).toContain("app Fichiers");
     expect(facecam.libelleMontageFacecam(2)).toBe("Montage · L'image (3 sur 4)");
