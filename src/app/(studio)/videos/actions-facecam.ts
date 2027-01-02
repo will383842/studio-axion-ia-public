@@ -12,6 +12,7 @@ import type { ModeleCarte } from "@/moteurs/montage-facecam/monteur/operations";
 import { ErreurStudio, essayer, type Resultat } from "@/services/_commun";
 import { livrerSansMontage, reessayerMiseEnTexte, relancerHabillage } from "@/services/arret-clair-facecam";
 import { reglerSeuilAlerte } from "@/services/cout-reel-video";
+import { transcrireRemarque, type ResultatDictee } from "@/services/dictee-facecam";
 import {
   ajouterHabitude,
   annulerConsigneMonteur,
@@ -225,4 +226,14 @@ export async function reglerSeuilAlerteAction(centimes: number | null, videoId?:
   revalidatePath("/reglages");
   if (r.ok) rafraichirFaceCamera(videoId);
   return r;
+}
+
+/** X-19a : la dictée maison. Rien n'est gardé, donc aucun écran à rafraîchir. */
+export async function transcrireRemarqueAction(donnees: FormData): Promise<Resultat<ResultatDictee>> {
+  return essayer(() => {
+    const son = donnees.get("son");
+    if (!(son instanceof Blob)) throw new ErreurStudio("DICTEE_TYPE", "Aucun enregistrement reçu.");
+    const videoId = donnees.get("videoId");
+    return transcrireRemarque(typeof videoId === "string" && videoId ? videoId : null, son, Number(donnees.get("dureeSec")));
+  });
 }

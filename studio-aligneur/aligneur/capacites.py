@@ -20,7 +20,8 @@ def capacites_aligneur(routes_branchees: Iterable[str]) -> list[str]:
     """Le calage (`aligner`, toujours là), les routes face caméra qui ont un exécutant et leurs réglages. Triée, sans
     doublon."""
     routes = {"aligner", *routes_branchees}
-    return sorted(routes | REGLAGES_IMAGE if "image" in routes else routes)
+    reglages = {("image", r) for r in REGLAGES_IMAGE} | {("transcrire", "transcrire.dictee")}
+    return sorted(routes | {capacite for route, capacite in reglages if route in routes})
 
 
 def _est_un_reglage(valeur: Any) -> bool:
