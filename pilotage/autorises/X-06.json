@@ -16,7 +16,8 @@
     "docs/facecam/allumage.md",
     "tests/facecam-reglages.test.ts",
     "studio-aligneur/aligneur/facecam.py",
-    "studio-aligneur/tests/test_v5_serveur.py"
+    "studio-aligneur/tests/test_v5_serveur.py",
+    "tests/facecam/attente-arret.test.tsx"
   ],
   "accords": []
 }
