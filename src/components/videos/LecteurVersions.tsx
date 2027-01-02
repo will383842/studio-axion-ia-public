@@ -9,7 +9,7 @@ import { FormeRatio } from "@/components/ui/SelecteurPastilles";
 import { notifier } from "@/components/ui/Toast";
 import type { Ratio } from "@/domaine/types";
 import { cn } from "@/lib/cn";
-import { enregistrerAller, publierTemps } from "./tempsLecture";
+import { enregistrerLecteur, publierDuree, publierTemps } from "./tempsLecture";
 
 export interface SortieLecteur {
   id: string;
@@ -79,7 +79,8 @@ export function LecteurVersions({
           titre={titre}
           sousTitresVtt={sousTitresVtt}
           onTemps={publierTemps}
-          onPret={enregistrerAller}
+          onPret={enregistrerLecteur}
+          onDuree={publierDuree}
           className={cn("transition-opacity duration-200", changement && "opacity-60")}
         />
       )}

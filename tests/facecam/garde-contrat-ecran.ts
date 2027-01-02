@@ -18,6 +18,8 @@ export const ECRANS_SUIVIS: readonly string[] = [
   "src/components/facecam/PassagesAVerifier.tsx",
   "src/components/facecam/CarteProposition.tsx",
   "src/components/facecam/BilanFin.tsx",
+  // X-19c : le carnet de remarques.
+  "src/components/facecam/retours",
 ];
 
 export const COULEURS_ECRAN = { ivoire: "#FAF8F3", encre: "#14100E", mocha: "#2A2520", orange: "#B23F16" } as const;
