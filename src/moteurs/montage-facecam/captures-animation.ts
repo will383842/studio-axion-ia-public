@@ -9,7 +9,7 @@ import type { Intervalle } from "./monteur/temps";
 
 export const CAPTURE = Object.freeze({ largeurMax: 929, hauteurMax: 566, inclinaisonDeg: 3, dureeSec: 3.2, poseMinSec: 1.5, texteMinPx: 24 });
 /** Le modèle du lot 7 : recopié (son catalogue n'est lu que par les règles et le choix), égalité tenue par un essai. */
-const MODELE = "capture-inclinee";
+export const MODELE_CAPTURE = "capture-inclinee";
 /** Entrée, 1,5 s de pose, sortie. */
 const DUREE_MIN_SEC = 2.1;
 const LARGEUR_DEBOUT = 600;
@@ -68,7 +68,7 @@ export function plaquettesCaptures(x: {
     const media = `capture/${id}`;
     lectures[media] = captures.find((c) => c.id === id)!.cle;
     pris.push({ debutSec, finSec: fin });
-    elements.push({ id: MODELE, debut: debutSec, fin, medias: [media], motIndex: mot });
+    elements.push({ id: MODELE_CAPTURE, debut: debutSec, fin, medias: [media], motIndex: mot });
   }
   // Seules les plaquettes sont reprises : le niveau et le numéro de style appartiennent au bloc de l'appelant.
   const { plaquettes } = depuisElements(elements, x.mots, { moteur: "plaquettes-v4", niveau: "sobre", numeroStyle: 0 });

@@ -65,9 +65,10 @@ export const MAUVAIS_EXEMPLES: readonly (ExempleChoix & { faute: string; code: s
     code: "D15d",
   },
   {
-    mots: "Bien. Alors. Voilà. Donc. Ensuite. Enfin. Merci. Nous allons parler simplement de notre façon de travailler.",
+    // Quatre mots entre deux interjections : les passages ne se chevauchent pas, seul le nombre est en faute.
+    mots: "Bien. Nous allons voir. Alors. Nous parlons ici. Voilà. Notre façon de. Donc. Travailler en équipe. Ensuite. Chaque jour ensemble. Enfin. Sans rien presser. Merci. À très bientôt.",
     niveau: "sobre",
-    choix: [0, 1, 2, 3, 4, 5, 6].map((mot) => ({ modele: "Interjection", mot, motFin: mot, mots: [["Bien.", "Alors.", "Voilà.", "Donc.", "Ensuite.", "Enfin.", "Merci."][mot]!], idee: "preuve" as const, raison: "Un mot de plus." })),
+    choix: ["Bien.", "Alors.", "Voilà.", "Donc.", "Ensuite.", "Enfin.", "Merci."].map((dit, i) => ({ modele: "Interjection", mot: i * 4, motFin: i * 4, mots: [dit], idee: "preuve" as const, raison: "Un mot de plus." })),
     pourquoi: "une animation remplit au lieu d'aider",
     faute: "sept animations au niveau « sobre »",
     code: "C1",

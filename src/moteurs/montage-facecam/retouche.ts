@@ -15,6 +15,7 @@
  * Ce que la chaîne a fait est rangé dans `projetMontage.reprise` de la version (clés, petits résultats, empreinte des
  * entrées) : la version suivante repart de là.
  */
+import { lireCaptures } from "@/domaine/captures-facecam";
 import { marqueAnimation, type EtatAnimation } from "./animation";
 import { estCleApercu, PREFIXE_APERCU, qualiteDe } from "./qualite-rendu";
 import { lireRetouches } from "./animation-retouches";
@@ -184,9 +185,15 @@ export function signatureMontage(entrees: Record<string, unknown> | undefined, s
     habillage: empreinte(JSON.stringify({ passages, bruitages: reglages.son.bruitages, ...(reglages.cartesAutoRetirees.length ? { cartesAutoRetirees: reglages.cartesAutoRetirees } : {}), ...(reglages.correctionsSousTitres.length ? { correctionsSousTitres: reglages.correctionsSousTitres } : {}), ...(reglages.cartesAuto.length ? { cartesAuto: reglages.cartesAuto } : {}), ...(reglages.sousTitres ? { sousTitres: reglages.sousTitres } : {}) })),
     ...(style ? { style: signatureStyle(style) } : {}),
     // Ni bruitages (posés au mixage), ni numéro de style, ni heure, ni clé de fichier.
-    ...((marque) => (marque ? { animation: empreinte(JSON.stringify([marque, lireRetouches(entrees), facecam.passages.map((p) => [arrondi(p.debutSec), arrondi(p.finSec)])])) } : {}))(marqueAnimation(entrees)),
+    ...((marque) => (marque ? { animation: empreinte(JSON.stringify([marque, lireRetouches(entrees), facecam.passages.map((p) => [arrondi(p.debutSec), arrondi(p.finSec)]), ...capturesSignees(marque, entrees)])) } : {}))(marqueAnimation(entrees)),
     ...(qualiteDe({ entrees: entrees ?? {} }) === "apercu" ? { qualite: "apercu" as const } : {}),
   };
+}
+
+/** D-10 : les captures validées, marque allumée seulement ; aucune : rien, l'empreinte d'avant est gardée. */
+function capturesSignees(marque: { captures?: 1 }, entrees: Record<string, unknown> | undefined): string[][] {
+  const ids = marque.captures ? lireCaptures(entrees?.facecamCaptures).map((c) => c.id) : [];
+  return ids.length ? [ids.sort()] : [];
 }
 
 const memes = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

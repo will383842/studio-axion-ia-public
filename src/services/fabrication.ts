@@ -7,6 +7,7 @@
 import "server-only";
 import { sansRelectureDemandee } from "@/moteurs/montage-facecam/relecture-deux-passes";
 import { estVideoImportee, IMPORTEE_PAS_REFABRICABLE } from "@/domaine/import-video-externe";
+import { marqueAnimation } from "@/moteurs/montage-facecam/animation";
 import type {
   CommandeFabrication,
   DistributionResolue,
@@ -1207,10 +1208,13 @@ async function retoucheSousVerrou(videoId: Id, planIds: Id[], consigne: string, 
   // D-12 : un logo retiré depuis le lancement ne revient pas par une retouche.
   if (courante.commande.formatId === "facecam") {
     const figes = courante.commande.entrees?.facecamLogos;
-    const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...(options.entrees ?? courante.commande.entrees ?? {}) };
+    const recopiees = options.entrees ?? courante.commande.entrees ?? {};
+    // D-10 : captures allumées pour cette version, la liste est celle d'aujourd'hui (une capture retirée depuis le sait).
+    const captures = marqueAnimation(recopiees)?.captures ? video.entrees?.facecamCaptures : undefined;
+    const entrees = { ...(figes ? { facecamLogos: figes } : {}), ...recopiees, ...(captures ? { facecamCaptures: captures } : {}) };
     // D-24c : la marque de relecture ne vaut que pour la version demandée ; recopiée, elle repaierait sans oui.
     const suivantes = await avecLogosFacecam(options.relecture ? entrees : sansRelectureDemandee(entrees));
-    if (suivantes !== entrees) options = { ...options, entrees: suivantes };
+    if (suivantes !== entrees || captures) options = { ...options, entrees: suivantes };
   }
   const moteur = moteurDeCommande(courante.commande);
   // CORRECTEUR 1 — B1 : un moteur qui ne sait pas retoucher un passage pour de vrai ne rend jamais une vidéo

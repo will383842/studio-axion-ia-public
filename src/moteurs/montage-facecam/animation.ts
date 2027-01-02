@@ -28,7 +28,7 @@ import { positionSousTitresFormat } from "@/briques/formats-facecam/sous-titres"
 import { appliquerRetouches, lireRetouches, RESERVE_MAX } from "./animation-retouches";
 import { choisirRepli, PHRASES_REPLI, type CauseRepli, type NiveauAnime } from "./animation-replis";
 import { choisirAnimations } from "./choix-animations";
-import { cadreCapture, phrasesBilanCaptures, plaquettesCaptures } from "./captures-animation";
+import { cadreCapture, MODELE_CAPTURE, phrasesBilanCaptures, plaquettesCaptures } from "./captures-animation";
 import type { CaptureFacecam } from "@/domaine/captures-facecam";
 import { demandeAnimation } from "./demande-animation";
 import type { phraseBruitages } from "./effets-chaine";
@@ -245,6 +245,28 @@ async function planifier(x: AppelAnimation, a: EtatAnimation, mots: MotHorodate[
   };
 }
 
+/**
+ * D-10 : une capture retirée depuis le plan sort du bloc, et le bilan est recompté. Lecture en panne : bloc gardé (rien
+ * ne part au rendu, et les places posées ne la comptent pas).
+ */
+async function sansCapturesRetirees(x: AppelAnimation, a: EtatAnimation): Promise<EtatAnimation> {
+  const deCapture = (p: PlaquetteAncree) => (p.modele === MODELE_CAPTURE ? p.contenu.medias?.[0]?.replace(/^capture\//, "") : undefined);
+  if (!marqueAnimation(x.commande.entrees)!.captures || !a.bloc!.plaquettes.some(deCapture)) return a;
+  const captures = await x.deps.animation?.captures?.().catch(() => undefined);
+  if (!captures) return a;
+  const gardees = a.bloc!.plaquettes.filter((p) => !deCapture(p) || captures.some((c) => c.id === deCapture(p)));
+  if (gardees.length === a.bloc!.plaquettes.length) return a;
+  const montrees = gardees.flatMap((p) => captures.filter((c) => c.id === deCapture(p)));
+  const phrases = [
+    ...phrasesBilanCaptures({ montrees: montrees.length, absentes: [], illisibles: montrees.filter((c) => cadreCapture(c).texteLisible === false).map((c) => c.id), noms: Object.fromEntries(captures.map((c) => [c.id, c.nom])) }),
+    // Les absentes du plan, telles quelles : seules les lignes des captures montrées sont recomptées.
+    ...(a.phrasesCaptures ?? []).filter((l) => /retrouvé la phrase|pas de place/.test(l)),
+  ];
+  const { phrasesCaptures: _p, ...reste } = a;
+  void _p;
+  return { ...reste, bloc: { ...a.bloc!, plaquettes: gardees }, ...(phrases.length ? { phrasesCaptures: phrases } : {}) };
+}
+
 /** D-10 : les captures à joindre à la demande de rendu ; commande sans marque : rien. */
 const capturesJointes = async (x: AppelAnimation) =>
   marqueAnimation(x.commande.entrees)!.captures ? { captures: (await x.deps.animation?.captures?.().catch(() => [])) ?? [] } : {};
@@ -367,6 +389,7 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   const montes = motsAvecPrise(mots, etat.coupes.gardes);
   a = rejouer(a, await motsDuBloc(x, a, montes), commande, niveauDemande);
   a = await recalerSurLeMontage(x, a, montes);
+  a = await sansCapturesRetirees(x, a);
   // « Aucune » : sans animation, bloc et réserve gardés pour pouvoir revenir.
   if (a.bloc!.niveau === "aucun") return finir(clore(a, undefined, undefined));
   if (nombrePermis(niveauAnime(a.bloc!.niveau), dureeSec).max === 0 || !a.bloc!.plaquettes.length) return finir(clore(a, "sans-plaquette", PHRASES_REPLI.sansPlaquette));
@@ -378,7 +401,7 @@ export async function avancerAnimation(x: AppelAnimation): Promise<"continuer" |
   // D-16b : une scène restée à la porte du rendu n'est pas posée : les sous-titres ne descendent pas pour elle.
   const parties = parametres.plan.elementsV4 as ElementV4Plan[];
   const posees = versTemps(a.bloc!, montes)
-    .filter((e) => e.id !== MODELE_SCENE || parties.some((p) => p.id === e.id && p.debut === e.debut))
+    .filter((e) => (e.id !== MODELE_SCENE && e.id !== MODELE_CAPTURE) || parties.some((p) => p.id === e.id && p.debut === e.debut))
     .map((e) => ({ id: e.id, debut: arrondi(e.debut), fin: arrondi(e.fin) }));
 
   // Même piste et même demande qu'un rendu déjà fait : rien n'est refait.
