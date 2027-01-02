@@ -2,9 +2,11 @@
 
 /**
  * « À VÉRIFIER » (B-11c) : écouter chaque passage douteux, choisir Couper, Garder ou Décaler, puis valider UNE fois.
- * Pas encore posé dans une page. Les deux actions arrivent par `actions` : elles ne sont pas encore écrites.
+ * Posé sur « Ma vidéo » (D-20b). `actions` : les deux actions serveur par défaut, remplaçables dans les essais.
  */
 import { useEffect, useRef, useState } from "react";
+import { trierPassagesAction } from "@/app/(studio)/videos/actions-facecam";
+import { adresseSonLegerAction } from "@/app/(studio)/videos/actions-son-leger";
 import {
   choixAEnvoyer,
   decaler,
@@ -58,14 +60,14 @@ export function PassagesAVerifier({
   passages,
   possible,
   onFini,
-  actions,
+  actions = { adresseSonLeger: adresseSonLegerAction, trierPassages: trierPassagesAction },
 }: {
   videoId: string;
   versionId: string;
   passages: readonly PassageAVerifier[];
   possible: boolean;
   onFini?: (r: { travailId: string | null; versionId?: string }) => void;
-  actions: ActionsPassages;
+  actions?: ActionsPassages;
 }) {
   // La liste rendue par l'action remplace celle reçue.
   const [rendus, setRendus] = useState<{ depuis: string; passages: readonly PassageAVerifier[]; versionId: string } | null>(null);

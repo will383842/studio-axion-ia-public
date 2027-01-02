@@ -252,3 +252,26 @@ describe("D-20a · réception", () => {
     expect([v.styles.dosageMotion, v.ratios]).toEqual(["sobre", ["9:16", "1:1"]]);
   });
 });
+
+describe("D-20b · A-11c : le rythme choisi à l'écran relance les coupes", () => {
+  it("réglage allumé et coupe au creux : la version suivante porte le rythme, et ses coupes sont à refaire", async () => {
+    const { partiesARefaire, signatureMontage } = await import("@/moteurs/montage-facecam/retouche");
+    const s: StyleVerrouille = structuredClone(STYLE_NEUTRE);
+    s.coupes.coupeAuCreux = true;
+    await ecrireStyle(s, (await lireStyleCourant()).numero);
+    await ecrireParametre("facecam.recalculCoupes", true);
+    const parent = await preparerVersion();
+    const r = (await reglerVideoFacecam(VIDEO, { rythmeCoupes: "serre" })) as { versionId: string };
+    const [avant, apres] = [(await version(parent)).commande, (await version(r.versionId)).commande];
+    expect(apres.styles.styleVerrouille?.coupes.rythmeCoupes).toBe("serre");
+    const signature = (c: typeof avant) => signatureMontage(c.entrees ?? {}, c.styles.styleVerrouille);
+    expect([...partiesARefaire(signature(avant), signature(apres), { recalculCoupes: true })]).toContain("coupes");
+  });
+
+  it("réglage éteint : le rythme est refusé, rien n'est créé", async () => {
+    await preparerVersion();
+    const n = (await versions()).length;
+    await expect(reglerVideoFacecam(VIDEO, { rythmeCoupes: "serre" })).rejects.toThrow("Pas encore possible.");
+    expect((await versions()).length).toBe(n);
+  });
+});

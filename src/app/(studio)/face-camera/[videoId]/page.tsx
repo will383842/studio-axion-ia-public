@@ -14,6 +14,7 @@ import { CarteOuvertureLiee } from "@/components/facecam/parcours/CarteOuverture
 import { CarteReglesLiee } from "@/components/facecam/parcours/CarteReglesLiee";
 import { MesMots, MotsAVerifier } from "@/components/facecam/parcours/MesMots";
 import { MonStyle } from "@/components/facecam/parcours/MonStyle";
+import { PassagesAVerifier } from "@/components/facecam/PassagesAVerifier";
 import { ValidationLogos } from "@/components/facecam/parcours/ValidationLogos";
 import { AnciennesDemandes } from "@/components/videos/fiche/AnciennesDemandes";
 import { validerLogoOutilAction } from "@/app/(studio)/videos/actions-facecam";
@@ -43,7 +44,7 @@ import { dicteePossible } from "@/services/dictee-facecam";
 import { extraitsDeLaVideo } from "@/services/extraits-facecam";
 import { vueImages } from "@/services/images-internet";
 import { listerRemarques } from "@/services/remarques-facecam";
-import { vueReglagesVideo, vueVotreVideo } from "@/services/monteur-facecam";
+import { vuePassagesAVerifier, vueReglagesVideo, vueVotreVideo } from "@/services/monteur-facecam";
 import { lireReglageFacecam } from "@/services/reglages-facecam";
 import { attenteDeLaVideo } from "@/services/relance-facecam";
 import { lireStyleCourant, stylesPrecedents } from "@/services/style-facecam";
@@ -130,6 +131,8 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
   const reglages = prete ? await vueReglagesVideo(v.id).catch(() => null) : null;
   const versions = prete && (await lireReglageFacecam<boolean>("facecam.listeVersions")) === true ? await versionsDeLaVideo(v.id).catch(() => null) : null;
   const constats = constatsDeLaPrise(d.travail?.parametres);
+  // D-20b : sans doute (ou lecture en panne), rien de plus et la feuille « Coupes » reste.
+  const aVerifier = prete ? await (async () => vuePassagesAVerifier(v.id))().catch(() => null) : null;
   // « Mon style », « Mes mots », logos et anciennes demandes : une panne n'empêche jamais de regarder.
   const style = reglages?.possible ? await stylesPrecedents().catch(() => null) : null;
   const mots = style && (await lireReglageFacecam<boolean>("facecam.vosMots")) === true ? await listerVosMots().catch(() => null) : null;
@@ -158,6 +161,11 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
       {ouvertures && <CarteOuvertureLiee videoId={v.id} initiale={ouvertures} />}
       {extraits && <CarteExtraitsLie videoId={v.id} initiale={extraits} />}
       {constats.length > 0 && <VotrePrise constats={constats} />}
+      {aVerifier && (
+        <div id="a-verifier" className={CADRE}>
+          <PassagesAVerifier videoId={v.id} versionId={aVerifier.versionId} passages={aVerifier.passages} possible={!enFabrication} />
+        </div>
+      )}
       {montageComplet && <BoutonMontageComplet videoId={v.id} sauts={(d.versionCourante?.projetMontage as { sauts?: { brique: string }[] } | undefined)?.sauts} />}
       <MotsAVerifier videoId={v.id} douteux={douteux} />
       {reglages?.possible && <ReglagesSimples videoId={v.id} ouverts={reglages.ouverts} valeurs={reglages.valeurs} conseilAmbiance={reglages.conseilAmbiance} barre={barre} />}
@@ -173,7 +181,7 @@ async function MaVideo({ d, fiche }: { d: Detail; fiche: string }) {
       {vue && prete && (
         // L'ancre n'existe que pour le carnet : sans lui, la page est celle d'avant.
         <Ancre id={carnet ? "fil-monteur" : undefined}>
-          <VotreVideoFacecam videoId={v.id} vue={vue} possible={!enFabrication} avecOngletSousTitres={false} />
+          <VotreVideoFacecam videoId={v.id} vue={vue} possible={!enFabrication} avecOngletSousTitres={false} passagesAilleurs={!!aVerifier} />
         </Ancre>
       )}
       {regles && <CarteReglesLiee videoId={v.id} initiale={regles} />}
