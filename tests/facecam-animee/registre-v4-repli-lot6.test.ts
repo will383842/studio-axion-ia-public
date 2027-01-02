@@ -81,8 +81,8 @@ describe("N-17 · T1 · empreinte du registre (preuve que les 26 habillages ne c
     // D-09 : sa table de géométrie (6 lignes marquées) est retirée, et la lecture de géométrie remise telle qu'avant.
     expect(lignes.filter((l) => l.includes("// D-09"))).toHaveLength(6);
     expect(lignes).toContain("const geometrie = (e: ElementV4Plan) => GEOMETRIE_V4[e.id] ?? GEOMETRIE_LOT7[e.id]; // D-09 : géométrie");
-    // D-10 : une ligne de géométrie de plus (la capture), retirée de même.
-    expect(lignes.filter((l) => l.includes("// D-10"))).toHaveLength(1);
+    // D-10 et D-10b : deux lignes de géométrie de plus (la capture, les étapes), retirées de même.
+    expect(lignes.filter((l) => l.includes("// D-10"))).toHaveLength(2);
     // D-16 : sa ligne de géométrie.
     expect(lignes.filter((l) => l.includes("// D-16"))).toHaveLength(1);
     const avant = lignes.map((l) => (l.startsWith("  const g = mouvementUni() ") ? "  const g = geste(i, duree);" : l.startsWith("const geometrie = ") ? "const geometrie = (e: ElementV4Plan) => GEOMETRIE_V4[e.id];" : l));
