@@ -5,8 +5,12 @@
 import type { CommandeFabrication, EtapeTravail } from "@/domaine/types";
 import { MENTION_PLAFOND_FACECAM } from "@/domaine/facecam";
 import { ZERO } from "@/lib/montants";
+import type { ElementLivre } from "@/domaine/compte-rendu-montage";
+import { effetDuPassage, lireReglagesMonteur } from "./monteur";
+import { lireEntreesFacecam } from "@/domaine/facecam";
 import type { ResultatFabrication } from "../types";
 import { alertesAvecBilan, cochesDuBilan, niveauDuBilan } from "./controle-fin";
+import { priseVersMonteeGardes } from "./cartes-video";
 import { livraisonChaine, VERSION_CHAINE_FACECAM, type CleTravailChaine, type EtatChaine } from "./chaine";
 import { entreesAvecLivraison } from "./raccords";
 import { repriseDeLaChaine, signatureMontage } from "./retouche";
@@ -74,6 +78,49 @@ export function etapesSelonChaine(etapes: EtapeTravail[], etat: EtatChaine): Eta
         : undefined;
     return { ...e, statut: s.statut, progression: s.progression, erreur, ...(s.statut === "terminee" ? { coutReel: ZERO } : {}) };
   });
+}
+
+const ELEMENTS_MAX = 200;
+
+/**
+ * X-20 : ce que la version livrée retient de ses éléments, pour le compte rendu : sorte, identifiant, instant du montage,
+ * posé ou raté. Jamais un texte ni une adresse.
+ */
+function elementsLivres(etat: EtatChaine, entrees: Record<string, unknown>): ElementLivre[] {
+  const elements: ElementLivre[] = [];
+  const ajouter = (sorte: ElementLivre["sorte"], id: string, debutSec: number, finSec: number | undefined, pose: boolean) =>
+    elements.push({ sorte, id, debutSec: +debutSec.toFixed(3), ...(finSec !== undefined ? { finSec: +finSec.toFixed(3) } : {}), etat: pose ? "pose" : "rate" });
+  const hab = etat.habillage;
+  const livre = !!hab?.sortie && !hab.abandonne;
+
+  // Cartes : celles du monteur et les cartes automatiques à poser ; demandée et absente du rendu = ratée.
+  const demandees = [...(etat.monteur?.cartes ?? []), ...(hab?.cartesAutoFiche?.vues.filter((v) => v.etat === "posee") ?? [])];
+  for (const c of demandees) ajouter("carte", c.id, c.debutSec, c.finSec, livre && hab!.cartes.some((x) => x.id === c.id && x.statut === "faite"));
+
+  const effets = hab?.effets ?? [];
+  for (const x of effets) ajouter("effet", x.id, x.debutSec, x.finSec, livre && x.statut === "faite");
+
+  // Effets réalistes par IA : instant du passage, sinon celui de l'effet dans la prise, ramené au montage.
+  const passages = lireEntreesFacecam(entrees).passages;
+  for (const r of etat.effetsRealistes?.resultats ?? []) {
+    // Option payante non confirmée : rien n'a raté.
+    if (r.statut === "non-lance" && r.raison === "non-confirme") continue;
+    const p = passages.find((x) => x.id === r.id || effetDuPassage(x)?.id === r.id);
+    const debut = p?.debutSec ?? (r.statut === "reussi" ? priseVersMonteeGardes(r.morceau.debutSec, etat.coupes?.gardes ?? []) : undefined);
+    if (debut !== undefined) ajouter("effet", p?.id ?? r.id, debut, p?.finSec, r.statut === "reussi");
+  }
+
+  // Bruitages : ceux envoyés au mixage ; ceux demandés au monteur qui n'y sont pas.
+  const mixes = (livre && hab!.base.bruitages) || [];
+  for (const b of mixes) ajouter("bruitage", b.planId ?? b.elementId, b.debutSec, b.debutSec + b.dureeSec, true);
+  for (const b of lireReglagesMonteur(entrees).son.bruitages) if (!mixes.some((x) => x.planId === b.id)) ajouter("bruitage", b.id, b.monteeSec, undefined, false);
+
+  // Pièces du plan de scènes retirées.
+  for (const r of etat.planScenesRetirees ?? []) {
+    const s = etat.planScenes?.plan?.scenes.find((x) => x.id === r.id);
+    if (s) ajouter("animation", r.id, s.debutMs / 1000, s.finMs / 1000, false);
+  }
+  return elements.slice(0, ELEMENTS_MAX);
 }
 
 /** Résultat de fabrication de la chaîne finie : la piste montée 9:16 et les données du face caméra (clés R2). */
@@ -149,6 +196,7 @@ export function resultatChaine(commande: CommandeFabrication, etat: EtatChaine, 
       ...(commande.styles?.styleVerrouille ? { styleNumero: commande.styles.styleVerrouille.numero } : {}),
       // Lot G : entrées de la version finie et reprise (clés R2, petits résultats) pour les retouches suivantes.
       entrees,
+      elements: elementsLivres(etat, entrees.facecamMonteur ? entrees : { ...commande.entrees, ...entrees }),
       reprise: repriseDeLaChaine(etat, signatureMontage(entrees, commande.styles?.styleVerrouille), l.dureeSec),
       ...(bilan ? { controleFin: bilan } : {}),
       ...(etat.relecture ? { relecture: { defauts: etat.relecture.defauts ?? [], correction: etat.relecture.correction ?? null } } : {}),
