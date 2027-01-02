@@ -1,0 +1,8 @@
+{
+  "fichiers": [
+    "deploiement/studio-aligneur/Dockerfile",
+    "deploiement/studio-aligneur/Dockerfile.dockerignore",
+    "tests/image-aligneur-fichiers.test.ts"
+  ],
+  "accords": []
+}

@@ -36,13 +36,20 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 COPY studio-aligneur/aligneur ./aligneur
 COPY studio-aligneur/tests ./tests
+# Les seuls fichiers du dépôt que ces essais lisent hors du dossier, là où ils les cherchent (`../..` depuis /app/tests,
+# soit la racine), effacés ensuite avec `tests`. Garde : tests/image-aligneur-fichiers.test.ts.
+COPY NOTICE.md /NOTICE.md
+COPY deploiement/docker-compose.yml /deploiement/docker-compose.yml
+COPY src/briques/qualite-prise/seuils.ts /src/briques/qualite-prise/seuils.ts
+COPY studio-rendu/src/composition/ffmpeg.ts /studio-rendu/src/composition/ffmpeg.ts
+COPY tests/fixtures/banc-coupes /tests/fixtures/banc-coupes
 
 # Contrôles purs (texte, file, protocole), import d'OpenCV et MediaPipe (une bibliothèque système manquante arrête la
 # construction, avant toute mise en ligne), puis modèle téléchargé une fois, dans l'image.
 RUN python -m unittest discover -s tests -t . \
   && python -c "import cv2, mediapipe, numpy" \
   && python -m aligneur --precharger \
-  && rm -rf tests \
+  && rm -rf tests /NOTICE.md /deploiement /src /studio-rendu /tests \
   && mkdir -p /app/travaux \
   && chown -R aligneur:aligneur /app
 
